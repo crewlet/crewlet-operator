@@ -1338,6 +1338,17 @@ const (
 	// acquires inside the answer it registers, and every registration below
 	// still subscribes its subjects and flushes them as it did.
 	answerBudgetRead = "v0.1.1-0.20261122034607-293cfc997858"
+	// servedArrivalRead is crewlet's main at 58a367c136, where
+	// crewlet/crewlet#2220 merged: Serve stamps each request its subscription
+	// delivers with its arrival and hands it to the registration's gate,
+	// which never parks the delivery: it starts the answer in a free slot or
+	// holds the request for one, up to what the client's own subscription
+	// buffer held (500,000 requests, 64 MiB), and drops the rest; a
+	// withdrawal shuts the gate first. Registering is as it was: a gate built
+	// in memory, refused only below one answer at a time, then one
+	// subscription and one flush within flushBudget, so every registration
+	// the windows count is still one flush.
+	servedArrivalRead = "v0.1.1-0.20261127021234-58a367c1369e"
 	// noE2BMergedRead is crewlet's main at 36b0f20b08, where
 	// crewlet/crewlet#1999 merged: the e2b cell is gone, so every run is
 	// direct or in a container on the node that launched it, the catalogue's
@@ -3492,8 +3503,8 @@ var mirrored = []mirror{
 		file: scatterGo, name: "(*Queue).Serve",
 		against: bootWindows,
 		decides: "registering what a node answers subscribes to its subject, then flushes the subscription once",
-		digest:  "481c692b5f6501086f8b82c4c1e2be4a1955d1ce7fe0c3aad90338876a8075af",
-		read:    answerBudgetRead,
+		digest:  "eeb22b9a3f63b1d4b5d1d33ecf45d5c658b727d6b3b7313e04e81b304007de0e",
+		read:    servedArrivalRead,
 	},
 	{
 		file: scatterGo, name: "(*Queue).flush",
