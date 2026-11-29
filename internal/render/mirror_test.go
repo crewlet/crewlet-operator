@@ -1077,30 +1077,6 @@ const (
 	// every object, holds a Company's object store keys back on, and keeps
 	// out of crewlet.yaml copies them.
 	referenceGrammarRead = "v0.1.1-0.20261124190629-9a7d58ce1cd0"
-	// keptCaptureRead is crewlet/crewlet#1351's engine, read at the head of its
-	// branch (7675f892ae) before it merged, with crewlet/crewlet#1102 in it: a
-	// relaunch continues the newest capture its job kept. Two declarations
-	// moved, and are read again and recorded at this version:
-	//   - (*Coordinator).ContinuedCapture continues the newest capture of the
-	//     job the relaunch follows that was kept, past newer ones of that job
-	//     not kept, and past one still being kept, or whose record still
-	//     awaits its answer, once relaunchCaptureWait has run out, where it
-	//     started without any capture before. It waits only for a keep its
-	//     decision depends on, and past the wait one read of its own, held to
-	//     as long again, settles landed a capture whose taker's lease holds or
-	//     cannot be read where the turn's row names it. Only where that job kept
-	//     none does it start without one, as before. Its decides follows.
-	//   - (*Coordinator).carryOnLost logs how long a lost job ran and since
-	//     its launch was last kept (lossSpans); what becomes of a lost job did
-	//     not move.
-	// Neither moves what the operator renders: a relaunch still waits
-	// relaunchCaptureWait, which did not move, for the upload of the session
-	// it would continue, and that upload goes on beside the relaunched run, so
-	// the scratch volume's room for the spools holds. The texts that said the
-	// relaunch then starts without a kept session now say it continues the
-	// newest one its job kept. Every other row holds here as at crewlet's
-	// main (a38934e328).
-	keptCaptureRead = "v0.1.1-0.20261118151413-7675f892ae7e"
 	// runnerSeamRead is crewlet/crewlet#1823's engine, read at the head of its
 	// branch (crewlet/crewlet@c4dc02aec7) before it merged: each executor
 	// runner registers itself, and the list of them is the built-in profiles'
@@ -1338,6 +1314,17 @@ const (
 	// acquires inside the answer it registers, and every registration below
 	// still subscribes its subjects and flushes them as it did.
 	answerBudgetRead = "v0.1.1-0.20261122034607-293cfc997858"
+	// servedArrivalRead is crewlet's main at 58a367c136, where
+	// crewlet/crewlet#2220 merged: Serve stamps each request its subscription
+	// delivers with its arrival and hands it to the registration's gate,
+	// which never parks the delivery: it starts the answer in a free slot or
+	// holds the request for one, up to what the client's own subscription
+	// buffer held (500,000 requests, 64 MiB), and drops the rest; a
+	// withdrawal shuts the gate first. Registering is as it was: a gate built
+	// in memory, refused only below one answer at a time, then one
+	// subscription and one flush within flushBudget, so every registration
+	// the windows count is still one flush.
+	servedArrivalRead = "v0.1.1-0.20261127021234-58a367c1369e"
 	// noE2BMergedRead is crewlet's main at 36b0f20b08, where
 	// crewlet/crewlet#1999 merged: the e2b cell is gone, so every run is
 	// direct or in a container on the node that launched it, the catalogue's
@@ -1419,6 +1406,21 @@ const (
 	// store's extraction lock moved into internal/nativelib, still polled
 	// until the same deadline, and kept fresh while held.
 	nativeLibRead = "v0.1.1-0.20261126075330-8f95983a4af2"
+	// browserWatchRead is crewlet/crewlet#2238's engine, read at the head of
+	// its branch (d2fff12834) before it merged. Two declarations moved, and
+	// are read again and recorded at this version:
+	//   - (*directBox).Pause answers a stop it withheld, since whether the
+	//     job's group is still the job could not be read, or one the kernel
+	//     refused, where it answered nil, so the collection stamps no pause
+	//     that did not take; no job left to stop is still nil. The stop is the
+	//     one it was, and a box whose stop failed runs on as it did: its parked
+	//     row still names a held box, dated from the park, which the pause
+	//     reaper reclaims at its pause TTL. What a parked Direct box holds, and
+	//     until when, is as the operator sizes it.
+	//   - (*Coordinator).carryOnLost calls the loss cause's rule for a box
+	//     left where it was by its exported name, LeavesBox; nothing it
+	//     decides moves.
+	browserWatchRead = "v0.1.1-0.20261129112521-d2fff1283426"
 )
 
 // seatAccess is every operator file that copies a vendor's fixed set of what
@@ -2436,8 +2438,8 @@ var mirrored = []mirror{
 			"of a job as it worked or as its pod drained, where it saved one, else the session the " +
 			"turn's conversation's last turn left where the turn has kept none of its own and its first launch " +
 			"was handed one, and a fresh session otherwise",
-		digest: "fd857f12302622180bb40f25dac3933202f5f8b3f56fc1524c46acb21e43bfa6",
-		read:   keptCaptureRead,
+		digest: "1296c41be44381148221160995faf5fdcd02d5ee98500f825bcea4b1a122cddf",
+		read:   browserWatchRead,
 	},
 	{
 		file: "internal/sandbox/lost.go", name: "MaxRoundLosses",
@@ -2468,8 +2470,8 @@ var mirrored = []mirror{
 		against: parkedBoxes,
 		decides: "a Direct box parked on a person's question keeps its processes, stopped, and so their memory, " +
 			"until it resumes or the pause reaper reclaims it at its pause TTL",
-		digest: "607863a3b9692b8b1085feaeb2fd0a6d82bbccdf68de3006d5fbd3f43d0be601",
-		read:   executorRead,
+		digest: "02374e9128dba12cb54c9736099c418acfb3a3d6ca611f009a52f50491565395",
+		read:   browserWatchRead,
 	},
 	{
 		file: localBoxGo, name: "TempRootEnv",
@@ -3492,8 +3494,8 @@ var mirrored = []mirror{
 		file: scatterGo, name: "(*Queue).Serve",
 		against: bootWindows,
 		decides: "registering what a node answers subscribes to its subject, then flushes the subscription once",
-		digest:  "481c692b5f6501086f8b82c4c1e2be4a1955d1ce7fe0c3aad90338876a8075af",
-		read:    answerBudgetRead,
+		digest:  "eeb22b9a3f63b1d4b5d1d33ecf45d5c658b727d6b3b7313e04e81b304007de0e",
+		read:    servedArrivalRead,
 	},
 	{
 		file: scatterGo, name: "(*Queue).flush",
