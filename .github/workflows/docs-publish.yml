@@ -1,6 +1,6 @@
 name: Publish docs
 
-# docs/ is also published on the documentation site, docs.crewlet.ai, under
+# docs/ is also published on the documentation site, docs.crewlet.com, under
 # /operator/, beside the engine's documentation under /engine/: main is
 # /operator/next/, the newest release /operator/latest/ and an older release
 # line /operator/vX.Y/. The site's renderer is a separate repository whose

@@ -17,7 +17,7 @@ live configuration equal to what the resources say.
 [![Go 1.27+](https://img.shields.io/badge/go-1.27%2B-7c56ff?style=flat-square)](go.mod)
 [![Kubernetes 1.37](https://img.shields.io/badge/kubernetes-1.37-7c56ff?style=flat-square)](docs/guides/installing.md#before-you-install)
 [![API: crewlet.ai/v1alpha1](https://img.shields.io/badge/api-crewlet.ai%2Fv1alpha1-7c56ff?style=flat-square)](docs/reference/api.md)
-[![Docs](https://img.shields.io/badge/docs-read-7c56ff?style=flat-square)](https://docs.crewlet.ai/operator/latest/)
+[![Docs](https://img.shields.io/badge/docs-read-7c56ff?style=flat-square)](https://docs.crewlet.com/operator/latest/)
 
 <a href="docs/getting-started.md"><b>Quickstart</b></a> ·
 <a href="docs/guides/installing.md"><b>Installing</b></a> ·
@@ -286,7 +286,7 @@ run.
 - [API reference](docs/reference/api.md) — every kind and field of `crewlet.ai/v1alpha1`, generated from the types
 
 Every page is also published at
-[docs.crewlet.ai/operator](https://docs.crewlet.ai/operator/latest/), beside
+[docs.crewlet.com/operator](https://docs.crewlet.com/operator/latest/), beside
 the engine's documentation.
 
 </td>

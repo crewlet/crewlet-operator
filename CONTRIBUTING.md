@@ -758,7 +758,7 @@ is wrong; the diff already shows what the code does. Diagrams are Mermaid.
 
 `docs/` is published twice: as it reads on GitHub, and on the documentation
 site at
-[docs.crewlet.ai/operator/latest/](https://docs.crewlet.ai/operator/latest/),
+[docs.crewlet.com/operator/latest/](https://docs.crewlet.com/operator/latest/),
 beside the engine's documentation. The site renders the files as they are —
 write plain Markdown that reads correctly on GitHub, with relative links — and
 a few things follow from that:
@@ -835,7 +835,7 @@ names a file that exists, every `#anchor` names a heading its target renders
 the engine's repository names a file and heading of Crewlet's `main`, the
 engine every suite runs, so a Crewlet change that renames a page fails the
 next run. An
-absolute `https://docs.crewlet.ai` link, in any text file of the module (the
+absolute `https://docs.crewlet.com` link, in any text file of the module (the
 chart's `NOTES.txt` and the Go included, not the Markdown alone), must name
 what the site builds: under a product and a version, a page with its trailing
 slash, and for `latest/` or `next/` a page this tree has, or under `/engine/`
