@@ -1135,15 +1135,6 @@ const (
 	// spools at the next start, so a restarted container's /tmp holds one room.
 	// Every other row holds here as recorded.
 	spoolRoomRead = "v0.1.1-0.20261121000327-cac24771bba8"
-	// sessionMediaRead is crewlet/crewlet#2169 at 6e8eb42bc003, which keeps a
-	// session's large payloads apart: (*Coordinator).spool seals each payload
-	// the take keeps apart into a spool of its own, every one within the room
-	// the take's sealed session holds, and stamps the size of the archive they
-	// restore to and how many it cut apart, which take no room, so the room,
-	// and every figure derived from it here, stands as recorded. Its
-	// positionsHolding gives each node's capture stamp record a small class,
-	// a key no boot lists, so no boot window moves.
-	sessionMediaRead = "v0.1.1-0.20261126101157-6e8eb42bc003"
 	// sessionKeptRead is crewlet/crewlet#2020's kept bound at f0fa78051e14: a
 	// capture keeps up to 94 MiB in all, its text within 48 MiB, and a take's
 	// scrub spool and sealed spools share the take's one room, the scrub's in
