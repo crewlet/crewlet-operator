@@ -1421,6 +1421,15 @@ const (
 	//     left where it was by its exported name, LeavesBox; nothing it
 	//     decides moves.
 	browserWatchRead = "v0.1.1-0.20261129112521-d2fff1283426"
+	// smallClassesRead is the engine at 27b66f6bb8ec, where two declarations
+	// are read again and recorded at this version:
+	//   - positionsHolding declares two more classes of the positions
+	//     register, each a small value. Every key a boot lists is still of a
+	//     small class, so no boot window the operator counts moves.
+	//   - (*GoogleOAuthClient).validate also checks the shape of a project
+	//     the client names, which is optional. The API states no project, and
+	//     client_id and client_secret are required as before.
+	smallClassesRead = "v0.1.1-0.20261201182047-27b66f6bb8ec"
 )
 
 // seatAccess is every operator file that copies a vendor's fixed set of what
@@ -3909,8 +3918,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value",
-		digest: "d01a76c3147115f65ed2cbec0f5b28e48bfd0ff8fd98859831f51f9897f9546c",
-		read:   sessionMediaRead,
+		digest: "e28abebb6fb54c4ade03e801a7db64432cbb2dbc1c4b19e04cbe621641440fa6",
+		read:   smallClassesRead,
 	},
 	{
 		file: settleGo, name: "runValue",
@@ -4496,9 +4505,10 @@ var mirrored = []mirror{
 		against: []string{integrationTypesGo, integrationsMd},
 		decides: "an OAuth client of an enabled AdMob or AdSense block, and google_cloud's sign_in_client wherever " +
 			"it is written, needs both client_id, in its shape, and client_secret, which the GoogleOAuthClient " +
-			"clientID and clientSecretRef fields require",
-		digest: "d423b83c88bb069ea2f383bcc360e0222013caeae84eca2286b6c48056ba43c7",
-		read:   positionsEveryClassRead,
+			"clientID and clientSecretRef fields require; a project it names is checked by the engine alone, " +
+			"since the API states none",
+		digest: "300cbd942e5307b96980207bafa238b0a94acd8ef8f4ae5d383d4aa5ec525340",
+		read:   smallClassesRead,
 	},
 	{
 		// THE CLIENT A PRODUCT SIGNS IN AS, which both blocks' validate call
