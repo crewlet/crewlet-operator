@@ -993,7 +993,8 @@ func issuerOf(in *BootstrapInput) (*apiOIDCDoc, error) {
 	case issuer == "":
 		return nil, fmt.Errorf("%w: Company %s sets spec.signIn.oidcClientID, and EngineClass %s names no spec.signIn.oidcIssuer",
 			ErrIssuerSignInRefused, in.Company.Name, in.Class.Name)
-	case !strings.HasPrefix(in.ExternalURL, "https://"):
+	}
+	if u, err := url.Parse(strings.TrimSpace(in.ExternalURL)); err != nil || u.Scheme != "https" {
 		return nil, fmt.Errorf("%w: Company %s sets spec.signIn.oidcClientID, and api.external_url is %s",
 			ErrIssuerSignInRefused, in.Company.Name, in.ExternalURL)
 	}

@@ -191,7 +191,8 @@ https. With an issuer, a session lives at most 7 days: the class's
 `maxSessionLifetimeSeconds` may be no more than `604800`, and unset it is the
 engine's 7 days. The engine reads both values only at start, so a change
 restarts the data pod. People link their accounts by joining through an
-invitation or from their own Account page; Crewlet's
+invitation or from their own Account page, through the engine's routes: the
+dashboard's screens for either are not served yet. Crewlet's
 [Signing in through an issuer](https://github.com/crewlet/crewlet/blob/main/docs/concepts/identity-and-access.md#signing-in-through-an-issuer)
 describes the rest.
 
