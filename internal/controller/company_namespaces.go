@@ -258,7 +258,7 @@ func terminating(ns *corev1.Namespace) string {
 		ns.Name, ns.DeletionTimestamp.UTC().Format(time.RFC3339))
 	for _, condition := range ns.Status.Conditions {
 		if condition.Status == corev1.ConditionTrue {
-			fmt.Fprintf(&message, " %s: %s.", condition.Type, strings.TrimSuffix(condition.Message, "."))
+			fmt.Fprintf(&message, " %s: %s", condition.Type, ended(condition.Message))
 		}
 	}
 	return message.String()
