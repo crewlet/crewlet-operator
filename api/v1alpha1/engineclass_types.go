@@ -1607,6 +1607,7 @@ type DictationSettings struct {
 // +kubebuilder:validation:XValidation:rule="self.networkPolicy.mode != 'Isolated' || ((!has(self.exposure.webhooks.ingress) || has(self.exposure.webhooks.ingress.controllerNamespaces)) && (!has(self.exposure.api.ingress) || has(self.exposure.api.ingress.controllerNamespaces)) && (!has(self.exposure.artifacts) || !has(self.exposure.artifacts.ingress) || has(self.exposure.artifacts.ingress.controllerNamespaces)))",message="networkPolicy Isolated with an Ingress needs ingress.controllerNamespaces: without them the policy refuses everything the Ingress forwards"
 // +kubebuilder:validation:XValidation:rule="!has(self.networkPolicy) || !has(self.networkPolicy.mode) || self.networkPolicy.mode != 'Isolated' || !has(self.exposure) || !has(self.exposure.webhooks) || !has(self.exposure.webhooks.mode) || self.exposure.webhooks.mode != 'External' || has(self.exposure.webhooks.external)",message="networkPolicy Isolated with External webhooks needs webhooks.external.forwarders: without them the policy refuses everything forwarded to the public port"
 // +kubebuilder:validation:XValidation:rule="!has(self.exposure) || !has(self.exposure.webhooks) || !has(self.exposure.webhooks.external) || (has(self.networkPolicy) && has(self.networkPolicy.mode) && self.networkPolicy.mode == 'Isolated')",message="webhooks.external.forwarders apply to networkPolicy mode Isolated only: no other mode has a policy to admit them to"
+// +kubebuilder:validation:XValidation:rule="self.namespaces.mode != 'PerCompany' || self.networkPolicy.mode == 'Isolated'",message="namespaces mode PerCompany needs networkPolicy mode Isolated: the operator denies every connection in a company's namespaces that a policy does not admit, and only Isolated admits the engine's own"
 type EngineClassSpec struct {
 	// allowedNamespaces selects, by their labels, the namespaces whose
 	// Companies may run with this class, as a Gateway's
@@ -1660,6 +1661,13 @@ type EngineClassSpec struct {
 	// +optional
 	// +default={"mode": "Isolated"}
 	NetworkPolicy NetworkPolicySettings `json:"networkPolicy,omitzero"`
+
+	// namespaces is where each company's engine and boxes run: in the
+	// Company's own namespace, or in two namespaces the operator creates and
+	// guards for it (ADR-0009).
+	// +optional
+	// +default={"mode": "Shared"}
+	Namespaces CompanyNamespaces `json:"namespaces,omitzero"`
 
 	// podTemplate is what is added to every engine pod.
 	// +optional

@@ -89,7 +89,8 @@ type CompanyReconciler struct {
 // +kubebuilder:rbac:groups=crewlet.ai,resources=seats;mcpservers,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=secrets;services;serviceaccounts,verbs=get;list;watch;create;patch;delete
 // +kubebuilder:rbac:groups="",resources=pods,verbs=list;delete
-// +kubebuilder:rbac:groups="",resources=namespaces,verbs=get;list;watch
+// +kubebuilder:rbac:groups="",resources=namespaces,verbs=get;list;watch;create;patch;delete
+// +kubebuilder:rbac:groups="",resources=resourcequotas;limitranges,verbs=get;list;watch;create;patch
 // +kubebuilder:rbac:groups="",resources=persistentvolumeclaims,verbs=get;list;watch;patch;delete
 // +kubebuilder:rbac:groups=apps,resources=statefulsets,verbs=get;list;watch;create;patch;delete
 // +kubebuilder:rbac:groups=batch,resources=jobs,verbs=get;list;watch;create;patch;delete
@@ -137,6 +138,9 @@ func (r *CompanyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	// engine running by declaring one Seat more than its class allows.
 	switch {
 	case accepted.Status == metav1.ConditionTrue:
+		if err := r.reconcileNamespaces(ctx, company, class); err != nil {
+			return ctrl.Result{}, err
+		}
 		if err := r.reconcileRuntime(ctx, company, class); err != nil {
 			return ctrl.Result{}, err
 		}
@@ -386,6 +390,12 @@ func (r *CompanyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		// into their engine pods' (namespaceMeshPorts).
 		WatchesMetadata(&corev1.Namespace{}, handler.EnqueueRequestsFromMapFunc(r.companiesInNamespace),
 			builder.WithPredicates(namespaceChanged())).
+		// What the operator keeps in the namespaces it creates for a Company
+		// carries no owner reference, which cannot cross namespaces: its
+		// labels name the Company (ADR-0009).
+		WatchesMetadata(&corev1.ResourceQuota{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels)).
+		WatchesMetadata(&corev1.LimitRange{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels)).
+		WatchesMetadata(&networkingv1.NetworkPolicy{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels)).
 		// How many there are matters to the limits, and where each agent
 		// seat is placed to the seat pools; companyRef is immutable, so no
 		// other update (the config reconciler writing a part's status, an
@@ -558,7 +568,8 @@ func (r *CompanyReconciler) companiesOfClass(ctx context.Context, obj client.Obj
 	return requests
 }
 
-// companiesInNamespace maps a Namespace to the Companies in it.
+// companiesInNamespace maps a Namespace to the Companies in it, and to the
+// Company it was created for, if any.
 func (r *CompanyReconciler) companiesInNamespace(ctx context.Context, obj client.Object) []reconcile.Request {
 	companies := &crewletaiv1alpha1.CompanyList{}
 	if err := r.List(ctx, companies, client.InNamespace(obj.GetName())); err != nil {
@@ -566,7 +577,8 @@ func (r *CompanyReconciler) companiesInNamespace(ctx context.Context, obj client
 		logf.FromContext(ctx).Error(err, "Failed to list the Companies of a Namespace", "namespace", obj.GetName())
 		return nil
 	}
-	requests := make([]reconcile.Request, 0, len(companies.Items))
+	// A namespace the operator created for a Company is that Company's too.
+	requests := companyOfLabels(ctx, obj)
 	for i := range companies.Items {
 		requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&companies.Items[i])})
 	}

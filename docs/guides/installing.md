@@ -52,7 +52,14 @@ every StatefulSet runs its pods as a ServiceAccount named `*-engine`, without
 the node's network, PID or IPC namespaces, host paths or privileged
 containers, and every PodDisruptionBudget and NetworkPolicy selects a
 company's engine pods (by `app.kubernetes.io/name: crewlet`, a component of
-`data` or `seats`, and `crewlet.ai/company`) and nothing else. Whoever takes
+`data` or `seats`, and `crewlet.ai/company`) and nothing else. For a class
+with `namespaces.mode: PerCompany` the manager also creates and deletes
+namespaces: each it creates carries `crewlet.ai/company`,
+`crewlet.ai/company-namespace` and
+`pod-security.kubernetes.io/enforce: restricted`, and it writes a
+ResourceQuota, a LimitRange or a NetworkPolicy over every pod only in a
+namespace it created for a company
+([Namespaces the operator creates](multi-tenancy.md#namespaces-the-operator-creates)). Whoever takes
 over the manager's token therefore cannot mint a token for another
 ServiceAccount, run a pod on a node's terms, hold up every node drain with a
 budget over the cluster's DNS, or cut off a namespace with a policy that

@@ -2457,6 +2457,23 @@ spec:
                     minLength: 1
                     type: string
                 type: object
+              namespaces:
+                description: |-
+                  namespaces are the namespaces the operator created for the company,
+                  under its class's namespaces mode PerCompany (ADR-0009).
+                minProperties: 1
+                properties:
+                  boxes:
+                    description: boxes is the namespace the company's boxes run in.
+                    maxLength: 63
+                    minLength: 1
+                    type: string
+                  workload:
+                    description: workload is the namespace the engine runs in.
+                    maxLength: 63
+                    minLength: 1
+                    type: string
+                type: object
               observedGeneration:
                 description: observedGeneration is the metadata.generation this status
                   describes.

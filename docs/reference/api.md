@@ -710,6 +710,24 @@ _Appears in:_
 | `apiKeySecretRef` _[SecretKeyReference](#secretkeyreference)_ | apiKeySecretRef is the Secret key holding an organization API key<br />created without scopes: Atlassian refuses a scoped key the call that<br />creates an account. Crewlet's `api_key`, a credential position. |  | Required: \{\} <br /> |
 
 
+#### BoxNamespaceGuards
+
+
+
+BoxNamespaceGuards is the guards of a company's boxes namespace: those of
+every namespace the operator creates, and where its boxes may connect to.
+
+
+
+_Appears in:_
+- [PerCompanyNamespaces](#percompanynamespaces)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `containers` _[ContainerLimits](#containerlimits)_ | containers is the namespace's LimitRange for each container. |  | MinProperties: 1 <br />Required: \{\} <br /> |
+| `egress` _[NetworkPolicyEgress](#networkpolicyegress)_ | egress narrows where a box may connect to besides DNS and its<br />engine's public port, as networkPolicy.egress does for the engine.<br />Unset, a box may connect where the engine may, its namespace's pods<br />apart: every address outside the cluster but the cloud metadata<br />endpoints and networkPolicy.egress.exceptCIDRs, and egress.to. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+
+
 #### ChatBackend
 
 _Underlying type:_ _string_
@@ -1019,6 +1037,63 @@ _Appears in:_
 | `url` _string_ | url is the address of a registry that speaks the MCP Registry v0.1 API;<br />Crewlet appends /v0.1/servers to it. An https address with no<br />credentials, query or fragment, a private host included: what the<br />registry answers is drafted into launch lines, so a plain http answer<br />would be one any network peer could rewrite. A result is only ever a<br />draft in Crewlet's add flow, marked as not reviewed, and Crewlet dials<br />nothing a listing names. Crewlet's `url`. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
 
+#### CompanyNamespaces
+
+
+
+CompanyNamespaces is where the engine of each company of a class runs
+(ADR-0009).
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [EngineClassSpec](#engineclassspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `mode` _[CompanyNamespacesMode](#companynamespacesmode)_ | mode is whether the operator creates each company's namespaces. | Shared | Enum: [Shared PerCompany] <br />Optional: \{\} <br /> |
+| `perCompany` _[PerCompanyNamespaces](#percompanynamespaces)_ | perCompany is the namespaces the operator creates for each company<br />under mode PerCompany, and the guards it keeps on them. |  | Optional: \{\} <br /> |
+
+
+#### CompanyNamespacesMode
+
+_Underlying type:_ _string_
+
+CompanyNamespacesMode is whether the operator creates each company's
+namespaces.
+
+_Validation:_
+- Enum: [Shared PerCompany]
+
+_Appears in:_
+- [CompanyNamespaces](#companynamespaces)
+
+| Field | Description |
+| --- | --- |
+| `Shared` | CompanyNamespacesShared runs a company's engine in the namespace of<br />its Company, which whoever writes the Company created.<br /> |
+| `PerCompany` | CompanyNamespacesPerCompany makes the operator create two namespaces<br />for each company, one for its engine and one for its boxes, and keep<br />Pod Security, a quota, limits and network rules on both.<br /> |
+
+
+#### CompanyNamespacesStatus
+
+
+
+CompanyNamespacesStatus is the namespaces the operator created for a
+company under its class's namespaces mode PerCompany.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [CompanyStatus](#companystatus)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `workload` _string_ | workload is the namespace the engine runs in. |  | MaxLength: 63 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `boxes` _string_ | boxes is the namespace the company's boxes run in. |  | MaxLength: 63 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+
+
 #### CompanyObjects
 
 
@@ -1167,6 +1242,7 @@ _Appears in:_
 | `topology` _[TopologyStatus](#topologystatus)_ | topology is the state of the company's pods. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `config` _[ConfigStatus](#configstatus)_ | config is the revision the engine runs. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `endpoints` _[CompanyEndpoints](#companyendpoints)_ | endpoints is where the company is reached. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `namespaces` _[CompanyNamespacesStatus](#companynamespacesstatus)_ | namespaces are the namespaces the operator created for the company,<br />under its class's namespaces mode PerCompany (ADR-0009). |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `apiAccessSecretRef` _[SecretReference](#secretreference)_ | apiAccessSecretRef names the Secret, in the Company's namespace, that<br />holds a bearer token for the engine's API under the key token<br />(APIAccessTokenKey) and the API's in-cluster base URL under the key<br />url (APIAccessURLKey). It is for the company's consumers (a control<br />plane, a dashboard); the operator uses a token of its own, so revoking<br />this one never locks the operator out.<br />The token holds Crewlet's admin grant, which takes in every app, so<br />whoever holds it can rewrite the company document where the operator<br />does not manage it, reveal every value in the engine's secret store<br />(the class's platform model keys included: it is a deployment's own<br />token, not a person's machine token, which Crewlet refuses a reveal),<br />and invite or create the company's people. Grant read on this Secret<br />only to whoever may do that, by resourceNames: read on every Secret of<br />the namespace also exposes <company>-api-tokens, <company>-keyring and<br /><company>-bootstrap. |  | Optional: \{\} <br /> |
 
 
@@ -1284,6 +1360,21 @@ _Appears in:_
 | `spaceRole` _string_ | spaceRole is the space role the seat holds in each of spaces, by its<br />id on the site (Confluence's role-based access): Viewer, Collaborator,<br />Manager, Admin, or a custom role. The engine checks it against the<br />site's roles on every pass, and reports one that no longer exists<br />rather than falling back to another. It or operations is required<br />while the seat is on in spaces; with neither and no spaces, the seat<br />holds Confluence product access only. Crewlet's `space_role`. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9][A-Za-z0-9_:-]*$` <br />Optional: \{\} <br /> |
 | `operations` _string array_ | operations are Confluence's space permissions, as<br /><operation>:<target> under Confluence's own names, such as read:space<br />or create:page, the seat holds in each of spaces, for a site whose<br />role-based access is off. Crewlet's `operations`. |  | MaxItems: 64 <br />items:MaxLength: 64 <br />items:MinLength: 3 <br />items:Pattern: `^[a-z_]+:[a-z_]+$` <br />Optional: \{\} <br /> |
 | `spaces` _string array_ | spaces are the spaces, by key, the seat holds spaceRole or<br />operations in. Each must be a space the company's document names, as<br />a Unit's or a Seat's spec.space: Crewlet refuses another, which the<br />engine's dry run reports as Invalid on the Seat. Crewlet's `spaces`. |  | MaxItems: 128 <br />items:MaxLength: 255 <br />items:MinLength: 1 <br />items:Pattern: `^~?[A-Za-z0-9]+$` <br />Optional: \{\} <br /> |
+
+
+#### ContainerLimits
+
+
+
+ContainerLimits is a LimitRange item of type Container.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [BoxNamespaceGuards](#boxnamespaceguards)
+- [NamespaceGuards](#namespaceguards)
+
 
 
 #### ContainerWebhookMode
@@ -1712,6 +1803,7 @@ _Appears in:_
 | `objects` _[ObjectSettings](#objectsettings)_ | objects is where each company's files are kept. | \{ backend:NATS \} | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `exposure` _[ExposureSettings](#exposuresettings)_ | exposure is how each company is reached from outside its namespace. | \{ api:map[mode:ClusterInternal] artifacts:map[mode:None] webhooks:map[mode:None] \} | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `networkPolicy` _[NetworkPolicySettings](#networkpolicysettings)_ | networkPolicy is the NetworkPolicy the operator puts around each<br />company's engine pods. | \{ mode:Isolated \} | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `namespaces` _[CompanyNamespaces](#companynamespaces)_ | namespaces is where each company's engine and boxes run: in the<br />Company's own namespace, or in two namespaces the operator creates and<br />guards for it (ADR-0009). | \{ mode:Shared \} | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `podTemplate` _[EnginePodTemplate](#enginepodtemplate)_ | podTemplate is what is added to every engine pod. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `serviceAccount` _[EngineServiceAccount](#engineserviceaccount)_ | serviceAccount is what is added to each company's engine<br />ServiceAccount. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `service` _[EngineService](#engineservice)_ | service is what is added to each company's engine Service, which the<br />class's routes send to. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -4334,6 +4426,24 @@ _Appears in:_
 | `identity` _[MetaAdsIdentity](#metaadsidentity)_ | identity is whose identity the seat's calls go as: Own, its own system<br />user, or Company, the company's system user. Unset is Company.<br />Crewlet's `identity`. |  | Enum: [Own Company] <br />Optional: \{\} <br /> |
 
 
+#### NamespaceGuards
+
+
+
+NamespaceGuards is the ResourceQuota and the LimitRange the operator keeps
+in a namespace it created. A quota on CPU or memory refuses every pod that
+does not state them, so the limits give each container defaults.
+
+
+
+_Appears in:_
+- [PerCompanyNamespaces](#percompanynamespaces)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `containers` _[ContainerLimits](#containerlimits)_ | containers is the namespace's LimitRange for each container. |  | MinProperties: 1 <br />Required: \{\} <br /> |
+
+
 #### NamespacedSecretEnvVar
 
 
@@ -4412,6 +4522,7 @@ _Validation:_
 - MinProperties: 1
 
 _Appears in:_
+- [BoxNamespaceGuards](#boxnamespaceguards)
 - [NetworkPolicySettings](#networkpolicysettings)
 
 | Field | Description | Default | Validation |
@@ -4513,6 +4624,28 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `backend` _[ObjectBackend](#objectbackend)_ | backend is where files are kept. Changing it does not move existing<br />files. | NATS | Enum: [NATS S3] <br />Optional: \{\} <br /> |
 | `s3` _[S3ObjectSettings](#s3objectsettings)_ | s3 is the bucket, for backend S3. |  | Optional: \{\} <br /> |
+
+
+#### PerCompanyNamespaces
+
+
+
+PerCompanyNamespaces is the two namespaces the operator creates for each
+company of a class: <namePrefix><company> for the engine, its Secrets,
+volumes, routes and policies, and <namePrefix><company>-box for its boxes
+alone. Everything here is the class's: a Company cannot widen its guards.
+
+
+
+_Appears in:_
+- [CompanyNamespaces](#companynamespaces)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `namePrefix` _string_ | namePrefix starts the name of each namespace, before the Company's<br />name. A Company's name is at most 47 characters, so the prefix is at<br />most 12, which keeps <namePrefix><company>-box a DNS label. Use the<br />prefix to keep the operator's namespaces apart from every other; a<br />namespace of the name that the operator did not create for the<br />Company is never adopted. |  | MaxLength: 12 <br />MinLength: 1 <br />Pattern: `^[a-z]([-a-z0-9]*)?$` <br />Required: \{\} <br /> |
+| `labels` _object (keys:string, values:string)_ | labels are added to both namespaces, for a Gateway's allowedRoutes, a<br />class's allowedNamespaces or the platform's own policies to select<br />them. The operator sets the Pod Security labels and its own; those<br />prefixes are refused here. |  | MaxProperties: 16 <br />Optional: \{\} <br /> |
+| `workload` _[NamespaceGuards](#namespaceguards)_ | workload is the guards of the namespace the engine runs in. |  | Required: \{\} <br /> |
+| `boxes` _[BoxNamespaceGuards](#boxnamespaceguards)_ | boxes is the guards of the namespace the company's boxes run in. |  | Required: \{\} <br /> |
 
 
 #### PlatformLLMProvider

@@ -631,6 +631,10 @@ func (r *CompanyReconciler) finalize(ctx context.Context, c *crewletaiv1alpha1.C
 		}
 	}
 
+	if err := r.deleteCompanyNamespaces(ctx, c); err != nil {
+		return ctrl.Result{}, err
+	}
+
 	base := c.DeepCopy()
 	controllerutil.RemoveFinalizer(c, crewletaiv1alpha1.CompanyFinalizer)
 	if err := r.Patch(ctx, c, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {

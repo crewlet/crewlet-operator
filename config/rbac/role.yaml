@@ -7,10 +7,27 @@ rules:
 - apiGroups:
   - ""
   resources:
-  - namespaces
+  - limitranges
+  - resourcequotas
   verbs:
+  - create
   - get
   - list
+  - patch
+  - watch
+- apiGroups:
+  - ""
+  resources:
+  - namespaces
+  - secrets
+  - serviceaccounts
+  - services
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
   - watch
 - apiGroups:
   - ""
@@ -29,19 +46,6 @@ rules:
   verbs:
   - delete
   - list
-- apiGroups:
-  - ""
-  resources:
-  - secrets
-  - serviceaccounts
-  - services
-  verbs:
-  - create
-  - delete
-  - get
-  - list
-  - patch
-  - watch
 - apiGroups:
   - apps
   resources:

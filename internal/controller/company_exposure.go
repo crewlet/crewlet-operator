@@ -718,26 +718,37 @@ func (r *CompanyReconciler) reconcileEnginePolicy(
 // code the tenant supplies, and the metadata endpoint hands out the node's
 // credentials to whatever asks.
 func engineEgress(settings *crewletaiv1alpha1.NetworkPolicySettings) []*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration {
-	egress := []*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration{
-		// DNS, wherever the cluster's resolver runs (a kube-system
-		// Service, or a node-local cache on a link-local address).
-		networkingv1ac.NetworkPolicyEgressRule().WithPorts(
-			networkingv1ac.NetworkPolicyPort().WithProtocol(corev1.ProtocolUDP).WithPort(intstr.FromInt32(dnsPort)),
-			tcpPort(dnsPort)),
+	return append([]*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration{
+		dnsEgress(),
 		// The tenant's own namespace: what it runs beside the engine
 		// (an MCP server, a database) is the tenant's to reach.
 		networkingv1ac.NetworkPolicyEgressRule().WithTo(
 			networkingv1ac.NetworkPolicyPeer().WithPodSelector(metav1ac.LabelSelector())),
+	}, outsideEgress(&settings.Egress)...)
+}
+
+// dnsEgress admits DNS, wherever the cluster's resolver runs (a kube-system
+// Service, or a node-local cache on a link-local address).
+func dnsEgress() *networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration {
+	return networkingv1ac.NetworkPolicyEgressRule().WithPorts(
+		networkingv1ac.NetworkPolicyPort().WithProtocol(corev1.ProtocolUDP).WithPort(intstr.FromInt32(dnsPort)),
+		tcpPort(dnsPort))
+}
+
+// outsideEgress admits every address but the cloud metadata endpoints and
+// the egress's exceptCIDRs, and the egress's to peers.
+func outsideEgress(e *crewletaiv1alpha1.NetworkPolicyEgress) []*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration {
+	egress := []*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration{
 		networkingv1ac.NetworkPolicyEgressRule().WithTo(
 			networkingv1ac.NetworkPolicyPeer().WithIPBlock(networkingv1ac.IPBlock().
-				WithCIDR(anyIPv4).WithExcept(exceptCIDRs(settings.Egress.ExceptCIDRs, false)...)),
+				WithCIDR(anyIPv4).WithExcept(exceptCIDRs(e.ExceptCIDRs, false)...)),
 			networkingv1ac.NetworkPolicyPeer().WithIPBlock(networkingv1ac.IPBlock().
-				WithCIDR(anyIPv6).WithExcept(exceptCIDRs(settings.Egress.ExceptCIDRs, true)...))),
+				WithCIDR(anyIPv6).WithExcept(exceptCIDRs(e.ExceptCIDRs, true)...))),
 	}
-	if len(settings.Egress.To) > 0 {
-		to := make([]*networkingv1ac.NetworkPolicyPeerApplyConfiguration, 0, len(settings.Egress.To))
-		for i := range settings.Egress.To {
-			to = append(to, peerOf(&settings.Egress.To[i]))
+	if len(e.To) > 0 {
+		to := make([]*networkingv1ac.NetworkPolicyPeerApplyConfiguration, 0, len(e.To))
+		for i := range e.To {
+			to = append(to, peerOf(&e.To[i]))
 		}
 		egress = append(egress, networkingv1ac.NetworkPolicyEgressRule().WithTo(to...))
 	}

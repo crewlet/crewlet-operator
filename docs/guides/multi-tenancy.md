@@ -133,7 +133,8 @@ tier label above is the control plane's to set, so it does not.
 ## One namespace per tenant
 
 Give every tenant a namespace of its own, and create it before anything in
-it: the operator never creates namespaces. A namespace is what keeps tenants
+it: the operator creates no namespace unless the tenant's class asks
+([Namespaces the operator creates](#namespaces-the-operator-creates)). A namespace is what keeps tenants
 apart:
 
 - Every reference in a tenant's objects stays in its namespace, so one
@@ -175,6 +176,96 @@ Use an opaque id for the namespace, not the tenant's name: namespace names
 appear in DNS names, logs and metrics. The Company's `metadata.name` becomes
 part of the engine's object names; `spec.companyName` is the name people see,
 and it cannot change, because Crewlet derives every seat's identity from it.
+
+## Namespaces the operator creates
+
+A class can have the operator create each company's namespaces instead
+([ADR-0009](../../adr/0009-create-and-guard-each-companys-namespaces-when-its-class-asks.md)).
+Whoever writes the Company records then writes them into a namespace of its
+own, and needs no right to create namespaces, bind roles or write quotas and
+policies.
+For each accepted Company of the class the operator creates two namespaces:
+
+| Namespace | For |
+|---|---|
+| `<namePrefix><company>` (workload) | the engine, its Secrets, volumes, routes and policies |
+| `<namePrefix><company>-box` (boxes) | the company's boxes, and nothing else: no Secret of the engine's |
+
+```yaml
+apiVersion: crewlet.ai/v1alpha1
+kind: EngineClass
+metadata:
+  name: isolated
+spec:
+  # ... engine, data, exposure as above
+  networkPolicy:
+    mode: Isolated
+    egress:
+      exceptCIDRs: [10.0.0.0/8]
+  namespaces:
+    mode: PerCompany
+    perCompany:
+      namePrefix: co-
+      labels: {example.com/tier: team}
+      workload:
+        quota: {requests.cpu: "4", requests.memory: 8Gi, limits.memory: 16Gi}
+        containers:
+          defaultRequest: {cpu: 100m, memory: 256Mi}
+          default: {memory: 1Gi}
+      boxes:
+        quota: {pods: "8", requests.cpu: "4", limits.memory: 16Gi}
+        containers:
+          defaultRequest: {cpu: 250m, memory: 512Mi}
+          default: {memory: 2Gi}
+          max: {memory: 4Gi}
+```
+
+The operator keeps these guards on both, and applies them again on every
+reconcile, so a change to one is taken back:
+
+- the restricted Pod Security level, enforced, audited and warned at
+  `latest`;
+- a ResourceQuota (`quota`) and a LimitRange for each container
+  (`containers`), both named `crewlet-company`. A quota on CPU or memory
+  refuses a pod that does not state them, so give the containers defaults;
+- in the workload namespace, `crewlet-default-deny`, which refuses every
+  connection the engine's own policies do not admit, and
+  `crewlet-boxes-to-engine`, which admits the boxes namespace to the data
+  pods' public port;
+- in the boxes namespace, `crewlet-boxes`: nothing may connect to a box, and
+  a box may connect to DNS, its engine's public port and the egress path
+  alone: `boxes.egress` if the class sets it, else `networkPolicy.egress`,
+  never another box or the rest of the cluster.
+
+Each namespace carries the class's `labels`, and the operator's own:
+`app.kubernetes.io/managed-by: crewlet-operator`,
+`app.kubernetes.io/component` (`workload` or `boxes`), `crewlet.ai/company`
+and `crewlet.ai/company-namespace`, the Company's name and namespace. Those
+labels are how the operator knows a namespace is the Company's, since an
+owner reference cannot point from a namespace to a Company. It never adopts a
+namespace of the name without them: the Company reports
+`NamespacesReady=False` with `NamespaceTaken`, or `NamespaceTerminating` while
+an earlier one of the name is still being deleted. Two records namespaces
+with a Company of the same name share the names, so give each class its own
+`namePrefix`, or keep one records namespace per class.
+
+A Company cannot ask for any of this: its namespaces' names, labels, quota,
+limits and network rules are the class's, which only the cluster's
+administrators write. The Company still names its class, and
+`spec.deletionPolicy` decides what its deletion keeps. The class needs
+`networkPolicy.mode: Isolated`, since the workload namespace refuses what no
+policy admits.
+
+Once both namespaces are guarded, `status.namespaces.workload` and
+`status.namespaces.boxes` name them, `NamespacesReady` is `True` (`Guarded`),
+and `Ready` waits on it.
+
+When the Company is deleted, its finalizer deletes the boxes namespace once
+the engine has stopped, and the workload namespace under
+`deletionPolicy: Delete`. Under `Retain` the workload namespace stays, and a
+Company created again with the same name in the same namespace adopts it. A
+class that stops asking for the namespaces stops guarding them and reports
+none; they stay until the Company is deleted.
 
 ## Writing the objects: server-side apply
 

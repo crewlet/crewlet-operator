@@ -121,7 +121,9 @@ which overwrites it.
   running. Never apply a partial document.
 - Same-namespace references only; only the cluster-scoped `EngineClass` may
   reference another namespace.
-- The operator never creates namespaces.
+- The operator never creates namespaces, except under a class's
+  `namespaces.mode: PerCompany`, which has it create and guard each
+  company's workload and boxes namespaces (ADR-0009).
 - No admission webhooks in v1alpha1: validation is OpenAPI + CEL, so install
   never needs cert-manager.
 

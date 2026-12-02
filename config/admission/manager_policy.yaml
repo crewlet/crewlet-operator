@@ -9,7 +9,10 @@
 # app.kubernetes.io/managed-by=crewlet-operator, Secrets are Opaque, a
 # StatefulSet or a Job runs its pods as a company's engine ServiceAccount, without the
 # node's namespaces, host paths or privileged containers, and a budget or a
-# NetworkPolicy selects a company's engine pods and nothing else. It is in-tree admission (no webhook) and matches the manager's
+# NetworkPolicy selects a company's engine pods and nothing else. A namespace
+# it creates carries its labels and the restricted Pod Security level, and a
+# ResourceQuota, a LimitRange or a policy over a whole namespace goes only into
+# a namespace it created for a company (ADR-0009). It is in-tree admission (no webhook) and matches the manager's
 # ServiceAccount only. Reading every Secret stays possible: see
 # docs/guides/installing.md, "What the operator may do".
 apiVersion: admissionregistration.k8s.io/v1
@@ -26,6 +29,10 @@ spec:
     - apiGroups: [""]
       apiVersions: ["*"]
       resources: [secrets, serviceaccounts, services, persistentvolumeclaims]
+      operations: [CREATE, UPDATE, DELETE]
+    - apiGroups: [""]
+      apiVersions: ["*"]
+      resources: [namespaces, resourcequotas, limitranges]
       operations: [CREATE, UPDATE, DELETE]
     - apiGroups: [""]
       apiVersions: ["*"]
@@ -74,6 +81,12 @@ spec:
     expression: object.?spec.?selector.?matchLabels.orValue({})
   - name: podSelector
     expression: object.?spec.?podSelector.?matchLabels.orValue({})
+  # Whether the request's namespace is one the manager created for a company.
+  - name: companyNamespace
+    expression: >-
+      namespaceObject != null &&
+      namespaceObject.?metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet-operator' &&
+      namespaceObject.?metadata.?labels.orValue({})[?'crewlet.ai/company'].orValue('') != ''
   validations:
   - expression: request.operation == 'DELETE' || variables.managed
     messageExpression: >-
@@ -120,13 +133,30 @@ spec:
   # pods, by labels alone.
   - expression: >-
       request.resource.resource != 'networkpolicies' || request.operation == 'DELETE' ||
+      variables.companyNamespace ||
       (variables.podSelector[?'app.kubernetes.io/name'].orValue('') == 'crewlet' &&
       variables.podSelector[?'app.kubernetes.io/component'].orValue('') in ['data', 'seats', 'preflight'] &&
       variables.podSelector[?'crewlet.ai/company'].orValue('') != '' &&
       object.spec.podSelector.?matchExpressions.orValue([]).size() == 0)
     message: >-
       the operator's NetworkPolicies select only a company's engine pods: a podSelector of
-      app.kubernetes.io/name=crewlet, app.kubernetes.io/component data, seats or preflight and crewlet.ai/company
+      app.kubernetes.io/name=crewlet, app.kubernetes.io/component data, seats or preflight and crewlet.ai/company,
+      except in a namespace it created for a company
+  # A namespace is a company's, held to the restricted Pod Security level.
+  - expression: >-
+      request.resource.resource != 'namespaces' || request.operation == 'DELETE' ||
+      (object.metadata.labels[?'crewlet.ai/company'].orValue('') != '' &&
+      object.metadata.labels[?'crewlet.ai/company-namespace'].orValue('') != '' &&
+      object.metadata.labels[?'pod-security.kubernetes.io/enforce'].orValue('') == 'restricted')
+    message: >-
+      the operator creates only a company's namespaces: labelled crewlet.ai/company and
+      crewlet.ai/company-namespace, and pod-security.kubernetes.io/enforce=restricted
+  # A quota or limits bind a whole namespace: only one it created for a company.
+  - expression: >-
+      !(request.resource.resource in ['resourcequotas', 'limitranges']) || variables.companyNamespace
+    messageExpression: >-
+      request.resource.resource + ' ' + request.namespace + '/' + request.name +
+      ': the operator writes quotas and limits only in a namespace it created for a company'
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
