@@ -180,6 +180,8 @@ func (r *CompanyReconciler) activeDocument(ctx context.Context, c *crewletaiv1al
 		return ""
 	}
 	log := logf.FromContext(ctx)
+	// The operator's own token under every class: no operate route serves the
+	// document (GET /operate/v1/revision answers only its digest).
 	e, err := r.Engines.Engine(ctx, c)
 	if err != nil {
 		log.Info("Preflight validates crewlet.yaml alone: the engine cannot be reached", "reason", err.Error())
