@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -163,6 +164,56 @@ func (r *CompanyReconciler) ensureAPITokens(ctx context.Context, c *crewletaiv1a
 	})
 }
 
+// ensureOperateCredential returns the company's operate credential Secret,
+// creating it with a fresh credential if it does not exist. It is never
+// rewritten: the data pods' crewlet.yaml holds the digest of the one it holds,
+// and a platform may supply it from its own store instead (ensureGenerated).
+func (r *CompanyReconciler) ensureOperateCredential(ctx context.Context, c *crewletaiv1alpha1.Company) (*corev1.Secret, *held, error) {
+	return r.ensureGenerated(ctx, c, operateSecretName(c), componentOperate, func() (*corev1.Secret, *held, error) {
+		credential := make([]byte, apiTokenBytes)
+		if _, err := rand.Read(credential); err != nil {
+			return nil, nil, fmt.Errorf("generating the operate credential: %w", err)
+		}
+		return &corev1.Secret{
+			Data: map[string][]byte{crewletaiv1alpha1.OperateCredentialKey: []byte(base64.RawURLEncoding.EncodeToString(credential))},
+		}, nil, nil
+	})
+}
+
+// checkOperateCredential holds the pods back on an operate credential Secret
+// the platform supplies that lacks the credential, holds one too short to
+// guard the operate routes, or holds one of the engine's API tokens, which
+// Crewlet refuses to start on: that token would open the operate routes too.
+func checkOperateCredential(operate, tokens *corev1.Secret) *held {
+	key := crewletaiv1alpha1.OperateCredentialKey
+	credential := operate.Data[key]
+	var problem string
+	switch {
+	case len(credential) == 0:
+		problem = "it has no key " + key
+	case !apiTokenAlphabet.Match(credential):
+		problem = "its credential holds characters outside base64 and base64url"
+	case len(credential) < minAPITokenLength:
+		problem = fmt.Sprintf("its credential is %d characters long", len(credential))
+	default:
+		for _, id := range []string{render.TokenOperator, render.TokenAccess} {
+			if bytes.Equal(credential, tokens.Data[id]) {
+				problem = fmt.Sprintf("its credential is the engine's %s API token, in Secret %s", id, tokens.Name)
+			}
+		}
+	}
+	if problem == "" {
+		return nil
+	}
+	return &held{
+		reason: crewletaiv1alpha1.ReasonOperateCredentialInvalid,
+		message: fmt.Sprintf("Secret %s/%s does not hold an operate credential the engine can be granted: %s. Its key %s must "+
+			"be at least %d characters of base64, base64url or hex, as long as %d random bytes in unpadded base64url, and none "+
+			"of the engine's API tokens; or delete the Secret to have the operator generate it.",
+			operate.Namespace, operate.Name, problem, key, minAPITokenLength, apiTokenBytes),
+	}
+}
+
 // ensureGenerated returns the Secret of the name given, creating it from
 // generate when it does not exist, and never changes the data of a Secret
 // that does. generate may refuse, with the hold it puts on the pods.
@@ -291,6 +342,15 @@ func tokensOf(secret *corev1.Secret) render.APITokens {
 		Operator: string(secret.Data[render.TokenOperator]),
 		Access:   string(secret.Data[render.TokenAccess]),
 	}
+}
+
+// operateCredentialOf reads the credential an operate credential Secret
+// holds: empty for none, where the class grants no operate route.
+func operateCredentialOf(secret *corev1.Secret) string {
+	if secret == nil {
+		return ""
+	}
+	return string(secret.Data[crewletaiv1alpha1.OperateCredentialKey])
 }
 
 // applyAPIAccess writes the Secret the Company's status.apiAccessSecretRef

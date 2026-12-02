@@ -106,6 +106,11 @@ var (
 	// is draining for a shutdown, has no company yet, or its posture is shed
 	// or stuck. The *NotReadyError behind it names which.
 	ErrNotReady = errors.New("the engine is not ready")
+
+	// ErrNoRoute is a 404 no_route: the engine serves nothing at the path.
+	// It is how the operate routes answer a caller outside the grant's
+	// allowed sources, and every caller of an engine that grants none.
+	ErrNoRoute = errors.New("the engine serves no route at this path")
 )
 
 // The engine's error codes this package maps onto a sentinel. Every refusal the
@@ -120,6 +125,7 @@ const (
 	codeConfigManaged     = "config_managed"
 	codeSeatHeld          = "seat_held"
 	codeBodyTooLarge      = "body_too_large"
+	codeNoRoute           = "no_route"
 )
 
 // codesForbidden are the refusals of a credential the engine accepted: the
@@ -160,7 +166,7 @@ var codesWithProblems = map[string]struct{}{
 //
 // It matches ErrUnauthorized, ErrForbidden, ErrRevisionAdvanced,
 // ErrAlreadyConfigured, ErrNoActiveRevision, ErrConfigManaged,
-// ErrRevisionUnreadable and ErrUnavailable with errors.Is where its status
+// ErrRevisionUnreadable, ErrUnavailable and ErrNoRoute with errors.Is where its status
 // and code say so, so a caller can branch on the sentinel and still read the
 // engine's message.
 type APIError struct {
@@ -267,6 +273,10 @@ func (e *APIError) Is(target error) bool {
 		// the revision it was built on and 409 for one that named none,
 		// and either way what moved is the company's revision.
 		return e.Code == codeRevisionAdvanced
+	case ErrNoRoute:
+		// By code and status together: a proxy's 404 says nothing about
+		// what the engine serves.
+		return e.StatusCode == http.StatusNotFound && e.Code == codeNoRoute
 	case ErrAlreadyConfigured:
 		return e.Code == codeAlreadyConfigured
 	case ErrNoActiveRevision:

@@ -330,14 +330,20 @@ func unitTree(parts []*part) map[string]unitFacts {
 // applied. The generation change queues the Company again.
 func (run *configRun) patchCompanyStatus(ctx context.Context) error {
 	if run.secretsSynced == nil && run.configApplied == nil && run.engineHealthy == nil && run.identityClaimed == nil &&
-		run.config == nil && run.placement == nil {
+		run.operateServed == nil && !run.operateUngranted && run.config == nil && run.placement == nil {
 		return nil
 	}
 	company := run.company
 	generation := company.Generation
 	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		base := company.DeepCopy()
-		for _, c := range []*metav1.Condition{run.secretsSynced, run.configApplied, run.engineHealthy, run.identityClaimed} {
+		if run.operateUngranted {
+			meta.RemoveStatusCondition(&company.Status.Conditions, crewletaiv1alpha1.ConditionOperateServed)
+		}
+		conditions := []*metav1.Condition{
+			run.secretsSynced, run.configApplied, run.engineHealthy, run.identityClaimed, run.operateServed,
+		}
+		for _, c := range conditions {
 			if c == nil {
 				continue
 			}
