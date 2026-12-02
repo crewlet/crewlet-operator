@@ -1851,6 +1851,67 @@ func TestEngineClassDictation(t *testing.T) {
 	expect(t, k8sClient.Create(ctx, empty), "spec.dictation in body should have at least 1 properties")
 }
 
+// TestEngineClassOperate covers spec.operate: the blocks the operator's pods
+// call from, each a canonical CIDR narrower than /0, as Crewlet takes
+// operate.allowed_sources (TestContractOperateAllowedSources); and an empty
+// block, which would grant the routes to nobody, is refused.
+func TestEngineClassOperate(t *testing.T) {
+	const msgSources = "allowedSources must be canonical CIDRs"
+	operate := func(sources ...string) func(*v1.EngineClass) {
+		return func(c *v1.EngineClass) { c.Spec.Operate = v1.OperateSettings{AllowedSources: sources} }
+	}
+	const (
+		apiHost   = "{{uid}}.api.internal.example.com"
+		msgRouted = "operate with an API route (exposure.api mode Gateway or Ingress) needs exposure.trustedProxies"
+	)
+	gatewayAPI := v1.APIExposure{Mode: v1.APIExposureGateway, Gateway: gatewayExposure(), Hostname: apiHost}
+	ingressAPI := v1.APIExposure{
+		Mode: v1.APIExposureIngress, Ingress: ingressWithTLS("{{name}}-api-tls"), Hostname: apiHost,
+	}
+	proxies := []string{"10.244.12.0/24"}
+	// routed grants the operate routes to the operator's node pool beside an
+	// API route, with the trusted proxies given.
+	routed := func(api v1.APIExposure, trusted []string) func(*v1.EngineClass) {
+		return func(c *v1.EngineClass) {
+			c.Spec.Operate = v1.OperateSettings{AllowedSources: []string{"10.244.20.0/24"}}
+			c.Spec.Exposure.API = api
+			c.Spec.Exposure.TrustedProxies = trusted
+		}
+	}
+	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
+		{name: "IPv4 and IPv6 pod networks are accepted", mutate: operate("10.244.0.0/16", "fd00:10:244::/56")},
+		{name: "an address without a prefix is refused", mutate: operate("10.0.0.7"), want: msgSources},
+		{name: "a block with host bits set is refused", mutate: operate("10.0.0.7/8"), want: msgSources},
+		{name: "every IPv4 address is refused", mutate: operate("0.0.0.0/0"), want: msgSources},
+		{name: "every IPv6 address is refused", mutate: operate("::/0"), want: msgSources},
+		{name: "a repeated block is refused", mutate: operate("10.244.0.0/16", "10.244.0.0/16"), want: "Duplicate value"},
+		{
+			name:   "a grant beside a Gateway API route without trusted proxies is refused",
+			mutate: routed(gatewayAPI, nil),
+			want:   msgRouted,
+		},
+		{
+			name:   "a grant beside an Ingress API route without trusted proxies is refused",
+			mutate: routed(ingressAPI, nil),
+			want:   msgRouted,
+		},
+		{name: "a grant beside a Gateway API route with trusted proxies is accepted", mutate: routed(gatewayAPI, proxies)},
+		{name: "a grant beside an Ingress API route with trusted proxies is accepted", mutate: routed(ingressAPI, proxies)},
+	})
+
+	content, err := runtime.DefaultUnstructuredConverter.ToUnstructured(
+		engineClass("", namespacePrefix(newNamespace(t))+"-empty-operate"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty := &unstructured.Unstructured{Object: content}
+	empty.SetGroupVersionKind(v1.GroupVersion.WithKind("EngineClass"))
+	if err := unstructured.SetNestedMap(empty.Object, map[string]any{}, "spec", "operate"); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, k8sClient.Create(ctx, empty), "spec.operate.allowedSources: Required value")
+}
+
 // TestEngineClassFloorFollowsTheObjects covers the floor on a class's data
 // volume across a change of where it keeps files: a class at the S3 floor
 // may not move its files into the stream's bucket, whose floor is higher,

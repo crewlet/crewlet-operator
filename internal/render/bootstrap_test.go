@@ -63,6 +63,9 @@ type bootstrapCase struct {
 	// dictation is the class's dictation, which a case rendered from
 	// another's input gives that input's class.
 	dictation v1alpha1.DictationSettings
+	// operate is the class's operate grant, which a case rendered from
+	// another's input gives that input's class, with testOperateCredential.
+	operate []string
 	// advisories are the advisories Crewlet's validator gives the Tier A,
 	// about a choice of the platform's that the render carries through.
 	advisories []advisory
@@ -157,8 +160,23 @@ func bootstrapCases() []bootstrapCase {
 			name: "dictation", from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
 			dictation: testDictation,
 		},
+		// A class that grants the operator the operate routes.
+		{
+			name: caseOperate, from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
+			operate: testOperateSources,
+		},
 	}
 }
+
+// caseOperate is the bootstrap case whose class grants the operate routes.
+const caseOperate = "operate"
+
+// testOperateCredential is the operate credential of the cases whose class
+// grants the operate routes: 43 characters, as the operator mints one.
+const testOperateCredential = "test-operate-credential-0123456789abcdefghi"
+
+// testOperateSources are the operate grant's allowed sources in those cases.
+var testOperateSources = []string{"10.244.0.0/16", "fd00:10:244::/56"}
 
 // testDictation is a class's dictation with every limit set, inside Crewlet's
 // ranges, and a recognizer prepared on the data volume.
@@ -201,6 +219,10 @@ func (c *bootstrapCase) input(t *testing.T) *BootstrapInput {
 	}
 	if c.dictation != (v1alpha1.DictationSettings{}) {
 		in.Class.Spec.Dictation = c.dictation
+	}
+	if c.operate != nil {
+		in.Class.Spec.Operate.AllowedSources = c.operate
+		in.OperateCredential = testOperateCredential
 	}
 	return in
 }

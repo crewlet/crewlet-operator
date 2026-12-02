@@ -451,6 +451,20 @@ type IntegrationSurface struct {
 	Seats []string
 }
 
+// OperateCapabilities is what an engine serves on its operate routes, as GET
+// /operate/capabilities answers it to the holder of its operate grant. A
+// caller switches a behaviour on by a feature, never by Version.
+type OperateCapabilities struct {
+	// Schema is the document's own version, which only gains fields.
+	Schema int
+	// Version is the engine's version, for a person reading it.
+	Version string
+	// Versions are the operate versions served, such as v1, oldest first.
+	Versions []string
+	// Features are the features served, such as operate.backup.
+	Features []string
+}
+
 // Fleet is the engine's view of its fleet: the live nodes, the seat leases and
 // the agent seats no live node may run, read from the coordination store's
 // lease table, so every node of the fleet answers the same.

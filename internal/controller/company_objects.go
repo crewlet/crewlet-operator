@@ -32,6 +32,7 @@ const (
 	componentWebhooks  = "webhooks"
 	componentArtifacts = "artifacts"
 	componentKeyring   = "keyring"
+	componentOperate   = "operate"
 )
 
 // The names of the objects the operator creates for a Company. Every one is
@@ -42,6 +43,7 @@ const (
 func keyringSecretName(c *crewletaiv1alpha1.Company) string   { return c.Name + "-keyring" }
 func apiTokensSecretName(c *crewletaiv1alpha1.Company) string { return c.Name + "-api-tokens" }
 func apiAccessSecretName(c *crewletaiv1alpha1.Company) string { return c.Name + "-api-access" }
+func operateSecretName(c *crewletaiv1alpha1.Company) string   { return c.Name + "-operate" }
 func bootstrapSecretName(c *crewletaiv1alpha1.Company) string { return c.Name + "-bootstrap" }
 func serviceAccountName(c *crewletaiv1alpha1.Company) string  { return c.Name + "-engine" }
 func engineServiceName(c *crewletaiv1alpha1.Company) string   { return c.Name + "-engine" }

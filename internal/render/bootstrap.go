@@ -175,6 +175,10 @@ type BootstrapInput struct {
 	// ArtifactsURL is Crewlet's api.artifacts.external_url, the Company's
 	// status.endpoints.artifactsBaseURL. Empty opens no artifact listener.
 	ArtifactsURL string
+	// OperateCredential is the company's operate credential, read from its
+	// operate Secret while the class sets spec.operate. Only its SHA-256 is
+	// written.
+	OperateCredential string
 }
 
 // ErrNoAddress is a data pod's Tier A asked for without an address the engine
@@ -242,6 +246,10 @@ func (e *VolumeError) Sizes() (volume, least string) {
 // Unwrap makes a VolumeError ErrVolumeTooSmall for errors.Is.
 func (e *VolumeError) Unwrap() error { return ErrVolumeTooSmall }
 
+// ErrNoOperateCredential is a data pod's Tier A asked for with a class that
+// grants the operate routes and no credential to grant them with.
+var ErrNoOperateCredential = errors.New("a class that sets spec.operate needs the company's operate credential")
+
 // ErrKeyringInvalid is a Tier A asked for with a keyring the engine could not
 // use: no key, an active key it does not hold, an id that is not a valid key
 // id, or material that is not base64 of 32 bytes. The keyring is a Secret's,
@@ -295,6 +303,43 @@ type bootstrapDoc struct {
 	Secrets      keyringDoc      `json:"secrets"`
 	Retention    retentionDoc    `json:"retention,omitzero"`
 	Dictation    dictationDoc    `json:"dictation,omitzero"`
+	Operate      *operateDoc     `json:"operate,omitempty"`
+}
+
+// operateDoc is the operate block: the credential's digest, never the
+// credential, so the rendered file opens nothing.
+type operateDoc struct {
+	CredentialSHA256 string   `json:"credential_sha256"`
+	AllowedSources   []string `json:"allowed_sources"`
+	BackupDir        string   `json:"backup_dir"`
+}
+
+// OperatePrefix is the path prefix of the engine's operate routes
+// (Crewlet's auth.OperatePrefix), which no route of the operator forwards.
+const OperatePrefix = "/operate/"
+
+// OperateBackupDir is where an operate backup is written: on the data volume,
+// beside the store it copies, a new directory per backup.
+const OperateBackupDir = DataDir + "/operate-backups"
+
+// operateOf is the operate block a class grants with credential, or nil where
+// it grants none.
+func operateOf(class *v1alpha1.EngineClass, credential string) (*operateDoc, error) {
+	sources := class.Spec.Operate.AllowedSources
+	if len(sources) == 0 {
+		return nil, nil
+	}
+	if credential == "" {
+		return nil, fmt.Errorf("%w: EngineClass %s", ErrNoOperateCredential, class.Name)
+	}
+	sum := sha256.Sum256([]byte(credential))
+	return &operateDoc{CredentialSHA256: hex.EncodeToString(sum[:]), AllowedSources: sources, BackupDir: OperateBackupDir}, nil
+}
+
+// OperateGranted reports whether a class grants the operator its companies'
+// operate routes.
+func OperateGranted(class *v1alpha1.EngineClass) bool {
+	return len(class.Spec.Operate.AllowedSources) > 0
 }
 
 type nodeDoc struct {
@@ -590,9 +635,13 @@ const keyringKeyBytes = 32
 // The limits of the companies' sign-in policy are the class's (spec.signIn):
 // api.auth.limits and api.auth.accept_insecure, and so is the issuer of
 // api.auth.oidc, whose client is each Company's own. So is dictation
-// (spec.dictation), which only a node serving the API serves.
+// (spec.dictation), which only a node serving the API serves. Where the class
+// sets spec.operate, the data pods serve the operate routes to its
+// allowedSources with OperateCredential, whose digest alone is written.
 //
-// It fails when an address is missing (ErrNoAddress); when an address is one
+// It fails when an address is missing (ErrNoAddress); when the class grants
+// the operate routes and no credential is given (ErrNoOperateCredential), the
+// operator's own fault; when an address is one
 // Crewlet refuses to start on (an *AddressError, ErrAddressRefused); when the
 // data volume gives a stream under what a fresh node reserves on it (a
 // *VolumeError, ErrVolumeTooSmall); when the
@@ -624,6 +673,10 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 		return nil, err
 	}
 	keyring, err := keyringOf(in.Keyring)
+	if err != nil {
+		return nil, err
+	}
+	operate, err := operateOf(in.Class, in.OperateCredential)
 	if err != nil {
 		return nil, err
 	}
@@ -684,6 +737,7 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 		Secrets:      keyring,
 		Retention:    retentionDoc{BackupOwner: in.Class.Spec.Retention.BackupOwner},
 		Dictation:    dictationOf(in.Class.Spec.Dictation),
+		Operate:      operate,
 	}
 	if LeafOpen(in.Company, in.Class) {
 		doc.Stream.Leaf = &leafDoc{Port: LeafPort}

@@ -235,6 +235,9 @@ func startDataPod(t *testing.T, in *BootstrapInput, env ...string) (*enginetest.
 		delete(api, "artifacts")
 		doc["store"].(map[string]any)["path"] = filepath.Join(dir, "store", "crewlet.db")
 		doc["stream"].(map[string]any)["store_dir"] = filepath.Join(dir, "stream")
+		if operate, ok := doc["operate"].(map[string]any); ok {
+			operate["backup_dir"] = filepath.Join(dir, "operate-backups")
+		}
 		out, err := yaml.Marshal(doc)
 		if err != nil {
 			t.Fatal(err)
@@ -667,6 +670,91 @@ func TestContractTrustedProxies(t *testing.T) {
 				t.Errorf("crewlet validate did not refuse api.trusted_proxies[0] %q:\n%s\n%s", block, stdout, stderr)
 			}
 		})
+	}
+}
+
+// TestContractOperateAllowedSources ties the API's rule on an EngineClass's
+// spec.operate.allowedSources to Crewlet's: an address without a prefix, a /0
+// and a block with host bits set, each of which the API refuses, are refused
+// by the engine at operate.allowed_sources too, so the API refuses nothing a
+// data pod would start with.
+func TestContractOperateAllowedSources(t *testing.T) {
+	for _, block := range []string{"10.0.0.7", "0.0.0.0/0", "10.0.0.7/8"} {
+		t.Run(block, func(t *testing.T) {
+			c := bootstrapCases()[0]
+			c.operate = []string{block}
+			doc, err := Bootstrap(c.input(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, stdout, stderr, _ := verdict(t, bootstrapEnv(doc), "-tier", "bootstrap", write(t, "crewlet.yaml", doc.YAML))
+			refused := slices.ContainsFunc(got.Problems, func(raw json.RawMessage) bool {
+				var p struct{ Path string }
+				return json.Unmarshal(raw, &p) == nil && p.Path == "operate.allowed_sources[0]"
+			})
+			if got.Valid || !refused {
+				t.Errorf("crewlet validate did not refuse operate.allowed_sources[0] %q:\n%s\n%s", block, stdout, stderr)
+			}
+		})
+	}
+}
+
+// TestContractOperateCredentialIsNoAPIToken ties the operator's refusal of an
+// operate credential that is one of the engine's API tokens
+// (checkOperateCredential) to Crewlet's: the engine refuses to start on such
+// a grant, since that token would open the operate routes too.
+func TestContractOperateCredentialIsNoAPIToken(t *testing.T) {
+	for _, token := range []string{testTokens.Operator, testTokens.Access} {
+		c := bootstrapCases()[0]
+		c.operate = testOperateSources
+		in := c.input(t)
+		in.OperateCredential = token
+		doc, err := Bootstrap(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, stdout, stderr, _ := verdict(t, bootstrapEnv(doc), "-tier", "bootstrap", write(t, "crewlet.yaml", doc.YAML))
+		refused := slices.ContainsFunc(got.Problems, func(raw json.RawMessage) bool {
+			var p struct{ Path string }
+			return json.Unmarshal(raw, &p) == nil && p.Path == "operate.credential_sha256"
+		})
+		if got.Valid || !refused {
+			t.Errorf("crewlet validate did not refuse an operate credential that is an API token:\n%s\n%s", stdout, stderr)
+		}
+	}
+}
+
+// TestContractOperateGrantOpensTheOperateRoutesAlone runs a data pod whose
+// class grants the operate routes, as the operator renders it: the engine
+// admits the credential whose digest alone the file holds on GET
+// /operate/capabilities, and refuses the operator's admin token there; and a
+// pod whose grant does not name the caller's address answers it as an
+// unserved path.
+func TestContractOperateGrantOpensTheOperateRoutesAlone(t *testing.T) {
+	ctx := t.Context()
+	c := bootstrapCases()[0]
+	c.operate = []string{"127.0.0.0/8"}
+	e, doc := startDataPod(t, c.input(t))
+	if bytes.Contains(doc.YAML, []byte(testOperateCredential)) {
+		t.Fatalf("the data pod's crewlet.yaml holds the operate credential:\n%s", doc.YAML)
+	}
+	granted := engine.New(e.URL, testOperateCredential)
+	got, err := granted.OperateCapabilities(ctx)
+	if err != nil {
+		t.Fatalf("OperateCapabilities() with the credential: %v", err)
+	}
+	if !slices.Contains(got.Versions, "v1") {
+		t.Errorf("OperateCapabilities() = %+v, want version v1 served", got)
+	}
+	if _, err := e.Client().OperateCapabilities(ctx); !errors.Is(err, engine.ErrUnauthorized) {
+		t.Errorf("OperateCapabilities() with the operator's admin token = %v, want ErrUnauthorized", err)
+	}
+
+	elsewhere := bootstrapCases()[0]
+	elsewhere.operate = testOperateSources
+	e, _ = startDataPod(t, elsewhere.input(t))
+	if _, err := engine.New(e.URL, testOperateCredential).OperateCapabilities(ctx); !errors.Is(err, engine.ErrNoRoute) {
+		t.Errorf("OperateCapabilities() from outside the allowed sources = %v, want ErrNoRoute", err)
 	}
 }
 
