@@ -620,6 +620,13 @@ const (
 	// message says what to repair.
 	ReasonOperateCredentialInvalid = "OperateCredentialInvalid"
 
+	// ReasonAccessTokenWithdrawn is RuntimeReady=False while the class
+	// publishes no access token and the engine's running crewlet.yaml still
+	// admits the one it published, and something holds back a new one: the
+	// operator stops the engine until it can render one without it. The
+	// message names what holds it.
+	ReasonAccessTokenWithdrawn = "AccessTokenWithdrawn"
+
 	// ReasonObjectCredentialsInvalid is RuntimeReady=False when a key of the
 	// Company's spec.objects.credentialsSecretRef holds a ${NAME} reference.
 	// The operator writes both keys into the engine's crewlet.yaml as they

@@ -994,6 +994,39 @@ var _ = Describe("Company runtime", func() {
 			Expect(company.Status.APIAccessSecretRef.Name).To(Equal(accessName))
 		})
 
+		It("stops the engine when something holds back a crewlet.yaml without the withdrawn token", func() {
+			class := newClass(func(c *crewletaiv1alpha1.EngineClass) {
+				c.Spec.Operate.AllowedSources = []string{"10.244.20.0/24"}
+			})
+			company := reconciled(newCompany(class.Name))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)))
+
+			By("withdrawing the token while a founder seed's Secret is missing")
+			updateClass(class, none)
+			updateCompany(company, func(c *crewletaiv1alpha1.Company) {
+				c.Spec.Founder = crewletaiv1alpha1.FounderSeed{
+					Seat: "founder", InvitationSecretRef: crewletaiv1alpha1.SecretReference{Name: "nimbus-missing-seed"},
+				}
+			})
+			company = reconciled(company)
+			runtimeReady := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonAccessTokenWithdrawn))
+			Expect(runtimeReady.Message).To(ContainSubstring(crewletaiv1alpha1.ReasonSecretNotFound))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)), "the old crewlet.yaml still admits the token")
+			absent(&corev1.Secret{}, accessName)
+			Expect(company.Status.APIAccessSecretRef.Name).To(BeEmpty())
+
+			By("running again on a crewlet.yaml without it once nothing holds it back")
+			updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.Founder = crewletaiv1alpha1.FounderSeed{} })
+			company = reconciled(company)
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)))
+			bootstrap := &corev1.Secret{}
+			get(bootstrap, bootstrapName)
+			ids, err := render.TokenIDsOf(bootstrap.Data[configFile])
+			Expect(err).NotTo(HaveOccurred())
+			Expect(ids).To(Equal([]string{render.TokenOperator}))
+		})
+
 		It("runs on a supplied tokens Secret that holds the operator's token alone", func() {
 			class := newClass(none)
 			supplier := &corev1.ConfigMap{Namespace: namespace, Name: "token-supplier"}

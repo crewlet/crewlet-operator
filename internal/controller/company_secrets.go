@@ -432,28 +432,6 @@ func (r *CompanyReconciler) applyAPIAccess(ctx context.Context, c *crewletaiv1al
 	return r.apply(ctx, c, secretGVK, apiAccessSecretName(c), secret)
 }
 
-// removeAPIAccess deletes the Secret status.apiAccessSecretRef named, for a
-// class that publishes no access token: the token it holds no longer opens
-// the engine. One the Company does not control is not the operator's.
-func (r *CompanyReconciler) removeAPIAccess(ctx context.Context, c *crewletaiv1alpha1.Company) error {
-	secret := &corev1.Secret{}
-	err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: c.Namespace, Name: apiAccessSecretName(c)}, secret)
-	if apierrors.IsNotFound(err) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("reading Secret %s/%s: %w", c.Namespace, apiAccessSecretName(c), err)
-	}
-	if !metav1.IsControlledBy(secret, c) {
-		return nil
-	}
-	err = r.Delete(ctx, secret, client.Preconditions{UID: &secret.UID})
-	if err != nil && !apierrors.IsNotFound(err) {
-		return fmt.Errorf("deleting Secret %s/%s: %w", c.Namespace, secret.Name, err)
-	}
-	return nil
-}
-
 // platformValue is one value the engine's pods are given from a Secret the
 // EngineClass references in the platform's namespace.
 type platformValue struct {

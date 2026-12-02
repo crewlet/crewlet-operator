@@ -19,6 +19,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+	"sigs.k8s.io/yaml"
 
 	"github.com/crewlet/crewlet-operator/api/v1alpha1"
 )
@@ -276,6 +277,27 @@ type Keyring struct {
 // Access is empty where the class publishes no access token.
 type APITokens struct {
 	Operator, Access string
+}
+
+// TokenIDsOf reads the ids of api.auth.tokens from a rendered crewlet.yaml.
+func TokenIDsOf(document []byte) ([]string, error) {
+	var doc struct {
+		API struct {
+			Auth struct {
+				Tokens []struct {
+					ID string `json:"id"`
+				} `json:"tokens"`
+			} `json:"auth"`
+		} `json:"api"`
+	}
+	if err := yaml.Unmarshal(document, &doc); err != nil {
+		return nil, fmt.Errorf("reading api.auth.tokens: %w", err)
+	}
+	ids := make([]string, 0, len(doc.API.Auth.Tokens))
+	for _, t := range doc.API.Auth.Tokens {
+		ids = append(ids, t.ID)
+	}
+	return ids, nil
 }
 
 // PublishesAccessToken reports whether a class's companies get an access token
