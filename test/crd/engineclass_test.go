@@ -1812,6 +1812,37 @@ func TestEngineClassDictation(t *testing.T) {
 	expect(t, k8sClient.Create(ctx, empty), "spec.dictation in body should have at least 1 properties")
 }
 
+// TestEngineClassOperate covers spec.operate: the blocks the operator's pods
+// call from, each a canonical CIDR narrower than /0, as Crewlet takes
+// operate.allowed_sources (TestContractOperateAllowedSources); and an empty
+// block, which would grant the routes to nobody, is refused.
+func TestEngineClassOperate(t *testing.T) {
+	const msgSources = "allowedSources must be canonical CIDRs"
+	operate := func(sources ...string) func(*v1.EngineClass) {
+		return func(c *v1.EngineClass) { c.Spec.Operate = v1.OperateSettings{AllowedSources: sources} }
+	}
+	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
+		{name: "IPv4 and IPv6 pod networks are accepted", mutate: operate("10.244.0.0/16", "fd00:10:244::/56")},
+		{name: "an address without a prefix is refused", mutate: operate("10.0.0.7"), want: msgSources},
+		{name: "a block with host bits set is refused", mutate: operate("10.0.0.7/8"), want: msgSources},
+		{name: "every IPv4 address is refused", mutate: operate("0.0.0.0/0"), want: msgSources},
+		{name: "every IPv6 address is refused", mutate: operate("::/0"), want: msgSources},
+		{name: "a repeated block is refused", mutate: operate("10.244.0.0/16", "10.244.0.0/16"), want: "Duplicate value"},
+	})
+
+	content, err := runtime.DefaultUnstructuredConverter.ToUnstructured(
+		engineClass("", namespacePrefix(newNamespace(t))+"-empty-operate"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty := &unstructured.Unstructured{Object: content}
+	empty.SetGroupVersionKind(v1.GroupVersion.WithKind("EngineClass"))
+	if err := unstructured.SetNestedMap(empty.Object, map[string]any{}, "spec", "operate"); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, k8sClient.Create(ctx, empty), "spec.operate.allowedSources: Required value")
+}
+
 // TestEngineClassFloorFollowsTheObjects covers the floor on a class's data
 // volume across a change of where it keeps files: a class at the S3 floor
 // may not move its files into the stream's bucket, whose floor is higher,

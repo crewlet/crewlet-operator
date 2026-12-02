@@ -88,7 +88,12 @@ type configRun struct {
 	// identityClaimed is IdentityClaimed, decided wherever the engine's
 	// health was read.
 	identityClaimed *metav1.Condition
-	config          *crewletaiv1alpha1.ConfigStatus
+	// operateServed is OperateServed, decided where the engine's health was
+	// read; operateUngranted removes it, for a class that grants no
+	// operate route.
+	operateServed    *metav1.Condition
+	operateUngranted bool
+	config           *crewletaiv1alpha1.ConfigStatus
 	// wrote is whether this reconcile activated a revision.
 	wrote bool
 	// confirmed is the revision, empty for none, that this reconcile found
@@ -296,6 +301,7 @@ func (run *configRun) reconcileDocument(ctx context.Context) (ctrl.Result, error
 		return run.engineFailed(ctx, eng, err), nil
 	}
 	health, healthErr := run.readHealth(ctx, eng)
+	run.readOperate(ctx)
 	result = run.verifyApplied(ctx, eng, health, healthErr, result)
 	run.narrowPlacement(ctx, eng, health, healthErr)
 	result = run.holdResync(result)
@@ -2134,6 +2140,59 @@ func (run *configRun) readHealth(ctx context.Context, eng *engine.Client) (engin
 		run.health[t.Key] = t
 	}
 	return health, healthErr
+}
+
+// readOperate asks the engine what it serves on its operate routes, with the
+// credential the operator minted, for OperateServed. A class that grants no
+// operate route leaves the Company without the condition.
+func (run *configRun) readOperate(ctx context.Context) {
+	if !render.OperateGranted(run.class) {
+		run.operateUngranted = true
+		return
+	}
+	var capabilities engine.OperateCapabilities
+	eng, err := run.Engines.Operate(ctx, run.company)
+	if err == nil {
+		capabilities, err = eng.OperateCapabilities(ctx)
+	}
+	if err != nil {
+		logf.FromContext(ctx).V(1).Info("Failed to read the engine's operate capabilities", "error", err.Error())
+	}
+	rolledOut := meta.IsStatusConditionTrue(run.company.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady)
+	run.operateServed = operateServed(capabilities, err, rolledOut, run.class.Name, operateSecretName(run.company))
+}
+
+// operateServed is the OperateServed condition for what the engine answered
+// the operator's GET /operate/capabilities. rolledOut is whether every data
+// pod runs the current crewlet.yaml (RuntimeReady): until then a refusal may
+// be a pod that does not hold the grant yet, which only says to wait.
+func operateServed(capabilities engine.OperateCapabilities, err error, rolledOut bool, class, secret string) *metav1.Condition {
+	c := &metav1.Condition{Type: crewletaiv1alpha1.ConditionOperateServed}
+	refused := errors.Is(err, engine.ErrNoRoute) || errors.Is(err, engine.ErrUnauthorized)
+	switch {
+	case err == nil:
+		c.Status, c.Reason = metav1.ConditionTrue, crewletaiv1alpha1.ReasonOperateServed
+		c.Message = fmt.Sprintf("The engine serves its operate routes to the operator: version %s; features %s.",
+			strings.Join(capabilities.Versions, ", "), strings.Join(capabilities.Features, ", "))
+	case refused && !rolledOut:
+		c.Status, c.Reason = metav1.ConditionUnknown, crewletaiv1alpha1.ReasonOperateNotReported
+		c.Message = ended("The engine's data pods do not all run the current crewlet.yaml yet (RuntimeReady), which " +
+			"grants the operate routes; they refused the operator meanwhile: " + err.Error())
+	case errors.Is(err, engine.ErrNoRoute):
+		c.Status, c.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonOperateUnserved
+		c.Message = fmt.Sprintf("The engine answers the operator's operate requests as a path it does not serve: the "+
+			"address the operator's pod calls from is outside EngineClass %s's spec.operate.allowedSources. Name the "+
+			"blocks the operator's pods have addresses in, as the engine sees them.", class)
+	case errors.Is(err, engine.ErrUnauthorized):
+		c.Status, c.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonOperateCredentialRefused
+		c.Message = fmt.Sprintf("The engine refuses the operate credential in Secret %s: the data pods run a crewlet.yaml "+
+			"that holds the digest of another one. They restart onto the Secret's credential once the operator writes it.",
+			secret)
+	default:
+		c.Status, c.Reason = metav1.ConditionUnknown, crewletaiv1alpha1.ReasonOperateNotReported
+		c.Message = ended("The engine's operate routes could not be read: " + err.Error())
+	}
+	return c
 }
 
 // engineHealthy is the EngineHealthy condition for the alarms every live node

@@ -27,6 +27,11 @@ type EngineResolver interface {
 	// does not exist, for one) and is reported on the Company; the reconcile
 	// tries again later.
 	Engine(ctx context.Context, c *crewletaiv1alpha1.Company) (*engine.Client, error)
+
+	// Operate returns a client for the Company's engine authenticated with
+	// its operate credential, for the operate routes alone. An error says
+	// the credential cannot be read yet.
+	Operate(ctx context.Context, c *crewletaiv1alpha1.Company) (*engine.Client, error)
 }
 
 // InClusterEngines resolves a Company's engine to its first data pod, through
@@ -64,6 +69,24 @@ func (e *InClusterEngines) Engine(ctx context.Context, c *crewletaiv1alpha1.Comp
 		return nil, fmt.Errorf("the engine's API tokens Secret %s has no %q token", ref, render.TokenOperator)
 	}
 	return engine.New(dataPodURL(c), string(token), engine.WithHTTPClient(e.HTTPClient)), nil
+}
+
+// Operate implements EngineResolver, with the credential from the Company's
+// operate credential Secret, at the same address as Engine.
+func (e *InClusterEngines) Operate(ctx context.Context, c *crewletaiv1alpha1.Company) (*engine.Client, error) {
+	ref := types.NamespacedName{Namespace: c.Namespace, Name: operateSecretName(c)}
+	secret := &corev1.Secret{}
+	if err := e.Reader.Get(ctx, ref, secret); err != nil {
+		if apierrors.IsNotFound(err) {
+			return nil, fmt.Errorf("the engine's operate credential Secret %s does not exist yet", ref)
+		}
+		return nil, fmt.Errorf("reading the engine's operate credential Secret %s: %w", ref, err)
+	}
+	credential := operateCredentialOf(secret)
+	if credential == "" {
+		return nil, fmt.Errorf("the engine's operate credential Secret %s has no %q key", ref, crewletaiv1alpha1.OperateCredentialKey)
+	}
+	return engine.New(dataPodURL(c), credential, engine.WithHTTPClient(e.HTTPClient)), nil
 }
 
 // dataPodURL is the base URL of the API of a Company's first data pod.

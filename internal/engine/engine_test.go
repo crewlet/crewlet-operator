@@ -950,3 +950,34 @@ func TestEngineRefusesToTakeAHeldSeat(t *testing.T) {
 		t.Fatalf("ActiveConfig() = %+v, %v; want the seeded revision %s, unchanged", active, err, seeded.RevisionID)
 	}
 }
+
+// TestEngineOperateCapabilitiesAnswerTheGrantAlone pins what the operate grant
+// opens on the real engine: GET /operate/capabilities answers its credential,
+// from an allowed source, with every version and feature the engine serves;
+// the operator's admin token is refused there; and a caller outside the
+// allowed sources meets an unserved path, as every caller of an engine that
+// grants none does.
+func TestEngineOperateCapabilitiesAnswerTheGrantAlone(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	granted := enginetest.Start(t, enginetest.WithOperate("127.0.0.0/8"))
+	got, err := granted.OperateClient().OperateCapabilities(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(got.Versions, "v1") || !slices.Contains(got.Features, "operate.health") || got.Schema < 1 {
+		t.Errorf("OperateCapabilities() = %+v, want schema 1 or later serving v1 and operate.health", got)
+	}
+	if _, err := granted.Client().OperateCapabilities(ctx); !errors.Is(err, engine.ErrUnauthorized) {
+		t.Errorf("OperateCapabilities() with the operator's admin token = %v, want ErrUnauthorized", err)
+	}
+
+	elsewhere := enginetest.Start(t, enginetest.WithOperate("10.0.0.0/8"))
+	if _, err := elsewhere.OperateClient().OperateCapabilities(ctx); !errors.Is(err, engine.ErrNoRoute) {
+		t.Errorf("OperateCapabilities() from outside the allowed sources = %v, want ErrNoRoute", err)
+	}
+	if _, err := enginetest.Start(t).Client().OperateCapabilities(ctx); !errors.Is(err, engine.ErrNoRoute) {
+		t.Errorf("OperateCapabilities() of an engine that grants none = %v, want ErrNoRoute", err)
+	}
+}

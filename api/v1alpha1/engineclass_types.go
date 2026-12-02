@@ -1444,6 +1444,28 @@ type RetentionSettings struct {
 	BackupOwner string `json:"backupOwner,omitempty"`
 }
 
+// OperateSettings grants the operator a company engine's operate routes, which
+// read how the company runs and write its backups, drain and limits, and never
+// read its work: Crewlet's operate block (docs/guides/operate.md). The
+// operator mints one credential per company, in the Secret <company>-operate
+// under the key credential (OperateCredentialKey), and writes only its SHA-256
+// into the data pods' crewlet.yaml, so that file opens nothing. A seat pod
+// serves no operate route.
+type OperateSettings struct {
+	// allowedSources are the address blocks the operator's pods call the
+	// engine from, as the engine sees the caller: the cluster's pod network,
+	// or the part of it the operator's pods are given addresses in. The
+	// engine answers every other caller as if the routes were not served.
+	// Crewlet's operate.allowed_sources.
+	// +required
+	// +listType=set
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=16
+	// +kubebuilder:validation:items:MaxLength=43
+	// +kubebuilder:validation:XValidation:rule="self.all(c, isCIDR(c) && cidr(c).prefixLength() > 0 && string(cidr(c).masked()) == c)",message="allowedSources must be canonical CIDRs such as 10.244.0.0/16 or fd00::/8, narrower than /0: a /0 lets every address call the operate routes"
+	AllowedSources []string `json:"allowedSources,omitempty"`
+}
+
 // SecondFactor is whether the companies of a class must require a second factor
 // of a person signing in with a password, or may let them sign in with the
 // password alone. It maps onto Crewlet's api.auth.limits.second_factor
@@ -1707,6 +1729,13 @@ type EngineClassSpec struct {
 	// start, so a change restarts each company's data pod.
 	// +optional
 	Dictation DictationSettings `json:"dictation,omitzero"`
+
+	// operate grants the operator each company engine's operate routes:
+	// Crewlet's Tier A operate block. Unset, the engine serves no operate
+	// route. The engine reads it only at start, so a change restarts each
+	// company's data pod.
+	// +optional
+	Operate OperateSettings `json:"operate,omitzero"`
 }
 
 // EngineClassStatus is what the operator observed about an EngineClass.

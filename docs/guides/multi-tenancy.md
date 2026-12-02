@@ -420,7 +420,8 @@ class:
 Within a tenant's namespace, grant the people and services that call the
 engine `get` on `<company>-api-access` by `resourceNames`: read on every
 Secret of the namespace also exposes `<company>-api-tokens` (the operator's
-own token), `<company>-keyring`, `<company>-bootstrap` and each seat pool's
+own token), `<company>-operate` (its operate credential, where the class
+grants one), `<company>-keyring`, `<company>-bootstrap` and each seat pool's
 `<company>-bootstrap-<pool>-<hash>`, which hold the keyring, the object-store
 keys and the class's env values too.
 

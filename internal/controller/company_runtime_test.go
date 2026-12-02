@@ -2,7 +2,9 @@ package controller
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"maps"
@@ -51,6 +53,7 @@ const (
 	keyringName        = "nimbus-keyring"
 	tokensName         = "nimbus-api-tokens"
 	accessName         = "nimbus-api-access"
+	operateName        = "nimbus-operate"
 	engineName         = "nimbus-engine"
 	webhooksRoute      = "nimbus-webhooks"
 	gatewayNamespace   = "gateways"
@@ -284,11 +287,17 @@ var _ = Describe("Company runtime", func() {
 		keyring, tokens := &corev1.Secret{}, &corev1.Secret{}
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: company.Namespace, Name: keyringName}, keyring)).To(Succeed())
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: company.Namespace, Name: tokensName}, tokens)).To(Succeed())
+		var operate *corev1.Secret
+		if render.OperateGranted(class) {
+			operate = &corev1.Secret{}
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: company.Namespace, Name: operateName}, operate)).To(Succeed())
+		}
 		doc, err := render.Bootstrap(&render.BootstrapInput{
-			Company: company,
-			Class:   class,
-			Keyring: keyringOf(keyring),
-			Tokens:  tokensOf(tokens),
+			Company:           company,
+			Class:             class,
+			Keyring:           keyringOf(keyring),
+			Tokens:            tokensOf(tokens),
+			OperateCredential: operateCredentialOf(operate),
 			// Every data StatefulSet here is created from newClass's
 			// volume, and keeps it when the class changes later.
 			VolumeSize: resource.MustParse("16Gi"),
@@ -344,6 +353,9 @@ var _ = Describe("Company runtime", func() {
 		}))
 		Expect(company.Status.APIAccessSecretRef.Name).To(Equal(accessName))
 		Expect(company.Status.Endpoints.API).To(Equal("http://nimbus-engine." + namespace + ".svc:8080"))
+
+		By("minting no operate credential for a class that grants no operate route")
+		absent(&corev1.Secret{}, operateName)
 
 		By("rendering the bootstrap document, credentials included, into a Secret")
 		want := expectedBootstrap(company, class)
@@ -767,6 +779,100 @@ var _ = Describe("Company runtime", func() {
 		Expect(keyringAfter.ResourceVersion).To(Equal(keyring.ResourceVersion))
 		Expect(tokensAfter.Data).To(Equal(tokens.Data))
 		Expect(tokensAfter.ResourceVersion).To(Equal(tokens.ResourceVersion))
+	})
+
+	Context("the operate grant", func() {
+		grantOperate := func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.Operate.AllowedSources = []string{"10.244.0.0/16"}
+		}
+
+		It("mints a credential per company, writes only its digest, and never regenerates it", func() {
+			class := newClass(grantOperate)
+			company := reconciled(newCompany(class.Name))
+
+			operate := &corev1.Secret{}
+			get(operate, operateName)
+			ownedByCompany(operate, company)
+			Expect(operate.Data).To(HaveLen(1))
+			credential := operate.Data[crewletaiv1alpha1.OperateCredentialKey]
+			Expect(len(credential)).To(BeNumerically(">=", 43))
+			tokens := &corev1.Secret{}
+			get(tokens, tokensName)
+			Expect(credential).NotTo(BeElementOf(tokens.Data[render.TokenOperator], tokens.Data[render.TokenAccess]))
+
+			bootstrap := &corev1.Secret{}
+			get(bootstrap, bootstrapName)
+			Expect(bootstrap.Data[configFile]).To(Equal(expectedBootstrap(company, class).YAML))
+			sum := sha256.Sum256(credential)
+			Expect(string(bootstrap.Data[configFile])).To(ContainSubstring("credential_sha256: " + hex.EncodeToString(sum[:])))
+			Expect(string(bootstrap.Data[configFile])).NotTo(ContainSubstring(string(credential)))
+
+			updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.Mission = "Ship it." })
+			reconciled(company)
+			after := &corev1.Secret{}
+			get(after, operateName)
+			Expect(after.Data).To(Equal(operate.Data))
+			Expect(after.ResourceVersion).To(Equal(operate.ResourceVersion))
+		})
+
+		It("restarts the data pods onto the grant when the class adds it", func() {
+			class := newClass()
+			company := reconciled(newCompany(class.Name))
+			before := statefulSet().Spec.Template.Annotations[BootstrapHashAnnotation]
+
+			updateClass(class, grantOperate)
+			company = reconciled(company)
+			get(&corev1.Secret{}, operateName)
+			bootstrap := &corev1.Secret{}
+			get(bootstrap, bootstrapName)
+			Expect(bootstrap.Data[configFile]).To(Equal(expectedBootstrap(company, class).YAML))
+			Expect(statefulSet().Spec.Template.Annotations[BootstrapHashAnnotation]).NotTo(Equal(before))
+		})
+
+		It("uses a credential another controller supplies as it is, and holds the pods back while it is unusable", func() {
+			class := newClass(grantOperate)
+			supplier := &corev1.ConfigMap{Namespace: namespace, Name: "operate-supplier"}
+			Expect(k8sClient.Create(ctx, supplier)).To(Succeed())
+			supplied := &corev1.Secret{
+				Namespace: namespace,
+				Name:      operateName,
+				OwnerReferences: []metav1.OwnerReference{{
+					APIVersion: "v1", Kind: "ConfigMap", Name: supplier.Name, UID: supplier.UID, Controller: new(true),
+				}},
+				Data: map[string][]byte{crewletaiv1alpha1.OperateCredentialKey: []byte("supplied-operate-credential")},
+			}
+			Expect(k8sClient.Create(ctx, supplied)).To(Succeed())
+
+			company := reconciled(newCompany(class.Name))
+			runtimeReady := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonOperateCredentialInvalid))
+			Expect(runtimeReady.Message).To(ContainSubstring("its credential is 27 characters long"))
+			absent(&appsv1.StatefulSet{}, dataName)
+
+			By("supplying one of the engine's API tokens")
+			tokens := &corev1.Secret{}
+			get(tokens, tokensName)
+			operate := &corev1.Secret{}
+			get(operate, operateName)
+			Expect(metav1.GetControllerOf(operate).UID).To(Equal(supplier.UID), "adopted a Secret another controller owns")
+			operate.Data[crewletaiv1alpha1.OperateCredentialKey] = tokens.Data[render.TokenAccess]
+			Expect(k8sClient.Update(ctx, operate)).To(Succeed())
+			company = reconciled(company)
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Message).
+				To(ContainSubstring("its credential is the engine's access API token"))
+			absent(&appsv1.StatefulSet{}, dataName)
+
+			By("supplying a usable one")
+			usable := strings.Repeat("0123456789abcdef", 4)
+			operate.Data[crewletaiv1alpha1.OperateCredentialKey] = []byte(usable)
+			Expect(k8sClient.Update(ctx, operate)).To(Succeed())
+			company = reconciled(company)
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonPodsNotReady))
+			bootstrap := &corev1.Secret{}
+			get(bootstrap, bootstrapName)
+			sum := sha256.Sum256([]byte(usable))
+			Expect(string(bootstrap.Data[configFile])).To(ContainSubstring("credential_sha256: " + hex.EncodeToString(sum[:])))
+		})
 	})
 
 	It("adopts a keyring kept from an earlier Company without changing it", func() {
@@ -1668,6 +1774,7 @@ var _ = Describe("Company runtime", func() {
 			Expect(companiesOf(namespace, otlpSecret)).To(BeEmpty())
 			Expect(companiesOf(namespace, tokensName)).To(ConsistOf(nimbus))
 			Expect(companiesOf(namespace, keyringName)).To(ConsistOf(nimbus))
+			Expect(companiesOf(namespace, operateName)).To(ConsistOf(nimbus))
 			Expect(companiesOf(namespace, objectsSecret)).To(ConsistOf(nimbus))
 		})
 	})

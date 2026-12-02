@@ -400,6 +400,16 @@ default, and every field left unset are left out, so a class that says
 nothing about dictation restarts no data pod ([Voice
 dictation](runtime.md#voice-dictation)).
 
+The operate grant is the class's too (`spec.operate`), rendered as `operate`
+([Operating an engine through its operate
+grant](https://github.com/crewlet/crewlet/blob/main/docs/guides/operate.md)):
+`credential_sha256` is the SHA-256 of the credential in the Secret
+`<company>-operate`, never the credential, so the file opens no operate route;
+`allowed_sources` are the class's `allowedSources`; and `backup_dir` is
+`/var/lib/crewlet/operate-backups`, on the data volume. A class without it
+renders no block, and the engine serves no operate route ([The operate
+grant](runtime.md#the-operate-grant)).
+
 ---
 
 ## A seat pod's `crewlet.yaml`

@@ -85,8 +85,9 @@ uses is readable by the company's tenant:
 > Company's own (`spec.objects.credentialsSecretRef`) for that reason. In the
 > tenant's namespace, grant `get` on `<company>-api-access` by
 > `resourceNames`: read on every Secret there also exposes
-> `<company>-api-tokens`, `<company>-keyring`, `<company>-bootstrap` and each
-> seat pool's `<company>-bootstrap-<pool>-<hash>`, which hold the same keyring.
+> `<company>-api-tokens`, `<company>-keyring`, `<company>-bootstrap`,
+> `<company>-operate` and each seat pool's `<company>-bootstrap-<pool>-<hash>`,
+> which hold the same keyring.
 
 ---
 
@@ -293,6 +294,12 @@ document. The operator handles them without a field:
   dashboard) is published in the Secret named by
   `Company.status.apiAccessSecretRef`; the operator uses a token of its own,
   so revoking the consumers' token never locks the operator out.
+- **The operate credential**, while the company's class sets `spec.operate`,
+  is generated once per company into the Secret `<company>-operate` (or a
+  platform supplies it). The engine's `crewlet.yaml` holds its SHA-256,
+  never the credential, which is why it is no position of the table above;
+  the operator presents it on the engine's operate routes alone
+  ([The operate grant](runtime.md#the-operate-grant)).
 - **Object-store keys** are each company's own:
   `Company.spec.objects.credentialsSecretRef`, keys `accessKeyID` and
   `secretAccessKey`, in the company's namespace, for the class's S3 bucket.

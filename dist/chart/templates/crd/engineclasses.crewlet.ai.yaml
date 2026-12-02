@@ -1914,6 +1914,36 @@ spec:
                 x-kubernetes-validations:
                 - message: s3 is required with backend S3 and not allowed otherwise
                   rule: 'self.backend == ''S3'' ? has(self.s3) : !has(self.s3)'
+              operate:
+                description: |-
+                  operate grants the operator each company engine's operate routes:
+                  Crewlet's Tier A operate block. Unset, the engine serves no operate
+                  route. The engine reads it only at start, so a change restarts each
+                  company's data pod.
+                properties:
+                  allowedSources:
+                    description: |-
+                      allowedSources are the address blocks the operator's pods call the
+                      engine from, as the engine sees the caller: the cluster's pod network,
+                      or the part of it the operator's pods are given addresses in. The
+                      engine answers every other caller as if the routes were not served.
+                      Crewlet's operate.allowed_sources.
+                    items:
+                      maxLength: 43
+                      type: string
+                    maxItems: 16
+                    minItems: 1
+                    type: array
+                    x-kubernetes-list-type: set
+                    x-kubernetes-validations:
+                    - message: 'allowedSources must be canonical CIDRs such as 10.244.0.0/16
+                        or fd00::/8, narrower than /0: a /0 lets every address call
+                        the operate routes'
+                      rule: self.all(c, isCIDR(c) && cidr(c).prefixLength() > 0 &&
+                        string(cidr(c).masked()) == c)
+                required:
+                - allowedSources
+                type: object
               platformLLMProviders:
                 description: |-
                   platformLLMProviders are model providers the platform offers to

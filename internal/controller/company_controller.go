@@ -490,7 +490,7 @@ func createdOrDeleted() predicate.Funcs {
 //     names it.
 func (r *CompanyReconciler) companiesOfSecret(ctx context.Context, obj client.Object) []reconcile.Request {
 	var requests []reconcile.Request
-	for _, suffix := range []string{"-keyring", "-api-tokens"} {
+	for _, suffix := range []string{"-keyring", "-api-tokens", "-operate"} {
 		if company, ok := strings.CutSuffix(obj.GetName(), suffix); ok && company != "" {
 			requests = append(requests, reconcile.Request{Namespace: obj.GetNamespace(), Name: company})
 		}
