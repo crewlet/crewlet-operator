@@ -36,6 +36,8 @@ const (
 	recordsNS     = "records"
 	recordsPrefix = recordsNS + "-"
 	appTokenKey   = "app-token"
+	// defaultClassValue marks the default EngineClass.
+	defaultClassValue = "true"
 )
 
 // TestCompanyNamespaceNames names a Company's namespaces <prefix><name> and
@@ -105,6 +107,17 @@ func (f forbiddenNamespaceDeletes) Delete(ctx context.Context, obj client.Object
 		return apierrors.NewForbidden(schema.GroupResource{Resource: "namespaces"}, obj.GetName(), errors.New("no rights"))
 	}
 	return f.Client.Delete(ctx, obj, opts...)
+}
+
+// failingNamespaceLists is an API reader that cannot list namespaces, as
+// when the API server does not answer.
+type failingNamespaceLists struct{ client.Reader }
+
+func (f failingNamespaceLists) List(ctx context.Context, list client.ObjectList, opts ...client.ListOption) error {
+	if _, ok := list.(*corev1.NamespaceList); ok {
+		return errors.New("the API server did not answer")
+	}
+	return f.Reader.List(ctx, list, opts...)
 }
 
 // refusedQuotas is a client whose server refuses every ResourceQuota.
@@ -641,7 +654,7 @@ var _ = Describe("A class's per-company namespaces", func() {
 		Expect(condition.Status).To(Equal(metav1.ConditionFalse))
 		Expect(condition.Reason).To(Equal(crewletaiv1alpha1.ReasonNamespaceTerminating))
 		Expect(condition.Message).To(ContainSubstring("is being deleted, since"))
-		Expect(got.Status.Namespaces).To(BeZero())
+		Expect(got.Status.Namespaces.Workload).NotTo(BeEmpty(), "the engine's namespace was forgotten while another is deleted")
 	})
 
 	It("takes back every guard someone changed", func() {
@@ -826,5 +839,114 @@ var _ = Describe("A class's per-company namespaces", func() {
 		Expect(apierrors.IsNotFound(k8sClient.Get(ctx,
 			client.ObjectKey{Namespace: records, Name: dataStatefulSetName(c)}, &appsv1.StatefulSet{}))).
 			To(BeTrue(), "a second engine was started in the Company's namespace")
+	})
+
+	It("stops the engine where it runs after a guard failure, whatever the status says", func() {
+		class := perCompanyClass("lost-")
+		c := company(class.Name, func(c *crewletaiv1alpha1.Company) {
+			c.Spec.DeletionPolicy = crewletaiv1alpha1.DeletionPolicyRetain
+		})
+		workload := reconciled(c).Status.Namespaces.Workload
+		Expect(dataStatefulSetsOf(c)).To(HaveLen(1))
+
+		r := newReconciler()
+		r.Client = refusedQuotas{k8sClient}
+		_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
+		Expect(err).To(HaveOccurred())
+		got := &crewletaiv1alpha1.Company{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), got)).To(Succeed())
+		Expect(namespacesReady(got).Reason).To(Equal(crewletaiv1alpha1.ReasonGuardsNotApplied))
+		Expect(got.Status.Namespaces.Workload).To(Equal(workload), "a guard failure lost where the engine runs")
+
+		By("a status that names no namespace")
+		updateStatusLive(got, func(c *crewletaiv1alpha1.Company) { c.Status.Namespaces = crewletaiv1alpha1.CompanyNamespacesStatus{} })
+		release(c)
+		Expect(dataStatefulSetsOf(c)).To(BeEmpty(), "the Company was released while its engine ran")
+	})
+
+	It("keeps a deleted Company while it cannot find where its engine runs", func() {
+		class := perCompanyClass("blind-")
+		c := company(class.Name)
+		reconciled(c)
+		Expect(k8sClient.Delete(ctx, c)).To(Succeed())
+
+		r := newReconciler()
+		r.APIReader = failingNamespaceLists{k8sClient}
+		_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
+		Expect(err).To(MatchError(ContainSubstring("did not answer")))
+		got := &crewletaiv1alpha1.Company{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), got)).To(Succeed())
+		Expect(got.Finalizers).To(ContainElement(crewletaiv1alpha1.CompanyFinalizer))
+		Expect(dataStatefulSetsOf(c)).To(HaveLen(1))
+		release(c)
+	})
+
+	It("refuses a Company whose class change would move its workload namespace", func() {
+		first := perCompanyClass("one-")
+		second := perCompanyClass("two-")
+		c := company(first.Name)
+		workload := reconciled(c).Status.Namespaces.Workload
+
+		updateLive(c, func(c *crewletaiv1alpha1.Company) { c.Spec.EngineClassName = second.Name })
+		got := reconciled(c)
+		accepted := meta.FindStatusCondition(got.Status.Conditions, crewletaiv1alpha1.ConditionAccepted)
+		Expect(accepted.Status).To(Equal(metav1.ConditionFalse))
+		Expect(accepted.Reason).To(Equal(crewletaiv1alpha1.ReasonNamespacesClassChanged))
+		moved, _ := namesOf(c, second)
+		absentNamespace(moved)
+		Expect(dataStatefulSetsOf(c)).To(HaveLen(1), "a second engine was started")
+		Expect(got.Status.Namespaces.Workload).To(Equal(workload))
+	})
+
+	It("refuses a Company whose default class moves to one that would move its workload namespace", func() {
+		was := perCompanyClass("dfa-", func(c *crewletaiv1alpha1.EngineClass) {
+			c.Annotations = map[string]string{crewletaiv1alpha1.DefaultEngineClassAnnotation: defaultClassValue}
+		})
+		now := perCompanyClass("dfb-")
+		c := company("")
+		Expect(namespacesReady(reconciled(c)).Status).To(Equal(metav1.ConditionTrue))
+
+		updateLive(was, func(c *crewletaiv1alpha1.EngineClass) { c.Annotations = nil })
+		updateLive(now, func(c *crewletaiv1alpha1.EngineClass) {
+			c.Annotations = map[string]string{crewletaiv1alpha1.DefaultEngineClassAnnotation: defaultClassValue}
+		})
+		got := reconciled(c)
+		Expect(meta.FindStatusCondition(got.Status.Conditions, crewletaiv1alpha1.ConditionAccepted).Reason).
+			To(Equal(crewletaiv1alpha1.ReasonNamespacesClassChanged))
+		moved, _ := namesOf(c, now)
+		absentNamespace(moved)
+		Expect(dataStatefulSetsOf(c)).To(HaveLen(1))
+	})
+
+	It("keeps only the volumes and the keyring under deletionPolicy Retain", func() {
+		class := perCompanyClass("keep-")
+		c := company(class.Name, func(c *crewletaiv1alpha1.Company) {
+			c.Spec.DeletionPolicy = crewletaiv1alpha1.DeletionPolicyRetain
+		})
+		workload := reconciled(c).Status.Namespaces.Workload
+		release(c)
+
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: workload, Name: keyringSecretName(c)}, &corev1.Secret{})).
+			To(Succeed(), "the keyring that opens the kept volumes is gone")
+		for _, obj := range []client.Object{
+			&corev1.Secret{Name: apiTokensSecretName(c)},
+			&corev1.Secret{Name: bootstrapSecretName(c)},
+			&corev1.Service{Name: engineServiceName(c)},
+			&corev1.Service{Name: dataServiceName(c)},
+			&networkingv1.NetworkPolicy{Name: networkPolicyName(c)},
+		} {
+			err := k8sClient.Get(ctx, client.ObjectKey{Namespace: workload, Name: obj.GetName()}, obj)
+			Expect(apierrors.IsNotFound(err)).To(BeTrue(), "%T %s outlived the Company", obj, obj.GetName())
+		}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: workload, Name: defaultDenyName}, &networkingv1.NetworkPolicy{})).
+			To(Succeed(), "the kept namespace lost its guards")
+	})
+
+	It("refuses a Company whose objects would be named as a guard", func() {
+		class := perCompanyClass("grd-")
+		c := companyIn(records, class.Name, func(c *crewletaiv1alpha1.Company) { c.Name = "crewlet-boxes-to" })
+		got := reconciled(c)
+		Expect(namespacesReady(got).Reason).To(Equal(crewletaiv1alpha1.ReasonNameReserved))
+		noEngine(got)
 	})
 })

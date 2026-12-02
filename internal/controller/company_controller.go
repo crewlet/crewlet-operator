@@ -113,7 +113,15 @@ func (r *CompanyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		// since it was queued is not an error.
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
+	// Where the engine runs is read from the namespaces that carry the
+	// Company's UID, never from status alone, which a refusal may have
+	// written over: a deletion that cannot find them waits (ADR-0009).
+	owned, err := r.ownedNamespaces(ctx, company)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
 	if !company.DeletionTimestamp.IsZero() {
+		company.Status.Namespaces = owned
 		return r.finalize(ctx, company)
 	}
 	if !controllerutil.ContainsFinalizer(company, crewletaiv1alpha1.CompanyFinalizer) {
@@ -125,6 +133,7 @@ func (r *CompanyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	}
 
 	base := company.DeepCopy()
+	company.Status.Namespaces = owned
 	class, accepted, err := r.accept(ctx, company)
 	if err != nil {
 		return ctrl.Result{}, err
@@ -209,7 +218,7 @@ func (r *CompanyReconciler) accept(
 	if refused != nil {
 		return class, *refused, nil
 	}
-	refused, err = r.modeUnchanged(ctx, company, class)
+	refused, err = r.placeUnchanged(ctx, company, class)
 	if err != nil {
 		return nil, metav1.Condition{}, err
 	}

@@ -1080,8 +1080,10 @@ _Appears in:_
 
 
 
-CompanyNamespacesStatus is the namespaces the operator created and guards
-for a company under its class's namespaces mode PerCompany.
+CompanyNamespacesStatus is the namespaces the operator created for a
+company under its class's namespaces mode PerCompany, read from the
+namespaces that carry the Company's UID and never cleared while they exist;
+NamespacesReady says whether they are guarded.
 
 _Validation:_
 - MinProperties: 1

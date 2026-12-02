@@ -644,6 +644,9 @@ func (r *CompanyReconciler) finalize(ctx context.Context, c *crewletaiv1alpha1.C
 		if err := r.orphanKeyring(ctx, c); err != nil {
 			return ctrl.Result{}, err
 		}
+		if err := r.deleteEngineObjectsButData(ctx, c); err != nil {
+			return ctrl.Result{}, err
+		}
 	}
 
 	if err := r.deleteCompanyNamespaces(ctx, c); err != nil {

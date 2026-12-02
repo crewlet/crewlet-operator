@@ -92,6 +92,15 @@ func namespacedLabels(c *crewletaiv1alpha1.Company, component string) map[string
 	}
 }
 
+// guardLabels are the labels of a guard the operator keeps in one of the
+// Company's namespaces: never taken for one of the engine's objects
+// (controlledBy), whatever its name.
+func guardLabels(c *crewletaiv1alpha1.Company, component string) map[string]string {
+	labels := namespacedLabels(c, component)
+	labels[crewletaiv1alpha1.RoleLabel] = crewletaiv1alpha1.RoleGuard
+	return labels
+}
+
 // namespaceLabels are the labels of one of the Company's namespaces: the
 // class's, the Pod Security level, and the operator's own with the Company's
 // UID, which only the operator may set (the manager-writes and
@@ -124,8 +133,9 @@ func (r *CompanyReconciler) reconcileNamespaces(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 ) error {
 	if class.Spec.Namespaces.Mode != crewletaiv1alpha1.CompanyNamespacesPerCompany {
+		// status.namespaces names what the Company owns (ownedNamespaces);
+		// a class without the mode is refused while it owns any.
 		meta.RemoveStatusCondition(&c.Status.Conditions, crewletaiv1alpha1.ConditionNamespacesReady)
-		c.Status.Namespaces = crewletaiv1alpha1.CompanyNamespacesStatus{}
 		return nil
 	}
 	settings := &class.Spec.Namespaces.PerCompany
@@ -135,7 +145,6 @@ func (r *CompanyReconciler) reconcileNamespaces(
 			Type: crewletaiv1alpha1.ConditionNamespacesReady, Status: metav1.ConditionFalse,
 			Reason: reason, Message: message, ObservedGeneration: c.Generation,
 		})
-		c.Status.Namespaces = crewletaiv1alpha1.CompanyNamespacesStatus{}
 	}
 	failed := func(err error) error {
 		refuse(crewletaiv1alpha1.ReasonGuardsNotApplied, err.Error())
@@ -270,14 +279,14 @@ func terminating(ns *corev1.Namespace) string {
 // mounting a token into the pods that run as it.
 func noTokenServiceAccount(c *crewletaiv1alpha1.Company, namespace, component string) *corev1ac.ServiceAccountApplyConfiguration {
 	return corev1ac.ServiceAccount(defaultSAName, namespace).
-		WithLabels(namespacedLabels(c, component)).
+		WithLabels(guardLabels(c, component)).
 		WithAutomountServiceAccountToken(false)
 }
 
 // guardQuota is the ResourceQuota of one of the Company's namespaces.
 func guardQuota(c *crewletaiv1alpha1.Company, namespace, component string, hard corev1.ResourceList) *corev1ac.ResourceQuotaApplyConfiguration {
 	return corev1ac.ResourceQuota(namespaceGuardName, namespace).
-		WithLabels(namespacedLabels(c, component)).
+		WithLabels(guardLabels(c, component)).
 		WithSpec(corev1ac.ResourceQuotaSpec().WithHard(hard))
 }
 
@@ -296,7 +305,7 @@ func guardLimits(
 		item.WithMax(limits.Max)
 	}
 	return corev1ac.LimitRange(namespaceGuardName, namespace).
-		WithLabels(namespacedLabels(c, component)).
+		WithLabels(guardLabels(c, component)).
 		WithSpec(corev1ac.LimitRangeSpec().WithLimits(item))
 }
 
@@ -304,7 +313,7 @@ func guardLimits(
 // nothing: whatever the other policies there do not admit is refused.
 func defaultDeny(c *crewletaiv1alpha1.Company, namespace, component string) *networkingv1ac.NetworkPolicyApplyConfiguration {
 	return networkingv1ac.NetworkPolicy(defaultDenyName, namespace).
-		WithLabels(namespacedLabels(c, component)).
+		WithLabels(guardLabels(c, component)).
 		WithSpec(networkingv1ac.NetworkPolicySpec().
 			WithPodSelector(metav1ac.LabelSelector()).
 			WithPolicyTypes(networkingv1.PolicyTypeIngress, networkingv1.PolicyTypeEgress))
@@ -315,7 +324,7 @@ func defaultDeny(c *crewletaiv1alpha1.Company, namespace, component string) *net
 // engine on once boxes run in the boxes namespace.
 func boxesToEngine(c *crewletaiv1alpha1.Company, workload, boxes string) *networkingv1ac.NetworkPolicyApplyConfiguration {
 	return networkingv1ac.NetworkPolicy(boxesToEngineName, workload).
-		WithLabels(namespacedLabels(c, crewletaiv1alpha1.NamespaceComponentWorkload)).
+		WithLabels(guardLabels(c, crewletaiv1alpha1.NamespaceComponentWorkload)).
 		WithSpec(networkingv1ac.NetworkPolicySpec().
 			WithPodSelector(metav1ac.LabelSelector().WithMatchLabels(selectorFor(c, componentData))).
 			WithPolicyTypes(networkingv1.PolicyTypeIngress).
@@ -349,7 +358,7 @@ func boxesPolicy(
 			WithTo(namespacesNamed(workload).
 				WithPodSelector(metav1ac.LabelSelector().WithMatchLabels(selectorFor(c, componentData)))))
 	return networkingv1ac.NetworkPolicy(boxesPolicyName, boxes).
-		WithLabels(namespacedLabels(c, crewletaiv1alpha1.NamespaceComponentBoxes)).
+		WithLabels(guardLabels(c, crewletaiv1alpha1.NamespaceComponentBoxes)).
 		WithSpec(networkingv1ac.NetworkPolicySpec().
 			WithPodSelector(metav1ac.LabelSelector()).
 			WithPolicyTypes(networkingv1.PolicyTypeEgress).
@@ -450,6 +459,12 @@ func (r *CompanyReconciler) namesFree(
 		return &metav1.Condition{Reason: crewletaiv1alpha1.ReasonNameReserved, Message: fmt.Sprintf(
 			"A Company of a class with namespaces mode PerCompany may not have a name ending in %s, which the "+
 				"boxes namespaces of the class's other companies end in. Create it under another name.", boxesNamespaceTail)}, nil
+	}
+	if guard := guardNamed(c); guard != "" {
+		return &metav1.Condition{Reason: crewletaiv1alpha1.ReasonNameReserved, Message: fmt.Sprintf(
+			"A Company of a class with namespaces mode PerCompany may not have a name that makes one of its engine's "+
+				"objects share the name %s with a guard the operator keeps in its namespaces. Create it under another name.",
+			guard)}, nil
 	}
 	conflict, err := prefixConflict(ctx, r.APIReader, class)
 	if err != nil {
@@ -645,4 +660,52 @@ func (r *CompanyReconciler) namespacesNotDeleted(ctx context.Context, c *crewlet
 	r.Recorder.Eventf(c, nil, corev1.EventTypeWarning, crewletaiv1alpha1.ReasonNamespacesNotDeleted, "DeleteNamespaces", "%s", message)
 	logf.FromContext(ctx).Info("The Company's namespaces may not be deleted; keeping the Company", "error", cause.Error())
 	return ctrl.Result{RequeueAfter: forbiddenRetry}, nil
+}
+
+// ownedNamespaces are the namespaces the operator created for the Company,
+// found through the API server by the Company's UID, which only the operator
+// may label a namespace with: where its engine runs, whatever a refusal or an
+// error since did to status.namespaces. An error leaves the caller unable to
+// tell, and so to stop or release anything.
+func (r *CompanyReconciler) ownedNamespaces(
+	ctx context.Context, c *crewletaiv1alpha1.Company,
+) (crewletaiv1alpha1.CompanyNamespacesStatus, error) {
+	var owned crewletaiv1alpha1.CompanyNamespacesStatus
+	namespaces := &corev1.NamespaceList{}
+	if err := r.APIReader.List(ctx, namespaces, client.MatchingLabels{
+		managedByLabel:                    FieldOwner,
+		crewletaiv1alpha1.CompanyUIDLabel: string(c.UID),
+	}); err != nil {
+		return owned, fmt.Errorf("listing the namespaces of Company %s/%s: %w", c.Namespace, c.Name, err)
+	}
+	for i := range namespaces.Items {
+		ns := &namespaces.Items[i]
+		if ns.Labels[crewletaiv1alpha1.CompanyLabel] != c.Name || ns.Labels[crewletaiv1alpha1.CompanyNamespaceLabel] != c.Namespace {
+			continue
+		}
+		switch ns.Labels[componentLabel] {
+		case crewletaiv1alpha1.NamespaceComponentWorkload:
+			owned.Workload = ns.Name
+		case crewletaiv1alpha1.NamespaceComponentBoxes:
+			owned.Boxes = ns.Name
+		}
+	}
+	return owned, nil
+}
+
+// guardNames are the names of the guards the operator keeps in a Company's
+// namespaces, which none of its engine's objects may take.
+var guardNames = []string{namespaceGuardName, defaultDenyName, boxesToEngineName, boxesPolicyName, defaultSAName}
+
+// guardNamed returns the guard name one of the Company's engine objects of a
+// kind a guard has too would take, or "".
+func guardNamed(c *crewletaiv1alpha1.Company) string {
+	for _, name := range []string{
+		networkPolicyName(c), brokerPolicyName(c), seatsPolicyName(c), preflightPolicyName(c), serviceAccountName(c),
+	} {
+		if slices.Contains(guardNames, name) {
+			return name
+		}
+	}
+	return ""
 }

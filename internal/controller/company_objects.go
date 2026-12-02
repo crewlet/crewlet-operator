@@ -147,6 +147,7 @@ func labelsFor(c *crewletaiv1alpha1.Company, component string) map[string]string
 		// Ties an object of the workload namespace, which carries no owner
 		// reference, back to its Company (controlledBy, companyOf).
 		labels[crewletaiv1alpha1.CompanyNamespaceLabel] = c.Namespace
+		labels[crewletaiv1alpha1.RoleLabel] = crewletaiv1alpha1.RoleEngine
 	}
 	return labels
 }

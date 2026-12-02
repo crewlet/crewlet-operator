@@ -145,8 +145,10 @@ type ContainerLimits struct {
 	Max corev1.ResourceList `json:"max,omitempty"`
 }
 
-// CompanyNamespacesStatus is the namespaces the operator created and guards
-// for a company under its class's namespaces mode PerCompany.
+// CompanyNamespacesStatus is the namespaces the operator created for a
+// company under its class's namespaces mode PerCompany, read from the
+// namespaces that carry the Company's UID and never cleared while they exist;
+// NamespacesReady says whether they are guarded.
 // +kubebuilder:validation:MinProperties=1
 type CompanyNamespacesStatus struct {
 	// workload is the namespace the engine runs in, with its Secrets,
@@ -223,7 +225,8 @@ const (
 // names under namespaces mode PerCompany.
 const (
 	// ReasonNameReserved is NamespacesReady=False on a Company whose name
-	// ends in -box, as every boxes namespace's does.
+	// ends in -box, as every boxes namespace's does, or would give one of its
+	// engine's objects the name of a guard in its namespaces.
 	ReasonNameReserved = "NameReserved"
 
 	// ReasonPrefixConflict is NamespacesReady=False on a Company, and
@@ -238,3 +241,20 @@ const (
 // before its class stopped. Its engine and data stay where they are; it is
 // created again to move.
 const ReasonNamespacesModeChanged = "NamespacesModeChanged"
+
+// ReasonNamespacesClassChanged is Accepted=False on a Company whose class,
+// named or the default, changed to one that would give it another workload
+// namespace than the one its engine runs in. Its engine and data stay there;
+// it is created again to move.
+const ReasonNamespacesClassChanged = "NamespacesClassChanged"
+
+// RoleLabel says what an object the operator keeps in a namespace it created
+// for a company is: one of the engine's (RoleEngine) or one of the
+// namespace's guards (RoleGuard). The two are never taken for each other.
+const RoleLabel = "crewlet.ai/role"
+
+// The values of RoleLabel.
+const (
+	RoleEngine = "engine"
+	RoleGuard  = "guard"
+)
