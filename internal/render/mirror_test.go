@@ -1425,6 +1425,10 @@ const (
 	// against: the link secret's shape, which the engine checks only when the
 	// link is redeemed, so no contract test can show it at start.
 	founderRead = "v0.1.1-0.20261202003443-3f5565effab5"
+	// loopbackHostRead is the engine whose config reads a loopback host
+	// through httpx.LoopbackHost, which the artifact origin's check moved to
+	// unchanged but for a bare ".localhost", no longer loopback.
+	loopbackHostRead = "v0.1.1-0.20261202154517-2e30e3153585"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -1883,8 +1887,8 @@ var mirrored = []mirror{
 		against: artifactOriginCopies,
 		decides: "which api.artifacts.external_url Crewlet refuses to start on, its length judged first, as " +
 			"written with its {artifact} and a trailing '/'",
-		digest: "a794a6d635beecf9503b92e663816fcb8034d9682bf81d599356b0d7f6b1d6eb",
-		read:   noE2BMergedRead,
+		digest: "5708400e36a4475f4c3b63f69195da5c3ef83c0332ffd9944665b3fcaaf39e43",
+		read:   loopbackHostRead,
 	},
 	{
 		file: artifactsConfigGo, name: "checkArtifactTemplate",
@@ -1908,11 +1912,11 @@ var mirrored = []mirror{
 		read:    artifactOriginRead,
 	},
 	{
-		file: artifactsConfigGo, name: "loopbackHost",
+		file: "internal/httpx/public.go", name: "LoopbackHost",
 		against: artifactOriginCopies,
 		decides: "where an artifact origin may be plain http",
-		digest:  "76966b0c99f8dbf36aba2e771fbd549851109be987a7884430adf043f2ac89bb",
-		read:    artifactOriginRead,
+		digest:  "ebb0e29497146dba699b66eae8f549a54b7aae3c7f5f89ef160d6badd8a550e0",
+		read:    loopbackHostRead,
 	},
 	{
 		file: artifactsConfigGo, name: "APIArtifacts.ExternalBase",
