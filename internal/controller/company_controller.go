@@ -517,7 +517,7 @@ func createdOrDeleted() predicate.Funcs {
 //     name, which matters when the Secret is supplied by another controller
 //     and so not owned;
 //   - the Companies of its namespace whose spec.objects.credentialsSecretRef
-//     names it.
+//     or spec.founder.invitationSecretRef names it.
 func (r *CompanyReconciler) companiesOfSecret(ctx context.Context, obj client.Object) []reconcile.Request {
 	var requests []reconcile.Request
 	for _, suffix := range []string{"-keyring", "-api-tokens", "-operate"} {
@@ -532,7 +532,8 @@ func (r *CompanyReconciler) companiesOfSecret(ctx context.Context, obj client.Ob
 		return requests
 	}
 	for i := range companies.Items {
-		if companies.Items[i].Spec.Objects.CredentialsSecretRef.Name == obj.GetName() {
+		spec := &companies.Items[i].Spec
+		if spec.Objects.CredentialsSecretRef.Name == obj.GetName() || spec.Founder.InvitationSecretRef.Name == obj.GetName() {
 			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&companies.Items[i])})
 		}
 	}

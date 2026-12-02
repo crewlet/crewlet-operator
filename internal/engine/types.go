@@ -394,6 +394,26 @@ const (
 	IntegrationNotInUse IntegrationState = "not_in_use"
 )
 
+// Invitation is one invitation the engine's identity directory holds, as GET
+// /iam/invitations?all=true lists it: never its address or link.
+type Invitation struct {
+	// ID is the invitation's id, the <id> of its link.
+	ID string
+	// Seat is the handle of the human seat it binds.
+	Seat string
+	// State is InvitationOpen, InvitationExpired or InvitationRedeemed.
+	State string
+	// ExpiresAt is when an open invitation stops being redeemable.
+	ExpiresAt time.Time
+}
+
+// The states of an invitation (Crewlet's iamapi invitationState).
+const (
+	InvitationOpen     = "open"
+	InvitationExpired  = "expired"
+	InvitationRedeemed = "redeemed"
+)
+
 // IntegrationStatus is the engine's verdict on one tool (Slack, GitHub, the
 // Atlassian suite, ...), with the surfaces of it the company document turns on.
 type IntegrationStatus struct {

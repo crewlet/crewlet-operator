@@ -115,6 +115,11 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	}
 	missing = append(missing, objectsMissing...)
 	hold = cmp.Or(hold, objectsHeld)
+	founder, founderMissing, err := r.readFounder(ctx, c)
+	if err != nil {
+		return err
+	}
+	missing = append(missing, founderMissing...)
 	if err := r.applyServiceAccount(ctx, c, class); err != nil {
 		return err
 	}
@@ -132,7 +137,7 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	}
 
 	runtimeReady, err := r.reconcileWorkload(ctx, c, class,
-		&workloadInputs{keyring, tokens, operate, objects, platform, missing, hold, addresses})
+		&workloadInputs{keyring, tokens, operate, objects, founder, platform, missing, hold, addresses})
 	if err != nil {
 		return err
 	}
@@ -150,6 +155,8 @@ type workloadInputs struct {
 	operate *corev1.Secret
 	// objects are the S3 keys of the Company's own, or nil.
 	objects *render.S3Credentials
+	// founder is the Company's founder seed, or nil.
+	founder *render.FounderInvitation
 	// platform are the class's values for the engine's environment, keyed
 	// as the bootstrap Secret holds them.
 	platform map[string][]byte
@@ -240,6 +247,7 @@ func (r *CompanyReconciler) runWorkload(
 		AllowedOrigins:    in.addresses.origins,
 		ArtifactsURL:      in.addresses.artifacts,
 		OperateCredential: operateCredentialOf(in.operate),
+		Founder:           in.founder,
 	})
 	if errors.Is(err, render.ErrNoAddress) {
 		// engineAddressesOf always names both, so this is the operator's
@@ -707,6 +715,18 @@ func bootstrapRefusal(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.Eng
 				"%s's spec.signIn.oidcIssuer and reach the company over https, or remove the client id. The pods are held "+
 				"as they are.",
 			c.Name, issuerRefusal(class, in.addresses.external), class.Name), true
+	}
+	if invalid, ok := errors.AsType[*render.FounderSeedError](err); ok {
+		// The engine would refuse it at every start, or never admit its
+		// link, so the pods keep the crewlet.yaml they run.
+		return crewletaiv1alpha1.ReasonFounderSeedInvalid, fmt.Sprintf(
+			"Secret %s/%s (spec.founder.invitationSecretRef) does not hold a founder seed the engine takes: %s. Write the "+
+				"first person's bare email address under %s, a lowercase UUIDv7 minted now under %s, and 32 random bytes "+
+				"in unpadded base64url under %s, the last not the operate credential; a value written with a trailing "+
+				"newline, as `kubectl create secret --from-file` keeps one, is none of these. The pods are held as they are.",
+			c.Namespace, c.Spec.Founder.InvitationSecretRef.Name, strings.Join(invalid.Problems, "; "),
+			crewletaiv1alpha1.FounderEmailKey, crewletaiv1alpha1.FounderInvitationIDKey,
+			crewletaiv1alpha1.FounderSecretKey), true
 	}
 	if errors.Is(err, render.ErrKeyringInvalid) {
 		keyring := in.keyring

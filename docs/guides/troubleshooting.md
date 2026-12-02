@@ -79,9 +79,11 @@ with your last change yet.
 | | False | `KeyringMissing` | The `<company>-keyring` Secret is gone while the company's data StatefulSet or volume claims exist. A new keyring could not open the data, so none is generated. Restore the Secret from a backup, with its `crewlet.ai/active-key-id` annotation; or, to discard the data, delete the data volume claims, after which a new keyring is generated. The pod is held as it is. |
 | | False | `PreviousCompanyObjects` | The keyring or tokens Secret of an earlier Company of the same name, deleted with `deletionPolicy: Delete`, has not been removed by the garbage collector yet. The pod starts once it is gone; nothing to do unless it stays, in which case check that the garbage collector runs. |
 | | False | `NameConflict` | An object the operator writes for the Company (a Service, Secret, ConfigMap, ServiceAccount, StatefulSet, PodDisruptionBudget or NetworkPolicy named after it) exists and is someone else's. The message names it. The operator never changes or adopts it: rename or delete it, or give the Company another name. The pod is held as it is. |
-| | False | `SecretNotFound` | A Secret the pods are given values from is missing: one the class references (telemetry headers, `podTemplate.spec.env`) in the platform's namespace, or the Company's own object-store keys (`spec.objects.credentialsSecretRef`). The pod is held as it is. |
+| | False | `SecretNotFound` | A Secret the pods are given values from is missing: one the class references (telemetry headers, `podTemplate.spec.env`) in the platform's namespace, the Company's own object-store keys (`spec.objects.credentialsSecretRef`), or its founder seed (`spec.founder.invitationSecretRef`), or that Secret holds no value under a key the seed needs. The pod is held as it is. |
 | | False | `ObjectCredentialsInvalid` | A key of the Company's `spec.objects.credentialsSecretRef` holds a `${NAME}` reference. The operator writes the object store's keys into the engine's `crewlet.yaml` as they are, and Crewlet replaces every reference there with a value of the pod's environment, so the engine would reach the bucket with another key. The message names the Secret and the key, never the value: issue a key without one. The pod is held as it is. |
 | | False | `APITokensInvalid` | `<company>-api-tokens`, as a platform supplied it, lacks a token or holds one shorter than 43 characters or outside base64, base64url and hex. Repair it, or delete it to have the operator generate it. The pod is held as it is. |
+| | False | `FounderSeedInvalid` | The Secret `spec.founder.invitationSecretRef` names holds a seed the engine would refuse to start on or never admit: an address that is not a bare email address, a link id that is not a lowercase UUIDv7, or a link secret that is not 32 random bytes in unpadded base64url or is the operate credential. The message names each, and none of the values. Repair the Secret ([Or seeded with the Company](people.md#or-seeded-with-the-company)). The pod is held as it is. |
+
 | | False | `OperateCredentialInvalid` | `<company>-operate`, as a platform supplied it for a class that sets `spec.operate`, lacks its `credential`, holds one shorter than 43 characters or outside base64, base64url and hex, or holds one of the engine's API tokens, which Crewlet refuses to start on. Repair it, or delete it to have the operator generate it ([The operate grant](../concepts/runtime.md#the-operate-grant)). The pod is held as it is. |
 | | False | `InsecureSignInNotAcknowledged` | The class lets its companies allow sign-in with a password alone (`spec.signIn.secondFactor: Optional`), and the Company is reached at an address Crewlet does not read as loopback, which the message names: Crewlet refuses to start so without the class's `spec.signIn.acceptInsecure: true`. The platform acknowledges it on the class or requires a second factor again ([Two-step verification](people.md#two-step-verification)). The pod is held as it is. |
 | | False | `IssuerSignInRefused` | The Company names its client at an OpenID Connect issuer (`spec.signIn.oidcClientID`), and its class names no issuer (`spec.signIn.oidcIssuer`) or the engine is told people reach it at an address that is not https, which the message names: Crewlet refuses to start so. Set the class's issuer and reach the Company over https, or remove the client id ([Signing in through an issuer](people.md#signing-in-through-an-issuer)). The pod is held as it is. |
@@ -111,7 +113,7 @@ with your last change yet.
 | | False | `Alarms` | A pod of the engine raises alarms, a data pod or a seat pod; the message says how many on how many pods and names the one standing longest and its pod. `backup_age` and `trim_blocked` mean it has no recent verified backup and trims no log: see [Backups](../concepts/runtime.md#backups). `log_ceiling_short` on the log `executor` means the company's seats outgrow it: see [The executor log is too small for a week of turns](#the-executor-log-is-too-small-for-a-week-of-turns). |
 | | Unknown | `AlarmsNotReported` | A pod, named in the message, has not evaluated its alarms yet, or the engine's fleet could not be read. |
 | `IdentityClaimed` | True | `PersonEnrolled` | A person has joined the company. Not part of `Ready`. |
-| | False | `Unclaimed` | Nobody has joined the company yet: the engine signs nobody in until a person is invited or added onto a Human seat. The message names the seats and the Secret holding the access token to do it with. The operator asks the engine again every 30 seconds while it reads so. |
+| | False | `Unclaimed` | Nobody has joined the company yet: the engine signs nobody in until a person is invited or added onto a Human seat. The message names the seats and the Secret holding the access token to do it with; with a founder seed (`spec.founder`), the link to deliver, or that the seed's seat is not a Human seat of the company yet. The operator asks the engine again every 30 seconds while it reads so. |
 | | False | `NoHumanSeat` | Nobody can join: the company the engine runs has no Human seat. Add a Seat of kind `Human` for each person who signs in. |
 | | Unknown | `IdentityNotReported` | The engine could not read its identity directory, did not say, or could not be asked. |
 | `OperateServed` | True | `OperateServed` | The engine serves its operate routes to the operator with the credential in `<company>-operate`; the message names the versions and features. Only while the class sets `spec.operate`. Not part of `Ready`. |
@@ -487,6 +489,23 @@ add yourself on your seat, or invite yourself with `crewlet iam`
 ([Bringing people in](people.md#the-first-person)). `NoHumanSeat` instead
 means the company has no Human seat to put anybody on: add a `Seat` of kind
 `Human` first.
+
+With a founder seed (`spec.founder`), the message says where its invitation
+stands, read from the engine, and the data pod's log says why the engine did
+not issue or admit one, in a line of its own:
+
+| Log event | What happened, and what to do |
+|---|---|
+| `founder_seed_issued` | The engine issued the seed's invitation; deliver its link. |
+| `founder_seed_not_issued` | The company does not declare the seed's seat yet, or the engine could not write its identity directory; the next apply or restart tries again. |
+| `founder_seed_refused` | The seed's id was minted too long before the engine first issued it, or ahead of its clock: write a new id and secret into the seed's Secret. |
+| `founder_seed_mismatch` | The id was issued before with another address, seat or secret: write a new id and secret beside the changed value. |
+| `founder_seed_unconfirmed` | The engine could not confirm the invitation landed; the next apply or restart asks again. |
+| `founder_seed_spent` | The invitation was used or expired, and nobody is enrolled now: write a new id and secret. |
+| `founder_seed_withdrawn` | A rotated or removed seed withdrew the earlier seed's open invitation, as it should. |
+| `founder_seed_withdraw_failed` | The engine could not withdraw an earlier seed's invitation, whose link may still be open as an administrator's; the next apply or restart tries again. Until a later line says `founder_seed_withdrawn`, treat that earlier link as live. |
+
+([Or seeded with the Company](people.md#or-seeded-with-the-company)).
 
 A person who has joined and cannot sign in is usually at the wrong address.
 The engine accepts a sign-in only from the origin of

@@ -1205,6 +1205,7 @@ _Appears in:_
 | `knowledge` _[KnowledgeSettings](#knowledgesettings)_ | knowledge is which knowledge base the company runs. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `inbox` _[InboxSettings](#inboxsettings)_ | inbox is the company's policy over a person's inbox. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `signIn` _[CompanySignInSettings](#companysigninsettings)_ | signIn is how the company's people sign in: whether a second factor is<br />required, the shortest password, and how long a session and a proof of<br />identity last. Crewlet's `sign_in`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `founder` _[FounderSeed](#founderseed)_ | founder seeds the company's first person: an invitation to admin on a<br />Human seat, whose link whoever provisions the company mints and<br />delivers, issued while nobody has joined. Crewlet's api.auth.founder,<br />which the engine reads at start, so a change restarts the data pod. |  | Optional: \{\} <br /> |
 | `atlas` _[AtlasSettings](#atlassettings)_ | atlas is the company's policy over its atlas, the map of what it runs<br />on: its history's horizon, how often its vendors are read for it, and<br />whether its agents record in it. Crewlet's `atlas`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `diagnostics` _[DiagnosticsSettings](#diagnosticssettings)_ | diagnostics is what the engine may say about its own defects outside<br />the company. Crewlet's `diagnostics`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `chat` _[ChatSettings](#chatsettings)_ | chat is which chat surface the company runs: Chatlet, Crewlet's own,<br />unless it is connected to Slack or Mattermost. Crewlet's `chat`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -2153,6 +2154,28 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `forwarders` _[NetworkPolicyPeer](#networkpolicypeer) array_ | forwarders are the pods that forward webhooks to the engine's public<br />port: a tunnel's or a relay's pods in the cluster. They are required<br />under networkPolicy Isolated, which admits them to that port and to<br />nothing else of the engine, and refused under any other mode, which<br />has no policy to admit them to. A forwarder outside the pod network (a<br />load balancer of your own that sends traffic from the nodes or from<br />outside the cluster) cannot be admitted by namespace: isolate those<br />engines with your CNI's own policy and networkPolicy.mode None. |  | MaxItems: 16 <br />MinItems: 1 <br />Optional: \{\} <br /> |
+
+
+#### FounderSeed
+
+
+
+FounderSeed is a company's first person, seeded as an invitation to admin on
+a Human seat (Crewlet's api.auth.founder). The invitation's address, its
+link's id and the link's secret are in a Secret; only the secret's SHA-256
+reaches the engine. Delivering the link,
+<dashboardBaseURL>/dashboard#/invite/<invitationID>.<secret>, is the
+provisioner's.
+
+
+
+_Appears in:_
+- [CompanySpec](#companyspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `seat` _string_ | seat is the handle of the Human seat the first person holds. The engine<br />issues the invitation once the company it runs declares the seat.<br />Crewlet's api.auth.founder.seat. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[a-z0-9][a-z0-9-]*$` <br />Required: \{\} <br /> |
+| `invitationSecretRef` _[SecretReference](#secretreference)_ | invitationSecretRef names the Secret, in the Company's namespace, that<br />holds the invitation: the first person's email address under email<br />(FounderEmailKey), the link's id, a lowercase UUIDv7 minted when the<br />seed is set, under invitationID (FounderInvitationIDKey), and the<br />link's secret, 32 random bytes in unpadded base64url, under secret<br />(FounderSecretKey). Crewlet's api.auth.founder email, invitation_id and<br />invitation_sha256. |  | Required: \{\} <br /> |
 
 
 #### GatewayExposure
@@ -5990,6 +6013,7 @@ field that holds the reference documents the keys the Secret must carry.
 _Appears in:_
 - [CompanyObjects](#companyobjects)
 - [CompanyStatus](#companystatus)
+- [FounderSeed](#founderseed)
 - [GitHubApp](#githubapp)
 - [SlackSeatIntegration](#slackseatintegration)
 
