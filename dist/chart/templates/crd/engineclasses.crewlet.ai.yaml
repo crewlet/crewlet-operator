@@ -2364,6 +2364,39 @@ spec:
                 x-kubernetes-validations:
                 - message: s3 is required with backend S3 and not allowed otherwise
                   rule: 'self.backend == ''S3'' ? has(self.s3) : !has(self.s3)'
+              operate:
+                description: |-
+                  operate grants the operator each company engine's operate routes:
+                  Crewlet's Tier A operate block. Unset, the engine serves no operate
+                  route. The engine reads it only at start, so a change restarts each
+                  company's data pod.
+                properties:
+                  allowedSources:
+                    description: |-
+                      allowedSources are the address blocks the operator's pods call the
+                      engine from, as the engine sees the caller. List the narrowest blocks
+                      that hold only the operator's pods (their node pool's pod range, say),
+                      never the whole pod network, which holds the data pod itself, whose tool
+                      servers and sandbox runs reach its API at its own address, and under
+                      networkPolicy mode None every workload of the cluster. The engine
+                      answers every other caller as if the routes were not served. Crewlet's
+                      operate.allowed_sources.
+                    items:
+                      maxLength: 43
+                      type: string
+                    maxItems: 16
+                    minItems: 1
+                    type: array
+                    x-kubernetes-list-type: set
+                    x-kubernetes-validations:
+                    - message: 'allowedSources must be canonical CIDRs such as 10.244.0.0/16
+                        or fd00::/8, narrower than /0: a /0 lets every address call
+                        the operate routes'
+                      rule: self.all(c, isCIDR(c) && cidr(c).prefixLength() > 0 &&
+                        string(cidr(c).masked()) == c)
+                required:
+                - allowedSources
+                type: object
               platformLLMProviders:
                 description: |-
                   platformLLMProviders are model providers the platform offers to
@@ -4654,6 +4687,13 @@ spec:
                 reach'
               rule: self.namespaces.mode != 'PerCompany' || (has(self.networkPolicy.egress)
                 && has(self.networkPolicy.egress.exceptCIDRs))
+            - message: 'operate with an API route (exposure.api mode Gateway or Ingress)
+                needs exposure.trustedProxies: without them the engine reads the route''s
+                proxy as the caller of every routed request, which allowedSources
+                may hold, and an Ingress cannot keep the operate routes off the route'
+              rule: '!has(self.operate) || !has(self.exposure) || !has(self.exposure.api)
+                || !has(self.exposure.api.mode) || self.exposure.api.mode == ''ClusterInternal''
+                || has(self.exposure.trustedProxies)'
           status:
             description: status is the class's observed state.
             minProperties: 1

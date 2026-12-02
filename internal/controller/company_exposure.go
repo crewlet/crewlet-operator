@@ -44,7 +44,9 @@ import (
 // that port to be reached by any path; it would add a second list, which a
 // Crewlet release that serves a new public route outgrows silently, its
 // callers refused at the proxy as if they had the wrong address. The API's
-// route reaches the API port, which serves no public route.
+// route reaches the API port, which serves no public route, and keeps one
+// prefix of it to itself (route.unrouted): the engine's operate routes, whose
+// source check would read the route's proxy as every routed caller.
 const routedPath = "/"
 
 // The kinds of the objects the operator writes for a Company.
@@ -90,6 +92,9 @@ type route struct {
 	// hostname is the expanded host name template, or the wildcard under it
 	// for an origin per artifact.
 	hostname string
+	// unrouted are path prefixes an HTTPRoute answers itself and never
+	// forwards. An Ingress cannot, which the class's rules account for.
+	unrouted []string
 }
 
 // routeState is what a route's controller reported about it.
@@ -265,7 +270,10 @@ func webhooksRouteOf(c *crewletaiv1alpha1.Company, w *crewletaiv1alpha1.WebhookE
 
 // apiRouteOf is the route a class's API exposure asks for.
 func apiRouteOf(c *crewletaiv1alpha1.Company, a *crewletaiv1alpha1.APIExposure) route {
-	rt := route{what: "API", name: apiRouteName(c), component: componentAPI, port: render.APIPort}
+	rt := route{
+		what: "API", name: apiRouteName(c), component: componentAPI, port: render.APIPort,
+		unrouted: []string{render.OperatePrefix},
+	}
 	switch a.Mode {
 	case crewletaiv1alpha1.APIExposureGateway:
 		rt.gateway = &a.Gateway
@@ -474,6 +482,12 @@ func (r *CompanyReconciler) applyHTTPRoute(ctx context.Context, c *crewletaiv1al
 	spec := gatewayv1ac.HTTPRouteSpec().
 		WithHostnames(gatewayv1.Hostname(rt.hostname)).
 		WithRules(rule)
+	for _, prefix := range rt.unrouted {
+		// A rule without a backend forwards nothing: the Gateway answers it
+		// itself, and the longer prefix wins over routedPath.
+		spec.WithRules(gatewayv1ac.HTTPRouteRule().WithMatches(gatewayv1ac.HTTPRouteMatch().
+			WithPath(gatewayv1ac.HTTPPathMatch().WithType(gatewayv1.PathMatchPathPrefix).WithValue(prefix))))
+	}
 	for _, p := range rt.gateway.ParentRefs {
 		ref := gatewayv1ac.ParentReference().WithName(gatewayv1.ObjectName(p.Name))
 		if p.Namespace != "" {

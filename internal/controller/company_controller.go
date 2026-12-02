@@ -513,13 +513,14 @@ func createdOrDeleted() predicate.Funcs {
 //   - the Companies whose class copies a value from it into their namespace
 //     (platformValues), so that rotating a platform credential reaches every
 //     engine that uses it;
-//   - the Company whose keyring or API tokens it is by name, which matters
-//     when the Secret is supplied by another controller and so not owned;
+//   - the Company whose keyring, API tokens or operate credential it is by
+//     name, which matters when the Secret is supplied by another controller
+//     and so not owned;
 //   - the Companies of its namespace whose spec.objects.credentialsSecretRef
 //     names it.
 func (r *CompanyReconciler) companiesOfSecret(ctx context.Context, obj client.Object) []reconcile.Request {
 	var requests []reconcile.Request
-	for _, suffix := range []string{"-keyring", "-api-tokens"} {
+	for _, suffix := range []string{"-keyring", "-api-tokens", "-operate"} {
 		if company, ok := strings.CutSuffix(obj.GetName(), suffix); ok && company != "" {
 			requests = append(requests, reconcile.Request{Namespace: obj.GetNamespace(), Name: company})
 		}

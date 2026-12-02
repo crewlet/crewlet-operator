@@ -698,6 +698,26 @@ func checkSecretName(name string) error {
 	return nil
 }
 
+// OperateCapabilities returns what the engine serves on its operate routes,
+// GET /operate/capabilities. The client's token must be the operate
+// credential: the engine refuses every other bearer there (ErrUnauthorized),
+// and answers a caller outside the grant's allowed sources, or any caller of
+// an engine that grants none, as an unserved path (ErrNoRoute).
+func (c *Client) OperateCapabilities(ctx context.Context) (OperateCapabilities, error) {
+	var answer struct {
+		Schema   int      `json:"schema"`
+		Version  string   `json:"version"`
+		Operate  []string `json:"operate"`
+		Features []string `json:"features"`
+	}
+	if err := c.call(ctx, request{method: http.MethodGet, path: "/operate/capabilities"}, http.StatusOK, &answer); err != nil {
+		return OperateCapabilities{}, err
+	}
+	return OperateCapabilities{
+		Schema: answer.Schema, Version: answer.Version, Versions: answer.Operate, Features: answer.Features,
+	}, nil
+}
+
 // Integrations returns the engine's verdict on every tool it can integrate
 // with, each with the surfaces of it the company document turns on. A tool the
 // company does not use is reported as IntegrationNotInUse; an engine with no

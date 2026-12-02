@@ -714,6 +714,9 @@ func TestBootstrapCredentialsSitOnlyAtMarkedPositions(t *testing.T) {
 				value, _ := v.(string)
 				position, marked := positionOf(tierBootstrap, p)
 				switch {
+				case in.OperateCredential != "" && strings.Contains(value, in.OperateCredential):
+					// Only its digest is written: no position holds it.
+					t.Errorf("%s holds the operate credential", p)
 				case marked && position.Unsupported != "":
 					t.Errorf("%s is filled, and credentialPositions says v1alpha1 offers nothing to fill it with", p)
 				case marked && !slices.Contains(credentials, value):

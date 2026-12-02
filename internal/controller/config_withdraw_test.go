@@ -798,6 +798,11 @@ func (f fixedEngine) Engine(context.Context, *crewletaiv1alpha1.Company) (*engin
 	return f.client, nil
 }
 
+// Operate refuses: the classes of these runs grant no operate route.
+func (f fixedEngine) Operate(context.Context, *crewletaiv1alpha1.Company) (*engine.Client, error) {
+	return nil, errors.New("this engine grants no operate route")
+}
+
 // withdrawal is a reconcile under Enforce of optionalRun's Company, whose
 // server lets the registry go, while the engine runs revision r1 as running
 // says; and then the registry's Secret is deleted.
