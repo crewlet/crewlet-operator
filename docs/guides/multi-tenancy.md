@@ -423,7 +423,10 @@ Secret of the namespace also exposes `<company>-api-tokens` (the operator's
 own token), `<company>-operate` (its operate credential, where the class
 grants one), `<company>-keyring`, `<company>-bootstrap` and each seat pool's
 `<company>-bootstrap-<pool>-<hash>`, which hold the keyring, the object-store
-keys and the class's env values too.
+keys and the class's env values too. Write on them is more: the operator
+rolls the engine onto whatever a Secret it generated or adopted holds, so
+write on `<company>-operate` chooses who may call the operate routes, and
+write on `<company>-api-tokens` who holds `admin`.
 
 ## Tiers, limits and offboarding
 

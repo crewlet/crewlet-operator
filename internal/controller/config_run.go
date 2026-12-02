@@ -234,6 +234,9 @@ func (run *configRun) reconcileDocument(ctx context.Context) (ctrl.Result, error
 		return ctrl.Result{}, nil
 	}
 	run.class = class
+	// Before any early return, so a class that drops the grant drops the
+	// condition whatever else the reconcile meets.
+	run.operateUngranted = !render.OperateGranted(class)
 
 	doc, err := render.Company(run.input())
 	// render reports every reference that does not resolve at once, so
@@ -2143,11 +2146,20 @@ func (run *configRun) readHealth(ctx context.Context, eng *engine.Client) (engin
 }
 
 // readOperate asks the engine what it serves on its operate routes, with the
-// credential the operator minted, for OperateServed. A class that grants no
-// operate route leaves the Company without the condition.
+// credential the operator minted, for OperateServed, once every data pod runs
+// the current crewlet.yaml (RuntimeReady): before, a pod may not hold the
+// grant yet, and a refusal would say nothing but to wait.
 func (run *configRun) readOperate(ctx context.Context) {
-	if !render.OperateGranted(run.class) {
-		run.operateUngranted = true
+	if run.operateUngranted {
+		return
+	}
+	if !meta.IsStatusConditionTrue(run.company.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady) {
+		run.operateServed = &metav1.Condition{
+			Type: crewletaiv1alpha1.ConditionOperateServed, Status: metav1.ConditionUnknown,
+			Reason: crewletaiv1alpha1.ReasonOperateNotReported,
+			Message: "The engine's data pods do not all run the current crewlet.yaml yet (RuntimeReady), which grants the " +
+				"operate routes; the operator asks the engine once they do.",
+		}
 		return
 	}
 	var capabilities engine.OperateCapabilities
@@ -2158,26 +2170,19 @@ func (run *configRun) readOperate(ctx context.Context) {
 	if err != nil {
 		logf.FromContext(ctx).V(1).Info("Failed to read the engine's operate capabilities", "error", err.Error())
 	}
-	rolledOut := meta.IsStatusConditionTrue(run.company.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady)
-	run.operateServed = operateServed(capabilities, err, rolledOut, run.class.Name, operateSecretName(run.company))
+	run.operateServed = operateServed(capabilities, err, run.class.Name, operateSecretName(run.company))
 }
 
-// operateServed is the OperateServed condition for what the engine answered
-// the operator's GET /operate/capabilities. rolledOut is whether every data
-// pod runs the current crewlet.yaml (RuntimeReady): until then a refusal may
-// be a pod that does not hold the grant yet, which only says to wait.
-func operateServed(capabilities engine.OperateCapabilities, err error, rolledOut bool, class, secret string) *metav1.Condition {
+// operateServed is the OperateServed condition for what the engine, every data
+// pod of which runs the current crewlet.yaml, answered the operator's GET
+// /operate/capabilities.
+func operateServed(capabilities engine.OperateCapabilities, err error, class, secret string) *metav1.Condition {
 	c := &metav1.Condition{Type: crewletaiv1alpha1.ConditionOperateServed}
-	refused := errors.Is(err, engine.ErrNoRoute) || errors.Is(err, engine.ErrUnauthorized)
 	switch {
 	case err == nil:
 		c.Status, c.Reason = metav1.ConditionTrue, crewletaiv1alpha1.ReasonOperateServed
 		c.Message = fmt.Sprintf("The engine serves its operate routes to the operator: version %s; features %s.",
 			strings.Join(capabilities.Versions, ", "), strings.Join(capabilities.Features, ", "))
-	case refused && !rolledOut:
-		c.Status, c.Reason = metav1.ConditionUnknown, crewletaiv1alpha1.ReasonOperateNotReported
-		c.Message = ended("The engine's data pods do not all run the current crewlet.yaml yet (RuntimeReady), which " +
-			"grants the operate routes; they refused the operator meanwhile: " + err.Error())
 	case errors.Is(err, engine.ErrNoRoute):
 		c.Status, c.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonOperateUnserved
 		c.Message = fmt.Sprintf("The engine answers the operator's operate requests as a path it does not serve: the "+
@@ -2186,8 +2191,8 @@ func operateServed(capabilities engine.OperateCapabilities, err error, rolledOut
 	case errors.Is(err, engine.ErrUnauthorized):
 		c.Status, c.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonOperateCredentialRefused
 		c.Message = fmt.Sprintf("The engine refuses the operate credential in Secret %s: the data pods run a crewlet.yaml "+
-			"that holds the digest of another one. They restart onto the Secret's credential once the operator writes it.",
-			secret)
+			"that holds the digest of another one, as after the Secret is edited by hand. The operator rolls them onto "+
+			"the Secret's credential, and they admit it once they have restarted.", secret)
 	default:
 		c.Status, c.Reason = metav1.ConditionUnknown, crewletaiv1alpha1.ReasonOperateNotReported
 		c.Message = ended("The engine's operate routes could not be read: " + err.Error())

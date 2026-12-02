@@ -36,10 +36,11 @@ type EngineResolver interface {
 
 // InClusterEngines resolves a Company's engine to its first data pod, through
 // the headless data Service, with the operator token from the Company's API
-// tokens Secret. It is the resolver the manager runs with.
+// tokens Secret, or for the operate routes the credential from its operate
+// credential Secret. It is the resolver the manager runs with.
 type InClusterEngines struct {
-	// Reader reads the API tokens Secret. It must be an uncached reader:
-	// the manager caches Secrets as metadata only.
+	// Reader reads those Secrets. It must be an uncached reader: the
+	// manager caches Secrets as metadata only.
 	Reader client.Reader
 
 	// HTTPClient carries every engine request, so that the clients built

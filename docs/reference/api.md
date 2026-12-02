@@ -4522,7 +4522,8 @@ _Appears in:_
 
 OperateSettings grants the operator a company engine's operate routes, which
 read how the company runs and write its backups, drain and limits, and never
-read its work: Crewlet's operate block (docs/guides/operate.md). The
+read its work: Crewlet's operate block
+(https://github.com/crewlet/crewlet/blob/main/docs/guides/operate.md). The
 operator mints one credential per company, in the Secret <company>-operate
 under the key credential (OperateCredentialKey), and writes only its SHA-256
 into the data pods' crewlet.yaml, so that file opens nothing. A seat pod
@@ -4535,7 +4536,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `allowedSources` _string array_ | allowedSources are the address blocks the operator's pods call the<br />engine from, as the engine sees the caller: the cluster's pod network,<br />or the part of it the operator's pods are given addresses in. The<br />engine answers every other caller as if the routes were not served.<br />Crewlet's operate.allowed_sources. |  | MaxItems: 16 <br />MinItems: 1 <br />items:MaxLength: 43 <br />Required: \{\} <br /> |
+| `allowedSources` _string array_ | allowedSources are the address blocks the operator's pods call the<br />engine from, as the engine sees the caller. List the narrowest blocks<br />that hold only the operator's pods (their node pool's pod range, say),<br />never the whole pod network, which holds the data pod itself, whose tool<br />servers and sandbox runs reach its API at its own address, and under<br />networkPolicy mode None every workload of the cluster. The engine<br />answers every other caller as if the routes were not served. Crewlet's<br />operate.allowed_sources. |  | MaxItems: 16 <br />MinItems: 1 <br />items:MaxLength: 43 <br />Required: \{\} <br /> |
 
 
 #### PlatformLLMProvider

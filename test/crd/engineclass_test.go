@@ -1821,6 +1821,24 @@ func TestEngineClassOperate(t *testing.T) {
 	operate := func(sources ...string) func(*v1.EngineClass) {
 		return func(c *v1.EngineClass) { c.Spec.Operate = v1.OperateSettings{AllowedSources: sources} }
 	}
+	const (
+		apiHost   = "{{uid}}.api.internal.example.com"
+		msgRouted = "operate with an API route (exposure.api mode Gateway or Ingress) needs exposure.trustedProxies"
+	)
+	gatewayAPI := v1.APIExposure{Mode: v1.APIExposureGateway, Gateway: gatewayExposure(), Hostname: apiHost}
+	ingressAPI := v1.APIExposure{
+		Mode: v1.APIExposureIngress, Ingress: ingressWithTLS("{{name}}-api-tls"), Hostname: apiHost,
+	}
+	proxies := []string{"10.244.12.0/24"}
+	// routed grants the operate routes to the operator's node pool beside an
+	// API route, with the trusted proxies given.
+	routed := func(api v1.APIExposure, trusted []string) func(*v1.EngineClass) {
+		return func(c *v1.EngineClass) {
+			c.Spec.Operate = v1.OperateSettings{AllowedSources: []string{"10.244.20.0/24"}}
+			c.Spec.Exposure.API = api
+			c.Spec.Exposure.TrustedProxies = trusted
+		}
+	}
 	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
 		{name: "IPv4 and IPv6 pod networks are accepted", mutate: operate("10.244.0.0/16", "fd00:10:244::/56")},
 		{name: "an address without a prefix is refused", mutate: operate("10.0.0.7"), want: msgSources},
@@ -1828,6 +1846,18 @@ func TestEngineClassOperate(t *testing.T) {
 		{name: "every IPv4 address is refused", mutate: operate("0.0.0.0/0"), want: msgSources},
 		{name: "every IPv6 address is refused", mutate: operate("::/0"), want: msgSources},
 		{name: "a repeated block is refused", mutate: operate("10.244.0.0/16", "10.244.0.0/16"), want: "Duplicate value"},
+		{
+			name:   "a grant beside a Gateway API route without trusted proxies is refused",
+			mutate: routed(gatewayAPI, nil),
+			want:   msgRouted,
+		},
+		{
+			name:   "a grant beside an Ingress API route without trusted proxies is refused",
+			mutate: routed(ingressAPI, nil),
+			want:   msgRouted,
+		},
+		{name: "a grant beside a Gateway API route with trusted proxies is accepted", mutate: routed(gatewayAPI, proxies)},
+		{name: "a grant beside an Ingress API route with trusted proxies is accepted", mutate: routed(ingressAPI, proxies)},
 	})
 
 	content, err := runtime.DefaultUnstructuredConverter.ToUnstructured(

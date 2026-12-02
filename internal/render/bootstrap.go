@@ -308,6 +308,10 @@ type operateDoc struct {
 	BackupDir        string   `json:"backup_dir"`
 }
 
+// OperatePrefix is the path prefix of the engine's operate routes
+// (Crewlet's auth.OperatePrefix), which no route of the operator forwards.
+const OperatePrefix = "/operate/"
+
 // OperateBackupDir is where an operate backup is written: on the data volume,
 // beside the store it copies, a new directory per backup.
 const OperateBackupDir = DataDir + "/operate-backups"

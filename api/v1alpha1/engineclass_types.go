@@ -1446,17 +1446,21 @@ type RetentionSettings struct {
 
 // OperateSettings grants the operator a company engine's operate routes, which
 // read how the company runs and write its backups, drain and limits, and never
-// read its work: Crewlet's operate block (docs/guides/operate.md). The
+// read its work: Crewlet's operate block
+// (https://github.com/crewlet/crewlet/blob/main/docs/guides/operate.md). The
 // operator mints one credential per company, in the Secret <company>-operate
 // under the key credential (OperateCredentialKey), and writes only its SHA-256
 // into the data pods' crewlet.yaml, so that file opens nothing. A seat pod
 // serves no operate route.
 type OperateSettings struct {
 	// allowedSources are the address blocks the operator's pods call the
-	// engine from, as the engine sees the caller: the cluster's pod network,
-	// or the part of it the operator's pods are given addresses in. The
-	// engine answers every other caller as if the routes were not served.
-	// Crewlet's operate.allowed_sources.
+	// engine from, as the engine sees the caller. List the narrowest blocks
+	// that hold only the operator's pods (their node pool's pod range, say),
+	// never the whole pod network, which holds the data pod itself, whose tool
+	// servers and sandbox runs reach its API at its own address, and under
+	// networkPolicy mode None every workload of the cluster. The engine
+	// answers every other caller as if the routes were not served. Crewlet's
+	// operate.allowed_sources.
 	// +required
 	// +listType=set
 	// +kubebuilder:validation:MinItems=1
@@ -1629,6 +1633,7 @@ type DictationSettings struct {
 // +kubebuilder:validation:XValidation:rule="self.networkPolicy.mode != 'Isolated' || ((!has(self.exposure.webhooks.ingress) || has(self.exposure.webhooks.ingress.controllerNamespaces)) && (!has(self.exposure.api.ingress) || has(self.exposure.api.ingress.controllerNamespaces)) && (!has(self.exposure.artifacts) || !has(self.exposure.artifacts.ingress) || has(self.exposure.artifacts.ingress.controllerNamespaces)))",message="networkPolicy Isolated with an Ingress needs ingress.controllerNamespaces: without them the policy refuses everything the Ingress forwards"
 // +kubebuilder:validation:XValidation:rule="!has(self.networkPolicy) || !has(self.networkPolicy.mode) || self.networkPolicy.mode != 'Isolated' || !has(self.exposure) || !has(self.exposure.webhooks) || !has(self.exposure.webhooks.mode) || self.exposure.webhooks.mode != 'External' || has(self.exposure.webhooks.external)",message="networkPolicy Isolated with External webhooks needs webhooks.external.forwarders: without them the policy refuses everything forwarded to the public port"
 // +kubebuilder:validation:XValidation:rule="!has(self.exposure) || !has(self.exposure.webhooks) || !has(self.exposure.webhooks.external) || (has(self.networkPolicy) && has(self.networkPolicy.mode) && self.networkPolicy.mode == 'Isolated')",message="webhooks.external.forwarders apply to networkPolicy mode Isolated only: no other mode has a policy to admit them to"
+// +kubebuilder:validation:XValidation:rule="!has(self.operate) || !has(self.exposure) || !has(self.exposure.api) || !has(self.exposure.api.mode) || self.exposure.api.mode == 'ClusterInternal' || has(self.exposure.trustedProxies)",message="operate with an API route (exposure.api mode Gateway or Ingress) needs exposure.trustedProxies: without them the engine reads the route's proxy as the caller of every routed request, which allowedSources may hold, and an Ingress cannot keep the operate routes off the route"
 type EngineClassSpec struct {
 	// allowedNamespaces selects, by their labels, the namespaces whose
 	// Companies may run with this class, as a Gateway's

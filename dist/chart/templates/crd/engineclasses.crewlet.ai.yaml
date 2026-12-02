@@ -1924,10 +1924,13 @@ spec:
                   allowedSources:
                     description: |-
                       allowedSources are the address blocks the operator's pods call the
-                      engine from, as the engine sees the caller: the cluster's pod network,
-                      or the part of it the operator's pods are given addresses in. The
-                      engine answers every other caller as if the routes were not served.
-                      Crewlet's operate.allowed_sources.
+                      engine from, as the engine sees the caller. List the narrowest blocks
+                      that hold only the operator's pods (their node pool's pod range, say),
+                      never the whole pod network, which holds the data pod itself, whose tool
+                      servers and sandbox runs reach its API at its own address, and under
+                      networkPolicy mode None every workload of the cluster. The engine
+                      answers every other caller as if the routes were not served. Crewlet's
+                      operate.allowed_sources.
                     items:
                       maxLength: 43
                       type: string
@@ -4224,6 +4227,13 @@ spec:
               rule: '!has(self.exposure) || !has(self.exposure.webhooks) || !has(self.exposure.webhooks.external)
                 || (has(self.networkPolicy) && has(self.networkPolicy.mode) && self.networkPolicy.mode
                 == ''Isolated'')'
+            - message: 'operate with an API route (exposure.api mode Gateway or Ingress)
+                needs exposure.trustedProxies: without them the engine reads the route''s
+                proxy as the caller of every routed request, which allowedSources
+                may hold, and an Ingress cannot keep the operate routes off the route'
+              rule: '!has(self.operate) || !has(self.exposure) || !has(self.exposure.api)
+                || !has(self.exposure.api.mode) || self.exposure.api.mode == ''ClusterInternal''
+                || has(self.exposure.trustedProxies)'
           status:
             description: status is the class's observed state.
             minProperties: 1

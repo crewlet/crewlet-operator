@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"os/exec"
 	"strings"
 	"time"
@@ -87,6 +88,14 @@ var _ = Describe("Company", Ordered, func() {
 		By("creating the tenant's namespace, enforcing the restricted Pod Security Standard")
 		apply(restrictedNamespace(tenantNamespace))
 
+		By("finding the address the operator calls the engines from, the one block it grants the operate routes to")
+		managers := &corev1.PodList{}
+		Expect(k8sClient.List(ctx, managers, client.InNamespace(namespace),
+			client.MatchingLabels{"control-plane": "controller-manager"})).To(Succeed())
+		Expect(managers.Items).To(HaveLen(1))
+		manager := netip.MustParseAddr(managers.Items[0].Status.PodIP)
+		operatorSource := netip.PrefixFrom(manager, manager.BitLen()).String()
+
 		By("creating an EngineClass that runs the engine image the suite loaded")
 		apply(&v1.EngineClass{
 			Name: className,
@@ -111,6 +120,7 @@ var _ = Describe("Company", Ordered, func() {
 						MatchLabels: map[string]string{corev1.LabelMetadataName: consumerNamespace},
 					}}},
 				},
+				Operate: v1.OperateSettings{AllowedSources: []string{operatorSource}},
 			},
 		})
 	})
@@ -149,6 +159,16 @@ var _ = Describe("Company", Ordered, func() {
 		}))
 		Expect(company.Status.Endpoints.API).To(Equal(engineURL))
 		Expect(company.Status.APIAccessSecretRef.Name).To(Equal(accessSecret))
+
+		By("reading the engine's operate routes with the credential the operator minted")
+		Eventually(func(g Gomega) {
+			key := types.NamespacedName{Namespace: tenantNamespace, Name: companyName}
+			g.Expect(k8sClient.Get(ctx, key, company)).To(Succeed())
+			served := meta.FindStatusCondition(company.Status.Conditions, v1.ConditionOperateServed)
+			g.Expect(served).NotTo(BeNil(), "the Company reports no OperateServed")
+			g.Expect(served.Status).To(Equal(metav1.ConditionTrue),
+				"OperateServed=%s %s: %s", served.Status, served.Reason, served.Message)
+		}).WithTimeout(engineReady).Should(Succeed())
 		// What the getting-started guide shows a reader at this step.
 		for _, c := range company.Status.Conditions {
 			GinkgoWriter.Printf("condition %s=%s %s\n", c.Type, c.Status, c.Reason)

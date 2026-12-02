@@ -1851,8 +1851,12 @@ var _ = Describe("Company config", Ordered, func() {
 			return c
 		}
 
-		By("reading the capabilities with the credential the engine holds the digest of")
+		By("waiting while the data pods roll, without asking the engine")
 		served := operated("operated", enginetest.WithOperate("127.0.0.0/8"))
+		Eventually(reasonOf(served, crewletaiv1alpha1.ConditionOperateServed)).WithTimeout(settle).
+			Should(Equal(crewletaiv1alpha1.ReasonOperateNotReported))
+		By("reading the capabilities with the credential the engine holds the digest of, once they have")
+		rolledOut(served, true)
 		Eventually(reasonOf(served, crewletaiv1alpha1.ConditionOperateServed)).WithTimeout(settle).
 			Should(Equal(crewletaiv1alpha1.ReasonOperateServed))
 		got := conditionOf(served, crewletaiv1alpha1.ConditionOperateServed)(Default)
@@ -1860,12 +1864,8 @@ var _ = Describe("Company config", Ordered, func() {
 		Expect(got.Message).To(ContainSubstring("version v1"))
 		Expect(got.Message).To(ContainSubstring("operate.backup"))
 
-		By("waiting, while the data pods roll, on an engine that does not serve the operator")
+		By("naming the allowed sources of an engine that does not serve the operator")
 		unserved := operated("unserved", enginetest.WithOperate("10.0.0.0/8"))
-		Eventually(reasonOf(unserved, crewletaiv1alpha1.ConditionOperateServed)).WithTimeout(settle).
-			Should(Equal(crewletaiv1alpha1.ReasonOperateNotReported))
-		Expect(conditionOf(unserved, crewletaiv1alpha1.ConditionOperateServed)(Default).Status).To(Equal(metav1.ConditionUnknown))
-		By("naming the allowed sources once they have rolled")
 		rolledOut(unserved, true)
 		Eventually(reasonOf(unserved, crewletaiv1alpha1.ConditionOperateServed)).WithTimeout(settle).
 			Should(Equal(crewletaiv1alpha1.ReasonOperateUnserved))

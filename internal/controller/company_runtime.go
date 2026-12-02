@@ -96,6 +96,10 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 			operateHeld = checkOperateCredential(operate, tokens)
 		}
 		hold = cmp.Or(hold, operateHeld)
+	} else if err := r.deleteControlled(ctx, c, secretGVK, operateSecretName(c)); err != nil {
+		// A credential the engine no longer holds the digest of opens
+		// nothing; one a platform supplies is its to keep.
+		return err
 	}
 	c.Status.APIAccessSecretRef = crewletaiv1alpha1.SecretReference{Name: apiAccessSecretName(c)}
 	c.Status.Endpoints.API = apiURL(c)

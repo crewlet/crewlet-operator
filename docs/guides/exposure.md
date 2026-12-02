@@ -273,7 +273,11 @@ spec:
 
 The route `<company>-api` carries every path of the API port (8080): the
 API, the dashboard and the probes, and none of the public routes, which
-that port does not serve. Put it only on a listener that is not public. Its
+that port does not serve. One prefix stays off it: `/operate/`, the engine's
+[operate routes](../concepts/runtime.md#the-operate-grant), which its
+HTTPRoute answers at the Gateway without forwarding; an Ingress cannot leave a
+path out, which is one reason a class that grants them beside an API route
+must name its proxies. Put it only on a listener that is not public. Its
 host name must differ from the webhooks' (the class is refused otherwise):
 both routes take every path of their host, so on one host the Gateway or
 Ingress controller would pick which port answers, and the public host could

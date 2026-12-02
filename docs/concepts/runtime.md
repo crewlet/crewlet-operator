@@ -1169,7 +1169,9 @@ metadata:
   name: standard
 spec:
   operate:
-    allowedSources: [10.244.0.0/16]
+    allowedSources:
+      - 10.244.20.0/24      # the pod range of the node pool that runs only
+                            #   the operator
 ```
 
 - **One credential per company.** The operator generates it into the Secret
@@ -1180,20 +1182,45 @@ spec:
   at least 43 characters of base64, base64url or hex, and none of the
   engine's API tokens, which Crewlet refuses to start on; the data pod is
   held as it is otherwise (`RuntimeReady=False OperateCredentialInvalid`).
+  When the class drops the grant, the operator deletes a Secret it generated
+  and leaves a supplied one to its supplier.
 - **Only its digest reaches the engine.** The data pod's `crewlet.yaml` holds
   its SHA-256 ([The data pod's
   `crewlet.yaml`](company-document.md#the-data-pods-crewletyaml)), so neither
   that file nor a backup of it opens the routes. Changing the Secret restarts
   the data pod onto the new digest, and the old credential stops working at
   that restart.
+- **To rotate it**, delete `<company>-operate`: the operator generates a new
+  credential and rolls the data pod onto its digest. A platform that supplies
+  the Secret writes the new value into it instead, with the same effect.
 - **`allowedSources` are where the operator's pods call from**, as the engine
-  sees the caller: the cluster's pod network, or the part of it the
-  operator's pods are given addresses in. The engine answers every other
-  caller as if it served no operate route. A service mesh that proxies the
-  engine's inbound traffic may show it another source address: name that one.
+  sees the caller. **Every address in them may call the operate routes with
+  the credential**, so list the narrowest blocks that hold only the
+  operator's pods: their own addresses where they are stable, or the pod
+  range of a node pool that runs nothing else. Never the whole pod network,
+  which holds the data pod itself, whose tool servers and sandbox runs reach
+  its API at its own address, and under `networkPolicy.mode: None` every
+  workload of the cluster. The engine answers every other caller as if it
+  served no operate route. A service mesh that proxies the engine's inbound
+  traffic may show it another source address: name that one.
+- **No route forwards them.** The class's API route keeps `/operate/` to
+  itself: its HTTPRoute answers that prefix at the Gateway and forwards
+  nothing. An Ingress cannot leave out a path, and behind either the engine
+  sees the route's proxy as the caller of every routed request unless the
+  proxy is trusted, so a class that routes the API (`exposure.api.mode`
+  `Gateway` or `Ingress`) and grants the operate routes must name its
+  proxies in `exposure.trustedProxies`; the API refuses the class otherwise
+  ([Name the proxies in front of the
+  engine](../guides/exposure.md#name-the-proxies-in-front-of-the-engine)).
 - **The data pod alone serves them.** It is the node the operator reaches a
   company through; a seat pod's `crewlet.yaml` holds no grant. Adding,
   changing or removing `spec.operate` restarts each company's data pod.
+- **A backup taken through them stays on the data volume**, under
+  `/var/lib/crewlet/operate-backups`, a new directory each, and each is a
+  whole copy of the company's store. The engine keeps at most three there
+  and refuses a fourth until one is moved away, and they count against the
+  volume like the store itself: move each off the volume once it is written,
+  as [Backups](#backups) says of every backup.
 
 Each time the config reconciler reaches the engine, it asks
 `GET /operate/capabilities` with the credential and reports the answer as
@@ -1203,8 +1230,8 @@ Each time the config reconciler reaches the engine, it asks
 |---|---|---|
 | True | `OperateServed` | The engine admits the credential. The message names the operate versions and features it serves. |
 | False | `OperateUnserved` | The engine answers the operator as a path it does not serve: the address the operator's pod calls from is outside `allowedSources`. |
-| False | `OperateCredentialRefused` | The engine refuses the credential in `<company>-operate`: the data pod runs a `crewlet.yaml` holding another credential's digest. |
-| Unknown | `OperateNotReported` | The engine could not be asked, or refused the operator while the data pods were not all running the current `crewlet.yaml` (`RuntimeReady` not `True`), which may not hold the grant yet. |
+| False | `OperateCredentialRefused` | The engine refuses the credential in `<company>-operate`: the data pod runs a `crewlet.yaml` holding another credential's digest, as after a hand edit of the Secret, until the pod has restarted onto it. |
+| Unknown | `OperateNotReported` | The data pods do not all run the current `crewlet.yaml` yet (`RuntimeReady` not `True`), which may not hold the grant, so the operator waits to ask; or the engine could not be asked. |
 
 `Ready` does not include it: the operate routes run the deployment, not the
 company.
