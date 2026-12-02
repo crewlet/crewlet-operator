@@ -583,7 +583,7 @@ spec:
                         a name under it or a 127.x.x.x address: Crewlet refuses an
                         artifact origin reached over plain http on a routable host,
                         since every byte a page loads would travel in the clear'
-                      rule: '!self.startsWith(''http://'') || self.matches(''^http://([^/:]*[.])?localhost(:[0-9]+)?/?$'')
+                      rule: '!self.startsWith(''http://'') || self.matches(''^http://([^/:]+[.])?localhost(:[0-9]+)?/?$'')
                         || self.matches(''^http://127([.][0-9]{1,3}){3}(:[0-9]+)?/?$'')'
                     - message: 'artifactsBaseURL''s port must be 1 to 65535: Crewlet
                         refuses to start on any other; leave the port out for the
@@ -1657,6 +1657,19 @@ spec:
                     maximum: 256
                     minimum: 12
                     type: integer
+                  oidcClientID:
+                    description: |-
+                      oidcClientID is this company's client at the OpenID Connect issuer its
+                      class names (EngineClass spec.signIn.oidcIssuer): a public client with
+                      no secret, whose one redirect URI is the company's
+                      status.endpoints.dashboardBaseURL followed by /auth/oidc/callback. Set,
+                      people the company links to the issuer sign in through it; unset, nobody
+                      does. Not the company document's: Crewlet's api.auth.oidc.client_id in
+                      the data pod's crewlet.yaml, so a change restarts the data pod.
+                    maxLength: 255
+                    minLength: 1
+                    pattern: ^[!-~]+$
+                    type: string
                   requireSecondFactor:
                     description: |-
                       requireSecondFactor is whether a person signing in with a password
@@ -1685,6 +1698,12 @@ spec:
                     minimum: 300
                     type: integer
                 type: object
+                x-kubernetes-validations:
+                - message: 'with oidcClientID, sessionLifetimeSeconds may be at most
+                    604800 (7 days): no sign-in through an issuer outlives a week
+                    without the person returning to it'
+                  rule: '!has(self.oidcClientID) || !has(self.sessionLifetimeSeconds)
+                    || self.sessionLifetimeSeconds <= 604800'
               suspend:
                 description: |-
                   suspend stops the engine and keeps its data volumes; setting it back

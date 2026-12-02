@@ -219,8 +219,9 @@ func artifactHostShape(host, template, apex string) bool {
 	return len(first) == artifactLabelLen+len(suffix) && strings.HasSuffix(first, suffix)
 }
 
-// artifactLoopbackHost is httpx.LoopbackHost: localhost or a name under it,
-// in any case, or a loopback IP.
+// artifactLoopbackHost is httpx.LoopbackHost, which the engine's artifact
+// address rule reads: localhost or a name under it (a label before
+// ".localhost", so ".localhost" alone is none), in any case, or a loopback IP.
 func artifactLoopbackHost(host string) bool {
 	host = strings.Trim(host, "[]")
 	const suffix = ".localhost"

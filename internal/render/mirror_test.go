@@ -155,6 +155,17 @@ const (
 	mcpbridgeGo = "internal/api/mcpbridge/build.go"
 	bootGo      = "internal/api/boot.go"
 
+	// loopbackHostRead is the engine whose shared loopback rule
+	// (httpx.LoopbackHost) an artifact origin's plain http was first read at.
+	loopbackHostRead = "v0.1.1-0.20261202154517-2e30e3153585"
+	httpxPublicGo    = "internal/httpx/public.go"
+
+	// issuerRead is the engine its rules for an OpenID Connect issuer were
+	// read at once merged, and the files they are read from.
+	issuerRead   = "v0.1.1-0.20261202154454-4d64d34ee903"
+	oidcGo       = "internal/oidc/oidc.go"
+	oidcConfigGo = "internal/config/oidc.go"
+
 	// signInRead is the engine the loopback judgement was first read at.
 	signInRead  = "v0.1.1-0.20261018171039-c28489c9c9ca"
 	apiConfigGo = "internal/config/api.go"
@@ -1425,10 +1436,6 @@ const (
 	// against: the link secret's shape, which the engine checks only when the
 	// link is redeemed, so no contract test can show it at start.
 	founderRead = "v0.1.1-0.20261202003443-3f5565effab5"
-	// loopbackHostRead is the engine whose config reads a loopback host
-	// through httpx.LoopbackHost, which the artifact origin's check moved to
-	// unchanged but for a bare ".localhost", no longer loopback.
-	loopbackHostRead = "v0.1.1-0.20261202154517-2e30e3153585"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -1912,11 +1919,12 @@ var mirrored = []mirror{
 		read:    artifactOriginRead,
 	},
 	{
-		file: "internal/httpx/public.go", name: "LoopbackHost",
+		file: httpxPublicGo, name: "LoopbackHost",
 		against: artifactOriginCopies,
-		decides: "where an artifact origin may be plain http",
-		digest:  "ebb0e29497146dba699b66eae8f549a54b7aae3c7f5f89ef160d6badd8a550e0",
-		read:    loopbackHostRead,
+		decides: "where an artifact origin may be plain http: localhost or a name under it with a label before " +
+			"\".localhost\", in any case, or a loopback IP",
+		digest: "ebb0e29497146dba699b66eae8f549a54b7aae3c7f5f89ef160d6badd8a550e0",
+		read:   loopbackHostRead,
 	},
 	{
 		file: artifactsConfigGo, name: "APIArtifacts.ExternalBase",
@@ -2752,6 +2760,44 @@ var mirrored = []mirror{
 		decides: "a node without the ingress role never binds api.public, so a seat pod is given no api.public block",
 		digest:  "83a3c86ffc1eed9410a71fd6d1298c907c1e444406e1dedf6170a7ab02128b8b",
 		read:    fleetBridgeRead,
+	},
+	{
+		file: oidcGo, name: "CheckIssuer",
+		against: []string{engineClassGo},
+		decides: "an issuer is an https URL with a host, at most 2048 characters of printable ASCII with no space, and " +
+			"no query, fragment or user information, which spec.signIn.oidcIssuer's rules refuse before the engine would",
+		digest: "9a05de1740576bdfda9414b86e182f1034056f14a88b732be4ee09e2745a496e",
+		read:   issuerRead,
+	},
+	{
+		file: oidcConfigGo, name: "IssuerSessionLifetimeCeiling",
+		against: []string{engineClassGo, companyTypesGo},
+		decides: "with an issuer a session lives at most a week, 604800 seconds, which the class's and the company's " +
+			"session ceilings are held to",
+		digest: "26b9259977c8fcc9331abe293f6e86edecc39f8872a0ec063312ae032017b885",
+		read:   issuerRead,
+	},
+	{
+		file: oidcConfigGo, name: "maxClientID",
+		against: []string{companyTypesGo},
+		decides: "a client id is at most 255 characters, spec.signIn.oidcClientID's MaxLength",
+		digest:  "d6c144faf11c7016d65581874f18cfc11b9b0904069b23b3cad773e9a4cfa6ff",
+		read:    issuerRead,
+	},
+	{
+		file: oidcConfigGo, name: "visibleASCII",
+		against: []string{companyTypesGo},
+		decides: "a client id is printable ASCII with no space, spec.signIn.oidcClientID's pattern",
+		digest:  "cc6d641a1ffc9203d9f972720ffe1efef8cc69b21b47fc05687cd6b3b47a1bde",
+		read:    issuerRead,
+	},
+	{
+		file: oidcConfigGo, name: "APIOIDC.validate",
+		against: []string{bootstrapGo},
+		decides: "an issuer needs api.external_url to be https and both its issuer and client id, which the render " +
+			"refuses first (ErrIssuerSignInRefused) rather than start an engine that will not boot",
+		digest: "6ab11dcd6ca98556ff023997f4a3c05f8692d31be116b4af290bfc0e1b8b720c",
+		read:   issuerRead,
 	},
 	{
 		file: apiConfigGo, name: "API.externalLoopback",

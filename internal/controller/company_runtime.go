@@ -254,8 +254,8 @@ func (r *CompanyReconciler) runWorkload(
 		// own fault, not the keyring's.
 		return metav1.Condition{}, err
 	}
-	if hold, ok := bootstrapHold(c, class, in, existing != nil || liveClaim(claims), err); ok {
-		return holdBack(hold.reason, hold.message)
+	if reason, message, refused := bootstrapRefusal(c, class, in, existing != nil || liveClaim(claims), err); refused {
+		return holdBack(reason, message)
 	}
 	if err != nil {
 		// Every refusal that is the Company's, its class's or its Secrets'
@@ -342,58 +342,6 @@ func (r *CompanyReconciler) runWorkload(
 	default:
 		return runtimeCondition(metav1.ConditionFalse, crewletaiv1alpha1.ReasonPodsNotReady, progress.message), nil
 	}
-}
-
-// bootstrapHold is the hold a refusal of render.Bootstrap puts on the data
-// pods: one that is the Company's, its class's or its Secrets', each of which
-// the engine would refuse at start. claimed says the company has a data
-// volume. ok is false for any other error, which is the operator's own.
-func bootstrapHold(
-	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, in *workloadInputs, claimed bool, err error,
-) (held, bool) {
-	if refused, ok := errors.AsType[*render.AddressError](err); ok {
-		// The engine would refuse this crewlet.yaml at every start, so the
-		// pods keep the one they run, which named an address it took.
-		return held{crewletaiv1alpha1.ReasonAddressRefused, addressRefusalMessage(c, class, refused)}, true
-	}
-	if small, ok := errors.AsType[*render.VolumeError](err); ok {
-		// The engine could not reserve its state logs on this stream at a
-		// start with a log to create, so the pods keep the one they run: an
-		// engine whose logs the stream already holds runs on, and one that
-		// already refuses it at least has its cause named here rather than
-		// in a restart loop's previous log.
-		return held{crewletaiv1alpha1.ReasonDataVolumeTooSmall, volumeTooSmallMessage(c, class, claimed, small)}, true
-	}
-	if errors.Is(err, render.ErrSignInNotAcknowledged) {
-		// The engine would refuse this crewlet.yaml at every start, so the
-		// pods keep the one they run, which requires a second factor or
-		// was given at an address that needed no acknowledgement.
-		return held{crewletaiv1alpha1.ReasonInsecureSignInNotAcknowledged, fmt.Sprintf(
-			"EngineClass %s lets people sign in with a password alone (spec.signIn.secondFactor Optional), and the engine "+
-				"is told people reach it at %s, which is not a loopback address: Crewlet refuses to start so without the "+
-				"class's acknowledgement. Set the class's spec.signIn.acceptInsecure to true to allow password-only sign-in "+
-				"there, or its spec.signIn.secondFactor to Required. The pods are held as they are.",
-			class.Name, in.addresses.external)}, true
-	}
-	if invalid, ok := errors.AsType[*render.FounderSeedError](err); ok {
-		// The engine would refuse it at every start, or never admit its
-		// link, so the pods keep the crewlet.yaml they run.
-		return held{crewletaiv1alpha1.ReasonFounderSeedInvalid, fmt.Sprintf(
-			"Secret %s/%s (spec.founder.invitationSecretRef) does not hold a founder seed the engine takes: %s. Write the "+
-				"first person's bare email address under %s, a lowercase UUIDv7 minted now under %s, and 32 random bytes "+
-				"in unpadded base64url under %s, the last not the operate credential; a value written with a trailing "+
-				"newline, as `kubectl create secret --from-file` keeps one, is none of these. The pods are held as they are.",
-			c.Namespace, c.Spec.Founder.InvitationSecretRef.Name, strings.Join(invalid.Problems, "; "),
-			crewletaiv1alpha1.FounderEmailKey, crewletaiv1alpha1.FounderInvitationIDKey,
-			crewletaiv1alpha1.FounderSecretKey)}, true
-	}
-	if errors.Is(err, render.ErrKeyringInvalid) {
-		return held{crewletaiv1alpha1.ReasonKeyringInvalid,
-			fmt.Sprintf("Secret %s/%s is not a keyring the engine can use: %s. The operator never rewrites a keyring, since the "+
-				"engine's sealed data opens only with its keys: repair the Secret, setting the annotation %s to the id of the key "+
-				"that seals new writes.", in.keyring.Namespace, in.keyring.Name, err, KeyringActiveKeyAnnotation)}, true
-	}
-	return held{}, false
 }
 
 // seatPodsLeftWhileSuspended stops a suspended Company's seat pods and
@@ -710,4 +658,75 @@ func (r *CompanyReconciler) deleteDataVolumes(ctx context.Context, c *crewletaiv
 		}
 	}
 	return nil
+}
+
+// issuerRefusal says why a Company's client at an issuer cannot be served: its
+// class names no issuer, or people reach the engine at an address that is not
+// https, which Crewlet refuses an issuer on.
+func issuerRefusal(class *crewletaiv1alpha1.EngineClass, external string) string {
+	if class.Spec.SignIn.OIDCIssuer == "" {
+		return "EngineClass " + class.Name + " names no issuer (spec.signIn.oidcIssuer)"
+	}
+	return "the engine is told people reach it at " + external + ", which is not https"
+}
+
+// bootstrapRefusal is the reason and message a Company's pods are held back
+// with for a render refusal the Company, its class or its Secrets can clear,
+// or false for any other error. held is whether a volume already holds the
+// company's data (a StatefulSet or a live claim).
+func bootstrapRefusal(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, in *workloadInputs,
+	held bool, err error) (reason, message string, refused bool) {
+	if refused, ok := errors.AsType[*render.AddressError](err); ok {
+		// The engine would refuse this crewlet.yaml at every start, so the
+		// pods keep the one they run, which named an address it took.
+		return crewletaiv1alpha1.ReasonAddressRefused, addressRefusalMessage(c, class, refused), true
+	}
+	if small, ok := errors.AsType[*render.VolumeError](err); ok {
+		// The engine could not reserve its state logs on this stream at a
+		// start with a log to create, so the pods keep the one they run: an
+		// engine whose logs the stream already holds runs on, and one that
+		// already refuses it at least has its cause named here rather than
+		// in a restart loop's previous log.
+		return crewletaiv1alpha1.ReasonDataVolumeTooSmall, volumeTooSmallMessage(c, class, held, small), true
+	}
+	if errors.Is(err, render.ErrSignInNotAcknowledged) {
+		// The engine would refuse this crewlet.yaml at every start, so the
+		// pods keep the one they run, which requires a second factor or
+		// was given at an address that needed no acknowledgement.
+		return crewletaiv1alpha1.ReasonInsecureSignInNotAcknowledged, fmt.Sprintf(
+			"EngineClass %s lets people sign in with a password alone (spec.signIn.secondFactor Optional), and the engine "+
+				"is told people reach it at %s, which is not a loopback address: Crewlet refuses to start so without the "+
+				"class's acknowledgement. Set the class's spec.signIn.acceptInsecure to true to allow password-only sign-in "+
+				"there, or its spec.signIn.secondFactor to Required. The pods are held as they are.",
+			class.Name, in.addresses.external), true
+	}
+	if errors.Is(err, render.ErrIssuerSignInRefused) {
+		// The engine would refuse this crewlet.yaml at every start, so the
+		// pods keep the one they run, which named no client at an issuer.
+		return crewletaiv1alpha1.ReasonIssuerSignInRefused, fmt.Sprintf(
+			"Company %s names its client at an OpenID Connect issuer (spec.signIn.oidcClientID), and %s. Set EngineClass "+
+				"%s's spec.signIn.oidcIssuer and reach the company over https, or remove the client id. The pods are held "+
+				"as they are.",
+			c.Name, issuerRefusal(class, in.addresses.external), class.Name), true
+	}
+	if invalid, ok := errors.AsType[*render.FounderSeedError](err); ok {
+		// The engine would refuse it at every start, or never admit its
+		// link, so the pods keep the crewlet.yaml they run.
+		return crewletaiv1alpha1.ReasonFounderSeedInvalid, fmt.Sprintf(
+			"Secret %s/%s (spec.founder.invitationSecretRef) does not hold a founder seed the engine takes: %s. Write the "+
+				"first person's bare email address under %s, a lowercase UUIDv7 minted now under %s, and 32 random bytes "+
+				"in unpadded base64url under %s, the last not the operate credential; a value written with a trailing "+
+				"newline, as `kubectl create secret --from-file` keeps one, is none of these. The pods are held as they are.",
+			c.Namespace, c.Spec.Founder.InvitationSecretRef.Name, strings.Join(invalid.Problems, "; "),
+			crewletaiv1alpha1.FounderEmailKey, crewletaiv1alpha1.FounderInvitationIDKey,
+			crewletaiv1alpha1.FounderSecretKey), true
+	}
+	if errors.Is(err, render.ErrKeyringInvalid) {
+		keyring := in.keyring
+		return crewletaiv1alpha1.ReasonKeyringInvalid,
+			fmt.Sprintf("Secret %s/%s is not a keyring the engine can use: %s. The operator never rewrites a keyring, since the "+
+				"engine's sealed data opens only with its keys: repair the Secret, setting the annotation %s to the id of the key "+
+				"that seals new writes.", keyring.Namespace, keyring.Name, err, KeyringActiveKeyAnnotation), true
+	}
+	return "", "", false
 }
