@@ -3,13 +3,14 @@
 # and app.kubernetes.io/managed-by=crewlet-operator (ADR-0009). This policy
 # keeps everyone else from writing them, so that no one can hand the
 # operator a namespace it did not create by labelling it as the company's.
-# The manager is held by manager-writes instead, and the cluster's
+# Only the manager, by its exact user name (config/default's namespace and
+# name prefix), is exempt: manager-writes holds it instead. The cluster's
 # administrators (system:masters) may relabel a namespace a deleted company
 # kept, to give it to the company created again.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
-  name: company-namespace-labels
+  name: crewlet-operator-company-namespace-labels
   labels:
     app.kubernetes.io/name: crewlet-operator
     app.kubernetes.io/managed-by: kustomize
@@ -24,8 +25,7 @@ spec:
   matchConditions:
   - name: not-the-manager
     expression: >-
-      !(request.userInfo.username.startsWith('system:serviceaccount:') &&
-      request.userInfo.username.endsWith('crewlet-operator-controller-manager'))
+      request.userInfo.username != 'system:serviceaccount:crewlet-operator-system:crewlet-operator-controller-manager'
   - name: not-an-administrator
     expression: >-
       !request.userInfo.?groups.orValue([]).exists(g, g == 'system:masters')
@@ -49,10 +49,10 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
-  name: company-namespace-labels-binding
+  name: crewlet-operator-company-namespace-labels
   labels:
     app.kubernetes.io/name: crewlet-operator
     app.kubernetes.io/managed-by: kustomize
 spec:
-  policyName: company-namespace-labels
+  policyName: crewlet-operator-company-namespace-labels
   validationActions: [Deny]

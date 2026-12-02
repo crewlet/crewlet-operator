@@ -238,7 +238,10 @@ namespace, the operator refuses what would make them:
 - a Company of the class whose name ends in `-box` (`NameReserved`), which
   every boxes namespace's does;
 - a second Company of the same name in another namespace of the class: the
-  oldest keeps the names, and the others report `NamespaceTaken`. Keep a
+  Company whose namespaces exist keeps them, whichever Company of the name
+  appears or switches to the class later; while none exist, the oldest
+  Company the class admits (`spec.allowedNamespaces`) gets them. The others
+  report `NamespaceTaken`. Keep a
   PerCompany class to one namespace of Company records with
   `spec.allowedNamespaces`;
 - a PerCompany class whose `namePrefix` starts, or is started by, an older
@@ -298,6 +301,7 @@ operator starts no engine for the Company until it is `True`:
 | False | `NamespaceTerminating` | A namespace of one of the names is still being deleted; the message says since when and what holds it. |
 | False | `NameReserved` | The Company's name ends in `-box`. |
 | False | `PrefixConflict` | The class's prefix conflicts with an older class's. |
+| False | `NamespacesNotDeleted` | The Company was deleted and the operator may not delete its namespaces: the company namespace rights were taken away. The Company is kept until they are back. |
 | False | `GuardsNotApplied` | The API server refused a namespace or a guard, for example because the manager lacks the rights; the message says why, and the operator retries. |
 
 Neither namespace is created until both names are free or the Company's.
@@ -314,13 +318,22 @@ the kept namespace:
 kubectl delete namespace <namespace from the condition's message>
 ```
 
-or, as a cluster administrator (the `system:masters` group, which the label
-policy lets through), gives it to the new Company:
+or gives it to the new Company. The label policy lets only the manager and
+the `system:masters` group write that label; the administrators of a managed
+cluster are usually not in that group, so there deleting the namespace is
+the step. With `<kept-namespace>` the namespace from the condition's message,
+`<company>` the Company's name and `<records-namespace>` the namespace the
+Company is in:
 
 ```sh
-kubectl label namespace <namespace> --overwrite \
-  crewlet.ai/company-uid=$(kubectl get company <name> -n <namespace> -o jsonpath='{.metadata.uid}')
+kubectl label namespace <kept-namespace> --overwrite \
+  crewlet.ai/company-uid=$(kubectl get company <company> -n <records-namespace> -o jsonpath='{.metadata.uid}')
 ```
+
+Keep the manager's company namespace rights while any Company of such a
+class exists: a deleted Company whose namespaces the operator may not delete
+is kept, with `NamespacesReady=False` (`NamespacesNotDeleted`) and a Warning
+event, until the rights are back.
 
 ## Writing the objects: server-side apply
 

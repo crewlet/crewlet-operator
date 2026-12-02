@@ -51,8 +51,10 @@ type PerCompanyNamespaces struct {
 	// is <namePrefix><company>, the boxes namespace <namePrefix><company>-box,
 	// both within 63 characters since a Company's name is at most 47. So that
 	// no two Companies share a namespace, a Company whose name ends in -box is
-	// refused (NameReserved), one name in several namespaces of the class goes
-	// to the oldest Company (the others report NamespaceTaken), and a class
+	// refused (NameReserved), one name in several namespaces of the class stays
+	// with the Company holding its namespaces, or goes to the oldest Company
+	// the class admits while none exist (the others report NamespaceTaken),
+	// and a class
 	// whose prefix starts, or is started by, an older PerCompany class's is
 	// refused (PrefixConflict). It cannot change once the class exists.
 	// +required
@@ -209,6 +211,11 @@ const (
 	// ReasonGuardsNotApplied is NamespacesReady=False: the API server did
 	// not take a namespace or one of its guards; the message says why.
 	ReasonGuardsNotApplied = "GuardsNotApplied"
+
+	// ReasonNamespacesNotDeleted is NamespacesReady=False on a deleted
+	// Company whose namespaces the operator may not delete, which holds the
+	// Company until it may: its rights to them were taken away.
+	ReasonNamespacesNotDeleted = "NamespacesNotDeleted"
 )
 
 // The reasons that a Company or a class may not have namespaces of their

@@ -182,9 +182,13 @@ func TestOnlyTheOperatorLabelsACompanysNamespace(t *testing.T) {
 		}},
 	}
 	binding := &rbacv1.ClusterRoleBinding{
-		Name:     namespaceUser,
-		RoleRef:  rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: clusterRoleKind, Name: role.Name},
-		Subjects: []rbacv1.Subject{{Kind: "ServiceAccount", Name: namespaceUser, Namespace: "platform"}},
+		Name:    namespaceUser,
+		RoleRef: rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: clusterRoleKind, Name: role.Name},
+		Subjects: []rbacv1.Subject{
+			{Kind: rbacv1.ServiceAccountKind, Name: namespaceUser, Namespace: "platform"},
+			// A ServiceAccount of the manager's name in another namespace.
+			{Kind: rbacv1.ServiceAccountKind, Name: release + "-controller-manager", Namespace: "platform"},
+		},
 	}
 	for _, obj := range []client.Object{role, binding} {
 		if err := admin.Create(ctx, obj); err != nil {
@@ -226,6 +230,12 @@ func TestOnlyTheOperatorLabelsACompanysNamespace(t *testing.T) {
 		})
 	}
 
+	t.Run("exempts the manager by its exact name, never another of its name", func(t *testing.T) {
+		impostor := as(t, "system:serviceaccount:platform:"+release+"-controller-manager")
+		labels := companyNamespaceLabels("workload")
+		expect(t, impostor.Create(ctx, &corev1.Namespace{Name: "co-impostor-" + tenantName, Labels: labels}), msg)
+	})
+
 	t.Run("refuses relabelling a company's namespace, and lets the rest change", func(t *testing.T) {
 		for _, key := range []string{companyLabel, uidLabel} {
 			ns := &corev1.Namespace{}
@@ -256,7 +266,8 @@ func TestOnlyTheOperatorLabelsACompanysNamespace(t *testing.T) {
 }
 
 // TestCompanyNamespaceRightsAreOptIn renders the chart with its defaults:
-// without companyNamespaces.enabled the manager may not create namespaces.
+// without companyNamespaces.enabled the manager may not create namespaces,
+// and no namespace's labels need guarding, since it creates none.
 func TestCompanyNamespaceRightsAreOptIn(t *testing.T) {
 	cmd := exec.CommandContext(ctx, helmBinary(), "template", release, filepath.Join("..", "..", "dist", "chart"),
 		"--namespace", releaseNamespace)
@@ -268,7 +279,7 @@ func TestCompanyNamespaceRightsAreOptIn(t *testing.T) {
 	if strings.Contains(stdout.String(), release+"-company-namespaces") {
 		t.Error("the chart's defaults grant the manager the company namespaces' rights")
 	}
-	if !strings.Contains(stdout.String(), release+"-company-namespace-labels") {
-		t.Error("the chart's defaults leave the company namespace labels unguarded")
+	if strings.Contains(stdout.String(), release+"-company-namespace-labels") {
+		t.Error("the chart's defaults install the company namespace labels policy without the rights it guards")
 	}
 }

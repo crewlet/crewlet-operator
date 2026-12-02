@@ -44,9 +44,12 @@ engine pod, until later changes move them, under the constraints below.
   prefix is at most 12 and a Company's name 47. No two Companies share one,
   by refusal rather than by the form of the name: a Company of the class
   whose name ends in `-box` is refused (`NameReserved`), so no workload name
-  equals a boxes name; one name in several namespaces of a class goes to the
-  oldest Company, by creation then UID, read from the API server whichever
-  is reconciled first, and the others report `NamespaceTaken`; and a
+  equals a boxes name; one name in several namespaces of a class stays with
+  the Company whose UID its namespaces carry, whatever Company of the name
+  appears or switches to the class later, and a name whose namespaces do
+  not exist goes to the oldest Company the class admits, by creation then
+  UID, read from the API server whichever is reconciled first; the others
+  report `NamespaceTaken`; and a
   PerCompany class whose prefix starts, or is started by, an older
   PerCompany class's is refused (`PrefixConflict` on its Accepted condition
   and on its Companies), so `co-` with `x-y` and `co-x-` with `y` never meet.
@@ -63,8 +66,9 @@ engine pod, until later changes move them, under the constraints below.
   `manager-writes` lets the manager create a namespace only named
   `<prefix><company>` (with `-box` for the boxes) after its labels, with all
   of them and the restricted Pod Security level, and
-  never change them afterwards; `company-namespace-labels` keeps everyone
-  else, the cluster's administrators (`system:masters`) apart, from setting,
+  never change them afterwards; `company-namespace-labels`, installed with
+  the manager's company namespace rights, keeps everyone else, the manager
+  by its exact user name and the `system:masters` group apart, from setting,
   changing or removing them. The chart's tenant provisioner protects
   `crewlet.ai/` and `app.kubernetes.io/` by default too.
 - **Guards.** Each namespace carries the restricted Pod Security level
@@ -117,7 +121,9 @@ Creating and deleting namespaces and writing ResourceQuotas and LimitRanges
 are rights the manager holds only where they are asked for: the chart's
 `companyNamespaces.enabled`, or `config/company-namespaces` beside
 `dist/install.yaml`. Without them such a class's Companies report
-`GuardsNotApplied`.
+`GuardsNotApplied`, and a deleted one is kept, reporting
+`NamespacesNotDeleted`, until they are back: they must stay while any
+Company of such a class exists.
 
 A box reaches neither IPv6 nor IPv4 unless a block of that family is named,
 because "everything" of a family would include the cluster's own networks

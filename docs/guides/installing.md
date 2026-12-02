@@ -75,7 +75,11 @@ ResourceQuotas and LimitRanges, so those rights are off by default: set the
 chart's `companyNamespaces.enabled: true`, or apply
 `kubectl apply -k config/company-namespaces` beside `dist/install.yaml`.
 Without them such a class's Companies report `NamespacesReady=False` with
-`GuardsNotApplied`.
+`GuardsNotApplied`. Keep them while any Company of such a class exists: the
+operator deletes a deleted Company's namespaces with them, and without them
+it keeps the Company, reporting `NamespacesReady=False` with
+`NamespacesNotDeleted` and a Warning event of that reason, until they are
+back.
 
 `crewlet-operator-manager-writes` holds those writes too: a namespace the
 manager creates is named `<prefix><company>` after its `crewlet.ai/company`
@@ -85,12 +89,16 @@ carries `crewlet.ai/company`, `crewlet.ai/company-namespace`,
 `boxes`), which it never changes afterwards, and the restricted Pod Security
 level, enforced, audited and warned at `latest`; and it writes a
 ResourceQuota, a LimitRange or a NetworkPolicy over every pod only in a
-namespace it created for a company. A second policy,
-`crewlet-operator-company-namespace-labels`, keeps everyone else, the
-cluster's administrators (`system:masters`) apart, from setting, changing or
-removing those `crewlet.ai/` labels or `app.kubernetes.io/managed-by:
-crewlet-operator` on any namespace, so that no one can hand the operator a
-namespace by labelling it as a company's.
+namespace it created for a company. A second policy, installed with the
+rights, `crewlet-operator-company-namespace-labels`, keeps everyone else from
+setting, changing or removing those `crewlet.ai/` labels or
+`app.kubernetes.io/managed-by: crewlet-operator` on any namespace, so that no
+one can hand the operator a namespace by labelling it as a company's. It
+exempts the manager by its exact user name, the release's namespace and
+ServiceAccount (with `config/company-namespaces`, those of
+`dist/install.yaml`), and the `system:masters` group alone: a managed
+cluster's administrators are usually not in that group, and are held to the
+policy like anyone else.
 
 ## Install
 

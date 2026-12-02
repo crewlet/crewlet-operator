@@ -632,6 +632,9 @@ func (r *CompanyReconciler) finalize(ctx context.Context, c *crewletaiv1alpha1.C
 	}
 
 	if err := r.deleteCompanyNamespaces(ctx, c); err != nil {
+		if apierrors.IsForbidden(err) {
+			return r.namespacesNotDeleted(ctx, c, err)
+		}
 		return ctrl.Result{}, err
 	}
 

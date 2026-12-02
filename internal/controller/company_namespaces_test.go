@@ -34,6 +34,7 @@ const (
 	nsCompany     = "orbit"
 	nsCompanyName = "Orbit"
 	recordsNS     = "records"
+	recordsPrefix = recordsNS + "-"
 )
 
 // TestCompanyNamespaceNames names a Company's namespaces <prefix><name> and
@@ -94,6 +95,17 @@ func isNamespace(obj client.Object) bool {
 	return ok && m.Kind == "Namespace"
 }
 
+// forbiddenNamespaceDeletes is a client whose server forbids deleting a
+// namespace, as for a manager whose company namespace rights were removed.
+type forbiddenNamespaceDeletes struct{ client.Client }
+
+func (f forbiddenNamespaceDeletes) Delete(ctx context.Context, obj client.Object, opts ...client.DeleteOption) error {
+	if isNamespace(obj) {
+		return apierrors.NewForbidden(schema.GroupResource{Resource: "namespaces"}, obj.GetName(), errors.New("no rights"))
+	}
+	return f.Client.Delete(ctx, obj, opts...)
+}
+
 // refusedQuotas is a client whose server refuses every ResourceQuota.
 type refusedQuotas struct{ client.Client }
 
@@ -108,7 +120,7 @@ var _ = Describe("A class's per-company namespaces", func() {
 	var records string
 
 	BeforeEach(func() {
-		ns := &corev1.Namespace{GenerateName: "records-"}
+		ns := &corev1.Namespace{GenerateName: recordsPrefix}
 		Expect(k8sClient.Create(ctx, ns)).To(Succeed())
 		records = ns.Name
 	})
@@ -234,7 +246,7 @@ var _ = Describe("A class's per-company namespaces", func() {
 	// standing in for the garbage collector envtest does not run.
 	release := func(c *crewletaiv1alpha1.Company) {
 		GinkgoHelper()
-		Expect(k8sClient.Delete(ctx, c)).To(Succeed())
+		Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, c))).To(Succeed())
 		for range 10 {
 			_, err := newReconciler().Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
 			Expect(err).NotTo(HaveOccurred())
@@ -381,7 +393,7 @@ var _ = Describe("A class's per-company namespaces", func() {
 		older := company(class.Name, func(c *crewletaiv1alpha1.Company) {
 			c.Spec.DeletionPolicy = crewletaiv1alpha1.DeletionPolicyDelete
 		})
-		other := &corev1.Namespace{GenerateName: "records-"}
+		other := &corev1.Namespace{GenerateName: recordsPrefix}
 		Expect(k8sClient.Create(ctx, other)).To(Succeed())
 		nextSecond(older)
 		younger := companyIn(other.Name, class.Name)
@@ -406,6 +418,85 @@ var _ = Describe("A class's per-company namespaces", func() {
 			Expect(ns.DeletionTimestamp).To(BeNil(), "deleting the refused twin deleted %s", name)
 			Expect(ns.Labels).To(HaveKeyWithValue(crewletaiv1alpha1.CompanyNamespaceLabel, records))
 		}
+	})
+
+	It("does not let an older Company the class refuses claim the name", func() {
+		class := perCompanyClass("adm-", func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.AllowedNamespaces = &metav1.LabelSelector{MatchLabels: map[string]string{"example.com/records": "yes"}}
+		})
+		refused := company(class.Name)
+		Expect(meta.FindStatusCondition(reconciled(refused).Status.Conditions, crewletaiv1alpha1.ConditionAccepted).Reason).
+			To(Equal(crewletaiv1alpha1.ReasonClassNotAllowed))
+		admittedNS := &corev1.Namespace{GenerateName: recordsPrefix, Labels: map[string]string{"example.com/records": "yes"}}
+		Expect(k8sClient.Create(ctx, admittedNS)).To(Succeed())
+		nextSecond(refused)
+		admitted := companyIn(admittedNS.Name, class.Name)
+
+		Expect(namespacesReady(reconciled(admitted)).Status).To(Equal(metav1.ConditionTrue))
+	})
+
+	It("keeps the names with the Company that holds them when an older one of the name joins the class", func() {
+		shared := perCompanyClass("shr-", func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.Namespaces = crewletaiv1alpha1.CompanyNamespaces{Mode: crewletaiv1alpha1.CompanyNamespacesShared}
+		})
+		class := perCompanyClass("hold-")
+		older := company(shared.Name)
+		other := &corev1.Namespace{GenerateName: recordsPrefix}
+		Expect(k8sClient.Create(ctx, other)).To(Succeed())
+		nextSecond(older)
+		holder := companyIn(other.Name, class.Name)
+		Expect(namespacesReady(reconciled(holder)).Status).To(Equal(metav1.ConditionTrue))
+
+		updateLive(older, func(c *crewletaiv1alpha1.Company) { c.Spec.EngineClassName = class.Name })
+		got := reconciled(holder)
+		Expect(namespacesReady(got).Status).To(Equal(metav1.ConditionTrue), "the holder lost its names to an older Company")
+		Expect(got.Status.Namespaces.Workload).NotTo(BeEmpty())
+
+		condition := namespacesReady(reconciled(older))
+		Expect(condition.Reason).To(Equal(crewletaiv1alpha1.ReasonNamespaceTaken))
+		Expect(condition.Message).NotTo(ContainSubstring(other.Name))
+	})
+
+	It("keeps a deleted Company whose namespaces it may not delete, and says why", func() {
+		class := perCompanyClass("frb-")
+		c := company(class.Name, func(c *crewletaiv1alpha1.Company) {
+			c.Spec.DeletionPolicy = crewletaiv1alpha1.DeletionPolicyDelete
+		})
+		workload := reconciled(c).Status.Namespaces.Workload
+		Expect(k8sClient.Delete(ctx, c)).To(Succeed())
+
+		r := newReconciler()
+		r.Client = forbiddenNamespaceDeletes{k8sClient}
+		log := &eventLog{}
+		r.Recorder = log
+		var result reconcile.Result
+		for range 10 {
+			var err error
+			result, err = r.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
+			Expect(err).NotTo(HaveOccurred())
+			sts := &appsv1.StatefulSet{}
+			err = k8sClient.Get(ctx, client.ObjectKey{Namespace: c.Namespace, Name: dataStatefulSetName(c)}, sts)
+			if err == nil && sts.DeletionTimestamp != nil {
+				sts.Finalizers = nil
+				Expect(k8sClient.Update(ctx, sts)).To(Succeed())
+			}
+			if result.RequeueAfter == forbiddenRetry {
+				break
+			}
+		}
+		Expect(result.RequeueAfter).To(Equal(forbiddenRetry))
+
+		got := &crewletaiv1alpha1.Company{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), got)).To(Succeed(), "the Company was released")
+		condition := meta.FindStatusCondition(got.Status.Conditions, crewletaiv1alpha1.ConditionNamespacesReady)
+		Expect(condition.Reason).To(Equal(crewletaiv1alpha1.ReasonNamespacesNotDeleted))
+		Expect(condition.Message).To(ContainSubstring("companyNamespaces.enabled"))
+		Expect(log.of(c.Name)).To(ContainElement(ContainSubstring("Warning " + crewletaiv1alpha1.ReasonNamespacesNotDeleted)))
+		Expect(namespaceNamed(workload).DeletionTimestamp).To(BeNil())
+
+		By("the rights given back")
+		release(c)
+		Expect(namespaceNamed(workload).DeletionTimestamp).NotTo(BeNil())
 	})
 
 	It("creates no namespaces for a class whose prefix conflicts with an older class's", func() {

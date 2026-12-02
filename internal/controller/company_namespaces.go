@@ -14,11 +14,13 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	klabels "k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
 	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
 	networkingv1ac "k8s.io/client-go/applyconfigurations/networking/v1"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -459,13 +461,28 @@ func (r *CompanyReconciler) namesFree(
 				"with namespaces mode PerCompany, whose companies' namespaces its own could take; see the class's Accepted condition.",
 			class.Name)}, nil
 	}
+	// A name whose namespaces exist is decided by whose UID they carry
+	// (inspectNamespace): a holder keeps its names whatever Company of the
+	// name appears or switches to the class later. Only names nobody holds
+	// go to the oldest Company the class admits.
+	held, err := r.namesHeld(ctx, c, class)
+	if err != nil || held {
+		return nil, err
+	}
 	twins := &crewletaiv1alpha1.CompanyList{}
 	if err := r.APIReader.List(ctx, twins, client.MatchingFields{"metadata.name": c.Name}); err != nil {
 		return nil, fmt.Errorf("listing the Companies named %s: %w", c.Name, err)
 	}
 	for i := range twins.Items {
 		twin := &twins.Items[i]
-		if twin.UID == c.UID || !runsWith(twin, class) || !olderThan(twin, c) {
+		if twin.UID == c.UID || !twin.DeletionTimestamp.IsZero() || !runsWith(twin, class) || !olderThan(twin, c) {
+			continue
+		}
+		admitted, err := classAdmits(ctx, r.APIReader, class, twin.Namespace)
+		if err != nil {
+			return nil, err
+		}
+		if !admitted {
 			continue
 		}
 		return &metav1.Condition{Reason: crewletaiv1alpha1.ReasonNamespaceTaken, Message: fmt.Sprintf(
@@ -559,4 +576,73 @@ func (r *CompanyReconciler) companiesNamed(ctx context.Context, names ...string)
 		}
 	}
 	return requests
+}
+
+// namesHeld reports whether a namespace of either of the Company's names
+// exists, read from the API server: the Company's own, or another's that
+// inspectNamespace refuses.
+func (r *CompanyReconciler) namesHeld(
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+) (bool, error) {
+	workload, boxes := companyNamespaceNames(c, class.Spec.Namespaces.PerCompany.NamePrefix)
+	for _, name := range []string{workload, boxes} {
+		ns := &metav1.PartialObjectMetadata{}
+		ns.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("Namespace"))
+		err := r.APIReader.Get(ctx, types.NamespacedName{Name: name}, ns)
+		switch {
+		case err == nil:
+			return true, nil
+		case !apierrors.IsNotFound(err):
+			return false, fmt.Errorf("reading Namespace %s: %w", name, err)
+		}
+	}
+	return false, nil
+}
+
+// classAdmits reports whether a class's spec.allowedNamespaces selects a
+// namespace, read from the API server; one it cannot read admits nothing, as
+// for the Company reconciler's Accepted condition.
+func classAdmits(ctx context.Context, reader client.Reader, class *crewletaiv1alpha1.EngineClass, namespace string) (bool, error) {
+	if class.Spec.AllowedNamespaces == nil {
+		return true, nil
+	}
+	selector, err := metav1.LabelSelectorAsSelector(class.Spec.AllowedNamespaces)
+	if err != nil {
+		return false, nil //nolint:nilerr // an unreadable selector admits nothing, and the class reports it
+	}
+	ns := &metav1.PartialObjectMetadata{}
+	ns.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("Namespace"))
+	if err := reader.Get(ctx, types.NamespacedName{Name: namespace}, ns); err != nil {
+		if apierrors.IsNotFound(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("reading Namespace %s: %w", namespace, err)
+	}
+	return selector.Matches(klabels.Set(ns.Labels)), nil
+}
+
+// forbiddenRetry is how soon the deletion of a Company whose namespaces the
+// operator may not delete is tried again: only an administrator restoring
+// its rights ends the wait, which no watch announces.
+const forbiddenRetry = time.Minute
+
+// namespacesNotDeleted reports, on NamespacesReady and as a Warning event,
+// that the API server forbade deleting a deleted Company's namespaces, and
+// holds the Company until it no longer does.
+func (r *CompanyReconciler) namespacesNotDeleted(ctx context.Context, c *crewletaiv1alpha1.Company, cause error) (ctrl.Result, error) {
+	message := "The operator may not delete this Company's namespaces, so the Company is kept until it may. " +
+		"Give the manager its company namespace rights again (the chart's companyNamespaces.enabled, or " +
+		"config/company-namespaces): they must stay while any Company of a class with namespaces mode PerCompany exists. " +
+		ended(cause.Error())
+	base := c.DeepCopy()
+	meta.SetStatusCondition(&c.Status.Conditions, metav1.Condition{
+		Type: crewletaiv1alpha1.ConditionNamespacesReady, Status: metav1.ConditionFalse,
+		Reason: crewletaiv1alpha1.ReasonNamespacesNotDeleted, Message: message, ObservedGeneration: c.Generation,
+	})
+	if err := r.Status().Patch(ctx, c, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {
+		return ctrl.Result{}, fmt.Errorf("updating the status of Company %s/%s: %w", c.Namespace, c.Name, err)
+	}
+	r.Recorder.Eventf(c, nil, corev1.EventTypeWarning, crewletaiv1alpha1.ReasonNamespacesNotDeleted, "DeleteNamespaces", "%s", message)
+	logf.FromContext(ctx).Info("The Company's namespaces may not be deleted; keeping the Company", "error", cause.Error())
+	return ctrl.Result{RequeueAfter: forbiddenRetry}, nil
 }
