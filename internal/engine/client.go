@@ -206,7 +206,7 @@ func (c *Client) Health(ctx context.Context) (Health, error) {
 		}
 		r := request{method: http.MethodGet, path: operatePrefix + "health"}
 		if err := c.operate.call(ctx, r, http.StatusOK, &wrapped); err != nil {
-			return Health{}, err
+			return Health{}, &OperateReadError{Route: r.path, Err: err}
 		}
 		answer = wrapped.Health
 	} else if err := c.call(ctx, request{method: http.MethodGet, path: "/health"}, http.StatusOK, &answer); err != nil {
@@ -234,7 +234,11 @@ func (c *Client) Health(ctx context.Context) (Health, error) {
 // /operate/v1/fleet, the same answer whole.
 func (c *Client) Fleet(ctx context.Context) (Fleet, error) {
 	if c.operate != nil {
-		return c.operate.fleet(ctx, operatePrefix+"fleet")
+		fleet, err := c.operate.fleet(ctx, operatePrefix+"fleet")
+		if err != nil {
+			return Fleet{}, &OperateReadError{Route: operatePrefix + "fleet", Err: err}
+		}
+		return fleet, nil
 	}
 	return c.fleet(ctx, "/fleet")
 }
@@ -814,7 +818,7 @@ func (c *Client) Integrations(ctx context.Context) ([]IntegrationStatus, error) 
 		}
 		r := request{method: http.MethodGet, path: operatePrefix + "integrations"}
 		if err := c.operate.call(ctx, r, http.StatusOK, &answer); err != nil {
-			return nil, err
+			return nil, &OperateReadError{Route: r.path, Err: err}
 		}
 		out := make([]IntegrationStatus, 0, len(answer.Integrations))
 		for _, tool := range answer.Integrations {

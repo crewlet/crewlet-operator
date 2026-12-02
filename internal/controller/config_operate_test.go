@@ -79,7 +79,7 @@ func (a askedEngines) Operate(context.Context, *crewletaiv1alpha1.Company) (*eng
 // says it waits; a class without the grant is not asked either.
 func TestReadOperateWaitsForTheRollout(t *testing.T) {
 	granted := &crewletaiv1alpha1.EngineClass{Name: fleetCompany}
-	granted.Spec.Operate.AllowedSources = []string{"10.244.20.0/24"}
+	granted.Spec.Operate.AllowedSources = []string{operatorPods}
 	run := &configRun{
 		CompanyConfigReconciler: &CompanyConfigReconciler{Engines: askedEngines{t}},
 		company:                 &crewletaiv1alpha1.Company{Name: fleetCompany},
@@ -167,5 +167,29 @@ func TestInClusterEnginesPresentTheOperateCredential(t *testing.T) {
 				t.Errorf("Operate() = %v, want an error saying %q", err, c.says)
 			}
 		})
+	}
+}
+
+// TestAnIntegrationsHealthIsUnknownWhenTheOperateRoutesFail: a status read
+// through the operate routes that failed leaves no Integration Healthy as it
+// was, but Unknown, naming the route and its status.
+func TestAnIntegrationsHealthIsUnknownWhenTheOperateRoutesFail(t *testing.T) {
+	in := &crewletaiv1alpha1.Integration{}
+	in.Status.Conditions = []metav1.Condition{{Type: crewletaiv1alpha1.ConditionHealthy, Status: metav1.ConditionTrue,
+		Reason: crewletaiv1alpha1.ReasonCheckPassed}}
+	run := &configRun{
+		company: &crewletaiv1alpha1.Company{Name: fleetCompany},
+		operateFailed: &engine.OperateReadError{Route: "/operate/v1/integrations",
+			Err: &engine.APIError{StatusCode: http.StatusNotFound, Code: "no_route"}},
+	}
+	run.decideHealthy(&part{obj: in}, "github", "https://crewlet.example.com")
+	got := in.Status.Conditions[0]
+	if got.Status != metav1.ConditionUnknown || got.Reason != crewletaiv1alpha1.ReasonOperateReadFailed {
+		t.Fatalf("Healthy = %s %s, want Unknown %s", got.Status, got.Reason, crewletaiv1alpha1.ReasonOperateReadFailed)
+	}
+	for _, says := range []string{"GET /operate/v1/integrations", "answered 404"} {
+		if !strings.Contains(got.Message, says) {
+			t.Errorf("the message does not say %q: %s", says, got.Message)
+		}
 	}
 }

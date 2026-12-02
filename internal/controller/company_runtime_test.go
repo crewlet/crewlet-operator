@@ -947,7 +947,7 @@ var _ = Describe("Company runtime", func() {
 		// the engine's status.
 		none := func(c *crewletaiv1alpha1.EngineClass) {
 			c.Spec.AccessToken = crewletaiv1alpha1.AccessTokenNone
-			c.Spec.Operate.AllowedSources = []string{"10.244.20.0/24"}
+			c.Spec.Operate.AllowedSources = []string{operatorPods}
 		}
 
 		It("mints the operator's token alone and publishes none", func() {
@@ -996,7 +996,7 @@ var _ = Describe("Company runtime", func() {
 
 		It("stops the engine when something holds back a crewlet.yaml without the withdrawn token", func() {
 			class := newClass(func(c *crewletaiv1alpha1.EngineClass) {
-				c.Spec.Operate.AllowedSources = []string{"10.244.20.0/24"}
+				c.Spec.Operate.AllowedSources = []string{operatorPods}
 			})
 			company := reconciled(newCompany(class.Name))
 			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)))
@@ -1005,7 +1005,7 @@ var _ = Describe("Company runtime", func() {
 			updateClass(class, none)
 			updateCompany(company, func(c *crewletaiv1alpha1.Company) {
 				c.Spec.Founder = crewletaiv1alpha1.FounderSeed{
-					Seat: "founder", InvitationSecretRef: crewletaiv1alpha1.SecretReference{Name: "nimbus-missing-seed"},
+					Seat: seatFounder, InvitationSecretRef: crewletaiv1alpha1.SecretReference{Name: "nimbus-missing-seed"},
 				}
 			})
 			company = reconciled(company)
@@ -1018,7 +1018,7 @@ var _ = Describe("Company runtime", func() {
 
 			By("running again on a crewlet.yaml without it once nothing holds it back")
 			updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.Founder = crewletaiv1alpha1.FounderSeed{} })
-			company = reconciled(company)
+			reconciled(company)
 			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)))
 			bootstrap := &corev1.Secret{}
 			get(bootstrap, bootstrapName)

@@ -597,6 +597,12 @@ const (
 	// be asked, or answered something else.
 	ReasonOperateNotReported = "OperateNotReported"
 
+	// ReasonOperateReadFailed is EngineHealthy, IdentityClaimed,
+	// OperateServed and each Integration's Healthy at Unknown: a class that
+	// publishes no access token reads them through the operate routes, and a
+	// read failed. The message names the route and what it answered.
+	ReasonOperateReadFailed = "OperateReadFailed"
+
 	// ReasonAPITokensInvalid is RuntimeReady=False when the company's API
 	// tokens Secret, as another controller supplies it, lacks a token or
 	// holds one shorter than 43 characters (32 random bytes in base64url)

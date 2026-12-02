@@ -1253,6 +1253,7 @@ Each time the config reconciler reaches the engine, it asks
 | False | `OperateUnserved` | The engine answers the operator as a path it does not serve: the address the operator's pod calls from is outside `allowedSources`. |
 | False | `OperateCredentialRefused` | The engine refuses the credential in `<company>-operate`: the data pod runs a `crewlet.yaml` holding another credential's digest, as after a hand edit of the Secret, until the pod has restarted onto it. |
 | Unknown | `OperateNotReported` | The data pods do not all run the current `crewlet.yaml` yet (`RuntimeReady` not `True`), which may not hold the grant, so the operator waits to ask; or the engine could not be asked. |
+| Unknown | `OperateReadFailed` | Under a class whose `accessToken` is `None`, a status read through the operate routes failed; the message names the route and the status it answered. |
 
 `Ready` does not include it: the operate routes run the deployment, not the
 company.
@@ -1350,7 +1351,11 @@ not with its own admin token:
 
 The operate integrations read carries each tool's state and label and never
 the engine's reason, so an Integration's `Healthy` message under such a class
-says less about why a tool needs attention. The operator's own token stays in
+says less about why a tool needs attention. When a read through the operate
+routes fails (a `401` or a `404` that does not go away), no condition keeps
+its last answer: `EngineHealthy`, `IdentityClaimed`, `OperateServed` and each
+Integration's `Healthy` turn `Unknown`, `OperateReadFailed`, the message
+naming the route and the status it answered. The operator's own token stays in
 the engine for what only it can do: writing the company document and the
 secret store, pausing seats, and reading where a founder seed's invitation
 stands, which no operate route answers.

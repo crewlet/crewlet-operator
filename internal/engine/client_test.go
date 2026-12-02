@@ -2001,3 +2001,30 @@ func TestReadingThroughSendsTheStatusReadsToTheOperateRoutes(t *testing.T) {
 		}
 	}
 }
+
+// TestAFailedReadThroughTheOperateRoutesNamesItsRoute pins that a status read
+// through the operate routes fails as an OperateReadError naming the route and
+// the status it answered, still matching the refusal it wraps.
+func TestAFailedReadThroughTheOperateRoutesNamesItsRoute(t *testing.T) {
+	f := newFakeEngine(t)
+	routes := []string{"/operate/v1/health", "/operate/v1/fleet", "/operate/v1/integrations"}
+	for _, route := range routes {
+		f.handle("GET "+route, answer(http.StatusUnauthorized, `{"error":"invalid_token"}`))
+	}
+	ctx := context.Background()
+	c := f.client().ReadingThrough(engine.New(f.server.URL, "operate-credential-0123456789abcdefghijklmn"))
+	_, healthErr := c.Health(ctx)
+	_, fleetErr := c.Fleet(ctx)
+	_, toolsErr := c.Integrations(ctx)
+	for i, err := range []error{healthErr, fleetErr, toolsErr} {
+		route := routes[i]
+		failed, ok := errors.AsType[*engine.OperateReadError](err)
+		if !ok || failed.Route != route || failed.StatusCode() != http.StatusUnauthorized {
+			t.Errorf("reading %s answered %v, want an OperateReadError naming it with 401", route, err)
+			continue
+		}
+		if !errors.Is(err, engine.ErrUnauthorized) {
+			t.Errorf("reading %s answered %v, which no longer matches ErrUnauthorized", route, err)
+		}
+	}
+}

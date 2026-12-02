@@ -93,7 +93,10 @@ type configRun struct {
 	// operate route.
 	operateServed    *metav1.Condition
 	operateUngranted bool
-	config           *crewletaiv1alpha1.ConfigStatus
+	// operateFailed is the first status read through the operate routes that
+	// failed this reconcile: every condition read through them is Unknown.
+	operateFailed *engine.OperateReadError
+	config        *crewletaiv1alpha1.ConfigStatus
 	// wrote is whether this reconcile activated a revision.
 	wrote bool
 	// confirmed is the revision, empty for none, that this reconcile found
@@ -117,6 +120,9 @@ type configRun struct {
 	// fleetErr why it could not; both nil when it did not try (fleetOf).
 	fleet    *engine.Fleet
 	fleetErr error
+	// toolsErr is the error that kept the engine's integration status from
+	// being read, nil when it was read or not asked.
+	toolsErr error
 
 	// rendered is where the rendered document pins its seats, and running
 	// where the document the engine runs or is applying does, once this
@@ -301,10 +307,13 @@ func (run *configRun) reconcileDocument(ctx context.Context) (ctrl.Result, error
 		if isAPIServerError(err) {
 			return ctrl.Result{}, err
 		}
-		return run.engineFailed(ctx, eng, err), nil
+		result := run.engineFailed(ctx, eng, err)
+		run.operateUnread(err)
+		return result, nil
 	}
 	health, healthErr := run.readHealth(ctx, eng)
 	run.readOperate(ctx)
+	run.operateUnread(healthErr, run.fleetErr, run.toolsErr)
 	result = run.verifyApplied(ctx, eng, health, healthErr, result)
 	run.narrowPlacement(ctx, eng, health, healthErr)
 	result = run.holdResync(result)
@@ -2144,6 +2153,7 @@ func (run *configRun) readHealth(ctx context.Context, eng *engine.Client) (engin
 	tools, err := eng.Integrations(ctx)
 	if err != nil {
 		logf.FromContext(ctx).V(1).Info("Failed to read the engine's integration status", "error", err.Error())
+		run.toolsErr = err
 		return health, healthErr
 	}
 	run.health = make(map[string]engine.IntegrationStatus, len(tools))
@@ -2194,6 +2204,39 @@ func (run *configRun) readOperate(ctx context.Context) {
 		logf.FromContext(ctx).V(1).Info("Failed to read the engine's operate capabilities", "error", err.Error())
 	}
 	run.operateServed = operateServed(capabilities, err, run.class.Name, operateSecretName(run.company))
+}
+
+// operateUnread sets every condition read through the operate routes to
+// Unknown when one of errs is such a read that failed, so that none of them
+// stands on an answer from before it.
+func (run *configRun) operateUnread(errs ...error) {
+	for _, err := range errs {
+		if failed, ok := errors.AsType[*engine.OperateReadError](err); ok && run.operateFailed == nil {
+			run.operateFailed = failed
+		}
+	}
+	if run.operateFailed == nil {
+		return
+	}
+	unknown := func(conditionType string) *metav1.Condition {
+		return &metav1.Condition{Type: conditionType, Status: metav1.ConditionUnknown,
+			Reason: crewletaiv1alpha1.ReasonOperateReadFailed, Message: operateUnreadMessage(run.operateFailed)}
+	}
+	run.engineHealthy = unknown(crewletaiv1alpha1.ConditionEngineHealthy)
+	run.identityClaimed = unknown(crewletaiv1alpha1.ConditionIdentityClaimed)
+	if !run.operateUngranted {
+		run.operateServed = unknown(crewletaiv1alpha1.ConditionOperateServed)
+	}
+}
+
+// operateUnreadMessage says which operate route failed and what it answered.
+func operateUnreadMessage(failed *engine.OperateReadError) string {
+	answered := "got no answer"
+	if code := failed.StatusCode(); code != 0 {
+		answered = fmt.Sprintf("answered %d", code)
+	}
+	return ended(fmt.Sprintf("The engine's status is read through its operate routes, and GET %s %s: %s",
+		failed.Route, answered, failed.Err.Error()))
 }
 
 // operateServed is the OperateServed condition for what the engine, every data
