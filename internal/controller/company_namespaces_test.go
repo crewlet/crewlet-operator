@@ -1,8 +1,12 @@
 package controller
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"testing"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -13,6 +17,9 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
@@ -20,14 +27,82 @@ import (
 	"github.com/crewlet/crewlet-operator/internal/render"
 )
 
-// The cluster network the specs' classes keep the engine from, and the
-// workload namespace of the guards spec.
+// The cluster network the specs' classes keep boxes from, and the name and
+// display name of the Company each spec creates.
 const (
 	clusterCIDR   = "172.16.0.0/12"
-	guardWorkload = "guard-orbit"
-	guardBoxes    = "guard-orbit-box"
 	nsCompany     = "orbit"
+	nsCompanyName = "Orbit"
+	recordsNS     = "records"
 )
+
+// TestCompanyNamespaceNames names a Company's namespaces <prefix><name> and
+// <prefix><name>-box, within a DNS label at the longest prefix and name.
+func TestCompanyNamespaceNames(t *testing.T) {
+	t.Parallel()
+	workload, boxes := companyNamespaceNames(&crewletaiv1alpha1.Company{Namespace: recordsNS, Name: nsCompany}, "co-")
+	if workload != "co-"+nsCompany || boxes != "co-"+nsCompany+"-box" {
+		t.Errorf("names %q and %q, want co-%s and co-%s-box", workload, boxes, nsCompany, nsCompany)
+	}
+	_, boxes = companyNamespaceNames(&crewletaiv1alpha1.Company{Name: strings.Repeat("a", 47)}, "abcdefghijk-")
+	if len(boxes) > 63 {
+		t.Errorf("the boxes namespace %q of the longest prefix and name is no DNS label", boxes)
+	}
+}
+
+// TestCompanyOfLabelsMapsWhatTheOperatorLabelled maps a namespace or guard
+// the operator labelled back to its Company, and nothing else.
+func TestCompanyOfLabelsMapsWhatTheOperatorLabelled(t *testing.T) {
+	t.Parallel()
+	c := &crewletaiv1alpha1.Company{Namespace: recordsNS, Name: nsCompany}
+	quota := &corev1.ResourceQuota{Namespace: "x", Name: namespaceGuardName, Labels: namespacedLabels(c, "boxes")}
+	got := companyOfLabels(context.Background(), quota)
+	if len(got) != 1 || got[0].Namespace != recordsNS || got[0].Name != nsCompany {
+		t.Errorf("a guard maps to %v, want %s/%s", got, recordsNS, nsCompany)
+	}
+	theirs := &corev1.ResourceQuota{Namespace: "x", Name: "q", Labels: map[string]string{
+		crewletaiv1alpha1.CompanyLabel: nsCompany, crewletaiv1alpha1.CompanyNamespaceLabel: recordsNS,
+	}}
+	if got := companyOfLabels(context.Background(), theirs); len(got) != 0 {
+		t.Errorf("an object the operator did not label maps to %v", got)
+	}
+}
+
+// staleNamespaces is a cached client that has seen no namespace yet: the
+// reconciler must decide whose a namespace is from the API server.
+type staleNamespaces struct{ client.Client }
+
+func (s staleNamespaces) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	if isNamespace(obj) {
+		return apierrors.NewNotFound(schema.GroupResource{Resource: "namespaces"}, key.Name)
+	}
+	return s.Client.Get(ctx, key, obj, opts...)
+}
+
+func (s staleNamespaces) List(ctx context.Context, list client.ObjectList, opts ...client.ListOption) error {
+	if _, ok := list.(*corev1.NamespaceList); ok {
+		return nil
+	}
+	return s.Client.List(ctx, list, opts...)
+}
+
+func isNamespace(obj client.Object) bool {
+	if _, ok := obj.(*corev1.Namespace); ok {
+		return true
+	}
+	m, ok := obj.(*metav1.PartialObjectMetadata)
+	return ok && m.Kind == "Namespace"
+}
+
+// refusedQuotas is a client whose server refuses every ResourceQuota.
+type refusedQuotas struct{ client.Client }
+
+func (r refusedQuotas) Apply(ctx context.Context, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
+	if _, ok := obj.(*corev1ac.ResourceQuotaApplyConfiguration); ok {
+		return errors.New("quota refused")
+	}
+	return r.Client.Apply(ctx, obj, opts...)
+}
 
 var _ = Describe("A class's per-company namespaces", func() {
 	var records string
@@ -50,8 +125,13 @@ var _ = Describe("A class's per-company namespaces", func() {
 					Storage: crewletaiv1alpha1.DataStorage{Size: new(resource.MustParse("16Gi"))},
 				},
 				NetworkPolicy: crewletaiv1alpha1.NetworkPolicySettings{
-					Mode:   crewletaiv1alpha1.NetworkPolicyIsolated,
-					Egress: crewletaiv1alpha1.NetworkPolicyEgress{ExceptCIDRs: []string{clusterCIDR}},
+					Mode: crewletaiv1alpha1.NetworkPolicyIsolated,
+					Egress: crewletaiv1alpha1.NetworkPolicyEgress{
+						ExceptCIDRs: []string{clusterCIDR},
+						To: []crewletaiv1alpha1.NetworkPolicyPeer{{
+							NamespaceSelector: &metav1.LabelSelector{MatchLabels: map[string]string{corev1.LabelMetadataName: "models"}},
+						}},
+					},
 				},
 				Namespaces: crewletaiv1alpha1.CompanyNamespaces{
 					Mode: crewletaiv1alpha1.CompanyNamespacesPerCompany,
@@ -82,12 +162,12 @@ var _ = Describe("A class's per-company namespaces", func() {
 		return class
 	}
 
-	company := func(class string, mutate ...func(*crewletaiv1alpha1.Company)) *crewletaiv1alpha1.Company {
+	companyIn := func(namespace, class string, mutate ...func(*crewletaiv1alpha1.Company)) *crewletaiv1alpha1.Company {
 		GinkgoHelper()
 		c := &crewletaiv1alpha1.Company{
-			Namespace: records,
+			Namespace: namespace,
 			Name:      nsCompany,
-			Spec:      crewletaiv1alpha1.CompanySpec{CompanyName: "Orbit", EngineClassName: class},
+			Spec:      crewletaiv1alpha1.CompanySpec{CompanyName: nsCompanyName, EngineClassName: class},
 		}
 		for _, m := range mutate {
 			m(c)
@@ -95,15 +175,27 @@ var _ = Describe("A class's per-company namespaces", func() {
 		Expect(k8sClient.Create(ctx, c)).To(Succeed())
 		return c
 	}
-
-	// reconciled reconciles the Company and returns it as it is now.
-	reconciled := func(c *crewletaiv1alpha1.Company) *crewletaiv1alpha1.Company {
+	company := func(class string, mutate ...func(*crewletaiv1alpha1.Company)) *crewletaiv1alpha1.Company {
 		GinkgoHelper()
-		_, err := newReconciler().Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
+		return companyIn(records, class, mutate...)
+	}
+
+	// reconciledBy reconciles the Company with r and returns it as it is now.
+	reconciledBy := func(r *CompanyReconciler, c *crewletaiv1alpha1.Company) *crewletaiv1alpha1.Company {
+		GinkgoHelper()
+		_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
 		Expect(err).NotTo(HaveOccurred())
 		got := &crewletaiv1alpha1.Company{}
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), got)).To(Succeed())
 		return got
+	}
+	reconciled := func(c *crewletaiv1alpha1.Company) *crewletaiv1alpha1.Company {
+		GinkgoHelper()
+		return reconciledBy(newReconciler(), c)
+	}
+
+	namesOf := func(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) (string, string) {
+		return companyNamespaceNames(c, class.Spec.Namespaces.PerCompany.NamePrefix)
 	}
 
 	namespacesReady := func(c *crewletaiv1alpha1.Company) *metav1.Condition {
@@ -119,6 +211,23 @@ var _ = Describe("A class's per-company namespaces", func() {
 		ns := &corev1.Namespace{}
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Name: name}, ns)).To(Succeed())
 		return ns
+	}
+	absentNamespace := func(name string) {
+		GinkgoHelper()
+		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, client.ObjectKey{Name: name}, &corev1.Namespace{}))).
+			To(BeTrue(), "namespace %s exists", name)
+	}
+	noEngine := func(c *crewletaiv1alpha1.Company) {
+		GinkgoHelper()
+		err := k8sClient.Get(ctx, client.ObjectKey{Namespace: c.Namespace, Name: dataStatefulSetName(c)}, &appsv1.StatefulSet{})
+		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the engine runs although its namespaces are not ready")
+	}
+
+	// nextSecond waits until the API server would stamp an object created now
+	// later than obj, whose creation it stamped to the second.
+	nextSecond := func(obj metav1.Object) {
+		created := obj.GetCreationTimestamp()
+		time.Sleep(time.Until(created.Add(time.Second)))
 	}
 
 	// release deletes the Company and reconciles it until it is gone,
@@ -142,184 +251,330 @@ var _ = Describe("A class's per-company namespaces", func() {
 		Fail("the Company was never released")
 	}
 
-	It("creates both namespaces with their guards and reports them", func() {
+	It("creates both namespaces with their guards, reports them, and only then runs the engine", func() {
 		class := perCompanyClass("guard-")
-		got := reconciled(company(class.Name))
+		c := company(class.Name)
+		got := reconciled(c)
+		workload, boxes := namesOf(got, class)
 
-		Expect(got.Status.Namespaces).To(Equal(crewletaiv1alpha1.CompanyNamespacesStatus{
-			Workload: guardWorkload, Boxes: guardBoxes,
-		}))
+		Expect(got.Status.Namespaces).To(Equal(crewletaiv1alpha1.CompanyNamespacesStatus{Workload: workload, Boxes: boxes}))
 		condition := namespacesReady(got)
 		Expect(condition.Status).To(Equal(metav1.ConditionTrue))
 		Expect(condition.Reason).To(Equal(crewletaiv1alpha1.ReasonNamespacesGuarded))
+		Expect(condition.Message).To(ContainSubstring("do not run in them yet"))
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: records, Name: dataStatefulSetName(c)}, &appsv1.StatefulSet{})).
+			To(Succeed(), "the engine still runs in the Company's namespace")
 
-		for name, component := range map[string]string{guardWorkload: "workload", guardBoxes: "boxes"} {
+		for name, component := range map[string]string{workload: "workload", boxes: "boxes"} {
 			ns := namespaceNamed(name)
-			Expect(ns.Labels).To(HaveKeyWithValue("pod-security.kubernetes.io/enforce", "restricted"))
-			Expect(ns.Labels).To(HaveKeyWithValue("pod-security.kubernetes.io/enforce-version", "latest"))
-			Expect(ns.Labels).To(HaveKeyWithValue("pod-security.kubernetes.io/warn", "restricted"))
-			Expect(ns.Labels).To(HaveKeyWithValue("pod-security.kubernetes.io/audit", "restricted"))
 			Expect(ns.Labels).To(HaveKeyWithValue("example.com/group", "blue"))
 			Expect(ns.Labels).To(HaveKeyWithValue("app.kubernetes.io/component", component))
 			Expect(ns.Labels).To(HaveKeyWithValue(crewletaiv1alpha1.CompanyLabel, nsCompany))
 			Expect(ns.Labels).To(HaveKeyWithValue(crewletaiv1alpha1.CompanyNamespaceLabel, records))
+			Expect(ns.Labels).To(HaveKeyWithValue(crewletaiv1alpha1.CompanyUIDLabel, string(got.UID)))
 			Expect(ns.Labels).To(HaveKeyWithValue(managedByLabel, FieldOwner))
+			for k, v := range podSecurityLabels {
+				Expect(ns.Labels).To(HaveKeyWithValue(k, v))
+			}
+
+			sa := &corev1.ServiceAccount{}
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: name, Name: defaultSAName}, sa)).To(Succeed())
+			Expect(sa.AutomountServiceAccountToken).To(HaveValue(BeFalse()))
+
+			deny := &networkingv1.NetworkPolicy{}
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: name, Name: defaultDenyName}, deny)).To(Succeed())
+			Expect(deny.Spec.PodSelector).To(Equal(metav1.LabelSelector{}))
+			Expect(deny.Spec.PolicyTypes).To(ConsistOf(networkingv1.PolicyTypeIngress, networkingv1.PolicyTypeEgress))
+			Expect(deny.Spec.Ingress).To(BeEmpty())
+			Expect(deny.Spec.Egress).To(BeEmpty())
 		}
 
 		quota := &corev1.ResourceQuota{}
-		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: guardWorkload, Name: namespaceGuardName}, quota)).To(Succeed())
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: workload, Name: namespaceGuardName}, quota)).To(Succeed())
 		Expect(quota.Spec.Hard).To(HaveKeyWithValue(corev1.ResourceRequestsCPU, resource.MustParse("4")))
-		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: guardBoxes, Name: namespaceGuardName}, quota)).To(Succeed())
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: boxes, Name: namespaceGuardName}, quota)).To(Succeed())
 		Expect(quota.Spec.Hard).To(HaveKeyWithValue(corev1.ResourcePods, resource.MustParse("8")))
 
 		limits := &corev1.LimitRange{}
-		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: guardWorkload, Name: namespaceGuardName}, limits)).To(Succeed())
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: workload, Name: namespaceGuardName}, limits)).To(Succeed())
 		Expect(limits.Spec.Limits).To(HaveLen(1))
 		Expect(limits.Spec.Limits[0].Type).To(Equal(corev1.LimitTypeContainer))
 		Expect(limits.Spec.Limits[0].DefaultRequest).To(HaveKeyWithValue(corev1.ResourceCPU, resource.MustParse("100m")))
-		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: guardBoxes, Name: namespaceGuardName}, limits)).To(Succeed())
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: boxes, Name: namespaceGuardName}, limits)).To(Succeed())
 		Expect(limits.Spec.Limits[0].Max).To(HaveKeyWithValue(corev1.ResourceMemory, resource.MustParse("2Gi")))
-	})
-
-	It("denies in the workload namespace whatever the engine's policies do not admit, and admits boxes to its public port", func() {
-		class := perCompanyClass("wl-")
-		reconciled(company(class.Name))
-
-		deny := &networkingv1.NetworkPolicy{}
-		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: "wl-orbit", Name: defaultDenyName}, deny)).To(Succeed())
-		Expect(deny.Spec.PodSelector).To(Equal(metav1.LabelSelector{}))
-		Expect(deny.Spec.PolicyTypes).To(ConsistOf(networkingv1.PolicyTypeIngress, networkingv1.PolicyTypeEgress))
-		Expect(deny.Spec.Ingress).To(BeEmpty())
-		Expect(deny.Spec.Egress).To(BeEmpty())
 
 		admit := &networkingv1.NetworkPolicy{}
-		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: "wl-orbit", Name: boxesToEngineName}, admit)).To(Succeed())
-		Expect(admit.Spec.PodSelector.MatchLabels).To(Equal(selectorFor(&crewletaiv1alpha1.Company{Name: nsCompany}, componentData)))
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: workload, Name: boxesToEngineName}, admit)).To(Succeed())
+		Expect(admit.Spec.PodSelector.MatchLabels).To(Equal(selectorFor(got, componentData)))
 		Expect(admit.Spec.PolicyTypes).To(ConsistOf(networkingv1.PolicyTypeIngress))
-		Expect(ingressRules(admit)).To(Equal([]string{fromNamespaces(int(render.PublicPort), "wl-orbit-box")}))
+		Expect(ingressRules(admit)).To(Equal([]string{fromNamespaces(int(render.PublicPort), boxes)}))
 	})
 
-	It("lets boxes reach DNS, their engine's public port and the egress path alone, and admits nothing to them", func() {
+	It("lets boxes reach the cluster's DNS, their engine's public port and outside the cluster alone", func() {
 		class := perCompanyClass("bx-")
-		reconciled(company(class.Name))
+		got := reconciled(company(class.Name))
+		workload, boxes := namesOf(got, class)
 
 		policy := &networkingv1.NetworkPolicy{}
-		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: "bx-orbit-box", Name: boxesPolicyName}, policy)).To(Succeed())
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: boxes, Name: boxesPolicyName}, policy)).To(Succeed())
 		Expect(policy.Spec.PodSelector).To(Equal(metav1.LabelSelector{}))
-		Expect(policy.Spec.PolicyTypes).To(ConsistOf(networkingv1.PolicyTypeIngress, networkingv1.PolicyTypeEgress))
-		Expect(policy.Spec.Ingress).To(BeEmpty())
-		engine := selectorText(&metav1.LabelSelector{MatchLabels: selectorFor(&crewletaiv1alpha1.Company{Name: nsCompany}, componentData)})
-		workload := selectorText(&metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{{
-			Key: corev1.LabelMetadataName, Operator: metav1.LabelSelectorOpIn, Values: []string{"bx-orbit"},
+		Expect(policy.Spec.PolicyTypes).To(ConsistOf(networkingv1.PolicyTypeEgress))
+		engine := selectorText(&metav1.LabelSelector{MatchLabels: selectorFor(got, componentData)})
+		workloadNS := selectorText(&metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{{
+			Key: corev1.LabelMetadataName, Operator: metav1.LabelSelectorOpIn, Values: []string{workload},
 		}}})
 		Expect(egressRules(policy)).To(Equal([]string{
 			"ports UDP/53 TCP/53",
+			fmt.Sprintf("to pods {%s} in namespaces {%s}", selectorText(defaultDNSPeer.PodSelector), selectorText(defaultDNSPeer.NamespaceSelector)),
 			fmt.Sprintf("ports TCP/%d", render.PublicPort),
-			fmt.Sprintf("to pods {%s} in namespaces {%s}", engine, workload),
+			fmt.Sprintf("to pods {%s} in namespaces {%s}", engine, workloadNS),
+			// The class names IPv4 blocks alone, so IPv6 stays closed, and
+			// the engine's egress.to is not the boxes'.
 			"to 0.0.0.0/0 except [169.254.169.254/32 " + clusterCIDR + "]",
-			"to ::/0 except [fd00:ec2::254/128]",
 		}))
 	})
 
-	It("holds boxes to their own egress when the class gives one", func() {
+	It("narrows the class's egress for boxes with their own, in each family named, and their own DNS", func() {
+		resolver := crewletaiv1alpha1.NetworkPolicyPeer{
+			NamespaceSelector: &metav1.LabelSelector{MatchLabels: map[string]string{corev1.LabelMetadataName: "dns"}},
+		}
+		egress := crewletaiv1alpha1.NetworkPolicyPeer{
+			NamespaceSelector: &metav1.LabelSelector{MatchLabels: map[string]string{corev1.LabelMetadataName: "egress"}},
+		}
 		class := perCompanyClass("own-", func(c *crewletaiv1alpha1.EngineClass) {
 			c.Spec.Namespaces.PerCompany.Boxes.Egress = crewletaiv1alpha1.NetworkPolicyEgress{
-				ExceptCIDRs: []string{"0.0.0.0/1", "128.0.0.0/1"},
-				To: []crewletaiv1alpha1.NetworkPolicyPeer{{
-					NamespaceSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"kubernetes.io/metadata.name": "egress"}},
-				}},
+				ExceptCIDRs: []string{"192.0.2.0/24", "fd00:10::/48"},
+				To:          []crewletaiv1alpha1.NetworkPolicyPeer{egress},
 			}
+			c.Spec.Namespaces.PerCompany.Boxes.DNS = []crewletaiv1alpha1.NetworkPolicyPeer{resolver}
 		})
-		reconciled(company(class.Name))
+		got := reconciled(company(class.Name))
+		_, boxes := namesOf(got, class)
 
 		policy := &networkingv1.NetworkPolicy{}
-		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: "own-orbit-box", Name: boxesPolicyName}, policy)).To(Succeed())
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: boxes, Name: boxesPolicyName}, policy)).To(Succeed())
 		rules := egressRules(policy)
-		Expect(rules).To(ContainElement("to 0.0.0.0/0 except [169.254.169.254/32 0.0.0.0/1 128.0.0.0/1]"))
-		Expect(rules).To(ContainElement(fmt.Sprintf("to pods {%s} in namespaces {%s}", selectorText(nil),
-			selectorText(&metav1.LabelSelector{MatchLabels: map[string]string{corev1.LabelMetadataName: "egress"}}))))
-		Expect(rules).NotTo(ContainElement(ContainSubstring(clusterCIDR)), "the engine's egress applies only when the boxes have none")
+		Expect(rules).To(ContainElement(fmt.Sprintf("to pods {any} in namespaces {%s}", selectorText(resolver.NamespaceSelector))))
+		Expect(rules).To(ContainElement("to 0.0.0.0/0 except [169.254.169.254/32 " + clusterCIDR + " 192.0.2.0/24]"))
+		Expect(rules).To(ContainElement("to ::/0 except [fd00:ec2::254/128 fd00:10::/48]"))
+		Expect(rules).To(ContainElement(fmt.Sprintf("to pods {any} in namespaces {%s}", selectorText(egress.NamespaceSelector))))
+		Expect(rules).NotTo(ContainElement(ContainSubstring("models")), "the engine's egress.to is not the boxes'")
+		Expect(rules).NotTo(ContainElement(ContainSubstring("kube-dns")), "a class's dns replaces the default")
 	})
 
-	It("never adopts a namespace of the name that it did not create for the Company", func() {
-		class := perCompanyClass("taken-")
-		Expect(k8sClient.Create(ctx, &corev1.Namespace{Name: "taken-orbit-box"})).To(Succeed())
-		got := reconciled(company(class.Name))
-
+	It("refuses a Company whose name ends in -box, which every boxes namespace's does", func() {
+		class := perCompanyClass("rsv-")
+		c := companyIn(records, class.Name, func(c *crewletaiv1alpha1.Company) { c.Name = "orbit-box" })
+		got := reconciled(c)
 		condition := namespacesReady(got)
 		Expect(condition.Status).To(Equal(metav1.ConditionFalse))
-		Expect(condition.Reason).To(Equal(crewletaiv1alpha1.ReasonNamespaceTaken))
-		Expect(condition.Message).To(ContainSubstring("taken-orbit-box"))
-		Expect(got.Status.Namespaces).To(BeZero())
-		ready := meta.FindStatusCondition(got.Status.Conditions, crewletaiv1alpha1.ConditionReady)
-		Expect(ready.Status).To(Equal(metav1.ConditionFalse))
-		Expect(ready.Reason).To(Equal(crewletaiv1alpha1.ReasonNamespaceTaken))
-
-		theirs := namespaceNamed("taken-orbit-box")
-		Expect(theirs.Labels).NotTo(HaveKey(managedByLabel))
-		Expect(apierrors.IsNotFound(k8sClient.Get(ctx,
-			client.ObjectKey{Namespace: "taken-orbit-box", Name: namespaceGuardName}, &corev1.ResourceQuota{}))).To(BeTrue())
+		Expect(condition.Reason).To(Equal(crewletaiv1alpha1.ReasonNameReserved))
+		absentNamespace("rsv-orbit-box")
+		absentNamespace("rsv-orbit-box-box")
+		noEngine(got)
 	})
 
-	It("never adopts another Company's namespace of the same name", func() {
-		class := perCompanyClass("shared-")
-		reconciled(company(class.Name))
+	It("gives one name in two namespaces of a class to the older Company, whichever is reconciled first", func() {
+		class := perCompanyClass("twin-", func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.Namespaces.PerCompany.Labels = nil
+		})
+		older := company(class.Name, func(c *crewletaiv1alpha1.Company) {
+			c.Spec.DeletionPolicy = crewletaiv1alpha1.DeletionPolicyDelete
+		})
 		other := &corev1.Namespace{GenerateName: "records-"}
 		Expect(k8sClient.Create(ctx, other)).To(Succeed())
-		twin := &crewletaiv1alpha1.Company{
-			Namespace: other.Name,
-			Name:      nsCompany,
-			Spec:      crewletaiv1alpha1.CompanySpec{CompanyName: "Orbit", EngineClassName: class.Name},
-		}
-		Expect(k8sClient.Create(ctx, twin)).To(Succeed())
+		nextSecond(older)
+		younger := companyIn(other.Name, class.Name)
+		workload, boxes := namesOf(older, class)
 
-		condition := namespacesReady(reconciled(twin))
-		Expect(condition.Status).To(Equal(metav1.ConditionFalse))
+		got := reconciled(younger)
+		condition := namespacesReady(got)
 		Expect(condition.Reason).To(Equal(crewletaiv1alpha1.ReasonNamespaceTaken))
-		Expect(namespaceNamed("shared-orbit").Labels).To(HaveKeyWithValue(crewletaiv1alpha1.CompanyNamespaceLabel, records))
+		Expect(condition.Message).NotTo(ContainSubstring(records), "the refusal names the other Company's namespace")
+		Expect(condition.Message).NotTo(ContainSubstring(workload))
+		absentNamespace(workload)
+		absentNamespace(boxes)
+		noEngine(got)
+
+		Expect(namespacesReady(reconciled(older)).Status).To(Equal(metav1.ConditionTrue))
+		Expect(namespacesReady(reconciled(younger)).Reason).To(Equal(crewletaiv1alpha1.ReasonNamespaceTaken))
+
+		By("deleting the refused Company, which leaves the older one's namespaces alone")
+		release(younger)
+		for _, name := range []string{workload, boxes} {
+			ns := namespaceNamed(name)
+			Expect(ns.DeletionTimestamp).To(BeNil(), "deleting the refused twin deleted %s", name)
+			Expect(ns.Labels).To(HaveKeyWithValue(crewletaiv1alpha1.CompanyNamespaceLabel, records))
+		}
 	})
 
-	It("waits for a namespace that is still being deleted", func() {
+	It("creates no namespaces for a class whose prefix conflicts with an older class's", func() {
+		older := perCompanyClass("pc-")
+		nextSecond(older)
+		for _, prefix := range []string{"pc-x-", "p"} {
+			newer := perCompanyClass(prefix, func(c *crewletaiv1alpha1.EngineClass) { c.Name = "newer-" + strings.TrimSuffix(prefix, "-") })
+			c := company(newer.Name)
+			got := reconciled(c)
+			condition := namespacesReady(got)
+			Expect(condition.Reason).To(Equal(crewletaiv1alpha1.ReasonPrefixConflict))
+			Expect(condition.Message).NotTo(ContainSubstring(older.Name))
+			workload, _ := namesOf(c, newer)
+			absentNamespace(workload)
+			noEngine(got)
+
+			classes := &EngineClassReconciler{Client: k8sClient, APIReader: k8sClient}
+			for name, want := range map[string]metav1.ConditionStatus{newer.Name: metav1.ConditionFalse, older.Name: metav1.ConditionTrue} {
+				_, err := classes.Reconcile(ctx, reconcile.Request{Name: name})
+				Expect(err).NotTo(HaveOccurred())
+				class := &crewletaiv1alpha1.EngineClass{}
+				Expect(k8sClient.Get(ctx, client.ObjectKey{Name: name}, class)).To(Succeed())
+				accepted := meta.FindStatusCondition(class.Status.Conditions, crewletaiv1alpha1.ConditionAccepted)
+				Expect(accepted.Status).To(Equal(want), "class %s", name)
+				if want == metav1.ConditionFalse {
+					Expect(accepted.Reason).To(Equal(crewletaiv1alpha1.ReasonPrefixConflict))
+				}
+			}
+			release(c)
+		}
+	})
+
+	DescribeTable("never adopts a namespace it did not create for the Company, and creates neither then",
+		func(prefix, taken string, labels func(c *crewletaiv1alpha1.Company) map[string]string, reason string) {
+			class := perCompanyClass(prefix)
+			c := company(class.Name)
+			workload, boxes := namesOf(c, class)
+			name, other := workload, boxes
+			if taken == "boxes" {
+				name, other = boxes, workload
+			}
+			Expect(k8sClient.Create(ctx, &corev1.Namespace{Name: name, Labels: labels(c)})).To(Succeed())
+
+			got := reconciled(c)
+			condition := namespacesReady(got)
+			Expect(condition.Status).To(Equal(metav1.ConditionFalse))
+			Expect(condition.Reason).To(Equal(reason))
+			Expect(got.Status.Namespaces).To(BeZero())
+			ready := meta.FindStatusCondition(got.Status.Conditions, crewletaiv1alpha1.ConditionReady)
+			Expect(ready.Status).To(Equal(metav1.ConditionFalse))
+			Expect(ready.Reason).To(Equal(reason))
+			absentNamespace(other)
+			noEngine(got)
+			Expect(apierrors.IsNotFound(k8sClient.Get(ctx,
+				client.ObjectKey{Namespace: name, Name: namespaceGuardName}, &corev1.ResourceQuota{}))).To(BeTrue())
+			if reason == crewletaiv1alpha1.ReasonNamespaceTaken {
+				Expect(condition.Message).NotTo(ContainSubstring(name), "the refusal names a namespace that is not the Company's")
+			}
+		},
+		Entry("an unlabelled workload namespace", "tk-a-", "workload",
+			func(*crewletaiv1alpha1.Company) map[string]string { return nil }, crewletaiv1alpha1.ReasonNamespaceTaken),
+		Entry("an unlabelled boxes namespace", "tk-b-", "boxes",
+			func(*crewletaiv1alpha1.Company) map[string]string { return nil }, crewletaiv1alpha1.ReasonNamespaceTaken),
+		Entry("another company's labels", "tk-c-", "workload", func(c *crewletaiv1alpha1.Company) map[string]string {
+			labels := namespaceLabels(c, crewletaiv1alpha1.NamespaceComponentWorkload, nil)
+			labels[crewletaiv1alpha1.CompanyLabel] = "someone-else"
+			return labels
+		}, crewletaiv1alpha1.ReasonNamespaceTaken),
+		Entry("the Company's labels with another UID", "tk-d-", "workload", func(c *crewletaiv1alpha1.Company) map[string]string {
+			labels := namespaceLabels(c, crewletaiv1alpha1.NamespaceComponentWorkload, nil)
+			labels[crewletaiv1alpha1.CompanyUIDLabel] = "00000000-0000-0000-0000-000000000000"
+			return labels
+		}, crewletaiv1alpha1.ReasonNamespaceRetained),
+	)
+
+	It("decides whose a namespace is from the API server, not a stale cache", func() {
+		class := perCompanyClass("stale-")
+		c := company(class.Name)
+		workload, _ := namesOf(c, class)
+		Expect(k8sClient.Create(ctx, &corev1.Namespace{Name: workload})).To(Succeed())
+
+		r := newReconciler()
+		r.Client = staleNamespaces{k8sClient}
+		_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
+		Expect(err).NotTo(HaveOccurred())
+		got := &crewletaiv1alpha1.Company{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), got)).To(Succeed())
+		Expect(namespacesReady(got).Reason).To(Equal(crewletaiv1alpha1.ReasonNamespaceTaken))
+		Expect(namespaceNamed(workload).Labels).NotTo(HaveKey(managedByLabel))
+	})
+
+	It("reports a guard the API server refuses on the status, and retries", func() {
+		class := perCompanyClass("fail-")
+		c := company(class.Name)
+		r := newReconciler()
+		r.Client = refusedQuotas{k8sClient}
+		_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
+		Expect(err).To(MatchError(ContainSubstring("quota refused")))
+
+		got := &crewletaiv1alpha1.Company{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), got)).To(Succeed())
+		condition := namespacesReady(got)
+		Expect(condition.Status).To(Equal(metav1.ConditionFalse))
+		Expect(condition.Reason).To(Equal(crewletaiv1alpha1.ReasonGuardsNotApplied))
+		Expect(condition.Message).To(ContainSubstring("quota refused"))
+		Expect(got.Status.Namespaces).To(BeZero())
+		noEngine(got)
+
+		Expect(namespacesReady(reconciled(c)).Status).To(Equal(metav1.ConditionTrue))
+	})
+
+	It("waits for a namespace that is still being deleted, and says since when", func() {
 		class := perCompanyClass("term-")
 		c := company(class.Name)
-		reconciled(c)
-		Expect(k8sClient.Delete(ctx, namespaceNamed("term-orbit-box"))).To(Succeed())
-
 		got := reconciled(c)
+		Expect(k8sClient.Delete(ctx, namespaceNamed(got.Status.Namespaces.Boxes))).To(Succeed())
+
+		got = reconciled(c)
 		condition := namespacesReady(got)
 		Expect(condition.Status).To(Equal(metav1.ConditionFalse))
 		Expect(condition.Reason).To(Equal(crewletaiv1alpha1.ReasonNamespaceTerminating))
+		Expect(condition.Message).To(ContainSubstring("is being deleted, since"))
 		Expect(got.Status.Namespaces).To(BeZero())
 	})
 
-	It("takes back a guard someone changed", func() {
+	It("takes back every guard someone changed", func() {
 		class := perCompanyClass("heal-")
 		c := company(class.Name)
-		reconciled(c)
+		workload, boxes := namesOf(reconciled(c), class)
+
+		ns := namespaceNamed(workload)
+		delete(ns.Labels, "pod-security.kubernetes.io/enforce")
+		ns.Labels["pod-security.kubernetes.io/warn"] = "privileged"
+		Expect(k8sClient.Update(ctx, ns)).To(Succeed())
 		quota := &corev1.ResourceQuota{}
-		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: "heal-orbit", Name: namespaceGuardName}, quota)).To(Succeed())
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: workload, Name: namespaceGuardName}, quota)).To(Succeed())
 		quota.Spec.Hard = corev1.ResourceList{corev1.ResourceRequestsCPU: resource.MustParse("400")}
 		Expect(k8sClient.Update(ctx, quota)).To(Succeed())
-		Expect(k8sClient.Delete(ctx, &networkingv1.NetworkPolicy{Namespace: "heal-orbit-box", Name: boxesPolicyName})).To(Succeed())
+		limits := &corev1.LimitRange{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: boxes, Name: namespaceGuardName}, limits)).To(Succeed())
+		limits.Spec.Limits[0].Max = corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("64Gi")}
+		Expect(k8sClient.Update(ctx, limits)).To(Succeed())
+		Expect(k8sClient.Delete(ctx, &networkingv1.NetworkPolicy{Namespace: workload, Name: defaultDenyName})).To(Succeed())
+		Expect(k8sClient.Delete(ctx, &networkingv1.NetworkPolicy{Namespace: boxes, Name: boxesPolicyName})).To(Succeed())
+
+		// Each change reaches the Company through its watch.
+		Expect(companyOfLabels(ctx, ns)).To(ConsistOf(reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)}))
+		Expect(companyOfLabels(ctx, quota)).To(ConsistOf(reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)}))
+		Expect(companyOfLabels(ctx, limits)).To(ConsistOf(reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)}))
 
 		reconciled(c)
+		for k, v := range podSecurityLabels {
+			Expect(namespaceNamed(workload).Labels).To(HaveKeyWithValue(k, v))
+		}
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(quota), quota)).To(Succeed())
-		Expect(quota.Spec.Hard).To(HaveKeyWithValue(corev1.ResourceRequestsCPU, resource.MustParse("4")))
-		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: "heal-orbit-box", Name: boxesPolicyName}, &networkingv1.NetworkPolicy{})).To(Succeed())
+		Expect(quota.Spec.Hard).To(Equal(corev1.ResourceList{corev1.ResourceRequestsCPU: resource.MustParse("4")}))
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(limits), limits)).To(Succeed())
+		Expect(limits.Spec.Limits[0].Max).To(HaveKeyWithValue(corev1.ResourceMemory, resource.MustParse("2Gi")))
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: workload, Name: defaultDenyName}, &networkingv1.NetworkPolicy{})).To(Succeed())
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: boxes, Name: boxesPolicyName}, &networkingv1.NetworkPolicy{})).To(Succeed())
 	})
 
-	It("reports no namespaces under a class that does not create them", func() {
-		class := perCompanyClass("off-")
-		c := company(class.Name)
-		Expect(namespacesReady(reconciled(c)).Status).To(Equal(metav1.ConditionTrue))
-		updateLive(class, func(ec *crewletaiv1alpha1.EngineClass) {
-			ec.Spec.Namespaces = crewletaiv1alpha1.CompanyNamespaces{Mode: crewletaiv1alpha1.CompanyNamespacesShared}
+	It("reports no namespaces under a class that creates none", func() {
+		class := perCompanyClass("off-", func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.Namespaces = crewletaiv1alpha1.CompanyNamespaces{Mode: crewletaiv1alpha1.CompanyNamespacesShared}
 		})
-
-		got := reconciled(c)
+		got := reconciled(company(class.Name))
 		Expect(meta.FindStatusCondition(got.Status.Conditions, crewletaiv1alpha1.ConditionNamespacesReady)).To(BeNil())
 		Expect(got.Status.Namespaces).To(BeZero())
-		Expect(namespaceNamed("off-orbit").DeletionTimestamp).To(BeNil(), "the namespaces stay until the Company is deleted")
 	})
 
 	It("deletes both namespaces with the Company under deletionPolicy Delete", func() {
@@ -327,26 +582,41 @@ var _ = Describe("A class's per-company namespaces", func() {
 		c := company(class.Name, func(c *crewletaiv1alpha1.Company) {
 			c.Spec.DeletionPolicy = crewletaiv1alpha1.DeletionPolicyDelete
 		})
-		reconciled(c)
+		got := reconciled(c)
 		release(c)
 
-		Expect(namespaceNamed("del-orbit").DeletionTimestamp).NotTo(BeNil())
-		Expect(namespaceNamed("del-orbit-box").DeletionTimestamp).NotTo(BeNil())
+		Expect(namespaceNamed(got.Status.Namespaces.Workload).DeletionTimestamp).NotTo(BeNil())
+		Expect(namespaceNamed(got.Status.Namespaces.Boxes).DeletionTimestamp).NotTo(BeNil())
 	})
 
-	It("keeps the workload namespace under deletionPolicy Retain, for the Company created again", func() {
+	It("keeps the workload namespace under deletionPolicy Retain, and gives it to a new Company only when an administrator does", func() {
 		class := perCompanyClass("ret-")
 		c := company(class.Name, func(c *crewletaiv1alpha1.Company) {
 			c.Spec.DeletionPolicy = crewletaiv1alpha1.DeletionPolicyRetain
 		})
-		reconciled(c)
+		first := reconciled(c)
+		workload, boxes := first.Status.Namespaces.Workload, first.Status.Namespaces.Boxes
 		release(c)
 
-		Expect(namespaceNamed("ret-orbit").DeletionTimestamp).To(BeNil())
-		Expect(namespaceNamed("ret-orbit-box").DeletionTimestamp).NotTo(BeNil())
+		kept := namespaceNamed(workload)
+		Expect(kept.DeletionTimestamp).To(BeNil())
+		Expect(kept.Labels).To(HaveKeyWithValue(crewletaiv1alpha1.CompanyUIDLabel, string(first.UID)))
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: workload, Name: namespaceGuardName}, &corev1.ResourceQuota{})).To(Succeed())
+		Expect(namespaceNamed(boxes).DeletionTimestamp).NotTo(BeNil())
 
+		// The boxes namespace never finishes deleting in envtest, which
+		// runs no namespace controller; the workload one is checked first.
 		again := company(class.Name)
 		condition := namespacesReady(reconciled(again))
-		Expect(condition.Reason).To(Equal(crewletaiv1alpha1.ReasonNamespaceTerminating), "the boxes namespace is still being deleted")
+		Expect(condition.Reason).To(Equal(crewletaiv1alpha1.ReasonNamespaceRetained))
+		Expect(condition.Message).To(ContainSubstring(crewletaiv1alpha1.CompanyUIDLabel + "=" + string(again.UID)))
+		Expect(namespaceNamed(workload).Labels).To(HaveKeyWithValue(crewletaiv1alpha1.CompanyUIDLabel, string(first.UID)))
+
+		By("an administrator labelling it with the new Company's UID")
+		kept = namespaceNamed(workload)
+		kept.Labels[crewletaiv1alpha1.CompanyUIDLabel] = string(again.UID)
+		Expect(k8sClient.Update(ctx, kept)).To(Succeed())
+		Expect(namespacesReady(reconciled(again)).Reason).To(Equal(crewletaiv1alpha1.ReasonNamespaceTerminating),
+			"the workload namespace is the new Company's, and the old boxes namespace is still going")
 	})
 })

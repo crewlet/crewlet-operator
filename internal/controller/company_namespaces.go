@@ -4,6 +4,10 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"net/netip"
+	"slices"
+	"strings"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
@@ -16,6 +20,7 @@ import (
 	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
 	networkingv1ac "k8s.io/client-go/applyconfigurations/networking/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
@@ -30,8 +35,10 @@ const (
 	defaultDenyName    = "crewlet-default-deny"
 	boxesToEngineName  = "crewlet-boxes-to-engine"
 	boxesPolicyName    = "crewlet-boxes"
+	defaultSAName      = "default"
 	boxesNamespaceTail = "-box"
 	componentLabel     = "app.kubernetes.io/component"
+	crewletLabelValue  = "crewlet"
 )
 
 // podSecurityLabels hold every pod of a namespace the operator creates to the
@@ -50,10 +57,22 @@ const (
 	podSecurityVersion = "latest"
 )
 
-// companyNamespaceNames are the workload and boxes namespaces a class with
-// namespaces mode PerCompany gives a Company.
-func companyNamespaceNames(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) (workload, boxes string) {
-	workload = class.Spec.Namespaces.PerCompany.NamePrefix + c.Name
+// defaultDNSPeer is where a box reaches DNS when its class names no dns
+// peers: the cluster resolver's pods, which CoreDNS and kube-dns both label
+// k8s-app=kube-dns in kube-system.
+var defaultDNSPeer = crewletaiv1alpha1.NetworkPolicyPeer{
+	NamespaceSelector: &metav1.LabelSelector{MatchLabels: map[string]string{corev1.LabelMetadataName: "kube-system"}},
+	PodSelector:       &metav1.LabelSelector{MatchLabels: map[string]string{"k8s-app": "kube-dns"}},
+}
+
+// companyNamespaceNames are the workload and boxes namespaces of a Company
+// under a class's namePrefix: <prefix><name> and <prefix><name>-box, within
+// 63 characters because a prefix is at most 12 and a Company's name 47. No
+// two Companies share one: a name ending in -box is refused (NameReserved),
+// one name in several namespaces of a class goes to the oldest Company, and
+// no PerCompany class's prefix starts another's (PrefixConflict).
+func companyNamespaceNames(c *crewletaiv1alpha1.Company, prefix string) (workload, boxes string) {
+	workload = prefix + c.Name
 	return workload, workload + boxesNamespaceTail
 }
 
@@ -71,21 +90,34 @@ func namespacedLabels(c *crewletaiv1alpha1.Company, component string) map[string
 	}
 }
 
-const crewletLabelValue = "crewlet"
+// namespaceLabels are the labels of one of the Company's namespaces: the
+// class's, the Pod Security level, and the operator's own with the Company's
+// UID, which only the operator may set (the manager-writes and
+// company-namespace-labels admission policies).
+func namespaceLabels(c *crewletaiv1alpha1.Company, component string, class map[string]string) map[string]string {
+	labels := maps.Clone(class)
+	if labels == nil {
+		labels = map[string]string{}
+	}
+	maps.Copy(labels, podSecurityLabels)
+	maps.Copy(labels, namespacedLabels(c, component))
+	labels[crewletaiv1alpha1.CompanyUIDLabel] = string(c.UID)
+	return labels
+}
 
-// isCompanyNamespace reports whether a namespace is the one of component the
-// operator created for the Company. Any other namespace of the name is never
-// adopted: a Company cannot take over a namespace by naming it.
-func isCompanyNamespace(ns client.Object, c *crewletaiv1alpha1.Company, component string) bool {
-	l := ns.GetLabels()
-	return l[managedByLabel] == FieldOwner && l[componentLabel] == component &&
-		l[crewletaiv1alpha1.CompanyLabel] == c.Name && l[crewletaiv1alpha1.CompanyNamespaceLabel] == c.Namespace
+// companyNamespace is one of a Company's two namespaces, and what the API
+// server holds under its name.
+type companyNamespace struct {
+	name, component string
+	existing        *corev1.Namespace
 }
 
 // reconcileNamespaces creates the Company's workload and boxes namespaces
 // when its class asks for them, keeps their guards, and reports both on
-// status.namespaces and NamespacesReady. Under any other mode it reports
-// neither; namespaces created earlier stay until the Company is deleted.
+// status.namespaces and NamespacesReady. Every read that decides whether a
+// namespace is the Company's goes to the API server, never the cache, and a
+// namespace is the Company's only if it carries the Company's UID. An error
+// is reported on NamespacesReady before it is returned.
 func (r *CompanyReconciler) reconcileNamespaces(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 ) error {
@@ -95,86 +127,149 @@ func (r *CompanyReconciler) reconcileNamespaces(
 		return nil
 	}
 	settings := &class.Spec.Namespaces.PerCompany
-	workload, boxes := companyNamespaceNames(c, class)
-	condition := metav1.Condition{
-		Type:               crewletaiv1alpha1.ConditionNamespacesReady,
-		ObservedGeneration: c.Generation,
+	workload, boxes := companyNamespaceNames(c, settings.NamePrefix)
+	refuse := func(reason, message string) {
+		meta.SetStatusCondition(&c.Status.Conditions, metav1.Condition{
+			Type: crewletaiv1alpha1.ConditionNamespacesReady, Status: metav1.ConditionFalse,
+			Reason: reason, Message: message, ObservedGeneration: c.Generation,
+		})
+		c.Status.Namespaces = crewletaiv1alpha1.CompanyNamespacesStatus{}
 	}
-	for _, ns := range []struct{ name, component string }{
-		{workload, crewletaiv1alpha1.NamespaceComponentWorkload},
-		{boxes, crewletaiv1alpha1.NamespaceComponentBoxes},
-	} {
-		refused, err := r.applyNamespace(ctx, c, settings, ns.name, ns.component)
+	failed := func(err error) error {
+		refuse(crewletaiv1alpha1.ReasonGuardsNotApplied, err.Error())
+		return err
+	}
+
+	refused, err := r.namesFree(ctx, c, class)
+	if err != nil {
+		return failed(err)
+	}
+	if refused != nil {
+		refuse(refused.Reason, refused.Message)
+		return nil
+	}
+
+	// Both names are checked before either is created, so a refusal never
+	// leaves one namespace created and the other not.
+	namespaces := []*companyNamespace{
+		{name: workload, component: crewletaiv1alpha1.NamespaceComponentWorkload},
+		{name: boxes, component: crewletaiv1alpha1.NamespaceComponentBoxes},
+	}
+	for _, ns := range namespaces {
+		existing, refused, err := r.inspectNamespace(ctx, c, ns.name, ns.component)
 		if err != nil {
-			return err
+			return failed(err)
 		}
 		if refused != nil {
-			condition.Status, condition.Reason, condition.Message = metav1.ConditionFalse, refused.Reason, refused.Message
-			meta.SetStatusCondition(&c.Status.Conditions, condition)
-			c.Status.Namespaces = crewletaiv1alpha1.CompanyNamespacesStatus{}
+			refuse(refused.Reason, refused.Message)
 			return nil
+		}
+		ns.existing = existing
+	}
+
+	for _, ns := range namespaces {
+		labels := namespaceLabels(c, ns.component, settings.Labels)
+		if ns.existing == nil {
+			// Create, not apply: an apply would take over a namespace that
+			// appeared since the read, where a create fails.
+			created := &corev1.Namespace{Name: ns.name, Labels: labels}
+			err := r.Create(ctx, created, client.FieldOwner(FieldOwner))
+			if apierrors.IsAlreadyExists(err) {
+				return failed(fmt.Errorf("namespace %s appeared while it was being created; it is checked again", ns.name))
+			}
+			if err != nil {
+				return failed(fmt.Errorf("creating Namespace %s: %w", ns.name, err))
+			}
+			continue
+		}
+		// The resourceVersion read makes the apply fail if the namespace
+		// changed since it was found to be the Company's.
+		apply := corev1ac.Namespace(ns.name).WithResourceVersion(ns.existing.ResourceVersion).WithLabels(labels)
+		if err := r.Apply(ctx, apply, client.FieldOwner(FieldOwner), client.ForceOwnership); err != nil {
+			return failed(fmt.Errorf("applying Namespace %s: %w", ns.name, err))
 		}
 	}
 
-	boxEgress := &settings.Boxes.Egress
-	if len(boxEgress.ExceptCIDRs) == 0 && len(boxEgress.To) == 0 {
-		boxEgress = &class.Spec.NetworkPolicy.Egress
-	}
 	objects := []runtime.ApplyConfiguration{
+		noTokenServiceAccount(c, workload, crewletaiv1alpha1.NamespaceComponentWorkload),
 		guardQuota(c, workload, crewletaiv1alpha1.NamespaceComponentWorkload, settings.Workload.Quota),
 		guardLimits(c, workload, crewletaiv1alpha1.NamespaceComponentWorkload, &settings.Workload.Containers),
-		defaultDeny(c, workload),
+		defaultDeny(c, workload, crewletaiv1alpha1.NamespaceComponentWorkload),
 		boxesToEngine(c, workload, boxes),
+		noTokenServiceAccount(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes),
 		guardQuota(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes, settings.Boxes.Quota),
 		guardLimits(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes, &settings.Boxes.Containers),
-		boxesPolicy(c, workload, boxes, boxEgress),
+		defaultDeny(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes),
+		boxesPolicy(c, workload, boxes, &class.Spec.NetworkPolicy.Egress, &settings.Boxes),
 	}
 	for _, obj := range objects {
 		if err := r.Apply(ctx, obj, client.FieldOwner(FieldOwner), client.ForceOwnership); err != nil {
-			return fmt.Errorf("applying a guard of Company %s/%s's namespaces: %w", c.Namespace, c.Name, err)
+			return failed(fmt.Errorf("applying a guard of the Company's namespaces: %w", err))
 		}
 	}
 
-	condition.Status, condition.Reason = metav1.ConditionTrue, crewletaiv1alpha1.ReasonNamespacesGuarded
-	condition.Message = fmt.Sprintf("Namespaces %s and %s exist with Pod Security restricted, their quota, limits and network rules.",
-		workload, boxes)
-	meta.SetStatusCondition(&c.Status.Conditions, condition)
+	meta.SetStatusCondition(&c.Status.Conditions, metav1.Condition{
+		Type: crewletaiv1alpha1.ConditionNamespacesReady, Status: metav1.ConditionTrue,
+		Reason: crewletaiv1alpha1.ReasonNamespacesGuarded, ObservedGeneration: c.Generation,
+		Message: fmt.Sprintf("Namespaces %s and %s exist with Pod Security restricted, their quota, limits and network rules. "+
+			"The engine and its boxes do not run in them yet.", workload, boxes),
+	})
 	c.Status.Namespaces = crewletaiv1alpha1.CompanyNamespacesStatus{Workload: workload, Boxes: boxes}
 	return nil
 }
 
-// applyNamespace creates or updates one of the Company's namespaces, or
-// returns why it cannot: the name is another's, or still being deleted.
-func (r *CompanyReconciler) applyNamespace(
-	ctx context.Context, c *crewletaiv1alpha1.Company, settings *crewletaiv1alpha1.PerCompanyNamespaces, name, component string,
-) (*metav1.Condition, error) {
-	existing := &metav1.PartialObjectMetadata{}
-	existing.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("Namespace"))
-	err := r.Get(ctx, types.NamespacedName{Name: name}, existing)
+// inspectNamespace reads the namespace of a name through the API server and
+// says whether it is absent (nil, nil), the Company's (it, nil), or one the
+// Company cannot use (nil, the reason). A namespace of the name that the
+// operator did not create for this Company is never named in the refusal.
+func (r *CompanyReconciler) inspectNamespace(
+	ctx context.Context, c *crewletaiv1alpha1.Company, name, component string,
+) (*corev1.Namespace, *metav1.Condition, error) {
+	ns := &corev1.Namespace{}
+	if err := r.APIReader.Get(ctx, types.NamespacedName{Name: name}, ns); err != nil {
+		if apierrors.IsNotFound(err) {
+			return nil, nil, nil
+		}
+		return nil, nil, fmt.Errorf("reading Namespace %s: %w", name, err)
+	}
+	l := ns.Labels
+	sameCompany := l[managedByLabel] == FieldOwner && l[componentLabel] == component &&
+		l[crewletaiv1alpha1.CompanyLabel] == c.Name && l[crewletaiv1alpha1.CompanyNamespaceLabel] == c.Namespace
 	switch {
-	case apierrors.IsNotFound(err):
-	case err != nil:
-		return nil, fmt.Errorf("reading Namespace %s: %w", name, err)
-	case !isCompanyNamespace(existing, c, component):
-		return &metav1.Condition{Reason: crewletaiv1alpha1.ReasonNamespaceTaken, Message: fmt.Sprintf(
-			"Namespace %s exists and the operator did not create it for this Company's %s, so it is not used. "+
-				"Delete it, or change the class's namespaces.perCompany.namePrefix.", name, component)}, nil
-	case !existing.DeletionTimestamp.IsZero():
-		return &metav1.Condition{Reason: crewletaiv1alpha1.ReasonNamespaceTerminating, Message: fmt.Sprintf(
-			"Namespace %s is being deleted; the operator creates it again once it is gone.", name)}, nil
+	case !sameCompany:
+		return nil, &metav1.Condition{Reason: crewletaiv1alpha1.ReasonNamespaceTaken, Message: fmt.Sprintf(
+			"The %s namespace's name is taken by a namespace the operator did not create for this Company, "+
+				"which is never adopted. An administrator deletes that namespace for it to be created.", component)}, nil
+	case !ns.DeletionTimestamp.IsZero():
+		return nil, &metav1.Condition{Reason: crewletaiv1alpha1.ReasonNamespaceTerminating, Message: terminating(ns)}, nil
+	case l[crewletaiv1alpha1.CompanyUIDLabel] != string(c.UID):
+		return nil, &metav1.Condition{Reason: crewletaiv1alpha1.ReasonNamespaceRetained, Message: fmt.Sprintf(
+			"Namespace %s is the %s namespace a deleted Company of this name kept under deletionPolicy Retain, and is "+
+				"never adopted on its own. An administrator deletes it, or labels it %s=%s to give it to this Company.",
+			name, component, crewletaiv1alpha1.CompanyUIDLabel, c.UID)}, nil
 	}
+	return ns, nil, nil
+}
 
-	nsLabels := maps.Clone(settings.Labels)
-	if nsLabels == nil {
-		nsLabels = map[string]string{}
+// terminating says since when a namespace has been deleted and what holds it.
+func terminating(ns *corev1.Namespace) string {
+	var message strings.Builder
+	fmt.Fprintf(&message, "Namespace %s is being deleted, since %s; the operator creates it again once it is gone.",
+		ns.Name, ns.DeletionTimestamp.UTC().Format(time.RFC3339))
+	for _, condition := range ns.Status.Conditions {
+		if condition.Status == corev1.ConditionTrue {
+			fmt.Fprintf(&message, " %s: %s.", condition.Type, strings.TrimSuffix(condition.Message, "."))
+		}
 	}
-	maps.Copy(nsLabels, podSecurityLabels)
-	maps.Copy(nsLabels, namespacedLabels(c, component))
-	ns := corev1ac.Namespace(name).WithLabels(nsLabels)
-	if err := r.Apply(ctx, ns, client.FieldOwner(FieldOwner), client.ForceOwnership); err != nil {
-		return nil, fmt.Errorf("applying Namespace %s: %w", name, err)
-	}
-	return nil, nil
+	return message.String()
+}
+
+// noTokenServiceAccount keeps the namespace's default ServiceAccount from
+// mounting a token into the pods that run as it.
+func noTokenServiceAccount(c *crewletaiv1alpha1.Company, namespace, component string) *corev1ac.ServiceAccountApplyConfiguration {
+	return corev1ac.ServiceAccount(defaultSAName, namespace).
+		WithLabels(namespacedLabels(c, component)).
+		WithAutomountServiceAccountToken(false)
 }
 
 // guardQuota is the ResourceQuota of one of the Company's namespaces.
@@ -203,19 +298,19 @@ func guardLimits(
 		WithSpec(corev1ac.LimitRangeSpec().WithLimits(item))
 }
 
-// defaultDeny selects every pod of the workload namespace and admits
-// nothing: what the engine's own policies (<c>-engine, <c>-broker, <c>-seats)
-// and boxesToEngine do not admit is refused.
-func defaultDeny(c *crewletaiv1alpha1.Company, workload string) *networkingv1ac.NetworkPolicyApplyConfiguration {
-	return networkingv1ac.NetworkPolicy(defaultDenyName, workload).
-		WithLabels(namespacedLabels(c, crewletaiv1alpha1.NamespaceComponentWorkload)).
+// defaultDeny selects every pod of one of the Company's namespaces and admits
+// nothing: whatever the other policies there do not admit is refused.
+func defaultDeny(c *crewletaiv1alpha1.Company, namespace, component string) *networkingv1ac.NetworkPolicyApplyConfiguration {
+	return networkingv1ac.NetworkPolicy(defaultDenyName, namespace).
+		WithLabels(namespacedLabels(c, component)).
 		WithSpec(networkingv1ac.NetworkPolicySpec().
 			WithPodSelector(metav1ac.LabelSelector()).
 			WithPolicyTypes(networkingv1.PolicyTypeIngress, networkingv1.PolicyTypeEgress))
 }
 
-// boxesToEngine admits the Company's boxes to its data pods' public port,
-// the one port a box reaches its engine on.
+// boxesToEngine admits the Company's boxes namespace to the public port of
+// the data pods in its workload namespace, the one port a box reaches its
+// engine on, for when the engine runs there.
 func boxesToEngine(c *crewletaiv1alpha1.Company, workload, boxes string) *networkingv1ac.NetworkPolicyApplyConfiguration {
 	return networkingv1ac.NetworkPolicy(boxesToEngineName, workload).
 		WithLabels(namespacedLabels(c, crewletaiv1alpha1.NamespaceComponentWorkload)).
@@ -227,37 +322,83 @@ func boxesToEngine(c *crewletaiv1alpha1.Company, workload, boxes string) *networ
 				WithFrom(namespacesNamed(boxes))))
 }
 
-// boxesPolicy selects every pod of the boxes namespace: it admits no
-// connection to them, and lets them reach DNS, their engine's public port
-// and the egress path alone, never one another or the rest of the cluster.
+// boxesPolicy lets the pods of the boxes namespace reach the cluster's DNS,
+// their engine's public port in the workload namespace and boxEgress alone,
+// never one another or the rest of the cluster; defaultDeny there admits
+// nothing to them.
 func boxesPolicy(
-	c *crewletaiv1alpha1.Company, workload, boxes string, egress *crewletaiv1alpha1.NetworkPolicyEgress,
+	c *crewletaiv1alpha1.Company, workload, boxes string,
+	class *crewletaiv1alpha1.NetworkPolicyEgress, settings *crewletaiv1alpha1.BoxNamespaceGuards,
 ) *networkingv1ac.NetworkPolicyApplyConfiguration {
+	dns := settings.DNS
+	if len(dns) == 0 {
+		dns = []crewletaiv1alpha1.NetworkPolicyPeer{defaultDNSPeer}
+	}
+	resolvers := make([]*networkingv1ac.NetworkPolicyPeerApplyConfiguration, 0, len(dns))
+	for i := range dns {
+		resolvers = append(resolvers, peerOf(&dns[i]))
+	}
+	outside := boxEgress(class, &settings.Egress)
+	egress := make([]*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration, 0, 2+len(outside))
+	egress = append(egress,
+		dnsEgress().WithTo(resolvers...),
+		networkingv1ac.NetworkPolicyEgressRule().
+			WithPorts(tcpPort(render.PublicPort)).
+			WithTo(namespacesNamed(workload).
+				WithPodSelector(metav1ac.LabelSelector().WithMatchLabels(selectorFor(c, componentData)))))
 	return networkingv1ac.NetworkPolicy(boxesPolicyName, boxes).
 		WithLabels(namespacedLabels(c, crewletaiv1alpha1.NamespaceComponentBoxes)).
 		WithSpec(networkingv1ac.NetworkPolicySpec().
 			WithPodSelector(metav1ac.LabelSelector()).
-			WithPolicyTypes(networkingv1.PolicyTypeIngress, networkingv1.PolicyTypeEgress).
-			WithEgress(dnsEgress(),
-				networkingv1ac.NetworkPolicyEgressRule().
-					WithPorts(tcpPort(render.PublicPort)).
-					WithTo(namespacesNamed(workload).
-						WithPodSelector(metav1ac.LabelSelector().WithMatchLabels(selectorFor(c, componentData))))).
-			WithEgress(outsideEgress(egress)...))
+			WithPolicyTypes(networkingv1.PolicyTypeEgress).
+			WithEgress(append(egress, outside...)...))
+}
+
+// boxEgress is where a box may connect outside the cluster: every address of
+// a family the class's and the boxes' exceptCIDRs name a block of, but those
+// blocks and the cloud metadata endpoint; and the boxes' egress.to. A family
+// neither list names is closed: its "everything" would include the cluster's
+// own networks of that family, which no list keeps out.
+func boxEgress(class, boxes *crewletaiv1alpha1.NetworkPolicyEgress) []*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration {
+	except := slices.Concat(class.ExceptCIDRs, boxes.ExceptCIDRs)
+	var peers []*networkingv1ac.NetworkPolicyPeerApplyConfiguration
+	for _, family := range []struct {
+		ipv6 bool
+		any  string
+	}{{false, anyIPv4}, {true, anyIPv6}} {
+		named := slices.ContainsFunc(except, func(block string) bool {
+			prefix, err := netip.ParsePrefix(block)
+			return err == nil && prefix.Addr().Is6() == family.ipv6
+		})
+		if named {
+			peers = append(peers, networkingv1ac.NetworkPolicyPeer().WithIPBlock(networkingv1ac.IPBlock().
+				WithCIDR(family.any).WithExcept(exceptCIDRs(except, family.ipv6)...)))
+		}
+	}
+	var rules []*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration
+	if len(peers) > 0 {
+		rules = append(rules, networkingv1ac.NetworkPolicyEgressRule().WithTo(peers...))
+	}
+	if len(boxes.To) > 0 {
+		to := make([]*networkingv1ac.NetworkPolicyPeerApplyConfiguration, 0, len(boxes.To))
+		for i := range boxes.To {
+			to = append(to, peerOf(&boxes.To[i]))
+		}
+		rules = append(rules, networkingv1ac.NetworkPolicyEgressRule().WithTo(to...))
+	}
+	return rules
 }
 
 // deleteCompanyNamespaces deletes the namespaces the operator created for a
-// deleted Company, found by their labels whatever its class says now: the
+// deleted Company, found through the API server by the Company's UID: the
 // boxes namespace always, and the workload namespace under deletionPolicy
-// Delete. Under Retain the workload namespace keeps what the Company's
-// volumes need, for a Company created again with its name and namespace.
+// Delete. Under Retain the workload namespace stays, and is never adopted on
+// its own by a Company created again (NamespaceRetained).
 func (r *CompanyReconciler) deleteCompanyNamespaces(ctx context.Context, c *crewletaiv1alpha1.Company) error {
-	namespaces := &metav1.PartialObjectMetadataList{}
-	namespaces.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("NamespaceList"))
-	if err := r.List(ctx, namespaces, client.MatchingLabels{
-		managedByLabel:                          FieldOwner,
-		crewletaiv1alpha1.CompanyLabel:          c.Name,
-		crewletaiv1alpha1.CompanyNamespaceLabel: c.Namespace,
+	namespaces := &corev1.NamespaceList{}
+	if err := r.APIReader.List(ctx, namespaces, client.MatchingLabels{
+		managedByLabel:                    FieldOwner,
+		crewletaiv1alpha1.CompanyUIDLabel: string(c.UID),
 	}); err != nil {
 		return fmt.Errorf("listing the namespaces of Company %s/%s: %w", c.Namespace, c.Name, err)
 	}
@@ -268,11 +409,21 @@ func (r *CompanyReconciler) deleteCompanyNamespaces(ctx context.Context, c *crew
 		if keep || !ns.DeletionTimestamp.IsZero() {
 			continue
 		}
-		if err := r.Delete(ctx, ns); err != nil && !apierrors.IsNotFound(err) {
+		if err := r.Delete(ctx, ns, client.Preconditions{UID: &ns.UID}); err != nil && !apierrors.IsNotFound(err) {
 			return fmt.Errorf("deleting Namespace %s: %w", ns.Name, err)
 		}
 	}
 	return nil
+}
+
+// namespacesAllowRuntime reports whether the operator may run the Company's
+// engine: always, unless its class creates its namespaces, which must be
+// guarded first.
+func namespacesAllowRuntime(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) bool {
+	if class.Spec.Namespaces.Mode != crewletaiv1alpha1.CompanyNamespacesPerCompany {
+		return true
+	}
+	return meta.IsStatusConditionTrue(c.Status.Conditions, crewletaiv1alpha1.ConditionNamespacesReady)
 }
 
 // companyOfLabels maps an object the operator created outside a Company's
@@ -284,4 +435,128 @@ func companyOfLabels(_ context.Context, obj client.Object) []reconcile.Request {
 		return nil
 	}
 	return []reconcile.Request{{Namespace: namespace, Name: name}}
+}
+
+// namesFree returns why the Company may not have the namespaces its name
+// gives it under its class, whatever exists under those names yet, or nil.
+// Every Company and class is read from the API server, so that the answer
+// does not depend on which Company or class was reconciled first.
+func (r *CompanyReconciler) namesFree(
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+) (*metav1.Condition, error) {
+	if strings.HasSuffix(c.Name, boxesNamespaceTail) {
+		return &metav1.Condition{Reason: crewletaiv1alpha1.ReasonNameReserved, Message: fmt.Sprintf(
+			"A Company of a class with namespaces mode PerCompany may not have a name ending in %s, which the "+
+				"boxes namespaces of the class's other companies end in. Create it under another name.", boxesNamespaceTail)}, nil
+	}
+	conflict, err := prefixConflict(ctx, r.APIReader, class)
+	if err != nil {
+		return nil, err
+	}
+	if conflict {
+		return &metav1.Condition{Reason: crewletaiv1alpha1.ReasonPrefixConflict, Message: fmt.Sprintf(
+			"EngineClass %s's namespaces.perCompany.namePrefix starts, or is started by, the prefix of an older class "+
+				"with namespaces mode PerCompany, whose companies' namespaces its own could take; see the class's Accepted condition.",
+			class.Name)}, nil
+	}
+	twins := &crewletaiv1alpha1.CompanyList{}
+	if err := r.APIReader.List(ctx, twins, client.MatchingFields{"metadata.name": c.Name}); err != nil {
+		return nil, fmt.Errorf("listing the Companies named %s: %w", c.Name, err)
+	}
+	for i := range twins.Items {
+		twin := &twins.Items[i]
+		if twin.UID == c.UID || !runsWith(twin, class) || !olderThan(twin, c) {
+			continue
+		}
+		return &metav1.Condition{Reason: crewletaiv1alpha1.ReasonNamespaceTaken, Message: fmt.Sprintf(
+			"An older Company of EngineClass %s has this Company's name in another namespace, and with it the names of "+
+				"its namespaces. Give one of them another name, or keep the class to one namespace of Companies "+
+				"(spec.allowedNamespaces).", class.Name)}, nil
+	}
+	return nil, nil
+}
+
+// runsWith reports whether a Company names the class, or names none while the
+// class is the default.
+func runsWith(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) bool {
+	if c.Spec.EngineClassName == "" {
+		return class.Annotations[crewletaiv1alpha1.DefaultEngineClassAnnotation] == "true"
+	}
+	return c.Spec.EngineClassName == class.Name
+}
+
+// olderThan orders objects by creation, then by UID where the API server gave
+// both the same second, so that exactly one of two is the older.
+func olderThan(a, b metav1.Object) bool {
+	at, bt := a.GetCreationTimestamp(), b.GetCreationTimestamp()
+	if !at.Equal(&bt) {
+		return at.Before(&bt)
+	}
+	return a.GetUID() < b.GetUID()
+}
+
+// prefixConflict reports whether a class with namespaces mode PerCompany has
+// a namePrefix that starts, or is started by, the prefix of an older such
+// class: <co-><x-y> and <co-x-><y> would name one namespace.
+func prefixConflict(ctx context.Context, reader client.Reader, class *crewletaiv1alpha1.EngineClass) (bool, error) {
+	if class.Spec.Namespaces.Mode != crewletaiv1alpha1.CompanyNamespacesPerCompany {
+		return false, nil
+	}
+	classes := &crewletaiv1alpha1.EngineClassList{}
+	if err := reader.List(ctx, classes); err != nil {
+		return false, fmt.Errorf("listing EngineClasses: %w", err)
+	}
+	prefix := class.Spec.Namespaces.PerCompany.NamePrefix
+	for i := range classes.Items {
+		other := &classes.Items[i]
+		if other.UID == class.UID || other.Spec.Namespaces.Mode != crewletaiv1alpha1.CompanyNamespacesPerCompany {
+			continue
+		}
+		theirs := other.Spec.Namespaces.PerCompany.NamePrefix
+		if (strings.HasPrefix(prefix, theirs) || strings.HasPrefix(theirs, prefix)) && olderThan(other, class) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// companiesOfNamespaceName maps a namespace to every Company whose class's
+// prefix and name would name it, whoever labelled it: a Company refused
+// because the name was taken or still being deleted is retried once it is
+// free.
+func (r *CompanyReconciler) companiesOfNamespaceName(ctx context.Context, name string) []reconcile.Request {
+	classes := &crewletaiv1alpha1.EngineClassList{}
+	if err := r.List(ctx, classes); err != nil {
+		logf.FromContext(ctx).Error(err, "Failed to list the EngineClasses a namespace change affects", "namespace", name)
+		return nil
+	}
+	var names []string
+	for i := range classes.Items {
+		class := &classes.Items[i]
+		prefix := class.Spec.Namespaces.PerCompany.NamePrefix
+		if class.Spec.Namespaces.Mode == crewletaiv1alpha1.CompanyNamespacesPerCompany && strings.HasPrefix(name, prefix) {
+			names = append(names, strings.TrimSuffix(strings.TrimPrefix(name, prefix), boxesNamespaceTail))
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	return r.companiesNamed(ctx, names...)
+}
+
+// companiesNamed maps names to every Company of one of them, in any
+// namespace.
+func (r *CompanyReconciler) companiesNamed(ctx context.Context, names ...string) []reconcile.Request {
+	companies := &crewletaiv1alpha1.CompanyList{}
+	if err := r.List(ctx, companies); err != nil {
+		logf.FromContext(ctx).Error(err, "Failed to list the Companies of a name", "names", names)
+		return nil
+	}
+	var requests []reconcile.Request
+	for i := range companies.Items {
+		if slices.Contains(names, companies.Items[i].Name) {
+			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&companies.Items[i])})
+		}
+	}
+	return requests
 }

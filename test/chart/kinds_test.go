@@ -97,11 +97,11 @@ func TestEveryKindIsGranted(t *testing.T) {
 			c                    client.Client
 			namespace, verb, sub string
 		}{
-			{editRole, editor, tenant.Name, "create", ""},
+			{editRole, editor, tenant.Name, verbCreate, ""},
 			{editRole, editor, tenant.Name, "delete", ""},
 			{viewRole, viewer, tenant.Name, "list", ""},
 			{viewRole, viewer, tenant.Name, verbGet, subStatus},
-			{tenantAccessRole + " in a tenant's namespace", provisioner, tenant.Name, "create", ""},
+			{tenantAccessRole + " in a tenant's namespace", provisioner, tenant.Name, verbCreate, ""},
 			{tenantAccessRole + " in a tenant's namespace", provisioner, tenant.Name, verbGet, subStatus},
 			{"the tenant provisioner, across tenants", provisioner, "", "list", ""},
 			{"the tenant provisioner, across tenants", provisioner, "", verbGet, subStatus},

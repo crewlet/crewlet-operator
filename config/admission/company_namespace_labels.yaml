@@ -1,0 +1,58 @@
+# The operator tells a namespace it created for a company by its labels:
+# crewlet.ai/company, crewlet.ai/company-namespace, crewlet.ai/company-uid
+# and app.kubernetes.io/managed-by=crewlet-operator (ADR-0009). This policy
+# keeps everyone else from writing them, so that no one can hand the
+# operator a namespace it did not create by labelling it as the company's.
+# The manager is held by manager-writes instead, and the cluster's
+# administrators (system:masters) may relabel a namespace a deleted company
+# kept, to give it to the company created again.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: company-namespace-labels
+  labels:
+    app.kubernetes.io/name: crewlet-operator
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [""]
+      apiVersions: ["*"]
+      resources: [namespaces]
+      operations: [CREATE, UPDATE]
+  matchConditions:
+  - name: not-the-manager
+    expression: >-
+      !(request.userInfo.username.startsWith('system:serviceaccount:') &&
+      request.userInfo.username.endsWith('crewlet-operator-controller-manager'))
+  - name: not-an-administrator
+    expression: >-
+      !request.userInfo.?groups.orValue([]).exists(g, g == 'system:masters')
+  variables:
+  - name: labels
+    expression: object.?metadata.?labels.orValue({})
+  - name: oldLabels
+    expression: oldObject.?metadata.?labels.orValue({})
+  - name: operators
+    expression: "['crewlet.ai/company', 'crewlet.ai/company-namespace', 'crewlet.ai/company-uid']"
+  validations:
+  - expression: >-
+      variables.operators.all(k, variables.labels[?k] == variables.oldLabels[?k]) &&
+      ((variables.labels[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet-operator') ==
+      (variables.oldLabels[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet-operator'))
+    message: >-
+      only the operator sets, changes or removes a namespace's crewlet.ai/company,
+      crewlet.ai/company-namespace, crewlet.ai/company-uid and
+      app.kubernetes.io/managed-by=crewlet-operator
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: company-namespace-labels-binding
+  labels:
+    app.kubernetes.io/name: crewlet-operator
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  policyName: company-namespace-labels
+  validationActions: [Deny]

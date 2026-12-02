@@ -52,14 +52,7 @@ every StatefulSet runs its pods as a ServiceAccount named `*-engine`, without
 the node's network, PID or IPC namespaces, host paths or privileged
 containers, and every PodDisruptionBudget and NetworkPolicy selects a
 company's engine pods (by `app.kubernetes.io/name: crewlet`, a component of
-`data` or `seats`, and `crewlet.ai/company`) and nothing else. For a class
-with `namespaces.mode: PerCompany` the manager also creates and deletes
-namespaces: each it creates carries `crewlet.ai/company`,
-`crewlet.ai/company-namespace` and
-`pod-security.kubernetes.io/enforce: restricted`, and it writes a
-ResourceQuota, a LimitRange or a NetworkPolicy over every pod only in a
-namespace it created for a company
-([Namespaces the operator creates](multi-tenancy.md#namespaces-the-operator-creates)). Whoever takes
+`data` or `seats`, and `crewlet.ai/company`) and nothing else. Whoever takes
 over the manager's token therefore cannot mint a token for another
 ServiceAccount, run a pod on a node's terms, hold up every node drain with a
 budget over the cluster's DNS, or cut off a namespace with a policy that
@@ -71,6 +64,33 @@ as you would any controller with cluster-wide Secret read.
 The policy matches the manager's ServiceAccount by the end of its name,
 `crewlet-operator-controller-manager`; a `nameOverride` or `fullnameOverride`
 that changes it leaves the manager unchecked.
+
+### Namespaces for each company
+
+An EngineClass with `namespaces.mode: PerCompany` has the operator create a
+workload and a boxes namespace for each of its companies
+([Namespaces the operator creates](multi-tenancy.md#namespaces-the-operator-creates)).
+Only then does the manager need to create and delete namespaces and write
+ResourceQuotas and LimitRanges, so those rights are off by default: set the
+chart's `companyNamespaces.enabled: true`, or apply
+`kubectl apply -k config/company-namespaces` beside `dist/install.yaml`.
+Without them such a class's Companies report `NamespacesReady=False` with
+`GuardsNotApplied`.
+
+`crewlet-operator-manager-writes` holds those writes too: a namespace the
+manager creates is named `<prefix><company>` after its `crewlet.ai/company`
+label (with `-box` for the boxes),
+carries `crewlet.ai/company`, `crewlet.ai/company-namespace`,
+`crewlet.ai/company-uid` and `app.kubernetes.io/component` (`workload` or
+`boxes`), which it never changes afterwards, and the restricted Pod Security
+level, enforced, audited and warned at `latest`; and it writes a
+ResourceQuota, a LimitRange or a NetworkPolicy over every pod only in a
+namespace it created for a company. A second policy,
+`crewlet-operator-company-namespace-labels`, keeps everyone else, the
+cluster's administrators (`system:masters`) apart, from setting, changing or
+removing those `crewlet.ai/` labels or `app.kubernetes.io/managed-by:
+crewlet-operator` on any namespace, so that no one can hand the operator a
+namespace by labelling it as a company's.
 
 ## Install
 
@@ -253,6 +273,8 @@ tenantProvisioner:
       pod-security.kubernetes.io/enforce: restricted
     protectedPrefixes:
       - pod-security.kubernetes.io/
+      - crewlet.ai/
+      - app.kubernetes.io/
 ```
 
 The `crewlet-operator-tenant-provisioner` ClusterRole, bound to `subjects`,
@@ -268,14 +290,17 @@ else, to this:
 - a namespace is created with the tenant label and, under the protected
   prefixes, exactly the `required` labels;
 - only namespaces with the tenant label are changed or deleted, the tenant
-  label is never removed, and labels under the protected prefixes are never
-  set, changed or removed;
+  label is never removed, and labels under the protected prefixes, the
+  tenant label apart, are never set, changed or removed;
 - RoleBindings are made only in tenants' namespaces, and only to the
   tenant-access role;
 - Secrets are written only in tenants' namespaces, and never as
   `kubernetes.io/service-account-token`, whose token the API server would
   fill in for any ServiceAccount.
 
+`crewlet.ai/` and `app.kubernetes.io/` hold the labels by which the operator
+tells a namespace it created for a company
+([Namespaces the operator creates](multi-tenancy.md#namespaces-the-operator-creates)).
 Add the prefix of any namespace label that grants something (a Gateway's
 `allowedRoutes` selector, an EngineClass's `allowedNamespaces`) to
 `protectedPrefixes` when the control plane is not the one to set it.

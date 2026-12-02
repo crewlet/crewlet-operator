@@ -1,21 +1,26 @@
 # ADR-0009: Create and guard each company's namespaces when its class asks
 
-- **Status:** proposed
+- **Status:** accepted
 - **Authority:** `internal/controller` (`company_namespaces.go`), with the
-  API in `api/v1alpha1/namespaces_types.go` and the manager's admission
-  policy in `config/admission/manager_policy.yaml`
+  API in `api/v1alpha1/namespaces_types.go` and the admission policies in
+  `config/admission/manager_policy.yaml` and
+  `config/admission/company_namespace_labels.yaml`
 - **Enforced-by:** the controller suite's "A class's per-company namespaces"
-  specs, `TestEngineClassNamespaces`, `TestManagerCompanyNamespaces`
+  specs, `TestCompanyNamespaceNames`,
+  `TestCompanyOfLabelsMapsWhatTheOperatorLabelled`,
+  `TestEngineClassNamespaces`, `TestManagerCompanyNamespaces`,
+  `TestOnlyTheOperatorLabelsACompanysNamespace`,
+  `TestCompanyNamespaceRightsAreOptIn`
 
 ## Context
 
 Until now the operator never created a namespace. Whoever wrote a Company
 first made its namespace, labelled it, and kept one Company per namespace,
 because within a namespace nothing keeps two Companies apart: whoever can
-create a pod there can mount either's keyring. A provisioner that
-writes Company records therefore needed rights to create namespaces, bind
-roles and write quotas and network policies across the cluster, far more
-than writing a record and reading its status.
+create a pod there can mount either's keyring. A provisioner that writes
+Company records therefore needed rights to create namespaces, bind roles and
+write quotas and network policies across the cluster, far more than writing
+a record and reading its status.
 
 A company's boxes run code its people and agents supply. A box in the
 engine's namespace could mount the engine's Secrets, so a box needs a
@@ -24,66 +29,99 @@ namespace of its own that holds none.
 ## Decision
 
 An EngineClass may set `spec.namespaces.mode: PerCompany`. For each
-accepted Company of such a class, the operator creates two namespaces:
-`<namePrefix><company>`, the workload namespace, for the engine, its
-Secrets, volumes, routes and policies; and `<namePrefix><company>-box`, the
-boxes namespace, for the company's boxes alone. The default, `Shared`,
-keeps today's behaviour.
+accepted Company of such a class, the operator creates two namespaces: a
+workload namespace meant for the engine, its Secrets, volumes, routes and
+policies, and a boxes namespace meant for the company's boxes alone. The
+default, `Shared`, creates none. The mode and the class's `namePrefix`
+cannot change once the class exists.
 
-- **What it creates and keeps.** Each namespace carries the restricted Pod
-  Security level (enforce, audit and warn, at `latest`), the class's labels,
-  and the operator's own: `app.kubernetes.io/managed-by`,
-  `app.kubernetes.io/component` (`workload` or `boxes`), `crewlet.ai/company`
-  and `crewlet.ai/company-namespace`. In each it keeps a ResourceQuota and a
-  LimitRange from the class. The workload namespace gets a policy that
-  denies whatever the engine's own policies do not admit, and one that
-  admits the boxes namespace to the data pods' public port. The boxes
-  namespace gets one policy: nothing reaches a box, and a box reaches DNS,
-  its engine's public port and the egress path (the class's
-  `boxes.egress`, else its `networkPolicy.egress`) alone. Every guard is
-  applied on each reconcile, so a change to one is taken back.
-- **Guards on the operator itself.** A namespace of the name that does not
-  carry this Company's labels is never adopted (`NamespacesReady=False`,
-  `NamespaceTaken`), nor is one still being deleted
-  (`NamespaceTerminating`). The manager's admission policy lets it create a
-  namespace only with the company labels and the restricted level, and
-  write a ResourceQuota, a LimitRange or a policy over every pod only in a
-  namespace it created for a company.
-- **Clean-up.** An owner reference cannot point from a namespace to a
-  namespaced Company, so the labels tie them. The Company's finalizer, once
-  the engine has stopped, deletes the boxes namespace, and the workload
-  namespace under `deletionPolicy: Delete`. Under `Retain` the workload
-  namespace stays, for a Company created again with the same name in the
-  same namespace, which adopts it by its labels.
+This record's first change creates and guards the namespaces only: the
+engine and its Secrets stay in the Company's namespace, and its boxes in the
+engine pod, until later changes move them, under the constraints below.
+
+- **Names.** The workload namespace is `<namePrefix><company>`, the boxes
+  namespace `<namePrefix><company>-box`, both within 63 characters since a
+  prefix is at most 12 and a Company's name 47. No two Companies share one,
+  by refusal rather than by the form of the name: a Company of the class
+  whose name ends in `-box` is refused (`NameReserved`), so no workload name
+  equals a boxes name; one name in several namespaces of a class goes to the
+  oldest Company, by creation then UID, read from the API server whichever
+  is reconciled first, and the others report `NamespaceTaken`; and a
+  PerCompany class whose prefix starts, or is started by, an older
+  PerCompany class's is refused (`PrefixConflict` on its Accepted condition
+  and on its Companies), so `co-` with `x-y` and `co-x-` with `y` never meet.
+  No refusal names the other Company or its namespace.
+- **Ownership.** A namespace is the Company's when it carries the operator's
+  labels (`app.kubernetes.io/managed-by`, `app.kubernetes.io/component`,
+  `crewlet.ai/company`, `crewlet.ai/company-namespace`) and
+  `crewlet.ai/company-uid` with the Company's UID. The operator decides this
+  from the API server, never its cache. It creates an absent namespace with a
+  create, which fails if the name was taken meanwhile, and updates an
+  existing one only at the resourceVersion it checked. A namespace of the
+  name that is not the Company's is never adopted (`NamespaceTaken`, whose
+  message does not name it). Two admission policies make the labels proof:
+  `manager-writes` lets the manager create a namespace only named
+  `<prefix><company>` (with `-box` for the boxes) after its labels, with all
+  of them and the restricted Pod Security level, and
+  never change them afterwards; `company-namespace-labels` keeps everyone
+  else, the cluster's administrators (`system:masters`) apart, from setting,
+  changing or removing them. The chart's tenant provisioner protects
+  `crewlet.ai/` and `app.kubernetes.io/` by default too.
+- **Guards.** Each namespace carries the restricted Pod Security level
+  (enforced, audited and warned at `latest`) and the class's labels, a
+  ResourceQuota and a LimitRange from the class, a default ServiceAccount
+  that mounts no token, and `crewlet-default-deny`, which admits nothing.
+  The workload namespace also admits the boxes namespace to the data pods'
+  public port. In the boxes namespace a box may reach the cluster's DNS pods
+  on port 53, its engine's public port, and addresses outside the cluster in
+  each family the class's `networkPolicy.egress.exceptCIDRs` or the boxes'
+  own exceptCIDRs name a block of, except those blocks and the cloud metadata
+  endpoint, and the boxes' own `egress.to`. The class must list its cluster
+  networks in `networkPolicy.egress.exceptCIDRs` and use `networkPolicy.mode:
+  Isolated`. Every guard is applied again on every reconcile, and changes to
+  them reach the Company through watches on their labels.
+- **Status.** `status.namespaces` names both once both are guarded, and
+  `NamespacesReady` reports them: `Guarded`, `NamespaceTaken`,
+  `NamespaceRetained`, `NamespaceTerminating` (with since when and what holds
+  it), `NameReserved`, `PrefixConflict`, or `GuardsNotApplied` when the API
+  server refused a write. Neither
+  name is created until both are checked. `Ready` waits on it, and the
+  operator runs no engine for the Company until it is `True`.
+- **Clean-up.** The Company's finalizer, once the engine has stopped, lists
+  the namespaces carrying its UID through the API server and deletes the
+  boxes namespace, and the workload namespace under `deletionPolicy: Delete`,
+  each with its UID as a precondition. Under `Retain` the workload namespace
+  stays. A Company created again with the same name and namespace finds it
+  and reports `NamespaceRetained`: it is never adopted on its own, but by an
+  administrator who deletes it or labels it with the new Company's UID.
 - **References across the namespaces.** The Company and every object a
   person writes for it (Seats, Units, LLMProviders, MCPServers and the
   Secrets they reference) stay in the Company's namespace, under the
-  same-namespace rule, which this record keeps. The engine's objects belong
-  in the workload namespace, where the operator writes them from what it
-  reads in the Company's. Nothing in either created namespace references
-  the other: a box reaches its engine over the network alone.
+  same-namespace rule, which this record keeps. What the operator makes for
+  the engine belongs in the workload namespace, written from what it reads in
+  the Company's. Nothing in either created namespace references the other: a
+  box reaches its engine over the network alone.
 - **What the record may ask for.** A Company names its class, as before,
-  and its `deletionPolicy` decides whether the workload namespace is kept.
-  It cannot name its namespaces, their labels, quota, limits or network
+  and its `deletionPolicy` decides whether the workload namespace is kept. It
+  cannot name its namespaces or set their labels, quota, limits or network
   rules: those are the class's, which only the cluster's administrators
   write, so whoever writes Company records cannot widen its own guards.
-- **Status.** `status.namespaces.workload` and `status.namespaces.boxes`
-  name the namespaces once both are guarded, and `NamespacesReady` reports
-  them. Ready waits on it. Under any other mode neither is set.
+- **Constraints on the changes that move the engine and boxes.** No role is
+  bound in the boxes namespace to a workload ServiceAccount beyond the ones
+  the change names; a box pod sets `automountServiceAccountToken: false`;
+  and no box is started before `status.namespaces.boxes` is set.
 
 ## Consequences
 
-The manager gains create, patch and delete on namespaces and write on
-ResourceQuotas and LimitRanges cluster-wide. RBAC cannot narrow that, so the
-admission policy does, as it does for every other kind the manager writes.
+Creating and deleting namespaces and writing ResourceQuotas and LimitRanges
+are rights the manager holds only where they are asked for: the chart's
+`companyNamespaces.enabled`, or `config/company-namespaces` beside
+`dist/install.yaml`. Without them such a class's Companies report
+`GuardsNotApplied`.
 
-`PerCompany` needs `networkPolicy.mode: Isolated`, which the API holds: the
-workload namespace denies what no policy admits, and only `Isolated` admits
-the engine's own traffic.
-
-A class that stops asking for the namespaces stops guarding them and
-reports none; they stay until the Company is deleted, because the workload
-namespace may hold what the engine needs.
+A box reaches neither IPv6 nor IPv4 unless a block of that family is named,
+because "everything" of a family would include the cluster's own networks
+of it.
 
 The obvious alternative, a provisioner creating the namespaces as the
 chart's tenant provisioner role allows, keeps that writer's identity broad

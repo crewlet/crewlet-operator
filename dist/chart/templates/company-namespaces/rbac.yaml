@@ -1,0 +1,54 @@
+{{- /*
+Written by hand, as tenant-provisioner/ is: kustomize has no opt-in switch
+for the chart generator to turn into one. It lets the manager create and
+delete namespaces and write quotas and limit ranges, which only an
+EngineClass with namespaces mode PerCompany needs (ADR-0009). The
+manager-writes admission policy holds those writes to the namespaces the
+manager creates for a company.
+*/ -}}
+{{- if .Values.companyNamespaces.enabled }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    app.kubernetes.io/name: {{ include "crewlet-operator.name" . }}
+    helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version | replace "+" "_" }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  name: {{ include "crewlet-operator.resourceName" (dict "suffix" "company-namespaces" "context" $) }}
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - namespaces
+  verbs:
+  - create
+  - delete
+  - patch
+- apiGroups:
+  - ""
+  resources:
+  - resourcequotas
+  - limitranges
+  verbs:
+  - create
+  - patch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    app.kubernetes.io/name: {{ include "crewlet-operator.name" . }}
+    helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version | replace "+" "_" }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  name: {{ include "crewlet-operator.resourceName" (dict "suffix" "company-namespaces" "context" $) }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "crewlet-operator.resourceName" (dict "suffix" "company-namespaces" "context" $) }}
+subjects:
+- kind: ServiceAccount
+  name: {{ include "crewlet-operator.serviceAccountName" . }}
+  namespace: {{ .Release.Namespace }}
+{{- end }}

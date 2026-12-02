@@ -83,16 +83,16 @@ spec:
   - expression: >-
       request.resource.resource != 'namespaces' || request.operation != 'CREATE' ||
       (variables.required.all(k, k in variables.labels && variables.labels[k] == variables.required[k]) &&
-      variables.labels.all(k, !variables.protectedPrefixes.exists(p, k.startsWith(p)) ||
+      variables.labels.all(k, k == variables.tenantLabel || !variables.protectedPrefixes.exists(p, k.startsWith(p)) ||
         (k in variables.required && variables.labels[k] == variables.required[k])))
     messageExpression: >-
       'a tenant namespace is created with exactly these labels under ' + variables.protectedPrefixes.join(', ') +
       ': ' + variables.required.map(k, k + '=' + variables.required[k]).join(', ')
   - expression: >-
       request.resource.resource != 'namespaces' || request.operation != 'UPDATE' ||
-      (variables.oldLabels.all(k, !variables.protectedPrefixes.exists(p, k.startsWith(p)) ||
+      (variables.oldLabels.all(k, k == variables.tenantLabel || !variables.protectedPrefixes.exists(p, k.startsWith(p)) ||
         (k in variables.labels && variables.labels[k] == variables.oldLabels[k])) &&
-      variables.labels.all(k, !variables.protectedPrefixes.exists(p, k.startsWith(p)) ||
+      variables.labels.all(k, k == variables.tenantLabel || !variables.protectedPrefixes.exists(p, k.startsWith(p)) ||
         (k in variables.oldLabels && variables.oldLabels[k] == variables.labels[k])))
     messageExpression: >-
       'the tenant provisioner may not set, change or remove a namespace label under ' +

@@ -166,7 +166,8 @@ rbac:
     enabled: false
 
 ## The ClusterRole of a control plane that provisions tenants: it creates
-## each tenant's namespace (the operator never creates namespaces), the
+## each tenant's namespace (the operator creates none, unless a class has
+## namespaces mode PerCompany: see companyNamespaces), the
 ## crewlet.ai objects in it and the Secrets they reference, and reads the
 ## Secret each Company publishes for its API. Secrets in every namespace are
 ## a lot to hold: bind it only to the control plane's own identity.
@@ -195,8 +196,24 @@ tenantProvisioner:
     tenant: crewlet.ai/tenant
     required:
       pod-security.kubernetes.io/enforce: restricted
+    ## crewlet.ai/ and app.kubernetes.io/ hold the labels by which the
+    ## operator tells the namespaces it created for a company; the tenant
+    ## label itself stays the provisioner's to set.
     protectedPrefixes:
       - pod-security.kubernetes.io/
+      - crewlet.ai/
+      - app.kubernetes.io/
+
+## Lets the manager create and delete namespaces and write ResourceQuotas
+## and LimitRanges, which an EngineClass with namespaces mode PerCompany
+## needs: the operator then creates and guards a workload and a boxes
+## namespace for each of the class's companies. The engine and its Secrets
+## stay in the Company's namespace, and its boxes in the engine pod, until a
+## later release moves them into those namespaces. Without it, such a class's
+## Companies report NamespacesReady=False (GuardsNotApplied).
+##
+companyNamespaces:
+  enabled: false
 
 ## ServiceAccount configuration
 ##

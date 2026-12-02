@@ -2464,12 +2464,16 @@ spec:
                 minProperties: 1
                 properties:
                   boxes:
-                    description: boxes is the namespace the company's boxes run in.
+                    description: |-
+                      boxes is the namespace meant for the company's boxes. Boxes do not
+                      run there yet: they run in the engine pod.
                     maxLength: 63
                     minLength: 1
                     type: string
                   workload:
-                    description: workload is the namespace the engine runs in.
+                    description: |-
+                      workload is the namespace meant for the engine. The engine and its
+                      Secrets do not run there yet: they stay in the Company's namespace.
                     maxLength: 63
                     minLength: 1
                     type: string

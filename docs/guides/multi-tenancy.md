@@ -179,17 +179,24 @@ and it cannot change, because Crewlet derives every seat's identity from it.
 
 ## Namespaces the operator creates
 
-A class can have the operator create each company's namespaces instead
-([ADR-0009](../../adr/0009-create-and-guard-each-companys-namespaces-when-its-class-asks.md)).
-Whoever writes the Company records then writes them into a namespace of its
-own, and needs no right to create namespaces, bind roles or write quotas and
-policies.
-For each accepted Company of the class the operator creates two namespaces:
+A class can have the operator create and guard two namespaces for each of
+its companies
+([ADR-0009](../../adr/0009-create-and-guard-each-companys-namespaces-when-its-class-asks.md)):
+a workload namespace, meant for the engine, its Secrets, volumes, routes and
+policies, and a boxes namespace, meant for its boxes alone. Whoever writes
+the Company records then needs no right to create namespaces, bind roles or
+write quotas and policies.
 
-| Namespace | For |
-|---|---|
-| `<namePrefix><company>` (workload) | the engine, its Secrets, volumes, routes and policies |
-| `<namePrefix><company>-box` (boxes) | the company's boxes, and nothing else: no Secret of the engine's |
+> **The engine and its boxes do not move yet.** This release creates and
+> guards both namespaces and reports them. The engine and its Secrets still
+> run in the Company's namespace, and its boxes in the engine pod, until a
+> later release moves them into the namespaces; until then the Company's
+> own namespace needs the guards of [One namespace per
+> tenant](#one-namespace-per-tenant) as before.
+
+The manager needs the rights to create namespaces and write quotas and
+limit ranges, which are off by default
+([Namespaces for each company](installing.md#namespaces-for-each-company)).
 
 ```yaml
 apiVersion: crewlet.ai/v1alpha1
@@ -201,12 +208,14 @@ spec:
   networkPolicy:
     mode: Isolated
     egress:
+      # The cluster's pod, Service and node networks: required, since a box
+      # may never reach them.
       exceptCIDRs: [10.0.0.0/8]
   namespaces:
     mode: PerCompany
     perCompany:
       namePrefix: co-
-      labels: {example.com/tier: team}
+      labels: {example.com/group: blue}
       workload:
         quota: {requests.cpu: "4", requests.memory: 8Gi, limits.memory: 16Gi}
         containers:
@@ -220,52 +229,98 @@ spec:
           max: {memory: 4Gi}
 ```
 
-The operator keeps these guards on both, and applies them again on every
-reconcile, so a change to one is taken back:
+`namespaces.mode` and `namePrefix` cannot change once the class exists. The
+workload namespace is `<namePrefix><company>` and the boxes namespace
+`<namePrefix><company>-box`, the Company's `metadata.name` in both;
+`status.namespaces` names them. So that no two Companies ever share a
+namespace, the operator refuses what would make them:
+
+- a Company of the class whose name ends in `-box` (`NameReserved`), which
+  every boxes namespace's does;
+- a second Company of the same name in another namespace of the class: the
+  oldest keeps the names, and the others report `NamespaceTaken`. Keep a
+  PerCompany class to one namespace of Company records with
+  `spec.allowedNamespaces`;
+- a PerCompany class whose `namePrefix` starts, or is started by, an older
+  PerCompany class's (`co-` and `co-x-` would both name `co-x-y`): the newer
+  class reports `Accepted=False` with `PrefixConflict`, and its Companies
+  get no namespaces until one of the two classes is deleted.
+
+The operator keeps these guards on both, applies them again on every
+reconcile, and so takes back a change to any of them:
 
 - the restricted Pod Security level, enforced, audited and warned at
   `latest`;
 - a ResourceQuota (`quota`) and a LimitRange for each container
   (`containers`), both named `crewlet-company`. A quota on CPU or memory
   refuses a pod that does not state them, so give the containers defaults;
-- in the workload namespace, `crewlet-default-deny`, which refuses every
-  connection the engine's own policies do not admit, and
-  `crewlet-boxes-to-engine`, which admits the boxes namespace to the data
-  pods' public port;
-- in the boxes namespace, `crewlet-boxes`: nothing may connect to a box, and
-  a box may connect to DNS, its engine's public port and the egress path
-  alone: `boxes.egress` if the class sets it, else `networkPolicy.egress`,
-  never another box or the rest of the cluster.
+- a `default` ServiceAccount that mounts no token;
+- `crewlet-default-deny`, which admits no connection the namespace's other
+  policies do not;
+- in the workload namespace, `crewlet-boxes-to-engine`, which admits the
+  boxes namespace to the data pods' public port, for when the engine runs
+  there;
+- in the boxes namespace, `crewlet-boxes`, which lets a box reach the
+  cluster's DNS pods on port 53 (`boxes.dns`, by default the pods labelled
+  `k8s-app=kube-dns` in `kube-system`), its engine's public port, and
+  addresses outside the cluster, and nothing else: no other box and nothing
+  else in the cluster. Outside the cluster means every address of a family
+  that `networkPolicy.egress.exceptCIDRs` or `boxes.egress.exceptCIDRs`
+  names a block of, except those blocks and the cloud metadata endpoint; a
+  family neither names stays closed, since its whole range would include the
+  cluster's own networks of that family. `boxes.egress.to` adds in-cluster
+  peers a box may reach; the engine's `networkPolicy.egress.to` is not the
+  boxes'.
 
 Each namespace carries the class's `labels`, and the operator's own:
 `app.kubernetes.io/managed-by: crewlet-operator`,
 `app.kubernetes.io/component` (`workload` or `boxes`), `crewlet.ai/company`
-and `crewlet.ai/company-namespace`, the Company's name and namespace. Those
-labels are how the operator knows a namespace is the Company's, since an
-owner reference cannot point from a namespace to a Company. It never adopts a
-namespace of the name without them: the Company reports
-`NamespacesReady=False` with `NamespaceTaken`, or `NamespaceTerminating` while
-an earlier one of the name is still being deleted. Two records namespaces
-with a Company of the same name share the names, so give each class its own
-`namePrefix`, or keep one records namespace per class.
+and `crewlet.ai/company-namespace` (the Company's name and namespace), and
+`crewlet.ai/company-uid`, the Company's UID. A namespace is the Company's
+only when it carries all of them with the Company's UID; the operator reads
+them from the API server, and two admission policies keep anyone else from
+writing them ([What the operator may do](installing.md#namespaces-for-each-company)).
+It never adopts any other namespace of the name.
 
 A Company cannot ask for any of this: its namespaces' names, labels, quota,
 limits and network rules are the class's, which only the cluster's
-administrators write. The Company still names its class, and
-`spec.deletionPolicy` decides what its deletion keeps. The class needs
-`networkPolicy.mode: Isolated`, since the workload namespace refuses what no
-policy admits.
+administrators write. The Company names its class, and its
+`spec.deletionPolicy` decides what its deletion keeps.
 
-Once both namespaces are guarded, `status.namespaces.workload` and
-`status.namespaces.boxes` name them, `NamespacesReady` is `True` (`Guarded`),
-and `Ready` waits on it.
+`NamespacesReady` reports the namespaces, and `Ready` waits on it; the
+operator starts no engine for the Company until it is `True`:
+
+| Status | Reason | When |
+|---|---|---|
+| True | `Guarded` | Both namespaces exist with every guard. |
+| False | `NamespaceTaken` | A namespace of one of the names exists that the operator did not create for this Company, or an older Company of the class has the same name. Neither is named. A namespace is never adopted; delete it for the operator to create the Company's. |
+| False | `NamespaceRetained` | The workload namespace a deleted Company of the same name and namespace kept under `Retain` exists; see below. |
+| False | `NamespaceTerminating` | A namespace of one of the names is still being deleted; the message says since when and what holds it. |
+| False | `NameReserved` | The Company's name ends in `-box`. |
+| False | `PrefixConflict` | The class's prefix conflicts with an older class's. |
+| False | `GuardsNotApplied` | The API server refused a namespace or a guard, for example because the manager lacks the rights; the message says why, and the operator retries. |
+
+Neither namespace is created until both names are free or the Company's.
 
 When the Company is deleted, its finalizer deletes the boxes namespace once
 the engine has stopped, and the workload namespace under
-`deletionPolicy: Delete`. Under `Retain` the workload namespace stays, and a
-Company created again with the same name in the same namespace adopts it. A
-class that stops asking for the namespaces stops guarding them and reports
-none; they stay until the Company is deleted.
+`deletionPolicy: Delete`. Under `Retain` the workload namespace stays, with
+the Company's UID on it. A Company created again with the same name in the
+same namespace finds it and reports `NamespaceRetained`: it is never adopted
+on its own. To let the new Company go on, an administrator either deletes
+the kept namespace:
+
+```sh
+kubectl delete namespace <namespace from the condition's message>
+```
+
+or, as a cluster administrator (the `system:masters` group, which the label
+policy lets through), gives it to the new Company:
+
+```sh
+kubectl label namespace <namespace> --overwrite \
+  crewlet.ai/company-uid=$(kubectl get company <name> -n <namespace> -o jsonpath='{.metadata.uid}')
+```
 
 ## Writing the objects: server-side apply
 

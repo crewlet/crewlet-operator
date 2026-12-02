@@ -86,7 +86,15 @@ spec:
     expression: >-
       namespaceObject != null &&
       namespaceObject.?metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet-operator' &&
-      namespaceObject.?metadata.?labels.orValue({})[?'crewlet.ai/company'].orValue('') != ''
+      namespaceObject.?metadata.?labels.orValue({})[?'crewlet.ai/company-uid'].orValue('') != ''
+  # The labels that say which company a namespace is, and its part.
+  - name: identity
+    expression: "['crewlet.ai/company', 'crewlet.ai/company-namespace', 'crewlet.ai/company-uid', 'app.kubernetes.io/component']"
+  - name: podSecurity
+    expression: >-
+      {'pod-security.kubernetes.io/enforce': 'restricted', 'pod-security.kubernetes.io/enforce-version': 'latest',
+      'pod-security.kubernetes.io/audit': 'restricted', 'pod-security.kubernetes.io/audit-version': 'latest',
+      'pod-security.kubernetes.io/warn': 'restricted', 'pod-security.kubernetes.io/warn-version': 'latest'}
   validations:
   - expression: request.operation == 'DELETE' || variables.managed
     messageExpression: >-
@@ -94,10 +102,14 @@ spec:
       ': the operator writes only objects labelled app.kubernetes.io/managed-by=crewlet-operator'
   # Adopting a Secret nobody controls (a keyring kept by an earlier Company)
   # labels it without touching its data.
+  # The default ServiceAccount of a namespace it created for a company is
+  # labelled when it is kept from mounting a token.
   - expression: >-
       request.operation == 'CREATE' || variables.wasManaged ||
       (request.resource.resource == 'secrets' && request.operation == 'UPDATE' &&
-      object.?data.orValue({}) == oldObject.?data.orValue({}) && object.?type == oldObject.?type)
+      object.?data.orValue({}) == oldObject.?data.orValue({}) && object.?type == oldObject.?type) ||
+      (request.resource.resource == 'serviceaccounts' && request.operation == 'UPDATE' &&
+      request.name == 'default' && variables.companyNamespace)
     messageExpression: >-
       request.resource.resource + ' ' + request.namespace + '/' + request.name +
       ': the operator changes or deletes only objects labelled app.kubernetes.io/managed-by=crewlet-operator'
@@ -142,15 +154,28 @@ spec:
       the operator's NetworkPolicies select only a company's engine pods: a podSelector of
       app.kubernetes.io/name=crewlet, app.kubernetes.io/component data, seats or preflight and crewlet.ai/company,
       except in a namespace it created for a company
-  # A namespace is a company's, held to the restricted Pod Security level.
+  # A namespace is a company's, named as the operator names one and held to
+  # the restricted Pod Security level.
   - expression: >-
       request.resource.resource != 'namespaces' || request.operation == 'DELETE' ||
-      (object.metadata.labels[?'crewlet.ai/company'].orValue('') != '' &&
-      object.metadata.labels[?'crewlet.ai/company-namespace'].orValue('') != '' &&
-      object.metadata.labels[?'pod-security.kubernetes.io/enforce'].orValue('') == 'restricted')
+      (variables.identity.all(k, object.metadata.labels[?k].orValue('') != '') &&
+      object.metadata.labels['app.kubernetes.io/component'] in ['workload', 'boxes'] &&
+      object.metadata.name.endsWith(object.metadata.labels[?'crewlet.ai/company'].orValue('') +
+        (object.metadata.labels[?'app.kubernetes.io/component'].orValue('') == 'boxes' ? '-box' : '')) &&
+      size(object.metadata.name) - size(object.metadata.labels[?'crewlet.ai/company'].orValue('')) -
+        (object.metadata.labels[?'app.kubernetes.io/component'].orValue('') == 'boxes' ? 4 : 0) in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] &&
+      variables.podSecurity.all(k, object.metadata.labels[?k].orValue('') == variables.podSecurity[k]))
     message: >-
-      the operator creates only a company's namespaces: labelled crewlet.ai/company and
-      crewlet.ai/company-namespace, and pod-security.kubernetes.io/enforce=restricted
+      the operator creates only a company's namespaces: named <prefix><company>, with -box for the boxes,
+      labelled crewlet.ai/company, crewlet.ai/company-namespace, crewlet.ai/company-uid and
+      app.kubernetes.io/component workload or boxes, at the restricted Pod Security level and version latest
+  # Which company a namespace is never changes.
+  - expression: >-
+      request.resource.resource != 'namespaces' || request.operation != 'UPDATE' ||
+      variables.identity.all(k, object.metadata.labels[?k] == oldObject.metadata.labels[?k])
+    message: >-
+      the operator never changes a namespace's crewlet.ai/company, crewlet.ai/company-namespace,
+      crewlet.ai/company-uid or app.kubernetes.io/component
   # A quota or limits bind a whole namespace: only one it created for a company.
   - expression: >-
       !(request.resource.resource in ['resourcequotas', 'limitranges']) || variables.companyNamespace

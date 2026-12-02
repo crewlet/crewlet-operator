@@ -725,7 +725,8 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `containers` _[ContainerLimits](#containerlimits)_ | containers is the namespace's LimitRange for each container. |  | MinProperties: 1 <br />Required: \{\} <br /> |
-| `egress` _[NetworkPolicyEgress](#networkpolicyegress)_ | egress narrows where a box may connect to besides DNS and its<br />engine's public port, as networkPolicy.egress does for the engine.<br />Unset, a box may connect where the engine may, its namespace's pods<br />apart: every address outside the cluster but the cloud metadata<br />endpoints and networkPolicy.egress.exceptCIDRs, and egress.to. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `egress` _[NetworkPolicyEgress](#networkpolicyegress)_ | egress narrows where a box may connect to besides the cluster's DNS<br />and its engine's public port. A box may reach addresses outside the<br />cluster except the cloud metadata endpoints,<br />networkPolicy.egress.exceptCIDRs and these exceptCIDRs, in each<br />address family those lists name a block of, and the pods of<br />egress.to; never another box or the class's networkPolicy.egress.to. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `dns` _[NetworkPolicyPeer](#networkpolicypeer) array_ | dns is where the cluster's DNS resolver pods run, which a box may<br />reach on port 53 and no other DNS server. Unset, the pods labelled<br />k8s-app=kube-dns in kube-system. |  | MaxItems: 4 <br />MinItems: 1 <br />Optional: \{\} <br /> |
 
 
 #### ChatBackend
@@ -1041,8 +1042,8 @@ _Appears in:_
 
 
 
-CompanyNamespaces is where the engine of each company of a class runs
-(ADR-0009).
+CompanyNamespaces is whether the operator creates and guards two
+namespaces for each company of a class (ADR-0009).
 
 _Validation:_
 - MinProperties: 1
@@ -1052,7 +1053,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `mode` _[CompanyNamespacesMode](#companynamespacesmode)_ | mode is whether the operator creates each company's namespaces. | Shared | Enum: [Shared PerCompany] <br />Optional: \{\} <br /> |
+| `mode` _[CompanyNamespacesMode](#companynamespacesmode)_ | mode is whether the operator creates and guards each company's<br />namespaces. It cannot change once the class exists. | Shared | Enum: [Shared PerCompany] <br />Optional: \{\} <br /> |
 | `perCompany` _[PerCompanyNamespaces](#percompanynamespaces)_ | perCompany is the namespaces the operator creates for each company<br />under mode PerCompany, and the guards it keeps on them. |  | Optional: \{\} <br /> |
 
 
@@ -1060,8 +1061,8 @@ _Appears in:_
 
 _Underlying type:_ _string_
 
-CompanyNamespacesMode is whether the operator creates each company's
-namespaces.
+CompanyNamespacesMode is whether the operator creates and guards each
+company's namespaces.
 
 _Validation:_
 - Enum: [Shared PerCompany]
@@ -1071,16 +1072,16 @@ _Appears in:_
 
 | Field | Description |
 | --- | --- |
-| `Shared` | CompanyNamespacesShared runs a company's engine in the namespace of<br />its Company, which whoever writes the Company created.<br /> |
-| `PerCompany` | CompanyNamespacesPerCompany makes the operator create two namespaces<br />for each company, one for its engine and one for its boxes, and keep<br />Pod Security, a quota, limits and network rules on both.<br /> |
+| `Shared` | CompanyNamespacesShared creates no namespace: a company's engine runs<br />in the namespace of its Company, which whoever writes the Company<br />created.<br /> |
+| `PerCompany` | CompanyNamespacesPerCompany makes the operator create a workload and a<br />boxes namespace for each company and keep Pod Security, a quota,<br />limits and network rules on both. The engine, its Secrets and its<br />boxes do not run in them yet: until they move there in a later<br />release, the engine and its Secrets stay in the Company's namespace<br />and its boxes in the engine pod.<br /> |
 
 
 #### CompanyNamespacesStatus
 
 
 
-CompanyNamespacesStatus is the namespaces the operator created for a
-company under its class's namespaces mode PerCompany.
+CompanyNamespacesStatus is the namespaces the operator created and guards
+for a company under its class's namespaces mode PerCompany.
 
 _Validation:_
 - MinProperties: 1
@@ -1090,8 +1091,8 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `workload` _string_ | workload is the namespace the engine runs in. |  | MaxLength: 63 <br />MinLength: 1 <br />Optional: \{\} <br /> |
-| `boxes` _string_ | boxes is the namespace the company's boxes run in. |  | MaxLength: 63 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `workload` _string_ | workload is the namespace meant for the engine. The engine and its<br />Secrets do not run there yet: they stay in the Company's namespace. |  | MaxLength: 63 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `boxes` _string_ | boxes is the namespace meant for the company's boxes. Boxes do not<br />run there yet: they run in the engine pod. |  | MaxLength: 63 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
 
 #### CompanyObjects
@@ -1803,7 +1804,7 @@ _Appears in:_
 | `objects` _[ObjectSettings](#objectsettings)_ | objects is where each company's files are kept. | \{ backend:NATS \} | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `exposure` _[ExposureSettings](#exposuresettings)_ | exposure is how each company is reached from outside its namespace. | \{ api:map[mode:ClusterInternal] artifacts:map[mode:None] webhooks:map[mode:None] \} | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `networkPolicy` _[NetworkPolicySettings](#networkpolicysettings)_ | networkPolicy is the NetworkPolicy the operator puts around each<br />company's engine pods. | \{ mode:Isolated \} | MinProperties: 1 <br />Optional: \{\} <br /> |
-| `namespaces` _[CompanyNamespaces](#companynamespaces)_ | namespaces is where each company's engine and boxes run: in the<br />Company's own namespace, or in two namespaces the operator creates and<br />guards for it (ADR-0009). | \{ mode:Shared \} | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `namespaces` _[CompanyNamespaces](#companynamespaces)_ | namespaces is whether the operator creates and guards two namespaces<br />for each company, one meant for its engine and one for its boxes<br />(ADR-0009). The engine and its boxes do not move into them yet. | \{ mode:Shared \} | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `podTemplate` _[EnginePodTemplate](#enginepodtemplate)_ | podTemplate is what is added to every engine pod. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `serviceAccount` _[EngineServiceAccount](#engineserviceaccount)_ | serviceAccount is what is added to each company's engine<br />ServiceAccount. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `service` _[EngineService](#engineservice)_ | service is what is added to each company's engine Service, which the<br />class's routes send to. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -4559,6 +4560,7 @@ its namespaceSelector selects, as a NetworkPolicy peer that sets both.
 
 
 _Appears in:_
+- [BoxNamespaceGuards](#boxnamespaceguards)
 - [ExternalExposure](#externalexposure)
 - [NetworkPolicyEgress](#networkpolicyegress)
 - [NetworkPolicySettings](#networkpolicysettings)
@@ -4631,9 +4633,9 @@ _Appears in:_
 
 
 PerCompanyNamespaces is the two namespaces the operator creates for each
-company of a class: <namePrefix><company> for the engine, its Secrets,
-volumes, routes and policies, and <namePrefix><company>-box for its boxes
-alone. Everything here is the class's: a Company cannot widen its guards.
+company of a class, a workload namespace meant for the engine and a boxes
+namespace meant for its boxes alone, and their guards. Everything here is
+the class's: a Company cannot name its namespaces or widen their guards.
 
 
 
@@ -4642,10 +4644,10 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `namePrefix` _string_ | namePrefix starts the name of each namespace, before the Company's<br />name. A Company's name is at most 47 characters, so the prefix is at<br />most 12, which keeps <namePrefix><company>-box a DNS label. Use the<br />prefix to keep the operator's namespaces apart from every other; a<br />namespace of the name that the operator did not create for the<br />Company is never adopted. |  | MaxLength: 12 <br />MinLength: 1 <br />Pattern: `^[a-z]([-a-z0-9]*)?$` <br />Required: \{\} <br /> |
+| `namePrefix` _string_ | namePrefix starts the name of both namespaces: the workload namespace<br />is <namePrefix><company>, the boxes namespace <namePrefix><company>-box,<br />both within 63 characters since a Company's name is at most 47. So that<br />no two Companies share a namespace, a Company whose name ends in -box is<br />refused (NameReserved), one name in several namespaces of the class goes<br />to the oldest Company (the others report NamespaceTaken), and a class<br />whose prefix starts, or is started by, an older PerCompany class's is<br />refused (PrefixConflict). It cannot change once the class exists. |  | MaxLength: 12 <br />MinLength: 1 <br />Pattern: `^[a-z]([-a-z0-9]*)?$` <br />Required: \{\} <br /> |
 | `labels` _object (keys:string, values:string)_ | labels are added to both namespaces, for a Gateway's allowedRoutes, a<br />class's allowedNamespaces or the platform's own policies to select<br />them. The operator sets the Pod Security labels and its own; those<br />prefixes are refused here. |  | MaxProperties: 16 <br />Optional: \{\} <br /> |
-| `workload` _[NamespaceGuards](#namespaceguards)_ | workload is the guards of the namespace the engine runs in. |  | Required: \{\} <br /> |
-| `boxes` _[BoxNamespaceGuards](#boxnamespaceguards)_ | boxes is the guards of the namespace the company's boxes run in. |  | Required: \{\} <br /> |
+| `workload` _[NamespaceGuards](#namespaceguards)_ | workload is the guards of the namespace meant for the engine. |  | Required: \{\} <br /> |
+| `boxes` _[BoxNamespaceGuards](#boxnamespaceguards)_ | boxes is the guards of the namespace meant for the company's boxes. |  | Required: \{\} <br /> |
 
 
 #### PlatformLLMProvider

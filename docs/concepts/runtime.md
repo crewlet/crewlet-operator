@@ -1081,7 +1081,9 @@ operator:
 4. under a class's `namespaces.mode: PerCompany`, deletes the boxes
    namespace it created for the Company, and the workload namespace under
    `Delete`; under `Retain` the workload namespace stays, and a Company
-   created again with the same name and namespace adopts it
+   created again with the same name and namespace reports
+   `NamespaceRetained` until an administrator deletes it or gives it to the
+   new Company
    ([Namespaces the operator creates](../guides/multi-tenancy.md#namespaces-the-operator-creates));
 5. removes the finalizer, after which Kubernetes deletes the rest.
 

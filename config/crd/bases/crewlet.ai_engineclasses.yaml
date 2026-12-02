@@ -1393,15 +1393,16 @@ spec:
                 default:
                   mode: Shared
                 description: |-
-                  namespaces is where each company's engine and boxes run: in the
-                  Company's own namespace, or in two namespaces the operator creates and
-                  guards for it (ADR-0009).
+                  namespaces is whether the operator creates and guards two namespaces
+                  for each company, one meant for its engine and one for its boxes
+                  (ADR-0009). The engine and its boxes do not move into them yet.
                 minProperties: 1
                 properties:
                   mode:
                     default: Shared
-                    description: mode is whether the operator creates each company's
-                      namespaces.
+                    description: |-
+                      mode is whether the operator creates and guards each company's
+                      namespaces. It cannot change once the class exists.
                     enum:
                     - Shared
                     - PerCompany
@@ -1412,8 +1413,8 @@ spec:
                       under mode PerCompany, and the guards it keeps on them.
                     properties:
                       boxes:
-                        description: boxes is the guards of the namespace the company's
-                          boxes run in.
+                        description: boxes is the guards of the namespace meant for
+                          the company's boxes.
                         properties:
                           containers:
                             description: containers is the namespace's LimitRange
@@ -1450,13 +1451,131 @@ spec:
                                 description: max is the most a container may ask for.
                                 type: object
                             type: object
+                          dns:
+                            description: |-
+                              dns is where the cluster's DNS resolver pods run, which a box may
+                              reach on port 53 and no other DNS server. Unset, the pods labelled
+                              k8s-app=kube-dns in kube-system.
+                            items:
+                              description: |-
+                                NetworkPolicyPeer is the pods its podSelector selects in the namespaces
+                                its namespaceSelector selects, as a NetworkPolicy peer that sets both.
+                              properties:
+                                namespaceSelector:
+                                  description: |-
+                                    namespaceSelector selects namespaces by their labels; an empty one
+                                    selects every namespace. Select a namespace by name with the label
+                                    kubernetes.io/metadata.name, which the API server sets on every
+                                    namespace.
+                                  properties:
+                                    matchExpressions:
+                                      description: matchExpressions is a list of label
+                                        selector requirements. The requirements are
+                                        ANDed.
+                                      items:
+                                        description: |-
+                                          A label selector requirement is a selector that contains values, a key, and an operator that
+                                          relates the key and values.
+                                        properties:
+                                          key:
+                                            description: key is the label key that
+                                              the selector applies to.
+                                            type: string
+                                          operator:
+                                            description: |-
+                                              operator represents a key's relationship to a set of values.
+                                              Valid operators are In, NotIn, Exists and DoesNotExist.
+                                            type: string
+                                          values:
+                                            description: |-
+                                              values is an array of string values. If the operator is In or NotIn,
+                                              the values array must be non-empty. If the operator is Exists or DoesNotExist,
+                                              the values array must be empty. This array is replaced during a strategic
+                                              merge patch.
+                                            items:
+                                              type: string
+                                            type: array
+                                            x-kubernetes-list-type: atomic
+                                        required:
+                                        - key
+                                        - operator
+                                        type: object
+                                      type: array
+                                      x-kubernetes-list-type: atomic
+                                    matchLabels:
+                                      additionalProperties:
+                                        type: string
+                                      description: |-
+                                        matchLabels is a map of {key,value} pairs. A single {key,value} in the matchLabels
+                                        map is equivalent to an element of matchExpressions, whose key field is "key", the
+                                        operator is "In", and the values array contains only "value". The requirements are ANDed.
+                                      type: object
+                                  type: object
+                                  x-kubernetes-map-type: atomic
+                                podSelector:
+                                  description: |-
+                                    podSelector selects pods in those namespaces by their labels. Unset
+                                    selects every pod in them.
+                                  properties:
+                                    matchExpressions:
+                                      description: matchExpressions is a list of label
+                                        selector requirements. The requirements are
+                                        ANDed.
+                                      items:
+                                        description: |-
+                                          A label selector requirement is a selector that contains values, a key, and an operator that
+                                          relates the key and values.
+                                        properties:
+                                          key:
+                                            description: key is the label key that
+                                              the selector applies to.
+                                            type: string
+                                          operator:
+                                            description: |-
+                                              operator represents a key's relationship to a set of values.
+                                              Valid operators are In, NotIn, Exists and DoesNotExist.
+                                            type: string
+                                          values:
+                                            description: |-
+                                              values is an array of string values. If the operator is In or NotIn,
+                                              the values array must be non-empty. If the operator is Exists or DoesNotExist,
+                                              the values array must be empty. This array is replaced during a strategic
+                                              merge patch.
+                                            items:
+                                              type: string
+                                            type: array
+                                            x-kubernetes-list-type: atomic
+                                        required:
+                                        - key
+                                        - operator
+                                        type: object
+                                      type: array
+                                      x-kubernetes-list-type: atomic
+                                    matchLabels:
+                                      additionalProperties:
+                                        type: string
+                                      description: |-
+                                        matchLabels is a map of {key,value} pairs. A single {key,value} in the matchLabels
+                                        map is equivalent to an element of matchExpressions, whose key field is "key", the
+                                        operator is "In", and the values array contains only "value". The requirements are ANDed.
+                                      type: object
+                                  type: object
+                                  x-kubernetes-map-type: atomic
+                              required:
+                              - namespaceSelector
+                              type: object
+                            maxItems: 4
+                            minItems: 1
+                            type: array
+                            x-kubernetes-list-type: atomic
                           egress:
                             description: |-
-                              egress narrows where a box may connect to besides DNS and its
-                              engine's public port, as networkPolicy.egress does for the engine.
-                              Unset, a box may connect where the engine may, its namespace's pods
-                              apart: every address outside the cluster but the cloud metadata
-                              endpoints and networkPolicy.egress.exceptCIDRs, and egress.to.
+                              egress narrows where a box may connect to besides the cluster's DNS
+                              and its engine's public port. A box may reach addresses outside the
+                              cluster except the cloud metadata endpoints,
+                              networkPolicy.egress.exceptCIDRs and these exceptCIDRs, in each
+                              address family those lists name a block of, and the pods of
+                              egress.to; never another box or the class's networkPolicy.egress.to.
                             minProperties: 1
                             properties:
                               exceptCIDRs:
@@ -1606,6 +1725,9 @@ spec:
                               x-kubernetes-int-or-string: true
                             description: quota is the namespace's ResourceQuota, spec.hard.
                             type: object
+                            x-kubernetes-validations:
+                            - message: quota must name at least one resource
+                              rule: self.size() > 0
                         required:
                         - containers
                         - quota
@@ -1628,23 +1750,28 @@ spec:
                             && !k.startsWith('app.kubernetes.io/') && !k.matches('(^|[.])(kubernetes[.]io|k8s[.]io)/'))
                       namePrefix:
                         description: |-
-                          namePrefix starts the name of each namespace, before the Company's
-                          name. A Company's name is at most 47 characters, so the prefix is at
-                          most 12, which keeps <namePrefix><company>-box a DNS label. Use the
-                          prefix to keep the operator's namespaces apart from every other; a
-                          namespace of the name that the operator did not create for the
-                          Company is never adopted.
+                          namePrefix starts the name of both namespaces: the workload namespace
+                          is <namePrefix><company>, the boxes namespace <namePrefix><company>-box,
+                          both within 63 characters since a Company's name is at most 47. So that
+                          no two Companies share a namespace, a Company whose name ends in -box is
+                          refused (NameReserved), one name in several namespaces of the class goes
+                          to the oldest Company (the others report NamespaceTaken), and a class
+                          whose prefix starts, or is started by, an older PerCompany class's is
+                          refused (PrefixConflict). It cannot change once the class exists.
                         maxLength: 12
                         minLength: 1
                         pattern: ^[a-z]([-a-z0-9]*)?$
                         type: string
                         x-kubernetes-validations:
-                        - message: 'namePrefix may not start with kube-: Kubernetes
-                            reserves those namespaces'
-                          rule: '!self.startsWith(''kube-'')'
+                        - message: 'namePrefix may not start with kube-, or be a start
+                            of it: Kubernetes reserves those namespaces'
+                          rule: '!self.startsWith(''kube-'') && !''kube-''.startsWith(self)'
+                        - message: 'namePrefix is immutable: the namespaces of the
+                            class''s companies would be left behind'
+                          rule: self == oldSelf
                       workload:
-                        description: workload is the guards of the namespace the engine
-                          runs in.
+                        description: workload is the guards of the namespace meant
+                          for the engine.
                         properties:
                           containers:
                             description: containers is the namespace's LimitRange
@@ -1690,6 +1817,9 @@ spec:
                               x-kubernetes-int-or-string: true
                             description: quota is the namespace's ResourceQuota, spec.hard.
                             type: object
+                            x-kubernetes-validations:
+                            - message: quota must name at least one resource
+                              rule: self.size() > 0
                         required:
                         - containers
                         - quota
@@ -1704,6 +1834,9 @@ spec:
                 - message: perCompany is required with mode PerCompany, and applies
                     to it only
                   rule: 'self.mode == ''PerCompany'' ? has(self.perCompany) : !has(self.perCompany)'
+                - message: 'namespaces.mode is immutable: the namespaces of the class''s
+                    companies would be left behind or adopted'
+                  rule: self.mode == oldSelf.mode
               networkPolicy:
                 default:
                   mode: Isolated
@@ -4511,6 +4644,11 @@ spec:
                 a policy does not admit, and only Isolated admits the engine''s own'
               rule: self.namespaces.mode != 'PerCompany' || self.networkPolicy.mode
                 == 'Isolated'
+            - message: 'namespaces mode PerCompany needs networkPolicy.egress.exceptCIDRs:
+                the cluster''s pod, Service and node networks, which a box may never
+                reach'
+              rule: self.namespaces.mode != 'PerCompany' || (has(self.networkPolicy.egress)
+                && has(self.networkPolicy.egress.exceptCIDRs))
           status:
             description: status is the class's observed state.
             minProperties: 1
