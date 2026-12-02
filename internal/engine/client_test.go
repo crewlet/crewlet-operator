@@ -1881,6 +1881,38 @@ func TestADeferredWriteAsksTheEngineToActivateNothing(t *testing.T) {
 	}
 }
 
+// TestInvitationsReadsEveryPage pins GET /iam/invitations?all=true: every
+// page, followed by its next, open, expired and redeemed invitations alike,
+// and no address read.
+func TestInvitationsReadsEveryPage(t *testing.T) {
+	f := newFakeEngine(t)
+	f.handle("GET /iam/invitations", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("all") != "true" {
+			t.Errorf("the read asked for %q, want every invitation", r.URL.RawQuery)
+		}
+		switch r.URL.Query().Get("after") {
+		case "":
+			answer(http.StatusOK, `{"invitations":[{"id":"a","seat":"founder","state":"open",`+
+				`"expires_at":"2026-12-09T08:00:00Z","email":"x@acme.example"}],"next":"a"}`)(w, r)
+		case "a":
+			answer(http.StatusOK, `{"invitations":[{"id":"b","seat":"bea","state":"expired"}]}`)(w, r)
+		default:
+			t.Errorf("the read asked after %q", r.URL.Query().Get("after"))
+		}
+	})
+	got, err := f.client().Invitations(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []engine.Invitation{
+		{ID: "a", Seat: "founder", State: engine.InvitationOpen, ExpiresAt: time.Date(2026, 12, 9, 8, 0, 0, 0, time.UTC)},
+		{ID: "b", Seat: "bea", State: engine.InvitationExpired},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Invitations() = %+v, want %+v", got, want)
+	}
+}
+
 // TestOperateCapabilitiesReadsTheDocument pins GET /operate/capabilities: the
 // versions and features the engine serves, under the client's credential.
 func TestOperateCapabilitiesReadsTheDocument(t *testing.T) {

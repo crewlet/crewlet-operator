@@ -179,6 +179,8 @@ type BootstrapInput struct {
 	// operate Secret while the class sets spec.operate. Only its SHA-256 is
 	// written.
 	OperateCredential string
+	// Founder is the Company's founder seed, nil for none.
+	Founder *FounderInvitation
 }
 
 // ErrNoAddress is a data pod's Tier A asked for without an address the engine
@@ -332,14 +334,20 @@ func operateOf(class *v1alpha1.EngineClass, credential string) (*operateDoc, err
 	if credential == "" {
 		return nil, fmt.Errorf("%w: EngineClass %s", ErrNoOperateCredential, class.Name)
 	}
-	sum := sha256.Sum256([]byte(credential))
-	return &operateDoc{CredentialSHA256: hex.EncodeToString(sum[:]), AllowedSources: sources, BackupDir: OperateBackupDir}, nil
+	return &operateDoc{CredentialSHA256: digest(credential), AllowedSources: sources, BackupDir: OperateBackupDir}, nil
 }
 
 // OperateGranted reports whether a class grants the operator its companies'
 // operate routes.
 func OperateGranted(class *v1alpha1.EngineClass) bool {
 	return len(class.Spec.Operate.AllowedSources) > 0
+}
+
+// digest is the lowercase hex SHA-256 of a value, the one form Crewlet's Tier A
+// takes a digest in.
+func digest(value string) string {
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:])
 }
 
 type nodeDoc struct {
@@ -392,6 +400,7 @@ type apiAuthDoc struct {
 	AllowedOrigins []string      `json:"allowed_origins,omitempty"`
 	Limits         *apiLimitsDoc `json:"limits,omitempty"`
 	AcceptInsecure bool          `json:"accept_insecure,omitempty"`
+	Founder        *founderDoc   `json:"founder,omitempty"`
 	OIDC           *apiOIDCDoc   `json:"oidc,omitempty"`
 }
 
@@ -635,13 +644,16 @@ const keyringKeyBytes = 32
 // The limits of the companies' sign-in policy are the class's (spec.signIn):
 // api.auth.limits and api.auth.accept_insecure, and so is the issuer of
 // api.auth.oidc, whose client is each Company's own. So is dictation
-// (spec.dictation), which only a node serving the API serves. Where the class
+// (spec.dictation), which only a node serving the API serves. The Company's
+// founder seed is api.auth.founder, its link's digest alone. Where the class
 // sets spec.operate, the data pods serve the operate routes to its
 // allowedSources with OperateCredential, whose digest alone is written.
 //
 // It fails when an address is missing (ErrNoAddress); when the class grants
 // the operate routes and no credential is given (ErrNoOperateCredential), the
-// operator's own fault; when an address is one
+// operator's own fault; when the founder seed is one the engine refuses or
+// would never admit (a *FounderSeedError, ErrFounderSeedInvalid); when an
+// address is one
 // Crewlet refuses to start on (an *AddressError, ErrAddressRefused); when the
 // data volume gives a stream under what a fresh node reserves on it (a
 // *VolumeError, ErrVolumeTooSmall); when the
@@ -680,6 +692,10 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 	if err != nil {
 		return nil, err
 	}
+	founder, err := founderOf(in.Founder, in.OperateCredential)
+	if err != nil {
+		return nil, err
+	}
 
 	doc := bootstrapDoc{
 		Node: nodeDoc{
@@ -707,6 +723,7 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 				AllowedOrigins: in.AllowedOrigins,
 				Limits:         signInLimits(signIn),
 				AcceptInsecure: acknowledged,
+				Founder:        founder,
 				OIDC:           oidc,
 			},
 		},

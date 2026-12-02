@@ -74,6 +74,11 @@ Only then does the manager need to create and delete namespaces and write
 ResourceQuotas and LimitRanges, so those rights are off by default: set the
 chart's `companyNamespaces.enabled: true`, or apply
 `kubectl apply -k config/company-namespaces` beside `dist/install.yaml`.
+`config/company-namespaces` names the manager as `config/default` installs
+it (`crewlet-operator-controller-manager` in `crewlet-operator-system`): an
+overlay that changes `config/default`'s namespace, `namePrefix` or the
+ServiceAccount's name must change the labels policy's exempt user name and
+the role binding's subject there to match.
 Without them such a class's Companies report `NamespacesReady=False` with
 `GuardsNotApplied`. Keep them while any Company of such a class exists: the
 operator deletes a deleted Company's namespaces with them, and without them

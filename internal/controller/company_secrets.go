@@ -546,6 +546,42 @@ func (r *CompanyReconciler) readObjectCredentials(
 	}, nil, nil, nil
 }
 
+// readFounder reads the founder seed the Company's spec.founder names: nil
+// for none, and what it could not read, which holds the pods back. The values
+// are checked by render.Bootstrap, which the caller reports.
+func (r *CompanyReconciler) readFounder(
+	ctx context.Context, c *crewletaiv1alpha1.Company,
+) (founder *render.FounderInvitation, missing []string, err error) {
+	ref := c.Spec.Founder.InvitationSecretRef
+	if ref.Name == "" {
+		return nil, nil, nil
+	}
+	at := types.NamespacedName{Namespace: c.Namespace, Name: ref.Name}
+	secret := &corev1.Secret{}
+	if err := r.APIReader.Get(ctx, at, secret); apierrors.IsNotFound(err) {
+		return nil, []string{fmt.Sprintf("Secret %s (spec.founder.invitationSecretRef) does not exist", at)}, nil
+	} else if err != nil {
+		return nil, nil, fmt.Errorf("reading Secret %s, which spec.founder.invitationSecretRef names: %w", at, err)
+	}
+	keys := []string{
+		crewletaiv1alpha1.FounderEmailKey, crewletaiv1alpha1.FounderInvitationIDKey, crewletaiv1alpha1.FounderSecretKey,
+	}
+	for _, key := range keys {
+		if len(secret.Data[key]) == 0 {
+			missing = append(missing, fmt.Sprintf("Secret %s (spec.founder.invitationSecretRef) has no key %s", at, key))
+		}
+	}
+	if len(missing) > 0 {
+		return nil, missing, nil
+	}
+	return &render.FounderInvitation{
+		Seat:         c.Spec.Founder.Seat,
+		Email:        string(secret.Data[crewletaiv1alpha1.FounderEmailKey]),
+		InvitationID: string(secret.Data[crewletaiv1alpha1.FounderInvitationIDKey]),
+		Secret:       string(secret.Data[crewletaiv1alpha1.FounderSecretKey]),
+	}, nil, nil
+}
+
 // orphanKeyring removes the Company from the owners of its keyring Secret, so
 // that the Secret outlives the Company with the data volumes a Retain
 // deletion keeps. A keyring someone else controls is not the operator's to

@@ -116,6 +116,33 @@ type InboxSettings struct {
 	RetentionSeconds int32 `json:"retentionSeconds,omitempty"`
 }
 
+// FounderSeed is a company's first person, seeded as an invitation to admin on
+// a Human seat (Crewlet's api.auth.founder). The invitation's address, its
+// link's id and the link's secret are in a Secret; only the secret's SHA-256
+// reaches the engine. Delivering the link,
+// <dashboardBaseURL>/dashboard#/invite/<invitationID>.<secret>, is the
+// provisioner's.
+type FounderSeed struct {
+	// seat is the handle of the Human seat the first person holds. The engine
+	// issues the invitation once the company it runs declares the seat.
+	// Crewlet's api.auth.founder.seat.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=63
+	// +kubebuilder:validation:Pattern=`^[a-z0-9][a-z0-9-]*$`
+	Seat string `json:"seat,omitempty"`
+
+	// invitationSecretRef names the Secret, in the Company's namespace, that
+	// holds the invitation: the first person's email address under email
+	// (FounderEmailKey), the link's id, a lowercase UUIDv7 minted when the
+	// seed is set, under invitationID (FounderInvitationIDKey), and the
+	// link's secret, 32 random bytes in unpadded base64url, under secret
+	// (FounderSecretKey). Crewlet's api.auth.founder email, invitation_id and
+	// invitation_sha256.
+	// +required
+	InvitationSecretRef SecretReference `json:"invitationSecretRef,omitzero"`
+}
+
 // CompanySignInSettings is the company's sign-in policy, Crewlet's sign_in,
 // held within its EngineClass's spec.signIn: a value past a limit is refused
 // by the engine (Applied=False). Every value left out is Crewlet's default.
@@ -1452,6 +1479,13 @@ type CompanySpec struct {
 	// identity last. Crewlet's `sign_in`.
 	// +optional
 	SignIn CompanySignInSettings `json:"signIn,omitzero"`
+
+	// founder seeds the company's first person: an invitation to admin on a
+	// Human seat, whose link whoever provisions the company mints and
+	// delivers, issued while nobody has joined. Crewlet's api.auth.founder,
+	// which the engine reads at start, so a change restarts the data pod.
+	// +optional
+	Founder FounderSeed `json:"founder,omitzero"`
 
 	// atlas is the company's policy over its atlas, the map of what it runs
 	// on: its history's horizon, how often its vendors are read for it, and

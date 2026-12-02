@@ -852,10 +852,39 @@ func TestCompanyValidation(t *testing.T) {
 	})
 }
 
-// TestCompanyEngineConfigReservedKeys checks that engineConfig cannot set a
-// block another field or object owns. Those blocks are the only ones that hold
-// credentials, so the API server refusing them is what keeps a literal
-// credential from ever being stored in a Company.
+// TestCompanyFounder covers spec.founder: a seat handle as Crewlet takes one,
+// and the Secret that holds the invitation, both required.
+func TestCompanyFounder(t *testing.T) {
+	founder := func(seat, secret string) func(*v1.Company) {
+		return func(c *v1.Company) {
+			c.Spec.Founder = v1.FounderSeed{Seat: seat, InvitationSecretRef: v1.SecretReference{Name: secret}}
+		}
+	}
+	runCreateCases(t, company, []createCase[*v1.Company]{
+		{name: "a seat and its invitation's Secret are accepted", mutate: founder("founder", "acme-founder")},
+		{
+			name:   "a seat handle with capitals is refused",
+			mutate: founder("Founder", "acme-founder"),
+			want:   "spec.founder.seat in body should match",
+		},
+		{
+			name:   "a seat handle longer than 63 characters is refused",
+			mutate: founder(strings.Repeat("a", 64), "acme-founder"),
+			want:   "spec.founder.seat: Too long",
+		},
+		{
+			name:   "a seed without a seat is refused",
+			mutate: founder("", "acme-founder"),
+			want:   "spec.founder.seat: Required value",
+		},
+		{
+			name:   "a seed without its invitation's Secret is refused",
+			mutate: founder("founder", ""),
+			want:   "spec.founder.invitationSecretRef: Required value",
+		},
+	})
+}
+
 // TestCompanySeatPoolDefaults: a pool that says nothing else is a Shared
 // pool of one pod.
 func TestCompanySeatPoolDefaults(t *testing.T) {
@@ -1113,6 +1142,10 @@ func TestCompanyMCPRegistryValidation(t *testing.T) {
 	expect(t, k8sClient.Create(ctx, empty), "spec.mcpRegistry")
 }
 
+// TestCompanyEngineConfigReservedKeys checks that engineConfig cannot set a
+// block another field or object owns. Those blocks are the only ones that hold
+// credentials, so the API server refusing them is what keeps a literal
+// credential from ever being stored in a Company.
 func TestCompanyEngineConfigReservedKeys(t *testing.T) {
 	reserved := []string{
 		"name", "mission", "vision", "policies", "timezone", "tracker", "knowledge", "inbox", "diagnostics", "chat",

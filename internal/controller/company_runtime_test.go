@@ -293,7 +293,19 @@ var _ = Describe("Company runtime", func() {
 			operate = &corev1.Secret{}
 			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: company.Namespace, Name: operateName}, operate)).To(Succeed())
 		}
+		var founder *render.FounderInvitation
+		if ref := company.Spec.Founder.InvitationSecretRef; ref.Name != "" {
+			seed := &corev1.Secret{}
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: company.Namespace, Name: ref.Name}, seed)).To(Succeed())
+			founder = &render.FounderInvitation{
+				Seat:         company.Spec.Founder.Seat,
+				Email:        string(seed.Data[crewletaiv1alpha1.FounderEmailKey]),
+				InvitationID: string(seed.Data[crewletaiv1alpha1.FounderInvitationIDKey]),
+				Secret:       string(seed.Data[crewletaiv1alpha1.FounderSecretKey]),
+			}
+		}
 		doc, err := render.Bootstrap(&render.BootstrapInput{
+			Founder:           founder,
 			Company:           company,
 			Class:             class,
 			Keyring:           keyringOf(keyring),
@@ -922,6 +934,90 @@ var _ = Describe("Company runtime", func() {
 			updateClass(class, func(c *crewletaiv1alpha1.EngineClass) { c.Spec.Operate = crewletaiv1alpha1.OperateSettings{} })
 			reconciled(company)
 			get(&corev1.Secret{}, operateName)
+		})
+	})
+
+	Context("the founder seed", func() {
+		const (
+			founderSecret = "nimbus-founder"
+			linkID        = "01937b6a-2f4c-7d8e-9a1b-2c3d4e5f6a7b"
+			// A fixed test link of no company, whose secret is bytes 0 to 31.
+			linkSecret = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8" //nolint:gosec // G101: see above.
+		)
+		seeded := func(c *crewletaiv1alpha1.Company) {
+			c.Spec.Founder = crewletaiv1alpha1.FounderSeed{
+				Seat: "founder", InvitationSecretRef: crewletaiv1alpha1.SecretReference{Name: founderSecret},
+			}
+		}
+
+		It("waits for the seed's Secret, then writes the link's digest and never its secret", func() {
+			class := newClass()
+			company := reconciled(newCompany(class.Name, seeded))
+			runtimeReady := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonSecretNotFound))
+			Expect(runtimeReady.Message).To(ContainSubstring("Secret " + namespace + "/" + founderSecret +
+				" (spec.founder.invitationSecretRef) does not exist"))
+			absent(&appsv1.StatefulSet{}, dataName)
+
+			Expect(k8sClient.Create(ctx, &corev1.Secret{Namespace: namespace, Name: founderSecret, StringData: map[string]string{
+				crewletaiv1alpha1.FounderEmailKey: "founder@nimbus.example", crewletaiv1alpha1.FounderInvitationIDKey: linkID,
+				crewletaiv1alpha1.FounderSecretKey: linkSecret,
+			}})).To(Succeed())
+			company = reconciled(company)
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonPodsNotReady))
+			bootstrap := &corev1.Secret{}
+			get(bootstrap, bootstrapName)
+			Expect(bootstrap.Data[configFile]).To(Equal(expectedBootstrap(company, class).YAML))
+			sum := sha256.Sum256([]byte(linkSecret))
+			Expect(string(bootstrap.Data[configFile])).To(ContainSubstring("invitation_sha256: " + hex.EncodeToString(sum[:])))
+			Expect(string(bootstrap.Data[configFile])).NotTo(ContainSubstring(linkSecret))
+		})
+
+		It("waits for an empty key, and drops api.auth.founder when the seed is removed", func() {
+			class := newClass()
+			seed := &corev1.Secret{Namespace: namespace, Name: founderSecret, StringData: map[string]string{
+				crewletaiv1alpha1.FounderEmailKey: "founder@nimbus.example", crewletaiv1alpha1.FounderInvitationIDKey: linkID,
+				crewletaiv1alpha1.FounderSecretKey: "",
+			}}
+			Expect(k8sClient.Create(ctx, seed)).To(Succeed())
+			company := reconciled(newCompany(class.Name, seeded))
+			runtimeReady := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonSecretNotFound))
+			Expect(runtimeReady.Message).To(ContainSubstring("(spec.founder.invitationSecretRef) has no key " +
+				crewletaiv1alpha1.FounderSecretKey))
+			absent(&appsv1.StatefulSet{}, dataName)
+
+			seed.StringData = map[string]string{crewletaiv1alpha1.FounderSecretKey: linkSecret}
+			Expect(k8sClient.Update(ctx, seed)).To(Succeed())
+			company = reconciled(company)
+			bootstrap := &corev1.Secret{}
+			get(bootstrap, bootstrapName)
+			Expect(string(bootstrap.Data[configFile])).To(ContainSubstring("invitation_id: " + linkID))
+			seededHash := statefulSet().Spec.Template.Annotations[BootstrapHashAnnotation]
+
+			By("removing the seed")
+			updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.Founder = crewletaiv1alpha1.FounderSeed{} })
+			company = reconciled(company)
+			get(bootstrap, bootstrapName)
+			Expect(bootstrap.Data[configFile]).To(Equal(expectedBootstrap(company, class).YAML))
+			Expect(string(bootstrap.Data[configFile])).NotTo(ContainSubstring("founder:"))
+			Expect(statefulSet().Spec.Template.Annotations[BootstrapHashAnnotation]).NotTo(Equal(seededHash))
+		})
+
+		It("holds the pods back on a seed the engine would refuse, naming the problem and no value", func() {
+			class := newClass()
+			Expect(k8sClient.Create(ctx, &corev1.Secret{Namespace: namespace, Name: founderSecret, StringData: map[string]string{
+				crewletaiv1alpha1.FounderEmailKey: "Founder <founder@nimbus.example>", crewletaiv1alpha1.FounderInvitationIDKey: linkID,
+				crewletaiv1alpha1.FounderSecretKey: "too-short",
+			}})).To(Succeed())
+			company := reconciled(newCompany(class.Name, seeded))
+			runtimeReady := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonFounderSeedInvalid))
+			Expect(runtimeReady.Message).To(ContainSubstring("its email is not a bare email address"))
+			Expect(runtimeReady.Message).To(ContainSubstring("its secret is not 32 random bytes"))
+			Expect(runtimeReady.Message).NotTo(ContainSubstring("too-short"))
+			Expect(runtimeReady.Message).NotTo(ContainSubstring("founder@nimbus.example"))
+			absent(&appsv1.StatefulSet{}, dataName)
 		})
 	})
 
@@ -1863,6 +1959,13 @@ var _ = Describe("Company runtime", func() {
 			Expect(companiesOf(namespace, tokensName)).To(ConsistOf(nimbus))
 			Expect(companiesOf(namespace, keyringName)).To(ConsistOf(nimbus))
 			Expect(companiesOf(namespace, operateName)).To(ConsistOf(nimbus))
+			Expect(companiesOf(namespace, "nimbus-seed")).To(BeEmpty())
+			updateCompany(&crewletaiv1alpha1.Company{Namespace: namespace, Name: companyName}, func(c *crewletaiv1alpha1.Company) {
+				c.Spec.Founder = crewletaiv1alpha1.FounderSeed{
+					Seat: "founder", InvitationSecretRef: crewletaiv1alpha1.SecretReference{Name: "nimbus-seed"},
+				}
+			})
+			Eventually(func() []reconcile.Request { return companiesOf(namespace, "nimbus-seed") }).Should(ConsistOf(nimbus))
 			Expect(companiesOf(namespace, objectsSecret)).To(ConsistOf(nimbus))
 		})
 	})
