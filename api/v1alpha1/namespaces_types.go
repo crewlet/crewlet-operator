@@ -1,0 +1,232 @@
+package v1alpha1
+
+import (
+	corev1 "k8s.io/api/core/v1"
+)
+
+// CompanyNamespaces is whether the operator creates and guards two
+// namespaces for each company of a class (ADR-0009).
+// +kubebuilder:validation:MinProperties=1
+// +kubebuilder:validation:XValidation:rule="self.mode == 'PerCompany' ? has(self.perCompany) : !has(self.perCompany)",message="perCompany is required with mode PerCompany, and applies to it only"
+// +kubebuilder:validation:XValidation:rule="self.mode == oldSelf.mode",message="namespaces.mode is immutable: the namespaces of the class's companies would be left behind or adopted"
+type CompanyNamespaces struct {
+	// mode is whether the operator creates and guards each company's
+	// namespaces. It cannot change once the class exists.
+	// +optional
+	// +default="Shared"
+	Mode CompanyNamespacesMode `json:"mode,omitempty"`
+
+	// perCompany is the namespaces the operator creates for each company
+	// under mode PerCompany, and the guards it keeps on them.
+	// +optional
+	PerCompany PerCompanyNamespaces `json:"perCompany,omitzero"`
+}
+
+// CompanyNamespacesMode is whether the operator creates and guards each
+// company's namespaces.
+// +kubebuilder:validation:Enum=Shared;PerCompany
+type CompanyNamespacesMode string
+
+// The company namespace modes.
+const (
+	// CompanyNamespacesShared creates no namespace: a company's engine runs
+	// in the namespace of its Company, which whoever writes the Company
+	// created.
+	CompanyNamespacesShared CompanyNamespacesMode = "Shared"
+	// CompanyNamespacesPerCompany makes the operator create a workload and a
+	// boxes namespace for each company and keep Pod Security, a quota,
+	// limits and network rules on both. The engine, its Secrets and its
+	// boxes do not run in them yet: until they move there in a later
+	// release, the engine and its Secrets stay in the Company's namespace
+	// and its boxes in the engine pod.
+	CompanyNamespacesPerCompany CompanyNamespacesMode = "PerCompany"
+)
+
+// PerCompanyNamespaces is the two namespaces the operator creates for each
+// company of a class, a workload namespace meant for the engine and a boxes
+// namespace meant for its boxes alone, and their guards. Everything here is
+// the class's: a Company cannot name its namespaces or widen their guards.
+type PerCompanyNamespaces struct {
+	// namePrefix starts the name of both namespaces: the workload namespace
+	// is <namePrefix><company>, the boxes namespace <namePrefix><company>-box,
+	// both within 63 characters since a Company's name is at most 47. So that
+	// no two Companies share a namespace, a Company whose name ends in -box is
+	// refused (NameReserved), one name in several namespaces of the class stays
+	// with the Company holding its namespaces, or goes to the oldest Company
+	// the class admits while none exist (the others report NamespaceTaken),
+	// and a class
+	// whose prefix starts, or is started by, an older PerCompany class's is
+	// refused (PrefixConflict). It cannot change once the class exists.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=12
+	// +kubebuilder:validation:Pattern=`^[a-z]([-a-z0-9]*)?$`
+	// +kubebuilder:validation:XValidation:rule="!self.startsWith('kube-') && !'kube-'.startsWith(self)",message="namePrefix may not start with kube-, or be a start of it: Kubernetes reserves those namespaces"
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="namePrefix is immutable: the namespaces of the class's companies would be left behind"
+	NamePrefix string `json:"namePrefix,omitempty"`
+
+	// labels are added to both namespaces, for a Gateway's allowedRoutes, a
+	// class's allowedNamespaces or the platform's own policies to select
+	// them. The operator sets the Pod Security labels and its own; those
+	// prefixes are refused here.
+	// +optional
+	// +kubebuilder:validation:MaxProperties=16
+	// +kubebuilder:validation:XValidation:rule="self.all(k, !k.startsWith('crewlet.ai/') && !k.startsWith('pod-security.kubernetes.io/') && !k.startsWith('app.kubernetes.io/') && !k.matches('(^|[.])(kubernetes[.]io|k8s[.]io)/'))",message="labels may not use the crewlet.ai/, pod-security.kubernetes.io/ or app.kubernetes.io/ prefixes, nor a kubernetes.io or k8s.io domain: the operator and Kubernetes set those"
+	Labels map[string]string `json:"labels,omitempty"`
+
+	// workload is the guards of the namespace meant for the engine.
+	// +required
+	Workload NamespaceGuards `json:"workload,omitzero"`
+
+	// boxes is the guards of the namespace meant for the company's boxes.
+	// +required
+	Boxes BoxNamespaceGuards `json:"boxes,omitzero"`
+}
+
+// NamespaceGuards is the ResourceQuota and the LimitRange the operator keeps
+// in a namespace it created. A quota on CPU or memory refuses every pod that
+// does not state them, so the limits give each container defaults.
+type NamespaceGuards struct {
+	// quota is the namespace's ResourceQuota, spec.hard.
+	// +required
+	// +kubebuilder:validation:XValidation:rule="self.size() > 0",message="quota must name at least one resource"
+	Quota corev1.ResourceList `json:"quota,omitempty"`
+
+	// containers is the namespace's LimitRange for each container.
+	// +required
+	Containers ContainerLimits `json:"containers,omitzero"`
+}
+
+// BoxNamespaceGuards is the guards of a company's boxes namespace: those of
+// every namespace the operator creates, and where its boxes may connect to.
+type BoxNamespaceGuards struct {
+	// quota is the namespace's ResourceQuota, spec.hard.
+	// +required
+	// +kubebuilder:validation:XValidation:rule="self.size() > 0",message="quota must name at least one resource"
+	Quota corev1.ResourceList `json:"quota,omitempty"`
+
+	// containers is the namespace's LimitRange for each container.
+	// +required
+	Containers ContainerLimits `json:"containers,omitzero"`
+
+	// egress narrows where a box may connect to besides the cluster's DNS
+	// and its engine's public port. A box may reach addresses outside the
+	// cluster except the cloud metadata endpoints,
+	// networkPolicy.egress.exceptCIDRs and these exceptCIDRs, in each
+	// address family those lists name a block of, and the pods of
+	// egress.to; never another box or the class's networkPolicy.egress.to.
+	// +optional
+	Egress NetworkPolicyEgress `json:"egress,omitzero"`
+
+	// dns is where the cluster's DNS resolver pods run, which a box may
+	// reach on port 53 and no other DNS server. Unset, the pods labelled
+	// k8s-app=kube-dns in kube-system.
+	// +optional
+	// +listType=atomic
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=4
+	DNS []NetworkPolicyPeer `json:"dns,omitempty"`
+}
+
+// ContainerLimits is a LimitRange item of type Container.
+// +kubebuilder:validation:MinProperties=1
+type ContainerLimits struct {
+	// default is the limits of a container that states none.
+	// +optional
+	Default corev1.ResourceList `json:"default,omitempty"`
+
+	// defaultRequest is the requests of a container that states none.
+	// +optional
+	DefaultRequest corev1.ResourceList `json:"defaultRequest,omitempty"`
+
+	// max is the most a container may ask for.
+	// +optional
+	Max corev1.ResourceList `json:"max,omitempty"`
+}
+
+// CompanyNamespacesStatus is the namespaces the operator created and guards
+// for a company under its class's namespaces mode PerCompany.
+// +kubebuilder:validation:MinProperties=1
+type CompanyNamespacesStatus struct {
+	// workload is the namespace meant for the engine. The engine and its
+	// Secrets do not run there yet: they stay in the Company's namespace.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=63
+	Workload string `json:"workload,omitempty"`
+
+	// boxes is the namespace meant for the company's boxes. Boxes do not
+	// run there yet: they run in the engine pod.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=63
+	Boxes string `json:"boxes,omitempty"`
+}
+
+// CompanyNamespaceLabel is the label, with the namespace of the Company as
+// its value, beside CompanyLabel on everything the operator creates outside
+// that namespace, which no owner reference can tie to the Company.
+const CompanyNamespaceLabel = "crewlet.ai/company-namespace"
+
+// CompanyUIDLabel is the label, with the Company's UID as its value, on each
+// namespace the operator creates for it. Only the operator may set it, so a
+// namespace is the Company's when it carries the Company's UID, and a
+// Company created again under the same name never inherits the namespaces of
+// the one before it.
+const CompanyUIDLabel = "crewlet.ai/company-uid"
+
+// The app.kubernetes.io/component of the namespaces the operator creates.
+const (
+	NamespaceComponentWorkload = "workload"
+	NamespaceComponentBoxes    = "boxes"
+)
+
+// ConditionNamespacesReady reports whether the namespaces a Company's class
+// has the operator create for it (namespaces mode PerCompany) exist and carry
+// their guards. It is set only under that mode; Ready waits on it, and the
+// operator starts no engine for the Company until it is True.
+const ConditionNamespacesReady = "NamespacesReady"
+
+// The reasons of NamespacesReady.
+const (
+	// ReasonNamespacesGuarded is NamespacesReady=True: both namespaces exist
+	// with Pod Security, the quota, the limits and the network rules.
+	ReasonNamespacesGuarded = "Guarded"
+
+	// ReasonNamespaceTaken is NamespacesReady=False: a namespace of the name
+	// exists that the operator did not create for this Company, and it is
+	// never adopted.
+	ReasonNamespaceTaken = "NamespaceTaken"
+
+	// ReasonNamespaceRetained is NamespacesReady=False: the workload
+	// namespace a deleted Company of the same name and namespace kept under
+	// deletionPolicy Retain exists. It is never adopted on its own: an
+	// administrator deletes it, or labels it with this Company's UID.
+	ReasonNamespaceRetained = "NamespaceRetained"
+
+	// ReasonNamespaceTerminating is NamespacesReady=False: a namespace of
+	// the name is still being deleted, and is created again once it is gone.
+	ReasonNamespaceTerminating = "NamespaceTerminating"
+
+	// ReasonGuardsNotApplied is NamespacesReady=False: the API server did
+	// not take a namespace or one of its guards; the message says why.
+	ReasonGuardsNotApplied = "GuardsNotApplied"
+
+	// ReasonNamespacesNotDeleted is NamespacesReady=False on a deleted
+	// Company whose namespaces the operator may not delete, which holds the
+	// Company until it may: its rights to them were taken away.
+	ReasonNamespacesNotDeleted = "NamespacesNotDeleted"
+)
+
+// The reasons that a Company or a class may not have namespaces of their
+// names under namespaces mode PerCompany.
+const (
+	// ReasonNameReserved is NamespacesReady=False on a Company whose name
+	// ends in -box, as every boxes namespace's does.
+	ReasonNameReserved = "NameReserved"
+
+	// ReasonPrefixConflict is NamespacesReady=False on a Company, and
+	// Accepted=False on its class, when the class's namePrefix starts, or is
+	// started by, an older PerCompany class's prefix.
+	ReasonPrefixConflict = "PrefixConflict"
+)

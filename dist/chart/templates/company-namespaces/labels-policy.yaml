@@ -1,0 +1,67 @@
+{{- /*
+Written by hand, as rbac.yaml beside it is (ADR-0009). The operator tells a
+namespace it created for a company by crewlet.ai/company,
+crewlet.ai/company-namespace, crewlet.ai/company-uid and
+app.kubernetes.io/managed-by=crewlet-operator. This policy keeps everyone
+else from setting, changing or removing them, so no one can hand the
+operator a namespace by labelling it as a company's. The manager is exempt
+by its exact user name, this release's namespace and ServiceAccount, never
+by a pattern another ServiceAccount could match; manager-writes holds it
+instead. The cluster's administrators (system:masters) may relabel a
+namespace a deleted company kept, to give it to the company created again.
+*/ -}}
+{{- if .Values.companyNamespaces.enabled }}
+{{- $manager := printf "system:serviceaccount:%s:%s" .Release.Namespace (include "crewlet-operator.serviceAccountName" .) }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    app.kubernetes.io/name: {{ include "crewlet-operator.name" . }}
+    helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version | replace "+" "_" }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  name: {{ include "crewlet-operator.resourceName" (dict "suffix" "company-namespace-labels" "context" $) }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [""]
+      apiVersions: ["*"]
+      resources: [namespaces]
+      operations: [CREATE, UPDATE]
+  matchConditions:
+  - name: not-the-manager
+    expression: request.userInfo.username != {{ $manager | squote }}
+  - name: not-an-administrator
+    expression: >-
+      !request.userInfo.?groups.orValue([]).exists(g, g == 'system:masters')
+  variables:
+  - name: labels
+    expression: object.?metadata.?labels.orValue({})
+  - name: oldLabels
+    expression: oldObject.?metadata.?labels.orValue({})
+  - name: operators
+    expression: "['crewlet.ai/company', 'crewlet.ai/company-namespace', 'crewlet.ai/company-uid']"
+  validations:
+  - expression: >-
+      variables.operators.all(k, variables.labels[?k] == variables.oldLabels[?k]) &&
+      ((variables.labels[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet-operator') ==
+      (variables.oldLabels[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet-operator'))
+    message: >-
+      only the operator sets, changes or removes a namespace's crewlet.ai/company,
+      crewlet.ai/company-namespace, crewlet.ai/company-uid and
+      app.kubernetes.io/managed-by=crewlet-operator
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    app.kubernetes.io/name: {{ include "crewlet-operator.name" . }}
+    helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version | replace "+" "_" }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  name: {{ include "crewlet-operator.resourceName" (dict "suffix" "company-namespace-labels" "context" $) }}
+spec:
+  policyName: {{ include "crewlet-operator.resourceName" (dict "suffix" "company-namespace-labels" "context" $) }}
+  validationActions: [Deny]
+{{- end }}

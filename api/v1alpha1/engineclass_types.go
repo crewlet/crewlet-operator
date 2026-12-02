@@ -1651,6 +1651,8 @@ type DictationSettings struct {
 // +kubebuilder:validation:XValidation:rule="self.networkPolicy.mode != 'Isolated' || ((!has(self.exposure.webhooks.ingress) || has(self.exposure.webhooks.ingress.controllerNamespaces)) && (!has(self.exposure.api.ingress) || has(self.exposure.api.ingress.controllerNamespaces)) && (!has(self.exposure.artifacts) || !has(self.exposure.artifacts.ingress) || has(self.exposure.artifacts.ingress.controllerNamespaces)))",message="networkPolicy Isolated with an Ingress needs ingress.controllerNamespaces: without them the policy refuses everything the Ingress forwards"
 // +kubebuilder:validation:XValidation:rule="!has(self.networkPolicy) || !has(self.networkPolicy.mode) || self.networkPolicy.mode != 'Isolated' || !has(self.exposure) || !has(self.exposure.webhooks) || !has(self.exposure.webhooks.mode) || self.exposure.webhooks.mode != 'External' || has(self.exposure.webhooks.external)",message="networkPolicy Isolated with External webhooks needs webhooks.external.forwarders: without them the policy refuses everything forwarded to the public port"
 // +kubebuilder:validation:XValidation:rule="!has(self.exposure) || !has(self.exposure.webhooks) || !has(self.exposure.webhooks.external) || (has(self.networkPolicy) && has(self.networkPolicy.mode) && self.networkPolicy.mode == 'Isolated')",message="webhooks.external.forwarders apply to networkPolicy mode Isolated only: no other mode has a policy to admit them to"
+// +kubebuilder:validation:XValidation:rule="self.namespaces.mode != 'PerCompany' || self.networkPolicy.mode == 'Isolated'",message="namespaces mode PerCompany needs networkPolicy mode Isolated: the operator denies every connection in a company's namespaces that a policy does not admit, and only Isolated admits the engine's own"
+// +kubebuilder:validation:XValidation:rule="self.namespaces.mode != 'PerCompany' || (has(self.networkPolicy.egress) && has(self.networkPolicy.egress.exceptCIDRs))",message="namespaces mode PerCompany needs networkPolicy.egress.exceptCIDRs: the cluster's pod, Service and node networks, which a box may never reach"
 // +kubebuilder:validation:XValidation:rule="!has(self.operate) || !has(self.exposure) || !has(self.exposure.api) || !has(self.exposure.api.mode) || self.exposure.api.mode == 'ClusterInternal' || has(self.exposure.trustedProxies)",message="operate with an API route (exposure.api mode Gateway or Ingress) needs exposure.trustedProxies: without them the engine reads the route's proxy as the caller of every routed request, which allowedSources may hold, and an Ingress cannot keep the operate routes off the route"
 type EngineClassSpec struct {
 	// allowedNamespaces selects, by their labels, the namespaces whose
@@ -1705,6 +1707,13 @@ type EngineClassSpec struct {
 	// +optional
 	// +default={"mode": "Isolated"}
 	NetworkPolicy NetworkPolicySettings `json:"networkPolicy,omitzero"`
+
+	// namespaces is whether the operator creates and guards two namespaces
+	// for each company, one meant for its engine and one for its boxes
+	// (ADR-0009). The engine and its boxes do not move into them yet.
+	// +optional
+	// +default={"mode": "Shared"}
+	Namespaces CompanyNamespaces `json:"namespaces,omitzero"`
 
 	// podTemplate is what is added to every engine pod.
 	// +optional

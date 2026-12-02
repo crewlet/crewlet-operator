@@ -36,11 +36,17 @@ func summarize(c *crewletaiv1alpha1.Company) metav1.Condition {
 	}
 	for _, t := range []string{
 		crewletaiv1alpha1.ConditionAccepted,
+		crewletaiv1alpha1.ConditionNamespacesReady,
 		crewletaiv1alpha1.ConditionRuntimeReady,
 		crewletaiv1alpha1.ConditionExposed,
 		crewletaiv1alpha1.ConditionConfigApplied,
 	} {
 		condition := meta.FindStatusCondition(c.Status.Conditions, t)
+		if condition == nil && t == crewletaiv1alpha1.ConditionNamespacesReady {
+			// Set only when the class has the operator create the
+			// Company's namespaces.
+			continue
+		}
 		if condition == nil {
 			// Only ConfigApplied can be missing here: Accepted is always
 			// set, and the runtime conditions with it once it is True.

@@ -1,0 +1,9 @@
+# The manager's rights for EngineClasses with namespaces mode PerCompany
+# (ADR-0009), and the admission policy that keeps everyone else off the
+# labels it tells their namespaces by, kept out of config/default so that an install that uses no
+# such class never holds them. Apply it beside dist/install.yaml with
+# kubectl apply -k config/company-namespaces, or set the chart's
+# companyNamespaces.enabled.
+resources:
+- role.yaml
+- labels_policy.yaml
