@@ -1608,6 +1608,7 @@ func TestEngineClassSignIn(t *testing.T) {
 		return func(c *v1.EngineClass) { c.Spec.SignIn = s }
 	}
 	const msgAcceptInsecure = "acceptInsecure applies to secondFactor Optional only"
+	const msgIssuer = "oidcIssuer must be an https URL with a host and no query, fragment or user information"
 	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
 		{name: "a class that says nothing about sign-in is accepted"},
 		{name: "Required is accepted", mutate: signIn(v1.SignInSettings{SecondFactor: v1.SecondFactorRequired})},
@@ -1666,6 +1667,34 @@ func TestEngineClassSignIn(t *testing.T) {
 			name:   "Crewlet's own spelling is refused",
 			mutate: signIn(v1.SignInSettings{SecondFactor: "optional"}),
 			want:   `spec.signIn.secondFactor: Unsupported value: "optional"`,
+		},
+		{
+			name:   "an https issuer is accepted",
+			mutate: signIn(v1.SignInSettings{OIDCIssuer: "https://id.example.com/tenant/"}),
+		},
+		{
+			name:   "an issuer with a week's sessions is accepted",
+			mutate: signIn(v1.SignInSettings{OIDCIssuer: "https://id.example.com", MaxSessionLifetimeSeconds: 604800}),
+		},
+		{
+			name:   "a plain http issuer is refused",
+			mutate: signIn(v1.SignInSettings{OIDCIssuer: "http://id.example.com"}),
+			want:   msgIssuer,
+		},
+		{
+			name:   "an issuer with a query is refused",
+			mutate: signIn(v1.SignInSettings{OIDCIssuer: "https://id.example.com/?tenant=acme"}),
+			want:   msgIssuer,
+		},
+		{
+			name:   "an issuer with user information is refused",
+			mutate: signIn(v1.SignInSettings{OIDCIssuer: "https://ops@id.example.com"}),
+			want:   msgIssuer,
+		},
+		{
+			name:   "an issuer with sessions past a week is refused",
+			mutate: signIn(v1.SignInSettings{OIDCIssuer: "https://id.example.com", MaxSessionLifetimeSeconds: 604801}),
+			want:   "with oidcIssuer, maxSessionLifetimeSeconds may be at most 604800",
 		},
 	})
 }

@@ -243,6 +243,21 @@ func TestCompanyValidation(t *testing.T) {
 			mutate: func(c *v1.Company) { c.Spec.SignIn.StepUpSeconds = secondsPerDay + 1 },
 			want:   "spec.signIn.stepUpSeconds in body should be less than or equal to 86400",
 		},
+		{
+			name:   "a client at the issuer is accepted",
+			mutate: func(c *v1.Company) { c.Spec.SignIn.OIDCClientID = "acme-crewlet" },
+		},
+		{
+			// RFC 6749's client id is printable ASCII, and no issuer mints one with a space.
+			name:   "a client id with a space is refused",
+			mutate: func(c *v1.Company) { c.Spec.SignIn.OIDCClientID = "acme crewlet" },
+			want:   "spec.signIn.oidcClientID in body should match",
+		},
+		{
+			name:   "a client id past 255 characters is refused",
+			mutate: func(c *v1.Company) { c.Spec.SignIn.OIDCClientID = strings.Repeat("c", 256) },
+			want:   "spec.signIn.oidcClientID: Too long",
+		},
 		{name: "an inbox horizon of a month is accepted", mutate: inbox(30 * secondsPerDay)},
 		{name: "an inbox horizon of ten years is accepted", mutate: inbox(3650 * secondsPerDay)},
 		{

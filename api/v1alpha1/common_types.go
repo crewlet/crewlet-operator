@@ -491,6 +491,14 @@ const (
 	// the field.
 	ReasonInsecureSignInNotAcknowledged = "InsecureSignInNotAcknowledged"
 
+	// ReasonIssuerSignInRefused is RuntimeReady=False when the Company names
+	// its client at an OpenID Connect issuer (spec.signIn.oidcClientID) and
+	// its EngineClass names no issuer (spec.signIn.oidcIssuer), or the
+	// engine is told people reach it at an address that is not https:
+	// Crewlet refuses to start so, so the operator holds the pods back as
+	// they are. The message names the field or the address.
+	ReasonIssuerSignInRefused = "IssuerSignInRefused"
+
 	// ReasonAddressRefused is RuntimeReady=False when an address the
 	// operator would tell the engine it is reached at (api.external_url,
 	// api.public.external_url, api.artifacts.external_url or an

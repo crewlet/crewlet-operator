@@ -119,6 +119,7 @@ type InboxSettings struct {
 // CompanySignInSettings is the company's sign-in policy, Crewlet's sign_in,
 // held within its EngineClass's spec.signIn: a value past a limit is refused
 // by the engine (Applied=False). Every value left out is Crewlet's default.
+// Beside it, oidcClientID is the company's client at its class's issuer.
 // +kubebuilder:validation:MinProperties=1
 type CompanySignInSettings struct {
 	// requireSecondFactor is whether a person signing in with a password
@@ -161,6 +162,19 @@ type CompanySignInSettings struct {
 	// +kubebuilder:validation:Minimum=300
 	// +kubebuilder:validation:Maximum=86400
 	StepUpSeconds int32 `json:"stepUpSeconds,omitempty"`
+
+	// oidcClientID is this company's client at the OpenID Connect issuer its
+	// class names (EngineClass spec.signIn.oidcIssuer): a public client with
+	// no secret, whose one redirect URI is the company's
+	// status.endpoints.dashboardBaseURL followed by /auth/oidc/callback. Set,
+	// people the company links to the issuer sign in through it; unset, nobody
+	// does. Not the company document's: Crewlet's api.auth.oidc.client_id in
+	// the data pod's crewlet.yaml, so a change restarts the data pod.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=255
+	// +kubebuilder:validation:Pattern=`^[!-~]+$`
+	OIDCClientID string `json:"oidcClientID,omitempty"`
 }
 
 // AtlasSettings is the company's policy over its atlas, the map and catalogue

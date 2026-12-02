@@ -1085,6 +1085,7 @@ _Appears in:_
 CompanySignInSettings is the company's sign-in policy, Crewlet's sign_in,
 held within its EngineClass's spec.signIn: a value past a limit is refused
 by the engine (Applied=False). Every value left out is Crewlet's default.
+Beside it, oidcClientID is the company's client at its class's issuer.
 
 _Validation:_
 - MinProperties: 1
@@ -1099,6 +1100,7 @@ _Appears in:_
 | `sessionLifetimeSeconds` _integer_ | sessionLifetimeSeconds is the longest a session lives from sign-in,<br />however it is used, from an hour (3600) to 30 days (2592000). Unset is<br />7 days. A shorter value ends a live session at its next request; a<br />longer one reaches only sessions signed in after it. Crewlet's<br />`sign_in.session_lifetime_seconds`. |  | Maximum: 2.592e+06 <br />Minimum: 3600 <br />Optional: \{\} <br /> |
 | `idleTimeoutSeconds` _integer_ | idleTimeoutSeconds is how long a session lives unused before its<br />person signs in again, from 15 minutes (900) to 30 days (2592000).<br />Unset is 12 hours. Crewlet's `sign_in.idle_timeout_seconds`. |  | Maximum: 2.592e+06 <br />Minimum: 900 <br />Optional: \{\} <br /> |
 | `stepUpSeconds` _integer_ | stepUpSeconds is how long one proof of identity authorises sensitive<br />changes before it is asked for again, from 5 minutes (300) to a day<br />(86400). Unset is an hour. Crewlet's `sign_in.step_up_seconds`. |  | Maximum: 86400 <br />Minimum: 300 <br />Optional: \{\} <br /> |
+| `oidcClientID` _string_ | oidcClientID is this company's client at the OpenID Connect issuer its<br />class names (EngineClass spec.signIn.oidcIssuer): a public client with<br />no secret, whose one redirect URI is the company's<br />status.endpoints.dashboardBaseURL followed by /auth/oidc/callback. Set,<br />people the company links to the issuer sign in through it; unset, nobody<br />does. Not the company document's: Crewlet's api.auth.oidc.client_id in<br />the data pod's crewlet.yaml, so a change restarts the data pod. |  | MaxLength: 255 <br />MinLength: 1 <br />Pattern: `^[!-~]+$` <br />Optional: \{\} <br /> |
 
 
 #### CompanySpec
@@ -5868,8 +5870,9 @@ _Appears in:_
 
 
 SignInSettings are the limits a class holds its companies' own sign-in policy
-(Company spec.signIn) within: Crewlet's api.auth.limits. They are the
-platform's, since they bound how far a tenant may weaken how people sign in.
+(Company spec.signIn) within, Crewlet's api.auth.limits, and the issuer its
+companies may sign people in through. They are the platform's, since they
+bound how far a tenant may weaken how people sign in.
 
 _Validation:_
 - MinProperties: 1
@@ -5885,6 +5888,7 @@ _Appears in:_
 | `maxSessionLifetimeSeconds` _integer_ | maxSessionLifetimeSeconds is the longest a company of the class may<br />let a session live from sign-in, from an hour (3600) to 30 days<br />(2592000). Unset is 30 days. Crewlet's<br />api.auth.limits.max_session_lifetime. |  | Maximum: 2.592e+06 <br />Minimum: 3600 <br />Optional: \{\} <br /> |
 | `maxIdleTimeoutSeconds` _integer_ | maxIdleTimeoutSeconds is the longest a company of the class may let a<br />session sit unused, from 15 minutes (900) to 30 days (2592000). Unset<br />is 30 days. Crewlet's api.auth.limits.max_idle_timeout. |  | Maximum: 2.592e+06 <br />Minimum: 900 <br />Optional: \{\} <br /> |
 | `maxStepUpSeconds` _integer_ | maxStepUpSeconds is the longest a company of the class may let one<br />proof of identity authorise sensitive changes, from 5 minutes (300) to<br />a day (86400). Unset is a day. Crewlet's api.auth.limits.max_step_up. |  | Maximum: 86400 <br />Minimum: 300 <br />Optional: \{\} <br /> |
+| `oidcIssuer` _string_ | oidcIssuer is the OpenID Connect issuer a company of the class may sign<br />people in through, exactly as its ID tokens name it: an https URL with<br />no query, fragment or user information. A company signs in through it<br />once its own spec.signIn.oidcClientID names its client there, and is<br />trusted for which person is at the keyboard and nothing else: the<br />company's people, seats and permissions stay its own. With it, a session<br />lives at most 7 days (maxSessionLifetimeSeconds 604800 at most, and the<br />engine's default). Crewlet's api.auth.oidc.issuer. |  | MaxLength: 2048 <br />MinLength: 9 <br />Optional: \{\} <br /> |
 
 
 #### SlackIntegration

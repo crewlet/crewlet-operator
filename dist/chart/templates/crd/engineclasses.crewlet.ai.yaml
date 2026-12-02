@@ -4059,6 +4059,25 @@ spec:
                     maximum: 256
                     minimum: 12
                     type: integer
+                  oidcIssuer:
+                    description: |-
+                      oidcIssuer is the OpenID Connect issuer a company of the class may sign
+                      people in through, exactly as its ID tokens name it: an https URL with
+                      no query, fragment or user information. A company signs in through it
+                      once its own spec.signIn.oidcClientID names its client there, and is
+                      trusted for which person is at the keyboard and nothing else: the
+                      company's people, seats and permissions stay its own. With it, a session
+                      lives at most 7 days (maxSessionLifetimeSeconds 604800 at most, and the
+                      engine's default). Crewlet's api.auth.oidc.issuer.
+                    maxLength: 2048
+                    minLength: 9
+                    type: string
+                    x-kubernetes-validations:
+                    - message: oidcIssuer must be an https URL with a host and no
+                        query, fragment or user information, as OpenID Connect requires
+                        of an issuer
+                      rule: isURL(self) && url(self).getScheme() == 'https' && url(self).getHostname()
+                        != '' && !self.contains('?') && !self.contains('#') && !self.contains('@')
                   secondFactor:
                     default: Required
                     description: |-
@@ -4090,6 +4109,11 @@ spec:
                     every start about nothing'
                   rule: '!has(self.acceptInsecure) || !self.acceptInsecure || (has(self.secondFactor)
                     && self.secondFactor == ''Optional'')'
+                - message: 'with oidcIssuer, maxSessionLifetimeSeconds may be at most
+                    604800 (7 days): no sign-in through an issuer outlives a week
+                    without the person returning to it'
+                  rule: '!has(self.oidcIssuer) || !has(self.maxSessionLifetimeSeconds)
+                    || self.maxSessionLifetimeSeconds <= 604800'
               stream:
                 default:
                   mode: Embedded
