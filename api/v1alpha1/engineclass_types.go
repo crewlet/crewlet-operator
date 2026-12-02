@@ -1540,7 +1540,8 @@ type SignInSettings struct {
 
 	// oidcIssuer is the OpenID Connect issuer a company of the class may sign
 	// people in through, exactly as its ID tokens name it: an https URL with
-	// no query, fragment or user information. A company signs in through it
+	// no query, fragment or user information, in printable ASCII (an
+	// internationalized host in its ASCII form). A company signs in through it
 	// once its own spec.signIn.oidcClientID names its client there, and is
 	// trusted for which person is at the keyboard and nothing else: the
 	// company's people, seats and permissions stay its own. With it, a session
@@ -1549,6 +1550,7 @@ type SignInSettings struct {
 	// +optional
 	// +kubebuilder:validation:MinLength=9
 	// +kubebuilder:validation:MaxLength=2048
+	// +kubebuilder:validation:Pattern=`^[!-~]+$`
 	// +kubebuilder:validation:XValidation:rule="isURL(self) && url(self).getScheme() == 'https' && url(self).getHostname() != '' && !self.contains('?') && !self.contains('#') && !self.contains('@')",message="oidcIssuer must be an https URL with a host and no query, fragment or user information, as OpenID Connect requires of an issuer"
 	OIDCIssuer string `json:"oidcIssuer,omitempty"`
 }

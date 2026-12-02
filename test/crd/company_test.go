@@ -119,6 +119,9 @@ func fullCompany(c *v1.Company) {
 	c.Spec.DeletionPolicy = v1.DeletionPolicyDelete
 }
 
+// oidcClient is a Company's client at its class's OpenID Connect issuer.
+const oidcClient = "acme-crewlet"
+
 func TestCompanyValidation(t *testing.T) {
 	env := func(e v1.EnvVar) func(*v1.Company) {
 		return func(c *v1.Company) { c.Spec.Runtime.Env = []v1.EnvVar{e} }
@@ -245,7 +248,20 @@ func TestCompanyValidation(t *testing.T) {
 		},
 		{
 			name:   "a client at the issuer is accepted",
-			mutate: func(c *v1.Company) { c.Spec.SignIn.OIDCClientID = "acme-crewlet" },
+			mutate: func(c *v1.Company) { c.Spec.SignIn.OIDCClientID = oidcClient },
+		},
+		{
+			name: "a client at the issuer with a week's sessions is accepted",
+			mutate: func(c *v1.Company) {
+				c.Spec.SignIn = v1.CompanySignInSettings{OIDCClientID: oidcClient, SessionLifetimeSeconds: 604800}
+			},
+		},
+		{
+			name: "a client at the issuer with sessions past a week is refused",
+			mutate: func(c *v1.Company) {
+				c.Spec.SignIn = v1.CompanySignInSettings{OIDCClientID: oidcClient, SessionLifetimeSeconds: 604801}
+			},
+			want: "with oidcClientID, sessionLifetimeSeconds may be at most 604800",
 		},
 		{
 			// RFC 6749's client id is printable ASCII, and no issuer mints one with a space.

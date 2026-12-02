@@ -1692,6 +1692,16 @@ func TestEngineClassSignIn(t *testing.T) {
 			want:   msgIssuer,
 		},
 		{
+			name:   "an internationalized issuer not in its ASCII form is refused",
+			mutate: signIn(v1.SignInSettings{OIDCIssuer: "https://émetteur.example.com"}),
+			want:   "spec.signIn.oidcIssuer in body should match",
+		},
+		{
+			name:   "an issuer with a space is refused",
+			mutate: signIn(v1.SignInSettings{OIDCIssuer: "https://id.example.com/a b"}),
+			want:   "spec.signIn.oidcIssuer in body should match",
+		},
+		{
 			name:   "an issuer with sessions past a week is refused",
 			mutate: signIn(v1.SignInSettings{OIDCIssuer: "https://id.example.com", MaxSessionLifetimeSeconds: 604801}),
 			want:   "with oidcIssuer, maxSessionLifetimeSeconds may be at most 604800",

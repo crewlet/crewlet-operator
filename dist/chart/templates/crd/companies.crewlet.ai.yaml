@@ -1660,6 +1660,12 @@ spec:
                     minimum: 300
                     type: integer
                 type: object
+                x-kubernetes-validations:
+                - message: 'with oidcClientID, sessionLifetimeSeconds may be at most
+                    604800 (7 days): no sign-in through an issuer outlives a week
+                    without the person returning to it'
+                  rule: '!has(self.oidcClientID) || !has(self.sessionLifetimeSeconds)
+                    || self.sessionLifetimeSeconds <= 604800'
               suspend:
                 description: |-
                   suspend stops the engine and keeps its data volumes; setting it back

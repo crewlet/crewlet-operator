@@ -121,6 +121,7 @@ type InboxSettings struct {
 // by the engine (Applied=False). Every value left out is Crewlet's default.
 // Beside it, oidcClientID is the company's client at its class's issuer.
 // +kubebuilder:validation:MinProperties=1
+// +kubebuilder:validation:XValidation:rule="!has(self.oidcClientID) || !has(self.sessionLifetimeSeconds) || self.sessionLifetimeSeconds <= 604800",message="with oidcClientID, sessionLifetimeSeconds may be at most 604800 (7 days): no sign-in through an issuer outlives a week without the person returning to it"
 type CompanySignInSettings struct {
 	// requireSecondFactor is whether a person signing in with a password
 	// must also give a code from an authenticator app. Unset is true. false
