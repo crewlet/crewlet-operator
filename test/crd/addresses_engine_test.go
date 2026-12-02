@@ -203,7 +203,7 @@ var artifactsBaseURLShapes = []string{
 	"https://artifacts.example.com/pages", "https://artifacts.example.com?x=1", "https://artifacts.example.com#x",
 	"https://artifacts.example.com:0", "https://artifacts.example.com:65536",
 	"http://[::1]:8082", "https://Artifacts.example.com", spacedArtifactsURL, "https://artifacts.example.com.",
-	"https://u@artifacts.example.com", "https://127.1", "https://artifacts.123",
+	"https://u@artifacts.example.com", "https://127.1", "https://artifacts.123", "http://.localhost:8082",
 }
 
 // spacedArtifactsURL is an artifact origin with white space before it.

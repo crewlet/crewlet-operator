@@ -643,6 +643,53 @@ func TestBootstrapSignInFollowsTheClass(t *testing.T) {
 	}
 }
 
+// TestBootstrapSignsInThroughTheIssuerTheClassNames writes api.auth.oidc from
+// the class's issuer and the Company's own client id, and only for a Company
+// that names one: a class's issuer alone signs nobody in. A client id with no
+// issuer on the class, or at an address that is not https, is refused
+// (ErrIssuerSignInRefused): Crewlet refuses to start on either.
+func TestBootstrapSignsInThroughTheIssuerTheClassNames(t *testing.T) {
+	const issuer, client = "https://id.example.com", "acme-crewlet"
+	for _, c := range []struct {
+		name, issuer, client, external string
+		rendered, refused              bool
+	}{
+		{name: "neither"},
+		{name: "the class's issuer alone", issuer: issuer},
+		{name: "both, over https", issuer: issuer, client: client, external: nimbusAPI, rendered: true},
+		{name: "a client with no issuer on the class", client: client, external: nimbusAPI, refused: true},
+		{name: "both, over plain http", issuer: issuer, client: client, refused: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			in := bootstrapCases()[0].input(t)
+			in.Class.Spec.SignIn.OIDCIssuer = c.issuer
+			in.Company.Spec.SignIn.OIDCClientID = c.client
+			in.ExternalURL = cmp.Or(c.external, in.ExternalURL)
+			doc, err := Bootstrap(in)
+			if c.refused {
+				if !errors.Is(err, ErrIssuerSignInRefused) || !strings.Contains(err.Error(), in.Company.Name) {
+					t.Fatalf("Bootstrap() = %v, want ErrIssuerSignInRefused naming the Company", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			leaves := flatten(t, doc.YAML)
+			wantIssuer, wantClient := any(nil), any(nil)
+			if c.rendered {
+				wantIssuer, wantClient = issuer, client
+			}
+			if got := leaves["api.auth.oidc.issuer"]; got != wantIssuer {
+				t.Errorf("api.auth.oidc.issuer = %v, want %v", got, wantIssuer)
+			}
+			if got := leaves["api.auth.oidc.client_id"]; got != wantClient {
+				t.Errorf("api.auth.oidc.client_id = %v, want %v", got, wantClient)
+			}
+		})
+	}
+}
+
 // TestBootstrapLeavesAnUnsetSignInAsItWas holds a class that requires a second
 // factor, by saying nothing or saying Required, to the crewlet.yaml the
 // operator rendered before spec.signIn existed: the bootstrap Secret's hash

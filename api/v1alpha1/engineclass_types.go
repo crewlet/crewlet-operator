@@ -1492,10 +1492,12 @@ const (
 )
 
 // SignInSettings are the limits a class holds its companies' own sign-in policy
-// (Company spec.signIn) within: Crewlet's api.auth.limits. They are the
-// platform's, since they bound how far a tenant may weaken how people sign in.
+// (Company spec.signIn) within, Crewlet's api.auth.limits, and the issuer its
+// companies may sign people in through. They are the platform's, since they
+// bound how far a tenant may weaken how people sign in.
 // +kubebuilder:validation:MinProperties=1
 // +kubebuilder:validation:XValidation:rule="!has(self.acceptInsecure) || !self.acceptInsecure || (has(self.secondFactor) && self.secondFactor == 'Optional')",message="acceptInsecure applies to secondFactor Optional only: it acknowledges password-only sign-in and lifts nothing else, and set alone it has the engine warn of an insecure posture at every start about nothing"
+// +kubebuilder:validation:XValidation:rule="!has(self.oidcIssuer) || !has(self.maxSessionLifetimeSeconds) || self.maxSessionLifetimeSeconds <= 604800",message="with oidcIssuer, maxSessionLifetimeSeconds may be at most 604800 (7 days): no sign-in through an issuer outlives a week without the person returning to it"
 type SignInSettings struct {
 	// secondFactor is whether every company of the class must require a
 	// code from an authenticator app at a password sign-in (Required), or
@@ -1561,6 +1563,22 @@ type SignInSettings struct {
 	// +kubebuilder:validation:Minimum=300
 	// +kubebuilder:validation:Maximum=86400
 	MaxStepUpSeconds int32 `json:"maxStepUpSeconds,omitempty"`
+
+	// oidcIssuer is the OpenID Connect issuer a company of the class may sign
+	// people in through, exactly as its ID tokens name it: an https URL with
+	// no query, fragment or user information, in printable ASCII (an
+	// internationalized host in its ASCII form). A company signs in through it
+	// once its own spec.signIn.oidcClientID names its client there, and is
+	// trusted for which person is at the keyboard and nothing else: the
+	// company's people, seats and permissions stay its own. With it, a session
+	// lives at most 7 days (maxSessionLifetimeSeconds 604800 at most, and the
+	// engine's default). Crewlet's api.auth.oidc.issuer.
+	// +optional
+	// +kubebuilder:validation:MinLength=9
+	// +kubebuilder:validation:MaxLength=2048
+	// +kubebuilder:validation:Pattern=`^[!-~]+$`
+	// +kubebuilder:validation:XValidation:rule="isURL(self) && url(self).getScheme() == 'https' && url(self).getHostname() != '' && !self.contains('?') && !self.contains('#') && !self.contains('@')",message="oidcIssuer must be an https URL with a host and no query, fragment or user information, as OpenID Connect requires of an issuer"
+	OIDCIssuer string `json:"oidcIssuer,omitempty"`
 }
 
 // DictationSettings is how each company's data pod serves voice dictation from
