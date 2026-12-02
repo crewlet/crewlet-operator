@@ -21,7 +21,13 @@ applied](applying.md) describes that half.
 
 Every object is in the Company's namespace, named after the Company, labelled
 `app.kubernetes.io/*` and `crewlet.ai/company: <name>`, and owned by the
-Company, so it is deleted with it. For a Company `nimbus`:
+Company, so it is deleted with it. Under a class's `namespaces.mode:
+PerCompany` they are in the Company's workload namespace instead, but for
+`nimbus-api-access`, which stays in the Company's: there they carry
+`crewlet.ai/company-namespace` and no owner reference, and deleting the
+namespace deletes them
+([Namespaces the operator creates](../guides/multi-tenancy.md#namespaces-the-operator-creates)).
+For a Company `nimbus`:
 
 ```mermaid
 flowchart LR

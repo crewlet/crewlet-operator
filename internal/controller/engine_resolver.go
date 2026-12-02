@@ -57,7 +57,7 @@ type InClusterEngines struct {
 // Service. The pod's name in the headless Service resolves while the pod
 // runs, ready or not (publishNotReadyAddresses).
 func (e *InClusterEngines) Engine(ctx context.Context, c *crewletaiv1alpha1.Company) (*engine.Client, error) {
-	ref := types.NamespacedName{Namespace: c.Namespace, Name: apiTokensSecretName(c)}
+	ref := types.NamespacedName{Namespace: engineNamespace(c), Name: apiTokensSecretName(c)}
 	tokens := &corev1.Secret{}
 	if err := e.Reader.Get(ctx, ref, tokens); err != nil {
 		if apierrors.IsNotFound(err) {
@@ -75,7 +75,7 @@ func (e *InClusterEngines) Engine(ctx context.Context, c *crewletaiv1alpha1.Comp
 // Operate implements EngineResolver, with the credential from the Company's
 // operate credential Secret, at the same address as Engine.
 func (e *InClusterEngines) Operate(ctx context.Context, c *crewletaiv1alpha1.Company) (*engine.Client, error) {
-	ref := types.NamespacedName{Namespace: c.Namespace, Name: operateSecretName(c)}
+	ref := types.NamespacedName{Namespace: engineNamespace(c), Name: operateSecretName(c)}
 	secret := &corev1.Secret{}
 	if err := e.Reader.Get(ctx, ref, secret); err != nil {
 		if apierrors.IsNotFound(err) {
@@ -92,5 +92,5 @@ func (e *InClusterEngines) Operate(ctx context.Context, c *crewletaiv1alpha1.Com
 
 // dataPodURL is the base URL of the API of a Company's first data pod.
 func dataPodURL(c *crewletaiv1alpha1.Company) string {
-	return fmt.Sprintf("http://%s-0.%s.%s.svc:%d", dataStatefulSetName(c), dataServiceName(c), c.Namespace, render.APIPort)
+	return fmt.Sprintf("http://%s-0.%s.%s.svc:%d", dataStatefulSetName(c), dataServiceName(c), engineNamespace(c), render.APIPort)
 }

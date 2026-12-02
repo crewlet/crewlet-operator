@@ -1073,15 +1073,17 @@ _Appears in:_
 | Field | Description |
 | --- | --- |
 | `Shared` | CompanyNamespacesShared creates no namespace: a company's engine runs<br />in the namespace of its Company, which whoever writes the Company<br />created.<br /> |
-| `PerCompany` | CompanyNamespacesPerCompany makes the operator create a workload and a<br />boxes namespace for each company and keep Pod Security, a quota,<br />limits and network rules on both. The engine, its Secrets and its<br />boxes do not run in them yet: until they move there in a later<br />release, the engine and its Secrets stay in the Company's namespace<br />and its boxes in the engine pod.<br /> |
+| `PerCompany` | CompanyNamespacesPerCompany makes the operator create a workload and a<br />boxes namespace for each company and keep Pod Security, a quota,<br />limits and network rules on both. The operator runs the engine, and<br />keeps everything it makes for it, in the workload namespace; the<br />Company and what a person writes for it stay in the Company's<br />namespace. Boxes still run in the engine pod, until a box service<br />starts them in the boxes namespace.<br /> |
 
 
 #### CompanyNamespacesStatus
 
 
 
-CompanyNamespacesStatus is the namespaces the operator created and guards
-for a company under its class's namespaces mode PerCompany.
+CompanyNamespacesStatus is the namespaces the operator created for a
+company under its class's namespaces mode PerCompany, read from the
+namespaces that carry the Company's UID and never cleared while they exist;
+NamespacesReady says whether they are guarded.
 
 _Validation:_
 - MinProperties: 1
@@ -1091,7 +1093,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `workload` _string_ | workload is the namespace meant for the engine. The engine and its<br />Secrets do not run there yet: they stay in the Company's namespace. |  | MaxLength: 63 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `workload` _string_ | workload is the namespace the engine runs in, with its Secrets,<br />volumes, Services, routes and network policies. |  | MaxLength: 63 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `boxes` _string_ | boxes is the namespace meant for the company's boxes. Boxes do not<br />run there yet: they run in the engine pod. |  | MaxLength: 63 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
 
@@ -1807,7 +1809,7 @@ _Appears in:_
 | `objects` _[ObjectSettings](#objectsettings)_ | objects is where each company's files are kept. | \{ backend:NATS \} | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `exposure` _[ExposureSettings](#exposuresettings)_ | exposure is how each company is reached from outside its namespace. | \{ api:map[mode:ClusterInternal] artifacts:map[mode:None] webhooks:map[mode:None] \} | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `networkPolicy` _[NetworkPolicySettings](#networkpolicysettings)_ | networkPolicy is the NetworkPolicy the operator puts around each<br />company's engine pods. | \{ mode:Isolated \} | MinProperties: 1 <br />Optional: \{\} <br /> |
-| `namespaces` _[CompanyNamespaces](#companynamespaces)_ | namespaces is whether the operator creates and guards two namespaces<br />for each company, one meant for its engine and one for its boxes<br />(ADR-0009). The engine and its boxes do not move into them yet. | \{ mode:Shared \} | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `namespaces` _[CompanyNamespaces](#companynamespaces)_ | namespaces is whether the operator creates and guards two namespaces<br />for each company, one its engine runs in and one meant for its boxes<br />(ADR-0009). Boxes still run in the engine pod. | \{ mode:Shared \} | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `podTemplate` _[EnginePodTemplate](#enginepodtemplate)_ | podTemplate is what is added to every engine pod. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `serviceAccount` _[EngineServiceAccount](#engineserviceaccount)_ | serviceAccount is what is added to each company's engine<br />ServiceAccount. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `service` _[EngineService](#engineservice)_ | service is what is added to each company's engine Service, which the<br />class's routes send to. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -2006,7 +2008,7 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `image` _string_ | image is the Crewlet engine image, by tag or by digest, for example<br />registry.example.com/crewlet:v1.2.3. There is no default: the platform<br />decides which build its tenants run. A Company's spec.runtime.version<br />replaces the tag, so an image pinned by digest cannot be combined with<br />allowVersionOverride. |  | MaxLength: 512 <br />MinLength: 1 <br />Required: \{\} <br /> |
 | `imagePullPolicy` _[PullPolicy](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#pullpolicy-v1-core)_ | imagePullPolicy is the pull policy of the engine container. Unset<br />takes the Kubernetes default for the image reference. |  | Enum: [Always IfNotPresent Never] <br />Optional: \{\} <br /> |
-| `imagePullSecrets` _[LocalObjectReference](#localobjectreference) array_ | imagePullSecrets name Secrets in each Company's namespace that pull<br />the image. They are referenced, not copied: the platform puts them<br />into the tenant namespaces it creates. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
+| `imagePullSecrets` _[LocalObjectReference](#localobjectreference) array_ | imagePullSecrets name Secrets in each Company's namespace that pull<br />the image. They are referenced, not copied: the platform puts them<br />into the tenant namespaces it creates. Not with namespaces mode<br />PerCompany, whose namespaces the operator creates. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `allowVersionOverride` _boolean_ | allowVersionOverride lets a Company of this class choose its own engine<br />version with spec.runtime.version. Off by default: the platform<br />usually decides which version a class's tenants run. |  | Optional: \{\} <br /> |
 | `preflight` _[PreflightMode](#preflightmode)_ | preflight is whether a Company's data pods move to another engine<br />image only once that image has accepted their configuration. Under<br />Required the operator first runs the new image as a Job that runs<br />crewlet validate on the pods' crewlet.yaml and the company document<br />the engine runs, reaching nothing; until it passes the pods keep the<br />image they run and RuntimeReady says why. A newer engine that would<br />refuse the configuration at boot is so stopped before any pod is<br />replaced. A Company's first start has no running image and is not<br />held. Off by default. | Disabled | Enum: [Required Disabled] <br />Optional: \{\} <br /> |
 
@@ -4682,7 +4684,7 @@ _Appears in:_
 
 
 PerCompanyNamespaces is the two namespaces the operator creates for each
-company of a class, a workload namespace meant for the engine and a boxes
+company of a class, a workload namespace the engine runs in and a boxes
 namespace meant for its boxes alone, and their guards. Everything here is
 the class's: a Company cannot name its namespaces or widen their guards.
 
@@ -4695,7 +4697,7 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `namePrefix` _string_ | namePrefix starts the name of both namespaces: the workload namespace<br />is <namePrefix><company>, the boxes namespace <namePrefix><company>-box,<br />both within 63 characters since a Company's name is at most 47. So that<br />no two Companies share a namespace, a Company whose name ends in -box is<br />refused (NameReserved), one name in several namespaces of the class stays<br />with the Company holding its namespaces, or goes to the oldest Company<br />the class admits while none exist (the others report NamespaceTaken),<br />and a class<br />whose prefix starts, or is started by, an older PerCompany class's is<br />refused (PrefixConflict). It cannot change once the class exists. |  | MaxLength: 12 <br />MinLength: 1 <br />Pattern: `^[a-z]([-a-z0-9]*)?$` <br />Required: \{\} <br /> |
 | `labels` _object (keys:string, values:string)_ | labels are added to both namespaces, for a Gateway's allowedRoutes, a<br />class's allowedNamespaces or the platform's own policies to select<br />them. The operator sets the Pod Security labels and its own; those<br />prefixes are refused here. |  | MaxProperties: 16 <br />Optional: \{\} <br /> |
-| `workload` _[NamespaceGuards](#namespaceguards)_ | workload is the guards of the namespace meant for the engine. |  | Required: \{\} <br /> |
+| `workload` _[NamespaceGuards](#namespaceguards)_ | workload is the guards of the namespace the engine runs in. |  | Required: \{\} <br /> |
 | `boxes` _[BoxNamespaceGuards](#boxnamespaceguards)_ | boxes is the guards of the namespace meant for the company's boxes. |  | Required: \{\} <br /> |
 
 

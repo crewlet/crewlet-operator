@@ -207,10 +207,9 @@ tenantProvisioner:
 ## Lets the manager create and delete namespaces and write ResourceQuotas
 ## and LimitRanges, which an EngineClass with namespaces mode PerCompany
 ## needs: the operator then creates and guards a workload and a boxes
-## namespace for each of the class's companies. The engine and its Secrets
-## stay in the Company's namespace, and its boxes in the engine pod, until a
-## later release moves them into those namespaces. Without it, such a class's
-## Companies report NamespacesReady=False (GuardsNotApplied).
+## namespace for each of the class's companies, and runs each engine in its
+## workload namespace; boxes still run in the engine pod. Without it, such a
+## class's Companies report NamespacesReady=False (GuardsNotApplied).
 ##
 companyNamespaces:
   enabled: false

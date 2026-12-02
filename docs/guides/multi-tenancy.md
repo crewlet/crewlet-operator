@@ -187,12 +187,31 @@ policies, and a boxes namespace, meant for its boxes alone. Whoever writes
 the Company records then needs no right to create namespaces, bind roles or
 write quotas and policies.
 
-> **The engine and its boxes do not move yet.** This release creates and
-> guards both namespaces and reports them. The engine and its Secrets still
-> run in the Company's namespace, and its boxes in the engine pod, until a
-> later release moves them into the namespaces; until then the Company's
-> own namespace needs the guards of [One namespace per
-> tenant](#one-namespace-per-tenant) as before.
+The operator runs the engine in the workload namespace, with everything it
+makes for it: the keyring and token Secrets, the bootstrap Secrets, the
+ServiceAccount, the Services, the StatefulSets and their volumes, the
+preflight Jobs, the disruption budgets, the routes and the network policies.
+`status.endpoints.api` is the engine's address there. The Company, its Seats,
+Units, LLMProviders, MCPServers and the Secrets they reference stay in the
+Company's namespace, and so does the API access Secret
+(`status.apiAccessSecretRef`). A value `spec.runtime.env` takes from a Secret
+is copied into the engine's bootstrap Secret, since a pod reads Secrets of
+its own namespace only. Boxes still run in the engine pod.
+
+Two things a class with this mode does differently:
+
+- a Gateway its routes attach to must admit the workload namespaces, for
+  example by the class's `labels` in its `allowedRoutes`;
+- `engine.imagePullSecrets` is refused, since nobody can put a pull Secret
+  into a namespace the operator creates: pull through a registry the nodes
+  are credentialed for.
+
+A Company cannot change to a class that would run its engine elsewhere,
+whether it names another class or the default annotation moves: its engine
+and data stay where they ran, and it reports `Accepted=False` with
+`NamespacesModeChanged` (a class of the other mode) or
+`NamespacesClassChanged` (a class with this mode and another `namePrefix`)
+until it runs with its old class again, or is deleted and created again.
 
 The manager needs the rights to create namespaces and write quotas and
 limit ranges, which are off by default
@@ -261,8 +280,7 @@ reconcile, and so takes back a change to any of them:
 - `crewlet-default-deny`, which admits no connection the namespace's other
   policies do not;
 - in the workload namespace, `crewlet-boxes-to-engine`, which admits the
-  boxes namespace to the data pods' public port, for when the engine runs
-  there;
+  boxes namespace to the data pods' public port, for when boxes run there;
 - in the boxes namespace, `crewlet-boxes`, which lets a box reach the
   cluster's DNS pods on port 53 (`boxes.dns`, by default the pods labelled
   `k8s-app=kube-dns` in `kube-system`), its engine's public port, and
@@ -299,7 +317,7 @@ operator starts no engine for the Company until it is `True`:
 | False | `NamespaceTaken` | A namespace of one of the names exists that the operator did not create for this Company, or an older Company of the class has the same name. Neither is named. A namespace is never adopted; delete it for the operator to create the Company's. |
 | False | `NamespaceRetained` | The workload namespace a deleted Company of the same name and namespace kept under `Retain` exists; see below. |
 | False | `NamespaceTerminating` | A namespace of one of the names is still being deleted; the message says since when and what holds it. |
-| False | `NameReserved` | The Company's name ends in `-box`. |
+| False | `NameReserved` | The Company's name ends in `-box`, or would give one of its engine's objects the name of a guard (`crewlet-boxes-to` would name its policy `crewlet-boxes-to-engine`). |
 | False | `PrefixConflict` | The class's prefix conflicts with an older class's. |
 | False | `NamespacesNotDeleted` | The Company was deleted and the operator may not delete its namespaces: the company namespace rights were taken away. The Company is kept until they are back. |
 | False | `GuardsNotApplied` | The API server refused a namespace or a guard, for example because the manager lacks the rights; the message says why, and the operator retries. |
@@ -309,7 +327,13 @@ Neither namespace is created until both names are free or the Company's.
 When the Company is deleted, its finalizer deletes the boxes namespace once
 the engine has stopped, and the workload namespace under
 `deletionPolicy: Delete`. Under `Retain` the workload namespace stays, with
-the Company's UID on it. A Company created again with the same name in the
+the Company's UID on it, its guards, and exactly the data volumes and the
+keyring that opens them: the operator deletes the engine's routes (freeing
+its hostnames), Services, network policies, disruption budgets, preflight
+Jobs, ServiceAccount and every other Secret, the bootstrap Secrets with the
+class's and the Company's values among them. The finalizer finds the
+workload namespace by the Company's UID, and keeps the Company until it
+knows the engine there has stopped. A Company created again with the same name in the
 same namespace finds it and reports `NamespaceRetained`: it is never adopted
 on its own. To let the new Company go on, an administrator either deletes
 the kept namespace:

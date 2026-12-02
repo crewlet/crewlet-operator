@@ -35,15 +35,16 @@ const (
 	CompanyNamespacesShared CompanyNamespacesMode = "Shared"
 	// CompanyNamespacesPerCompany makes the operator create a workload and a
 	// boxes namespace for each company and keep Pod Security, a quota,
-	// limits and network rules on both. The engine, its Secrets and its
-	// boxes do not run in them yet: until they move there in a later
-	// release, the engine and its Secrets stay in the Company's namespace
-	// and its boxes in the engine pod.
+	// limits and network rules on both. The operator runs the engine, and
+	// keeps everything it makes for it, in the workload namespace; the
+	// Company and what a person writes for it stay in the Company's
+	// namespace. Boxes still run in the engine pod, until a box service
+	// starts them in the boxes namespace.
 	CompanyNamespacesPerCompany CompanyNamespacesMode = "PerCompany"
 )
 
 // PerCompanyNamespaces is the two namespaces the operator creates for each
-// company of a class, a workload namespace meant for the engine and a boxes
+// company of a class, a workload namespace the engine runs in and a boxes
 // namespace meant for its boxes alone, and their guards. Everything here is
 // the class's: a Company cannot name its namespaces or widen their guards.
 type PerCompanyNamespaces struct {
@@ -74,7 +75,7 @@ type PerCompanyNamespaces struct {
 	// +kubebuilder:validation:XValidation:rule="self.all(k, !k.startsWith('crewlet.ai/') && !k.startsWith('pod-security.kubernetes.io/') && !k.startsWith('app.kubernetes.io/') && !k.matches('(^|[.])(kubernetes[.]io|k8s[.]io)/'))",message="labels may not use the crewlet.ai/, pod-security.kubernetes.io/ or app.kubernetes.io/ prefixes, nor a kubernetes.io or k8s.io domain: the operator and Kubernetes set those"
 	Labels map[string]string `json:"labels,omitempty"`
 
-	// workload is the guards of the namespace meant for the engine.
+	// workload is the guards of the namespace the engine runs in.
 	// +required
 	Workload NamespaceGuards `json:"workload,omitzero"`
 
@@ -144,12 +145,14 @@ type ContainerLimits struct {
 	Max corev1.ResourceList `json:"max,omitempty"`
 }
 
-// CompanyNamespacesStatus is the namespaces the operator created and guards
-// for a company under its class's namespaces mode PerCompany.
+// CompanyNamespacesStatus is the namespaces the operator created for a
+// company under its class's namespaces mode PerCompany, read from the
+// namespaces that carry the Company's UID and never cleared while they exist;
+// NamespacesReady says whether they are guarded.
 // +kubebuilder:validation:MinProperties=1
 type CompanyNamespacesStatus struct {
-	// workload is the namespace meant for the engine. The engine and its
-	// Secrets do not run there yet: they stay in the Company's namespace.
+	// workload is the namespace the engine runs in, with its Secrets,
+	// volumes, Services, routes and network policies.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=63
@@ -222,11 +225,36 @@ const (
 // names under namespaces mode PerCompany.
 const (
 	// ReasonNameReserved is NamespacesReady=False on a Company whose name
-	// ends in -box, as every boxes namespace's does.
+	// ends in -box, as every boxes namespace's does, or would give one of its
+	// engine's objects the name of a guard in its namespaces.
 	ReasonNameReserved = "NameReserved"
 
 	// ReasonPrefixConflict is NamespacesReady=False on a Company, and
 	// Accepted=False on its class, when the class's namePrefix starts, or is
 	// started by, an older PerCompany class's prefix.
 	ReasonPrefixConflict = "PrefixConflict"
+)
+
+// ReasonNamespacesModeChanged is Accepted=False on a Company whose engine
+// ran under a class of the other namespaces mode: in its own namespace
+// before its class created namespaces for it, or in the workload namespace
+// before its class stopped. Its engine and data stay where they are; it is
+// created again to move.
+const ReasonNamespacesModeChanged = "NamespacesModeChanged"
+
+// ReasonNamespacesClassChanged is Accepted=False on a Company whose class,
+// named or the default, changed to one that would give it another workload
+// namespace than the one its engine runs in. Its engine and data stay there;
+// it is created again to move.
+const ReasonNamespacesClassChanged = "NamespacesClassChanged"
+
+// RoleLabel says what an object the operator keeps in a namespace it created
+// for a company is: one of the engine's (RoleEngine) or one of the
+// namespace's guards (RoleGuard). The two are never taken for each other.
+const RoleLabel = "crewlet.ai/role"
+
+// The values of RoleLabel.
+const (
+	RoleEngine = "engine"
+	RoleGuard  = "guard"
 )
