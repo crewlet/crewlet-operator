@@ -518,7 +518,7 @@ var artifactShapes = []string{
 	nimbusArtifacts, "https://artifacts.crewletusercontent.example", "https://artifacts.crewletusercontent.example/",
 	" https://artifacts.crewletusercontent.example ", "   ",
 	"http://localhost:8082", "http://{artifact}.localhost:8082", "http://127.0.0.1:8082", "http://[::1]:8082",
-	"http://artifacts.crewletusercontent.example", "ftp://artifacts.crewletusercontent.example",
+	"http://.localhost:8082", "http://artifacts.crewletusercontent.example", "ftp://artifacts.crewletusercontent.example",
 	"https://{artifact}--acme.crewletusercontent.example", "https://{artifact}-" + strings.Repeat("a", 36) + ".crewletusercontent.example",
 	"https://{artifact}-" + strings.Repeat("a", 37) + ".crewletusercontent.example",
 	"https://{artifact}{artifact}.crewletusercontent.example", "https://x{artifact}.crewletusercontent.example",

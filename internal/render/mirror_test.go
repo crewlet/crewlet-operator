@@ -155,9 +155,14 @@ const (
 	mcpbridgeGo = "internal/api/mcpbridge/build.go"
 	bootGo      = "internal/api/boot.go"
 
+	// loopbackHostRead is the engine whose shared loopback rule
+	// (httpx.LoopbackHost) an artifact origin's plain http was first read at.
+	loopbackHostRead = "v0.1.1-0.20261202154517-2e30e3153585"
+	httpxPublicGo    = "internal/httpx/public.go"
+
 	// issuerRead is the engine its rules for an OpenID Connect issuer were
-	// first read at, and the files they are read from.
-	issuerRead   = "v0.1.1-0.20261202055058-bc353a14696c"
+	// read at once merged, and the files they are read from.
+	issuerRead   = "v0.1.1-0.20261202154454-4d64d34ee903"
 	oidcGo       = "internal/oidc/oidc.go"
 	oidcConfigGo = "internal/config/oidc.go"
 
@@ -1870,8 +1875,8 @@ var mirrored = []mirror{
 		against: artifactOriginCopies,
 		decides: "which api.artifacts.external_url Crewlet refuses to start on, its length judged first, as " +
 			"written with its {artifact} and a trailing '/'",
-		digest: "a794a6d635beecf9503b92e663816fcb8034d9682bf81d599356b0d7f6b1d6eb",
-		read:   noE2BMergedRead,
+		digest: "5708400e36a4475f4c3b63f69195da5c3ef83c0332ffd9944665b3fcaaf39e43",
+		read:   loopbackHostRead,
 	},
 	{
 		file: artifactsConfigGo, name: "checkArtifactTemplate",
@@ -1895,11 +1900,12 @@ var mirrored = []mirror{
 		read:    artifactOriginRead,
 	},
 	{
-		file: artifactsConfigGo, name: "loopbackHost",
+		file: httpxPublicGo, name: "LoopbackHost",
 		against: artifactOriginCopies,
-		decides: "where an artifact origin may be plain http",
-		digest:  "76966b0c99f8dbf36aba2e771fbd549851109be987a7884430adf043f2ac89bb",
-		read:    artifactOriginRead,
+		decides: "where an artifact origin may be plain http: localhost or a name under it with a label before " +
+			"\".localhost\", in any case, or a loopback IP",
+		digest: "ebb0e29497146dba699b66eae8f549a54b7aae3c7f5f89ef160d6badd8a550e0",
+		read:   loopbackHostRead,
 	},
 	{
 		file: artifactsConfigGo, name: "APIArtifacts.ExternalBase",
