@@ -702,9 +702,11 @@ func TestBootstrapCredentialsSitOnlyAtMarkedPositions(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			credentials := []string{in.Tokens.Operator}
+			// A class that publishes no access token gets the operator's
+			// token as its digest alone, which opens nothing.
+			var credentials []string
 			if PublishesAccessToken(in.Class) {
-				credentials = append(credentials, in.Tokens.Access)
+				credentials = append(credentials, in.Tokens.Operator, in.Tokens.Access)
 			}
 			for _, material := range in.Keyring.Keys {
 				credentials = append(credentials, material)
@@ -723,6 +725,9 @@ func TestBootstrapCredentialsSitOnlyAtMarkedPositions(t *testing.T) {
 				case !PublishesAccessToken(in.Class) && strings.Contains(value, in.Tokens.Access):
 					// The class publishes none, so the engine is given none.
 					t.Errorf("%s holds the access token, which the class publishes none of", p)
+				case !PublishesAccessToken(in.Class) && strings.Contains(value, in.Tokens.Operator):
+					// Nothing in the data pods may open the API.
+					t.Errorf("%s holds the operator's token, which a class publishing none keeps as its digest", p)
 				case marked && position.Unsupported != "":
 					t.Errorf("%s is filled, and credentialPositions says v1alpha1 offers nothing to fill it with", p)
 				case marked && !slices.Contains(credentials, value):

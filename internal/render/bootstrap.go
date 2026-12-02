@@ -307,13 +307,17 @@ func PublishesAccessToken(class *v1alpha1.EngineClass) bool {
 }
 
 // apiTokensOf is api.auth.tokens: the operator's own, and the access token where
-// the class publishes one.
+// the class publishes one. A class that publishes none gets the operator's
+// token as its digest alone, so nothing in the data pods opens the API.
 func apiTokensOf(class *v1alpha1.EngineClass, tokens APITokens) []apiTokenDoc {
-	out := []apiTokenDoc{{ID: TokenOperator, Token: tokens.Operator, Grants: []string{grantAdmin}}}
-	if PublishesAccessToken(class) {
-		out = append(out, apiTokenDoc{ID: TokenAccess, Token: tokens.Access, Grants: []string{grantAdmin}})
+	if !PublishesAccessToken(class) {
+		sum := sha256.Sum256([]byte(tokens.Operator))
+		return []apiTokenDoc{{ID: TokenOperator, TokenSHA256: hex.EncodeToString(sum[:]), Grants: []string{grantAdmin}}}
 	}
-	return out
+	return []apiTokenDoc{
+		{ID: TokenOperator, Token: tokens.Operator, Grants: []string{grantAdmin}},
+		{ID: TokenAccess, Token: tokens.Access, Grants: []string{grantAdmin}},
+	}
 }
 
 // S3Credentials are the keys the engine reaches an S3 bucket with.
@@ -461,9 +465,10 @@ type apiLimitsDoc struct {
 }
 
 type apiTokenDoc struct {
-	ID     string   `json:"id"`
-	Token  string   `json:"token"`
-	Grants []string `json:"grants"`
+	ID          string   `json:"id"`
+	Token       string   `json:"token,omitempty"`
+	TokenSHA256 string   `json:"token_sha256,omitempty"`
+	Grants      []string `json:"grants"`
 }
 
 // adminServe is api.auth.admin on a data pod: the node grants admin to those

@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -292,11 +293,19 @@ var _ = Describe("Company runtime", func() {
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(class), class)).To(Succeed())
 		keyring, tokens := &corev1.Secret{}, &corev1.Secret{}
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: company.Namespace, Name: keyringName}, keyring)).To(Succeed())
-		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: company.Namespace, Name: tokensName}, tokens)).To(Succeed())
+		tokensKey := client.ObjectKey{Namespace: company.Namespace, Name: tokensName}
+		if !render.PublishesAccessToken(class) {
+			tokensKey = operatorSecretKey(company, operatorNamespace, tokensName)
+		}
+		Expect(k8sClient.Get(ctx, tokensKey, tokens)).To(Succeed())
 		var operate *corev1.Secret
 		if render.OperateGranted(class) {
 			operate = &corev1.Secret{}
-			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: company.Namespace, Name: operateName}, operate)).To(Succeed())
+			operateKey := client.ObjectKey{Namespace: company.Namespace, Name: operateName}
+			if !render.PublishesAccessToken(class) {
+				operateKey = operatorSecretKey(company, operatorNamespace, operateName)
+			}
+			Expect(k8sClient.Get(ctx, operateKey, operate)).To(Succeed())
 		}
 		var founder *render.FounderInvitation
 		if ref := company.Spec.Founder.InvitationSecretRef; ref.Name != "" {
@@ -950,47 +959,100 @@ var _ = Describe("Company runtime", func() {
 			c.Spec.Operate.AllowedSources = []string{operatorPods}
 		}
 
-		It("mints the operator's token alone and publishes none", func() {
+		// operatorTokens is the tokens Secret the operator keeps in its own
+		// namespace for the Company.
+		operatorTokens := func(company *crewletaiv1alpha1.Company) *corev1.Secret {
+			GinkgoHelper()
+			secret := &corev1.Secret{}
+			Expect(k8sClient.Get(ctx, operatorSecretKey(company, operatorNamespace, tokensName), secret)).To(Succeed())
+			return secret
+		}
+		// holdsNone checks that no Secret in the Company's namespace, which
+		// a tenant may read, holds any of the values given.
+		holdsNone := func(values ...[]byte) {
+			GinkgoHelper()
+			secrets := &corev1.SecretList{}
+			Expect(k8sClient.List(ctx, secrets, client.InNamespace(namespace))).To(Succeed())
+			for _, secret := range secrets.Items {
+				for key, data := range secret.Data {
+					for _, value := range values {
+						Expect(bytes.Contains(data, value)).To(BeFalse(), "Secret %s holds it under %s", secret.Name, key)
+					}
+				}
+			}
+		}
+		BeforeEach(func() {
+			Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, &corev1.Namespace{Name: operatorNamespace}))).To(Succeed())
+		})
+
+		It("mints the operator's token alone, in its own namespace, gives the engine its digest and publishes none", func() {
 			class := newClass(none)
 			company := reconciled(newCompany(class.Name))
-			tokens := &corev1.Secret{}
-			get(tokens, tokensName)
+			tokens := operatorTokens(company)
 			Expect(slices.Sorted(maps.Keys(tokens.Data))).To(Equal([]string{render.TokenOperator}))
+			Expect(tokens.OwnerReferences).To(BeEmpty())
+			absent(&corev1.Secret{}, tokensName)
 			absent(&corev1.Secret{}, accessName)
 			Expect(company.Status.APIAccessSecretRef.Name).To(BeEmpty())
 			bootstrap := &corev1.Secret{}
 			get(bootstrap, bootstrapName)
 			Expect(bootstrap.Data[configFile]).To(Equal(expectedBootstrap(company, class).YAML))
 			Expect(string(bootstrap.Data[configFile])).NotTo(ContainSubstring("id: " + render.TokenAccess))
+			sum := sha256.Sum256(tokens.Data[render.TokenOperator])
+			Expect(string(bootstrap.Data[configFile])).To(ContainSubstring("token_sha256: " + hex.EncodeToString(sum[:])))
+			operate := &corev1.Secret{}
+			Expect(k8sClient.Get(ctx, operatorSecretKey(company, operatorNamespace, operateName), operate)).To(Succeed())
+			absent(&corev1.Secret{}, operateName)
+			holdsNone(tokens.Data[render.TokenOperator], operate.Data[crewletaiv1alpha1.OperateCredentialKey])
+
+			By("deleting them with the Company")
+			Expect(k8sClient.Delete(ctx, company)).To(Succeed())
+			reconcileWith(newReconciler(), company)
+			// Standing in for the garbage collector, which deletes the
+			// StatefulSet the finalizer waits on.
+			sts := statefulSet()
+			sts.Finalizers = nil
+			Expect(k8sClient.Update(ctx, sts)).To(Succeed())
+			Eventually(func() bool {
+				reconcileWith(newReconciler(), company)
+				return apierrors.IsNotFound(k8sClient.Get(ctx, operatorSecretKey(company, operatorNamespace, tokensName), &corev1.Secret{})) &&
+					apierrors.IsNotFound(k8sClient.Get(ctx, operatorSecretKey(company, operatorNamespace, operateName), &corev1.Secret{}))
+			}).Should(BeTrue(), "the operator's own Secrets outlive the Company")
 		})
 
-		It("takes the access token away when the class stops publishing it, and mints a new one when it starts again", func() {
+		It("moves the tokens into its own namespace when the class stops publishing one, and back when it starts again", func() {
 			class := newClass()
 			company := reconciled(newCompany(class.Name))
 			before := &corev1.Secret{}
 			get(before, tokensName)
 			get(&corev1.Secret{}, accessName)
 
+			By("minting a new operator token where no tenant reads it, since the old one was readable")
 			updateClass(class, none)
 			company = reconciled(company)
-			tokens := &corev1.Secret{}
-			get(tokens, tokensName)
-			Expect(tokens.Data).To(Equal(map[string][]byte{render.TokenOperator: before.Data[render.TokenOperator]}))
+			tokens := operatorTokens(company)
+			Expect(slices.Sorted(maps.Keys(tokens.Data))).To(Equal([]string{render.TokenOperator}))
+			Expect(tokens.Data[render.TokenOperator]).NotTo(Equal(before.Data[render.TokenOperator]))
+			absent(&corev1.Secret{}, tokensName)
 			absent(&corev1.Secret{}, accessName)
 			Expect(company.Status.APIAccessSecretRef.Name).To(BeEmpty())
+			holdsNone(tokens.Data[render.TokenOperator])
 			bootstrap := &corev1.Secret{}
 			get(bootstrap, bootstrapName)
 			Expect(string(bootstrap.Data[configFile])).NotTo(ContainSubstring(string(before.Data[render.TokenAccess])))
 
+			By("minting both beside the engine again once it publishes one")
 			updateClass(class, func(c *crewletaiv1alpha1.EngineClass) { c.Spec.AccessToken = crewletaiv1alpha1.AccessTokenPublish })
 			company = reconciled(company)
-			get(tokens, tokensName)
-			Expect(tokens.Data[render.TokenOperator]).To(Equal(before.Data[render.TokenOperator]))
-			Expect(len(tokens.Data[render.TokenAccess])).To(BeNumerically(">=", 43))
-			Expect(tokens.Data[render.TokenAccess]).NotTo(Equal(before.Data[render.TokenAccess]))
+			err := k8sClient.Get(ctx, operatorSecretKey(company, operatorNamespace, tokensName), &corev1.Secret{})
+			Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the operator's own tokens Secret is kept (err=%v)", err)
+			published := &corev1.Secret{}
+			get(published, tokensName)
+			Expect(len(published.Data[render.TokenAccess])).To(BeNumerically(">=", 43))
+			Expect(published.Data[render.TokenAccess]).NotTo(Equal(before.Data[render.TokenAccess]))
 			access := &corev1.Secret{}
 			get(access, accessName)
-			Expect(access.Data[crewletaiv1alpha1.APIAccessTokenKey]).To(Equal(tokens.Data[render.TokenAccess]))
+			Expect(access.Data[crewletaiv1alpha1.APIAccessTokenKey]).To(Equal(published.Data[render.TokenAccess]))
 			Expect(company.Status.APIAccessSecretRef.Name).To(Equal(accessName))
 		})
 
@@ -1027,21 +1089,37 @@ var _ = Describe("Company runtime", func() {
 			Expect(ids).To(Equal([]string{render.TokenOperator}))
 		})
 
-		It("runs on a supplied tokens Secret that holds the operator's token alone", func() {
+		It("runs on a tokens Secret supplied in its own namespace, and leaves one supplied beside the engine alone", func() {
 			class := newClass(none)
 			supplier := &corev1.ConfigMap{Namespace: namespace, Name: "token-supplier"}
 			Expect(k8sClient.Create(ctx, supplier)).To(Succeed())
+			beside := []byte(strings.Repeat("fedcba9876543210", 4))
 			Expect(k8sClient.Create(ctx, &corev1.Secret{
 				Namespace: namespace,
 				Name:      tokensName,
 				OwnerReferences: []metav1.OwnerReference{{
 					APIVersion: "v1", Kind: supplierKind, Name: supplier.Name, UID: supplier.UID, Controller: new(true),
 				}},
-				Data: map[string][]byte{render.TokenOperator: []byte(strings.Repeat("0123456789abcdef", 4))},
+				Data: map[string][]byte{render.TokenOperator: beside},
 			})).To(Succeed())
-			company := reconciled(newCompany(class.Name))
+			own := []byte(strings.Repeat("0123456789abcdef", 4))
+			company := newCompany(class.Name)
+			key := operatorSecretKey(company, operatorNamespace, tokensName)
+			Expect(k8sClient.Create(ctx, &corev1.Secret{
+				Namespace: key.Namespace, Name: key.Name,
+				Data: map[string][]byte{render.TokenOperator: own},
+			})).To(Succeed())
+			DeferCleanup(func() {
+				Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &corev1.Secret{Namespace: key.Namespace, Name: key.Name}))).To(Succeed())
+			})
+			company = reconciled(company)
 			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonPodsNotReady))
 			absent(&corev1.Secret{}, accessName)
+			get(&corev1.Secret{}, tokensName)
+			bootstrap := &corev1.Secret{}
+			get(bootstrap, bootstrapName)
+			sum := sha256.Sum256(own)
+			Expect(string(bootstrap.Data[configFile])).To(ContainSubstring("token_sha256: " + hex.EncodeToString(sum[:])))
 		})
 	})
 

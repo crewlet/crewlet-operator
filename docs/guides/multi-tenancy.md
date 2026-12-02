@@ -497,10 +497,13 @@ own channel, and keep it nowhere else: it is a credential to their account.
 The Company turns `IdentityClaimed=True` once they have joined.
 
 A class can publish no token at all (`spec.accessToken: None`): the engine
-then knows the operator's own token alone, the operator reads each engine's
-status through the operate routes the class must grant beside it, whatever
-provisions the tenants reads each company from its status, and the first
-person comes from a founder seed
+then knows the operator's own token alone, and only as its SHA-256; the
+operator keeps that token and the operate credential in its own namespace,
+which the tenant-access role reads no Secret in, so nothing a tenant can read
+opens the engine's API. The operator reads each engine's status through the
+operate routes the class must grant beside it, whatever provisions the
+tenants reads each company from its status, and the first person comes from
+a founder seed
 ([A class that publishes no access
 token](../concepts/runtime.md#a-class-that-publishes-no-access-token)).
 
@@ -583,6 +586,9 @@ code runs as the engine's user. The engine hands it only an allowlist of its
 environment, but it can read the rest of it, and the engine's
 `crewlet.yaml`, and open the secret store on the data volume with the
 keyring the pod holds.
+Under a class whose `accessToken` is `None` none of that holds a credential
+to the engine's API, which only the company's own people reach; it is still
+the keyring and the secret store.
 And the access token in `status.apiAccessSecretRef` holds Crewlet's `admin`
 grant, which takes in every app, so whoever holds it can reveal every value
 in the secret store, write new ones, and invite or create the company's

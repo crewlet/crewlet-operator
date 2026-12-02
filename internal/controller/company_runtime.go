@@ -93,7 +93,7 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	var operate *corev1.Secret
 	if render.OperateGranted(class) {
 		var operateHeld *held
-		operate, operateHeld, err = r.ensureOperateCredential(ctx, c)
+		operate, operateHeld, err = r.ensureOperateCredential(ctx, c, class)
 		if err != nil {
 			return err
 		}
@@ -101,10 +101,15 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 			operateHeld = checkOperateCredential(operate, tokens)
 		}
 		hold = cmp.Or(hold, operateHeld)
-	} else if err := r.deleteControlled(ctx, c, secretGVK, operateSecretName(c)); err != nil {
+	} else {
 		// A credential the engine no longer holds the digest of opens
 		// nothing; one a platform supplies is its to keep.
-		return err
+		if err := r.deleteControlled(ctx, c, secretGVK, operateSecretName(c)); err != nil {
+			return err
+		}
+		if err := r.deleteOperatorSecret(ctx, c, operateSecretName(c)); err != nil {
+			return err
+		}
 	}
 	c.Status.APIAccessSecretRef = crewletaiv1alpha1.SecretReference{}
 	if publishes {
@@ -718,6 +723,11 @@ func (r *CompanyReconciler) finalize(ctx context.Context, c *crewletaiv1alpha1.C
 		return ctrl.Result{}, err
 	}
 
+	// The objects of the Company outside its namespaces, with no owner
+	// reference to collect them.
+	if err := r.deleteOperatorSecrets(ctx, c); err != nil {
+		return ctrl.Result{}, err
+	}
 	base := c.DeepCopy()
 	controllerutil.RemoveFinalizer(c, crewletaiv1alpha1.CompanyFinalizer)
 	if err := r.Patch(ctx, c, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {

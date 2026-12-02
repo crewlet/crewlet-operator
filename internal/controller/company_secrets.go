@@ -154,10 +154,17 @@ func (r *CompanyReconciler) dataClaims(ctx context.Context, c *crewletaiv1alpha1
 // fresh tokens if it does not exist: the operator's own, and the access token
 // where the class publishes one. A token is never rewritten: the consumers of
 // the access token hold a copy of it.
+//
+// Under a class that publishes no access token the Secret is the operator's
+// alone, in its own namespace (placeOperatorSecret).
 func (r *CompanyReconciler) ensureAPITokens(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 ) (*corev1.Secret, *held, error) {
-	return r.ensureGenerated(ctx, c, apiTokensSecretName(c), componentAPI, func() (*corev1.Secret, *held, error) {
+	key, h, err := r.placeOperatorSecret(ctx, c, class, apiTokensSecretName(c), crewletaiv1alpha1.ReasonAPITokensInvalid)
+	if h != nil || err != nil {
+		return nil, h, err
+	}
+	return r.ensureGeneratedIn(ctx, c, key.Namespace, key.Name, componentAPI, func() (*corev1.Secret, *held, error) {
 		data := map[string][]byte{}
 		for _, id := range tokenIDs(class) {
 			token, err := newAPIToken(id)
@@ -174,8 +181,16 @@ func (r *CompanyReconciler) ensureAPITokens(
 // creating it with a fresh credential if it does not exist. It is never
 // rewritten: the data pods' crewlet.yaml holds the digest of the one it holds,
 // and a platform may supply it from its own store instead (ensureGenerated).
-func (r *CompanyReconciler) ensureOperateCredential(ctx context.Context, c *crewletaiv1alpha1.Company) (*corev1.Secret, *held, error) {
-	return r.ensureGenerated(ctx, c, operateSecretName(c), componentOperate, func() (*corev1.Secret, *held, error) {
+// Under a class that publishes no access token it is in the operator's own
+// namespace (placeOperatorSecret).
+func (r *CompanyReconciler) ensureOperateCredential(
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+) (*corev1.Secret, *held, error) {
+	key, h, err := r.placeOperatorSecret(ctx, c, class, operateSecretName(c), crewletaiv1alpha1.ReasonOperateCredentialInvalid)
+	if h != nil || err != nil {
+		return nil, h, err
+	}
+	return r.ensureGeneratedIn(ctx, c, key.Namespace, key.Name, componentOperate, func() (*corev1.Secret, *held, error) {
 		credential := make([]byte, apiTokenBytes)
 		if _, err := rand.Read(credential); err != nil {
 			return nil, nil, fmt.Errorf("generating the operate credential: %w", err)
@@ -291,31 +306,46 @@ func (r *CompanyReconciler) ensureGenerated(
 	ctx context.Context, c *crewletaiv1alpha1.Company, name, component string,
 	generate func() (*corev1.Secret, *held, error),
 ) (*corev1.Secret, *held, error) {
+	return r.ensureGeneratedIn(ctx, c, engineNamespace(c), name, component, generate)
+}
+
+// ensureGeneratedIn is ensureGenerated in the namespace given: beside the
+// engine, or the operator's own, whose Secrets carry the Company's labels and
+// no owner reference.
+func (r *CompanyReconciler) ensureGeneratedIn(
+	ctx context.Context, c *crewletaiv1alpha1.Company, namespace, name, component string,
+	generate func() (*corev1.Secret, *held, error),
+) (*corev1.Secret, *held, error) {
+	operators := namespace != engineNamespace(c)
+	labels := labelsFor(c, component)
+	if operators {
+		labels[crewletaiv1alpha1.CompanyNamespaceLabel] = c.Namespace
+	}
 	secret := &corev1.Secret{}
-	err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: engineNamespace(c), Name: name}, secret)
+	err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: namespace, Name: name}, secret)
 	switch {
 	case apierrors.IsNotFound(err):
 		secret, h, err := generate()
 		if h != nil || err != nil {
 			return nil, h, err
 		}
-		secret.Namespace, secret.Name = engineNamespace(c), name
-		secret.Labels = labelsFor(c, component)
+		secret.Namespace, secret.Name = namespace, name
+		secret.Labels = labels
 		secret.Type = corev1.SecretTypeOpaque
 		if err := setController(c, secret, r.Scheme()); err != nil {
-			return nil, nil, fmt.Errorf("owning Secret %s/%s: %w", engineNamespace(c), name, err)
+			return nil, nil, fmt.Errorf("owning Secret %s/%s: %w", namespace, name, err)
 		}
 		// Create, never apply: a create fails if the Secret appeared in the
 		// meantime, where an apply would overwrite it.
 		if err := r.Create(ctx, secret, client.FieldOwner(FieldOwner)); err != nil {
-			return nil, nil, fmt.Errorf("creating Secret %s/%s: %w", engineNamespace(c), name, err)
+			return nil, nil, fmt.Errorf("creating Secret %s/%s: %w", namespace, name, err)
 		}
 		return secret, nil, nil
 	case err != nil:
-		return nil, nil, fmt.Errorf("reading Secret %s/%s: %w", engineNamespace(c), name, err)
+		return nil, nil, fmt.Errorf("reading Secret %s/%s: %w", namespace, name, err)
 	}
 
-	if runsElsewhere(c) && controlledBy(secret, c) {
+	if operators || (runsElsewhere(c) && controlledBy(secret, c)) {
 		return secret, nil, nil
 	}
 	if owner := metav1.GetControllerOf(secret); owner != nil {
@@ -323,24 +353,24 @@ func (r *CompanyReconciler) ensureGenerated(
 			return nil, &held{
 				reason: crewletaiv1alpha1.ReasonPreviousCompanyObjects,
 				message: fmt.Sprintf("Secret %s/%s belongs to an earlier Company %s, which was deleted; the garbage collector "+
-					"deletes it, and the pods wait until it has.", engineNamespace(c), name, c.Name),
+					"deletes it, and the pods wait until it has.", namespace, name, c.Name),
 			}, nil
 		}
 		return secret, nil, nil
 	}
 	base := secret.DeepCopy()
 	if err := setController(c, secret, r.Scheme()); err != nil {
-		return nil, nil, fmt.Errorf("adopting Secret %s/%s: %w", engineNamespace(c), name, err)
+		return nil, nil, fmt.Errorf("adopting Secret %s/%s: %w", namespace, name, err)
 	}
 	if secret.Labels == nil {
 		secret.Labels = map[string]string{}
 	}
-	maps.Copy(secret.Labels, labelsFor(c, component))
+	maps.Copy(secret.Labels, labels)
 	// The patch carries the metadata only; the optimistic lock makes it fail
 	// rather than apply to a Secret someone changed since it was read.
 	patch := client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})
 	if err := r.Patch(ctx, secret, patch, client.FieldOwner(FieldOwner)); err != nil {
-		return nil, nil, fmt.Errorf("adopting Secret %s/%s: %w", engineNamespace(c), name, err)
+		return nil, nil, fmt.Errorf("adopting Secret %s/%s: %w", namespace, name, err)
 	}
 	return secret, nil, nil
 }
@@ -663,6 +693,74 @@ func (r *CompanyReconciler) orphanKeyring(ctx context.Context, c *crewletaiv1alp
 	patch := client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})
 	if err := r.Patch(ctx, secret, patch, client.FieldOwner(FieldOwner)); err != nil {
 		return fmt.Errorf("keeping the keyring Secret %s/%s: %w", engineNamespace(c), secret.Name, err)
+	}
+	return nil
+}
+
+// placeOperatorSecret is where a Secret of the operator's own credentials
+// (the API tokens, the operate credential) is kept for the Company, and
+// deletes the copy left in the other place. Under a class that publishes no
+// access token it is the operator's own namespace (operatorSecretKey), where
+// no tenant role reads Secrets, so nothing a tenant reads opens the engine's
+// API; otherwise beside the engine. A Secret moved is minted anew there.
+func (r *CompanyReconciler) placeOperatorSecret(
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, name, reason string,
+) (types.NamespacedName, *held, error) {
+	beside := types.NamespacedName{Namespace: engineNamespace(c), Name: name}
+	if render.PublishesAccessToken(class) {
+		return beside, nil, r.deleteOperatorSecret(ctx, c, name)
+	}
+	if r.OperatorNamespace == "" {
+		return beside, &held{
+			reason: reason,
+			message: "The class publishes no access token, so the operator keeps its credentials in its own namespace, " +
+				"which it does not know: set POD_NAMESPACE on the operator's Deployment.",
+		}, nil
+	}
+	if err := r.deleteControlledIn(ctx, c, secretGVK, beside.Namespace, name); err != nil {
+		return beside, nil, err
+	}
+	return operatorSecretKey(c, r.OperatorNamespace, name), nil, nil
+}
+
+// operatorSecretKey is where the operator keeps a Company's Secret of the
+// name given in its own namespace: named for the Company's namespace too,
+// which holds no dot.
+func operatorSecretKey(c *crewletaiv1alpha1.Company, operatorNamespace, name string) types.NamespacedName {
+	return types.NamespacedName{Namespace: operatorNamespace, Name: c.Namespace + "." + name}
+}
+
+// deleteOperatorSecret deletes the Secret of the name given that the operator
+// keeps in its own namespace for the Company (operatorSecretKey), when it
+// made it.
+func (r *CompanyReconciler) deleteOperatorSecret(ctx context.Context, c *crewletaiv1alpha1.Company, name string) error {
+	if r.OperatorNamespace == "" {
+		return nil
+	}
+	key := operatorSecretKey(c, r.OperatorNamespace, name)
+	secret := &corev1.Secret{}
+	if err := r.APIReader.Get(ctx, key, secret); err != nil {
+		return client.IgnoreNotFound(err)
+	}
+	l := secret.Labels
+	if l[managedByLabel] != FieldOwner || l[crewletaiv1alpha1.CompanyLabel] != c.Name ||
+		l[crewletaiv1alpha1.CompanyNamespaceLabel] != c.Namespace {
+		return nil
+	}
+	err := r.Delete(ctx, secret, client.Preconditions{UID: &secret.UID})
+	if client.IgnoreNotFound(err) != nil {
+		return fmt.Errorf("deleting Secret %s: %w", key, err)
+	}
+	return nil
+}
+
+// deleteOperatorSecrets deletes every Secret the operator keeps in its own
+// namespace for the Company, which no owner reference collects.
+func (r *CompanyReconciler) deleteOperatorSecrets(ctx context.Context, c *crewletaiv1alpha1.Company) error {
+	for _, name := range []string{apiTokensSecretName(c), operateSecretName(c)} {
+		if err := r.deleteOperatorSecret(ctx, c, name); err != nil {
+			return err
+		}
 	}
 	return nil
 }

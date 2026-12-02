@@ -17,6 +17,7 @@ import (
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
 	"github.com/crewlet/crewlet-operator/internal/engine"
+	"github.com/crewlet/crewlet-operator/internal/render"
 )
 
 // TestOperateServedFollowsTheEngine pins each answer OperateServed gives for
@@ -131,7 +132,7 @@ func TestInClusterEnginesPresentTheOperateCredential(t *testing.T) {
 		&corev1.Secret{Namespace: tenant, Name: fleetCompany + "-operate", Data: map[string][]byte{
 			crewletaiv1alpha1.OperateCredentialKey: []byte(credential),
 		}},
-		&corev1.Secret{Namespace: tenant, Name: fleetCompany + "-api-tokens", Data: map[string][]byte{"operator": []byte("operator-token")}},
+		&corev1.Secret{Namespace: tenant, Name: fleetCompany + "-api-tokens", Data: map[string][]byte{render.TokenOperator: []byte("operator-token")}},
 	).Build()
 	seen := &presented{}
 	engines := &InClusterEngines{Reader: reader, HTTPClient: &http.Client{Transport: seen}}
@@ -190,6 +191,50 @@ func TestAnIntegrationsHealthIsUnknownWhenTheOperateRoutesFail(t *testing.T) {
 	for _, says := range []string{"GET /operate/v1/integrations", "answered 404"} {
 		if !strings.Contains(got.Message, says) {
 			t.Errorf("the message does not say %q: %s", says, got.Message)
+		}
+	}
+}
+
+// TestInClusterEnginesPreferTheOperatorsOwnNamespace: where the operator keeps
+// a Company's credentials in its own namespace, as under a class that
+// publishes no access token, the resolver presents those, never the copies
+// beside the engine.
+func TestInClusterEnginesPreferTheOperatorsOwnNamespace(t *testing.T) {
+	const tenant, own = "tokenless", "crewlet-system"
+	scheme := runtime.NewScheme()
+	if err := clientgoscheme.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	company := &crewletaiv1alpha1.Company{Namespace: tenant, Name: fleetCompany}
+	keyOf := func(name string) (string, string) {
+		k := operatorSecretKey(company, own, name)
+		return k.Namespace, k.Name
+	}
+	tokensNS, tokensName := keyOf(fleetCompany + "-api-tokens")
+	operateNS, operateName := keyOf(fleetCompany + "-operate")
+	reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(
+		&corev1.Secret{Namespace: tenant, Name: fleetCompany + "-api-tokens", Data: map[string][]byte{render.TokenOperator: []byte("beside")}},
+		&corev1.Secret{Namespace: tenant, Name: fleetCompany + "-operate", Data: map[string][]byte{
+			crewletaiv1alpha1.OperateCredentialKey: []byte("beside")}},
+		&corev1.Secret{Namespace: tokensNS, Name: tokensName, Data: map[string][]byte{render.TokenOperator: []byte("own-token")}},
+		&corev1.Secret{Namespace: operateNS, Name: operateName, Data: map[string][]byte{
+			crewletaiv1alpha1.OperateCredentialKey: []byte("own-credential")}},
+	).Build()
+	seen := &presented{}
+	engines := &InClusterEngines{Reader: reader, HTTPClient: &http.Client{Transport: seen}, OperatorNamespace: own}
+	ctx := context.Background()
+	for want, resolve := range map[string]func(context.Context, *crewletaiv1alpha1.Company) (*engine.Client, error){
+		"own-token": engines.Engine, "own-credential": engines.Operate,
+	} {
+		eng, err := resolve(ctx, company)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := eng.OperateCapabilities(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if seen.auth != "Bearer "+want {
+			t.Errorf("the request carried %q, want %q from the operator's own namespace", seen.auth, want)
 		}
 	}
 }

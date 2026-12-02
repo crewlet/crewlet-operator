@@ -70,9 +70,9 @@ flowchart LR
 | Object | What it is |
 |---|---|
 | Secret `nimbus-keyring` | The keyring of the engine's encrypted secret store: one key per keyring key, named by the key's id (`key-1`), holding base64 of 32 random bytes, the form `crewlet secrets keygen` prints. The annotation `crewlet.ai/active-key-id` names the key that seals new writes. Generated once and never rewritten. |
-| Secret `nimbus-api-tokens` | Bearer tokens for the engine's API: `operator` (the operator's own, never handed out) and, unless the class's `accessToken` is `None`, `access` (for the company's consumers). A token is generated once and never rewritten; the `access` token is added when the class publishes one and removed when it publishes none. |
+| Secret `nimbus-api-tokens` | Bearer tokens for the engine's API: `operator` (the operator's own, never handed out) and, unless the class's `accessToken` is `None`, `access` (for the company's consumers). A token is generated once and never rewritten; the `access` token is added when the class publishes one and removed when it publishes none. Where the class's `accessToken` is `None` it is not here: see [A class that publishes no access token](#a-class-that-publishes-no-access-token). |
 | Secret `nimbus-api-access` | For consumers: the `access` token under `token` and the API's in-cluster URL under `url`. `status.apiAccessSecretRef` names it. Not written, and removed, where the class's `accessToken` is `None`. |
-| Secret `nimbus-operate` | While the class sets `operate`: the credential that opens the engine's operate routes, under `credential`, which the data pod's `crewlet.yaml` holds the SHA-256 of. Generated once and never rewritten; see [The operate grant](#the-operate-grant). |
+| Secret `nimbus-operate` | While the class sets `operate`: the credential that opens the engine's operate routes, under `credential`, which the data pod's `crewlet.yaml` holds the SHA-256 of. Generated once and never rewritten; see [The operate grant](#the-operate-grant). Where the class's `accessToken` is `None` it is not here: see [A class that publishes no access token](#a-class-that-publishes-no-access-token). |
 | Secret `nimbus-bootstrap` | The data pod's `crewlet.yaml`, rendered as [What the engine is given](company-document.md#the-data-pods-crewletyaml) describes, with the keyring, the API tokens and the object store's keys in it; and the values the EngineClass takes from the platform's own Secrets for the engine's environment (the telemetry headers, `podTemplate.spec.env` values from Secrets), under `otlpHeaders` and `env.<NAME>`. |
 | Secret `nimbus-secret-sync` | What the config reconciler last pushed into the engine's secret store: a keyed fingerprint of each value, never the value, by which it decides what to push or remove next ([Applying the document](applying.md)). |
 | ServiceAccount `nimbus-engine` | The engine's identity, carrying the class's `serviceAccount.annotations` for a workload identity. Its token is never mounted: the engine does not call the Kubernetes API. |
@@ -1321,9 +1321,26 @@ An EngineClass with `spec.accessToken: None` gives its companies' engines the
 operator's own token alone: the operator mints no access token, writes no
 `<company>-api-access`, leaves `status.apiAccessSecretRef` unset, and takes
 away an access token and its Secret that an earlier setting of the class left,
-restarting the data pod onto a `crewlet.yaml` without it. Nobody outside the
-operator then holds a credential that opens the engine's API but the
-company's own people, signed in as themselves.
+restarting the data pod onto a `crewlet.yaml` without it.
+
+Nothing a tenant can read then opens the engine's API. The operator keeps
+its own token and the operate credential in its own namespace, as the
+Secrets `<company namespace>.<company>-api-tokens` and
+`<company namespace>.<company>-operate`, where the chart's tenant-access role
+reads no Secret, and deletes the copies beside the engine. The data pod's
+`crewlet.yaml` holds the SHA-256 of each and never the value (the operator's
+token as `api.auth.tokens[].token_sha256`), so neither the bootstrap Secret
+nor the engine pod, where the tenant's code runs, holds a credential to the
+API. A class switched to `None` mints both anew there, since the earlier ones
+were readable beside the engine, and one switched back to `Publish` mints
+them beside the engine again. The only people who reach the API are the
+company's own, signed in as themselves.
+
+That is the API alone. The tenant's code in the engine pod still reads the
+`crewlet.yaml` and the keyring, so it can open the secret store on the data
+volume ([What a tenant can
+read](../guides/multi-tenancy.md#what-a-tenant-can-read)). The operator's
+namespace must not be one the platform lets a tenant read Secrets in.
 
 ```yaml
 apiVersion: crewlet.ai/v1alpha1

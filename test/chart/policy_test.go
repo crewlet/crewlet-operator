@@ -176,6 +176,33 @@ func TestTenantProvisioner(t *testing.T) {
 		}), "")
 	})
 
+	t.Run("reads no Secret in the operator's namespace, where a tokenless class's token is kept", func(t *testing.T) {
+		tenant := namespace(t, "tenant-token", tenantLabels())
+		err := admin.Create(ctx, &corev1.Namespace{Name: releaseNamespace})
+		if client.IgnoreAlreadyExists(err) != nil {
+			t.Fatal(err)
+		}
+		// Where the operator keeps a Company's tokens under a class whose
+		// accessToken is None: <namespace>.<company>-api-tokens.
+		kept := &corev1.Secret{Namespace: releaseNamespace, Name: tenant.Name + "." + tenantName + "-api-tokens",
+			StringData: map[string]string{"operator": "x"}}
+		beside := &corev1.Secret{Namespace: tenant.Name, Name: "engine-config", StringData: map[string]string{"k": "x"}}
+		for _, secret := range []*corev1.Secret{kept, beside} {
+			if err := admin.Create(ctx, secret); err != nil {
+				t.Fatal(err)
+			}
+		}
+		expect(t, admin.Create(ctx, &rbacv1.RoleBinding{
+			Namespace: tenant.Name, Name: "provisioner",
+			RoleRef:  rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: clusterRoleKind, Name: tenantAccessRole},
+			Subjects: []rbacv1.Subject{{Kind: "ServiceAccount", Name: provisionerName, Namespace: provisionerNS}},
+		}), "")
+		// The control: the role reads the tenant's own Secrets.
+		awaitGrant(t, func() error { return p.Get(ctx, client.ObjectKeyFromObject(beside), &corev1.Secret{}) })
+		expect(t, p.Get(ctx, client.ObjectKeyFromObject(kept), &corev1.Secret{}), "forbidden")
+		expect(t, p.List(ctx, &corev1.SecretList{}, client.InNamespace(releaseNamespace)), "forbidden")
+	})
+
 	t.Run("holds no one else to it", func(t *testing.T) {
 		expect(t, admin.Create(ctx, &corev1.Namespace{Name: "admin-made"}), "")
 	})

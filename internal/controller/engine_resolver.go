@@ -46,6 +46,10 @@ type InClusterEngines struct {
 	// HTTPClient carries every engine request, so that the clients built
 	// for each reconcile share one pool of connections.
 	HTTPClient *http.Client
+
+	// OperatorNamespace is the operator's own, where it keeps the credentials
+	// of a Company whose class publishes no access token (operatorSecretKey).
+	OperatorNamespace string
 }
 
 // Engine implements EngineResolver.
@@ -56,10 +60,12 @@ type InClusterEngines struct {
 // is applied, so the first document could never be applied through the
 // Service. The pod's name in the headless Service resolves while the pod
 // runs, ready or not (publishNotReadyAddresses).
+//
+// The tokens are read as operatorSecret finds them.
 func (e *InClusterEngines) Engine(ctx context.Context, c *crewletaiv1alpha1.Company) (*engine.Client, error) {
-	ref := types.NamespacedName{Namespace: engineNamespace(c), Name: apiTokensSecretName(c)}
 	tokens := &corev1.Secret{}
-	if err := e.Reader.Get(ctx, ref, tokens); err != nil {
+	ref, err := e.operatorSecret(ctx, c, apiTokensSecretName(c), tokens)
+	if err != nil {
 		if apierrors.IsNotFound(err) {
 			return nil, fmt.Errorf("the engine's API tokens Secret %s does not exist yet", ref)
 		}
@@ -72,12 +78,29 @@ func (e *InClusterEngines) Engine(ctx context.Context, c *crewletaiv1alpha1.Comp
 	return engine.New(dataPodURL(c), string(token), engine.WithHTTPClient(e.HTTPClient)), nil
 }
 
+// operatorSecret reads into secret the Company's Secret of the name given: the
+// one the operator keeps in its own namespace where it exists, as under a
+// class that publishes no access token, else the one beside the engine. It
+// returns where it read.
+func (e *InClusterEngines) operatorSecret(
+	ctx context.Context, c *crewletaiv1alpha1.Company, name string, secret *corev1.Secret,
+) (types.NamespacedName, error) {
+	if e.OperatorNamespace != "" {
+		own := operatorSecretKey(c, e.OperatorNamespace, name)
+		if err := e.Reader.Get(ctx, own, secret); !apierrors.IsNotFound(err) {
+			return own, err
+		}
+	}
+	beside := types.NamespacedName{Namespace: engineNamespace(c), Name: name}
+	return beside, e.Reader.Get(ctx, beside, secret)
+}
+
 // Operate implements EngineResolver, with the credential from the Company's
 // operate credential Secret, at the same address as Engine.
 func (e *InClusterEngines) Operate(ctx context.Context, c *crewletaiv1alpha1.Company) (*engine.Client, error) {
-	ref := types.NamespacedName{Namespace: engineNamespace(c), Name: operateSecretName(c)}
 	secret := &corev1.Secret{}
-	if err := e.Reader.Get(ctx, ref, secret); err != nil {
+	ref, err := e.operatorSecret(ctx, c, operateSecretName(c), secret)
+	if err != nil {
 		if apierrors.IsNotFound(err) {
 			return nil, fmt.Errorf("the engine's operate credential Secret %s does not exist yet", ref)
 		}

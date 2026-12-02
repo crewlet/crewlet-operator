@@ -301,7 +301,8 @@ var credentialPositions = []credentialPosition{
 	{Tier: tierBootstrap, Path: "api.auth.tokens[].token", Sources: []credentialSource{
 		{Reference: "Secret `<company>-api-tokens`, which the operator generates once (or a platform supplies): " +
 			"key `operator` for the operator's own token, `access` for the one published in `status.apiAccessSecretRef`, " +
-			"where the class's `accessToken` is `Publish`"},
+			"where the class's `accessToken` is `Publish`. Where it is `None`, the operator's token is kept in the " +
+			"operator's own namespace and given as `api.auth.tokens[].token_sha256`, its SHA-256 alone"},
 	}},
 	{Tier: tierBootstrap, Path: "secrets.keys[].material", Sources: []credentialSource{
 		{Reference: "Secret `<company>-keyring`, which the operator generates once (or a platform supplies): " +

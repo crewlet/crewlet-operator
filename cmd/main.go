@@ -173,8 +173,9 @@ func main() {
 		os.Exit(1)
 	}
 	engines := &controller.InClusterEngines{
-		Reader:     mgr.GetAPIReader(),
-		HTTPClient: engine.NewHTTPClient(),
+		Reader:            mgr.GetAPIReader(),
+		HTTPClient:        engine.NewHTTPClient(),
+		OperatorNamespace: operatorNamespace,
 	}
 	if err := (&controller.CompanyReconciler{
 		Client:            mgr.GetClient(),

@@ -12,7 +12,7 @@ api:
     - grants:
       - admin
       id: operator
-      token: test-operator-token-0123456789abcdefghijklm
+      token_sha256: 6a692ca388c9cb1fa572857ae3906f16e50e534cca06bae0077fbbcc774f3e36
   external_url: http://localhost:8080
   host: 0.0.0.0
   port: 8080
