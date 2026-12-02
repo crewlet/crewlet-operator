@@ -119,6 +119,9 @@ func fullCompany(c *v1.Company) {
 	c.Spec.DeletionPolicy = v1.DeletionPolicyDelete
 }
 
+// oidcClient is a Company's client at its class's OpenID Connect issuer.
+const oidcClient = "acme-crewlet"
+
 func TestCompanyValidation(t *testing.T) {
 	env := func(e v1.EnvVar) func(*v1.Company) {
 		return func(c *v1.Company) { c.Spec.Runtime.Env = []v1.EnvVar{e} }
@@ -242,6 +245,34 @@ func TestCompanyValidation(t *testing.T) {
 			name:   "a step-up window past a day is refused",
 			mutate: func(c *v1.Company) { c.Spec.SignIn.StepUpSeconds = secondsPerDay + 1 },
 			want:   "spec.signIn.stepUpSeconds in body should be less than or equal to 86400",
+		},
+		{
+			name:   "a client at the issuer is accepted",
+			mutate: func(c *v1.Company) { c.Spec.SignIn.OIDCClientID = oidcClient },
+		},
+		{
+			name: "a client at the issuer with a week's sessions is accepted",
+			mutate: func(c *v1.Company) {
+				c.Spec.SignIn = v1.CompanySignInSettings{OIDCClientID: oidcClient, SessionLifetimeSeconds: 604800}
+			},
+		},
+		{
+			name: "a client at the issuer with sessions past a week is refused",
+			mutate: func(c *v1.Company) {
+				c.Spec.SignIn = v1.CompanySignInSettings{OIDCClientID: oidcClient, SessionLifetimeSeconds: 604801}
+			},
+			want: "with oidcClientID, sessionLifetimeSeconds may be at most 604800",
+		},
+		{
+			// RFC 6749's client id is printable ASCII, and no issuer mints one with a space.
+			name:   "a client id with a space is refused",
+			mutate: func(c *v1.Company) { c.Spec.SignIn.OIDCClientID = "acme crewlet" },
+			want:   "spec.signIn.oidcClientID in body should match",
+		},
+		{
+			name:   "a client id past 255 characters is refused",
+			mutate: func(c *v1.Company) { c.Spec.SignIn.OIDCClientID = strings.Repeat("c", 256) },
+			want:   "spec.signIn.oidcClientID: Too long",
 		},
 		{name: "an inbox horizon of a month is accepted", mutate: inbox(30 * secondsPerDay)},
 		{name: "an inbox horizon of ten years is accepted", mutate: inbox(3650 * secondsPerDay)},

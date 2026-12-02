@@ -219,11 +219,14 @@ func artifactHostShape(host, template, apex string) bool {
 	return len(first) == artifactLabelLen+len(suffix) && strings.HasSuffix(first, suffix)
 }
 
-// artifactLoopbackHost is config.loopbackHost: localhost, a name under it, or
-// a loopback IP.
+// artifactLoopbackHost is httpx.LoopbackHost, which the engine's artifact
+// address rule reads: localhost or a name under it (a label before
+// ".localhost", so ".localhost" alone is none), in any case, or a loopback IP.
 func artifactLoopbackHost(host string) bool {
-	host = strings.ToLower(strings.Trim(host, "[]"))
-	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+	host = strings.Trim(host, "[]")
+	const suffix = ".localhost"
+	if strings.EqualFold(host, "localhost") ||
+		(len(host) > len(suffix) && strings.EqualFold(host[len(host)-len(suffix):], suffix)) {
 		return true
 	}
 	ip := net.ParseIP(host)
