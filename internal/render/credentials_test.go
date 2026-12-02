@@ -702,7 +702,10 @@ func TestBootstrapCredentialsSitOnlyAtMarkedPositions(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			credentials := []string{in.Tokens.Operator, in.Tokens.Access}
+			credentials := []string{in.Tokens.Operator}
+			if PublishesAccessToken(in.Class) {
+				credentials = append(credentials, in.Tokens.Access)
+			}
 			for _, material := range in.Keyring.Keys {
 				credentials = append(credentials, material)
 			}
@@ -717,6 +720,9 @@ func TestBootstrapCredentialsSitOnlyAtMarkedPositions(t *testing.T) {
 				case in.OperateCredential != "" && strings.Contains(value, in.OperateCredential):
 					// Only its digest is written: no position holds it.
 					t.Errorf("%s holds the operate credential", p)
+				case !PublishesAccessToken(in.Class) && strings.Contains(value, in.Tokens.Access):
+					// The class publishes none, so the engine is given none.
+					t.Errorf("%s holds the access token, which the class publishes none of", p)
 				case marked && position.Unsupported != "":
 					t.Errorf("%s is filled, and credentialPositions says v1alpha1 offers nothing to fill it with", p)
 				case marked && !slices.Contains(credentials, value):

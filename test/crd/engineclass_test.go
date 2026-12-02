@@ -59,6 +59,7 @@ func TestEngineClassDefaults(t *testing.T) {
 		{"networkPolicy.mode", s.NetworkPolicy.Mode, v1.NetworkPolicyIsolated},
 		{"namespaces.mode", s.Namespaces.Mode, v1.CompanyNamespacesShared},
 		{"seatPools", s.SeatPools, v1.SeatPoolSettings{Policy: v1.SeatPoolsForbidden}},
+		{"accessToken", s.AccessToken, v1.AccessTokenPublish},
 	} {
 		if !equal(c.got, c.want) {
 			t.Errorf("%s defaulted to %v, want %v", c.field, c.got, c.want)
@@ -1911,6 +1912,19 @@ func TestEngineClassOperate(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect(t, k8sClient.Create(ctx, empty), "spec.operate.allowedSources: Required value")
+}
+
+// TestEngineClassAccessToken covers spec.accessToken: Publish and None, and
+// nothing else.
+func TestEngineClassAccessToken(t *testing.T) {
+	policy := func(p v1.AccessTokenPolicy) func(*v1.EngineClass) {
+		return func(c *v1.EngineClass) { c.Spec.AccessToken = p }
+	}
+	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
+		{name: "Publish is accepted", mutate: policy(v1.AccessTokenPublish)},
+		{name: "None is accepted", mutate: policy(v1.AccessTokenNone)},
+		{name: "another value is refused", mutate: policy("Hidden"), want: "spec.accessToken: Unsupported value"},
+	})
 }
 
 // TestEngineClassFloorFollowsTheObjects covers the floor on a class's data

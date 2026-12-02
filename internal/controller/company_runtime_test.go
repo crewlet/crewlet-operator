@@ -38,6 +38,11 @@ import (
 	"github.com/crewlet/crewlet-operator/internal/render"
 )
 
+// supplierKind is the kind of the object that stands for a platform's own
+// controller of a Secret it supplies: any object can be a Secret's
+// controller, and a ConfigMap is the simplest.
+const supplierKind = "ConfigMap"
+
 // operatorNamespace stands for the namespace the operator runs in.
 const operatorNamespace = "crewlet-system"
 
@@ -894,7 +899,7 @@ var _ = Describe("Company runtime", func() {
 				Namespace: namespace,
 				Name:      operateName,
 				OwnerReferences: []metav1.OwnerReference{{
-					APIVersion: "v1", Kind: "ConfigMap", Name: supplier.Name, UID: supplier.UID, Controller: new(true),
+					APIVersion: "v1", Kind: supplierKind, Name: supplier.Name, UID: supplier.UID, Controller: new(true),
 				}},
 				Data: map[string][]byte{crewletaiv1alpha1.OperateCredentialKey: []byte("supplied-operate-credential")},
 			}
@@ -934,6 +939,71 @@ var _ = Describe("Company runtime", func() {
 			updateClass(class, func(c *crewletaiv1alpha1.EngineClass) { c.Spec.Operate = crewletaiv1alpha1.OperateSettings{} })
 			reconciled(company)
 			get(&corev1.Secret{}, operateName)
+		})
+	})
+
+	Context("a class that publishes no access token", func() {
+		none := func(c *crewletaiv1alpha1.EngineClass) { c.Spec.AccessToken = crewletaiv1alpha1.AccessTokenNone }
+
+		It("mints the operator's token alone and publishes none", func() {
+			class := newClass(none)
+			company := reconciled(newCompany(class.Name))
+			tokens := &corev1.Secret{}
+			get(tokens, tokensName)
+			Expect(slices.Sorted(maps.Keys(tokens.Data))).To(Equal([]string{render.TokenOperator}))
+			absent(&corev1.Secret{}, accessName)
+			Expect(company.Status.APIAccessSecretRef.Name).To(BeEmpty())
+			bootstrap := &corev1.Secret{}
+			get(bootstrap, bootstrapName)
+			Expect(bootstrap.Data[configFile]).To(Equal(expectedBootstrap(company, class).YAML))
+			Expect(string(bootstrap.Data[configFile])).NotTo(ContainSubstring("id: " + render.TokenAccess))
+		})
+
+		It("takes the access token away when the class stops publishing it, and mints a new one when it starts again", func() {
+			class := newClass()
+			company := reconciled(newCompany(class.Name))
+			before := &corev1.Secret{}
+			get(before, tokensName)
+			get(&corev1.Secret{}, accessName)
+
+			updateClass(class, none)
+			company = reconciled(company)
+			tokens := &corev1.Secret{}
+			get(tokens, tokensName)
+			Expect(tokens.Data).To(Equal(map[string][]byte{render.TokenOperator: before.Data[render.TokenOperator]}))
+			absent(&corev1.Secret{}, accessName)
+			Expect(company.Status.APIAccessSecretRef.Name).To(BeEmpty())
+			bootstrap := &corev1.Secret{}
+			get(bootstrap, bootstrapName)
+			Expect(string(bootstrap.Data[configFile])).NotTo(ContainSubstring(string(before.Data[render.TokenAccess])))
+
+			updateClass(class, func(c *crewletaiv1alpha1.EngineClass) { c.Spec.AccessToken = crewletaiv1alpha1.AccessTokenPublish })
+			company = reconciled(company)
+			get(tokens, tokensName)
+			Expect(tokens.Data[render.TokenOperator]).To(Equal(before.Data[render.TokenOperator]))
+			Expect(len(tokens.Data[render.TokenAccess])).To(BeNumerically(">=", 43))
+			Expect(tokens.Data[render.TokenAccess]).NotTo(Equal(before.Data[render.TokenAccess]))
+			access := &corev1.Secret{}
+			get(access, accessName)
+			Expect(access.Data[crewletaiv1alpha1.APIAccessTokenKey]).To(Equal(tokens.Data[render.TokenAccess]))
+			Expect(company.Status.APIAccessSecretRef.Name).To(Equal(accessName))
+		})
+
+		It("runs on a supplied tokens Secret that holds the operator's token alone", func() {
+			class := newClass(none)
+			supplier := &corev1.ConfigMap{Namespace: namespace, Name: "token-supplier"}
+			Expect(k8sClient.Create(ctx, supplier)).To(Succeed())
+			Expect(k8sClient.Create(ctx, &corev1.Secret{
+				Namespace: namespace,
+				Name:      tokensName,
+				OwnerReferences: []metav1.OwnerReference{{
+					APIVersion: "v1", Kind: supplierKind, Name: supplier.Name, UID: supplier.UID, Controller: new(true),
+				}},
+				Data: map[string][]byte{render.TokenOperator: []byte(strings.Repeat("0123456789abcdef", 4))},
+			})).To(Succeed())
+			company := reconciled(newCompany(class.Name))
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonPodsNotReady))
+			absent(&corev1.Secret{}, accessName)
 		})
 	})
 
@@ -1059,7 +1129,7 @@ var _ = Describe("Company runtime", func() {
 			Namespace: namespace,
 			Name:      tokensName,
 			OwnerReferences: []metav1.OwnerReference{{
-				APIVersion: "v1", Kind: "ConfigMap", Name: supplier.Name, UID: supplier.UID, Controller: new(true),
+				APIVersion: "v1", Kind: supplierKind, Name: supplier.Name, UID: supplier.UID, Controller: new(true),
 			}},
 			Data: map[string][]byte{render.TokenOperator: []byte(suppliedOperator)},
 		}

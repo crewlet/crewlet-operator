@@ -1470,6 +1470,22 @@ type OperateSettings struct {
 	AllowedSources []string `json:"allowedSources,omitempty"`
 }
 
+// AccessTokenPolicy is whether a class's companies get an access token for
+// their consumers.
+// +kubebuilder:validation:Enum=Publish;None
+type AccessTokenPolicy string
+
+// The access token policies.
+const (
+	// AccessTokenPublish mints an access token per company, which holds
+	// Crewlet's admin grant, and publishes it in the Secret the Company's
+	// status.apiAccessSecretRef names.
+	AccessTokenPublish AccessTokenPolicy = "Publish"
+	// AccessTokenNone mints no access token and publishes none: the engine
+	// knows the operator's own token alone.
+	AccessTokenNone AccessTokenPolicy = "None"
+)
+
 // SecondFactor is whether the companies of a class must require a second factor
 // of a person signing in with a password, or may let them sign in with the
 // password alone. It maps onto Crewlet's api.auth.limits.second_factor
@@ -1768,6 +1784,17 @@ type EngineClassSpec struct {
 	// company's data pod.
 	// +optional
 	Operate OperateSettings `json:"operate,omitzero"`
+
+	// accessToken is whether each company's engine gets a token for its
+	// consumers beside the operator's own: Publish, the default, mints one
+	// and publishes it with the API's address in the Secret the Company's
+	// status.apiAccessSecretRef names; None mints and publishes none, so no
+	// bearer token but the operator's opens the engine's API, and the
+	// company's first person comes from its founder seed (spec.founder).
+	// Crewlet's api.auth.tokens. A change restarts each company's data pod.
+	// +optional
+	// +default="Publish"
+	AccessToken AccessTokenPolicy `json:"accessToken,omitempty"`
 }
 
 // EngineClassStatus is what the operator observed about an EngineClass.

@@ -531,7 +531,8 @@ The operator generates two Secrets for every company and never rewrites them:
   `crewlet.ai/active-key-id` names the key that seals new writes.
 - `<company>-api-tokens`: the operator's own token and the one for the
   company's consumers, which is also published, with the API's address, in
-  the Secret `status.apiAccessSecretRef` names. A platform may supply this
+  the Secret `status.apiAccessSecretRef` names; a class whose `accessToken`
+  is `None` has the operator's alone, and no access Secret. A platform may supply this
   one too; each token must be at least 43 characters of base64, base64url
   or hex (32 random bytes: `openssl rand -base64 32`), or the pod is held
   back with `RuntimeReady=False APITokensInvalid`.

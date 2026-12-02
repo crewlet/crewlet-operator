@@ -148,17 +148,20 @@ func (r *CompanyReconciler) dataClaims(ctx context.Context, c *crewletaiv1alpha1
 }
 
 // ensureAPITokens returns the company's API tokens Secret, creating it with
-// two fresh tokens if it does not exist. It is never rewritten either: the
-// consumers of the access token hold a copy of it.
-func (r *CompanyReconciler) ensureAPITokens(ctx context.Context, c *crewletaiv1alpha1.Company) (*corev1.Secret, *held, error) {
+// fresh tokens if it does not exist: the operator's own, and the access token
+// where the class publishes one. A token is never rewritten: the consumers of
+// the access token hold a copy of it.
+func (r *CompanyReconciler) ensureAPITokens(
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+) (*corev1.Secret, *held, error) {
 	return r.ensureGenerated(ctx, c, apiTokensSecretName(c), componentAPI, func() (*corev1.Secret, *held, error) {
 		data := map[string][]byte{}
-		for _, id := range []string{render.TokenOperator, render.TokenAccess} {
-			token := make([]byte, apiTokenBytes)
-			if _, err := rand.Read(token); err != nil {
-				return nil, nil, fmt.Errorf("generating the %s API token: %w", id, err)
+		for _, id := range tokenIDs(class) {
+			token, err := newAPIToken(id)
+			if err != nil {
+				return nil, nil, err
 			}
-			data[id] = []byte(base64.RawURLEncoding.EncodeToString(token))
+			data[id] = token
 		}
 		return &corev1.Secret{Data: data}, nil, nil
 	})
@@ -212,6 +215,57 @@ func checkOperateCredential(operate, tokens *corev1.Secret) *held {
 			"of the engine's API tokens; or delete the Secret to have the operator generate it.",
 			operate.Namespace, operate.Name, problem, key, minAPITokenLength, apiTokenBytes),
 	}
+}
+
+// tokenIDs are the ids of the API tokens a class's companies' engines hold.
+func tokenIDs(class *crewletaiv1alpha1.EngineClass) []string {
+	if render.PublishesAccessToken(class) {
+		return []string{render.TokenOperator, render.TokenAccess}
+	}
+	return []string{render.TokenOperator}
+}
+
+// newAPIToken is a fresh API token: apiTokenBytes random bytes in unpadded
+// base64url.
+func newAPIToken(id string) ([]byte, error) {
+	token := make([]byte, apiTokenBytes)
+	if _, err := rand.Read(token); err != nil {
+		return nil, fmt.Errorf("generating the %s API token: %w", id, err)
+	}
+	return []byte(base64.RawURLEncoding.EncodeToString(token)), nil
+}
+
+// syncAccessToken gives a tokens Secret the Company controls the access token
+// its class asks for: a fresh one where the class publishes one and the
+// Secret holds none, and none where the class publishes none, so no token the
+// engine is not given is left behind. The operator's token is never touched;
+// a Secret another controller supplies is its to keep.
+func (r *CompanyReconciler) syncAccessToken(
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, tokens *corev1.Secret,
+) (*corev1.Secret, error) {
+	_, holds := tokens.Data[render.TokenAccess]
+	publishes := render.PublishesAccessToken(class)
+	if !metav1.IsControlledBy(tokens, c) || holds == publishes {
+		return tokens, nil
+	}
+	base := tokens.DeepCopy()
+	if publishes {
+		token, err := newAPIToken(render.TokenAccess)
+		if err != nil {
+			return nil, err
+		}
+		if tokens.Data == nil {
+			tokens.Data = map[string][]byte{}
+		}
+		tokens.Data[render.TokenAccess] = token
+	} else {
+		delete(tokens.Data, render.TokenAccess)
+	}
+	patch := client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})
+	if err := r.Patch(ctx, tokens, patch, client.FieldOwner(FieldOwner)); err != nil {
+		return nil, fmt.Errorf("changing the access token of Secret %s/%s: %w", tokens.Namespace, tokens.Name, err)
+	}
+	return tokens, nil
 }
 
 // ensureGenerated returns the Secret of the name given, creating it from
@@ -300,9 +354,9 @@ func isPreviousCompany(owner *metav1.OwnerReference, c *crewletaiv1alpha1.Compan
 // be handed an empty one, and a short one opens the company's configuration
 // and secret store to whoever guesses it. The operator never rewrites the
 // Secret, since the consumers of the access token hold a copy of it.
-func checkTokens(tokens *corev1.Secret) *held {
+func checkTokens(tokens *corev1.Secret, class *crewletaiv1alpha1.EngineClass) *held {
 	var problems []string
-	for _, id := range []string{render.TokenOperator, render.TokenAccess} {
+	for _, id := range tokenIDs(class) {
 		switch token := tokens.Data[id]; {
 		case len(token) == 0:
 			problems = append(problems, "it has no key "+id)
@@ -317,10 +371,10 @@ func checkTokens(tokens *corev1.Secret) *held {
 	}
 	return &held{
 		reason: crewletaiv1alpha1.ReasonAPITokensInvalid,
-		message: fmt.Sprintf("Secret %s/%s does not hold the engine's API tokens: %s. Each of %s and %s must be at least %d "+
+		message: fmt.Sprintf("Secret %s/%s does not hold the engine's API tokens: %s. Each of %s must be at least %d "+
 			"characters of base64, base64url or hex, as long as %d random bytes in unpadded base64url (`openssl rand -base64 32` "+
 			"prints one); or delete the Secret to have the operator generate it.",
-			tokens.Namespace, tokens.Name, strings.Join(problems, "; "), render.TokenOperator, render.TokenAccess,
+			tokens.Namespace, tokens.Name, strings.Join(problems, "; "), strings.Join(tokenIDs(class), " and "),
 			minAPITokenLength, apiTokenBytes),
 	}
 }
@@ -336,7 +390,8 @@ func keyringOf(secret *corev1.Secret) render.Keyring {
 	return render.Keyring{ActiveKeyID: secret.Annotations[KeyringActiveKeyAnnotation], Keys: keys}
 }
 
-// tokensOf reads the API tokens a tokens Secret holds.
+// tokensOf reads the API tokens a tokens Secret holds. render.Bootstrap gives
+// the engine the access token only where the class publishes one.
 func tokensOf(secret *corev1.Secret) render.APITokens {
 	return render.APITokens{
 		Operator: string(secret.Data[render.TokenOperator]),
@@ -369,6 +424,28 @@ func (r *CompanyReconciler) applyAPIAccess(ctx context.Context, c *crewletaiv1al
 			crewletaiv1alpha1.APIAccessURLKey:   []byte(apiURL(c)),
 		})
 	return r.apply(ctx, c, secretGVK, apiAccessSecretName(c), secret)
+}
+
+// removeAPIAccess deletes the Secret status.apiAccessSecretRef named, for a
+// class that publishes no access token: the token it holds no longer opens
+// the engine. One the Company does not control is not the operator's.
+func (r *CompanyReconciler) removeAPIAccess(ctx context.Context, c *crewletaiv1alpha1.Company) error {
+	secret := &corev1.Secret{}
+	err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: c.Namespace, Name: apiAccessSecretName(c)}, secret)
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("reading Secret %s/%s: %w", c.Namespace, apiAccessSecretName(c), err)
+	}
+	if !metav1.IsControlledBy(secret, c) {
+		return nil
+	}
+	err = r.Delete(ctx, secret, client.Preconditions{UID: &secret.UID})
+	if err != nil && !apierrors.IsNotFound(err) {
+		return fmt.Errorf("deleting Secret %s/%s: %w", c.Namespace, secret.Name, err)
+	}
+	return nil
 }
 
 // platformValue is one value the engine's pods are given from a Secret the

@@ -28,16 +28,17 @@ func TestIdentityClaimedFollowsTheEngine(t *testing.T) {
 	)
 	seven := []string{seatAna, "bo", "cy", "dee", "eve", "fay", "gus"}
 	for _, c := range []struct {
-		name    string
-		health  engine.Health
-		err     error
-		seats   []string
-		founder crewletaiv1alpha1.FounderSeed
-		seed    *founderSeedState
-		status  metav1.ConditionStatus
-		reason  string
-		says    []string
-		saysNot []string
+		name     string
+		health   engine.Health
+		err      error
+		seats    []string
+		founder  crewletaiv1alpha1.FounderSeed
+		seed     *founderSeedState
+		noAccess bool
+		status   metav1.ConditionStatus
+		reason   string
+		says     []string
+		saysNot  []string
 	}{
 		{
 			name: "somebody joined", health: engine.Health{Identity: engine.IdentityReady}, seats: []string{seatFounder},
@@ -110,6 +111,20 @@ func TestIdentityClaimedFollowsTheEngine(t *testing.T) {
 			says: []string{"remove spec.founder, and then Secret acme-founder"},
 		},
 		{
+			name: "nobody yet, and no access token", health: engine.Health{Identity: engine.IdentityUnclaimed},
+			seats: []string{seatFounder}, noAccess: true,
+			status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonUnclaimed,
+			says:    []string{"Its Human seats are founder.", "spec.accessToken None", "spec.founder"},
+			saysNot: []string{access, "crewlet iam"},
+		},
+		{
+			name: "nobody yet, with a founder seed and no access token", health: engine.Health{Identity: engine.IdentityUnclaimed},
+			seats: []string{seatFounder}, founder: founderSeed, seed: &founderSeedState{id: seedID}, noAccess: true,
+			status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonUnclaimed,
+			says:    []string{"has not issued the invitation"},
+			saysNot: []string{access, "crewlet iam"},
+		},
+		{
 			name: "nobody can", health: engine.Health{Identity: engine.IdentityUnclaimed},
 			status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonNoHumanSeat,
 			says: []string{"no Human seat"}, saysNot: []string{access},
@@ -131,7 +146,11 @@ func TestIdentityClaimedFollowsTheEngine(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			company := &crewletaiv1alpha1.Company{Spec: crewletaiv1alpha1.CompanySpec{Founder: c.founder}}
 			company.Status.Endpoints.DashboardBaseURL = dashboard
-			got := identityClaimed(c.health, c.err, c.seats, access, dataPod, company, c.seed)
+			secret := access
+			if c.noAccess {
+				secret = ""
+			}
+			got := identityClaimed(c.health, c.err, c.seats, secret, dataPod, company, c.seed)
 			if got.Type != crewletaiv1alpha1.ConditionIdentityClaimed || got.Status != c.status || got.Reason != c.reason {
 				t.Fatalf("identityClaimed() = %s %s %s, want %s %s", got.Type, got.Status, got.Reason, c.status, c.reason)
 			}

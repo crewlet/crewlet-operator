@@ -1079,6 +1079,27 @@ func TestContractFounderSeedLifecycle(t *testing.T) {
 	})
 }
 
+// TestContractNoAccessTokenOpensNothing runs a data pod whose class publishes
+// no access token, as the operator renders it: the engine admits the
+// operator's token and refuses the access token it was handed, which the
+// crewlet.yaml does not hold.
+func TestContractNoAccessTokenOpensNothing(t *testing.T) {
+	c := bootstrapCases()[0]
+	c.accessToken = v1alpha1.AccessTokenNone
+	e, doc := startDataPod(t, c.input(t))
+	if bytes.Contains(doc.YAML, []byte(testTokens.Access)) {
+		t.Fatalf("the data pod's crewlet.yaml holds the access token:\n%s", doc.YAML)
+	}
+	// An engine with no company yet answers its read of the document so to
+	// a credential it admits.
+	if _, err := e.Client().ActiveConfig(t.Context()); !errors.Is(err, engine.ErrNoActiveRevision) {
+		t.Fatalf("ActiveConfig() with the operator's token = %v, want ErrNoActiveRevision", err)
+	}
+	if _, err := engine.New(e.URL, e.AccessToken).ActiveConfig(t.Context()); !errors.Is(err, engine.ErrUnauthorized) {
+		t.Errorf("ActiveConfig() with the access token = %v, want ErrUnauthorized", err)
+	}
+}
+
 // TestContractS3BucketAndRegion ties the API's rules on an EngineClass's
 // spec.objects.s3 region and bucket, which become store.objects.s3's, to
 // Crewlet's (config.StoreObjects.validate, over the trim of every Tier A

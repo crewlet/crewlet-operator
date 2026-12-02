@@ -2134,7 +2134,11 @@ func (run *configRun) readHealth(ctx context.Context, eng *engine.Client) (engin
 	if run.company.Spec.Founder.Seat != "" && healthErr == nil && health.Identity == engine.IdentityUnclaimed {
 		seed = run.founderSeed(ctx, eng)
 	}
-	run.identityClaimed = identityClaimed(health, healthErr, run.humanSeats(ctx), apiAccessSecretName(run.company),
+	access := ""
+	if render.PublishesAccessToken(run.class) {
+		access = apiAccessSecretName(run.company)
+	}
+	run.identityClaimed = identityClaimed(health, healthErr, run.humanSeats(ctx), access,
 		dataStatefulSetName(run.company)+"-0", run.company, seed)
 
 	tools, err := eng.Integrations(ctx)
@@ -2353,7 +2357,8 @@ func (run *configRun) founderSeed(ctx context.Context, eng *engine.Client) *foun
 // iam` runs in: it reads the node to reach from a crewlet.yaml, which only
 // the engine's pods hold. A Company with a founder seed is told where its
 // invitation stands (seed, nil before anybody could read it) and, once
-// somebody has joined, to remove the seed.
+// somebody has joined, to remove the seed. One whose class publishes no
+// access token (accessSecret empty) is told to seed its first person.
 //
 // A company that has never had anybody join is the state of every new
 // company, and nothing else tells whoever created it that the next step is
@@ -2365,10 +2370,13 @@ func identityClaimed(
 ) *metav1.Condition {
 	founder := company.Spec.Founder
 	c := &metav1.Condition{Type: crewletaiv1alpha1.ConditionIdentityClaimed}
-	tokenWay := fmt.Sprintf("Bring the first person in with the access token in Secret %s (status.apiAccessSecretRef): "+
-		"sign in to the dashboard with it and invite or add yourself onto your seat, or run `crewlet iam invite <email> "+
-		"-seat <handle> -grants admin -config %s/%s -api http://127.0.0.1:%d` in pod %s with it in CREWLET_API_TOKEN.",
-		accessSecret, configDir, configFile, render.APIPort, dataPod)
+	tokenWay := ""
+	if accessSecret != "" {
+		tokenWay = fmt.Sprintf(" Bring the first person in with the access token in Secret %s (status.apiAccessSecretRef): "+
+			"sign in to the dashboard with it and invite or add yourself onto your seat, or run `crewlet iam invite <email> "+
+			"-seat <handle> -grants admin -config %s/%s -api http://127.0.0.1:%d` in pod %s with it in CREWLET_API_TOKEN.",
+			accessSecret, configDir, configFile, render.APIPort, dataPod)
+	}
 	switch {
 	case err != nil:
 		c.Status, c.Reason = metav1.ConditionUnknown, crewletaiv1alpha1.ReasonIdentityNotReported
@@ -2387,10 +2395,15 @@ func identityClaimed(
 			"Add a Seat of kind Human for each person who signs in to the engine's dashboard."
 	case health.Identity == engine.IdentityUnclaimed && founder.Seat != "":
 		c.Status, c.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonUnclaimed
-		c.Message = "Nobody has joined the company yet. " + founderSeedSays(company, humanSeats, seed) + " " + tokenWay
+		c.Message = "Nobody has joined the company yet. " + founderSeedSays(company, humanSeats, seed) + tokenWay
+	case health.Identity == engine.IdentityUnclaimed && accessSecret == "":
+		c.Status, c.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonUnclaimed
+		c.Message = fmt.Sprintf("Nobody has joined the company yet. Its Human seats are %s. Its class publishes no access "+
+			"token (spec.accessToken None): seed the first person with the Company's spec.founder, whose invitation "+
+			"the engine issues itself while nobody has joined.", seatList(humanSeats))
 	case health.Identity == engine.IdentityUnclaimed:
 		c.Status, c.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonUnclaimed
-		c.Message = fmt.Sprintf("Nobody has joined the company yet. Its Human seats are %s. %s", seatList(humanSeats), tokenWay)
+		c.Message = fmt.Sprintf("Nobody has joined the company yet. Its Human seats are %s.%s", seatList(humanSeats), tokenWay)
 	case health.Identity == "":
 		c.Status, c.Reason = metav1.ConditionUnknown, crewletaiv1alpha1.ReasonIdentityNotReported
 		c.Message = "The engine did not say whether anybody has joined the company."

@@ -65,6 +65,9 @@ type bootstrapCase struct {
 	dictation v1alpha1.DictationSettings
 	// founder is the Company's founder seed.
 	founder *FounderInvitation
+	// accessToken is the class's spec.accessToken, which a case rendered
+	// from another's input gives that input's class.
+	accessToken v1alpha1.AccessTokenPolicy
 	// operate is the class's operate grant, which a case rendered from
 	// another's input gives that input's class, with testOperateCredential.
 	operate []string
@@ -167,6 +170,12 @@ func bootstrapCases() []bootstrapCase {
 			name: caseFounder, from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
 			founder: &testFounder,
 		},
+		// A class that publishes no access token, whose company seeds its
+		// first person: the engine knows the operator's token alone.
+		{
+			name: caseNoAccessToken, from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
+			founder: &testFounder, accessToken: v1alpha1.AccessTokenNone,
+		},
 		// A class that grants the operator the operate routes.
 		{
 			name: caseOperate, from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
@@ -193,6 +202,10 @@ var testFounder = FounderInvitation{
 	Seat: caseFounder, Email: "founder@acme.example", InvitationID: "01937b6a-2f4c-7d8e-9a1b-2c3d4e5f6a7b",
 	Secret: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
 }
+
+// caseNoAccessToken is the bootstrap case whose class publishes no access
+// token.
+const caseNoAccessToken = "no-access-token"
 
 // caseOperate is the bootstrap case whose class grants the operate routes.
 const caseOperate = "operate"
@@ -253,6 +266,9 @@ func (c *bootstrapCase) input(t *testing.T) *BootstrapInput {
 	if c.operate != nil {
 		in.Class.Spec.Operate.AllowedSources = c.operate
 		in.OperateCredential = testOperateCredential
+	}
+	if c.accessToken != "" {
+		in.Class.Spec.AccessToken = c.accessToken
 	}
 	return in
 }

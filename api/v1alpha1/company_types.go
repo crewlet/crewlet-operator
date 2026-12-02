@@ -2062,7 +2062,8 @@ type CompanyStatus struct {
 	// (APIAccessTokenKey) and the API's in-cluster base URL under the key
 	// url (APIAccessURLKey). It is for the company's consumers (a control
 	// plane, a dashboard); the operator uses a token of its own, so revoking
-	// this one never locks the operator out.
+	// this one never locks the operator out. Unset where the class's
+	// spec.accessToken is None, which publishes no token.
 	//
 	// The token holds Crewlet's admin grant, which takes in every app, so
 	// whoever holds it can rewrite the company document where the operator

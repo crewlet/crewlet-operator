@@ -273,8 +273,25 @@ type Keyring struct {
 }
 
 // APITokens are the engine's two bearer tokens (TokenOperator, TokenAccess).
+// Access is empty where the class publishes no access token.
 type APITokens struct {
 	Operator, Access string
+}
+
+// PublishesAccessToken reports whether a class's companies get an access token
+// for their consumers (spec.accessToken), Publish unless it says None.
+func PublishesAccessToken(class *v1alpha1.EngineClass) bool {
+	return class.Spec.AccessToken != v1alpha1.AccessTokenNone
+}
+
+// apiTokensOf is api.auth.tokens: the operator's own, and the access token where
+// the class publishes one.
+func apiTokensOf(class *v1alpha1.EngineClass, tokens APITokens) []apiTokenDoc {
+	out := []apiTokenDoc{{ID: TokenOperator, Token: tokens.Operator, Grants: []string{grantAdmin}}}
+	if PublishesAccessToken(class) {
+		out = append(out, apiTokenDoc{ID: TokenAccess, Token: tokens.Access, Grants: []string{grantAdmin}})
+	}
+	return out
 }
 
 // S3Credentials are the keys the engine reaches an S3 bucket with.
@@ -438,10 +455,10 @@ const adminServe = "serve"
 // least the operator's own can: every route the operator calls is admin's in
 // Crewlet's authority table (the company document, the secret store, the
 // fleet, the integrations, and the pause tools for a token bound to no
-// seat), and admin cannot be split. The token the Company publishes holds it
-// so that a platform can do with it what the operator does, and put a
-// company's first person on their seat, which a person's own machine token
-// never can.
+// seat), and admin cannot be split. The token the Company publishes, where its
+// class publishes one, holds it so that a platform can do with it what the
+// operator does, and put a company's first person on their seat, which a
+// person's own machine token never can.
 const grantAdmin = "admin"
 
 type storeDoc struct {
@@ -622,8 +639,9 @@ const keyringKeyBytes = 32
 // workers and runs the seats placed in the pool data. It serves the API on
 // APIPort, the routes outside parties call on PublicPort alone, and artifacts
 // on ArtifactsPort where the Company has an artifact origin. It serves
-// admin, and both API tokens hold admin (see grantAdmin); every other
-// credential is a person's, which Crewlet's own identity directory holds.
+// admin, and its API tokens hold admin (see grantAdmin): the operator's, and
+// the access token where the class publishes one (PublishesAccessToken); every
+// other credential is a person's, which Crewlet's own identity directory holds.
 //
 // The document is shaped for a fleet from the first start, so that seat pods
 // can join without migrating anything: coordination is the replicated
@@ -714,11 +732,8 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 			Public:         &apiPublicDoc{Port: PublicPort, ExternalURL: in.PublicURL},
 			Artifacts:      artifactsOf(in.ArtifactsURL),
 			Auth: &apiAuthDoc{
-				Admin: adminServe,
-				Tokens: []apiTokenDoc{
-					{ID: TokenOperator, Token: in.Tokens.Operator, Grants: []string{grantAdmin}},
-					{ID: TokenAccess, Token: in.Tokens.Access, Grants: []string{grantAdmin}},
-				},
+				Admin:          adminServe,
+				Tokens:         apiTokensOf(in.Class, in.Tokens),
 				CompanyWriters: companyWriters(ManagementPolicyOf(in.Company)),
 				AllowedOrigins: in.AllowedOrigins,
 				Limits:         signInLimits(signIn),

@@ -72,13 +72,17 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	if err != nil {
 		return err
 	}
-	tokens, tokensHeld, err := r.ensureAPITokens(ctx, c)
+	tokens, tokensHeld, err := r.ensureAPITokens(ctx, c, class)
 	if err != nil {
 		return err
 	}
+	publishes := render.PublishesAccessToken(class)
 	if tokens != nil && tokensHeld == nil {
-		tokensHeld = checkTokens(tokens)
-		if tokensHeld == nil {
+		if tokens, err = r.syncAccessToken(ctx, c, class, tokens); err != nil {
+			return err
+		}
+		tokensHeld = checkTokens(tokens, class)
+		if tokensHeld == nil && publishes {
 			if err := r.applyAPIAccess(ctx, c, tokens); err != nil {
 				return err
 			}
@@ -101,7 +105,12 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 		// nothing; one a platform supplies is its to keep.
 		return err
 	}
-	c.Status.APIAccessSecretRef = crewletaiv1alpha1.SecretReference{Name: apiAccessSecretName(c)}
+	c.Status.APIAccessSecretRef = crewletaiv1alpha1.SecretReference{}
+	if publishes {
+		c.Status.APIAccessSecretRef.Name = apiAccessSecretName(c)
+	} else if err := r.removeAPIAccess(ctx, c); err != nil {
+		return err
+	}
 	c.Status.Endpoints.API = apiURL(c)
 
 	platform, platformMissing, err := r.readPlatformValues(ctx, c, class)
