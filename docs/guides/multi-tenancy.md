@@ -187,12 +187,29 @@ policies, and a boxes namespace, meant for its boxes alone. Whoever writes
 the Company records then needs no right to create namespaces, bind roles or
 write quotas and policies.
 
-> **The engine and its boxes do not move yet.** This release creates and
-> guards both namespaces and reports them. The engine and its Secrets still
-> run in the Company's namespace, and its boxes in the engine pod, until a
-> later release moves them into the namespaces; until then the Company's
-> own namespace needs the guards of [One namespace per
-> tenant](#one-namespace-per-tenant) as before.
+The operator runs the engine in the workload namespace, with everything it
+makes for it: the keyring and token Secrets, the bootstrap Secrets, the
+ServiceAccount, the Services, the StatefulSets and their volumes, the
+preflight Jobs, the disruption budgets, the routes and the network policies.
+`status.endpoints.api` is the engine's address there. The Company, its Seats,
+Units, LLMProviders, MCPServers and the Secrets they reference stay in the
+Company's namespace, and so does the API access Secret
+(`status.apiAccessSecretRef`). A value `spec.runtime.env` takes from a Secret
+is copied into the engine's bootstrap Secret, since a pod reads Secrets of
+its own namespace only. Boxes still run in the engine pod.
+
+Two things a class with this mode does differently:
+
+- a Gateway its routes attach to must admit the workload namespaces, for
+  example by the class's `labels` in its `allowedRoutes`;
+- `engine.imagePullSecrets` is refused, since nobody can put a pull Secret
+  into a namespace the operator creates: pull through a registry the nodes
+  are credentialed for.
+
+A Company cannot move between a class with this mode and one without:
+its engine and data stay where they ran, and it reports `Accepted=False`
+with `NamespacesModeChanged` until it names a class of its old mode again,
+or is deleted and created again.
 
 The manager needs the rights to create namespaces and write quotas and
 limit ranges, which are off by default
@@ -261,8 +278,7 @@ reconcile, and so takes back a change to any of them:
 - `crewlet-default-deny`, which admits no connection the namespace's other
   policies do not;
 - in the workload namespace, `crewlet-boxes-to-engine`, which admits the
-  boxes namespace to the data pods' public port, for when the engine runs
-  there;
+  boxes namespace to the data pods' public port, for when boxes run there;
 - in the boxes namespace, `crewlet-boxes`, which lets a box reach the
   cluster's DNS pods on port 53 (`boxes.dns`, by default the pods labelled
   `k8s-app=kube-dns` in `kube-system`), its engine's public port, and

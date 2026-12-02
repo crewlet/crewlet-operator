@@ -213,8 +213,8 @@ func (r *CompanyReconciler) reconcileNamespaces(
 	meta.SetStatusCondition(&c.Status.Conditions, metav1.Condition{
 		Type: crewletaiv1alpha1.ConditionNamespacesReady, Status: metav1.ConditionTrue,
 		Reason: crewletaiv1alpha1.ReasonNamespacesGuarded, ObservedGeneration: c.Generation,
-		Message: fmt.Sprintf("Namespaces %s and %s exist with Pod Security restricted, their quota, limits and network rules. "+
-			"The engine and its boxes do not run in them yet.", workload, boxes),
+		Message: fmt.Sprintf("Namespaces %[1]s and %[2]s exist with Pod Security restricted, their quota, limits and network rules. "+
+			"The engine runs in %[1]s; its boxes still run in the engine pod.", workload, boxes),
 	})
 	c.Status.Namespaces = crewletaiv1alpha1.CompanyNamespacesStatus{Workload: workload, Boxes: boxes}
 	return nil
@@ -312,7 +312,7 @@ func defaultDeny(c *crewletaiv1alpha1.Company, namespace, component string) *net
 
 // boxesToEngine admits the Company's boxes namespace to the public port of
 // the data pods in its workload namespace, the one port a box reaches its
-// engine on, for when the engine runs there.
+// engine on once boxes run in the boxes namespace.
 func boxesToEngine(c *crewletaiv1alpha1.Company, workload, boxes string) *networkingv1ac.NetworkPolicyApplyConfiguration {
 	return networkingv1ac.NetworkPolicy(boxesToEngineName, workload).
 		WithLabels(namespacedLabels(c, crewletaiv1alpha1.NamespaceComponentWorkload)).

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -109,6 +110,12 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 		return err
 	}
 	missing := platformMissing
+	companyEnv, envMissing, err := r.readCompanyEnv(ctx, c)
+	if err != nil {
+		return err
+	}
+	maps.Copy(platform, companyEnv)
+	missing = append(missing, envMissing...)
 	objects, objectsMissing, objectsHeld, err := r.readObjectCredentials(ctx, c, class)
 	if err != nil {
 		return err
@@ -403,7 +410,7 @@ func (r *CompanyReconciler) stopEngine(ctx context.Context, c *crewletaiv1alpha1
 // zero, with a patch of that one field: it needs nothing rendered, so it works
 // whatever else about the Company is wrong.
 func (r *CompanyReconciler) scaleToZero(ctx context.Context, c *crewletaiv1alpha1.Company, sts *appsv1.StatefulSet) error {
-	if sts == nil || !metav1.IsControlledBy(sts, c) || (sts.Spec.Replicas != nil && *sts.Spec.Replicas == 0) {
+	if sts == nil || !controlledBy(sts, c) || (sts.Spec.Replicas != nil && *sts.Spec.Replicas == 0) {
 		return nil
 	}
 	base := sts.DeepCopy()
@@ -459,11 +466,17 @@ func capitalize(s string) string {
 func (r *CompanyReconciler) apply(
 	ctx context.Context, c *crewletaiv1alpha1.Company, gvk schema.GroupVersionKind, name string, obj runtime.ApplyConfiguration,
 ) error {
-	if err := r.mayWrite(ctx, c, gvk, name); err != nil {
+	// The object's own namespace: the engine's for what runs the engine,
+	// the Company's for what a consumer of the Company reads there.
+	namespace := engineNamespace(c)
+	if named, ok := obj.(interface{ GetNamespace() *string }); ok && named.GetNamespace() != nil {
+		namespace = *named.GetNamespace()
+	}
+	if err := r.mayWrite(ctx, c, gvk, namespace, name); err != nil {
 		return err
 	}
 	if err := r.Apply(ctx, obj, client.FieldOwner(FieldOwner), client.ForceOwnership); err != nil {
-		return fmt.Errorf("applying %s %s/%s: %w", gvk.Kind, c.Namespace, name, err)
+		return fmt.Errorf("applying %s %s/%s: %w", gvk.Kind, namespace, name, err)
 	}
 	return nil
 }
@@ -475,10 +488,12 @@ func (r *CompanyReconciler) apply(
 // for it. An object an earlier Company of the name controlled is released
 // from it first: the apply adds this Company as the controller, and an object
 // may have only one.
-func (r *CompanyReconciler) mayWrite(ctx context.Context, c *crewletaiv1alpha1.Company, gvk schema.GroupVersionKind, name string) error {
+func (r *CompanyReconciler) mayWrite(
+	ctx context.Context, c *crewletaiv1alpha1.Company, gvk schema.GroupVersionKind, namespace, name string,
+) error {
 	var obj client.Object
 	if gvk == statefulSetGVK {
-		sts, err := r.statefulSetNamed(ctx, c.Namespace, name)
+		sts, err := r.statefulSetNamed(ctx, namespace, name)
 		if err != nil || sts == nil {
 			return err
 		}
@@ -486,15 +501,15 @@ func (r *CompanyReconciler) mayWrite(ctx context.Context, c *crewletaiv1alpha1.C
 	} else {
 		m := &metav1.PartialObjectMetadata{}
 		m.SetGroupVersionKind(gvk)
-		if err := r.Get(ctx, types.NamespacedName{Namespace: c.Namespace, Name: name}, m); err != nil {
+		if err := r.Get(ctx, types.NamespacedName{Namespace: namespace, Name: name}, m); err != nil {
 			if apierrors.IsNotFound(err) {
 				return nil
 			}
-			return fmt.Errorf("reading %s %s/%s: %w", gvk.Kind, c.Namespace, name, err)
+			return fmt.Errorf("reading %s %s/%s: %w", gvk.Kind, namespace, name, err)
 		}
 		obj = m
 	}
-	if metav1.IsControlledBy(obj, c) {
+	if controlledBy(obj, c) {
 		return nil
 	}
 	owner := metav1.GetControllerOf(obj)
@@ -503,7 +518,7 @@ func (r *CompanyReconciler) mayWrite(ctx context.Context, c *crewletaiv1alpha1.C
 		if owner != nil {
 			controller = "the controller " + owner.Kind + " " + owner.Name
 		}
-		return &nameConflictError{kind: gvk.Kind, namespace: c.Namespace, name: name, company: c.Name, controller: controller}
+		return &nameConflictError{kind: gvk.Kind, namespace: namespace, name: name, company: c.Name, controller: controller}
 	}
 	release := &metav1.PartialObjectMetadata{}
 	release.SetGroupVersionKind(gvk)
@@ -516,7 +531,7 @@ func (r *CompanyReconciler) mayWrite(ctx context.Context, c *crewletaiv1alpha1.C
 	// A merge patch replaces the whole list; the optimistic lock makes it
 	// fail rather than drop a reference added since the read.
 	if err := r.Patch(ctx, release, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {
-		return fmt.Errorf("releasing %s %s/%s from an earlier Company %s: %w", gvk.Kind, c.Namespace, name, c.Name, err)
+		return fmt.Errorf("releasing %s %s/%s from an earlier Company %s: %w", gvk.Kind, namespace, name, c.Name, err)
 	}
 	return nil
 }
@@ -583,7 +598,7 @@ func (r *CompanyReconciler) finalize(ctx context.Context, c *crewletaiv1alpha1.C
 	if err != nil {
 		return ctrl.Result{}, err
 	}
-	if sts != nil && metav1.IsControlledBy(sts, c) {
+	if sts != nil && controlledBy(sts, c) {
 		propagation := metav1.DeletePropagationBackground
 		if retain {
 			propagation = metav1.DeletePropagationOrphan
@@ -595,7 +610,7 @@ func (r *CompanyReconciler) finalize(ctx context.Context, c *crewletaiv1alpha1.C
 		return ctrl.Result{RequeueAfter: drainPollInterval}, nil
 	}
 	pods := &corev1.PodList{}
-	if err := r.APIReader.List(ctx, pods, client.InNamespace(c.Namespace), client.MatchingLabels(selectorFor(c, componentData))); err != nil {
+	if err := r.APIReader.List(ctx, pods, client.InNamespace(engineNamespace(c)), client.MatchingLabels(selectorFor(c, componentData))); err != nil {
 		return ctrl.Result{}, fmt.Errorf("listing the data pods of Company %s/%s: %w", c.Namespace, c.Name, err)
 	}
 	if len(pods.Items) > 0 {

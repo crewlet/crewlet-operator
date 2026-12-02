@@ -209,6 +209,13 @@ func (r *CompanyReconciler) accept(
 	if refused != nil {
 		return class, *refused, nil
 	}
+	refused, err = r.modeUnchanged(ctx, company, class)
+	if err != nil {
+		return nil, metav1.Condition{}, err
+	}
+	if refused != nil {
+		return class, *refused, nil
+	}
 	condition, err := r.withinLimits(ctx, company, class)
 	return class, condition, err
 }
@@ -415,6 +422,15 @@ func (r *CompanyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		WatchesMetadata(&corev1.LimitRange{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels)).
 		WatchesMetadata(&networkingv1.NetworkPolicy{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels)).
 		WatchesMetadata(&corev1.ServiceAccount{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels)).
+		// The engine's own objects in a workload namespace, which Owns
+		// cannot see for want of an owner reference; Secrets go through
+		// companiesOfSecret, which maps by these labels too.
+		Watches(&appsv1.StatefulSet{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels)).
+		Watches(&batchv1.Job{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels)).
+		WatchesMetadata(&policyv1.PodDisruptionBudget{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels),
+			builder.WithPredicates(predicate.GenerationChangedPredicate{})).
+		WatchesMetadata(&corev1.Service{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels)).
+		WatchesMetadata(&networkingv1.Ingress{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels)).
 		// How many there are matters to the limits, and where each agent
 		// seat is placed to the seat pools; companyRef is immutable, so no
 		// other update (the config reconciler writing a part's status, an
@@ -429,7 +445,8 @@ func (r *CompanyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	// Without the Gateway API's CRDs a watch on HTTPRoutes would fail the
 	// manager's start; GatewayAPI is false there, and nothing reads them.
 	if r.GatewayAPI {
-		b = b.Owns(&gatewayv1.HTTPRoute{}, builder.OnlyMetadata)
+		b = b.Owns(&gatewayv1.HTTPRoute{}, builder.OnlyMetadata).
+			WatchesMetadata(&gatewayv1.HTTPRoute{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels))
 	}
 	return b.Named("company").Complete(r)
 }
@@ -517,14 +534,16 @@ func createdOrDeleted() predicate.Funcs {
 //     name, which matters when the Secret is supplied by another controller
 //     and so not owned;
 //   - the Companies of its namespace whose spec.objects.credentialsSecretRef
-//     names it.
+//     or a runtime.env value names it.
 func (r *CompanyReconciler) companiesOfSecret(ctx context.Context, obj client.Object) []reconcile.Request {
 	var requests []reconcile.Request
 	for _, suffix := range []string{"-keyring", "-api-tokens", "-operate"} {
 		if company, ok := strings.CutSuffix(obj.GetName(), suffix); ok && company != "" {
-			requests = append(requests, reconcile.Request{Namespace: obj.GetNamespace(), Name: company})
+			requests = append(requests, reconcile.Request{NamespacedName: companyOf(obj, company)})
 		}
 	}
+	// One of a workload namespace, whose labels name its Company.
+	requests = append(requests, companyOfLabels(ctx, obj)...)
 	companies := &crewletaiv1alpha1.CompanyList{}
 	if err := r.List(ctx, companies, client.InNamespace(obj.GetNamespace())); err != nil {
 		// See companiesOfClass.
@@ -532,8 +551,14 @@ func (r *CompanyReconciler) companiesOfSecret(ctx context.Context, obj client.Ob
 		return requests
 	}
 	for i := range companies.Items {
-		if companies.Items[i].Spec.Objects.CredentialsSecretRef.Name == obj.GetName() {
-			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&companies.Items[i])})
+		c := &companies.Items[i]
+		// A runtime.env value an engine in the workload namespace is given
+		// is copied from the Secret (readCompanyEnv).
+		envRef := slices.ContainsFunc(c.Spec.Runtime.Env, func(e crewletaiv1alpha1.EnvVar) bool {
+			return e.ValueFrom.SecretKeyRef.Name == obj.GetName()
+		})
+		if c.Spec.Objects.CredentialsSecretRef.Name == obj.GetName() || envRef {
+			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
 		}
 	}
 	classes := &crewletaiv1alpha1.EngineClassList{}
@@ -629,7 +654,7 @@ func companyOfDataClaim(_ context.Context, obj client.Object) []reconcile.Reques
 	if company == "" || claimLabels["app.kubernetes.io/component"] != componentData {
 		return nil
 	}
-	return []reconcile.Request{{Namespace: obj.GetNamespace(), Name: company}}
+	return []reconcile.Request{{NamespacedName: companyOf(obj, company)}}
 }
 
 // claimResized passes a data volume claim update that changes the storage it

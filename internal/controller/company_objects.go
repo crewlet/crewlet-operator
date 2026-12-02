@@ -134,7 +134,7 @@ func scopedName(c *crewletaiv1alpha1.Company, kind, value, salt string) string {
 // .svc name resolves from every namespace through the cluster's DNS search
 // path, without assuming the cluster's domain.
 func apiURL(c *crewletaiv1alpha1.Company) string {
-	return fmt.Sprintf("http://%s.%s.svc:%d", engineServiceName(c), c.Namespace, render.APIPort)
+	return fmt.Sprintf("http://%s.%s.svc:%d", engineServiceName(c), engineNamespace(c), render.APIPort)
 }
 
 // labelsFor are the labels of every object the operator creates for a
@@ -143,6 +143,11 @@ func labelsFor(c *crewletaiv1alpha1.Company, component string) map[string]string
 	labels := selectorFor(c, component)
 	labels["app.kubernetes.io/part-of"] = "crewlet"
 	labels[managedByLabel] = FieldOwner
+	if runsElsewhere(c) {
+		// Ties an object of the workload namespace, which carries no owner
+		// reference, back to its Company (controlledBy, companyOf).
+		labels[crewletaiv1alpha1.CompanyNamespaceLabel] = c.Namespace
+	}
 	return labels
 }
 
