@@ -132,6 +132,15 @@ func (r *EngineClassReconciler) check(ctx context.Context, class *crewletaiv1alp
 		}
 	}
 
+	conflict, err := prefixConflict(ctx, r.APIReader, class)
+	if err != nil {
+		return "", nil, err
+	}
+	if conflict {
+		found(crewletaiv1alpha1.ReasonPrefixConflict, "namespaces.perCompany.namePrefix starts, or is started by, the prefix of an "+
+			"older class with namespaces mode PerCompany, so its companies get no namespaces until one of the classes is deleted")
+	}
+
 	parents := gatewayParents(class)
 	if len(parents) > 0 && !r.GatewayAPI {
 		found(crewletaiv1alpha1.ReasonGatewayAPINotInstalled,
@@ -185,6 +194,10 @@ func gatewayParents(class *crewletaiv1alpha1.EngineClass) []crewletaiv1alpha1.Ga
 func (r *EngineClassReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	b := ctrl.NewControllerManagedBy(mgr).
 		For(&crewletaiv1alpha1.EngineClass{}, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
+		// Whether a PerCompany class's prefix conflicts depends on the
+		// other classes there are (prefixConflict).
+		Watches(&crewletaiv1alpha1.EngineClass{}, handler.EnqueueRequestsFromMapFunc(r.perCompanyClasses),
+			builder.WithPredicates(createdOrDeleted())).
 		WatchesMetadata(&corev1.Secret{}, handler.EnqueueRequestsFromMapFunc(r.classesOf(func(class *crewletaiv1alpha1.EngineClass, obj client.Object) bool {
 			return slices.ContainsFunc(secretRefsOf(class), func(k secretref.Key) bool {
 				return k.Namespace == obj.GetNamespace() && k.Name == obj.GetName()
@@ -226,4 +239,22 @@ func (r *EngineClassReconciler) classesOf(
 		}
 		return requests
 	}
+}
+
+// perCompanyClasses maps a class's creation or deletion to every class with
+// namespaces mode PerCompany, whose prefix may conflict with it now, or no
+// longer.
+func (r *EngineClassReconciler) perCompanyClasses(ctx context.Context, _ client.Object) []reconcile.Request {
+	classes := &crewletaiv1alpha1.EngineClassList{}
+	if err := r.List(ctx, classes); err != nil {
+		logf.FromContext(ctx).Error(err, "Failed to list the EngineClasses a class change affects")
+		return nil
+	}
+	var requests []reconcile.Request
+	for i := range classes.Items {
+		if classes.Items[i].Spec.Namespaces.Mode == crewletaiv1alpha1.CompanyNamespacesPerCompany {
+			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&classes.Items[i])})
+		}
+	}
+	return requests
 }

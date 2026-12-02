@@ -2511,6 +2511,27 @@ spec:
                     minLength: 1
                     type: string
                 type: object
+              namespaces:
+                description: |-
+                  namespaces are the namespaces the operator created for the company,
+                  under its class's namespaces mode PerCompany (ADR-0009).
+                minProperties: 1
+                properties:
+                  boxes:
+                    description: |-
+                      boxes is the namespace meant for the company's boxes. Boxes do not
+                      run there yet: they run in the engine pod.
+                    maxLength: 63
+                    minLength: 1
+                    type: string
+                  workload:
+                    description: |-
+                      workload is the namespace meant for the engine. The engine and its
+                      Secrets do not run there yet: they stay in the Company's namespace.
+                    maxLength: 63
+                    minLength: 1
+                    type: string
+                type: object
               observedGeneration:
                 description: observedGeneration is the metadata.generation this status
                   describes.

@@ -79,6 +79,7 @@ func newReconciler() *CompanyReconciler {
 		GatewayAPI:        true,
 		OperatorNamespace: operatorNamespace,
 		OperatorPodLabels: operatorPodLabels,
+		Recorder:          &eventLog{},
 	}
 }
 

@@ -1,0 +1,285 @@
+package chart_test
+
+import (
+	"bytes"
+	"maps"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+// The workload and boxes namespace names of company acme under the prefix
+// co-, as the operator gives them.
+const (
+	workloadNS = "co-" + tenantName
+	boxesNS    = workloadNS + "-box"
+	// refusedNS is the name of a namespace the manager is refused, named as
+	// a company's would be.
+	refusedNS     = "co-x-" + tenantName
+	uidLabel      = "crewlet.ai/company-uid"
+	nsLabel       = "crewlet.ai/company-namespace"
+	namespaceUser = "namespace-admin"
+	verbCreate    = "create"
+)
+
+// companyNamespaceLabels are the labels the operator gives a namespace it
+// creates for a company (ADR-0009), Pod Security included.
+func companyNamespaceLabels(component string) map[string]string {
+	labels := maps.Clone(managedBy)
+	labels[companyLabel] = tenantName
+	labels[nsLabel] = "records"
+	labels[uidLabel] = "6f1c2a4e-0000-4000-8000-000000000001"
+	labels["app.kubernetes.io/component"] = component
+	for _, mode := range []string{"enforce", "audit", "warn"} {
+		labels["pod-security.kubernetes.io/"+mode] = "restricted"
+		labels["pod-security.kubernetes.io/"+mode+"-version"] = "latest"
+	}
+	return labels
+}
+
+// TestManagerCompanyNamespaces holds the manager to the namespaces it creates
+// for a company and to what it writes over a whole namespace: a quota, limits
+// and a policy that selects every pod go only into a namespace it created.
+func TestManagerCompanyNamespaces(t *testing.T) {
+	m := as(t, managerUser)
+	awaitPolicy(t,
+		func() error { return m.Create(ctx, &corev1.Namespace{Name: "await-namespaces", Labels: managedBy}) },
+		func() { _ = admin.Delete(ctx, &corev1.Namespace{Name: "await-namespaces"}) })
+
+	const msg = "the operator creates only a company's namespaces"
+	t.Run("creates a company's namespaces at the restricted level", func(t *testing.T) {
+		expect(t, m.Create(ctx, &corev1.Namespace{Name: workloadNS, Labels: companyNamespaceLabels("workload")}), "")
+		expect(t, m.Create(ctx, &corev1.Namespace{Name: boxesNS, Labels: companyNamespaceLabels("boxes")}), "")
+	})
+	for name, c := range map[string]struct {
+		name   string
+		mutate func(map[string]string)
+	}{
+		"without its company":       {refusedNS, func(l map[string]string) { delete(l, companyLabel) }},
+		"without its namespace":     {refusedNS, func(l map[string]string) { delete(l, nsLabel) }},
+		"without its company's UID": {refusedNS, func(l map[string]string) { delete(l, uidLabel) }},
+		"of another component":      {refusedNS, func(l map[string]string) { l["app.kubernetes.io/component"] = "data" }},
+		"at the baseline level":     {refusedNS, func(l map[string]string) { l[podSecurityEnforce] = "baseline" }},
+		"without a level":           {refusedNS, func(l map[string]string) { delete(l, podSecurityEnforce) }},
+		"warning at another version": {refusedNS, func(l map[string]string) {
+			l["pod-security.kubernetes.io/warn-version"] = "v1.30"
+		}},
+		"auditing at a lower level": {refusedNS, func(l map[string]string) {
+			l["pod-security.kubernetes.io/audit"] = "privileged"
+		}},
+		"named as no company's":       {"kube-system", func(map[string]string) {}},
+		"named for another company":   {"co-other", func(map[string]string) {}},
+		"named as boxes, of workload": {refusedNS + "-box", func(map[string]string) {}},
+		"with a prefix too long":      {"abcdefghijklm-" + tenantName, func(map[string]string) {}},
+		"with no prefix":              {tenantName, func(map[string]string) {}},
+	} {
+		t.Run("refuses a namespace "+name, func(t *testing.T) {
+			labels := companyNamespaceLabels("workload")
+			c.mutate(labels)
+			expect(t, m.Create(ctx, &corev1.Namespace{Name: c.name, Labels: labels}), msg)
+		})
+	}
+
+	t.Run("never changes which company a namespace is", func(t *testing.T) {
+		// A change of the company or the component is refused by the name
+		// form as well.
+		for _, key := range []string{nsLabel, uidLabel} {
+			ns := &corev1.Namespace{}
+			if err := admin.Get(ctx, client.ObjectKey{Name: workloadNS}, ns); err != nil {
+				t.Fatal(err)
+			}
+			base := ns.DeepCopy()
+			ns.Labels[key] = "other"
+			expect(t, m.Patch(ctx, ns, client.MergeFrom(base)), "the operator never changes a namespace's crewlet.ai/company")
+		}
+	})
+
+	t.Run("deletes only a namespace it labels", func(t *testing.T) {
+		theirs := namespace(t, "someone-elses", nil)
+		expect(t, m.Delete(ctx, theirs),
+			"the operator changes or deletes only objects labelled app.kubernetes.io/managed-by=crewlet-operator")
+		ours := &corev1.Namespace{Name: "co-gone-" + tenantName, Labels: companyNamespaceLabels("workload")}
+		expect(t, m.Create(ctx, ours), "")
+		expect(t, m.Delete(ctx, ours), "")
+	})
+
+	other := namespace(t, "not-a-company", nil).Name
+	quota := func(ns string) *corev1.ResourceQuota {
+		return &corev1.ResourceQuota{
+			Namespace: ns, Name: "crewlet-company", Labels: managedBy,
+			Spec: corev1.ResourceQuotaSpec{Hard: corev1.ResourceList{corev1.ResourcePods: resource.MustParse("0")}},
+		}
+	}
+	limits := func(ns string) *corev1.LimitRange {
+		return &corev1.LimitRange{
+			Namespace: ns, Name: "crewlet-company", Labels: managedBy,
+			Spec: corev1.LimitRangeSpec{Limits: []corev1.LimitRangeItem{{
+				Type: corev1.LimitTypeContainer,
+				Max:  corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("1Mi")},
+			}}},
+		}
+	}
+	denyAll := func(ns string) *networkingv1.NetworkPolicy {
+		return &networkingv1.NetworkPolicy{
+			Namespace: ns, Name: "crewlet-default-deny", Labels: managedBy,
+			Spec: networkingv1.NetworkPolicySpec{
+				PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress, networkingv1.PolicyTypeEgress},
+			},
+		}
+	}
+
+	t.Run("writes a quota, limits and a policy over every pod in a company's namespace", func(t *testing.T) {
+		expect(t, m.Create(ctx, quota(workloadNS)), "")
+		expect(t, m.Create(ctx, limits(workloadNS)), "")
+		expect(t, m.Create(ctx, denyAll(workloadNS)), "")
+	})
+
+	t.Run("writes none of them in any other namespace", func(t *testing.T) {
+		const guards = "the operator writes quotas and limits only in a namespace it created for a company"
+		expect(t, m.Create(ctx, quota(other)), guards)
+		expect(t, m.Create(ctx, limits(other)), guards)
+		expect(t, m.Create(ctx, denyAll(other)), "the operator's NetworkPolicies select only a company's engine pods")
+	})
+
+	t.Run("keeps a company namespace's default ServiceAccount from mounting a token, and no other", func(t *testing.T) {
+		for _, ns := range []string{workloadNS, other} {
+			if err := admin.Create(ctx, &corev1.ServiceAccount{Namespace: ns, Name: "default"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		patch := func(ns string) error {
+			sa := &corev1.ServiceAccount{}
+			if err := admin.Get(ctx, client.ObjectKey{Namespace: ns, Name: "default"}, sa); err != nil {
+				t.Fatal(err)
+			}
+			base := sa.DeepCopy()
+			sa.Labels = managedBy
+			sa.AutomountServiceAccountToken = new(false)
+			return m.Patch(ctx, sa, client.MergeFrom(base))
+		}
+		expect(t, patch(workloadNS), "")
+		expect(t, patch(other),
+			"the operator changes or deletes only objects labelled app.kubernetes.io/managed-by=crewlet-operator")
+	})
+}
+
+// TestOnlyTheOperatorLabelsACompanysNamespace keeps everyone but the manager
+// and the cluster's administrators from writing the labels by which the
+// operator tells a namespace it created, so no one can hand it one.
+func TestOnlyTheOperatorLabelsACompanysNamespace(t *testing.T) {
+	const user = "system:serviceaccount:platform:" + namespaceUser
+	role := &rbacv1.ClusterRole{
+		Name: namespaceUser,
+		Rules: []rbacv1.PolicyRule{{
+			APIGroups: []string{""}, Resources: []string{"namespaces"}, Verbs: []string{verbCreate, "update", verbGet, "delete"},
+		}},
+	}
+	binding := &rbacv1.ClusterRoleBinding{
+		Name:    namespaceUser,
+		RoleRef: rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: clusterRoleKind, Name: role.Name},
+		Subjects: []rbacv1.Subject{
+			{Kind: rbacv1.ServiceAccountKind, Name: namespaceUser, Namespace: "platform"},
+			// A ServiceAccount of the manager's name in another namespace.
+			{Kind: rbacv1.ServiceAccountKind, Name: release + "-controller-manager", Namespace: "platform"},
+		},
+	}
+	for _, obj := range []client.Object{role, binding} {
+		if err := admin.Create(ctx, obj); err != nil {
+			t.Fatal(err)
+		}
+	}
+	u := as(t, user)
+	awaitGrant(t, func() error {
+		err := u.Create(ctx, &corev1.Namespace{Name: "await-labels-grant"})
+		if err == nil {
+			_ = admin.Delete(ctx, &corev1.Namespace{Name: "await-labels-grant"})
+		}
+		return err
+	})
+	awaitPolicy(t,
+		func() error {
+			labels := map[string]string{companyLabel: tenantName}
+			return u.Create(ctx, &corev1.Namespace{Name: "await-labels-policy", Labels: labels})
+		},
+		func() { _ = admin.Delete(ctx, &corev1.Namespace{Name: "await-labels-policy"}) })
+	// A company's namespace, as the manager creates one.
+	const ours = "co-labels-" + tenantName
+	manager := as(t, managerUser)
+	if err := manager.Create(ctx, &corev1.Namespace{Name: ours, Labels: companyNamespaceLabels("workload")}); err != nil {
+		t.Fatal(err)
+	}
+
+	const msg = "only the operator sets, changes or removes a namespace's crewlet.ai/company"
+	forged := map[string]map[string]string{
+		"the company":             {companyLabel: tenantName},
+		"the company's namespace": {nsLabel: "records"},
+		"the company's UID":       {uidLabel: "6f1c2a4e-0000-4000-8000-000000000001"},
+		"the operator as manager": {"app.kubernetes.io/managed-by": "crewlet-operator"},
+	}
+	for name, labels := range forged {
+		t.Run("refuses a namespace created with "+name, func(t *testing.T) {
+			nsName := "forged-" + strings.ToLower(strings.NewReplacer(" ", "-", "'", "").Replace(name))
+			expect(t, u.Create(ctx, &corev1.Namespace{Name: nsName, Labels: labels}), msg)
+		})
+	}
+
+	t.Run("exempts the manager by its exact name, never another of its name", func(t *testing.T) {
+		impostor := as(t, "system:serviceaccount:platform:"+release+"-controller-manager")
+		labels := companyNamespaceLabels("workload")
+		expect(t, impostor.Create(ctx, &corev1.Namespace{Name: "co-impostor-" + tenantName, Labels: labels}), msg)
+	})
+
+	t.Run("refuses relabelling a company's namespace, and lets the rest change", func(t *testing.T) {
+		for _, key := range []string{companyLabel, uidLabel} {
+			ns := &corev1.Namespace{}
+			if err := u.Get(ctx, client.ObjectKey{Name: ours}, ns); err != nil {
+				t.Fatal(err)
+			}
+			ns.Labels[key] = "other"
+			expect(t, u.Update(ctx, ns), msg)
+			delete(ns.Labels, key)
+			expect(t, u.Update(ctx, ns), msg)
+		}
+		ns := &corev1.Namespace{}
+		if err := u.Get(ctx, client.ObjectKey{Name: ours}, ns); err != nil {
+			t.Fatal(err)
+		}
+		ns.Labels["example.com/group"] = "blue"
+		expect(t, u.Update(ctx, ns), "")
+	})
+
+	t.Run("lets a cluster administrator give a kept namespace to a new company", func(t *testing.T) {
+		ns := &corev1.Namespace{}
+		if err := admin.Get(ctx, client.ObjectKey{Name: ours}, ns); err != nil {
+			t.Fatal(err)
+		}
+		ns.Labels[uidLabel] = "6f1c2a4e-0000-4000-8000-000000000002"
+		expect(t, admin.Update(ctx, ns), "")
+	})
+}
+
+// TestCompanyNamespaceRightsAreOptIn renders the chart with its defaults:
+// without companyNamespaces.enabled the manager may not create namespaces,
+// and no namespace's labels need guarding, since it creates none.
+func TestCompanyNamespaceRightsAreOptIn(t *testing.T) {
+	cmd := exec.CommandContext(ctx, helmBinary(), "template", release, filepath.Join("..", "..", "dist", "chart"),
+		"--namespace", releaseNamespace)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("helm template: %v\n%s", err, stderr.String())
+	}
+	if strings.Contains(stdout.String(), release+"-company-namespaces") {
+		t.Error("the chart's defaults grant the manager the company namespaces' rights")
+	}
+	if strings.Contains(stdout.String(), release+"-company-namespace-labels") {
+		t.Error("the chart's defaults install the company namespace labels policy without the rights it guards")
+	}
+}

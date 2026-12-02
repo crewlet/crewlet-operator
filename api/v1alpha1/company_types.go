@@ -2052,6 +2052,11 @@ type CompanyStatus struct {
 	// +optional
 	Endpoints CompanyEndpoints `json:"endpoints,omitzero"`
 
+	// namespaces are the namespaces the operator created for the company,
+	// under its class's namespaces mode PerCompany (ADR-0009).
+	// +optional
+	Namespaces CompanyNamespacesStatus `json:"namespaces,omitzero"`
+
 	// apiAccessSecretRef names the Secret, in the Company's namespace, that
 	// holds a bearer token for the engine's API under the key token
 	// (APIAccessTokenKey) and the API's in-cluster base URL under the key

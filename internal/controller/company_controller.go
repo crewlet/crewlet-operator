@@ -18,6 +18,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -72,6 +73,9 @@ type CompanyReconciler struct {
 	// which other workloads may share.
 	OperatorPodLabels map[string]string
 
+	// Recorder records the events the reconciler emits on Companies.
+	Recorder events.EventRecorder
+
 	// Engines reaches a Company's engine, for the company document a
 	// preflight validates beside crewlet.yaml. Unset, a preflight validates
 	// crewlet.yaml alone.
@@ -90,6 +94,7 @@ type CompanyReconciler struct {
 // +kubebuilder:rbac:groups="",resources=secrets;services;serviceaccounts,verbs=get;list;watch;create;patch;delete
 // +kubebuilder:rbac:groups="",resources=pods,verbs=list;delete
 // +kubebuilder:rbac:groups="",resources=namespaces,verbs=get;list;watch
+// +kubebuilder:rbac:groups="",resources=resourcequotas;limitranges,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=persistentvolumeclaims,verbs=get;list;watch;patch;delete
 // +kubebuilder:rbac:groups=apps,resources=statefulsets,verbs=get;list;watch;create;patch;delete
 // +kubebuilder:rbac:groups=batch,resources=jobs,verbs=get;list;watch;create;patch;delete
@@ -135,8 +140,15 @@ func (r *CompanyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	// data, and it needs nothing a refusal could be about, so it takes effect
 	// whatever else is wrong: otherwise a tenant could keep a suspended
 	// engine running by declaring one Seat more than its class allows.
+	var namespacesErr error
 	switch {
 	case accepted.Status == metav1.ConditionTrue:
+		// A namespace error is on NamespacesReady already: the status is
+		// written before the reconcile is retried for it.
+		namespacesErr = r.reconcileNamespaces(ctx, company, class)
+		if !namespacesAllowRuntime(company, class) {
+			break
+		}
 		if err := r.reconcileRuntime(ctx, company, class); err != nil {
 			return ctrl.Result{}, err
 		}
@@ -162,6 +174,9 @@ func (r *CompanyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 			return ctrl.Result{RequeueAfter: statusConflictRetry}, nil
 		}
 		return ctrl.Result{}, fmt.Errorf("updating the status of Company %s: %w", req.NamespacedName, err)
+	}
+	if namespacesErr != nil {
+		return ctrl.Result{}, namespacesErr
 	}
 	logf.FromContext(ctx).V(1).Info("Reconciled the Company", "ready", ready.Status, "reason", ready.Reason)
 	if runtime := meta.FindStatusCondition(company.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady); runtime != nil &&
@@ -381,11 +396,25 @@ func (r *CompanyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Owns(&networkingv1.NetworkPolicy{}, builder.OnlyMetadata).
 		WatchesMetadata(&corev1.Secret{}, handler.EnqueueRequestsFromMapFunc(r.companiesOfSecret)).
 		Watches(&crewletaiv1alpha1.EngineClass{}, handler.EnqueueRequestsFromMapFunc(r.companiesOfClass)).
+		// An older Company of the same name holds the names of the
+		// namespaces its class gives it until it is gone (ADR-0009).
+		Watches(&crewletaiv1alpha1.Company{}, handler.EnqueueRequestsFromMapFunc(
+			func(ctx context.Context, obj client.Object) []reconcile.Request {
+				return r.companiesNamed(ctx, obj.GetName())
+			}),
+			builder.WithPredicates(deletedOnly())).
 		// A namespace's labels decide whether its Companies' classes admit
 		// them (spec.allowedNamespaces), and its mesh port lists are merged
 		// into their engine pods' (namespaceMeshPorts).
 		WatchesMetadata(&corev1.Namespace{}, handler.EnqueueRequestsFromMapFunc(r.companiesInNamespace),
 			builder.WithPredicates(namespaceChanged())).
+		// What the operator keeps in the namespaces it creates for a Company
+		// carries no owner reference, which cannot cross namespaces: its
+		// labels name the Company (ADR-0009).
+		WatchesMetadata(&corev1.ResourceQuota{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels)).
+		WatchesMetadata(&corev1.LimitRange{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels)).
+		WatchesMetadata(&networkingv1.NetworkPolicy{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels)).
+		WatchesMetadata(&corev1.ServiceAccount{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels)).
 		// How many there are matters to the limits, and where each agent
 		// seat is placed to the seat pools; companyRef is immutable, so no
 		// other update (the config reconciler writing a part's status, an
@@ -560,7 +589,8 @@ func (r *CompanyReconciler) companiesOfClass(ctx context.Context, obj client.Obj
 	return requests
 }
 
-// companiesInNamespace maps a Namespace to the Companies in it.
+// companiesInNamespace maps a Namespace to the Companies in it, and to the
+// Company it was created for, if any.
 func (r *CompanyReconciler) companiesInNamespace(ctx context.Context, obj client.Object) []reconcile.Request {
 	companies := &crewletaiv1alpha1.CompanyList{}
 	if err := r.List(ctx, companies, client.InNamespace(obj.GetName())); err != nil {
@@ -568,7 +598,10 @@ func (r *CompanyReconciler) companiesInNamespace(ctx context.Context, obj client
 		logf.FromContext(ctx).Error(err, "Failed to list the Companies of a Namespace", "namespace", obj.GetName())
 		return nil
 	}
-	requests := make([]reconcile.Request, 0, len(companies.Items))
+	// A namespace the operator created for a Company is that Company's too,
+	// and one of the name a Company's class would give it is that Company's
+	// to retry for.
+	requests := append(companyOfLabels(ctx, obj), r.companiesOfNamespaceName(ctx, obj.GetName())...)
 	for i := range companies.Items {
 		requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&companies.Items[i])})
 	}
@@ -619,6 +652,16 @@ func claimResized() predicate.Funcs {
 			return !old.Spec.Resources.Requests.Storage().Equal(*updated.Spec.Resources.Requests.Storage()) ||
 				!old.Status.Capacity.Storage().Equal(*updated.Status.Capacity.Storage())
 		},
+		GenericFunc: func(event.GenericEvent) bool { return false },
+	}
+}
+
+// deletedOnly passes the deletion of an object, and nothing else.
+func deletedOnly() predicate.Funcs {
+	return predicate.Funcs{
+		CreateFunc:  func(event.CreateEvent) bool { return false },
+		DeleteFunc:  func(event.DeleteEvent) bool { return true },
+		UpdateFunc:  func(event.UpdateEvent) bool { return false },
 		GenericFunc: func(event.GenericEvent) bool { return false },
 	}
 }
