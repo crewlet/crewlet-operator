@@ -65,6 +65,9 @@ type bootstrapCase struct {
 	dictation v1alpha1.DictationSettings
 	// founder is the Company's founder seed.
 	founder *FounderInvitation
+	// operate is the class's operate grant, which a case rendered from
+	// another's input gives that input's class, with testOperateCredential.
+	operate []string
 	// advisories are the advisories Crewlet's validator gives the Tier A,
 	// about a choice of the platform's that the render carries through.
 	advisories []advisory
@@ -164,6 +167,11 @@ func bootstrapCases() []bootstrapCase {
 			name: caseFounder, from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
 			founder: &testFounder,
 		},
+		// A class that grants the operator the operate routes.
+		{
+			name: caseOperate, from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
+			operate: testOperateSources,
+		},
 	}
 }
 
@@ -185,6 +193,16 @@ var testFounder = FounderInvitation{
 	Seat: caseFounder, Email: "founder@acme.example", InvitationID: "01937b6a-2f4c-7d8e-9a1b-2c3d4e5f6a7b",
 	Secret: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
 }
+
+// caseOperate is the bootstrap case whose class grants the operate routes.
+const caseOperate = "operate"
+
+// testOperateCredential is the operate credential of the cases whose class
+// grants the operate routes: 43 characters, as the operator mints one.
+const testOperateCredential = "test-operate-credential-0123456789abcdefghi"
+
+// testOperateSources are the operate grant's allowed sources in those cases.
+var testOperateSources = []string{"10.244.0.0/16", "fd00:10:244::/56"}
 
 // testDictation is a class's dictation with every limit set, inside Crewlet's
 // ranges, and a recognizer prepared on the data volume.
@@ -231,6 +249,10 @@ func (c *bootstrapCase) input(t *testing.T) *BootstrapInput {
 	if c.founder != nil {
 		founder := *c.founder
 		in.Founder = &founder
+	}
+	if c.operate != nil {
+		in.Class.Spec.Operate.AllowedSources = c.operate
+		in.OperateCredential = testOperateCredential
 	}
 	return in
 }

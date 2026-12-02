@@ -262,7 +262,8 @@ spec:
   yet (its seat is not a Human seat of the company, or the engine refused the
   id), or spent.
 - The Secret holds a bare email address, a lowercase UUIDv7 and 32 random
-  bytes in unpadded base64url (43 characters). The engine refuses to start
+  bytes in unpadded base64url (43 characters), other than the company's
+  operate credential where its class grants one. The engine refuses to start
   on another address or id, and never admits a secret of another shape, so
   the operator holds the data pod as it is on one
   (`RuntimeReady=False FounderSeedInvalid`), naming what is wrong and none of

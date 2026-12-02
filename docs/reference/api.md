@@ -1722,6 +1722,7 @@ _Appears in:_
 | `retention` _[RetentionSettings](#retentionsettings)_ | retention is who answers for backups. |  | Optional: \{\} <br /> |
 | `signIn` _[SignInSettings](#signinsettings)_ | signIn are the limits each company's own sign-in policy is held<br />within. Unset, every company requires a second factor, as Crewlet does<br />by default, and may set its other values anywhere in Crewlet's ranges. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `dictation` _[DictationSettings](#dictationsettings)_ | dictation is how each company's data pod serves voice dictation.<br />Unset, it serves it on Crewlet's defaults. The engine reads it only at<br />start, so a change restarts each company's data pod. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `operate` _[OperateSettings](#operatesettings)_ | operate grants the operator each company engine's operate routes:<br />Crewlet's Tier A operate block. Unset, the engine serves no operate<br />route. The engine reads it only at start, so a change restarts each<br />company's data pod. |  | Optional: \{\} <br /> |
 
 
 #### EngineClassStatus
@@ -4536,6 +4537,29 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `backend` _[ObjectBackend](#objectbackend)_ | backend is where files are kept. Changing it does not move existing<br />files. | NATS | Enum: [NATS S3] <br />Optional: \{\} <br /> |
 | `s3` _[S3ObjectSettings](#s3objectsettings)_ | s3 is the bucket, for backend S3. |  | Optional: \{\} <br /> |
+
+
+#### OperateSettings
+
+
+
+OperateSettings grants the operator a company engine's operate routes, which
+read how the company runs and write its backups, drain and limits, and never
+read its work: Crewlet's operate block
+(https://github.com/crewlet/crewlet/blob/main/docs/guides/operate.md). The
+operator mints one credential per company, in the Secret <company>-operate
+under the key credential (OperateCredentialKey), and writes only its SHA-256
+into the data pods' crewlet.yaml, so that file opens nothing. A seat pod
+serves no operate route.
+
+
+
+_Appears in:_
+- [EngineClassSpec](#engineclassspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `allowedSources` _string array_ | allowedSources are the address blocks the operator's pods call the<br />engine from, as the engine sees the caller. List the narrowest blocks<br />that hold only the operator's pods (their node pool's pod range, say),<br />never the whole pod network, which holds the data pod itself, whose tool<br />servers and sandbox runs reach its API at its own address, and under<br />networkPolicy mode None every workload of the cluster. The engine<br />answers every other caller as if the routes were not served. Crewlet's<br />operate.allowed_sources. |  | MaxItems: 16 <br />MinItems: 1 <br />items:MaxLength: 43 <br />Required: \{\} <br /> |
 
 
 #### PlatformLLMProvider

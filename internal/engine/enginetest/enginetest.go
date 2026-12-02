@@ -19,6 +19,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"debug/buildinfo"
 	"encoding/base64"
 	"encoding/hex"
@@ -166,6 +167,10 @@ type Engine struct {
 	// AccessToken authenticates as AccessTokenID.
 	AccessToken string
 
+	// OperateCredential opens the engine's operate routes, where WithOperate
+	// granted them; empty otherwise.
+	OperateCredential string
+
 	// Dir is the engine's working directory: its Tier A, store and stream.
 	Dir string
 
@@ -194,6 +199,12 @@ type process struct {
 // operator token.
 func (e *Engine) Client() *engine.Client {
 	return engine.New(e.URL, e.OperatorToken)
+}
+
+// OperateClient returns a client for the engine's operate routes,
+// authenticated with the operate credential WithOperate granted.
+func (e *Engine) OperateClient() *engine.Client {
+	return engine.New(e.URL, e.OperateCredential)
 }
 
 // Revisions returns the ids of the revisions the engine holds, newest first
@@ -301,6 +312,7 @@ type options struct {
 	tierA   *tierAOption
 	writers []string
 	node    *nodeOption
+	operate []string
 }
 
 // nodeOption is the node block of enginetest's own Tier A (WithNode).
@@ -348,6 +360,14 @@ func WithCompanyWriters(ids ...string) Option {
 // WithTierA, whose Tier A, node block included, is the caller's.
 func WithNode(id string, labels map[string]string) Option {
 	return func(o *options) { o.node = &nodeOption{id: id, labels: labels} }
+}
+
+// WithOperate grants the engine's operate routes to callers from sources, CIDR
+// blocks, with a fresh credential in Engine.OperateCredential: the operate
+// block of enginetest's own Tier A, holding the credential's SHA-256. It does
+// not combine with WithTierA, whose Tier A is the caller's.
+func WithOperate(sources ...string) Option {
+	return func(o *options) { o.operate = sources }
 }
 
 // WithCompany seeds the engine with document as its first company revision
@@ -418,7 +438,16 @@ func Start(t T, opts ...Option) *Engine {
 		t.Fatalf("enginetest: WithTierA and WithNode do not combine: " +
 			"the engine runs the caller's Tier A, so the node goes in it as its node block")
 	}
-	render := func(port int) []byte { return tierA(port, o.writers, o.node) }
+	if o.tierA != nil && o.operate != nil {
+		t.Fatalf("enginetest: WithTierA and WithOperate do not combine: " +
+			"the engine runs the caller's Tier A, so the grant goes in it as its operate block")
+	}
+	var grant *operateOption
+	if o.operate != nil {
+		e.OperateCredential = randomToken(t)
+		grant = &operateOption{credential: e.OperateCredential, sources: o.operate, dir: filepath.Join(dir, "operate-backups")}
+	}
+	render := func(port int) []byte { return tierA(port, o.writers, o.node, grant) }
 	if custom := o.tierA; custom != nil {
 		e.OperatorToken, e.AccessToken = custom.operator, custom.access
 		env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir}, custom.env...)
@@ -604,11 +633,19 @@ func (e *Engine) stop(t T, p *process) {
 // kilobytes.
 const streamMaxBytes = 16 << 30 / 4 * 3
 
+// operateOption is the operate block of enginetest's own Tier A (WithOperate).
+type operateOption struct {
+	credential, dir string
+	sources         []string
+}
+
 // tierA is the engine's bootstrap: the embedded broker with its own store, the
 // local store and coordination of a single node, an encrypted secret store,
 // and the API on the loopback interface with two tokens. Every credential is a
 // ${VAR} the engine resolves from the environment Start gives it, so none is
-// written to disk. writers, when there are any, are api.auth.company_writers.
+// written to disk. writers, when there are any, are api.auth.company_writers,
+// and grant, when set, is the operate block, which holds its credential's
+// digest alone.
 //
 // Crewlet asks a node that serves the API three things beyond its port, and
 // refuses to start without them. api.external_url is where a browser reaches
@@ -623,7 +660,7 @@ const streamMaxBytes = 16 << 30 / 4 * 3
 // company's consumers, which the operator renders with admin too, and a test
 // of the managed document needs it to reach the refusal it tests
 // (config_managed) rather than be refused at the route for lack of a grant.
-func tierA(port int, writers []string, node *nodeOption) []byte {
+func tierA(port int, writers []string, node *nodeOption, grant *operateOption) []byte {
 	var companyWriters string
 	if len(writers) > 0 {
 		companyWriters = "    company_writers: [" + strings.Join(writers, ", ") + "]\n"
@@ -640,7 +677,16 @@ func tierA(port int, writers []string, node *nodeOption) []byte {
 			}
 		}
 	}
-	return fmt.Appendf(nil, `%slogging:
+	var operateBlock strings.Builder
+	if grant != nil {
+		sum := sha256.Sum256([]byte(grant.credential))
+		fmt.Fprintf(&operateBlock, "operate:\n  credential_sha256: %q\n  backup_dir: %q\n  allowed_sources:\n",
+			hex.EncodeToString(sum[:]), grant.dir)
+		for _, block := range grant.sources {
+			fmt.Fprintf(&operateBlock, "    - %q\n", block)
+		}
+	}
+	return fmt.Appendf(nil, `%s%slogging:
   level: info
   format: json
 stream:
@@ -653,25 +699,25 @@ coordination:
   type: local
 api:
   host: 127.0.0.1
-  port: %[3]d
-  external_url: http://127.0.0.1:%[3]d
+  port: %[4]d
+  external_url: http://127.0.0.1:%[4]d
   auth:
     admin: serve
     tokens:
-      - id: %[4]s
+      - id: %[5]s
         token: "${ENGINETEST_OPERATOR_TOKEN}"
         grants: [admin]
-      - id: %[5]s
+      - id: %[6]s
         token: "${ENGINETEST_ACCESS_TOKEN}"
         grants: [admin]
-%[6]ssecrets:
+%[7]ssecrets:
   active_key_id: enginetest
   keys:
     - id: enginetest
       material: "${ENGINETEST_SECRET_KEY}"
 retention:
   backup_owner: enginetest
-`, nodeBlock.String(), streamMaxBytes, port, OperatorTokenID, AccessTokenID, companyWriters)
+`, nodeBlock.String(), operateBlock.String(), streamMaxBytes, port, OperatorTokenID, AccessTokenID, companyWriters)
 }
 
 // Binary returns the crewlet binary a test runs: the one BinaryEnv names, or

@@ -50,9 +50,10 @@ const invitationSecretChars = 43
 
 // founderOf is api.auth.founder for a seed, nil for none. It refuses what
 // Crewlet's config.FounderSeed.validate refuses at start, a link secret
-// iamdomain.InvitationSecretShaped would never admit, and a ${NAME} the engine
-// would expand in the address.
-func founderOf(f *FounderInvitation) (*founderDoc, error) {
+// iamdomain.InvitationSecretShaped would never admit, a ${NAME} the engine
+// would expand in the address, and a secret that is the operate credential,
+// which config.Operate.validateAgainst refuses at start.
+func founderOf(f *FounderInvitation, operateCredential string) (*founderDoc, error) {
 	if f == nil {
 		return nil, nil
 	}
@@ -65,9 +66,12 @@ func founderOf(f *FounderInvitation) (*founderDoc, error) {
 	if id, err := uuid.Parse(f.InvitationID); err != nil || id.Version() != 7 || id.String() != f.InvitationID {
 		problems = append(problems, "its invitationID is not a lowercase UUIDv7")
 	}
-	if raw, err := base64.RawURLEncoding.DecodeString(f.Secret); err != nil || len(f.Secret) != invitationSecretChars ||
-		len(raw) != 32 {
+	raw, err := base64.RawURLEncoding.DecodeString(f.Secret)
+	switch {
+	case err != nil || len(f.Secret) != invitationSecretChars || len(raw) != 32:
 		problems = append(problems, "its secret is not 32 random bytes in unpadded base64url (43 characters)")
+	case f.Secret == operateCredential:
+		problems = append(problems, "its secret is the company's operate credential")
 	}
 	if len(problems) > 0 {
 		return nil, &FounderSeedError{Problems: problems}

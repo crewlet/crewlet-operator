@@ -1912,3 +1912,54 @@ func TestInvitationsReadsEveryPage(t *testing.T) {
 		t.Errorf("Invitations() = %+v, want %+v", got, want)
 	}
 }
+
+// TestOperateCapabilitiesReadsTheDocument pins GET /operate/capabilities: the
+// versions and features the engine serves, under the client's credential.
+func TestOperateCapabilitiesReadsTheDocument(t *testing.T) {
+	f := newFakeEngine(t)
+	f.handle("GET /operate/capabilities", answer(http.StatusOK,
+		`{"schema":1,"version":"v0.2.0","operate":["v1"],"features":["operate.health","operate.backup"]}`))
+	got, err := f.client().OperateCapabilities(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := engine.OperateCapabilities{
+		Schema: 1, Version: "v0.2.0", Versions: []string{"v1"}, Features: []string{"operate.health", "operate.backup"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("OperateCapabilities() = %+v, want %+v", got, want)
+	}
+	if auth := f.only().header.Get("Authorization"); auth != "Bearer "+testAuth {
+		t.Errorf("Authorization = %q, want the client's credential", auth)
+	}
+}
+
+// TestOperateCapabilitiesTellsTheRefusalsApart holds the two refusals of the
+// operate routes apart: an unserved path (a caller outside the allowed
+// sources, or an engine that grants none) and a credential the engine does
+// not admit. A proxy's 404, which carries no code, is neither.
+func TestOperateCapabilitiesTellsTheRefusalsApart(t *testing.T) {
+	for _, c := range []struct {
+		name         string
+		status       int
+		body         string
+		noRoute, bad bool
+	}{
+		{"unserved", http.StatusNotFound, `{"error":"no_route"}`, true, false},
+		{"credential refused", http.StatusUnauthorized, `{"error":"invalid_token"}`, false, true},
+		{"a proxy's 404", http.StatusNotFound, `not found`, false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFakeEngine(t)
+			f.handle("GET /operate/capabilities", answer(c.status, c.body))
+			_, err := f.client().OperateCapabilities(context.Background())
+			if err == nil {
+				t.Fatal("OperateCapabilities() succeeded on a refusal")
+			}
+			if errors.Is(err, engine.ErrNoRoute) != c.noRoute || errors.Is(err, engine.ErrUnauthorized) != c.bad {
+				t.Errorf("OperateCapabilities() = %v: ErrNoRoute %v, ErrUnauthorized %v; want %v, %v",
+					err, errors.Is(err, engine.ErrNoRoute), errors.Is(err, engine.ErrUnauthorized), c.noRoute, c.bad)
+			}
+		})
+	}
+}

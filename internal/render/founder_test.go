@@ -67,13 +67,17 @@ func TestBootstrapRefusesAFounderSeedTheEngineWouldNotTake(t *testing.T) {
 		{"a short secret", func(f *FounderInvitation) { f.Secret = f.Secret[:42] }, notRandomBytes},
 		{"a padded secret", func(f *FounderInvitation) { f.Secret += "=" }, notRandomBytes},
 		{"a standard base64 secret", func(f *FounderInvitation) { f.Secret = strings.Repeat("+", 43) }, notRandomBytes},
+		{"the operate credential", func(f *FounderInvitation) { f.Secret = testFounderOperate }, "operate credential"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			bc := bootstrapCases()[0]
 			founder := testFounder
 			c.mutate(&founder)
 			bc.founder = &founder
-			_, err := Bootstrap(bc.input(t))
+			bc.operate = testOperateSources
+			in := bc.input(t)
+			in.OperateCredential = testFounderOperate
+			_, err := Bootstrap(in)
 			var invalid *FounderSeedError
 			if !errors.Is(err, ErrFounderSeedInvalid) || !errors.As(err, &invalid) {
 				t.Fatalf("Bootstrap() = %v, want a *FounderSeedError", err)
@@ -87,3 +91,7 @@ func TestBootstrapRefusesAFounderSeedTheEngineWouldNotTake(t *testing.T) {
 		})
 	}
 }
+
+// testFounderOperate is the operate credential of the refusal cases, shaped as
+// a founder link's secret, so that one seed can be both.
+const testFounderOperate = "BBECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"

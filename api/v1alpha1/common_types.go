@@ -383,6 +383,13 @@ const (
 	// a company nobody has joined runs its agent seats all the same.
 	ConditionIdentityClaimed = "IdentityClaimed"
 
+	// ConditionOperateServed reports whether the engine serves its operate
+	// routes to the operator with the credential the operator minted, read
+	// through GET /operate/capabilities. A Company reports it only while its
+	// class sets spec.operate. It does not count towards Ready: the operate
+	// routes run the deployment, not the company.
+	ConditionOperateServed = "OperateServed"
+
 	// ConditionExposed reports whether the routes the EngineClass asks for
 	// exist and were accepted.
 	ConditionExposed = "Exposed"
@@ -561,6 +568,27 @@ const (
 	// directory, or it did not say.
 	ReasonIdentityNotReported = "IdentityNotReported"
 
+	// ReasonOperateServed is OperateServed=True: the engine admits the
+	// operator's credential on its operate routes. The message names the
+	// versions and features it serves.
+	ReasonOperateServed = "OperateServed"
+
+	// ReasonOperateUnserved is OperateServed=False: the engine answers the
+	// operator's operate request as a path it does not serve. Either the
+	// address the operator calls from is outside the class's
+	// spec.operate.allowedSources, or the data pod runs a crewlet.yaml without
+	// the grant.
+	ReasonOperateUnserved = "OperateUnserved"
+
+	// ReasonOperateCredentialRefused is OperateServed=False: the engine
+	// refuses the credential in the Secret <company>-operate, which the data
+	// pod's crewlet.yaml does not hold the digest of.
+	ReasonOperateCredentialRefused = "OperateCredentialRefused"
+
+	// ReasonOperateNotReported is OperateServed=Unknown: the engine could not
+	// be asked, or answered something else.
+	ReasonOperateNotReported = "OperateNotReported"
+
 	// ReasonAPITokensInvalid is RuntimeReady=False when the company's API
 	// tokens Secret, as another controller supplies it, lacks a token or
 	// holds one shorter than 43 characters (32 random bytes in base64url)
@@ -571,10 +599,18 @@ const (
 	// ReasonFounderSeedInvalid is RuntimeReady=False when the Secret a
 	// Company's spec.founder.invitationSecretRef names holds an invitation
 	// the engine would refuse to start on or never admit: an address that is
-	// not a bare email address, a link id that is not a lowercase UUIDv7, a
-	// link secret that is not 32 random bytes in unpadded base64url. The
-	// message says which.
+	// not a bare email address, a link id that is not a lowercase UUIDv7, or
+	// a link secret that is not 32 random bytes in unpadded base64url or is
+	// the company's operate credential. The message says which.
 	ReasonFounderSeedInvalid = "FounderSeedInvalid"
+
+	// ReasonOperateCredentialInvalid is RuntimeReady=False when the
+	// company's operate credential Secret, as another controller supplies
+	// it, lacks the credential, holds one shorter than 43 characters or with
+	// characters outside base64, base64url and hex, or holds one of the
+	// engine's API tokens. The operator never rewrites the Secret; the
+	// message says what to repair.
+	ReasonOperateCredentialInvalid = "OperateCredentialInvalid"
 
 	// ReasonObjectCredentialsInvalid is RuntimeReady=False when a key of the
 	// Company's spec.objects.credentialsSecretRef holds a ${NAME} reference.
@@ -1085,6 +1121,11 @@ const (
 	// FounderSecretKey holds the founder's invitation link's secret, 32
 	// random bytes in unpadded base64url, in the same Secret.
 	FounderSecretKey = "secret"
+
+	// OperateCredentialKey holds a company's operate credential, in the
+	// Secret <company>-operate the operator mints while the company's class
+	// sets spec.operate.
+	OperateCredentialKey = "credential"
 )
 
 // CompanyLabel is the label, with the Company's name as its value, on every

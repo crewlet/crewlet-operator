@@ -85,6 +85,22 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 		}
 	}
 	hold := cmp.Or(keyringHeld, tokensHeld)
+	var operate *corev1.Secret
+	if render.OperateGranted(class) {
+		var operateHeld *held
+		operate, operateHeld, err = r.ensureOperateCredential(ctx, c)
+		if err != nil {
+			return err
+		}
+		if operate != nil && operateHeld == nil && tokens != nil {
+			operateHeld = checkOperateCredential(operate, tokens)
+		}
+		hold = cmp.Or(hold, operateHeld)
+	} else if err := r.deleteControlled(ctx, c, secretGVK, operateSecretName(c)); err != nil {
+		// A credential the engine no longer holds the digest of opens
+		// nothing; one a platform supplies is its to keep.
+		return err
+	}
 	c.Status.APIAccessSecretRef = crewletaiv1alpha1.SecretReference{Name: apiAccessSecretName(c)}
 	c.Status.Endpoints.API = apiURL(c)
 
@@ -121,7 +137,7 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	}
 
 	runtimeReady, err := r.reconcileWorkload(ctx, c, class,
-		&workloadInputs{keyring, tokens, objects, founder, platform, missing, hold, addresses})
+		&workloadInputs{keyring, tokens, operate, objects, founder, platform, missing, hold, addresses})
 	if err != nil {
 		return err
 	}
@@ -134,6 +150,9 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 // reconcileRuntimeObjects read it.
 type workloadInputs struct {
 	keyring, tokens *corev1.Secret
+	// operate is the operate credential Secret, nil where the class grants
+	// no operate route.
+	operate *corev1.Secret
 	// objects are the S3 keys of the Company's own, or nil.
 	objects *render.S3Credentials
 	// founder is the Company's founder seed, or nil.
@@ -217,17 +236,18 @@ func (r *CompanyReconciler) runWorkload(
 	}
 	volume := dataVolumeSize(existing, class, claims)
 	bootstrap, err := render.Bootstrap(&render.BootstrapInput{
-		Company:        c,
-		Class:          class,
-		Keyring:        keyringOf(keyring),
-		Tokens:         tokensOf(tokens),
-		Objects:        in.objects,
-		VolumeSize:     volume,
-		ExternalURL:    in.addresses.external,
-		PublicURL:      in.addresses.public,
-		AllowedOrigins: in.addresses.origins,
-		ArtifactsURL:   in.addresses.artifacts,
-		Founder:        in.founder,
+		Company:           c,
+		Class:             class,
+		Keyring:           keyringOf(keyring),
+		Tokens:            tokensOf(tokens),
+		Objects:           in.objects,
+		VolumeSize:        volume,
+		ExternalURL:       in.addresses.external,
+		PublicURL:         in.addresses.public,
+		AllowedOrigins:    in.addresses.origins,
+		ArtifactsURL:      in.addresses.artifacts,
+		OperateCredential: operateCredentialOf(in.operate),
+		Founder:           in.founder,
 	})
 	if errors.Is(err, render.ErrNoAddress) {
 		// engineAddressesOf always names both, so this is the operator's
@@ -361,8 +381,8 @@ func bootstrapHold(
 		return held{crewletaiv1alpha1.ReasonFounderSeedInvalid, fmt.Sprintf(
 			"Secret %s/%s (spec.founder.invitationSecretRef) does not hold a founder seed the engine takes: %s. Write the "+
 				"first person's bare email address under %s, a lowercase UUIDv7 minted now under %s, and 32 random bytes "+
-				"in unpadded base64url under %s; a value written with a trailing newline, as `kubectl create secret "+
-				"--from-file` keeps one, is none of these. The pods are held as they are.",
+				"in unpadded base64url under %s, the last not the operate credential; a value written with a trailing "+
+				"newline, as `kubectl create secret --from-file` keeps one, is none of these. The pods are held as they are.",
 			c.Namespace, c.Spec.Founder.InvitationSecretRef.Name, strings.Join(invalid.Problems, "; "),
 			crewletaiv1alpha1.FounderEmailKey, crewletaiv1alpha1.FounderInvitationIDKey,
 			crewletaiv1alpha1.FounderSecretKey)}, true
