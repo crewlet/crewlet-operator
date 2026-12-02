@@ -487,7 +487,7 @@ func createdOrDeleted() predicate.Funcs {
 //   - the Company whose keyring or API tokens it is by name, which matters
 //     when the Secret is supplied by another controller and so not owned;
 //   - the Companies of its namespace whose spec.objects.credentialsSecretRef
-//     names it.
+//     or spec.founder.invitationSecretRef names it.
 func (r *CompanyReconciler) companiesOfSecret(ctx context.Context, obj client.Object) []reconcile.Request {
 	var requests []reconcile.Request
 	for _, suffix := range []string{"-keyring", "-api-tokens"} {

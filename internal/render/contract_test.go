@@ -791,6 +791,15 @@ func TestContractFounderSeedIsIssued(t *testing.T) {
 				if inv.Seat != founder.Seat || !slices.Contains(inv.Grants, "admin") {
 					t.Errorf("the seeded invitation is %+v, want admin on seat %s", inv, founder.Seat)
 				}
+				// The link opens with the secret whose digest the file
+				// holds, and with no other, viewed without being spent.
+				if status, email := viewInvite(t, e.URL, founder.InvitationID, founder.Secret); status != http.StatusOK ||
+					email != founder.Email {
+					t.Errorf("viewing the seeded link with its secret = %d for %q, want 200 for %s", status, email, founder.Email)
+				}
+				if status, _ := viewInvite(t, e.URL, founder.InvitationID, testFounderOther); status != http.StatusGone {
+					t.Errorf("viewing the seeded link with another secret = %d, want 410", status)
+				}
 				return
 			}
 		}
@@ -799,6 +808,145 @@ func TestContractFounderSeedIsIssued(t *testing.T) {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
+}
+
+// testFounderOther is a link secret of the admitted shape that is not
+// testFounder's.
+const testFounderOther = "CBECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+
+// viewInvite views an invitation's link as the dashboard does, without
+// spending it (Crewlet's authapi.ViewInvite): the id in the path, the secret
+// in the X-Crewlet-Invite-Secret header. It returns the status and the
+// address the invitation is for.
+func viewInvite(t *testing.T, base, id, secret string) (int, string) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, base+"/auth/invite/"+id, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("X-Crewlet-Invite-Secret", secret)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var view struct {
+		Email string `json:"email"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&view)
+	return resp.StatusCode, view.Email
+}
+
+// seededInvitations reads the ids and states of every invitation the engine
+// holds, with the operator's token.
+func seededInvitations(t *testing.T, e *enginetest.Engine) map[string]string {
+	t.Helper()
+	invitations, err := e.Client().Invitations(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, inv := range invitations {
+		out[inv.ID] = inv.State
+	}
+	return out
+}
+
+// TestContractFounderSeedLifecycle holds the operator's account of a founder
+// seed to what the engine does with one: it issues nothing once somebody has
+// joined, however the seat arrives, and a seed rotated to a new id withdraws
+// the earlier one's invitation at the next start and issues the new one.
+func TestContractFounderSeedLifecycle(t *testing.T) {
+	newSeed := func() FounderInvitation {
+		id, err := uuid.NewV7()
+		if err != nil {
+			t.Fatal(err)
+		}
+		seed := testFounder
+		seed.InvitationID = id.String()
+		return seed
+	}
+	apply := func(e *enginetest.Engine, company string) {
+		t.Helper()
+		if _, err := e.Client().ApplyConfig(t.Context(), engine.ApplyRequest{
+			Document: []byte(company), Summary: "a company for the founder seed",
+		}); err != nil {
+			t.Fatalf("applying the company document: %v", err)
+		}
+	}
+	const (
+		withAna     = "name: Acme\nroles:\n  - name: Ana\n    handle: ana\n    kind: human\n"
+		withFounder = withAna + "  - name: Founder\n    handle: founder\n    kind: human\n"
+	)
+	eventuallyHolds := func(e *enginetest.Engine, id, state string) {
+		t.Helper()
+		deadline := time.Now().Add(30 * time.Second)
+		for seededInvitations(t, e)[id] != state {
+			if time.Now().After(deadline) {
+				t.Fatalf("invitation %s is not %q after 30s; the engine holds %v", id, state, seededInvitations(t, e))
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+	}
+
+	t.Run("not issued once somebody has joined", func(t *testing.T) {
+		seed := newSeed()
+		c := bootstrapCases()[0]
+		c.founder = &seed
+		e, _ := startDataPod(t, c.input(t))
+		apply(e, withAna)
+		// A person is added only once the node runs a company.
+		deadline := time.Now().Add(30 * time.Second)
+		for e.Client().Ready(t.Context()) != nil {
+			if time.Now().After(deadline) {
+				t.Fatal("the engine is not ready 30s after its first company")
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+		e.AddPerson(t, "ana@acme.example", "ana")
+		apply(e, withFounder)
+		// The publish that would have issued it has run once the engine
+		// answers with the seat; nothing is issued after it.
+		time.Sleep(2 * time.Second)
+		if state, issued := seededInvitations(t, e)[seed.InvitationID]; issued {
+			t.Errorf("the engine issued the seed's invitation (%s) after somebody joined", state)
+		}
+	})
+
+	t.Run("withdrawn when its id rotates", func(t *testing.T) {
+		first := newSeed()
+		c := bootstrapCases()[0]
+		c.founder = &first
+		e, _ := startDataPod(t, c.input(t))
+		apply(e, withFounder)
+		eventuallyHolds(e, first.InvitationID, engine.InvitationOpen)
+
+		second := newSeed()
+		second.Secret = testFounderOther
+		file := filepath.Join(e.Dir, "crewlet.yaml")
+		raw, err := os.ReadFile(filepath.Clean(file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var tierA map[string]any
+		if err := yaml.Unmarshal(raw, &tierA); err != nil {
+			t.Fatal(err)
+		}
+		seeded := tierA["api"].(map[string]any)["auth"].(map[string]any)["founder"].(map[string]any)
+		seeded[founderInvitationID], seeded["invitation_sha256"] = second.InvitationID, digest(second.Secret)
+		out, err := yaml.Marshal(tierA)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, out, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.Restart(t); err != nil {
+			t.Fatal(err)
+		}
+		eventuallyHolds(e, second.InvitationID, engine.InvitationOpen)
+		eventuallyHolds(e, first.InvitationID, "")
+	})
 }
 
 // TestContractS3BucketAndRegion ties the API's rules on an EngineClass's

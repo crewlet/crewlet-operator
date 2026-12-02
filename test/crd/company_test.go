@@ -821,12 +821,6 @@ func TestCompanyValidation(t *testing.T) {
 	})
 }
 
-// TestCompanyEngineConfigReservedKeys checks that engineConfig cannot set a
-// block another field or object owns. Those blocks are the only ones that hold
-// credentials, so the API server refusing them is what keeps a literal
-// credential from ever being stored in a Company.
-// TestCompanySeatPoolDefaults: a pool that says nothing else is a Shared
-// pool of one pod.
 // TestCompanyFounder covers spec.founder: a seat handle as Crewlet takes one,
 // and the Secret that holds the invitation, both required.
 func TestCompanyFounder(t *testing.T) {
@@ -843,6 +837,11 @@ func TestCompanyFounder(t *testing.T) {
 			want:   "spec.founder.seat in body should match",
 		},
 		{
+			name:   "a seat handle longer than 63 characters is refused",
+			mutate: founder(strings.Repeat("a", 64), "acme-founder"),
+			want:   "spec.founder.seat: Too long",
+		},
+		{
 			name:   "a seed without a seat is refused",
 			mutate: founder("", "acme-founder"),
 			want:   "spec.founder.seat: Required value",
@@ -855,6 +854,8 @@ func TestCompanyFounder(t *testing.T) {
 	})
 }
 
+// TestCompanySeatPoolDefaults: a pool that says nothing else is a Shared
+// pool of one pod.
 func TestCompanySeatPoolDefaults(t *testing.T) {
 	c := company(newNamespace(t), companyName)
 	c.Spec.Topology.SeatPools = []v1.SeatPool{{Name: poolName}}
@@ -1110,6 +1111,10 @@ func TestCompanyMCPRegistryValidation(t *testing.T) {
 	expect(t, k8sClient.Create(ctx, empty), "spec.mcpRegistry")
 }
 
+// TestCompanyEngineConfigReservedKeys checks that engineConfig cannot set a
+// block another field or object owns. Those blocks are the only ones that hold
+// credentials, so the API server refusing them is what keeps a literal
+// credential from ever being stored in a Company.
 func TestCompanyEngineConfigReservedKeys(t *testing.T) {
 	reserved := []string{
 		"name", "mission", "vision", "policies", "timezone", "tracker", "knowledge", "inbox", "diagnostics", "chat",

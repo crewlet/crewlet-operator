@@ -227,8 +227,12 @@ Mint the link's id and secret, keep them with the person's address in a
 Secret, and name it from the Company:
 
 ```bash
-id=$(uuidgen -7)          # a UUIDv7, minted when the seed is set
-secret=$(openssl rand 32 | basenc --base64url | tr -d '=')
+# A UUIDv7, minted when the seed is set: the time in milliseconds, then random bits.
+ms=$(printf '%012x' "$(date +%s)000")
+r=$(openssl rand -hex 10)
+id="${ms:0:8}-${ms:8:4}-7${r:0:3}-$(printf '%x' $(( (0x${r:3:1} & 3) | 8 )))${r:4:3}-${r:7:12}"
+# 32 random bytes in unpadded base64url, 43 characters.
+secret=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')
 kubectl create secret generic acme-founder -n acme \
   --from-literal=email=you@example.com --from-literal=invitationID="$id" \
   --from-literal=secret="$secret"
@@ -252,10 +256,11 @@ spec:
   The engine reads it at start, so setting, changing or removing the seed
   restarts the data pod.
 - Deliver `<dashboardBaseURL>/dashboard#/invite/<id>.<secret>`: the Company's
-  `status.endpoints.dashboardBaseURL`, then the id and the secret.
-  `IdentityClaimed` says so while nobody has joined, and says when the seat
-  is not a Human seat of the company yet, which the engine waits for. The
-  invitation is good for a week.
+  `status.endpoints.dashboardBaseURL`, then the id and the secret. The
+  invitation is good for a week. While nobody has joined, `IdentityClaimed`
+  says where it stands, read from the engine: open until when, not issued
+  yet (its seat is not a Human seat of the company, or the engine refused the
+  id), or spent.
 - The Secret holds a bare email address, a lowercase UUIDv7 and 32 random
   bytes in unpadded base64url (43 characters). The engine refuses to start
   on another address or id, and never admits a secret of another shape, so
@@ -265,7 +270,12 @@ spec:
 - Mint the id when the seed is set: the engine refuses one minted more than
   29 days before it first issues it. A link used or expired while nobody has
   joined is spent: write a new id and secret into the Secret, and the data pod
-  restarts onto them. Remove the seed once the founder has joined.
+  restarts onto them. Any change of the seat or the address needs a new id and
+  secret too: the engine refuses an id it issued with another seat, address
+  or secret (`founder_seed_mismatch` in the data pod's log).
+- Remove the seed once the founder has joined, as `IdentityClaimed=True`
+  then says: remove `spec.founder` first, and the Secret after it. While
+  the Company names the Secret, a missing Secret holds the data pod.
 
 ## Everyone after
 

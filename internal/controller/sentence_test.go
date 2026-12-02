@@ -94,7 +94,7 @@ func TestAConditionThatQuotesAnErrorEndsItOnce(t *testing.T) {
 			for name, message := range map[string]string{
 				"ConfigApplied":   run.configApplied.Message,
 				"EngineHealthy":   engineHealthy(nil, err).Message,
-				"IdentityClaimed": identityClaimed(engine.Health{}, err, nil, "", "", run.company).Message,
+				"IdentityClaimed": identityClaimed(engine.Health{}, err, nil, "", "", run.company, nil).Message,
 				"a Seat's Ready":  ready.Message,
 			} {
 				if !endsOnce(message) {

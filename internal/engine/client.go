@@ -36,6 +36,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -696,6 +697,41 @@ func checkSecretName(name string) error {
 			"not starting with a digit), which is the only kind the engine's secret store holds", name)
 	}
 	return nil
+}
+
+// Invitations returns every invitation the engine's identity directory still
+// holds, open, expired and redeemed alike, GET /iam/invitations?all=true page
+// by page. It reads no address: the operator only learns where an invitation
+// stands.
+func (c *Client) Invitations(ctx context.Context) ([]Invitation, error) {
+	var out []Invitation
+	after := ""
+	for {
+		query := url.Values{"all": {strconv.FormatBool(true)}}
+		if after != "" {
+			query.Set("after", after)
+		}
+		var page struct {
+			Invitations []struct {
+				ID        string    `json:"id"`
+				Seat      string    `json:"seat"`
+				State     string    `json:"state"`
+				ExpiresAt time.Time `json:"expires_at"`
+			} `json:"invitations"`
+			Next string `json:"next"`
+		}
+		r := request{method: http.MethodGet, path: "/iam/invitations", query: query}
+		if err := c.call(ctx, r, http.StatusOK, &page); err != nil {
+			return nil, err
+		}
+		for _, row := range page.Invitations {
+			out = append(out, Invitation{ID: row.ID, Seat: row.Seat, State: row.State, ExpiresAt: row.ExpiresAt})
+		}
+		if page.Next == "" || page.Next == after {
+			return out, nil
+		}
+		after = page.Next
+	}
 }
 
 // Integrations returns the engine's verdict on every tool it can integrate

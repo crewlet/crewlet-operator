@@ -313,13 +313,14 @@ same key answers it again. Hand it to the person through the control plane's
 own channel, and keep it nowhere else: it is a credential to their account.
 The Company turns `IdentityClaimed=True` once they have joined.
 
-Or seed the first person with the Company instead, and hand the access token
-to nothing: mint the invitation's link, write it and the person's address
-into a Secret in the tenant's namespace, and name it in the Company's
-`spec.founder`, with the Human seat they hold
+Or seed the first person with the Company, so that bringing them in uses no
+token at all: mint the invitation link's id and secret, write them and the
+person's address into a Secret in the tenant's namespace, and name it in the
+Company's `spec.founder` with the Human seat they hold
 ([Or seeded with the Company](people.md#or-seeded-with-the-company)). The
-engine issues the invitation itself while nobody has joined, and whatever
-provisions the tenant delivers the link it minted.
+engine issues the invitation itself while nobody has joined, and
+`IdentityClaimed` says whether it has; whatever provisions the tenant delivers
+the link it minted.
 
 ## Handing credentials to the operator
 

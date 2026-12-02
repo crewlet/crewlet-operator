@@ -819,6 +819,37 @@ var _ = Describe("Company runtime", func() {
 			Expect(string(bootstrap.Data[configFile])).NotTo(ContainSubstring(linkSecret))
 		})
 
+		It("waits for an empty key, and drops api.auth.founder when the seed is removed", func() {
+			class := newClass()
+			seed := &corev1.Secret{Namespace: namespace, Name: founderSecret, StringData: map[string]string{
+				crewletaiv1alpha1.FounderEmailKey: "founder@nimbus.example", crewletaiv1alpha1.FounderInvitationIDKey: linkID,
+				crewletaiv1alpha1.FounderSecretKey: "",
+			}}
+			Expect(k8sClient.Create(ctx, seed)).To(Succeed())
+			company := reconciled(newCompany(class.Name, seeded))
+			runtimeReady := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonSecretNotFound))
+			Expect(runtimeReady.Message).To(ContainSubstring("(spec.founder.invitationSecretRef) has no key " +
+				crewletaiv1alpha1.FounderSecretKey))
+			absent(&appsv1.StatefulSet{}, dataName)
+
+			seed.StringData = map[string]string{crewletaiv1alpha1.FounderSecretKey: linkSecret}
+			Expect(k8sClient.Update(ctx, seed)).To(Succeed())
+			company = reconciled(company)
+			bootstrap := &corev1.Secret{}
+			get(bootstrap, bootstrapName)
+			Expect(string(bootstrap.Data[configFile])).To(ContainSubstring("invitation_id: " + linkID))
+			seededHash := statefulSet().Spec.Template.Annotations[BootstrapHashAnnotation]
+
+			By("removing the seed")
+			updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.Founder = crewletaiv1alpha1.FounderSeed{} })
+			company = reconciled(company)
+			get(bootstrap, bootstrapName)
+			Expect(bootstrap.Data[configFile]).To(Equal(expectedBootstrap(company, class).YAML))
+			Expect(string(bootstrap.Data[configFile])).NotTo(ContainSubstring("founder:"))
+			Expect(statefulSet().Spec.Template.Annotations[BootstrapHashAnnotation]).NotTo(Equal(seededHash))
+		})
+
 		It("holds the pods back on a seed the engine would refuse, naming the problem and no value", func() {
 			class := newClass()
 			Expect(k8sClient.Create(ctx, &corev1.Secret{Namespace: namespace, Name: founderSecret, StringData: map[string]string{

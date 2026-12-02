@@ -79,7 +79,7 @@ with your last change yet.
 | | False | `KeyringMissing` | The `<company>-keyring` Secret is gone while the company's data StatefulSet or volume claims exist. A new keyring could not open the data, so none is generated. Restore the Secret from a backup, with its `crewlet.ai/active-key-id` annotation; or, to discard the data, delete the data volume claims, after which a new keyring is generated. The pod is held as it is. |
 | | False | `PreviousCompanyObjects` | The keyring or tokens Secret of an earlier Company of the same name, deleted with `deletionPolicy: Delete`, has not been removed by the garbage collector yet. The pod starts once it is gone; nothing to do unless it stays, in which case check that the garbage collector runs. |
 | | False | `NameConflict` | An object the operator writes for the Company (a Service, Secret, ConfigMap, ServiceAccount, StatefulSet, PodDisruptionBudget or NetworkPolicy named after it) exists and is someone else's. The message names it. The operator never changes or adopts it: rename or delete it, or give the Company another name. The pod is held as it is. |
-| | False | `SecretNotFound` | A Secret the pods are given values from is missing: one the class references (telemetry headers, `podTemplate.spec.env`) in the platform's namespace, or the Company's own object-store keys (`spec.objects.credentialsSecretRef`). The pod is held as it is. |
+| | False | `SecretNotFound` | A Secret the pods are given values from is missing: one the class references (telemetry headers, `podTemplate.spec.env`) in the platform's namespace, the Company's own object-store keys (`spec.objects.credentialsSecretRef`), or its founder seed (`spec.founder.invitationSecretRef`), or that Secret holds no value under a key the seed needs. The pod is held as it is. |
 | | False | `ObjectCredentialsInvalid` | A key of the Company's `spec.objects.credentialsSecretRef` holds a `${NAME}` reference. The operator writes the object store's keys into the engine's `crewlet.yaml` as they are, and Crewlet replaces every reference there with a value of the pod's environment, so the engine would reach the bucket with another key. The message names the Secret and the key, never the value: issue a key without one. The pod is held as it is. |
 | | False | `APITokensInvalid` | `<company>-api-tokens`, as a platform supplied it, lacks a token or holds one shorter than 43 characters or outside base64, base64url and hex. Repair it, or delete it to have the operator generate it. The pod is held as it is. |
 | | False | `FounderSeedInvalid` | The Secret `spec.founder.invitationSecretRef` names holds a seed the engine would refuse to start on or never admit: an address that is not a bare email address, a link id that is not a lowercase UUIDv7, or a link secret that is not 32 random bytes in unpadded base64url. The message names each, and none of the values. Repair the Secret ([Or seeded with the Company](people.md#or-seeded-with-the-company)). The pod is held as it is. |
@@ -482,6 +482,21 @@ add yourself on your seat, or invite yourself with `crewlet iam`
 ([Bringing people in](people.md#the-first-person)). `NoHumanSeat` instead
 means the company has no Human seat to put anybody on: add a `Seat` of kind
 `Human` first.
+
+With a founder seed (`spec.founder`), the message says where its invitation
+stands, read from the engine, and the data pod's log says why the engine did
+not issue or admit one, in a line of its own:
+
+| Log event | What happened, and what to do |
+|---|---|
+| `founder_seed_issued` | The engine issued the seed's invitation; deliver its link. |
+| `founder_seed_not_issued` | The company does not declare the seed's seat yet, or the engine could not write its identity directory; the next apply or restart tries again. |
+| `founder_seed_refused` | The seed's id was minted too long before the engine first issued it, or ahead of its clock: write a new id and secret into the seed's Secret. |
+| `founder_seed_mismatch` | The id was issued before with another address, seat or secret: write a new id and secret beside the changed value. |
+| `founder_seed_spent` | The invitation was used or expired while nobody joined: write a new id and secret. |
+| `founder_seed_withdrawn` | A rotated or removed seed withdrew the earlier seed's open invitation, as it should. |
+
+([Or seeded with the Company](people.md#or-seeded-with-the-company)).
 
 A person who has joined and cannot sign in is usually at the wrong address.
 The engine accepts a sign-in only from the origin of

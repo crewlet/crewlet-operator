@@ -361,7 +361,8 @@ func bootstrapHold(
 		return held{crewletaiv1alpha1.ReasonFounderSeedInvalid, fmt.Sprintf(
 			"Secret %s/%s (spec.founder.invitationSecretRef) does not hold a founder seed the engine takes: %s. Write the "+
 				"first person's bare email address under %s, a lowercase UUIDv7 minted now under %s, and 32 random bytes "+
-				"in unpadded base64url under %s. The pods are held as they are.",
+				"in unpadded base64url under %s; a value written with a trailing newline, as `kubectl create secret "+
+				"--from-file` keeps one, is none of these. The pods are held as they are.",
 			c.Namespace, c.Spec.Founder.InvitationSecretRef.Name, strings.Join(invalid.Problems, "; "),
 			crewletaiv1alpha1.FounderEmailKey, crewletaiv1alpha1.FounderInvitationIDKey,
 			crewletaiv1alpha1.FounderSecretKey)}, true

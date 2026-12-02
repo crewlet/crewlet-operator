@@ -33,6 +33,7 @@ func TestIdentityClaimedFollowsTheEngine(t *testing.T) {
 		err     error
 		seats   []string
 		founder crewletaiv1alpha1.FounderSeed
+		seed    *founderSeedState
 		status  metav1.ConditionStatus
 		reason  string
 		says    []string
@@ -55,19 +56,49 @@ func TestIdentityClaimedFollowsTheEngine(t *testing.T) {
 			says: []string{"ana, bo, cy, dee, eve and 2 more"}, saysNot: []string{"fay", "gus"},
 		},
 		{
-			name: "nobody yet, with a founder seed", health: engine.Health{Identity: engine.IdentityUnclaimed},
-			seats: []string{seatAna, seatFounder}, founder: founderSeed,
+			name: "nobody yet, with a founder seed's invitation open", health: engine.Health{Identity: engine.IdentityUnclaimed},
+			seats: []string{seatAna, seatFounder}, founder: founderSeed, seed: &founderSeedState{id: seedID, invitation: &engine.Invitation{
+				ID: seedID, Seat: seatFounder, State: engine.InvitationOpen, ExpiresAt: time.Date(2026, 12, 9, 8, 0, 0, 0, time.UTC),
+			}},
 			status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonUnclaimed,
-			says: []string{"Secret acme-founder onto the Human seat founder",
-				dashboard + "/dashboard#/invite/<invitationID>.<secret>", "invitationID and secret"},
-			saysNot: []string{access, "crewlet iam"},
+			says: []string{"issued the invitation of its founder seed (spec.founder) onto the Human seat founder",
+				"open until 2026-12-09T08:00:00Z", dashboard + inviteLinkPath,
+				"Secret acme-founder's invitationID and secret", "Secret " + access},
+		},
+		{
+			name: "nobody yet, with a founder seed not issued", health: engine.Health{Identity: engine.IdentityUnclaimed},
+			seats: []string{seatFounder}, founder: founderSeed, seed: &founderSeedState{id: seedID},
+			status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonUnclaimed,
+			says:    []string{"has not issued the invitation", "founder_seed_refused", "write a new invitationID and secret"},
+			saysNot: []string{inviteLinkPath},
+		},
+		{
+			name: "nobody yet, with a founder seed spent", health: engine.Health{Identity: engine.IdentityUnclaimed},
+			seats: []string{seatFounder}, founder: founderSeed, seed: &founderSeedState{id: seedID, invitation: &engine.Invitation{
+				ID: seedID, Seat: seatFounder, State: engine.InvitationExpired,
+			}},
+			status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonUnclaimed,
+			says:    []string{"is expired", "founder_seed_spent", "write a new invitationID and secret into Secret acme-founder"},
+			saysNot: []string{inviteLinkPath},
+		},
+		{
+			name: "nobody yet, with a founder seed unread", health: engine.Health{Identity: engine.IdentityUnclaimed},
+			seats: []string{seatFounder}, founder: founderSeed, seed: &founderSeedState{err: errors.New("i/o timeout")},
+			status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonUnclaimed,
+			says: []string{"could not be read: i/o timeout."},
 		},
 		{
 			name: "nobody yet, with a founder seed on a seat the company lacks", health: engine.Health{Identity: engine.IdentityUnclaimed},
-			seats: []string{seatAna}, founder: founderSeed,
+			seats: []string{seatAna}, founder: founderSeed, seed: &founderSeedState{id: seedID},
 			status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonUnclaimed,
 			says:    []string{"names the seat founder", "does not declare as a Human seat", "Its Human seats are ana."},
-			saysNot: []string{access, "/dashboard#/invite/"},
+			saysNot: []string{inviteLinkPath},
+		},
+		{
+			name: "somebody joined, through a founder seed", health: engine.Health{Identity: engine.IdentityReady},
+			seats: []string{seatFounder}, founder: founderSeed,
+			status: metav1.ConditionTrue, reason: crewletaiv1alpha1.ReasonPersonEnrolled,
+			says: []string{"remove spec.founder, and then Secret acme-founder"},
 		},
 		{
 			name: "nobody can", health: engine.Health{Identity: engine.IdentityUnclaimed},
@@ -91,7 +122,7 @@ func TestIdentityClaimedFollowsTheEngine(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			company := &crewletaiv1alpha1.Company{Spec: crewletaiv1alpha1.CompanySpec{Founder: c.founder}}
 			company.Status.Endpoints.DashboardBaseURL = dashboard
-			got := identityClaimed(c.health, c.err, c.seats, access, dataPod, company)
+			got := identityClaimed(c.health, c.err, c.seats, access, dataPod, company, c.seed)
 			if got.Type != crewletaiv1alpha1.ConditionIdentityClaimed || got.Status != c.status || got.Reason != c.reason {
 				t.Fatalf("identityClaimed() = %s %s %s, want %s %s", got.Type, got.Status, got.Reason, c.status, c.reason)
 			}
@@ -116,6 +147,9 @@ var founderSeed = crewletaiv1alpha1.FounderSeed{
 }
 
 const dashboard = "https://acme.example.com"
+
+// seedID is the founder seed's invitation id.
+const seedID = "01937b6a-2f4c-7d8e-9a1b-2c3d4e5f6a7b"
 
 // TestHumanSeatsAreTheRunningDocuments holds IdentityClaimed to the seats of
 // the company the engine runs once the reconcile is done: the rendered

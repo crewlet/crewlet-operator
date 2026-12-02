@@ -2121,8 +2121,12 @@ func (run *configRun) readHealth(ctx context.Context, eng *engine.Client) (engin
 		logf.FromContext(ctx).V(1).Info("Failed to read the engine's health", "error", healthErr.Error())
 	}
 	run.engineHealthy = engineHealthy(run.fleetOf(ctx, eng))
+	var seed *founderSeedState
+	if run.company.Spec.Founder.Seat != "" && healthErr == nil && health.Identity == engine.IdentityUnclaimed {
+		seed = run.founderSeed(ctx, eng)
+	}
 	run.identityClaimed = identityClaimed(health, healthErr, run.humanSeats(ctx), apiAccessSecretName(run.company),
-		dataStatefulSetName(run.company)+"-0", run.company)
+		dataStatefulSetName(run.company)+"-0", run.company, seed)
 
 	tools, err := eng.Integrations(ctx)
 	if err != nil {
@@ -2242,24 +2246,65 @@ func (run *configRun) identityResync(result ctrl.Result) ctrl.Result {
 	return result
 }
 
+// founderSeedState is where a Company's founder seed stands in the engine
+// while nobody has joined, as IdentityClaimed tells it.
+type founderSeedState struct {
+	// id is the seed's invitation id, from its Secret.
+	id string
+	// invitation is the engine's invitation of that id; nil where the engine
+	// holds none, not having issued it.
+	invitation *engine.Invitation
+	// err is why the seed's Secret or the engine's invitations could not be
+	// read.
+	err error
+}
+
+// founderSeed reads where the Company's founder seed stands: its invitation
+// id, from the seed's Secret, and the engine's invitation of that id.
+func (run *configRun) founderSeed(ctx context.Context, eng *engine.Client) *founderSeedState {
+	ref := types.NamespacedName{Namespace: run.company.Namespace, Name: run.company.Spec.Founder.InvitationSecretRef.Name}
+	secret := &corev1.Secret{}
+	if err := run.APIReader.Get(ctx, ref, secret); err != nil {
+		return &founderSeedState{err: fmt.Errorf("reading Secret %s: %w", ref, err)}
+	}
+	seed := &founderSeedState{id: string(secret.Data[crewletaiv1alpha1.FounderInvitationIDKey])}
+	invitations, err := eng.Invitations(ctx)
+	if err != nil {
+		seed.err = err
+		return seed
+	}
+	for i := range invitations {
+		if invitations[i].ID == seed.id {
+			seed.invitation = &invitations[i]
+		}
+	}
+	return seed
+}
+
 // identityClaimed is the IdentityClaimed condition for what an engine's
 // /health says about its identity directory, or for the error that kept it
 // from saying. humanSeats are the handles of the company's human seats, and
 // accessSecret the Secret that holds the access token the operator publishes,
 // with which the first person is brought in, and dataPod the pod `crewlet
 // iam` runs in: it reads the node to reach from a crewlet.yaml, which only
-// the engine's pods hold. A Company with a founder seed is told how its link
-// is delivered instead, from company's spec.founder and dashboard address.
+// the engine's pods hold. A Company with a founder seed is told where its
+// invitation stands (seed, nil before anybody could read it) and, once
+// somebody has joined, to remove the seed.
 //
 // A company that has never had anybody join is the state of every new
 // company, and nothing else tells whoever created it that the next step is
 // theirs: the engine signs nobody in until a person is invited or added,
 // and only a holder of an admin credential can do that.
 func identityClaimed(
-	health engine.Health, err error, humanSeats []string, accessSecret, dataPod string, company *crewletaiv1alpha1.Company,
+	health engine.Health, err error, humanSeats []string, accessSecret, dataPod string,
+	company *crewletaiv1alpha1.Company, seed *founderSeedState,
 ) *metav1.Condition {
 	founder := company.Spec.Founder
 	c := &metav1.Condition{Type: crewletaiv1alpha1.ConditionIdentityClaimed}
+	tokenWay := fmt.Sprintf("Bring the first person in with the access token in Secret %s (status.apiAccessSecretRef): "+
+		"sign in to the dashboard with it and invite or add yourself onto your seat, or run `crewlet iam invite <email> "+
+		"-seat <handle> -grants admin -config %s/%s -api http://127.0.0.1:%d` in pod %s with it in CREWLET_API_TOKEN.",
+		accessSecret, configDir, configFile, render.APIPort, dataPod)
 	switch {
 	case err != nil:
 		c.Status, c.Reason = metav1.ConditionUnknown, crewletaiv1alpha1.ReasonIdentityNotReported
@@ -2268,30 +2313,20 @@ func identityClaimed(
 		c.Status, c.Reason = metav1.ConditionTrue, crewletaiv1alpha1.ReasonPersonEnrolled
 		c.Message = "A person has joined the company: the engine's identity directory holds someone on a Human seat, " +
 			"who signs in to its dashboard as themselves once they have chosen a password."
+		if founder.Seat != "" {
+			c.Message += fmt.Sprintf(" Its founder seed has done its work: remove spec.founder, and then Secret %s, so "+
+				"that a company whose people are all removed later is not seeded again.", founder.InvitationSecretRef.Name)
+		}
 	case health.Identity == engine.IdentityUnclaimed && len(humanSeats) == 0:
 		c.Status, c.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonNoHumanSeat
 		c.Message = "Nobody has joined the company, and nobody can: it has no Human seat to put a person on. " +
 			"Add a Seat of kind Human for each person who signs in to the engine's dashboard."
-	case health.Identity == engine.IdentityUnclaimed && founder.Seat != "" && slices.Contains(humanSeats, founder.Seat):
-		c.Status, c.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonUnclaimed
-		c.Message = fmt.Sprintf("Nobody has joined the company yet. Its founder seed (spec.founder) invites the address in "+
-			"Secret %s onto the Human seat %s as an administrator, while nobody has joined: deliver them the link "+
-			"%s/dashboard#/invite/<invitationID>.<secret>, from that Secret's %s and %s. The invitation is good for a week.",
-			founder.InvitationSecretRef.Name, founder.Seat, cmp.Or(company.Status.Endpoints.DashboardBaseURL, "<dashboardBaseURL>"),
-			crewletaiv1alpha1.FounderInvitationIDKey, crewletaiv1alpha1.FounderSecretKey)
 	case health.Identity == engine.IdentityUnclaimed && founder.Seat != "":
 		c.Status, c.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonUnclaimed
-		c.Message = fmt.Sprintf("Nobody has joined the company yet. Its founder seed (spec.founder) names the seat %s, "+
-			"which the company the engine runs does not declare as a Human seat: the engine issues the invitation once "+
-			"it does. Its Human seats are %s.", founder.Seat, seatList(humanSeats))
+		c.Message = "Nobody has joined the company yet. " + founderSeedSays(company, humanSeats, seed) + " " + tokenWay
 	case health.Identity == engine.IdentityUnclaimed:
 		c.Status, c.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonUnclaimed
-		seats := seatList(humanSeats)
-		c.Message = fmt.Sprintf("Nobody has joined the company yet. Its Human seats are %s. Bring the first person in "+
-			"with the access token in Secret %s (status.apiAccessSecretRef): sign in to the dashboard with it and "+
-			"invite or add yourself onto your seat, or run `crewlet iam invite <email> -seat <handle> -grants admin "+
-			"-config %s/%s -api http://127.0.0.1:%d` in pod %s with it in CREWLET_API_TOKEN.",
-			seats, accessSecret, configDir, configFile, render.APIPort, dataPod)
+		c.Message = fmt.Sprintf("Nobody has joined the company yet. Its Human seats are %s. %s", seatList(humanSeats), tokenWay)
 	case health.Identity == "":
 		c.Status, c.Reason = metav1.ConditionUnknown, crewletaiv1alpha1.ReasonIdentityNotReported
 		c.Message = "The engine did not say whether anybody has joined the company."
@@ -2301,6 +2336,48 @@ func identityClaimed(
 			"read its identity directory, and a directory it cannot read is not one nobody is in.", health.Identity)
 	}
 	return c
+}
+
+// inviteLinkPath is where an invitation's link goes under the dashboard's
+// address (Crewlet's iamapi inviteURL), its id and secret by their keys.
+const inviteLinkPath = "/dashboard#/invite/<invitationID>.<secret>"
+
+// founderSeedSays is where a founder seed stands while nobody has joined: its
+// seat not a Human seat yet, its invitation open, spent, or not issued, or
+// unread.
+func founderSeedSays(company *crewletaiv1alpha1.Company, humanSeats []string, seed *founderSeedState) string {
+	founder := company.Spec.Founder
+	secret := founder.InvitationSecretRef.Name
+	renew := fmt.Sprintf("write a new %s and %s into Secret %s, and the data pod restarts onto them",
+		crewletaiv1alpha1.FounderInvitationIDKey, crewletaiv1alpha1.FounderSecretKey, secret)
+	switch {
+	case !slices.Contains(humanSeats, founder.Seat):
+		return fmt.Sprintf("Its founder seed (spec.founder) names the seat %s, which the company the engine runs does "+
+			"not declare as a Human seat: the engine issues the invitation once it does. Its Human seats are %s.",
+			founder.Seat, seatList(humanSeats))
+	case seed == nil || seed.err != nil:
+		why := "it was not asked"
+		if seed != nil {
+			why = seed.err.Error()
+		}
+		return ended(fmt.Sprintf("Its founder seed (spec.founder) names the Human seat %s; whether the engine issued "+
+			"its invitation could not be read: %s", founder.Seat, why))
+	case seed.invitation == nil:
+		return ended(fmt.Sprintf("The engine has not issued the invitation of its founder seed (spec.founder) onto "+
+			"the Human seat %s. It refuses an id minted too long before it first issues it or ahead of its clock "+
+			"(founder_seed_refused in the data pod's log), and one it issued before with another address, seat or "+
+			"secret (founder_seed_mismatch): %s", founder.Seat, renew))
+	case seed.invitation.State == engine.InvitationOpen:
+		return fmt.Sprintf("The engine issued the invitation of its founder seed (spec.founder) onto the Human seat "+
+			"%s, open until %s: deliver its link, %s"+inviteLinkPath+", from Secret %s's %s "+
+			"and %s.", founder.Seat, seed.invitation.ExpiresAt.UTC().Format(time.RFC3339),
+			cmp.Or(company.Status.Endpoints.DashboardBaseURL, "<dashboardBaseURL>"), secret,
+			crewletaiv1alpha1.FounderInvitationIDKey, crewletaiv1alpha1.FounderSecretKey)
+	default:
+		return ended(fmt.Sprintf("The invitation of its founder seed (spec.founder) onto the Human seat %s is %s, "+
+			"and nobody joined through it (founder_seed_spent in the data pod's log): %s", founder.Seat,
+			seed.invitation.State, renew))
+	}
 }
 
 // seatList names the first maxNamedSeats of seats, and how many more.

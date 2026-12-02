@@ -1429,6 +1429,17 @@ const (
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
 	blindGo   = "internal/iamdomain/blind.go"
+	// The engine's invitation link, its lifetime, and the operator files
+	// that tell a person how to build and deliver a founder's link.
+	inviteGo        = "internal/api/iamapi/invite.go"
+	authGo          = "internal/api/auth/auth.go"
+	resetGo         = "internal/iam/credential/reset.go"
+	configRunGo     = "internal/controller/config_run.go"
+	peopleMd        = "docs/guides/people.md"
+	renderBootstrap = "internal/render/bootstrap.go"
+	// engineFounderGo is where the engine issues, refuses and withdraws a
+	// founder seed, whose log lines troubleshootingMd names.
+	engineFounderGo = "internal/engine/founder.go"
 )
 
 // seatAccess is every operator file that copies a vendor's fixed set of what
@@ -5084,6 +5095,66 @@ var mirrored = []mirror{
 			"refuses a founder seed whose secret is any other shape rather than seed a link nobody can redeem",
 		digest: "65ab9203243efc9e756258835633826efe5e0539e12ca2512777794d1b0d63d5",
 		read:   founderRead,
+	},
+	{
+		file: blindGo, name: "InvitationVerifier",
+		against: []string{founderGo, renderBootstrap},
+		decides: "an invitation link's secret is kept as its lowercase hex SHA-256, which the render writes as " +
+			"api.auth.founder.invitation_sha256 (digest)",
+		digest: "ad65fc6527195f907054213a176827ea78bde2aa53fa4fdaeae34865836df483",
+		read:   founderRead,
+	},
+	{
+		file: inviteGo, name: "(*Service).inviteURL",
+		against: []string{configRunGo, peopleMd},
+		decides: "an invitation's link is api.external_url, the dashboard's path and the invite route, then " +
+			"<id>.<secret>, which IdentityClaimed and the people guide tell a provisioner to deliver",
+		digest: "e31134fef625182b6d0e0c1a2e4ecb364c684256a5f36ea99567d54b912309a4",
+		read:   founderRead,
+	},
+	{
+		file: inviteGo, name: "inviteRoute",
+		against: []string{configRunGo, peopleMd},
+		decides: "the invite screen is the dashboard's #/invite/ fragment route",
+		digest:  "ac165e431632318e8017dc74e2dd8e19729745fc1b35de2a2a93a3bd82268258",
+		read:    founderRead,
+	},
+	{
+		file: authGo, name: "PathDashboard",
+		against: []string{configRunGo, peopleMd},
+		decides: "the dashboard is served at /dashboard",
+		digest:  "0b2c8632d224a814f747353a74c11aa1afb19daf91cfd97d2b7da2b4c9ba89b6",
+		read:    founderRead,
+	},
+	{
+		file: resetGo, name: "EnrolmentLinkLifetime",
+		against: []string{peopleMd},
+		decides: "an invitation, a seeded one included, is open for a week",
+		digest:  "6b0abae9bf3bb34eaa80c0a292f00bca89a440d92ac3575708e6cd6858c4265e",
+		read:    founderRead,
+	},
+	{
+		file: engineFounderGo, name: "(*Engine).issueFounderSeed",
+		against: []string{configRunGo, troubleshootingMd, peopleMd},
+		decides: "a seed is issued only while nobody is enrolled, and logged founder_seed_issued, _not_issued, " +
+			"_spent, _mismatch or _unconfirmed, which IdentityClaimed and the guides name",
+		digest: "44453a8ed76c7b1b127300e8f6c87b6205242d4938bd8d5d4eff6f560be64c0a",
+		read:   founderRead,
+	},
+	{
+		file: engineFounderGo, name: "(*Engine).founderIDFresh",
+		against: []string{configRunGo, troubleshootingMd, peopleMd},
+		decides: "a seed's id minted before the operation keys' horizon or ahead of the clock is refused and logged " +
+			"founder_seed_refused",
+		digest: "849703dc2388c70a5c1f6d8ab546ee8a2ab35239a53482d9b6ee77ceb4d6c3be",
+		read:   founderRead,
+	},
+	{
+		file: engineFounderGo, name: "(*Engine).withdrawFounderSeeds",
+		against: []string{troubleshootingMd, peopleMd},
+		decides: "a rotated or removed seed withdraws the earlier seed's open invitation, logged founder_seed_withdrawn",
+		digest:  "b3377e684b17637ea9ff78c0712f9093349f3ec296f5c947495d4b6c8e40a373",
+		read:    founderRead,
 	},
 	{
 		file: blindGo, name: "InvitationSecretChars",
