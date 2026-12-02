@@ -32,6 +32,7 @@ func TestIdentityClaimedFollowsTheEngine(t *testing.T) {
 		health  engine.Health
 		err     error
 		seats   []string
+		founder crewletaiv1alpha1.FounderSeed
 		status  metav1.ConditionStatus
 		reason  string
 		says    []string
@@ -54,6 +55,21 @@ func TestIdentityClaimedFollowsTheEngine(t *testing.T) {
 			says: []string{"ana, bo, cy, dee, eve and 2 more"}, saysNot: []string{"fay", "gus"},
 		},
 		{
+			name: "nobody yet, with a founder seed", health: engine.Health{Identity: engine.IdentityUnclaimed},
+			seats: []string{seatAna, seatFounder}, founder: founderSeed,
+			status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonUnclaimed,
+			says: []string{"Secret acme-founder onto the Human seat founder",
+				dashboard + "/dashboard#/invite/<invitationID>.<secret>", "invitationID and secret"},
+			saysNot: []string{access, "crewlet iam"},
+		},
+		{
+			name: "nobody yet, with a founder seed on a seat the company lacks", health: engine.Health{Identity: engine.IdentityUnclaimed},
+			seats: []string{seatAna}, founder: founderSeed,
+			status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonUnclaimed,
+			says:    []string{"names the seat founder", "does not declare as a Human seat", "Its Human seats are ana."},
+			saysNot: []string{access, "/dashboard#/invite/"},
+		},
+		{
 			name: "nobody can", health: engine.Health{Identity: engine.IdentityUnclaimed},
 			status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonNoHumanSeat,
 			says: []string{"no Human seat"}, saysNot: []string{access},
@@ -73,7 +89,9 @@ func TestIdentityClaimedFollowsTheEngine(t *testing.T) {
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			got := identityClaimed(c.health, c.err, c.seats, access, dataPod)
+			company := &crewletaiv1alpha1.Company{Spec: crewletaiv1alpha1.CompanySpec{Founder: c.founder}}
+			company.Status.Endpoints.DashboardBaseURL = dashboard
+			got := identityClaimed(c.health, c.err, c.seats, access, dataPod, company)
 			if got.Type != crewletaiv1alpha1.ConditionIdentityClaimed || got.Status != c.status || got.Reason != c.reason {
 				t.Fatalf("identityClaimed() = %s %s %s, want %s %s", got.Type, got.Status, got.Reason, c.status, c.reason)
 			}
@@ -90,6 +108,14 @@ func TestIdentityClaimedFollowsTheEngine(t *testing.T) {
 		})
 	}
 }
+
+// founderSeed is a Company's founder seed on the seat founder, and dashboard
+// the address its people reach the engine at.
+var founderSeed = crewletaiv1alpha1.FounderSeed{
+	Seat: seatFounder, InvitationSecretRef: crewletaiv1alpha1.SecretReference{Name: "acme-founder"},
+}
+
+const dashboard = "https://acme.example.com"
 
 // TestHumanSeatsAreTheRunningDocuments holds IdentityClaimed to the seats of
 // the company the engine runs once the reconcile is done: the rendered

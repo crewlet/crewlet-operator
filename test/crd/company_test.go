@@ -827,6 +827,34 @@ func TestCompanyValidation(t *testing.T) {
 // credential from ever being stored in a Company.
 // TestCompanySeatPoolDefaults: a pool that says nothing else is a Shared
 // pool of one pod.
+// TestCompanyFounder covers spec.founder: a seat handle as Crewlet takes one,
+// and the Secret that holds the invitation, both required.
+func TestCompanyFounder(t *testing.T) {
+	founder := func(seat, secret string) func(*v1.Company) {
+		return func(c *v1.Company) {
+			c.Spec.Founder = v1.FounderSeed{Seat: seat, InvitationSecretRef: v1.SecretReference{Name: secret}}
+		}
+	}
+	runCreateCases(t, company, []createCase[*v1.Company]{
+		{name: "a seat and its invitation's Secret are accepted", mutate: founder("founder", "acme-founder")},
+		{
+			name:   "a seat handle with capitals is refused",
+			mutate: founder("Founder", "acme-founder"),
+			want:   "spec.founder.seat in body should match",
+		},
+		{
+			name:   "a seed without a seat is refused",
+			mutate: founder("", "acme-founder"),
+			want:   "spec.founder.seat: Required value",
+		},
+		{
+			name:   "a seed without its invitation's Secret is refused",
+			mutate: founder("founder", ""),
+			want:   "spec.founder.invitationSecretRef: Required value",
+		},
+	})
+}
+
 func TestCompanySeatPoolDefaults(t *testing.T) {
 	c := company(newNamespace(t), companyName)
 	c.Spec.Topology.SeatPools = []v1.SeatPool{{Name: poolName}}

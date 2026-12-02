@@ -2122,7 +2122,7 @@ func (run *configRun) readHealth(ctx context.Context, eng *engine.Client) (engin
 	}
 	run.engineHealthy = engineHealthy(run.fleetOf(ctx, eng))
 	run.identityClaimed = identityClaimed(health, healthErr, run.humanSeats(ctx), apiAccessSecretName(run.company),
-		dataStatefulSetName(run.company)+"-0")
+		dataStatefulSetName(run.company)+"-0", run.company)
 
 	tools, err := eng.Integrations(ctx)
 	if err != nil {
@@ -2248,13 +2248,17 @@ func (run *configRun) identityResync(result ctrl.Result) ctrl.Result {
 // accessSecret the Secret that holds the access token the operator publishes,
 // with which the first person is brought in, and dataPod the pod `crewlet
 // iam` runs in: it reads the node to reach from a crewlet.yaml, which only
-// the engine's pods hold.
+// the engine's pods hold. A Company with a founder seed is told how its link
+// is delivered instead, from company's spec.founder and dashboard address.
 //
 // A company that has never had anybody join is the state of every new
 // company, and nothing else tells whoever created it that the next step is
 // theirs: the engine signs nobody in until a person is invited or added,
 // and only a holder of an admin credential can do that.
-func identityClaimed(health engine.Health, err error, humanSeats []string, accessSecret, dataPod string) *metav1.Condition {
+func identityClaimed(
+	health engine.Health, err error, humanSeats []string, accessSecret, dataPod string, company *crewletaiv1alpha1.Company,
+) *metav1.Condition {
+	founder := company.Spec.Founder
 	c := &metav1.Condition{Type: crewletaiv1alpha1.ConditionIdentityClaimed}
 	switch {
 	case err != nil:
@@ -2268,13 +2272,21 @@ func identityClaimed(health engine.Health, err error, humanSeats []string, acces
 		c.Status, c.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonNoHumanSeat
 		c.Message = "Nobody has joined the company, and nobody can: it has no Human seat to put a person on. " +
 			"Add a Seat of kind Human for each person who signs in to the engine's dashboard."
+	case health.Identity == engine.IdentityUnclaimed && founder.Seat != "" && slices.Contains(humanSeats, founder.Seat):
+		c.Status, c.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonUnclaimed
+		c.Message = fmt.Sprintf("Nobody has joined the company yet. Its founder seed (spec.founder) invites the address in "+
+			"Secret %s onto the Human seat %s as an administrator, while nobody has joined: deliver them the link "+
+			"%s/dashboard#/invite/<invitationID>.<secret>, from that Secret's %s and %s. The invitation is good for a week.",
+			founder.InvitationSecretRef.Name, founder.Seat, cmp.Or(company.Status.Endpoints.DashboardBaseURL, "<dashboardBaseURL>"),
+			crewletaiv1alpha1.FounderInvitationIDKey, crewletaiv1alpha1.FounderSecretKey)
+	case health.Identity == engine.IdentityUnclaimed && founder.Seat != "":
+		c.Status, c.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonUnclaimed
+		c.Message = fmt.Sprintf("Nobody has joined the company yet. Its founder seed (spec.founder) names the seat %s, "+
+			"which the company the engine runs does not declare as a Human seat: the engine issues the invitation once "+
+			"it does. Its Human seats are %s.", founder.Seat, seatList(humanSeats))
 	case health.Identity == engine.IdentityUnclaimed:
 		c.Status, c.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonUnclaimed
-		named := humanSeats[:min(len(humanSeats), maxNamedSeats)]
-		seats := strings.Join(named, ", ")
-		if more := len(humanSeats) - len(named); more > 0 {
-			seats += fmt.Sprintf(" and %d more", more)
-		}
+		seats := seatList(humanSeats)
 		c.Message = fmt.Sprintf("Nobody has joined the company yet. Its Human seats are %s. Bring the first person in "+
 			"with the access token in Secret %s (status.apiAccessSecretRef): sign in to the dashboard with it and "+
 			"invite or add yourself onto your seat, or run `crewlet iam invite <email> -seat <handle> -grants admin "+
@@ -2289,6 +2301,16 @@ func identityClaimed(health engine.Health, err error, humanSeats []string, acces
 			"read its identity directory, and a directory it cannot read is not one nobody is in.", health.Identity)
 	}
 	return c
+}
+
+// seatList names the first maxNamedSeats of seats, and how many more.
+func seatList(seats []string) string {
+	named := seats[:min(len(seats), maxNamedSeats)]
+	list := strings.Join(named, ", ")
+	if more := len(seats) - len(named); more > 0 {
+		list += fmt.Sprintf(" and %d more", more)
+	}
+	return list
 }
 
 // The engine's alarms about backups, which every operator-run company

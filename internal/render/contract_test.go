@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"k8s.io/apimachinery/pkg/api/resource"
 	"sigs.k8s.io/yaml"
 
@@ -667,6 +668,136 @@ func TestContractTrustedProxies(t *testing.T) {
 				t.Errorf("crewlet validate did not refuse api.trusted_proxies[0] %q:\n%s\n%s", block, stdout, stderr)
 			}
 		})
+	}
+}
+
+// engineRefusesFounder reports whether `crewlet validate` refuses the data
+// pod's crewlet.yaml of testFounder with one api.auth.founder field set to
+// value, as written, which the render may have refused itself.
+func engineRefusesFounder(t *testing.T, field, value string) bool {
+	t.Helper()
+	c := bootstrapCases()[0]
+	c.founder = &testFounder
+	doc, err := Bootstrap(c.input(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tierA map[string]any
+	if err := yaml.Unmarshal(doc.YAML, &tierA); err != nil {
+		t.Fatal(err)
+	}
+	tierA["api"].(map[string]any)["auth"].(map[string]any)["founder"].(map[string]any)[field] = value
+	out, err := yaml.Marshal(tierA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _, _, _ := verdict(t, bootstrapEnv(doc), "-tier", "bootstrap", write(t, "crewlet.yaml", out))
+	return !got.Valid && slices.ContainsFunc(got.Problems, func(raw json.RawMessage) bool {
+		var p struct{ Path string }
+		return json.Unmarshal(raw, &p) == nil && p.Path == "api.auth.founder."+field
+	})
+}
+
+// TestContractFounderSeedShapes ties the render's refusal of a founder seed's
+// address and link id to Crewlet's (config.FounderSeed.validate): whatever the
+// engine refuses to start on the render refuses too, and whatever the render
+// takes the engine takes. The render is stricter in one way only: it refuses
+// space around a value, which the engine trims.
+func TestContractFounderSeedShapes(t *testing.T) {
+	long := strings.Repeat("a", 64) + "@" + strings.Repeat("b", 300) + ".example"
+	for _, c := range []struct{ field, value string }{
+		{founderEmail, testFounder.Email},
+		{founderEmail, "first.last+tag@acme.example"},
+		{founderEmail, "Founder <founder@acme.example>"},
+		{founderEmail, "nobody"},
+		{founderEmail, "nobody@"},
+		{founderEmail, `"two words"@acme.example`},
+		{founderEmail, long},
+		{founderInvitationID, testFounder.InvitationID},
+		{founderInvitationID, strings.ToUpper(testFounder.InvitationID)},
+		{founderInvitationID, "0f8fad5b-d9cb-469f-a165-70867728950e"},
+		{founderInvitationID, "urn:uuid:" + testFounder.InvitationID},
+		{founderInvitationID, strings.ReplaceAll(testFounder.InvitationID, "-", "")},
+	} {
+		t.Run(c.field+" "+c.value, func(t *testing.T) {
+			founder := testFounder
+			if c.field == founderEmail {
+				founder.Email = c.value
+			} else {
+				founder.InvitationID = c.value
+			}
+			_, err := founderOf(&founder)
+			engine := engineRefusesFounder(t, c.field, c.value)
+			if engine && err == nil {
+				t.Errorf("Crewlet refuses api.auth.founder.%s %q, and the render takes it", c.field, c.value)
+			}
+			if !engine && err != nil {
+				t.Errorf("the render refuses api.auth.founder.%s %q (%v), and Crewlet takes it", c.field, c.value, err)
+			}
+		})
+	}
+}
+
+// TestContractFounderSeedIsIssued runs a data pod seeded with a founder, as the
+// operator renders it, and a company with the founder's Human seat: the
+// engine issues the seeded invitation, admin on that seat under the link id
+// the seed names, whose secret the crewlet.yaml never held.
+func TestContractFounderSeedIsIssued(t *testing.T) {
+	id, err := uuid.NewV7()
+	if err != nil {
+		t.Fatal(err)
+	}
+	founder := testFounder
+	founder.InvitationID = id.String()
+	c := bootstrapCases()[0]
+	c.founder = &founder
+	e, doc := startDataPod(t, c.input(t))
+	if bytes.Contains(doc.YAML, []byte(founder.Secret)) {
+		t.Fatalf("the data pod's crewlet.yaml holds the founder link's secret:\n%s", doc.YAML)
+	}
+	company := []byte("name: Acme\nroles:\n  - name: Founder\n    handle: founder\n    kind: human\n")
+	if _, err := e.Client().ApplyConfig(t.Context(), engine.ApplyRequest{
+		Document: company, CreateOnly: true, Summary: "a company with the founder's seat",
+	}); err != nil {
+		t.Fatalf("applying the company document: %v", err)
+	}
+	type invitation struct {
+		ID     string   `json:"id"`
+		Seat   string   `json:"seat"`
+		Grants []string `json:"grants"`
+		State  string   `json:"state"`
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, e.URL+"/iam/invitations", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+e.OperatorToken)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var page struct {
+			Invitations []invitation `json:"invitations"`
+		}
+		err = json.NewDecoder(resp.Body).Decode(&page)
+		_ = resp.Body.Close()
+		if err != nil {
+			t.Fatalf("GET /iam/invitations (%s): %v", resp.Status, err)
+		}
+		for _, inv := range page.Invitations {
+			if inv.ID == founder.InvitationID {
+				if inv.Seat != founder.Seat || !slices.Contains(inv.Grants, "admin") {
+					t.Errorf("the seeded invitation is %+v, want admin on seat %s", inv, founder.Seat)
+				}
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the engine never issued the seeded invitation %s; it holds %+v", founder.InvitationID, page.Invitations)
+		}
+		time.Sleep(200 * time.Millisecond)
 	}
 }
 

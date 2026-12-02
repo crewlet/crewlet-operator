@@ -731,6 +731,44 @@ spec:
                         to name'
                       rule: '!self.matches(''[$][{][A-Za-z_][A-Za-z0-9_]*[}]'')'
                 type: object
+              founder:
+                description: |-
+                  founder seeds the company's first person: an invitation to admin on a
+                  Human seat, whose link whoever provisions the company mints and
+                  delivers, issued while nobody has joined. Crewlet's api.auth.founder,
+                  which the engine reads at start, so a change restarts the data pod.
+                properties:
+                  invitationSecretRef:
+                    description: |-
+                      invitationSecretRef names the Secret, in the Company's namespace, that
+                      holds the invitation: the first person's email address under email
+                      (FounderEmailKey), the link's id, a lowercase UUIDv7 minted when the
+                      seed is set, under invitationID (FounderInvitationIDKey), and the
+                      link's secret, 32 random bytes in unpadded base64url, under secret
+                      (FounderSecretKey). Crewlet's api.auth.founder email, invitation_id and
+                      invitation_sha256.
+                    properties:
+                      name:
+                        description: name is the metadata.name of the Secret.
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    type: object
+                  seat:
+                    description: |-
+                      seat is the handle of the Human seat the first person holds. The engine
+                      issues the invitation once the company it runs declares the seat.
+                      Crewlet's api.auth.founder.seat.
+                    maxLength: 63
+                    minLength: 1
+                    pattern: ^[a-z0-9][a-z0-9-]*$
+                    type: string
+                required:
+                - invitationSecretRef
+                - seat
+                type: object
               inbox:
                 description: inbox is the company's policy over a person's inbox.
                 minProperties: 1

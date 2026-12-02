@@ -400,6 +400,11 @@ default, and every field left unset are left out, so a class that says
 nothing about dictation restarts no data pod ([Voice
 dictation](runtime.md#voice-dictation)).
 
+The Company's founder seed (`spec.founder`) is `api.auth.founder`: the seat
+as written, and from the Secret it names, the address, the link's id and the
+SHA-256 of the link's secret, never the secret ([Or seeded with the
+Company](../guides/people.md#or-seeded-with-the-company)).
+
 ---
 
 ## A seat pod's `crewlet.yaml`

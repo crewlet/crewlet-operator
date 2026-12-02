@@ -216,6 +216,57 @@ minute: while nobody has joined, the operator asks the engine every 30
 seconds, since nothing it watches says when somebody does. `Ready` does not
 wait for it: a company nobody has joined runs its agents all the same.
 
+### Or seeded with the Company
+
+Whoever provisions the company can put its first person in without any token,
+with a founder seed: the engine issues an invitation to `admin` on a Human
+seat, under a link the provisioner minted and delivers, while nobody has
+joined ([Crewlet's founder
+seed](https://github.com/crewlet/crewlet/blob/main/docs/concepts/identity-and-access.md#or-seeded-by-whatever-runs-the-engine)).
+Mint the link's id and secret, keep them with the person's address in a
+Secret, and name it from the Company:
+
+```bash
+id=$(uuidgen -7)          # a UUIDv7, minted when the seed is set
+secret=$(openssl rand 32 | basenc --base64url | tr -d '=')
+kubectl create secret generic acme-founder -n acme \
+  --from-literal=email=you@example.com --from-literal=invitationID="$id" \
+  --from-literal=secret="$secret"
+```
+
+```yaml
+apiVersion: crewlet.ai/v1alpha1
+kind: Company
+metadata:
+  name: acme
+spec:
+  founder:
+    seat: founder
+    invitationSecretRef:
+      name: acme-founder
+```
+
+- The data pod's `crewlet.yaml` holds the address, the seat, the link's id
+  and the SHA-256 of its secret, never the secret
+  ([The data pod's `crewlet.yaml`](../concepts/company-document.md#the-data-pods-crewletyaml)).
+  The engine reads it at start, so setting, changing or removing the seed
+  restarts the data pod.
+- Deliver `<dashboardBaseURL>/dashboard#/invite/<id>.<secret>`: the Company's
+  `status.endpoints.dashboardBaseURL`, then the id and the secret.
+  `IdentityClaimed` says so while nobody has joined, and says when the seat
+  is not a Human seat of the company yet, which the engine waits for. The
+  invitation is good for a week.
+- The Secret holds a bare email address, a lowercase UUIDv7 and 32 random
+  bytes in unpadded base64url (43 characters). The engine refuses to start
+  on another address or id, and never admits a secret of another shape, so
+  the operator holds the data pod as it is on one
+  (`RuntimeReady=False FounderSeedInvalid`), naming what is wrong and none of
+  the values; a missing Secret or key is `RuntimeReady=False SecretNotFound`.
+- Mint the id when the seed is set: the engine refuses one minted more than
+  29 days before it first issues it. A link used or expired while nobody has
+  joined is spent: write a new id and secret into the Secret, and the data pod
+  restarts onto them. Remove the seed once the founder has joined.
+
 ## Everyone after
 
 People with `admin` invite and create the others in the dashboard (**Company ›

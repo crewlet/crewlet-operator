@@ -293,6 +293,12 @@ document. The operator handles them without a field:
   dashboard) is published in the Secret named by
   `Company.status.apiAccessSecretRef`; the operator uses a token of its own,
   so revoking the consumers' token never locks the operator out.
+- **The founder's invitation link** (`Company.spec.founder`) is a reference
+  too: the Secret `invitationSecretRef` names holds the link's secret, which
+  whoever provisions the company minted and delivers. The engine's
+  `crewlet.yaml` holds its SHA-256 alone (`api.auth.founder.invitation_sha256`),
+  so it is no position of the table above
+  ([Or seeded with the Company](../guides/people.md#or-seeded-with-the-company)).
 - **Object-store keys** are each company's own:
   `Company.spec.objects.credentialsSecretRef`, keys `accessKeyID` and
   `secretAccessKey`, in the company's namespace, for the class's S3 bucket.

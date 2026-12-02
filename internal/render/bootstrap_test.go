@@ -63,6 +63,8 @@ type bootstrapCase struct {
 	// dictation is the class's dictation, which a case rendered from
 	// another's input gives that input's class.
 	dictation v1alpha1.DictationSettings
+	// founder is the Company's founder seed.
+	founder *FounderInvitation
 	// advisories are the advisories Crewlet's validator gives the Tier A,
 	// about a choice of the platform's that the render carries through.
 	advisories []advisory
@@ -157,7 +159,31 @@ func bootstrapCases() []bootstrapCase {
 			name: "dictation", from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
 			dictation: testDictation,
 		},
+		// A Company that seeds its first person.
+		{
+			name: caseFounder, from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
+			founder: &testFounder,
+		},
 	}
+}
+
+// caseFounder is the bootstrap case whose Company seeds its first person, and
+// the seat that person holds.
+const caseFounder = "founder"
+
+// The keys of api.auth.founder that a test reads or sets as written.
+const (
+	founderEmail        = "email"
+	founderInvitationID = "invitation_id"
+)
+
+// testFounder is the founder seed of that case: a link secret of 32 bytes in
+// unpadded base64url, as the engine admits one.
+//
+//nolint:gosec // G101: a fixed test link of no company, whose secret is bytes 0 to 31.
+var testFounder = FounderInvitation{
+	Seat: caseFounder, Email: "founder@acme.example", InvitationID: "01937b6a-2f4c-7d8e-9a1b-2c3d4e5f6a7b",
+	Secret: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
 }
 
 // testDictation is a class's dictation with every limit set, inside Crewlet's
@@ -201,6 +227,10 @@ func (c *bootstrapCase) input(t *testing.T) *BootstrapInput {
 	}
 	if c.dictation != (v1alpha1.DictationSettings{}) {
 		in.Class.Spec.Dictation = c.dictation
+	}
+	if c.founder != nil {
+		founder := *c.founder
+		in.Founder = &founder
 	}
 	return in
 }

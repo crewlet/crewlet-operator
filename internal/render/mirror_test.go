@@ -1421,6 +1421,14 @@ const (
 	//     the client names, which is optional. The API states no project, and
 	//     client_id and client_secret are required as before.
 	smallClassesRead = "v0.1.1-0.20261201182047-27b66f6bb8ec"
+	// founderRead is the engine the founder seed's render was written
+	// against: the link secret's shape, which the engine checks only when the
+	// link is redeemed, so no contract test can show it at start.
+	founderRead = "v0.1.1-0.20261202003443-3f5565effab5"
+	// founderGo is the render's founder seed, and blindGo where the engine
+	// decides an invitation secret's shape.
+	founderGo = "internal/render/founder.go"
+	blindGo   = "internal/iamdomain/blind.go"
 )
 
 // seatAccess is every operator file that copies a vendor's fixed set of what
@@ -5068,6 +5076,21 @@ var mirrored = []mirror{
 			"disk, then streams it into the box",
 		digest: "cec0f10f5761a4693117e094081c50724b48682b76ae737b64e5643c0c0283de",
 		read:   spoolRoomRead,
+	},
+	{
+		file: blindGo, name: "InvitationSecretShaped",
+		against: []string{founderGo},
+		decides: "an invitation link's secret is admitted only as 32 bytes in unpadded base64url, so the render " +
+			"refuses a founder seed whose secret is any other shape rather than seed a link nobody can redeem",
+		digest: "65ab9203243efc9e756258835633826efe5e0539e12ca2512777794d1b0d63d5",
+		read:   founderRead,
+	},
+	{
+		file: blindGo, name: "InvitationSecretChars",
+		against: []string{founderGo},
+		decides: "an invitation link's secret is 43 characters (invitationSecretChars)",
+		digest:  "86fefae1c887ed7c32a0d8c451e2b5017c9eb3576a99b64d225c72392d5598fc",
+		read:    founderRead,
 	},
 }
 

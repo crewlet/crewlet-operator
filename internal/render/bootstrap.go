@@ -175,6 +175,8 @@ type BootstrapInput struct {
 	// ArtifactsURL is Crewlet's api.artifacts.external_url, the Company's
 	// status.endpoints.artifactsBaseURL. Empty opens no artifact listener.
 	ArtifactsURL string
+	// Founder is the Company's founder seed, nil for none.
+	Founder *FounderInvitation
 }
 
 // ErrNoAddress is a data pod's Tier A asked for without an address the engine
@@ -291,6 +293,13 @@ type bootstrapDoc struct {
 	Dictation    dictationDoc    `json:"dictation,omitzero"`
 }
 
+// digest is the lowercase hex SHA-256 of a value, the one form Crewlet's Tier A
+// takes a digest in.
+func digest(value string) string {
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:])
+}
+
 type nodeDoc struct {
 	ID            string            `json:"id"`
 	Roles         []string          `json:"roles"`
@@ -341,6 +350,7 @@ type apiAuthDoc struct {
 	AllowedOrigins []string      `json:"allowed_origins,omitempty"`
 	Limits         *apiLimitsDoc `json:"limits,omitempty"`
 	AcceptInsecure bool          `json:"accept_insecure,omitempty"`
+	Founder        *founderDoc   `json:"founder,omitempty"`
 }
 
 // apiLimitsDoc is api.auth.limits, the class's bounds on its companies'
@@ -575,9 +585,12 @@ const keyringKeyBytes = 32
 //
 // The limits of the companies' sign-in policy are the class's (spec.signIn):
 // api.auth.limits and api.auth.accept_insecure. So is dictation
-// (spec.dictation), which only a node serving the API serves.
+// (spec.dictation), which only a node serving the API serves. The Company's
+// founder seed is api.auth.founder, its link's digest alone.
 //
-// It fails when an address is missing (ErrNoAddress); when an address is one
+// It fails when an address is missing (ErrNoAddress); when the founder seed is
+// one the engine refuses or would never admit (a *FounderSeedError,
+// ErrFounderSeedInvalid); when an address is one
 // Crewlet refuses to start on (an *AddressError, ErrAddressRefused); when the
 // data volume gives a stream under what a fresh node reserves on it (a
 // *VolumeError, ErrVolumeTooSmall); when the
@@ -603,6 +616,10 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 			ErrSignInNotAcknowledged, in.Class.Name, in.ExternalURL)
 	}
 	keyring, err := keyringOf(in.Keyring)
+	if err != nil {
+		return nil, err
+	}
+	founder, err := founderOf(in.Founder)
 	if err != nil {
 		return nil, err
 	}
@@ -633,6 +650,7 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 				AllowedOrigins: in.AllowedOrigins,
 				Limits:         signInLimits(signIn),
 				AcceptInsecure: acknowledged,
+				Founder:        founder,
 			},
 		},
 		Store: storeDoc{

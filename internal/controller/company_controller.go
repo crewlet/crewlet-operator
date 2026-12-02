@@ -502,7 +502,8 @@ func (r *CompanyReconciler) companiesOfSecret(ctx context.Context, obj client.Ob
 		return requests
 	}
 	for i := range companies.Items {
-		if companies.Items[i].Spec.Objects.CredentialsSecretRef.Name == obj.GetName() {
+		spec := &companies.Items[i].Spec
+		if spec.Objects.CredentialsSecretRef.Name == obj.GetName() || spec.Founder.InvitationSecretRef.Name == obj.GetName() {
 			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&companies.Items[i])})
 		}
 	}

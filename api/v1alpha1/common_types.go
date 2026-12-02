@@ -568,6 +568,14 @@ const (
 	// never rewrites the Secret; the message says what to repair.
 	ReasonAPITokensInvalid = "APITokensInvalid"
 
+	// ReasonFounderSeedInvalid is RuntimeReady=False when the Secret a
+	// Company's spec.founder.invitationSecretRef names holds an invitation
+	// the engine would refuse to start on or never admit: an address that is
+	// not a bare email address, a link id that is not a lowercase UUIDv7, a
+	// link secret that is not 32 random bytes in unpadded base64url. The
+	// message says which.
+	ReasonFounderSeedInvalid = "FounderSeedInvalid"
+
 	// ReasonObjectCredentialsInvalid is RuntimeReady=False when a key of the
 	// Company's spec.objects.credentialsSecretRef holds a ${NAME} reference.
 	// The operator writes both keys into the engine's crewlet.yaml as they
@@ -1067,6 +1075,16 @@ const (
 	// API, the same as its status.endpoints.api, in the same Secret, so a
 	// consumer that mounts the Secret needs nothing else.
 	APIAccessURLKey = "url"
+
+	// FounderEmailKey holds the founder's email address, in the Secret a
+	// Company's spec.founder.invitationSecretRef names.
+	FounderEmailKey = "email"
+	// FounderInvitationIDKey holds the founder's invitation link's id, a
+	// lowercase UUIDv7, in the same Secret.
+	FounderInvitationIDKey = "invitationID"
+	// FounderSecretKey holds the founder's invitation link's secret, 32
+	// random bytes in unpadded base64url, in the same Secret.
+	FounderSecretKey = "secret"
 )
 
 // CompanyLabel is the label, with the Company's name as its value, on every
