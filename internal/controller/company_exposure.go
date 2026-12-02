@@ -345,7 +345,7 @@ func perArtifact(a *crewletaiv1alpha1.ArtifactExposure) bool {
 // publicListenerURL is the address of the engine's public listener inside the
 // cluster: the engine Service's public port.
 func publicListenerURL(c *crewletaiv1alpha1.Company) string {
-	return fmt.Sprintf("http://%s.%s.svc:%d", engineServiceName(c), c.Namespace, render.PublicPort)
+	return fmt.Sprintf("http://%s.%s.svc:%d", engineServiceName(c), engineNamespace(c), render.PublicPort)
 }
 
 // engineAddressesOf is where the engine is reached, given the address of the
@@ -498,16 +498,16 @@ func (r *CompanyReconciler) applyHTTPRoute(ctx context.Context, c *crewletaiv1al
 		}
 		spec.WithParentRefs(ref)
 	}
-	httpRoute := gatewayv1ac.HTTPRoute(rt.name, c.Namespace).
+	httpRoute := gatewayv1ac.HTTPRoute(rt.name, engineNamespace(c)).
 		WithLabels(labelsFor(c, rt.component)).
-		WithOwnerReferences(ownerReference(c)).
+		WithOwnerReferences(ownerReferences(c)...).
 		WithSpec(spec)
 	if err := r.apply(ctx, c, httpRouteGVK, rt.name, httpRoute); err != nil {
 		return nil, err
 	}
 
 	for _, p := range rt.gateway.ParentRefs {
-		gateway := types.NamespacedName{Namespace: cmp.Or(p.Namespace, c.Namespace), Name: p.Name}
+		gateway := types.NamespacedName{Namespace: cmp.Or(p.Namespace, engineNamespace(c)), Name: p.Name}
 		accepted, message := parentAccepted(httpRoute, gateway, p.SectionName)
 		if !accepted {
 			return &routeState{
@@ -585,7 +585,7 @@ func (r *CompanyReconciler) gatewaysServeHTTPS(
 ) (bool, error) {
 	for _, p := range exposure.ParentRefs {
 		gateway := &gatewayv1.Gateway{}
-		key := types.NamespacedName{Namespace: cmp.Or(p.Namespace, c.Namespace), Name: p.Name}
+		key := types.NamespacedName{Namespace: cmp.Or(p.Namespace, engineNamespace(c)), Name: p.Name}
 		if err := r.APIReader.Get(ctx, key, gateway); err != nil {
 			if apierrors.IsNotFound(err) {
 				continue
@@ -625,9 +625,9 @@ func (r *CompanyReconciler) applyIngress(ctx context.Context, c *crewletaiv1alph
 			WithHosts(rt.hostname).
 			WithSecretName(render.ExpandTemplate(rt.ingress.TLS.SecretName, c)))
 	}
-	ingress := networkingv1ac.Ingress(rt.name, c.Namespace).
+	ingress := networkingv1ac.Ingress(rt.name, engineNamespace(c)).
 		WithLabels(labelsFor(c, rt.component)).
-		WithOwnerReferences(ownerReference(c)).
+		WithOwnerReferences(ownerReferences(c)...).
 		WithSpec(spec)
 	if len(rt.ingress.Annotations) > 0 {
 		ingress.WithAnnotations(rt.ingress.Annotations)
@@ -718,9 +718,9 @@ func (r *CompanyReconciler) reconcileEnginePolicy(
 			spec.WithIngress(networkingv1ac.NetworkPolicyIngressRule().WithPorts(tcpPort(rule.port)).WithFrom(rule.peers...))
 		}
 	}
-	policy := networkingv1ac.NetworkPolicy(networkPolicyName(c), c.Namespace).
+	policy := networkingv1ac.NetworkPolicy(networkPolicyName(c), engineNamespace(c)).
 		WithLabels(labelsFor(c, componentData)).
-		WithOwnerReferences(ownerReference(c)).
+		WithOwnerReferences(ownerReferences(c)...).
 		WithSpec(spec)
 	return r.apply(ctx, c, networkPolicyGVK, networkPolicyName(c), policy)
 }
@@ -841,9 +841,9 @@ func (r *CompanyReconciler) reconcileBrokerPolicy(
 		rules = append(rules, networkingv1ac.NetworkPolicyIngressRule().
 			WithPorts(tcpPort(render.APIPort), tcpPort(render.PublicPort), tcpPort(render.ArtifactsPort)))
 	}
-	policy := networkingv1ac.NetworkPolicy(brokerPolicyName(c), c.Namespace).
+	policy := networkingv1ac.NetworkPolicy(brokerPolicyName(c), engineNamespace(c)).
 		WithLabels(labelsFor(c, componentData)).
-		WithOwnerReferences(ownerReference(c)).
+		WithOwnerReferences(ownerReferences(c)...).
 		WithSpec(networkingv1ac.NetworkPolicySpec().
 			WithPodSelector(metav1ac.LabelSelector().WithMatchLabels(selectorFor(c, componentData))).
 			WithPolicyTypes(networkingv1.PolicyTypeIngress).
@@ -859,7 +859,7 @@ func (r *CompanyReconciler) reconcileBrokerPolicy(
 func (r *CompanyReconciler) dataPodsOpenLeaf(ctx context.Context, c *crewletaiv1alpha1.Company) (bool, error) {
 	pods := &metav1.PartialObjectMetadataList{}
 	pods.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("PodList"))
-	if err := r.APIReader.List(ctx, pods, client.InNamespace(c.Namespace), client.MatchingLabels(selectorFor(c, componentData))); err != nil {
+	if err := r.APIReader.List(ctx, pods, client.InNamespace(engineNamespace(c)), client.MatchingLabels(selectorFor(c, componentData))); err != nil {
 		return false, fmt.Errorf("listing the data pods of Company %s/%s: %w", c.Namespace, c.Name, err)
 	}
 	for i := range pods.Items {
@@ -898,9 +898,9 @@ func (r *CompanyReconciler) reconcileSeatsPolicy(
 		spec.WithPolicyTypes(networkingv1.PolicyTypeEgress).
 			WithEgress(append([]*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration{leaf}, engineEgress(&class.Spec.NetworkPolicy)...)...)
 	}
-	policy := networkingv1ac.NetworkPolicy(seatsPolicyName(c), c.Namespace).
+	policy := networkingv1ac.NetworkPolicy(seatsPolicyName(c), engineNamespace(c)).
 		WithLabels(labelsFor(c, componentSeats)).
-		WithOwnerReferences(ownerReference(c)).
+		WithOwnerReferences(ownerReferences(c)...).
 		WithSpec(spec)
 	return r.apply(ctx, c, networkPolicyGVK, seatsPolicyName(c), policy)
 }
@@ -1020,7 +1020,7 @@ func routeNamespaces(
 		names = append(names, gateway.ProxyNamespaces...)
 	case gateway != nil:
 		for _, p := range gateway.ParentRefs {
-			names = append(names, cmp.Or(p.Namespace, c.Namespace))
+			names = append(names, cmp.Or(p.Namespace, engineNamespace(c)))
 		}
 	case ingress != nil:
 		names = append(names, ingress.ControllerNamespaces...)
@@ -1038,11 +1038,11 @@ func (r *CompanyReconciler) deleteControlled(
 ) error {
 	obj := &metav1.PartialObjectMetadata{}
 	obj.SetGroupVersionKind(gvk)
-	if err := r.Get(ctx, types.NamespacedName{Namespace: c.Namespace, Name: name}, obj); err != nil {
+	if err := r.Get(ctx, types.NamespacedName{Namespace: engineNamespace(c), Name: name}, obj); err != nil {
 		if apierrors.IsNotFound(err) {
 			return nil
 		}
-		return fmt.Errorf("reading %s %s/%s: %w", gvk.Kind, c.Namespace, name, err)
+		return fmt.Errorf("reading %s %s/%s: %w", gvk.Kind, engineNamespace(c), name, err)
 	}
 	return r.deleteIfControlled(ctx, c, obj)
 }
@@ -1053,7 +1053,7 @@ func (r *CompanyReconciler) deleteControlled(
 func (r *CompanyReconciler) deleteIfControlled(
 	ctx context.Context, c *crewletaiv1alpha1.Company, obj client.Object, opts ...client.DeleteOption,
 ) error {
-	if !metav1.IsControlledBy(obj, c) {
+	if !controlledBy(obj, c) {
 		return nil
 	}
 	uid := obj.GetUID()

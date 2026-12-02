@@ -144,6 +144,14 @@ func TestEngineClassNamespaces(t *testing.T) {
 			want: "exceptCIDRs must be canonical CIDRs",
 		},
 		{
+			name: "image pull Secrets are refused, since nobody can put one into the operator's namespaces",
+			mutate: func(c *v1.EngineClass) {
+				perCompany()(c)
+				c.Spec.Engine.ImagePullSecrets = []v1.LocalObjectReference{{Name: "registry"}}
+			},
+			want: "engine.imagePullSecrets cannot be used with namespaces mode PerCompany",
+		},
+		{
 			name: "a DNS peer without a namespace selector is refused",
 			mutate: perCompany(func(s *v1.PerCompanyNamespaces) {
 				s.Boxes.DNS = []v1.NetworkPolicyPeer{{PodSelector: &metav1.LabelSelector{}}}

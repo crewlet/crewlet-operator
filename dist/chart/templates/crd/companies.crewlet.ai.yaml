@@ -2530,8 +2530,8 @@ spec:
                     type: string
                   workload:
                     description: |-
-                      workload is the namespace meant for the engine. The engine and its
-                      Secrets do not run there yet: they stay in the Company's namespace.
+                      workload is the namespace the engine runs in, with its Secrets,
+                      volumes, Services, routes and network policies.
                     maxLength: 63
                     minLength: 1
                     type: string

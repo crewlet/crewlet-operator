@@ -581,7 +581,8 @@ spec:
                     description: |-
                       imagePullSecrets name Secrets in each Company's namespace that pull
                       the image. They are referenced, not copied: the platform puts them
-                      into the tenant namespaces it creates.
+                      into the tenant namespaces it creates. Not with namespaces mode
+                      PerCompany, whose namespaces the operator creates.
                     items:
                       description: |-
                         LocalObjectReference names another object of the kind the referring field
@@ -1413,8 +1414,8 @@ spec:
                   mode: Shared
                 description: |-
                   namespaces is whether the operator creates and guards two namespaces
-                  for each company, one meant for its engine and one for its boxes
-                  (ADR-0009). The engine and its boxes do not move into them yet.
+                  for each company, one its engine runs in and one meant for its boxes
+                  (ADR-0009). Boxes still run in the engine pod.
                 minProperties: 1
                 properties:
                   mode:
@@ -1791,8 +1792,8 @@ spec:
                             class''s companies would be left behind'
                           rule: self == oldSelf
                       workload:
-                        description: workload is the guards of the namespace meant
-                          for the engine.
+                        description: workload is the guards of the namespace the engine
+                          runs in.
                         properties:
                           containers:
                             description: containers is the namespace's LimitRange
@@ -4740,6 +4741,11 @@ spec:
               rule: '!has(self.operate) || !has(self.exposure) || !has(self.exposure.api)
                 || !has(self.exposure.api.mode) || self.exposure.api.mode == ''ClusterInternal''
                 || has(self.exposure.trustedProxies)'
+            - message: 'engine.imagePullSecrets cannot be used with namespaces mode
+                PerCompany: they name Secrets in the namespace the engine runs in,
+                which the operator creates, and it copies no pull Secret there; pull
+                through a registry the nodes are credentialed for'
+              rule: self.namespaces.mode != 'PerCompany' || !has(self.engine.imagePullSecrets)
           status:
             description: status is the class's observed state.
             minProperties: 1
