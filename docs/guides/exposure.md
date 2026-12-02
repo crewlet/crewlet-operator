@@ -469,7 +469,9 @@ client's address from `X-Forwarded-For` on a request from one of them, and
 believes the header from nobody else.
 
 **Every address in the list can choose the client address the engine sees**,
-and with it its own place in the sign-in throttle, so list the narrowest
+and with it its own place in the sign-in throttle and, for a class that
+grants [the operate routes](../concepts/runtime.md#the-operate-grant), an
+address inside their `allowedSources`, so list the narrowest
 blocks that hold only the proxies: the proxies' own addresses where they are
 stable, or the pod range of a node pool that runs nothing else. Not the whole
 pod network. That includes the data pod itself, whose tool servers and local

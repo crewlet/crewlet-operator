@@ -1183,7 +1183,7 @@ spec:
   engine's API tokens, which Crewlet refuses to start on; the data pod is
   held as it is otherwise (`RuntimeReady=False OperateCredentialInvalid`).
   When the class drops the grant, the operator deletes a Secret it generated
-  and leaves a supplied one to its supplier.
+  or adopted and leaves a supplied one to its supplier.
 - **Only its digest reaches the engine.** The data pod's `crewlet.yaml` holds
   its SHA-256 ([The data pod's
   `crewlet.yaml`](company-document.md#the-data-pods-crewletyaml)), so neither
@@ -1201,8 +1201,13 @@ spec:
   which holds the data pod itself, whose tool servers and sandbox runs reach
   its API at its own address, and under `networkPolicy.mode: None` every
   workload of the cluster. The engine answers every other caller as if it
-  served no operate route. A service mesh that proxies the engine's inbound
-  traffic may show it another source address: name that one.
+  served no operate route. The check needs the caller's real address: a
+  service mesh that preserves it (transparent proxy capture, for example)
+  keeps it working. Behind a mesh that rewrites the source, as sidecar
+  redirect capture does, every inbound connection arrives from the sidecar's
+  loopback address, and the check has no effect: the credential is then the
+  only gate. Never name the sidecar's address, which would admit every caller
+  the mesh admits.
 - **No route forwards them.** The class's API route keeps `/operate/` to
   itself: its HTTPRoute answers that prefix at the Gateway and forwards
   nothing. An Ingress cannot leave out a path, and behind either the engine
