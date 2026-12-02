@@ -839,6 +839,53 @@ func TestContractSignInLimitsReachTheEngine(t *testing.T) {
 	}
 }
 
+// TestContractIssuerSignInReachesTheEngine starts the engine on a data pod's
+// crewlet.yaml naming an issuer and the Company's client: Crewlet accepts the
+// block, says it signs people in through an issuer (/auth/config), and holds
+// every session to the week an issuer allows (sign_in_policy) with no limit
+// written. The issuer is never read at start, so none needs to answer here.
+func TestContractIssuerSignInReachesTheEngine(t *testing.T) {
+	in := bootstrapCases()[0].input(t)
+	in.ExternalURL = nimbusAPI
+	in.Class.Spec.SignIn.OIDCIssuer = "https://id.example.com"
+	in.Company.Spec.SignIn.OIDCClientID = "acme-crewlet"
+	e, tierA := startDataPod(t, in)
+	get := func(path, token string, into any) {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, e.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		if err := json.NewDecoder(resp.Body).Decode(into); err != nil || resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s: %d, %v", path, resp.StatusCode, err)
+		}
+	}
+	var posture struct {
+		IssuerSignIn bool `json:"issuer_sign_in"`
+	}
+	get("/auth/config", "", &posture)
+	if !posture.IssuerSignIn {
+		t.Errorf("the engine does not sign people in through the issuer of the crewlet.yaml\n%s", tierA.YAML)
+	}
+	var policy struct {
+		Limits struct {
+			MaxSessionLifetimeSeconds int64 `json:"max_session_lifetime_seconds"`
+		} `json:"limits"`
+	}
+	get("/query/sign_in_policy", in.Tokens.Operator, &policy)
+	if policy.Limits.MaxSessionLifetimeSeconds != 604800 {
+		t.Errorf("the engine holds sessions to %d seconds with an issuer, want 604800", policy.Limits.MaxSessionLifetimeSeconds)
+	}
+}
+
 // TestContractVendorURLsAreReadAsWritten ties the API's rules on the vendor
 // addresses an Integration names to Crewlet's (config.hasHTTPScheme), which
 // reads a scheme as written: each address refused with its scheme in upper

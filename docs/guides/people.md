@@ -163,6 +163,38 @@ Crewlet's
 [A required second factor is enrolled before anything else](https://github.com/crewlet/crewlet/blob/main/docs/concepts/identity-and-access.md#a-required-second-factor-is-enrolled-before-anything-else)
 describes the sign-in either way.
 
+## Signing in through an issuer
+
+A class may let its companies sign people in through one OpenID Connect
+issuer, trusted for which person is at the keyboard and nothing else: who is a
+member, which seat they hold and what they may do stay the company's. The
+class names the issuer, and each Company its own client there, a public
+client with no secret whose one redirect URI is the Company's
+`status.endpoints.dashboardBaseURL` followed by `/auth/oidc/callback`:
+
+```yaml
+spec:                       # EngineClass
+  signIn:
+    oidcIssuer: https://id.example.com
+---
+spec:                       # Company
+  signIn:
+    oidcClientID: acme-crewlet
+```
+
+A Company that names no client signs nobody in through the issuer. One that
+names a client its class gives no issuer, or that people reach over plain
+`http` (a port-forward's `http://localhost:8080` among them), reports
+`RuntimeReady=False IssuerSignInRefused`, naming which, and its pods keep
+running what they ran: Crewlet signs people in through an issuer only over
+https. With an issuer, a session lives at most 7 days: the class's
+`maxSessionLifetimeSeconds` may be no more than `604800`, and unset it is the
+engine's 7 days. The engine reads both values only at start, so a change
+restarts the data pod. People link their accounts by joining through an
+invitation or from their own Account page; Crewlet's
+[Signing in through an issuer](https://github.com/crewlet/crewlet/blob/main/docs/concepts/identity-and-access.md#signing-in-through-an-issuer)
+describes the rest.
+
 ## The first person
 
 Until somebody joins, the Company reports `IdentityClaimed=False Unclaimed`,

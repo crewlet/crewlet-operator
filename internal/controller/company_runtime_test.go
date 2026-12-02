@@ -976,6 +976,44 @@ var _ = Describe("Company runtime", func() {
 			NotTo(Equal(running.Spec.Template.Annotations[BootstrapHashAnnotation]))
 	})
 
+	It("signs a company's people in through its class's issuer over https, and holds the pods back where the engine would refuse", func() {
+		class := newClass()
+		heldBack := func(company *crewletaiv1alpha1.Company, says string) {
+			GinkgoHelper()
+			runtimeReady := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(runtimeReady.Status).To(Equal(metav1.ConditionFalse))
+			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonIssuerSignInRefused))
+			Expect(runtimeReady.Message).To(ContainSubstring(says))
+		}
+
+		By("never starting the engine of a company naming a client at an issuer its class does not name")
+		company := reconciled(newCompany(class.Name, func(c *crewletaiv1alpha1.Company) {
+			c.Spec.SignIn.OIDCClientID = "acme-crewlet"
+			c.Spec.Exposure.DashboardBaseURL = "https://crewlet.example.com/nimbus"
+		}))
+		heldBack(company, "names no issuer")
+		absent(&appsv1.StatefulSet{}, dataName)
+
+		By("nor one people reach over plain http")
+		updateClass(class, func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.SignIn = crewletaiv1alpha1.SignInSettings{OIDCIssuer: "https://id.example.com"}
+		})
+		updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.Exposure.DashboardBaseURL = "" })
+		heldBack(reconciled(company), "not https")
+		absent(&appsv1.StatefulSet{}, dataName)
+
+		By("rendering the issuer and the company's client once people reach it over https")
+		updateCompany(company, func(c *crewletaiv1alpha1.Company) {
+			c.Spec.Exposure.DashboardBaseURL = "https://crewlet.example.com/nimbus"
+		})
+		company = reconciled(company)
+		Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonPodsNotReady))
+		bootstrap := &corev1.Secret{}
+		get(bootstrap, bootstrapName)
+		Expect(string(bootstrap.Data[configFile])).To(ContainSubstring("issuer: https://id.example.com\n"))
+		Expect(string(bootstrap.Data[configFile])).To(ContainSubstring("client_id: acme-crewlet\n"))
+	})
+
 	It("holds the pods back on an address its class's route makes that the engine refuses, and runs them on one it takes", func() {
 		// A namespace named as a number: the class's template ends in it,
 		// so the API route's host ends in a label a browser reads as an
