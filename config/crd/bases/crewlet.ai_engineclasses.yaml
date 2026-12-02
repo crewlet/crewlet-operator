@@ -64,6 +64,22 @@ spec:
           spec:
             description: spec is the class's desired state.
             properties:
+              accessToken:
+                default: Publish
+                description: |-
+                  accessToken is whether each company's engine gets a token for its
+                  consumers beside the operator's own: Publish, the default, mints one
+                  and publishes it with the API's address in the Secret the Company's
+                  status.apiAccessSecretRef names; None mints and publishes none, so no
+                  bearer token but the operator's opens the engine's API, and the
+                  company's first person comes from its founder seed (spec.founder).
+                  The operator then reads each engine's health, fleet and integrations
+                  through the operate routes, so None needs spec.operate. Crewlet's
+                  api.auth.tokens. A change restarts each company's data pod.
+                enum:
+                - Publish
+                - None
+                type: string
               allowedNamespaces:
                 description: |-
                   allowedNamespaces selects, by their labels, the namespaces whose
@@ -4710,6 +4726,10 @@ spec:
                 reach'
               rule: self.namespaces.mode != 'PerCompany' || (has(self.networkPolicy.egress)
                 && has(self.networkPolicy.egress.exceptCIDRs))
+            - message: 'accessToken None needs operate: with no access token published,
+                the operator reads each engine''s health, fleet and integrations through
+                the operate routes alone'
+              rule: '!has(self.accessToken) || self.accessToken != ''None'' || has(self.operate)'
             - message: 'operate with an API route (exposure.api mode Gateway or Ingress)
                 needs exposure.trustedProxies: without them the engine reads the route''s
                 proxy as the caller of every routed request, which allowedSources

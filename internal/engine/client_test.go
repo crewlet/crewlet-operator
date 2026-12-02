@@ -1963,3 +1963,41 @@ func TestOperateCapabilitiesTellsTheRefusalsApart(t *testing.T) {
 		})
 	}
 }
+
+// TestReadingThroughSendsTheStatusReadsToTheOperateRoutes pins what a client
+// ReadingThrough an operate client reads: the health, the fleet and the
+// integrations at their operate routes, with the operate credential, and
+// nothing at the admin routes.
+func TestReadingThroughSendsTheStatusReadsToTheOperateRoutes(t *testing.T) {
+	const credential = "operate-credential-0123456789abcdefghijklmn"
+	f := newFakeEngine(t)
+	f.handle("GET /operate/v1/health", answer(http.StatusOK,
+		`{"health":{"status":"ok","configured":true,"applied_epoch":7,"identity":"unclaimed"},"readiness":{}}`))
+	f.handle("GET /operate/v1/fleet", answer(http.StatusOK, `{"this_node":"n1","nodes":[{"id":"n1"}]}`))
+	f.handle("GET /operate/v1/integrations", answer(http.StatusOK,
+		`{"integrations":[{"key":"github","state":"attention","label":"needs attention"}]}`))
+	ctx := context.Background()
+	c := f.client().ReadingThrough(engine.New(f.server.URL, credential))
+
+	health, err := c.Health(ctx)
+	if err != nil || health.AppliedEpoch != 7 || health.Identity != engine.IdentityUnclaimed || !health.Configured {
+		t.Errorf("Health() = %+v, %v; want epoch 7, configured, unclaimed", health, err)
+	}
+	fleet, err := c.Fleet(ctx)
+	if err != nil || len(fleet.Nodes) != 1 || fleet.Nodes[0].ID != "n1" {
+		t.Errorf("Fleet() = %+v, %v; want node n1", fleet, err)
+	}
+	tools, err := c.Integrations(ctx)
+	want := []engine.IntegrationStatus{{Key: "github", State: engine.IntegrationState("attention"), Label: "needs attention"}}
+	if err != nil || !reflect.DeepEqual(tools, want) {
+		t.Errorf("Integrations() = %+v, %v; want %+v", tools, err, want)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.seen {
+		if !strings.HasPrefix(r.path, "/operate/v1/") || r.header.Get("Authorization") != "Bearer "+credential {
+			t.Errorf("%s %s carried %q, want an operate route with the operate credential",
+				r.method, r.path, r.header.Get("Authorization"))
+		}
+	}
+}

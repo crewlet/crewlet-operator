@@ -943,7 +943,12 @@ var _ = Describe("Company runtime", func() {
 	})
 
 	Context("a class that publishes no access token", func() {
-		none := func(c *crewletaiv1alpha1.EngineClass) { c.Spec.AccessToken = crewletaiv1alpha1.AccessTokenNone }
+		// None needs the operate grant, through which the operator reads
+		// the engine's status.
+		none := func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.AccessToken = crewletaiv1alpha1.AccessTokenNone
+			c.Spec.Operate.AllowedSources = []string{"10.244.20.0/24"}
+		}
 
 		It("mints the operator's token alone and publishes none", func() {
 			class := newClass(none)

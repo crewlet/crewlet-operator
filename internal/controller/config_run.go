@@ -290,7 +290,7 @@ func (run *configRun) reconcileDocument(ctx context.Context) (ctrl.Result, error
 		// back here.
 		return ctrl.Result{}, nil
 	}
-	eng, err := run.Engines.Engine(ctx, c)
+	eng, err := run.engine(ctx)
 	if err != nil {
 		run.unavailable(err)
 		return ctrl.Result{RequeueAfter: engineRetryInterval}, nil
@@ -2151,6 +2151,21 @@ func (run *configRun) readHealth(ctx context.Context, eng *engine.Client) (engin
 		run.health[t.Key] = t
 	}
 	return health, healthErr
+}
+
+// engine is the Company's engine as the operator reaches it. A class that
+// publishes no access token has its status read (health, fleet, integrations)
+// through the operate routes, with the credential the operator minted.
+func (run *configRun) engine(ctx context.Context) (*engine.Client, error) {
+	eng, err := run.Engines.Engine(ctx, run.company)
+	if err != nil || run.class == nil || render.PublishesAccessToken(run.class) {
+		return eng, err
+	}
+	op, err := run.Engines.Operate(ctx, run.company)
+	if err != nil {
+		return nil, err
+	}
+	return eng.ReadingThrough(op), nil
 }
 
 // readOperate asks the engine what it serves on its operate routes, with the

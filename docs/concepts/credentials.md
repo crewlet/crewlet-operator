@@ -295,7 +295,8 @@ document. The operator handles them without a field:
   `Company.status.apiAccessSecretRef`; the operator uses a token of its own,
   so revoking the consumers' token never locks the operator out. A class whose
   `accessToken` is `None` has no consumers' token minted or published at all:
-  the engine knows the operator's token alone
+  the engine knows the operator's token alone, and the operator reads its
+  status with the operate credential
   ([A class that publishes no access token](runtime.md#a-class-that-publishes-no-access-token)).
 - **The founder's invitation link** (`Company.spec.founder`) is a reference
   too: the Secret `invitationSecretRef` names holds the link's secret, which

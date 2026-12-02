@@ -69,7 +69,7 @@ func TestReadHealthReadsTheFounderSeedOnlyWhileNobodyHasJoined(t *testing.T) {
 	}{
 		{"seeded, nobody yet", engine.IdentityUnclaimed, founderSeed, 1, "open until 2026-12-09T08:00:00Z"},
 		{"seeded, somebody joined", engine.IdentityReady, founderSeed, 0, "remove spec.founder"},
-		{"not seeded", engine.IdentityUnclaimed, crewletaiv1alpha1.FounderSeed{}, 0, "Its Human seats are founder."},
+		{"not seeded", engine.IdentityUnclaimed, crewletaiv1alpha1.FounderSeed{}, 0, foundersSeats},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var lists atomic.Int32

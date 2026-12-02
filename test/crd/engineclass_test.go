@@ -1922,7 +1922,18 @@ func TestEngineClassAccessToken(t *testing.T) {
 	}
 	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
 		{name: "Publish is accepted", mutate: policy(v1.AccessTokenPublish)},
-		{name: "None is accepted", mutate: policy(v1.AccessTokenNone)},
+		{
+			name: "None with the operate grant is accepted",
+			mutate: func(c *v1.EngineClass) {
+				policy(v1.AccessTokenNone)(c)
+				c.Spec.Operate = v1.OperateSettings{AllowedSources: []string{"10.244.20.0/24"}}
+			},
+		},
+		{
+			name:   "None without the operate grant is refused",
+			mutate: policy(v1.AccessTokenNone),
+			want:   "accessToken None needs operate",
+		},
 		{name: "another value is refused", mutate: policy("Hidden"), want: "spec.accessToken: Unsupported value"},
 	})
 }

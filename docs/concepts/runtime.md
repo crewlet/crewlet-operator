@@ -1325,13 +1325,34 @@ metadata:
   name: standard
 spec:
   accessToken: None
+  operate:
+    allowedSources:
+      - 10.244.20.0/24      # the pod range of the node pool that runs only
+                            #   the operator
 ```
+
+Such a class must grant [the operate routes](#the-operate-grant) (the API
+refuses `accessToken: None` without `operate`), because the operator then
+reads each engine's status through them, with the credential it minted, and
+not with its own admin token:
+
+| What the operator reads | Admin route it would read | Operate route it reads instead |
+|---|---|---|
+| The node's status, posture, applied epoch and whether anybody has joined (`ConfigApplied`, `IdentityClaimed`) | `GET /health` | `GET /operate/v1/health` |
+| Every node's alarms and runs, the seats' leases and the activation (`EngineHealthy`, the seats' placement) | `GET /fleet` | `GET /operate/v1/fleet` |
+| Each integration's state (an Integration's `Healthy`) | `GET /integrations` | `GET /operate/v1/integrations` |
+
+The operate integrations read carries each tool's state and label and never
+the engine's reason, so an Integration's `Healthy` message under such a class
+says less about why a tool needs attention. The operator's own token stays in
+the engine for what only it can do: writing the company document and the
+secret store, pausing seats, and reading where a founder seed's invitation
+stands, which no operate route answers.
 
 What such a platform reads about a company it reads from the Company's
 status, which the operator writes from what it reads of the engine:
-`RuntimeReady`, `ConfigApplied`, `EngineHealthy`, `IdentityClaimed`, and
-`OperateServed` where the class grants [the operate
-routes](#the-operate-grant). A company's first person comes from its founder
+`RuntimeReady`, `ConfigApplied`, `EngineHealthy`, `IdentityClaimed` and
+`OperateServed`. A company's first person comes from its founder
 seed ([Or seeded with the
 Company](../guides/people.md#or-seeded-with-the-company)), which
 `IdentityClaimed` points at while nobody has joined. Switching the class back

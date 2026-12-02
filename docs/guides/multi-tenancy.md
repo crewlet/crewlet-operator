@@ -473,8 +473,10 @@ own channel, and keep it nowhere else: it is a credential to their account.
 The Company turns `IdentityClaimed=True` once they have joined.
 
 A class can publish no token at all (`spec.accessToken: None`): the engine
-then knows the operator's own token alone, whatever provisions the tenants reads each
-company from its status, and the first person comes from a founder seed
+then knows the operator's own token alone, the operator reads each engine's
+status through the operate routes the class must grant beside it, whatever
+provisions the tenants reads each company from its status, and the first
+person comes from a founder seed
 ([A class that publishes no access
 token](../concepts/runtime.md#a-class-that-publishes-no-access-token)).
 

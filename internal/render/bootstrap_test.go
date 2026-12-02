@@ -526,8 +526,12 @@ func TestBootstrapServesAdminToBothTokens(t *testing.T) {
 					t.Errorf("token %s holds %v, want [admin]", token.ID, token.Grants)
 				}
 			}
-			if !slices.Equal(ids, []string{TokenOperator, TokenAccess}) {
-				t.Errorf("api.auth.tokens are %v, want [%s %s]", ids, TokenOperator, TokenAccess)
+			want := []string{TokenOperator, TokenAccess}
+			if !PublishesAccessToken(c.input(t).Class) {
+				want = want[:1]
+			}
+			if !slices.Equal(ids, want) {
+				t.Errorf("api.auth.tokens are %v, want %v", ids, want)
 			}
 		})
 	}

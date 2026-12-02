@@ -1886,6 +1886,41 @@ var _ = Describe("Company config", Ordered, func() {
 		}).WithTimeout(settle).Should(BeNil())
 	})
 
+	It("reads the status of a company whose class publishes no access token through the operate routes", func() {
+		none := &crewletaiv1alpha1.EngineClass{Name: namespace + "-no-access", Spec: *class.Spec.DeepCopy()}
+		none.Spec.AccessToken = crewletaiv1alpha1.AccessTokenNone
+		none.Spec.Operate.AllowedSources = []string{"127.0.0.0/8"}
+		Expect(k8sClient.Create(ctx, none)).To(Succeed())
+		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, none)).To(Succeed()) })
+		onClass := func(name string, opts ...enginetest.Option) *crewletaiv1alpha1.Company {
+			GinkgoHelper()
+			startEngine(name, opts...)
+			secret(name+"-llm", map[string]string{llmKey: "k1"})
+			c := company(name, crewletaiv1alpha1.ManagementPolicyEnforce, "ana")
+			Eventually(func(g Gomega) {
+				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), c)).To(Succeed())
+				c.Spec.EngineClassName = none.Name
+				g.Expect(k8sClient.Update(ctx, c)).To(Succeed())
+			}).WithTimeout(settle).Should(Succeed())
+			standIn(c)
+			return c
+		}
+
+		By("verifying the apply and reporting the alarms and the first person through the grant")
+		read := onClass("tokenless", enginetest.WithOperate("127.0.0.0/8"))
+		applied(read, crewletaiv1alpha1.ReasonApplied)
+		Eventually(reasonOf(read, crewletaiv1alpha1.ConditionEngineHealthy)).WithTimeout(settle).
+			Should(BeElementOf(crewletaiv1alpha1.ReasonNoAlarms, crewletaiv1alpha1.ReasonAlarms))
+		Eventually(reasonOf(read, crewletaiv1alpha1.ConditionIdentityClaimed)).WithTimeout(settle).
+			Should(Equal(crewletaiv1alpha1.ReasonNoHumanSeat))
+
+		By("reading nothing past a grant that does not name the operator")
+		refused := onClass("tokenless-refused", enginetest.WithOperate("10.0.0.0/8"))
+		Eventually(func(g Gomega) string {
+			return conditionOf(refused, crewletaiv1alpha1.ConditionConfigApplied)(g).Message
+		}).WithTimeout(settle).Should(ContainSubstring("/operate/v1/"))
+	})
+
 	It("reports a document that takes a human seat a person holds as SeatHeld, and keeps the revision the engine runs", func() {
 		const name = "held"
 		e := startEngine(name)

@@ -981,3 +981,56 @@ func TestEngineOperateCapabilitiesAnswerTheGrantAlone(t *testing.T) {
 		t.Errorf("OperateCapabilities() of an engine that grants none = %v, want ErrNoRoute", err)
 	}
 }
+
+// TestEngineStatusReadsThroughTheOperateRoutes runs ReadingThrough against the
+// real engine: the health, fleet and integrations it reads through the grant
+// are the ones the admin routes answer, and a credential the engine does not
+// hold is refused there, so the reads take no other way.
+func TestEngineStatusReadsThroughTheOperateRoutes(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := enginetest.Start(t, enginetest.WithOperate("127.0.0.0/8"))
+	admin := e.Client()
+	if _, err := admin.ApplyConfig(ctx, engine.ApplyRequest{
+		Document: []byte(enginetest.MinimalCompany), Summary: "enginetest: a company to read", CreateOnly: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "Ready() after the first apply", func() error { return admin.Ready(ctx) })
+	through := admin.ReadingThrough(e.OperateClient())
+
+	// The node applies its first revision after it answers ready, so the
+	// two reads are compared once they agree on a settled node.
+	eventually(t, "the same health through either route", func() error {
+		direct, err := admin.Health(ctx)
+		if err != nil {
+			return err
+		}
+		got, err := through.Health(ctx)
+		if err != nil {
+			return err
+		}
+		if got != direct || !got.Configured {
+			return fmt.Errorf("through operate %+v, the admin route %+v", got, direct)
+		}
+		return nil
+	})
+	fleet, err := through.Fleet(ctx)
+	if err != nil || len(fleet.Nodes) == 0 {
+		t.Errorf("Fleet() through operate = %+v, %v; want the live node", fleet, err)
+	}
+	tools, err := through.Integrations(ctx)
+	if err != nil || len(tools) == 0 {
+		t.Errorf("Integrations() through operate = %+v, %v; want every tool's state", tools, err)
+	}
+	for _, tool := range tools {
+		if tool.Key == "" || tool.State == "" {
+			t.Errorf("Integrations() through operate holds %+v, want a key and a state", tool)
+		}
+	}
+
+	wrong := admin.ReadingThrough(engine.New(e.URL, strings.Repeat("w", 43)))
+	if _, err := wrong.Health(ctx); !errors.Is(err, engine.ErrUnauthorized) {
+		t.Errorf("Health() through operate with another credential = %v, want ErrUnauthorized", err)
+	}
+}

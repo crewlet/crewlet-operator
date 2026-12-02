@@ -1669,6 +1669,7 @@ type DictationSettings struct {
 // +kubebuilder:validation:XValidation:rule="!has(self.exposure) || !has(self.exposure.webhooks) || !has(self.exposure.webhooks.external) || (has(self.networkPolicy) && has(self.networkPolicy.mode) && self.networkPolicy.mode == 'Isolated')",message="webhooks.external.forwarders apply to networkPolicy mode Isolated only: no other mode has a policy to admit them to"
 // +kubebuilder:validation:XValidation:rule="self.namespaces.mode != 'PerCompany' || self.networkPolicy.mode == 'Isolated'",message="namespaces mode PerCompany needs networkPolicy mode Isolated: the operator denies every connection in a company's namespaces that a policy does not admit, and only Isolated admits the engine's own"
 // +kubebuilder:validation:XValidation:rule="self.namespaces.mode != 'PerCompany' || (has(self.networkPolicy.egress) && has(self.networkPolicy.egress.exceptCIDRs))",message="namespaces mode PerCompany needs networkPolicy.egress.exceptCIDRs: the cluster's pod, Service and node networks, which a box may never reach"
+// +kubebuilder:validation:XValidation:rule="!has(self.accessToken) || self.accessToken != 'None' || has(self.operate)",message="accessToken None needs operate: with no access token published, the operator reads each engine's health, fleet and integrations through the operate routes alone"
 // +kubebuilder:validation:XValidation:rule="!has(self.operate) || !has(self.exposure) || !has(self.exposure.api) || !has(self.exposure.api.mode) || self.exposure.api.mode == 'ClusterInternal' || has(self.exposure.trustedProxies)",message="operate with an API route (exposure.api mode Gateway or Ingress) needs exposure.trustedProxies: without them the engine reads the route's proxy as the caller of every routed request, which allowedSources may hold, and an Ingress cannot keep the operate routes off the route"
 type EngineClassSpec struct {
 	// allowedNamespaces selects, by their labels, the namespaces whose
@@ -1791,7 +1792,9 @@ type EngineClassSpec struct {
 	// status.apiAccessSecretRef names; None mints and publishes none, so no
 	// bearer token but the operator's opens the engine's API, and the
 	// company's first person comes from its founder seed (spec.founder).
-	// Crewlet's api.auth.tokens. A change restarts each company's data pod.
+	// The operator then reads each engine's health, fleet and integrations
+	// through the operate routes, so None needs spec.operate. Crewlet's
+	// api.auth.tokens. A change restarts each company's data pod.
 	// +optional
 	// +default="Publish"
 	AccessToken AccessTokenPolicy `json:"accessToken,omitempty"`

@@ -77,7 +77,23 @@ type Client struct {
 	baseURL string
 	token   string
 	http    *http.Client
+	// operate, when set, reads the engine's health, fleet and integrations
+	// through its operate routes (ReadingThrough).
+	operate *Client
 }
+
+// ReadingThrough returns a copy of c that reads the engine's health, fleet and
+// integrations through the operate routes with op, a client holding the
+// operate credential, and everything else as c does. It is how the operator
+// reads a company's status without the admin token's reads.
+func (c *Client) ReadingThrough(op *Client) *Client {
+	through := *c
+	through.operate = op
+	return &through
+}
+
+// operatePrefix is the path of version 1 of the engine's operate routes.
+const operatePrefix = "/operate/v1/"
 
 // Option configures a Client.
 type Option func(*Client)
@@ -172,15 +188,28 @@ func (c *Client) Ready(ctx context.Context) error {
 // its status and config posture, the activation epoch it has applied, and
 // whether the company has its first person. Its alarms are read off the
 // fleet ([Client.Fleet]), every node's, never one node's count.
+//
+// Read through the operate routes (ReadingThrough), it is GET
+// /operate/v1/health, whose health is the body /health answers.
 func (c *Client) Health(ctx context.Context) (Health, error) {
-	var answer struct {
+	type body struct {
 		Status       string `json:"status"`
 		Configured   bool   `json:"configured"`
 		Posture      string `json:"posture"`
 		AppliedEpoch int64  `json:"applied_epoch"`
 		Identity     string `json:"identity"`
 	}
-	if err := c.call(ctx, request{method: http.MethodGet, path: "/health"}, http.StatusOK, &answer); err != nil {
+	var answer body
+	if c.operate != nil {
+		var wrapped struct {
+			Health body `json:"health"`
+		}
+		r := request{method: http.MethodGet, path: operatePrefix + "health"}
+		if err := c.operate.call(ctx, r, http.StatusOK, &wrapped); err != nil {
+			return Health{}, err
+		}
+		answer = wrapped.Health
+	} else if err := c.call(ctx, request{method: http.MethodGet, path: "/health"}, http.StatusOK, &answer); err != nil {
 		return Health{}, err
 	}
 	return Health{
@@ -200,7 +229,18 @@ func (c *Client) Health(ctx context.Context) (Health, error) {
 // lease table the engine cannot read is its 503, an *APIError, never an
 // empty Fleet: "no node is live" is a claim, and a store blip is not
 // evidence for it.
+//
+// Read through the operate routes (ReadingThrough), it is GET
+// /operate/v1/fleet, the same answer whole.
 func (c *Client) Fleet(ctx context.Context) (Fleet, error) {
+	if c.operate != nil {
+		return c.operate.fleet(ctx, operatePrefix+"fleet")
+	}
+	return c.fleet(ctx, "/fleet")
+}
+
+// fleet reads the fleet at path, /fleet or its operate route.
+func (c *Client) fleet(ctx context.Context, path string) (Fleet, error) {
 	var answer struct {
 		ThisNode string `json:"this_node"`
 		Nodes    []struct {
@@ -241,7 +281,7 @@ func (c *Client) Fleet(ctx context.Context) (Fleet, error) {
 			Epoch      int64  `json:"epoch"`
 		} `json:"activation"`
 	}
-	if err := c.call(ctx, request{method: http.MethodGet, path: "/fleet"}, http.StatusOK, &answer); err != nil {
+	if err := c.call(ctx, request{method: http.MethodGet, path: path}, http.StatusOK, &answer); err != nil {
 		return Fleet{}, err
 	}
 	f := Fleet{ThisNode: answer.ThisNode, UnmannedRoles: answer.UnmannedRoles, TargetEpoch: answer.TargetEpoch}
@@ -265,7 +305,7 @@ func (c *Client) Fleet(ctx context.Context) (Fleet, error) {
 				if a.Since != "" {
 					at, err := time.Parse(time.RFC3339Nano, a.Since)
 					if err != nil {
-						return Fleet{}, fmt.Errorf("GET /fleet: node %q: alarm %q: since %q is not an RFC 3339 time: %w",
+						return Fleet{}, fmt.Errorf("GET %s: node %q: alarm %q: since %q is not an RFC 3339 time: %w", path,
 							n.ID, a.Kind, a.Since, err)
 					}
 					alarm.Since = at
@@ -280,7 +320,8 @@ func (c *Client) Fleet(ctx context.Context) (Fleet, error) {
 		if s.AcquiredAt != "" {
 			at, err := time.Parse(time.RFC3339Nano, s.AcquiredAt)
 			if err != nil {
-				return Fleet{}, fmt.Errorf("GET /fleet: seat %q: acquired_at %q is not an RFC 3339 time: %w", s.Handle, s.AcquiredAt, err)
+				return Fleet{}, fmt.Errorf("GET %s: seat %q: acquired_at %q is not an RFC 3339 time: %w",
+					path, s.Handle, s.AcquiredAt, err)
 			}
 			lease.AcquiredAt = at
 		}
@@ -758,7 +799,29 @@ func (c *Client) OperateCapabilities(ctx context.Context) (OperateCapabilities, 
 // with, each with the surfaces of it the company document turns on. A tool the
 // company does not use is reported as IntegrationNotInUse; an engine with no
 // company yet reports no tools at all.
+//
+// Read through the operate routes (ReadingThrough), it is GET
+// /operate/v1/integrations: each tool's key, state and label, with no reason
+// and no surfaces, which that route never answers.
 func (c *Client) Integrations(ctx context.Context) ([]IntegrationStatus, error) {
+	if c.operate != nil {
+		var answer struct {
+			Integrations []struct {
+				Key   string           `json:"key"`
+				State IntegrationState `json:"state"`
+				Label string           `json:"label"`
+			} `json:"integrations"`
+		}
+		r := request{method: http.MethodGet, path: operatePrefix + "integrations"}
+		if err := c.operate.call(ctx, r, http.StatusOK, &answer); err != nil {
+			return nil, err
+		}
+		out := make([]IntegrationStatus, 0, len(answer.Integrations))
+		for _, tool := range answer.Integrations {
+			out = append(out, IntegrationStatus{Key: tool.Key, State: tool.State, Label: tool.Label})
+		}
+		return out, nil
+	}
 	var answer struct {
 		Integrations []struct {
 			Key           string   `json:"key"`

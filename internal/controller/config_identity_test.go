@@ -47,7 +47,7 @@ func TestIdentityClaimedFollowsTheEngine(t *testing.T) {
 		{
 			name: "nobody yet", health: engine.Health{Identity: engine.IdentityUnclaimed}, seats: []string{seatFounder},
 			status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonUnclaimed,
-			says: []string{"Its Human seats are founder.", "Secret " + access, "status.apiAccessSecretRef",
+			says: []string{foundersSeats, "Secret " + access, "status.apiAccessSecretRef",
 				"crewlet iam invite <email> -seat <handle> -grants admin -config /etc/crewlet/crewlet.yaml " +
 					"-api http://127.0.0.1:8080` in pod " + dataPod},
 		},
@@ -114,7 +114,7 @@ func TestIdentityClaimedFollowsTheEngine(t *testing.T) {
 			name: "nobody yet, and no access token", health: engine.Health{Identity: engine.IdentityUnclaimed},
 			seats: []string{seatFounder}, noAccess: true,
 			status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonUnclaimed,
-			says:    []string{"Its Human seats are founder.", "spec.accessToken None", "spec.founder"},
+			says:    []string{foundersSeats, "spec.accessToken None", "spec.founder"},
 			saysNot: []string{access, "crewlet iam"},
 		},
 		{
@@ -179,6 +179,10 @@ const dashboard = "https://acme.example.com"
 // mismatchEvent is the engine's log line for a seed it issued with other
 // values.
 const mismatchEvent = "founder_seed_mismatch"
+
+// foundersSeats is how IdentityClaimed names a company's one Human seat,
+// founder.
+const foundersSeats = "Its Human seats are founder."
 
 // seedID is the founder seed's invitation id.
 const seedID = "01937b6a-2f4c-7d8e-9a1b-2c3d4e5f6a7b"
