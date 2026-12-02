@@ -89,11 +89,18 @@ var _ = Describe("Company", Ordered, func() {
 		apply(restrictedNamespace(tenantNamespace))
 
 		By("finding the address the operator calls the engines from, the one block it grants the operate routes to")
-		managers := &corev1.PodList{}
-		Expect(k8sClient.List(ctx, managers, client.InNamespace(namespace),
-			client.MatchingLabels{"control-plane": "controller-manager"})).To(Succeed())
-		Expect(managers.Items).To(HaveLen(1))
-		manager := netip.MustParseAddr(managers.Items[0].Status.PodIP)
+		// The suite deploys the manager without waiting for its pod, which
+		// has no address until it is scheduled and started.
+		var manager netip.Addr
+		Eventually(func(g Gomega) {
+			managers := &corev1.PodList{}
+			g.Expect(k8sClient.List(ctx, managers, client.InNamespace(namespace),
+				client.MatchingLabels{"control-plane": "controller-manager"})).To(Succeed())
+			g.Expect(managers.Items).To(HaveLen(1))
+			addr, err := netip.ParseAddr(managers.Items[0].Status.PodIP)
+			g.Expect(err).NotTo(HaveOccurred(), "the manager's pod has no address yet")
+			manager = addr
+		}).Should(Succeed())
 		operatorSource := netip.PrefixFrom(manager, manager.BitLen()).String()
 
 		By("creating an EngineClass that runs the engine image the suite loaded")
