@@ -2343,8 +2343,8 @@ func identityClaimed(
 const inviteLinkPath = "/dashboard#/invite/<invitationID>.<secret>"
 
 // founderSeedSays is where a founder seed stands while nobody has joined: its
-// seat not a Human seat yet, its invitation open, spent, or not issued, or
-// unread.
+// seat not a Human seat yet, its invitation not issued yet, issued for another
+// seat than the seed now names, open, or spent, or unread.
 func founderSeedSays(company *crewletaiv1alpha1.Company, humanSeats []string, seed *founderSeedState) string {
 	founder := company.Spec.Founder
 	secret := founder.InvitationSecretRef.Name
@@ -2363,19 +2363,26 @@ func founderSeedSays(company *crewletaiv1alpha1.Company, humanSeats []string, se
 		return ended(fmt.Sprintf("Its founder seed (spec.founder) names the Human seat %s; whether the engine issued "+
 			"its invitation could not be read: %s", founder.Seat, why))
 	case seed.invitation == nil:
-		return ended(fmt.Sprintf("The engine has not issued the invitation of its founder seed (spec.founder) onto "+
-			"the Human seat %s. It refuses an id minted too long before it first issues it or ahead of its clock "+
-			"(founder_seed_refused in the data pod's log), and one it issued before with another address, seat or "+
-			"secret (founder_seed_mismatch): %s", founder.Seat, renew))
+		return fmt.Sprintf("The engine has not issued the invitation of its founder seed (spec.founder) onto the "+
+			"Human seat %s yet. If this persists, the data pod's log says why: founder_seed_refused for an id minted "+
+			"too long before the engine first issues it or ahead of its clock, which needs a new %s and %s in Secret %s.",
+			founder.Seat, crewletaiv1alpha1.FounderInvitationIDKey, crewletaiv1alpha1.FounderSecretKey, secret)
+	case seed.invitation.Seat != founder.Seat:
+		return ended(fmt.Sprintf("The engine issued the invitation of its founder seed's id onto the seat %s, and the "+
+			"seed now names %s: it refuses an id it issued with another seat, address or secret, and keeps the earlier "+
+			"invitation (founder_seed_mismatch in the data pod's log): %s", seed.invitation.Seat, founder.Seat, renew))
 	case seed.invitation.State == engine.InvitationOpen:
 		return fmt.Sprintf("The engine issued the invitation of its founder seed (spec.founder) onto the Human seat "+
-			"%s, open until %s: deliver its link, %s"+inviteLinkPath+", from Secret %s's %s "+
-			"and %s.", founder.Seat, seed.invitation.ExpiresAt.UTC().Format(time.RFC3339),
+			"%s, open until %s: deliver its link, %s"+inviteLinkPath+", from Secret %s's %s and %s, as long as they "+
+			"and its address are the ones the engine issued it with. It keeps an invitation it issued and refuses an "+
+			"id issued with another address or secret (founder_seed_mismatch in the data pod's log), so change any "+
+			"of them only with a new %s.", founder.Seat, seed.invitation.ExpiresAt.UTC().Format(time.RFC3339),
 			cmp.Or(company.Status.Endpoints.DashboardBaseURL, "<dashboardBaseURL>"), secret,
-			crewletaiv1alpha1.FounderInvitationIDKey, crewletaiv1alpha1.FounderSecretKey)
+			crewletaiv1alpha1.FounderInvitationIDKey, crewletaiv1alpha1.FounderSecretKey,
+			crewletaiv1alpha1.FounderInvitationIDKey)
 	default:
-		return ended(fmt.Sprintf("The invitation of its founder seed (spec.founder) onto the Human seat %s is %s, "+
-			"and nobody joined through it (founder_seed_spent in the data pod's log): %s", founder.Seat,
+		return ended(fmt.Sprintf("The invitation of its founder seed (spec.founder) onto the Human seat %s is %s, and "+
+			"nobody is enrolled now (founder_seed_spent in the data pod's log): %s", founder.Seat,
 			seed.invitation.State, renew))
 	}
 }

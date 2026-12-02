@@ -63,13 +63,22 @@ func TestIdentityClaimedFollowsTheEngine(t *testing.T) {
 			status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonUnclaimed,
 			says: []string{"issued the invitation of its founder seed (spec.founder) onto the Human seat founder",
 				"open until 2026-12-09T08:00:00Z", dashboard + inviteLinkPath,
-				"Secret acme-founder's invitationID and secret", "Secret " + access},
+				"Secret acme-founder's invitationID and secret, as long as", mismatchEvent, "Secret " + access},
 		},
 		{
 			name: "nobody yet, with a founder seed not issued", health: engine.Health{Identity: engine.IdentityUnclaimed},
 			seats: []string{seatFounder}, founder: founderSeed, seed: &founderSeedState{id: seedID},
 			status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonUnclaimed,
-			says:    []string{"has not issued the invitation", "founder_seed_refused", "write a new invitationID and secret"},
+			says:    []string{"has not issued the invitation", "yet. If this persists", "founder_seed_refused"},
+			saysNot: []string{inviteLinkPath, mismatchEvent},
+		},
+		{
+			name: "nobody yet, with a founder seed whose seat changed", health: engine.Health{Identity: engine.IdentityUnclaimed},
+			seats: []string{seatAna, seatFounder}, founder: founderSeed, seed: &founderSeedState{id: seedID, invitation: &engine.Invitation{
+				ID: seedID, Seat: seatAna, State: engine.InvitationOpen,
+			}},
+			status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonUnclaimed,
+			says:    []string{"onto the seat ana, and the seed now names founder", mismatchEvent, "write a new invitationID"},
 			saysNot: []string{inviteLinkPath},
 		},
 		{
@@ -78,7 +87,7 @@ func TestIdentityClaimedFollowsTheEngine(t *testing.T) {
 				ID: seedID, Seat: seatFounder, State: engine.InvitationExpired,
 			}},
 			status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonUnclaimed,
-			says:    []string{"is expired", "founder_seed_spent", "write a new invitationID and secret into Secret acme-founder"},
+			says:    []string{"is expired, and nobody is enrolled now", "founder_seed_spent", "write a new invitationID and secret into Secret acme-founder"},
 			saysNot: []string{inviteLinkPath},
 		},
 		{
@@ -147,6 +156,10 @@ var founderSeed = crewletaiv1alpha1.FounderSeed{
 }
 
 const dashboard = "https://acme.example.com"
+
+// mismatchEvent is the engine's log line for a seed it issued with other
+// values.
+const mismatchEvent = "founder_seed_mismatch"
 
 // seedID is the founder seed's invitation id.
 const seedID = "01937b6a-2f4c-7d8e-9a1b-2c3d4e5f6a7b"

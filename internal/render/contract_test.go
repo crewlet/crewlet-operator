@@ -866,12 +866,26 @@ func TestContractFounderSeedLifecycle(t *testing.T) {
 		seed.InvitationID = id.String()
 		return seed
 	}
+	// apply activates a company and waits until the node has applied it,
+	// which is when it publishes the company and decides the seed.
 	apply := func(e *enginetest.Engine, company string) {
 		t.Helper()
-		if _, err := e.Client().ApplyConfig(t.Context(), engine.ApplyRequest{
+		applied, err := e.Client().ApplyConfig(t.Context(), engine.ApplyRequest{
 			Document: []byte(company), Summary: "a company for the founder seed",
-		}); err != nil {
+		})
+		if err != nil {
 			t.Fatalf("applying the company document: %v", err)
+		}
+		deadline := time.Now().Add(30 * time.Second)
+		for {
+			health, err := e.Client().Health(t.Context())
+			if err == nil && health.AppliedEpoch >= applied.Epoch {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("the node has not applied epoch %d after 30s (health %+v, %v)", applied.Epoch, health, err)
+			}
+			time.Sleep(200 * time.Millisecond)
 		}
 	}
 	const (
@@ -895,19 +909,10 @@ func TestContractFounderSeedLifecycle(t *testing.T) {
 		c.founder = &seed
 		e, _ := startDataPod(t, c.input(t))
 		apply(e, withAna)
-		// A person is added only once the node runs a company.
-		deadline := time.Now().Add(30 * time.Second)
-		for e.Client().Ready(t.Context()) != nil {
-			if time.Now().After(deadline) {
-				t.Fatal("the engine is not ready 30s after its first company")
-			}
-			time.Sleep(200 * time.Millisecond)
-		}
 		e.AddPerson(t, "ana@acme.example", "ana")
+		// The publish of the company with the seat is where the seed would
+		// be issued, and the node has run it once it applied the epoch.
 		apply(e, withFounder)
-		// The publish that would have issued it has run once the engine
-		// answers with the seat; nothing is issued after it.
-		time.Sleep(2 * time.Second)
 		if state, issued := seededInvitations(t, e)[seed.InvitationID]; issued {
 			t.Errorf("the engine issued the seed's invitation (%s) after somebody joined", state)
 		}

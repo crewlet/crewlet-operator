@@ -493,8 +493,10 @@ not issue or admit one, in a line of its own:
 | `founder_seed_not_issued` | The company does not declare the seed's seat yet, or the engine could not write its identity directory; the next apply or restart tries again. |
 | `founder_seed_refused` | The seed's id was minted too long before the engine first issued it, or ahead of its clock: write a new id and secret into the seed's Secret. |
 | `founder_seed_mismatch` | The id was issued before with another address, seat or secret: write a new id and secret beside the changed value. |
-| `founder_seed_spent` | The invitation was used or expired while nobody joined: write a new id and secret. |
+| `founder_seed_unconfirmed` | The engine could not confirm the invitation landed; the next apply or restart asks again. |
+| `founder_seed_spent` | The invitation was used or expired, and nobody is enrolled now: write a new id and secret. |
 | `founder_seed_withdrawn` | A rotated or removed seed withdrew the earlier seed's open invitation, as it should. |
+| `founder_seed_withdraw_failed` | The engine could not withdraw an earlier seed's invitation, whose link may still be open as an administrator's; the next apply or restart tries again. Until a later line says `founder_seed_withdrawn`, treat that earlier link as live. |
 
 ([Or seeded with the Company](people.md#or-seeded-with-the-company)).
 
