@@ -276,9 +276,9 @@ func (r *CompanyReconciler) keepWithdrawn(
 	return result, errors.Join(stopErr, clearErr, accessErr)
 }
 
-// stopWithdrawnTokens stops what still admits a token a class that publishes no access token
-// withdrew: the engine while its template does (or it is suspended), and data pods on an earlier
-// revision that do. An operator token it cannot read is taken as none, so it still stops.
+// stopWithdrawnTokens stops what still admits a token a class that publishes no access token withdrew:
+// the engine while its template does (or it is suspended), and data pods on an earlier revision that do.
+// If the operator's token cannot be read, only other tokens are judged withdrawn; with none, it retries.
 func (r *CompanyReconciler) stopWithdrawnTokens(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 ) (ctrl.Result, error) {
