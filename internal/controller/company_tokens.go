@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -267,34 +268,36 @@ func (r *CompanyReconciler) keepWithdrawn(
 	if err != nil || render.PublishesAccessToken(class) {
 		return ctrl.Result{}, err
 	}
-	if err := r.clearUnusedCredentials(ctx, c, class); err != nil {
-		return ctrl.Result{}, err
-	}
-	if err := r.deleteControlledIn(ctx, c, secretGVK, c.Namespace, apiAccessSecretName(c)); err != nil {
-		return ctrl.Result{}, err
-	}
+	// STOP FIRST, then clean up: an error in a cleanup must not keep a withdrawn token admitted.
+	result, stopErr := r.stopWithdrawnTokens(ctx, c, class)
+	clearErr := r.clearUnusedCredentials(ctx, c, class)
+	accessErr := r.deleteControlledIn(ctx, c, secretGVK, c.Namespace, apiAccessSecretName(c))
 	c.Status.APIAccessSecretRef = crewletaiv1alpha1.SecretReference{}
+	return result, errors.Join(stopErr, clearErr, accessErr)
+}
 
+// stopWithdrawnTokens stops what still admits a token a class that publishes no access token
+// withdrew: the engine while its template does (or it is suspended), and data pods on an earlier
+// revision that do. An operator token it cannot read is taken as none, so it still stops.
+func (r *CompanyReconciler) stopWithdrawnTokens(
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+) (ctrl.Result, error) {
 	existing, err := r.existingStatefulSet(ctx, c)
 	if err != nil || existing == nil || (suspended(c) && dataStopped(existing)) {
 		// Nothing runs, or a suspension stopped it and says so.
 		return ctrl.Result{}, err
 	}
-	allowed, err := r.operatorTokenDigest(ctx, c, class)
-	if err != nil {
-		return ctrl.Result{}, err
-	}
+	allowed, digestErr := r.operatorTokenDigest(ctx, c, class)
 	record := c.Status.APITokens
 	var result ctrl.Result
 	switch ready := meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady); {
 	case suspended(c):
 		// A SUSPENSION STOPS IT, whatever this pass did before: seat pods first, then the data pods.
 		if result, err = r.stopSuspended(ctx, c, existing); err != nil {
-			return result, err
+			return result, errors.Join(digestErr, err)
 		}
 	case ready != nil && stoppedFor(ready.Reason):
 		// This reconcile decided to stop it for another reason, which stopAsDecided acts on.
-		return ctrl.Result{}, nil
 	default:
 		inTemplate := withdrawn(record.Template, allowed)
 		if len(record.Template) == 0 {
@@ -303,14 +306,15 @@ func (r *CompanyReconciler) keepWithdrawn(
 			inTemplate = []crewletaiv1alpha1.TokenDigest{{ID: "unrecorded"}}
 		}
 		if len(inTemplate) > 0 {
-			return r.stopWithdrawn(ctx, c, existing, inTemplate)
+			result, err = r.stopWithdrawn(ctx, c, existing, inTemplate)
+			return result, errors.Join(digestErr, err)
 		}
 	}
 	if len(withdrawn(record.Previous, allowed)) > 0 && !dataStopped(existing) {
 		// Also while seat pods drain, when the data pods may have rolled onto a new template.
-		return result, r.deleteEarlierDataPods(ctx, c, existing)
+		err = r.deleteEarlierDataPods(ctx, c, existing)
 	}
-	return result, nil
+	return result, errors.Join(digestErr, err)
 }
 
 // stopSuspended stops a suspended Company's engine, its seat pods first, and says so in
@@ -331,6 +335,11 @@ func (r *CompanyReconciler) stopSuspended(
 		return ctrl.Result{RequeueAfter: drainPollInterval}, nil
 	case ready == nil || ready.Reason != crewletaiv1alpha1.ReasonSuspended:
 		condition := suspendedCondition("")
+		condition.ObservedGeneration = c.Generation
+		meta.SetStatusCondition(&c.Status.Conditions, condition)
+	case ready.ObservedGeneration != c.Generation:
+		// Said by an earlier pass: true again for this generation, which Ready reads.
+		condition := *ready
 		condition.ObservedGeneration = c.Generation
 		meta.SetStatusCondition(&c.Status.Conditions, condition)
 	}

@@ -1343,7 +1343,8 @@ data pods a new `crewlet.yaml`: a hold, an object in its way that it does not
 own, a Company that is not accepted, namespaces that are not ready, a
 suspension. It acts on what each pass finds, never on a condition an earlier
 pass stored: a suspended engine whose pods still run is stopped there and
-then, seat pods first. Each time, it removes its
+then, seat pods first. It stops first and cleans up after, so a failing
+cleanup never keeps a withdrawn token admitted. Each time, it removes its
 credentials and `<company>-api-access` from beside the engine and unsets
 `status.apiAccessSecretRef`, and writes that to the Company's status even when
 the rest of the reconcile failed. It records in `status.apiTokens`, which only it
@@ -1360,7 +1361,9 @@ never from the bootstrap Secret:
   so a pod already on the current template is never taken.
 - The class judged is the one the Company names while it is accepted, and
   otherwise the one the template was written under, whatever the Company
-  names then: naming a class that does not exist, or one that does not admit
+  names then. A Company with nothing recorded (as after an upgrade) records
+  the class it is accepted under on its first pass, held or not, so its
+  template is always judged by the class it came from: naming a class that does not exist, or one that does not admit
   the namespace, does not keep a token working when the class it ran under
   stops publishing, and a change of that class reaches the Company at once.
 - Where neither is known to exist, the Company is judged as under a class

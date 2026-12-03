@@ -59,6 +59,8 @@ const (
 	engineImageV020    = "ghcr.io/crewlet/crewlet:v0.2.0"
 	engineImageV110    = "ghcr.io/crewlet/crewlet:v1.1.0"
 	missingSeed        = "nimbus-missing-seed"
+	currentRevision    = "nimbus-data-current"
+	firstDataPod       = "nimbus-data-0"
 	keyringName        = "nimbus-keyring"
 	tokensName         = "nimbus-api-tokens"
 	accessName         = "nimbus-api-access"
@@ -1381,6 +1383,120 @@ var _ = Describe("Company runtime", func() {
 			Expect(stored.Status.APIAccessSecretRef.Name).To(BeEmpty())
 		})
 
+		It("governs an unrecorded, held Company by the class it was accepted under, whatever it names later", func() {
+			class := newClass(granted)
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			company = reconciled(company)
+			// As after an upgrade: nothing recorded.
+			company.Status.APITokens = crewletaiv1alpha1.APITokensStatus{}
+			Expect(k8sClient.Status().Update(ctx, company)).To(Succeed())
+
+			By("holding it, so its template is not written again, and recording the class it is accepted under")
+			updateCompany(company, func(c *crewletaiv1alpha1.Company) {
+				c.Spec.Founder = crewletaiv1alpha1.FounderSeed{
+					Seat: seatFounder, InvitationSecretRef: crewletaiv1alpha1.SecretReference{Name: missingSeed},
+				}
+			})
+			company = reconciled(company)
+			Expect(company.Status.APITokens.ClassName).To(Equal(class.Name))
+			Expect(company.Status.APITokens.Template).To(BeEmpty())
+
+			By("naming a class that publishes a token and does not admit the namespace")
+			excluding := &crewletaiv1alpha1.EngineClass{Name: class.Name + "-excluding", Spec: *class.Spec.DeepCopy()}
+			excluding.Spec.AllowedNamespaces = &metav1.LabelSelector{MatchLabels: map[string]string{"tier": "excluded"}}
+			Expect(k8sClient.Create(ctx, excluding)).To(Succeed())
+			DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, excluding))).To(Succeed()) })
+			updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.EngineClassName = excluding.Name })
+			company = reconciled(company)
+			Expect(condition(company, crewletaiv1alpha1.ConditionAccepted).Status).To(Equal(metav1.ConditionFalse))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)))
+
+			By("switching the class it ran under to None")
+			updateClass(class, none)
+			company = reconciled(company)
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonAccessTokenWithdrawn))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)), "the pre-upgrade template still admits its tokens")
+			absent(&corev1.Secret{}, accessName)
+		})
+
+		It("stops the engine first, though the cleanups after it keep failing", func() {
+			class := newClass(granted)
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			reconciled(company)
+			updateClass(class, none)
+
+			watching, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+			Expect(err).NotTo(HaveOccurred())
+			failing := newReconciler()
+			failing.APIReader = interceptor.NewClient(watching, interceptor.Funcs{
+				Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+					_, secret := obj.(*corev1.Secret)
+					if m, ok := obj.(*metav1.PartialObjectMetadata); ok && m.GroupVersionKind().Kind == "Secret" {
+						secret = true
+					}
+					if secret {
+						return errors.New("the API server is unavailable")
+					}
+					return c.Get(ctx, key, obj, opts...)
+				},
+			})
+			_, err = failing.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(company)})
+			Expect(err).To(MatchError(ContainSubstring("the API server is unavailable")))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)), "the template still admits the withdrawn token")
+		})
+
+		It("deletes a data pod on an earlier revision while the engine is stopped for another reason", func() {
+			class := newClass(granted)
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			company = reconciled(company)
+			sts := statefulSet()
+			sts.Status.UpdateRevision = currentRevision
+			Expect(k8sClient.Status().Update(ctx, sts)).To(Succeed())
+			pod := &corev1.Pod{
+				Namespace: namespace, Name: firstDataPod,
+				Labels: map[string]string{appsv1.ControllerRevisionHashLabelKey: "nimbus-data-earlier"},
+				Spec:   corev1.PodSpec{Containers: []corev1.Container{{Name: engineContainer, Image: engineImageV020}}},
+			}
+			maps.Copy(pod.Labels, selectorFor(&crewletaiv1alpha1.Company{Name: companyName}, componentData))
+			Expect(k8sClient.Create(ctx, pod)).To(Succeed())
+			updateClass(class, none)
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(class), class)).To(Succeed())
+			// The pod's template admitted the withdrawn tokens; this pass stops the engine for an image
+			// it cannot run, which stopAsDecided acts on.
+			company.Status.APITokens.Previous = company.Status.APITokens.Template
+			company.Status.APITokens.Template = nil
+			refused := runtimeCondition(metav1.ConditionFalse, crewletaiv1alpha1.ReasonAccessTokenModeUnsupported, "too old")
+			refused.ObservedGeneration = company.Generation
+			meta.SetStatusCondition(&company.Status.Conditions, refused)
+			_, err := newReconciler().keepWithdrawn(ctx, company, class, true)
+			Expect(err).NotTo(HaveOccurred())
+			Eventually(func() bool {
+				return apierrors.IsNotFound(k8sClient.Get(ctx, client.ObjectKeyFromObject(pod), &corev1.Pod{}))
+			}).Should(BeTrue(), "a data pod on an earlier revision still admits the withdrawn token")
+		})
+
+		It("says a suspended engine is stopped for this generation, not an earlier one", func() {
+			class := newClass(granted)
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			reconciled(company)
+			updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.Suspend = new(true) })
+			updateClass(class, none)
+			get(company, companyName)
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(class), class)).To(Succeed())
+			stale := suspendedCondition("")
+			stale.ObservedGeneration = company.Generation - 1
+			meta.SetStatusCondition(&company.Status.Conditions, stale)
+			_, err := newReconciler().keepWithdrawn(ctx, company, class, true)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)))
+			got := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(got.Reason).To(Equal(crewletaiv1alpha1.ReasonSuspended))
+		})
+
 		It("withdraws the token when the Company's namespaces cannot be read", func() {
 			class := newClass(granted)
 			company := reconciled(newCompany(class.Name))
@@ -1627,11 +1743,11 @@ var _ = Describe("Company runtime", func() {
 			rollOut()
 			stale := statefulSet()
 			sts := statefulSet()
-			sts.Status.UpdateRevision = "nimbus-data-current"
+			sts.Status.UpdateRevision = currentRevision
 			Expect(k8sClient.Status().Update(ctx, sts)).To(Succeed())
 			pod := &corev1.Pod{
-				Namespace: namespace, Name: "nimbus-data-0",
-				Labels: map[string]string{appsv1.ControllerRevisionHashLabelKey: "nimbus-data-current"},
+				Namespace: namespace, Name: firstDataPod,
+				Labels: map[string]string{appsv1.ControllerRevisionHashLabelKey: currentRevision},
 				Spec:   corev1.PodSpec{Containers: []corev1.Container{{Name: engineContainer, Image: engineImageV020}}},
 			}
 			maps.Copy(pod.Labels, selectorFor(&crewletaiv1alpha1.Company{Name: companyName}, componentData))
@@ -3268,7 +3384,7 @@ var _ = Describe("Company runtime", func() {
 			GinkgoHelper()
 			pod := &corev1.Pod{
 				Namespace: namespace,
-				Name:      "nimbus-data-0",
+				Name:      firstDataPod,
 				Labels:    selectorFor(&crewletaiv1alpha1.Company{Name: companyName}, componentData),
 				Spec: corev1.PodSpec{
 					ServiceAccountName:           engineName,
