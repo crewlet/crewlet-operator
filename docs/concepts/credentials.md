@@ -265,6 +265,7 @@ its own:
 | Crewlet position | Filled from |
 |---|---|
 | `api.auth.tokens[].token` | Secret `<company>-api-tokens`, which the operator generates once (or a platform supplies): key `operator` for the operator's own token, `access` for the one published in `status.apiAccessSecretRef`, where the class's `accessToken` is `Publish`. Where it is `None`, the operator's token is kept in the operator's own namespace and given as `api.auth.tokens[].token_sha256`, its SHA-256 alone |
+| `platform_mail.key` | Not offered. Crewlet's platform mail, which hands an invitation's link to a mail hook whose requests this key signs, is not offered: the operator renders no `platform_mail` block, so the engine sends no mail and shows each invitation's link to whoever issued it. |
 | `secrets.keys[].material` | Secret `<company>-keyring`, which the operator generates once (or a platform supplies): one key per keyring key, the annotation `crewlet.ai/active-key-id` naming the one that seals |
 | `store.objects.s3.secret_access_key` | `Company.spec.objects.credentialsSecretRef`: `SecretReference`, key `secretAccessKey` (`S3SecretAccessKeyKey`); unset, the pod's own identity |
 | `stream.token` | Not offered. The data pod runs Crewlet's embedded broker, which needs no token; an external NATS cluster (`stream.type: nats`), where Crewlet reads one, is not offered. |
