@@ -500,7 +500,9 @@ A class can publish no token at all (`spec.accessToken: None`): the engine
 then knows the operator's own token alone, and only as its SHA-256; the
 operator keeps that token and the operate credential in its own namespace,
 which the tenant-access role reads no Secret in, so nothing a tenant can read
-opens the engine's API. The operator reads each engine's status through the
+opens the engine's API (what a tenant who can write the engine's Secrets can
+still do is under [What a tenant can read](#what-a-tenant-can-read)). The
+operator reads each engine's status through the
 operate routes the class must grant beside it, whatever provisions the
 tenants reads each company from its status, and the first person comes from
 a founder seed
@@ -587,8 +589,15 @@ environment, but it can read the rest of it, and the engine's
 `crewlet.yaml`, and open the secret store on the data volume with the
 keyring the pod holds.
 Under a class whose `accessToken` is `None` none of that holds a credential
-to the engine's API, which only the company's own people reach; it is still
-the keyring and the secret store.
+to the engine's API; it is still the keyring and the secret store. Where the
+engine runs in the tenant's namespace (the class's `namespaces.mode` is
+`Shared`), a tenant who can write Secrets there, as the tenant-access role
+can, can also rewrite the engine's `crewlet.yaml` (`<company>-bootstrap`) and
+have it admit a token of its own the next time the data pods start: it
+administers its engine. Only under `PerCompany`, whose workload namespace a
+tenant neither reads nor writes, does nobody but the company's own people
+reach the API ([A class that publishes no access
+token](../concepts/runtime.md#a-class-that-publishes-no-access-token)).
 And the access token in `status.apiAccessSecretRef` holds Crewlet's `admin`
 grant, which takes in every app, so whoever holds it can reveal every value
 in the secret store, write new ones, and invite or create the company's

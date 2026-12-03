@@ -1251,7 +1251,7 @@ Each time the config reconciler reaches the engine, it asks
 |---|---|---|
 | True | `OperateServed` | The engine admits the credential. The message names the operate versions and features it serves. |
 | False | `OperateUnserved` | The engine answers the operator as a path it does not serve: the address the operator's pod calls from is outside `allowedSources`. |
-| False | `OperateCredentialRefused` | The engine refuses the credential in `<company>-operate`: the data pod runs a `crewlet.yaml` holding another credential's digest, as after a hand edit of the Secret, until the pod has restarted onto it. |
+| False | `OperateCredentialRefused` | The engine refuses the credential in `<company>-operate` (under a class that publishes no access token, `<company namespace>.<company>-operate` in the operator's namespace): the data pod runs a `crewlet.yaml` holding another credential's digest, as after a hand edit of the Secret, until the pod has restarted onto it. |
 | Unknown | `OperateNotReported` | The data pods do not all run the current `crewlet.yaml` yet (`RuntimeReady` not `True`), which may not hold the grant, so the operator waits to ask; or the engine could not be asked. |
 | Unknown | `OperateReadFailed` | Under a class whose `accessToken` is `None`, a status read through the operate routes failed; the message names the route and the status it answered. |
 
@@ -1323,9 +1323,8 @@ operator's own token alone: the operator mints no access token, writes no
 away an access token and its Secret that an earlier setting of the class left,
 restarting the data pod onto a `crewlet.yaml` without it.
 
-Nothing a tenant can read then opens the engine's API. The operator keeps
-its own token and the operate credential in its own namespace, as the
-Secrets `<company namespace>.<company>-api-tokens` and
+The operator keeps its own token and the operate credential in its own
+namespace, as the Secrets `<company namespace>.<company>-api-tokens` and
 `<company namespace>.<company>-operate`, where the chart's tenant-access role
 reads no Secret, and deletes the copies beside the engine. The data pod's
 `crewlet.yaml` holds the SHA-256 of each and never the value (the operator's
@@ -1333,16 +1332,56 @@ token as `api.auth.tokens[].token_sha256`), so neither the bootstrap Secret
 nor the engine pod, where the tenant's code runs, holds a credential to the
 API. A class switched to `None` mints both anew there, since the earlier ones
 were readable beside the engine, and one switched back to `Publish` mints
-them beside the engine again. The only people who reach the API are the
-company's own, signed in as themselves.
+them beside the engine again. The operator's namespace must not be one the
+platform lets a tenant read Secrets in.
+
+A token the class withdrew stops working on every path of a reconcile,
+whatever else keeps the operator from writing the data pods a new
+`crewlet.yaml`: a hold, an object in its way that it does not own, a Company
+that is not accepted, namespaces that are not ready. Each time, it removes
+its credentials and `<company>-api-access` from beside the engine and unsets
+`status.apiAccessSecretRef`. It records the id and SHA-256 of each token the
+data pods' `crewlet.yaml` admits in `status.apiTokens`, which only it writes,
+and decides from that record alone, never from the bootstrap Secret: while
+the `crewlet.yaml` in the data pods' template still admits a withdrawn token,
+the engine is stopped (`RuntimeReady=False`, `AccessTokenWithdrawn`) until
+the operator can write one without it, and a data pod still on an earlier
+template that admits one is deleted, to come back on the current one.
+
+What that guarantees depends on where the engine runs:
+
+- **Under the class's `namespaces.mode: PerCompany`** the engine's Secrets
+  are in its workload namespace, which a tenant neither reads nor writes.
+  Nothing a tenant can read or write opens the engine's API, and no token
+  the class withdrew keeps working. The only people who reach the API are
+  the company's own, signed in as themselves.
+- **Under `Shared`** the engine's Secrets are beside the Company, in the
+  tenant's namespace. None of them holds a credential to the API, and no
+  `crewlet.yaml` the operator wrote keeps a withdrawn token admitted. But a
+  tenant who can write Secrets there, as the chart's tenant-access role can,
+  can rewrite `<company>-bootstrap` and have the data pods admit a token of
+  its own the next time they start, as it can rewrite every other Secret the
+  engine runs on. That is by design: such a tenant administers its engine
+  ([What a tenant can
+  read](../guides/multi-tenancy.md#what-a-tenant-can-read)).
 
 That is the API alone. The tenant's code in the engine pod still reads the
 `crewlet.yaml` and the keyring, so it can open the secret store on the data
-volume ([What a tenant can
-read](../guides/multi-tenancy.md#what-a-tenant-can-read)). The operator's
-namespace must not be one the platform lets a tenant read Secrets in. Such a
-class needs an engine image of Crewlet v1.1.0 or later, the first to accept
-`token_sha256`; an earlier one refuses the `crewlet.yaml` and does not start.
+volume.
+
+Such a class needs an engine image of Crewlet v1.1.0 or later, the first to
+admit `token_sha256`. On an image tagged with an older version the operator
+refuses the mode (`RuntimeReady=False`, `AccessTokenModeUnsupported`, naming
+the version): an engine that runs keeps the mode it runs in, its access token
+still published, and one that runs nothing yet is not started. A tag that is
+no version (`main`, a digest) is taken as able, and the platform answers for
+it.
+
+A Secret the operator did not make, left where the class's other mode keeps
+the credentials (a supplied `<company>-api-tokens` beside the engine under
+`None`, or one in the operator's namespace under `Publish`), is neither read
+nor deleted; the Company reports it as `CredentialsPlaced=False`,
+`CredentialsLeftBehind`, naming it, until it is gone.
 
 ```yaml
 apiVersion: crewlet.ai/v1alpha1
