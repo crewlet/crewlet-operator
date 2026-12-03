@@ -2062,6 +2062,22 @@ func TestUsageTotalsReadsTheContract(t *testing.T) {
 		"a negative total": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z","meters":[{"name":"runs","total":-1}]}`,
 		"a meter twice": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z",` +
 			`"meters":[{"name":"runs","total":1},{"name":"runs","total":2}]}`,
+		"meters out of order": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z",` +
+			`"meters":[{"name":"runs","total":1},{"name":"calls","total":2}]}`,
+		"no meter":         `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z","meters":[]}`,
+		"meters absent":    `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z"}`,
+		"the zero instant": `{"source":"s","epoch":"e","observed_at":"0001-01-01T00:00:00Z","meters":[{"name":"runs","total":1}]}`,
+		"an instant not RFC 3339": `{"source":"s","epoch":"e","observed_at":"2026-12-01 08:30:00",` +
+			`"meters":[{"name":"runs","total":1}]}`,
+		"a source of 254 characters": `{"source":"` + strings.Repeat("s", 254) + `","epoch":"e",` +
+			`"observed_at":"2026-12-01T08:30:00Z","meters":[{"name":"runs","total":1}]}`,
+		"a total past int64": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z",` +
+			`"meters":[{"name":"runs","total":9223372036854775808}]}`,
+		"a fractional total": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z",` +
+			`"meters":[{"name":"runs","total":1.5}]}`,
+		"an exponent":    `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z","meters":[{"name":"runs","total":1e3}]}`,
+		"a quoted total": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z","meters":[{"name":"runs","total":"3"}]}`,
+		"33 meters":      thirtyThreeMeters(),
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFakeEngine(t)
@@ -2076,4 +2092,13 @@ func TestUsageTotalsReadsTheContract(t *testing.T) {
 	if _, err := unserved.client().UsageTotals(context.Background()); !errors.Is(err, engine.ErrNoRoute) {
 		t.Errorf("UsageTotals() of an engine without the route = %v, want ErrNoRoute", err)
 	}
+}
+
+// thirtyThreeMeters is an answer listing one meter past the route's 32.
+func thirtyThreeMeters() string {
+	meters := make([]string, 0, 33)
+	for i := range 33 {
+		meters = append(meters, fmt.Sprintf(`{"name":"m%02d","total":%d}`, i, i))
+	}
+	return `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z","meters":[` + strings.Join(meters, ",") + `]}`
 }
