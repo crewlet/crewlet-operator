@@ -982,6 +982,44 @@ func TestEngineOperateCapabilitiesAnswerTheGrantAlone(t *testing.T) {
 	}
 }
 
+// TestEngineUsageTotalsAnswerTheGrantAlone runs GET /operate/v1/usage/totals
+// against the real engine: it announces the feature, answers the operate
+// credential within the route's contract under one source and epoch, with
+// every meter at zero before any use, and refuses the operator's admin token.
+func TestEngineUsageTotalsAnswerTheGrantAlone(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := enginetest.Start(t, enginetest.WithOperate("127.0.0.0/8"))
+	capabilities, err := e.OperateClient().OperateCapabilities(ctx)
+	if err != nil || !slices.Contains(capabilities.Features, engine.FeatureUsageTotals) {
+		t.Fatalf("OperateCapabilities() = %+v, %v; want %s announced", capabilities, err, engine.FeatureUsageTotals)
+	}
+	first, err := e.OperateClient().UsageTotals(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := make([]string, 0, len(first.Meters))
+	for _, m := range first.Meters {
+		names = append(names, m.Name)
+		if m.Total != 0 {
+			t.Errorf("meter %s of an engine nobody has used is %d, want 0", m.Name, m.Total)
+		}
+	}
+	for _, want := range []string{"agent_runs", "compute_seconds", "llm_input_tokens", "llm_output_tokens", "tool_calls"} {
+		if !slices.Contains(names, want) {
+			t.Errorf("UsageTotals() lists %v, want %s among them", names, want)
+		}
+	}
+	again, err := e.OperateClient().UsageTotals(ctx)
+	if err != nil || again.Source != first.Source || again.Epoch != first.Epoch {
+		t.Errorf("a second UsageTotals() = %+v, %v; want the first's source %s and epoch %s", again, err, first.Source,
+			first.Epoch)
+	}
+	if _, err := e.Client().UsageTotals(ctx); !errors.Is(err, engine.ErrUnauthorized) {
+		t.Errorf("UsageTotals() with the operator's admin token = %v, want ErrUnauthorized", err)
+	}
+}
+
 // TestEngineStatusReadsThroughTheOperateRoutes runs ReadingThrough against the
 // real engine: the health, fleet and integrations it reads through the grant
 // are the ones the admin routes answer, and a credential the engine does not

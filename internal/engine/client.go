@@ -799,6 +799,74 @@ func (c *Client) OperateCapabilities(ctx context.Context) (OperateCapabilities, 
 	}, nil
 }
 
+// The grammar GET /operate/v1/usage/totals holds its answer to.
+var (
+	usageEpoch     = regexp.MustCompile(`^[A-Za-z0-9._-]{1,63}$`)
+	usageMeterName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+)
+
+// maxUsageMeters is the most meters an answer lists.
+const maxUsageMeters = 32
+
+// UsageTotals returns the company's cumulative usage, GET
+// /operate/v1/usage/totals, which an engine serves when it announces
+// FeatureUsageTotals. The client's token must be the operate credential, as
+// for OperateCapabilities. An answer outside the route's contract (a total
+// that is no whole number of at least 0 and at most the int64 range, no
+// meter, no instant) is ErrUsageTotalsMalformed, never part of one.
+func (c *Client) UsageTotals(ctx context.Context) (UsageTotals, error) {
+	var answer struct {
+		Source     string `json:"source"`
+		Epoch      string `json:"epoch"`
+		ObservedAt string `json:"observed_at"`
+		Meters     []struct {
+			Name  string          `json:"name"`
+			Total json.RawMessage `json:"total"`
+		} `json:"meters"`
+	}
+	if err := c.call(ctx, request{method: http.MethodGet, path: operatePrefix + "usage/totals"}, http.StatusOK,
+		&answer); err != nil {
+		return UsageTotals{}, err
+	}
+	malformed := func(format string, args ...any) error {
+		return fmt.Errorf("%w: %s", ErrUsageTotalsMalformed, fmt.Sprintf(format, args...))
+	}
+	observed, err := time.Parse(time.RFC3339Nano, answer.ObservedAt)
+	switch {
+	case answer.Source == "" || len(answer.Source) > 253:
+		return UsageTotals{}, malformed("source %q is not 1 to 253 characters", answer.Source)
+	case !usageEpoch.MatchString(answer.Epoch):
+		return UsageTotals{}, malformed("epoch %q is outside its grammar", answer.Epoch)
+	case err != nil:
+		return UsageTotals{}, malformed("observed_at %q is not RFC 3339", answer.ObservedAt)
+	case observed.IsZero():
+		return UsageTotals{}, malformed("observed_at %q is the zero instant", answer.ObservedAt)
+	case len(answer.Meters) == 0:
+		return UsageTotals{}, malformed("no meter is listed")
+	case len(answer.Meters) > maxUsageMeters:
+		return UsageTotals{}, malformed("%d meters, past the %d the route lists", len(answer.Meters), maxUsageMeters)
+	}
+	out := UsageTotals{Source: answer.Source, Epoch: answer.Epoch, ObservedAt: observed.UTC(),
+		Meters: make([]UsageMeter, 0, len(answer.Meters))}
+	for i, m := range answer.Meters {
+		// A WHOLE NUMBER, read from its digits: a float or one past the
+		// int64 range is refused here rather than by the decoder, whose
+		// error would not say the answer broke the contract.
+		total, parseErr := strconv.ParseInt(string(m.Total), 10, 64)
+		switch {
+		case !usageMeterName.MatchString(m.Name):
+			return UsageTotals{}, malformed("meter %q is outside its grammar", m.Name)
+		case parseErr != nil || total < 0:
+			return UsageTotals{}, malformed("meter %s has the total %s, not a whole number of at least 0", m.Name,
+				string(m.Total))
+		case i > 0 && m.Name <= answer.Meters[i-1].Name:
+			return UsageTotals{}, malformed("meter %s is listed out of order or twice", m.Name)
+		}
+		out.Meters = append(out.Meters, UsageMeter{Name: m.Name, Total: total})
+	}
+	return out, nil
+}
+
 // Integrations returns the engine's verdict on every tool it can integrate
 // with, each with the surfaces of it the company document turns on. A tool the
 // company does not use is reported as IntegrationNotInUse; an engine with no

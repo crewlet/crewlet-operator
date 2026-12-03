@@ -485,6 +485,29 @@ type OperateCapabilities struct {
 	Features []string
 }
 
+// FeatureUsageTotals is the operate feature an engine announces when it
+// serves GET /operate/v1/usage/totals.
+const FeatureUsageTotals = "operate.usage_totals"
+
+// UsageTotals is the company's cumulative usage as GET
+// /operate/v1/usage/totals answers it: totals that never decrease within one
+// Source and Epoch, observed on the answering node's clock at ObservedAt.
+type UsageTotals struct {
+	// Source names the company's estate; Epoch the series its totals count
+	// in, which changes only when they go back (a restore).
+	Source, Epoch string
+	// ObservedAt is when the answering node answered.
+	ObservedAt time.Time
+	// Meters are every meter the engine counts, sorted by name.
+	Meters []UsageMeter
+}
+
+// UsageMeter is one meter's total.
+type UsageMeter struct {
+	Name  string
+	Total int64
+}
+
 // Fleet is the engine's view of its fleet: the live nodes, the seat leases and
 // the agent seats no live node may run, read from the coordination store's
 // lease table, so every node of the fleet answers the same.

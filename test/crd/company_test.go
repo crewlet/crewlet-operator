@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -1420,4 +1422,49 @@ func TestSandboxSetupStepValidation(t *testing.T) {
 			want:   msgSetupStepEmpty,
 		},
 	})
+}
+
+// TestCompanyUsageTotalsStatus holds status.usageTotals to the engine's
+// contract for GET /operate/v1/usage/totals, which the operator copies there:
+// a whole answer is stored, and one a reader could not key or trust is
+// refused.
+func TestCompanyUsageTotalsStatus(t *testing.T) {
+	namespace := newNamespace(t)
+	observed := metav1.NewMicroTime(time.Date(2026, 12, 1, 8, 30, 0, 123456000, time.UTC))
+	valid := func() v1.UsageTotalsStatus {
+		return v1.UsageTotalsStatus{Source: "0f8e2c4a-6a52", Epoch: "019a3f5e-7c41.b_c", ObservedAt: &observed,
+			Meters: []v1.UsageMeter{{Name: "agent_runs", Total: new(int64(0))},
+				{Name: "llm_input_tokens", Total: new(int64(42))}}}
+	}
+	for i, c := range []struct {
+		name   string
+		mutate func(*v1.UsageTotalsStatus)
+		want   string
+	}{
+		{name: "a whole answer is stored"},
+		{name: "an epoch with a space is refused", mutate: func(u *v1.UsageTotalsStatus) { u.Epoch = "e 1" },
+			want: "status.usageTotals.epoch"},
+		{name: "an epoch of 64 characters is refused",
+			mutate: func(u *v1.UsageTotalsStatus) { u.Epoch = strings.Repeat("e", 64) }, want: "status.usageTotals.epoch"},
+		{name: "no source is refused", mutate: func(u *v1.UsageTotalsStatus) { u.Source = "" },
+			want: "status.usageTotals.source"},
+		{name: "a meter name in capitals is refused",
+			mutate: func(u *v1.UsageTotalsStatus) { u.Meters[0].Name = "AgentRuns" }, want: "status.usageTotals.meters[0].name"},
+		{name: "a negative total is refused", mutate: func(u *v1.UsageTotalsStatus) { u.Meters[1].Total = new(int64(-1)) },
+			want: "status.usageTotals.meters[1].total"},
+		{name: "a meter listed twice is refused", mutate: func(u *v1.UsageTotalsStatus) { u.Meters[1].Name = "agent_runs" },
+			want: "Duplicate value"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			obj := company(namespace, fmt.Sprintf("%s-s%02d", strings.ToLower(namespacePrefix(namespace)), i))
+			if err := k8sClient.Create(ctx, obj); err != nil {
+				t.Fatalf("creating the Company: %v", err)
+			}
+			obj.Status.UsageTotals = valid()
+			if c.mutate != nil {
+				c.mutate(&obj.Status.UsageTotals)
+			}
+			expect(t, k8sClient.Status().Update(ctx, obj), c.want)
+		})
+	}
 }
