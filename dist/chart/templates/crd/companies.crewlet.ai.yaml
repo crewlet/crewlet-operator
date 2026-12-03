@@ -1971,6 +1971,67 @@ spec:
                 required:
                 - name
                 type: object
+              apiTokens:
+                description: |-
+                  apiTokens are the API tokens the engine's data pods admit, by id and SHA-256, never the value.
+                  Only the operator writes it, and it decides from it whether a withdrawn token still opens the
+                  engine (RuntimeReady=False, AccessTokenWithdrawn).
+                minProperties: 1
+                properties:
+                  previous:
+                    description: |-
+                      previous are the tokens of an earlier crewlet.yaml that a data pod not
+                      yet rolled onto the template may still admit. Empty once every data
+                      pod runs the template.
+                    items:
+                      description: TokenDigest names an API token by its id and the
+                        SHA-256 of its value.
+                      properties:
+                        id:
+                          description: id is the token's id in api.auth.tokens, such
+                            as operator or access.
+                          maxLength: 58
+                          minLength: 1
+                          type: string
+                        sha256:
+                          description: sha256 is the lowercase hex SHA-256 of the
+                            token's value.
+                          pattern: ^[0-9a-f]{64}$
+                          type: string
+                      required:
+                      - id
+                      - sha256
+                      type: object
+                    maxItems: 16
+                    type: array
+                    x-kubernetes-list-type: atomic
+                  template:
+                    description: |-
+                      template are the tokens of the crewlet.yaml the operator last wrote
+                      into the data pods' template.
+                    items:
+                      description: TokenDigest names an API token by its id and the
+                        SHA-256 of its value.
+                      properties:
+                        id:
+                          description: id is the token's id in api.auth.tokens, such
+                            as operator or access.
+                          maxLength: 58
+                          minLength: 1
+                          type: string
+                        sha256:
+                          description: sha256 is the lowercase hex SHA-256 of the
+                            token's value.
+                          pattern: ^[0-9a-f]{64}$
+                          type: string
+                      required:
+                      - id
+                      - sha256
+                      type: object
+                    maxItems: 8
+                    type: array
+                    x-kubernetes-list-type: atomic
+                type: object
               conditions:
                 description: |-
                   conditions are Ready (the summary), Accepted, RuntimeReady,

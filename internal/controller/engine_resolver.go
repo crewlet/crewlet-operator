@@ -25,13 +25,14 @@ type EngineResolver interface {
 	// Engine returns a client for the Company's engine, authenticated as the
 	// operator. An error says the engine cannot be reached yet (its token
 	// does not exist, for one) and is reported on the Company; the reconcile
-	// tries again later.
-	Engine(ctx context.Context, c *crewletaiv1alpha1.Company) (*engine.Client, error)
+	// tries again later. class is the Company's, with the access token mode
+	// its engine runs in (effectiveClass), which says where the token is.
+	Engine(ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) (*engine.Client, error)
 
 	// Operate returns a client for the Company's engine authenticated with
 	// its operate credential, for the operate routes alone. An error says
 	// the credential cannot be read yet.
-	Operate(ctx context.Context, c *crewletaiv1alpha1.Company) (*engine.Client, error)
+	Operate(ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) (*engine.Client, error)
 }
 
 // InClusterEngines resolves a Company's engine to its first data pod, through
@@ -62,9 +63,11 @@ type InClusterEngines struct {
 // runs, ready or not (publishNotReadyAddresses).
 //
 // The tokens are read as operatorSecret finds them.
-func (e *InClusterEngines) Engine(ctx context.Context, c *crewletaiv1alpha1.Company) (*engine.Client, error) {
+func (e *InClusterEngines) Engine(
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+) (*engine.Client, error) {
 	tokens := &corev1.Secret{}
-	ref, err := e.operatorSecret(ctx, c, apiTokensSecretName(c), tokens)
+	ref, err := e.operatorSecret(ctx, c, class, apiTokensSecretName(c), tokens)
 	if err != nil {
 		if apierrors.IsNotFound(err) {
 			return nil, fmt.Errorf("the engine's API tokens Secret %s does not exist yet", ref)
@@ -78,28 +81,26 @@ func (e *InClusterEngines) Engine(ctx context.Context, c *crewletaiv1alpha1.Comp
 	return engine.New(dataPodURL(c), string(token), engine.WithHTTPClient(e.HTTPClient)), nil
 }
 
-// operatorSecret reads into secret the Company's Secret of the name given: the
-// one the operator keeps in its own namespace where it exists, as under a
-// class that publishes no access token, else the one beside the engine. It
-// returns where it read.
+// operatorSecret reads the Company's Secret of the name given where the class keeps it
+// (credentialsKey), as the reconciler places it, and returns where it read; never elsewhere.
 func (e *InClusterEngines) operatorSecret(
-	ctx context.Context, c *crewletaiv1alpha1.Company, name string, secret *corev1.Secret,
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, name string, secret *corev1.Secret,
 ) (types.NamespacedName, error) {
-	if e.OperatorNamespace != "" {
-		own := operatorSecretKey(c, e.OperatorNamespace, name)
-		if err := e.Reader.Get(ctx, own, secret); !apierrors.IsNotFound(err) {
-			return own, err
-		}
+	key, ok := credentialsKey(c, class, e.OperatorNamespace, name)
+	if !ok {
+		return key, fmt.Errorf("the class publishes no access token and the operator does not know its own namespace, " +
+			"where it keeps the Company's credentials: set POD_NAMESPACE")
 	}
-	beside := types.NamespacedName{Namespace: engineNamespace(c), Name: name}
-	return beside, e.Reader.Get(ctx, beside, secret)
+	return key, e.Reader.Get(ctx, key, secret)
 }
 
 // Operate implements EngineResolver, with the credential from the Company's
 // operate credential Secret, at the same address as Engine.
-func (e *InClusterEngines) Operate(ctx context.Context, c *crewletaiv1alpha1.Company) (*engine.Client, error) {
+func (e *InClusterEngines) Operate(
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+) (*engine.Client, error) {
 	secret := &corev1.Secret{}
-	ref, err := e.operatorSecret(ctx, c, operateSecretName(c), secret)
+	ref, err := e.operatorSecret(ctx, c, class, operateSecretName(c), secret)
 	if err != nil {
 		if apierrors.IsNotFound(err) {
 			return nil, fmt.Errorf("the engine's operate credential Secret %s does not exist yet", ref)

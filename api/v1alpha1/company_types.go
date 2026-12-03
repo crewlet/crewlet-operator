@@ -2076,6 +2076,45 @@ type CompanyStatus struct {
 	// <company>-bootstrap.
 	// +optional
 	APIAccessSecretRef SecretReference `json:"apiAccessSecretRef,omitzero"`
+
+	// apiTokens are the API tokens the engine's data pods admit, by id and SHA-256, never the value.
+	// Only the operator writes it, and it decides from it whether a withdrawn token still opens the
+	// engine (RuntimeReady=False, AccessTokenWithdrawn).
+	// +optional
+	APITokens APITokensStatus `json:"apiTokens,omitzero"`
+}
+
+// APITokensStatus is which API tokens the engine's data pods admit.
+// +kubebuilder:validation:MinProperties=1
+type APITokensStatus struct {
+	// template are the tokens of the crewlet.yaml the operator last wrote
+	// into the data pods' template.
+	// +optional
+	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=8
+	Template []TokenDigest `json:"template,omitempty"`
+
+	// previous are the tokens of an earlier crewlet.yaml that a data pod not
+	// yet rolled onto the template may still admit. Empty once every data
+	// pod runs the template.
+	// +optional
+	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=16
+	Previous []TokenDigest `json:"previous,omitempty"`
+}
+
+// TokenDigest names an API token by its id and the SHA-256 of its value.
+type TokenDigest struct {
+	// id is the token's id in api.auth.tokens, such as operator or access.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=58
+	ID string `json:"id"`
+
+	// sha256 is the lowercase hex SHA-256 of the token's value.
+	// +required
+	// +kubebuilder:validation:Pattern=`^[0-9a-f]{64}$`
+	SHA256 string `json:"sha256"`
 }
 
 // Company is one Crewlet company: the operator runs an engine for it and keeps

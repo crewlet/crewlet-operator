@@ -43,7 +43,10 @@ const drainPollInterval = 5 * time.Second
 func (r *CompanyReconciler) reconcileRuntime(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 ) error {
-	err := r.reconcileRuntimeObjects(ctx, c, class)
+	// The access token mode the engine runs in, decided once (tokenMode):
+	// everything below places, renders and reads by this class.
+	_, modeRefusal := tokenMode(c, class)
+	err := r.reconcileRuntimeObjects(ctx, c, effectiveClass(c, class), modeRefusal)
 	conflict, ok := errors.AsType[*nameConflictError](err)
 	if !ok {
 		return err
@@ -67,8 +70,11 @@ func (r *CompanyReconciler) reconcileRuntime(
 // reconcileRuntimeObjects writes the objects of an accepted Company's
 // runtime, in order; see reconcileRuntime.
 func (r *CompanyReconciler) reconcileRuntimeObjects(
-	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, modeRefusal *imageRefusal,
 ) error {
+	if err := r.clearUnusedCredentials(ctx, c, class); err != nil {
+		return err
+	}
 	keyring, keyringHeld, err := r.ensureKeyring(ctx, c)
 	if err != nil {
 		return err
@@ -79,9 +85,6 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	}
 	publishes := render.PublishesAccessToken(class)
 	if tokens != nil && tokensHeld == nil {
-		if tokens, err = r.syncAccessToken(ctx, c, class, tokens); err != nil {
-			return err
-		}
 		tokensHeld = checkTokens(tokens, class)
 		if tokensHeld == nil && publishes {
 			if err := r.applyAPIAccess(ctx, c, tokens); err != nil {
@@ -116,7 +119,7 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 		c.Status.APIAccessSecretRef.Name = apiAccessSecretName(c)
 	} else if err := r.deleteControlledIn(ctx, c, secretGVK, c.Namespace, apiAccessSecretName(c)); err != nil {
 		// The token it holds no longer opens the engine once the data pods
-		// run without it (holdOrStop).
+		// run without it (keepWithdrawn).
 		return err
 	}
 	c.Status.Endpoints.API = apiURL(c)
@@ -160,7 +163,7 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	}
 
 	runtimeReady, err := r.reconcileWorkload(ctx, c, class,
-		&workloadInputs{keyring, tokens, operate, objects, founder, platform, missing, hold, addresses})
+		&workloadInputs{keyring, tokens, operate, objects, founder, platform, missing, hold, addresses, modeRefusal})
 	if err != nil {
 		return err
 	}
@@ -190,6 +193,9 @@ type workloadInputs struct {
 	// addresses are where the engine is reached, which its crewlet.yaml
 	// tells it.
 	addresses engineAddresses
+	// modeRefusal is why the class's access token mode is not the engine's
+	// (tokenMode), or nil.
+	modeRefusal *imageRefusal
 }
 
 // reconcileWorkload writes the bootstrap Secret and the data StatefulSet and
@@ -220,10 +226,15 @@ func (r *CompanyReconciler) reconcileWorkload(
 		if err := r.reconcileSeatPools(ctx, c, class, pools, nil); err != nil {
 			return metav1.Condition{}, err
 		}
-		return r.holdOrStop(ctx, c, class, existing, reason, message)
+		return r.holdBack(ctx, c, existing, reason, message)
 	}
 	if in.hold != nil {
 		return holdBack(in.hold.reason, in.hold.message)
+	}
+	if in.modeRefusal != nil && !render.PublishesAccessToken(class) {
+		// An engine too old for the class's mode is given no crewlet.yaml it
+		// would refuse; one that runs nothing yet is not started.
+		return holdBack(in.modeRefusal.reason, in.modeRefusal.message)
 	}
 	if len(in.missing) > 0 {
 		return holdBack(crewletaiv1alpha1.ReasonSecretNotFound,
@@ -251,7 +262,7 @@ func (r *CompanyReconciler) runWorkload(
 		if err := r.reconcileSeatPools(ctx, c, class, pools, nil); err != nil {
 			return metav1.Condition{}, err
 		}
-		return r.holdOrStop(ctx, c, class, existing, reason, message)
+		return r.holdBack(ctx, c, existing, reason, message)
 	}
 	claims, err := r.cachedDataClaims(ctx, c)
 	if err != nil {
@@ -333,6 +344,11 @@ func (r *CompanyReconciler) runWorkload(
 	}
 	progress := rolloutOf(sts)
 	recordRollout(c, sts, progress.ready)
+	admitted, err := render.TokenDigestsOf(bootstrap.YAML)
+	if err != nil {
+		return metav1.Condition{}, fmt.Errorf("reading the tokens of the data pods' crewlet.yaml: %w", err)
+	}
+	recordAPITokens(c, sts, admitted)
 	if err := r.recordVersionOnClaims(ctx, c, claims); err != nil {
 		return metav1.Condition{}, err
 	}
@@ -360,6 +376,8 @@ func (r *CompanyReconciler) runWorkload(
 	case refusal != nil:
 		return runtimeCondition(metav1.ConditionFalse, refusal.reason,
 			refusal.message+" "+ended("The data pods keep running "+image)), nil
+	case in.modeRefusal != nil:
+		return runtimeCondition(metav1.ConditionFalse, in.modeRefusal.reason, in.modeRefusal.message), nil
 	case progress.ready:
 		return runtimeCondition(metav1.ConditionTrue, crewletaiv1alpha1.ReasonPodsReady, progress.message), nil
 	default:
@@ -393,57 +411,6 @@ func (r *CompanyReconciler) holdBack(
 		return suspendedCondition("Once it resumes, its pods are held back: " + message), nil
 	}
 	return runtimeCondition(metav1.ConditionFalse, reason, message), nil
-}
-
-// holdOrStop is holdBack, but for a running crewlet.yaml that still admits an
-// access token the class no longer publishes: what holds a new one back must
-// not keep that token working, so the engine is stopped until it can render.
-func (r *CompanyReconciler) holdOrStop(
-	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
-	existing *appsv1.StatefulSet, reason, message string,
-) (metav1.Condition, error) {
-	if suspended(c) || render.PublishesAccessToken(class) {
-		return r.holdBack(ctx, c, existing, reason, message)
-	}
-	admits, err := r.runningAdmitsAccessToken(ctx, c)
-	if err != nil || !admits {
-		if err != nil {
-			return metav1.Condition{}, err
-		}
-		return r.holdBack(ctx, c, existing, reason, message)
-	}
-	stopped, err := r.stopEngine(ctx, c, existing)
-	if err != nil {
-		return metav1.Condition{}, err
-	}
-	state := "is stopped"
-	if !stopped {
-		state = "stops, its seat pods first"
-	}
-	return runtimeCondition(metav1.ConditionFalse, crewletaiv1alpha1.ReasonAccessTokenWithdrawn, fmt.Sprintf(
-		"Its class publishes no access token, and the engine's crewlet.yaml still admits the one it published; the "+
-			"operator cannot render one without it while %s (%s), so the engine %s until it can.",
-		reason, strings.TrimSuffix(message, "."), state)), nil
-}
-
-// runningAdmitsAccessToken reports whether the data pods' crewlet.yaml, as the
-// bootstrap Secret holds it, lists the access token.
-func (r *CompanyReconciler) runningAdmitsAccessToken(ctx context.Context, c *crewletaiv1alpha1.Company) (bool, error) {
-	secret := &corev1.Secret{}
-	at := types.NamespacedName{Namespace: engineNamespace(c), Name: bootstrapSecretName(c)}
-	if err := r.APIReader.Get(ctx, at, secret); err != nil {
-		if apierrors.IsNotFound(err) {
-			return false, nil
-		}
-		return false, fmt.Errorf("reading Secret %s: %w", at, err)
-	}
-	ids, err := render.TokenIDsOf(secret.Data[configFile])
-	if err != nil {
-		// A crewlet.yaml the operator cannot read is one it cannot vouch
-		// for: it is treated as admitting the token.
-		return true, nil //nolint:nilerr // the unreadable file is the finding, not a failure to retry
-	}
-	return slices.Contains(ids, render.TokenAccess), nil
 }
 
 // stop stops a suspended Company's pods when nothing else of its runtime can

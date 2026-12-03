@@ -115,7 +115,7 @@ func (t *testEngines) set(key types.NamespacedName, e *enginetest.Engine) {
 	t.engines[key] = e
 }
 
-func (t *testEngines) Engine(_ context.Context, c *crewletaiv1alpha1.Company) (*engine.Client, error) {
+func (t *testEngines) Engine(_ context.Context, c *crewletaiv1alpha1.Company, _ *crewletaiv1alpha1.EngineClass) (*engine.Client, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	e, ok := t.engines[client.ObjectKeyFromObject(c)]
@@ -130,7 +130,7 @@ func (t *testEngines) Engine(_ context.Context, c *crewletaiv1alpha1.Company) (*
 	return e.Client(), nil
 }
 
-func (t *testEngines) Operate(_ context.Context, c *crewletaiv1alpha1.Company) (*engine.Client, error) {
+func (t *testEngines) Operate(_ context.Context, c *crewletaiv1alpha1.Company, _ *crewletaiv1alpha1.EngineClass) (*engine.Client, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	e, ok := t.engines[client.ObjectKeyFromObject(c)]
@@ -1977,6 +1977,38 @@ var _ = Describe("Company config", Ordered, func() {
 			Expect(got.Status).To(Equal(metav1.ConditionUnknown), conditionType)
 			Expect(got.Message).To(ContainSubstring("GET /operate/v1/"), conditionType)
 			Expect(got.Message).To(ContainSubstring("answered 401"), conditionType)
+		}
+	})
+
+	It("reports no stale status when the operate routes refuse the operator while the document is refused", func() {
+		none := &crewletaiv1alpha1.EngineClass{Name: namespace + "-no-access-refused", Spec: *class.Spec.DeepCopy()}
+		none.Spec.AccessToken = crewletaiv1alpha1.AccessTokenNone
+		none.Spec.Operate.AllowedSources = []string{loopback}
+		Expect(k8sClient.Create(ctx, none)).To(Succeed())
+		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, none)).To(Succeed()) })
+		const name = "tokenless-refused-doc"
+		startEngine(name, enginetest.WithOperate(loopback))
+		secret(name+"-llm", map[string]string{llmKey: "k1"})
+		c := company(name, crewletaiv1alpha1.ManagementPolicyEnforce, "ana")
+		Eventually(func(g Gomega) {
+			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), c)).To(Succeed())
+			c.Spec.EngineClassName = none.Name
+			g.Expect(k8sClient.Update(ctx, c)).To(Succeed())
+		}).WithTimeout(settle).Should(Succeed())
+		standIn(c)
+		rolledOut(c, true)
+		applied(c, crewletaiv1alpha1.ReasonApplied)
+		Eventually(reasonOf(c, crewletaiv1alpha1.ConditionEngineHealthy)).WithTimeout(settle).
+			Should(BeElementOf(crewletaiv1alpha1.ReasonNoAlarms, crewletaiv1alpha1.ReasonAlarms))
+
+		By("refusing the document and the operator's operate credential at once")
+		engines.refuseOperate(client.ObjectKeyFromObject(c))
+		newSeat(namespace, name, "lost", func(s *crewletaiv1alpha1.Seat) { s.Spec.UnitRef.Name = nowhere })
+		Eventually(reasonOf(c, crewletaiv1alpha1.ConditionConfigApplied)).WithTimeout(settle).Should(Equal(crewletaiv1alpha1.ReasonRefNotFound))
+		for _, conditionType := range []string{crewletaiv1alpha1.ConditionEngineHealthy, crewletaiv1alpha1.ConditionIdentityClaimed} {
+			Eventually(reasonOf(c, conditionType)).WithTimeout(settle).
+				Should(Equal(crewletaiv1alpha1.ReasonOperateReadFailed), conditionType)
+			Expect(conditionOf(c, conditionType)(Default).Message).To(ContainSubstring("GET /operate/v1/fleet answered 401"), conditionType)
 		}
 	})
 

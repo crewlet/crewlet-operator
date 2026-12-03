@@ -59,6 +59,11 @@ type CompanyConfigReconciler struct {
 	// Engines finds each Company's engine.
 	Engines EngineResolver
 
+	// OperatorNamespace is the namespace the operator runs in, where it
+	// keeps the credentials of a Company whose class publishes no access
+	// token (credentialsKey); conditions name the Secrets there.
+	OperatorNamespace string
+
 	// Recorder records the events the reconciler emits on Companies.
 	Recorder events.EventRecorder
 

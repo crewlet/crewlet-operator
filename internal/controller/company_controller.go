@@ -166,6 +166,12 @@ func (r *CompanyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 			return ctrl.Result{}, err
 		}
 	}
+	// WHATEVER STOPPED THE RUNTIME ABOVE, a class that publishes no access token keeps its
+	// guarantee: a refused Company or an object in the operator's way keeps no withdrawn token working.
+	withdrawal, err := r.keepWithdrawn(ctx, company, class)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
 	ready := summarize(company)
 	ready.ObservedGeneration = company.Generation
 	meta.SetStatusCondition(&company.Status.Conditions, ready)
@@ -194,7 +200,7 @@ func (r *CompanyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		// the operator watches announces reliably: it does not watch Pods.
 		return ctrl.Result{RequeueAfter: drainPollInterval}, nil
 	}
-	return ctrl.Result{}, nil
+	return withdrawal, nil
 }
 
 // accept returns the EngineClass of a Company and its Accepted condition,

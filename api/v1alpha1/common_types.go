@@ -390,6 +390,11 @@ const (
 	// routes run the deployment, not the company.
 	ConditionOperateServed = "OperateServed"
 
+	// ConditionCredentialsPlaced is False while a Secret the operator did not make sits where the
+	// class's other accessToken mode keeps its credentials; the operator neither reads nor deletes
+	// it. Reported only while one is there; not part of Ready.
+	ConditionCredentialsPlaced = "CredentialsPlaced"
+
 	// ConditionExposed reports whether the routes the EngineClass asks for
 	// exist and were accepted.
 	ConditionExposed = "Exposed"
@@ -626,12 +631,20 @@ const (
 	// message says what to repair.
 	ReasonOperateCredentialInvalid = "OperateCredentialInvalid"
 
-	// ReasonAccessTokenWithdrawn is RuntimeReady=False while the class
-	// publishes no access token and the engine's running crewlet.yaml still
-	// admits the one it published, and something holds back a new one: the
-	// operator stops the engine until it can render one without it. The
-	// message names what holds it.
+	// ReasonAccessTokenWithdrawn is RuntimeReady=False while the data pods' template still admits a
+	// token the class withdrew (status.apiTokens) and something keeps the operator from writing one
+	// without it: the engine is stopped until it can. The message names what.
 	ReasonAccessTokenWithdrawn = "AccessTokenWithdrawn"
+
+	// ReasonAccessTokenModeUnsupported is RuntimeReady=False while the class publishes no access token
+	// on an engine image tagged older than v1.1.0: the engine keeps its mode, or is not started. A tag
+	// that is no version (main, a digest) is taken as able.
+	ReasonAccessTokenModeUnsupported = "AccessTokenModeUnsupported"
+
+	// ReasonCredentialsLeftBehind is CredentialsPlaced=False: the message
+	// names the Secret the operator did not make, which it neither reads
+	// nor deletes.
+	ReasonCredentialsLeftBehind = "CredentialsLeftBehind"
 
 	// ReasonObjectCredentialsInvalid is RuntimeReady=False when a key of the
 	// Company's spec.objects.credentialsSecretRef holds a ${NAME} reference.

@@ -1450,9 +1450,11 @@ type RetentionSettings struct {
 // read its work: Crewlet's operate block
 // (https://github.com/crewlet/crewlet/blob/main/docs/guides/operate.md). The
 // operator mints one credential per company, in the Secret <company>-operate
-// under the key credential (OperateCredentialKey), and writes only its SHA-256
-// into the data pods' crewlet.yaml, so that file opens nothing. A seat pod
-// serves no operate route.
+// beside the engine, or, where the class's accessToken is None, in the Secret
+// <company namespace>.<company>-operate in the operator's own namespace, under
+// the key credential (OperateCredentialKey), and writes only its SHA-256 into
+// the data pods' crewlet.yaml, so that file opens nothing. A seat pod serves no
+// operate route.
 type OperateSettings struct {
 	// allowedSources are the address blocks the operator's pods call the
 	// engine from, as the engine sees the caller. List the narrowest blocks

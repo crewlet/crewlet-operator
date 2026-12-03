@@ -190,10 +190,11 @@ func main() {
 		os.Exit(1)
 	}
 	if err := (&controller.CompanyConfigReconciler{
-		Client:    mgr.GetClient(),
-		APIReader: mgr.GetAPIReader(),
-		Engines:   engines,
-		Recorder:  mgr.GetEventRecorder("crewlet-operator"),
+		Client:            mgr.GetClient(),
+		APIReader:         mgr.GetAPIReader(),
+		Engines:           engines,
+		OperatorNamespace: operatorNamespace,
+		Recorder:          mgr.GetEventRecorder("crewlet-operator"),
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "companyconfig")
 		os.Exit(1)

@@ -207,7 +207,7 @@ func (run *configRun) reconcile(ctx context.Context) (ctrl.Result, error) {
 		// The document did not get as far as the engine (an object of it
 		// is refused, or a Secret is missing), and its conditions say so.
 		var resolveErr error
-		if eng, resolveErr = run.Engines.Engine(ctx, run.company); resolveErr != nil {
+		if eng, resolveErr = run.Engines.Engine(ctx, run.company, run.class); resolveErr != nil {
 			logf.FromContext(ctx).V(1).Info("No engine to read the seats' pauses from", "error", resolveErr.Error())
 			return result, nil
 		}
@@ -239,7 +239,9 @@ func (run *configRun) reconcileDocument(ctx context.Context) (ctrl.Result, error
 		// Accepted is about to turn False; the runtime reconciler reports it.
 		return ctrl.Result{}, nil
 	}
-	run.class = class
+	// With the access token mode the engine runs in (tokenMode), which says
+	// how its status is read and where its credentials are.
+	run.class = effectiveClass(c, class)
 	// Before any early return, so a class that drops the grant drops the
 	// condition whatever else the reconcile meets.
 	run.operateUngranted = !render.OperateGranted(class)
@@ -258,6 +260,7 @@ func (run *configRun) reconcileDocument(ctx context.Context) (ctrl.Result, error
 		}
 		run.refused(refusals)
 		run.lookAtFleet(ctx)
+		run.operateUnread(run.fleetErr)
 		if run.policy() != crewletaiv1alpha1.ManagementPolicyEnforce {
 			return ctrl.Result{}, nil
 		}
@@ -286,6 +289,7 @@ func (run *configRun) reconcileDocument(ctx context.Context) (ctrl.Result, error
 		}
 		if blocked {
 			run.lookAtFleet(ctx)
+			run.operateUnread(run.fleetErr)
 			return run.withdrawHeld(ctx, *run.read)
 		}
 	}
@@ -2167,11 +2171,11 @@ func (run *configRun) readHealth(ctx context.Context, eng *engine.Client) (engin
 // publishes no access token has its status read (health, fleet, integrations)
 // through the operate routes, with the credential the operator minted.
 func (run *configRun) engine(ctx context.Context) (*engine.Client, error) {
-	eng, err := run.Engines.Engine(ctx, run.company)
+	eng, err := run.Engines.Engine(ctx, run.company, run.class)
 	if err != nil || run.class == nil || render.PublishesAccessToken(run.class) {
 		return eng, err
 	}
-	op, err := run.Engines.Operate(ctx, run.company)
+	op, err := run.Engines.Operate(ctx, run.company, run.class)
 	if err != nil {
 		return nil, err
 	}
@@ -2196,14 +2200,14 @@ func (run *configRun) readOperate(ctx context.Context) {
 		return
 	}
 	var capabilities engine.OperateCapabilities
-	eng, err := run.Engines.Operate(ctx, run.company)
+	eng, err := run.Engines.Operate(ctx, run.company, run.class)
 	if err == nil {
 		capabilities, err = eng.OperateCapabilities(ctx)
 	}
 	if err != nil {
 		logf.FromContext(ctx).V(1).Info("Failed to read the engine's operate capabilities", "error", err.Error())
 	}
-	run.operateServed = operateServed(capabilities, err, run.class.Name, operateSecretName(run.company))
+	run.operateServed = operateServed(capabilities, err, run.class.Name, run.operateSecret())
 }
 
 // operateUnread sets every condition read through the operate routes to
@@ -2224,9 +2228,24 @@ func (run *configRun) operateUnread(errs ...error) {
 	}
 	run.engineHealthy = unknown(crewletaiv1alpha1.ConditionEngineHealthy)
 	run.identityClaimed = unknown(crewletaiv1alpha1.ConditionIdentityClaimed)
-	if !run.operateUngranted {
+	// A definite answer of the capabilities read (outside the allowed
+	// sources, the credential refused) says more than Unknown does.
+	if !run.operateUngranted && (run.operateServed == nil || run.operateServed.Status != metav1.ConditionFalse) {
 		run.operateServed = unknown(crewletaiv1alpha1.ConditionOperateServed)
 	}
+}
+
+// operateSecret names the Secret the operate credential is in: beside the
+// engine, or in the operator's own namespace (credentialsKey).
+func (run *configRun) operateSecret() string {
+	key, ok := credentialsKey(run.company, run.class, run.OperatorNamespace, operateSecretName(run.company))
+	if !ok {
+		return operateSecretName(run.company)
+	}
+	if key.Namespace == engineNamespace(run.company) {
+		return key.Name
+	}
+	return fmt.Sprintf("%s in the operator's namespace %s", key.Name, key.Namespace)
 }
 
 // operateUnreadMessage says which operate route failed and what it answered.

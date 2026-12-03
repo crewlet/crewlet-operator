@@ -279,25 +279,29 @@ type APITokens struct {
 	Operator, Access string
 }
 
-// TokenIDsOf reads the ids of api.auth.tokens from a rendered crewlet.yaml.
-func TokenIDsOf(document []byte) ([]string, error) {
+// TokenDigestsOf reads api.auth.tokens from a rendered crewlet.yaml: each
+// token's id and the SHA-256 of its value, or the digest it holds instead.
+func TokenDigestsOf(document []byte) ([]v1alpha1.TokenDigest, error) {
 	var doc struct {
 		API struct {
 			Auth struct {
-				Tokens []struct {
-					ID string `json:"id"`
-				} `json:"tokens"`
+				Tokens []apiTokenDoc `json:"tokens"`
 			} `json:"auth"`
 		} `json:"api"`
 	}
 	if err := yaml.Unmarshal(document, &doc); err != nil {
 		return nil, fmt.Errorf("reading api.auth.tokens: %w", err)
 	}
-	ids := make([]string, 0, len(doc.API.Auth.Tokens))
+	out := make([]v1alpha1.TokenDigest, 0, len(doc.API.Auth.Tokens))
 	for _, t := range doc.API.Auth.Tokens {
-		ids = append(ids, t.ID)
+		digest := t.TokenSHA256
+		if digest == "" {
+			sum := sha256.Sum256([]byte(t.Token))
+			digest = hex.EncodeToString(sum[:])
+		}
+		out = append(out, v1alpha1.TokenDigest{ID: t.ID, SHA256: digest})
 	}
-	return ids, nil
+	return out, nil
 }
 
 // PublishesAccessToken reports whether a class's companies get an access token
