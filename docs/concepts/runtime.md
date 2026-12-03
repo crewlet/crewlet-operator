@@ -1375,8 +1375,9 @@ id of 32 hex characters and 32 random bytes) and holds it in two places:
   `crewlet.ai/company-namespace`, and `crewlet.ai/link-hosts`, the host of
   `status.endpoints.dashboardBaseURL`, kept current, which the links in a
   mail point at. Its `crewlet.ai/active-key-id`, `crewlet.ai/active-key-since`,
-  `crewlet.ai/active-key-running-since`, `crewlet.ai/next-key-id` and
-  `crewlet.ai/next-key-since` are the operator's record of a rotation.
+  `crewlet.ai/active-key-running-since`, `crewlet.ai/next-key-id`,
+  `crewlet.ai/next-key-since` and `crewlet.ai/link-host-running-since` are
+  the operator's record of a rotation and of an address move.
 
 The Secret is written before the `crewlet.yaml`, so the relay knows a key
 before any engine signs with it. A rotation, every `keyRotationSeconds`,
@@ -1409,10 +1410,14 @@ the operator writes no key and holds its pods back as they are
 before keeps the hosts it named, which the engine those pods run still uses.
 
 When the address moves to another allowed host, the Secret names the new host
-first and keeps the earlier ones until every data pod runs with the new
-address, as a key rotation keeps the old key: mail queued before the move,
-and mail from a data pod not yet restarted, still links to an earlier host.
-An earlier host the class no longer allows is dropped at once.
+first and keeps the earlier ones for an hour after every data pod runs with
+the new address, as a key rotation keeps the old key
+(`crewlet.ai/link-host-running-since` records when they all did): mail
+queued before the move, while the relay could not be reached, say, and mail
+from a data pod not yet restarted still links to an earlier host. A move
+before that hour is over starts it again for the newest host, and the
+Secret keeps the four newest earlier hosts at most, so repeated moves cannot
+grow it. An earlier host the class no longer allows is dropped at once.
 
 Every link a mail carries is built on where people reach the company
 (`status.endpoints.dashboardBaseURL`), and the relay takes https links on the

@@ -53,11 +53,18 @@ const (
 	platformMailRunningAnnotation = "crewlet.ai/active-key-running-since"
 	platformMailNextAnnotation    = "crewlet.ai/next-key-id"
 	platformMailNextSinceAnno     = "crewlet.ai/next-key-since"
+	// platformMailHostRunningAnno is since when every data pod has run with
+	// the first link host, while the Secret still names earlier ones.
+	platformMailHostRunningAnno = "crewlet.ai/link-host-running-since"
 
 	// platformMailPropagation is how long a new key is in the relay's
 	// Secret before the engine is given it: long enough for the relay's
 	// watch to have loaded it.
 	platformMailPropagation = 5 * time.Minute
+	// platformMailEarlierHosts is how many earlier link hosts the relay's
+	// Secret keeps after address moves, so repeated moves cannot grow it.
+	platformMailEarlierHosts = 4
+
 	// platformMailOverlap is how long an old key stays accepted after every
 	// data pod runs with the new one: the engine signs each attempt with its
 	// current key, so this covers requests in flight across the pod roll.
@@ -79,11 +86,11 @@ type platformMail struct {
 	// awaitingRun is whether old keys wait until every data pod runs with
 	// the active one, which recordPlatformMailRun records.
 	awaitingRun bool
-	// host is the link host the data pods are given; earlierHosts is whether
-	// the Secret still names hosts they ran with before, kept until every
-	// data pod runs with host.
-	host         string
-	earlierHosts bool
+	// host is the link host the data pods are given; awaitingHostRun is
+	// whether the Secret still names hosts they ran with before and waits
+	// for every data pod to run with host, which starts their overlap.
+	host            string
+	awaitingHostRun bool
 	// again is how soon the next step of a rotation is due, or 0.
 	again time.Duration
 }
@@ -310,22 +317,29 @@ func (r *CompanyReconciler) reconcilePlatformMail(
 		timeline = timelineOf(secret.Annotations)
 	}
 	rotation := time.Duration(class.Spec.PlatformMail.KeyRotationSeconds) * time.Second
-	kept, due, err := timeline.step(keys, time.Now().UTC().Truncate(time.Second), rotation, newPlatformMailKey)
+	now := time.Now().UTC().Truncate(time.Second)
+	kept, due, err := timeline.step(keys, now, rotation, newPlatformMailKey)
 	if err != nil {
 		return nil, nil, err
 	}
-	hosts := linkHosts(secret, host, domains)
+	hosts, hostRunning, hostsDue := linkHosts(secret, host, domains, now)
+	if hostsDue > 0 && (due == 0 || hostsDue < due) {
+		due = hostsDue
+	}
 	annotations := platformMailAnnotations(c, &timeline, strings.Join(hosts, ","))
+	if !hostRunning.IsZero() {
+		annotations[platformMailHostRunningAnno] = hostRunning.Format(time.RFC3339)
+	}
 	if hold, err := r.writePlatformMailKeys(ctx, c, class, key, secret, annotations, kept); hold != nil || err != nil {
 		return nil, hold, err
 	}
 	return &platformMail{
-		secret:       key,
-		mail:         &render.PlatformMail{URL: class.Spec.PlatformMail.URL, KeyID: timeline.active, Key: kept[timeline.active]},
-		awaitingRun:  timeline.runningSince.IsZero() && timeline.retiring(kept),
-		host:         host,
-		earlierHosts: len(hosts) > 1,
-		again:        due,
+		secret:          key,
+		mail:            &render.PlatformMail{URL: class.Spec.PlatformMail.URL, KeyID: timeline.active, Key: kept[timeline.active]},
+		awaitingRun:     timeline.runningSince.IsZero() && timeline.retiring(kept),
+		host:            host,
+		awaitingHostRun: len(hosts) > 1 && hostRunning.IsZero(),
+		again:           due,
 	}, nil, nil
 }
 
@@ -370,20 +384,41 @@ func linkHostRefusal(host string, domains []string) string {
 
 // linkHosts are the hosts the relay is to accept links to: host first, then
 // each host the Secret named before that the class still allows, which mail
-// queued or signed by a data pod not yet rolled still links to. They go once
-// every data pod runs with host (recordPlatformMailRun).
-func linkHosts(existing *corev1.Secret, host string, domains []string) []string {
+// queued or signed before the move still links to. Those stay
+// platformMailOverlap after every data pod runs with host, as old keys do: it
+// returns since when they have, and how soon they leave (0 while it waits).
+func linkHosts(
+	existing *corev1.Secret, host string, domains []string, now time.Time,
+) ([]string, time.Time, time.Duration) {
 	hosts := []string{host}
 	if existing == nil {
-		return hosts
+		return hosts, time.Time{}, 0
 	}
-	for earlier := range strings.SplitSeq(existing.Annotations[LinkHostsAnnotation], ",") {
+	named := strings.Split(existing.Annotations[LinkHostsAnnotation], ",")
+	var running time.Time
+	if strings.TrimSpace(named[0]) == host {
+		// The record is of this host only: a move restarts the overlap.
+		running, _ = time.Parse(time.RFC3339, existing.Annotations[platformMailHostRunningAnno])
+	}
+	for _, earlier := range named {
 		earlier = strings.TrimSpace(earlier)
+		if len(hosts) > platformMailEarlierHosts {
+			// Newest first: moves within the overlap keep the latest few.
+			break
+		}
 		if earlier != "" && !slices.Contains(hosts, earlier) && linkHostRefusal(earlier, domains) == "" {
 			hosts = append(hosts, earlier)
 		}
 	}
-	return hosts
+	switch {
+	case len(hosts) == 1:
+		return hosts, time.Time{}, 0
+	case running.IsZero():
+		return hosts, running, 0
+	case !now.Before(running.Add(platformMailOverlap)):
+		return []string{host}, time.Time{}, 0
+	}
+	return hosts, running, max(running.Add(platformMailOverlap).Sub(now), time.Second)
 }
 
 // linkHostAllowed reports whether a host is one of the domains or under one,
@@ -401,6 +436,7 @@ var platformMailRecord = []string{
 	platformMailActiveAnnotation, platformMailSinceAnnotation, platformMailRunningAnnotation,
 	platformMailNextAnnotation, platformMailNextSinceAnno, crewletaiv1alpha1.CompanyUIDLabel,
 	crewletaiv1alpha1.CompanyLabel, crewletaiv1alpha1.CompanyNamespaceLabel, LinkHostsAnnotation,
+	platformMailHostRunningAnno,
 }
 
 // writePlatformMailKeys creates the keys Secret, or patches the one read at
@@ -459,11 +495,11 @@ func (r *CompanyReconciler) writePlatformMailKeys(
 }
 
 // recordPlatformMailRun records, once every data pod runs the crewlet.yaml
-// just applied (ready), that they run with the active key, which starts the
-// overlap after which the old keys leave the relay, and with the current link
-// host, after which the earlier hosts leave at once.
+// just applied (ready), that they run with the active key and the current link
+// host, which starts the overlap after which the old keys and the earlier
+// hosts leave the relay.
 func (r *CompanyReconciler) recordPlatformMailRun(ctx context.Context, mail *platformMail, ready bool) error {
-	if mail == nil || !ready || (!mail.awaitingRun && !mail.earlierHosts) {
+	if mail == nil || !ready || (!mail.awaitingRun && !mail.awaitingHostRun) {
 		return nil
 	}
 	secret := &corev1.Secret{}
@@ -471,12 +507,15 @@ func (r *CompanyReconciler) recordPlatformMailRun(ctx context.Context, mail *pla
 		return fmt.Errorf("reading Secret %s: %w", mail.secret, err)
 	}
 	patched := secret.DeepCopy()
+	now := time.Now().UTC().Format(time.RFC3339)
 	running := mail.awaitingRun && secret.Annotations[platformMailActiveAnnotation] == mail.mail.KeyID
 	if running {
-		patched.Annotations[platformMailRunningAnnotation] = time.Now().UTC().Format(time.RFC3339)
+		patched.Annotations[platformMailRunningAnnotation] = now
 	}
-	if mail.earlierHosts {
-		patched.Annotations[LinkHostsAnnotation] = mail.host
+	hostRunning := mail.awaitingHostRun &&
+		strings.HasPrefix(secret.Annotations[LinkHostsAnnotation], mail.host+",")
+	if hostRunning {
+		patched.Annotations[platformMailHostRunningAnno] = now
 	}
 	if maps.Equal(patched.Annotations, secret.Annotations) {
 		return nil
@@ -487,12 +526,14 @@ func (r *CompanyReconciler) recordPlatformMailRun(ctx context.Context, mail *pla
 		return fmt.Errorf("recording that the data pods run with the platform mail key and host on Secret %s: %w",
 			mail.secret, err)
 	}
-	mail.earlierHosts = false
 	if running {
 		mail.awaitingRun = false
-		if mail.again == 0 || platformMailOverlap < mail.again {
-			mail.again = platformMailOverlap
-		}
+	}
+	if hostRunning {
+		mail.awaitingHostRun = false
+	}
+	if mail.again == 0 || platformMailOverlap < mail.again {
+		mail.again = platformMailOverlap
 	}
 	return nil
 }

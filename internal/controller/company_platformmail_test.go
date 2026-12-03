@@ -216,17 +216,46 @@ func TestLinkHostIsTheEnginesOwn(t *testing.T) {
 
 // TestLinkHostsKeepTheEarlierOnesTheClassAllows holds the overlap of a moved
 // dashboard: the new host first, then the hosts named before that the class
-// still allows, and no host it does not.
+// still allows, and no host it does not, until platformMailOverlap after every
+// data pod runs with the new host; a further move restarts it.
 func TestLinkHostsKeepTheEarlierOnesTheClassAllows(t *testing.T) {
 	domains := []string{linkDomain}
+	now := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 	earlier := &corev1.Secret{Annotations: map[string]string{
 		LinkHostsAnnotation: "nimbus.example.com, old.example.org,acme.example.com,,stale.example.com.",
 	}}
-	got := linkHosts(earlier, acmeHost, domains)
-	if want := []string{acmeHost, nimbusHost}; !slices.Equal(got, want) {
-		t.Errorf("link hosts %v, want %v", got, want)
+	got, running, due := linkHosts(earlier, acmeHost, domains, now)
+	if want := []string{acmeHost, nimbusHost}; !slices.Equal(got, want) || !running.IsZero() || due != 0 {
+		t.Errorf("link hosts %v (running since %v, due %v), want %v waiting on the data pods", got, running, due, want)
 	}
-	if got := linkHosts(nil, acmeHost, domains); !slices.Equal(got, []string{acmeHost}) {
+	if got, _, _ := linkHosts(nil, acmeHost, domains, now); !slices.Equal(got, []string{acmeHost}) {
 		t.Errorf("a first Secret names %v, want the host alone", got)
+	}
+
+	ran := now.Add(-platformMailOverlap + time.Minute)
+	moved := &corev1.Secret{Annotations: map[string]string{
+		LinkHostsAnnotation:         acmeHost + "," + nimbusHost,
+		platformMailHostRunningAnno: ran.Format(time.RFC3339),
+	}}
+	if got, running, due := linkHosts(moved, acmeHost, domains, now); len(got) != 2 || !running.Equal(ran) ||
+		due != time.Minute {
+		t.Errorf("within the overlap: %v, running since %v, due %v; want both hosts, due in a minute", got, running, due)
+	}
+	if got, running, _ := linkHosts(moved, acmeHost, domains, now.Add(time.Minute)); !slices.Equal(got, []string{acmeHost}) ||
+		!running.IsZero() {
+		t.Errorf("after the overlap: %v, running since %v; want the host alone", got, running)
+	}
+	if got, running, _ := linkHosts(moved, "other."+linkDomain, domains, now.Add(time.Minute)); len(got) != 3 ||
+		!running.IsZero() {
+		t.Errorf("a further move: %v, running since %v; want all three hosts, waiting on the data pods again", got, running)
+	}
+
+	many := &corev1.Secret{Annotations: map[string]string{
+		LinkHostsAnnotation: "h5.example.com,h4.example.com,h3.example.com,h2.example.com,h1.example.com",
+	}}
+	got, _, _ = linkHosts(many, "h6."+linkDomain, domains, now)
+	want := []string{"h6.example.com", "h5.example.com", "h4.example.com", "h3.example.com", "h2.example.com"}
+	if !slices.Equal(got, want) {
+		t.Errorf("after many moves: %v, want the host and the %d newest earlier ones %v", got, platformMailEarlierHosts, want)
 	}
 }
