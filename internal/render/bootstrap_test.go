@@ -73,6 +73,9 @@ type bootstrapCase struct {
 	// operate is the class's operate grant, which a case rendered from
 	// another's input gives that input's class, with testOperateCredential.
 	operate []string
+	// platformMail is whether the data pod hands its platform mail to a
+	// relay, with testPlatformMail's key.
+	platformMail bool
 	// advisories are the advisories Crewlet's validator gives the Tier A,
 	// about a choice of the platform's that the render carries through.
 	advisories []advisory
@@ -183,6 +186,13 @@ func bootstrapCases() []bootstrapCase {
 			name: caseOperate, from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
 			operate: testOperateSources,
 		},
+		// A class that hands its companies' platform mail to a relay, which
+		// needs a company reached over https.
+		{
+			name: "platform-mail", from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
+			external: nimbusAPI, public: nimbusHooks, platformMail: true,
+			advisories: []advisory{advisoryNoTrustedProxy},
+		},
 	}
 }
 
@@ -271,6 +281,9 @@ func (c *bootstrapCase) input(t *testing.T) *BootstrapInput {
 	}
 	if c.accessToken != "" {
 		in.Class.Spec.AccessToken = c.accessToken
+	}
+	if c.platformMail {
+		in.PlatformMail = testPlatformMail()
 	}
 	return in
 }

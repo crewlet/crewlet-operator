@@ -308,6 +308,10 @@ var credentialPositions = []credentialPosition{
 			"where the class's `accessToken` is `Publish`. Where it is `None`, the operator's token is kept in the " +
 			"operator's own namespace and given as `api.auth.tokens[].token_sha256`, its SHA-256 alone"},
 	}},
+	{Tier: tierBootstrap, Path: "platform_mail.key", Sources: []credentialSource{
+		{Reference: "Secret `<company namespace>.<company>` in the class's `spec.platformMail.keysNamespace`, " +
+			"whose keys the operator mints and rotates for the company, each under its id: the active one"},
+	}},
 	{Tier: tierBootstrap, Path: "secrets.keys[].material", Sources: []credentialSource{
 		{Reference: "Secret `<company>-keyring`, which the operator generates once (or a platform supplies): " +
 			"one key per keyring key, the annotation `crewlet.ai/active-key-id` naming the one that seals"},
