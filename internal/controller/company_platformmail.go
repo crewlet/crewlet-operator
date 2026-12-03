@@ -61,6 +61,10 @@ const (
 	// Secret before the engine is given it: long enough for the relay's
 	// watch to have loaded it.
 	platformMailPropagation = 5 * time.Minute
+	// platformMailEarlierHosts is how many earlier link hosts the relay's
+	// Secret keeps after address moves, so repeated moves cannot grow it.
+	platformMailEarlierHosts = 4
+
 	// platformMailOverlap is how long an old key stays accepted after every
 	// data pod runs with the new one: the engine signs each attempt with its
 	// current key, so this covers requests in flight across the pod roll.
@@ -398,6 +402,10 @@ func linkHosts(
 	}
 	for _, earlier := range named {
 		earlier = strings.TrimSpace(earlier)
+		if len(hosts) > platformMailEarlierHosts {
+			// Newest first: moves within the overlap keep the latest few.
+			break
+		}
 		if earlier != "" && !slices.Contains(hosts, earlier) && linkHostRefusal(earlier, domains) == "" {
 			hosts = append(hosts, earlier)
 		}

@@ -249,4 +249,13 @@ func TestLinkHostsKeepTheEarlierOnesTheClassAllows(t *testing.T) {
 		!running.IsZero() {
 		t.Errorf("a further move: %v, running since %v; want all three hosts, waiting on the data pods again", got, running)
 	}
+
+	many := &corev1.Secret{Annotations: map[string]string{
+		LinkHostsAnnotation: "h5.example.com,h4.example.com,h3.example.com,h2.example.com,h1.example.com",
+	}}
+	got, _, _ = linkHosts(many, "h6."+linkDomain, domains, now)
+	want := []string{"h6.example.com", "h5.example.com", "h4.example.com", "h3.example.com", "h2.example.com"}
+	if !slices.Equal(got, want) {
+		t.Errorf("after many moves: %v, want the host and the %d newest earlier ones %v", got, platformMailEarlierHosts, want)
+	}
 }

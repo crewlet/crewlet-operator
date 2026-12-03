@@ -1415,8 +1415,9 @@ the new address, as a key rotation keeps the old key
 (`crewlet.ai/link-host-running-since` records when they all did): mail
 queued before the move, while the relay could not be reached, say, and mail
 from a data pod not yet restarted still links to an earlier host. A move
-before that hour is over starts it again for the newest host. An earlier
-host the class no longer allows is dropped at once.
+before that hour is over starts it again for the newest host, and the
+Secret keeps the four newest earlier hosts at most, so repeated moves cannot
+grow it. An earlier host the class no longer allows is dropped at once.
 
 Every link a mail carries is built on where people reach the company
 (`status.endpoints.dashboardBaseURL`), and the relay takes https links on the
