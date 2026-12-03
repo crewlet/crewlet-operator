@@ -1744,7 +1744,7 @@ const relayNamespace = "mail"
 // since each one restarts the class's data pods.
 func TestEngineClassPlatformMail(t *testing.T) {
 	const (
-		relay         = "http://mail-relay.mail.svc/v1/mail"
+		relay         = "http://mail-relay.mail.svc:8587/v1/mail"
 		msgRelayURL   = "url must be an absolute http or https URL"
 		msgRelayQuery = "url may not carry a query or a fragment"
 	)

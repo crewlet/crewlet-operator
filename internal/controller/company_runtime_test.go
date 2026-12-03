@@ -3418,7 +3418,7 @@ var _ = Describe("Company runtime", func() {
 	})
 
 	Context("platform mail", func() {
-		const relayURL = "http://mail-relay.mail.svc/v1/mail"
+		const relayURL = "http://mail-relay.mail.svc:8587/v1/mail"
 		var relay string
 		BeforeEach(func() {
 			ns := &corev1.Namespace{GenerateName: "relay-"}

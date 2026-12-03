@@ -922,7 +922,7 @@ func httpsCase(t *testing.T) *bootstrapCase {
 // characters of id and 32 bytes of key.
 func testPlatformMail() *PlatformMail {
 	return &PlatformMail{
-		URL:   "http://mail-relay.mail.svc/v1/mail",
+		URL:   "http://mail-relay.mail.svc:8587/v1/mail",
 		KeyID: "6f1c0a9e2b7d4c3a8e5f1b2c3d4e5f60",
 		Key:   bytes.Repeat([]byte{0x5a}, 32),
 	}
@@ -956,7 +956,7 @@ func TestBootstrapGivesTheEngineItsPlatformMailKey(t *testing.T) {
 		}
 	}
 	want := map[string]any{
-		"platform_mail.url":    "http://mail-relay.mail.svc/v1/mail",
+		"platform_mail.url":    "http://mail-relay.mail.svc:8587/v1/mail",
 		"platform_mail.key_id": "6f1c0a9e2b7d4c3a8e5f1b2c3d4e5f60",
 		"platform_mail.key":    base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{0x5a}, 32)),
 	}

@@ -1272,7 +1272,8 @@ EngineClass's `spec.platformMail`:
 ```yaml
 spec:
   platformMail:
-    url: http://mail-relay.mail.svc/v1/mail
+    # The relay's Service, on the port it listens on.
+    url: http://mail-relay.mail.svc:8587/v1/mail
     # The domains companies of the class may be reached under, which the
     # relay then accepts links to.
     allowedLinkDomains: [example.com]
@@ -1282,7 +1283,8 @@ spec:
     mode: Isolated
     egress:
       to:
-      # The relay's pods, which the data pods post the mail to.
+      # The relay's pods, which the data pods post the mail to on 8587:
+      # a peer here is admitted on every port.
       - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: mail}}
         podSelector: {matchLabels: {app: mail-relay}}
 ```
@@ -1343,8 +1345,10 @@ https, through the class's API route or the Company's
 `spec.exposure.dashboardBaseURL`. The relay's own `url` may be plain http
 inside the cluster, with no query or fragment.
 
-The data pods must reach the relay: under `networkPolicy.mode: Isolated`,
-name its pods in `networkPolicy.egress.to`. An engine whose Tier A does not
+The data pods must reach the relay on the port its `url` names (8587 in the
+example): under `networkPolicy.mode: Isolated`, name its pods in
+`networkPolicy.egress.to`, which admits every port of the pods it names, so
+a relay that listens on a port of its own needs nothing more there. An engine whose Tier A does not
 declare `platform_mail` refuses to start with the block, so set
 `spec.platformMail` only on a class whose engine reads it.
 
