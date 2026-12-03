@@ -5,6 +5,8 @@
   `docs/concepts/runtime.md`, "Platform mail"
 - **Enforced-by:** `internal/controller.TestPlatformMailKeysRotateWithAnOverlap`,
   `internal/controller.TestPlatformMailKeysThatLeaveTheRelayAreReplaced`,
+  `internal/controller.TestLinkHostAllowed`,
+  `test/chart.TestManagerWrites`,
   the runtime suite's platform mail specs,
   `internal/render.TestBootstrapGivesTheEngineItsPlatformMailKey`,
   `internal/render.TestBootstrapRefusesAPlatformMailKeyTheRelayWould`,
@@ -38,6 +40,15 @@ Secret in `keysNamespace`, named `<company namespace>.<company>`, labelled
 name and namespace and the host its links point at. The relay finds the
 company by the key alone, so no mail can name another company.
 
+- **Who decides what the relay trusts.** The relay accepts links to the host
+  the Secret names, and that host is where people reach the company, which
+  whoever writes the Company may state (`spec.exposure.dashboardBaseURL`).
+  So the class, which only the cluster's administrators write, bounds it
+  with `allowedLinkDomains`, matched on a label boundary; for any other host
+  the operator writes no key and holds the data pods back as they are
+  (`PlatformMailLinkHostRefused`). A Company writer can point its mail's links
+  at any host under the class's domains and nowhere else, and the relay
+  trusts the Secret because only the operator writes it.
 - **Order.** The Secret is written before the `crewlet.yaml`, so the relay
   knows a key before any engine signs with it. A Secret the operator cannot
   write holds the data pods back as they are

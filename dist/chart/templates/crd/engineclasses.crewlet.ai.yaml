@@ -2905,6 +2905,22 @@ spec:
                   platform runs. Unset, the engine is given no relay and the operator
                   mints no key.
                 properties:
+                  allowedLinkDomains:
+                    description: |-
+                      allowedLinkDomains are the domains each company of the class may be
+                      reached under: the host of its status.endpoints.dashboardBaseURL, which
+                      every link a mail carries is built on and the relay accepts links to,
+                      must be one of them or end in a dot and one of them. Whoever writes a
+                      Company chooses that address, so the class bounds it: a company outside
+                      them gets no key, and its pods are held back as they are.
+                    items:
+                      maxLength: 253
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?\.)*[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+                      type: string
+                    maxItems: 16
+                    minItems: 1
+                    type: array
+                    x-kubernetes-list-type: set
                   keyRotationSeconds:
                     description: |-
                       keyRotationSeconds is how long a company's engine signs with one key
@@ -2948,6 +2964,7 @@ spec:
                         to start on one'
                       rule: '!self.contains(''?'') && !self.contains(''#'')'
                 required:
+                - allowedLinkDomains
                 - keysNamespace
                 - url
                 type: object

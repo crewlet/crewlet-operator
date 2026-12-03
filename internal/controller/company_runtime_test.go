@@ -3427,7 +3427,7 @@ var _ = Describe("Company runtime", func() {
 		})
 		relayed := func(c *crewletaiv1alpha1.EngineClass) {
 			c.Spec.PlatformMail = crewletaiv1alpha1.PlatformMailSettings{
-				URL: relayURL, KeysNamespace: relay, KeyRotationSeconds: 86400,
+				URL: relayURL, AllowedLinkDomains: []string{"example.com"}, KeysNamespace: relay, KeyRotationSeconds: 86400,
 			}
 		}
 		// The links a mail carries are built on where people reach the
@@ -3596,9 +3596,47 @@ var _ = Describe("Company runtime", func() {
 			noKeys()
 		})
 
-		It("holds the pods back while the company is not reached over https", func() {
+		It("publishes no key for a host outside the class's domains, and follows the dashboard's host", func() {
 			class := newClass(relayed)
 			company := reconciled(newCompany(class.Name))
+			runtimeReady := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonPlatformMailLinkHostRefused))
+			Expect(runtimeReady.Message).To(ContainSubstring(`"localhost"`))
+			noKeys()
+			absent(&appsv1.StatefulSet{}, dataName)
+
+			By("publishing the host once the company is reached under an allowed domain")
+			updateCompany(company, reachable)
+			reconciled(company)
+			Expect(keys().Annotations).To(HaveKeyWithValue(LinkHostsAnnotation, "nimbus.example.com"))
+			first := engineMail()["key_id"]
+
+			By("following a change of the dashboard's address, with the same key")
+			updateCompany(company, func(c *crewletaiv1alpha1.Company) {
+				c.Spec.Exposure.DashboardBaseURL = "https://acme.example.com"
+			})
+			reconciled(company)
+			Expect(keys().Annotations).To(HaveKeyWithValue(LinkHostsAnnotation, "acme.example.com"))
+			Expect(engineMail()["key_id"]).To(Equal(first))
+
+			By("publishing nothing for a host the class does not allow, and holding the pods")
+			before := keys()
+			updateCompany(company, func(c *crewletaiv1alpha1.Company) {
+				c.Spec.Exposure.DashboardBaseURL = "https://nimbus.example.org"
+			})
+			company = reconciled(company)
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).
+				To(Equal(crewletaiv1alpha1.ReasonPlatformMailLinkHostRefused))
+			Expect(keys().Annotations).To(HaveKeyWithValue(LinkHostsAnnotation, "acme.example.com"))
+			Expect(keys().ResourceVersion).To(Equal(before.ResourceVersion), "the keys Secret was written for a refused host")
+			Expect(engineMail()["key_id"]).To(Equal(first))
+		})
+
+		It("holds the pods back while the company is not reached over https", func() {
+			class := newClass(relayed)
+			company := reconciled(newCompany(class.Name, func(c *crewletaiv1alpha1.Company) {
+				c.Spec.Exposure.DashboardBaseURL = "http://nimbus.example.com"
+			}))
 			runtimeReady := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
 			Expect(runtimeReady.Status).To(Equal(metav1.ConditionFalse))
 			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonPlatformMailLinksNotHTTPS))

@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"slices"
+	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -57,8 +59,8 @@ const (
 	// watch to have loaded it.
 	platformMailPropagation = 5 * time.Minute
 	// platformMailOverlap is how long an old key stays accepted after every
-	// data pod runs with the new one, which outlasts the engine's retries of
-	// a mail it signed before.
+	// data pod runs with the new one: the engine signs each attempt with its
+	// current key, so this covers requests in flight across the pod roll.
 	platformMailOverlap = time.Hour
 
 	// A key's id is random hex of platformMailKeyIDBytes, unique among the
@@ -259,6 +261,19 @@ func (r *CompanyReconciler) reconcilePlatformMail(
 	if !enabled {
 		return nil, nil, nil
 	}
+	// The relay accepts links to the host the Secret names, and whoever writes
+	// the Company chooses it, so only a host the class allows is published.
+	host := linkHost(external)
+	if domains := class.Spec.PlatformMail.AllowedLinkDomains; !linkHostAllowed(host, domains) {
+		return nil, &held{
+			reason: crewletaiv1alpha1.ReasonPlatformMailLinkHostRefused,
+			message: fmt.Sprintf("EngineClass %s hands this Company's platform mail to a relay (spec.platformMail), and "+
+				"people reach the Company at host %q, outside the class's allowedLinkDomains (%s), so the operator "+
+				"publishes no key for it. Reach the Company under one of those domains (spec.exposure.dashboardBaseURL, "+
+				"or the class's API route), or have the platform allow the domain. The pods are held as they are.",
+				class.Name, host, strings.Join(domains, ", ")),
+		}, nil
+	}
 	secret := &corev1.Secret{}
 	err := r.APIReader.Get(ctx, key, secret)
 	switch {
@@ -295,7 +310,7 @@ func (r *CompanyReconciler) reconcilePlatformMail(
 	if err != nil {
 		return nil, nil, err
 	}
-	annotations := platformMailAnnotations(c, &timeline, external)
+	annotations := platformMailAnnotations(c, &timeline, host)
 	if hold, err := r.writePlatformMailKeys(ctx, c, class, key, secret, annotations, kept); hold != nil || err != nil {
 		return nil, hold, err
 	}
@@ -308,19 +323,34 @@ func (r *CompanyReconciler) reconcilePlatformMail(
 }
 
 // platformMailAnnotations are the annotations of a Company's keys Secret: the
-// Company's identity and link hosts, which the relay reads, and the record of
+// Company's identity and link host, which the relay reads, and the record of
 // its keys, which only the operator does.
-func platformMailAnnotations(c *crewletaiv1alpha1.Company, timeline *keyTimeline, external string) map[string]string {
+func platformMailAnnotations(c *crewletaiv1alpha1.Company, timeline *keyTimeline, host string) map[string]string {
 	annotations := timeline.annotations()
 	annotations[crewletaiv1alpha1.CompanyUIDLabel] = string(c.UID)
 	annotations[crewletaiv1alpha1.CompanyLabel] = c.Name
 	annotations[crewletaiv1alpha1.CompanyNamespaceLabel] = c.Namespace
-	host := ""
-	if u, err := url.Parse(external); err == nil {
-		host = u.Hostname()
-	}
 	annotations[LinkHostsAnnotation] = host
 	return annotations
+}
+
+// linkHost is the host of the address people reach a company at, which every
+// link its mail carries points at: lowercase, without a port or a final dot.
+func linkHost(external string) string {
+	u, err := url.Parse(strings.TrimSpace(external))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+}
+
+// linkHostAllowed reports whether a host is one of the domains or under one,
+// on a label boundary, so that example.com allows nimbus.example.com and not
+// nimbusexample.com.
+func linkHostAllowed(host string, domains []string) bool {
+	return host != "" && slices.ContainsFunc(domains, func(domain string) bool {
+		return host == domain || strings.HasSuffix(host, "."+domain)
+	})
 }
 
 // platformMailRecord is every annotation the operator writes on a keys

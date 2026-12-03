@@ -1273,6 +1273,9 @@ EngineClass's `spec.platformMail`:
 spec:
   platformMail:
     url: http://mail-relay.mail.svc/v1/mail
+    # The domains companies of the class may be reached under, which the
+    # relay then accepts links to.
+    allowedLinkDomains: [example.com]
     keysNamespace: mail
     keyRotationSeconds: 7776000   # 90 days; unset rotates no key on a schedule
   networkPolicy:
@@ -1321,6 +1324,15 @@ name it did not make is never written over (`RuntimeReady=False
 NameConflict`), and one it cannot write, in a namespace that does not exist,
 say, holds the pods back as they are (`RuntimeReady=False
 PlatformMailKeysNotPublished`).
+
+The relay accepts links to the host the Secret names, and whoever writes a
+Company chooses that host (`spec.exposure.dashboardBaseURL`), so the class
+bounds it: the host must be one of `allowedLinkDomains` or under one, on a
+label boundary (`example.com` allows `nimbus.example.com` and not
+`nimbusexample.com`). For a company reached at any other host the operator
+writes no key and holds its pods back as they are (`RuntimeReady=False
+PlatformMailLinkHostRefused`), and a Secret it wrote before keeps the host it
+named, which the engine those pods run still uses.
 
 Every link a mail carries is built on where people reach the company
 (`status.endpoints.dashboardBaseURL`), and the relay takes https links on the

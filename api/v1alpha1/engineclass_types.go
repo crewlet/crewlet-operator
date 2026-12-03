@@ -1419,6 +1419,20 @@ type PlatformMailSettings struct {
 	// +kubebuilder:validation:XValidation:rule="!self.contains('?') && !self.contains('#')",message="url may not carry a query or a fragment: Crewlet refuses to start on one"
 	URL string `json:"url,omitempty"`
 
+	// allowedLinkDomains are the domains each company of the class may be
+	// reached under: the host of its status.endpoints.dashboardBaseURL, which
+	// every link a mail carries is built on and the relay accepts links to,
+	// must be one of them or end in a dot and one of them. Whoever writes a
+	// Company chooses that address, so the class bounds it: a company outside
+	// them gets no key, and its pods are held back as they are.
+	// +required
+	// +listType=set
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=16
+	// +kubebuilder:validation:items:MaxLength=253
+	// +kubebuilder:validation:items:Pattern=`^([a-z0-9]([-a-z0-9]*[a-z0-9])?\.)*[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
+	AllowedLinkDomains []string `json:"allowedLinkDomains,omitempty"`
+
 	// keysNamespace is the relay's namespace. The operator keeps a Secret
 	// there for each company, named <company namespace>.<company name> and
 	// labelled crewlet.ai/notification-keys=true, that holds the keys the

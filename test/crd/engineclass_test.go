@@ -1748,31 +1748,40 @@ func TestEngineClassPlatformMail(t *testing.T) {
 		msgRelayURL   = "url must be an absolute http or https URL"
 		msgRelayQuery = "url may not carry a query or a fragment"
 	)
+	linkDomains := []string{"example.com"}
 	mail := func(m v1.PlatformMailSettings) func(*v1.EngineClass) {
 		return func(c *v1.EngineClass) { c.Spec.PlatformMail = m }
 	}
 	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
 		{
-			name:   "a relay with a daily rotation is accepted",
-			mutate: mail(v1.PlatformMailSettings{URL: relay, KeysNamespace: relayNamespace, KeyRotationSeconds: 86400}),
+			name: "a relay with a daily rotation is accepted",
+			mutate: mail(v1.PlatformMailSettings{
+				URL: relay, KeysNamespace: relayNamespace, AllowedLinkDomains: linkDomains, KeyRotationSeconds: 86400,
+			}),
 		},
 		{
-			name:   "a relay over https is accepted",
-			mutate: mail(v1.PlatformMailSettings{URL: "https://mail.example/v1/mail", KeysNamespace: relayNamespace}),
+			name: "a relay over https is accepted",
+			mutate: mail(v1.PlatformMailSettings{
+				URL: "https://mail.example/v1/mail", KeysNamespace: relayNamespace, AllowedLinkDomains: linkDomains,
+			}),
 		},
 		{
-			name:   "an address that is no URL is refused",
-			mutate: mail(v1.PlatformMailSettings{URL: "mail-relay.mail.svc", KeysNamespace: relayNamespace}),
-			want:   msgRelayURL,
+			name: "an address that is no URL is refused",
+			mutate: mail(v1.PlatformMailSettings{
+				URL: "mail-relay.mail.svc", KeysNamespace: relayNamespace, AllowedLinkDomains: linkDomains,
+			}),
+			want: msgRelayURL,
 		},
 		{
-			name:   "an address of another scheme is refused",
-			mutate: mail(v1.PlatformMailSettings{URL: "smtp://mail.example", KeysNamespace: relayNamespace}),
-			want:   msgRelayURL,
+			name: "an address of another scheme is refused",
+			mutate: mail(v1.PlatformMailSettings{
+				URL: "smtp://mail.example", KeysNamespace: relayNamespace, AllowedLinkDomains: linkDomains,
+			}),
+			want: msgRelayURL,
 		},
 		{
 			name:   "no relay namespace is refused",
-			mutate: mail(v1.PlatformMailSettings{URL: relay}),
+			mutate: mail(v1.PlatformMailSettings{URL: relay, AllowedLinkDomains: linkDomains}),
 			want:   "spec.platformMail.keysNamespace: Required value",
 		},
 		{
@@ -1782,23 +1791,48 @@ func TestEngineClassPlatformMail(t *testing.T) {
 		},
 		{
 			name:   "no address is refused",
-			mutate: mail(v1.PlatformMailSettings{KeysNamespace: relayNamespace}),
+			mutate: mail(v1.PlatformMailSettings{KeysNamespace: relayNamespace, AllowedLinkDomains: linkDomains}),
 			want:   "spec.platformMail.url: Required value",
 		},
 		{
-			name:   "an address with a query is refused",
-			mutate: mail(v1.PlatformMailSettings{URL: relay + "?company=acme", KeysNamespace: relayNamespace}),
-			want:   msgRelayQuery,
+			name: "an address with a query is refused",
+			mutate: mail(v1.PlatformMailSettings{
+				URL: relay + "?company=acme", KeysNamespace: relayNamespace, AllowedLinkDomains: linkDomains,
+			}),
+			want: msgRelayQuery,
 		},
 		{
-			name:   "an address with a fragment is refused",
-			mutate: mail(v1.PlatformMailSettings{URL: relay + "#mail", KeysNamespace: relayNamespace}),
-			want:   msgRelayQuery,
+			name: "an address with a fragment is refused",
+			mutate: mail(v1.PlatformMailSettings{
+				URL: relay + "#mail", KeysNamespace: relayNamespace, AllowedLinkDomains: linkDomains,
+			}),
+			want: msgRelayQuery,
 		},
 		{
-			name:   "a rotation shorter than a day is refused",
-			mutate: mail(v1.PlatformMailSettings{URL: relay, KeysNamespace: relayNamespace, KeyRotationSeconds: 86399}),
-			want:   "spec.platformMail.keyRotationSeconds in body should be greater than or equal to 86400",
+			name:   "no allowed link domain is refused",
+			mutate: mail(v1.PlatformMailSettings{URL: relay, KeysNamespace: relayNamespace}),
+			want:   "spec.platformMail.allowedLinkDomains: Required value",
+		},
+		{
+			name: "a link domain that is no domain is refused",
+			mutate: mail(v1.PlatformMailSettings{
+				URL: relay, KeysNamespace: relayNamespace, AllowedLinkDomains: []string{"*.example.com"},
+			}),
+			want: "spec.platformMail.allowedLinkDomains[0] in body should match",
+		},
+		{
+			name: "a link domain in capitals is refused",
+			mutate: mail(v1.PlatformMailSettings{
+				URL: relay, KeysNamespace: relayNamespace, AllowedLinkDomains: []string{"Example.com"},
+			}),
+			want: "spec.platformMail.allowedLinkDomains[0] in body should match",
+		},
+		{
+			name: "a rotation shorter than a day is refused",
+			mutate: mail(v1.PlatformMailSettings{
+				URL: relay, KeysNamespace: relayNamespace, AllowedLinkDomains: linkDomains, KeyRotationSeconds: 86399,
+			}),
+			want: "spec.platformMail.keyRotationSeconds in body should be greater than or equal to 86400",
 		},
 	})
 }

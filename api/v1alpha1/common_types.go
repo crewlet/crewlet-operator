@@ -693,6 +693,13 @@ const (
 	// Crewlet refuses to start so. The pods are held back as they are.
 	ReasonPlatformMailLinksNotHTTPS = "PlatformMailLinksNotHTTPS"
 
+	// ReasonPlatformMailLinkHostRefused is RuntimeReady=False when the class
+	// hands the company's platform mail to a relay and the host people reach
+	// the company at is outside the class's spec.platformMail
+	// allowedLinkDomains: the operator publishes no key for it, and the pods
+	// are held back as they are. The message names the host.
+	ReasonPlatformMailLinkHostRefused = "PlatformMailLinkHostRefused"
+
 	// ReasonPreviousCompanyObjects is RuntimeReady=False while the keyring
 	// or API tokens Secret of an earlier Company of the same name, deleted
 	// with deletionPolicy Delete, still exists: the garbage collector is

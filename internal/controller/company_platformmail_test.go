@@ -143,3 +143,26 @@ func TestPlatformMailRecordReadsBackWhatItWrites(t *testing.T) {
 		}
 	}
 }
+
+// TestLinkHostAllowed holds the class's allowedLinkDomains to whole labels:
+// a domain allows itself and the hosts under it, and nothing that only ends
+// in its letters.
+func TestLinkHostAllowed(t *testing.T) {
+	domains := []string{"example.com", "tenants.example.org"}
+	for external, want := range map[string]bool{
+		"https://example.com":                  true,
+		"https://nimbus.example.com/dashboard": true,
+		"https://NIMBUS.Example.com.":          true,
+		"https://a.tenants.example.org:443":    true,
+		"https://nimbusexample.com":            false,
+		"https://example.com.evil.test":        false,
+		"https://example.org":                  false,
+		"https://other.example.org":            false,
+		"http://localhost:8080":                false,
+		"":                                     false,
+	} {
+		if got := linkHostAllowed(linkHost(external), domains); got != want {
+			t.Errorf("%q allowed = %v, want %v", external, got, want)
+		}
+	}
+}
