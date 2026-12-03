@@ -129,6 +129,10 @@ with your last change yet.
 | | False | `OperateCredentialRefused` | The engine refuses the credential in `<company>-operate` (under a class whose `accessToken` is `None`, `<company namespace>.<company>-operate` in the operator's namespace; the message names it): the data pod runs a `crewlet.yaml` holding another credential's digest, as when the Secret was edited by hand since the pod started. The operator rolls the pod onto the Secret's credential when the Secret changes, and it clears once the pod has restarted. |
 | | Unknown | `OperateNotReported` | The data pod does not run the current `crewlet.yaml` yet (`RuntimeReady` not `True`), so the operator waits to ask; or the engine could not be asked. It settles once the pod has rolled. |
 | | Unknown | `OperateReadFailed` | Under a class whose `accessToken` is `None`, a read of the engine's health, fleet or integrations through the operate routes failed; the message names the route and the status it answered (`401` as for `OperateCredentialRefused`, `404` as for `OperateUnserved`). |
+| `UsageTotalsReported` | True | `UsageTotalsReported` | `status.usageTotals` is the engine's latest answer to `GET /operate/v1/usage/totals`, read every five minutes. Only while the class sets `spec.operate`. Not part of `Ready`. Read the totals as current only while it is True. |
+| | False | `UsageTotalsUnserved` | The engine does not announce `operate.usage_totals`: it is a version that serves no usage totals. An engine that does is read once it runs. |
+| | False | `UsageTotalsWentBack` | Under the source and epoch `status.usageTotals` holds, the engine answered a total below the one held, or no longer lists a meter held. The answer is not recorded, so no total there decreases, and none is until the engine lists every meter held again or begins a new epoch ([Usage totals](../concepts/runtime.md#usage-totals)). |
+| | Unknown | `UsageTotalsNotReported` | A read was due and could not be made or failed: the engine does not run or is rolling out (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), or its answer could not be read or broke the contract. `status.usageTotals` keeps the last answer, whose `observedAt` the message names. |
 | `ConfigApplied` | True | `Applied` | The engine runs the rendered document: it reports the epoch of the revision `status.config.revisionID` names applied. |
 | | True | `DriftCorrected` | Under `Enforce`, someone changed the document in the engine and the operator applied the rendered one over it. A `Drifted` event names what differed. |
 | | True | `InSync` | Under `Observe`, the engine runs exactly the rendered document. |
@@ -150,16 +154,18 @@ with your last change yet.
 ### EngineClass
 
 `Accepted` checks what the class's schema cannot: that the objects it names
-in other namespaces exist. It is advisory; Companies of a class that is not
+in other namespaces exist, and that the objects it applies in each company's
+namespaces can be applied there. It is advisory; Companies of a class that is not
 accepted still run, and report what the problem does to them on their own
 conditions. `kubectl get engineclasses` shows it.
 
 | Condition | Status | Reason | What it means, and what to do |
 |---|---|---|---|
-| `Accepted` | True | `Valid` | Every Secret, Secret key and Gateway the class names exists. |
+| `Accepted` | True | `Valid` | Every Secret, Secret key and Gateway the class names exists, and every object it applies in its companies' namespaces is of a namespaced kind the cluster serves. |
 | | False | `SecretNotFound` | A Secret the class references (a platform model provider's key, the telemetry headers, a pod environment value) does not exist or lacks the key; the message names each, never a value. Create it in the namespace the reference names. |
 | | False | `GatewayAPINotInstalled` | The class routes through Gateways, and the cluster had no Gateway API when the operator started. Install it and restart the operator. |
 | | False | `GatewayNotFound` | A Gateway a route names with its namespace does not exist. A `parentRef` without a namespace is in each Company's namespace and is not checked here. |
+| | False | `ObjectRefused` | An object of `namespaces.perCompany.workload.objects` or `boxes.objects` names a namespace, sets owner references, finalizers or a status, is larger than 16 KiB, repeats another's kind and name, or is of a cluster-scoped kind or one the cluster does not serve; the message names each. Its Companies report `NamespacesReady=False` with the same reason, naming the class: one whose namespaces do not exist gets none and no engine, and one whose namespaces exist keeps them guarded, with nothing pruned, and its engine runs on. A kind not served yet is checked again every minute, and its Companies every five: install its definition. See [Objects of the platform's own](multi-tenancy.md#objects-of-the-platforms-own). |
 | `AccessTokenModeSupported` | True | `EngineVersionsSupported` | The class publishes no access token, its engine image is v1.1.0 or later (or a tag that is no version), and no Company may name another. Only on a class whose `accessToken` is `None`. |
 | | False | `EngineVersionsUnsupported` | The class publishes no access token, and its engine image is older than v1.1.0, or it allows `spec.runtime.version`, with which a Company may name an older one. Such a Company's engine is not run (`RuntimeReady=False AccessTokenModeUnsupported`). Raise the image, and every version a Company names, to v1.1.0 or later. |
 

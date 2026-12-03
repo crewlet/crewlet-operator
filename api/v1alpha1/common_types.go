@@ -390,6 +390,12 @@ const (
 	// routes run the deployment, not the company.
 	ConditionOperateServed = "OperateServed"
 
+	// ConditionUsageTotalsReported reports whether status.usageTotals holds
+	// what the engine last answered GET /operate/v1/usage/totals, read with
+	// the operate credential every few minutes. A Company reports it only
+	// while its class sets spec.operate. It does not count towards Ready.
+	ConditionUsageTotalsReported = "UsageTotalsReported"
+
 	// ConditionCredentialsPlaced is False while a Secret the operator did not make sits where the
 	// class's other accessToken mode keeps its credentials; the operator neither reads nor deletes
 	// it. Reported only while one is there; not part of Ready.
@@ -601,6 +607,29 @@ const (
 	// ReasonOperateNotReported is OperateServed=Unknown: the engine could not
 	// be asked, or answered something else.
 	ReasonOperateNotReported = "OperateNotReported"
+
+	// ReasonUsageTotalsReported is UsageTotalsReported=True: status.usageTotals
+	// is the engine's latest answer.
+	ReasonUsageTotalsReported = "UsageTotalsReported"
+
+	// ReasonUsageTotalsNotReported is UsageTotalsReported=Unknown: a read was
+	// due and could not be made (the engine does not run, is rolling out, or
+	// does not serve its operate routes to the operator), or it failed. The
+	// message says why; status.usageTotals keeps the last answer read, with
+	// its observedAt.
+	ReasonUsageTotalsNotReported = "UsageTotalsNotReported"
+
+	// ReasonUsageTotalsUnserved is UsageTotalsReported=False: the engine does
+	// not announce the operate.usage_totals feature, so it serves no totals.
+	ReasonUsageTotalsUnserved = "UsageTotalsUnserved"
+
+	// ReasonUsageTotalsWentBack is UsageTotalsReported=False: under the source
+	// and epoch status.usageTotals holds, the engine answered a total below
+	// the one held, or no longer lists a meter held, which it never does
+	// within a series. The answer is not recorded, and none is until the
+	// engine lists every meter held at least as high again or begins a new
+	// epoch; status.usageTotals keeps every total it holds.
+	ReasonUsageTotalsWentBack = "UsageTotalsWentBack"
 
 	// ReasonOperateReadFailed is EngineHealthy, IdentityClaimed,
 	// OperateServed and each Integration's Healthy at Unknown: a class that

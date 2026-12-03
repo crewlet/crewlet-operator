@@ -93,6 +93,16 @@ type configRun struct {
 	// operate route.
 	operateServed    *metav1.Condition
 	operateUngranted bool
+	// capabilities is what the engine announced on its operate routes,
+	// read with operateServed where capabilitiesRead is set.
+	capabilities     engine.OperateCapabilities
+	capabilitiesRead bool
+	// usageAnswer is the engine's usage totals read this reconcile, which
+	// patchCompanyStatus weighs against the status it writes onto
+	// (recordUsageTotals); usageReported is UsageTotalsReported where no
+	// answer was read. Nil leaves each as it was.
+	usageAnswer   *engine.UsageTotals
+	usageReported *metav1.Condition
 	// operateFailed is the first status read through the operate routes that
 	// failed this reconcile: every condition read through them is Unknown.
 	operateFailed *engine.OperateReadError
@@ -197,9 +207,16 @@ type appliedVerdict struct {
 // that cannot be reached, is a condition.
 func (run *configRun) reconcile(ctx context.Context) (ctrl.Result, error) {
 	result, err := run.reconcileDocument(ctx)
-	if err != nil || !run.engineRuns() {
+	if err != nil {
 		return result, err
 	}
+	// Whatever became of the document: the usage totals are the engine's,
+	// read through its operate routes apart from the document.
+	run.readUsageTotals(ctx)
+	if !run.engineRuns() {
+		return result, nil
+	}
+	result = run.usageResync(result)
 	// Whatever became of the document: a pause is not in it (see
 	// syncPauses).
 	eng := run.eng
@@ -2198,6 +2215,7 @@ func (run *configRun) readOperate(ctx context.Context) {
 		return
 	}
 	var capabilities engine.OperateCapabilities
+	run.capabilitiesRead = true
 	eng, err := run.Engines.Operate(ctx, run.company, run.class)
 	if err == nil {
 		capabilities, err = eng.OperateCapabilities(ctx)
@@ -2205,6 +2223,7 @@ func (run *configRun) readOperate(ctx context.Context) {
 	if err != nil {
 		logf.FromContext(ctx).V(1).Info("Failed to read the engine's operate capabilities", "error", err.Error())
 	}
+	run.capabilities = capabilities
 	run.operateServed = operateServed(capabilities, err, run.class.Name, run.operateSecret())
 }
 

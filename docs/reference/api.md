@@ -765,6 +765,7 @@ _Appears in:_
 | `containers` _[ContainerLimits](#containerlimits)_ | containers is the namespace's LimitRange for each container. |  | MinProperties: 1 <br />Required: \{\} <br /> |
 | `egress` _[NetworkPolicyEgress](#networkpolicyegress)_ | egress narrows where a box may connect to besides the cluster's DNS<br />and its engine's public port. A box may reach addresses outside the<br />cluster except the cloud metadata endpoints,<br />networkPolicy.egress.exceptCIDRs and these exceptCIDRs, in each<br />address family those lists name a block of, and the pods of<br />egress.to; never another box or the class's networkPolicy.egress.to. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `dns` _[NetworkPolicyPeer](#networkpolicypeer) array_ | dns is where the cluster's DNS resolver pods run, which a box may<br />reach on port 53 and no other DNS server. Unset, the pods labelled<br />k8s-app=kube-dns in kube-system. |  | MaxItems: 4 <br />MinItems: 1 <br />Optional: \{\} <br /> |
+| `objects` _[NamespaceObject](#namespaceobject) array_ | objects are applied in the namespace beside its quota, limits and network<br />rules, for what the cluster needs in every tenant namespace and the<br />operator does not know about, such as a network or pod security policy of<br />a custom kind. Each manifest is a whole namespaced object without<br />metadata.namespace: the operator applies it into the namespace with<br />server-side apply and its own labels (the Company's name and namespace<br />among them) over the object's, again whenever it reconciles the Company,<br />and deletes one the class no longer lists. The schema refuses a kind that<br />runs pods, grants rights or that the operator keeps in the namespace<br />itself; the operator refuses an object that names a namespace, repeats<br />another's kind and name, or is of a cluster-scoped kind or one the cluster<br />does not serve, on the class's Accepted condition and its Companies'<br />NamespacesReady (ObjectRefused). The manager needs rights to each kind<br />named. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 
 
 #### ChatBackend
@@ -1280,7 +1281,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Ready (the summary), Accepted, RuntimeReady,<br />SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and<br />EngineHealthy, IdentityClaimed and SeatsPlaced, which it does not. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Ready (the summary), Accepted, RuntimeReady,<br />SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and<br />EngineHealthy, IdentityClaimed, SeatsPlaced and UsageTotalsReported,<br />which it does not. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 | `observedGeneration` _integer_ | observedGeneration is the metadata.generation this status describes. |  | Minimum: 1 <br />Optional: \{\} <br /> |
 | `engine` _[EngineStatus](#enginestatus)_ | engine is what runs the company. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `topology` _[TopologyStatus](#topologystatus)_ | topology is the state of the company's pods. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -1289,6 +1290,7 @@ _Appears in:_
 | `namespaces` _[CompanyNamespacesStatus](#companynamespacesstatus)_ | namespaces are the namespaces the operator created for the company,<br />under its class's namespaces mode PerCompany (ADR-0009). |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `apiAccessSecretRef` _[SecretReference](#secretreference)_ | apiAccessSecretRef names the Secret, in the Company's namespace, that<br />holds a bearer token for the engine's API under the key token<br />(APIAccessTokenKey) and the API's in-cluster base URL under the key<br />url (APIAccessURLKey). It is for the company's consumers (a control<br />plane, a dashboard); the operator uses a token of its own, so revoking<br />this one never locks the operator out. Unset where the class's<br />spec.accessToken is None, which publishes no token.<br />The token holds Crewlet's admin grant, which takes in every app, so<br />whoever holds it can rewrite the company document where the operator<br />does not manage it, reveal every value in the engine's secret store<br />(the class's platform model keys included: it is a deployment's own<br />token, not a person's machine token, which Crewlet refuses a reveal),<br />and invite or create the company's people. Grant read on this Secret<br />only to whoever may do that, by resourceNames: read on every Secret of<br />the namespace also exposes <company>-api-tokens, <company>-keyring and<br /><company>-bootstrap. |  | Optional: \{\} <br /> |
 | `apiTokens` _[APITokensStatus](#apitokensstatus)_ | apiTokens are the API tokens the engine's data pods admit, by id and SHA-256, never the value.<br />Only the operator writes it, and it decides from it whether a withdrawn token still opens the<br />engine (RuntimeReady=False, AccessTokenWithdrawn). |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `usageTotals` _[UsageTotalsStatus](#usagetotalsstatus)_ | usageTotals is the company's cumulative usage, as the engine last<br />answered GET /operate/v1/usage/totals to the operator, so that a reader<br />gets it from the Company rather than from the engine. The operator asks<br />every few minutes, only where the class sets spec.operate and the engine<br />announces the operate.usage_totals feature, and copies the answer<br />whole; an answer it could not read leaves the last one here<br />(UsageTotalsReported says why). Within one source and epoch no total<br />here ever decreases. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 
 
 #### CompanyTopology
@@ -1877,7 +1879,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions has Accepted: whether the objects the class names in other<br />namespaces exist, which its schema cannot check. It is False with<br />SecretNotFound when a Secret or key the class references does not<br />exist, GatewayAPINotInstalled when it routes through Gateways on a<br />cluster without the Gateway API, and GatewayNotFound when a Gateway<br />a route names with its namespace does not exist. Companies of a class<br />that is not accepted still run, and report what the problem does to<br />them on their own conditions. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
+| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions has Accepted: whether the objects the class names in other<br />namespaces exist, which its schema cannot check. It is False with<br />SecretNotFound when a Secret or key the class references does not<br />exist, GatewayAPINotInstalled when it routes through Gateways on a<br />cluster without the Gateway API, GatewayNotFound when a Gateway a route<br />names with its namespace does not exist, and ObjectRefused when an<br />object it applies in each company's namespaces names a namespace,<br />repeats another, or is of a kind the cluster does not serve or that is<br />not namespaced. Companies of a class that is not accepted still run,<br />and report what the problem does to them on their own conditions. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `observedGeneration` _integer_ | observedGeneration is the metadata.generation this status describes. |  | Minimum: 1 <br />Optional: \{\} <br /> |
 
 
@@ -4512,6 +4514,24 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `containers` _[ContainerLimits](#containerlimits)_ | containers is the namespace's LimitRange for each container. |  | MinProperties: 1 <br />Required: \{\} <br /> |
+| `objects` _[NamespaceObject](#namespaceobject) array_ | objects are applied in the namespace beside its quota and limits, for what<br />the cluster needs in every tenant namespace and the operator does not know<br />about, such as a network or pod security policy of a custom kind. Each<br />manifest is a whole namespaced object without metadata.namespace: the<br />operator applies it into the namespace with server-side apply and its own<br />labels (the Company's name and namespace among them) over the object's,<br />again whenever it reconciles the Company, and deletes one the class no<br />longer lists. The schema refuses a kind that runs pods, grants rights or<br />that the operator keeps in the namespace itself; the operator refuses an<br />object that names a namespace, repeats another's kind and name, or is of a<br />cluster-scoped kind or one the cluster does not serve, on the class's<br />Accepted condition and its Companies' NamespacesReady (ObjectRefused). The<br />manager needs rights to each kind named. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+
+
+#### NamespaceObject
+
+
+
+NamespaceObject is one object a class applies in each company's namespace.
+
+
+
+_Appears in:_
+- [BoxNamespaceGuards](#boxnamespaceguards)
+- [NamespaceGuards](#namespaceguards)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `manifest` _[RawExtension](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#rawextension-runtime-pkg)_ | manifest is the whole object, as it would be applied with kubectl and<br />kept as it was written. The API server checks its apiVersion, kind and<br />metadata as an embedded resource's. |  | EmbeddedResource: \{\} <br />MinProperties: 1 <br />Type: object <br />Required: \{\} <br /> |
 
 
 #### NamespacedSecretEnvVar
@@ -6501,6 +6521,45 @@ _Appears in:_
 | `Guild` |  |
 | `Chapter` |  |
 | `Unit` |  |
+
+
+#### UsageMeter
+
+
+
+UsageMeter is one meter's total.
+
+
+
+_Appears in:_
+- [UsageTotalsStatus](#usagetotalsstatus)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `name` _string_ | name is the meter: the engine's meters[].name. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9_]*$` <br />Required: \{\} <br /> |
+| `total` _integer_ | total is the meter's cumulative total since the epoch began: the<br />engine's meters[].total. |  | Minimum: 0 <br />Required: \{\} <br /> |
+
+
+#### UsageTotalsStatus
+
+
+
+UsageTotalsStatus is one answer of the engine's GET /operate/v1/usage/totals.
+A reader keys a series by source and epoch: a new epoch is a new series,
+whose totals may start lower.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [CompanyStatus](#companystatus)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `source` _string_ | source names the company's estate, minted by the engine and kept<br />across restarts, upgrades and changes of nodes: the engine's source. |  | MaxLength: 253 <br />MinLength: 1 <br />Required: \{\} <br /> |
+| `epoch` _string_ | epoch is the series the totals count in: the engine's epoch, which<br />changes only when the totals go back, as after a restore. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9._-]+$` <br />Required: \{\} <br /> |
+| `observedAt` _[MicroTime](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#microtime-v1-meta)_ | observedAt is when the engine answered, on the answering node's clock,<br />to the microsecond: the engine's observed_at. |  | Required: \{\} <br /> |
+| `meters` _[UsageMeter](#usagemeter) array_ | meters are every meter the engine counts, by name (the engine's<br />meters): agent_runs, compute_seconds, llm_input_tokens,<br />llm_output_tokens and tool_calls, and any a later engine adds. |  | MaxItems: 32 <br />MinItems: 1 <br />Required: \{\} <br /> |
 
 
 #### WebhookExposure

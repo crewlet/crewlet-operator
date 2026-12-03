@@ -2028,3 +2028,77 @@ func TestAFailedReadThroughTheOperateRoutesNamesItsRoute(t *testing.T) {
 		}
 	}
 }
+
+// TestUsageTotalsReadsTheContract pins GET /operate/v1/usage/totals: the
+// answer is read whole with the client's credential, and one outside the
+// route's contract is ErrUsageTotalsMalformed rather than part of an answer.
+func TestUsageTotalsReadsTheContract(t *testing.T) {
+	const good = `{"source":"0f8e2c4a","epoch":"019a3f5e-7c41","observed_at":"2026-12-01T08:30:00.5Z",` +
+		`"meters":[{"name":"agent_runs","total":4},{"name":"compute_seconds","total":0},` +
+		`{"name":"llm_input_tokens","total":900}],"unknown":true}`
+	f := newFakeEngine(t)
+	f.handle("GET /operate/v1/usage/totals", answer(http.StatusOK, good))
+	got, err := f.client().UsageTotals(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := engine.UsageTotals{Source: "0f8e2c4a", Epoch: "019a3f5e-7c41",
+		ObservedAt: time.Date(2026, 12, 1, 8, 30, 0, 500_000_000, time.UTC),
+		Meters: []engine.UsageMeter{{Name: "agent_runs", Total: 4}, {Name: "compute_seconds"},
+			{Name: "llm_input_tokens", Total: 900}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("UsageTotals() = %+v, want %+v", got, want)
+	}
+	if auth := f.only().header.Get("Authorization"); auth != "Bearer "+testAuth {
+		t.Errorf("Authorization = %q, want the client's credential", auth)
+	}
+
+	for name, body := range map[string]string{
+		"no source":        `{"source":"","epoch":"e","observed_at":"2026-12-01T08:30:00Z","meters":[]}`,
+		"an epoch's space": `{"source":"s","epoch":"e 1","observed_at":"2026-12-01T08:30:00Z","meters":[]}`,
+		"no observed_at":   `{"source":"s","epoch":"e","meters":[]}`,
+		"a meter's case":   `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z","meters":[{"name":"Runs","total":1}]}`,
+		"no total":         `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z","meters":[{"name":"runs"}]}`,
+		"a negative total": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z","meters":[{"name":"runs","total":-1}]}`,
+		"a meter twice": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z",` +
+			`"meters":[{"name":"runs","total":1},{"name":"runs","total":2}]}`,
+		"meters out of order": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z",` +
+			`"meters":[{"name":"runs","total":1},{"name":"calls","total":2}]}`,
+		"no meter":         `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z","meters":[]}`,
+		"meters absent":    `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z"}`,
+		"the zero instant": `{"source":"s","epoch":"e","observed_at":"0001-01-01T00:00:00Z","meters":[{"name":"runs","total":1}]}`,
+		"an instant not RFC 3339": `{"source":"s","epoch":"e","observed_at":"2026-12-01 08:30:00",` +
+			`"meters":[{"name":"runs","total":1}]}`,
+		"a source of 254 characters": `{"source":"` + strings.Repeat("s", 254) + `","epoch":"e",` +
+			`"observed_at":"2026-12-01T08:30:00Z","meters":[{"name":"runs","total":1}]}`,
+		"a total past int64": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z",` +
+			`"meters":[{"name":"runs","total":9223372036854775808}]}`,
+		"a fractional total": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z",` +
+			`"meters":[{"name":"runs","total":1.5}]}`,
+		"an exponent":    `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z","meters":[{"name":"runs","total":1e3}]}`,
+		"a quoted total": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z","meters":[{"name":"runs","total":"3"}]}`,
+		"33 meters":      thirtyThreeMeters(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFakeEngine(t)
+			f.handle("GET /operate/v1/usage/totals", answer(http.StatusOK, body))
+			if _, err := f.client().UsageTotals(context.Background()); !errors.Is(err, engine.ErrUsageTotalsMalformed) {
+				t.Errorf("UsageTotals() = %v, want ErrUsageTotalsMalformed", err)
+			}
+		})
+	}
+
+	unserved := newFakeEngine(t)
+	if _, err := unserved.client().UsageTotals(context.Background()); !errors.Is(err, engine.ErrNoRoute) {
+		t.Errorf("UsageTotals() of an engine without the route = %v, want ErrNoRoute", err)
+	}
+}
+
+// thirtyThreeMeters is an answer listing one meter past the route's 32.
+func thirtyThreeMeters() string {
+	meters := make([]string, 0, 33)
+	for i := range 33 {
+		meters = append(meters, fmt.Sprintf(`{"name":"m%02d","total":%d}`, i, i))
+	}
+	return `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z","meters":[` + strings.Join(meters, ",") + `]}`
+}

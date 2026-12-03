@@ -131,7 +131,8 @@ func (r *CompanyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		class                 *crewletaiv1alpha1.EngineClass
 		isAccepted, finished  bool
 		runErr, namespacesErr error
-		// again is how soon a step the runtime waits on is due.
+		// again is how soon the Company is looked at again unasked: a step the
+		// runtime waits on, or the next look at a class's objects.
 		again time.Duration
 	)
 	// WHATEVER STOPS THE RECONCILE BELOW, an error or a panic included, a class that publishes no
@@ -254,7 +255,7 @@ func (r *CompanyReconciler) decideAccepted(
 
 // reconcileAllowed reconciles what acceptance allows: the namespaces and runtime of an accepted
 // Company, or, refused, only a suspension. It returns an error from the namespaces, reported after
-// the status is written, how soon a step the runtime waits on is due, and an error to retry.
+// the status is written, how soon to look at the Company again unasked, and an error to retry.
 //
 // A Company that is no longer accepted (its class was deleted, say) keeps the engine it has, unless
 // no class governs it (governingClass): the runtime conditions keep the generation they describe,
@@ -270,15 +271,35 @@ func (r *CompanyReconciler) reconcileAllowed(
 		// A namespace error is on NamespacesReady already: the status is
 		// written before the reconcile is retried for it.
 		namespacesErr := r.reconcileNamespaces(ctx, company, class)
-		if !namespacesAllowRuntime(company, class) {
-			return namespacesErr, 0, nil
+		var again time.Duration
+		if listsObjects(class) {
+			again = objectsResync
 		}
-		again, err := r.reconcileRuntime(ctx, company, class)
-		return namespacesErr, again, err
+		allowed, err := r.namespacesAllowRuntime(ctx, company, class)
+		if err != nil {
+			return namespacesErr, again, err
+		}
+		if !allowed {
+			if suspended(company) {
+				return namespacesErr, again, r.stop(ctx, company)
+			}
+			return namespacesErr, again, nil
+		}
+		// The sooner of the objects' next look and a step the runtime waits on.
+		due, err := r.reconcileRuntime(ctx, company, class)
+		return namespacesErr, soonest(ctrl.Result{RequeueAfter: again}, ctrl.Result{RequeueAfter: due}).RequeueAfter, err
 	case suspended(company):
 		return nil, 0, r.stop(ctx, company)
 	}
 	return nil, 0, nil
+}
+
+// listsObjects reports whether a class applies objects of its own in each
+// company's namespaces, which no watch of the operator's follows.
+func listsObjects(class *crewletaiv1alpha1.EngineClass) bool {
+	settings := &class.Spec.Namespaces.PerCompany
+	return class.Spec.Namespaces.Mode == crewletaiv1alpha1.CompanyNamespacesPerCompany &&
+		len(settings.Workload.Objects)+len(settings.Boxes.Objects) > 0
 }
 
 // accept returns the EngineClass of a Company and its Accepted condition,
