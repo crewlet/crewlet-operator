@@ -637,9 +637,25 @@ const (
 	ReasonAccessTokenWithdrawn = "AccessTokenWithdrawn"
 
 	// ReasonAccessTokenModeUnsupported is RuntimeReady=False while the class publishes no access token
-	// on an engine image tagged older than v1.1.0: the engine keeps its mode, or is not started. A tag
-	// that is no version (main, a digest) is taken as able.
+	// and the image the data pods would run is tagged older than v1.1.0 (v1.0 reads as v1.0.0, and
+	// v1.1.0-rc.1 is older): the engine is not run. A tag that is no version (main, a digest) is taken as able.
 	ReasonAccessTokenModeUnsupported = "AccessTokenModeUnsupported"
+
+	// ReasonTokenRecordFull is RuntimeReady=False while a rollout that has not finished would leave more
+	// earlier tokens than status.apiTokens.previous holds: the engine is stopped until no data pod runs
+	// an earlier crewlet.yaml, and none is dropped from the record meanwhile.
+	ReasonTokenRecordFull = "TokenRecordFull"
+
+	// ConditionAccessTokenModeSupported, on an EngineClass whose accessToken is None, is False while
+	// its engine image is tagged older than v1.1.0 or it allows spec.runtime.version, with which a
+	// Company may name one: such a Company's engine is not run. Absent on a class that publishes one.
+	ConditionAccessTokenModeSupported = "AccessTokenModeSupported"
+
+	// ReasonEngineVersionsSupported is AccessTokenModeSupported=True.
+	ReasonEngineVersionsSupported = "EngineVersionsSupported"
+
+	// ReasonEngineVersionsUnsupported is AccessTokenModeSupported=False; the message says which.
+	ReasonEngineVersionsUnsupported = "EngineVersionsUnsupported"
 
 	// ReasonCredentialsLeftBehind is CredentialsPlaced=False: the message
 	// names the Secret the operator did not make, which it neither reads

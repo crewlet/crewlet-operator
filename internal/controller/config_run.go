@@ -239,9 +239,7 @@ func (run *configRun) reconcileDocument(ctx context.Context) (ctrl.Result, error
 		// Accepted is about to turn False; the runtime reconciler reports it.
 		return ctrl.Result{}, nil
 	}
-	// With the access token mode the engine runs in (tokenMode), which says
-	// how its status is read and where its credentials are.
-	run.class = effectiveClass(c, class)
+	run.class = class
 	// Before any early return, so a class that drops the grant drops the
 	// condition whatever else the reconcile meets.
 	run.operateUngranted = !render.OperateGranted(class)

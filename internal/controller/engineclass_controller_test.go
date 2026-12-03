@@ -193,6 +193,46 @@ var _ = Describe("EngineClass controller", func() {
 		Expect(meta.IsStatusConditionTrue(class.Status.Conditions, crewletaiv1alpha1.ConditionAccepted)).To(BeTrue())
 	})
 
+	It("warns while a class that publishes no access token allows an engine older than the first that admits its digest", func() {
+		class := &crewletaiv1alpha1.EngineClass{
+			GenerateName: "tokenless-",
+			Spec: crewletaiv1alpha1.EngineClassSpec{
+				AccessToken: crewletaiv1alpha1.AccessTokenNone,
+				Operate:     crewletaiv1alpha1.OperateSettings{AllowedSources: []string{"10.244.20.0/24"}},
+				Engine:      crewletaiv1alpha1.EngineSettings{Image: "ghcr.io/crewlet/crewlet:v1.0", AllowVersionOverride: new(true)},
+				Data: crewletaiv1alpha1.DataPodSettings{
+					Storage: crewletaiv1alpha1.DataStorage{Size: new(resource.MustParse("16Gi"))},
+				},
+			},
+		}
+		Expect(k8sClient.Create(ctx, class)).To(Succeed())
+		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, class)).To(Succeed()) })
+		r := &EngineClassReconciler{Client: k8sClient, APIReader: k8sClient}
+		supported := func() *metav1.Condition {
+			GinkgoHelper()
+			_, err := r.Reconcile(ctx, ctrl.Request{Name: class.Name})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(class), class)).To(Succeed())
+			return meta.FindStatusCondition(class.Status.Conditions, crewletaiv1alpha1.ConditionAccessTokenModeSupported)
+		}
+		got := supported()
+		Expect(got).NotTo(BeNil())
+		Expect(got.Status).To(Equal(metav1.ConditionFalse))
+		Expect(got.Reason).To(Equal(crewletaiv1alpha1.ReasonEngineVersionsUnsupported))
+		Expect(got.Message).To(ContainSubstring("v1.0 is older than v1.1.0"))
+		Expect(got.Message).To(ContainSubstring("spec.runtime.version"))
+
+		By("saying so once the image can and no Company may name another")
+		class.Spec.Engine.Image, class.Spec.Engine.AllowVersionOverride = engineImageV110, nil
+		Expect(k8sClient.Update(ctx, class)).To(Succeed())
+		Expect(supported().Status).To(Equal(metav1.ConditionTrue))
+
+		By("dropping it once the class publishes a token")
+		class.Spec.AccessToken = crewletaiv1alpha1.AccessTokenPublish
+		Expect(k8sClient.Update(ctx, class)).To(Succeed())
+		Expect(supported()).To(BeNil())
+	})
+
 	It("reconciles a class that no longer exists", func() {
 		r := &EngineClassReconciler{Client: k8sClient, APIReader: k8sClient}
 		_, err := r.Reconcile(ctx, ctrl.Request{Name: "gone"})

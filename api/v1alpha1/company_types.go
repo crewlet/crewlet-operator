@@ -2087,6 +2087,14 @@ type CompanyStatus struct {
 // APITokensStatus is which API tokens the engine's data pods admit.
 // +kubebuilder:validation:MinProperties=1
 type APITokensStatus struct {
+	// className is the EngineClass the template's crewlet.yaml was written
+	// under. Withdrawal is judged by its mode while the Company is not
+	// accepted, whatever spec.engineClassName names then.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	ClassName string `json:"className,omitempty"`
+
 	// template are the tokens of the crewlet.yaml the operator last wrote
 	// into the data pods' template.
 	// +optional
@@ -2096,7 +2104,7 @@ type APITokensStatus struct {
 
 	// previous are the tokens of an earlier crewlet.yaml that a data pod not
 	// yet rolled onto the template may still admit. Empty once every data
-	// pod runs the template.
+	// pod runs the template; never cut short (RuntimeReady=False, TokenRecordFull).
 	// +optional
 	// +listType=atomic
 	// +kubebuilder:validation:MaxItems=16

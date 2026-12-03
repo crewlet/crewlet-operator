@@ -25,8 +25,8 @@ type EngineResolver interface {
 	// Engine returns a client for the Company's engine, authenticated as the
 	// operator. An error says the engine cannot be reached yet (its token
 	// does not exist, for one) and is reported on the Company; the reconcile
-	// tries again later. class is the Company's, with the access token mode
-	// its engine runs in (effectiveClass), which says where the token is.
+	// tries again later. class is the Company's, whose access token mode says
+	// where the token is (credentialsKey).
 	Engine(ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) (*engine.Client, error)
 
 	// Operate returns a client for the Company's engine authenticated with

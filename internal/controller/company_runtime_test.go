@@ -24,6 +24,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
 	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
@@ -1213,10 +1214,8 @@ var _ = Describe("Company runtime", func() {
 			Expect(company.Status.APITokens.Previous).To(BeEmpty())
 		})
 
-		It("keeps publishing on an engine too old for a token held as its digest, and starts none new on it", func() {
+		It("stops, rather than publish a token for, an engine too old for a token held as its digest", func() {
 			old := func(c *crewletaiv1alpha1.EngineClass) { c.Spec.Engine.Image = "ghcr.io/crewlet/crewlet:v1.0.0" }
-
-			By("keeping the mode a running engine has")
 			class := newClass(granted, old)
 			company := reconciled(newCompany(class.Name))
 			rollOut()
@@ -1228,31 +1227,186 @@ var _ = Describe("Company runtime", func() {
 			runtimeReady := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
 			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonAccessTokenModeUnsupported))
 			Expect(runtimeReady.Message).To(ContainSubstring("v1.0.0"))
-			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)))
-			get(&corev1.Secret{}, accessName)
-			Expect(company.Status.APIAccessSecretRef.Name).To(Equal(accessName))
-			bootstrap := &corev1.Secret{}
-			get(bootstrap, bootstrapName)
-			Expect(string(bootstrap.Data[configFile])).NotTo(ContainSubstring("token_sha256"))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)), "an engine that cannot run the class's mode is not run")
+			absent(&corev1.Secret{}, accessName)
+			Expect(company.Status.APIAccessSecretRef.Name).To(BeEmpty())
 
-			By("taking it on once the image can")
+			By("running it once the image can")
 			updateClass(class, func(c *crewletaiv1alpha1.EngineClass) { c.Spec.Engine.Image = engineImageV110 })
 			company = reconciled(company)
-			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).NotTo(
-				Equal(crewletaiv1alpha1.ReasonAccessTokenModeUnsupported))
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonPodsNotReady))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)))
 			absent(&corev1.Secret{}, accessName)
 		})
 
-		It("starts no engine too old for a token held as its digest, and takes an image tag that is no version", func() {
-			class := newClass(none, func(c *crewletaiv1alpha1.EngineClass) { c.Spec.Engine.Image = "ghcr.io/crewlet/crewlet:v1.0.3" })
-			company := reconciled(newCompany(class.Name))
-			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(
-				Equal(crewletaiv1alpha1.ReasonAccessTokenModeUnsupported))
-			absent(&appsv1.StatefulSet{}, dataName)
+		DescribeTable("starts no engine whose tag is older than the first that admits a token by its digest",
+			func(tag string) {
+				class := newClass(none, func(c *crewletaiv1alpha1.EngineClass) { c.Spec.Engine.Image = "ghcr.io/crewlet/crewlet:" + tag })
+				company := reconciled(newCompany(class.Name))
+				Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(
+					Equal(crewletaiv1alpha1.ReasonAccessTokenModeUnsupported))
+				absent(&appsv1.StatefulSet{}, dataName)
+			},
+			Entry("a patch release", "v1.0.3"),
+			Entry("two parts, read as v1.0.0", "v1.0"),
+			Entry("two parts without a v", "1.0"),
+			Entry("a pre-release of the first, which orders before it", "v1.1.0-rc.1"),
+		)
 
-			updateClass(class, func(c *crewletaiv1alpha1.EngineClass) { c.Spec.Engine.Image = "ghcr.io/crewlet/crewlet:main" })
-			company = reconciled(company)
+		It("takes an image tag that is no version", func() {
+			class := newClass(none, func(c *crewletaiv1alpha1.EngineClass) { c.Spec.Engine.Image = "ghcr.io/crewlet/crewlet:main" })
+			company := reconciled(newCompany(class.Name))
 			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonPodsNotReady))
+		})
+
+		It("judges the image the data pods will run, not the version the Company asks for", func() {
+			v120 := func(c *crewletaiv1alpha1.EngineClass) {
+				c.Spec.Engine.Image = "ghcr.io/crewlet/crewlet:v1.2.0"
+				c.Spec.Engine.AllowVersionOverride = new(true)
+			}
+			class := newClass(granted, v120)
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			company = reconciled(company)
+			Expect(company.Status.Engine.Version).To(Equal("v1.2.0"))
+
+			By("asking for v1.0.0, which the data's v1.2.0 floor refuses, as the class stops publishing")
+			updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.Runtime.Version = "v1.0.0" })
+			updateClass(class, func(c *crewletaiv1alpha1.EngineClass) {
+				none(c)
+				v120(c)
+			})
+			company = reconciled(company)
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonDowngradeRefused))
+			Expect(runningImage(statefulSet())).To(Equal("ghcr.io/crewlet/crewlet:v1.2.0"))
+			absent(&corev1.Secret{}, accessName)
+			Expect(company.Status.APIAccessSecretRef.Name).To(BeEmpty())
+			bootstrap := &corev1.Secret{}
+			get(bootstrap, bootstrapName)
+			Expect(string(bootstrap.Data[configFile])).To(ContainSubstring("token_sha256"))
+			Expect(string(bootstrap.Data[configFile])).NotTo(ContainSubstring("id: " + render.TokenAccess))
+		})
+
+		// A TENANT CAN NAME ANOTHER CLASS, and be refused for it, but the class its template was
+		// written under still governs: its switch to None must not wait for the Company to be accepted.
+		DescribeTable("withdraws the token by the class the template was written under, whatever the Company names",
+			func(other func(*crewletaiv1alpha1.EngineClass) string) {
+				class := newClass(granted)
+				company := reconciled(newCompany(class.Name))
+				rollOut()
+				company = reconciled(company)
+				Expect(company.Status.APITokens.ClassName).To(Equal(class.Name))
+
+				By("naming another class, which refuses the Company")
+				name := other(class)
+				updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.EngineClassName = name })
+				company = reconciled(company)
+				Expect(condition(company, crewletaiv1alpha1.ConditionAccepted).Status).To(Equal(metav1.ConditionFalse))
+				Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)))
+
+				By("switching the class it ran under to None")
+				updateClass(class, none)
+				company = reconciled(company)
+				withdrawnAndStopped(company, crewletaiv1alpha1.ConditionAccepted)
+			},
+			Entry("a class that does not exist", func(*crewletaiv1alpha1.EngineClass) string { return "no-such-class" }),
+			Entry("a class that publishes a token and does not admit the namespace", func(class *crewletaiv1alpha1.EngineClass) string {
+				excluding := &crewletaiv1alpha1.EngineClass{Name: class.Name + "-excluding", Spec: *class.Spec.DeepCopy()}
+				excluding.Spec.AllowedNamespaces = &metav1.LabelSelector{MatchLabels: map[string]string{"tier": "excluded"}}
+				Expect(k8sClient.Create(ctx, excluding)).To(Succeed())
+				DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, excluding))).To(Succeed()) })
+				return excluding.Name
+			}),
+		)
+
+		It("withdraws the token when the reconcile fails with an error, too", func() {
+			class := newClass(granted)
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			reconciled(company)
+			updateClass(class, none)
+
+			watching, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+			Expect(err).NotTo(HaveOccurred())
+			failing := newReconciler()
+			failing.Client = interceptor.NewClient(watching, interceptor.Funcs{
+				Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
+					if _, ok := obj.(*corev1ac.ServiceAccountApplyConfiguration); ok {
+						return errors.New("the API server is unavailable")
+					}
+					return c.Apply(ctx, obj, opts...)
+				},
+			})
+			_, err = failing.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(company)})
+			Expect(err).To(MatchError(ContainSubstring("the API server is unavailable")))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)), "the template still admits the withdrawn token")
+			absent(&corev1.Secret{}, accessName)
+		})
+
+		It("stops a suspended engine that still runs a withdrawn token, and skips only one that is stopped", func() {
+			class := newClass(granted)
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			company = reconciled(company)
+			updateClass(class, none)
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(class), class)).To(Succeed())
+			// Accepted with its namespaces not ready, a suspended Company's runtime is
+			// neither reconciled nor stopped: the withdrawal must not take suspension
+			// for a stopped engine.
+			company.Spec.Suspend = new(true)
+			_, err := newReconciler().keepWithdrawn(ctx, company, class, true)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)))
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(
+				Equal(crewletaiv1alpha1.ReasonAccessTokenWithdrawn))
+		})
+
+		It("stops the engine rather than drop a token an unfinished rollout may still admit", func() {
+			class := newClass()
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			company = reconciled(company)
+			full := make([]crewletaiv1alpha1.TokenDigest, 0, maxEarlierTokens)
+			for i := range maxEarlierTokens {
+				full = append(full, crewletaiv1alpha1.TokenDigest{ID: "superseded", SHA256: fmt.Sprintf("%064x", i+1)})
+			}
+			company.Status.APITokens.Previous = full
+			Expect(k8sClient.Status().Update(ctx, company)).To(Succeed())
+
+			By("minting new tokens while the record of earlier ones is full")
+			Expect(k8sClient.Delete(ctx, &corev1.Secret{Namespace: namespace, Name: tokensName})).To(Succeed())
+			company = reconciled(company)
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonTokenRecordFull))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)))
+			Expect(company.Status.APITokens.Previous).To(Equal(full), "no token a data pod may admit is dropped")
+
+			By("running the current crewlet.yaml once no data pod is left on an earlier one")
+			sts := statefulSet()
+			sts.Status = appsv1.StatefulSetStatus{ObservedGeneration: sts.Generation}
+			Expect(k8sClient.Status().Update(ctx, sts)).To(Succeed())
+			company = reconciled(company)
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)))
+			Expect(company.Status.APITokens.Previous).NotTo(ContainElement(full[0]))
+		})
+
+		It("reads the StatefulSet live before it deletes a data pod on an earlier revision", func() {
+			class := newClass(granted)
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			stale := statefulSet()
+			sts := statefulSet()
+			sts.Status.UpdateRevision = "nimbus-data-current"
+			Expect(k8sClient.Status().Update(ctx, sts)).To(Succeed())
+			pod := &corev1.Pod{
+				Namespace: namespace, Name: "nimbus-data-0",
+				Labels: map[string]string{appsv1.ControllerRevisionHashLabelKey: "nimbus-data-current"},
+				Spec:   corev1.PodSpec{Containers: []corev1.Container{{Name: engineContainer, Image: engineImageV020}}},
+			}
+			maps.Copy(pod.Labels, selectorFor(&crewletaiv1alpha1.Company{Name: companyName}, componentData))
+			Expect(k8sClient.Create(ctx, pod)).To(Succeed())
+			Expect(newReconciler().deleteEarlierDataPods(ctx, company, stale)).To(Succeed())
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(pod), &corev1.Pod{})).To(Succeed(),
+				"a pod already on the current revision was deleted for a stale one")
 		})
 
 		It("reports a Secret it did not make where the class no longer keeps its credentials, and neither reads nor deletes it", func() {

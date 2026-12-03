@@ -1975,11 +1975,19 @@ spec:
                   engine (RuntimeReady=False, AccessTokenWithdrawn).
                 minProperties: 1
                 properties:
+                  className:
+                    description: |-
+                      className is the EngineClass the template's crewlet.yaml was written
+                      under. Withdrawal is judged by its mode while the Company is not
+                      accepted, whatever spec.engineClassName names then.
+                    maxLength: 253
+                    minLength: 1
+                    type: string
                   previous:
                     description: |-
                       previous are the tokens of an earlier crewlet.yaml that a data pod not
                       yet rolled onto the template may still admit. Empty once every data
-                      pod runs the template.
+                      pod runs the template; never cut short (RuntimeReady=False, TokenRecordFull).
                     items:
                       description: TokenDigest names an API token by its id and the
                         SHA-256 of its value.

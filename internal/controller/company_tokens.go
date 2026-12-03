@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -23,64 +24,47 @@ import (
 	"github.com/crewlet/crewlet-operator/internal/render"
 )
 
-// minDigestTokenVersion is the first engine release that admits an API token
+// minDigestTokenRelease is the first engine release that admits an API token
 // by its SHA-256 (api.auth.tokens[].token_sha256), which a class that
 // publishes no access token gives the engine in place of the operator's token.
-var minDigestTokenVersion = utilversion.MustParseSemantic("v1.1.0")
+const minDigestTokenRelease = "v1.1.0"
 
-// tokenMode reports whether the engine runs with a published access token, and why not as its class says:
-// None on an image tagged older than minDigestTokenVersion keeps the mode the template runs
-// (status.apiTokens). A tag that is no version is taken as able. The one place the mode is decided.
-func tokenMode(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) (bool, *imageRefusal) {
-	if render.PublishesAccessToken(class) {
-		return true, nil
+// minDigestTokenVersion is minDigestTokenRelease, parsed.
+var minDigestTokenVersion = utilversion.MustParseSemantic(minDigestTokenRelease)
+
+// twoPartVersion is a tag of two numeric parts, such as v1.0 or 1.0.
+var twoPartVersion = regexp.MustCompile(`^v?(\d+)\.(\d+)$`)
+
+// tagVersion is the version an image tag names: a semantic version, or X.Y read as X.Y.0;
+// nil for a tag that is no version (main, a digest). A pre-release orders before its release.
+func tagVersion(tag string) *utilversion.Version {
+	if v := semver(tag); v != nil {
+		return v
 	}
-	image := requestedImage(c, class)
-	version := semver(tagOf(image))
-	if version == nil || !version.LessThan(minDigestTokenVersion) {
-		return false, nil
+	if m := twoPartVersion.FindStringSubmatch(tag); m != nil {
+		return semver(m[1] + "." + m[2] + ".0")
 	}
-	keeps := slices.ContainsFunc(c.Status.APITokens.Template, func(t crewletaiv1alpha1.TokenDigest) bool {
-		return t.ID == render.TokenAccess
-	})
-	message := fmt.Sprintf("EngineClass %s publishes no access token, and the engine image %s is older than %s, the first "+
-		"engine release that admits a token by its SHA-256. Run %s or later.", class.Name, image, minDigestTokenVersion, minDigestTokenVersion)
-	if keeps {
-		message += " The engine keeps its access token, which stays published, until then."
-	} else {
-		message += " The data pods are not given a crewlet.yaml until then."
-	}
-	return keeps, &imageRefusal{reason: crewletaiv1alpha1.ReasonAccessTokenModeUnsupported, message: message}
+	return nil
 }
 
-// effectiveClass is the class with the access token mode tokenMode decides.
-func effectiveClass(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) *crewletaiv1alpha1.EngineClass {
-	if class == nil {
+// digestTokensRefusal is why the data pods of a class that publishes no access token cannot run
+// image, or nil: one tagged older than minDigestTokenVersion cannot admit the operator's token by
+// its SHA-256. The class is the authority: its engine is then not run, never given a token to publish.
+func digestTokensRefusal(class *crewletaiv1alpha1.EngineClass, image string) *imageRefusal {
+	version := tagVersion(tagOf(image))
+	if render.PublishesAccessToken(class) || version == nil || !version.LessThan(minDigestTokenVersion) {
 		return nil
 	}
-	publishes, _ := tokenMode(c, class)
-	if publishes == render.PublishesAccessToken(class) {
-		return class
+	return &imageRefusal{
+		reason: crewletaiv1alpha1.ReasonAccessTokenModeUnsupported,
+		message: fmt.Sprintf("EngineClass %s publishes no access token, and the data pods would run the engine image %s, "+
+			"older than %s, the first engine release that admits a token by its SHA-256. The engine is not run until it "+
+			"runs %s or later.", class.Name, image, minDigestTokenRelease, minDigestTokenRelease),
 	}
-	kept := class.DeepCopy()
-	kept.Spec.AccessToken = crewletaiv1alpha1.AccessTokenPublish
-	return kept
 }
 
-// requestedImage is the engine image a Company asks for: the class's, with
-// the tag replaced by spec.runtime.version where the class allows it.
-func requestedImage(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) string {
-	image := class.Spec.Engine.Image
-	if version := c.Spec.Runtime.Version; version != "" {
-		if a := class.Spec.Engine.AllowVersionOverride; a != nil && *a {
-			image = withTag(image, version)
-		}
-	}
-	return image
-}
-
-// credentialsKey is where the Secret of the operator's credentials of the name given is kept under a class
-// (effectiveClass): beside the engine, or under None in the operator's own namespace; false where that is
+// credentialsKey is where the Secret of the operator's credentials of the name given is kept under a class:
+// beside the engine, or under None in the operator's own namespace; false where that is
 // not known. The resolver that reads these Secrets and the reconciler that places them both ask here.
 func credentialsKey(
 	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, operatorNamespace, name string,
@@ -185,20 +169,36 @@ func (r *CompanyReconciler) clearUnusedCredentials(
 	return nil
 }
 
-// recordAPITokens records in status.apiTokens the tokens of the crewlet.yaml
-// just written into the data pods' template, keeping those of the earlier one
-// while a data pod may still run it.
-func recordAPITokens(c *crewletaiv1alpha1.Company, sts *appsv1ac.StatefulSetApplyConfiguration, template []crewletaiv1alpha1.TokenDigest) {
-	before := c.Status.APITokens
-	next := crewletaiv1alpha1.APITokensStatus{Template: template}
-	if !rolledOnto(sts) {
-		for _, t := range slices.Concat(before.Previous, before.Template) {
-			if !slices.Contains(template, t) && !slices.Contains(next.Previous, t) {
-				next.Previous = append(next.Previous, t)
-			}
+// maxEarlierTokens is how many earlier tokens status.apiTokens.previous holds (its MaxItems).
+const maxEarlierTokens = 16
+
+// earlierTokens are the tokens a data pod not yet rolled may admit once the template holds
+// template: those of the record's template and its previous ones, but template's own.
+func earlierTokens(record crewletaiv1alpha1.APITokensStatus, template []crewletaiv1alpha1.TokenDigest) []crewletaiv1alpha1.TokenDigest {
+	var out []crewletaiv1alpha1.TokenDigest
+	for _, t := range slices.Concat(record.Previous, record.Template) {
+		if !slices.Contains(template, t) && !slices.Contains(out, t) {
+			out = append(out, t)
 		}
 	}
+	return out
+}
+
+// recordAPITokens records in status.apiTokens the class and tokens of the crewlet.yaml just
+// written into the data pods' template, keeping the earlier ones while a data pod may run them.
+func recordAPITokens(
+	c *crewletaiv1alpha1.Company, class string, sts *appsv1ac.StatefulSetApplyConfiguration, template []crewletaiv1alpha1.TokenDigest,
+) {
+	next := crewletaiv1alpha1.APITokensStatus{ClassName: class, Template: template}
+	if !rolledOnto(sts) {
+		next.Previous = earlierTokens(c.Status.APITokens, template)
+	}
 	c.Status.APITokens = next
+}
+
+// dataStopped reports whether no data pod runs: the StatefulSet asks for none and has none.
+func dataStopped(sts *appsv1.StatefulSet) bool {
+	return sts == nil || (value(sts.Spec.Replicas) == 0 && sts.Status.Replicas == 0)
 }
 
 // rolledOnto reports whether every data pod runs the StatefulSet's current
@@ -224,15 +224,34 @@ func withdrawn(record []crewletaiv1alpha1.TokenDigest, allowed string) []crewlet
 	return out
 }
 
-// keepWithdrawn holds a class that publishes no access token to that on every reconcile path: nothing of the
-// operator's beside the engine, no apiAccessSecretRef, and no data pod admitting a withdrawn token, decided
-// from status.apiTokens alone. It runs last, after whatever this reconcile wrote.
+// governingClass is the class whose access token mode the engine is held to: the one the Company
+// names while it is accepted, else the one its template was written under (status.apiTokens),
+// whatever it names now, so that naming another class cannot keep a withdrawn token working.
+func (r *CompanyReconciler) governingClass(
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, accepted bool,
+) (*crewletaiv1alpha1.EngineClass, error) {
+	name := c.Status.APITokens.ClassName
+	if (accepted && class != nil) || name == "" || (class != nil && class.Name == name) {
+		return class, nil
+	}
+	written := &crewletaiv1alpha1.EngineClass{}
+	if err := r.Get(ctx, types.NamespacedName{Name: name}, written); apierrors.IsNotFound(err) {
+		return class, nil
+	} else if err != nil {
+		return nil, fmt.Errorf("reading EngineClass %s, which the data pods' crewlet.yaml was written under: %w", name, err)
+	}
+	return written, nil
+}
+
+// keepWithdrawn holds a Company whose governing class publishes no access token to that on every
+// return of the reconcile: nothing of the operator's beside the engine, no apiAccessSecretRef, and
+// no data pod running an image too old for it or admitting a withdrawn token (status.apiTokens).
 func (r *CompanyReconciler) keepWithdrawn(
-	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, accepted bool,
 ) (ctrl.Result, error) {
-	class = effectiveClass(c, class)
-	if class == nil || render.PublishesAccessToken(class) {
-		return ctrl.Result{}, nil
+	class, err := r.governingClass(ctx, c, class, accepted)
+	if err != nil || class == nil || render.PublishesAccessToken(class) {
+		return ctrl.Result{}, err
 	}
 	if err := r.clearUnusedCredentials(ctx, c, class); err != nil {
 		return ctrl.Result{}, err
@@ -243,9 +262,14 @@ func (r *CompanyReconciler) keepWithdrawn(
 	c.Status.APIAccessSecretRef = crewletaiv1alpha1.SecretReference{}
 
 	existing, err := r.existingStatefulSet(ctx, c)
-	if err != nil || existing == nil || suspended(c) {
-		// Nothing runs, or suspending stops it and says so.
+	if err != nil || dataStopped(existing) {
+		// Nothing runs; skipped only then, suspended or not.
 		return ctrl.Result{}, err
+	}
+	if ready := meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady); ready != nil &&
+		ready.Reason == crewletaiv1alpha1.ReasonAccessTokenModeUnsupported {
+		// The image the data pods would run cannot admit the operator's token by its digest.
+		return r.stopFor(ctx, c, existing)
 	}
 	allowed, err := r.operatorTokenDigest(ctx, c, class)
 	if err != nil {
@@ -265,6 +289,18 @@ func (r *CompanyReconciler) keepWithdrawn(
 		return ctrl.Result{}, r.deleteEarlierDataPods(ctx, c, existing)
 	}
 	return ctrl.Result{}, nil
+}
+
+// stopFor stops the engine, its seat pods first, keeping the RuntimeReady condition this reconcile
+// decided, which says why; the reconcile looks again while seat pods are left.
+func (r *CompanyReconciler) stopFor(
+	ctx context.Context, c *crewletaiv1alpha1.Company, existing *appsv1.StatefulSet,
+) (ctrl.Result, error) {
+	stopped, err := r.stopEngine(ctx, c, existing)
+	if err != nil || stopped {
+		return ctrl.Result{}, err
+	}
+	return ctrl.Result{RequeueAfter: drainPollInterval}, nil
 }
 
 // operatorTokenDigest is the SHA-256 of the operator's own token, as the
@@ -332,10 +368,15 @@ func whyNotWritten(c *crewletaiv1alpha1.Company) string {
 }
 
 // deleteEarlierDataPods deletes the data pods on an earlier revision, whose crewlet.yaml may admit a
-// withdrawn token; the StatefulSet makes them again on the current one, once it has seen it.
+// withdrawn token; the StatefulSet makes them again on the current one, once it has seen it. The
+// StatefulSet is read live, so a stale cached revision never takes a pod already on the current one.
 func (r *CompanyReconciler) deleteEarlierDataPods(
-	ctx context.Context, c *crewletaiv1alpha1.Company, sts *appsv1.StatefulSet,
+	ctx context.Context, c *crewletaiv1alpha1.Company, cached *appsv1.StatefulSet,
 ) error {
+	sts := &appsv1.StatefulSet{}
+	if err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(cached), sts); err != nil {
+		return client.IgnoreNotFound(err)
+	}
 	current := sts.Status.UpdateRevision
 	if current == "" || sts.Status.ObservedGeneration < sts.Generation {
 		return nil
@@ -349,6 +390,8 @@ func (r *CompanyReconciler) deleteEarlierDataPods(
 		if pod.Labels[appsv1.ControllerRevisionHashLabelKey] == current || !pod.DeletionTimestamp.IsZero() {
 			continue
 		}
+		// A delete, not an eviction: it bypasses the data pods' PodDisruptionBudget, which with one
+		// data replica would refuse every eviction and keep the withdrawn token admitted.
 		uid := pod.UID
 		if err := client.IgnoreNotFound(r.Delete(ctx, pod, client.Preconditions{UID: &uid})); err != nil {
 			return fmt.Errorf("deleting data pod %s/%s: %w", pod.Namespace, pod.Name, err)

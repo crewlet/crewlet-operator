@@ -93,8 +93,9 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
+| `className` _string_ | className is the EngineClass the template's crewlet.yaml was written<br />under. Withdrawal is judged by its mode while the Company is not<br />accepted, whatever spec.engineClassName names then. |  | MaxLength: 253 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `template` _[TokenDigest](#tokendigest) array_ | template are the tokens of the crewlet.yaml the operator last wrote<br />into the data pods' template. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
-| `previous` _[TokenDigest](#tokendigest) array_ | previous are the tokens of an earlier crewlet.yaml that a data pod not<br />yet rolled onto the template may still admit. Empty once every data<br />pod runs the template. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+| `previous` _[TokenDigest](#tokendigest) array_ | previous are the tokens of an earlier crewlet.yaml that a data pod not<br />yet rolled onto the template may still admit. Empty once every data<br />pod runs the template; never cut short (RuntimeReady=False, TokenRecordFull). |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 
 
 #### AWSIntegration

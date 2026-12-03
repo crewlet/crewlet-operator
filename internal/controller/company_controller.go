@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -134,42 +135,11 @@ func (r *CompanyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 
 	base := company.DeepCopy()
 	company.Status.Namespaces = owned
-	class, accepted, err := r.accept(ctx, company)
-	if err != nil {
-		return ctrl.Result{}, err
-	}
-	accepted.Type = crewletaiv1alpha1.ConditionAccepted
-	accepted.ObservedGeneration = company.Generation
-	meta.SetStatusCondition(&company.Status.Conditions, accepted)
-
-	// A Company that is no longer accepted (its class was deleted, say)
-	// keeps the engine it has: the runtime conditions keep the generation
-	// they describe, and Ready says why nothing changes. Suspending is the
-	// exception. It is how a platform stops a tenant's engine and keeps its
-	// data, and it needs nothing a refusal could be about, so it takes effect
-	// whatever else is wrong: otherwise a tenant could keep a suspended
-	// engine running by declaring one Seat more than its class allows.
-	var namespacesErr error
-	switch {
-	case accepted.Status == metav1.ConditionTrue:
-		// A namespace error is on NamespacesReady already: the status is
-		// written before the reconcile is retried for it.
-		namespacesErr = r.reconcileNamespaces(ctx, company, class)
-		if !namespacesAllowRuntime(company, class) {
-			break
-		}
-		if err := r.reconcileRuntime(ctx, company, class); err != nil {
-			return ctrl.Result{}, err
-		}
-	case suspended(company):
-		if err := r.stop(ctx, company); err != nil {
-			return ctrl.Result{}, err
-		}
-	}
-	// WHATEVER STOPPED THE RUNTIME ABOVE, a class that publishes no access token keeps its
-	// guarantee: a refused Company or an object in the operator's way keeps no withdrawn token working.
-	withdrawal, err := r.keepWithdrawn(ctx, company, class)
-	if err != nil {
+	class, isAccepted, namespacesErr, err := r.reconcileAccepted(ctx, company)
+	// WHATEVER STOPPED THE RUNTIME ABOVE, errors included, a class that publishes no access token
+	// keeps its guarantee: a refusal, an error or an object in the operator's way keeps no withdrawn token working.
+	withdrawal, withdrawErr := r.keepWithdrawn(ctx, company, class, isAccepted)
+	if err := errors.Join(err, withdrawErr); err != nil {
 		return ctrl.Result{}, err
 	}
 	ready := summarize(company)
@@ -201,6 +171,43 @@ func (r *CompanyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		return ctrl.Result{RequeueAfter: drainPollInterval}, nil
 	}
 	return withdrawal, nil
+}
+
+// reconcileAccepted decides whether the Company is accepted and reconciles what that allows: its
+// namespaces and runtime, or, refused, only a suspension. It returns the class it named, whether
+// it was accepted, and an error from its namespaces, reported after the status is written.
+func (r *CompanyReconciler) reconcileAccepted(
+	ctx context.Context, company *crewletaiv1alpha1.Company,
+) (*crewletaiv1alpha1.EngineClass, bool, error, error) {
+	class, accepted, err := r.accept(ctx, company)
+	if err != nil {
+		return nil, false, nil, err
+	}
+	accepted.Type = crewletaiv1alpha1.ConditionAccepted
+	accepted.ObservedGeneration = company.Generation
+	meta.SetStatusCondition(&company.Status.Conditions, accepted)
+
+	// A Company that is no longer accepted (its class was deleted, say)
+	// keeps the engine it has: the runtime conditions keep the generation
+	// they describe, and Ready says why nothing changes. Suspending is the
+	// exception. It is how a platform stops a tenant's engine and keeps its
+	// data, and it needs nothing a refusal could be about, so it takes effect
+	// whatever else is wrong: otherwise a tenant could keep a suspended
+	// engine running by declaring one Seat more than its class allows.
+	isAccepted := accepted.Status == metav1.ConditionTrue
+	switch {
+	case isAccepted:
+		// A namespace error is on NamespacesReady already: the status is
+		// written before the reconcile is retried for it.
+		namespacesErr := r.reconcileNamespaces(ctx, company, class)
+		if !namespacesAllowRuntime(company, class) {
+			return class, isAccepted, namespacesErr, nil
+		}
+		return class, isAccepted, namespacesErr, r.reconcileRuntime(ctx, company, class)
+	case suspended(company):
+		return class, isAccepted, nil, r.stop(ctx, company)
+	}
+	return class, isAccepted, nil, nil
 }
 
 // accept returns the EngineClass of a Company and its Accepted condition,
