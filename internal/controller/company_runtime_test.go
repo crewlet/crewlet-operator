@@ -3427,7 +3427,7 @@ var _ = Describe("Company runtime", func() {
 		})
 		relayed := func(c *crewletaiv1alpha1.EngineClass) {
 			c.Spec.PlatformMail = crewletaiv1alpha1.PlatformMailSettings{
-				URL: relayURL, AllowedLinkDomains: []string{"example.com"}, KeysNamespace: relay, KeyRotationSeconds: 86400,
+				URL: relayURL, AllowedLinkDomains: []string{linkDomain}, KeysNamespace: relay, KeyRotationSeconds: 86400,
 			}
 		}
 		// The links a mail carries are built on where people reach the

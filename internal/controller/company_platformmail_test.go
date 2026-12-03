@@ -144,11 +144,14 @@ func TestPlatformMailRecordReadsBackWhatItWrites(t *testing.T) {
 	}
 }
 
+// linkDomain is the domain the specs' classes allow platform mail links to.
+const linkDomain = "example.com"
+
 // TestLinkHostAllowed holds the class's allowedLinkDomains to whole labels:
 // a domain allows itself and the hosts under it, and nothing that only ends
 // in its letters.
 func TestLinkHostAllowed(t *testing.T) {
-	domains := []string{"example.com", "tenants.example.org"}
+	domains := []string{linkDomain, "tenants.example.org"}
 	for external, want := range map[string]bool{
 		"https://example.com":                  true,
 		"https://nimbus.example.com/dashboard": true,
