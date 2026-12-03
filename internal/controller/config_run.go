@@ -94,12 +94,14 @@ type configRun struct {
 	operateServed    *metav1.Condition
 	operateUngranted bool
 	// capabilities is what the engine announced on its operate routes,
-	// read with operateServed.
-	capabilities engine.OperateCapabilities
-	// usageTotals and usageReported are status.usageTotals and
-	// UsageTotalsReported, decided where the totals were read
-	// (readUsageTotals); nil leaves each as it was.
-	usageTotals   *crewletaiv1alpha1.UsageTotalsStatus
+	// read with operateServed where capabilitiesRead is set.
+	capabilities     engine.OperateCapabilities
+	capabilitiesRead bool
+	// usageAnswer is the engine's usage totals read this reconcile, which
+	// patchCompanyStatus weighs against the status it writes onto
+	// (recordUsageTotals); usageReported is UsageTotalsReported where no
+	// answer was read. Nil leaves each as it was.
+	usageAnswer   *engine.UsageTotals
 	usageReported *metav1.Condition
 	// operateFailed is the first status read through the operate routes that
 	// failed this reconcile: every condition read through them is Unknown.
@@ -205,9 +207,16 @@ type appliedVerdict struct {
 // that cannot be reached, is a condition.
 func (run *configRun) reconcile(ctx context.Context) (ctrl.Result, error) {
 	result, err := run.reconcileDocument(ctx)
-	if err != nil || !run.engineRuns() {
+	if err != nil {
 		return result, err
 	}
+	// Whatever became of the document: the usage totals are the engine's,
+	// read through its operate routes apart from the document.
+	run.readUsageTotals(ctx)
+	if !run.engineRuns() {
+		return result, nil
+	}
+	result = run.usageResync(result)
 	// Whatever became of the document: a pause is not in it (see
 	// syncPauses).
 	eng := run.eng
@@ -324,12 +333,10 @@ func (run *configRun) reconcileDocument(ctx context.Context) (ctrl.Result, error
 	health, healthErr := run.readHealth(ctx, eng)
 	run.readOperate(ctx)
 	run.operateUnread(healthErr, run.fleetErr, run.toolsErr)
-	run.readUsageTotals(ctx)
 	result = run.verifyApplied(ctx, eng, health, healthErr, result)
 	run.narrowPlacement(ctx, eng, health, healthErr)
 	result = run.holdResync(result)
 	result = run.identityResync(result)
-	result = run.usageResync(result)
 	// For the seats' placement, if the verification did not need it.
 	_, _ = run.fleetOf(ctx, eng)
 	return result, nil
@@ -2208,6 +2215,7 @@ func (run *configRun) readOperate(ctx context.Context) {
 		return
 	}
 	var capabilities engine.OperateCapabilities
+	run.capabilitiesRead = true
 	eng, err := run.Engines.Operate(ctx, run.company, run.class)
 	if err == nil {
 		capabilities, err = eng.OperateCapabilities(ctx)

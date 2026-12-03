@@ -6539,7 +6539,7 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `source` _string_ | source names the company's estate, minted by the engine and kept<br />across restarts, upgrades and changes of nodes: the engine's source. |  | MaxLength: 253 <br />MinLength: 1 <br />Required: \{\} <br /> |
 | `epoch` _string_ | epoch is the series the totals count in: the engine's epoch, which<br />changes only when the totals go back, as after a restore. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9._-]+$` <br />Required: \{\} <br /> |
-| `observedAt` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | observedAt is when the engine answered, on the answering node's clock:<br />the engine's observed_at. |  | Required: \{\} <br /> |
+| `observedAt` _[MicroTime](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#microtime-v1-meta)_ | observedAt is when the engine answered, on the answering node's clock,<br />to the microsecond: the engine's observed_at. |  | Required: \{\} <br /> |
 | `meters` _[UsageMeter](#usagemeter) array_ | meters are every meter the engine counts, by name (the engine's<br />meters): agent_runs, compute_seconds, llm_input_tokens,<br />llm_output_tokens and tool_calls, and any a later engine adds. |  | MaxItems: 32 <br />MinItems: 1 <br />Required: \{\} <br /> |
 
 

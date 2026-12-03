@@ -612,20 +612,23 @@ const (
 	// is the engine's latest answer.
 	ReasonUsageTotalsReported = "UsageTotalsReported"
 
-	// ReasonUsageTotalsNotReported is UsageTotalsReported=Unknown: the engine
-	// has not been asked yet, or its answer could not be read. The message
-	// says why; status.usageTotals keeps the last answer read, with its
-	// observedAt.
+	// ReasonUsageTotalsNotReported is UsageTotalsReported=Unknown: a read was
+	// due and could not be made (the engine does not run, is rolling out, or
+	// does not serve its operate routes to the operator), or it failed. The
+	// message says why; status.usageTotals keeps the last answer read, with
+	// its observedAt.
 	ReasonUsageTotalsNotReported = "UsageTotalsNotReported"
 
 	// ReasonUsageTotalsUnserved is UsageTotalsReported=False: the engine does
 	// not announce the operate.usage_totals feature, so it serves no totals.
 	ReasonUsageTotalsUnserved = "UsageTotalsUnserved"
 
-	// ReasonUsageTotalsWentBack is UsageTotalsReported=False: the engine
-	// answered a total below the one status.usageTotals holds under the same
-	// source and epoch, which the engine never does within a series. The
-	// answer is not recorded; status.usageTotals keeps the larger.
+	// ReasonUsageTotalsWentBack is UsageTotalsReported=False: under the source
+	// and epoch status.usageTotals holds, the engine answered a total below
+	// the one held, or no longer lists a meter held, which it never does
+	// within a series. The answer is not recorded, and none is until the
+	// engine lists every meter held at least as high again or begins a new
+	// epoch; status.usageTotals keeps every total it holds.
 	ReasonUsageTotalsWentBack = "UsageTotalsWentBack"
 
 	// ReasonOperateReadFailed is EngineHealthy, IdentityClaimed,

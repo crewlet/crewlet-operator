@@ -2116,10 +2116,10 @@ type UsageTotalsStatus struct {
 	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9._-]+$`
 	Epoch string `json:"epoch,omitempty"`
 
-	// observedAt is when the engine answered, on the answering node's clock:
-	// the engine's observed_at.
+	// observedAt is when the engine answered, on the answering node's clock,
+	// to the microsecond: the engine's observed_at.
 	// +required
-	ObservedAt *metav1.Time `json:"observedAt,omitempty"`
+	ObservedAt *metav1.MicroTime `json:"observedAt,omitempty"`
 
 	// meters are every meter the engine counts, by name (the engine's
 	// meters): agent_runs, compute_seconds, llm_input_tokens,

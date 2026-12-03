@@ -2748,8 +2748,8 @@ spec:
                     x-kubernetes-list-type: map
                   observedAt:
                     description: |-
-                      observedAt is when the engine answered, on the answering node's clock:
-                      the engine's observed_at.
+                      observedAt is when the engine answered, on the answering node's clock,
+                      to the microsecond: the engine's observed_at.
                     format: date-time
                     type: string
                   source:

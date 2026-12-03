@@ -1430,7 +1430,7 @@ func TestSandboxSetupStepValidation(t *testing.T) {
 // refused.
 func TestCompanyUsageTotalsStatus(t *testing.T) {
 	namespace := newNamespace(t)
-	observed := metav1.NewTime(time.Date(2026, 12, 1, 8, 30, 0, 0, time.UTC))
+	observed := metav1.NewMicroTime(time.Date(2026, 12, 1, 8, 30, 0, 123456000, time.UTC))
 	valid := func() v1.UsageTotalsStatus {
 		return v1.UsageTotalsStatus{Source: "0f8e2c4a-6a52", Epoch: "019a3f5e-7c41.b_c", ObservedAt: &observed,
 			Meters: []v1.UsageMeter{{Name: "agent_runs", Total: new(int64(0))},

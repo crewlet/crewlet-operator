@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/wait"
@@ -67,12 +68,13 @@ func (r *CompanyConfigReconciler) usageInterval() time.Duration {
 }
 
 // readUsageTotals reads the engine's usage totals when their read is due, for
-// status.usageTotals and UsageTotalsReported, with the operate credential,
-// once the engine serves its operate routes to the operator (readOperate,
-// ADR-0013). Nothing it meets fails the reconcile: a read that fails keeps
-// the last answer and says why.
+// status.usageTotals and UsageTotalsReported, with the operate credential
+// (ADR-0013), on every path of the reconcile: the totals are the engine's,
+// whatever became of the document. Nothing it meets fails the reconcile: a
+// read that is due and cannot be made, or fails, keeps the last answer and
+// says why.
 func (run *configRun) readUsageTotals(ctx context.Context) {
-	if run.operateUngranted {
+	if run.class == nil || run.operateUngranted {
 		return
 	}
 	key := client.ObjectKeyFromObject(run.company)
@@ -80,20 +82,50 @@ func (run *configRun) readUsageTotals(ctx context.Context) {
 	if run.usagePolls.pending(key, now) > 0 {
 		return
 	}
-	if c := run.operateServed; c == nil || c.Status != metav1.ConditionTrue {
+	notReported := func(message string) {
 		run.usageReported = &metav1.Condition{Type: crewletaiv1alpha1.ConditionUsageTotalsReported,
 			Status: metav1.ConditionUnknown, Reason: crewletaiv1alpha1.ReasonUsageTotalsNotReported,
-			Message: "The operator reads the engine's usage totals once the engine serves its operate routes to it " +
-				"(OperateServed)." + keptUsage(run.company.Status.UsageTotals)}
+			Message: message + keptUsage(run.company.Status.UsageTotals)}
+	}
+	if !run.engineRuns() ||
+		!meta.IsStatusConditionTrue(run.company.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady) {
+		notReported("The operator reads the engine's usage totals once the engine runs and every data pod runs the " +
+			"current crewlet.yaml (RuntimeReady), which grants the operate routes.")
 		return
 	}
+	capabilities := run.capabilities
+	switch {
+	case run.capabilitiesRead:
+		if c := run.operateServed; c == nil || c.Status != metav1.ConditionTrue {
+			notReported("The operator reads the engine's usage totals once the engine serves its operate routes to it " +
+				"(OperateServed).")
+			return
+		}
+	case run.operateServed != nil:
+		// A status read through the operate routes failed (operateUnread).
+		run.usagePolls.after(key, now, run.usageInterval())
+		notReported(ended("The engine's operate routes could not be read: " + run.operateServed.Message))
+		return
+	default:
+		// The document did not reach the engine this reconcile, so its
+		// operate routes were not asked: they are, apart from it.
+		op, err := run.Engines.Operate(ctx, run.company, run.class)
+		if err == nil {
+			capabilities, err = op.OperateCapabilities(ctx)
+		}
+		if err != nil {
+			run.usagePolls.after(key, now, run.usageInterval())
+			notReported(ended("The engine's operate routes could not be read: " + err.Error()))
+			return
+		}
+	}
 	run.usagePolls.after(key, now, run.usageInterval())
-	if !slices.Contains(run.capabilities.Features, engine.FeatureUsageTotals) {
+	if !slices.Contains(capabilities.Features, engine.FeatureUsageTotals) {
 		run.usageReported = &metav1.Condition{Type: crewletaiv1alpha1.ConditionUsageTotalsReported,
 			Status: metav1.ConditionFalse, Reason: crewletaiv1alpha1.ReasonUsageTotalsUnserved,
 			Message: fmt.Sprintf("The engine does not announce %s among its operate features (%s), so it serves no "+
 				"usage totals; an engine that does is read once it runs.", engine.FeatureUsageTotals,
-				strings.Join(run.capabilities.Features, ", ")) + keptUsage(run.company.Status.UsageTotals)}
+				strings.Join(capabilities.Features, ", ")) + keptUsage(run.company.Status.UsageTotals)}
 		return
 	}
 	eng, err := run.Engines.Operate(ctx, run.company, run.class)
@@ -103,13 +135,10 @@ func (run *configRun) readUsageTotals(ctx context.Context) {
 	}
 	if err != nil {
 		logf.FromContext(ctx).V(1).Info("Failed to read the engine's usage totals", "error", err.Error())
-		run.usageReported = &metav1.Condition{Type: crewletaiv1alpha1.ConditionUsageTotalsReported,
-			Status: metav1.ConditionUnknown, Reason: crewletaiv1alpha1.ReasonUsageTotalsNotReported,
-			Message: ended("The engine's usage totals could not be read: "+err.Error()) +
-				keptUsage(run.company.Status.UsageTotals)}
+		notReported(ended("The engine's usage totals could not be read: " + err.Error()))
 		return
 	}
-	run.usageTotals, run.usageReported = recordUsageTotals(&run.company.Status.UsageTotals, &totals)
+	run.usageAnswer = &totals
 }
 
 // keptUsage says which answer status.usageTotals still holds, if any.
@@ -142,7 +171,9 @@ func recordUsageTotals(held *crewletaiv1alpha1.UsageTotalsStatus, got *engine.Us
 			condition.Status, condition.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonUsageTotalsWentBack
 			said := fmt.Sprintf("answered %d", total)
 			if !ok {
-				said = "no longer lists it"
+				// Recording it would drop a meter a reader holds a total of.
+				said = "no longer lists it; until the engine lists it again or begins a new epoch (as after it was " +
+					"rolled back past the release that added it), no answer is recorded, every meter's total stays"
 			}
 			condition.Message = fmt.Sprintf("The engine's usage totals of %s went back within epoch %s: meter %s "+
 				"is %d here and the engine %s. The answer is not recorded, so no total here decreases.",
@@ -150,7 +181,7 @@ func recordUsageTotals(held *crewletaiv1alpha1.UsageTotalsStatus, got *engine.Us
 			return nil, condition
 		}
 	}
-	observed := metav1.NewTime(got.ObservedAt)
+	observed := metav1.NewMicroTime(got.ObservedAt)
 	out := &crewletaiv1alpha1.UsageTotalsStatus{Source: got.Source, Epoch: got.Epoch, ObservedAt: &observed,
 		Meters: make([]crewletaiv1alpha1.UsageMeter, 0, len(got.Meters))}
 	for _, m := range got.Meters {
