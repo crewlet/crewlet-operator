@@ -111,6 +111,11 @@ var (
 	// It is how the operate routes answer a caller outside the grant's
 	// allowed sources, and every caller of an engine that grants none.
 	ErrNoRoute = errors.New("the engine serves no route at this path")
+
+	// ErrUsageTotalsMalformed is an answer to GET /operate/v1/usage/totals
+	// outside its contract: the operator records none of it rather than a
+	// part it would have to guess at.
+	ErrUsageTotalsMalformed = errors.New("the engine's usage totals are outside their contract")
 )
 
 // The engine's error codes this package maps onto a sentinel. Every refusal the

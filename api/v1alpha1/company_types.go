@@ -2024,7 +2024,8 @@ type CompanyEndpoints struct {
 type CompanyStatus struct {
 	// conditions are Ready (the summary), Accepted, RuntimeReady,
 	// SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and
-	// EngineHealthy, IdentityClaimed and SeatsPlaced, which it does not.
+	// EngineHealthy, IdentityClaimed, SeatsPlaced and UsageTotalsReported,
+	// which it does not.
 	// +optional
 	// +listType=map
 	// +listMapKey=type
@@ -2082,6 +2083,69 @@ type CompanyStatus struct {
 	// engine (RuntimeReady=False, AccessTokenWithdrawn).
 	// +optional
 	APITokens APITokensStatus `json:"apiTokens,omitzero"`
+
+	// usageTotals is the company's cumulative usage, as the engine last
+	// answered GET /operate/v1/usage/totals to the operator, so that a reader
+	// gets it from the Company rather than from the engine. The operator asks
+	// every few minutes, only where the class sets spec.operate and the engine
+	// announces the operate.usage_totals feature, and copies the answer
+	// whole; an answer it could not read leaves the last one here
+	// (UsageTotalsReported says why). Within one source and epoch no total
+	// here ever decreases.
+	// +optional
+	UsageTotals UsageTotalsStatus `json:"usageTotals,omitzero"`
+}
+
+// UsageTotalsStatus is one answer of the engine's GET /operate/v1/usage/totals.
+// A reader keys a series by source and epoch: a new epoch is a new series,
+// whose totals may start lower.
+// +kubebuilder:validation:MinProperties=1
+type UsageTotalsStatus struct {
+	// source names the company's estate, minted by the engine and kept
+	// across restarts, upgrades and changes of nodes: the engine's source.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	Source string `json:"source,omitempty"`
+
+	// epoch is the series the totals count in: the engine's epoch, which
+	// changes only when the totals go back, as after a restore.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=63
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9._-]+$`
+	Epoch string `json:"epoch,omitempty"`
+
+	// observedAt is when the engine answered, on the answering node's clock:
+	// the engine's observed_at.
+	// +required
+	ObservedAt *metav1.Time `json:"observedAt,omitempty"`
+
+	// meters are every meter the engine counts, by name (the engine's
+	// meters): agent_runs, compute_seconds, llm_input_tokens,
+	// llm_output_tokens and tool_calls, and any a later engine adds.
+	// +required
+	// +listType=map
+	// +listMapKey=name
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=32
+	Meters []UsageMeter `json:"meters,omitempty"`
+}
+
+// UsageMeter is one meter's total.
+type UsageMeter struct {
+	// name is the meter: the engine's meters[].name.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=63
+	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9_]*$`
+	Name string `json:"name,omitempty"`
+
+	// total is the meter's cumulative total since the epoch began: the
+	// engine's meters[].total.
+	// +required
+	// +kubebuilder:validation:Minimum=0
+	Total *int64 `json:"total,omitempty"`
 }
 
 // APITokensStatus is which API tokens the engine's data pods admit.

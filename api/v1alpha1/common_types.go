@@ -390,6 +390,12 @@ const (
 	// routes run the deployment, not the company.
 	ConditionOperateServed = "OperateServed"
 
+	// ConditionUsageTotalsReported reports whether status.usageTotals holds
+	// what the engine last answered GET /operate/v1/usage/totals, read with
+	// the operate credential every few minutes. A Company reports it only
+	// while its class sets spec.operate. It does not count towards Ready.
+	ConditionUsageTotalsReported = "UsageTotalsReported"
+
 	// ConditionCredentialsPlaced is False while a Secret the operator did not make sits where the
 	// class's other accessToken mode keeps its credentials; the operator neither reads nor deletes
 	// it. Reported only while one is there; not part of Ready.
@@ -601,6 +607,26 @@ const (
 	// ReasonOperateNotReported is OperateServed=Unknown: the engine could not
 	// be asked, or answered something else.
 	ReasonOperateNotReported = "OperateNotReported"
+
+	// ReasonUsageTotalsReported is UsageTotalsReported=True: status.usageTotals
+	// is the engine's latest answer.
+	ReasonUsageTotalsReported = "UsageTotalsReported"
+
+	// ReasonUsageTotalsNotReported is UsageTotalsReported=Unknown: the engine
+	// has not been asked yet, or its answer could not be read. The message
+	// says why; status.usageTotals keeps the last answer read, with its
+	// observedAt.
+	ReasonUsageTotalsNotReported = "UsageTotalsNotReported"
+
+	// ReasonUsageTotalsUnserved is UsageTotalsReported=False: the engine does
+	// not announce the operate.usage_totals feature, so it serves no totals.
+	ReasonUsageTotalsUnserved = "UsageTotalsUnserved"
+
+	// ReasonUsageTotalsWentBack is UsageTotalsReported=False: the engine
+	// answered a total below the one status.usageTotals holds under the same
+	// source and epoch, which the engine never does within a series. The
+	// answer is not recorded; status.usageTotals keeps the larger.
+	ReasonUsageTotalsWentBack = "UsageTotalsWentBack"
 
 	// ReasonOperateReadFailed is EngineHealthy, IdentityClaimed,
 	// OperateServed and each Integration's Healthy at Unknown: a class that

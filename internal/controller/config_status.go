@@ -337,7 +337,8 @@ func unitTree(parts []*part) map[string]unitFacts {
 // applied. The generation change queues the Company again.
 func (run *configRun) patchCompanyStatus(ctx context.Context) error {
 	if run.secretsSynced == nil && run.configApplied == nil && run.engineHealthy == nil && run.identityClaimed == nil &&
-		run.operateServed == nil && !run.operateUngranted && run.config == nil && run.placement == nil {
+		run.operateServed == nil && !run.operateUngranted && run.config == nil && run.placement == nil &&
+		run.usageTotals == nil && run.usageReported == nil {
 		return nil
 	}
 	company := run.company
@@ -346,9 +347,11 @@ func (run *configRun) patchCompanyStatus(ctx context.Context) error {
 		base := company.DeepCopy()
 		if run.operateUngranted {
 			meta.RemoveStatusCondition(&company.Status.Conditions, crewletaiv1alpha1.ConditionOperateServed)
+			meta.RemoveStatusCondition(&company.Status.Conditions, crewletaiv1alpha1.ConditionUsageTotalsReported)
 		}
 		conditions := []*metav1.Condition{
 			run.secretsSynced, run.configApplied, run.engineHealthy, run.identityClaimed, run.operateServed,
+			run.usageReported,
 		}
 		for _, c := range conditions {
 			if c == nil {
@@ -368,6 +371,9 @@ func (run *configRun) patchCompanyStatus(ctx context.Context) error {
 			// Against the record as this write finds it, which a conflict
 			// reads again: a pin an earlier write recorded stays.
 			company.Status.Config.Placement = run.placement.of(recorded)
+		}
+		if run.usageTotals != nil {
+			company.Status.UsageTotals = *run.usageTotals
 		}
 		if equality.Semantic.DeepEqual(base.Status, company.Status) {
 			return nil

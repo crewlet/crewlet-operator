@@ -1881,6 +1881,22 @@ var _ = Describe("Company config", Ordered, func() {
 		Expect(got.Message).To(ContainSubstring("version v1"))
 		Expect(got.Message).To(ContainSubstring("operate.backup"))
 
+		By("copying the engine's usage totals onto the Company, every meter at zero before any use")
+		Eventually(reasonOf(served, crewletaiv1alpha1.ConditionUsageTotalsReported)).WithTimeout(settle).
+			Should(Equal(crewletaiv1alpha1.ReasonUsageTotalsReported))
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(served), served)).To(Succeed())
+		totals := served.Status.UsageTotals
+		Expect(totals.Source).NotTo(BeEmpty())
+		Expect(totals.Epoch).NotTo(BeEmpty())
+		Expect(totals.ObservedAt).NotTo(BeNil())
+		meters := make([]string, 0, len(totals.Meters))
+		for _, m := range totals.Meters {
+			meters = append(meters, m.Name)
+			Expect(*m.Total).To(BeZero(), "meter %s", m.Name)
+		}
+		Expect(meters).To(ContainElements("agent_runs", "compute_seconds", "llm_input_tokens", "llm_output_tokens",
+			"tool_calls"))
+
 		By("naming the allowed sources of an engine that does not serve the operator")
 		unserved := operated("unserved", enginetest.WithOperate("10.0.0.0/8"))
 		rolledOut(unserved, true)
@@ -1901,6 +1917,9 @@ var _ = Describe("Company config", Ordered, func() {
 			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(served), served)).To(Succeed())
 			return meta.FindStatusCondition(served.Status.Conditions, crewletaiv1alpha1.ConditionOperateServed)
 		}).WithTimeout(settle).Should(BeNil())
+		By("dropping UsageTotalsReported with it, and keeping the last totals read")
+		Expect(meta.FindStatusCondition(served.Status.Conditions, crewletaiv1alpha1.ConditionUsageTotalsReported)).To(BeNil())
+		Expect(served.Status.UsageTotals.Epoch).To(Equal(totals.Epoch))
 	})
 
 	It("reads the status of a company whose class publishes no access token through the operate routes", func() {

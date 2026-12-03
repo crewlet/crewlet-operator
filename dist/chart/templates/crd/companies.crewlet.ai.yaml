@@ -2048,7 +2048,8 @@ spec:
                 description: |-
                   conditions are Ready (the summary), Accepted, RuntimeReady,
                   SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and
-                  EngineHealthy, IdentityClaimed and SeatsPlaced, which it does not.
+                  EngineHealthy, IdentityClaimed, SeatsPlaced and UsageTotalsReported,
+                  which it does not.
                 items:
                   description: Condition contains details for one aspect of the current
                     state of this API Resource.
@@ -2693,6 +2694,76 @@ spec:
                     x-kubernetes-list-map-keys:
                     - name
                     x-kubernetes-list-type: map
+                type: object
+              usageTotals:
+                description: |-
+                  usageTotals is the company's cumulative usage, as the engine last
+                  answered GET /operate/v1/usage/totals to the operator, so that a reader
+                  gets it from the Company rather than from the engine. The operator asks
+                  every few minutes, only where the class sets spec.operate and the engine
+                  announces the operate.usage_totals feature, and copies the answer
+                  whole; an answer it could not read leaves the last one here
+                  (UsageTotalsReported says why). Within one source and epoch no total
+                  here ever decreases.
+                minProperties: 1
+                properties:
+                  epoch:
+                    description: |-
+                      epoch is the series the totals count in: the engine's epoch, which
+                      changes only when the totals go back, as after a restore.
+                    maxLength: 63
+                    minLength: 1
+                    pattern: ^[A-Za-z0-9._-]+$
+                    type: string
+                  meters:
+                    description: |-
+                      meters are every meter the engine counts, by name (the engine's
+                      meters): agent_runs, compute_seconds, llm_input_tokens,
+                      llm_output_tokens and tool_calls, and any a later engine adds.
+                    items:
+                      description: UsageMeter is one meter's total.
+                      properties:
+                        name:
+                          description: 'name is the meter: the engine''s meters[].name.'
+                          maxLength: 63
+                          minLength: 1
+                          pattern: ^[a-z][a-z0-9_]*$
+                          type: string
+                        total:
+                          description: |-
+                            total is the meter's cumulative total since the epoch began: the
+                            engine's meters[].total.
+                          format: int64
+                          minimum: 0
+                          type: integer
+                      required:
+                      - name
+                      - total
+                      type: object
+                    maxItems: 32
+                    minItems: 1
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - name
+                    x-kubernetes-list-type: map
+                  observedAt:
+                    description: |-
+                      observedAt is when the engine answered, on the answering node's clock:
+                      the engine's observed_at.
+                    format: date-time
+                    type: string
+                  source:
+                    description: |-
+                      source names the company's estate, minted by the engine and kept
+                      across restarts, upgrades and changes of nodes: the engine's source.
+                    maxLength: 253
+                    minLength: 1
+                    type: string
+                required:
+                - epoch
+                - meters
+                - observedAt
+                - source
                 type: object
             type: object
         required:

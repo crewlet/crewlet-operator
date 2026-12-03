@@ -93,6 +93,14 @@ type configRun struct {
 	// operate route.
 	operateServed    *metav1.Condition
 	operateUngranted bool
+	// capabilities is what the engine announced on its operate routes,
+	// read with operateServed.
+	capabilities engine.OperateCapabilities
+	// usageTotals and usageReported are status.usageTotals and
+	// UsageTotalsReported, decided where the totals were read
+	// (readUsageTotals); nil leaves each as it was.
+	usageTotals   *crewletaiv1alpha1.UsageTotalsStatus
+	usageReported *metav1.Condition
 	// operateFailed is the first status read through the operate routes that
 	// failed this reconcile: every condition read through them is Unknown.
 	operateFailed *engine.OperateReadError
@@ -316,10 +324,12 @@ func (run *configRun) reconcileDocument(ctx context.Context) (ctrl.Result, error
 	health, healthErr := run.readHealth(ctx, eng)
 	run.readOperate(ctx)
 	run.operateUnread(healthErr, run.fleetErr, run.toolsErr)
+	run.readUsageTotals(ctx)
 	result = run.verifyApplied(ctx, eng, health, healthErr, result)
 	run.narrowPlacement(ctx, eng, health, healthErr)
 	result = run.holdResync(result)
 	result = run.identityResync(result)
+	result = run.usageResync(result)
 	// For the seats' placement, if the verification did not need it.
 	_, _ = run.fleetOf(ctx, eng)
 	return result, nil
@@ -2205,6 +2215,7 @@ func (run *configRun) readOperate(ctx context.Context) {
 	if err != nil {
 		logf.FromContext(ctx).V(1).Info("Failed to read the engine's operate capabilities", "error", err.Error())
 	}
+	run.capabilities = capabilities
 	run.operateServed = operateServed(capabilities, err, run.class.Name, run.operateSecret())
 }
 

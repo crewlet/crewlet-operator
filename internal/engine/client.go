@@ -799,6 +799,64 @@ func (c *Client) OperateCapabilities(ctx context.Context) (OperateCapabilities, 
 	}, nil
 }
 
+// The grammar GET /operate/v1/usage/totals holds its answer to.
+var (
+	usageEpoch     = regexp.MustCompile(`^[A-Za-z0-9._-]{1,63}$`)
+	usageMeterName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+)
+
+// maxUsageMeters is the most meters an answer lists.
+const maxUsageMeters = 32
+
+// UsageTotals returns the company's cumulative usage, GET
+// /operate/v1/usage/totals, which an engine serves when it announces
+// FeatureUsageTotals. The client's token must be the operate credential, as
+// for OperateCapabilities. An answer outside the route's contract is
+// ErrUsageTotalsMalformed, never part of one.
+func (c *Client) UsageTotals(ctx context.Context) (UsageTotals, error) {
+	var answer struct {
+		Source     string `json:"source"`
+		Epoch      string `json:"epoch"`
+		ObservedAt string `json:"observed_at"`
+		Meters     []struct {
+			Name  string `json:"name"`
+			Total *int64 `json:"total"`
+		} `json:"meters"`
+	}
+	if err := c.call(ctx, request{method: http.MethodGet, path: operatePrefix + "usage/totals"}, http.StatusOK,
+		&answer); err != nil {
+		return UsageTotals{}, err
+	}
+	malformed := func(format string, args ...any) error {
+		return fmt.Errorf("%w: %s", ErrUsageTotalsMalformed, fmt.Sprintf(format, args...))
+	}
+	observed, err := time.Parse(time.RFC3339Nano, answer.ObservedAt)
+	switch {
+	case answer.Source == "" || len(answer.Source) > 253:
+		return UsageTotals{}, malformed("source %q is not 1 to 253 characters", answer.Source)
+	case !usageEpoch.MatchString(answer.Epoch):
+		return UsageTotals{}, malformed("epoch %q is outside its grammar", answer.Epoch)
+	case err != nil:
+		return UsageTotals{}, malformed("observed_at %q is not RFC 3339", answer.ObservedAt)
+	case len(answer.Meters) > maxUsageMeters:
+		return UsageTotals{}, malformed("%d meters, past the %d the route lists", len(answer.Meters), maxUsageMeters)
+	}
+	out := UsageTotals{Source: answer.Source, Epoch: answer.Epoch, ObservedAt: observed.UTC(),
+		Meters: make([]UsageMeter, 0, len(answer.Meters))}
+	for i, m := range answer.Meters {
+		switch {
+		case !usageMeterName.MatchString(m.Name):
+			return UsageTotals{}, malformed("meter %q is outside its grammar", m.Name)
+		case m.Total == nil || *m.Total < 0:
+			return UsageTotals{}, malformed("meter %s has no total of at least 0", m.Name)
+		case i > 0 && m.Name <= answer.Meters[i-1].Name:
+			return UsageTotals{}, malformed("meter %s is listed out of order or twice", m.Name)
+		}
+		out.Meters = append(out.Meters, UsageMeter{Name: m.Name, Total: *m.Total})
+	}
+	return out, nil
+}
+
 // Integrations returns the engine's verdict on every tool it can integrate
 // with, each with the surfaces of it the company document turns on. A tool the
 // company does not use is reported as IntegrationNotInUse; an engine with no
