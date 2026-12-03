@@ -1856,6 +1856,7 @@ _Appears in:_
 | `platformLLMProviders` _[PlatformLLMProvider](#platformllmprovider) array_ | platformLLMProviders are model providers the platform offers to<br />companies that opt in. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 | `limits` _[EngineLimits](#enginelimits)_ | limits caps what a company may declare. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `telemetry` _[TelemetrySettings](#telemetrysettings)_ | telemetry sends the engine's traces to a collector. Unset exports<br />nothing. |  | Optional: \{\} <br /> |
+| `platformMail` _[PlatformMailSettings](#platformmailsettings)_ | platformMail hands each company's platform mail to a relay the<br />platform runs. Unset, the engine is given no relay and the operator<br />mints no key. |  | Optional: \{\} <br /> |
 | `retention` _[RetentionSettings](#retentionsettings)_ | retention is who answers for backups. |  | Optional: \{\} <br /> |
 | `signIn` _[SignInSettings](#signinsettings)_ | signIn are the limits each company's own sign-in policy is held<br />within. Unset, every company requires a second factor, as Crewlet does<br />by default, and may set its other values anywhere in Crewlet's ranges. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `dictation` _[DictationSettings](#dictationsettings)_ | dictation is how each company's data pod serves voice dictation.<br />Unset, it serves it on Crewlet's defaults. The engine reads it only at<br />start, so a change restarts each company's data pod. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -4840,6 +4841,30 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `mode` _[HarnessAuthMode](#harnessauthmode)_ | mode is how the harness signs in: APIKey, with apiKeySecretRef; Env, which<br />signs the harness in with env alone, as an LLMProvider's auth mode Env<br />does; or Subscription, which signs Hermes, Pi or OpenCode in with its<br />model provider's key in env. Unset is Subscription. Crewlet's `mode`. |  | Enum: [Subscription APIKey Env] <br />Optional: \{\} <br /> |
 | `apiKeySecretRef` _[NamespacedSecretKeyReference](#namespacedsecretkeyreference)_ | apiKeySecretRef is the Secret key holding the API key auth mode<br />APIKey hands the harness, in the key variable Crewlet's profile for it<br />names. Crewlet's `api_key`, a credential position. |  | Optional: \{\} <br /> |
+
+
+#### PlatformMailSettings
+
+
+
+PlatformMailSettings has each company's engine hand the mail it sends on
+the platform's behalf (an invitation, say) to a relay the platform runs,
+rather than send it itself. The operator mints a key for each company,
+gives it to the engine (Crewlet's platform_mail) and publishes it to the
+relay in a Secret of the relay's namespace, so the relay can tell which
+company each mail is from.
+
+
+
+_Appears in:_
+- [EngineClassSpec](#engineclassspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `url` _string_ | url is where each company's engine posts its platform mail, signed<br />with its company's key: Crewlet's platform_mail.url. The data pods<br />must reach it: under networkPolicy mode Isolated, name the relay's<br />pods in networkPolicy.egress.to. Every link a mail carries is built on<br />where people reach the company, so each company must be reached over<br />https on the default port, or its pods are held back. |  | MaxLength: 2048 <br />MinLength: 1 <br />Required: \{\} <br /> |
+| `allowedLinkDomains` _string array_ | allowedLinkDomains are the domains each company of the class may be<br />reached under: the host of its status.endpoints.dashboardBaseURL, which<br />every link a mail carries is built on and the relay accepts links to,<br />must be one of them or end in a dot and one of them. Whoever writes a<br />Company chooses that address, so the class bounds it: a company outside<br />them gets no key, and its pods are held back as they are. |  | MaxItems: 16 <br />MinItems: 1 <br />items:MaxLength: 253 <br />items:Pattern: `^([a-z0-9]([-a-z0-9]*[a-z0-9])?\.)*[a-z0-9]([-a-z0-9]*[a-z0-9])?$` <br />Required: \{\} <br /> |
+| `keysNamespace` _string_ | keysNamespace is the relay's namespace. The operator keeps a Secret<br />there for each company, named <company namespace>.<company name> and<br />labelled crewlet.ai/notification-keys=true, that holds the keys the<br />relay accepts from the company, and deletes it with the Company. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$` <br />Required: \{\} <br /> |
+| `keyRotationSeconds` _integer_ | keyRotationSeconds is how long a company's engine signs with one key<br />before the operator rotates it. A rotation adds the new key to the<br />relay's Secret, gives it to the engine five minutes later, which<br />restarts the company's data pods, and removes the old key an hour<br />after every data pod runs with the new one. Unset, a key is replaced<br />only when its entry leaves the relay's Secret. |  | Minimum: 86400 <br />Optional: \{\} <br /> |
 
 
 #### PreflightMode

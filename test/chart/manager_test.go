@@ -74,6 +74,28 @@ func TestManagerWrites(t *testing.T) {
 		}), "the operator writes only Secrets of type Opaque")
 	})
 
+	t.Run("writes, rotates and deletes a company's platform mail keys in a relay's namespace", func(t *testing.T) {
+		// A class's spec.platformMail has the operator keep a Secret of each
+		// company's keys in the relay's namespace, which is neither the
+		// Company's nor one the operator created.
+		relay := namespace(t, "mail-relay", nil).Name
+		labels := map[string]string{"crewlet.ai/notification-keys": "true", companyLabel: tenantName,
+			"crewlet.ai/company-namespace": ns}
+		maps.Copy(labels, managedBy)
+		keys := &corev1.Secret{
+			Namespace: relay, Name: ns + "." + tenantName, Labels: labels,
+			Annotations: map[string]string{"crewlet.ai/link-hosts": "acme.example.com"},
+			Data:        map[string][]byte{"6f1c0a9e2b7d4c3a8e5f1b2c3d4e5f60": make([]byte, 32)},
+		}
+		expect(t, m.Create(ctx, keys), "")
+		rotated := keys.DeepCopy()
+		rotated.Data["0a1b2c3d4e5f60718293a4b5c6d7e8f9"] = make([]byte, 32)
+		expect(t, m.Patch(ctx, rotated, client.MergeFrom(keys)), "")
+		expect(t, m.Delete(ctx, rotated), "")
+		expect(t, m.Create(ctx, &corev1.Secret{Namespace: relay, Name: ns + ".unlabelled"}),
+			"the operator writes only objects labelled app.kubernetes.io/managed-by=crewlet-operator")
+	})
+
 	t.Run("changes someone else's Secret only to adopt it, and deletes none", func(t *testing.T) {
 		theirs := &corev1.Secret{Namespace: ns, Name: "theirs", Data: map[string][]byte{"k": []byte("v")}}
 		if err := admin.Create(ctx, theirs); err != nil {

@@ -2,6 +2,7 @@ package render
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"maps"
 	"os"
@@ -713,6 +714,9 @@ func TestBootstrapCredentialsSitOnlyAtMarkedPositions(t *testing.T) {
 			}
 			if in.Objects != nil {
 				credentials = append(credentials, in.Objects.SecretAccessKey)
+			}
+			if in.PlatformMail != nil {
+				credentials = append(credentials, base64.StdEncoding.EncodeToString(in.PlatformMail.Key))
 			}
 			placed := 0
 			visitLeaves(t, doc.YAML, func(p Path, v any) {

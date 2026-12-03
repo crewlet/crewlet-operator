@@ -550,6 +550,17 @@ And a third while the company's class sets `spec.operate`:
   `RuntimeReady=False OperateCredentialInvalid`
   ([The operate grant](../concepts/runtime.md#the-operate-grant)).
 
+And, while the company's class sets `spec.platformMail`, one outside the
+company's namespaces:
+
+- `<company namespace>.<company>` in the mail relay's namespace (the class's
+  `keysNamespace`): the keys the relay accepts from the company's engine,
+  each under its id, of which the engine's `crewlet.yaml` holds the active
+  one. The operator mints, rotates and deletes them; deleting the Secret, or
+  a key's entry, has it mint a new key and roll the data pod, which is how a
+  key that leaked is replaced at once
+  ([Platform mail](../concepts/runtime.md#platform-mail)).
+
 Deleting the tokens Secret makes the operator generate new tokens and roll
 the data pod; consumers then read the new one from the access Secret. The
 tokens keep their ids, and Crewlet keeps a dashboard session opened with a

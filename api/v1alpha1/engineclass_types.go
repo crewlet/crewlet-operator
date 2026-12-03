@@ -1398,6 +1398,62 @@ type TelemetrySettings struct {
 	HeadersSecretRef NamespacedSecretKeyReference `json:"headersSecretRef,omitzero"`
 }
 
+// PlatformMailSettings has each company's engine hand the mail it sends on
+// the platform's behalf (an invitation, say) to a relay the platform runs,
+// rather than send it itself. The operator mints a key for each company,
+// gives it to the engine (Crewlet's platform_mail) and publishes it to the
+// relay in a Secret of the relay's namespace, so the relay can tell which
+// company each mail is from.
+type PlatformMailSettings struct {
+	// url is where each company's engine posts its platform mail, signed
+	// with its company's key: Crewlet's platform_mail.url. The data pods
+	// must reach it: under networkPolicy mode Isolated, name the relay's
+	// pods in networkPolicy.egress.to. Every link a mail carries is built on
+	// where people reach the company, so each company must be reached over
+	// https on the default port, or its pods are held back.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=2048
+	// +kubebuilder:validation:XValidation:rule="isURL(self) && url(self).getScheme() in ['http', 'https'] && url(self).getHostname() != ''",message="url must be an absolute http or https URL"
+	// +kubebuilder:validation:XValidation:rule="!self.matches('^[^:/?#]+://[^/?#]*@')",message="url may not hold a user name or password: the engine signs each mail with its company's key instead"
+	// +kubebuilder:validation:XValidation:rule="!self.contains('?') && !self.contains('#')",message="url may not carry a query or a fragment: Crewlet refuses to start on one"
+	URL string `json:"url,omitempty"`
+
+	// allowedLinkDomains are the domains each company of the class may be
+	// reached under: the host of its status.endpoints.dashboardBaseURL, which
+	// every link a mail carries is built on and the relay accepts links to,
+	// must be one of them or end in a dot and one of them. Whoever writes a
+	// Company chooses that address, so the class bounds it: a company outside
+	// them gets no key, and its pods are held back as they are.
+	// +required
+	// +listType=set
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=16
+	// +kubebuilder:validation:items:MaxLength=253
+	// +kubebuilder:validation:items:Pattern=`^([a-z0-9]([-a-z0-9]*[a-z0-9])?\.)*[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
+	AllowedLinkDomains []string `json:"allowedLinkDomains,omitempty"`
+
+	// keysNamespace is the relay's namespace. The operator keeps a Secret
+	// there for each company, named <company namespace>.<company name> and
+	// labelled crewlet.ai/notification-keys=true, that holds the keys the
+	// relay accepts from the company, and deletes it with the Company.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=63
+	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
+	KeysNamespace string `json:"keysNamespace,omitempty"`
+
+	// keyRotationSeconds is how long a company's engine signs with one key
+	// before the operator rotates it. A rotation adds the new key to the
+	// relay's Secret, gives it to the engine five minutes later, which
+	// restarts the company's data pods, and removes the old key an hour
+	// after every data pod runs with the new one. Unset, a key is replaced
+	// only when its entry leaves the relay's Secret.
+	// +optional
+	// +kubebuilder:validation:Minimum=86400
+	KeyRotationSeconds int32 `json:"keyRotationSeconds,omitempty"`
+}
+
 // EngineServiceAccount is what a class adds to the ServiceAccount the operator
 // creates for each Company's engine pods.
 // +kubebuilder:validation:MinProperties=1
@@ -1766,6 +1822,12 @@ type EngineClassSpec struct {
 	// nothing.
 	// +optional
 	Telemetry TelemetrySettings `json:"telemetry,omitzero"`
+
+	// platformMail hands each company's platform mail to a relay the
+	// platform runs. Unset, the engine is given no relay and the operator
+	// mints no key.
+	// +optional
+	PlatformMail PlatformMailSettings `json:"platformMail,omitzero"`
 
 	// retention is who answers for backups.
 	// +optional

@@ -131,7 +131,8 @@ func (r *CompanyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		class                 *crewletaiv1alpha1.EngineClass
 		isAccepted, finished  bool
 		runErr, namespacesErr error
-		// again is how soon the Company is looked at again unasked.
+		// again is how soon the Company is looked at again unasked: a step the
+		// runtime waits on, or the next look at a class's objects.
 		again time.Duration
 	)
 	// WHATEVER STOPS THE RECONCILE BELOW, an error or a panic included, a class that publishes no
@@ -280,7 +281,9 @@ func (r *CompanyReconciler) reconcileAllowed(
 			}
 			return namespacesErr, again, nil
 		}
-		return namespacesErr, again, r.reconcileRuntime(ctx, company, class)
+		// The sooner of the objects' next look and a step the runtime waits on.
+		due, err := r.reconcileRuntime(ctx, company, class)
+		return namespacesErr, soonest(ctrl.Result{RequeueAfter: again}, ctrl.Result{RequeueAfter: due}).RequeueAfter, err
 	case suspended(company):
 		return nil, 0, r.stop(ctx, company)
 	}
