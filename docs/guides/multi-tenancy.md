@@ -218,6 +218,13 @@ its engine and data stay where they ran, and it reports `Accepted=False`
 with `NamespacesModeChanged` until it runs with a class of its old mode
 again, or is deleted and created again.
 
+The namespaces a Company owns are the ones that carry its UID, and they must
+name one place: one workload namespace and one boxes namespace named after
+it with `-box`. Only an administrator's relabelling can make more, and then
+the Company reports `Accepted=False` with `NamespacesAmbiguous`, naming
+them, and its engine is left as it is until the `crewlet.ai/company-uid`
+label is taken off the namespaces that are not the Company's.
+
 The manager needs the rights to create namespaces and write quotas and
 limit ranges, which are off by default
 ([Namespaces for each company](installing.md#namespaces-for-each-company)).
@@ -341,8 +348,10 @@ Jobs, ServiceAccount and every other Secret, the bootstrap Secrets with the
 class's and the Company's values among them. The finalizer finds the
 workload namespace by the Company's UID, and keeps the Company until it
 knows the engine there has stopped. A Company created again with the same name in the
-same namespace finds it and reports `NamespaceRetained`: it is never adopted
-on its own. To let the new Company go on, an administrator either deletes
+same namespace finds it and reports `NamespaceRetained`, naming it, under
+any class with this mode: it is found by its labels, not its name, so a kept
+namespace named with the prefix of a class the deleted Company moved from is
+found too. It is never adopted on its own. To let the new Company go on, an administrator either deletes
 the kept namespace:
 
 ```sh

@@ -89,10 +89,25 @@ func companyOf(obj client.Object, company string) client.ObjectKey {
 // the first, which keeps running unmanaged; moving the data is not the
 // operator's to decide. A class of the same mode runs it where it ran: the
 // Company keeps the namespaces it owns (keptNamespaceNames, ADR-0010), which
-// status.namespaces holds (ownedNamespaces).
+// status.namespaces holds (ownedNamespaces). Owned namespaces that name no
+// one place (ambiguousNamespaces) refuse it whatever its class.
 func (r *CompanyReconciler) placeUnchanged(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 ) (*metav1.Condition, error) {
+	if c.Status.Namespaces != (crewletaiv1alpha1.CompanyNamespacesStatus{}) {
+		namespaces, err := r.ownedNamespaceList(ctx, c)
+		if err != nil {
+			return nil, err
+		}
+		if why := ambiguousNamespaces(namespaces); why != "" {
+			return &metav1.Condition{
+				Status: metav1.ConditionFalse, Reason: crewletaiv1alpha1.ReasonNamespacesAmbiguous,
+				Message: fmt.Sprintf("The namespaces of this Company do not name one place for its engine: %s. Its engine "+
+					"is left as it is until an administrator takes %s off the namespaces that are not this Company's.",
+					why, crewletaiv1alpha1.CompanyUIDLabel),
+			}, nil
+		}
+	}
 	perCompany := class.Spec.Namespaces.Mode == crewletaiv1alpha1.CompanyNamespacesPerCompany
 	owned := c.Status.Namespaces.Workload
 	refuse := func(why string) *metav1.Condition {

@@ -143,6 +143,10 @@ constraints below.
   or in a workload namespace), `NamespacesClassChanged` for a PerCompany
   class whose prefix names another workload namespace. Moving its data is not
   the operator's to decide, and it is created again to move.
+  (Superseded in part by
+  [ADR-0010](0010-keep-a-companys-namespaces-when-it-changes-class.md): a
+  Company that changes to another PerCompany class keeps its namespaces, and
+  only `NamespacesModeChanged` remains.)
 - **What the record may ask for.** A Company names its class, as before,
   and its `deletionPolicy` decides whether the workload namespace is kept. It
   cannot name its namespaces or set their labels, quota, limits or network

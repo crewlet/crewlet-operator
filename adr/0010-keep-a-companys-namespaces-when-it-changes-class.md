@@ -1,13 +1,23 @@
 # ADR-0010: Keep a company's namespaces when it changes class
 
 - **Status:** accepted
-- **Authority:** `internal/controller` (`company_place.go`, `company_namespaces.go`)
+- **Authority:** `internal/controller` (`company_place.go`, `company_namespaces.go`),
+  with the admission policy in `config/company-namespaces/labels_policy.yaml`
 - **Enforced-by:** the controller suite's "A class's per-company namespaces"
-  specs that keep the namespaces of a Company that names another class with
-  namespaces, or whose default class moves to one, that give a Company of a
-  moved one's name the names of the class it joins, that drop a label its
-  class no longer sets, and that refuse a Company moving between the two
-  modes; `TestACompanyKeepsTheNamesOfTheNamespacesItOwns`
+  specs "keeps the namespaces of a Company that names another class with
+  namespaces, under that class's guards", "finishes a move whose guards the
+  API server refused right after the class changed", "keeps the namespaces
+  of a Company whose default class moves to another class with namespaces",
+  "gives a Company of a moved one's name the names of the class it joins",
+  "refuses a Company the namespaces a moved one keeps would go to, under a
+  new class of the old prefix", "finds the workload namespace a moved Company
+  kept under Retain when it is created again under its new class", "refuses
+  a Company whose namespaces name no one place, and leaves its engine as it
+  is", "drops a label its class no longer sets, and keeps one somebody else
+  set", and the two that refuse a Company moving between the modes;
+  `TestACompanyKeepsTheNamesOfTheNamespacesItOwns`,
+  `TestStaleLabelsAreTheClassLabelsTheOperatorWroteAlone`,
+  `TestOnlyTheOperatorLabelsACompanysNamespace`
 
 ## Context
 
@@ -53,6 +63,24 @@ Company's own, and moving the data is not the operator's to decide.
 An older Company of a name holds the names a class's prefix gives that name
 only while it owns no namespaces: one that moved in from another class keeps
 its own, so it never keeps a newer Company of its name from the new class's.
+
+Since a name no longer says which namespaces are a Company's, the operator
+holds what does to one answer:
+
+- A Company that owns no namespace looks for a workload namespace a deleted
+  Company of its name and namespace kept under `Retain` by that namespace's
+  labels, whatever its prefix, and reports `NamespaceRetained` naming it,
+  rather than creating new namespaces and a new keyring beside the kept data.
+- The namespaces that carry a Company's UID must be one workload namespace
+  and one boxes namespace named after it with `-box`. Anything else, which
+  only an administrator's relabelling makes, refuses the Company
+  (`Accepted=False`, `NamespacesAmbiguous`) and leaves its engine as it is.
+- The `company-namespace-labels` admission policy keeps everyone but the
+  manager and the cluster's administrators from changing or removing the
+  `app.kubernetes.io/component` of a namespace the operator created, as
+  ADR-0009 says of the operator's labels, so that nobody turns a company's
+  workload namespace into its boxes namespace; on any other namespace the
+  label stays anyone's.
 
 ## Consequences
 

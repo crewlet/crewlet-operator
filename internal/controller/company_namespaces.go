@@ -330,10 +330,7 @@ func (r *CompanyReconciler) inspectNamespace(
 	case !ns.DeletionTimestamp.IsZero():
 		return nil, &metav1.Condition{Reason: crewletaiv1alpha1.ReasonNamespaceTerminating, Message: terminating(ns)}, nil
 	case l[crewletaiv1alpha1.CompanyUIDLabel] != string(c.UID):
-		return nil, &metav1.Condition{Reason: crewletaiv1alpha1.ReasonNamespaceRetained, Message: fmt.Sprintf(
-			"Namespace %s is the %s namespace a deleted Company of this name kept under deletionPolicy Retain, and is "+
-				"never adopted on its own. An administrator deletes it, or labels it %s=%s to give it to this Company.",
-			name, component, crewletaiv1alpha1.CompanyUIDLabel, c.UID)}, nil
+		return nil, retained(c, name, component), nil
 	}
 	return ns, nil, nil
 }
@@ -552,6 +549,9 @@ func (r *CompanyReconciler) namesFree(
 				"with namespaces mode PerCompany, whose companies' namespaces its own could take; see the class's Accepted condition.",
 			class.Name)}, nil
 	}
+	if kept, err := r.retainedElsewhere(ctx, c); err != nil || kept != nil {
+		return kept, err
+	}
 	// A name whose namespaces exist is decided by whose UID they carry
 	// (inspectNamespace): a holder keeps its names whatever Company of the
 	// name appears or switches to the class later. Only names nobody holds
@@ -756,19 +756,12 @@ func (r *CompanyReconciler) ownedNamespaces(
 	ctx context.Context, c *crewletaiv1alpha1.Company,
 ) (crewletaiv1alpha1.CompanyNamespacesStatus, error) {
 	var owned crewletaiv1alpha1.CompanyNamespacesStatus
-	namespaces := &corev1.NamespaceList{}
-	if err := r.APIReader.List(ctx, namespaces, client.MatchingLabels{
-		managedByLabel:                    FieldOwner,
-		crewletaiv1alpha1.CompanyUIDLabel: string(c.UID),
-	}); err != nil {
-		return owned, fmt.Errorf("listing the namespaces of Company %s/%s: %w", c.Namespace, c.Name, err)
+	namespaces, err := r.ownedNamespaceList(ctx, c)
+	if err != nil {
+		return owned, err
 	}
-	for i := range namespaces.Items {
-		ns := &namespaces.Items[i]
-		if ns.Labels[crewletaiv1alpha1.CompanyLabel] != c.Name || ns.Labels[crewletaiv1alpha1.CompanyNamespaceLabel] != c.Namespace {
-			continue
-		}
-		switch ns.Labels[componentLabel] {
+	for i := range namespaces {
+		switch ns := &namespaces[i]; ns.Labels[componentLabel] {
 		case crewletaiv1alpha1.NamespaceComponentWorkload:
 			owned.Workload = ns.Name
 		case crewletaiv1alpha1.NamespaceComponentBoxes:
@@ -776,6 +769,86 @@ func (r *CompanyReconciler) ownedNamespaces(
 		}
 	}
 	return owned, nil
+}
+
+// ownedNamespaceList is every namespace that carries the Company's UID and
+// identity, read from the API server: ownedNamespaces' answer, and what
+// ambiguousNamespaces holds to one workload and one boxes namespace.
+func (r *CompanyReconciler) ownedNamespaceList(ctx context.Context, c *crewletaiv1alpha1.Company) ([]corev1.Namespace, error) {
+	namespaces := &corev1.NamespaceList{}
+	if err := r.APIReader.List(ctx, namespaces, client.MatchingLabels{
+		managedByLabel:                    FieldOwner,
+		crewletaiv1alpha1.CompanyUIDLabel: string(c.UID),
+	}); err != nil {
+		return nil, fmt.Errorf("listing the namespaces of Company %s/%s: %w", c.Namespace, c.Name, err)
+	}
+	owned := namespaces.Items[:0]
+	for i := range namespaces.Items {
+		if ns := &namespaces.Items[i]; ns.Labels[crewletaiv1alpha1.CompanyLabel] == c.Name &&
+			ns.Labels[crewletaiv1alpha1.CompanyNamespaceLabel] == c.Namespace {
+			owned = append(owned, *ns)
+		}
+	}
+	return owned, nil
+}
+
+// ambiguousNamespaces says why the namespaces that carry a Company's UID do
+// not name one place for its engine and boxes, or returns "": more than one of
+// a component, or a boxes namespace not named after the workload one. Only an
+// administrator's relabelling makes either, and the operator then picks none.
+func ambiguousNamespaces(namespaces []corev1.Namespace) string {
+	byComponent := map[string][]string{}
+	for i := range namespaces {
+		component := namespaces[i].Labels[componentLabel]
+		byComponent[component] = append(byComponent[component], namespaces[i].Name)
+	}
+	for _, component := range []string{crewletaiv1alpha1.NamespaceComponentWorkload, crewletaiv1alpha1.NamespaceComponentBoxes} {
+		if names := byComponent[component]; len(names) > 1 {
+			slices.Sort(names)
+			return fmt.Sprintf("namespaces %s all carry its UID as its %s namespace", strings.Join(names, ", "), component)
+		}
+	}
+	workload, boxes := byComponent[crewletaiv1alpha1.NamespaceComponentWorkload], byComponent[crewletaiv1alpha1.NamespaceComponentBoxes]
+	if len(workload) == 1 && len(boxes) == 1 && boxes[0] != workload[0]+boxesNamespaceTail {
+		return fmt.Sprintf("its boxes namespace %s is not named after its workload namespace %s", boxes[0], workload[0])
+	}
+	return ""
+}
+
+// retainedElsewhere returns NamespaceRetained for a Company that owns no
+// namespace while a workload namespace a deleted Company of its name and
+// namespace kept under Retain exists under any name, the prefix of a class it
+// moved from included (ADR-0010), or nil: it is never adopted on its own.
+func (r *CompanyReconciler) retainedElsewhere(ctx context.Context, c *crewletaiv1alpha1.Company) (*metav1.Condition, error) {
+	if c.Status.Namespaces != (crewletaiv1alpha1.CompanyNamespacesStatus{}) {
+		return nil, nil
+	}
+	namespaces := &corev1.NamespaceList{}
+	if err := r.APIReader.List(ctx, namespaces, client.MatchingLabels{
+		managedByLabel:                          FieldOwner,
+		componentLabel:                          crewletaiv1alpha1.NamespaceComponentWorkload,
+		crewletaiv1alpha1.CompanyLabel:          c.Name,
+		crewletaiv1alpha1.CompanyNamespaceLabel: c.Namespace,
+	}); err != nil {
+		return nil, fmt.Errorf("listing the workload namespaces kept for Company %s/%s: %w", c.Namespace, c.Name, err)
+	}
+	for i := range namespaces.Items {
+		ns := &namespaces.Items[i]
+		if ns.DeletionTimestamp.IsZero() && ns.Labels[crewletaiv1alpha1.CompanyUIDLabel] != string(c.UID) {
+			return retained(c, ns.Name, crewletaiv1alpha1.NamespaceComponentWorkload), nil
+		}
+	}
+	return nil, nil
+}
+
+// retained is NamespaceRetained for a namespace a deleted Company of the
+// Company's name and namespace kept, which names it: it held this Company's
+// name, never another Company's.
+func retained(c *crewletaiv1alpha1.Company, name, component string) *metav1.Condition {
+	return &metav1.Condition{Reason: crewletaiv1alpha1.ReasonNamespaceRetained, Message: fmt.Sprintf(
+		"Namespace %s is the %s namespace a deleted Company of this name kept under deletionPolicy Retain, and is "+
+			"never adopted on its own. An administrator deletes it, or labels it %s=%s to give it to this Company.",
+		name, component, crewletaiv1alpha1.CompanyUIDLabel, c.UID)}
 }
 
 // guardNames are the names of the guards the operator keeps in a Company's
