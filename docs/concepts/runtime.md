@@ -1262,7 +1262,7 @@ company.
 
 ### Usage totals
 
-Whatever reads the company from the cluster (a control plane, a report) gets
+Whatever reads the company from the cluster (a dashboard, a report) gets
 its cumulative usage from `status.usageTotals`, without calling the engine.
 Where the class sets `spec.operate` and the engine announces the
 `operate.usage_totals` feature, the config reconciler reads
@@ -1277,7 +1277,7 @@ status:
   usageTotals:
     source: 0f8e2c4a-6a52-4f8e-9d1b-3c7a9e5b2d10
     epoch: 019a3f5e-7c41-7b2a-9e6d-2f4c8a1b0e93
-    observedAt: "2026-12-01T08:30:00Z"
+    observedAt: "2026-12-01T08:30:00.123456Z"
     meters:
     - name: agent_runs
       total: 1840
@@ -1294,25 +1294,38 @@ status:
 - **A series is a `source` and an `epoch`.** Within one, no total ever
   decreases; a new epoch (after a restore of the engine) is a new series,
   whose totals may start lower. `observedAt` is the answering engine node's
-  clock when it answered, the reading's time.
+  clock when it answered, the reading's time, kept to the microsecond.
 - **Every meter the engine lists is copied**, sorted by name, a meter a later
   engine adds included; ignore one you do not know.
-- **Nothing is made up.** A read that fails keeps the last answer, with its
-  `observedAt`, and the condition says why; an answer under the series held
-  with a total below the one held is not recorded. A read never fails the
-  reconcile.
+- **Nothing is made up.** The totals are read on their interval whatever
+  became of the document: while the engine is down, rolling out or refusing
+  a document, a read that is due and cannot be made, or fails, keeps the
+  last answer, with its `observedAt`, and the condition turns Unknown and
+  says why. An answer the engine gives outside its contract (no meter, a
+  total that is not a whole number from 0 up, the zero instant) is not
+  recorded. A read never fails the reconcile.
+- **No total here ever falls.** Under the series held, an answer with a
+  total below the one held, or without a meter held, is not recorded. A
+  meter missing counts as going back: recording the answer would drop a
+  total a reader holds. Until the engine lists that meter again or begins a
+  new epoch (as after it was rolled back past the release that added the
+  meter), no answer is recorded and every meter's total stays where it is.
 - The status is patched with the config reconciler's other fields, under an
-  optimistic lock, so no other writer's fields are touched.
+  optimistic lock, so no other writer's fields are touched. A write that
+  meets a newer Company weighs the answer again against the totals it holds.
 
 `UsageTotalsReported`, which a Company whose class sets no grant does not
-carry (its last `usageTotals` stay):
+carry (its last `usageTotals` stay). Read `status.usageTotals` as current
+only while it is True: any other status, False `UsageTotalsUnserved` and
+False `UsageTotalsWentBack` included, means the totals are the last ones
+recorded, as of their `observedAt`, and not the engine's now.
 
 | Status | Reason | When |
 |---|---|---|
 | True | `UsageTotalsReported` | `status.usageTotals` is the engine's latest answer. |
 | False | `UsageTotalsUnserved` | The engine does not announce `operate.usage_totals`: it is a version that serves no totals. It is read again on the next interval. |
-| False | `UsageTotalsWentBack` | The engine answered a total below the one held under the same source and epoch, which it never does within a series. The answer is not recorded. |
-| Unknown | `UsageTotalsNotReported` | The engine does not serve its operate routes to the operator yet (`OperateServed`), or its answer could not be read; the message says why and names the answer kept. |
+| False | `UsageTotalsWentBack` | Under the source and epoch held, the engine answered a total below the one held, or no longer lists a meter held, which it never does within a series. The answer is not recorded, and none is until the engine lists every meter held at least as high again or begins a new epoch. |
+| Unknown | `UsageTotalsNotReported` | A read was due and could not be made or failed: the engine does not run, its data pods do not all run the current crewlet.yaml (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), or its answer could not be read or broke the contract. The message says why and names the answer kept. |
 
 `Ready` does not include it.
 
