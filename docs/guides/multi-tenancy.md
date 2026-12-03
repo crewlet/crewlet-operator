@@ -357,7 +357,9 @@ lists objects. It does not watch kinds only a class names, so a change
 somebody makes to one, or its deletion, stands until then. An object of the
 name that it did not apply is never adopted: the Company reports
 `NamespacesReady=False` with `ObjectNameTaken`, naming it, until it is
-deleted, and the namespaces stay guarded and the engine runs on.
+deleted. Every other object of the class is still applied in both
+namespaces, and the namespaces stay guarded; an engine that already runs
+runs on, and none is started for a Company that has none yet.
 
 It records the kinds it applied in the namespace's `crewlet.ai/applied-kinds`
 annotation, which only the operator may write (the labels policy below), and
@@ -409,7 +411,9 @@ company's namespace:
   syncs), which would start pods the class never sees;
 - a network plugin's own policy kinds, whose rules can admit what
   `crewlet-default-deny` refuses;
-- EndpointSlices, which can point a Service at any address;
+- Endpoints and EndpointSlices, which can point a Service at any address;
+- HorizontalPodAutoscalers, which can scale the engine's StatefulSets away
+  from what the class sizes them to;
 - a ConfigMap named `kube-root-ca.crt`, which Kubernetes keeps in every
   namespace;
 - route kinds other than `HTTPRoute`, which can expose the engine on hosts
@@ -429,6 +433,9 @@ object`, and changes or deletes only such an object. Beside
 ([Namespaces for each company](installing.md#namespaces-for-each-company)).
 An object of a kind the manager may not write is refused by the API server,
 and the Companies report `GuardsNotApplied` with the API server's message.
+Like any guard the API server refuses, it holds back every change to a
+running engine (a new image, resources, a class's change) until the rights
+are granted; a suspension still goes through.
 
 Each namespace carries the class's `labels`, and the operator's own:
 `app.kubernetes.io/managed-by: crewlet-operator`,
@@ -448,7 +455,8 @@ administrators write. The Company names its class, and its
 `NamespacesReady` reports the namespaces, and `Ready` waits on it; the
 operator starts no engine for the Company until it is `True`, and changes a
 running one only while it is, or while only a class's object is held back
-(`ObjectRefused`, `ObjectNameTaken`). A suspension reaches the engine
+(`ObjectRefused`, `ObjectNameTaken`): an engine whose data StatefulSet
+exists runs on, and none is started. A suspension reaches the engine
 whatever it says:
 
 | Status | Reason | When |
@@ -460,9 +468,9 @@ whatever it says:
 | False | `NameReserved` | The Company's name ends in `-box`, or would give one of its engine's objects the name of a guard (`crewlet-boxes-to` would name its policy `crewlet-boxes-to-engine`). |
 | False | `PrefixConflict` | The class's prefix conflicts with an older class's. |
 | False | `NamespacesNotDeleted` | The Company was deleted and the operator may not delete its namespaces: the company namespace rights were taken away. The Company is kept until they are back. |
-| False | `ObjectRefused` | An object the class lists for each company's namespaces is refused ([Objects of the platform's own](#objects-of-the-platforms-own)); the message names the class, whose `Accepted` condition names the object. Namespaces that exist stay guarded and their engine runs on; none are created. |
-| False | `ObjectNameTaken` | An object of a name the class's objects give exists in one of the namespaces and is not one the operator applied; the message names it. It is never adopted; the namespaces stay guarded and the engine runs on. |
-| False | `GuardsNotApplied` | The API server refused a namespace or a guard, for example because the manager lacks the rights; the message says why, and the operator retries. |
+| False | `ObjectRefused` | An object the class lists for each company's namespaces is refused ([Objects of the platform's own](#objects-of-the-platforms-own)); the message names the class, whose `Accepted` condition names the object. Namespaces that exist stay guarded and an engine that already runs runs on; no namespace is created and no engine started. |
+| False | `ObjectNameTaken` | An object of a name the class's objects give exists in one of the namespaces and is not one the operator applied; the message names it. It is never adopted; every other object is applied, the namespaces stay guarded, an engine that already runs runs on, and none is started. |
+| False | `GuardsNotApplied` | The API server refused a namespace, a guard or a class's object, for example because the manager lacks the rights; the message says why, and the operator retries. Changes to a running engine wait; a suspension goes through. |
 
 Neither namespace is created until both names are free or the Company's.
 

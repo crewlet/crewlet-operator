@@ -275,7 +275,11 @@ func (r *CompanyReconciler) reconcileAllowed(
 		if listsObjects(class) {
 			again = objectsResync
 		}
-		if !namespacesAllowRuntime(company, class) {
+		allowed, err := r.namespacesAllowRuntime(ctx, company, class)
+		if err != nil {
+			return namespacesErr, again, err
+		}
+		if !allowed {
 			if suspended(company) {
 				return namespacesErr, again, r.stop(ctx, company)
 			}

@@ -1466,6 +1466,17 @@ var _ = Describe("A class's per-company namespaces", func() {
 		objectIn(podPolicyGVK, workload, "guarded")
 		objectIn(podPolicyGVK, workload, policyName)
 		Expect(namespaceNamed(workload).Annotations).To(HaveKeyWithValue(appliedKindsAnnotation, "PodPolicy.example.com"))
+
+		By("a record naming a cluster-scoped kind, and a namespace labelled as a class's object")
+		bystander := &corev1.Namespace{GenerateName: "objrec-bystander-", Labels: objectLabels(got, crewletaiv1alpha1.NamespaceComponentWorkload)}
+		Expect(k8sClient.Create(ctx, bystander)).To(Succeed())
+		updateLive(namespaceNamed(workload), func(ns *corev1.Namespace) {
+			ns.Annotations[appliedKindsAnnotation] = "Namespace,PodPolicy.example.com"
+		})
+		Expect(namespacesReady(reconciled(c)).Status).To(Equal(metav1.ConditionTrue))
+		Expect(namespaceNamed(bystander.Name).DeletionTimestamp).To(BeNil(), "a forged record pruned across the cluster")
+		Expect(namespaceNamed(workload).DeletionTimestamp).To(BeNil())
+		Expect(namespaceNamed(workload).Annotations).To(HaveKeyWithValue(appliedKindsAnnotation, "PodPolicy.example.com"))
 	})
 
 	It("reports, without holding anything up, a recorded kind it may no longer list", func() {
@@ -1543,7 +1554,10 @@ var _ = Describe("A class's per-company namespaces", func() {
 		objectIn(podPolicyGVK, workload, policyName)
 
 		updateLive(class, func(c *crewletaiv1alpha1.EngineClass) {
-			c.Spec.Namespaces.PerCompany.Workload.Objects = []crewletaiv1alpha1.NamespaceObject{podPolicy(policyName), podPolicy("theirs")}
+			c.Spec.Namespaces.PerCompany.Workload.Objects = []crewletaiv1alpha1.NamespaceObject{
+				podPolicy("theirs"), podPolicy(policyName), podPolicy(policyName + "-v2"),
+			}
+			c.Spec.Namespaces.PerCompany.Boxes.Objects = []crewletaiv1alpha1.NamespaceObject{podPolicy(policyName)}
 		})
 		theirs := &unstructured.Unstructured{}
 		theirs.SetGroupVersionKind(podPolicyGVK)
@@ -1556,10 +1570,52 @@ var _ = Describe("A class's per-company namespaces", func() {
 		Expect(condition.Message).To(ContainSubstring(workload + "/theirs"))
 		Expect(objectIn(podPolicyGVK, workload, "theirs").GetLabels()).NotTo(HaveKey(managedByLabel))
 		Expect(dataStatefulSetsOf(got)).To(HaveLen(1), "the engine stopped for an object it could not apply")
+		_, boxes := namesOf(got, class)
+		objectIn(podPolicyGVK, workload, policyName+"-v2")
+		objectIn(podPolicyGVK, boxes, policyName)
 
 		Expect(k8sClient.Delete(ctx, theirs)).To(Succeed())
 		Expect(namespacesReady(reconciled(c)).Status).To(Equal(metav1.ConditionTrue))
 		objectIn(podPolicyGVK, workload, "theirs")
+	})
+
+	It("starts no engine for a new Company while an object of its class's names is taken", func() {
+		class := perCompanyClass("objfresh-", func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.Namespaces.PerCompany.Workload.Objects = []crewletaiv1alpha1.NamespaceObject{
+				podPolicy("theirs"), podPolicy(policyName),
+			}
+			c.Spec.Namespaces.PerCompany.Boxes.Objects = []crewletaiv1alpha1.NamespaceObject{podPolicy(policyName)}
+		})
+		c := company(class.Name)
+
+		By("a first reconcile that creates the namespaces and stops before the objects")
+		r := newReconciler()
+		r.Client = refusedQuotas{k8sClient}
+		_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
+		Expect(err).To(HaveOccurred())
+		got := &crewletaiv1alpha1.Company{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), got)).To(Succeed())
+		noEngine(got)
+		workload, boxes := namesOf(got, class)
+		namespaceNamed(workload)
+
+		theirs := &unstructured.Unstructured{}
+		theirs.SetGroupVersionKind(podPolicyGVK)
+		theirs.SetNamespace(workload)
+		theirs.SetName("theirs")
+		Expect(k8sClient.Create(ctx, theirs)).To(Succeed())
+
+		got = reconciled(c)
+		Expect(namespacesReady(got).Reason).To(Equal(crewletaiv1alpha1.ReasonObjectNameTaken))
+		Expect(got.Status.Namespaces.Workload).To(Equal(workload))
+		noEngine(got)
+		objectIn(podPolicyGVK, workload, policyName)
+		objectIn(podPolicyGVK, boxes, policyName)
+
+		Expect(k8sClient.Delete(ctx, theirs)).To(Succeed())
+		got = reconciled(c)
+		Expect(namespacesReady(got).Status).To(Equal(metav1.ConditionTrue))
+		Expect(dataStatefulSetsOf(got)).To(HaveLen(1))
 	})
 
 	It("looks at a Company again every few minutes while its class lists objects", func() {

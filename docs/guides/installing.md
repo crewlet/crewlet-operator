@@ -135,8 +135,7 @@ spec:
       operations: [CREATE, UPDATE, DELETE]
   matchConditions:
   - name: manager
-    expression: >-
-      request.userInfo.username == 'system:serviceaccount:crewlet-operator-system:crewlet-operator-controller-manager'
+    expression: request.userInfo.username == 'system:serviceaccount:crewlet-operator-system:crewlet-operator-controller-manager'
   variables:
   - name: companyNamespace
     expression: >-
@@ -153,9 +152,13 @@ spec:
       oldObject.?metadata.?labels.orValue({})[?'crewlet.ai/role'].orValue('') == 'object'
   validations:
   - expression: variables.companyNamespace
-    message: the operator writes a class's objects only in a namespace it created for a company
+    messageExpression: >-
+      request.resource.resource + ' ' + request.namespace + '/' + request.name +
+      ": the operator writes a class's objects only in a namespace it created for a company"
   - expression: request.operation == 'DELETE' || variables.classObject
-    message: the operator writes only a class's objects
+    message: >-
+      the operator writes only a class's objects, labelled app.kubernetes.io/managed-by=crewlet-operator
+      and crewlet.ai/role=object
   - expression: request.operation == 'CREATE' || variables.wasClassObject
     message: the operator changes or deletes only a class's objects it applied
 ---

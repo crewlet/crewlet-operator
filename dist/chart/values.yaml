@@ -226,7 +226,8 @@ companyNamespaces:
   ## labels as a class's. Name no kind that runs workloads through a
   ## controller of its own (a serverless, pipeline or delivery tool's custom
   ## resources), a network plugin's policy that can open what crewlet-default-deny
-  ## closes, EndpointSlices, a route kind, a kind that copies Secrets in, or
+  ## closes, Endpoints or EndpointSlices, HorizontalPodAutoscalers, a route
+  ## kind, a kind that copies Secrets in, or
   ## crewlet.ai kinds; the schema below refuses the groups and resources the
   ## class's schema refuses, and the crewlet.ai and admissionregistration.k8s.io
   ## groups.

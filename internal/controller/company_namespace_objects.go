@@ -248,7 +248,8 @@ func namespaceAnnotations(existing *corev1.Namespace, kinds []schema.GroupKind) 
 // adopted: it is returned, and nothing after it is applied.
 func (r *CompanyReconciler) applyNamespaceObjects(
 	ctx context.Context, c *crewletaiv1alpha1.Company, objects []namespaceObject, namespace, component string,
-) (*unstructured.Unstructured, error) {
+) ([]*unstructured.Unstructured, error) {
+	var taken []*unstructured.Unstructured
 	for _, o := range objects {
 		if o.component != component {
 			continue
@@ -260,7 +261,8 @@ func (r *CompanyReconciler) applyNamespaceObjects(
 		err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: namespace, Name: obj.GetName()}, existing)
 		switch {
 		case err == nil && !appliedFor(existing, c, component):
-			return obj, nil
+			taken = append(taken, obj)
+			continue
 		case err != nil && !apierrors.IsNotFound(err):
 			return nil, fmt.Errorf("reading %s %s/%s: %w", obj.GroupVersionKind().GroupKind(), namespace, obj.GetName(), err)
 		}
@@ -280,7 +282,7 @@ func (r *CompanyReconciler) applyNamespaceObjects(
 			return nil, fmt.Errorf("applying %s %s/%s: %w", obj.GroupVersionKind().GroupKind(), namespace, obj.GetName(), err)
 		}
 	}
-	return nil, nil
+	return taken, nil
 }
 
 // pruneNamespaceObjects deletes, from one of the Company's namespaces, every
@@ -309,6 +311,11 @@ func (r *CompanyReconciler) pruneNamespaceObjects(
 		}
 		if err != nil {
 			return nil, fmt.Errorf("finding the kind %s: %w", kind, err)
+		}
+		if mapping.Scope.Name() != meta.RESTScopeNameNamespace {
+			// A list of a cluster-scoped kind ignores the namespace: a record
+			// naming one would prune across the cluster. No class's object is.
+			continue
 		}
 		gvk := mapping.GroupVersionKind
 		list := &metav1.PartialObjectMetadataList{}
@@ -355,8 +362,12 @@ func objectsRefused(class *crewletaiv1alpha1.EngineClass, existing bool) string 
 // objectNameTaken is the NamespacesReady message of a Company one of whose
 // namespaces holds an object of a name its class's objects give, which the
 // operator did not apply.
-func objectNameTaken(obj *unstructured.Unstructured) string {
-	return fmt.Sprintf("%s %s/%s exists and is not one the operator applied for this Company's class, which it never "+
-		"adopts. The namespaces stay guarded and the engine runs on; delete that object, or have the platform rename "+
-		"the class's.", obj.GroupVersionKind().GroupKind(), obj.GetNamespace(), obj.GetName())
+func objectNameTaken(taken []*unstructured.Unstructured) string {
+	names := make([]string, 0, len(taken))
+	for _, obj := range taken {
+		names = append(names, fmt.Sprintf("%s %s/%s", obj.GroupVersionKind().GroupKind(), obj.GetNamespace(), obj.GetName()))
+	}
+	return fmt.Sprintf("%s exists and is not one the operator applied for this Company's class, which it never adopts. "+
+		"The namespaces stay guarded with the class's other objects, and an engine that runs runs on; a new one is not "+
+		"started. Delete that object, or have the platform rename the class's.", strings.Join(names, ", "))
 }

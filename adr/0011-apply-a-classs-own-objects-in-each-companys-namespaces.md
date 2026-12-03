@@ -29,7 +29,9 @@ the namespace with server-side apply after the namespace's own guards, with
 `metadata.namespace` set and its labels (the Company's name and namespace,
 and `crewlet.ai/role: object`, a role of the class's objects alone, never a
 guard's) over the object's own, and fills in nothing else. An object of the
-name that it did not apply is never adopted (`ObjectNameTaken`).
+name that it did not apply is never adopted (`ObjectNameTaken`): the class's
+other objects are still applied, and no engine is started until it is gone,
+though one that already runs runs on.
 
 - **What may be listed.** The schema refuses an object without a name, one
   with `generateName`, and one of a kind that runs pods or grants rights
