@@ -679,6 +679,13 @@ const (
 	// data.
 	ReasonKeyringMissing = "KeyringMissing"
 
+	// ReasonPlatformMailKeysNotPublished is RuntimeReady=False when the
+	// operator could not write the Secret that gives the class's mail relay
+	// the company's platform mail keys (spec.platformMail.keysNamespace):
+	// the engine is given no key the relay does not know, so the data pods
+	// are held back as they are. The message says why.
+	ReasonPlatformMailKeysNotPublished = "PlatformMailKeysNotPublished"
+
 	// ReasonPreviousCompanyObjects is RuntimeReady=False while the keyring
 	// or API tokens Secret of an earlier Company of the same name, deleted
 	// with deletionPolicy Delete, still exists: the garbage collector is

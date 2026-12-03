@@ -6,9 +6,11 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -3414,6 +3416,211 @@ var _ = Describe("Company runtime", func() {
 		})
 		reconciled(company)
 		absent(&networkingv1.NetworkPolicy{}, engineName)
+	})
+
+	Context("platform mail", func() {
+		const relayURL = "http://mail-relay.mail.svc/v1/mail"
+		var relay string
+		BeforeEach(func() {
+			ns := &corev1.Namespace{GenerateName: "relay-"}
+			Expect(k8sClient.Create(ctx, ns)).To(Succeed())
+			relay = ns.Name
+		})
+		relayed := func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.PlatformMail = crewletaiv1alpha1.PlatformMailSettings{
+				URL: relayURL, KeysNamespace: relay, KeyRotationSeconds: 86400,
+			}
+		}
+		keysName := func() string { return namespace + "." + companyName }
+		keys := func() *corev1.Secret {
+			GinkgoHelper()
+			secret := &corev1.Secret{}
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: relay, Name: keysName()}, secret)).To(Succeed())
+			return secret
+		}
+		noKeys := func() {
+			GinkgoHelper()
+			err := k8sClient.Get(ctx, client.ObjectKey{Namespace: relay, Name: keysName()}, &corev1.Secret{})
+			Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the relay still holds the Company's keys (err=%v)", err)
+		}
+		// engineMail is the platform_mail block of the data pods' crewlet.yaml.
+		engineMail := func() map[string]any {
+			GinkgoHelper()
+			bootstrap := &corev1.Secret{}
+			get(bootstrap, bootstrapName)
+			var doc map[string]any
+			Expect(yaml.Unmarshal(bootstrap.Data[configFile], &doc)).To(Succeed())
+			mail, _ := doc["platform_mail"].(map[string]any)
+			return mail
+		}
+		backdate := func(annotation string, by time.Duration) {
+			GinkgoHelper()
+			secret := keys()
+			secret.Annotations[annotation] = time.Now().UTC().Add(-by).Format(time.RFC3339)
+			Expect(k8sClient.Update(ctx, secret)).To(Succeed())
+		}
+
+		It("publishes a key to the relay, labelled for it, and gives the engine that key alone", func() {
+			class := newClass(relayed)
+			company := reconciled(newCompany(class.Name))
+
+			secret := keys()
+			Expect(secret.Labels).To(HaveKeyWithValue(NotificationKeysLabel, "true"))
+			Expect(secret.Labels).To(HaveKeyWithValue(managedByLabel, FieldOwner))
+			Expect(secret.Type).To(Equal(corev1.SecretTypeOpaque))
+			dashboard, err := url.Parse(company.Status.Endpoints.DashboardBaseURL)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(dashboard.Hostname()).NotTo(BeEmpty())
+			Expect(secret.Annotations).To(HaveKeyWithValue(crewletaiv1alpha1.CompanyUIDLabel, string(company.UID)))
+			Expect(secret.Annotations).To(HaveKeyWithValue(crewletaiv1alpha1.CompanyLabel, companyName))
+			Expect(secret.Annotations).To(HaveKeyWithValue(crewletaiv1alpha1.CompanyNamespaceLabel, namespace))
+			Expect(secret.Annotations).To(HaveKeyWithValue(LinkHostsAnnotation, dashboard.Hostname()))
+			ids := slices.Collect(maps.Keys(secret.Data))
+			Expect(ids).To(HaveLen(1))
+			id := ids[0]
+			Expect(id).To(MatchRegexp(`^[0-9a-f]{32}$`))
+			Expect(secret.Data[id]).To(HaveLen(32))
+
+			Expect(engineMail()).To(Equal(map[string]any{
+				"url": relayURL, "key_id": id, "key": base64.StdEncoding.EncodeToString(secret.Data[id]),
+			}))
+			template, err := json.Marshal(statefulSet().Spec.Template)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(template)).NotTo(ContainSubstring(base64.StdEncoding.EncodeToString(secret.Data[id])),
+				"the key is in the pod template")
+		})
+
+		It("rotates a key through the relay first, and drops the old one an hour after the pods run the new one", func() {
+			class := newClass(relayed)
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			first := engineMail()["key_id"]
+
+			By("adding the new key to the relay alone once the old one is due")
+			backdate(platformMailSinceAnnotation, 25*time.Hour)
+			result := reconcileWith(newReconciler(), company)
+			Expect(result.RequeueAfter).To(BeNumerically("~", platformMailPropagation, time.Minute))
+			next := keys().Annotations[platformMailNextAnnotation]
+			Expect(next).NotTo(BeEmpty())
+			Expect(keys().Data).To(HaveKey(next))
+			Expect(keys().Data).To(HaveKey(first))
+			Expect(engineMail()["key_id"]).To(Equal(first), "the engine was given a key the relay may not know yet")
+
+			By("giving the engine the new key once the relay has had time to load it")
+			backdate(platformMailNextSinceAnno, platformMailPropagation+time.Minute)
+			reconciled(company)
+			Expect(engineMail()["key_id"]).To(Equal(next))
+			Expect(keys().Data).To(HaveLen(2), "the old key left while the pods may still sign with it")
+			Expect(keys().Annotations).NotTo(HaveKey(platformMailRunningAnnotation))
+
+			By("keeping the old key while the pods have not rolled")
+			reconciled(company)
+			Expect(keys().Data).To(HaveLen(2))
+			Expect(keys().Annotations).NotTo(HaveKey(platformMailRunningAnnotation))
+
+			By("timing the old key's removal from when every pod runs the new one")
+			rollOut()
+			result = reconcileWith(newReconciler(), company)
+			Expect(keys().Annotations).To(HaveKey(platformMailRunningAnnotation))
+			Expect(result.RequeueAfter).To(BeNumerically("~", platformMailOverlap, time.Minute))
+			Expect(keys().Data).To(HaveLen(2))
+
+			By("dropping the old key after the overlap")
+			backdate(platformMailRunningAnnotation, platformMailOverlap+time.Minute)
+			reconciled(company)
+			Expect(keys().Data).To(HaveLen(1))
+			Expect(keys().Data).To(HaveKey(next))
+			Expect(engineMail()["key_id"]).To(Equal(next))
+		})
+
+		It("gives the engine a new key when its key leaves the relay", func() {
+			class := newClass(relayed)
+			company := reconciled(newCompany(class.Name))
+			first := engineMail()["key_id"].(string)
+
+			secret := keys()
+			delete(secret.Data, first)
+			Expect(k8sClient.Update(ctx, secret)).To(Succeed())
+			reconciled(company)
+			second := engineMail()["key_id"].(string)
+			Expect(second).NotTo(Equal(first))
+			Expect(keys().Data).To(HaveKey(second))
+
+			Expect(k8sClient.Delete(ctx, keys())).To(Succeed())
+			reconciled(company)
+			Expect(engineMail()["key_id"]).NotTo(Equal(second))
+			Expect(keys().Data).To(HaveKey(engineMail()["key_id"]))
+		})
+
+		It("moves the keys with keysNamespace, removes them when the class stops relaying, and with the Company", func() {
+			class := newClass(relayed)
+			company := reconciled(newCompany(class.Name, func(c *crewletaiv1alpha1.Company) {
+				// The garbage collector, which envtest does not run, would
+				// release an orphaned StatefulSet; Delete needs none.
+				c.Spec.DeletionPolicy = crewletaiv1alpha1.DeletionPolicyDelete
+			}))
+			keys()
+
+			moved := &corev1.Namespace{GenerateName: "relay-"}
+			Expect(k8sClient.Create(ctx, moved)).To(Succeed())
+			updateClass(class, func(c *crewletaiv1alpha1.EngineClass) { c.Spec.PlatformMail.KeysNamespace = moved.Name })
+			reconciled(company)
+			noKeys()
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: moved.Name, Name: keysName()}, &corev1.Secret{})).To(Succeed())
+
+			updateClass(class, func(c *crewletaiv1alpha1.EngineClass) {
+				c.Spec.PlatformMail = crewletaiv1alpha1.PlatformMailSettings{}
+			})
+			reconciled(company)
+			err := k8sClient.Get(ctx, client.ObjectKey{Namespace: moved.Name, Name: keysName()}, &corev1.Secret{})
+			Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the keys outlived the class's relay (err=%v)", err)
+			Expect(engineMail()).To(BeNil())
+
+			updateClass(class, relayed)
+			reconciled(company)
+			keys()
+			Expect(k8sClient.Delete(ctx, company)).To(Succeed())
+			reconcileWith(newReconciler(), company)
+			keys()
+			released := func() bool {
+				return apierrors.IsNotFound(k8sClient.Get(ctx, client.ObjectKeyFromObject(company), &crewletaiv1alpha1.Company{}))
+			}
+			for range 10 {
+				if released() {
+					break
+				}
+				reconcileWith(newReconciler(), company)
+			}
+			Expect(released()).To(BeTrue(), "the Company was not released")
+			noKeys()
+		})
+
+		It("holds the pods back while it cannot publish the keys, and never writes over a Secret it did not make", func() {
+			class := newClass(func(c *crewletaiv1alpha1.EngineClass) {
+				relayed(c)
+				c.Spec.PlatformMail.KeysNamespace = "no-relay-here"
+			})
+			company := reconciled(newCompany(class.Name))
+			runtimeReady := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(runtimeReady.Status).To(Equal(metav1.ConditionFalse))
+			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonPlatformMailKeysNotPublished))
+			Expect(runtimeReady.Message).To(ContainSubstring("no-relay-here"))
+			absent(&appsv1.StatefulSet{}, dataName)
+
+			foreign := &corev1.Secret{
+				Namespace: relay, Name: keysName(),
+				Data: map[string][]byte{"someoneelseskey0": []byte(strings.Repeat("k", 32))},
+			}
+			Expect(k8sClient.Create(ctx, foreign)).To(Succeed())
+			updateClass(class, relayed)
+			company = reconciled(company)
+			runtimeReady = condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonNameConflict))
+			Expect(runtimeReady.Message).To(ContainSubstring(keysName()))
+			Expect(keys().Data).To(Equal(foreign.Data), "the operator wrote over a Secret it did not make")
+			Expect(keys().Labels).NotTo(HaveKey(NotificationKeysLabel))
+			absent(&appsv1.StatefulSet{}, dataName)
+		})
 	})
 
 	Context("deletion", func() {

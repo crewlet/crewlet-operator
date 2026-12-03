@@ -42,50 +42,51 @@ const drainPollInterval = 5 * time.Second
 // conflicted); everything about the Company or its class is a condition.
 func (r *CompanyReconciler) reconcileRuntime(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
-) error {
-	err := r.reconcileRuntimeObjects(ctx, c, class)
+) (time.Duration, error) {
+	again, err := r.reconcileRuntimeObjects(ctx, c, class)
 	conflict, ok := errors.AsType[*nameConflictError](err)
 	if !ok {
-		return err
+		return again, err
 	}
 	// An object the Company does not own stops the runtime where it was
 	// met; the pods are held back as they are, and the condition names the
 	// object.
 	existing, err := r.existingStatefulSet(ctx, c)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	runtimeReady, err := r.holdBack(ctx, c, existing, crewletaiv1alpha1.ReasonNameConflict, conflict.message())
 	if err != nil {
-		return err
+		return 0, err
 	}
 	runtimeReady.ObservedGeneration = c.Generation
 	meta.SetStatusCondition(&c.Status.Conditions, runtimeReady)
-	return nil
+	return 0, nil
 }
 
 // reconcileRuntimeObjects writes the objects of an accepted Company's
-// runtime, in order; see reconcileRuntime.
+// runtime, in order; see reconcileRuntime. It returns how soon a platform
+// mail key's rotation takes its next step, or 0.
 func (r *CompanyReconciler) reconcileRuntimeObjects(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
-) error {
+) (time.Duration, error) {
 	if err := r.clearUnusedCredentials(ctx, c, class); err != nil {
-		return err
+		return 0, err
 	}
 	keyring, keyringHeld, err := r.ensureKeyring(ctx, c)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	tokens, tokensHeld, err := r.ensureAPITokens(ctx, c, class)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	publishes := render.PublishesAccessToken(class)
 	if tokens != nil && tokensHeld == nil {
 		tokensHeld = checkTokens(tokens, class)
 		if tokensHeld == nil && publishes {
 			if err := r.applyAPIAccess(ctx, c, tokens); err != nil {
-				return err
+				return 0, err
 			}
 		}
 	}
@@ -95,7 +96,7 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 		var operateHeld *held
 		operate, operateHeld, err = r.ensureOperateCredential(ctx, c, class)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		if operate != nil && operateHeld == nil && tokens != nil {
 			operateHeld = checkOperateCredential(operate, tokens)
@@ -105,10 +106,10 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 		// A credential the engine no longer holds the digest of opens
 		// nothing; one a platform supplies is its to keep.
 		if err := r.deleteControlled(ctx, c, secretGVK, operateSecretName(c)); err != nil {
-			return err
+			return 0, err
 		}
 		if err := r.deleteOperatorSecret(ctx, c, operateSecretName(c)); err != nil {
-			return err
+			return 0, err
 		}
 	}
 	c.Status.APIAccessSecretRef = crewletaiv1alpha1.SecretReference{}
@@ -117,56 +118,66 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	} else if err := r.deleteControlledIn(ctx, c, secretGVK, c.Namespace, apiAccessSecretName(c)); err != nil {
 		// The token it holds no longer opens the engine once the data pods
 		// run without it (keepWithdrawn).
-		return err
+		return 0, err
 	}
 	c.Status.Endpoints.API = apiURL(c)
 
 	platform, platformMissing, err := r.readPlatformValues(ctx, c, class)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	missing := platformMissing
 	companyEnv, envMissing, err := r.readCompanyEnv(ctx, c)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	maps.Copy(platform, companyEnv)
 	missing = append(missing, envMissing...)
 	objects, objectsMissing, objectsHeld, err := r.readObjectCredentials(ctx, c, class)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	missing = append(missing, objectsMissing...)
 	hold = cmp.Or(hold, objectsHeld)
 	founder, founderMissing, err := r.readFounder(ctx, c)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	missing = append(missing, founderMissing...)
 	if err := r.applyServiceAccount(ctx, c, class); err != nil {
-		return err
+		return 0, err
 	}
 	if err := r.applyServices(ctx, c, class); err != nil {
-		return err
+		return 0, err
 	}
 	exposed, addresses, err := r.reconcileExposure(ctx, c, class)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	exposed.ObservedGeneration = c.Generation
 	meta.SetStatusCondition(&c.Status.Conditions, exposed)
 	if err := r.reconcileNetworkPolicy(ctx, c, class); err != nil {
-		return err
+		return 0, err
 	}
+	// Written before the engine's crewlet.yaml, so the relay knows a key
+	// before any engine signs with it.
+	mail, mailHeld, err := r.reconcilePlatformMail(ctx, c, class, addresses.external)
+	if err != nil {
+		return 0, err
+	}
+	hold = cmp.Or(hold, mailHeld)
 
 	runtimeReady, err := r.reconcileWorkload(ctx, c, class,
-		&workloadInputs{keyring, tokens, operate, objects, founder, platform, missing, hold, addresses})
+		&workloadInputs{keyring, tokens, operate, objects, founder, platform, mail, missing, hold, addresses})
 	if err != nil {
-		return err
+		return 0, err
 	}
 	runtimeReady.ObservedGeneration = c.Generation
 	meta.SetStatusCondition(&c.Status.Conditions, runtimeReady)
-	return nil
+	if mail == nil {
+		return 0, nil
+	}
+	return mail.again, nil
 }
 
 // workloadInputs is what the data pods are started from, as
@@ -183,6 +194,9 @@ type workloadInputs struct {
 	// platform are the class's values for the engine's environment, keyed
 	// as the bootstrap Secret holds them.
 	platform map[string][]byte
+	// mail is the Company's platform mail key, nil where its class hands
+	// no mail to a relay.
+	mail *platformMail
 	// missing are the values that could not be read; hold is why the pods
 	// are held back otherwise.
 	missing []string
@@ -271,6 +285,7 @@ func (r *CompanyReconciler) runWorkload(
 		ArtifactsURL:      in.addresses.artifacts,
 		OperateCredential: operateCredentialOf(in.operate),
 		Founder:           in.founder,
+		PlatformMail:      in.mail.engine(),
 	})
 	if errors.Is(err, render.ErrNoAddress) {
 		// engineAddressesOf always names both, so this is the operator's
@@ -338,6 +353,9 @@ func (r *CompanyReconciler) runWorkload(
 	progress := rolloutOf(sts)
 	recordRollout(c, sts, progress.ready)
 	recordAPITokens(c, class.Name, sts, admitted)
+	if err := r.recordPlatformMailRun(ctx, in.mail, progress.ready); err != nil {
+		return metav1.Condition{}, err
+	}
 	if err := r.recordVersionOnClaims(ctx, c, claims); err != nil {
 		return metav1.Condition{}, err
 	}
@@ -713,8 +731,12 @@ func (r *CompanyReconciler) finalize(ctx context.Context, c *crewletaiv1alpha1.C
 	}
 
 	// The objects of the Company outside its namespaces, with no owner
-	// reference to collect them.
+	// reference to collect them. The relay stops taking its mail once the
+	// engine has stopped.
 	if err := r.deleteOperatorSecrets(ctx, c); err != nil {
+		return ctrl.Result{}, err
+	}
+	if err := r.deletePlatformMailKeys(ctx, r.APIReader, c, types.NamespacedName{}); err != nil {
 		return ctrl.Result{}, err
 	}
 	base := c.DeepCopy()

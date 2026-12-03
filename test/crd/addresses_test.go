@@ -76,6 +76,13 @@ func TestAddressesInEngineClasses(t *testing.T) {
 			},
 			want: "otlpEndpoint" + msgUserInfo,
 		},
+		{
+			name: "a user in the platform mail relay's address is refused",
+			mutate: func(c *v1.EngineClass) {
+				c.Spec.PlatformMail = v1.PlatformMailSettings{URL: withUser + "mail.example/v1/mail", KeysNamespace: relayNamespace}
+			},
+			want: fieldURL + msgUserInfo,
+		},
 	})
 }
 

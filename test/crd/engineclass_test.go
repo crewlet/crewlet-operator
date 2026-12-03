@@ -1736,6 +1736,59 @@ const msgDictationIdle = "idleSeconds (15 unset) may be no longer than sessionSe
 // 4096 bytes Crewlet counts it in, once trimmed.
 const msgRecognizerDirBytes = "recognizerDir may be at most 4096 bytes once trimmed"
 
+// relayNamespace is where the platform mail relay of the cases runs.
+const relayNamespace = "mail"
+
+// TestEngineClassPlatformMail holds spec.platformMail to an address the engine
+// can post to and a relay's namespace, and a rotation no shorter than a day,
+// since each one restarts the class's data pods.
+func TestEngineClassPlatformMail(t *testing.T) {
+	const relay, msgRelayURL = "http://mail-relay.mail.svc/v1/mail", "url must be an absolute http or https URL"
+	mail := func(m v1.PlatformMailSettings) func(*v1.EngineClass) {
+		return func(c *v1.EngineClass) { c.Spec.PlatformMail = m }
+	}
+	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
+		{
+			name:   "a relay with a daily rotation is accepted",
+			mutate: mail(v1.PlatformMailSettings{URL: relay, KeysNamespace: relayNamespace, KeyRotationSeconds: 86400}),
+		},
+		{
+			name:   "a relay over https is accepted",
+			mutate: mail(v1.PlatformMailSettings{URL: "https://mail.example/v1/mail", KeysNamespace: relayNamespace}),
+		},
+		{
+			name:   "an address that is no URL is refused",
+			mutate: mail(v1.PlatformMailSettings{URL: "mail-relay.mail.svc", KeysNamespace: relayNamespace}),
+			want:   msgRelayURL,
+		},
+		{
+			name:   "an address of another scheme is refused",
+			mutate: mail(v1.PlatformMailSettings{URL: "smtp://mail.example", KeysNamespace: relayNamespace}),
+			want:   msgRelayURL,
+		},
+		{
+			name:   "no relay namespace is refused",
+			mutate: mail(v1.PlatformMailSettings{URL: relay}),
+			want:   "spec.platformMail.keysNamespace: Required value",
+		},
+		{
+			name:   "a relay namespace that is no namespace's name is refused",
+			mutate: mail(v1.PlatformMailSettings{URL: relay, KeysNamespace: "Mail"}),
+			want:   "spec.platformMail.keysNamespace in body should match",
+		},
+		{
+			name:   "no address is refused",
+			mutate: mail(v1.PlatformMailSettings{KeysNamespace: relayNamespace}),
+			want:   "spec.platformMail.url: Required value",
+		},
+		{
+			name:   "a rotation shorter than a day is refused",
+			mutate: mail(v1.PlatformMailSettings{URL: relay, KeysNamespace: relayNamespace, KeyRotationSeconds: 86399}),
+			want:   "spec.platformMail.keyRotationSeconds in body should be greater than or equal to 86400",
+		},
+	})
+}
+
 // TestEngineClassDictation covers each rule of spec.dictation at its bounds:
 // the ranges, the idle cut within the length (each unset read at Crewlet's
 // default), the directory's length in bytes once trimmed, and an empty block.

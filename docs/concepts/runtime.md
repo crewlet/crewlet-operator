@@ -73,7 +73,7 @@ flowchart LR
 | Secret `nimbus-api-tokens` | Bearer tokens for the engine's API: `operator` (the operator's own, never handed out) and, unless the class's `accessToken` is `None`, `access` (for the company's consumers). A token is generated once and never rewritten; the `access` token is added when the class publishes one and removed when it publishes none. Where the class's `accessToken` is `None` it is not here: see [A class that publishes no access token](#a-class-that-publishes-no-access-token). |
 | Secret `nimbus-api-access` | For consumers: the `access` token under `token` and the API's in-cluster URL under `url`. `status.apiAccessSecretRef` names it. Not written, and removed, where the class's `accessToken` is `None`. |
 | Secret `nimbus-operate` | While the class sets `operate`: the credential that opens the engine's operate routes, under `credential`, which the data pod's `crewlet.yaml` holds the SHA-256 of. Generated once and never rewritten; see [The operate grant](#the-operate-grant). Where the class's `accessToken` is `None` it is not here: see [A class that publishes no access token](#a-class-that-publishes-no-access-token). |
-| Secret `nimbus-bootstrap` | The data pod's `crewlet.yaml`, rendered as [What the engine is given](company-document.md#the-data-pods-crewletyaml) describes, with the keyring, the API tokens and the object store's keys in it; and the values the EngineClass takes from the platform's own Secrets for the engine's environment (the telemetry headers, `podTemplate.spec.env` values from Secrets), under `otlpHeaders` and `env.<NAME>`. |
+| Secret `nimbus-bootstrap` | The data pod's `crewlet.yaml`, rendered as [What the engine is given](company-document.md#the-data-pods-crewletyaml) describes, with the keyring, the API tokens, the object store's keys and the platform mail key in it; and the values the EngineClass takes from the platform's own Secrets for the engine's environment (the telemetry headers, `podTemplate.spec.env` values from Secrets), under `otlpHeaders` and `env.<NAME>`. |
 | Secret `nimbus-secret-sync` | What the config reconciler last pushed into the engine's secret store: a keyed fingerprint of each value, never the value, by which it decides what to push or remove next ([Applying the document](applying.md)). |
 | ServiceAccount `nimbus-engine` | The engine's identity, carrying the class's `serviceAccount.annotations` for a workload identity. Its token is never mounted: the engine does not call the Kubernetes API. |
 | StatefulSet `nimbus-data` | The data pod. |
@@ -1095,7 +1095,9 @@ operator:
    `NamespaceRetained` until an administrator deletes it or gives it to the
    new Company
    ([Namespaces the operator creates](../guides/multi-tenancy.md#namespaces-the-operator-creates));
-5. removes the finalizer, after which Kubernetes deletes the rest.
+5. deletes the Company's platform mail keys from the mail relay's namespace,
+   where its class relays mail ([Platform mail](#platform-mail)); then
+6. removes the finalizer, after which Kubernetes deletes the rest.
 
 A Company created again with the same name and namespace after a `Retain`
 deletion adopts the kept keyring and finds its volume, and with it its estate.
@@ -1257,6 +1259,73 @@ Each time the config reconciler reaches the engine, it asks
 
 `Ready` does not include it: the operate routes run the deployment, not the
 company.
+
+---
+
+## Platform mail
+
+An engine sends some mail on the platform's behalf, an invitation to the
+company, say. A platform that runs a mail relay of its own has each company's
+engine hand that mail to the relay instead of sending it, with the
+EngineClass's `spec.platformMail`:
+
+```yaml
+spec:
+  platformMail:
+    url: http://mail-relay.mail.svc/v1/mail
+    keysNamespace: mail
+    keyRotationSeconds: 7776000   # 90 days; unset rotates no key on a schedule
+  networkPolicy:
+    mode: Isolated
+    egress:
+      to:
+      # The relay's pods, which the data pods post the mail to.
+      - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: mail}}
+        podSelector: {matchLabels: {app: mail-relay}}
+```
+
+The engine signs each mail with a key of its company's own, so the relay
+tells the companies apart by the key alone
+([ADR-0012](../../adr/0012-give-each-companys-engine-a-mail-key-of-its-own.md)). The operator mints each key (an
+id of 32 hex characters and 32 random bytes) and holds it in two places:
+
+- the data pod's `crewlet.yaml`, as `platform_mail` with the relay's `url`,
+  the key's id and the key, the active key alone
+  ([The data pod's `crewlet.yaml`](company-document.md#the-data-pods-crewletyaml));
+- a Secret in the relay's namespace, `keysNamespace`, named
+  `<company namespace>.<company>` (`tenant-nimbus.nimbus`), which holds
+  every key the relay accepts from the company, each under its id. It is
+  labelled `crewlet.ai/notification-keys: "true"`, which the relay lists and
+  watches Secrets by, and annotated with the Company's identity:
+  `crewlet.ai/company-uid`, `crewlet.ai/company` and
+  `crewlet.ai/company-namespace`, and `crewlet.ai/link-hosts`, the host of
+  `status.endpoints.dashboardBaseURL`, kept current, which the links in a
+  mail point at. Its `crewlet.ai/active-key-id`, `crewlet.ai/active-key-since`,
+  `crewlet.ai/active-key-running-since`, `crewlet.ai/next-key-id` and
+  `crewlet.ai/next-key-since` are the operator's record of a rotation.
+
+The Secret is written before the `crewlet.yaml`, so the relay knows a key
+before any engine signs with it. A rotation, every `keyRotationSeconds`,
+keeps a window in which the relay accepts both keys:
+
+1. the new key is added to the Secret beside the old one;
+2. five minutes later, the data pods are given it, which restarts them;
+3. an hour after every data pod runs with it, the old key leaves the Secret.
+
+A key whose entry leaves the Secret, or the Secret itself, is replaced at
+once by a new one and the data pods restart onto it: that is how a key that
+leaked is withdrawn. The operator deletes the Secret when the class stops
+relaying mail or moves `keysNamespace` (where it writes it again), and when
+the Company is deleted, once its data pods have stopped. A Secret of that
+name it did not make is never written over (`RuntimeReady=False
+NameConflict`), and one it cannot write, in a namespace that does not exist,
+say, holds the pods back as they are (`RuntimeReady=False
+PlatformMailKeysNotPublished`).
+
+The data pods must reach the relay: under `networkPolicy.mode: Isolated`,
+name its pods in `networkPolicy.egress.to`. An engine whose Tier A does not
+declare `platform_mail` refuses to start with the block, so set
+`spec.platformMail` only on a class whose engine reads it.
 
 ---
 

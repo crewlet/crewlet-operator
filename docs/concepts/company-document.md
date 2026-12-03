@@ -341,7 +341,8 @@ own, and the one published for consumers in `status.apiAccessSecretRef`,
 unless the class's `accessToken` is `None`), every key of the secret store's
 keyring, and
 the object store's keys when the class keeps files in S3 and the Company
-names its own (`spec.objects.credentialsSecretRef`). That is why it lives in a Secret,
+names its own (`spec.objects.credentialsSecretRef`), and the key it signs its
+platform mail with when the class relays it (`spec.platformMail`). That is why it lives in a Secret,
 `<company>-bootstrap`, and why the pod mounts that one key of it, readable
 by the engine's user alone. Its one reference is `${CREWLET_NODE_ID}`, the
 pod's name and the node's stable identity, which the pod's environment
@@ -417,6 +418,15 @@ grant](https://github.com/crewlet/crewlet/blob/main/docs/guides/operate.md)):
 `/var/lib/crewlet/operate-backups`, on the data volume. A class without it
 renders no block, and the engine serves no operate route ([The operate
 grant](runtime.md#the-operate-grant)).
+
+Platform mail is the class's too (`spec.platformMail`), rendered as
+`platform_mail`: `url` is the class's `url`, `key_id` the id of the
+company's active key, and `key` the key in standard base64. Only the active
+key is there, and only in the data pod's `crewlet.yaml`, so a rotation
+restarts the data pods and no seat pod. A class without it renders no block
+([Platform mail](runtime.md#platform-mail)). An engine whose Tier A does not
+declare `platform_mail` refuses to start on a `crewlet.yaml` that has it, so
+a class that relays mail needs an engine that reads the block.
 
 ---
 
