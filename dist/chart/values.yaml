@@ -213,6 +213,16 @@ tenantProvisioner:
 ##
 companyNamespaces:
   enabled: false
+  ## The kinds of the objects such a class applies in each company's
+  ## namespaces (namespaces.perCompany.workload.objects and boxes.objects),
+  ## which the manager may then get, list, create, patch and delete in every
+  ## namespace. Name each resource the classes use, and nothing wider: no
+  ## wildcard is accepted. Without its rule, a class's object is refused by
+  ## the API server and its Companies report GuardsNotApplied.
+  ##
+  objectRules: []
+  # - apiGroups: [example.com]
+  #   resources: [podpolicies]
 
 ## ServiceAccount configuration
 ##

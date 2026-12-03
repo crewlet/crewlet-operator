@@ -1,7 +1,10 @@
 package v1alpha1
 
 import (
+	"slices"
+
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 )
 
 // CompanyNamespaces is whether the operator creates and guards two
@@ -96,6 +99,24 @@ type NamespaceGuards struct {
 	// containers is the namespace's LimitRange for each container.
 	// +required
 	Containers ContainerLimits `json:"containers,omitzero"`
+
+	// objects are applied in the namespace beside its quota and limits, for what
+	// the cluster needs in every tenant namespace and the operator does not know
+	// about, such as a network or pod security policy of a custom kind. Each
+	// manifest is a whole namespaced object without metadata.namespace: the
+	// operator applies it into the namespace with server-side apply and its own
+	// labels (the Company's name and namespace among them) over the object's,
+	// again whenever it reconciles the Company, and deletes one the class no
+	// longer lists. The schema refuses a kind that runs pods, grants rights or
+	// that the operator keeps in the namespace itself; the operator refuses an
+	// object that names a namespace, repeats another's kind and name, or is of a
+	// cluster-scoped kind or one the cluster does not serve, on the class's
+	// Accepted condition and its Companies' NamespacesReady (ObjectRefused). The
+	// manager needs rights to each kind named.
+	// +optional
+	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=16
+	Objects []NamespaceObject `json:"objects,omitempty"`
 }
 
 // BoxNamespaceGuards is the guards of a company's boxes namespace: those of
@@ -127,6 +148,25 @@ type BoxNamespaceGuards struct {
 	// +kubebuilder:validation:MinItems=1
 	// +kubebuilder:validation:MaxItems=4
 	DNS []NetworkPolicyPeer `json:"dns,omitempty"`
+
+	// objects are applied in the namespace beside its quota, limits and network
+	// rules, for what the cluster needs in every tenant namespace and the
+	// operator does not know about, such as a network or pod security policy of
+	// a custom kind. Each manifest is a whole namespaced object without
+	// metadata.namespace: the operator applies it into the namespace with
+	// server-side apply and its own labels (the Company's name and namespace
+	// among them) over the object's, again whenever it reconciles the Company,
+	// and deletes one the class no longer lists. The schema refuses a kind that
+	// runs pods, grants rights or that the operator keeps in the namespace
+	// itself; the operator refuses an object that names a namespace, repeats
+	// another's kind and name, or is of a cluster-scoped kind or one the cluster
+	// does not serve, on the class's Accepted condition and its Companies'
+	// NamespacesReady (ObjectRefused). The manager needs rights to each kind
+	// named.
+	// +optional
+	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=16
+	Objects []NamespaceObject `json:"objects,omitempty"`
 }
 
 // ContainerLimits is a LimitRange item of type Container.
@@ -234,6 +274,53 @@ const (
 	// started by, an older PerCompany class's prefix.
 	ReasonPrefixConflict = "PrefixConflict"
 )
+
+// NamespaceObject is one object a class applies in each company's namespace.
+type NamespaceObject struct {
+	// manifest is the whole object, as it would be applied with kubectl and
+	// kept as it was written. The API server checks its apiVersion, kind and
+	// metadata as an embedded resource's.
+	// +required
+	// +kubebuilder:validation:EmbeddedResource
+	// +kubebuilder:validation:Type=object
+	// +kubebuilder:validation:MinProperties=1
+	// +kubebuilder:pruning:PreserveUnknownFields
+	// +kubebuilder:validation:XValidation:rule="has(self.metadata) && has(self.metadata.name)",message="an object needs metadata.name: the operator applies it by its name in each company's namespace"
+	// +kubebuilder:validation:XValidation:rule="!has(self.metadata) || !has(self.metadata.generateName)",message="metadata.generateName would make a new object on every reconcile: name the object"
+	// +kubebuilder:validation:XValidation:rule="!((self.apiVersion == 'v1' && self.kind in ['Pod', 'ReplicationController', 'Secret', 'ServiceAccount', 'Service', 'PersistentVolumeClaim', 'ResourceQuota', 'LimitRange']) || self.apiVersion.startsWith('apps/') || self.apiVersion.startsWith('batch/') || self.apiVersion.startsWith('rbac.authorization.k8s.io/') || (self.apiVersion.startsWith('policy/') && self.kind == 'PodDisruptionBudget') || (self.apiVersion.startsWith('networking.k8s.io/') && self.kind in ['Ingress', 'NetworkPolicy']) || (self.apiVersion.startsWith('gateway.networking.k8s.io/') && self.kind == 'HTTPRoute'))",message="an object may not be of a kind that runs pods or grants rights (Pod, ReplicationController, the apps, batch and rbac.authorization.k8s.io groups), nor one the operator keeps in a company's namespaces itself (Secret, ServiceAccount, Service, PersistentVolumeClaim, ResourceQuota, LimitRange, PodDisruptionBudget, Ingress, NetworkPolicy, HTTPRoute)"
+	Manifest runtime.RawExtension `json:"manifest,omitempty"`
+}
+
+// ReasonObjectRefused is Accepted=False on a class, and NamespacesReady=False
+// on each of its Companies, when an object of namespaces.perCompany's
+// workload or boxes objects names a namespace, repeats another's kind and
+// name, or is of a kind the cluster does not serve or that is not namespaced.
+// No Company of the class gets its namespaces guarded, nor an engine started,
+// until the class is corrected.
+const ReasonObjectRefused = "ObjectRefused"
+
+// NamespaceObjectKindRefused reports whether namespaces.perCompany's objects
+// may not be of a kind: one that runs pods, grants rights, or that the
+// operator keeps in a company's namespaces itself. The schema refuses the same
+// kinds; the operator checks again because it prunes what it applied by kind.
+func NamespaceObjectKindRefused(group, kind string) bool {
+	switch group {
+	case "apps", "batch", "rbac.authorization.k8s.io":
+		return true
+	case "":
+		return slices.Contains([]string{
+			"Pod", "ReplicationController", "Secret", "ServiceAccount", "Service", "PersistentVolumeClaim",
+			"ResourceQuota", "LimitRange",
+		}, kind)
+	case "policy":
+		return kind == "PodDisruptionBudget"
+	case "networking.k8s.io":
+		return kind == "Ingress" || kind == "NetworkPolicy"
+	case "gateway.networking.k8s.io":
+		return kind == "HTTPRoute"
+	}
+	return false
+}
 
 // ReasonNamespacesModeChanged is Accepted=False on a Company whose engine
 // ran under a class of the other namespaces mode: in its own namespace

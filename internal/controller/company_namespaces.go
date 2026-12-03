@@ -16,6 +16,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	klabels "k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
 	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
@@ -121,6 +122,51 @@ func namespaceLabels(c *crewletaiv1alpha1.Company, component string, class map[s
 type companyNamespace struct {
 	name, component string
 	existing        *corev1.Namespace
+	// resourceVersion is the namespace's after the operator last wrote it.
+	resourceVersion string
+	// kinds are the kinds of the class's objects it may hold, as recorded.
+	kinds []schema.GroupKind
+}
+
+// writeNamespace creates one of the Company's namespaces, or applies its
+// labels and its record of kinds at the resourceVersion the operator last saw,
+// so that the write fails if the namespace changed since it was found to be the
+// Company's.
+func (r *CompanyReconciler) writeNamespace(
+	ctx context.Context, c *crewletaiv1alpha1.Company, ns *companyNamespace, classLabels map[string]string,
+	kinds []schema.GroupKind,
+) error {
+	labels := namespaceLabels(c, ns.component, classLabels)
+	annotations := namespaceAnnotations(ns.existing, kinds)
+	if ns.existing == nil && ns.resourceVersion == "" {
+		// Create, not apply: an apply would take over a namespace that
+		// appeared since the read, where a create fails.
+		created := &corev1.Namespace{Name: ns.name, Labels: labels, Annotations: annotations}
+		err := r.Create(ctx, created, client.FieldOwner(FieldOwner))
+		if apierrors.IsAlreadyExists(err) {
+			return fmt.Errorf("namespace %s appeared while it was being created; it is checked again", ns.name)
+		}
+		if err != nil {
+			return fmt.Errorf("creating Namespace %s: %w", ns.name, err)
+		}
+		ns.resourceVersion = created.ResourceVersion
+		return nil
+	}
+	version := ns.resourceVersion
+	if version == "" {
+		version = ns.existing.ResourceVersion
+	}
+	apply := corev1ac.Namespace(ns.name).WithResourceVersion(version).WithLabels(labels)
+	if annotations != nil {
+		apply.WithAnnotations(annotations)
+	}
+	if err := r.Apply(ctx, apply, client.FieldOwner(FieldOwner), client.ForceOwnership); err != nil {
+		return fmt.Errorf("applying Namespace %s: %w", ns.name, err)
+	}
+	if apply.ResourceVersion != nil {
+		ns.resourceVersion = *apply.ResourceVersion
+	}
+	return nil
 }
 
 // reconcileNamespaces creates the Company's workload and boxes namespaces
@@ -160,6 +206,18 @@ func (r *CompanyReconciler) reconcileNamespaces(
 		return nil
 	}
 
+	// The class's objects are checked before either namespace is created or
+	// guarded, so that no engine runs where a guard the class asks for is
+	// missing.
+	objects, objectRefusal, err := classObjects(r.RESTMapper(), class)
+	if err != nil {
+		return failed(err)
+	}
+	if len(objectRefusal.findings) > 0 {
+		refuse(crewletaiv1alpha1.ReasonObjectRefused, objectsRefused(class, objectRefusal))
+		return nil
+	}
+
 	// Both names are checked before either is created, so a refusal never
 	// leaves one namespace created and the other not.
 	namespaces := []*companyNamespace{
@@ -179,29 +237,16 @@ func (r *CompanyReconciler) reconcileNamespaces(
 	}
 
 	for _, ns := range namespaces {
-		labels := namespaceLabels(c, ns.component, settings.Labels)
-		if ns.existing == nil {
-			// Create, not apply: an apply would take over a namespace that
-			// appeared since the read, where a create fails.
-			created := &corev1.Namespace{Name: ns.name, Labels: labels}
-			err := r.Create(ctx, created, client.FieldOwner(FieldOwner))
-			if apierrors.IsAlreadyExists(err) {
-				return failed(fmt.Errorf("namespace %s appeared while it was being created; it is checked again", ns.name))
-			}
-			if err != nil {
-				return failed(fmt.Errorf("creating Namespace %s: %w", ns.name, err))
-			}
-			continue
-		}
-		// The resourceVersion read makes the apply fail if the namespace
-		// changed since it was found to be the Company's.
-		apply := corev1ac.Namespace(ns.name).WithResourceVersion(ns.existing.ResourceVersion).WithLabels(labels)
-		if err := r.Apply(ctx, apply, client.FieldOwner(FieldOwner), client.ForceOwnership); err != nil {
-			return failed(fmt.Errorf("applying Namespace %s: %w", ns.name, err))
+		// The kinds the namespace may hold objects of are recorded before
+		// any is applied, so that a reconcile that stops halfway leaves none
+		// that a later one would not look through to prune.
+		ns.kinds = withKinds(appliedKinds(ns.existing), kindsOf(objects, ns.component))
+		if err := r.writeNamespace(ctx, c, ns, settings.Labels, ns.kinds); err != nil {
+			return failed(err)
 		}
 	}
 
-	objects := []runtime.ApplyConfiguration{
+	guards := []runtime.ApplyConfiguration{
 		noTokenServiceAccount(c, workload, crewletaiv1alpha1.NamespaceComponentWorkload),
 		guardQuota(c, workload, crewletaiv1alpha1.NamespaceComponentWorkload, settings.Workload.Quota),
 		guardLimits(c, workload, crewletaiv1alpha1.NamespaceComponentWorkload, &settings.Workload.Containers),
@@ -213,9 +258,22 @@ func (r *CompanyReconciler) reconcileNamespaces(
 		defaultDeny(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes),
 		boxesPolicy(c, workload, boxes, &class.Spec.NetworkPolicy.Egress, &settings.Boxes),
 	}
-	for _, obj := range objects {
+	for _, obj := range guards {
 		if err := r.Apply(ctx, obj, client.FieldOwner(FieldOwner), client.ForceOwnership); err != nil {
 			return failed(fmt.Errorf("applying a guard of the Company's namespaces: %w", err))
+		}
+	}
+	for _, ns := range namespaces {
+		if err := r.applyNamespaceObjects(ctx, c, objects, ns.name, ns.component); err != nil {
+			return failed(err)
+		}
+		if err := r.pruneNamespaceObjects(ctx, c, objects, ns.name, ns.component, ns.kinds); err != nil {
+			return failed(err)
+		}
+		if desired := kindsOf(objects, ns.component); len(desired) < len(ns.kinds) {
+			if err := r.writeNamespace(ctx, c, ns, settings.Labels, desired); err != nil {
+				return failed(err)
+			}
 		}
 	}
 

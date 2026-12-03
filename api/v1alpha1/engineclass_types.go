@@ -1811,10 +1811,12 @@ type EngineClassStatus struct {
 	// namespaces exist, which its schema cannot check. It is False with
 	// SecretNotFound when a Secret or key the class references does not
 	// exist, GatewayAPINotInstalled when it routes through Gateways on a
-	// cluster without the Gateway API, and GatewayNotFound when a Gateway
-	// a route names with its namespace does not exist. Companies of a class
-	// that is not accepted still run, and report what the problem does to
-	// them on their own conditions.
+	// cluster without the Gateway API, GatewayNotFound when a Gateway a route
+	// names with its namespace does not exist, and ObjectRefused when an
+	// object it applies in each company's namespaces names a namespace,
+	// repeats another, or is of a kind the cluster does not serve or that is
+	// not namespaced. Companies of a class that is not accepted still run,
+	// and report what the problem does to them on their own conditions.
 	// +optional
 	// +listType=map
 	// +listMapKey=type

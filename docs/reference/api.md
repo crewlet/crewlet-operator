@@ -765,6 +765,7 @@ _Appears in:_
 | `containers` _[ContainerLimits](#containerlimits)_ | containers is the namespace's LimitRange for each container. |  | MinProperties: 1 <br />Required: \{\} <br /> |
 | `egress` _[NetworkPolicyEgress](#networkpolicyegress)_ | egress narrows where a box may connect to besides the cluster's DNS<br />and its engine's public port. A box may reach addresses outside the<br />cluster except the cloud metadata endpoints,<br />networkPolicy.egress.exceptCIDRs and these exceptCIDRs, in each<br />address family those lists name a block of, and the pods of<br />egress.to; never another box or the class's networkPolicy.egress.to. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `dns` _[NetworkPolicyPeer](#networkpolicypeer) array_ | dns is where the cluster's DNS resolver pods run, which a box may<br />reach on port 53 and no other DNS server. Unset, the pods labelled<br />k8s-app=kube-dns in kube-system. |  | MaxItems: 4 <br />MinItems: 1 <br />Optional: \{\} <br /> |
+| `objects` _[NamespaceObject](#namespaceobject) array_ | objects are applied in the namespace beside its quota, limits and network<br />rules, for what the cluster needs in every tenant namespace and the<br />operator does not know about, such as a network or pod security policy of<br />a custom kind. Each manifest is a whole namespaced object without<br />metadata.namespace: the operator applies it into the namespace with<br />server-side apply and its own labels (the Company's name and namespace<br />among them) over the object's, again whenever it reconciles the Company,<br />and deletes one the class no longer lists. The schema refuses a kind that<br />runs pods, grants rights or that the operator keeps in the namespace<br />itself; the operator refuses an object that names a namespace, repeats<br />another's kind and name, or is of a cluster-scoped kind or one the cluster<br />does not serve, on the class's Accepted condition and its Companies'<br />NamespacesReady (ObjectRefused). The manager needs rights to each kind<br />named. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 
 
 #### ChatBackend
@@ -1876,7 +1877,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions has Accepted: whether the objects the class names in other<br />namespaces exist, which its schema cannot check. It is False with<br />SecretNotFound when a Secret or key the class references does not<br />exist, GatewayAPINotInstalled when it routes through Gateways on a<br />cluster without the Gateway API, and GatewayNotFound when a Gateway<br />a route names with its namespace does not exist. Companies of a class<br />that is not accepted still run, and report what the problem does to<br />them on their own conditions. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
+| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions has Accepted: whether the objects the class names in other<br />namespaces exist, which its schema cannot check. It is False with<br />SecretNotFound when a Secret or key the class references does not<br />exist, GatewayAPINotInstalled when it routes through Gateways on a<br />cluster without the Gateway API, GatewayNotFound when a Gateway a route<br />names with its namespace does not exist, and ObjectRefused when an<br />object it applies in each company's namespaces names a namespace,<br />repeats another, or is of a kind the cluster does not serve or that is<br />not namespaced. Companies of a class that is not accepted still run,<br />and report what the problem does to them on their own conditions. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `observedGeneration` _integer_ | observedGeneration is the metadata.generation this status describes. |  | Minimum: 1 <br />Optional: \{\} <br /> |
 
 
@@ -4511,6 +4512,24 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `containers` _[ContainerLimits](#containerlimits)_ | containers is the namespace's LimitRange for each container. |  | MinProperties: 1 <br />Required: \{\} <br /> |
+| `objects` _[NamespaceObject](#namespaceobject) array_ | objects are applied in the namespace beside its quota and limits, for what<br />the cluster needs in every tenant namespace and the operator does not know<br />about, such as a network or pod security policy of a custom kind. Each<br />manifest is a whole namespaced object without metadata.namespace: the<br />operator applies it into the namespace with server-side apply and its own<br />labels (the Company's name and namespace among them) over the object's,<br />again whenever it reconciles the Company, and deletes one the class no<br />longer lists. The schema refuses a kind that runs pods, grants rights or<br />that the operator keeps in the namespace itself; the operator refuses an<br />object that names a namespace, repeats another's kind and name, or is of a<br />cluster-scoped kind or one the cluster does not serve, on the class's<br />Accepted condition and its Companies' NamespacesReady (ObjectRefused). The<br />manager needs rights to each kind named. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+
+
+#### NamespaceObject
+
+
+
+NamespaceObject is one object a class applies in each company's namespace.
+
+
+
+_Appears in:_
+- [BoxNamespaceGuards](#boxnamespaceguards)
+- [NamespaceGuards](#namespaceguards)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `manifest` _[RawExtension](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#rawextension-runtime-pkg)_ | manifest is the whole object, as it would be applied with kubectl and<br />kept as it was written. The API server checks its apiVersion, kind and<br />metadata as an embedded resource's. |  | EmbeddedResource: \{\} <br />MinProperties: 1 <br />Type: object <br />Required: \{\} <br /> |
 
 
 #### NamespacedSecretEnvVar

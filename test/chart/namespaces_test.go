@@ -12,6 +12,7 @@ import (
 	networkingv1 "k8s.io/api/networking/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -27,7 +28,22 @@ const (
 	nsLabel       = "crewlet.ai/company-namespace"
 	namespaceUser = "namespace-admin"
 	verbCreate    = "create"
+	verbList      = "list"
+	verbPatch     = "patch"
+	verbDelete    = "delete"
+	// objectGroup and objectResource are the kind of a class's objects the
+	// suite's chart grants the manager (companyNamespaces.objectRules).
+	objectGroup    = "example.com"
+	objectResource = "podpolicies"
+	// ruleGroup and ruleResource set the first group and resource of the
+	// first of companyNamespaces.objectRules.
+	ruleGroup    = "companyNamespaces.objectRules[0].apiGroups[0]="
+	ruleResource = "companyNamespaces.objectRules[0].resources[0]="
 )
+
+// objectVerbs are the verbs the manager applies and prunes a class's objects
+// with: an apply is a patch that may create, and pruning lists and deletes.
+var objectVerbs = []string{verbGet, verbList, verbCreate, verbPatch, verbDelete}
 
 // companyNamespaceLabels are the labels the operator gives a namespace it
 // creates for a company (ADR-0009), Pod Security included.
@@ -281,5 +297,54 @@ func TestCompanyNamespaceRightsAreOptIn(t *testing.T) {
 	}
 	if strings.Contains(stdout.String(), release+"-company-namespace-labels") {
 		t.Error("the chart's defaults install the company namespace labels policy without the rights it guards")
+	}
+}
+
+// TestCompanyNamespaceObjectRules grants the manager each kind the chart's
+// companyNamespaces.objectRules names, with the verbs that apply and prune a
+// class's objects (ADR-0011), and no other kind; the defaults grant none, and
+// a wildcard is refused before anything is rendered.
+func TestCompanyNamespaceObjectRules(t *testing.T) {
+	manager := as(t, managerUser)
+	policies := schema.GroupResource{Group: objectGroup, Resource: objectResource}
+	for _, verb := range objectVerbs {
+		if !allowed(t, manager, workloadNS, verb, policies, "") {
+			t.Errorf("the manager may not %s the %s it is granted", verb, objectResource)
+		}
+	}
+	if allowed(t, manager, workloadNS, verbCreate, schema.GroupResource{Group: objectGroup, Resource: "others"}, "") {
+		t.Errorf("the manager may create a kind of %s that objectRules do not name", objectGroup)
+	}
+
+	// render renders the chart with the company namespaces' rights and each
+	// of values set.
+	render := func(values ...string) (string, error) {
+		values = append([]string{"companyNamespaces.enabled=true"}, values...)
+		args := make([]string, 0, 5+2*len(values))
+		args = append(args, "template", release, filepath.Join("..", "..", "dist", "chart"), "--namespace", releaseNamespace)
+		for _, value := range values {
+			args = append(args, "--set", value)
+		}
+		cmd := exec.CommandContext(ctx, helmBinary(), args...)
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		err := cmd.Run()
+		return stdout.String() + stderr.String(), err
+	}
+	out, err := render()
+	if err != nil {
+		t.Fatalf("helm template: %v\n%s", err, out)
+	}
+	if strings.Contains(out, objectResource) {
+		t.Error("the chart's defaults grant the manager a kind of a class's objects")
+	}
+	for name, values := range map[string][]string{
+		"a wildcard group":         {ruleGroup + "*", ruleResource + objectResource},
+		"a wildcard resource":      {ruleGroup + objectGroup, ruleResource + "*"},
+		"a rule without resources": {ruleGroup + objectGroup},
+	} {
+		if out, err := render(values...); err == nil || !strings.Contains(out, "objectRules") {
+			t.Errorf("the chart renders %s in objectRules: %v\n%s", name, err, out)
+		}
 	}
 }

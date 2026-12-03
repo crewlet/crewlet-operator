@@ -86,6 +86,28 @@ it keeps the Company, reporting `NamespacesReady=False` with
 `NamespacesNotDeleted` and a Warning event of that reason, until they are
 back.
 
+A class may also list objects of the platform's own kinds for each
+company's namespaces ([Objects of the platform's
+own](multi-tenancy.md#objects-of-the-platforms-own)), which the manager may
+write only once it is given the rights to their kinds. Name each kind's
+resource in the chart's `companyNamespaces.objectRules`, which grants the
+manager `get`, `list`, `create`, `patch` and `delete` on it in every
+namespace:
+
+```yaml
+companyNamespaces:
+  enabled: true
+  objectRules:
+    - apiGroups: [example.com]
+      resources: [podpolicies]
+```
+
+The chart refuses a wildcard, which would grant every kind of a group or every
+group. Beside `config/company-namespaces`, bind a ClusterRole of your own with
+the same verbs to the manager's ServiceAccount. Without the rights, the API
+server refuses the object and the class's Companies report
+`NamespacesReady=False` with `GuardsNotApplied` and its message.
+
 `crewlet-operator-manager-writes` holds those writes too: a namespace the
 manager creates is named `<prefix><company>` after its `crewlet.ai/company`
 label (with `-box` for the boxes),
