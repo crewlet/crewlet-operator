@@ -6293,7 +6293,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `id` _string_ | id is the token's id in api.auth.tokens, such as operator or access. |  | MaxLength: 58 <br />MinLength: 1 <br />Required: \{\} <br /> |
-| `sha256` _string_ | sha256 is the lowercase hex SHA-256 of the token's value. |  | Pattern: `^[0-9a-f]\{64\}$` <br />Required: \{\} <br /> |
+| `sha256` _string_ | sha256 is the lowercase hex SHA-256 of the token's value. |  | MaxLength: 64 <br />MinLength: 64 <br />Pattern: `^[0-9a-f]\{64\}$` <br />Required: \{\} <br /> |
 
 
 #### TopologyStatus

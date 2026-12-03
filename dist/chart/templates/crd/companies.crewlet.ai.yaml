@@ -1996,6 +1996,8 @@ spec:
                         sha256:
                           description: sha256 is the lowercase hex SHA-256 of the
                             token's value.
+                          maxLength: 64
+                          minLength: 64
                           pattern: ^[0-9a-f]{64}$
                           type: string
                       required:
@@ -2022,6 +2024,8 @@ spec:
                         sha256:
                           description: sha256 is the lowercase hex SHA-256 of the
                             token's value.
+                          maxLength: 64
+                          minLength: 64
                           pattern: ^[0-9a-f]{64}$
                           type: string
                       required:

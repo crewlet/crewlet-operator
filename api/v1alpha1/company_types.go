@@ -2109,12 +2109,14 @@ type TokenDigest struct {
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=58
-	ID string `json:"id"`
+	ID string `json:"id,omitempty"`
 
 	// sha256 is the lowercase hex SHA-256 of the token's value.
 	// +required
+	// +kubebuilder:validation:MinLength=64
+	// +kubebuilder:validation:MaxLength=64
 	// +kubebuilder:validation:Pattern=`^[0-9a-f]{64}$`
-	SHA256 string `json:"sha256"`
+	SHA256 string `json:"sha256,omitempty"`
 }
 
 // Company is one Crewlet company: the operator runs an engine for it and keeps
