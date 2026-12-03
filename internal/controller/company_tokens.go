@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -267,22 +268,35 @@ func (r *CompanyReconciler) keepWithdrawn(
 	if err != nil || render.PublishesAccessToken(class) {
 		return ctrl.Result{}, err
 	}
-	if err := r.clearUnusedCredentials(ctx, c, class); err != nil {
-		return ctrl.Result{}, err
-	}
-	if err := r.deleteControlledIn(ctx, c, secretGVK, c.Namespace, apiAccessSecretName(c)); err != nil {
-		return ctrl.Result{}, err
-	}
+	// STOP FIRST, then clean up: an error in a cleanup must not keep a withdrawn token admitted.
+	result, stopErr := r.stopWithdrawnTokens(ctx, c, class)
+	clearErr := r.clearUnusedCredentials(ctx, c, class)
+	accessErr := r.deleteControlledIn(ctx, c, secretGVK, c.Namespace, apiAccessSecretName(c))
 	c.Status.APIAccessSecretRef = crewletaiv1alpha1.SecretReference{}
+	return result, errors.Join(stopErr, clearErr, accessErr)
+}
 
+// stopWithdrawnTokens stops what still admits a token a class that publishes no access token
+// withdrew: the engine while its template does (or it is suspended), and data pods on an earlier
+// revision that do. An operator token it cannot read is taken as none, so it still stops.
+func (r *CompanyReconciler) stopWithdrawnTokens(
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+) (ctrl.Result, error) {
 	existing, err := r.existingStatefulSet(ctx, c)
 	if err != nil || existing == nil || (suspended(c) && dataStopped(existing)) {
 		// Nothing runs, or a suspension stopped it and says so.
 		return ctrl.Result{}, err
 	}
-	allowed, err := r.operatorTokenDigest(ctx, c, class)
-	if err != nil {
-		return ctrl.Result{}, err
+	allowed, digestErr := r.operatorTokenDigest(ctx, c, class)
+	// An operator token that cannot be read proves nothing withdrawn: only a token other than the
+	// operator's is then, which the class withdrew whatever the operator's digest is.
+	judge := func(tokens []crewletaiv1alpha1.TokenDigest) []crewletaiv1alpha1.TokenDigest {
+		if digestErr == nil {
+			return withdrawn(tokens, allowed)
+		}
+		return slices.DeleteFunc(slices.Clone(tokens), func(t crewletaiv1alpha1.TokenDigest) bool {
+			return t.ID == render.TokenOperator
+		})
 	}
 	record := c.Status.APITokens
 	var result ctrl.Result
@@ -290,27 +304,27 @@ func (r *CompanyReconciler) keepWithdrawn(
 	case suspended(c):
 		// A SUSPENSION STOPS IT, whatever this pass did before: seat pods first, then the data pods.
 		if result, err = r.stopSuspended(ctx, c, existing); err != nil {
-			return result, err
+			return result, errors.Join(digestErr, err)
 		}
 	case ready != nil && stoppedFor(ready.Reason):
 		// This reconcile decided to stop it for another reason, which stopAsDecided acts on.
-		return ctrl.Result{}, nil
 	default:
-		inTemplate := withdrawn(record.Template, allowed)
+		inTemplate := judge(record.Template)
 		if len(record.Template) == 0 {
 			// A data StatefulSet with no record is one the operator cannot vouch
 			// for, as after an upgrade from a release that kept none.
 			inTemplate = []crewletaiv1alpha1.TokenDigest{{ID: "unrecorded"}}
 		}
 		if len(inTemplate) > 0 {
-			return r.stopWithdrawn(ctx, c, existing, inTemplate)
+			result, err = r.stopWithdrawn(ctx, c, existing, inTemplate)
+			return result, errors.Join(digestErr, err)
 		}
 	}
-	if len(withdrawn(record.Previous, allowed)) > 0 && !dataStopped(existing) {
+	if len(judge(record.Previous)) > 0 && !dataStopped(existing) {
 		// Also while seat pods drain, when the data pods may have rolled onto a new template.
-		return result, r.deleteEarlierDataPods(ctx, c, existing)
+		err = r.deleteEarlierDataPods(ctx, c, existing)
 	}
-	return result, nil
+	return result, errors.Join(digestErr, err)
 }
 
 // stopSuspended stops a suspended Company's engine, its seat pods first, and says so in
@@ -330,6 +344,11 @@ func (r *CompanyReconciler) stopSuspended(
 		meta.SetStatusCondition(&c.Status.Conditions, condition)
 		return ctrl.Result{RequeueAfter: drainPollInterval}, nil
 	case ready == nil || ready.Reason != crewletaiv1alpha1.ReasonSuspended:
+		condition := suspendedCondition("")
+		condition.ObservedGeneration = c.Generation
+		meta.SetStatusCondition(&c.Status.Conditions, condition)
+	case ready.ObservedGeneration != c.Generation:
+		// Said by an earlier pass, maybe of an older hold: said afresh for this generation, which Ready reads.
 		condition := suspendedCondition("")
 		condition.ObservedGeneration = c.Generation
 		meta.SetStatusCondition(&c.Status.Conditions, condition)

@@ -161,6 +161,11 @@ func (r *CompanyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		if class, isAccepted, err = r.decideAccepted(ctx, company); err != nil {
 			return err
 		}
+		if isAccepted && class != nil && company.Status.APITokens.ClassName == "" {
+			// NOTHING RECORDED YET (as after an upgrade), and held, the template may stay unwritten:
+			// the class it runs under is the one accepted now, so a later refusal cannot change it.
+			company.Status.APITokens.ClassName = class.Name
+		}
 		namespacesErr, err = r.reconcileAllowed(ctx, company, class, isAccepted)
 		return err
 	}
