@@ -565,7 +565,8 @@ spec:
                     description: |-
                       imagePullSecrets name Secrets in each Company's namespace that pull
                       the image. They are referenced, not copied: the platform puts them
-                      into the tenant namespaces it creates.
+                      into the tenant namespaces it creates. Not with namespaces mode
+                      PerCompany, whose namespaces the operator creates.
                     items:
                       description: |-
                         LocalObjectReference names another object of the kind the referring field
@@ -1392,6 +1393,456 @@ spec:
                     minimum: 0
                     type: integer
                 type: object
+              namespaces:
+                default:
+                  mode: Shared
+                description: |-
+                  namespaces is whether the operator creates and guards two namespaces
+                  for each company, one its engine runs in and one meant for its boxes
+                  (ADR-0009). Boxes still run in the engine pod.
+                minProperties: 1
+                properties:
+                  mode:
+                    default: Shared
+                    description: |-
+                      mode is whether the operator creates and guards each company's
+                      namespaces. It cannot change once the class exists.
+                    enum:
+                    - Shared
+                    - PerCompany
+                    type: string
+                  perCompany:
+                    description: |-
+                      perCompany is the namespaces the operator creates for each company
+                      under mode PerCompany, and the guards it keeps on them.
+                    properties:
+                      boxes:
+                        description: boxes is the guards of the namespace meant for
+                          the company's boxes.
+                        properties:
+                          containers:
+                            description: containers is the namespace's LimitRange
+                              for each container.
+                            minProperties: 1
+                            properties:
+                              default:
+                                additionalProperties:
+                                  anyOf:
+                                  - type: integer
+                                  - type: string
+                                  pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                  x-kubernetes-int-or-string: true
+                                description: default is the limits of a container
+                                  that states none.
+                                type: object
+                              defaultRequest:
+                                additionalProperties:
+                                  anyOf:
+                                  - type: integer
+                                  - type: string
+                                  pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                  x-kubernetes-int-or-string: true
+                                description: defaultRequest is the requests of a container
+                                  that states none.
+                                type: object
+                              max:
+                                additionalProperties:
+                                  anyOf:
+                                  - type: integer
+                                  - type: string
+                                  pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                  x-kubernetes-int-or-string: true
+                                description: max is the most a container may ask for.
+                                type: object
+                            type: object
+                          dns:
+                            description: |-
+                              dns is where the cluster's DNS resolver pods run, which a box may
+                              reach on port 53 and no other DNS server. Unset, the pods labelled
+                              k8s-app=kube-dns in kube-system.
+                            items:
+                              description: |-
+                                NetworkPolicyPeer is the pods its podSelector selects in the namespaces
+                                its namespaceSelector selects, as a NetworkPolicy peer that sets both.
+                              properties:
+                                namespaceSelector:
+                                  description: |-
+                                    namespaceSelector selects namespaces by their labels; an empty one
+                                    selects every namespace. Select a namespace by name with the label
+                                    kubernetes.io/metadata.name, which the API server sets on every
+                                    namespace.
+                                  properties:
+                                    matchExpressions:
+                                      description: matchExpressions is a list of label
+                                        selector requirements. The requirements are
+                                        ANDed.
+                                      items:
+                                        description: |-
+                                          A label selector requirement is a selector that contains values, a key, and an operator that
+                                          relates the key and values.
+                                        properties:
+                                          key:
+                                            description: key is the label key that
+                                              the selector applies to.
+                                            type: string
+                                          operator:
+                                            description: |-
+                                              operator represents a key's relationship to a set of values.
+                                              Valid operators are In, NotIn, Exists and DoesNotExist.
+                                            type: string
+                                          values:
+                                            description: |-
+                                              values is an array of string values. If the operator is In or NotIn,
+                                              the values array must be non-empty. If the operator is Exists or DoesNotExist,
+                                              the values array must be empty. This array is replaced during a strategic
+                                              merge patch.
+                                            items:
+                                              type: string
+                                            type: array
+                                            x-kubernetes-list-type: atomic
+                                        required:
+                                        - key
+                                        - operator
+                                        type: object
+                                      type: array
+                                      x-kubernetes-list-type: atomic
+                                    matchLabels:
+                                      additionalProperties:
+                                        type: string
+                                      description: |-
+                                        matchLabels is a map of {key,value} pairs. A single {key,value} in the matchLabels
+                                        map is equivalent to an element of matchExpressions, whose key field is "key", the
+                                        operator is "In", and the values array contains only "value". The requirements are ANDed.
+                                      type: object
+                                  type: object
+                                  x-kubernetes-map-type: atomic
+                                podSelector:
+                                  description: |-
+                                    podSelector selects pods in those namespaces by their labels. Unset
+                                    selects every pod in them.
+                                  properties:
+                                    matchExpressions:
+                                      description: matchExpressions is a list of label
+                                        selector requirements. The requirements are
+                                        ANDed.
+                                      items:
+                                        description: |-
+                                          A label selector requirement is a selector that contains values, a key, and an operator that
+                                          relates the key and values.
+                                        properties:
+                                          key:
+                                            description: key is the label key that
+                                              the selector applies to.
+                                            type: string
+                                          operator:
+                                            description: |-
+                                              operator represents a key's relationship to a set of values.
+                                              Valid operators are In, NotIn, Exists and DoesNotExist.
+                                            type: string
+                                          values:
+                                            description: |-
+                                              values is an array of string values. If the operator is In or NotIn,
+                                              the values array must be non-empty. If the operator is Exists or DoesNotExist,
+                                              the values array must be empty. This array is replaced during a strategic
+                                              merge patch.
+                                            items:
+                                              type: string
+                                            type: array
+                                            x-kubernetes-list-type: atomic
+                                        required:
+                                        - key
+                                        - operator
+                                        type: object
+                                      type: array
+                                      x-kubernetes-list-type: atomic
+                                    matchLabels:
+                                      additionalProperties:
+                                        type: string
+                                      description: |-
+                                        matchLabels is a map of {key,value} pairs. A single {key,value} in the matchLabels
+                                        map is equivalent to an element of matchExpressions, whose key field is "key", the
+                                        operator is "In", and the values array contains only "value". The requirements are ANDed.
+                                      type: object
+                                  type: object
+                                  x-kubernetes-map-type: atomic
+                              required:
+                              - namespaceSelector
+                              type: object
+                            maxItems: 4
+                            minItems: 1
+                            type: array
+                            x-kubernetes-list-type: atomic
+                          egress:
+                            description: |-
+                              egress narrows where a box may connect to besides the cluster's DNS
+                              and its engine's public port. A box may reach addresses outside the
+                              cluster except the cloud metadata endpoints,
+                              networkPolicy.egress.exceptCIDRs and these exceptCIDRs, in each
+                              address family those lists name a block of, and the pods of
+                              egress.to; never another box or the class's networkPolicy.egress.to.
+                            minProperties: 1
+                            properties:
+                              exceptCIDRs:
+                                description: |-
+                                  exceptCIDRs are address blocks the engine may not reach, besides the
+                                  cloud metadata endpoints. List the cluster's pod, Service and node
+                                  networks here: a NetworkPolicy has no other way to tell an address in
+                                  the cluster from one outside it, and without them an engine reaches
+                                  other tenants' pods, the Kubernetes API server and the nodes. Each is
+                                  a canonical IPv4 or IPv6 CIDR, narrower than the whole address space.
+                                items:
+                                  maxLength: 43
+                                  type: string
+                                maxItems: 32
+                                minItems: 1
+                                type: array
+                                x-kubernetes-list-type: set
+                                x-kubernetes-validations:
+                                - message: exceptCIDRs must be canonical CIDRs such
+                                    as 10.0.0.0/8 or fd00::/8, narrower than /0
+                                  rule: self.all(c, isCIDR(c) && cidr(c).prefixLength()
+                                    > 0 && string(cidr(c).masked()) == c)
+                              to:
+                                description: |-
+                                  to are pods in the cluster the engine may reach although
+                                  exceptCIDRs covers them: an in-cluster model gateway, the telemetry
+                                  collector, an object store.
+                                items:
+                                  description: |-
+                                    NetworkPolicyPeer is the pods its podSelector selects in the namespaces
+                                    its namespaceSelector selects, as a NetworkPolicy peer that sets both.
+                                  properties:
+                                    namespaceSelector:
+                                      description: |-
+                                        namespaceSelector selects namespaces by their labels; an empty one
+                                        selects every namespace. Select a namespace by name with the label
+                                        kubernetes.io/metadata.name, which the API server sets on every
+                                        namespace.
+                                      properties:
+                                        matchExpressions:
+                                          description: matchExpressions is a list
+                                            of label selector requirements. The requirements
+                                            are ANDed.
+                                          items:
+                                            description: |-
+                                              A label selector requirement is a selector that contains values, a key, and an operator that
+                                              relates the key and values.
+                                            properties:
+                                              key:
+                                                description: key is the label key
+                                                  that the selector applies to.
+                                                type: string
+                                              operator:
+                                                description: |-
+                                                  operator represents a key's relationship to a set of values.
+                                                  Valid operators are In, NotIn, Exists and DoesNotExist.
+                                                type: string
+                                              values:
+                                                description: |-
+                                                  values is an array of string values. If the operator is In or NotIn,
+                                                  the values array must be non-empty. If the operator is Exists or DoesNotExist,
+                                                  the values array must be empty. This array is replaced during a strategic
+                                                  merge patch.
+                                                items:
+                                                  type: string
+                                                type: array
+                                                x-kubernetes-list-type: atomic
+                                            required:
+                                            - key
+                                            - operator
+                                            type: object
+                                          type: array
+                                          x-kubernetes-list-type: atomic
+                                        matchLabels:
+                                          additionalProperties:
+                                            type: string
+                                          description: |-
+                                            matchLabels is a map of {key,value} pairs. A single {key,value} in the matchLabels
+                                            map is equivalent to an element of matchExpressions, whose key field is "key", the
+                                            operator is "In", and the values array contains only "value". The requirements are ANDed.
+                                          type: object
+                                      type: object
+                                      x-kubernetes-map-type: atomic
+                                    podSelector:
+                                      description: |-
+                                        podSelector selects pods in those namespaces by their labels. Unset
+                                        selects every pod in them.
+                                      properties:
+                                        matchExpressions:
+                                          description: matchExpressions is a list
+                                            of label selector requirements. The requirements
+                                            are ANDed.
+                                          items:
+                                            description: |-
+                                              A label selector requirement is a selector that contains values, a key, and an operator that
+                                              relates the key and values.
+                                            properties:
+                                              key:
+                                                description: key is the label key
+                                                  that the selector applies to.
+                                                type: string
+                                              operator:
+                                                description: |-
+                                                  operator represents a key's relationship to a set of values.
+                                                  Valid operators are In, NotIn, Exists and DoesNotExist.
+                                                type: string
+                                              values:
+                                                description: |-
+                                                  values is an array of string values. If the operator is In or NotIn,
+                                                  the values array must be non-empty. If the operator is Exists or DoesNotExist,
+                                                  the values array must be empty. This array is replaced during a strategic
+                                                  merge patch.
+                                                items:
+                                                  type: string
+                                                type: array
+                                                x-kubernetes-list-type: atomic
+                                            required:
+                                            - key
+                                            - operator
+                                            type: object
+                                          type: array
+                                          x-kubernetes-list-type: atomic
+                                        matchLabels:
+                                          additionalProperties:
+                                            type: string
+                                          description: |-
+                                            matchLabels is a map of {key,value} pairs. A single {key,value} in the matchLabels
+                                            map is equivalent to an element of matchExpressions, whose key field is "key", the
+                                            operator is "In", and the values array contains only "value". The requirements are ANDed.
+                                          type: object
+                                      type: object
+                                      x-kubernetes-map-type: atomic
+                                  required:
+                                  - namespaceSelector
+                                  type: object
+                                maxItems: 16
+                                minItems: 1
+                                type: array
+                                x-kubernetes-list-type: atomic
+                            type: object
+                          quota:
+                            additionalProperties:
+                              anyOf:
+                              - type: integer
+                              - type: string
+                              pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                              x-kubernetes-int-or-string: true
+                            description: quota is the namespace's ResourceQuota, spec.hard.
+                            type: object
+                            x-kubernetes-validations:
+                            - message: quota must name at least one resource
+                              rule: self.size() > 0
+                        required:
+                        - containers
+                        - quota
+                        type: object
+                      labels:
+                        additionalProperties:
+                          type: string
+                        description: |-
+                          labels are added to both namespaces, for a Gateway's allowedRoutes, a
+                          class's allowedNamespaces or the platform's own policies to select
+                          them. The operator sets the Pod Security labels and its own; those
+                          prefixes are refused here.
+                        maxProperties: 16
+                        type: object
+                        x-kubernetes-validations:
+                        - message: 'labels may not use the crewlet.ai/, pod-security.kubernetes.io/
+                            or app.kubernetes.io/ prefixes, nor a kubernetes.io or
+                            k8s.io domain: the operator and Kubernetes set those'
+                          rule: self.all(k, !k.startsWith('crewlet.ai/') && !k.startsWith('pod-security.kubernetes.io/')
+                            && !k.startsWith('app.kubernetes.io/') && !k.matches('(^|[.])(kubernetes[.]io|k8s[.]io)/'))
+                      namePrefix:
+                        description: |-
+                          namePrefix starts the name of both namespaces: the workload namespace
+                          is <namePrefix><company>, the boxes namespace <namePrefix><company>-box,
+                          both within 63 characters since a Company's name is at most 47. So that
+                          no two Companies share a namespace, a Company whose name ends in -box is
+                          refused (NameReserved), one name in several namespaces of the class stays
+                          with the Company holding its namespaces, or goes to the oldest Company
+                          the class admits while none exist (the others report NamespaceTaken),
+                          and a class
+                          whose prefix starts, or is started by, an older PerCompany class's is
+                          refused (PrefixConflict). It cannot change once the class exists.
+                        maxLength: 12
+                        minLength: 1
+                        pattern: ^[a-z]([-a-z0-9]*)?$
+                        type: string
+                        x-kubernetes-validations:
+                        - message: 'namePrefix may not start with kube-, or be a start
+                            of it: Kubernetes reserves those namespaces'
+                          rule: '!self.startsWith(''kube-'') && !''kube-''.startsWith(self)'
+                        - message: 'namePrefix is immutable: the namespaces of the
+                            class''s companies would be left behind'
+                          rule: self == oldSelf
+                      workload:
+                        description: workload is the guards of the namespace the engine
+                          runs in.
+                        properties:
+                          containers:
+                            description: containers is the namespace's LimitRange
+                              for each container.
+                            minProperties: 1
+                            properties:
+                              default:
+                                additionalProperties:
+                                  anyOf:
+                                  - type: integer
+                                  - type: string
+                                  pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                  x-kubernetes-int-or-string: true
+                                description: default is the limits of a container
+                                  that states none.
+                                type: object
+                              defaultRequest:
+                                additionalProperties:
+                                  anyOf:
+                                  - type: integer
+                                  - type: string
+                                  pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                  x-kubernetes-int-or-string: true
+                                description: defaultRequest is the requests of a container
+                                  that states none.
+                                type: object
+                              max:
+                                additionalProperties:
+                                  anyOf:
+                                  - type: integer
+                                  - type: string
+                                  pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                  x-kubernetes-int-or-string: true
+                                description: max is the most a container may ask for.
+                                type: object
+                            type: object
+                          quota:
+                            additionalProperties:
+                              anyOf:
+                              - type: integer
+                              - type: string
+                              pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                              x-kubernetes-int-or-string: true
+                            description: quota is the namespace's ResourceQuota, spec.hard.
+                            type: object
+                            x-kubernetes-validations:
+                            - message: quota must name at least one resource
+                              rule: self.size() > 0
+                        required:
+                        - containers
+                        - quota
+                        type: object
+                    required:
+                    - boxes
+                    - namePrefix
+                    - workload
+                    type: object
+                type: object
+                x-kubernetes-validations:
+                - message: perCompany is required with mode PerCompany, and applies
+                    to it only
+                  rule: 'self.mode == ''PerCompany'' ? has(self.perCompany) : !has(self.perCompany)'
+                - message: 'namespaces.mode is immutable: the namespaces of the class''s
+                    companies would be left behind or adopted'
+                  rule: self.mode == oldSelf.mode
               networkPolicy:
                 default:
                   mode: Isolated
@@ -4092,6 +4543,27 @@ spec:
                     maximum: 256
                     minimum: 12
                     type: integer
+                  oidcIssuer:
+                    description: |-
+                      oidcIssuer is the OpenID Connect issuer a company of the class may sign
+                      people in through, exactly as its ID tokens name it: an https URL with
+                      no query, fragment or user information, in printable ASCII (an
+                      internationalized host in its ASCII form). A company signs in through it
+                      once its own spec.signIn.oidcClientID names its client there, and is
+                      trusted for which person is at the keyboard and nothing else: the
+                      company's people, seats and permissions stay its own. With it, a session
+                      lives at most 7 days (maxSessionLifetimeSeconds 604800 at most, and the
+                      engine's default). Crewlet's api.auth.oidc.issuer.
+                    maxLength: 2048
+                    minLength: 9
+                    pattern: ^[!-~]+$
+                    type: string
+                    x-kubernetes-validations:
+                    - message: oidcIssuer must be an https URL with a host and no
+                        query, fragment or user information, as OpenID Connect requires
+                        of an issuer
+                      rule: isURL(self) && url(self).getScheme() == 'https' && url(self).getHostname()
+                        != '' && !self.contains('?') && !self.contains('#') && !self.contains('@')
                   secondFactor:
                     default: Required
                     description: |-
@@ -4123,6 +4595,11 @@ spec:
                     every start about nothing'
                   rule: '!has(self.acceptInsecure) || !self.acceptInsecure || (has(self.secondFactor)
                     && self.secondFactor == ''Optional'')'
+                - message: 'with oidcIssuer, maxSessionLifetimeSeconds may be at most
+                    604800 (7 days): no sign-in through an issuer outlives a week
+                    without the person returning to it'
+                  rule: '!has(self.oidcIssuer) || !has(self.maxSessionLifetimeSeconds)
+                    || self.maxSessionLifetimeSeconds <= 604800'
               stream:
                 default:
                   mode: Embedded
@@ -4227,6 +4704,16 @@ spec:
               rule: '!has(self.exposure) || !has(self.exposure.webhooks) || !has(self.exposure.webhooks.external)
                 || (has(self.networkPolicy) && has(self.networkPolicy.mode) && self.networkPolicy.mode
                 == ''Isolated'')'
+            - message: 'namespaces mode PerCompany needs networkPolicy mode Isolated:
+                the operator denies every connection in a company''s namespaces that
+                a policy does not admit, and only Isolated admits the engine''s own'
+              rule: self.namespaces.mode != 'PerCompany' || self.networkPolicy.mode
+                == 'Isolated'
+            - message: 'namespaces mode PerCompany needs networkPolicy.egress.exceptCIDRs:
+                the cluster''s pod, Service and node networks, which a box may never
+                reach'
+              rule: self.namespaces.mode != 'PerCompany' || (has(self.networkPolicy.egress)
+                && has(self.networkPolicy.egress.exceptCIDRs))
             - message: 'operate with an API route (exposure.api mode Gateway or Ingress)
                 needs exposure.trustedProxies: without them the engine reads the route''s
                 proxy as the caller of every routed request, which allowedSources
@@ -4234,6 +4721,11 @@ spec:
               rule: '!has(self.operate) || !has(self.exposure) || !has(self.exposure.api)
                 || !has(self.exposure.api.mode) || self.exposure.api.mode == ''ClusterInternal''
                 || has(self.exposure.trustedProxies)'
+            - message: 'engine.imagePullSecrets cannot be used with namespaces mode
+                PerCompany: they name Secrets in the namespace the engine runs in,
+                which the operator creates, and it copies no pull Secret there; pull
+                through a registry the nodes are credentialed for'
+              rule: self.namespaces.mode != 'PerCompany' || !has(self.engine.imagePullSecrets)
           status:
             description: status is the class's observed state.
             minProperties: 1

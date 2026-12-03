@@ -116,10 +116,39 @@ type InboxSettings struct {
 	RetentionSeconds int32 `json:"retentionSeconds,omitempty"`
 }
 
+// FounderSeed is a company's first person, seeded as an invitation to admin on
+// a Human seat (Crewlet's api.auth.founder). The invitation's address, its
+// link's id and the link's secret are in a Secret; only the secret's SHA-256
+// reaches the engine. Delivering the link,
+// <dashboardBaseURL>/dashboard#/invite/<invitationID>.<secret>, is the
+// provisioner's.
+type FounderSeed struct {
+	// seat is the handle of the Human seat the first person holds. The engine
+	// issues the invitation once the company it runs declares the seat.
+	// Crewlet's api.auth.founder.seat.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=63
+	// +kubebuilder:validation:Pattern=`^[a-z0-9][a-z0-9-]*$`
+	Seat string `json:"seat,omitempty"`
+
+	// invitationSecretRef names the Secret, in the Company's namespace, that
+	// holds the invitation: the first person's email address under email
+	// (FounderEmailKey), the link's id, a lowercase UUIDv7 minted when the
+	// seed is set, under invitationID (FounderInvitationIDKey), and the
+	// link's secret, 32 random bytes in unpadded base64url, under secret
+	// (FounderSecretKey). Crewlet's api.auth.founder email, invitation_id and
+	// invitation_sha256.
+	// +required
+	InvitationSecretRef SecretReference `json:"invitationSecretRef,omitzero"`
+}
+
 // CompanySignInSettings is the company's sign-in policy, Crewlet's sign_in,
 // held within its EngineClass's spec.signIn: a value past a limit is refused
 // by the engine (Applied=False). Every value left out is Crewlet's default.
+// Beside it, oidcClientID is the company's client at its class's issuer.
 // +kubebuilder:validation:MinProperties=1
+// +kubebuilder:validation:XValidation:rule="!has(self.oidcClientID) || !has(self.sessionLifetimeSeconds) || self.sessionLifetimeSeconds <= 604800",message="with oidcClientID, sessionLifetimeSeconds may be at most 604800 (7 days): no sign-in through an issuer outlives a week without the person returning to it"
 type CompanySignInSettings struct {
 	// requireSecondFactor is whether a person signing in with a password
 	// must also give a code from an authenticator app. Unset is true. false
@@ -161,6 +190,19 @@ type CompanySignInSettings struct {
 	// +kubebuilder:validation:Minimum=300
 	// +kubebuilder:validation:Maximum=86400
 	StepUpSeconds int32 `json:"stepUpSeconds,omitempty"`
+
+	// oidcClientID is this company's client at the OpenID Connect issuer its
+	// class names (EngineClass spec.signIn.oidcIssuer): a public client with
+	// no secret, whose one redirect URI is the company's
+	// status.endpoints.dashboardBaseURL followed by /auth/oidc/callback. Set,
+	// people the company links to the issuer sign in through it; unset, nobody
+	// does. Not the company document's: Crewlet's api.auth.oidc.client_id in
+	// the data pod's crewlet.yaml, so a change restarts the data pod.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=255
+	// +kubebuilder:validation:Pattern=`^[!-~]+$`
+	OIDCClientID string `json:"oidcClientID,omitempty"`
 }
 
 // AtlasSettings is the company's policy over its atlas, the map and catalogue
@@ -1178,7 +1220,7 @@ type CompanyExposure struct {
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=2048
 	// +kubebuilder:validation:XValidation:rule="self.matches('^https?://([{]artifact[}][a-z0-9-]*[.])?[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*(:[0-9]+)?/?$')",message="artifactsBaseURL must be a scheme and a lowercase host name, with at most a port and a '/' after it, and {artifact} only at the start of its first label, such as https://{artifact}.artifacts.example.net or https://artifacts.example.com: Crewlet serves artifacts from the root of their host"
-	// +kubebuilder:validation:XValidation:rule="!self.startsWith('http://') || self.matches('^http://([^/:]*[.])?localhost(:[0-9]+)?/?$') || self.matches('^http://127([.][0-9]{1,3}){3}(:[0-9]+)?/?$')",message="artifactsBaseURL may use plain http only on localhost, a name under it or a 127.x.x.x address: Crewlet refuses an artifact origin reached over plain http on a routable host, since every byte a page loads would travel in the clear"
+	// +kubebuilder:validation:XValidation:rule="!self.startsWith('http://') || self.matches('^http://([^/:]+[.])?localhost(:[0-9]+)?/?$') || self.matches('^http://127([.][0-9]{1,3}){3}(:[0-9]+)?/?$')",message="artifactsBaseURL may use plain http only on localhost, a name under it or a 127.x.x.x address: Crewlet refuses an artifact origin reached over plain http on a routable host, since every byte a page loads would travel in the clear"
 	// +kubebuilder:validation:XValidation:rule="!self.matches('^https?://[^/]*:(0+|0*([1-9][0-9]{5,}|[7-9][0-9]{4}|6[6-9][0-9]{3}|65[6-9][0-9]{2}|655[4-9][0-9]|6553[6-9]))(/|$)')",message="artifactsBaseURL's port must be 1 to 65535: Crewlet refuses to start on any other; leave the port out for the scheme's own"
 	// +kubebuilder:validation:XValidation:rule="!self.matches('^https?://[{]artifact[}][a-z0-9-]{38,}[.]')",message="artifactsBaseURL may follow {artifact} with at most 37 characters of its label: every artifact's label is 26 characters and that suffix, and a DNS label holds 63"
 	// +kubebuilder:validation:XValidation:rule="!self.matches('^https?://([^/:]*[.])?([0-9]+|0x[0-9a-f]*)(:[0-9]+)?/?$') || self.matches('^https?://((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])[.]){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(:[0-9]+)?/?$')",message="artifactsBaseURL's host ends in a number, which a browser reads as an IPv4 address and rewrites before it sends it: write an IPv4 address as four decimal octets, such as 127.0.0.1, and a host name whose last label is not a number"
@@ -1437,6 +1479,13 @@ type CompanySpec struct {
 	// identity last. Crewlet's `sign_in`.
 	// +optional
 	SignIn CompanySignInSettings `json:"signIn,omitzero"`
+
+	// founder seeds the company's first person: an invitation to admin on a
+	// Human seat, whose link whoever provisions the company mints and
+	// delivers, issued while nobody has joined. Crewlet's api.auth.founder,
+	// which the engine reads at start, so a change restarts the data pod.
+	// +optional
+	Founder FounderSeed `json:"founder,omitzero"`
 
 	// atlas is the company's policy over its atlas, the map of what it runs
 	// on: its history's horizon, how often its vendors are read for it, and
@@ -2002,6 +2051,11 @@ type CompanyStatus struct {
 	// endpoints is where the company is reached.
 	// +optional
 	Endpoints CompanyEndpoints `json:"endpoints,omitzero"`
+
+	// namespaces are the namespaces the operator created for the company,
+	// under its class's namespaces mode PerCompany (ADR-0009).
+	// +optional
+	Namespaces CompanyNamespacesStatus `json:"namespaces,omitzero"`
 
 	// apiAccessSecretRef names the Secret, in the Company's namespace, that
 	// holds a bearer token for the engine's API under the key token

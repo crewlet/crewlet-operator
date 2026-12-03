@@ -62,8 +62,8 @@ var namespacedMeshPorts = []string{linkerdSkipInboundPorts, linkerdSkipOutboundP
 func (r *CompanyReconciler) namespaceMeshPorts(ctx context.Context, c *crewletaiv1alpha1.Company) (map[string]string, error) {
 	ns := &metav1.PartialObjectMetadata{}
 	ns.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("Namespace"))
-	if err := r.Get(ctx, types.NamespacedName{Name: c.Namespace}, ns); err != nil {
-		return nil, fmt.Errorf("reading Namespace %s: %w", c.Namespace, err)
+	if err := r.Get(ctx, types.NamespacedName{Name: engineNamespace(c)}, ns); err != nil {
+		return nil, fmt.Errorf("reading Namespace %s: %w", engineNamespace(c), err)
 	}
 	ports := map[string]string{}
 	for _, key := range namespacedMeshPorts {

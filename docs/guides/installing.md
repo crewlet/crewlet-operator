@@ -65,6 +65,46 @@ The policy matches the manager's ServiceAccount by the end of its name,
 `crewlet-operator-controller-manager`; a `nameOverride` or `fullnameOverride`
 that changes it leaves the manager unchecked.
 
+### Namespaces for each company
+
+An EngineClass with `namespaces.mode: PerCompany` has the operator create a
+workload and a boxes namespace for each of its companies
+([Namespaces the operator creates](multi-tenancy.md#namespaces-the-operator-creates)).
+Only then does the manager need to create and delete namespaces and write
+ResourceQuotas and LimitRanges, so those rights are off by default: set the
+chart's `companyNamespaces.enabled: true`, or apply
+`kubectl apply -k config/company-namespaces` beside `dist/install.yaml`.
+`config/company-namespaces` names the manager as `config/default` installs
+it (`crewlet-operator-controller-manager` in `crewlet-operator-system`): an
+overlay that changes `config/default`'s namespace, `namePrefix` or the
+ServiceAccount's name must change the labels policy's exempt user name and
+the role binding's subject there to match.
+Without them such a class's Companies report `NamespacesReady=False` with
+`GuardsNotApplied`. Keep them while any Company of such a class exists: the
+operator deletes a deleted Company's namespaces with them, and without them
+it keeps the Company, reporting `NamespacesReady=False` with
+`NamespacesNotDeleted` and a Warning event of that reason, until they are
+back.
+
+`crewlet-operator-manager-writes` holds those writes too: a namespace the
+manager creates is named `<prefix><company>` after its `crewlet.ai/company`
+label (with `-box` for the boxes),
+carries `crewlet.ai/company`, `crewlet.ai/company-namespace`,
+`crewlet.ai/company-uid` and `app.kubernetes.io/component` (`workload` or
+`boxes`), which it never changes afterwards, and the restricted Pod Security
+level, enforced, audited and warned at `latest`; and it writes a
+ResourceQuota, a LimitRange or a NetworkPolicy over every pod only in a
+namespace it created for a company. A second policy, installed with the
+rights, `crewlet-operator-company-namespace-labels`, keeps everyone else from
+setting, changing or removing those `crewlet.ai/` labels or
+`app.kubernetes.io/managed-by: crewlet-operator` on any namespace, so that no
+one can hand the operator a namespace by labelling it as a company's. It
+exempts the manager by its exact user name, the release's namespace and
+ServiceAccount (with `config/company-namespaces`, those of
+`dist/install.yaml`), and the `system:masters` group alone: a managed
+cluster's administrators are usually not in that group, and are held to the
+policy like anyone else.
+
 ## Install
 
 ```bash
@@ -246,6 +286,8 @@ tenantProvisioner:
       pod-security.kubernetes.io/enforce: restricted
     protectedPrefixes:
       - pod-security.kubernetes.io/
+      - crewlet.ai/
+      - app.kubernetes.io/
 ```
 
 The `crewlet-operator-tenant-provisioner` ClusterRole, bound to `subjects`,
@@ -261,14 +303,17 @@ else, to this:
 - a namespace is created with the tenant label and, under the protected
   prefixes, exactly the `required` labels;
 - only namespaces with the tenant label are changed or deleted, the tenant
-  label is never removed, and labels under the protected prefixes are never
-  set, changed or removed;
+  label is never removed, and labels under the protected prefixes, the
+  tenant label apart, are never set, changed or removed;
 - RoleBindings are made only in tenants' namespaces, and only to the
   tenant-access role;
 - Secrets are written only in tenants' namespaces, and never as
   `kubernetes.io/service-account-token`, whose token the API server would
   fill in for any ServiceAccount.
 
+`crewlet.ai/` and `app.kubernetes.io/` hold the labels by which the operator
+tells a namespace it created for a company
+([Namespaces the operator creates](multi-tenancy.md#namespaces-the-operator-creates)).
 Add the prefix of any namespace label that grants something (a Gateway's
 `allowedRoutes` selector, an EngineClass's `allowedNamespaces`) to
 `protectedPrefixes` when the control plane is not the one to set it.

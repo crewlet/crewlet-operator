@@ -498,6 +498,14 @@ const (
 	// the field.
 	ReasonInsecureSignInNotAcknowledged = "InsecureSignInNotAcknowledged"
 
+	// ReasonIssuerSignInRefused is RuntimeReady=False when the Company names
+	// its client at an OpenID Connect issuer (spec.signIn.oidcClientID) and
+	// its EngineClass names no issuer (spec.signIn.oidcIssuer), or the
+	// engine is told people reach it at an address that is not https:
+	// Crewlet refuses to start so, so the operator holds the pods back as
+	// they are. The message names the field or the address.
+	ReasonIssuerSignInRefused = "IssuerSignInRefused"
+
 	// ReasonAddressRefused is RuntimeReady=False when an address the
 	// operator would tell the engine it is reached at (api.external_url,
 	// api.public.external_url, api.artifacts.external_url or an
@@ -595,6 +603,14 @@ const (
 	// or with characters outside base64, base64url and hex. The operator
 	// never rewrites the Secret; the message says what to repair.
 	ReasonAPITokensInvalid = "APITokensInvalid"
+
+	// ReasonFounderSeedInvalid is RuntimeReady=False when the Secret a
+	// Company's spec.founder.invitationSecretRef names holds an invitation
+	// the engine would refuse to start on or never admit: an address that is
+	// not a bare email address, a link id that is not a lowercase UUIDv7, or
+	// a link secret that is not 32 random bytes in unpadded base64url or is
+	// the company's operate credential. The message says which.
+	ReasonFounderSeedInvalid = "FounderSeedInvalid"
 
 	// ReasonOperateCredentialInvalid is RuntimeReady=False when the
 	// company's operate credential Secret, as another controller supplies
@@ -1103,6 +1119,16 @@ const (
 	// API, the same as its status.endpoints.api, in the same Secret, so a
 	// consumer that mounts the Secret needs nothing else.
 	APIAccessURLKey = "url"
+
+	// FounderEmailKey holds the founder's email address, in the Secret a
+	// Company's spec.founder.invitationSecretRef names.
+	FounderEmailKey = "email"
+	// FounderInvitationIDKey holds the founder's invitation link's id, a
+	// lowercase UUIDv7, in the same Secret.
+	FounderInvitationIDKey = "invitationID"
+	// FounderSecretKey holds the founder's invitation link's secret, 32
+	// random bytes in unpadded base64url, in the same Secret.
+	FounderSecretKey = "secret"
 
 	// OperateCredentialKey holds a company's operate credential, in the
 	// Secret <company>-operate the operator mints while the company's class

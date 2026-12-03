@@ -84,6 +84,7 @@ var _ = Describe("Company controller in a manager", Ordered, func() {
 			GatewayAPI:        gatewayAPI,
 			OperatorNamespace: operatorNamespace,
 			OperatorPodLabels: operatorPodLabels,
+			Recorder:          &eventLog{},
 		}).SetupWithManager(mgr)).To(Succeed())
 
 		managerCtx, stop := context.WithCancel(ctx)
@@ -194,6 +195,7 @@ var _ = Describe("Company and config controllers in one manager", Ordered, func(
 			GatewayAPI:        gatewayAPI,
 			OperatorNamespace: operatorNamespace,
 			OperatorPodLabels: operatorPodLabels,
+			Recorder:          &eventLog{},
 		}).SetupWithManager(mgr)).To(Succeed())
 		Expect((&CompanyConfigReconciler{
 			Client:    mgr.GetClient(),

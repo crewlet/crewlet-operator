@@ -366,9 +366,9 @@ func (r *CompanyReconciler) applyBootstrap(
 ) (string, error) {
 	data := maps.Clone(platform)
 	data[configFile] = doc.YAML
-	secret := corev1ac.Secret(bootstrapSecretName(c), c.Namespace).
+	secret := corev1ac.Secret(bootstrapSecretName(c), engineNamespace(c)).
 		WithLabels(labelsFor(c, componentData)).
-		WithOwnerReferences(ownerReference(c)).
+		WithOwnerReferences(ownerReferences(c)...).
 		WithType(corev1.SecretTypeOpaque).
 		WithData(data)
 	if err := r.apply(ctx, c, secretGVK, bootstrapSecretName(c), secret); err != nil {
@@ -394,9 +394,9 @@ func hashOf(data map[string][]byte) string {
 func (r *CompanyReconciler) applyServiceAccount(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 ) error {
-	sa := corev1ac.ServiceAccount(serviceAccountName(c), c.Namespace).
+	sa := corev1ac.ServiceAccount(serviceAccountName(c), engineNamespace(c)).
 		WithLabels(labelsFor(c, componentData)).
-		WithOwnerReferences(ownerReference(c)).
+		WithOwnerReferences(ownerReferences(c)...).
 		WithAutomountServiceAccountToken(false)
 	if a := class.Spec.ServiceAccount.Annotations; len(a) > 0 {
 		sa.WithAnnotations(a)
@@ -424,9 +424,9 @@ func (r *CompanyReconciler) applyServices(ctx context.Context, c *crewletaiv1alp
 		WithProtocol(corev1.ProtocolTCP).
 		WithPort(render.APIPort).
 		WithTargetPort(intstr.FromString(portName))
-	engine := corev1ac.Service(engineServiceName(c), c.Namespace).
+	engine := corev1ac.Service(engineServiceName(c), engineNamespace(c)).
 		WithLabels(labelsFor(c, componentData)).
-		WithOwnerReferences(ownerReference(c)).
+		WithOwnerReferences(ownerReferences(c)...).
 		WithSpec(corev1ac.ServiceSpec().
 			WithType(corev1.ServiceTypeClusterIP).
 			WithSelector(selectorFor(c, componentData)).
@@ -454,9 +454,9 @@ func (r *CompanyReconciler) applyServices(ctx context.Context, c *crewletaiv1alp
 			WithPort(render.LeafPort).
 			WithTargetPort(intstr.FromString(leafPortName)))
 	}
-	data := corev1ac.Service(dataServiceName(c), c.Namespace).
+	data := corev1ac.Service(dataServiceName(c), engineNamespace(c)).
 		WithLabels(labelsFor(c, componentData)).
-		WithOwnerReferences(ownerReference(c)).
+		WithOwnerReferences(ownerReferences(c)...).
 		WithSpec(corev1ac.ServiceSpec().
 			WithClusterIP(corev1.ClusterIPNone).
 			WithPublishNotReadyAddresses(true).
@@ -513,9 +513,9 @@ func (r *CompanyReconciler) applyStatefulSet(
 		spec.WithVolumeClaimTemplates(dataClaim(c, class))
 	}
 
-	sts := appsv1ac.StatefulSet(dataStatefulSetName(c), c.Namespace).
+	sts := appsv1ac.StatefulSet(dataStatefulSetName(c), engineNamespace(c)).
 		WithLabels(labelsFor(c, componentData)).
-		WithOwnerReferences(ownerReference(c)).
+		WithOwnerReferences(ownerReferences(c)...).
 		WithSpec(spec)
 	if err := r.apply(ctx, c, statefulSetGVK, dataStatefulSetName(c), sts); err != nil {
 		return nil, err
@@ -900,7 +900,7 @@ func engineEnv(
 			literal(envOTLPEndpoint, t.OTLPEndpoint),
 			literal(envOTLPProtocol, "http/protobuf"),
 			literal(envOTELResourceAtt, fmt.Sprintf("k8s.namespace.name=%s,k8s.statefulset.name=%s,k8s.pod.name=$(%s)",
-				c.Namespace, e.statefulSet, render.EnvNodeID)))
+				engineNamespace(c), e.statefulSet, render.EnvNodeID)))
 		if t.HeadersSecretRef.Name != "" {
 			env = append(env, fromSecret(envOTLPHeaders, e.secret, platformKeyOTLPHeaders))
 		}
@@ -922,6 +922,10 @@ func engineEnv(
 	for _, v := range c.Spec.Runtime.Env {
 		if v.Value != nil {
 			env = append(env, literal(v.Name, *v.Value))
+			continue
+		}
+		if runsElsewhere(c) {
+			env = append(env, fromSecret(v.Name, e.secret, companyKeyEnvPrefix+v.Name))
 			continue
 		}
 		ref := v.ValueFrom.SecretKeyRef
@@ -988,7 +992,7 @@ func liveClaim(claims []corev1.PersistentVolumeClaim) bool {
 // so when it has none the API server is asked: a StatefulSet of that name
 // someone else created must be found, to be left alone.
 func (r *CompanyReconciler) existingStatefulSet(ctx context.Context, c *crewletaiv1alpha1.Company) (*appsv1.StatefulSet, error) {
-	return r.statefulSetNamed(ctx, c.Namespace, dataStatefulSetName(c))
+	return r.statefulSetNamed(ctx, engineNamespace(c), dataStatefulSetName(c))
 }
 
 // statefulSetNamed returns the StatefulSet of that name, or nil when there is
@@ -1091,7 +1095,7 @@ func (r *CompanyReconciler) cachedDataClaims(
 	ctx context.Context, c *crewletaiv1alpha1.Company,
 ) ([]corev1.PersistentVolumeClaim, error) {
 	claims := &corev1.PersistentVolumeClaimList{}
-	if err := r.List(ctx, claims, client.InNamespace(c.Namespace), client.MatchingLabels(selectorFor(c, componentData))); err != nil {
+	if err := r.List(ctx, claims, client.InNamespace(engineNamespace(c)), client.MatchingLabels(selectorFor(c, componentData))); err != nil {
 		return nil, fmt.Errorf("listing the data volume claims of Company %s/%s: %w", c.Namespace, c.Name, err)
 	}
 	return claims.Items, nil

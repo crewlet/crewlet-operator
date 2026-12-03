@@ -19,7 +19,6 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
 	"github.com/crewlet/crewlet-operator/internal/render"
@@ -68,6 +67,10 @@ const (
 	// whose value comes from a Secret. Variable names hold only letters,
 	// digits and '_', so the key is always a valid Secret key.
 	platformKeyEnvPrefix = "env."
+	// companyKeyEnvPrefix is followed by the name of a runtime.env variable
+	// of the Company whose value comes from a Secret, copied for an engine
+	// that runs outside the Company's namespace (readCompanyEnv).
+	companyKeyEnvPrefix = "companyEnv."
 )
 
 // held is why the data pods are held back: RuntimeReady's reason and
@@ -110,12 +113,12 @@ func (r *CompanyReconciler) ensureKeyring(ctx context.Context, c *crewletaiv1alp
 func (r *CompanyReconciler) dataExists(ctx context.Context, c *crewletaiv1alpha1.Company) (*held, error) {
 	var found []string
 	sts := &appsv1.StatefulSet{}
-	err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: c.Namespace, Name: dataStatefulSetName(c)}, sts)
+	err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: engineNamespace(c), Name: dataStatefulSetName(c)}, sts)
 	switch {
 	case err == nil:
 		found = append(found, "StatefulSet "+sts.Name)
 	case !apierrors.IsNotFound(err):
-		return nil, fmt.Errorf("reading StatefulSet %s/%s: %w", c.Namespace, dataStatefulSetName(c), err)
+		return nil, fmt.Errorf("reading StatefulSet %s/%s: %w", engineNamespace(c), dataStatefulSetName(c), err)
 	}
 	claims, err := r.dataClaims(ctx, c)
 	if err != nil {
@@ -134,14 +137,14 @@ func (r *CompanyReconciler) dataExists(ctx context.Context, c *crewletaiv1alpha1
 		message: fmt.Sprintf("The keyring Secret %s/%s does not exist, and the company's data does (%s): a new keyring could not open "+
 			"the secrets sealed on it, so none is generated. Restore the Secret from a backup, with its %s annotation. To discard "+
 			"the data instead, delete the data volume claims first; the operator then generates a new keyring.",
-			c.Namespace, keyringSecretName(c), strings.Join(found, ", "), KeyringActiveKeyAnnotation),
+			engineNamespace(c), keyringSecretName(c), strings.Join(found, ", "), KeyringActiveKeyAnnotation),
 	}, nil
 }
 
 // dataClaims lists a Company's data volume claims from the API server.
 func (r *CompanyReconciler) dataClaims(ctx context.Context, c *crewletaiv1alpha1.Company) ([]corev1.PersistentVolumeClaim, error) {
 	claims := &corev1.PersistentVolumeClaimList{}
-	if err := r.APIReader.List(ctx, claims, client.InNamespace(c.Namespace), client.MatchingLabels(selectorFor(c, componentData))); err != nil {
+	if err := r.APIReader.List(ctx, claims, client.InNamespace(engineNamespace(c)), client.MatchingLabels(selectorFor(c, componentData))); err != nil {
 		return nil, fmt.Errorf("listing the data volume claims of Company %s/%s: %w", c.Namespace, c.Name, err)
 	}
 	return claims.Items, nil
@@ -235,42 +238,45 @@ func (r *CompanyReconciler) ensureGenerated(
 	generate func() (*corev1.Secret, *held, error),
 ) (*corev1.Secret, *held, error) {
 	secret := &corev1.Secret{}
-	err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: c.Namespace, Name: name}, secret)
+	err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: engineNamespace(c), Name: name}, secret)
 	switch {
 	case apierrors.IsNotFound(err):
 		secret, h, err := generate()
 		if h != nil || err != nil {
 			return nil, h, err
 		}
-		secret.Namespace, secret.Name = c.Namespace, name
+		secret.Namespace, secret.Name = engineNamespace(c), name
 		secret.Labels = labelsFor(c, component)
 		secret.Type = corev1.SecretTypeOpaque
-		if err := controllerutil.SetControllerReference(c, secret, r.Scheme()); err != nil {
-			return nil, nil, fmt.Errorf("owning Secret %s/%s: %w", c.Namespace, name, err)
+		if err := setController(c, secret, r.Scheme()); err != nil {
+			return nil, nil, fmt.Errorf("owning Secret %s/%s: %w", engineNamespace(c), name, err)
 		}
 		// Create, never apply: a create fails if the Secret appeared in the
 		// meantime, where an apply would overwrite it.
 		if err := r.Create(ctx, secret, client.FieldOwner(FieldOwner)); err != nil {
-			return nil, nil, fmt.Errorf("creating Secret %s/%s: %w", c.Namespace, name, err)
+			return nil, nil, fmt.Errorf("creating Secret %s/%s: %w", engineNamespace(c), name, err)
 		}
 		return secret, nil, nil
 	case err != nil:
-		return nil, nil, fmt.Errorf("reading Secret %s/%s: %w", c.Namespace, name, err)
+		return nil, nil, fmt.Errorf("reading Secret %s/%s: %w", engineNamespace(c), name, err)
 	}
 
+	if runsElsewhere(c) && controlledBy(secret, c) {
+		return secret, nil, nil
+	}
 	if owner := metav1.GetControllerOf(secret); owner != nil {
 		if isPreviousCompany(owner, c) {
 			return nil, &held{
 				reason: crewletaiv1alpha1.ReasonPreviousCompanyObjects,
 				message: fmt.Sprintf("Secret %s/%s belongs to an earlier Company %s, which was deleted; the garbage collector "+
-					"deletes it, and the pods wait until it has.", c.Namespace, name, c.Name),
+					"deletes it, and the pods wait until it has.", engineNamespace(c), name, c.Name),
 			}, nil
 		}
 		return secret, nil, nil
 	}
 	base := secret.DeepCopy()
-	if err := controllerutil.SetControllerReference(c, secret, r.Scheme()); err != nil {
-		return nil, nil, fmt.Errorf("adopting Secret %s/%s: %w", c.Namespace, name, err)
+	if err := setController(c, secret, r.Scheme()); err != nil {
+		return nil, nil, fmt.Errorf("adopting Secret %s/%s: %w", engineNamespace(c), name, err)
 	}
 	if secret.Labels == nil {
 		secret.Labels = map[string]string{}
@@ -280,7 +286,7 @@ func (r *CompanyReconciler) ensureGenerated(
 	// rather than apply to a Secret someone changed since it was read.
 	patch := client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})
 	if err := r.Patch(ctx, secret, patch, client.FieldOwner(FieldOwner)); err != nil {
-		return nil, nil, fmt.Errorf("adopting Secret %s/%s: %w", c.Namespace, name, err)
+		return nil, nil, fmt.Errorf("adopting Secret %s/%s: %w", engineNamespace(c), name, err)
 	}
 	return secret, nil, nil
 }
@@ -449,6 +455,42 @@ func (r *CompanyReconciler) readPlatformValues(
 	return data, slices.Compact(missing), nil
 }
 
+// readCompanyEnv reads the values the Company's runtime.env takes from its
+// own Secrets, keyed companyKeyEnvPrefix and the variable's name, for an
+// engine in the workload namespace: a pod reads Secrets of its own namespace
+// only, so the bootstrap Secret carries them there, as it carries the
+// class's (readPlatformValues). An engine in the Company's namespace
+// references them where they are, and gets none.
+func (r *CompanyReconciler) readCompanyEnv(
+	ctx context.Context, c *crewletaiv1alpha1.Company,
+) (data map[string][]byte, missing []string, err error) {
+	data = map[string][]byte{}
+	if !runsElsewhere(c) {
+		return data, nil, nil
+	}
+	for _, v := range c.Spec.Runtime.Env {
+		ref := v.ValueFrom.SecretKeyRef
+		if v.Value != nil || ref.Name == "" {
+			continue
+		}
+		at := types.NamespacedName{Namespace: c.Namespace, Name: ref.Name}
+		source := &corev1.Secret{}
+		if err := r.APIReader.Get(ctx, at, source); apierrors.IsNotFound(err) {
+			missing = append(missing, fmt.Sprintf("Secret %s (spec.runtime.env[name=%s]) does not exist", at, v.Name))
+			continue
+		} else if err != nil {
+			return nil, nil, fmt.Errorf("reading Secret %s, which spec.runtime.env references: %w", at, err)
+		}
+		value, ok := source.Data[ref.Key]
+		if !ok {
+			missing = append(missing, fmt.Sprintf("Secret %s (spec.runtime.env[name=%s]) has no key %s", at, v.Name, ref.Key))
+			continue
+		}
+		data[companyKeyEnvPrefix+v.Name] = value
+	}
+	return data, missing, nil
+}
+
 // readObjectCredentials reads the keys the Company's
 // spec.objects.credentialsSecretRef names, for its class's S3 bucket: nil
 // when the class keeps files elsewhere or the Company names no Secret, which
@@ -504,27 +546,68 @@ func (r *CompanyReconciler) readObjectCredentials(
 	}, nil, nil, nil
 }
 
+// readFounder reads the founder seed the Company's spec.founder names: nil
+// for none, and what it could not read, which holds the pods back. The values
+// are checked by render.Bootstrap, which the caller reports.
+func (r *CompanyReconciler) readFounder(
+	ctx context.Context, c *crewletaiv1alpha1.Company,
+) (founder *render.FounderInvitation, missing []string, err error) {
+	ref := c.Spec.Founder.InvitationSecretRef
+	if ref.Name == "" {
+		return nil, nil, nil
+	}
+	at := types.NamespacedName{Namespace: c.Namespace, Name: ref.Name}
+	secret := &corev1.Secret{}
+	if err := r.APIReader.Get(ctx, at, secret); apierrors.IsNotFound(err) {
+		return nil, []string{fmt.Sprintf("Secret %s (spec.founder.invitationSecretRef) does not exist", at)}, nil
+	} else if err != nil {
+		return nil, nil, fmt.Errorf("reading Secret %s, which spec.founder.invitationSecretRef names: %w", at, err)
+	}
+	keys := []string{
+		crewletaiv1alpha1.FounderEmailKey, crewletaiv1alpha1.FounderInvitationIDKey, crewletaiv1alpha1.FounderSecretKey,
+	}
+	for _, key := range keys {
+		if len(secret.Data[key]) == 0 {
+			missing = append(missing, fmt.Sprintf("Secret %s (spec.founder.invitationSecretRef) has no key %s", at, key))
+		}
+	}
+	if len(missing) > 0 {
+		return nil, missing, nil
+	}
+	return &render.FounderInvitation{
+		Seat:         c.Spec.Founder.Seat,
+		Email:        string(secret.Data[crewletaiv1alpha1.FounderEmailKey]),
+		InvitationID: string(secret.Data[crewletaiv1alpha1.FounderInvitationIDKey]),
+		Secret:       string(secret.Data[crewletaiv1alpha1.FounderSecretKey]),
+	}, nil, nil
+}
+
 // orphanKeyring removes the Company from the owners of its keyring Secret, so
 // that the Secret outlives the Company with the data volumes a Retain
 // deletion keeps. A keyring someone else controls is not the operator's to
 // keep or drop.
 func (r *CompanyReconciler) orphanKeyring(ctx context.Context, c *crewletaiv1alpha1.Company) error {
+	if runsElsewhere(c) {
+		// The workload namespace's objects carry no owner reference, and a
+		// Retain deletion keeps the namespace with the keyring in it.
+		return nil
+	}
 	secret := &corev1.Secret{}
-	err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: c.Namespace, Name: keyringSecretName(c)}, secret)
+	err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: engineNamespace(c), Name: keyringSecretName(c)}, secret)
 	if apierrors.IsNotFound(err) {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("reading the keyring Secret %s/%s: %w", c.Namespace, keyringSecretName(c), err)
+		return fmt.Errorf("reading the keyring Secret %s/%s: %w", engineNamespace(c), keyringSecretName(c), err)
 	}
-	if !metav1.IsControlledBy(secret, c) {
+	if !controlledBy(secret, c) {
 		return nil
 	}
 	base := secret.DeepCopy()
 	secret.OwnerReferences = slices.DeleteFunc(secret.OwnerReferences, func(o metav1.OwnerReference) bool { return o.UID == c.UID })
 	patch := client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})
 	if err := r.Patch(ctx, secret, patch, client.FieldOwner(FieldOwner)); err != nil {
-		return fmt.Errorf("keeping the keyring Secret %s/%s: %w", c.Namespace, secret.Name, err)
+		return fmt.Errorf("keeping the keyring Secret %s/%s: %w", engineNamespace(c), secret.Name, err)
 	}
 	return nil
 }

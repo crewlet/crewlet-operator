@@ -155,6 +155,17 @@ const (
 	mcpbridgeGo = "internal/api/mcpbridge/build.go"
 	bootGo      = "internal/api/boot.go"
 
+	// loopbackHostRead is the engine whose shared loopback rule
+	// (httpx.LoopbackHost) an artifact origin's plain http was first read at.
+	loopbackHostRead = "v0.1.1-0.20261202154517-2e30e3153585"
+	httpxPublicGo    = "internal/httpx/public.go"
+
+	// issuerRead is the engine its rules for an OpenID Connect issuer were
+	// read at once merged, and the files they are read from.
+	issuerRead   = "v0.1.1-0.20261202154454-4d64d34ee903"
+	oidcGo       = "internal/oidc/oidc.go"
+	oidcConfigGo = "internal/config/oidc.go"
+
 	// signInRead is the engine the loopback judgement was first read at.
 	signInRead  = "v0.1.1-0.20261018171039-c28489c9c9ca"
 	apiConfigGo = "internal/config/api.go"
@@ -1421,6 +1432,25 @@ const (
 	//     the client names, which is optional. The API states no project, and
 	//     client_id and client_secret are required as before.
 	smallClassesRead = "v0.1.1-0.20261201182047-27b66f6bb8ec"
+	// founderRead is the engine the founder seed's render was written
+	// against: the link secret's shape, which the engine checks only when the
+	// link is redeemed, so no contract test can show it at start.
+	founderRead = "v0.1.1-0.20261202003443-3f5565effab5"
+	// founderGo is the render's founder seed, and blindGo where the engine
+	// decides an invitation secret's shape.
+	founderGo = "internal/render/founder.go"
+	blindGo   = "internal/iamdomain/blind.go"
+	// The engine's invitation link, its lifetime, and the operator files
+	// that tell a person how to build and deliver a founder's link.
+	inviteGo        = "internal/api/iamapi/invite.go"
+	authGo          = "internal/api/auth/auth.go"
+	resetGo         = "internal/iam/credential/reset.go"
+	configRunGo     = "internal/controller/config_run.go"
+	peopleMd        = "docs/guides/people.md"
+	renderBootstrap = "internal/render/bootstrap.go"
+	// engineFounderGo is where the engine issues, refuses and withdraws a
+	// founder seed, whose log lines troubleshootingMd names.
+	engineFounderGo = "internal/engine/founder.go"
 )
 
 // seatAccess is every operator file that copies a vendor's fixed set of what
@@ -1864,8 +1894,8 @@ var mirrored = []mirror{
 		against: artifactOriginCopies,
 		decides: "which api.artifacts.external_url Crewlet refuses to start on, its length judged first, as " +
 			"written with its {artifact} and a trailing '/'",
-		digest: "a794a6d635beecf9503b92e663816fcb8034d9682bf81d599356b0d7f6b1d6eb",
-		read:   noE2BMergedRead,
+		digest: "5708400e36a4475f4c3b63f69195da5c3ef83c0332ffd9944665b3fcaaf39e43",
+		read:   loopbackHostRead,
 	},
 	{
 		file: artifactsConfigGo, name: "checkArtifactTemplate",
@@ -1889,11 +1919,12 @@ var mirrored = []mirror{
 		read:    artifactOriginRead,
 	},
 	{
-		file: artifactsConfigGo, name: "loopbackHost",
+		file: httpxPublicGo, name: "LoopbackHost",
 		against: artifactOriginCopies,
-		decides: "where an artifact origin may be plain http",
-		digest:  "76966b0c99f8dbf36aba2e771fbd549851109be987a7884430adf043f2ac89bb",
-		read:    artifactOriginRead,
+		decides: "where an artifact origin may be plain http: localhost or a name under it with a label before " +
+			"\".localhost\", in any case, or a loopback IP",
+		digest: "ebb0e29497146dba699b66eae8f549a54b7aae3c7f5f89ef160d6badd8a550e0",
+		read:   loopbackHostRead,
 	},
 	{
 		file: artifactsConfigGo, name: "APIArtifacts.ExternalBase",
@@ -2729,6 +2760,44 @@ var mirrored = []mirror{
 		decides: "a node without the ingress role never binds api.public, so a seat pod is given no api.public block",
 		digest:  "83a3c86ffc1eed9410a71fd6d1298c907c1e444406e1dedf6170a7ab02128b8b",
 		read:    fleetBridgeRead,
+	},
+	{
+		file: oidcGo, name: "CheckIssuer",
+		against: []string{engineClassGo},
+		decides: "an issuer is an https URL with a host, at most 2048 characters of printable ASCII with no space, and " +
+			"no query, fragment or user information, which spec.signIn.oidcIssuer's rules refuse before the engine would",
+		digest: "9a05de1740576bdfda9414b86e182f1034056f14a88b732be4ee09e2745a496e",
+		read:   issuerRead,
+	},
+	{
+		file: oidcConfigGo, name: "IssuerSessionLifetimeCeiling",
+		against: []string{engineClassGo, companyTypesGo},
+		decides: "with an issuer a session lives at most a week, 604800 seconds, which the class's and the company's " +
+			"session ceilings are held to",
+		digest: "26b9259977c8fcc9331abe293f6e86edecc39f8872a0ec063312ae032017b885",
+		read:   issuerRead,
+	},
+	{
+		file: oidcConfigGo, name: "maxClientID",
+		against: []string{companyTypesGo},
+		decides: "a client id is at most 255 characters, spec.signIn.oidcClientID's MaxLength",
+		digest:  "d6c144faf11c7016d65581874f18cfc11b9b0904069b23b3cad773e9a4cfa6ff",
+		read:    issuerRead,
+	},
+	{
+		file: oidcConfigGo, name: "visibleASCII",
+		against: []string{companyTypesGo},
+		decides: "a client id is printable ASCII with no space, spec.signIn.oidcClientID's pattern",
+		digest:  "cc6d641a1ffc9203d9f972720ffe1efef8cc69b21b47fc05687cd6b3b47a1bde",
+		read:    issuerRead,
+	},
+	{
+		file: oidcConfigGo, name: "APIOIDC.validate",
+		against: []string{bootstrapGo},
+		decides: "an issuer needs api.external_url to be https and both its issuer and client id, which the render " +
+			"refuses first (ErrIssuerSignInRefused) rather than start an engine that will not boot",
+		digest: "6ab11dcd6ca98556ff023997f4a3c05f8692d31be116b4af290bfc0e1b8b720c",
+		read:   issuerRead,
 	},
 	{
 		file: apiConfigGo, name: "API.externalLoopback",
@@ -5068,6 +5137,81 @@ var mirrored = []mirror{
 			"disk, then streams it into the box",
 		digest: "cec0f10f5761a4693117e094081c50724b48682b76ae737b64e5643c0c0283de",
 		read:   spoolRoomRead,
+	},
+	{
+		file: blindGo, name: "InvitationSecretShaped",
+		against: []string{founderGo},
+		decides: "an invitation link's secret is admitted only as 32 bytes in unpadded base64url, so the render " +
+			"refuses a founder seed whose secret is any other shape rather than seed a link nobody can redeem",
+		digest: "65ab9203243efc9e756258835633826efe5e0539e12ca2512777794d1b0d63d5",
+		read:   founderRead,
+	},
+	{
+		file: blindGo, name: "InvitationVerifier",
+		against: []string{founderGo, renderBootstrap},
+		decides: "an invitation link's secret is kept as its lowercase hex SHA-256, which the render writes as " +
+			"api.auth.founder.invitation_sha256 (digest)",
+		digest: "ad65fc6527195f907054213a176827ea78bde2aa53fa4fdaeae34865836df483",
+		read:   founderRead,
+	},
+	{
+		file: inviteGo, name: "(*Service).inviteURL",
+		against: []string{configRunGo, peopleMd},
+		decides: "an invitation's link is api.external_url, the dashboard's path and the invite route, then " +
+			"<id>.<secret>, which IdentityClaimed and the people guide tell a provisioner to deliver",
+		digest: "e31134fef625182b6d0e0c1a2e4ecb364c684256a5f36ea99567d54b912309a4",
+		read:   founderRead,
+	},
+	{
+		file: inviteGo, name: "inviteRoute",
+		against: []string{configRunGo, peopleMd},
+		decides: "the invite screen is the dashboard's #/invite/ fragment route",
+		digest:  "ac165e431632318e8017dc74e2dd8e19729745fc1b35de2a2a93a3bd82268258",
+		read:    founderRead,
+	},
+	{
+		file: authGo, name: "PathDashboard",
+		against: []string{configRunGo, peopleMd},
+		decides: "the dashboard is served at /dashboard",
+		digest:  "0b2c8632d224a814f747353a74c11aa1afb19daf91cfd97d2b7da2b4c9ba89b6",
+		read:    founderRead,
+	},
+	{
+		file: resetGo, name: "EnrolmentLinkLifetime",
+		against: []string{peopleMd},
+		decides: "an invitation, a seeded one included, is open for a week",
+		digest:  "6b0abae9bf3bb34eaa80c0a292f00bca89a440d92ac3575708e6cd6858c4265e",
+		read:    founderRead,
+	},
+	{
+		file: engineFounderGo, name: "(*Engine).issueFounderSeed",
+		against: []string{configRunGo, troubleshootingMd, peopleMd},
+		decides: "a seed is issued only while nobody is enrolled, and logged founder_seed_issued, _not_issued, " +
+			"_spent, _mismatch or _unconfirmed, which IdentityClaimed and the guides name",
+		digest: "44453a8ed76c7b1b127300e8f6c87b6205242d4938bd8d5d4eff6f560be64c0a",
+		read:   founderRead,
+	},
+	{
+		file: engineFounderGo, name: "(*Engine).founderIDFresh",
+		against: []string{configRunGo, troubleshootingMd, peopleMd},
+		decides: "a seed's id minted before the operation keys' horizon or ahead of the clock is refused and logged " +
+			"founder_seed_refused",
+		digest: "849703dc2388c70a5c1f6d8ab546ee8a2ab35239a53482d9b6ee77ceb4d6c3be",
+		read:   founderRead,
+	},
+	{
+		file: engineFounderGo, name: "(*Engine).withdrawFounderSeeds",
+		against: []string{troubleshootingMd, peopleMd},
+		decides: "a rotated or removed seed withdraws the earlier seed's open invitation, logged founder_seed_withdrawn",
+		digest:  "b3377e684b17637ea9ff78c0712f9093349f3ec296f5c947495d4b6c8e40a373",
+		read:    founderRead,
+	},
+	{
+		file: blindGo, name: "InvitationSecretChars",
+		against: []string{founderGo},
+		decides: "an invitation link's secret is 43 characters (invitationSecretChars)",
+		digest:  "86fefae1c887ed7c32a0d8c451e2b5017c9eb3576a99b64d225c72392d5598fc",
+		read:    founderRead,
 	},
 }
 

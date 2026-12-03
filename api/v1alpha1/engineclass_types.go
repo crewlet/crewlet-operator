@@ -33,7 +33,8 @@ type EngineSettings struct {
 
 	// imagePullSecrets name Secrets in each Company's namespace that pull
 	// the image. They are referenced, not copied: the platform puts them
-	// into the tenant namespaces it creates.
+	// into the tenant namespaces it creates. Not with namespaces mode
+	// PerCompany, whose namespaces the operator creates.
 	// +optional
 	// +listType=map
 	// +listMapKey=name
@@ -1492,10 +1493,12 @@ const (
 )
 
 // SignInSettings are the limits a class holds its companies' own sign-in policy
-// (Company spec.signIn) within: Crewlet's api.auth.limits. They are the
-// platform's, since they bound how far a tenant may weaken how people sign in.
+// (Company spec.signIn) within, Crewlet's api.auth.limits, and the issuer its
+// companies may sign people in through. They are the platform's, since they
+// bound how far a tenant may weaken how people sign in.
 // +kubebuilder:validation:MinProperties=1
 // +kubebuilder:validation:XValidation:rule="!has(self.acceptInsecure) || !self.acceptInsecure || (has(self.secondFactor) && self.secondFactor == 'Optional')",message="acceptInsecure applies to secondFactor Optional only: it acknowledges password-only sign-in and lifts nothing else, and set alone it has the engine warn of an insecure posture at every start about nothing"
+// +kubebuilder:validation:XValidation:rule="!has(self.oidcIssuer) || !has(self.maxSessionLifetimeSeconds) || self.maxSessionLifetimeSeconds <= 604800",message="with oidcIssuer, maxSessionLifetimeSeconds may be at most 604800 (7 days): no sign-in through an issuer outlives a week without the person returning to it"
 type SignInSettings struct {
 	// secondFactor is whether every company of the class must require a
 	// code from an authenticator app at a password sign-in (Required), or
@@ -1561,6 +1564,22 @@ type SignInSettings struct {
 	// +kubebuilder:validation:Minimum=300
 	// +kubebuilder:validation:Maximum=86400
 	MaxStepUpSeconds int32 `json:"maxStepUpSeconds,omitempty"`
+
+	// oidcIssuer is the OpenID Connect issuer a company of the class may sign
+	// people in through, exactly as its ID tokens name it: an https URL with
+	// no query, fragment or user information, in printable ASCII (an
+	// internationalized host in its ASCII form). A company signs in through it
+	// once its own spec.signIn.oidcClientID names its client there, and is
+	// trusted for which person is at the keyboard and nothing else: the
+	// company's people, seats and permissions stay its own. With it, a session
+	// lives at most 7 days (maxSessionLifetimeSeconds 604800 at most, and the
+	// engine's default). Crewlet's api.auth.oidc.issuer.
+	// +optional
+	// +kubebuilder:validation:MinLength=9
+	// +kubebuilder:validation:MaxLength=2048
+	// +kubebuilder:validation:Pattern=`^[!-~]+$`
+	// +kubebuilder:validation:XValidation:rule="isURL(self) && url(self).getScheme() == 'https' && url(self).getHostname() != '' && !self.contains('?') && !self.contains('#') && !self.contains('@')",message="oidcIssuer must be an https URL with a host and no query, fragment or user information, as OpenID Connect requires of an issuer"
+	OIDCIssuer string `json:"oidcIssuer,omitempty"`
 }
 
 // DictationSettings is how each company's data pod serves voice dictation from
@@ -1633,7 +1652,10 @@ type DictationSettings struct {
 // +kubebuilder:validation:XValidation:rule="self.networkPolicy.mode != 'Isolated' || ((!has(self.exposure.webhooks.ingress) || has(self.exposure.webhooks.ingress.controllerNamespaces)) && (!has(self.exposure.api.ingress) || has(self.exposure.api.ingress.controllerNamespaces)) && (!has(self.exposure.artifacts) || !has(self.exposure.artifacts.ingress) || has(self.exposure.artifacts.ingress.controllerNamespaces)))",message="networkPolicy Isolated with an Ingress needs ingress.controllerNamespaces: without them the policy refuses everything the Ingress forwards"
 // +kubebuilder:validation:XValidation:rule="!has(self.networkPolicy) || !has(self.networkPolicy.mode) || self.networkPolicy.mode != 'Isolated' || !has(self.exposure) || !has(self.exposure.webhooks) || !has(self.exposure.webhooks.mode) || self.exposure.webhooks.mode != 'External' || has(self.exposure.webhooks.external)",message="networkPolicy Isolated with External webhooks needs webhooks.external.forwarders: without them the policy refuses everything forwarded to the public port"
 // +kubebuilder:validation:XValidation:rule="!has(self.exposure) || !has(self.exposure.webhooks) || !has(self.exposure.webhooks.external) || (has(self.networkPolicy) && has(self.networkPolicy.mode) && self.networkPolicy.mode == 'Isolated')",message="webhooks.external.forwarders apply to networkPolicy mode Isolated only: no other mode has a policy to admit them to"
+// +kubebuilder:validation:XValidation:rule="self.namespaces.mode != 'PerCompany' || self.networkPolicy.mode == 'Isolated'",message="namespaces mode PerCompany needs networkPolicy mode Isolated: the operator denies every connection in a company's namespaces that a policy does not admit, and only Isolated admits the engine's own"
+// +kubebuilder:validation:XValidation:rule="self.namespaces.mode != 'PerCompany' || (has(self.networkPolicy.egress) && has(self.networkPolicy.egress.exceptCIDRs))",message="namespaces mode PerCompany needs networkPolicy.egress.exceptCIDRs: the cluster's pod, Service and node networks, which a box may never reach"
 // +kubebuilder:validation:XValidation:rule="!has(self.operate) || !has(self.exposure) || !has(self.exposure.api) || !has(self.exposure.api.mode) || self.exposure.api.mode == 'ClusterInternal' || has(self.exposure.trustedProxies)",message="operate with an API route (exposure.api mode Gateway or Ingress) needs exposure.trustedProxies: without them the engine reads the route's proxy as the caller of every routed request, which allowedSources may hold, and an Ingress cannot keep the operate routes off the route"
+// +kubebuilder:validation:XValidation:rule="self.namespaces.mode != 'PerCompany' || !has(self.engine.imagePullSecrets)",message="engine.imagePullSecrets cannot be used with namespaces mode PerCompany: they name Secrets in the namespace the engine runs in, which the operator creates, and it copies no pull Secret there; pull through a registry the nodes are credentialed for"
 type EngineClassSpec struct {
 	// allowedNamespaces selects, by their labels, the namespaces whose
 	// Companies may run with this class, as a Gateway's
@@ -1687,6 +1709,13 @@ type EngineClassSpec struct {
 	// +optional
 	// +default={"mode": "Isolated"}
 	NetworkPolicy NetworkPolicySettings `json:"networkPolicy,omitzero"`
+
+	// namespaces is whether the operator creates and guards two namespaces
+	// for each company, one its engine runs in and one meant for its boxes
+	// (ADR-0009). Boxes still run in the engine pod.
+	// +optional
+	// +default={"mode": "Shared"}
+	Namespaces CompanyNamespaces `json:"namespaces,omitzero"`
 
 	// podTemplate is what is added to every engine pod.
 	// +optional

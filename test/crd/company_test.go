@@ -119,6 +119,9 @@ func fullCompany(c *v1.Company) {
 	c.Spec.DeletionPolicy = v1.DeletionPolicyDelete
 }
 
+// oidcClient is a Company's client at its class's OpenID Connect issuer.
+const oidcClient = "acme-crewlet"
+
 func TestCompanyValidation(t *testing.T) {
 	env := func(e v1.EnvVar) func(*v1.Company) {
 		return func(c *v1.Company) { c.Spec.Runtime.Env = []v1.EnvVar{e} }
@@ -242,6 +245,34 @@ func TestCompanyValidation(t *testing.T) {
 			name:   "a step-up window past a day is refused",
 			mutate: func(c *v1.Company) { c.Spec.SignIn.StepUpSeconds = secondsPerDay + 1 },
 			want:   "spec.signIn.stepUpSeconds in body should be less than or equal to 86400",
+		},
+		{
+			name:   "a client at the issuer is accepted",
+			mutate: func(c *v1.Company) { c.Spec.SignIn.OIDCClientID = oidcClient },
+		},
+		{
+			name: "a client at the issuer with a week's sessions is accepted",
+			mutate: func(c *v1.Company) {
+				c.Spec.SignIn = v1.CompanySignInSettings{OIDCClientID: oidcClient, SessionLifetimeSeconds: 604800}
+			},
+		},
+		{
+			name: "a client at the issuer with sessions past a week is refused",
+			mutate: func(c *v1.Company) {
+				c.Spec.SignIn = v1.CompanySignInSettings{OIDCClientID: oidcClient, SessionLifetimeSeconds: 604801}
+			},
+			want: "with oidcClientID, sessionLifetimeSeconds may be at most 604800",
+		},
+		{
+			// RFC 6749's client id is printable ASCII, and no issuer mints one with a space.
+			name:   "a client id with a space is refused",
+			mutate: func(c *v1.Company) { c.Spec.SignIn.OIDCClientID = "acme crewlet" },
+			want:   "spec.signIn.oidcClientID in body should match",
+		},
+		{
+			name:   "a client id past 255 characters is refused",
+			mutate: func(c *v1.Company) { c.Spec.SignIn.OIDCClientID = strings.Repeat("c", 256) },
+			want:   "spec.signIn.oidcClientID: Too long",
 		},
 		{name: "an inbox horizon of a month is accepted", mutate: inbox(30 * secondsPerDay)},
 		{name: "an inbox horizon of ten years is accepted", mutate: inbox(3650 * secondsPerDay)},
@@ -821,10 +852,39 @@ func TestCompanyValidation(t *testing.T) {
 	})
 }
 
-// TestCompanyEngineConfigReservedKeys checks that engineConfig cannot set a
-// block another field or object owns. Those blocks are the only ones that hold
-// credentials, so the API server refusing them is what keeps a literal
-// credential from ever being stored in a Company.
+// TestCompanyFounder covers spec.founder: a seat handle as Crewlet takes one,
+// and the Secret that holds the invitation, both required.
+func TestCompanyFounder(t *testing.T) {
+	founder := func(seat, secret string) func(*v1.Company) {
+		return func(c *v1.Company) {
+			c.Spec.Founder = v1.FounderSeed{Seat: seat, InvitationSecretRef: v1.SecretReference{Name: secret}}
+		}
+	}
+	runCreateCases(t, company, []createCase[*v1.Company]{
+		{name: "a seat and its invitation's Secret are accepted", mutate: founder("founder", "acme-founder")},
+		{
+			name:   "a seat handle with capitals is refused",
+			mutate: founder("Founder", "acme-founder"),
+			want:   "spec.founder.seat in body should match",
+		},
+		{
+			name:   "a seat handle longer than 63 characters is refused",
+			mutate: founder(strings.Repeat("a", 64), "acme-founder"),
+			want:   "spec.founder.seat: Too long",
+		},
+		{
+			name:   "a seed without a seat is refused",
+			mutate: founder("", "acme-founder"),
+			want:   "spec.founder.seat: Required value",
+		},
+		{
+			name:   "a seed without its invitation's Secret is refused",
+			mutate: founder("founder", ""),
+			want:   "spec.founder.invitationSecretRef: Required value",
+		},
+	})
+}
+
 // TestCompanySeatPoolDefaults: a pool that says nothing else is a Shared
 // pool of one pod.
 func TestCompanySeatPoolDefaults(t *testing.T) {
@@ -1082,6 +1142,10 @@ func TestCompanyMCPRegistryValidation(t *testing.T) {
 	expect(t, k8sClient.Create(ctx, empty), "spec.mcpRegistry")
 }
 
+// TestCompanyEngineConfigReservedKeys checks that engineConfig cannot set a
+// block another field or object owns. Those blocks are the only ones that hold
+// credentials, so the API server refusing them is what keeps a literal
+// credential from ever being stored in a Company.
 func TestCompanyEngineConfigReservedKeys(t *testing.T) {
 	reserved := []string{
 		"name", "mission", "vision", "policies", "timezone", "tracker", "knowledge", "inbox", "diagnostics", "chat",

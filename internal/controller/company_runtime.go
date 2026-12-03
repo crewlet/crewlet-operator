@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -109,12 +110,23 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 		return err
 	}
 	missing := platformMissing
+	companyEnv, envMissing, err := r.readCompanyEnv(ctx, c)
+	if err != nil {
+		return err
+	}
+	maps.Copy(platform, companyEnv)
+	missing = append(missing, envMissing...)
 	objects, objectsMissing, objectsHeld, err := r.readObjectCredentials(ctx, c, class)
 	if err != nil {
 		return err
 	}
 	missing = append(missing, objectsMissing...)
 	hold = cmp.Or(hold, objectsHeld)
+	founder, founderMissing, err := r.readFounder(ctx, c)
+	if err != nil {
+		return err
+	}
+	missing = append(missing, founderMissing...)
 	if err := r.applyServiceAccount(ctx, c, class); err != nil {
 		return err
 	}
@@ -132,7 +144,7 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	}
 
 	runtimeReady, err := r.reconcileWorkload(ctx, c, class,
-		&workloadInputs{keyring, tokens, operate, objects, platform, missing, hold, addresses})
+		&workloadInputs{keyring, tokens, operate, objects, founder, platform, missing, hold, addresses})
 	if err != nil {
 		return err
 	}
@@ -150,6 +162,8 @@ type workloadInputs struct {
 	operate *corev1.Secret
 	// objects are the S3 keys of the Company's own, or nil.
 	objects *render.S3Credentials
+	// founder is the Company's founder seed, or nil.
+	founder *render.FounderInvitation
 	// platform are the class's values for the engine's environment, keyed
 	// as the bootstrap Secret holds them.
 	platform map[string][]byte
@@ -240,42 +254,15 @@ func (r *CompanyReconciler) runWorkload(
 		AllowedOrigins:    in.addresses.origins,
 		ArtifactsURL:      in.addresses.artifacts,
 		OperateCredential: operateCredentialOf(in.operate),
+		Founder:           in.founder,
 	})
 	if errors.Is(err, render.ErrNoAddress) {
 		// engineAddressesOf always names both, so this is the operator's
 		// own fault, not the keyring's.
 		return metav1.Condition{}, err
 	}
-	if refused, ok := errors.AsType[*render.AddressError](err); ok {
-		// The engine would refuse this crewlet.yaml at every start, so the
-		// pods keep the one they run, which named an address it took.
-		return holdBack(crewletaiv1alpha1.ReasonAddressRefused, addressRefusalMessage(c, class, refused))
-	}
-	if small, ok := errors.AsType[*render.VolumeError](err); ok {
-		// The engine could not reserve its state logs on this stream at a
-		// start with a log to create, so the pods keep the one they run: an
-		// engine whose logs the stream already holds runs on, and one that
-		// already refuses it at least has its cause named here rather than
-		// in a restart loop's previous log.
-		return holdBack(crewletaiv1alpha1.ReasonDataVolumeTooSmall,
-			volumeTooSmallMessage(c, class, existing != nil || liveClaim(claims), small))
-	}
-	if errors.Is(err, render.ErrSignInNotAcknowledged) {
-		// The engine would refuse this crewlet.yaml at every start, so the
-		// pods keep the one they run, which requires a second factor or
-		// was given at an address that needed no acknowledgement.
-		return holdBack(crewletaiv1alpha1.ReasonInsecureSignInNotAcknowledged, fmt.Sprintf(
-			"EngineClass %s lets people sign in with a password alone (spec.signIn.secondFactor Optional), and the engine "+
-				"is told people reach it at %s, which is not a loopback address: Crewlet refuses to start so without the "+
-				"class's acknowledgement. Set the class's spec.signIn.acceptInsecure to true to allow password-only sign-in "+
-				"there, or its spec.signIn.secondFactor to Required. The pods are held as they are.",
-			class.Name, in.addresses.external))
-	}
-	if errors.Is(err, render.ErrKeyringInvalid) {
-		return holdBack(crewletaiv1alpha1.ReasonKeyringInvalid,
-			fmt.Sprintf("Secret %s/%s is not a keyring the engine can use: %s. The operator never rewrites a keyring, since the "+
-				"engine's sealed data opens only with its keys: repair the Secret, setting the annotation %s to the id of the key "+
-				"that seals new writes.", keyring.Namespace, keyring.Name, err, KeyringActiveKeyAnnotation))
+	if reason, message, refused := bootstrapRefusal(c, class, in, existing != nil || liveClaim(claims), err); refused {
+		return holdBack(reason, message)
 	}
 	if err != nil {
 		// Every refusal that is the Company's, its class's or its Secrets'
@@ -431,7 +418,7 @@ func (r *CompanyReconciler) stopEngine(ctx context.Context, c *crewletaiv1alpha1
 // zero, with a patch of that one field: it needs nothing rendered, so it works
 // whatever else about the Company is wrong.
 func (r *CompanyReconciler) scaleToZero(ctx context.Context, c *crewletaiv1alpha1.Company, sts *appsv1.StatefulSet) error {
-	if sts == nil || !metav1.IsControlledBy(sts, c) || (sts.Spec.Replicas != nil && *sts.Spec.Replicas == 0) {
+	if sts == nil || !controlledBy(sts, c) || (sts.Spec.Replicas != nil && *sts.Spec.Replicas == 0) {
 		return nil
 	}
 	base := sts.DeepCopy()
@@ -487,11 +474,17 @@ func capitalize(s string) string {
 func (r *CompanyReconciler) apply(
 	ctx context.Context, c *crewletaiv1alpha1.Company, gvk schema.GroupVersionKind, name string, obj runtime.ApplyConfiguration,
 ) error {
-	if err := r.mayWrite(ctx, c, gvk, name); err != nil {
+	// The object's own namespace: the engine's for what runs the engine,
+	// the Company's for what a consumer of the Company reads there.
+	namespace := engineNamespace(c)
+	if named, ok := obj.(interface{ GetNamespace() *string }); ok && named.GetNamespace() != nil {
+		namespace = *named.GetNamespace()
+	}
+	if err := r.mayWrite(ctx, c, gvk, namespace, name); err != nil {
 		return err
 	}
 	if err := r.Apply(ctx, obj, client.FieldOwner(FieldOwner), client.ForceOwnership); err != nil {
-		return fmt.Errorf("applying %s %s/%s: %w", gvk.Kind, c.Namespace, name, err)
+		return fmt.Errorf("applying %s %s/%s: %w", gvk.Kind, namespace, name, err)
 	}
 	return nil
 }
@@ -503,10 +496,12 @@ func (r *CompanyReconciler) apply(
 // for it. An object an earlier Company of the name controlled is released
 // from it first: the apply adds this Company as the controller, and an object
 // may have only one.
-func (r *CompanyReconciler) mayWrite(ctx context.Context, c *crewletaiv1alpha1.Company, gvk schema.GroupVersionKind, name string) error {
+func (r *CompanyReconciler) mayWrite(
+	ctx context.Context, c *crewletaiv1alpha1.Company, gvk schema.GroupVersionKind, namespace, name string,
+) error {
 	var obj client.Object
 	if gvk == statefulSetGVK {
-		sts, err := r.statefulSetNamed(ctx, c.Namespace, name)
+		sts, err := r.statefulSetNamed(ctx, namespace, name)
 		if err != nil || sts == nil {
 			return err
 		}
@@ -514,15 +509,15 @@ func (r *CompanyReconciler) mayWrite(ctx context.Context, c *crewletaiv1alpha1.C
 	} else {
 		m := &metav1.PartialObjectMetadata{}
 		m.SetGroupVersionKind(gvk)
-		if err := r.Get(ctx, types.NamespacedName{Namespace: c.Namespace, Name: name}, m); err != nil {
+		if err := r.Get(ctx, types.NamespacedName{Namespace: namespace, Name: name}, m); err != nil {
 			if apierrors.IsNotFound(err) {
 				return nil
 			}
-			return fmt.Errorf("reading %s %s/%s: %w", gvk.Kind, c.Namespace, name, err)
+			return fmt.Errorf("reading %s %s/%s: %w", gvk.Kind, namespace, name, err)
 		}
 		obj = m
 	}
-	if metav1.IsControlledBy(obj, c) {
+	if controlledBy(obj, c) {
 		return nil
 	}
 	owner := metav1.GetControllerOf(obj)
@@ -531,7 +526,7 @@ func (r *CompanyReconciler) mayWrite(ctx context.Context, c *crewletaiv1alpha1.C
 		if owner != nil {
 			controller = "the controller " + owner.Kind + " " + owner.Name
 		}
-		return &nameConflictError{kind: gvk.Kind, namespace: c.Namespace, name: name, company: c.Name, controller: controller}
+		return &nameConflictError{kind: gvk.Kind, namespace: namespace, name: name, company: c.Name, controller: controller}
 	}
 	release := &metav1.PartialObjectMetadata{}
 	release.SetGroupVersionKind(gvk)
@@ -544,7 +539,7 @@ func (r *CompanyReconciler) mayWrite(ctx context.Context, c *crewletaiv1alpha1.C
 	// A merge patch replaces the whole list; the optimistic lock makes it
 	// fail rather than drop a reference added since the read.
 	if err := r.Patch(ctx, release, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {
-		return fmt.Errorf("releasing %s %s/%s from an earlier Company %s: %w", gvk.Kind, c.Namespace, name, c.Name, err)
+		return fmt.Errorf("releasing %s %s/%s from an earlier Company %s: %w", gvk.Kind, namespace, name, c.Name, err)
 	}
 	return nil
 }
@@ -611,7 +606,7 @@ func (r *CompanyReconciler) finalize(ctx context.Context, c *crewletaiv1alpha1.C
 	if err != nil {
 		return ctrl.Result{}, err
 	}
-	if sts != nil && metav1.IsControlledBy(sts, c) {
+	if sts != nil && controlledBy(sts, c) {
 		propagation := metav1.DeletePropagationBackground
 		if retain {
 			propagation = metav1.DeletePropagationOrphan
@@ -623,7 +618,7 @@ func (r *CompanyReconciler) finalize(ctx context.Context, c *crewletaiv1alpha1.C
 		return ctrl.Result{RequeueAfter: drainPollInterval}, nil
 	}
 	pods := &corev1.PodList{}
-	if err := r.APIReader.List(ctx, pods, client.InNamespace(c.Namespace), client.MatchingLabels(selectorFor(c, componentData))); err != nil {
+	if err := r.APIReader.List(ctx, pods, client.InNamespace(engineNamespace(c)), client.MatchingLabels(selectorFor(c, componentData))); err != nil {
 		return ctrl.Result{}, fmt.Errorf("listing the data pods of Company %s/%s: %w", c.Namespace, c.Name, err)
 	}
 	if len(pods.Items) > 0 {
@@ -649,6 +644,16 @@ func (r *CompanyReconciler) finalize(ctx context.Context, c *crewletaiv1alpha1.C
 		if err := r.orphanKeyring(ctx, c); err != nil {
 			return ctrl.Result{}, err
 		}
+		if err := r.deleteEngineObjectsButData(ctx, c); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
+
+	if err := r.deleteCompanyNamespaces(ctx, c); err != nil {
+		if apierrors.IsForbidden(err) {
+			return r.namespacesNotDeleted(ctx, c, err)
+		}
+		return ctrl.Result{}, err
 	}
 
 	base := c.DeepCopy()
@@ -678,4 +683,75 @@ func (r *CompanyReconciler) deleteDataVolumes(ctx context.Context, c *crewletaiv
 		}
 	}
 	return nil
+}
+
+// issuerRefusal says why a Company's client at an issuer cannot be served: its
+// class names no issuer, or people reach the engine at an address that is not
+// https, which Crewlet refuses an issuer on.
+func issuerRefusal(class *crewletaiv1alpha1.EngineClass, external string) string {
+	if class.Spec.SignIn.OIDCIssuer == "" {
+		return "EngineClass " + class.Name + " names no issuer (spec.signIn.oidcIssuer)"
+	}
+	return "the engine is told people reach it at " + external + ", which is not https"
+}
+
+// bootstrapRefusal is the reason and message a Company's pods are held back
+// with for a render refusal the Company, its class or its Secrets can clear,
+// or false for any other error. held is whether a volume already holds the
+// company's data (a StatefulSet or a live claim).
+func bootstrapRefusal(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, in *workloadInputs,
+	held bool, err error) (reason, message string, refused bool) {
+	if refused, ok := errors.AsType[*render.AddressError](err); ok {
+		// The engine would refuse this crewlet.yaml at every start, so the
+		// pods keep the one they run, which named an address it took.
+		return crewletaiv1alpha1.ReasonAddressRefused, addressRefusalMessage(c, class, refused), true
+	}
+	if small, ok := errors.AsType[*render.VolumeError](err); ok {
+		// The engine could not reserve its state logs on this stream at a
+		// start with a log to create, so the pods keep the one they run: an
+		// engine whose logs the stream already holds runs on, and one that
+		// already refuses it at least has its cause named here rather than
+		// in a restart loop's previous log.
+		return crewletaiv1alpha1.ReasonDataVolumeTooSmall, volumeTooSmallMessage(c, class, held, small), true
+	}
+	if errors.Is(err, render.ErrSignInNotAcknowledged) {
+		// The engine would refuse this crewlet.yaml at every start, so the
+		// pods keep the one they run, which requires a second factor or
+		// was given at an address that needed no acknowledgement.
+		return crewletaiv1alpha1.ReasonInsecureSignInNotAcknowledged, fmt.Sprintf(
+			"EngineClass %s lets people sign in with a password alone (spec.signIn.secondFactor Optional), and the engine "+
+				"is told people reach it at %s, which is not a loopback address: Crewlet refuses to start so without the "+
+				"class's acknowledgement. Set the class's spec.signIn.acceptInsecure to true to allow password-only sign-in "+
+				"there, or its spec.signIn.secondFactor to Required. The pods are held as they are.",
+			class.Name, in.addresses.external), true
+	}
+	if errors.Is(err, render.ErrIssuerSignInRefused) {
+		// The engine would refuse this crewlet.yaml at every start, so the
+		// pods keep the one they run, which named no client at an issuer.
+		return crewletaiv1alpha1.ReasonIssuerSignInRefused, fmt.Sprintf(
+			"Company %s names its client at an OpenID Connect issuer (spec.signIn.oidcClientID), and %s. Set EngineClass "+
+				"%s's spec.signIn.oidcIssuer and reach the company over https, or remove the client id. The pods are held "+
+				"as they are.",
+			c.Name, issuerRefusal(class, in.addresses.external), class.Name), true
+	}
+	if invalid, ok := errors.AsType[*render.FounderSeedError](err); ok {
+		// The engine would refuse it at every start, or never admit its
+		// link, so the pods keep the crewlet.yaml they run.
+		return crewletaiv1alpha1.ReasonFounderSeedInvalid, fmt.Sprintf(
+			"Secret %s/%s (spec.founder.invitationSecretRef) does not hold a founder seed the engine takes: %s. Write the "+
+				"first person's bare email address under %s, a lowercase UUIDv7 minted now under %s, and 32 random bytes "+
+				"in unpadded base64url under %s, the last not the operate credential; a value written with a trailing "+
+				"newline, as `kubectl create secret --from-file` keeps one, is none of these. The pods are held as they are.",
+			c.Namespace, c.Spec.Founder.InvitationSecretRef.Name, strings.Join(invalid.Problems, "; "),
+			crewletaiv1alpha1.FounderEmailKey, crewletaiv1alpha1.FounderInvitationIDKey,
+			crewletaiv1alpha1.FounderSecretKey), true
+	}
+	if errors.Is(err, render.ErrKeyringInvalid) {
+		keyring := in.keyring
+		return crewletaiv1alpha1.ReasonKeyringInvalid,
+			fmt.Sprintf("Secret %s/%s is not a keyring the engine can use: %s. The operator never rewrites a keyring, since the "+
+				"engine's sealed data opens only with its keys: repair the Secret, setting the annotation %s to the id of the key "+
+				"that seals new writes.", keyring.Namespace, keyring.Name, err, KeyringActiveKeyAnnotation), true
+	}
+	return "", "", false
 }

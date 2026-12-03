@@ -21,7 +21,13 @@ applied](applying.md) describes that half.
 
 Every object is in the Company's namespace, named after the Company, labelled
 `app.kubernetes.io/*` and `crewlet.ai/company: <name>`, and owned by the
-Company, so it is deleted with it. For a Company `nimbus`:
+Company, so it is deleted with it. Under a class's `namespaces.mode:
+PerCompany` they are in the Company's workload namespace instead, but for
+`nimbus-api-access`, which stays in the Company's: there they carry
+`crewlet.ai/company-namespace` and no owner reference, and deleting the
+namespace deletes them
+([Namespaces the operator creates](../guides/multi-tenancy.md#namespaces-the-operator-creates)).
+For a Company `nimbus`:
 
 ```mermaid
 flowchart LR
@@ -867,7 +873,9 @@ and keeps what runs: a keyring Secret it cannot read as a keyring
 sealed data opens only with its keys), a tokens Secret the platform supplied
 that lacks a token or holds one shorter than 43 characters or outside
 base64, base64url and hex (`APITokensInvalid`), a platform Secret the
-class references that is missing (`SecretNotFound`), an object-store key of
+class references, or the Company's founder seed Secret or one of its keys,
+that is missing (`SecretNotFound`), a founder seed the engine would refuse
+or never admit (`FounderSeedInvalid`), an object-store key of
 the Company's that holds a `${NAME}` reference Crewlet would replace from the
 pod's environment (`ObjectCredentialsInvalid`), or a class that lets
 people sign in with a password alone at an address Crewlet does not read as
@@ -1080,7 +1088,14 @@ operator:
    deletes them; `Retain` (the default) keeps them, and releases the keyring
    Secret from the Company so it is kept too, since the volumes cannot be read
    without it;
-4. removes the finalizer, after which Kubernetes deletes the rest.
+4. under a class's `namespaces.mode: PerCompany`, deletes the boxes
+   namespace it created for the Company, and the workload namespace under
+   `Delete`; under `Retain` the workload namespace stays, and a Company
+   created again with the same name and namespace reports
+   `NamespaceRetained` until an administrator deletes it or gives it to the
+   new Company
+   ([Namespaces the operator creates](../guides/multi-tenancy.md#namespaces-the-operator-creates));
+5. removes the finalizer, after which Kubernetes deletes the rest.
 
 A Company created again with the same name and namespace after a `Retain`
 deletion adopts the kept keyring and finds its volume, and with it its estate.
@@ -1101,11 +1116,12 @@ other:
 
 | Field | Written by |
 |---|---|
-| `conditions` `Accepted`, `RuntimeReady`, `Exposed`, `SeatsPlaced`, `Ready` | the runtime reconciler (this page) |
-| `observedGeneration`, `engine`, `topology`, `endpoints`, `apiAccessSecretRef` | the runtime reconciler |
+| `conditions` `Accepted`, `NamespacesReady`, `RuntimeReady`, `Exposed`, `SeatsPlaced`, `Ready` | the runtime reconciler (this page) |
+| `observedGeneration`, `engine`, `topology`, `endpoints`, `apiAccessSecretRef`, `namespaces` | the runtime reconciler |
 | `conditions` `SecretsSynced`, `ConfigApplied`, `EngineHealthy`, `IdentityClaimed`, `OperateServed`; `config` | the config reconciler, which [applies the company document](applying.md) |
 
-`Ready` is `True` when `Accepted`, `RuntimeReady`, `Exposed` and
+`Ready` is `True` when `Accepted`, `NamespacesReady` (set only under a
+class's `namespaces.mode: PerCompany`), `RuntimeReady`, `Exposed` and
 `ConfigApplied` all are. Otherwise its reason is the reason of the first of
 them that is not, in that order, or `ConfigPending` while `ConfigApplied` has
 not been reported for the Company's current generation; a suspended Company

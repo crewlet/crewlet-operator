@@ -57,6 +57,7 @@ func TestEngineClassDefaults(t *testing.T) {
 		{"exposure.api.mode", s.Exposure.API.Mode, v1.APIExposureClusterInternal},
 		{"exposure.artifacts.mode", s.Exposure.Artifacts.Mode, v1.ArtifactExposureNone},
 		{"networkPolicy.mode", s.NetworkPolicy.Mode, v1.NetworkPolicyIsolated},
+		{"namespaces.mode", s.Namespaces.Mode, v1.CompanyNamespacesShared},
 		{"seatPools", s.SeatPools, v1.SeatPoolSettings{Policy: v1.SeatPoolsForbidden}},
 	} {
 		if !equal(c.got, c.want) {
@@ -1608,6 +1609,7 @@ func TestEngineClassSignIn(t *testing.T) {
 		return func(c *v1.EngineClass) { c.Spec.SignIn = s }
 	}
 	const msgAcceptInsecure = "acceptInsecure applies to secondFactor Optional only"
+	const msgIssuer = "oidcIssuer must be an https URL with a host and no query, fragment or user information"
 	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
 		{name: "a class that says nothing about sign-in is accepted"},
 		{name: "Required is accepted", mutate: signIn(v1.SignInSettings{SecondFactor: v1.SecondFactorRequired})},
@@ -1666,6 +1668,44 @@ func TestEngineClassSignIn(t *testing.T) {
 			name:   "Crewlet's own spelling is refused",
 			mutate: signIn(v1.SignInSettings{SecondFactor: "optional"}),
 			want:   `spec.signIn.secondFactor: Unsupported value: "optional"`,
+		},
+		{
+			name:   "an https issuer is accepted",
+			mutate: signIn(v1.SignInSettings{OIDCIssuer: "https://id.example.com/tenant/"}),
+		},
+		{
+			name:   "an issuer with a week's sessions is accepted",
+			mutate: signIn(v1.SignInSettings{OIDCIssuer: "https://id.example.com", MaxSessionLifetimeSeconds: 604800}),
+		},
+		{
+			name:   "a plain http issuer is refused",
+			mutate: signIn(v1.SignInSettings{OIDCIssuer: "http://id.example.com"}),
+			want:   msgIssuer,
+		},
+		{
+			name:   "an issuer with a query is refused",
+			mutate: signIn(v1.SignInSettings{OIDCIssuer: "https://id.example.com/?tenant=acme"}),
+			want:   msgIssuer,
+		},
+		{
+			name:   "an issuer with user information is refused",
+			mutate: signIn(v1.SignInSettings{OIDCIssuer: "https://ops@id.example.com"}),
+			want:   msgIssuer,
+		},
+		{
+			name:   "an internationalized issuer not in its ASCII form is refused",
+			mutate: signIn(v1.SignInSettings{OIDCIssuer: "https://émetteur.example.com"}),
+			want:   "spec.signIn.oidcIssuer in body should match",
+		},
+		{
+			name:   "an issuer with a space is refused",
+			mutate: signIn(v1.SignInSettings{OIDCIssuer: "https://id.example.com/a b"}),
+			want:   "spec.signIn.oidcIssuer in body should match",
+		},
+		{
+			name:   "an issuer with sessions past a week is refused",
+			mutate: signIn(v1.SignInSettings{OIDCIssuer: "https://id.example.com", MaxSessionLifetimeSeconds: 604801}),
+			want:   "with oidcIssuer, maxSessionLifetimeSeconds may be at most 604800",
 		},
 	})
 }

@@ -183,6 +183,7 @@ func main() {
 		OperatorNamespace: operatorNamespace,
 		OperatorPodLabels: podLabels,
 		Engines:           engines,
+		Recorder:          mgr.GetEventRecorder("crewlet-operator"),
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "company")
 		os.Exit(1)

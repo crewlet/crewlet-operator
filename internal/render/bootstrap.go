@@ -179,6 +179,8 @@ type BootstrapInput struct {
 	// operate Secret while the class sets spec.operate. Only its SHA-256 is
 	// written.
 	OperateCredential string
+	// Founder is the Company's founder seed, nil for none.
+	Founder *FounderInvitation
 }
 
 // ErrNoAddress is a data pod's Tier A asked for without an address the engine
@@ -195,6 +197,12 @@ var ErrNoAddress = errors.New("a data pod's crewlet.yaml needs the addresses the
 // (config.APIAuth.validatePasswords), so the render refuses it first, and the
 // caller holds the pods back on it rather than start one that crash-loops.
 var ErrSignInNotAcknowledged = errors.New("password-only sign-in off loopback needs the class's acknowledgement")
+
+// ErrIssuerSignInRefused is a data pod's Tier A asked for with a Company that
+// names its client at an OpenID Connect issuer (spec.signIn.oidcClientID) its
+// class does not name, or at an address that is not https: Crewlet signs
+// people in through an issuer only over https, and refuses to start without.
+var ErrIssuerSignInRefused = errors.New("sign-in through an issuer needs the class's issuer and an https address")
 
 // ErrVolumeTooSmall is a data pod's Tier A asked for with a data volume whose
 // share, the stream, is under what a fresh node of Crewlet reserves on it
@@ -326,14 +334,20 @@ func operateOf(class *v1alpha1.EngineClass, credential string) (*operateDoc, err
 	if credential == "" {
 		return nil, fmt.Errorf("%w: EngineClass %s", ErrNoOperateCredential, class.Name)
 	}
-	sum := sha256.Sum256([]byte(credential))
-	return &operateDoc{CredentialSHA256: hex.EncodeToString(sum[:]), AllowedSources: sources, BackupDir: OperateBackupDir}, nil
+	return &operateDoc{CredentialSHA256: digest(credential), AllowedSources: sources, BackupDir: OperateBackupDir}, nil
 }
 
 // OperateGranted reports whether a class grants the operator its companies'
 // operate routes.
 func OperateGranted(class *v1alpha1.EngineClass) bool {
 	return len(class.Spec.Operate.AllowedSources) > 0
+}
+
+// digest is the lowercase hex SHA-256 of a value, the one form Crewlet's Tier A
+// takes a digest in.
+func digest(value string) string {
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:])
 }
 
 type nodeDoc struct {
@@ -386,6 +400,15 @@ type apiAuthDoc struct {
 	AllowedOrigins []string      `json:"allowed_origins,omitempty"`
 	Limits         *apiLimitsDoc `json:"limits,omitempty"`
 	AcceptInsecure bool          `json:"accept_insecure,omitempty"`
+	Founder        *founderDoc   `json:"founder,omitempty"`
+	OIDC           *apiOIDCDoc   `json:"oidc,omitempty"`
+}
+
+// apiOIDCDoc is api.auth.oidc: the OpenID Connect issuer the class names and
+// the company's own client at it.
+type apiOIDCDoc struct {
+	Issuer   string `json:"issuer"`
+	ClientID string `json:"client_id"`
 }
 
 // apiLimitsDoc is api.auth.limits, the class's bounds on its companies'
@@ -619,19 +642,25 @@ const keyringKeyBytes = 32
 // can have the engine send anywhere. A file is read once, at start.
 //
 // The limits of the companies' sign-in policy are the class's (spec.signIn):
-// api.auth.limits and api.auth.accept_insecure. So is dictation
-// (spec.dictation), which only a node serving the API serves. Where the class
+// api.auth.limits and api.auth.accept_insecure, and so is the issuer of
+// api.auth.oidc, whose client is each Company's own. So is dictation
+// (spec.dictation), which only a node serving the API serves. The Company's
+// founder seed is api.auth.founder, its link's digest alone. Where the class
 // sets spec.operate, the data pods serve the operate routes to its
 // allowedSources with OperateCredential, whose digest alone is written.
 //
 // It fails when an address is missing (ErrNoAddress); when the class grants
 // the operate routes and no credential is given (ErrNoOperateCredential), the
-// operator's own fault; when an address is one
+// operator's own fault; when the founder seed is one the engine refuses or
+// would never admit (a *FounderSeedError, ErrFounderSeedInvalid); when an
+// address is one
 // Crewlet refuses to start on (an *AddressError, ErrAddressRefused); when the
 // data volume gives a stream under what a fresh node reserves on it (a
 // *VolumeError, ErrVolumeTooSmall); when the
 // class lets people sign in with a password alone at an ExternalURL that is
-// not on loopback without acknowledging it (ErrSignInNotAcknowledged); and
+// not on loopback without acknowledging it (ErrSignInNotAcknowledged); when
+// the Company names a client at an issuer its class does not name, or at an
+// address that is not https (ErrIssuerSignInRefused); and
 // when the keyring cannot be used (ErrKeyringInvalid): no keys, an active key
 // it does not hold, an id that is not a valid key id, or material that is not
 // base64 of 32 bytes.
@@ -651,11 +680,19 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 		return nil, fmt.Errorf("%w: EngineClass %s sets spec.signIn.secondFactor Optional, and api.external_url is %s",
 			ErrSignInNotAcknowledged, in.Class.Name, in.ExternalURL)
 	}
+	oidc, err := issuerOf(in)
+	if err != nil {
+		return nil, err
+	}
 	keyring, err := keyringOf(in.Keyring)
 	if err != nil {
 		return nil, err
 	}
 	operate, err := operateOf(in.Class, in.OperateCredential)
+	if err != nil {
+		return nil, err
+	}
+	founder, err := founderOf(in.Founder, in.OperateCredential)
 	if err != nil {
 		return nil, err
 	}
@@ -686,6 +723,8 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 				AllowedOrigins: in.AllowedOrigins,
 				Limits:         signInLimits(signIn),
 				AcceptInsecure: acknowledged,
+				Founder:        founder,
+				OIDC:           oidc,
 			},
 		},
 		Store: storeDoc{
@@ -1013,6 +1052,26 @@ func ExpandTemplate(template string, c *v1alpha1.Company) string {
 // signInLimits is api.auth.limits from the class's spec.signIn, nil where it
 // sets no limit Crewlet would not apply anyway. Each duration is written in
 // the seconds the API states it in, which Crewlet's duration reader takes.
+// issuerOf is api.auth.oidc for a Company whose spec.signIn.oidcClientID names
+// its client at the issuer its class names, or nil for one that signs nobody
+// in through an issuer. A client named with no issuer on the class, or at an
+// address that is not https, is ErrIssuerSignInRefused.
+func issuerOf(in *BootstrapInput) (*apiOIDCDoc, error) {
+	issuer, client := in.Class.Spec.SignIn.OIDCIssuer, in.Company.Spec.SignIn.OIDCClientID
+	switch {
+	case client == "":
+		return nil, nil
+	case issuer == "":
+		return nil, fmt.Errorf("%w: Company %s sets spec.signIn.oidcClientID, and EngineClass %s names no spec.signIn.oidcIssuer",
+			ErrIssuerSignInRefused, in.Company.Name, in.Class.Name)
+	}
+	if u, err := url.Parse(strings.TrimSpace(in.ExternalURL)); err != nil || u.Scheme != "https" {
+		return nil, fmt.Errorf("%w: Company %s sets spec.signIn.oidcClientID, and api.external_url is %s",
+			ErrIssuerSignInRefused, in.Company.Name, in.ExternalURL)
+	}
+	return &apiOIDCDoc{Issuer: issuer, ClientID: client}, nil
+}
+
 func signInLimits(s v1alpha1.SignInSettings) *apiLimitsDoc {
 	seconds := func(v int32) string {
 		if v == 0 {
