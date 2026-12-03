@@ -1736,6 +1736,17 @@ const msgDictationIdle = "idleSeconds (15 unset) may be no longer than sessionSe
 // 4096 bytes Crewlet counts it in, once trimmed.
 const msgRecognizerDirBytes = "recognizerDir may be at most 4096 bytes once trimmed"
 
+// msgNumericLinkDomain is the rule that keeps an address out of a class's
+// allowedLinkDomains.
+const msgNumericLinkDomain = "allowedLinkDomains may not end in a numeric label"
+
+// exampleDomain is a link domain a class allows, and msgLinkDomainShape the
+// start of the refusal of one that is no domain of two labels or more.
+const (
+	exampleDomain      = "example.com"
+	msgLinkDomainShape = "spec.platformMail.allowedLinkDomains[0] in body should match"
+)
+
 // relayNamespace is where the platform mail relay of the cases runs.
 const relayNamespace = "mail"
 
@@ -1748,7 +1759,7 @@ func TestEngineClassPlatformMail(t *testing.T) {
 		msgRelayURL   = "url must be an absolute http or https URL"
 		msgRelayQuery = "url may not carry a query or a fragment"
 	)
-	linkDomains := []string{"example.com"}
+	linkDomains := []string{exampleDomain}
 	mail := func(m v1.PlatformMailSettings) func(*v1.EngineClass) {
 		return func(c *v1.EngineClass) { c.Spec.PlatformMail = m }
 	}
@@ -1818,14 +1829,42 @@ func TestEngineClassPlatformMail(t *testing.T) {
 			mutate: mail(v1.PlatformMailSettings{
 				URL: relay, KeysNamespace: relayNamespace, AllowedLinkDomains: []string{"*.example.com"},
 			}),
-			want: "spec.platformMail.allowedLinkDomains[0] in body should match",
+			want: msgLinkDomainShape,
 		},
 		{
 			name: "a link domain in capitals is refused",
 			mutate: mail(v1.PlatformMailSettings{
 				URL: relay, KeysNamespace: relayNamespace, AllowedLinkDomains: []string{"Example.com"},
 			}),
-			want: "spec.platformMail.allowedLinkDomains[0] in body should match",
+			want: msgLinkDomainShape,
+		},
+		{
+			name: "a single-label link domain is refused",
+			mutate: mail(v1.PlatformMailSettings{
+				URL: relay, KeysNamespace: relayNamespace, AllowedLinkDomains: []string{"com"},
+			}),
+			want: msgLinkDomainShape,
+		},
+		{
+			name: "an address as a link domain is refused",
+			mutate: mail(v1.PlatformMailSettings{
+				URL: relay, KeysNamespace: relayNamespace, AllowedLinkDomains: []string{"10.0.0.1"},
+			}),
+			want: msgNumericLinkDomain,
+		},
+		{
+			name: "a link domain ending in a numeric label is refused",
+			mutate: mail(v1.PlatformMailSettings{
+				URL: relay, KeysNamespace: relayNamespace, AllowedLinkDomains: []string{exampleDomain, "123.456"},
+			}),
+			want: msgNumericLinkDomain,
+		},
+		{
+			name: "link domains of several labels, with digits before the last, are accepted",
+			mutate: mail(v1.PlatformMailSettings{
+				URL: relay, KeysNamespace: relayNamespace,
+				AllowedLinkDomains: []string{exampleDomain, "a.b.example.org", "1password.com"},
+			}),
 		},
 		{
 			name: "a rotation shorter than a day is refused",

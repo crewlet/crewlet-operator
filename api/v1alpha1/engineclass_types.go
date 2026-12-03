@@ -1424,13 +1424,15 @@ type PlatformMailSettings struct {
 	// every link a mail carries is built on and the relay accepts links to,
 	// must be one of them or end in a dot and one of them. Whoever writes a
 	// Company chooses that address, so the class bounds it: a company outside
-	// them gets no key, and its pods are held back as they are.
+	// them gets no key, and its pods are held back as they are. Each is a
+	// domain of at least two labels whose last is not a number.
 	// +required
 	// +listType=set
 	// +kubebuilder:validation:MinItems=1
 	// +kubebuilder:validation:MaxItems=16
 	// +kubebuilder:validation:items:MaxLength=253
-	// +kubebuilder:validation:items:Pattern=`^([a-z0-9]([-a-z0-9]*[a-z0-9])?\.)*[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
+	// +kubebuilder:validation:items:Pattern=`^([a-z0-9]([-a-z0-9]*[a-z0-9])?\.)+[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
+	// +kubebuilder:validation:XValidation:rule="self.all(d, !d.matches('[.][0-9]+$'))",message="allowedLinkDomains may not end in a numeric label: such a name is an address, which names no company's host"
 	AllowedLinkDomains []string `json:"allowedLinkDomains,omitempty"`
 
 	// keysNamespace is the relay's namespace. The operator keeps a Secret

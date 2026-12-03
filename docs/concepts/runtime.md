@@ -1331,10 +1331,19 @@ The relay accepts links to the host the Secret names, and whoever writes a
 Company chooses that host (`spec.exposure.dashboardBaseURL`), so the class
 bounds it: the host must be one of `allowedLinkDomains` or under one, on a
 label boundary (`example.com` allows `nimbus.example.com` and not
-`nimbusexample.com`). For a company reached at any other host the operator
-writes no key and holds its pods back as they are (`RuntimeReady=False
-PlatformMailLinkHostRefused`), and a Secret it wrote before keeps the host it
-named, which the engine those pods run still uses.
+`nimbusexample.com`); each domain has at least two labels, and its last is
+not a number, so no address is one. For a company reached at any other host,
+or at an address written with a final dot (`https://nimbus.example.com.`),
+which every link the engine builds keeps and the relay takes as no link host,
+the operator writes no key and holds its pods back as they are
+(`RuntimeReady=False PlatformMailLinkHostRefused`), and a Secret it wrote
+before keeps the hosts it named, which the engine those pods run still uses.
+
+When the address moves to another allowed host, the Secret names the new host
+first and keeps the earlier ones until every data pod runs with the new
+address, as a key rotation keeps the old key: mail queued before the move,
+and mail from a data pod not yet restarted, still links to an earlier host.
+An earlier host the class no longer allows is dropped at once.
 
 Every link a mail carries is built on where people reach the company
 (`status.endpoints.dashboardBaseURL`), and the relay takes https links on the

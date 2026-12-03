@@ -4,8 +4,11 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	corev1 "k8s.io/api/core/v1"
 )
 
 // TestPlatformMailKeysRotateWithAnOverlap walks a key through a rotation as
@@ -147,25 +150,83 @@ func TestPlatformMailRecordReadsBackWhatItWrites(t *testing.T) {
 // linkDomain is the domain the specs' classes allow platform mail links to.
 const linkDomain = "example.com"
 
+// The hosts the link host specs reach a company at, and an address of one
+// written with a final dot.
+const (
+	nimbusHost      = "nimbus." + linkDomain
+	acmeHost        = "acme." + linkDomain
+	dottedDashboard = "https://" + nimbusHost + "."
+)
+
 // TestLinkHostAllowed holds the class's allowedLinkDomains to whole labels:
 // a domain allows itself and the hosts under it, and nothing that only ends
-// in its letters.
+// in its letters, sits in an address's user information, or is an address.
 func TestLinkHostAllowed(t *testing.T) {
 	domains := []string{linkDomain, "tenants.example.org"}
 	for external, want := range map[string]bool{
-		"https://example.com":                  true,
-		"https://nimbus.example.com/dashboard": true,
-		"https://NIMBUS.Example.com.":          true,
-		"https://a.tenants.example.org:443":    true,
-		"https://nimbusexample.com":            false,
-		"https://example.com.evil.test":        false,
-		"https://example.org":                  false,
-		"https://other.example.org":            false,
-		"http://localhost:8080":                false,
-		"":                                     false,
+		"https://example.com":                     true,
+		"https://nimbus.example.com/dashboard":    true,
+		"https://NIMBUS.Example.com":              true,
+		"https://a.tenants.example.org:443":       true,
+		"https://user@nimbus.example.com":         true,
+		"https://nimbusexample.com":               false,
+		"https://evil-example.com":                false,
+		"https://example.com.evil.test":           false,
+		"https://example.com@evil.test":           false,
+		"https://nimbus.example.com:pw@evil.test": false,
+		"https://example.org":                     false,
+		"https://other.example.org":               false,
+		dottedDashboard:                           false,
+		"https://10.0.0.1":                        false,
+		"https://[::1]":                           false,
+		"https://[2001:db8::1]:443":               false,
+		"http://localhost:8080":                   false,
+		"":                                        false,
 	} {
 		if got := linkHostAllowed(linkHost(external), domains); got != want {
 			t.Errorf("%q allowed = %v, want %v", external, got, want)
 		}
+	}
+}
+
+// TestLinkHostIsTheEnginesOwn holds the link host to the form the engine
+// builds every link in, which the relay compares lowercased: a final dot
+// stays, and is refused, since the relay takes no link host written with one.
+func TestLinkHostIsTheEnginesOwn(t *testing.T) {
+	domains := []string{linkDomain}
+	for external, want := range map[string]string{
+		"https://Nimbus.Example.com/":      nimbusHost,
+		"https://nimbus.example.com:443/x": nimbusHost,
+		dottedDashboard:                    nimbusHost + ".",
+	} {
+		if got := linkHost(external); got != want {
+			t.Errorf("linkHost(%q) = %q, want %q", external, got, want)
+		}
+	}
+	if refusal := linkHostRefusal(nimbusHost+".", domains); !strings.Contains(refusal, "final dot") {
+		t.Errorf("a host with a final dot is refused with %q, which does not name the dot", refusal)
+	}
+	if refusal := linkHostRefusal("nimbus.example.org", domains); !strings.Contains(refusal, "allowedLinkDomains") {
+		t.Errorf("a host outside the domains is refused with %q, which does not name allowedLinkDomains", refusal)
+	}
+	if refusal := linkHostRefusal(nimbusHost, domains); refusal != "" {
+		t.Errorf("an allowed host is refused: %s", refusal)
+	}
+}
+
+// TestLinkHostsKeepTheEarlierOnesTheClassAllows holds the overlap of a moved
+// dashboard: the new host first, then the hosts named before that the class
+// still allows, and no host it does not.
+func TestLinkHostsKeepTheEarlierOnesTheClassAllows(t *testing.T) {
+	domains := []string{linkDomain}
+	earlier := &corev1.Secret{Annotations: map[string]string{
+		LinkHostsAnnotation: "nimbus.example.com, old.example.org,acme.example.com,,stale.example.com.",
+	}}
+	got := linkHosts(earlier, acmeHost, domains)
+	if want := []string{acmeHost, nimbusHost}; !slices.Equal(got, want) {
+		t.Errorf("link hosts %v, want %v", got, want)
+	}
+	if got := linkHosts(nil, acmeHost, domains); !slices.Equal(got, []string{acmeHost}) {
+		t.Errorf("a first Secret names %v, want the host alone", got)
 	}
 }
