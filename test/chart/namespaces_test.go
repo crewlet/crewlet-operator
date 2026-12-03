@@ -255,6 +255,24 @@ func TestOnlyTheOperatorLabelsACompanysNamespace(t *testing.T) {
 		expect(t, u.Update(ctx, ns), "")
 	})
 
+	t.Run("refuses changing which of a company's namespaces it is, and lets another's change", func(t *testing.T) {
+		const component = "app.kubernetes.io/component"
+		const componentMsg = "only the operator changes or removes the app.kubernetes.io/component"
+		ns := &corev1.Namespace{}
+		if err := u.Get(ctx, client.ObjectKey{Name: ours}, ns); err != nil {
+			t.Fatal(err)
+		}
+		ns.Labels[component] = "boxes"
+		expect(t, u.Update(ctx, ns), componentMsg)
+		delete(ns.Labels, component)
+		expect(t, u.Update(ctx, ns), componentMsg)
+
+		plain := &corev1.Namespace{Name: "plain-component-" + tenantName, Labels: map[string]string{component: "workload"}}
+		expect(t, u.Create(ctx, plain), "")
+		plain.Labels[component] = "boxes"
+		expect(t, u.Update(ctx, plain), "")
+	})
+
 	t.Run("lets a cluster administrator give a kept namespace to a new company", func(t *testing.T) {
 		ns := &corev1.Namespace{}
 		if err := admin.Get(ctx, client.ObjectKey{Name: ours}, ns); err != nil {

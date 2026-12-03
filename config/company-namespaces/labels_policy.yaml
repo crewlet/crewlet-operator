@@ -1,8 +1,11 @@
 # The operator tells a namespace it created for a company by its labels:
 # crewlet.ai/company, crewlet.ai/company-namespace, crewlet.ai/company-uid
-# and app.kubernetes.io/managed-by=crewlet-operator (ADR-0009). This policy
+# and app.kubernetes.io/managed-by=crewlet-operator (ADR-0009), and which of
+# the company's namespaces it is by app.kubernetes.io/component. This policy
 # keeps everyone else from writing them, so that no one can hand the
-# operator a namespace it did not create by labelling it as the company's.
+# operator a namespace it did not create by labelling it as the company's,
+# or turn a company's workload namespace into its boxes namespace; the
+# component of any other namespace stays anyone's to set.
 # Only the manager, by its exact user name (config/default's namespace and
 # name prefix), is exempt: manager-writes holds it instead. The cluster's
 # administrators (system:masters) may relabel a namespace a deleted company
@@ -45,6 +48,12 @@ spec:
       only the operator sets, changes or removes a namespace's crewlet.ai/company,
       crewlet.ai/company-namespace, crewlet.ai/company-uid and
       app.kubernetes.io/managed-by=crewlet-operator
+  - expression: >-
+      variables.oldLabels[?'app.kubernetes.io/managed-by'].orValue('') != 'crewlet-operator' ||
+      variables.labels[?'app.kubernetes.io/component'] == variables.oldLabels[?'app.kubernetes.io/component']
+    message: >-
+      only the operator changes or removes the app.kubernetes.io/component of a
+      namespace it created for a company
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
