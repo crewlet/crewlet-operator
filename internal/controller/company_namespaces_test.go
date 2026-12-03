@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -25,6 +27,7 @@ import (
 	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+	"sigs.k8s.io/yaml"
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
 	"github.com/crewlet/crewlet-operator/internal/render"
@@ -1317,7 +1320,7 @@ var _ = Describe("A class's per-company namespaces", func() {
 			component := namespaceNamed(namespace).Labels[componentLabel]
 			policy := objectIn(podPolicyGVK, namespace, name)
 			Expect(policy.GetLabels()).To(HaveKeyWithValue(tierLabel, tierValue), "the object's own label is gone")
-			for k, v := range guardLabels(got, component) {
+			for k, v := range objectLabels(got, component) {
 				Expect(policy.GetLabels()).To(HaveKeyWithValue(k, v))
 			}
 			Expect(policy.GetOwnerReferences()).To(BeEmpty())
@@ -1376,7 +1379,7 @@ var _ = Describe("A class's per-company namespaces", func() {
 	It("refuses a class's object that names a namespace, repeats another, or whose kind is cluster-scoped or not served", func() {
 		class := perCompanyClass("objno-", func(c *crewletaiv1alpha1.EngineClass) {
 			c.Spec.Namespaces.PerCompany.Workload.Objects = []crewletaiv1alpha1.NamespaceObject{
-				podPolicy(policyName, inNamespace(otherNamespace)),
+				podPolicy(policyName, inOtherNamespace),
 			}
 		})
 		c := company(class.Name)
@@ -1399,8 +1402,11 @@ var _ = Describe("A class's per-company namespaces", func() {
 			condition := namespacesReady(got)
 			Expect(condition.Status).To(Equal(metav1.ConditionFalse))
 			Expect(condition.Reason).To(Equal(crewletaiv1alpha1.ReasonObjectRefused))
-			Expect(condition.Message).To(ContainSubstring(step.says))
-			Expect(condition.Message).To(ContainSubstring("namespaces.perCompany.workload.objects["))
+			// The Company names the class; the class's own condition says which
+			// object and why (step.says), which a tenant has no need of.
+			Expect(condition.Message).To(ContainSubstring("EngineClass " + class.Name))
+			Expect(condition.Message).To(ContainSubstring("Accepted condition"))
+			Expect(condition.Message).NotTo(ContainSubstring(step.says))
 			absentNamespace(workload)
 			absentNamespace(boxes)
 			noEngine(got)
@@ -1430,5 +1436,188 @@ var _ = Describe("A class's per-company namespaces", func() {
 		Expect(condition.Message).To(ContainSubstring("PodPolicy.example.com"))
 		Expect(condition.Message).To(ContainSubstring("forbidden"))
 		noEngine(got)
+	})
+
+	It("prunes nothing of the operator's own, whatever the record of kinds names", func() {
+		class := perCompanyClass("objrec-", func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.Namespaces.PerCompany.Workload.Objects = []crewletaiv1alpha1.NamespaceObject{podPolicy(policyName)}
+		})
+		c := company(class.Name)
+		got := reconciled(c)
+		workload, _ := namesOf(got, class)
+
+		By("a guard-labelled object of a class's kind, and a record naming the operator's own kinds")
+		guarded := &unstructured.Unstructured{}
+		guarded.SetGroupVersionKind(podPolicyGVK)
+		guarded.SetNamespace(workload)
+		guarded.SetName("guarded")
+		guarded.SetLabels(guardLabels(got, crewletaiv1alpha1.NamespaceComponentWorkload))
+		Expect(k8sClient.Create(ctx, guarded)).To(Succeed())
+		updateLive(namespaceNamed(workload), func(ns *corev1.Namespace) {
+			ns.Annotations[appliedKindsAnnotation] = "NetworkPolicy.networking.k8s.io,PodPolicy.example.com,ServiceAccount"
+		})
+		Expect(namespacesReady(reconciled(c)).Status).To(Equal(metav1.ConditionTrue))
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: workload, Name: defaultDenyName}, &networkingv1.NetworkPolicy{})).
+			To(Succeed(), "a forged record pruned the default-deny policy")
+		sa := &corev1.ServiceAccount{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: workload, Name: defaultSAName}, sa)).To(Succeed())
+		Expect(sa.AutomountServiceAccountToken).To(Equal(new(false)))
+		Expect(sa.UID).NotTo(BeEmpty())
+		objectIn(podPolicyGVK, workload, "guarded")
+		objectIn(podPolicyGVK, workload, policyName)
+		Expect(namespaceNamed(workload).Annotations).To(HaveKeyWithValue(appliedKindsAnnotation, "PodPolicy.example.com"))
+	})
+
+	It("reports, without holding anything up, a recorded kind it may no longer list", func() {
+		class := perCompanyClass("objlist-", func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.Namespaces.PerCompany.Workload.Objects = []crewletaiv1alpha1.NamespaceObject{
+				podPolicy(policyName), objectOf(configMapGVK, settingsName),
+			}
+		})
+		c := company(class.Name)
+		workload, _ := namesOf(reconciled(c), class)
+		updateLive(class, func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.Namespaces.PerCompany.Workload.Objects = []crewletaiv1alpha1.NamespaceObject{podPolicy(policyName)}
+		})
+
+		r := newReconciler()
+		log := &eventLog{}
+		r.Recorder = log
+		r.APIReader = forbiddenLists{Reader: k8sClient, kind: configMapGVK.Kind}
+		got := reconciledBy(r, c)
+		Expect(namespacesReady(got).Status).To(Equal(metav1.ConditionTrue))
+		Expect(dataStatefulSetsOf(got)).To(HaveLen(1))
+		Expect(log.of(c.Name)).To(ContainElement(And(ContainSubstring(objectsNotPruned), ContainSubstring("ConfigMap"))))
+		Expect(namespaceNamed(workload).Annotations).To(HaveKeyWithValue(appliedKindsAnnotation, "ConfigMap,PodPolicy.example.com"))
+		objectIn(configMapGVK, workload, settingsName)
+
+		By("pruning it once the manager may list it again")
+		Expect(namespacesReady(reconciled(c)).Status).To(Equal(metav1.ConditionTrue))
+		absentObject(configMapGVK, workload, settingsName)
+		Expect(namespaceNamed(workload).Annotations).To(HaveKeyWithValue(appliedKindsAnnotation, "PodPolicy.example.com"))
+	})
+
+	It("keeps guarding the namespaces of a refused class, prunes nothing, and runs the engine on", func() {
+		class := perCompanyClass("objheld-", func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.Namespaces.PerCompany.Workload.Objects = []crewletaiv1alpha1.NamespaceObject{podPolicy(policyName)}
+		})
+		c := company(class.Name)
+		got := reconciled(c)
+		workload, _ := namesOf(got, class)
+		Expect(dataStatefulSetsOf(got)).To(HaveLen(1))
+
+		By("a class that drops one object and lists one it refuses")
+		updateLive(class, func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.Namespaces.PerCompany.Workload.Objects = []crewletaiv1alpha1.NamespaceObject{
+				podPolicy(policyName + "-v2"), podPolicy(boxesObjectName, inOtherNamespace),
+			}
+			c.Spec.Data.Resources = &corev1.ResourceRequirements{Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("750m")}}
+		})
+		Expect(k8sClient.Delete(ctx, &networkingv1.NetworkPolicy{Namespace: workload, Name: defaultDenyName})).To(Succeed())
+		got = reconciled(c)
+		condition := namespacesReady(got)
+		Expect(condition.Reason).To(Equal(crewletaiv1alpha1.ReasonObjectRefused))
+		Expect(condition.Message).To(ContainSubstring("its engine runs on"))
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: workload, Name: defaultDenyName}, &networkingv1.NetworkPolicy{})).
+			To(Succeed(), "the default-deny policy was not restored")
+		objectIn(podPolicyGVK, workload, policyName+"-v2")
+		objectIn(podPolicyGVK, workload, policyName)
+		sets := dataStatefulSetsOf(got)
+		Expect(sets).To(HaveLen(1))
+		Expect(sets[0].Spec.Template.Spec.Containers[0].Resources.Requests.Cpu().String()).To(Equal("750m"),
+			"the class's change was not rolled out")
+
+		By("a suspension, which goes through")
+		updateLive(c, func(c *crewletaiv1alpha1.Company) { c.Spec.Suspend = new(true) })
+		got = reconciled(c)
+		Expect(*dataStatefulSetsOf(got)[0].Spec.Replicas).To(BeZero())
+	})
+
+	It("never adopts an object of a class's object's name that it did not apply", func() {
+		class := perCompanyClass("objtaken-", func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.Namespaces.PerCompany.Workload.Objects = []crewletaiv1alpha1.NamespaceObject{podPolicy(policyName)}
+		})
+		c := company(class.Name)
+		got := reconciled(c)
+		workload, _ := namesOf(got, class)
+		objectIn(podPolicyGVK, workload, policyName)
+
+		updateLive(class, func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.Namespaces.PerCompany.Workload.Objects = []crewletaiv1alpha1.NamespaceObject{podPolicy(policyName), podPolicy("theirs")}
+		})
+		theirs := &unstructured.Unstructured{}
+		theirs.SetGroupVersionKind(podPolicyGVK)
+		theirs.SetNamespace(workload)
+		theirs.SetName("theirs")
+		Expect(k8sClient.Create(ctx, theirs)).To(Succeed())
+		got = reconciled(c)
+		condition := namespacesReady(got)
+		Expect(condition.Reason).To(Equal(crewletaiv1alpha1.ReasonObjectNameTaken))
+		Expect(condition.Message).To(ContainSubstring(workload + "/theirs"))
+		Expect(objectIn(podPolicyGVK, workload, "theirs").GetLabels()).NotTo(HaveKey(managedByLabel))
+		Expect(dataStatefulSetsOf(got)).To(HaveLen(1), "the engine stopped for an object it could not apply")
+
+		Expect(k8sClient.Delete(ctx, theirs)).To(Succeed())
+		Expect(namespacesReady(reconciled(c)).Status).To(Equal(metav1.ConditionTrue))
+		objectIn(podPolicyGVK, workload, "theirs")
+	})
+
+	It("looks at a Company again every few minutes while its class lists objects", func() {
+		class := perCompanyClass("objresync-", func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.Namespaces.PerCompany.Workload.Objects = []crewletaiv1alpha1.NamespaceObject{podPolicy(policyName)}
+		})
+		c := company(class.Name)
+		result, err := newReconciler().Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.RequeueAfter).To(BeNumerically(">", 0))
+		Expect(result.RequeueAfter).To(BeNumerically("<=", objectsResync))
+
+		updateLive(class, func(c *crewletaiv1alpha1.EngineClass) { c.Spec.Namespaces.PerCompany.Workload.Objects = nil })
+		result, err = newReconciler().Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.RequeueAfter).NotTo(Equal(objectsResync))
+	})
+
+	It("moves a Company's objects with its class, in the namespaces it keeps", func() {
+		first := perCompanyClass("objmva-", func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.Namespaces.PerCompany.Workload.Objects = []crewletaiv1alpha1.NamespaceObject{podPolicy(policyName)}
+		})
+		second := perCompanyClass("objmvb-", func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.Namespaces.PerCompany.Workload.Objects = []crewletaiv1alpha1.NamespaceObject{objectOf(configMapGVK, settingsName)}
+		})
+		c := company(first.Name)
+		workload := reconciled(c).Status.Namespaces.Workload
+		objectIn(podPolicyGVK, workload, policyName)
+
+		updateLive(c, func(c *crewletaiv1alpha1.Company) { c.Spec.EngineClassName = second.Name })
+		got := reconciled(c)
+		Expect(namespacesReady(got).Status).To(Equal(metav1.ConditionTrue))
+		Expect(got.Status.Namespaces.Workload).To(Equal(workload))
+		objectIn(configMapGVK, workload, settingsName)
+		absentObject(podPolicyGVK, workload, policyName)
+		Expect(namespaceNamed(workload).Annotations).To(HaveKeyWithValue(appliedKindsAnnotation, "ConfigMap"))
+	})
+
+	It("recovers a Company once the kind its class lists is served, with no edit of the class", func() {
+		gadget := schema.GroupVersionKind{Group: "gadgets.example.org", Version: "v1", Kind: "Gadget"}
+		class := perCompanyClass("objcrd-", func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.Namespaces.PerCompany.Workload.Objects = []crewletaiv1alpha1.NamespaceObject{objectOf(gadget, policyName)}
+		})
+		c := company(class.Name)
+		got := reconciled(c)
+		Expect(namespacesReady(got).Reason).To(Equal(crewletaiv1alpha1.ReasonObjectRefused))
+		noEngine(got)
+
+		raw, err := os.ReadFile(filepath.Join("testdata", "served-later", "gadgets.example.org.yaml"))
+		Expect(err).NotTo(HaveOccurred())
+		crd := &unstructured.Unstructured{}
+		Expect(yaml.Unmarshal(raw, &crd.Object)).To(Succeed())
+		Expect(k8sClient.Create(ctx, crd)).To(Succeed())
+		DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, crd))).To(Succeed()) })
+		Eventually(func() string {
+			return namespacesReady(reconciled(c)).Reason
+		}).WithTimeout(30 * time.Second).WithPolling(time.Second).Should(Equal(crewletaiv1alpha1.ReasonNamespacesGuarded))
+		got = reconciled(c)
+		objectIn(gadget, got.Status.Namespaces.Workload, policyName)
 	})
 })

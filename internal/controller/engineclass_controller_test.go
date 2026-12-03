@@ -283,7 +283,7 @@ var _ = Describe("EngineClass controller", func() {
 		By("an object that names a namespace, which no definition changes")
 		updateLive(class, func(c *crewletaiv1alpha1.EngineClass) {
 			c.Spec.Namespaces.PerCompany.Workload.Objects = []crewletaiv1alpha1.NamespaceObject{
-				objectOf(podPolicyGVK, policyName, inNamespace(otherNamespace)),
+				objectOf(podPolicyGVK, policyName, inOtherNamespace),
 			}
 		})
 		got, result = check()

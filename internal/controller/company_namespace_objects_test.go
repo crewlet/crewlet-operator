@@ -3,12 +3,14 @@ package controller
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -49,10 +51,8 @@ func objectOf(gvk schema.GroupVersionKind, name string, mutate ...func(*unstruct
 	return crewletaiv1alpha1.NamespaceObject{Manifest: runtime.RawExtension{Raw: raw}}
 }
 
-// inNamespace names a namespace in a class's object.
-func inNamespace(namespace string) func(*unstructured.Unstructured) {
-	return func(obj *unstructured.Unstructured) { obj.SetNamespace(namespace) }
-}
+// inOtherNamespace names a namespace, otherNamespace, in a class's object.
+func inOtherNamespace(obj *unstructured.Unstructured) { obj.SetNamespace(otherNamespace) }
 
 // refusedObjects is a client whose server refuses to apply any object a
 // class lists, as for a manager not granted the rights to its kind.
@@ -65,6 +65,21 @@ func (r refusedObjects) Apply(ctx context.Context, obj runtime.ApplyConfiguratio
 			errors.New("the manager may not patch it"))
 	}
 	return r.Client.Apply(ctx, obj, opts...)
+}
+
+// forbiddenLists is a reader whose server forbids listing one kind, as for a
+// manager whose rights to it were taken away.
+type forbiddenLists struct {
+	client.Reader
+	kind string
+}
+
+func (f forbiddenLists) List(ctx context.Context, list client.ObjectList, opts ...client.ListOption) error {
+	if list.GetObjectKind().GroupVersionKind().Kind == f.kind+"List" {
+		return apierrors.NewForbidden(schema.GroupResource{Resource: strings.ToLower(f.kind) + "s"}, "",
+			errors.New("the manager may not list them"))
+	}
+	return f.Reader.List(ctx, list, opts...)
 }
 
 // TestClassObjectsRefuseWhatTheSchemaCannotSee holds classObjects to the
@@ -97,13 +112,16 @@ func TestClassObjectsRefuseWhatTheSchemaCannotSee(t *testing.T) {
 		t.Errorf("the workload namespace's kinds are recorded as %q", got)
 	}
 
+	big := objectOf(configMapGVK, policyName, func(obj *unstructured.Unstructured) {
+		obj.Object["data"] = map[string]any{"large": strings.Repeat("x", maxManifestBytes)}
+	})
 	for _, c := range []struct {
 		name    string
 		object  crewletaiv1alpha1.NamespaceObject
 		says    string
 		unserve bool
 	}{
-		{"a namespace", objectOf(configMapGVK, policyName, inNamespace(otherNamespace)),
+		{"a namespace", objectOf(configMapGVK, policyName, inOtherNamespace),
 			"objects[1] (ConfigMap " + policyName + ") names namespace " + otherNamespace, false},
 		{"a repeated kind and name", objectOf(podPolicyGVK.GroupKind().WithVersion("v2"), policyName),
 			"objects[1] (PodPolicy.example.com " + policyName + ") has the kind and name of objects[0]", false},
@@ -113,6 +131,14 @@ func TestClassObjectsRefuseWhatTheSchemaCannotSee(t *testing.T) {
 			"objects[1] (Unserved.example.com " + policyName + ") is of a kind the cluster does not serve", true},
 		{"a kind the operator keeps", objectOf(corev1.SchemeGroupVersion.WithKind("Secret"), policyName),
 			"objects[1] (Secret " + policyName + ") is of a kind that runs pods, grants rights", false},
+		{"owner references", objectOf(configMapGVK, policyName, func(obj *unstructured.Unstructured) {
+			obj.SetOwnerReferences([]metav1.OwnerReference{{APIVersion: "v1", Kind: "ConfigMap", Name: "owner", UID: "1"}})
+		}), "objects[1] (ConfigMap " + policyName + ") sets metadata.ownerReferences", false},
+		{"finalizers and a status", objectOf(configMapGVK, policyName, func(obj *unstructured.Unstructured) {
+			obj.SetFinalizers([]string{"example.com/hold"})
+			obj.Object["status"] = map[string]any{"ready": true}
+		}), "objects[1] (ConfigMap " + policyName + ") sets metadata.finalizers and status", false},
+		{"too many bytes", big, fmt.Sprintf("objects[1] holds %d bytes", len(big.Manifest.Raw)), false},
 	} {
 		_, refusal, err := classObjects(mapper, class(nil, []crewletaiv1alpha1.NamespaceObject{policy, c.object}))
 		if err != nil {
@@ -144,6 +170,13 @@ func TestAppliedKindsReadTheRecord(t *testing.T) {
 	}
 	if got := appliedKinds(&corev1.Namespace{}); len(got) != 0 {
 		t.Errorf("a namespace without a record names %v", got)
+	}
+	// A record somebody else wrote never names a kind the operator keeps.
+	forged := &corev1.Namespace{Annotations: map[string]string{
+		appliedKindsAnnotation: "NetworkPolicy.networking.k8s.io,ServiceAccount,ResourceQuota,PodPolicy.example.com",
+	}}
+	if got := appliedKinds(forged); len(got) != 1 || got[0] != kinds[1] {
+		t.Errorf("a record naming the operator's own kinds reads as %v, want only %v", got, kinds[1])
 	}
 	if got := namespaceAnnotations(&corev1.Namespace{}, nil); got != nil {
 		t.Errorf("a namespace that never held an object is annotated %v", got)

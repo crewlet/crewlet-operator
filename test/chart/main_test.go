@@ -58,7 +58,12 @@ func TestMain(m *testing.M) {
 // and stops the API server again.
 func run(m *testing.M) int {
 	testEnv := &envtest.Environment{
-		CRDDirectoryPaths:     []string{filepath.Join("..", "..", "config", "crd", "bases")},
+		// The controller suite's own namespaced kind, which the chart's
+		// objectRules grant and its company-namespace-objects policy holds.
+		CRDDirectoryPaths: []string{
+			filepath.Join("..", "..", "config", "crd", "bases"),
+			filepath.Join("..", "..", "internal", "controller", "testdata", "objects"),
+		},
 		ErrorIfCRDPathMissing: true,
 	}
 	if os.Getenv("KUBEBUILDER_ASSETS") == "" {

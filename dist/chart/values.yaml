@@ -215,10 +215,21 @@ companyNamespaces:
   enabled: false
   ## The kinds of the objects such a class applies in each company's
   ## namespaces (namespaces.perCompany.workload.objects and boxes.objects),
-  ## which the manager may then get, list, create, patch and delete in every
-  ## namespace. Name each resource the classes use, and nothing wider: no
-  ## wildcard is accepted. Without its rule, a class's object is refused by
-  ## the API server and its Companies report GuardsNotApplied.
+  ## which the manager may then get, list, create, patch and delete. Name each
+  ## resource the classes use, and nothing wider: no wildcard is accepted.
+  ## Without its rule, a class's object is refused by the API server and its
+  ## Companies report GuardsNotApplied.
+  ## These rules, not the class's schema, are what bound the manager: the
+  ## schema refuses only the kinds that run pods, grant rights or that the
+  ## operator keeps itself, and the chart's company-namespace-objects policy
+  ## holds these writes to the company namespaces and the objects the operator
+  ## labels as a class's. Name no kind that runs workloads through a
+  ## controller of its own (a serverless, pipeline or delivery tool's custom
+  ## resources), a network plugin's policy that can open what crewlet-default-deny
+  ## closes, EndpointSlices, a route kind, a kind that copies Secrets in, or
+  ## crewlet.ai kinds; the schema below refuses the groups and resources the
+  ## class's schema refuses, and the crewlet.ai and admissionregistration.k8s.io
+  ## groups.
   ##
   objectRules: []
   # - apiGroups: [example.com]

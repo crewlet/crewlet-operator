@@ -297,10 +297,19 @@ type NamespaceObject struct {
 // ReasonObjectRefused is Accepted=False on a class, and NamespacesReady=False
 // on each of its Companies, when an object of namespaces.perCompany's
 // workload or boxes objects names a namespace, repeats another's kind and
-// name, or is of a kind the cluster does not serve or that is not namespaced.
-// No Company of the class gets its namespaces guarded, nor an engine started,
-// until the class is corrected.
+// name, sets owner references, finalizers or a status, is larger than the
+// operator takes, or is of a kind the cluster does not serve or that is not
+// namespaced. The class's condition names each object; a Company's names
+// the class. No namespace is created, nor an engine started, until the class
+// is corrected; a Company whose namespaces exist keeps them guarded, with
+// the class's other objects applied and none pruned, and its engine runs on.
 const ReasonObjectRefused = "ObjectRefused"
+
+// ReasonObjectNameTaken is NamespacesReady=False on a Company when an object
+// of a name its class's objects give exists in one of its namespaces and is
+// not one the operator applied for the class: it is never adopted. The
+// message names it; the namespaces stay guarded and the engine runs on.
+const ReasonObjectNameTaken = "ObjectNameTaken"
 
 // NamespaceObjectKindRefused reports whether namespaces.perCompany's objects
 // may not be of a kind: one that runs pods, grants rights, or that the
@@ -342,12 +351,14 @@ const ReasonNamespacesModeChanged = "NamespacesModeChanged"
 const ReasonNamespacesAmbiguous = "NamespacesAmbiguous"
 
 // RoleLabel says what an object the operator keeps in a namespace it created
-// for a company is: one of the engine's (RoleEngine) or one of the
-// namespace's guards (RoleGuard). The two are never taken for each other.
+// for a company is: one of the engine's (RoleEngine), one of the namespace's
+// guards (RoleGuard), or one of its class's objects (RoleObject). None is ever
+// taken for another, so pruning a class's objects never reaches a guard.
 const RoleLabel = "crewlet.ai/role"
 
 // The values of RoleLabel.
 const (
 	RoleEngine = "engine"
 	RoleGuard  = "guard"
+	RoleObject = "object"
 )

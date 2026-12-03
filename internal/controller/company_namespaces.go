@@ -17,6 +17,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	klabels "k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -238,17 +239,13 @@ func (r *CompanyReconciler) reconcileNamespaces(
 		return nil
 	}
 
-	// The class's objects are checked before either namespace is created or
-	// guarded, so that no engine runs where a guard the class asks for is
-	// missing.
+	// The class's objects are checked before either namespace is created, so
+	// that no engine starts where a guard the class asks for is missing.
 	objects, objectRefusal, err := classObjects(r.RESTMapper(), class)
 	if err != nil {
 		return failed(err)
 	}
-	if len(objectRefusal.findings) > 0 {
-		refuse(crewletaiv1alpha1.ReasonObjectRefused, objectsRefused(class, objectRefusal))
-		return nil
-	}
+	objectsRefusedAll := len(objectRefusal.findings) > 0
 
 	// Both names are checked before either is created, so a refusal never
 	// leaves one namespace created and the other not.
@@ -266,6 +263,10 @@ func (r *CompanyReconciler) reconcileNamespaces(
 			return nil
 		}
 		ns.existing = existing
+	}
+	if objectsRefusedAll && (namespaces[0].existing == nil || namespaces[1].existing == nil) {
+		refuse(crewletaiv1alpha1.ReasonObjectRefused, objectsRefused(class, false))
+		return nil
 	}
 
 	for _, ns := range namespaces {
@@ -295,18 +296,37 @@ func (r *CompanyReconciler) reconcileNamespaces(
 			return failed(fmt.Errorf("applying a guard of the Company's namespaces: %w", err))
 		}
 	}
+	var taken *unstructured.Unstructured
 	for _, ns := range namespaces {
-		if err := r.applyNamespaceObjects(ctx, c, objects, ns.name, ns.component); err != nil {
+		if taken, err = r.applyNamespaceObjects(ctx, c, objects, ns.name, ns.component); err != nil {
 			return failed(err)
 		}
-		if err := r.pruneNamespaceObjects(ctx, c, objects, ns.name, ns.component, ns.kinds); err != nil {
+		if taken != nil {
+			break
+		}
+		// A refused class may have dropped an object only because it is
+		// refused: nothing is pruned until the class is accepted again.
+		if objectsRefusedAll {
+			continue
+		}
+		unlisted, err := r.pruneNamespaceObjects(ctx, c, objects, ns.name, ns.component, ns.kinds)
+		if err != nil {
 			return failed(err)
 		}
-		if desired := kindsOf(objects, ns.component); len(desired) < len(ns.kinds) {
+		if desired := withKinds(kindsOf(objects, ns.component), unlisted); len(desired) < len(ns.kinds) {
 			if err := r.writeNamespace(ctx, c, ns, settings.Labels, desired); err != nil {
 				return failed(err)
 			}
 		}
+	}
+	c.Status.Namespaces = crewletaiv1alpha1.CompanyNamespacesStatus{Workload: workload, Boxes: boxes}
+	switch {
+	case taken != nil:
+		refuse(crewletaiv1alpha1.ReasonObjectNameTaken, objectNameTaken(taken))
+		return nil
+	case objectsRefusedAll:
+		refuse(crewletaiv1alpha1.ReasonObjectRefused, objectsRefused(class, true))
+		return nil
 	}
 
 	meta.SetStatusCondition(&c.Status.Conditions, metav1.Condition{
@@ -315,7 +335,6 @@ func (r *CompanyReconciler) reconcileNamespaces(
 		Message: fmt.Sprintf("Namespaces %[1]s and %[2]s exist with Pod Security restricted, their quota, limits and network rules. "+
 			"The engine runs in %[1]s; its boxes still run in the engine pod.", workload, boxes),
 	})
-	c.Status.Namespaces = crewletaiv1alpha1.CompanyNamespacesStatus{Workload: workload, Boxes: boxes}
 	return nil
 }
 
@@ -560,13 +579,20 @@ func (r *CompanyReconciler) deleteCompanyNamespaces(ctx context.Context, c *crew
 }
 
 // namespacesAllowRuntime reports whether the operator may run the Company's
-// engine: always, unless its class creates its namespaces, which must be
-// guarded first.
+// engine: always, unless its class creates its namespaces, which must exist
+// and be guarded first.
 func namespacesAllowRuntime(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) bool {
 	if class.Spec.Namespaces.Mode != crewletaiv1alpha1.CompanyNamespacesPerCompany {
 		return true
 	}
-	return meta.IsStatusConditionTrue(c.Status.Conditions, crewletaiv1alpha1.ConditionNamespacesReady)
+	ready := meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionNamespacesReady)
+	if ready == nil {
+		return false
+	}
+	// A class's object that cannot be applied holds back no engine whose
+	// namespaces exist and carry every other guard: only one not started yet.
+	held := ready.Reason == crewletaiv1alpha1.ReasonObjectRefused || ready.Reason == crewletaiv1alpha1.ReasonObjectNameTaken
+	return ready.Status == metav1.ConditionTrue || (held && c.Status.Namespaces.Workload != "" && c.Status.Namespaces.Boxes != "")
 }
 
 // companyOfLabels maps an object the operator created outside a Company's

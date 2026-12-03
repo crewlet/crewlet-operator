@@ -32,17 +32,43 @@
       "properties": {
         "enabled": {"type": "boolean"},
         "objectRules": {
-          "description": "The kinds of the objects a class applies in each company's namespaces, granted to the manager by name: a wildcard would grant it every kind of a group, or every group.",
+          "description": "The kinds of the objects a class applies in each company's namespaces, granted to the manager by name: a wildcard would grant it every kind of a group, or every group. The groups and resources a class's schema refuses are refused here too, and so are crewlet.ai and admissionregistration.k8s.io.",
           "type": "array",
           "items": {
             "type": "object",
             "required": ["apiGroups", "resources"],
             "additionalProperties": false,
+            "allOf": [
+              {
+                "description": "Kinds a class's schema refuses: they run pods, grant rights, or the operator keeps them itself.",
+                "if": {"properties": {"apiGroups": {"contains": {"const": ""}}}},
+                "then": {"properties": {"resources": {"items": {"not": {"enum": [
+                  "pods", "replicationcontrollers", "secrets", "serviceaccounts", "services",
+                  "persistentvolumeclaims", "resourcequotas", "limitranges", "namespaces"
+                ]}}}}}
+              },
+              {
+                "if": {"properties": {"apiGroups": {"contains": {"const": "policy"}}}},
+                "then": {"properties": {"resources": {"items": {"not": {"const": "poddisruptionbudgets"}}}}}
+              },
+              {
+                "if": {"properties": {"apiGroups": {"contains": {"const": "networking.k8s.io"}}}},
+                "then": {"properties": {"resources": {"items": {"not": {"enum": ["ingresses", "networkpolicies"]}}}}}
+              },
+              {
+                "if": {"properties": {"apiGroups": {"contains": {"const": "gateway.networking.k8s.io"}}}},
+                "then": {"properties": {"resources": {"items": {"not": {"const": "httproutes"}}}}}
+              }
+            ],
             "properties": {
               "apiGroups": {
                 "type": "array",
                 "minItems": 1,
-                "items": {"type": "string", "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$"}
+                "items": {
+                  "type": "string",
+                  "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$",
+                  "not": {"enum": ["apps", "batch", "rbac.authorization.k8s.io", "crewlet.ai", "admissionregistration.k8s.io"]}
+                }
               },
               "resources": {
                 "type": "array",

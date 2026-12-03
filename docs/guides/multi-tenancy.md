@@ -349,17 +349,25 @@ The operator applies each into its namespace with server-side apply, after
 the namespace's own guards, sets `metadata.namespace`, and puts its labels
 over the object's: `app.kubernetes.io/managed-by: crewlet-operator`,
 `app.kubernetes.io/component` (`workload` or `boxes`), `crewlet.ai/role:
-guard`, and `crewlet.ai/company` and `crewlet.ai/company-namespace`, the
+object`, and `crewlet.ai/company` and `crewlet.ai/company-namespace`, the
 Company's name and namespace. Nothing else in the object is filled in. It
 applies them again whenever it reconciles the Company: on a change of the
-Company, its class or its namespaces, and at least once every resync period
-of the manager (ten hours by default). It does not watch kinds only a class
-names, so a change somebody makes to one stands until then.
+Company, its class or its namespaces, and every five minutes while the class
+lists objects. It does not watch kinds only a class names, so a change
+somebody makes to one, or its deletion, stands until then. An object of the
+name that it did not apply is never adopted: the Company reports
+`NamespacesReady=False` with `ObjectNameTaken`, naming it, until it is
+deleted, and the namespaces stay guarded and the engine runs on.
 
 It records the kinds it applied in the namespace's `crewlet.ai/applied-kinds`
-annotation, and deletes each object of those kinds that carries its labels
-and that the class no longer lists, whether the class drops the object or
-its whole kind; an object of the kind it did not label is left alone. The
+annotation, which only the operator may write (the labels policy below), and
+deletes each object of those kinds that carries the `crewlet.ai/role:
+object` label with the Company's and that the class no longer lists, whether
+the class drops the object or its whole kind; an object it did not label, a
+guard among them, is left alone, and the record never names a kind the
+schema refuses. A recorded kind the class no longer lists and the manager may
+no longer list holds nothing up: the Company gets a Warning event,
+`ObjectsNotPruned`, and the kind stays recorded until it can be pruned. The
 objects go with their namespace: the boxes namespace's when the Company is
 deleted, the workload namespace's under `deletionPolicy: Delete`. Under
 `Retain` they stay in the kept workload namespace with its other guards.
@@ -371,22 +379,56 @@ The schema refuses an object without `metadata.name`, one with
 namespaces itself (`Secret`, `ServiceAccount`, `Service`,
 `PersistentVolumeClaim`, `ResourceQuota`, `LimitRange`,
 `PodDisruptionBudget`, `Ingress`, `NetworkPolicy`, `HTTPRoute`): the class's
-own fields set those. What the schema cannot see, the operator refuses
-before it creates or guards either namespace: an object that names a
-namespace, since the operator puts it in each company's, two objects of one
-list with the same kind and name, and an object of a cluster-scoped kind or
-of one the cluster does not serve. The class then reports `Accepted=False`
-with `ObjectRefused`, and each of its Companies `NamespacesReady=False` with
-`ObjectRefused`, naming the object; the operator starts no engine for them,
-and leaves a running one as it is, until the class is corrected. While a
-kind is not served the class is checked again every minute, so installing
-the kind's definition is enough.
+own fields set those. What the schema cannot see, the operator refuses: an
+object that names a namespace, since the operator puts it in each company's,
+one that sets `metadata.ownerReferences`, `metadata.finalizers` or a
+`status`, one larger than 16 KiB as JSON, two objects of one list with the
+same kind and name, and an object of a cluster-scoped kind or of one the
+cluster does not serve. The class then reports `Accepted=False` with
+`ObjectRefused`, naming each object, and each of its Companies
+`NamespacesReady=False` with `ObjectRefused`, naming the class: a tenant who
+reads its Company is told where to look, not the class's objects. A Company
+whose namespaces do not exist yet gets none, and no engine, until the class
+is corrected. One whose namespaces exist keeps them guarded: the operator
+applies their guards and the class's other objects, prunes nothing while the
+class is refused (an object it dropped may only be one it refuses), and runs
+the engine on, so a suspension or a change of the class still reaches it.
+While a kind is not served the class is checked again every minute, and its
+Companies every five minutes, so installing the kind's definition is enough.
 
-The manager may write only kinds it is given the rights to: the chart's
+The schema's list of kinds is a guard against mistakes, not the boundary:
+the manager may write only kinds it is given the rights to, in the chart's
 `companyNamespaces.objectRules`
+([Namespaces for each company](installing.md#namespaces-for-each-company)),
+and those rules are what bound it. Grant only kinds whose objects sit
+inertly in a namespace. Some kinds the schema admits are hazards in a
+company's namespace:
+
+- custom resources that run workloads through a controller of their own (a
+  serverless platform's services, a pipeline tool's runs, a delivery tool's
+  syncs), which would start pods the class never sees;
+- a network plugin's own policy kinds, whose rules can admit what
+  `crewlet-default-deny` refuses;
+- EndpointSlices, which can point a Service at any address;
+- a ConfigMap named `kube-root-ca.crt`, which Kubernetes keeps in every
+  namespace;
+- route kinds other than `HTTPRoute`, which can expose the engine on hosts
+  the class does not route;
+- kinds that copy Secrets in from elsewhere, which would put credentials
+  where the engine runs;
+- `crewlet.ai` kinds, which are the tenant's and the operator's to write.
+
+The chart refuses `objectRules` that name the groups and resources the
+schema refuses, `crewlet.ai`, or `admissionregistration.k8s.io`, and renders
+a ValidatingAdmissionPolicy over the kinds they name,
+`<release>-company-namespace-objects`: the manager writes an object of those
+kinds only in a namespace it created for a company and only labelled
+`app.kubernetes.io/managed-by: crewlet-operator` and `crewlet.ai/role:
+object`, and changes or deletes only such an object. Beside
+`config/company-namespaces`, write the same policy for your kinds
 ([Namespaces for each company](installing.md#namespaces-for-each-company)).
-An object of a kind it may not write is refused by the API server, and the
-Companies report `GuardsNotApplied` with the API server's message.
+An object of a kind the manager may not write is refused by the API server,
+and the Companies report `GuardsNotApplied` with the API server's message.
 
 Each namespace carries the class's `labels`, and the operator's own:
 `app.kubernetes.io/managed-by: crewlet-operator`,
@@ -404,7 +446,10 @@ administrators write. The Company names its class, and its
 `spec.deletionPolicy` decides what its deletion keeps.
 
 `NamespacesReady` reports the namespaces, and `Ready` waits on it; the
-operator starts no engine for the Company until it is `True`:
+operator starts no engine for the Company until it is `True`, and changes a
+running one only while it is, or while only a class's object is held back
+(`ObjectRefused`, `ObjectNameTaken`). A suspension reaches the engine
+whatever it says:
 
 | Status | Reason | When |
 |---|---|---|
@@ -415,7 +460,8 @@ operator starts no engine for the Company until it is `True`:
 | False | `NameReserved` | The Company's name ends in `-box`, or would give one of its engine's objects the name of a guard (`crewlet-boxes-to` would name its policy `crewlet-boxes-to-engine`). |
 | False | `PrefixConflict` | The class's prefix conflicts with an older class's. |
 | False | `NamespacesNotDeleted` | The Company was deleted and the operator may not delete its namespaces: the company namespace rights were taken away. The Company is kept until they are back. |
-| False | `ObjectRefused` | An object the class lists for each company's namespaces names a namespace, repeats another's kind and name, or is of a cluster-scoped kind or one the cluster does not serve ([Objects of the platform's own](#objects-of-the-platforms-own)); the message names it. |
+| False | `ObjectRefused` | An object the class lists for each company's namespaces is refused ([Objects of the platform's own](#objects-of-the-platforms-own)); the message names the class, whose `Accepted` condition names the object. Namespaces that exist stay guarded and their engine runs on; none are created. |
+| False | `ObjectNameTaken` | An object of a name the class's objects give exists in one of the namespaces and is not one the operator applied; the message names it. It is never adopted; the namespaces stay guarded and the engine runs on. |
 | False | `GuardsNotApplied` | The API server refused a namespace or a guard, for example because the manager lacks the rights; the message says why, and the operator retries. |
 
 Neither namespace is created until both names are free or the Company's.

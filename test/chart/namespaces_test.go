@@ -12,6 +12,7 @@ import (
 	networkingv1 "k8s.io/api/networking/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -289,6 +290,24 @@ func TestOnlyTheOperatorLabelsACompanysNamespace(t *testing.T) {
 		expect(t, u.Update(ctx, plain), "")
 	})
 
+	t.Run("refuses writing the record of a class's object kinds on a company's namespace", func(t *testing.T) {
+		const annotation = "crewlet.ai/applied-kinds"
+		const recordMsg = "only the operator sets, changes or removes the crewlet.ai/applied-kinds"
+		ns := &corev1.Namespace{}
+		if err := u.Get(ctx, client.ObjectKey{Name: ours}, ns); err != nil {
+			t.Fatal(err)
+		}
+		ns.Annotations = map[string]string{annotation: "NetworkPolicy.networking.k8s.io"}
+		expect(t, u.Update(ctx, ns), recordMsg)
+
+		plain := &corev1.Namespace{
+			Name: "plain-record-" + tenantName, Annotations: map[string]string{annotation: "ConfigMap"},
+		}
+		expect(t, u.Create(ctx, plain), "")
+		plain.Annotations[annotation] = "PodPolicy.example.com"
+		expect(t, u.Update(ctx, plain), "")
+	})
+
 	t.Run("lets a cluster administrator give a kept namespace to a new company", func(t *testing.T) {
 		ns := &corev1.Namespace{}
 		if err := admin.Get(ctx, client.ObjectKey{Name: ours}, ns); err != nil {
@@ -356,13 +375,85 @@ func TestCompanyNamespaceObjectRules(t *testing.T) {
 	if strings.Contains(out, objectResource) {
 		t.Error("the chart's defaults grant the manager a kind of a class's objects")
 	}
+	if strings.Contains(out, release+"-company-namespace-objects") {
+		t.Error("the chart's defaults install the class objects' policy without a kind for it to hold")
+	}
+	if out, err := render(ruleGroup+objectGroup, ruleResource+objectResource); err != nil ||
+		!strings.Contains(out, release+"-company-namespace-objects") {
+		t.Errorf("objectRules render no policy holding the manager's writes of their kinds: %v\n%s", err, out)
+	}
 	for name, values := range map[string][]string{
 		"a wildcard group":         {ruleGroup + "*", ruleResource + objectResource},
 		"a wildcard resource":      {ruleGroup + objectGroup, ruleResource + "*"},
 		"a rule without resources": {ruleGroup + objectGroup},
+		"a group that runs pods":   {ruleGroup + "apps", ruleResource + "deployments"},
+		"the operator's own group": {ruleGroup + "crewlet.ai", ruleResource + "companies"},
+		"admission policies": {
+			ruleGroup + "admissionregistration.k8s.io", ruleResource + "validatingadmissionpolicies",
+		},
+		"Secrets":          {ruleGroup, ruleResource + "secrets"},
+		"network policies": {ruleGroup + "networking.k8s.io", ruleResource + "networkpolicies"},
+		"routes":           {ruleGroup + "gateway.networking.k8s.io", ruleResource + "httproutes"},
 	} {
 		if out, err := render(values...); err == nil || !strings.Contains(out, "objectRules") {
 			t.Errorf("the chart renders %s in objectRules: %v\n%s", name, err, out)
 		}
 	}
+}
+
+// TestCompanyNamespaceObjectsPolicy holds the manager's writes of the kinds
+// objectRules grant to a class's objects: only in a namespace it created for a
+// company, and only objects it labels as a class's, which it alone changes or
+// deletes (ADR-0011).
+func TestCompanyNamespaceObjectsPolicy(t *testing.T) {
+	m := as(t, managerUser)
+	const ours = "co-objects-" + tenantName
+	if err := m.Create(ctx, &corev1.Namespace{Name: ours, Labels: companyNamespaceLabels("workload")}); err != nil {
+		t.Fatal(err)
+	}
+	plain := namespace(t, "plain-objects-"+tenantName, nil).Name
+	policy := func(namespace, name string, labels map[string]string) *unstructured.Unstructured {
+		obj := &unstructured.Unstructured{}
+		obj.SetGroupVersionKind(schema.GroupVersionKind{Group: objectGroup, Version: "v1", Kind: "PodPolicy"})
+		obj.SetNamespace(namespace)
+		obj.SetName(name)
+		obj.SetLabels(labels)
+		return obj
+	}
+	classObject := maps.Clone(managedBy)
+	classObject["crewlet.ai/role"] = "object"
+	awaitPolicy(t,
+		func() error { return m.Create(ctx, policy(plain, "await-objects", classObject)) },
+		func() { _ = admin.Delete(ctx, policy(plain, "await-objects", nil)) })
+
+	t.Run("writes a class's object it labels in a company's namespace", func(t *testing.T) {
+		obj := policy(ours, "tenant-egress", classObject)
+		expect(t, m.Create(ctx, obj), "")
+		changed := obj.DeepCopy()
+		changed.SetAnnotations(map[string]string{"example.com/revision": "2"})
+		expect(t, m.Patch(ctx, changed, client.MergeFrom(obj)), "")
+		expect(t, m.Delete(ctx, changed), "")
+	})
+	t.Run("refuses one outside a company's namespace", func(t *testing.T) {
+		expect(t, m.Create(ctx, policy(plain, "tenant-egress", classObject)),
+			"the operator writes a class's objects only in a namespace it created for a company")
+	})
+	t.Run("refuses one not labelled as a class's", func(t *testing.T) {
+		guard := maps.Clone(managedBy)
+		guard["crewlet.ai/role"] = "guard"
+		for _, labels := range []map[string]string{nil, managedBy, guard} {
+			expect(t, m.Create(ctx, policy(ours, "unlabelled", labels)), "the operator writes only a class's objects")
+		}
+	})
+	t.Run("changes or deletes no object of the kind it did not apply", func(t *testing.T) {
+		theirs := policy(ours, "theirs", nil)
+		if err := admin.Create(ctx, theirs); err != nil {
+			t.Fatal(err)
+		}
+		adopted := theirs.DeepCopy()
+		adopted.SetLabels(classObject)
+		const applied = "the operator changes or deletes only a class's objects it applied"
+		expect(t, m.Patch(ctx, adopted, client.MergeFrom(theirs)), applied)
+		expect(t, m.Delete(ctx, theirs), applied)
+	})
 }

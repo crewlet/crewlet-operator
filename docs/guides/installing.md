@@ -103,10 +103,70 @@ companyNamespaces:
 ```
 
 The chart refuses a wildcard, which would grant every kind of a group or every
-group. Beside `config/company-namespaces`, bind a ClusterRole of your own with
-the same verbs to the manager's ServiceAccount. Without the rights, the API
-server refuses the object and the class's Companies report
-`NamespacesReady=False` with `GuardsNotApplied` and its message.
+group, the groups and resources a class's schema refuses, and the
+`crewlet.ai` and `admissionregistration.k8s.io` groups; these rules, not the
+schema, bound the manager, so grant only kinds whose objects sit inertly in a
+namespace ([Objects of the platform's
+own](multi-tenancy.md#objects-of-the-platforms-own) lists the hazards). With
+them it renders `<release>-company-namespace-objects`, a
+ValidatingAdmissionPolicy that holds the manager's writes of those kinds to
+the namespaces it created for a company and to objects it labels
+`crewlet.ai/role: object`. Without the rights, the API server refuses the
+object and the class's Companies report `NamespacesReady=False` with
+`GuardsNotApplied` and its message.
+
+Beside `config/company-namespaces`, bind a ClusterRole of your own with the
+same verbs to the manager's ServiceAccount, and hold it with a policy of your
+own like the chart's, here for `example.com` `podpolicies` and the manager of
+`dist/install.yaml`:
+
+```yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: crewlet-operator-company-namespace-objects
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [example.com]
+      apiVersions: ["*"]
+      resources: [podpolicies]
+      operations: [CREATE, UPDATE, DELETE]
+  matchConditions:
+  - name: manager
+    expression: >-
+      request.userInfo.username == 'system:serviceaccount:crewlet-operator-system:crewlet-operator-controller-manager'
+  variables:
+  - name: companyNamespace
+    expression: >-
+      namespaceObject != null &&
+      namespaceObject.?metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet-operator' &&
+      namespaceObject.?metadata.?labels.orValue({})[?'crewlet.ai/company-uid'].orValue('') != ''
+  - name: classObject
+    expression: >-
+      object.?metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet-operator' &&
+      object.?metadata.?labels.orValue({})[?'crewlet.ai/role'].orValue('') == 'object'
+  - name: wasClassObject
+    expression: >-
+      oldObject.?metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet-operator' &&
+      oldObject.?metadata.?labels.orValue({})[?'crewlet.ai/role'].orValue('') == 'object'
+  validations:
+  - expression: variables.companyNamespace
+    message: the operator writes a class's objects only in a namespace it created for a company
+  - expression: request.operation == 'DELETE' || variables.classObject
+    message: the operator writes only a class's objects
+  - expression: request.operation == 'CREATE' || variables.wasClassObject
+    message: the operator changes or deletes only a class's objects it applied
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: crewlet-operator-company-namespace-objects
+spec:
+  policyName: crewlet-operator-company-namespace-objects
+  validationActions: [Deny]
+```
 
 `crewlet-operator-manager-writes` holds those writes too: a namespace the
 manager creates is named `<prefix><company>` after its `crewlet.ai/company`
@@ -123,7 +183,8 @@ setting, changing or removing those `crewlet.ai/` labels or
 one can hand the operator a namespace by labelling it as a company's, and
 from changing or removing the `app.kubernetes.io/component` of a namespace
 the operator created, so that no one turns a company's workload namespace
-into its boxes namespace. It
+into its boxes namespace, or its `crewlet.ai/applied-kinds` record of the
+kinds of a class's objects. It
 exempts the manager by its exact user name, the release's namespace and
 ServiceAccount (with `config/company-namespaces`, those of
 `dist/install.yaml`), and the `system:masters` group alone: a managed

@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -23,6 +24,21 @@ import (
 // an ApplySet records its kinds on its parent: the class's list says what to
 // keep, and this record what to look through for what it no longer lists.
 const appliedKindsAnnotation = "crewlet.ai/applied-kinds"
+
+// maxManifestBytes is the most a class's object may hold, written as JSON:
+// sixteen of them in each of two lists stay well inside what the API server
+// stores of one EngineClass.
+const maxManifestBytes = 16 << 10
+
+// objectsResync is how soon a Company whose class lists objects is looked at
+// again: the operator watches none of those kinds, so one somebody deleted or
+// changed comes back within it.
+const objectsResync = 5 * time.Minute
+
+// objectsNotPruned is the reason of the Warning event on a Company whose
+// namespace records a kind the class no longer lists and the manager may not
+// list: its objects there, if any, are left as they are.
+const objectsNotPruned = "ObjectsNotPruned"
 
 // namespaceObject is one object a class applies in each company's workload
 // or boxes namespace, decoded and checked.
@@ -60,8 +76,14 @@ func classObjects(mapper meta.RESTMapper, class *crewletaiv1alpha1.EngineClass) 
 		seen := map[objectKey]int{}
 		for i := range list.objects {
 			at := fmt.Sprintf("object namespaces.perCompany.%s.objects[%d]", list.component, i)
+			raw := list.objects[i].Manifest.Raw
+			if len(raw) > maxManifestBytes {
+				refusal.findings = append(refusal.findings, fmt.Sprintf("%s holds %d bytes, more than the %d the operator "+
+					"applies", at, len(raw), maxManifestBytes))
+				continue
+			}
 			obj := &unstructured.Unstructured{}
-			if err := obj.UnmarshalJSON(list.objects[i].Manifest.Raw); err != nil {
+			if err := obj.UnmarshalJSON(raw); err != nil {
 				refusal.findings = append(refusal.findings, fmt.Sprintf("%s is not an object the operator can read: %v", at, err))
 				continue
 			}
@@ -76,6 +98,14 @@ func classObjects(mapper meta.RESTMapper, class *crewletaiv1alpha1.EngineClass) 
 			if namespace := obj.GetNamespace(); namespace != "" {
 				refusal.findings = append(refusal.findings, fmt.Sprintf("%s names namespace %s: the operator puts it in each "+
 					"company's namespace itself, so it names none", at, namespace))
+				continue
+			}
+			// The schema cannot see inside the object: what would tie it to
+			// another object or hold up its deletion, or a status nobody but
+			// its controller writes, is refused here.
+			if set := lifecycleFields(obj); len(set) > 0 {
+				refusal.findings = append(refusal.findings, fmt.Sprintf("%s sets %s, which a class's object may not: the "+
+					"operator ties it to the Company by its labels and deletes it with its namespace", at, strings.Join(set, " and ")))
 				continue
 			}
 			if crewletaiv1alpha1.NamespaceObjectKindRefused(gvk.Group, gvk.Kind) {
@@ -103,6 +133,22 @@ func classObjects(mapper meta.RESTMapper, class *crewletaiv1alpha1.EngineClass) 
 	return objects, refusal, nil
 }
 
+// lifecycleFields are the fields of an object that a class may not set:
+// owner references, finalizers and a status.
+func lifecycleFields(obj *unstructured.Unstructured) []string {
+	var set []string
+	if len(obj.GetOwnerReferences()) > 0 {
+		set = append(set, "metadata.ownerReferences")
+	}
+	if len(obj.GetFinalizers()) > 0 {
+		set = append(set, "metadata.finalizers")
+	}
+	if _, ok := obj.Object["status"]; ok {
+		set = append(set, "status")
+	}
+	return set
+}
+
 // objectKey is an object's kind and name within one namespace.
 type objectKey struct {
 	kind schema.GroupKind
@@ -123,18 +169,41 @@ func kindsOf(objects []namespaceObject, component string) []schema.GroupKind {
 }
 
 // appliedKinds are the kinds a namespace's record names, or none for a
-// namespace not created yet.
+// namespace not created yet. A kind no class's object may be of is never
+// read from it: the operator applies none, so it has none to prune.
 func appliedKinds(ns *corev1.Namespace) []schema.GroupKind {
 	if ns == nil {
 		return nil
 	}
 	var kinds []schema.GroupKind
-	for kind := range strings.SplitSeq(ns.Annotations[appliedKindsAnnotation], ",") {
-		if kind != "" {
-			kinds = append(kinds, schema.ParseGroupKind(kind))
+	for name := range strings.SplitSeq(ns.Annotations[appliedKindsAnnotation], ",") {
+		kind := schema.ParseGroupKind(name)
+		if name != "" && !crewletaiv1alpha1.NamespaceObjectKindRefused(kind.Group, kind.Kind) {
+			kinds = append(kinds, kind)
 		}
 	}
 	return kinds
+}
+
+// objectLabels are the labels the operator gives a class's object in one of
+// the Company's namespaces: those of everything it keeps there, with a role of
+// their own, by which alone it finds them to prune.
+func objectLabels(c *crewletaiv1alpha1.Company, component string) map[string]string {
+	labels := namespacedLabels(c, component)
+	labels[crewletaiv1alpha1.RoleLabel] = crewletaiv1alpha1.RoleObject
+	return labels
+}
+
+// appliedFor reports whether an object carries every label the operator gives
+// a class's object of the Company in a namespace of the component.
+func appliedFor(obj metav1.Object, c *crewletaiv1alpha1.Company, component string) bool {
+	labels := obj.GetLabels()
+	for k, v := range objectLabels(c, component) {
+		if labels[k] != v {
+			return false
+		}
+	}
+	return true
 }
 
 // withKinds is kinds and more, sorted and each once.
@@ -175,16 +244,26 @@ func namespaceAnnotations(existing *corev1.Namespace, kinds []schema.GroupKind) 
 
 // applyNamespaceObjects applies the class's objects meant for one of the
 // Company's namespaces, with that namespace and the operator's labels over the
-// object's own, which tie it to the Company as for every guard.
+// object's own. An object of the name that the operator did not apply is never
+// adopted: it is returned, and nothing after it is applied.
 func (r *CompanyReconciler) applyNamespaceObjects(
 	ctx context.Context, c *crewletaiv1alpha1.Company, objects []namespaceObject, namespace, component string,
-) error {
+) (*unstructured.Unstructured, error) {
 	for _, o := range objects {
 		if o.component != component {
 			continue
 		}
 		obj := o.object.DeepCopy()
 		obj.SetNamespace(namespace)
+		existing := &metav1.PartialObjectMetadata{}
+		existing.SetGroupVersionKind(obj.GroupVersionKind())
+		err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: namespace, Name: obj.GetName()}, existing)
+		switch {
+		case err == nil && !appliedFor(existing, c, component):
+			return obj, nil
+		case err != nil && !apierrors.IsNotFound(err):
+			return nil, fmt.Errorf("reading %s %s/%s: %w", obj.GroupVersionKind().GroupKind(), namespace, obj.GetName(), err)
+		}
 		// Fields the API server sets would make the apply refer to an object
 		// of another namespace's history.
 		obj.SetResourceVersion("")
@@ -194,44 +273,56 @@ func (r *CompanyReconciler) applyNamespaceObjects(
 		if labels == nil {
 			labels = map[string]string{}
 		}
-		maps.Copy(labels, guardLabels(c, component))
+		maps.Copy(labels, objectLabels(c, component))
 		obj.SetLabels(labels)
-		err := r.Apply(ctx, client.ApplyConfigurationFromUnstructured(obj), client.FieldOwner(FieldOwner), client.ForceOwnership)
+		err = r.Apply(ctx, client.ApplyConfigurationFromUnstructured(obj), client.FieldOwner(FieldOwner), client.ForceOwnership)
 		if err != nil {
-			return fmt.Errorf("applying %s %s/%s: %w", obj.GroupVersionKind().GroupKind(), namespace, obj.GetName(), err)
+			return nil, fmt.Errorf("applying %s %s/%s: %w", obj.GroupVersionKind().GroupKind(), namespace, obj.GetName(), err)
 		}
 	}
-	return nil
+	return nil, nil
 }
 
 // pruneNamespaceObjects deletes, from one of the Company's namespaces, every
-// object of kinds that the operator applied for the class and that the class
-// no longer lists. Objects are found by the guard labels the operator gave
-// them, through the API server: no cache holds kinds only a class names. A
-// kind the cluster no longer serves has none left.
+// object of the kinds recorded that the operator applied for the class and
+// that the class no longer lists, found through the API server by the labels
+// of a class's object alone. It returns the kinds whose objects it may not
+// list, which stay recorded: one the class no longer lists is reported as a
+// Warning event and holds nothing up. A kind the cluster no longer serves has
+// none left.
 func (r *CompanyReconciler) pruneNamespaceObjects(
 	ctx context.Context, c *crewletaiv1alpha1.Company, objects []namespaceObject, namespace, component string,
 	kinds []schema.GroupKind,
-) error {
+) ([]schema.GroupKind, error) {
 	keep := map[objectKey]bool{}
 	for _, o := range objects {
 		if o.component == component {
 			keep[objectKey{kind: o.object.GroupVersionKind().GroupKind(), name: o.object.GetName()}] = true
 		}
 	}
+	wanted := kindsOf(objects, component)
+	var unlisted []schema.GroupKind
 	for _, kind := range kinds {
 		mapping, err := r.RESTMapper().RESTMapping(kind)
 		if meta.IsNoMatchError(err) {
 			continue
 		}
 		if err != nil {
-			return fmt.Errorf("finding the kind %s: %w", kind, err)
+			return nil, fmt.Errorf("finding the kind %s: %w", kind, err)
 		}
 		gvk := mapping.GroupVersionKind
 		list := &metav1.PartialObjectMetadataList{}
 		list.SetGroupVersionKind(gvk.GroupVersion().WithKind(gvk.Kind + "List"))
-		if err := r.APIReader.List(ctx, list, client.InNamespace(namespace), client.MatchingLabels(guardLabels(c, component))); err != nil {
-			return fmt.Errorf("listing the %s objects of namespace %s: %w", kind, namespace, err)
+		err = r.APIReader.List(ctx, list, client.InNamespace(namespace), client.MatchingLabels(objectLabels(c, component)))
+		if apierrors.IsForbidden(err) && !slices.Contains(wanted, kind) {
+			unlisted = append(unlisted, kind)
+			r.Recorder.Eventf(c, nil, corev1.EventTypeWarning, objectsNotPruned, "PruneObjects",
+				"Namespace %s records objects of kind %s, which the class no longer lists and the manager may not list; "+
+					"any left there stay. Grant it list and delete on the kind, or remove them.", namespace, kind)
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("listing the %s objects of namespace %s: %w", kind, namespace, err)
 		}
 		for i := range list.Items {
 			obj := &list.Items[i]
@@ -239,19 +330,33 @@ func (r *CompanyReconciler) pruneNamespaceObjects(
 				continue
 			}
 			obj.SetGroupVersionKind(gvk)
-			err := r.Delete(ctx, obj, client.PropagationPolicy(metav1.DeletePropagationBackground))
+			err := r.Delete(ctx, obj, client.Preconditions{UID: &obj.UID}, client.PropagationPolicy(metav1.DeletePropagationBackground))
 			if err != nil && !apierrors.IsNotFound(err) {
-				return fmt.Errorf("deleting %s %s/%s: %w", kind, namespace, obj.Name, err)
+				return nil, fmt.Errorf("deleting %s %s/%s: %w", kind, namespace, obj.Name, err)
 			}
 		}
 	}
-	return nil
+	return unlisted, nil
 }
 
 // objectsRefused is the NamespacesReady message of a Company whose class's
-// objects are refused.
-func objectsRefused(class *crewletaiv1alpha1.EngineClass, refusal objectRefusal) string {
-	return bounded(fmt.Sprintf("EngineClass %s's objects for each company's namespaces are refused, so the operator "+
-		"guards neither of this Company's namespaces and runs no engine for it until the class is corrected. %s",
-		class.Name, sentences(refusal.findings)))
+// objects are refused. It names the class and where to read why, not the
+// class's objects, which a tenant who reads the Company has no need of.
+func objectsRefused(class *crewletaiv1alpha1.EngineClass, existing bool) string {
+	held := "the operator creates neither of this Company's namespaces and runs no engine for it"
+	if existing {
+		held = "the operator keeps this Company's namespaces guarded with the class's other objects and prunes none, and " +
+			"its engine runs on"
+	}
+	return fmt.Sprintf("EngineClass %s's objects for each company's namespaces are refused, so %s until the class is "+
+		"corrected. The class's Accepted condition says which and why.", class.Name, held)
+}
+
+// objectNameTaken is the NamespacesReady message of a Company one of whose
+// namespaces holds an object of a name its class's objects give, which the
+// operator did not apply.
+func objectNameTaken(obj *unstructured.Unstructured) string {
+	return fmt.Sprintf("%s %s/%s exists and is not one the operator applied for this Company's class, which it never "+
+		"adopts. The namespaces stay guarded and the engine runs on; delete that object, or have the platform rename "+
+		"the class's.", obj.GroupVersionKind().GroupKind(), obj.GetNamespace(), obj.GetName())
 }
