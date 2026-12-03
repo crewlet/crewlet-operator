@@ -1340,7 +1340,9 @@ That is the API alone. The tenant's code in the engine pod still reads the
 `crewlet.yaml` and the keyring, so it can open the secret store on the data
 volume ([What a tenant can
 read](../guides/multi-tenancy.md#what-a-tenant-can-read)). The operator's
-namespace must not be one the platform lets a tenant read Secrets in.
+namespace must not be one the platform lets a tenant read Secrets in. Such a
+class needs an engine image of Crewlet v1.1.0 or later, the first to accept
+`token_sha256`; an earlier one refuses the `crewlet.yaml` and does not start.
 
 ```yaml
 apiVersion: crewlet.ai/v1alpha1
