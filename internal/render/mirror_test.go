@@ -1347,6 +1347,10 @@ const (
 	// credentials, still written first and never cached. Every operator run
 	// is direct, which caches nothing, so no verdict the operator copies moves.
 	homeCacheRead = "v0.1.1-0.20261126223343-441d2735829d"
+	// remoteCellRead is crewlet's 1077d8b732 (crewlet/crewlet#2295): buildSandbox names this node's remote
+	// boxes, and a launch refuses a cell off the engine host whose box would dial a loopback address. Every
+	// operator run is in the direct cell, on the engine host, and providers.sandbox.remote is not offered.
+	remoteCellRead = "v1.1.1-0.20261203053719-1077d8b73291"
 	// sessionLoadsRead is crewlet's 7aadfc337f (crewlet/crewlet#2031), where a
 	// run loads what a person's session of its harness loads: the launch
 	// passes no names of the environment that signs the harness in, since the
@@ -1977,8 +1981,8 @@ var mirrored = []mirror{
 			"none, its default_max_turns as every run's round cap, uncapped where it names none, its " +
 			"commit_attribution, on unless false, as whether every run's own commits credit Crewlet, and its " +
 			"setup steps as the setup every box is given; a company with no sandbox has none, and runs no executor",
-		digest: "bb5d5b57490a5c68ea6a3b628753c43a9a00c6e1395f2791f374e975da2944c6",
-		read:   homeCacheRead,
+		digest: "3b081e145b109ab57b7c088166c7f501f8107f724a2539d14da0bf76d0eed06b",
+		read:   remoteCellRead,
 	},
 	{
 		file: "internal/config/sandbox.go", name: "(*SandboxProvider).MaxTurns",
@@ -2354,8 +2358,8 @@ var mirrored = []mirror{
 			"a carried session continues only under unless its harness resumes on its launch's route, hands its " +
 			"run the verdict on a session it does not continue, and logs an integration credential withheld " +
 			"from a name the harness signs in by",
-		digest: "c99569725e1c31c6be24e1067c02cbdf05485a81c184b7654c29db332cfc73e9",
-		read:   seatBrowserRead,
+		digest: "bbb55d467bcfd5eaf9b659dbef470d4841e89dec9b29a10c62f6dca2473d11af",
+		read:   remoteCellRead,
 	},
 	{
 		file: "internal/sandbox/launch.go", name: "withTelemetry",
