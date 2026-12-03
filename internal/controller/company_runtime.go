@@ -388,7 +388,7 @@ func (r *CompanyReconciler) gateTokens(
 		held, err := r.holdBack(ctx, c, existing, reason, message)
 		return nil, &held, err
 	}
-	if mode := digestTokensRefusal(c, class, image); mode != nil {
+	if mode := digestTokensRefusal(class, image); mode != nil {
 		return holdBack(mode.reason, mode.message)
 	}
 	admitted, err := render.TokenDigestsOf(bootstrap)

@@ -77,21 +77,39 @@ func TestOneParserReadsEveryVersion(t *testing.T) {
 }
 
 // TestUnderNoneACompanyNamesAVersion: under a class that publishes no access
-// token a version a Company names must be one (fail closed); only the class's
-// own reference may be a tag that is no version.
+// token the image the data pods would run carries a version tag unless it is
+// the class's own image. A version a Company named that is no version is
+// refused, whether the class allows the override now or not: one still running
+// after the class stopped allowing it is no platform reference either.
 func TestUnderNoneACompanyNamesAVersion(t *testing.T) {
-	class := &crewletaiv1alpha1.EngineClass{Name: "tier-a"}
-	class.Spec.AccessToken = crewletaiv1alpha1.AccessTokenNone
-	class.Spec.Engine.AllowVersionOverride = new(true)
-	for _, named := range []string{"v1", "V1.0.0", "v1.0.0_1", "v01.0", "main"} {
-		c := &crewletaiv1alpha1.Company{}
-		c.Spec.Runtime.Version = named
-		if refusal := digestTokensRefusal(c, class, withTag("ghcr.io/crewlet/crewlet", named)); refusal == nil ||
-			refusal.reason != crewletaiv1alpha1.ReasonAccessTokenModeUnsupported {
-			t.Errorf("spec.runtime.version %q answered %+v, want AccessTokenModeUnsupported", named, refusal)
+	const own = "ghcr.io/crewlet/crewlet:main"
+	for name, c := range map[string]struct {
+		allow   *bool
+		image   string
+		refused bool
+	}{
+		"the class's own main":                           {nil, own, false},
+		"a named v1, the override allowed":               {new(true), withTag(own, "v1"), true},
+		"a named V1.0.0":                                 {new(true), withTag(own, "V1.0.0"), true},
+		"a named v1.0.0_1":                               {new(true), withTag(own, "v1.0.0_1"), true},
+		"a named v01.0":                                  {new(true), withTag(own, "v01.0"), true},
+		"a named latest":                                 {new(true), withTag(own, "latest"), true},
+		"a named v1.2.0":                                 {new(true), withTag(own, "v1.2.0"), false},
+		"the override unset: the class's own image":      {nil, own, false},
+		"the override off: the class's own image":        {new(false), own, false},
+		"the override off: a named latest still running": {new(false), withTag(own, "latest"), true},
+		"the override unset: a named v1.0 still running": {nil, withTag(own, "v1.0"), true},
+	} {
+		class := &crewletaiv1alpha1.EngineClass{Name: "tier-a"}
+		class.Spec.AccessToken = crewletaiv1alpha1.AccessTokenNone
+		class.Spec.Engine.Image = own
+		class.Spec.Engine.AllowVersionOverride = c.allow
+		refusal := digestTokensRefusal(class, c.image)
+		if got := refusal != nil; got != c.refused {
+			t.Errorf("%s: %s answered %+v, want refused %v", name, c.image, refusal, c.refused)
 		}
-	}
-	if refusal := digestTokensRefusal(&crewletaiv1alpha1.Company{}, class, "ghcr.io/crewlet/crewlet:main"); refusal != nil {
-		t.Errorf("the class's own main tag was refused: %+v", refusal)
+		if refusal != nil && refusal.reason != crewletaiv1alpha1.ReasonAccessTokenModeUnsupported {
+			t.Errorf("%s: refused as %s, want AccessTokenModeUnsupported", name, refusal.reason)
+		}
 	}
 }

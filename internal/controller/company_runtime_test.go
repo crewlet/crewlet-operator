@@ -1348,12 +1348,17 @@ var _ = Describe("Company runtime", func() {
 			Expect(condition(stored, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonAccessTokenWithdrawn))
 		})
 
-		It("withdraws the token when the reconcile panics, and panics on", func() {
+		It("withdraws the token when the reconcile panics, by the class the Company moved to", func() {
 			class := newClass(granted)
 			company := reconciled(newCompany(class.Name))
 			rollOut()
-			reconciled(company)
-			updateClass(class, none)
+			company = reconciled(company)
+			Expect(company.Status.APITokens.ClassName).To(Equal(class.Name))
+			moved := &crewletaiv1alpha1.EngineClass{Name: class.Name + "-tokenless", Spec: *class.Spec.DeepCopy()}
+			none(moved)
+			Expect(k8sClient.Create(ctx, moved)).To(Succeed())
+			DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, moved))).To(Succeed()) })
+			updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.EngineClassName = moved.Name })
 
 			watching, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
 			Expect(err).NotTo(HaveOccurred())
@@ -1369,12 +1374,108 @@ var _ = Describe("Company runtime", func() {
 			Expect(func() {
 				_, _ = panicking.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(company)})
 			}).To(PanicWith("a bug in the reconcile"))
-			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)), "the template still admits the token the moved-to class withdrew")
 			absent(&corev1.Secret{}, accessName)
 			stored := &crewletaiv1alpha1.Company{}
 			get(stored, companyName)
 			Expect(stored.Status.APIAccessSecretRef.Name).To(BeEmpty())
 		})
+
+		It("withdraws the token when the Company's namespaces cannot be read", func() {
+			class := newClass(granted)
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			reconciled(company)
+			updateClass(class, none)
+
+			watching, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+			Expect(err).NotTo(HaveOccurred())
+			failing := newReconciler()
+			failing.APIReader = interceptor.NewClient(watching, interceptor.Funcs{
+				List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+					if _, ok := list.(*corev1.NamespaceList); ok {
+						return errors.New("the API server is unavailable")
+					}
+					return c.List(ctx, list, opts...)
+				},
+			})
+			_, err = failing.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(company)})
+			Expect(err).To(MatchError(ContainSubstring("the API server is unavailable")))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)), "the template still admits the withdrawn token")
+			absent(&corev1.Secret{}, accessName)
+		})
+
+		It("stops a suspended engine whose runtime is blocked, whatever an earlier pass stored", func() {
+			class := newClass(granted)
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			company = reconciled(company)
+			updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.Suspend = new(true) })
+			// An earlier pass left Suspending for this generation, with the data pods still running.
+			get(company, companyName)
+			stored := suspendingCondition()
+			stored.ObservedGeneration = company.Generation
+			meta.SetStatusCondition(&company.Status.Conditions, stored)
+			Expect(k8sClient.Status().Update(ctx, company)).To(Succeed())
+			updateClass(class, none)
+
+			watching, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+			Expect(err).NotTo(HaveOccurred())
+			blocked := newReconciler()
+			blocked.Client = interceptor.NewClient(watching, interceptor.Funcs{
+				Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
+					if _, ok := obj.(*corev1ac.ServiceAccountApplyConfiguration); ok {
+						return errors.New("the API server is unavailable")
+					}
+					return c.Apply(ctx, obj, opts...)
+				},
+			})
+			_, err = blocked.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(company)})
+			Expect(err).To(MatchError(ContainSubstring("the API server is unavailable")))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)), "the suspended engine still runs the withdrawn token")
+			absent(&corev1.Secret{}, accessName)
+		})
+
+		// A CLASS THAT CANNOT BE READ PROVES NOTHING MISSING: only a definite refusal or a missing
+		// class is judged as one that publishes no token, never an error.
+		DescribeTable("acts on nothing when the class cannot be read",
+			func(funcs interceptor.Funcs) {
+				class := newClass(granted, func(c *crewletaiv1alpha1.EngineClass) { c.Spec.Limits.MaxSeats = new(int32(5)) })
+				company := reconciled(newCompany(class.Name))
+				rollOut()
+				company = reconciled(company)
+				// As after an upgrade: no class recorded yet.
+				company.Status.APITokens.ClassName = ""
+				Expect(k8sClient.Status().Update(ctx, company)).To(Succeed())
+
+				watching, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+				Expect(err).NotTo(HaveOccurred())
+				failing := newReconciler()
+				failing.Client = interceptor.NewClient(watching, funcs)
+				_, err = failing.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(company)})
+				Expect(err).To(MatchError(ContainSubstring("the cache is not synced")))
+				Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)))
+				for _, name := range []string{tokensName, operateName, accessName} {
+					get(&corev1.Secret{}, name)
+				}
+			},
+			Entry("the Seats cannot be counted against the class's limits", interceptor.Funcs{
+				List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+					if _, ok := list.(*crewletaiv1alpha1.SeatList); ok {
+						return errors.New("the cache is not synced")
+					}
+					return c.List(ctx, list, opts...)
+				},
+			}),
+			Entry("the class cannot be read", interceptor.Funcs{
+				Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+					if _, ok := obj.(*crewletaiv1alpha1.EngineClass); ok {
+						return errors.New("the cache is not synced")
+					}
+					return c.Get(ctx, key, obj, opts...)
+				},
+			}),
+		)
 
 		// NO CLASS RESOLVES: neither the one the Company names nor the one its template was written
 		// under. That is judged as a class that publishes no access token, never skipped.
@@ -1408,12 +1509,19 @@ var _ = Describe("Company runtime", func() {
 			company := reconciled(newCompany(class.Name))
 			rollOut()
 			reconciled(company)
+			// Mid-drain: a seat pod is left, so the data pods keep running while it stops.
+			Expect(k8sClient.Create(ctx, &corev1.Pod{
+				Namespace: namespace, Name: "nimbus-seats-0",
+				Labels: selectorFor(&crewletaiv1alpha1.Company{Name: companyName}, componentSeats),
+				Spec:   corev1.PodSpec{Containers: []corev1.Container{{Name: engineContainer, Image: engineImageV020}}},
+			})).To(Succeed())
 			updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.Suspend = new(true) })
 			updateClass(class, func(c *crewletaiv1alpha1.EngineClass) {
 				none(c)
 				old(c)
 			})
 			reconciled(company)
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)), "the data pods stop after the seat pods")
 			bootstrap := &corev1.Secret{}
 			get(bootstrap, bootstrapName)
 			Expect(string(bootstrap.Data[configFile])).NotTo(ContainSubstring("token_sha256"),
@@ -1467,7 +1575,7 @@ var _ = Describe("Company runtime", func() {
 			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)), "the data pods stop after the seat pods")
 		})
 
-		It("stops a suspended engine that still runs a withdrawn token, and skips only one that is stopped", func() {
+		It("stops a suspended engine that still runs a withdrawn token, saying it is suspended", func() {
 			class := newClass(granted)
 			company := reconciled(newCompany(class.Name))
 			rollOut()
@@ -1482,7 +1590,7 @@ var _ = Describe("Company runtime", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)))
 			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(
-				Equal(crewletaiv1alpha1.ReasonAccessTokenWithdrawn))
+				Equal(crewletaiv1alpha1.ReasonSuspended))
 		})
 
 		It("stops the engine rather than drop a token an unfinished rollout may still admit", func() {

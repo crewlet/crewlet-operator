@@ -114,35 +114,26 @@ func (r *CompanyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		// since it was queued is not an error.
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
-	// Where the engine runs is read from the namespaces that carry the
-	// Company's UID, never from status alone, which a refusal may have
-	// written over: a deletion that cannot find them waits (ADR-0009).
-	owned, err := r.ownedNamespaces(ctx, company)
-	if err != nil {
-		return ctrl.Result{}, err
-	}
 	if !company.DeletionTimestamp.IsZero() {
+		// Where the engine runs is read from the namespaces that carry the
+		// Company's UID, never from status alone, which a refusal may have
+		// written over: a deletion that cannot find them waits (ADR-0009).
+		owned, err := r.ownedNamespaces(ctx, company)
+		if err != nil {
+			return ctrl.Result{}, err
+		}
 		company.Status.Namespaces = owned
 		return r.finalize(ctx, company)
 	}
-	if !controllerutil.ContainsFinalizer(company, crewletaiv1alpha1.CompanyFinalizer) {
-		base := company.DeepCopy()
-		controllerutil.AddFinalizer(company, crewletaiv1alpha1.CompanyFinalizer)
-		if err := r.Patch(ctx, company, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {
-			return ctrl.Result{}, fmt.Errorf("adding the finalizer to Company %s: %w", req.NamespacedName, err)
-		}
-	}
 
 	base := company.DeepCopy()
-	company.Status.Namespaces = owned
 	var (
-		class         *crewletaiv1alpha1.EngineClass
-		isAccepted    bool
-		finished      bool
-		namespacesErr error
+		class                 *crewletaiv1alpha1.EngineClass
+		isAccepted, finished  bool
+		runErr, namespacesErr error
 	)
-	// WHATEVER STOPS THE RECONCILE BELOW, a panic included, a class that publishes no access token
-	// keeps its guarantee: finish runs on every return, and the panic goes on after it.
+	// WHATEVER STOPS THE RECONCILE BELOW, an error or a panic included, a class that publishes no
+	// access token keeps its guarantee: finish runs on every return, and a panic goes on after it.
 	defer func() {
 		if finished {
 			return
@@ -151,9 +142,31 @@ func (r *CompanyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		_, _ = r.finish(ctx, company, base, class, isAccepted, fmt.Errorf("the reconcile panicked: %v", p), nil)
 		panic(p)
 	}()
-	class, isAccepted, namespacesErr, err = r.reconcileAccepted(ctx, company)
+	run := func() error {
+		owned, err := r.ownedNamespaces(ctx, company)
+		if err != nil {
+			return err
+		}
+		if !controllerutil.ContainsFinalizer(company, crewletaiv1alpha1.CompanyFinalizer) {
+			patched := company.DeepCopy()
+			controllerutil.AddFinalizer(patched, crewletaiv1alpha1.CompanyFinalizer)
+			if err := r.Patch(ctx, patched, client.MergeFromWithOptions(company, client.MergeFromWithOptimisticLock{})); err != nil {
+				return fmt.Errorf("adding the finalizer to Company %s: %w", req.NamespacedName, err)
+			}
+			company, base = patched, patched.DeepCopy()
+		}
+		company.Status.Namespaces = owned
+		// Decided, and kept for the guarantee, before the runtime runs: a panic in it must still
+		// see the class the Company names and whether it is accepted.
+		if class, isAccepted, err = r.decideAccepted(ctx, company); err != nil {
+			return err
+		}
+		namespacesErr, err = r.reconcileAllowed(ctx, company, class, isAccepted)
+		return err
+	}
+	runErr = run()
 	finished = true
-	return r.finish(ctx, company, base, class, isAccepted, err, namespacesErr)
+	return r.finish(ctx, company, base, class, isAccepted, runErr, namespacesErr)
 }
 
 // finish holds the Company to its governing class's token guarantee whatever the reconcile met
@@ -217,41 +230,47 @@ func soonest(results ...ctrl.Result) ctrl.Result {
 	return out
 }
 
-// reconcileAccepted decides whether the Company is accepted and reconciles what that allows: its
-// namespaces and runtime, or, refused, only a suspension. It returns the class it named, whether
-// it was accepted, and an error from its namespaces, reported after the status is written.
-func (r *CompanyReconciler) reconcileAccepted(
+// decideAccepted decides whether the Company is accepted, records it as Accepted, and returns the
+// class it named (nil where none resolves) and whether it was accepted.
+func (r *CompanyReconciler) decideAccepted(
 	ctx context.Context, company *crewletaiv1alpha1.Company,
-) (*crewletaiv1alpha1.EngineClass, bool, error, error) {
+) (*crewletaiv1alpha1.EngineClass, bool, error) {
 	class, accepted, err := r.accept(ctx, company)
 	if err != nil {
-		return nil, false, nil, err
+		return nil, false, err
 	}
 	accepted.Type = crewletaiv1alpha1.ConditionAccepted
 	accepted.ObservedGeneration = company.Generation
 	meta.SetStatusCondition(&company.Status.Conditions, accepted)
+	return class, accepted.Status == metav1.ConditionTrue, nil
+}
 
-	// A Company that is no longer accepted (its class was deleted, say)
-	// keeps the engine it has: the runtime conditions keep the generation
-	// they describe, and Ready says why nothing changes. Suspending is the
-	// exception. It is how a platform stops a tenant's engine and keeps its
-	// data, and it needs nothing a refusal could be about, so it takes effect
-	// whatever else is wrong: otherwise a tenant could keep a suspended
-	// engine running by declaring one Seat more than its class allows.
-	isAccepted := accepted.Status == metav1.ConditionTrue
+// reconcileAllowed reconciles what acceptance allows: the namespaces and runtime of an accepted
+// Company, or, refused, only a suspension. It returns an error from the namespaces, reported after
+// the status is written, and one to retry.
+//
+// A Company that is no longer accepted (its class was deleted, say) keeps the engine it has, unless
+// no class governs it (governingClass): the runtime conditions keep the generation they describe,
+// and Ready says why nothing changes. Suspending is the exception. It is how a platform stops a
+// tenant's engine and keeps its data, and it needs nothing a refusal could be about, so it takes
+// effect whatever else is wrong: otherwise a tenant could keep a suspended engine running by
+// declaring one Seat more than its class allows.
+func (r *CompanyReconciler) reconcileAllowed(
+	ctx context.Context, company *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, isAccepted bool,
+) (error, error) {
 	switch {
 	case isAccepted:
 		// A namespace error is on NamespacesReady already: the status is
 		// written before the reconcile is retried for it.
 		namespacesErr := r.reconcileNamespaces(ctx, company, class)
 		if !namespacesAllowRuntime(company, class) {
-			return class, isAccepted, namespacesErr, nil
+			return namespacesErr, nil
 		}
-		return class, isAccepted, namespacesErr, r.reconcileRuntime(ctx, company, class)
+		return namespacesErr, r.reconcileRuntime(ctx, company, class)
 	case suspended(company):
-		return class, isAccepted, nil, r.stop(ctx, company)
+		return nil, r.stop(ctx, company)
 	}
-	return class, isAccepted, nil, nil
+	return nil, nil
 }
 
 // accept returns the EngineClass of a Company and its Accepted condition,
