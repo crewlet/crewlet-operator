@@ -1440,6 +1440,13 @@ const (
 	// against: the link secret's shape, which the engine checks only when the
 	// link is redeemed, so no contract test can show it at start.
 	founderRead = "v0.1.1-0.20261202003443-3f5565effab5"
+	// standingPullRead is crewlet/crewlet#2316's engine, read at the head of
+	// its branch (c7b61638c8), where an attachment reads its consumer and its
+	// lane through standing pulls the queue lends it: attach still looks up,
+	// creates and reads back the consumer, then looks it up and reads it back
+	// again, and the pulls only subscribe inboxes, asking the broker nothing,
+	// so every request and bound the boot window counts holds.
+	standingPullRead = "v1.1.1-0.20261203055012-c7b61638c8c2"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3420,8 +3427,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "attaching a durable group looks up, creates and reads back its consumer, then looks it up and " +
 			"reads it back again, and an agent's inbox its lane's consumer too",
-		digest: "5fc8a5eff0f2ccbe07d83d43d0e9b502522fcc507277e5905cb30fe95a5e7947",
-		read:   accessLogRead,
+		digest: "2de9389984e4424c78849ef6eebcec318cb8ec32623d4aa7c38a7e8d319d2021",
+		read:   standingPullRead,
 	},
 	{
 		file: "internal/queue/jetstream/budget.go", name: "(*Queue).budget",
