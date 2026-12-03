@@ -1336,19 +1336,21 @@ them beside the engine again. The operator's namespace must not be one the
 platform lets a tenant read Secrets in.
 
 A token the class withdrew stops working on every path of a reconcile, an
-error included, whatever else keeps the operator from writing the data pods a
-new `crewlet.yaml`: a hold, an object in its way that it does not own, a
-Company that is not accepted, namespaces that are not ready, a suspension
-that has not stopped the pods. Each time, it removes its credentials and
-`<company>-api-access` from beside the engine and unsets
-`status.apiAccessSecretRef`. It records in `status.apiTokens`, which only it
+error or a crash of the reconcile included, whatever else keeps the operator
+from writing the data pods a new `crewlet.yaml`: a hold, an object in its way
+that it does not own, a Company that is not accepted, namespaces that are not
+ready, a suspension that has not stopped the pods. Each time, it removes its
+credentials and `<company>-api-access` from beside the engine and unsets
+`status.apiAccessSecretRef`, and writes that to the Company's status even when
+the rest of the reconcile failed. It records in `status.apiTokens`, which only it
 writes, the class the data pods' `crewlet.yaml` was written under and the id
 and SHA-256 of each token it admits, and decides from that record alone,
 never from the bootstrap Secret:
 
 - While the `crewlet.yaml` in the data pods' template still admits a
   withdrawn token, the engine is stopped (`RuntimeReady=False`,
-  `AccessTokenWithdrawn`) until the operator can write one without it.
+  `AccessTokenWithdrawn`) until the operator can write one without it, and
+  the condition says so on every pass, after the pods are gone too.
 - A data pod still on an earlier template that admits one is deleted, to come
   back on the current one. The StatefulSet is read from the API server first,
   so a pod already on the current template is never taken.
@@ -1356,7 +1358,14 @@ never from the bootstrap Secret:
   otherwise the one the template was written under, whatever the Company
   names then: naming a class that does not exist, or one that does not admit
   the namespace, does not keep a token working when the class it ran under
-  stops publishing.
+  stops publishing, and a change of that class reaches the Company at once.
+- Where neither resolves, the Company is judged as under a class that
+  publishes no token, never skipped: fail closed. That is so when no class
+  is recorded (as for a Company the operator ran before it kept this record,
+  after an upgrade) and the class it names does not exist, and when the
+  recorded class was deleted and the named one does not exist either. Its
+  engine is then stopped and its published token and Secrets beside the
+  engine removed, until a class it names exists.
 - An unfinished rollout whose earlier tokens would be more than the record
   holds (16) stops the engine (`RuntimeReady=False`, `TokenRecordFull`) until
   no data pod runs an earlier `crewlet.yaml`, rather than forget one.
@@ -1366,8 +1375,11 @@ What that guarantees depends on where the engine runs:
 - **Under the class's `namespaces.mode: PerCompany`** the engine's Secrets
   are in its workload namespace, which a tenant neither reads nor writes.
   Nothing a tenant can read or write opens the engine's API, and no token
-  the class withdrew keeps working. The only people who reach the API are
-  the company's own, signed in as themselves.
+  the class withdrew keeps working. That holds while the Company stays
+  under a class that publishes none: a tenant may name any class that
+  admits its namespace (or none, for the default class), and under one that
+  publishes a token it receives a freshly minted one. The classes'
+  `allowedNamespaces` decide which a tenant may take.
 - **Under `Shared`** the engine's Secrets are beside the Company, in the
   tenant's namespace. None of them holds a credential to the API, and no
   `crewlet.yaml` the operator wrote keeps a withdrawn token admitted. But a
@@ -1388,10 +1400,13 @@ publishing a token. Where the image the data pods would run (after any
 `spec.runtime.version` the class allows, and after a downgrade it refuses) is
 tagged with an older version, the engine is not run: it is stopped, or not
 started (`RuntimeReady=False`, `AccessTokenModeUnsupported`, naming the
-version). A tag of two parts reads as its `.0` release (`v1.0` is `v1.0.0`),
-and a pre-release orders before its release, so `v1.1.0-rc.1` is refused. A
-tag that is no version (`main`, a digest) is taken as able, and the platform
-answers for it.
+version). One reading of versions serves this and the downgrade floor: a
+tag of two parts reads as its `.0` release (`v1.0` is `v1.0.0`), and a
+pre-release orders before its release, so `v1.1.0-rc.1` is refused. A
+version a Company names in `spec.runtime.version` must be one: `v1`,
+`V1.0.0`, `v1.0.0_1`, `v01.0` and `main` are refused there, failing closed.
+Only the class's own image may carry a tag that is no version (`main`, a
+digest), which is taken as able, and the platform answers for it.
 
 So raise the class's engine image to v1.1.0 or later, and every version its
 Companies name with `spec.runtime.version`, before switching it to `None`.
