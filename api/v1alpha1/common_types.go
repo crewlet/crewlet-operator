@@ -695,9 +695,10 @@ const (
 
 	// ReasonPlatformMailLinkHostRefused is RuntimeReady=False when the class
 	// hands the company's platform mail to a relay and the host people reach
-	// the company at is outside the class's spec.platformMail
-	// allowedLinkDomains: the operator publishes no key for it, and the pods
-	// are held back as they are. The message names the host.
+	// the company at is one the relay may not accept links to: outside the
+	// class's spec.platformMail allowedLinkDomains, or written with a final
+	// dot. The operator publishes no key for it, and the pods are held back as
+	// they are. The message names the host and why.
 	ReasonPlatformMailLinkHostRefused = "PlatformMailLinkHostRefused"
 
 	// ReasonPreviousCompanyObjects is RuntimeReady=False while the keyring

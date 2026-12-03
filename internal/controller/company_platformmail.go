@@ -79,6 +79,11 @@ type platformMail struct {
 	// awaitingRun is whether old keys wait until every data pod runs with
 	// the active one, which recordPlatformMailRun records.
 	awaitingRun bool
+	// host is the link host the data pods are given; earlierHosts is whether
+	// the Secret still names hosts they ran with before, kept until every
+	// data pod runs with host.
+	host         string
+	earlierHosts bool
 	// again is how soon the next step of a rotation is due, or 0.
 	again time.Duration
 }
@@ -264,14 +269,13 @@ func (r *CompanyReconciler) reconcilePlatformMail(
 	// The relay accepts links to the host the Secret names, and whoever writes
 	// the Company chooses it, so only a host the class allows is published.
 	host := linkHost(external)
-	if domains := class.Spec.PlatformMail.AllowedLinkDomains; !linkHostAllowed(host, domains) {
+	domains := class.Spec.PlatformMail.AllowedLinkDomains
+	if refusal := linkHostRefusal(host, domains); refusal != "" {
 		return nil, &held{
 			reason: crewletaiv1alpha1.ReasonPlatformMailLinkHostRefused,
 			message: fmt.Sprintf("EngineClass %s hands this Company's platform mail to a relay (spec.platformMail), and "+
-				"people reach the Company at host %q, outside the class's allowedLinkDomains (%s), so the operator "+
-				"publishes no key for it. Reach the Company under one of those domains (spec.exposure.dashboardBaseURL, "+
-				"or the class's API route), or have the platform allow the domain. The pods are held as they are.",
-				class.Name, host, strings.Join(domains, ", ")),
+				"people reach the Company at host %q, %s, so the operator publishes no key for it. The pods are held as "+
+				"they are.", class.Name, host, refusal),
 		}, nil
 	}
 	secret := &corev1.Secret{}
@@ -310,38 +314,76 @@ func (r *CompanyReconciler) reconcilePlatformMail(
 	if err != nil {
 		return nil, nil, err
 	}
-	annotations := platformMailAnnotations(c, &timeline, host)
+	hosts := linkHosts(secret, host, domains)
+	annotations := platformMailAnnotations(c, &timeline, strings.Join(hosts, ","))
 	if hold, err := r.writePlatformMailKeys(ctx, c, class, key, secret, annotations, kept); hold != nil || err != nil {
 		return nil, hold, err
 	}
 	return &platformMail{
-		secret:      key,
-		mail:        &render.PlatformMail{URL: class.Spec.PlatformMail.URL, KeyID: timeline.active, Key: kept[timeline.active]},
-		awaitingRun: timeline.runningSince.IsZero() && timeline.retiring(kept),
-		again:       due,
+		secret:       key,
+		mail:         &render.PlatformMail{URL: class.Spec.PlatformMail.URL, KeyID: timeline.active, Key: kept[timeline.active]},
+		awaitingRun:  timeline.runningSince.IsZero() && timeline.retiring(kept),
+		host:         host,
+		earlierHosts: len(hosts) > 1,
+		again:        due,
 	}, nil, nil
 }
 
 // platformMailAnnotations are the annotations of a Company's keys Secret: the
-// Company's identity and link host, which the relay reads, and the record of
+// Company's identity and link hosts, which the relay reads, and the record of
 // its keys, which only the operator does.
-func platformMailAnnotations(c *crewletaiv1alpha1.Company, timeline *keyTimeline, host string) map[string]string {
+func platformMailAnnotations(c *crewletaiv1alpha1.Company, timeline *keyTimeline, hosts string) map[string]string {
 	annotations := timeline.annotations()
 	annotations[crewletaiv1alpha1.CompanyUIDLabel] = string(c.UID)
 	annotations[crewletaiv1alpha1.CompanyLabel] = c.Name
 	annotations[crewletaiv1alpha1.CompanyNamespaceLabel] = c.Namespace
-	annotations[LinkHostsAnnotation] = host
+	annotations[LinkHostsAnnotation] = hosts
 	return annotations
 }
 
-// linkHost is the host of the address people reach a company at, which every
-// link its mail carries points at: lowercase, without a port or a final dot.
+// linkHost is the host of the address people reach a company at, as every
+// link its mail carries names it and the relay compares it: lowercase, without
+// a port, and with a final dot if the address has one.
 func linkHost(external string) string {
 	u, err := url.Parse(strings.TrimSpace(external))
 	if err != nil {
 		return ""
 	}
-	return strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	return strings.ToLower(u.Hostname())
+}
+
+// linkHostRefusal says why the relay may not be told to accept links to a
+// host, or "" when it may. A final dot stays in every link the engine builds,
+// and the relay takes no link host written with one.
+func linkHostRefusal(host string, domains []string) string {
+	switch {
+	case strings.HasSuffix(host, "."):
+		return "written with a final dot, which every link the engine builds keeps and the relay cannot accept " +
+			"links to. State the address without it (spec.exposure.dashboardBaseURL)"
+	case !linkHostAllowed(host, domains):
+		return fmt.Sprintf("outside the class's allowedLinkDomains (%s). Reach the Company under one of those "+
+			"domains (spec.exposure.dashboardBaseURL, or the class's API route), or have the platform allow the "+
+			"domain", strings.Join(domains, ", "))
+	}
+	return ""
+}
+
+// linkHosts are the hosts the relay is to accept links to: host first, then
+// each host the Secret named before that the class still allows, which mail
+// queued or signed by a data pod not yet rolled still links to. They go once
+// every data pod runs with host (recordPlatformMailRun).
+func linkHosts(existing *corev1.Secret, host string, domains []string) []string {
+	hosts := []string{host}
+	if existing == nil {
+		return hosts
+	}
+	for earlier := range strings.SplitSeq(existing.Annotations[LinkHostsAnnotation], ",") {
+		earlier = strings.TrimSpace(earlier)
+		if earlier != "" && !slices.Contains(hosts, earlier) && linkHostRefusal(earlier, domains) == "" {
+			hosts = append(hosts, earlier)
+		}
+	}
+	return hosts
 }
 
 // linkHostAllowed reports whether a host is one of the domains or under one,
@@ -418,28 +460,39 @@ func (r *CompanyReconciler) writePlatformMailKeys(
 
 // recordPlatformMailRun records, once every data pod runs the crewlet.yaml
 // just applied (ready), that they run with the active key, which starts the
-// overlap after which the old keys leave the relay.
+// overlap after which the old keys leave the relay, and with the current link
+// host, after which the earlier hosts leave at once.
 func (r *CompanyReconciler) recordPlatformMailRun(ctx context.Context, mail *platformMail, ready bool) error {
-	if mail == nil || !mail.awaitingRun || !ready {
+	if mail == nil || !ready || (!mail.awaitingRun && !mail.earlierHosts) {
 		return nil
 	}
 	secret := &corev1.Secret{}
 	if err := r.APIReader.Get(ctx, mail.secret, secret); err != nil {
 		return fmt.Errorf("reading Secret %s: %w", mail.secret, err)
 	}
-	if secret.Annotations[platformMailActiveAnnotation] != mail.mail.KeyID {
+	patched := secret.DeepCopy()
+	running := mail.awaitingRun && secret.Annotations[platformMailActiveAnnotation] == mail.mail.KeyID
+	if running {
+		patched.Annotations[platformMailRunningAnnotation] = time.Now().UTC().Format(time.RFC3339)
+	}
+	if mail.earlierHosts {
+		patched.Annotations[LinkHostsAnnotation] = mail.host
+	}
+	if maps.Equal(patched.Annotations, secret.Annotations) {
 		return nil
 	}
-	patched := secret.DeepCopy()
-	patched.Annotations[platformMailRunningAnnotation] = time.Now().UTC().Format(time.RFC3339)
 	err := r.Patch(ctx, patched, client.MergeFromWithOptions(secret, client.MergeFromWithOptimisticLock{}),
 		client.FieldOwner(FieldOwner))
 	if err != nil {
-		return fmt.Errorf("recording that the data pods run with the platform mail key on Secret %s: %w", mail.secret, err)
+		return fmt.Errorf("recording that the data pods run with the platform mail key and host on Secret %s: %w",
+			mail.secret, err)
 	}
-	mail.awaitingRun = false
-	if mail.again == 0 || platformMailOverlap < mail.again {
-		mail.again = platformMailOverlap
+	mail.earlierHosts = false
+	if running {
+		mail.awaitingRun = false
+		if mail.again == 0 || platformMailOverlap < mail.again {
+			mail.again = platformMailOverlap
+		}
 	}
 	return nil
 }

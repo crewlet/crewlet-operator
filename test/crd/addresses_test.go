@@ -81,7 +81,7 @@ func TestAddressesInEngineClasses(t *testing.T) {
 			mutate: func(c *v1.EngineClass) {
 				c.Spec.PlatformMail = v1.PlatformMailSettings{
 					URL: withUser + "mail.example:8587/v1/mail", KeysNamespace: relayNamespace,
-					AllowedLinkDomains: []string{"example.com"},
+					AllowedLinkDomains: []string{exampleDomain},
 				}
 			},
 			want: fieldURL + msgUserInfo,

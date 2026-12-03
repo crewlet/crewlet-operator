@@ -3427,7 +3427,7 @@ var _ = Describe("Company runtime", func() {
 		})
 		relayed := func(c *crewletaiv1alpha1.EngineClass) {
 			c.Spec.PlatformMail = crewletaiv1alpha1.PlatformMailSettings{
-				URL: relayURL, AllowedLinkDomains: []string{"example.com"}, KeysNamespace: relay, KeyRotationSeconds: 86400,
+				URL: relayURL, AllowedLinkDomains: []string{linkDomain}, KeysNamespace: relay, KeyRotationSeconds: 86400,
 			}
 		}
 		// The links a mail carries are built on where people reach the
@@ -3608,16 +3608,42 @@ var _ = Describe("Company runtime", func() {
 			By("publishing the host once the company is reached under an allowed domain")
 			updateCompany(company, reachable)
 			reconciled(company)
-			Expect(keys().Annotations).To(HaveKeyWithValue(LinkHostsAnnotation, "nimbus.example.com"))
+			Expect(keys().Annotations).To(HaveKeyWithValue(LinkHostsAnnotation, nimbusHost))
 			first := engineMail()["key_id"]
 
-			By("following a change of the dashboard's address, with the same key")
+			rollOut()
+			reconciled(company)
+			Expect(keys().Annotations).To(HaveKeyWithValue(LinkHostsAnnotation, nimbusHost))
+
+			By("following a change of the dashboard's address, with the same key, keeping the earlier host until " +
+				"every data pod runs with the new one")
 			updateCompany(company, func(c *crewletaiv1alpha1.Company) {
-				c.Spec.Exposure.DashboardBaseURL = "https://acme.example.com"
+				c.Spec.Exposure.DashboardBaseURL = "https://" + acmeHost
 			})
 			reconciled(company)
-			Expect(keys().Annotations).To(HaveKeyWithValue(LinkHostsAnnotation, "acme.example.com"))
+			Expect(keys().Annotations).To(HaveKeyWithValue(LinkHostsAnnotation, acmeHost+","+nimbusHost))
 			Expect(engineMail()["key_id"]).To(Equal(first))
+			reconciled(company)
+			Expect(keys().Annotations).To(HaveKeyWithValue(LinkHostsAnnotation, acmeHost+","+nimbusHost),
+				"the earlier host left before the data pods rolled")
+			rollOut()
+			reconciled(company)
+			Expect(keys().Annotations).To(HaveKeyWithValue(LinkHostsAnnotation, acmeHost))
+
+			By("never keeping an earlier host the class no longer allows")
+			updateClass(class, func(c *crewletaiv1alpha1.EngineClass) {
+				c.Spec.PlatformMail.AllowedLinkDomains = []string{acmeHost, "example.net"}
+			})
+			updateCompany(company, func(c *crewletaiv1alpha1.Company) {
+				c.Spec.Exposure.DashboardBaseURL = "https://mail.example.net"
+			})
+			reconciled(company)
+			Expect(keys().Annotations).To(HaveKeyWithValue(LinkHostsAnnotation, "mail.example.net,"+acmeHost))
+			updateClass(class, func(c *crewletaiv1alpha1.EngineClass) {
+				c.Spec.PlatformMail.AllowedLinkDomains = []string{"example.net"}
+			})
+			reconciled(company)
+			Expect(keys().Annotations).To(HaveKeyWithValue(LinkHostsAnnotation, "mail.example.net"))
 
 			By("publishing nothing for a host the class does not allow, and holding the pods")
 			before := keys()
@@ -3627,9 +3653,25 @@ var _ = Describe("Company runtime", func() {
 			company = reconciled(company)
 			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).
 				To(Equal(crewletaiv1alpha1.ReasonPlatformMailLinkHostRefused))
-			Expect(keys().Annotations).To(HaveKeyWithValue(LinkHostsAnnotation, "acme.example.com"))
+			Expect(keys().Annotations).To(HaveKeyWithValue(LinkHostsAnnotation, "mail.example.net"))
 			Expect(keys().ResourceVersion).To(Equal(before.ResourceVersion), "the keys Secret was written for a refused host")
 			Expect(engineMail()["key_id"]).To(Equal(first))
+		})
+
+		It("publishes no key for a dashboard address with a final dot, which no link host the relay takes matches", func() {
+			class := newClass(relayed)
+			company := reconciled(newCompany(class.Name, func(c *crewletaiv1alpha1.Company) {
+				c.Spec.Exposure.DashboardBaseURL = dottedDashboard
+			}))
+			runtimeReady := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonPlatformMailLinkHostRefused))
+			Expect(runtimeReady.Message).To(ContainSubstring("final dot"))
+			noKeys()
+			absent(&appsv1.StatefulSet{}, dataName)
+
+			updateCompany(company, reachable)
+			reconciled(company)
+			Expect(keys().Annotations).To(HaveKeyWithValue(LinkHostsAnnotation, nimbusHost))
 		})
 
 		It("holds the pods back while the company is not reached over https", func() {
