@@ -51,6 +51,13 @@ func (s *usageSchedule) after(key types.NamespacedName, now time.Time, interval 
 	s.due[key] = now.Add(wait.Jitter(interval*4/5, 0.25))
 }
 
+// forget drops key's schedule, for a Company that is gone.
+func (s *usageSchedule) forget(key types.NamespacedName) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.due, key)
+}
+
 // usageInterval is UsageTotalsInterval, or usageTotalsInterval when unset.
 func (r *CompanyConfigReconciler) usageInterval() time.Duration {
 	if r.UsageTotalsInterval > 0 {

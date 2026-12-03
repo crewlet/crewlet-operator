@@ -174,6 +174,9 @@ func TestAUsageReadIsJittered(t *testing.T) {
 	if len(seen) < 2 {
 		t.Errorf("50 schedules all fell at one instant, want them spread")
 	}
+	if s.forget(key); s.pending(key, now) != 0 {
+		t.Errorf("a forgotten Company's read is %s away, want due at once", s.pending(key, now))
+	}
 }
 
 // TestNoTotalEverFallsWithinASeries pins recordUsageTotals: an answer is
