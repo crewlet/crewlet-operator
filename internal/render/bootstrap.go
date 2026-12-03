@@ -182,6 +182,10 @@ type BootstrapInput struct {
 	OperateCredential string
 	// Founder is the Company's founder seed, nil for none.
 	Founder *FounderInvitation
+	// PlatformMail is the relay the class hands the company's platform mail
+	// to and the key the engine signs it with, nil for none. Only the data
+	// pods send it.
+	PlatformMail *PlatformMail
 }
 
 // ErrNoAddress is a data pod's Tier A asked for without an address the engine
@@ -344,15 +348,16 @@ type BootstrapDocument struct {
 }
 
 type bootstrapDoc struct {
-	Node         nodeDoc         `json:"node"`
-	API          *apiDoc         `json:"api,omitempty"`
-	Store        storeDoc        `json:"store"`
-	Stream       streamDoc       `json:"stream"`
-	Coordination coordinationDoc `json:"coordination"`
-	Secrets      keyringDoc      `json:"secrets"`
-	Retention    retentionDoc    `json:"retention,omitzero"`
-	Dictation    dictationDoc    `json:"dictation,omitzero"`
-	Operate      *operateDoc     `json:"operate,omitempty"`
+	Node         nodeDoc          `json:"node"`
+	API          *apiDoc          `json:"api,omitempty"`
+	Store        storeDoc         `json:"store"`
+	Stream       streamDoc        `json:"stream"`
+	Coordination coordinationDoc  `json:"coordination"`
+	Secrets      keyringDoc       `json:"secrets"`
+	Retention    retentionDoc     `json:"retention,omitzero"`
+	Dictation    dictationDoc     `json:"dictation,omitzero"`
+	Operate      *operateDoc      `json:"operate,omitempty"`
+	PlatformMail *platformMailDoc `json:"platform_mail,omitempty"`
 }
 
 // operateDoc is the operate block: the credential's digest, never the
@@ -745,6 +750,10 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 	if err != nil {
 		return nil, err
 	}
+	mail, err := platformMailOf(in.PlatformMail, in.ExternalURL)
+	if err != nil {
+		return nil, err
+	}
 
 	doc := bootstrapDoc{
 		Node: nodeDoc{
@@ -801,6 +810,7 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 		Retention:    retentionDoc{BackupOwner: in.Class.Spec.Retention.BackupOwner},
 		Dictation:    dictationOf(in.Class.Spec.Dictation),
 		Operate:      operate,
+		PlatformMail: mail,
 	}
 	if LeafOpen(in.Company, in.Class) {
 		doc.Stream.Leaf = &leafDoc{Port: LeafPort}

@@ -79,9 +79,6 @@ const (
 	notOfferedGitlet = "Gitlet, the engine's own git host, is not offered: no pod the operator runs has the " +
 		"`gitlet` role or the cache that serves a company's repositories, and `spec.engineConfig` may not set " +
 		"`code`, so no company document holds a `code` block."
-	notOfferedPlatformMail = "Crewlet's platform mail, which hands an invitation's link to a mail hook whose " +
-		"requests this key signs, is not offered: the operator renders no `platform_mail` block, so the engine " +
-		"sends no mail and shows each invitation's link to whoever issued it."
 	notOfferedSSH = "Crewlet's SSH integration, whose certificate authority this is, is not offered: no " +
 		"Integration renders `integrations.ssh` and no Seat an SSH block, and `spec.engineConfig` may not set " +
 		"`integrations`, so no company document holds an `ssh` block."
@@ -311,7 +308,10 @@ var credentialPositions = []credentialPosition{
 			"where the class's `accessToken` is `Publish`. Where it is `None`, the operator's token is kept in the " +
 			"operator's own namespace and given as `api.auth.tokens[].token_sha256`, its SHA-256 alone"},
 	}},
-	{Tier: tierBootstrap, Path: "platform_mail.key", Unsupported: notOfferedPlatformMail},
+	{Tier: tierBootstrap, Path: "platform_mail.key", Sources: []credentialSource{
+		{Reference: "Secret `<company namespace>.<company>` in the class's `spec.platformMail.keysNamespace`, " +
+			"whose keys the operator mints and rotates for the company, each under its id: the active one"},
+	}},
 	{Tier: tierBootstrap, Path: "secrets.keys[].material", Sources: []credentialSource{
 		{Reference: "Secret `<company>-keyring`, which the operator generates once (or a platform supplies): " +
 			"one key per keyring key, the annotation `crewlet.ai/active-key-id` naming the one that seals"},

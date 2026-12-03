@@ -2899,6 +2899,75 @@ spec:
                 x-kubernetes-list-map-keys:
                 - name
                 x-kubernetes-list-type: map
+              platformMail:
+                description: |-
+                  platformMail hands each company's platform mail to a relay the
+                  platform runs. Unset, the engine is given no relay and the operator
+                  mints no key.
+                properties:
+                  allowedLinkDomains:
+                    description: |-
+                      allowedLinkDomains are the domains each company of the class may be
+                      reached under: the host of its status.endpoints.dashboardBaseURL, which
+                      every link a mail carries is built on and the relay accepts links to,
+                      must be one of them or end in a dot and one of them. Whoever writes a
+                      Company chooses that address, so the class bounds it: a company outside
+                      them gets no key, and its pods are held back as they are.
+                    items:
+                      maxLength: 253
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?\.)*[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+                      type: string
+                    maxItems: 16
+                    minItems: 1
+                    type: array
+                    x-kubernetes-list-type: set
+                  keyRotationSeconds:
+                    description: |-
+                      keyRotationSeconds is how long a company's engine signs with one key
+                      before the operator rotates it. A rotation adds the new key to the
+                      relay's Secret, gives it to the engine five minutes later, which
+                      restarts the company's data pods, and removes the old key an hour
+                      after every data pod runs with the new one. Unset, a key is replaced
+                      only when its entry leaves the relay's Secret.
+                    format: int32
+                    minimum: 86400
+                    type: integer
+                  keysNamespace:
+                    description: |-
+                      keysNamespace is the relay's namespace. The operator keeps a Secret
+                      there for each company, named <company namespace>.<company name> and
+                      labelled crewlet.ai/notification-keys=true, that holds the keys the
+                      relay accepts from the company, and deletes it with the Company.
+                    maxLength: 63
+                    minLength: 1
+                    pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+                    type: string
+                  url:
+                    description: |-
+                      url is where each company's engine posts its platform mail, signed
+                      with its company's key: Crewlet's platform_mail.url. The data pods
+                      must reach it: under networkPolicy mode Isolated, name the relay's
+                      pods in networkPolicy.egress.to. Every link a mail carries is built on
+                      where people reach the company, so each company must be reached over
+                      https on the default port, or its pods are held back.
+                    maxLength: 2048
+                    minLength: 1
+                    type: string
+                    x-kubernetes-validations:
+                    - message: url must be an absolute http or https URL
+                      rule: isURL(self) && url(self).getScheme() in ['http', 'https']
+                        && url(self).getHostname() != ''
+                    - message: 'url may not hold a user name or password: the engine
+                        signs each mail with its company''s key instead'
+                      rule: '!self.matches(''^[^:/?#]+://[^/?#]*@'')'
+                    - message: 'url may not carry a query or a fragment: Crewlet refuses
+                        to start on one'
+                      rule: '!self.contains(''?'') && !self.contains(''#'')'
+                required:
+                - allowedLinkDomains
+                - keysNamespace
+                - url
+                type: object
               podTemplate:
                 description: podTemplate is what is added to every engine pod.
                 minProperties: 1

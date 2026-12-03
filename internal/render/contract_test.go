@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -259,6 +260,73 @@ func TestContractBootstrap(t *testing.T) {
 			validate(t, bootstrapEnv(doc), c.advisories, "-tier", "bootstrap", write(t, "crewlet.yaml", doc.YAML))
 		})
 	}
+}
+
+// TestContractPlatformMail hands the engine a data pod's Tier A with the
+// platform_mail block a class's spec.platformMail gives it. An engine whose
+// Tier A declares the block must take it as the operator renders it; one that
+// does not yet refuses the document at the block, which is why the docs say a
+// class that relays mail needs an engine that reads it. The engine's source
+// says which of the two it is, so the day it declares the block this test
+// holds the render to it.
+func TestContractPlatformMail(t *testing.T) {
+	c := httpsCase(t)
+	in := c.input(t)
+	in.PlatformMail = testPlatformMail()
+	doc, err := Bootstrap(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := write(t, "crewlet.yaml", doc.YAML)
+	if engineDeclaresPlatformMail(t) {
+		validate(t, bootstrapEnv(doc), c.advisories, "-tier", "bootstrap", file)
+
+		// The render refuses a company reached over plain http
+		// (ErrPlatformMailNotHTTPS) because the engine does.
+		var plain map[string]any
+		if err := yaml.Unmarshal(doc.YAML, &plain); err != nil {
+			t.Fatal(err)
+		}
+		plain["api"].(map[string]any)["external_url"] = "http://nimbus.example"
+		refused, err := yaml.Marshal(plain)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, stdout, stderr, _ := verdict(t, bootstrapEnv(doc), "-tier", "bootstrap", write(t, "plain.yaml", refused))
+		if got.Valid || !strings.Contains(stdout+stderr, "external_url") {
+			t.Errorf("the engine takes platform_mail from a node reached over plain http:\n%s\n%s", stdout, stderr)
+		}
+		return
+	}
+	got, stdout, stderr, _ := verdict(t, bootstrapEnv(doc), "-tier", "bootstrap", file)
+	if got.Valid || !strings.Contains(stdout+stderr, "platform_mail") {
+		t.Errorf("an engine whose Tier A declares no platform_mail does not refuse the block:\n%s\n%s", stdout, stderr)
+	}
+}
+
+// engineDeclaresPlatformMail reports whether the engine's configuration
+// package declares a platform_mail block, read from the module source the
+// suites run.
+func engineDeclaresPlatformMail(t *testing.T) bool {
+	t.Helper()
+	source := openSource(t, enginetest.Source(t))
+	files, err := fs.Glob(source.FS(), "internal/config/*.go")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("reading the engine's configuration package: %v", err)
+	}
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		src, err := source.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Contains(src, []byte(`yaml:"platform_mail`)) {
+			return true
+		}
+	}
+	return false
 }
 
 // TestContractSeatPod validates the Tier A of every kind of seat pod on its

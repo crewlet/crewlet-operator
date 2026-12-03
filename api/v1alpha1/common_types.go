@@ -679,6 +679,27 @@ const (
 	// data.
 	ReasonKeyringMissing = "KeyringMissing"
 
+	// ReasonPlatformMailKeysNotPublished is RuntimeReady=False when the
+	// operator could not write the Secret that gives the class's mail relay
+	// the company's platform mail keys (spec.platformMail.keysNamespace):
+	// the engine is given no key the relay does not know, so the data pods
+	// are held back as they are. The message says why.
+	ReasonPlatformMailKeysNotPublished = "PlatformMailKeysNotPublished"
+
+	// ReasonPlatformMailLinksNotHTTPS is RuntimeReady=False when the class
+	// hands the company's platform mail to a relay and the engine is told
+	// people reach it at an address that is not https on the default port:
+	// every link a mail carries is built on it, which the relay refuses, and
+	// Crewlet refuses to start so. The pods are held back as they are.
+	ReasonPlatformMailLinksNotHTTPS = "PlatformMailLinksNotHTTPS"
+
+	// ReasonPlatformMailLinkHostRefused is RuntimeReady=False when the class
+	// hands the company's platform mail to a relay and the host people reach
+	// the company at is outside the class's spec.platformMail
+	// allowedLinkDomains: the operator publishes no key for it, and the pods
+	// are held back as they are. The message names the host.
+	ReasonPlatformMailLinkHostRefused = "PlatformMailLinkHostRefused"
+
 	// ReasonPreviousCompanyObjects is RuntimeReady=False while the keyring
 	// or API tokens Secret of an earlier Company of the same name, deleted
 	// with deletionPolicy Delete, still exists: the garbage collector is
