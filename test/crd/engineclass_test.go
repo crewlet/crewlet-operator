@@ -1743,7 +1743,11 @@ const relayNamespace = "mail"
 // can post to and a relay's namespace, and a rotation no shorter than a day,
 // since each one restarts the class's data pods.
 func TestEngineClassPlatformMail(t *testing.T) {
-	const relay, msgRelayURL = "http://mail-relay.mail.svc/v1/mail", "url must be an absolute http or https URL"
+	const (
+		relay         = "http://mail-relay.mail.svc/v1/mail"
+		msgRelayURL   = "url must be an absolute http or https URL"
+		msgRelayQuery = "url may not carry a query or a fragment"
+	)
 	mail := func(m v1.PlatformMailSettings) func(*v1.EngineClass) {
 		return func(c *v1.EngineClass) { c.Spec.PlatformMail = m }
 	}
@@ -1780,6 +1784,16 @@ func TestEngineClassPlatformMail(t *testing.T) {
 			name:   "no address is refused",
 			mutate: mail(v1.PlatformMailSettings{KeysNamespace: relayNamespace}),
 			want:   "spec.platformMail.url: Required value",
+		},
+		{
+			name:   "an address with a query is refused",
+			mutate: mail(v1.PlatformMailSettings{URL: relay + "?company=acme", KeysNamespace: relayNamespace}),
+			want:   msgRelayQuery,
+		},
+		{
+			name:   "an address with a fragment is refused",
+			mutate: mail(v1.PlatformMailSettings{URL: relay + "#mail", KeysNamespace: relayNamespace}),
+			want:   msgRelayQuery,
 		},
 		{
 			name:   "a rotation shorter than a day is refused",

@@ -270,7 +270,7 @@ func TestContractBootstrap(t *testing.T) {
 // says which of the two it is, so the day it declares the block this test
 // holds the render to it.
 func TestContractPlatformMail(t *testing.T) {
-	c := bootstrapCases()[0]
+	c := httpsCase(t)
 	in := c.input(t)
 	in.PlatformMail = testPlatformMail()
 	doc, err := Bootstrap(in)
@@ -280,6 +280,22 @@ func TestContractPlatformMail(t *testing.T) {
 	file := write(t, "crewlet.yaml", doc.YAML)
 	if engineDeclaresPlatformMail(t) {
 		validate(t, bootstrapEnv(doc), c.advisories, "-tier", "bootstrap", file)
+
+		// The render refuses a company reached over plain http
+		// (ErrPlatformMailNotHTTPS) because the engine does.
+		var plain map[string]any
+		if err := yaml.Unmarshal(doc.YAML, &plain); err != nil {
+			t.Fatal(err)
+		}
+		plain["api"].(map[string]any)["external_url"] = "http://nimbus.example"
+		refused, err := yaml.Marshal(plain)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, stdout, stderr, _ := verdict(t, bootstrapEnv(doc), "-tier", "bootstrap", write(t, "plain.yaml", refused))
+		if got.Valid || !strings.Contains(stdout+stderr, "external_url") {
+			t.Errorf("the engine takes platform_mail from a node reached over plain http:\n%s\n%s", stdout, stderr)
+		}
 		return
 	}
 	got, stdout, stderr, _ := verdict(t, bootstrapEnv(doc), "-tier", "bootstrap", file)

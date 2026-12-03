@@ -1322,6 +1322,15 @@ NameConflict`), and one it cannot write, in a namespace that does not exist,
 say, holds the pods back as they are (`RuntimeReady=False
 PlatformMailKeysNotPublished`).
 
+Every link a mail carries is built on where people reach the company
+(`status.endpoints.dashboardBaseURL`), and the relay takes https links on the
+default port alone, so Crewlet refuses to start with `platform_mail` on any
+other address: the operator holds such a company's pods back as they are
+(`RuntimeReady=False PlatformMailLinksNotHTTPS`) until it is reached over
+https, through the class's API route or the Company's
+`spec.exposure.dashboardBaseURL`. The relay's own `url` may be plain http
+inside the cluster, with no query or fragment.
+
 The data pods must reach the relay: under `networkPolicy.mode: Isolated`,
 name its pods in `networkPolicy.egress.to`. An engine whose Tier A does not
 declare `platform_mail` refuses to start with the block, so set

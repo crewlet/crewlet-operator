@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -3431,6 +3430,10 @@ var _ = Describe("Company runtime", func() {
 				URL: relayURL, KeysNamespace: relay, KeyRotationSeconds: 86400,
 			}
 		}
+		// The links a mail carries are built on where people reach the
+		// company, which must be https.
+		const dashboard = "https://nimbus.example.com"
+		reachable := func(c *crewletaiv1alpha1.Company) { c.Spec.Exposure.DashboardBaseURL = dashboard }
 		keysName := func() string { return namespace + "." + companyName }
 		keys := func() *corev1.Secret {
 			GinkgoHelper()
@@ -3462,19 +3465,17 @@ var _ = Describe("Company runtime", func() {
 
 		It("publishes a key to the relay, labelled for it, and gives the engine that key alone", func() {
 			class := newClass(relayed)
-			company := reconciled(newCompany(class.Name))
+			company := reconciled(newCompany(class.Name, reachable))
 
 			secret := keys()
 			Expect(secret.Labels).To(HaveKeyWithValue(NotificationKeysLabel, "true"))
 			Expect(secret.Labels).To(HaveKeyWithValue(managedByLabel, FieldOwner))
 			Expect(secret.Type).To(Equal(corev1.SecretTypeOpaque))
-			dashboard, err := url.Parse(company.Status.Endpoints.DashboardBaseURL)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(dashboard.Hostname()).NotTo(BeEmpty())
+			Expect(company.Status.Endpoints.DashboardBaseURL).To(Equal(dashboard))
 			Expect(secret.Annotations).To(HaveKeyWithValue(crewletaiv1alpha1.CompanyUIDLabel, string(company.UID)))
 			Expect(secret.Annotations).To(HaveKeyWithValue(crewletaiv1alpha1.CompanyLabel, companyName))
 			Expect(secret.Annotations).To(HaveKeyWithValue(crewletaiv1alpha1.CompanyNamespaceLabel, namespace))
-			Expect(secret.Annotations).To(HaveKeyWithValue(LinkHostsAnnotation, dashboard.Hostname()))
+			Expect(secret.Annotations).To(HaveKeyWithValue(LinkHostsAnnotation, "nimbus.example.com"))
 			ids := slices.Collect(maps.Keys(secret.Data))
 			Expect(ids).To(HaveLen(1))
 			id := ids[0]
@@ -3492,7 +3493,7 @@ var _ = Describe("Company runtime", func() {
 
 		It("rotates a key through the relay first, and drops the old one an hour after the pods run the new one", func() {
 			class := newClass(relayed)
-			company := reconciled(newCompany(class.Name))
+			company := reconciled(newCompany(class.Name, reachable))
 			rollOut()
 			first := engineMail()["key_id"]
 
@@ -3535,7 +3536,7 @@ var _ = Describe("Company runtime", func() {
 
 		It("gives the engine a new key when its key leaves the relay", func() {
 			class := newClass(relayed)
-			company := reconciled(newCompany(class.Name))
+			company := reconciled(newCompany(class.Name, reachable))
 			first := engineMail()["key_id"].(string)
 
 			secret := keys()
@@ -3554,7 +3555,7 @@ var _ = Describe("Company runtime", func() {
 
 		It("moves the keys with keysNamespace, removes them when the class stops relaying, and with the Company", func() {
 			class := newClass(relayed)
-			company := reconciled(newCompany(class.Name, func(c *crewletaiv1alpha1.Company) {
+			company := reconciled(newCompany(class.Name, reachable, func(c *crewletaiv1alpha1.Company) {
 				// The garbage collector, which envtest does not run, would
 				// release an orphaned StatefulSet; Delete needs none.
 				c.Spec.DeletionPolicy = crewletaiv1alpha1.DeletionPolicyDelete
@@ -3595,12 +3596,29 @@ var _ = Describe("Company runtime", func() {
 			noKeys()
 		})
 
+		It("holds the pods back while the company is not reached over https", func() {
+			class := newClass(relayed)
+			company := reconciled(newCompany(class.Name))
+			runtimeReady := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(runtimeReady.Status).To(Equal(metav1.ConditionFalse))
+			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonPlatformMailLinksNotHTTPS))
+			Expect(runtimeReady.Message).To(ContainSubstring(company.Status.Endpoints.DashboardBaseURL))
+			absent(&appsv1.StatefulSet{}, dataName)
+			keys()
+
+			updateCompany(company, reachable)
+			company = reconciled(company)
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).
+				NotTo(Equal(crewletaiv1alpha1.ReasonPlatformMailLinksNotHTTPS))
+			Expect(engineMail()["key_id"]).NotTo(BeEmpty())
+		})
+
 		It("holds the pods back while it cannot publish the keys, and never writes over a Secret it did not make", func() {
 			class := newClass(func(c *crewletaiv1alpha1.EngineClass) {
 				relayed(c)
 				c.Spec.PlatformMail.KeysNamespace = "no-relay-here"
 			})
-			company := reconciled(newCompany(class.Name))
+			company := reconciled(newCompany(class.Name, reachable))
 			runtimeReady := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
 			Expect(runtimeReady.Status).To(Equal(metav1.ConditionFalse))
 			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonPlatformMailKeysNotPublished))

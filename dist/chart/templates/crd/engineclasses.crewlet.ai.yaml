@@ -2931,7 +2931,9 @@ spec:
                       url is where each company's engine posts its platform mail, signed
                       with its company's key: Crewlet's platform_mail.url. The data pods
                       must reach it: under networkPolicy mode Isolated, name the relay's
-                      pods in networkPolicy.egress.to.
+                      pods in networkPolicy.egress.to. Every link a mail carries is built on
+                      where people reach the company, so each company must be reached over
+                      https on the default port, or its pods are held back.
                     maxLength: 2048
                     minLength: 1
                     type: string
@@ -2942,6 +2944,9 @@ spec:
                     - message: 'url may not hold a user name or password: the engine
                         signs each mail with its company''s key instead'
                       rule: '!self.matches(''^[^:/?#]+://[^/?#]*@'')'
+                    - message: 'url may not carry a query or a fragment: Crewlet refuses
+                        to start on one'
+                      rule: '!self.contains(''?'') && !self.contains(''#'')'
                 required:
                 - keysNamespace
                 - url

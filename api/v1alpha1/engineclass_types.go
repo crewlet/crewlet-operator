@@ -1408,12 +1408,15 @@ type PlatformMailSettings struct {
 	// url is where each company's engine posts its platform mail, signed
 	// with its company's key: Crewlet's platform_mail.url. The data pods
 	// must reach it: under networkPolicy mode Isolated, name the relay's
-	// pods in networkPolicy.egress.to.
+	// pods in networkPolicy.egress.to. Every link a mail carries is built on
+	// where people reach the company, so each company must be reached over
+	// https on the default port, or its pods are held back.
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=2048
 	// +kubebuilder:validation:XValidation:rule="isURL(self) && url(self).getScheme() in ['http', 'https'] && url(self).getHostname() != ''",message="url must be an absolute http or https URL"
 	// +kubebuilder:validation:XValidation:rule="!self.matches('^[^:/?#]+://[^/?#]*@')",message="url may not hold a user name or password: the engine signs each mail with its company's key instead"
+	// +kubebuilder:validation:XValidation:rule="!self.contains('?') && !self.contains('#')",message="url may not carry a query or a fragment: Crewlet refuses to start on one"
 	URL string `json:"url,omitempty"`
 
 	// keysNamespace is the relay's namespace. The operator keeps a Secret

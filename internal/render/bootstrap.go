@@ -750,7 +750,7 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 	if err != nil {
 		return nil, err
 	}
-	mail, err := platformMailOf(in.PlatformMail)
+	mail, err := platformMailOf(in.PlatformMail, in.ExternalURL)
 	if err != nil {
 		return nil, err
 	}

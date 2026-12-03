@@ -817,6 +817,17 @@ func bootstrapRefusal(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.Eng
 				"as they are.",
 			c.Name, issuerRefusal(class, in.addresses.external), class.Name), true
 	}
+	if errors.Is(err, render.ErrPlatformMailNotHTTPS) {
+		// The engine would refuse this crewlet.yaml at every start, so the
+		// pods keep the one they run.
+		return crewletaiv1alpha1.ReasonPlatformMailLinksNotHTTPS, fmt.Sprintf(
+			"EngineClass %s hands this Company's platform mail to a relay (spec.platformMail), and the engine is told "+
+				"people reach it at %s, which is not https on the default port: every link a mail carries is built on "+
+				"it, which the relay refuses, and Crewlet refuses to start so. Reach the Company over https (the class's "+
+				"API route, or the Company's spec.exposure.dashboardBaseURL), or name a class that relays no mail. The "+
+				"pods are held as they are.",
+			class.Name, in.addresses.external), true
+	}
 	if invalid, ok := errors.AsType[*render.FounderSeedError](err); ok {
 		// The engine would refuse it at every start, or never admit its
 		// link, so the pods keep the crewlet.yaml they run.

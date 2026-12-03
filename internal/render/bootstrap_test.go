@@ -901,6 +901,23 @@ func TestSeatPodsCarryNoDictation(t *testing.T) {
 	}
 }
 
+// caseHTTPSRoute is the bootstrap case reached over the class's https route,
+// as a company whose mail a relay sends must be.
+const caseHTTPSRoute = "https-route"
+
+// httpsCase is the bootstrap case named caseHTTPSRoute.
+func httpsCase(t *testing.T) *bootstrapCase {
+	t.Helper()
+	cases := bootstrapCases()
+	for i := range cases {
+		if cases[i].name == caseHTTPSRoute {
+			return &cases[i]
+		}
+	}
+	t.Fatalf("no bootstrap case is named %s", caseHTTPSRoute)
+	return nil
+}
+
 // testPlatformMail is a relay and a key as the operator mints one: 32 hex
 // characters of id and 32 bytes of key.
 func testPlatformMail() *PlatformMail {
@@ -916,7 +933,7 @@ func testPlatformMail() *PlatformMail {
 // standard base64; and a class that relays nothing to a crewlet.yaml without
 // the block, so turning it on restarts no company of another class.
 func TestBootstrapGivesTheEngineItsPlatformMailKey(t *testing.T) {
-	in := bootstrapCases()[0].input(t)
+	in := httpsCase(t).input(t)
 	without, err := Bootstrap(in)
 	if err != nil {
 		t.Fatal(err)
@@ -952,13 +969,25 @@ func TestBootstrapGivesTheEngineItsPlatformMailKey(t *testing.T) {
 }
 
 // TestBootstrapRefusesAPlatformMailKeyTheRelayWould holds the render to the
-// relay's bounds on a key, at each edge.
+// relay's bounds on a key, at each edge, and to an engine reached over https
+// on the default port, which every link a mail carries is built on.
 func TestBootstrapRefusesAPlatformMailKeyTheRelayWould(t *testing.T) {
 	for _, c := range []struct {
-		name  string
-		mail  func(*PlatformMail)
-		valid bool
+		name     string
+		mail     func(*PlatformMail)
+		external string
+		valid    bool
+		refusal  error
 	}{
+		{name: "https on its default port named", mail: func(*PlatformMail) {}, external: "https://nimbus.example:443", valid: true},
+		{
+			name: "plain http", mail: func(*PlatformMail) {}, external: "http://nimbus.example",
+			refusal: ErrPlatformMailNotHTTPS,
+		},
+		{
+			name: "https on another port", mail: func(*PlatformMail) {}, external: "https://nimbus.example:8443",
+			refusal: ErrPlatformMailNotHTTPS,
+		},
 		{name: "the shortest id", mail: func(m *PlatformMail) { m.KeyID = strings.Repeat("a", 16) }, valid: true},
 		{name: "the longest id", mail: func(m *PlatformMail) { m.KeyID = strings.Repeat("9", 64) }, valid: true},
 		{name: "the longest key", mail: func(m *PlatformMail) { m.Key = make([]byte, 64) }, valid: true},
@@ -971,15 +1000,19 @@ func TestBootstrapRefusesAPlatformMailKeyTheRelayWould(t *testing.T) {
 		{name: "no relay", mail: func(m *PlatformMail) { m.URL = "" }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			in := bootstrapCases()[0].input(t)
+			in := httpsCase(t).input(t)
 			in.PlatformMail = testPlatformMail()
 			c.mail(in.PlatformMail)
+			if c.external != "" {
+				in.ExternalURL = c.external
+			}
 			_, err := Bootstrap(in)
+			refusal := cmp.Or(c.refusal, ErrPlatformMailKeyInvalid)
 			if c.valid && err != nil {
 				t.Errorf("refused: %v", err)
 			}
-			if !c.valid && !errors.Is(err, ErrPlatformMailKeyInvalid) {
-				t.Errorf("rendered, or refused for another reason: %v", err)
+			if !c.valid && !errors.Is(err, refusal) {
+				t.Errorf("rendered, or refused for another reason than %v: %v", refusal, err)
 			}
 		})
 	}

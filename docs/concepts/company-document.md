@@ -424,7 +424,10 @@ Platform mail is the class's too (`spec.platformMail`), rendered as
 company's active key, and `key` the key in standard base64. Only the active
 key is there, and only in the data pod's `crewlet.yaml`, so a rotation
 restarts the data pods and no seat pod. A class without it renders no block
-([Platform mail](runtime.md#platform-mail)). An engine whose Tier A does not
+([Platform mail](runtime.md#platform-mail)). Crewlet takes the block only
+from a node whose `api.external_url` is https on the default port, which the
+links a mail carries are built on, so the operator holds back the pods of a
+company reached otherwise (`RuntimeReady=False PlatformMailLinksNotHTTPS`). An engine whose Tier A does not
 declare `platform_mail` refuses to start on a `crewlet.yaml` that has it, so
 a class that relays mail needs an engine that reads the block.
 
