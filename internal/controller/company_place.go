@@ -82,43 +82,36 @@ func companyOf(obj client.Object, company string) client.ObjectKey {
 }
 
 // placeUnchanged returns the Accepted=False condition of a Company whose
-// engine ran somewhere its class, named or the default, would no longer run
-// it, or nil: in the Company's namespace under a class that now creates
-// namespaces, or in a workload namespace under a class that creates none or
-// names it otherwise. Running it in the new place would start a second engine
-// on a new keyring and new volumes beside the first, which keeps running
-// unmanaged; moving the data is not the operator's to decide. status.namespaces
-// holds the namespaces the Company owns (ownedNamespaces).
+// engine ran under a class of the other namespaces mode, or nil: in the
+// Company's namespace under a class that now creates namespaces, or in a
+// workload namespace under a class that creates none. Running it in the new
+// place would start a second engine on a new keyring and new volumes beside
+// the first, which keeps running unmanaged; moving the data is not the
+// operator's to decide. A class of the same mode runs it where it ran: the
+// Company keeps the namespaces it owns (keptNamespaceNames, ADR-0010), which
+// status.namespaces holds (ownedNamespaces).
 func (r *CompanyReconciler) placeUnchanged(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 ) (*metav1.Condition, error) {
 	perCompany := class.Spec.Namespaces.Mode == crewletaiv1alpha1.CompanyNamespacesPerCompany
 	owned := c.Status.Namespaces.Workload
-	refuse := func(reason, why string) *metav1.Condition {
+	refuse := func(why string) *metav1.Condition {
 		return &metav1.Condition{
-			Status: metav1.ConditionFalse, Reason: reason,
+			Status: metav1.ConditionFalse, Reason: crewletaiv1alpha1.ReasonNamespacesModeChanged,
 			Message: fmt.Sprintf("EngineClass %s would run this Company's engine elsewhere than where it ran, %s; its "+
-				"engine and data stay there. Name the class it ran under again, or delete the Company and create it again "+
-				"under EngineClass %s.", class.Name, why, class.Name),
+				"engine and data stay there. Name a class of the namespaces mode it ran under, or delete the Company and "+
+				"create it again under EngineClass %s.", class.Name, why, class.Name),
 		}
 	}
 	switch {
 	case !perCompany && owned != "":
-		return refuse(crewletaiv1alpha1.ReasonNamespacesModeChanged,
-			fmt.Sprintf("in workload namespace %s, which this class creates none like", owned)), nil
-	case perCompany && owned != "":
-		if workload, _ := companyNamespaceNames(c, class.Spec.Namespaces.PerCompany.NamePrefix); workload != owned {
-			return refuse(crewletaiv1alpha1.ReasonNamespacesClassChanged,
-				fmt.Sprintf("in workload namespace %s, where this class would use %s", owned, workload)), nil
-		}
-		return nil, nil
-	case perCompany:
+		return refuse(fmt.Sprintf("in workload namespace %s, which this class creates none like", owned)), nil
+	case perCompany && owned == "":
 		sts := &appsv1.StatefulSet{}
 		err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: c.Namespace, Name: dataStatefulSetName(c)}, sts)
 		switch {
 		case err == nil && metav1.IsControlledBy(sts, c):
-			return refuse(crewletaiv1alpha1.ReasonNamespacesModeChanged,
-				"in the Company's namespace, under a class that creates none"), nil
+			return refuse("in the Company's namespace, under a class that creates none"), nil
 		case err != nil && !apierrors.IsNotFound(err):
 			return nil, fmt.Errorf("reading StatefulSet %s/%s: %w", c.Namespace, dataStatefulSetName(c), err)
 		}

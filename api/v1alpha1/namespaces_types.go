@@ -238,15 +238,10 @@ const (
 // ReasonNamespacesModeChanged is Accepted=False on a Company whose engine
 // ran under a class of the other namespaces mode: in its own namespace
 // before its class created namespaces for it, or in the workload namespace
-// before its class stopped. Its engine and data stay where they are; it is
-// created again to move.
+// before its class stopped. Its engine and data stay where they are; it
+// names a class of that mode again, or is created again to move. A class of
+// the same mode keeps the namespaces the Company owns, whatever their prefix.
 const ReasonNamespacesModeChanged = "NamespacesModeChanged"
-
-// ReasonNamespacesClassChanged is Accepted=False on a Company whose class,
-// named or the default, changed to one that would give it another workload
-// namespace than the one its engine runs in. Its engine and data stay there;
-// it is created again to move.
-const ReasonNamespacesClassChanged = "NamespacesClassChanged"
 
 // RoleLabel says what an object the operator keeps in a namespace it created
 // for a company is: one of the engine's (RoleEngine) or one of the

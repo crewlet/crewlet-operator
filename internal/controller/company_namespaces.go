@@ -1,10 +1,13 @@
 package controller
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"net/netip"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -78,6 +81,19 @@ func companyNamespaceNames(c *crewletaiv1alpha1.Company, prefix string) (workloa
 	return workload, workload + boxesNamespaceTail
 }
 
+// keptNamespaceNames are the names of the Company's namespaces: the ones it
+// owns, whichever class created them, else the ones its class's prefix gives.
+// A class change keeps them, since the engine and its volumes live there
+// (ADR-0010); status.namespaces holds what it owns (ownedNamespaces).
+func keptNamespaceNames(c *crewletaiv1alpha1.Company, prefix string) (workload, boxes string) {
+	owned := c.Status.Namespaces
+	if owned == (crewletaiv1alpha1.CompanyNamespacesStatus{}) {
+		return companyNamespaceNames(c, prefix)
+	}
+	workload = cmp.Or(owned.Workload, strings.TrimSuffix(owned.Boxes, boxesNamespaceTail))
+	return workload, cmp.Or(owned.Boxes, workload+boxesNamespaceTail)
+}
+
 // namespacedLabels are the labels of everything the operator creates for a
 // Company outside its namespace: an owner reference cannot cross namespaces,
 // so these labels are how the operator finds them again.
@@ -139,7 +155,7 @@ func (r *CompanyReconciler) reconcileNamespaces(
 		return nil
 	}
 	settings := &class.Spec.Namespaces.PerCompany
-	workload, boxes := companyNamespaceNames(c, settings.NamePrefix)
+	workload, boxes := keptNamespaceNames(c, settings.NamePrefix)
 	refuse := func(reason, message string) {
 		meta.SetStatusCondition(&c.Status.Conditions, metav1.Condition{
 			Type: crewletaiv1alpha1.ConditionNamespacesReady, Status: metav1.ConditionFalse,
@@ -193,6 +209,21 @@ func (r *CompanyReconciler) reconcileNamespaces(
 			}
 			continue
 		}
+		stale, err := staleLabels(ns.existing, labels)
+		if err != nil {
+			return failed(err)
+		}
+		if len(stale) > 0 {
+			kept := ns.existing.DeepCopy()
+			for _, key := range stale {
+				delete(kept.Labels, key)
+			}
+			lock := client.MergeFromWithOptions(ns.existing, client.MergeFromWithOptimisticLock{})
+			if err := r.Patch(ctx, kept, lock, client.FieldOwner(FieldOwner)); err != nil {
+				return failed(fmt.Errorf("removing labels %s from Namespace %s: %w", strings.Join(stale, ", "), ns.name, err))
+			}
+			ns.existing = kept
+		}
 		// The resourceVersion read makes the apply fail if the namespace
 		// changed since it was found to be the Company's.
 		apply := corev1ac.Namespace(ns.name).WithResourceVersion(ns.existing.ResourceVersion).WithLabels(labels)
@@ -227,6 +258,51 @@ func (r *CompanyReconciler) reconcileNamespaces(
 	})
 	c.Status.Namespaces = crewletaiv1alpha1.CompanyNamespacesStatus{Workload: workload, Boxes: boxes}
 	return nil
+}
+
+// reservedLabel matches the label keys a class's labels may not use, which
+// the operator and Kubernetes set (the API server's kubernetes.io/metadata.name
+// among them): never a class's label to take off.
+var reservedLabel = regexp.MustCompile(`^(crewlet[.]ai|pod-security[.]kubernetes[.]io|app[.]kubernetes[.]io)/|(^|[.])(kubernetes[.]io|k8s[.]io)/`)
+
+// staleLabels are the labels the operator wrote on a namespace other than by
+// an apply, at its creation, that it no longer gives it and nobody else set:
+// an apply removes only what it applied, so a label a class dropped, or one of
+// a class the Company moved from (ADR-0010), would otherwise stay for good.
+func staleLabels(ns *corev1.Namespace, want map[string]string) ([]string, error) {
+	written, others := map[string]bool{}, map[string]bool{}
+	for _, entry := range ns.ManagedFields {
+		if entry.FieldsV1 == nil {
+			continue
+		}
+		var fields struct {
+			Metadata struct {
+				Labels map[string]json.RawMessage `json:"f:labels"`
+			} `json:"f:metadata"`
+		}
+		if err := json.Unmarshal(entry.FieldsV1.GetRawBytes(), &fields); err != nil {
+			return nil, fmt.Errorf("reading the fields %s wrote on Namespace %s: %w", entry.Manager, ns.Name, err)
+		}
+		mine := entry.Manager == FieldOwner && entry.Operation != metav1.ManagedFieldsOperationApply
+		for key := range fields.Metadata.Labels {
+			label := strings.TrimPrefix(key, "f:")
+			switch {
+			case mine:
+				written[label] = true
+			case entry.Manager != FieldOwner:
+				others[label] = true
+			}
+		}
+	}
+	var stale []string
+	for label := range written {
+		_, wanted := want[label]
+		if _, has := ns.Labels[label]; has && !wanted && !others[label] && !reservedLabel.MatchString(label) {
+			stale = append(stale, label)
+		}
+	}
+	slices.Sort(stale)
+	return stale, nil
 }
 
 // inspectNamespace reads the namespace of a name through the API server and
@@ -448,8 +524,8 @@ func companyOfLabels(_ context.Context, obj client.Object) []reconcile.Request {
 	return []reconcile.Request{{Namespace: namespace, Name: name}}
 }
 
-// namesFree returns why the Company may not have the namespaces its name
-// gives it under its class, whatever exists under those names yet, or nil.
+// namesFree returns why the Company may not have the namespaces it keeps, or
+// its name gives it under its class, whatever exists under those names yet, or nil.
 // Every Company and class is read from the API server, so that the answer
 // does not depend on which Company or class was reconciled first.
 func (r *CompanyReconciler) namesFree(
@@ -498,6 +574,15 @@ func (r *CompanyReconciler) namesFree(
 			return nil, err
 		}
 		if !admitted {
+			continue
+		}
+		// A twin that owns namespaces keeps their names, from whichever class
+		// it moved from (ADR-0010); none is this Company's, which namesHeld found free.
+		owns, err := r.ownedNamespaces(ctx, twin)
+		if err != nil {
+			return nil, err
+		}
+		if owns != (crewletaiv1alpha1.CompanyNamespacesStatus{}) {
 			continue
 		}
 		return &metav1.Condition{Reason: crewletaiv1alpha1.ReasonNamespaceTaken, Message: fmt.Sprintf(
@@ -599,7 +684,7 @@ func (r *CompanyReconciler) companiesNamed(ctx context.Context, names ...string)
 func (r *CompanyReconciler) namesHeld(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 ) (bool, error) {
-	workload, boxes := companyNamespaceNames(c, class.Spec.Namespaces.PerCompany.NamePrefix)
+	workload, boxes := keptNamespaceNames(c, class.Spec.Namespaces.PerCompany.NamePrefix)
 	for _, name := range []string{workload, boxes} {
 		ns := &metav1.PartialObjectMetadata{}
 		ns.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("Namespace"))

@@ -206,12 +206,17 @@ Two things a class with this mode does differently:
   into a namespace the operator creates: pull through a registry the nodes
   are credentialed for.
 
-A Company cannot change to a class that would run its engine elsewhere,
-whether it names another class or the default annotation moves: its engine
-and data stay where they ran, and it reports `Accepted=False` with
-`NamespacesModeChanged` (a class of the other mode) or
-`NamespacesClassChanged` (a class with this mode and another `namePrefix`)
-until it runs with its old class again, or is deleted and created again.
+A Company may change to another class with this mode, whether it names
+another class or the default annotation moves: it keeps the namespaces it
+has, named with the prefix of the class that created them, and its engine
+keeps running there on its volumes and keyring. Everything else follows the
+new class: the namespaces' labels (the old class's are removed), the quota,
+the limits and the boxes' network rules, and the engine pods, which roll
+with the new class's image, resources and scheduling. A Company cannot
+change to a class of the other mode, which would run its engine elsewhere:
+its engine and data stay where they ran, and it reports `Accepted=False`
+with `NamespacesModeChanged` until it runs with a class of its old mode
+again, or is deleted and created again.
 
 The manager needs the rights to create namespaces and write quotas and
 limit ranges, which are off by default
@@ -250,8 +255,9 @@ spec:
 
 `namespaces.mode` and `namePrefix` cannot change once the class exists. The
 workload namespace is `<namePrefix><company>` and the boxes namespace
-`<namePrefix><company>-box`, the Company's `metadata.name` in both;
-`status.namespaces` names them. So that no two Companies ever share a
+`<namePrefix><company>-box`, the Company's `metadata.name` in both, with the
+prefix of the class the Company ran with when they were created: a Company
+that changes class keeps them; `status.namespaces` names them. So that no two Companies ever share a
 namespace, the operator refuses what would make them:
 
 - a Company of the class whose name ends in `-box` (`NameReserved`), which
@@ -259,8 +265,9 @@ namespace, the operator refuses what would make them:
 - a second Company of the same name in another namespace of the class: the
   Company whose namespaces exist keeps them, whichever Company of the name
   appears or switches to the class later; while none exist, the oldest
-  Company the class admits (`spec.allowedNamespaces`) gets them. The others
-  report `NamespaceTaken`. Keep a
+  Company the class admits (`spec.allowedNamespaces`) that has none of its
+  own gets them (one that moved from another class keeps its own). The
+  others report `NamespaceTaken`. Keep a
   PerCompany class to one namespace of Company records with
   `spec.allowedNamespaces`;
 - a PerCompany class whose `namePrefix` starts, or is started by, an older
@@ -314,7 +321,7 @@ operator starts no engine for the Company until it is `True`:
 | Status | Reason | When |
 |---|---|---|
 | True | `Guarded` | Both namespaces exist with every guard. |
-| False | `NamespaceTaken` | A namespace of one of the names exists that the operator did not create for this Company, or an older Company of the class has the same name. Neither is named. A namespace is never adopted; delete it for the operator to create the Company's. |
+| False | `NamespaceTaken` | A namespace of one of the names exists that the operator did not create for this Company, or an older Company of the class with the same name and no namespaces of its own is to have them. Neither is named. A namespace is never adopted; delete it for the operator to create the Company's. |
 | False | `NamespaceRetained` | The workload namespace a deleted Company of the same name and namespace kept under `Retain` exists; see below. |
 | False | `NamespaceTerminating` | A namespace of one of the names is still being deleted; the message says since when and what holds it. |
 | False | `NameReserved` | The Company's name ends in `-box`, or would give one of its engine's objects the name of a guard (`crewlet-boxes-to` would name its policy `crewlet-boxes-to-engine`). |

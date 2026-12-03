@@ -1,6 +1,9 @@
 # ADR-0009: Create and guard each company's namespaces when its class asks
 
-- **Status:** accepted
+- **Status:** accepted; that a Company whose class changes to another
+  PerCompany class with another `namePrefix` is refused
+  (`NamespacesClassChanged`) is superseded by ADR-0010, which keeps its
+  namespaces
 - **Authority:** `internal/controller` (`company_namespaces.go`, `company_place.go`), with the
   API in `api/v1alpha1/namespaces_types.go` and the admission policies in
   `config/admission/manager_policy.yaml` and
