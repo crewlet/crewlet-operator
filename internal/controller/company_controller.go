@@ -135,22 +135,52 @@ func (r *CompanyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 
 	base := company.DeepCopy()
 	company.Status.Namespaces = owned
-	class, isAccepted, namespacesErr, err := r.reconcileAccepted(ctx, company)
-	// WHATEVER STOPPED THE RUNTIME ABOVE, errors included, a class that publishes no access token
-	// keeps its guarantee: a refusal, an error or an object in the operator's way keeps no withdrawn token working.
+	var (
+		class         *crewletaiv1alpha1.EngineClass
+		isAccepted    bool
+		finished      bool
+		namespacesErr error
+	)
+	// WHATEVER STOPS THE RECONCILE BELOW, a panic included, a class that publishes no access token
+	// keeps its guarantee: finish runs on every return, and the panic goes on after it.
+	defer func() {
+		if finished {
+			return
+		}
+		p := recover()
+		_, _ = r.finish(ctx, company, base, class, isAccepted, fmt.Errorf("the reconcile panicked: %v", p), nil)
+		panic(p)
+	}()
+	class, isAccepted, namespacesErr, err = r.reconcileAccepted(ctx, company)
+	finished = true
+	return r.finish(ctx, company, base, class, isAccepted, err, namespacesErr)
+}
+
+// finish holds the Company to its governing class's token guarantee whatever the reconcile met
+// (keepWithdrawn, stopAsDecided), and writes its status, on an error path too, so that what the
+// guarantee changed (apiAccessSecretRef unset, its conditions) is kept; runErr is returned after.
+func (r *CompanyReconciler) finish(
+	ctx context.Context, company, base *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+	isAccepted bool, runErr, namespacesErr error,
+) (ctrl.Result, error) {
 	withdrawal, withdrawErr := r.keepWithdrawn(ctx, company, class, isAccepted)
-	if err := errors.Join(err, withdrawErr); err != nil {
-		return ctrl.Result{}, err
-	}
+	stopping, stopErr := r.stopAsDecided(ctx, company)
+	failed := errors.Join(runErr, withdrawErr, stopErr)
 	ready := summarize(company)
 	ready.ObservedGeneration = company.Generation
 	meta.SetStatusCondition(&company.Status.Conditions, ready)
-	company.Status.ObservedGeneration = company.Generation
+	if failed == nil {
+		company.Status.ObservedGeneration = company.Generation
+	}
 
 	// The optimistic lock makes a status write fail, and the reconcile
 	// retry, rather than drop a condition the config reconciler wrote since
 	// the Company was read: a merge patch replaces the whole list.
+	key := client.ObjectKeyFromObject(company)
 	if err := r.Status().Patch(ctx, company, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {
+		if failed != nil {
+			return ctrl.Result{}, errors.Join(failed, fmt.Errorf("updating the status of Company %s: %w", key, err))
+		}
 		if apierrors.IsConflict(err) {
 			// Routine, with two reconcilers writing one status: the
 			// Company changed since the cache served it. Not an error,
@@ -158,7 +188,10 @@ func (r *CompanyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 			logf.FromContext(ctx).V(1).Info("The Company changed while it was reconciled; reconciling it again")
 			return ctrl.Result{RequeueAfter: statusConflictRetry}, nil
 		}
-		return ctrl.Result{}, fmt.Errorf("updating the status of Company %s: %w", req.NamespacedName, err)
+		return ctrl.Result{}, fmt.Errorf("updating the status of Company %s: %w", key, err)
+	}
+	if failed != nil {
+		return ctrl.Result{}, failed
 	}
 	if namespacesErr != nil {
 		return ctrl.Result{}, namespacesErr
@@ -170,7 +203,18 @@ func (r *CompanyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		// the operator watches announces reliably: it does not watch Pods.
 		return ctrl.Result{RequeueAfter: drainPollInterval}, nil
 	}
-	return withdrawal, nil
+	return soonest(withdrawal, stopping), nil
+}
+
+// soonest is the result that looks again first.
+func soonest(results ...ctrl.Result) ctrl.Result {
+	var out ctrl.Result
+	for _, r := range results {
+		if r.RequeueAfter > 0 && (out.RequeueAfter == 0 || r.RequeueAfter < out.RequeueAfter) {
+			out.RequeueAfter = r.RequeueAfter
+		}
+	}
+	return out
 }
 
 // reconcileAccepted decides whether the Company is accepted and reconciles what that allows: its
@@ -612,9 +656,9 @@ func referencesPlatformSecret(class *crewletaiv1alpha1.EngineClass, namespace, n
 	})
 }
 
-// companiesOfClass maps an EngineClass to every Company that names it, and to
-// every Company that names no class, since a change of the default annotation
-// can change the class those run with.
+// companiesOfClass maps an EngineClass to every Company that names it, to every
+// Company that names no class, since a change of the default annotation can
+// change the class those run with, and to every Company it governs (governingClass).
 func (r *CompanyReconciler) companiesOfClass(ctx context.Context, obj client.Object) []reconcile.Request {
 	companies := &crewletaiv1alpha1.CompanyList{}
 	if err := r.List(ctx, companies); err != nil {
@@ -628,7 +672,9 @@ func (r *CompanyReconciler) companiesOfClass(ctx context.Context, obj client.Obj
 	var requests []reconcile.Request
 	for i := range companies.Items {
 		c := &companies.Items[i]
-		if c.Spec.EngineClassName == "" || c.Spec.EngineClassName == obj.GetName() {
+		// AND THE COMPANIES WHOSE TEMPLATE WAS WRITTEN UNDER IT, whatever they name now: its switch to
+		// None withdraws their token (governingClass). The list already reads every Company from the cache.
+		if c.Spec.EngineClassName == "" || c.Spec.EngineClassName == obj.GetName() || c.Status.APITokens.ClassName == obj.GetName() {
 			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
 		}
 	}

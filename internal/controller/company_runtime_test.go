@@ -1341,6 +1341,130 @@ var _ = Describe("Company runtime", func() {
 			Expect(err).To(MatchError(ContainSubstring("the API server is unavailable")))
 			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)), "the template still admits the withdrawn token")
 			absent(&corev1.Secret{}, accessName)
+			By("keeping what the guarantee changed in the status, though the reconcile failed")
+			stored := &crewletaiv1alpha1.Company{}
+			get(stored, companyName)
+			Expect(stored.Status.APIAccessSecretRef.Name).To(BeEmpty())
+			Expect(condition(stored, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonAccessTokenWithdrawn))
+		})
+
+		It("withdraws the token when the reconcile panics, and panics on", func() {
+			class := newClass(granted)
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			reconciled(company)
+			updateClass(class, none)
+
+			watching, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+			Expect(err).NotTo(HaveOccurred())
+			panicking := newReconciler()
+			panicking.Client = interceptor.NewClient(watching, interceptor.Funcs{
+				Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
+					if _, ok := obj.(*corev1ac.ServiceAccountApplyConfiguration); ok {
+						panic("a bug in the reconcile")
+					}
+					return c.Apply(ctx, obj, opts...)
+				},
+			})
+			Expect(func() {
+				_, _ = panicking.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(company)})
+			}).To(PanicWith("a bug in the reconcile"))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)))
+			absent(&corev1.Secret{}, accessName)
+			stored := &crewletaiv1alpha1.Company{}
+			get(stored, companyName)
+			Expect(stored.Status.APIAccessSecretRef.Name).To(BeEmpty())
+		})
+
+		// NO CLASS RESOLVES: neither the one the Company names nor the one its template was written
+		// under. That is judged as a class that publishes no access token, never skipped.
+		DescribeTable("withdraws the token when no class governs the Company",
+			func(forget func(*crewletaiv1alpha1.Company, *crewletaiv1alpha1.EngineClass)) {
+				class := newClass(granted)
+				company := reconciled(newCompany(class.Name))
+				rollOut()
+				company = reconciled(company)
+				updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.EngineClassName = "no-such-class" })
+				company = reconciled(company)
+				Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)))
+				get(&corev1.Secret{}, accessName)
+
+				forget(company, class)
+				company = reconciled(company)
+				withdrawnAndStopped(company, crewletaiv1alpha1.ConditionAccepted)
+			},
+			Entry("the class the template was written under is deleted", func(_ *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) {
+				Expect(k8sClient.Delete(ctx, class)).To(Succeed())
+			}),
+			Entry("no class is recorded, as after an upgrade", func(company *crewletaiv1alpha1.Company, _ *crewletaiv1alpha1.EngineClass) {
+				company.Status.APITokens.ClassName = ""
+				Expect(k8sClient.Status().Update(ctx, company)).To(Succeed())
+			}),
+		)
+
+		It("writes nothing for a suspended Company whose engine cannot run its class's mode", func() {
+			old := func(c *crewletaiv1alpha1.EngineClass) { c.Spec.Engine.Image = "ghcr.io/crewlet/crewlet:v1.0.0" }
+			class := newClass(granted, old)
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			reconciled(company)
+			updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.Suspend = new(true) })
+			updateClass(class, func(c *crewletaiv1alpha1.EngineClass) {
+				none(c)
+				old(c)
+			})
+			reconciled(company)
+			bootstrap := &corev1.Secret{}
+			get(bootstrap, bootstrapName)
+			Expect(string(bootstrap.Data[configFile])).NotTo(ContainSubstring("token_sha256"),
+				"the data pods were given a crewlet.yaml their image refuses")
+		})
+
+		It("keeps saying the token is withdrawn once the held engine's pods are gone", func() {
+			class := newClass(granted)
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			reconciled(company)
+			updateClass(class, none)
+			updateCompany(company, func(c *crewletaiv1alpha1.Company) {
+				c.Spec.Founder = crewletaiv1alpha1.FounderSeed{
+					Seat: seatFounder, InvitationSecretRef: crewletaiv1alpha1.SecretReference{Name: missingSeed},
+				}
+			})
+			company = reconciled(company)
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonAccessTokenWithdrawn))
+
+			sts := statefulSet()
+			sts.Status = appsv1.StatefulSetStatus{ObservedGeneration: sts.Generation}
+			Expect(k8sClient.Status().Update(ctx, sts)).To(Succeed())
+			company = reconciled(company)
+			runtimeReady := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonAccessTokenWithdrawn))
+			Expect(runtimeReady.Message).To(ContainSubstring(crewletaiv1alpha1.ReasonSecretNotFound))
+		})
+
+		It("looks again while seat pods drain before an engine with a full token record stops", func() {
+			class := newClass()
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			company = reconciled(company)
+			full := make([]crewletaiv1alpha1.TokenDigest, 0, maxEarlierTokens)
+			for i := range maxEarlierTokens {
+				full = append(full, crewletaiv1alpha1.TokenDigest{ID: "superseded", SHA256: fmt.Sprintf("%064x", i+1)})
+			}
+			company.Status.APITokens.Previous = full
+			Expect(k8sClient.Status().Update(ctx, company)).To(Succeed())
+			seatPod := &corev1.Pod{
+				Namespace: namespace, Name: "nimbus-seats-0",
+				Labels: selectorFor(&crewletaiv1alpha1.Company{Name: companyName}, componentSeats),
+				Spec:   corev1.PodSpec{Containers: []corev1.Container{{Name: engineContainer, Image: engineImageV020}}},
+			}
+			Expect(k8sClient.Create(ctx, seatPod)).To(Succeed())
+
+			Expect(k8sClient.Delete(ctx, &corev1.Secret{Namespace: namespace, Name: tokensName})).To(Succeed())
+			result := reconcileWith(newReconciler(), company)
+			Expect(result.RequeueAfter).To(BeNumerically(">", time.Duration(0)), "nothing would look again once the seat pods are gone")
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)), "the data pods stop after the seat pods")
 		})
 
 		It("stops a suspended engine that still runs a withdrawn token, and skips only one that is stopped", func() {

@@ -109,7 +109,7 @@ func accessTokenModeSupported(class *crewletaiv1alpha1.EngineClass) *metav1.Cond
 		return nil
 	}
 	var findings []string
-	if digestTokensRefusal(class, class.Spec.Engine.Image) != nil {
+	if digestTokensRefusal(&crewletaiv1alpha1.Company{}, class, class.Spec.Engine.Image) != nil {
 		findings = append(findings, fmt.Sprintf("its engine image %s is older than %s", class.Spec.Engine.Image, minDigestTokenRelease))
 	}
 	if a := class.Spec.Engine.AllowVersionOverride; a != nil && *a {

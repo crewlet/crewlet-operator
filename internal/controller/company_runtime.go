@@ -373,20 +373,23 @@ func (r *CompanyReconciler) runWorkload(
 }
 
 // gateTokens is what the class's token mode and status.apiTokens allow before the data pods get the
-// crewlet.yaml rendered: the tokens it admits, or the RuntimeReady condition that keeps it from them.
-// THE IMAGE THE DATA PODS WILL RUN is what the mode is checked against, never the one asked for.
+// crewlet.yaml rendered: the tokens it admits, or the RuntimeReady condition of a hold that writes
+// nothing. THE IMAGE THE DATA PODS WILL RUN is what the mode is checked against, never the one asked for.
 func (r *CompanyReconciler) gateTokens(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 	existing *appsv1.StatefulSet, pools *seatPlan, image string, bootstrap []byte,
 ) ([]crewletaiv1alpha1.TokenDigest, *metav1.Condition, error) {
-	if mode := digestTokensRefusal(class, image); mode != nil && !suspended(c) {
-		// keepWithdrawn stops what still runs.
+	holdBack := func(reason, message string) ([]crewletaiv1alpha1.TokenDigest, *metav1.Condition, error) {
+		// Suspended, holdBack stops the engine as it drains; else stopAsDecided stops what runs.
 		recordDataStatus(c, existing)
 		if err := r.reconcileSeatPools(ctx, c, class, pools, nil); err != nil {
 			return nil, nil, err
 		}
-		refused := runtimeCondition(metav1.ConditionFalse, mode.reason, mode.message)
-		return nil, &refused, nil
+		held, err := r.holdBack(ctx, c, existing, reason, message)
+		return nil, &held, err
+	}
+	if mode := digestTokensRefusal(c, class, image); mode != nil {
+		return holdBack(mode.reason, mode.message)
 	}
 	admitted, err := render.TokenDigestsOf(bootstrap)
 	if err != nil {
@@ -397,31 +400,11 @@ func (r *CompanyReconciler) gateTokens(
 		c.Status.APITokens.Previous = nil
 	}
 	if len(earlierTokens(c.Status.APITokens, admitted)) > maxEarlierTokens {
-		full, err := r.stopForRecord(ctx, c, existing)
-		return nil, &full, err
+		return holdBack(crewletaiv1alpha1.ReasonTokenRecordFull, fmt.Sprintf("The data pods' rollout has not finished, "+
+			"and the tokens the crewlet.yaml files before it admit would be more than status.apiTokens.previous holds "+
+			"(%d): the engine is stopped until no data pod runs an earlier one, and then runs the current one.", maxEarlierTokens))
 	}
 	return admitted, nil, nil
-}
-
-// stopForRecord stops an engine whose unfinished rollout would leave more earlier tokens than
-// status.apiTokens can hold, rather than drop one a data pod may still admit; it runs the current
-// crewlet.yaml once no data pod is left on an earlier one.
-func (r *CompanyReconciler) stopForRecord(
-	ctx context.Context, c *crewletaiv1alpha1.Company, existing *appsv1.StatefulSet,
-) (metav1.Condition, error) {
-	recordDataStatus(c, existing)
-	stopped, err := r.stopEngine(ctx, c, existing)
-	if err != nil {
-		return metav1.Condition{}, err
-	}
-	state := "is stopped"
-	if !stopped {
-		state = "stops, its seat pods first,"
-	}
-	return runtimeCondition(metav1.ConditionFalse, crewletaiv1alpha1.ReasonTokenRecordFull, fmt.Sprintf(
-		"The data pods' rollout has not finished, and the tokens the crewlet.yaml files before it admit would be more "+
-			"than status.apiTokens.previous holds (%d): the engine %s until no data pod runs an earlier one, and then "+
-			"runs the current one.", maxEarlierTokens, state)), nil
 }
 
 // seatPodsLeftWhileSuspended stops a suspended Company's seat pods and

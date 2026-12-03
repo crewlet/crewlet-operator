@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -32,27 +31,24 @@ const minDigestTokenRelease = "v1.1.0"
 // minDigestTokenVersion is minDigestTokenRelease, parsed.
 var minDigestTokenVersion = utilversion.MustParseSemantic(minDigestTokenRelease)
 
-// twoPartVersion is a tag of two numeric parts, such as v1.0 or 1.0.
-var twoPartVersion = regexp.MustCompile(`^v?(\d+)\.(\d+)$`)
-
-// tagVersion is the version an image tag names: a semantic version, or X.Y read as X.Y.0;
-// nil for a tag that is no version (main, a digest). A pre-release orders before its release.
-func tagVersion(tag string) *utilversion.Version {
-	if v := semver(tag); v != nil {
-		return v
-	}
-	if m := twoPartVersion.FindStringSubmatch(tag); m != nil {
-		return semver(m[1] + "." + m[2] + ".0")
-	}
-	return nil
-}
-
 // digestTokensRefusal is why the data pods of a class that publishes no access token cannot run
-// image, or nil: one tagged older than minDigestTokenVersion cannot admit the operator's token by
-// its SHA-256. The class is the authority: its engine is then not run, never given a token to publish.
-func digestTokensRefusal(class *crewletaiv1alpha1.EngineClass, image string) *imageRefusal {
-	version := tagVersion(tagOf(image))
-	if render.PublishesAccessToken(class) || version == nil || !version.LessThan(minDigestTokenVersion) {
+// image, or nil: a version the Company names that is no version, or an image tagged older than
+// minDigestTokenVersion, which cannot admit the operator's token by its SHA-256. Fails closed.
+func digestTokensRefusal(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, image string) *imageRefusal {
+	if render.PublishesAccessToken(class) {
+		return nil
+	}
+	named := c.Spec.Runtime.Version
+	if allowed := class.Spec.Engine.AllowVersionOverride; named != "" && allowed != nil && *allowed && semver(named) == nil {
+		return &imageRefusal{
+			reason: crewletaiv1alpha1.ReasonAccessTokenModeUnsupported,
+			message: fmt.Sprintf("EngineClass %s publishes no access token, and spec.runtime.version %q is not a version "+
+				"(such as v1.2.3): under that class a version a Company names must be one, %s or later. The engine is not "+
+				"run until it is.", class.Name, named, minDigestTokenRelease),
+		}
+	}
+	version := semver(tagOf(image))
+	if version == nil || !version.LessThan(minDigestTokenVersion) {
 		return nil
 	}
 	return &imageRefusal{
@@ -226,31 +222,38 @@ func withdrawn(record []crewletaiv1alpha1.TokenDigest, allowed string) []crewlet
 
 // governingClass is the class whose access token mode the engine is held to: the one the Company
 // names while it is accepted, else the one its template was written under (status.apiTokens),
-// whatever it names now, so that naming another class cannot keep a withdrawn token working.
+// whatever it names now. Where neither resolves it is a class that publishes none: fail closed.
 func (r *CompanyReconciler) governingClass(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, accepted bool,
 ) (*crewletaiv1alpha1.EngineClass, error) {
 	name := c.Status.APITokens.ClassName
-	if (accepted && class != nil) || name == "" || (class != nil && class.Name == name) {
+	if class != nil && (accepted || name == "" || class.Name == name) {
 		return class, nil
 	}
-	written := &crewletaiv1alpha1.EngineClass{}
-	if err := r.Get(ctx, types.NamespacedName{Name: name}, written); apierrors.IsNotFound(err) {
-		return class, nil
-	} else if err != nil {
-		return nil, fmt.Errorf("reading EngineClass %s, which the data pods' crewlet.yaml was written under: %w", name, err)
+	if name != "" {
+		written := &crewletaiv1alpha1.EngineClass{}
+		err := r.Get(ctx, types.NamespacedName{Name: name}, written)
+		if err == nil {
+			return written, nil
+		}
+		if !apierrors.IsNotFound(err) {
+			return nil, fmt.Errorf("reading EngineClass %s, which the data pods' crewlet.yaml was written under: %w", name, err)
+		}
 	}
-	return written, nil
+	if class != nil {
+		return class, nil
+	}
+	return &crewletaiv1alpha1.EngineClass{Spec: crewletaiv1alpha1.EngineClassSpec{AccessToken: crewletaiv1alpha1.AccessTokenNone}}, nil
 }
 
 // keepWithdrawn holds a Company whose governing class publishes no access token to that on every
 // return of the reconcile: nothing of the operator's beside the engine, no apiAccessSecretRef, and
-// no data pod running an image too old for it or admitting a withdrawn token (status.apiTokens).
+// no data pod admitting a withdrawn token (status.apiTokens), said on every pass while it applies.
 func (r *CompanyReconciler) keepWithdrawn(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, accepted bool,
 ) (ctrl.Result, error) {
 	class, err := r.governingClass(ctx, c, class, accepted)
-	if err != nil || class == nil || render.PublishesAccessToken(class) {
+	if err != nil || render.PublishesAccessToken(class) {
 		return ctrl.Result{}, err
 	}
 	if err := r.clearUnusedCredentials(ctx, c, class); err != nil {
@@ -262,14 +265,14 @@ func (r *CompanyReconciler) keepWithdrawn(
 	c.Status.APIAccessSecretRef = crewletaiv1alpha1.SecretReference{}
 
 	existing, err := r.existingStatefulSet(ctx, c)
-	if err != nil || dataStopped(existing) {
-		// Nothing runs; skipped only then, suspended or not.
+	if err != nil || existing == nil || (suspended(c) && (dataStopped(existing) || suspensionStops(c))) {
+		// Nothing runs, or a suspension stops it and says so.
 		return ctrl.Result{}, err
 	}
 	if ready := meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady); ready != nil &&
-		ready.Reason == crewletaiv1alpha1.ReasonAccessTokenModeUnsupported {
-		// The image the data pods would run cannot admit the operator's token by its digest.
-		return r.stopFor(ctx, c, existing)
+		stoppedFor(ready.Reason) {
+		// This reconcile decided to stop it for another reason, which stopAsDecided acts on.
+		return ctrl.Result{}, nil
 	}
 	allowed, err := r.operatorTokenDigest(ctx, c, class)
 	if err != nil {
@@ -285,10 +288,38 @@ func (r *CompanyReconciler) keepWithdrawn(
 	if len(inTemplate) > 0 {
 		return r.stopWithdrawn(ctx, c, existing, inTemplate)
 	}
-	if len(withdrawn(record.Previous, allowed)) > 0 {
+	if len(withdrawn(record.Previous, allowed)) > 0 && !dataStopped(existing) {
 		return ctrl.Result{}, r.deleteEarlierDataPods(ctx, c, existing)
 	}
 	return ctrl.Result{}, nil
+}
+
+// suspensionStops reports whether this reconcile is stopping a suspended Company's engine: its
+// RuntimeReady for this generation says Suspending or Suspended, which only a path that stops it sets.
+func suspensionStops(c *crewletaiv1alpha1.Company) bool {
+	ready := meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady)
+	return ready != nil && ready.ObservedGeneration == c.Generation &&
+		(ready.Reason == crewletaiv1alpha1.ReasonSuspending || ready.Reason == crewletaiv1alpha1.ReasonSuspended)
+}
+
+// stoppedFor reports whether a RuntimeReady reason is one the engine is stopped for until it clears:
+// an image too old for the class's token mode, or a record of earlier tokens that is full.
+func stoppedFor(reason string) bool {
+	return reason == crewletaiv1alpha1.ReasonAccessTokenModeUnsupported || reason == crewletaiv1alpha1.ReasonTokenRecordFull
+}
+
+// stopAsDecided stops the engine where this reconcile's RuntimeReady says it must not run (stoppedFor),
+// its seat pods first, whatever the class; the reconcile looks again while they drain.
+func (r *CompanyReconciler) stopAsDecided(ctx context.Context, c *crewletaiv1alpha1.Company) (ctrl.Result, error) {
+	ready := meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady)
+	if ready == nil || !stoppedFor(ready.Reason) {
+		return ctrl.Result{}, nil
+	}
+	existing, err := r.existingStatefulSet(ctx, c)
+	if err != nil || dataStopped(existing) {
+		return ctrl.Result{}, err
+	}
+	return r.stopFor(ctx, c, existing)
 }
 
 // stopFor stops the engine, its seat pods first, keeping the RuntimeReady condition this reconcile
