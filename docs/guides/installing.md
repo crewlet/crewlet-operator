@@ -120,7 +120,10 @@ namespace it created for a company. A second policy, installed with the
 rights, `crewlet-operator-company-namespace-labels`, keeps everyone else from
 setting, changing or removing those `crewlet.ai/` labels or
 `app.kubernetes.io/managed-by: crewlet-operator` on any namespace, so that no
-one can hand the operator a namespace by labelling it as a company's. It
+one can hand the operator a namespace by labelling it as a company's, and
+from changing or removing the `app.kubernetes.io/component` of a namespace
+the operator created, so that no one turns a company's workload namespace
+into its boxes namespace. It
 exempts the manager by its exact user name, the release's namespace and
 ServiceAccount (with `config/company-namespaces`, those of
 `dist/install.yaml`), and the `system:masters` group alone: a managed

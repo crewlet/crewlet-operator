@@ -1832,16 +1832,19 @@ spec:
                             && !k.startsWith('app.kubernetes.io/') && !k.matches('(^|[.])(kubernetes[.]io|k8s[.]io)/'))
                       namePrefix:
                         description: |-
-                          namePrefix starts the name of both namespaces: the workload namespace
-                          is <namePrefix><company>, the boxes namespace <namePrefix><company>-box,
-                          both within 63 characters since a Company's name is at most 47. So that
-                          no two Companies share a namespace, a Company whose name ends in -box is
-                          refused (NameReserved), one name in several namespaces of the class stays
-                          with the Company holding its namespaces, or goes to the oldest Company
-                          the class admits while none exist (the others report NamespaceTaken),
-                          and a class
-                          whose prefix starts, or is started by, an older PerCompany class's is
-                          refused (PrefixConflict). It cannot change once the class exists.
+                          namePrefix starts the name of both namespaces the operator creates for
+                          a company of the class: the workload namespace <namePrefix><company>,
+                          the boxes namespace <namePrefix><company>-box, both within 63
+                          characters since a Company's name is at most 47. A Company that moves
+                          to the class from another with namespaces mode PerCompany keeps the
+                          namespaces it has, named with that class's prefix. So that no two
+                          Companies share a namespace, a Company whose name ends in -box is
+                          refused (NameReserved), one name in several namespaces of the class
+                          stays with the Company holding its namespaces, or goes to the oldest
+                          Company the class admits that holds none (the others report
+                          NamespaceTaken), and a class whose prefix starts, or is started by, an
+                          older PerCompany class's is refused (PrefixConflict). It cannot change
+                          once the class exists.
                         maxLength: 12
                         minLength: 1
                         pattern: ^[a-z]([-a-z0-9]*)?$

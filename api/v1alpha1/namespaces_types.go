@@ -51,16 +51,19 @@ const (
 // namespace meant for its boxes alone, and their guards. Everything here is
 // the class's: a Company cannot name its namespaces or widen their guards.
 type PerCompanyNamespaces struct {
-	// namePrefix starts the name of both namespaces: the workload namespace
-	// is <namePrefix><company>, the boxes namespace <namePrefix><company>-box,
-	// both within 63 characters since a Company's name is at most 47. So that
-	// no two Companies share a namespace, a Company whose name ends in -box is
-	// refused (NameReserved), one name in several namespaces of the class stays
-	// with the Company holding its namespaces, or goes to the oldest Company
-	// the class admits while none exist (the others report NamespaceTaken),
-	// and a class
-	// whose prefix starts, or is started by, an older PerCompany class's is
-	// refused (PrefixConflict). It cannot change once the class exists.
+	// namePrefix starts the name of both namespaces the operator creates for
+	// a company of the class: the workload namespace <namePrefix><company>,
+	// the boxes namespace <namePrefix><company>-box, both within 63
+	// characters since a Company's name is at most 47. A Company that moves
+	// to the class from another with namespaces mode PerCompany keeps the
+	// namespaces it has, named with that class's prefix. So that no two
+	// Companies share a namespace, a Company whose name ends in -box is
+	// refused (NameReserved), one name in several namespaces of the class
+	// stays with the Company holding its namespaces, or goes to the oldest
+	// Company the class admits that holds none (the others report
+	// NamespaceTaken), and a class whose prefix starts, or is started by, an
+	// older PerCompany class's is refused (PrefixConflict). It cannot change
+	// once the class exists.
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=12
@@ -325,15 +328,18 @@ func NamespaceObjectKindRefused(group, kind string) bool {
 // ReasonNamespacesModeChanged is Accepted=False on a Company whose engine
 // ran under a class of the other namespaces mode: in its own namespace
 // before its class created namespaces for it, or in the workload namespace
-// before its class stopped. Its engine and data stay where they are; it is
-// created again to move.
+// before its class stopped. Its engine and data stay where they are; it
+// names a class of that mode again, or is created again to move. A class of
+// the same mode keeps the namespaces the Company owns, whatever their prefix.
 const ReasonNamespacesModeChanged = "NamespacesModeChanged"
 
-// ReasonNamespacesClassChanged is Accepted=False on a Company whose class,
-// named or the default, changed to one that would give it another workload
-// namespace than the one its engine runs in. Its engine and data stay there;
-// it is created again to move.
-const ReasonNamespacesClassChanged = "NamespacesClassChanged"
+// ReasonNamespacesAmbiguous is Accepted=False on a Company whose namespaces,
+// found by its UID, name no one place for its engine and boxes: more than one
+// workload or boxes namespace carries its UID, or its boxes namespace is not
+// its workload namespace's name with -box. Only relabelling by an
+// administrator makes either; the engine is left as it is until the UID label
+// is taken off the namespaces that are not the Company's.
+const ReasonNamespacesAmbiguous = "NamespacesAmbiguous"
 
 // RoleLabel says what an object the operator keeps in a namespace it created
 // for a company is: one of the engine's (RoleEngine) or one of the
