@@ -1493,8 +1493,48 @@ var _ = Describe("Company runtime", func() {
 			_, err := newReconciler().keepWithdrawn(ctx, company, class, true)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)))
-			got := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
+			got := meta.FindStatusCondition(company.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(got).NotTo(BeNil())
 			Expect(got.Reason).To(Equal(crewletaiv1alpha1.ReasonSuspended))
+			Expect(got.ObservedGeneration).To(Equal(company.Generation), "Suspended is said for an earlier generation")
+		})
+
+		It("leaves a running engine alone when its operator token cannot be read", func() {
+			class := newClass(none)
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			company = reconciled(company)
+			Expect(company.Status.APITokens.Template).To(ConsistOf(HaveField("ID", render.TokenOperator)))
+			// A data pod still on an earlier revision, whose template held only the operator's token.
+			company.Status.APITokens.Previous = []crewletaiv1alpha1.TokenDigest{{ID: render.TokenOperator, SHA256: fmt.Sprintf("%064x", 7)}}
+			Expect(k8sClient.Status().Update(ctx, company)).To(Succeed())
+			sts := statefulSet()
+			sts.Status.UpdateRevision = currentRevision
+			Expect(k8sClient.Status().Update(ctx, sts)).To(Succeed())
+			pod := &corev1.Pod{
+				Namespace: namespace, Name: firstDataPod,
+				Labels: map[string]string{appsv1.ControllerRevisionHashLabelKey: "nimbus-data-earlier"},
+				Spec:   corev1.PodSpec{Containers: []corev1.Container{{Name: engineContainer, Image: engineImageV110}}},
+			}
+			maps.Copy(pod.Labels, selectorFor(&crewletaiv1alpha1.Company{Name: companyName}, componentData))
+			Expect(k8sClient.Create(ctx, pod)).To(Succeed())
+
+			watching, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+			Expect(err).NotTo(HaveOccurred())
+			failing := newReconciler()
+			failing.APIReader = interceptor.NewClient(watching, interceptor.Funcs{
+				Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+					if _, ok := obj.(*corev1.Secret); ok {
+						return errors.New("the API server is unavailable")
+					}
+					return c.Get(ctx, key, obj, opts...)
+				},
+			})
+			_, err = failing.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(company)})
+			Expect(err).To(MatchError(ContainSubstring("the API server is unavailable")))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)), "a read error stopped an engine that admits only the operator's token")
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(pod), &corev1.Pod{})).To(Succeed(),
+				"a read error deleted a data pod whose template admits only the operator's token")
 		})
 
 		It("withdraws the token when the Company's namespaces cannot be read", func() {

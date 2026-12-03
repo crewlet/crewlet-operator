@@ -1363,9 +1363,10 @@ never from the bootstrap Secret:
   otherwise the one the template was written under, whatever the Company
   names then. A Company with nothing recorded (as after an upgrade) records
   the class it is accepted under on its first pass, held or not, so its
-  template is always judged by the class it came from: naming a class that does not exist, or one that does not admit
-  the namespace, does not keep a token working when the class it ran under
-  stops publishing, and a change of that class reaches the Company at once.
+  template is judged by the class it is first accepted under: naming a
+  class that does not exist, or one that does not admit the namespace,
+  does not keep a token working when the class it ran under stops
+  publishing, and a change of that class reaches the Company at once.
 - Where neither is known to exist, the Company is judged as under a class
   that publishes no token, never skipped: fail closed. That is so when no
   class is recorded (as for a Company the operator ran before it kept this

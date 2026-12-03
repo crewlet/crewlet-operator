@@ -288,6 +288,16 @@ func (r *CompanyReconciler) stopWithdrawnTokens(
 		return ctrl.Result{}, err
 	}
 	allowed, digestErr := r.operatorTokenDigest(ctx, c, class)
+	// An operator token that cannot be read proves nothing withdrawn: only a token other than the
+	// operator's is then, which the class withdrew whatever the operator's digest is.
+	judge := func(tokens []crewletaiv1alpha1.TokenDigest) []crewletaiv1alpha1.TokenDigest {
+		if digestErr == nil {
+			return withdrawn(tokens, allowed)
+		}
+		return slices.DeleteFunc(slices.Clone(tokens), func(t crewletaiv1alpha1.TokenDigest) bool {
+			return t.ID == render.TokenOperator
+		})
+	}
 	record := c.Status.APITokens
 	var result ctrl.Result
 	switch ready := meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady); {
@@ -299,7 +309,7 @@ func (r *CompanyReconciler) stopWithdrawnTokens(
 	case ready != nil && stoppedFor(ready.Reason):
 		// This reconcile decided to stop it for another reason, which stopAsDecided acts on.
 	default:
-		inTemplate := withdrawn(record.Template, allowed)
+		inTemplate := judge(record.Template)
 		if len(record.Template) == 0 {
 			// A data StatefulSet with no record is one the operator cannot vouch
 			// for, as after an upgrade from a release that kept none.
@@ -310,7 +320,7 @@ func (r *CompanyReconciler) stopWithdrawnTokens(
 			return result, errors.Join(digestErr, err)
 		}
 	}
-	if len(withdrawn(record.Previous, allowed)) > 0 && !dataStopped(existing) {
+	if len(judge(record.Previous)) > 0 && !dataStopped(existing) {
 		// Also while seat pods drain, when the data pods may have rolled onto a new template.
 		err = r.deleteEarlierDataPods(ctx, c, existing)
 	}
@@ -338,8 +348,8 @@ func (r *CompanyReconciler) stopSuspended(
 		condition.ObservedGeneration = c.Generation
 		meta.SetStatusCondition(&c.Status.Conditions, condition)
 	case ready.ObservedGeneration != c.Generation:
-		// Said by an earlier pass: true again for this generation, which Ready reads.
-		condition := *ready
+		// Said by an earlier pass, maybe of an older hold: said afresh for this generation, which Ready reads.
+		condition := suspendedCondition("")
 		condition.ObservedGeneration = c.Generation
 		meta.SetStatusCondition(&c.Status.Conditions, condition)
 	}
