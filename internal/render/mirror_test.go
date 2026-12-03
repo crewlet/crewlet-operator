@@ -1447,11 +1447,13 @@ const (
 	// again, and the pulls only subscribe inboxes, asking the broker nothing,
 	// so every request and bound the boot window counts holds.
 	standingPullRead = "v1.1.1-0.20261203055012-c7b61638c8c2"
-	// platformMailRead is crewlet/crewlet#2322's engine (f0f01e38c71d), where
-	// positionsHolding declares one more class of the positions register,
-	// the platform mail queue's, a small value. Every key a boot lists is
-	// still of a small class, so no boot window the operator counts moves.
-	platformMailRead = "v1.1.1-0.20261203133632-f0f01e38c71d"
+	// usageTotalsRead is crewlet/crewlet#2324's engine (cf05254c1457), where
+	// positionsHolding declares two more classes of the positions register
+	// than at smallClassesRead: the platform mail queue's (crewlet/crewlet#2322)
+	// and the usage totals' source and epoch, each a small value. Every key a
+	// boot lists is still of a small class, so no boot window the operator
+	// counts moves.
+	usageTotalsRead = "v1.1.1-0.20261203161747-cf05254c1457"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3994,8 +3996,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value",
-		digest: "7f3645ab25507298a4e32375c31128efdc222a5383cf1d852ca200dbda312a7f",
-		read:   platformMailRead,
+		digest: "c3ad1199ae37ff95509f7f62de16ce6e22879014a146075185b2b7d4d83ba6ad",
+		read:   usageTotalsRead,
 	},
 	{
 		file: settleGo, name: "runValue",
