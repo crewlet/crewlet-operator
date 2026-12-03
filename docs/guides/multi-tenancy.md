@@ -457,7 +457,7 @@ kubectl wait company/acme -n tenant-7f3a9c --for=condition=Ready --timeout=10m
 | `Company.status.endpoints.api` | The engine's API inside the cluster, `http://<company>-engine.<namespace>.svc:8080`. |
 | `Company.status.endpoints.publicBaseURL` | Where vendors deliver webhooks: the engine's public listener, which serves nothing else a vendor or a sandbox does not call. |
 | `Company.status.endpoints.dashboardBaseURL` | Where a browser reaches the engine, its dashboard and its people's sign-in: `spec.exposure.dashboardBaseURL`, else the API's route, else `http://localhost:8080` through a port-forward. The engine accepts a person's write only from its origin and the route's, makes the session cookie `Secure` on `https`, and builds every link a person follows on it, an invitation's included. A control plane that fronts its tenants' engines sets `spec.exposure.dashboardBaseURL` to the address it serves each one's at, which must serve the engine there, its `/dashboard` and `/auth` routes included ([Where people reach the dashboard](exposure.md#where-people-reach-the-dashboard)). |
-| `Company.status.apiAccessSecretRef` | A Secret with the engine's API token under `token` and the API's address under `url`, for the control plane's own calls to the engine: its dashboard data, its seats' activity, and the tenant's first person (`POST /iam/invitations`, naming a Human seat). |
+| `Company.status.apiAccessSecretRef` | A Secret with the engine's API token under `token` and the API's address under `url`, for the control plane's own calls to the engine: its dashboard data, its seats' activity, and the tenant's first person (`POST /iam/invitations`, naming a Human seat). Unset where the class's `accessToken` is `None`. |
 | `Company` condition `IdentityClaimed` | Whether anybody has joined the tenant's company: `False`, `Unclaimed`, until its first person is invited or added onto a Human seat ([Bringing people in](people.md)). |
 | `Company.status.config.revisionID` | The revision the engine runs. Every part reports the revision it is in. |
 | `Company.status.topology` | The pods that run the company: the data pod's, and each seat pool's. `SeatsPlaced` says whether every pool with a seat has a ready pod. |
@@ -495,6 +495,19 @@ the invitation holds the seat; no read returns it, and only a retry under the
 same key answers it again. Hand it to the person through the control plane's
 own channel, and keep it nowhere else: it is a credential to their account.
 The Company turns `IdentityClaimed=True` once they have joined.
+
+A class can publish no token at all (`spec.accessToken: None`): the engine
+then knows the operator's own token alone, and only as its SHA-256; the
+operator keeps that token and the operate credential in its own namespace,
+which the tenant-access role reads no Secret in, so nothing a tenant can read
+opens the engine's API (what a tenant who can write the engine's Secrets can
+still do is under [What a tenant can read](#what-a-tenant-can-read)). The
+operator reads each engine's status through the
+operate routes the class must grant beside it, whatever provisions the
+tenants reads each company from its status, and the first person comes from
+a founder seed
+([A class that publishes no access
+token](../concepts/runtime.md#a-class-that-publishes-no-access-token)).
 
 Or seed the first person with the Company, so that bringing them in uses no
 token at all: mint the invitation link's id and secret, write them and the
@@ -575,6 +588,16 @@ code runs as the engine's user. The engine hands it only an allowlist of its
 environment, but it can read the rest of it, and the engine's
 `crewlet.yaml`, and open the secret store on the data volume with the
 keyring the pod holds.
+Under a class whose `accessToken` is `None` none of that holds a credential
+to the engine's API; it is still the keyring and the secret store. Where the
+engine runs in the tenant's namespace (the class's `namespaces.mode` is
+`Shared`), a tenant who can write Secrets there, as the tenant-access role
+can, can also rewrite the engine's `crewlet.yaml` (`<company>-bootstrap`) and
+have it admit a token of its own the next time the data pods start: it
+administers its engine. Only under `PerCompany`, whose workload namespace a
+tenant neither reads nor writes, does nobody but the company's own people
+reach the API ([A class that publishes no access
+token](../concepts/runtime.md#a-class-that-publishes-no-access-token)).
 And the access token in `status.apiAccessSecretRef` holds Crewlet's `admin`
 grant, which takes in every app, so whoever holds it can reveal every value
 in the secret store, write new ones, and invite or create the company's

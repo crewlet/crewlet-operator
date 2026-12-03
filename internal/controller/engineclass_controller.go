@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -21,6 +22,7 @@ import (
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
+	"github.com/crewlet/crewlet-operator/internal/render"
 	"github.com/crewlet/crewlet-operator/internal/secretref"
 )
 
@@ -87,11 +89,45 @@ func (r *EngineClassReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 
 	base := class.DeepCopy()
 	meta.SetStatusCondition(&class.Status.Conditions, accepted)
+	if supported := accessTokenModeSupported(class); supported != nil {
+		meta.SetStatusCondition(&class.Status.Conditions, *supported)
+	} else {
+		meta.RemoveStatusCondition(&class.Status.Conditions, crewletaiv1alpha1.ConditionAccessTokenModeSupported)
+	}
 	class.Status.ObservedGeneration = class.Generation
 	if err := r.Status().Patch(ctx, class, client.MergeFrom(base)); err != nil {
 		return ctrl.Result{}, fmt.Errorf("updating the status of EngineClass %s: %w", class.Name, err)
 	}
 	return ctrl.Result{}, nil
+}
+
+// accessTokenModeSupported is the AccessTokenModeSupported condition of a class that publishes no
+// access token, nil for one that does: False while its image, or a version a Company may name with
+// spec.runtime.version, can be older than the first engine release that admits a token by its digest.
+func accessTokenModeSupported(class *crewletaiv1alpha1.EngineClass) *metav1.Condition {
+	if render.PublishesAccessToken(class) {
+		return nil
+	}
+	var findings []string
+	if digestTokensRefusal(class, class.Spec.Engine.Image) != nil {
+		findings = append(findings, fmt.Sprintf("its engine image %s is older than %s", class.Spec.Engine.Image, minDigestTokenRelease))
+	}
+	if a := class.Spec.Engine.AllowVersionOverride; a != nil && *a {
+		findings = append(findings, "it allows spec.runtime.version, with which a Company may name an older one")
+	}
+	condition := &metav1.Condition{
+		Type: crewletaiv1alpha1.ConditionAccessTokenModeSupported, Status: metav1.ConditionTrue,
+		Reason: crewletaiv1alpha1.ReasonEngineVersionsSupported, ObservedGeneration: class.Generation,
+		Message: fmt.Sprintf("The class's engine image is %s or later, or a tag that is no version, and no Company may name "+
+			"another: its engines admit the operator's token by its SHA-256.", minDigestTokenRelease),
+	}
+	if len(findings) > 0 {
+		condition.Status, condition.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonEngineVersionsUnsupported
+		condition.Message = fmt.Sprintf("The class publishes no access token, and %s: a Company whose data pods would run an "+
+			"engine older than %s is not run. Raise the image, and every version a Company names, to %s or later.",
+			strings.Join(findings, ", and "), minDigestTokenRelease, minDigestTokenRelease)
+	}
+	return condition
 }
 
 // check returns what is wrong with a class: the reason of the first finding,

@@ -1963,3 +1963,68 @@ func TestOperateCapabilitiesTellsTheRefusalsApart(t *testing.T) {
 		})
 	}
 }
+
+// TestReadingThroughSendsTheStatusReadsToTheOperateRoutes pins what a client
+// ReadingThrough an operate client reads: the health, the fleet and the
+// integrations at their operate routes, with the operate credential, and
+// nothing at the admin routes.
+func TestReadingThroughSendsTheStatusReadsToTheOperateRoutes(t *testing.T) {
+	const credential = "operate-credential-0123456789abcdefghijklmn"
+	f := newFakeEngine(t)
+	f.handle("GET /operate/v1/health", answer(http.StatusOK,
+		`{"health":{"status":"ok","configured":true,"applied_epoch":7,"identity":"unclaimed"},"readiness":{}}`))
+	f.handle("GET /operate/v1/fleet", answer(http.StatusOK, `{"this_node":"n1","nodes":[{"id":"n1"}]}`))
+	f.handle("GET /operate/v1/integrations", answer(http.StatusOK,
+		`{"integrations":[{"key":"github","state":"attention","label":"needs attention"}]}`))
+	ctx := context.Background()
+	c := f.client().ReadingThrough(engine.New(f.server.URL, credential))
+
+	health, err := c.Health(ctx)
+	if err != nil || health.AppliedEpoch != 7 || health.Identity != engine.IdentityUnclaimed || !health.Configured {
+		t.Errorf("Health() = %+v, %v; want epoch 7, configured, unclaimed", health, err)
+	}
+	fleet, err := c.Fleet(ctx)
+	if err != nil || len(fleet.Nodes) != 1 || fleet.Nodes[0].ID != "n1" {
+		t.Errorf("Fleet() = %+v, %v; want node n1", fleet, err)
+	}
+	tools, err := c.Integrations(ctx)
+	want := []engine.IntegrationStatus{{Key: "github", State: engine.IntegrationState("attention"), Label: "needs attention"}}
+	if err != nil || !reflect.DeepEqual(tools, want) {
+		t.Errorf("Integrations() = %+v, %v; want %+v", tools, err, want)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.seen {
+		if !strings.HasPrefix(r.path, "/operate/v1/") || r.header.Get("Authorization") != "Bearer "+credential {
+			t.Errorf("%s %s carried %q, want an operate route with the operate credential",
+				r.method, r.path, r.header.Get("Authorization"))
+		}
+	}
+}
+
+// TestAFailedReadThroughTheOperateRoutesNamesItsRoute pins that a status read
+// through the operate routes fails as an OperateReadError naming the route and
+// the status it answered, still matching the refusal it wraps.
+func TestAFailedReadThroughTheOperateRoutesNamesItsRoute(t *testing.T) {
+	f := newFakeEngine(t)
+	routes := []string{"/operate/v1/health", "/operate/v1/fleet", "/operate/v1/integrations"}
+	for _, route := range routes {
+		f.handle("GET "+route, answer(http.StatusUnauthorized, `{"error":"invalid_token"}`))
+	}
+	ctx := context.Background()
+	c := f.client().ReadingThrough(engine.New(f.server.URL, "operate-credential-0123456789abcdefghijklmn"))
+	_, healthErr := c.Health(ctx)
+	_, fleetErr := c.Fleet(ctx)
+	_, toolsErr := c.Integrations(ctx)
+	for i, err := range []error{healthErr, fleetErr, toolsErr} {
+		route := routes[i]
+		failed, ok := errors.AsType[*engine.OperateReadError](err)
+		if !ok || failed.Route != route || failed.StatusCode() != http.StatusUnauthorized {
+			t.Errorf("reading %s answered %v, want an OperateReadError naming it with 401", route, err)
+			continue
+		}
+		if !errors.Is(err, engine.ErrUnauthorized) {
+			t.Errorf("reading %s answered %v, which no longer matches ErrUnauthorized", route, err)
+		}
+	}
+}

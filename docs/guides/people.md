@@ -208,7 +208,9 @@ kubectl get company acme -n acme \
 
 The way in is the access token the Company publishes in the Secret
 `status.apiAccessSecretRef` names, which holds Crewlet's `admin`, the
-permission that invites and creates people:
+permission that invites and creates people, or a founder seed ([Or seeded
+with the Company](#or-seeded-with-the-company)), the one way in where the
+class publishes no access token (`spec.accessToken: None`):
 
 ```bash
 kubectl get secret acme-api-access -n acme -o jsonpath='{.data.token}' | base64 -d; echo

@@ -390,6 +390,11 @@ const (
 	// routes run the deployment, not the company.
 	ConditionOperateServed = "OperateServed"
 
+	// ConditionCredentialsPlaced is False while a Secret the operator did not make sits where the
+	// class's other accessToken mode keeps its credentials; the operator neither reads nor deletes
+	// it. Reported only while one is there; not part of Ready.
+	ConditionCredentialsPlaced = "CredentialsPlaced"
+
 	// ConditionExposed reports whether the routes the EngineClass asks for
 	// exist and were accepted.
 	ConditionExposed = "Exposed"
@@ -597,6 +602,12 @@ const (
 	// be asked, or answered something else.
 	ReasonOperateNotReported = "OperateNotReported"
 
+	// ReasonOperateReadFailed is EngineHealthy, IdentityClaimed,
+	// OperateServed and each Integration's Healthy at Unknown: a class that
+	// publishes no access token reads them through the operate routes, and a
+	// read failed. The message names the route and what it answered.
+	ReasonOperateReadFailed = "OperateReadFailed"
+
 	// ReasonAPITokensInvalid is RuntimeReady=False when the company's API
 	// tokens Secret, as another controller supplies it, lacks a token or
 	// holds one shorter than 43 characters (32 random bytes in base64url)
@@ -619,6 +630,37 @@ const (
 	// engine's API tokens. The operator never rewrites the Secret; the
 	// message says what to repair.
 	ReasonOperateCredentialInvalid = "OperateCredentialInvalid"
+
+	// ReasonAccessTokenWithdrawn is RuntimeReady=False while the data pods' template still admits a
+	// token the class withdrew (status.apiTokens) and something keeps the operator from writing one
+	// without it: the engine is stopped until it can. The message names what.
+	ReasonAccessTokenWithdrawn = "AccessTokenWithdrawn"
+
+	// ReasonAccessTokenModeUnsupported is RuntimeReady=False while the class publishes no access token
+	// and the image the data pods would run is tagged older than v1.1.0 (v1.0 reads as v1.0.0, and
+	// v1.1.0-rc.1 is older): the engine is not run. A tag that is no version (main, a digest) is taken as able.
+	ReasonAccessTokenModeUnsupported = "AccessTokenModeUnsupported"
+
+	// ReasonTokenRecordFull is RuntimeReady=False while a rollout that has not finished would leave more
+	// earlier tokens than status.apiTokens.previous holds: the engine is stopped until no data pod runs
+	// an earlier crewlet.yaml, and none is dropped from the record meanwhile.
+	ReasonTokenRecordFull = "TokenRecordFull"
+
+	// ConditionAccessTokenModeSupported, on an EngineClass whose accessToken is None, is False while
+	// its engine image is tagged older than v1.1.0 or it allows spec.runtime.version, with which a
+	// Company may name one: such a Company's engine is not run. Absent on a class that publishes one.
+	ConditionAccessTokenModeSupported = "AccessTokenModeSupported"
+
+	// ReasonEngineVersionsSupported is AccessTokenModeSupported=True.
+	ReasonEngineVersionsSupported = "EngineVersionsSupported"
+
+	// ReasonEngineVersionsUnsupported is AccessTokenModeSupported=False; the message says which.
+	ReasonEngineVersionsUnsupported = "EngineVersionsUnsupported"
+
+	// ReasonCredentialsLeftBehind is CredentialsPlaced=False: the message
+	// names the Secret the operator did not make, which it neither reads
+	// nor deletes.
+	ReasonCredentialsLeftBehind = "CredentialsLeftBehind"
 
 	// ReasonObjectCredentialsInvalid is RuntimeReady=False when a key of the
 	// Company's spec.objects.credentialsSecretRef holds a ${NAME} reference.

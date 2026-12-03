@@ -175,12 +175,16 @@ func preflightRunning(image, more string) *imageRefusal {
 // that cannot be reached, or one that runs no document yet. The preflight
 // then validates crewlet.yaml alone, since holding an upgrade on an engine
 // that cannot answer would keep a broken engine from the image that fixes it.
-func (r *CompanyReconciler) activeDocument(ctx context.Context, c *crewletaiv1alpha1.Company) string {
+func (r *CompanyReconciler) activeDocument(
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+) string {
 	if r.Engines == nil {
 		return ""
 	}
 	log := logf.FromContext(ctx)
-	e, err := r.Engines.Engine(ctx, c)
+	// The operator's own token under every class: no operate route serves the
+	// document (GET /operate/v1/revision answers only its digest).
+	e, err := r.Engines.Engine(ctx, c, class)
 	if err != nil {
 		log.Info("Preflight validates crewlet.yaml alone: the engine cannot be reached", "reason", err.Error())
 		return ""
@@ -208,7 +212,7 @@ func (r *CompanyReconciler) startPreflight(
 	}
 	data := map[string][]byte{configFile: config}
 	args := []string{"validate", configFlag, preflightDir + "/" + configFile}
-	if document := r.activeDocument(ctx, c); document != "" {
+	if document := r.activeDocument(ctx, c, class); document != "" {
 		data[preflightDocument] = []byte(document)
 		args = append(args, "-company", preflightDir+"/"+preflightDocument)
 	}

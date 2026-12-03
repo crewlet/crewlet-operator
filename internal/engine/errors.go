@@ -228,6 +228,25 @@ type APIError struct {
 	Outcome string
 }
 
+// OperateReadError is a status read through the operate routes
+// (ReadingThrough) that failed: Route is the path asked, Err what came back.
+type OperateReadError struct {
+	Route string
+	Err   error
+}
+
+func (e *OperateReadError) Error() string { return "GET " + e.Route + ": " + e.Err.Error() }
+
+func (e *OperateReadError) Unwrap() error { return e.Err }
+
+// StatusCode is the HTTP status the route answered, 0 when nothing answered.
+func (e *OperateReadError) StatusCode() int {
+	if answer, ok := errors.AsType[*APIError](e.Err); ok {
+		return answer.StatusCode
+	}
+	return 0
+}
+
 func (e *APIError) Error() string {
 	var b strings.Builder
 	b.WriteString("engine answered ")

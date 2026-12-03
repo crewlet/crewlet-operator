@@ -1036,13 +1036,21 @@ func routeNamespaces(
 func (r *CompanyReconciler) deleteControlled(
 	ctx context.Context, c *crewletaiv1alpha1.Company, gvk schema.GroupVersionKind, name string,
 ) error {
+	return r.deleteControlledIn(ctx, c, gvk, engineNamespace(c), name)
+}
+
+// deleteControlledIn is deleteControlled in another namespace, the Company's
+// own for what it publishes to its consumers.
+func (r *CompanyReconciler) deleteControlledIn(
+	ctx context.Context, c *crewletaiv1alpha1.Company, gvk schema.GroupVersionKind, namespace, name string,
+) error {
 	obj := &metav1.PartialObjectMetadata{}
 	obj.SetGroupVersionKind(gvk)
-	if err := r.Get(ctx, types.NamespacedName{Namespace: engineNamespace(c), Name: name}, obj); err != nil {
+	if err := r.Get(ctx, types.NamespacedName{Namespace: namespace, Name: name}, obj); err != nil {
 		if apierrors.IsNotFound(err) {
 			return nil
 		}
-		return fmt.Errorf("reading %s %s/%s: %w", gvk.Kind, engineNamespace(c), name, err)
+		return fmt.Errorf("reading %s %s/%s: %w", gvk.Kind, namespace, name, err)
 	}
 	return r.deleteIfControlled(ctx, c, obj)
 }

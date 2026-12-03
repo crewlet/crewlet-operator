@@ -1450,9 +1450,11 @@ type RetentionSettings struct {
 // read its work: Crewlet's operate block
 // (https://github.com/crewlet/crewlet/blob/main/docs/guides/operate.md). The
 // operator mints one credential per company, in the Secret <company>-operate
-// under the key credential (OperateCredentialKey), and writes only its SHA-256
-// into the data pods' crewlet.yaml, so that file opens nothing. A seat pod
-// serves no operate route.
+// beside the engine, or, where the class's accessToken is None, in the Secret
+// <company namespace>.<company>-operate in the operator's own namespace, under
+// the key credential (OperateCredentialKey), and writes only its SHA-256 into
+// the data pods' crewlet.yaml, so that file opens nothing. A seat pod serves no
+// operate route.
 type OperateSettings struct {
 	// allowedSources are the address blocks the operator's pods call the
 	// engine from, as the engine sees the caller. List the narrowest blocks
@@ -1470,6 +1472,22 @@ type OperateSettings struct {
 	// +kubebuilder:validation:XValidation:rule="self.all(c, isCIDR(c) && cidr(c).prefixLength() > 0 && string(cidr(c).masked()) == c)",message="allowedSources must be canonical CIDRs such as 10.244.0.0/16 or fd00::/8, narrower than /0: a /0 lets every address call the operate routes"
 	AllowedSources []string `json:"allowedSources,omitempty"`
 }
+
+// AccessTokenPolicy is whether a class's companies get an access token for
+// their consumers.
+// +kubebuilder:validation:Enum=Publish;None
+type AccessTokenPolicy string
+
+// The access token policies.
+const (
+	// AccessTokenPublish mints an access token per company, which holds
+	// Crewlet's admin grant, and publishes it in the Secret the Company's
+	// status.apiAccessSecretRef names.
+	AccessTokenPublish AccessTokenPolicy = "Publish"
+	// AccessTokenNone mints no access token and publishes none: the engine
+	// knows the operator's own token alone.
+	AccessTokenNone AccessTokenPolicy = "None"
+)
 
 // SecondFactor is whether the companies of a class must require a second factor
 // of a person signing in with a password, or may let them sign in with the
@@ -1654,6 +1672,7 @@ type DictationSettings struct {
 // +kubebuilder:validation:XValidation:rule="!has(self.exposure) || !has(self.exposure.webhooks) || !has(self.exposure.webhooks.external) || (has(self.networkPolicy) && has(self.networkPolicy.mode) && self.networkPolicy.mode == 'Isolated')",message="webhooks.external.forwarders apply to networkPolicy mode Isolated only: no other mode has a policy to admit them to"
 // +kubebuilder:validation:XValidation:rule="self.namespaces.mode != 'PerCompany' || self.networkPolicy.mode == 'Isolated'",message="namespaces mode PerCompany needs networkPolicy mode Isolated: the operator denies every connection in a company's namespaces that a policy does not admit, and only Isolated admits the engine's own"
 // +kubebuilder:validation:XValidation:rule="self.namespaces.mode != 'PerCompany' || (has(self.networkPolicy.egress) && has(self.networkPolicy.egress.exceptCIDRs))",message="namespaces mode PerCompany needs networkPolicy.egress.exceptCIDRs: the cluster's pod, Service and node networks, which a box may never reach"
+// +kubebuilder:validation:XValidation:rule="!has(self.accessToken) || self.accessToken != 'None' || has(self.operate)",message="accessToken None needs operate: with no access token published, the operator reads each engine's health, fleet and integrations through the operate routes alone"
 // +kubebuilder:validation:XValidation:rule="!has(self.operate) || !has(self.exposure) || !has(self.exposure.api) || !has(self.exposure.api.mode) || self.exposure.api.mode == 'ClusterInternal' || has(self.exposure.trustedProxies)",message="operate with an API route (exposure.api mode Gateway or Ingress) needs exposure.trustedProxies: without them the engine reads the route's proxy as the caller of every routed request, which allowedSources may hold, and an Ingress cannot keep the operate routes off the route"
 // +kubebuilder:validation:XValidation:rule="self.namespaces.mode != 'PerCompany' || !has(self.engine.imagePullSecrets)",message="engine.imagePullSecrets cannot be used with namespaces mode PerCompany: they name Secrets in the namespace the engine runs in, which the operator creates, and it copies no pull Secret there; pull through a registry the nodes are credentialed for"
 type EngineClassSpec struct {
@@ -1770,6 +1789,19 @@ type EngineClassSpec struct {
 	// company's data pod.
 	// +optional
 	Operate OperateSettings `json:"operate,omitzero"`
+
+	// accessToken is whether each company's engine gets a token for its
+	// consumers beside the operator's own: Publish, the default, mints one
+	// and publishes it with the API's address in the Secret the Company's
+	// status.apiAccessSecretRef names; None mints and publishes none, so no
+	// bearer token but the operator's opens the engine's API, and the
+	// company's first person comes from its founder seed (spec.founder).
+	// The operator then reads each engine's health, fleet and integrations
+	// through the operate routes, so None needs spec.operate. Crewlet's
+	// api.auth.tokens. A change restarts each company's data pod.
+	// +optional
+	// +default="Publish"
+	AccessToken AccessTokenPolicy `json:"accessToken,omitempty"`
 }
 
 // EngineClassStatus is what the operator observed about an EngineClass.

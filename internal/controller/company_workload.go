@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -1137,14 +1138,10 @@ func engineImage(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineCl
 	if floor == "" {
 		return image, nil
 	}
-	want, err := utilversion.ParseSemantic(tagOf(image))
-	if err != nil {
+	want, ran := semver(tagOf(image)), semver(floor)
+	if want == nil || ran == nil {
 		// A tag that is no version (latest, a branch) cannot be ordered;
 		// whoever names one has taken the ordering on themselves.
-		return image, nil
-	}
-	ran, err := utilversion.ParseSemantic(floor)
-	if err != nil {
 		return image, nil
 	}
 	if want.LessThan(ran) {
@@ -1182,13 +1179,22 @@ func versionFloor(c *crewletaiv1alpha1.Company, claims []corev1.PersistentVolume
 	return floor
 }
 
-// semver parses a semantic version, or returns nil for anything else.
+// twoPartVersion is a tag of two numeric parts, such as v1.0 or 1.0.
+var twoPartVersion = regexp.MustCompile(`^v?(\d+)\.(\d+)$`)
+
+// semver parses a version: a semantic version, with or without its v, or two numeric parts read
+// as X.Y.0; nil for anything else (main, V1.0.0, v1, v01.0, v1.0.0_1). The one version parser:
+// the downgrade floor and the token-digest gate both read versions with it.
 func semver(s string) *utilversion.Version {
-	v, err := utilversion.ParseSemantic(s)
-	if err != nil {
-		return nil
+	if v, err := utilversion.ParseSemantic(s); err == nil {
+		return v
 	}
-	return v
+	if m := twoPartVersion.FindStringSubmatch(s); m != nil {
+		if v, err := utilversion.ParseSemantic(m[1] + "." + m[2] + ".0"); err == nil {
+			return v
+		}
+	}
+	return nil
 }
 
 // recordVersionOnClaims sets EngineVersionAnnotation on every data volume

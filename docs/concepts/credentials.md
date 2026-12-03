@@ -264,7 +264,7 @@ its own:
 
 | Crewlet position | Filled from |
 |---|---|
-| `api.auth.tokens[].token` | Secret `<company>-api-tokens`, which the operator generates once (or a platform supplies): key `operator` for the operator's own token, `access` for the one published in `status.apiAccessSecretRef` |
+| `api.auth.tokens[].token` | Secret `<company>-api-tokens`, which the operator generates once (or a platform supplies): key `operator` for the operator's own token, `access` for the one published in `status.apiAccessSecretRef`, where the class's `accessToken` is `Publish`. Where it is `None`, the operator's token is kept in the operator's own namespace and given as `api.auth.tokens[].token_sha256`, its SHA-256 alone |
 | `secrets.keys[].material` | Secret `<company>-keyring`, which the operator generates once (or a platform supplies): one key per keyring key, the annotation `crewlet.ai/active-key-id` naming the one that seals |
 | `store.objects.s3.secret_access_key` | `Company.spec.objects.credentialsSecretRef`: `SecretReference`, key `secretAccessKey` (`S3SecretAccessKeyKey`); unset, the pod's own identity |
 | `stream.token` | Not offered. The data pod runs Crewlet's embedded broker, which needs no token; an external NATS cluster (`stream.type: nats`), where Crewlet reads one, is not offered. |
@@ -294,7 +294,13 @@ document. The operator handles them without a field:
   namespace. A token for consumers of the engine's API (a control plane, a
   dashboard) is published in the Secret named by
   `Company.status.apiAccessSecretRef`; the operator uses a token of its own,
-  so revoking the consumers' token never locks the operator out.
+  so revoking the consumers' token never locks the operator out. A class whose
+  `accessToken` is `None` has no consumers' token minted or published at all:
+  the engine knows the operator's token alone, as its SHA-256, the operator
+  keeps that token and the operate credential in its own namespace, out of
+  every tenant's reach, and reads the engine's status with the operate
+  credential
+  ([A class that publishes no access token](runtime.md#a-class-that-publishes-no-access-token)).
 - **The founder's invitation link** (`Company.spec.founder`) is a reference
   too: the Secret `invitationSecretRef` names holds the link's secret, which
   whoever provisions the company minted and delivers. The engine's

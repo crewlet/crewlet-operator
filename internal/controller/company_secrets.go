@@ -151,17 +151,27 @@ func (r *CompanyReconciler) dataClaims(ctx context.Context, c *crewletaiv1alpha1
 }
 
 // ensureAPITokens returns the company's API tokens Secret, creating it with
-// two fresh tokens if it does not exist. It is never rewritten either: the
-// consumers of the access token hold a copy of it.
-func (r *CompanyReconciler) ensureAPITokens(ctx context.Context, c *crewletaiv1alpha1.Company) (*corev1.Secret, *held, error) {
-	return r.ensureGenerated(ctx, c, apiTokensSecretName(c), componentAPI, func() (*corev1.Secret, *held, error) {
+// fresh tokens if it does not exist: the operator's own, and the access token
+// where the class publishes one. A token is never rewritten: the consumers of
+// the access token hold a copy of it.
+//
+// Under a class that publishes no access token the Secret is the operator's
+// alone, in its own namespace (credentialsKey).
+func (r *CompanyReconciler) ensureAPITokens(
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+) (*corev1.Secret, *held, error) {
+	key, ok := credentialsKey(c, class, r.OperatorNamespace, apiTokensSecretName(c))
+	if !ok {
+		return nil, credentialsNotPlaced(crewletaiv1alpha1.ReasonAPITokensInvalid), nil
+	}
+	return r.ensureGeneratedIn(ctx, c, key.Namespace, key.Name, componentAPI, func() (*corev1.Secret, *held, error) {
 		data := map[string][]byte{}
-		for _, id := range []string{render.TokenOperator, render.TokenAccess} {
-			token := make([]byte, apiTokenBytes)
-			if _, err := rand.Read(token); err != nil {
-				return nil, nil, fmt.Errorf("generating the %s API token: %w", id, err)
+		for _, id := range tokenIDs(class) {
+			token, err := newAPIToken(id)
+			if err != nil {
+				return nil, nil, err
 			}
-			data[id] = []byte(base64.RawURLEncoding.EncodeToString(token))
+			data[id] = token
 		}
 		return &corev1.Secret{Data: data}, nil, nil
 	})
@@ -171,8 +181,16 @@ func (r *CompanyReconciler) ensureAPITokens(ctx context.Context, c *crewletaiv1a
 // creating it with a fresh credential if it does not exist. It is never
 // rewritten: the data pods' crewlet.yaml holds the digest of the one it holds,
 // and a platform may supply it from its own store instead (ensureGenerated).
-func (r *CompanyReconciler) ensureOperateCredential(ctx context.Context, c *crewletaiv1alpha1.Company) (*corev1.Secret, *held, error) {
-	return r.ensureGenerated(ctx, c, operateSecretName(c), componentOperate, func() (*corev1.Secret, *held, error) {
+// Under a class that publishes no access token it is in the operator's own
+// namespace (credentialsKey).
+func (r *CompanyReconciler) ensureOperateCredential(
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+) (*corev1.Secret, *held, error) {
+	key, ok := credentialsKey(c, class, r.OperatorNamespace, operateSecretName(c))
+	if !ok {
+		return nil, credentialsNotPlaced(crewletaiv1alpha1.ReasonOperateCredentialInvalid), nil
+	}
+	return r.ensureGeneratedIn(ctx, c, key.Namespace, key.Name, componentOperate, func() (*corev1.Secret, *held, error) {
 		credential := make([]byte, apiTokenBytes)
 		if _, err := rand.Read(credential); err != nil {
 			return nil, nil, fmt.Errorf("generating the operate credential: %w", err)
@@ -217,6 +235,24 @@ func checkOperateCredential(operate, tokens *corev1.Secret) *held {
 	}
 }
 
+// tokenIDs are the ids of the API tokens a class's companies' engines hold.
+func tokenIDs(class *crewletaiv1alpha1.EngineClass) []string {
+	if render.PublishesAccessToken(class) {
+		return []string{render.TokenOperator, render.TokenAccess}
+	}
+	return []string{render.TokenOperator}
+}
+
+// newAPIToken is a fresh API token: apiTokenBytes random bytes in unpadded
+// base64url.
+func newAPIToken(id string) ([]byte, error) {
+	token := make([]byte, apiTokenBytes)
+	if _, err := rand.Read(token); err != nil {
+		return nil, fmt.Errorf("generating the %s API token: %w", id, err)
+	}
+	return []byte(base64.RawURLEncoding.EncodeToString(token)), nil
+}
+
 // ensureGenerated returns the Secret of the name given, creating it from
 // generate when it does not exist, and never changes the data of a Secret
 // that does. generate may refuse, with the hold it puts on the pods.
@@ -237,31 +273,56 @@ func (r *CompanyReconciler) ensureGenerated(
 	ctx context.Context, c *crewletaiv1alpha1.Company, name, component string,
 	generate func() (*corev1.Secret, *held, error),
 ) (*corev1.Secret, *held, error) {
+	return r.ensureGeneratedIn(ctx, c, engineNamespace(c), name, component, generate)
+}
+
+// ensureGeneratedIn is ensureGenerated in the namespace given: beside the
+// engine, or the operator's own, whose Secrets carry the Company's labels and
+// no owner reference.
+func (r *CompanyReconciler) ensureGeneratedIn(
+	ctx context.Context, c *crewletaiv1alpha1.Company, namespace, name, component string,
+	generate func() (*corev1.Secret, *held, error),
+) (*corev1.Secret, *held, error) {
+	operators := namespace != engineNamespace(c)
+	labels := labelsFor(c, component)
+	if operators {
+		labels = operatorSecretLabels(c, component)
+	}
 	secret := &corev1.Secret{}
-	err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: engineNamespace(c), Name: name}, secret)
+	err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: namespace, Name: name}, secret)
+	if err == nil && operators && madeForCompany(secret, c) && secret.Labels[crewletaiv1alpha1.CompanyUIDLabel] != string(c.UID) {
+		// AN EARLIER COMPANY OF THIS NAME LEFT IT, its finalizer removed
+		// by force: nothing collects a Secret in the operator's namespace,
+		// and its credentials are not this Company's to take over.
+		uid := secret.UID
+		if err := client.IgnoreNotFound(r.Delete(ctx, secret, client.Preconditions{UID: &uid})); err != nil {
+			return nil, nil, fmt.Errorf("deleting Secret %s/%s of an earlier Company: %w", namespace, name, err)
+		}
+		err = apierrors.NewNotFound(corev1.Resource("secrets"), name)
+	}
 	switch {
 	case apierrors.IsNotFound(err):
 		secret, h, err := generate()
 		if h != nil || err != nil {
 			return nil, h, err
 		}
-		secret.Namespace, secret.Name = engineNamespace(c), name
-		secret.Labels = labelsFor(c, component)
+		secret.Namespace, secret.Name = namespace, name
+		secret.Labels = labels
 		secret.Type = corev1.SecretTypeOpaque
 		if err := setController(c, secret, r.Scheme()); err != nil {
-			return nil, nil, fmt.Errorf("owning Secret %s/%s: %w", engineNamespace(c), name, err)
+			return nil, nil, fmt.Errorf("owning Secret %s/%s: %w", namespace, name, err)
 		}
 		// Create, never apply: a create fails if the Secret appeared in the
 		// meantime, where an apply would overwrite it.
 		if err := r.Create(ctx, secret, client.FieldOwner(FieldOwner)); err != nil {
-			return nil, nil, fmt.Errorf("creating Secret %s/%s: %w", engineNamespace(c), name, err)
+			return nil, nil, fmt.Errorf("creating Secret %s/%s: %w", namespace, name, err)
 		}
 		return secret, nil, nil
 	case err != nil:
-		return nil, nil, fmt.Errorf("reading Secret %s/%s: %w", engineNamespace(c), name, err)
+		return nil, nil, fmt.Errorf("reading Secret %s/%s: %w", namespace, name, err)
 	}
 
-	if runsElsewhere(c) && controlledBy(secret, c) {
+	if operators || (runsElsewhere(c) && controlledBy(secret, c)) {
 		return secret, nil, nil
 	}
 	if owner := metav1.GetControllerOf(secret); owner != nil {
@@ -269,24 +330,24 @@ func (r *CompanyReconciler) ensureGenerated(
 			return nil, &held{
 				reason: crewletaiv1alpha1.ReasonPreviousCompanyObjects,
 				message: fmt.Sprintf("Secret %s/%s belongs to an earlier Company %s, which was deleted; the garbage collector "+
-					"deletes it, and the pods wait until it has.", engineNamespace(c), name, c.Name),
+					"deletes it, and the pods wait until it has.", namespace, name, c.Name),
 			}, nil
 		}
 		return secret, nil, nil
 	}
 	base := secret.DeepCopy()
 	if err := setController(c, secret, r.Scheme()); err != nil {
-		return nil, nil, fmt.Errorf("adopting Secret %s/%s: %w", engineNamespace(c), name, err)
+		return nil, nil, fmt.Errorf("adopting Secret %s/%s: %w", namespace, name, err)
 	}
 	if secret.Labels == nil {
 		secret.Labels = map[string]string{}
 	}
-	maps.Copy(secret.Labels, labelsFor(c, component))
+	maps.Copy(secret.Labels, labels)
 	// The patch carries the metadata only; the optimistic lock makes it fail
 	// rather than apply to a Secret someone changed since it was read.
 	patch := client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})
 	if err := r.Patch(ctx, secret, patch, client.FieldOwner(FieldOwner)); err != nil {
-		return nil, nil, fmt.Errorf("adopting Secret %s/%s: %w", engineNamespace(c), name, err)
+		return nil, nil, fmt.Errorf("adopting Secret %s/%s: %w", namespace, name, err)
 	}
 	return secret, nil, nil
 }
@@ -306,9 +367,9 @@ func isPreviousCompany(owner *metav1.OwnerReference, c *crewletaiv1alpha1.Compan
 // be handed an empty one, and a short one opens the company's configuration
 // and secret store to whoever guesses it. The operator never rewrites the
 // Secret, since the consumers of the access token hold a copy of it.
-func checkTokens(tokens *corev1.Secret) *held {
+func checkTokens(tokens *corev1.Secret, class *crewletaiv1alpha1.EngineClass) *held {
 	var problems []string
-	for _, id := range []string{render.TokenOperator, render.TokenAccess} {
+	for _, id := range tokenIDs(class) {
 		switch token := tokens.Data[id]; {
 		case len(token) == 0:
 			problems = append(problems, "it has no key "+id)
@@ -323,10 +384,10 @@ func checkTokens(tokens *corev1.Secret) *held {
 	}
 	return &held{
 		reason: crewletaiv1alpha1.ReasonAPITokensInvalid,
-		message: fmt.Sprintf("Secret %s/%s does not hold the engine's API tokens: %s. Each of %s and %s must be at least %d "+
+		message: fmt.Sprintf("Secret %s/%s does not hold the engine's API tokens: %s. Each of %s must be at least %d "+
 			"characters of base64, base64url or hex, as long as %d random bytes in unpadded base64url (`openssl rand -base64 32` "+
 			"prints one); or delete the Secret to have the operator generate it.",
-			tokens.Namespace, tokens.Name, strings.Join(problems, "; "), render.TokenOperator, render.TokenAccess,
+			tokens.Namespace, tokens.Name, strings.Join(problems, "; "), strings.Join(tokenIDs(class), " and "),
 			minAPITokenLength, apiTokenBytes),
 	}
 }
@@ -342,7 +403,8 @@ func keyringOf(secret *corev1.Secret) render.Keyring {
 	return render.Keyring{ActiveKeyID: secret.Annotations[KeyringActiveKeyAnnotation], Keys: keys}
 }
 
-// tokensOf reads the API tokens a tokens Secret holds.
+// tokensOf reads the API tokens a tokens Secret holds. render.Bootstrap gives
+// the engine the access token only where the class publishes one.
 func tokensOf(secret *corev1.Secret) render.APITokens {
 	return render.APITokens{
 		Operator: string(secret.Data[render.TokenOperator]),
@@ -608,6 +670,46 @@ func (r *CompanyReconciler) orphanKeyring(ctx context.Context, c *crewletaiv1alp
 	patch := client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})
 	if err := r.Patch(ctx, secret, patch, client.FieldOwner(FieldOwner)); err != nil {
 		return fmt.Errorf("keeping the keyring Secret %s/%s: %w", engineNamespace(c), secret.Name, err)
+	}
+	return nil
+}
+
+// operatorSecretKey is where the operator keeps a Company's Secret of the
+// name given in its own namespace: named for the Company's namespace too,
+// which holds no dot.
+func operatorSecretKey(c *crewletaiv1alpha1.Company, operatorNamespace, name string) types.NamespacedName {
+	return types.NamespacedName{Namespace: operatorNamespace, Name: c.Namespace + "." + name}
+}
+
+// deleteOperatorSecret deletes the Secret of the name given that the operator
+// keeps in its own namespace for the Company (operatorSecretKey), when it
+// made it.
+func (r *CompanyReconciler) deleteOperatorSecret(ctx context.Context, c *crewletaiv1alpha1.Company, name string) error {
+	if r.OperatorNamespace == "" {
+		return nil
+	}
+	key := operatorSecretKey(c, r.OperatorNamespace, name)
+	secret := &corev1.Secret{}
+	if err := r.APIReader.Get(ctx, key, secret); err != nil {
+		return client.IgnoreNotFound(err)
+	}
+	if !madeForCompany(secret, c) {
+		return nil
+	}
+	err := r.Delete(ctx, secret, client.Preconditions{UID: &secret.UID})
+	if client.IgnoreNotFound(err) != nil {
+		return fmt.Errorf("deleting Secret %s: %w", key, err)
+	}
+	return nil
+}
+
+// deleteOperatorSecrets deletes every Secret the operator keeps in its own
+// namespace for the Company, which no owner reference collects.
+func (r *CompanyReconciler) deleteOperatorSecrets(ctx context.Context, c *crewletaiv1alpha1.Company) error {
+	for _, name := range []string{apiTokensSecretName(c), operateSecretName(c)} {
+		if err := r.deleteOperatorSecret(ctx, c, name); err != nil {
+			return err
+		}
 	}
 	return nil
 }

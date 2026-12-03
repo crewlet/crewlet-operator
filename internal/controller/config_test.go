@@ -57,6 +57,20 @@ type testEngines struct {
 	// writes to its engine (a dry run is no write), before the engine sees
 	// it: what the cluster holds at that moment is what a spec asserts.
 	applies map[types.NamespacedName]func(document []byte)
+	// refused are the Companies whose operate routes the operator reaches
+	// with a credential the engine does not hold the digest of.
+	refused map[types.NamespacedName]bool
+}
+
+// refuseOperate has the Company's operate routes refuse the operator's
+// credential from now on, as after the engine's grant changed under it.
+func (t *testEngines) refuseOperate(key types.NamespacedName) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.refused == nil {
+		t.refused = map[types.NamespacedName]bool{}
+	}
+	t.refused[key] = true
 }
 
 // watchApplies calls hook with each document the reconciler writes to the
@@ -101,7 +115,7 @@ func (t *testEngines) set(key types.NamespacedName, e *enginetest.Engine) {
 	t.engines[key] = e
 }
 
-func (t *testEngines) Engine(_ context.Context, c *crewletaiv1alpha1.Company) (*engine.Client, error) {
+func (t *testEngines) Engine(_ context.Context, c *crewletaiv1alpha1.Company, _ *crewletaiv1alpha1.EngineClass) (*engine.Client, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	e, ok := t.engines[client.ObjectKeyFromObject(c)]
@@ -116,12 +130,15 @@ func (t *testEngines) Engine(_ context.Context, c *crewletaiv1alpha1.Company) (*
 	return e.Client(), nil
 }
 
-func (t *testEngines) Operate(_ context.Context, c *crewletaiv1alpha1.Company) (*engine.Client, error) {
+func (t *testEngines) Operate(_ context.Context, c *crewletaiv1alpha1.Company, _ *crewletaiv1alpha1.EngineClass) (*engine.Client, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	e, ok := t.engines[client.ObjectKeyFromObject(c)]
 	if !ok {
 		return nil, fmt.Errorf("no engine runs for Company %s/%s", c.Namespace, c.Name)
+	}
+	if t.refused[client.ObjectKeyFromObject(c)] {
+		return engine.New(e.URL, "an-operate-credential-the-engine-never-held"), nil
 	}
 	return e.OperateClient(), nil
 }
@@ -388,6 +405,23 @@ var _ = Describe("Company config", Ordered, func() {
 	}
 	// applied waits until the Company's document is applied and returns
 	// the Company then.
+	// rolledOut writes RuntimeReady as the runtime reconciler does once
+	// every data pod runs the current crewlet.yaml, or before.
+	rolledOut := func(c *crewletaiv1alpha1.Company, done bool) {
+		GinkgoHelper()
+		Eventually(func(g Gomega) {
+			got := &crewletaiv1alpha1.Company{}
+			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), got)).To(Succeed())
+			before := got.DeepCopy()
+			ready := metav1.Condition{Type: crewletaiv1alpha1.ConditionRuntimeReady, Status: metav1.ConditionFalse,
+				Reason: crewletaiv1alpha1.ReasonPodsNotReady, ObservedGeneration: got.Generation}
+			if done {
+				ready.Status, ready.Reason = metav1.ConditionTrue, crewletaiv1alpha1.ReasonPodsReady
+			}
+			meta.SetStatusCondition(&got.Status.Conditions, ready)
+			g.Expect(k8sClient.Status().Patch(ctx, got, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))).To(Succeed())
+		}).WithTimeout(settle).Should(Succeed())
+	}
 	applied := func(c *crewletaiv1alpha1.Company, reason string) *crewletaiv1alpha1.Company {
 		GinkgoHelper()
 		Eventually(reasonOf(c, crewletaiv1alpha1.ConditionConfigApplied)).WithTimeout(settle).Should(Equal(reason))
@@ -1817,26 +1851,9 @@ var _ = Describe("Company config", Ordered, func() {
 
 	It("reports whether the engine serves its operate routes to the operator, and drops that when the class grants none", func() {
 		granted := &crewletaiv1alpha1.EngineClass{Name: namespace + "-operate", Spec: *class.Spec.DeepCopy()}
-		granted.Spec.Operate.AllowedSources = []string{"127.0.0.0/8"}
+		granted.Spec.Operate.AllowedSources = []string{loopback}
 		Expect(k8sClient.Create(ctx, granted)).To(Succeed())
 		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, granted)).To(Succeed()) })
-		// rolledOut writes RuntimeReady as the runtime reconciler does once
-		// every data pod runs the current crewlet.yaml, or before.
-		rolledOut := func(c *crewletaiv1alpha1.Company, done bool) {
-			GinkgoHelper()
-			Eventually(func(g Gomega) {
-				got := &crewletaiv1alpha1.Company{}
-				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), got)).To(Succeed())
-				before := got.DeepCopy()
-				ready := metav1.Condition{Type: crewletaiv1alpha1.ConditionRuntimeReady, Status: metav1.ConditionFalse,
-					Reason: crewletaiv1alpha1.ReasonPodsNotReady, ObservedGeneration: got.Generation}
-				if done {
-					ready.Status, ready.Reason = metav1.ConditionTrue, crewletaiv1alpha1.ReasonPodsReady
-				}
-				meta.SetStatusCondition(&got.Status.Conditions, ready)
-				g.Expect(k8sClient.Status().Patch(ctx, got, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))).To(Succeed())
-			}).WithTimeout(settle).Should(Succeed())
-		}
 		operated := func(name string, opts ...enginetest.Option) *crewletaiv1alpha1.Company {
 			GinkgoHelper()
 			startEngine(name, opts...)
@@ -1852,7 +1869,7 @@ var _ = Describe("Company config", Ordered, func() {
 		}
 
 		By("waiting while the data pods roll, without asking the engine")
-		served := operated("operated", enginetest.WithOperate("127.0.0.0/8"))
+		served := operated("operated", enginetest.WithOperate(loopback))
 		Eventually(reasonOf(served, crewletaiv1alpha1.ConditionOperateServed)).WithTimeout(settle).
 			Should(Equal(crewletaiv1alpha1.ReasonOperateNotReported))
 		By("reading the capabilities with the credential the engine holds the digest of, once they have")
@@ -1884,6 +1901,115 @@ var _ = Describe("Company config", Ordered, func() {
 			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(served), served)).To(Succeed())
 			return meta.FindStatusCondition(served.Status.Conditions, crewletaiv1alpha1.ConditionOperateServed)
 		}).WithTimeout(settle).Should(BeNil())
+	})
+
+	It("reads the status of a company whose class publishes no access token through the operate routes", func() {
+		none := &crewletaiv1alpha1.EngineClass{Name: namespace + "-no-access", Spec: *class.Spec.DeepCopy()}
+		none.Spec.AccessToken = crewletaiv1alpha1.AccessTokenNone
+		none.Spec.Operate.AllowedSources = []string{loopback}
+		Expect(k8sClient.Create(ctx, none)).To(Succeed())
+		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, none)).To(Succeed()) })
+		onClass := func(name string, opts ...enginetest.Option) *crewletaiv1alpha1.Company {
+			GinkgoHelper()
+			startEngine(name, opts...)
+			secret(name+"-llm", map[string]string{llmKey: "k1"})
+			c := company(name, crewletaiv1alpha1.ManagementPolicyEnforce, "ana")
+			Eventually(func(g Gomega) {
+				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), c)).To(Succeed())
+				c.Spec.EngineClassName = none.Name
+				g.Expect(k8sClient.Update(ctx, c)).To(Succeed())
+			}).WithTimeout(settle).Should(Succeed())
+			standIn(c)
+			return c
+		}
+
+		By("verifying the apply and reporting the alarms and the first person through the grant")
+		read := onClass("tokenless", enginetest.WithOperate(loopback))
+		applied(read, crewletaiv1alpha1.ReasonApplied)
+		Eventually(reasonOf(read, crewletaiv1alpha1.ConditionEngineHealthy)).WithTimeout(settle).
+			Should(BeElementOf(crewletaiv1alpha1.ReasonNoAlarms, crewletaiv1alpha1.ReasonAlarms))
+		Eventually(reasonOf(read, crewletaiv1alpha1.ConditionIdentityClaimed)).WithTimeout(settle).
+			Should(Equal(crewletaiv1alpha1.ReasonNoHumanSeat))
+
+		By("reading nothing past a grant that does not name the operator")
+		refused := onClass("tokenless-refused", enginetest.WithOperate("10.0.0.0/8"))
+		Eventually(func(g Gomega) string {
+			return conditionOf(refused, crewletaiv1alpha1.ConditionConfigApplied)(g).Message
+		}).WithTimeout(settle).Should(ContainSubstring("/operate/v1/"))
+	})
+
+	It("reports no stale status once the operate routes of a class that publishes no access token refuse the operator", func() {
+		none := &crewletaiv1alpha1.EngineClass{Name: namespace + "-no-access-stale", Spec: *class.Spec.DeepCopy()}
+		none.Spec.AccessToken = crewletaiv1alpha1.AccessTokenNone
+		none.Spec.Operate.AllowedSources = []string{loopback}
+		Expect(k8sClient.Create(ctx, none)).To(Succeed())
+		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, none)).To(Succeed()) })
+		const name = "tokenless-stale"
+		startEngine(name, enginetest.WithOperate(loopback))
+		secret(name+"-llm", map[string]string{llmKey: "k1"})
+		c := company(name, crewletaiv1alpha1.ManagementPolicyEnforce, "ana")
+		Eventually(func(g Gomega) {
+			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), c)).To(Succeed())
+			c.Spec.EngineClassName = none.Name
+			g.Expect(k8sClient.Update(ctx, c)).To(Succeed())
+		}).WithTimeout(settle).Should(Succeed())
+		standIn(c)
+		rolledOut(c, true)
+
+		By("reading the status through the grant while it admits the operator")
+		applied(c, crewletaiv1alpha1.ReasonApplied)
+		Eventually(reasonOf(c, crewletaiv1alpha1.ConditionEngineHealthy)).WithTimeout(settle).
+			Should(BeElementOf(crewletaiv1alpha1.ReasonNoAlarms, crewletaiv1alpha1.ReasonAlarms))
+		Eventually(reasonOf(c, crewletaiv1alpha1.ConditionIdentityClaimed)).WithTimeout(settle).
+			Should(Equal(crewletaiv1alpha1.ReasonNoHumanSeat))
+		Eventually(reasonOf(c, crewletaiv1alpha1.ConditionOperateServed)).WithTimeout(settle).
+			Should(Equal(crewletaiv1alpha1.ReasonOperateServed))
+
+		By("turning every condition read through it Unknown, naming the route and its 401, once it refuses")
+		engines.refuseOperate(client.ObjectKeyFromObject(c))
+		rolledOut(c, false)
+		rolledOut(c, true)
+		for _, conditionType := range []string{crewletaiv1alpha1.ConditionEngineHealthy,
+			crewletaiv1alpha1.ConditionIdentityClaimed, crewletaiv1alpha1.ConditionOperateServed} {
+			Eventually(reasonOf(c, conditionType)).WithTimeout(settle).
+				Should(Equal(crewletaiv1alpha1.ReasonOperateReadFailed), conditionType)
+			got := conditionOf(c, conditionType)(Default)
+			Expect(got.Status).To(Equal(metav1.ConditionUnknown), conditionType)
+			Expect(got.Message).To(ContainSubstring("GET /operate/v1/"), conditionType)
+			Expect(got.Message).To(ContainSubstring("answered 401"), conditionType)
+		}
+	})
+
+	It("reports no stale status when the operate routes refuse the operator while the document is refused", func() {
+		none := &crewletaiv1alpha1.EngineClass{Name: namespace + "-no-access-refused", Spec: *class.Spec.DeepCopy()}
+		none.Spec.AccessToken = crewletaiv1alpha1.AccessTokenNone
+		none.Spec.Operate.AllowedSources = []string{loopback}
+		Expect(k8sClient.Create(ctx, none)).To(Succeed())
+		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, none)).To(Succeed()) })
+		const name = "tokenless-refused-doc"
+		startEngine(name, enginetest.WithOperate(loopback))
+		secret(name+"-llm", map[string]string{llmKey: "k1"})
+		c := company(name, crewletaiv1alpha1.ManagementPolicyEnforce, "ana")
+		Eventually(func(g Gomega) {
+			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), c)).To(Succeed())
+			c.Spec.EngineClassName = none.Name
+			g.Expect(k8sClient.Update(ctx, c)).To(Succeed())
+		}).WithTimeout(settle).Should(Succeed())
+		standIn(c)
+		rolledOut(c, true)
+		applied(c, crewletaiv1alpha1.ReasonApplied)
+		Eventually(reasonOf(c, crewletaiv1alpha1.ConditionEngineHealthy)).WithTimeout(settle).
+			Should(BeElementOf(crewletaiv1alpha1.ReasonNoAlarms, crewletaiv1alpha1.ReasonAlarms))
+
+		By("refusing the document and the operator's operate credential at once")
+		engines.refuseOperate(client.ObjectKeyFromObject(c))
+		newSeat(namespace, name, "lost", func(s *crewletaiv1alpha1.Seat) { s.Spec.UnitRef.Name = nowhere })
+		Eventually(reasonOf(c, crewletaiv1alpha1.ConditionConfigApplied)).WithTimeout(settle).Should(Equal(crewletaiv1alpha1.ReasonRefNotFound))
+		for _, conditionType := range []string{crewletaiv1alpha1.ConditionEngineHealthy, crewletaiv1alpha1.ConditionIdentityClaimed} {
+			Eventually(reasonOf(c, conditionType)).WithTimeout(settle).
+				Should(Equal(crewletaiv1alpha1.ReasonOperateReadFailed), conditionType)
+			Expect(conditionOf(c, conditionType)(Default).Message).To(ContainSubstring("GET /operate/v1/fleet answered 401"), conditionType)
+		}
 	})
 
 	It("reports a document that takes a human seat a person holds as SeatHeld, and keeps the revision the engine runs", func() {

@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -23,6 +24,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
 	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
@@ -38,6 +40,11 @@ import (
 	"github.com/crewlet/crewlet-operator/internal/render"
 )
 
+// supplierKind is the kind of the object that stands for a platform's own
+// controller of a Secret it supplies: any object can be a Secret's
+// controller, and a ConfigMap is the simplest.
+const supplierKind = "ConfigMap"
+
 // operatorNamespace stands for the namespace the operator runs in.
 const operatorNamespace = "crewlet-system"
 
@@ -50,6 +57,8 @@ const (
 	companyName        = "nimbus"
 	companyDisplayName = "Nimbus"
 	engineImageV020    = "ghcr.io/crewlet/crewlet:v0.2.0"
+	engineImageV110    = "ghcr.io/crewlet/crewlet:v1.1.0"
+	missingSeed        = "nimbus-missing-seed"
 	keyringName        = "nimbus-keyring"
 	tokensName         = "nimbus-api-tokens"
 	accessName         = "nimbus-api-access"
@@ -287,11 +296,19 @@ var _ = Describe("Company runtime", func() {
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(class), class)).To(Succeed())
 		keyring, tokens := &corev1.Secret{}, &corev1.Secret{}
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: company.Namespace, Name: keyringName}, keyring)).To(Succeed())
-		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: company.Namespace, Name: tokensName}, tokens)).To(Succeed())
+		tokensKey := client.ObjectKey{Namespace: company.Namespace, Name: tokensName}
+		if !render.PublishesAccessToken(class) {
+			tokensKey = operatorSecretKey(company, operatorNamespace, tokensName)
+		}
+		Expect(k8sClient.Get(ctx, tokensKey, tokens)).To(Succeed())
 		var operate *corev1.Secret
 		if render.OperateGranted(class) {
 			operate = &corev1.Secret{}
-			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: company.Namespace, Name: operateName}, operate)).To(Succeed())
+			operateKey := client.ObjectKey{Namespace: company.Namespace, Name: operateName}
+			if !render.PublishesAccessToken(class) {
+				operateKey = operatorSecretKey(company, operatorNamespace, operateName)
+			}
+			Expect(k8sClient.Get(ctx, operateKey, operate)).To(Succeed())
 		}
 		var founder *render.FounderInvitation
 		if ref := company.Spec.Founder.InvitationSecretRef; ref.Name != "" {
@@ -894,7 +911,7 @@ var _ = Describe("Company runtime", func() {
 				Namespace: namespace,
 				Name:      operateName,
 				OwnerReferences: []metav1.OwnerReference{{
-					APIVersion: "v1", Kind: "ConfigMap", Name: supplier.Name, UID: supplier.UID, Controller: new(true),
+					APIVersion: "v1", Kind: supplierKind, Name: supplier.Name, UID: supplier.UID, Controller: new(true),
 				}},
 				Data: map[string][]byte{crewletaiv1alpha1.OperateCredentialKey: []byte("supplied-operate-credential")},
 			}
@@ -934,6 +951,769 @@ var _ = Describe("Company runtime", func() {
 			updateClass(class, func(c *crewletaiv1alpha1.EngineClass) { c.Spec.Operate = crewletaiv1alpha1.OperateSettings{} })
 			reconciled(company)
 			get(&corev1.Secret{}, operateName)
+		})
+	})
+
+	Context("a class that publishes no access token", func() {
+		// None needs the operate grant, through which the operator reads
+		// the engine's status.
+		// It needs an engine that admits a token by its SHA-256 too.
+		none := func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.AccessToken = crewletaiv1alpha1.AccessTokenNone
+			c.Spec.Operate.AllowedSources = []string{operatorPods}
+			c.Spec.Engine.Image = engineImageV110
+		}
+		// granted is a class that publishes its token and grants the operate
+		// routes, which a switch to None keeps.
+		granted := func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.Operate.AllowedSources = []string{operatorPods}
+		}
+		// withdrawnAndStopped checks that the engine is stopped for the
+		// token its class withdrew, naming what kept the operator from
+		// writing a crewlet.yaml without it, and that nothing of the
+		// operator's or published is left beside the engine.
+		withdrawnAndStopped := func(company *crewletaiv1alpha1.Company, why string) {
+			GinkgoHelper()
+			runtimeReady := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonAccessTokenWithdrawn))
+			Expect(runtimeReady.Message).To(ContainSubstring(why))
+			Expect(runtimeReady.Message).To(ContainSubstring(render.TokenAccess))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)), "the template's crewlet.yaml still admits the token")
+			absent(&corev1.Secret{}, accessName)
+			absent(&corev1.Secret{}, tokensName)
+			absent(&corev1.Secret{}, operateName)
+			Expect(company.Status.APIAccessSecretRef.Name).To(BeEmpty())
+		}
+
+		// operatorTokens is the tokens Secret the operator keeps in its own
+		// namespace for the Company.
+		operatorTokens := func(company *crewletaiv1alpha1.Company) *corev1.Secret {
+			GinkgoHelper()
+			secret := &corev1.Secret{}
+			Expect(k8sClient.Get(ctx, operatorSecretKey(company, operatorNamespace, tokensName), secret)).To(Succeed())
+			return secret
+		}
+		// holdsNone checks that no Secret in the Company's namespace, which
+		// a tenant may read, holds any of the values given.
+		holdsNone := func(values ...[]byte) {
+			GinkgoHelper()
+			secrets := &corev1.SecretList{}
+			Expect(k8sClient.List(ctx, secrets, client.InNamespace(namespace))).To(Succeed())
+			for _, secret := range secrets.Items {
+				for key, data := range secret.Data {
+					for _, value := range values {
+						Expect(bytes.Contains(data, value)).To(BeFalse(), "Secret %s holds it under %s", secret.Name, key)
+					}
+				}
+			}
+		}
+		BeforeEach(func() {
+			Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, &corev1.Namespace{Name: operatorNamespace}))).To(Succeed())
+		})
+
+		It("mints the operator's token alone, in its own namespace, gives the engine its digest and publishes none", func() {
+			class := newClass(none)
+			company := reconciled(newCompany(class.Name))
+			tokens := operatorTokens(company)
+			Expect(slices.Sorted(maps.Keys(tokens.Data))).To(Equal([]string{render.TokenOperator}))
+			Expect(tokens.OwnerReferences).To(BeEmpty())
+			absent(&corev1.Secret{}, tokensName)
+			absent(&corev1.Secret{}, accessName)
+			Expect(company.Status.APIAccessSecretRef.Name).To(BeEmpty())
+			bootstrap := &corev1.Secret{}
+			get(bootstrap, bootstrapName)
+			Expect(bootstrap.Data[configFile]).To(Equal(expectedBootstrap(company, class).YAML))
+			Expect(string(bootstrap.Data[configFile])).NotTo(ContainSubstring("id: " + render.TokenAccess))
+			sum := sha256.Sum256(tokens.Data[render.TokenOperator])
+			Expect(string(bootstrap.Data[configFile])).To(ContainSubstring("token_sha256: " + hex.EncodeToString(sum[:])))
+			operate := &corev1.Secret{}
+			Expect(k8sClient.Get(ctx, operatorSecretKey(company, operatorNamespace, operateName), operate)).To(Succeed())
+			absent(&corev1.Secret{}, operateName)
+			holdsNone(tokens.Data[render.TokenOperator], operate.Data[crewletaiv1alpha1.OperateCredentialKey])
+
+			By("deleting them with the Company")
+			Expect(k8sClient.Delete(ctx, company)).To(Succeed())
+			reconcileWith(newReconciler(), company)
+			// Standing in for the garbage collector, which deletes the
+			// StatefulSet the finalizer waits on.
+			sts := statefulSet()
+			sts.Finalizers = nil
+			Expect(k8sClient.Update(ctx, sts)).To(Succeed())
+			Eventually(func() bool {
+				reconcileWith(newReconciler(), company)
+				return apierrors.IsNotFound(k8sClient.Get(ctx, operatorSecretKey(company, operatorNamespace, tokensName), &corev1.Secret{})) &&
+					apierrors.IsNotFound(k8sClient.Get(ctx, operatorSecretKey(company, operatorNamespace, operateName), &corev1.Secret{}))
+			}).Should(BeTrue(), "the operator's own Secrets outlive the Company")
+		})
+
+		It("moves the tokens into its own namespace when the class stops publishing one, and back when it starts again", func() {
+			class := newClass()
+			company := reconciled(newCompany(class.Name))
+			before := &corev1.Secret{}
+			get(before, tokensName)
+			get(&corev1.Secret{}, accessName)
+
+			By("minting a new operator token where no tenant reads it, since the old one was readable")
+			updateClass(class, none)
+			company = reconciled(company)
+			tokens := operatorTokens(company)
+			Expect(slices.Sorted(maps.Keys(tokens.Data))).To(Equal([]string{render.TokenOperator}))
+			Expect(tokens.Data[render.TokenOperator]).NotTo(Equal(before.Data[render.TokenOperator]))
+			absent(&corev1.Secret{}, tokensName)
+			absent(&corev1.Secret{}, accessName)
+			Expect(company.Status.APIAccessSecretRef.Name).To(BeEmpty())
+			holdsNone(tokens.Data[render.TokenOperator])
+			bootstrap := &corev1.Secret{}
+			get(bootstrap, bootstrapName)
+			Expect(string(bootstrap.Data[configFile])).NotTo(ContainSubstring(string(before.Data[render.TokenAccess])))
+
+			By("minting both beside the engine again once it publishes one")
+			updateClass(class, func(c *crewletaiv1alpha1.EngineClass) { c.Spec.AccessToken = crewletaiv1alpha1.AccessTokenPublish })
+			company = reconciled(company)
+			err := k8sClient.Get(ctx, operatorSecretKey(company, operatorNamespace, tokensName), &corev1.Secret{})
+			Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the operator's own tokens Secret is kept (err=%v)", err)
+			published := &corev1.Secret{}
+			get(published, tokensName)
+			Expect(len(published.Data[render.TokenAccess])).To(BeNumerically(">=", 43))
+			Expect(published.Data[render.TokenAccess]).NotTo(Equal(before.Data[render.TokenAccess]))
+			access := &corev1.Secret{}
+			get(access, accessName)
+			Expect(access.Data[crewletaiv1alpha1.APIAccessTokenKey]).To(Equal(published.Data[render.TokenAccess]))
+			Expect(company.Status.APIAccessSecretRef.Name).To(Equal(accessName))
+		})
+
+		It("stops the engine when something holds back a crewlet.yaml without the withdrawn token", func() {
+			class := newClass(func(c *crewletaiv1alpha1.EngineClass) {
+				c.Spec.Operate.AllowedSources = []string{operatorPods}
+			})
+			company := reconciled(newCompany(class.Name))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)))
+
+			By("withdrawing the token while a founder seed's Secret is missing")
+			updateClass(class, none)
+			updateCompany(company, func(c *crewletaiv1alpha1.Company) {
+				c.Spec.Founder = crewletaiv1alpha1.FounderSeed{
+					Seat: seatFounder, InvitationSecretRef: crewletaiv1alpha1.SecretReference{Name: missingSeed},
+				}
+			})
+			company = reconciled(company)
+			runtimeReady := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonAccessTokenWithdrawn))
+			Expect(runtimeReady.Message).To(ContainSubstring(crewletaiv1alpha1.ReasonSecretNotFound))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)), "the old crewlet.yaml still admits the token")
+			absent(&corev1.Secret{}, accessName)
+			Expect(company.Status.APIAccessSecretRef.Name).To(BeEmpty())
+
+			By("running again on a crewlet.yaml without it once nothing holds it back")
+			updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.Founder = crewletaiv1alpha1.FounderSeed{} })
+			reconciled(company)
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)))
+			bootstrap := &corev1.Secret{}
+			get(bootstrap, bootstrapName)
+			tokens, err := render.TokenDigestsOf(bootstrap.Data[configFile])
+			Expect(err).NotTo(HaveOccurred())
+			Expect(tokens).To(HaveLen(1))
+			Expect(tokens[0].ID).To(Equal(render.TokenOperator))
+		})
+
+		// WHATEVER KEEPS THE OPERATOR FROM WRITING A CREWLET.YAML WITHOUT THE
+		// TOKEN, a tenant may be able to bring it about: the guarantee holds
+		// on every path, and is decided from status.apiTokens, never from the
+		// bootstrap Secret a tenant can write beside the engine.
+		DescribeTable("stops the engine whatever keeps the withdrawn token in its crewlet.yaml",
+			func(limits bool, setUp func(*crewletaiv1alpha1.Company), why string) {
+				class := newClass(granted, func(c *crewletaiv1alpha1.EngineClass) {
+					if limits {
+						c.Spec.Limits.MaxSeats = new(int32(1))
+					}
+				})
+				company := reconciled(newCompany(class.Name))
+				rollOut()
+				Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)))
+				get(&corev1.Secret{}, accessName)
+
+				updateClass(class, none)
+				setUp(company)
+				company = reconciled(company)
+				withdrawnAndStopped(company, why)
+			},
+			Entry("a bootstrap Secret the Company does not own", false, func(*crewletaiv1alpha1.Company) {
+				Expect(k8sClient.Delete(ctx, &corev1.Secret{Namespace: namespace, Name: bootstrapName})).To(Succeed())
+				Expect(k8sClient.Create(ctx, &corev1.Secret{
+					Namespace: namespace, Name: bootstrapName, StringData: map[string]string{configFile: "api: {}\n"},
+				})).To(Succeed())
+			}, crewletaiv1alpha1.ReasonNameConflict),
+			Entry("a Company that is not accepted", true, func(*crewletaiv1alpha1.Company) {
+				for _, name := range []string{seatAna, "bob"} {
+					Expect(k8sClient.Create(ctx, &crewletaiv1alpha1.Seat{
+						Namespace: namespace, Name: name,
+						Spec: crewletaiv1alpha1.SeatSpec{CompanyRef: crewletaiv1alpha1.CompanyReference{Name: companyName}},
+					})).To(Succeed())
+				}
+			}, crewletaiv1alpha1.ReasonLimitExceeded),
+			Entry("a hold, with the bootstrap Secret edited to list no access token", false, func(company *crewletaiv1alpha1.Company) {
+				updateCompany(company, func(c *crewletaiv1alpha1.Company) {
+					c.Spec.Founder = crewletaiv1alpha1.FounderSeed{
+						Seat: seatFounder, InvitationSecretRef: crewletaiv1alpha1.SecretReference{Name: missingSeed},
+					}
+				})
+				bootstrap := &corev1.Secret{}
+				get(bootstrap, bootstrapName)
+				bootstrap.Data[configFile] = []byte("api:\n  auth:\n    tokens: []\n")
+				Expect(k8sClient.Update(ctx, bootstrap)).To(Succeed())
+			}, crewletaiv1alpha1.ReasonSecretNotFound),
+			Entry("a hold, with the bootstrap Secret deleted", false, func(company *crewletaiv1alpha1.Company) {
+				updateCompany(company, func(c *crewletaiv1alpha1.Company) {
+					c.Spec.Founder = crewletaiv1alpha1.FounderSeed{
+						Seat: seatFounder, InvitationSecretRef: crewletaiv1alpha1.SecretReference{Name: missingSeed},
+					}
+				})
+				Expect(k8sClient.Delete(ctx, &corev1.Secret{Namespace: namespace, Name: bootstrapName})).To(Succeed())
+			}, crewletaiv1alpha1.ReasonSecretNotFound),
+		)
+
+		It("records the tokens of the template, and deletes a data pod still on one that admits the withdrawn token", func() {
+			class := newClass(granted)
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			company = reconciled(company)
+			before := company.Status.APITokens
+			Expect(before.Template).To(HaveLen(2))
+			Expect(before.Previous).To(BeEmpty())
+			earlier := statefulSet().Status.UpdateRevision
+			pod := &corev1.Pod{
+				Namespace: namespace, Name: "nimbus-data-1",
+				Labels: map[string]string{appsv1.ControllerRevisionHashLabelKey: earlier},
+				Spec:   corev1.PodSpec{Containers: []corev1.Container{{Name: engineContainer, Image: engineImageV020}}},
+			}
+			maps.Copy(pod.Labels, selectorFor(&crewletaiv1alpha1.Company{Name: companyName}, componentData))
+			Expect(k8sClient.Create(ctx, pod)).To(Succeed())
+
+			By("writing a template without it, and keeping its tokens while a pod may run the earlier one")
+			updateClass(class, none)
+			company = reconciled(company)
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)), "the template no longer admits it")
+			Expect(company.Status.APITokens.Template).To(HaveLen(1))
+			Expect(company.Status.APITokens.Previous).To(ConsistOf(before.Template))
+
+			By("deleting the pod still on the earlier template once the controller has seen the current one")
+			sts := statefulSet()
+			sts.Status = appsv1.StatefulSetStatus{
+				ObservedGeneration: sts.Generation, Replicas: 1, CurrentRevision: earlier,
+				UpdateRevision: fmt.Sprintf("nimbus-data-%d", sts.Generation),
+			}
+			Expect(k8sClient.Status().Update(ctx, sts)).To(Succeed())
+			reconciled(company)
+			Eventually(func() bool {
+				return apierrors.IsNotFound(k8sClient.Get(ctx, client.ObjectKeyFromObject(pod), &corev1.Pod{}))
+			}).Should(BeTrue(), "a data pod on the earlier template still admits the withdrawn token")
+
+			By("keeping only the template's once every pod runs it")
+			rollOut()
+			company = reconciled(company)
+			Expect(company.Status.APITokens.Previous).To(BeEmpty())
+		})
+
+		It("stops, rather than publish a token for, an engine too old for a token held as its digest", func() {
+			old := func(c *crewletaiv1alpha1.EngineClass) { c.Spec.Engine.Image = "ghcr.io/crewlet/crewlet:v1.0.0" }
+			class := newClass(granted, old)
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			updateClass(class, func(c *crewletaiv1alpha1.EngineClass) {
+				none(c)
+				old(c)
+			})
+			company = reconciled(company)
+			runtimeReady := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonAccessTokenModeUnsupported))
+			Expect(runtimeReady.Message).To(ContainSubstring("v1.0.0"))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)), "an engine that cannot run the class's mode is not run")
+			absent(&corev1.Secret{}, accessName)
+			Expect(company.Status.APIAccessSecretRef.Name).To(BeEmpty())
+
+			By("running it once the image can")
+			updateClass(class, func(c *crewletaiv1alpha1.EngineClass) { c.Spec.Engine.Image = engineImageV110 })
+			company = reconciled(company)
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonPodsNotReady))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)))
+			absent(&corev1.Secret{}, accessName)
+		})
+
+		DescribeTable("starts no engine whose tag is older than the first that admits a token by its digest",
+			func(tag string) {
+				class := newClass(none, func(c *crewletaiv1alpha1.EngineClass) { c.Spec.Engine.Image = "ghcr.io/crewlet/crewlet:" + tag })
+				company := reconciled(newCompany(class.Name))
+				Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(
+					Equal(crewletaiv1alpha1.ReasonAccessTokenModeUnsupported))
+				absent(&appsv1.StatefulSet{}, dataName)
+			},
+			Entry("a patch release", "v1.0.3"),
+			Entry("two parts, read as v1.0.0", "v1.0"),
+			Entry("two parts without a v", "1.0"),
+			Entry("a pre-release of the first, which orders before it", "v1.1.0-rc.1"),
+		)
+
+		It("takes an image tag that is no version", func() {
+			class := newClass(none, func(c *crewletaiv1alpha1.EngineClass) { c.Spec.Engine.Image = "ghcr.io/crewlet/crewlet:main" })
+			company := reconciled(newCompany(class.Name))
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonPodsNotReady))
+		})
+
+		It("judges the image the data pods will run, not the version the Company asks for", func() {
+			v120 := func(c *crewletaiv1alpha1.EngineClass) {
+				c.Spec.Engine.Image = "ghcr.io/crewlet/crewlet:v1.2.0"
+				c.Spec.Engine.AllowVersionOverride = new(true)
+			}
+			class := newClass(granted, v120)
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			company = reconciled(company)
+			Expect(company.Status.Engine.Version).To(Equal("v1.2.0"))
+
+			By("asking for v1.0.0, which the data's v1.2.0 floor refuses, as the class stops publishing")
+			updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.Runtime.Version = "v1.0.0" })
+			updateClass(class, func(c *crewletaiv1alpha1.EngineClass) {
+				none(c)
+				v120(c)
+			})
+			company = reconciled(company)
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonDowngradeRefused))
+			Expect(runningImage(statefulSet())).To(Equal("ghcr.io/crewlet/crewlet:v1.2.0"))
+			absent(&corev1.Secret{}, accessName)
+			Expect(company.Status.APIAccessSecretRef.Name).To(BeEmpty())
+			bootstrap := &corev1.Secret{}
+			get(bootstrap, bootstrapName)
+			Expect(string(bootstrap.Data[configFile])).To(ContainSubstring("token_sha256"))
+			Expect(string(bootstrap.Data[configFile])).NotTo(ContainSubstring("id: " + render.TokenAccess))
+		})
+
+		// A TENANT CAN NAME ANOTHER CLASS, and be refused for it, but the class its template was
+		// written under still governs: its switch to None must not wait for the Company to be accepted.
+		DescribeTable("withdraws the token by the class the template was written under, whatever the Company names",
+			func(other func(*crewletaiv1alpha1.EngineClass) string) {
+				class := newClass(granted)
+				company := reconciled(newCompany(class.Name))
+				rollOut()
+				company = reconciled(company)
+				Expect(company.Status.APITokens.ClassName).To(Equal(class.Name))
+
+				By("naming another class, which refuses the Company")
+				name := other(class)
+				updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.EngineClassName = name })
+				company = reconciled(company)
+				Expect(condition(company, crewletaiv1alpha1.ConditionAccepted).Status).To(Equal(metav1.ConditionFalse))
+				Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)))
+
+				By("switching the class it ran under to None")
+				updateClass(class, none)
+				company = reconciled(company)
+				withdrawnAndStopped(company, crewletaiv1alpha1.ConditionAccepted)
+			},
+			Entry("a class that does not exist", func(*crewletaiv1alpha1.EngineClass) string { return "no-such-class" }),
+			Entry("a class that publishes a token and does not admit the namespace", func(class *crewletaiv1alpha1.EngineClass) string {
+				excluding := &crewletaiv1alpha1.EngineClass{Name: class.Name + "-excluding", Spec: *class.Spec.DeepCopy()}
+				excluding.Spec.AllowedNamespaces = &metav1.LabelSelector{MatchLabels: map[string]string{"tier": "excluded"}}
+				Expect(k8sClient.Create(ctx, excluding)).To(Succeed())
+				DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, excluding))).To(Succeed()) })
+				return excluding.Name
+			}),
+		)
+
+		It("withdraws the token when the reconcile fails with an error, too", func() {
+			class := newClass(granted)
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			reconciled(company)
+			updateClass(class, none)
+
+			watching, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+			Expect(err).NotTo(HaveOccurred())
+			failing := newReconciler()
+			failing.Client = interceptor.NewClient(watching, interceptor.Funcs{
+				Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
+					if _, ok := obj.(*corev1ac.ServiceAccountApplyConfiguration); ok {
+						return errors.New("the API server is unavailable")
+					}
+					return c.Apply(ctx, obj, opts...)
+				},
+			})
+			_, err = failing.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(company)})
+			Expect(err).To(MatchError(ContainSubstring("the API server is unavailable")))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)), "the template still admits the withdrawn token")
+			absent(&corev1.Secret{}, accessName)
+			By("keeping what the guarantee changed in the status, though the reconcile failed")
+			stored := &crewletaiv1alpha1.Company{}
+			get(stored, companyName)
+			Expect(stored.Status.APIAccessSecretRef.Name).To(BeEmpty())
+			Expect(condition(stored, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonAccessTokenWithdrawn))
+		})
+
+		It("withdraws the token when the reconcile panics, by the class the Company moved to", func() {
+			class := newClass(granted)
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			company = reconciled(company)
+			Expect(company.Status.APITokens.ClassName).To(Equal(class.Name))
+			moved := &crewletaiv1alpha1.EngineClass{Name: class.Name + "-tokenless", Spec: *class.Spec.DeepCopy()}
+			none(moved)
+			Expect(k8sClient.Create(ctx, moved)).To(Succeed())
+			DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, moved))).To(Succeed()) })
+			updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.EngineClassName = moved.Name })
+
+			watching, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+			Expect(err).NotTo(HaveOccurred())
+			panicking := newReconciler()
+			panicking.Client = interceptor.NewClient(watching, interceptor.Funcs{
+				Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
+					if _, ok := obj.(*corev1ac.ServiceAccountApplyConfiguration); ok {
+						panic("a bug in the reconcile")
+					}
+					return c.Apply(ctx, obj, opts...)
+				},
+			})
+			Expect(func() {
+				_, _ = panicking.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(company)})
+			}).To(PanicWith("a bug in the reconcile"))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)), "the template still admits the token the moved-to class withdrew")
+			absent(&corev1.Secret{}, accessName)
+			stored := &crewletaiv1alpha1.Company{}
+			get(stored, companyName)
+			Expect(stored.Status.APIAccessSecretRef.Name).To(BeEmpty())
+		})
+
+		It("withdraws the token when the Company's namespaces cannot be read", func() {
+			class := newClass(granted)
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			reconciled(company)
+			updateClass(class, none)
+
+			watching, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+			Expect(err).NotTo(HaveOccurred())
+			failing := newReconciler()
+			failing.APIReader = interceptor.NewClient(watching, interceptor.Funcs{
+				List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+					if _, ok := list.(*corev1.NamespaceList); ok {
+						return errors.New("the API server is unavailable")
+					}
+					return c.List(ctx, list, opts...)
+				},
+			})
+			_, err = failing.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(company)})
+			Expect(err).To(MatchError(ContainSubstring("the API server is unavailable")))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)), "the template still admits the withdrawn token")
+			absent(&corev1.Secret{}, accessName)
+		})
+
+		It("stops a suspended engine whose runtime is blocked, whatever an earlier pass stored", func() {
+			class := newClass(granted)
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			company = reconciled(company)
+			updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.Suspend = new(true) })
+			// An earlier pass left Suspending for this generation, with the data pods still running.
+			get(company, companyName)
+			stored := suspendingCondition()
+			stored.ObservedGeneration = company.Generation
+			meta.SetStatusCondition(&company.Status.Conditions, stored)
+			Expect(k8sClient.Status().Update(ctx, company)).To(Succeed())
+			updateClass(class, none)
+
+			watching, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+			Expect(err).NotTo(HaveOccurred())
+			blocked := newReconciler()
+			blocked.Client = interceptor.NewClient(watching, interceptor.Funcs{
+				Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
+					if _, ok := obj.(*corev1ac.ServiceAccountApplyConfiguration); ok {
+						return errors.New("the API server is unavailable")
+					}
+					return c.Apply(ctx, obj, opts...)
+				},
+			})
+			_, err = blocked.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(company)})
+			Expect(err).To(MatchError(ContainSubstring("the API server is unavailable")))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)), "the suspended engine still runs the withdrawn token")
+			absent(&corev1.Secret{}, accessName)
+		})
+
+		// A CLASS THAT CANNOT BE READ PROVES NOTHING MISSING: only a definite refusal or a missing
+		// class is judged as one that publishes no token, never an error.
+		DescribeTable("acts on nothing when the class cannot be read",
+			func(funcs interceptor.Funcs) {
+				class := newClass(granted, func(c *crewletaiv1alpha1.EngineClass) { c.Spec.Limits.MaxSeats = new(int32(5)) })
+				company := reconciled(newCompany(class.Name))
+				rollOut()
+				company = reconciled(company)
+				// As after an upgrade: no class recorded yet.
+				company.Status.APITokens.ClassName = ""
+				Expect(k8sClient.Status().Update(ctx, company)).To(Succeed())
+
+				watching, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+				Expect(err).NotTo(HaveOccurred())
+				failing := newReconciler()
+				failing.Client = interceptor.NewClient(watching, funcs)
+				_, err = failing.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(company)})
+				Expect(err).To(MatchError(ContainSubstring("the cache is not synced")))
+				Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)))
+				for _, name := range []string{tokensName, operateName, accessName} {
+					get(&corev1.Secret{}, name)
+				}
+			},
+			Entry("the Seats cannot be counted against the class's limits", interceptor.Funcs{
+				List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+					if _, ok := list.(*crewletaiv1alpha1.SeatList); ok {
+						return errors.New("the cache is not synced")
+					}
+					return c.List(ctx, list, opts...)
+				},
+			}),
+			Entry("the class cannot be read", interceptor.Funcs{
+				Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+					if _, ok := obj.(*crewletaiv1alpha1.EngineClass); ok {
+						return errors.New("the cache is not synced")
+					}
+					return c.Get(ctx, key, obj, opts...)
+				},
+			}),
+		)
+
+		// NO CLASS RESOLVES: neither the one the Company names nor the one its template was written
+		// under. That is judged as a class that publishes no access token, never skipped.
+		DescribeTable("withdraws the token when no class governs the Company",
+			func(forget func(*crewletaiv1alpha1.Company, *crewletaiv1alpha1.EngineClass)) {
+				class := newClass(granted)
+				company := reconciled(newCompany(class.Name))
+				rollOut()
+				company = reconciled(company)
+				updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.EngineClassName = "no-such-class" })
+				company = reconciled(company)
+				Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)))
+				get(&corev1.Secret{}, accessName)
+
+				forget(company, class)
+				company = reconciled(company)
+				withdrawnAndStopped(company, crewletaiv1alpha1.ConditionAccepted)
+			},
+			Entry("the class the template was written under is deleted", func(_ *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) {
+				Expect(k8sClient.Delete(ctx, class)).To(Succeed())
+			}),
+			Entry("no class is recorded, as after an upgrade", func(company *crewletaiv1alpha1.Company, _ *crewletaiv1alpha1.EngineClass) {
+				company.Status.APITokens.ClassName = ""
+				Expect(k8sClient.Status().Update(ctx, company)).To(Succeed())
+			}),
+		)
+
+		It("writes nothing for a suspended Company whose engine cannot run its class's mode", func() {
+			old := func(c *crewletaiv1alpha1.EngineClass) { c.Spec.Engine.Image = "ghcr.io/crewlet/crewlet:v1.0.0" }
+			class := newClass(granted, old)
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			reconciled(company)
+			// Mid-drain: a seat pod is left, so the data pods keep running while it stops.
+			Expect(k8sClient.Create(ctx, &corev1.Pod{
+				Namespace: namespace, Name: "nimbus-seats-0",
+				Labels: selectorFor(&crewletaiv1alpha1.Company{Name: companyName}, componentSeats),
+				Spec:   corev1.PodSpec{Containers: []corev1.Container{{Name: engineContainer, Image: engineImageV020}}},
+			})).To(Succeed())
+			updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.Suspend = new(true) })
+			updateClass(class, func(c *crewletaiv1alpha1.EngineClass) {
+				none(c)
+				old(c)
+			})
+			reconciled(company)
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)), "the data pods stop after the seat pods")
+			bootstrap := &corev1.Secret{}
+			get(bootstrap, bootstrapName)
+			Expect(string(bootstrap.Data[configFile])).NotTo(ContainSubstring("token_sha256"),
+				"the data pods were given a crewlet.yaml their image refuses")
+		})
+
+		It("keeps saying the token is withdrawn once the held engine's pods are gone", func() {
+			class := newClass(granted)
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			reconciled(company)
+			updateClass(class, none)
+			updateCompany(company, func(c *crewletaiv1alpha1.Company) {
+				c.Spec.Founder = crewletaiv1alpha1.FounderSeed{
+					Seat: seatFounder, InvitationSecretRef: crewletaiv1alpha1.SecretReference{Name: missingSeed},
+				}
+			})
+			company = reconciled(company)
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonAccessTokenWithdrawn))
+
+			sts := statefulSet()
+			sts.Status = appsv1.StatefulSetStatus{ObservedGeneration: sts.Generation}
+			Expect(k8sClient.Status().Update(ctx, sts)).To(Succeed())
+			company = reconciled(company)
+			runtimeReady := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonAccessTokenWithdrawn))
+			Expect(runtimeReady.Message).To(ContainSubstring(crewletaiv1alpha1.ReasonSecretNotFound))
+		})
+
+		It("looks again while seat pods drain before an engine with a full token record stops", func() {
+			class := newClass()
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			company = reconciled(company)
+			full := make([]crewletaiv1alpha1.TokenDigest, 0, maxEarlierTokens)
+			for i := range maxEarlierTokens {
+				full = append(full, crewletaiv1alpha1.TokenDigest{ID: "superseded", SHA256: fmt.Sprintf("%064x", i+1)})
+			}
+			company.Status.APITokens.Previous = full
+			Expect(k8sClient.Status().Update(ctx, company)).To(Succeed())
+			seatPod := &corev1.Pod{
+				Namespace: namespace, Name: "nimbus-seats-0",
+				Labels: selectorFor(&crewletaiv1alpha1.Company{Name: companyName}, componentSeats),
+				Spec:   corev1.PodSpec{Containers: []corev1.Container{{Name: engineContainer, Image: engineImageV020}}},
+			}
+			Expect(k8sClient.Create(ctx, seatPod)).To(Succeed())
+
+			Expect(k8sClient.Delete(ctx, &corev1.Secret{Namespace: namespace, Name: tokensName})).To(Succeed())
+			result := reconcileWith(newReconciler(), company)
+			Expect(result.RequeueAfter).To(BeNumerically(">", time.Duration(0)), "nothing would look again once the seat pods are gone")
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)), "the data pods stop after the seat pods")
+		})
+
+		It("stops a suspended engine that still runs a withdrawn token, saying it is suspended", func() {
+			class := newClass(granted)
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			company = reconciled(company)
+			updateClass(class, none)
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(class), class)).To(Succeed())
+			// Accepted with its namespaces not ready, a suspended Company's runtime is
+			// neither reconciled nor stopped: the withdrawal must not take suspension
+			// for a stopped engine.
+			company.Spec.Suspend = new(true)
+			_, err := newReconciler().keepWithdrawn(ctx, company, class, true)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)))
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(
+				Equal(crewletaiv1alpha1.ReasonSuspended))
+		})
+
+		It("stops the engine rather than drop a token an unfinished rollout may still admit", func() {
+			class := newClass()
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			company = reconciled(company)
+			full := make([]crewletaiv1alpha1.TokenDigest, 0, maxEarlierTokens)
+			for i := range maxEarlierTokens {
+				full = append(full, crewletaiv1alpha1.TokenDigest{ID: "superseded", SHA256: fmt.Sprintf("%064x", i+1)})
+			}
+			company.Status.APITokens.Previous = full
+			Expect(k8sClient.Status().Update(ctx, company)).To(Succeed())
+
+			By("minting new tokens while the record of earlier ones is full")
+			Expect(k8sClient.Delete(ctx, &corev1.Secret{Namespace: namespace, Name: tokensName})).To(Succeed())
+			company = reconciled(company)
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonTokenRecordFull))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)))
+			Expect(company.Status.APITokens.Previous).To(Equal(full), "no token a data pod may admit is dropped")
+
+			By("running the current crewlet.yaml once no data pod is left on an earlier one")
+			sts := statefulSet()
+			sts.Status = appsv1.StatefulSetStatus{ObservedGeneration: sts.Generation}
+			Expect(k8sClient.Status().Update(ctx, sts)).To(Succeed())
+			company = reconciled(company)
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)))
+			Expect(company.Status.APITokens.Previous).NotTo(ContainElement(full[0]))
+		})
+
+		It("reads the StatefulSet live before it deletes a data pod on an earlier revision", func() {
+			class := newClass(granted)
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			stale := statefulSet()
+			sts := statefulSet()
+			sts.Status.UpdateRevision = "nimbus-data-current"
+			Expect(k8sClient.Status().Update(ctx, sts)).To(Succeed())
+			pod := &corev1.Pod{
+				Namespace: namespace, Name: "nimbus-data-0",
+				Labels: map[string]string{appsv1.ControllerRevisionHashLabelKey: "nimbus-data-current"},
+				Spec:   corev1.PodSpec{Containers: []corev1.Container{{Name: engineContainer, Image: engineImageV020}}},
+			}
+			maps.Copy(pod.Labels, selectorFor(&crewletaiv1alpha1.Company{Name: companyName}, componentData))
+			Expect(k8sClient.Create(ctx, pod)).To(Succeed())
+			Expect(newReconciler().deleteEarlierDataPods(ctx, company, stale)).To(Succeed())
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(pod), &corev1.Pod{})).To(Succeed(),
+				"a pod already on the current revision was deleted for a stale one")
+		})
+
+		It("reports a Secret it did not make where the class no longer keeps its credentials, and neither reads nor deletes it", func() {
+			class := newClass(granted)
+			company := newCompany(class.Name)
+			key := operatorSecretKey(company, operatorNamespace, tokensName)
+			Expect(k8sClient.Create(ctx, &corev1.Secret{
+				Namespace: key.Namespace, Name: key.Name,
+				Data: map[string][]byte{render.TokenOperator: []byte(strings.Repeat("0123456789abcdef", 4))},
+			})).To(Succeed())
+			DeferCleanup(func() {
+				Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &corev1.Secret{Namespace: key.Namespace, Name: key.Name}))).To(Succeed())
+			})
+			company = reconciled(company)
+			placed := condition(company, crewletaiv1alpha1.ConditionCredentialsPlaced)
+			Expect(placed.Status).To(Equal(metav1.ConditionFalse))
+			Expect(placed.Reason).To(Equal(crewletaiv1alpha1.ReasonCredentialsLeftBehind))
+			Expect(placed.Message).To(ContainSubstring(key.String()))
+			Expect(k8sClient.Get(ctx, key, &corev1.Secret{})).To(Succeed())
+
+			By("dropping the condition once it is gone")
+			Expect(k8sClient.Delete(ctx, &corev1.Secret{Namespace: key.Namespace, Name: key.Name})).To(Succeed())
+			company = reconciled(company)
+			Expect(meta.FindStatusCondition(company.Status.Conditions, crewletaiv1alpha1.ConditionCredentialsPlaced)).To(BeNil())
+		})
+
+		It("does not take over the credentials an earlier Company of the name left in its namespace", func() {
+			class := newClass(none)
+			company := newCompany(class.Name)
+			key := operatorSecretKey(company, operatorNamespace, tokensName)
+			left := []byte(strings.Repeat("0123456789abcdef", 4))
+			labels := operatorSecretLabels(company, componentAPI)
+			labels[crewletaiv1alpha1.CompanyUIDLabel] = "an-earlier-company"
+			Expect(k8sClient.Create(ctx, &corev1.Secret{
+				Namespace: key.Namespace, Name: key.Name, Labels: labels,
+				Data: map[string][]byte{render.TokenOperator: left},
+			})).To(Succeed())
+			company = reconciled(company)
+			tokens := operatorTokens(company)
+			Expect(tokens.Data[render.TokenOperator]).NotTo(Equal(left))
+			Expect(tokens.Labels[crewletaiv1alpha1.CompanyUIDLabel]).To(Equal(string(company.UID)))
+		})
+
+		It("runs on a tokens Secret supplied in its own namespace, and leaves one supplied beside the engine alone", func() {
+			class := newClass(none)
+			supplier := &corev1.ConfigMap{Namespace: namespace, Name: "token-supplier"}
+			Expect(k8sClient.Create(ctx, supplier)).To(Succeed())
+			beside := []byte(strings.Repeat("fedcba9876543210", 4))
+			Expect(k8sClient.Create(ctx, &corev1.Secret{
+				Namespace: namespace,
+				Name:      tokensName,
+				OwnerReferences: []metav1.OwnerReference{{
+					APIVersion: "v1", Kind: supplierKind, Name: supplier.Name, UID: supplier.UID, Controller: new(true),
+				}},
+				Data: map[string][]byte{render.TokenOperator: beside},
+			})).To(Succeed())
+			own := []byte(strings.Repeat("0123456789abcdef", 4))
+			company := newCompany(class.Name)
+			key := operatorSecretKey(company, operatorNamespace, tokensName)
+			Expect(k8sClient.Create(ctx, &corev1.Secret{
+				Namespace: key.Namespace, Name: key.Name,
+				Data: map[string][]byte{render.TokenOperator: own},
+			})).To(Succeed())
+			DeferCleanup(func() {
+				Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &corev1.Secret{Namespace: key.Namespace, Name: key.Name}))).To(Succeed())
+			})
+			company = reconciled(company)
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonPodsNotReady))
+			absent(&corev1.Secret{}, accessName)
+			get(&corev1.Secret{}, tokensName)
+			Expect(condition(company, crewletaiv1alpha1.ConditionCredentialsPlaced).Message).To(ContainSubstring(tokensName))
+			bootstrap := &corev1.Secret{}
+			get(bootstrap, bootstrapName)
+			sum := sha256.Sum256(own)
+			Expect(string(bootstrap.Data[configFile])).To(ContainSubstring("token_sha256: " + hex.EncodeToString(sum[:])))
 		})
 	})
 
@@ -1059,7 +1839,7 @@ var _ = Describe("Company runtime", func() {
 			Namespace: namespace,
 			Name:      tokensName,
 			OwnerReferences: []metav1.OwnerReference{{
-				APIVersion: "v1", Kind: "ConfigMap", Name: supplier.Name, UID: supplier.UID, Controller: new(true),
+				APIVersion: "v1", Kind: supplierKind, Name: supplier.Name, UID: supplier.UID, Controller: new(true),
 			}},
 			Data: map[string][]byte{render.TokenOperator: []byte(suppliedOperator)},
 		}

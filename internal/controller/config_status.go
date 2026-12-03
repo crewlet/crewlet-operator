@@ -236,6 +236,13 @@ func (run *configRun) decideHealthy(p *part, vendor, base string) {
 			run.company.Name, vendor))
 		return
 	}
+	if run.operateFailed != nil {
+		meta.SetStatusCondition(conditions, metav1.Condition{
+			Type: crewletaiv1alpha1.ConditionHealthy, Status: metav1.ConditionUnknown, ObservedGeneration: gen,
+			Reason: crewletaiv1alpha1.ReasonOperateReadFailed, Message: bounded(operateUnreadMessage(run.operateFailed)),
+		})
+		return
+	}
 	if run.health == nil {
 		return
 	}

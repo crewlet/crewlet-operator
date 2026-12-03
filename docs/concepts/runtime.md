@@ -70,9 +70,9 @@ flowchart LR
 | Object | What it is |
 |---|---|
 | Secret `nimbus-keyring` | The keyring of the engine's encrypted secret store: one key per keyring key, named by the key's id (`key-1`), holding base64 of 32 random bytes, the form `crewlet secrets keygen` prints. The annotation `crewlet.ai/active-key-id` names the key that seals new writes. Generated once and never rewritten. |
-| Secret `nimbus-api-tokens` | Two bearer tokens for the engine's API, `operator` (the operator's own, never handed out) and `access` (for the company's consumers). Generated once and never rewritten. |
-| Secret `nimbus-api-access` | For consumers: the `access` token under `token` and the API's in-cluster URL under `url`. `status.apiAccessSecretRef` names it. |
-| Secret `nimbus-operate` | While the class sets `operate`: the credential that opens the engine's operate routes, under `credential`, which the data pod's `crewlet.yaml` holds the SHA-256 of. Generated once and never rewritten; see [The operate grant](#the-operate-grant). |
+| Secret `nimbus-api-tokens` | Bearer tokens for the engine's API: `operator` (the operator's own, never handed out) and, unless the class's `accessToken` is `None`, `access` (for the company's consumers). A token is generated once and never rewritten; the `access` token is added when the class publishes one and removed when it publishes none. Where the class's `accessToken` is `None` it is not here: see [A class that publishes no access token](#a-class-that-publishes-no-access-token). |
+| Secret `nimbus-api-access` | For consumers: the `access` token under `token` and the API's in-cluster URL under `url`. `status.apiAccessSecretRef` names it. Not written, and removed, where the class's `accessToken` is `None`. |
+| Secret `nimbus-operate` | While the class sets `operate`: the credential that opens the engine's operate routes, under `credential`, which the data pod's `crewlet.yaml` holds the SHA-256 of. Generated once and never rewritten; see [The operate grant](#the-operate-grant). Where the class's `accessToken` is `None` it is not here: see [A class that publishes no access token](#a-class-that-publishes-no-access-token). |
 | Secret `nimbus-bootstrap` | The data pod's `crewlet.yaml`, rendered as [What the engine is given](company-document.md#the-data-pods-crewletyaml) describes, with the keyring, the API tokens and the object store's keys in it; and the values the EngineClass takes from the platform's own Secrets for the engine's environment (the telemetry headers, `podTemplate.spec.env` values from Secrets), under `otlpHeaders` and `env.<NAME>`. |
 | Secret `nimbus-secret-sync` | What the config reconciler last pushed into the engine's secret store: a keyed fingerprint of each value, never the value, by which it decides what to push or remove next ([Applying the document](applying.md)). |
 | ServiceAccount `nimbus-engine` | The engine's identity, carrying the class's `serviceAccount.annotations` for a workload identity. Its token is never mounted: the engine does not call the Kubernetes API. |
@@ -1251,8 +1251,9 @@ Each time the config reconciler reaches the engine, it asks
 |---|---|---|
 | True | `OperateServed` | The engine admits the credential. The message names the operate versions and features it serves. |
 | False | `OperateUnserved` | The engine answers the operator as a path it does not serve: the address the operator's pod calls from is outside `allowedSources`. |
-| False | `OperateCredentialRefused` | The engine refuses the credential in `<company>-operate`: the data pod runs a `crewlet.yaml` holding another credential's digest, as after a hand edit of the Secret, until the pod has restarted onto it. |
+| False | `OperateCredentialRefused` | The engine refuses the credential in `<company>-operate` (under a class that publishes no access token, `<company namespace>.<company>-operate` in the operator's namespace): the data pod runs a `crewlet.yaml` holding another credential's digest, as after a hand edit of the Secret, until the pod has restarted onto it. |
 | Unknown | `OperateNotReported` | The data pods do not all run the current `crewlet.yaml` yet (`RuntimeReady` not `True`), which may not hold the grant, so the operator waits to ask; or the engine could not be asked. |
+| Unknown | `OperateReadFailed` | Under a class whose `accessToken` is `None`, a status read through the operate routes failed; the message names the route and the status it answered. |
 
 `Ready` does not include it: the operate routes run the deployment, not the
 company.
@@ -1313,6 +1314,161 @@ only once it runs a document; a client that has to reach an engine before
 that, as the operator does to apply the first one, addresses the pod directly
 through the headless Service:
 `http://nimbus-data-0.nimbus-data.<namespace>.svc:8080`.
+
+### A class that publishes no access token
+
+An EngineClass with `spec.accessToken: None` gives its companies' engines the
+operator's own token alone: the operator mints no access token, writes no
+`<company>-api-access`, leaves `status.apiAccessSecretRef` unset, and takes
+away an access token and its Secret that an earlier setting of the class left,
+restarting the data pod onto a `crewlet.yaml` without it.
+
+The operator keeps its own token and the operate credential in its own
+namespace, as the Secrets `<company namespace>.<company>-api-tokens` and
+`<company namespace>.<company>-operate`, where the chart's tenant-access role
+reads no Secret, and deletes the copies beside the engine. The data pod's
+`crewlet.yaml` holds the SHA-256 of each and never the value (the operator's
+token as `api.auth.tokens[].token_sha256`), so neither the bootstrap Secret
+nor the engine pod, where the tenant's code runs, holds a credential to the
+API. A class switched to `None` mints both anew there, since the earlier ones
+were readable beside the engine, and one switched back to `Publish` mints
+them beside the engine again. The operator's namespace must not be one the
+platform lets a tenant read Secrets in.
+
+A token the class withdrew stops working on every return of a reconcile of a
+Company that is not being deleted (whose deletion stops the engine anyway), an
+error or a crash of the reconcile included, from the first read of the
+Company's namespaces on, whatever else keeps the operator from writing the
+data pods a new `crewlet.yaml`: a hold, an object in its way that it does not
+own, a Company that is not accepted, namespaces that are not ready, a
+suspension. It acts on what each pass finds, never on a condition an earlier
+pass stored: a suspended engine whose pods still run is stopped there and
+then, seat pods first. Each time, it removes its
+credentials and `<company>-api-access` from beside the engine and unsets
+`status.apiAccessSecretRef`, and writes that to the Company's status even when
+the rest of the reconcile failed. It records in `status.apiTokens`, which only it
+writes, the class the data pods' `crewlet.yaml` was written under and the id
+and SHA-256 of each token it admits, and decides from that record alone,
+never from the bootstrap Secret:
+
+- While the `crewlet.yaml` in the data pods' template still admits a
+  withdrawn token, the engine is stopped (`RuntimeReady=False`,
+  `AccessTokenWithdrawn`) until the operator can write one without it, and
+  the condition says so on every pass, after the pods are gone too.
+- A data pod still on an earlier template that admits one is deleted, to come
+  back on the current one. The StatefulSet is read from the API server first,
+  so a pod already on the current template is never taken.
+- The class judged is the one the Company names while it is accepted, and
+  otherwise the one the template was written under, whatever the Company
+  names then: naming a class that does not exist, or one that does not admit
+  the namespace, does not keep a token working when the class it ran under
+  stops publishing, and a change of that class reaches the Company at once.
+- Where neither is known to exist, the Company is judged as under a class
+  that publishes no token, never skipped: fail closed. That is so when no
+  class is recorded (as for a Company the operator ran before it kept this
+  record, after an upgrade) and the class it names does not exist, and when
+  the recorded class was deleted and the named one does not exist either. Its
+  engine is then stopped and its published token and Secrets beside the
+  engine removed, until a class it names exists. A class that cannot be read
+  (the API server or the cache failing) proves nothing missing: the pass acts
+  on nothing and tries again.
+- An unfinished rollout whose earlier tokens would be more than the record
+  holds (16) stops the engine (`RuntimeReady=False`, `TokenRecordFull`) until
+  no data pod runs an earlier `crewlet.yaml`, rather than forget one.
+
+What that guarantees depends on where the engine runs:
+
+- **Under the class's `namespaces.mode: PerCompany`** the engine's Secrets
+  are in its workload namespace, which a tenant neither reads nor writes.
+  Nothing a tenant can read or write opens the engine's API, and no token
+  the class withdrew keeps working. That holds while the Company stays
+  under a class that publishes none: a tenant may name any class that
+  admits its namespace (or none, for the default class), and under one that
+  publishes a token it receives a freshly minted one. The classes'
+  `allowedNamespaces` decide which a tenant may take.
+- **Under `Shared`** the engine's Secrets are beside the Company, in the
+  tenant's namespace. None of them holds a credential to the API, and no
+  `crewlet.yaml` the operator wrote keeps a withdrawn token admitted. But a
+  tenant who can write Secrets there, as the chart's tenant-access role can,
+  can rewrite `<company>-bootstrap` and have the data pods admit a token of
+  its own the next time they start, as it can rewrite every other Secret the
+  engine runs on. That is by design: such a tenant administers its engine
+  ([What a tenant can
+  read](../guides/multi-tenancy.md#what-a-tenant-can-read)).
+
+That is the API alone. The tenant's code in the engine pod still reads the
+`crewlet.yaml` and the keyring, so it can open the secret store on the data
+volume.
+
+Such a class needs an engine image of Crewlet v1.1.0 or later, the first to
+admit `token_sha256`, and the class is the authority: it never falls back to
+publishing a token. Where the image the data pods would run (after any
+`spec.runtime.version` the class allows, and after a downgrade it refuses) is
+tagged with an older version, the engine is not run: it is stopped, or not
+started (`RuntimeReady=False`, `AccessTokenModeUnsupported`, naming the
+version). One reading of versions serves this and the downgrade floor: a
+tag of two parts reads as its `.0` release (`v1.0` is `v1.0.0`), and a
+pre-release orders before its release, so `v1.1.0-rc.1` is refused. A
+version a Company names in `spec.runtime.version` must be one: `v1`,
+`V1.0.0`, `v1.0.0_1`, `v01.0` and `main` are refused there, failing closed.
+Only the class's own image may carry a tag that is no version (`main`, a
+digest), which is taken as able, and the platform answers for it.
+
+So raise the class's engine image to v1.1.0 or later, and every version its
+Companies name with `spec.runtime.version`, before switching it to `None`.
+The class reports `AccessTokenModeSupported=False`,
+`EngineVersionsUnsupported` while its image is older, or while it allows
+`spec.runtime.version`, with which a Company may name an older one.
+
+A Secret the operator did not make, left where the class's other mode keeps
+the credentials (a supplied `<company>-api-tokens` beside the engine under
+`None`, or one in the operator's namespace under `Publish`), is neither read
+nor deleted; the Company reports it as `CredentialsPlaced=False`,
+`CredentialsLeftBehind`, naming it, until it is gone.
+
+```yaml
+apiVersion: crewlet.ai/v1alpha1
+kind: EngineClass
+metadata:
+  name: standard
+spec:
+  accessToken: None
+  operate:
+    allowedSources:
+      - 10.244.20.0/24      # the pod range of the node pool that runs only
+                            #   the operator
+```
+
+Such a class must grant [the operate routes](#the-operate-grant) (the API
+refuses `accessToken: None` without `operate`), because the operator then
+reads each engine's status through them, with the credential it minted, and
+not with its own admin token:
+
+| What the operator reads | Admin route it would read | Operate route it reads instead |
+|---|---|---|
+| The node's status, posture, applied epoch and whether anybody has joined (`ConfigApplied`, `IdentityClaimed`) | `GET /health` | `GET /operate/v1/health` |
+| Every node's alarms and runs, the seats' leases and the activation (`EngineHealthy`, the seats' placement) | `GET /fleet` | `GET /operate/v1/fleet` |
+| Each integration's state (an Integration's `Healthy`) | `GET /integrations` | `GET /operate/v1/integrations` |
+
+The operate integrations read carries each tool's state and label and never
+the engine's reason, so an Integration's `Healthy` message under such a class
+says less about why a tool needs attention. When a read through the operate
+routes fails (a `401` or a `404` that does not go away), no condition keeps
+its last answer: `EngineHealthy`, `IdentityClaimed`, `OperateServed` and each
+Integration's `Healthy` turn `Unknown`, `OperateReadFailed`, the message
+naming the route and the status it answered. The operator's own token stays in
+the engine for what only it can do: writing the company document and the
+secret store, pausing seats, and reading where a founder seed's invitation
+stands, which no operate route answers.
+
+What such a platform reads about a company it reads from the Company's
+status, which the operator writes from what it reads of the engine:
+`RuntimeReady`, `ConfigApplied`, `EngineHealthy`, `IdentityClaimed` and
+`OperateServed`. A company's first person comes from its founder
+seed ([Or seeded with the
+Company](../guides/people.md#or-seeded-with-the-company)), which
+`IdentityClaimed` points at while nobody has joined. Switching the class back
+to `Publish` mints a new access token and publishes it.
 
 ---
 

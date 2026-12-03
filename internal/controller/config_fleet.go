@@ -116,7 +116,7 @@ func (run *configRun) lookAtFleet(ctx context.Context) {
 	if suspended(c) || meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady) == nil {
 		return
 	}
-	eng, err := run.Engines.Engine(ctx, c)
+	eng, err := run.engine(ctx)
 	if err != nil {
 		run.fleetErr = err
 		return

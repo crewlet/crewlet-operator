@@ -1,0 +1,48 @@
+api:
+  auth:
+    admin: serve
+    company_writers:
+    - operator
+    founder:
+      email: founder@acme.example
+      invitation_id: 01937b6a-2f4c-7d8e-9a1b-2c3d4e5f6a7b
+      invitation_sha256: ea866a757e4c38babfa8127cbe9a409d3e1f93a00ff1488ff735fcf917afffd0
+      seat: founder
+    tokens:
+    - grants:
+      - admin
+      id: operator
+      token_sha256: 6a692ca388c9cb1fa572857ae3906f16e50e534cca06bae0077fbbcc774f3e36
+  external_url: http://localhost:8080
+  host: 0.0.0.0
+  port: 8080
+  public:
+    external_url: http://nimbus-engine.tenant-nimbus.svc:8081
+    port: 8081
+coordination:
+  type: embedded-kv
+node:
+  id: ${CREWLET_NODE_ID}
+  labels:
+    crewlet.ai/pool: data
+  roles:
+  - data
+  - ingress
+  - seats
+  - workers
+retention:
+  backup_owner: platform-oncall
+secrets:
+  active_key_id: k1
+  keys:
+  - id: k1
+    material: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+store:
+  objects:
+    backend: nats
+  path: /var/lib/crewlet/store/crewlet.db
+stream:
+  replicas: 1
+  store_dir: /var/lib/crewlet/stream
+  store_max_bytes: 12884901888
+  type: embedded

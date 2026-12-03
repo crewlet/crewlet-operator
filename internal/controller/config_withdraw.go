@@ -168,7 +168,7 @@ func (run *configRun) withdrawHeld(ctx context.Context, read secretsync.Desired)
 		// revision the state records does not (settlePending).
 		return ctrl.Result{}, nil
 	}
-	eng, err := run.Engines.Engine(ctx, c)
+	eng, err := run.engine(ctx)
 	if err != nil {
 		return run.withdrawalFailed(ctx, err), nil
 	}

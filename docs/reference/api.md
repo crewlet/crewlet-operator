@@ -79,6 +79,25 @@ _Appears in:_
 | `Ingress` | APIExposureIngress does the same with an Ingress.<br /> |
 
 
+#### APITokensStatus
+
+
+
+APITokensStatus is which API tokens the engine's data pods admit.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [CompanyStatus](#companystatus)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `className` _string_ | className is the EngineClass the template's crewlet.yaml was written<br />under. Withdrawal is judged by its mode while the Company is not<br />accepted, whatever spec.engineClassName names then. |  | MaxLength: 253 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `template` _[TokenDigest](#tokendigest) array_ | template are the tokens of the crewlet.yaml the operator last wrote<br />into the data pods' template. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
+| `previous` _[TokenDigest](#tokendigest) array_ | previous are the tokens of an earlier crewlet.yaml that a data pod not<br />yet rolled onto the template may still admit. Empty once every data<br />pod runs the template; never cut short (RuntimeReady=False, TokenRecordFull). |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+
+
 #### AWSIntegration
 
 
@@ -153,6 +172,25 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `enabled` _boolean_ | enabled is whether the seat has its own IAM role. False attaches AWS's<br />AWSDenyAll policy and detaches its levels; the role and its CloudTrail<br />history stay. Crewlet's `enabled`. |  | Required: \{\} <br /> |
 | `level` _[AWSLevel](#awslevel)_ | level is what the role may do. Unset is Read. Crewlet's `level`. |  | Enum: [Read Operate Administer] <br />Optional: \{\} <br /> |
+
+
+#### AccessTokenPolicy
+
+_Underlying type:_ _string_
+
+AccessTokenPolicy is whether a class's companies get an access token for
+their consumers.
+
+_Validation:_
+- Enum: [Publish None]
+
+_Appears in:_
+- [EngineClassSpec](#engineclassspec)
+
+| Field | Description |
+| --- | --- |
+| `Publish` | AccessTokenPublish mints an access token per company, which holds<br />Crewlet's admin grant, and publishes it in the Secret the Company's<br />status.apiAccessSecretRef names.<br /> |
+| `None` | AccessTokenNone mints no access token and publishes none: the engine<br />knows the operator's own token alone.<br /> |
 
 
 #### AdMobIntegration
@@ -1249,7 +1287,8 @@ _Appears in:_
 | `config` _[ConfigStatus](#configstatus)_ | config is the revision the engine runs. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `endpoints` _[CompanyEndpoints](#companyendpoints)_ | endpoints is where the company is reached. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `namespaces` _[CompanyNamespacesStatus](#companynamespacesstatus)_ | namespaces are the namespaces the operator created for the company,<br />under its class's namespaces mode PerCompany (ADR-0009). |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-| `apiAccessSecretRef` _[SecretReference](#secretreference)_ | apiAccessSecretRef names the Secret, in the Company's namespace, that<br />holds a bearer token for the engine's API under the key token<br />(APIAccessTokenKey) and the API's in-cluster base URL under the key<br />url (APIAccessURLKey). It is for the company's consumers (a control<br />plane, a dashboard); the operator uses a token of its own, so revoking<br />this one never locks the operator out.<br />The token holds Crewlet's admin grant, which takes in every app, so<br />whoever holds it can rewrite the company document where the operator<br />does not manage it, reveal every value in the engine's secret store<br />(the class's platform model keys included: it is a deployment's own<br />token, not a person's machine token, which Crewlet refuses a reveal),<br />and invite or create the company's people. Grant read on this Secret<br />only to whoever may do that, by resourceNames: read on every Secret of<br />the namespace also exposes <company>-api-tokens, <company>-keyring and<br /><company>-bootstrap. |  | Optional: \{\} <br /> |
+| `apiAccessSecretRef` _[SecretReference](#secretreference)_ | apiAccessSecretRef names the Secret, in the Company's namespace, that<br />holds a bearer token for the engine's API under the key token<br />(APIAccessTokenKey) and the API's in-cluster base URL under the key<br />url (APIAccessURLKey). It is for the company's consumers (a control<br />plane, a dashboard); the operator uses a token of its own, so revoking<br />this one never locks the operator out. Unset where the class's<br />spec.accessToken is None, which publishes no token.<br />The token holds Crewlet's admin grant, which takes in every app, so<br />whoever holds it can rewrite the company document where the operator<br />does not manage it, reveal every value in the engine's secret store<br />(the class's platform model keys included: it is a deployment's own<br />token, not a person's machine token, which Crewlet refuses a reveal),<br />and invite or create the company's people. Grant read on this Secret<br />only to whoever may do that, by resourceNames: read on every Secret of<br />the namespace also exposes <company>-api-tokens, <company>-keyring and<br /><company>-bootstrap. |  | Optional: \{\} <br /> |
+| `apiTokens` _[APITokensStatus](#apitokensstatus)_ | apiTokens are the API tokens the engine's data pods admit, by id and SHA-256, never the value.<br />Only the operator writes it, and it decides from it whether a withdrawn token still opens the<br />engine (RuntimeReady=False, AccessTokenWithdrawn). |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 
 
 #### CompanyTopology
@@ -1820,6 +1859,7 @@ _Appears in:_
 | `signIn` _[SignInSettings](#signinsettings)_ | signIn are the limits each company's own sign-in policy is held<br />within. Unset, every company requires a second factor, as Crewlet does<br />by default, and may set its other values anywhere in Crewlet's ranges. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `dictation` _[DictationSettings](#dictationsettings)_ | dictation is how each company's data pod serves voice dictation.<br />Unset, it serves it on Crewlet's defaults. The engine reads it only at<br />start, so a change restarts each company's data pod. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `operate` _[OperateSettings](#operatesettings)_ | operate grants the operator each company engine's operate routes:<br />Crewlet's Tier A operate block. Unset, the engine serves no operate<br />route. The engine reads it only at start, so a change restarts each<br />company's data pod. |  | Optional: \{\} <br /> |
+| `accessToken` _[AccessTokenPolicy](#accesstokenpolicy)_ | accessToken is whether each company's engine gets a token for its<br />consumers beside the operator's own: Publish, the default, mints one<br />and publishes it with the API's address in the Secret the Company's<br />status.apiAccessSecretRef names; None mints and publishes none, so no<br />bearer token but the operator's opens the engine's API, and the<br />company's first person comes from its founder seed (spec.founder).<br />The operator then reads each engine's health, fleet and integrations<br />through the operate routes, so None needs spec.operate. Crewlet's<br />api.auth.tokens. A change restarts each company's data pod. | Publish | Enum: [Publish None] <br />Optional: \{\} <br /> |
 
 
 #### EngineClassStatus
@@ -4665,9 +4705,11 @@ read how the company runs and write its backups, drain and limits, and never
 read its work: Crewlet's operate block
 (https://github.com/crewlet/crewlet/blob/main/docs/guides/operate.md). The
 operator mints one credential per company, in the Secret <company>-operate
-under the key credential (OperateCredentialKey), and writes only its SHA-256
-into the data pods' crewlet.yaml, so that file opens nothing. A seat pod
-serves no operate route.
+beside the engine, or, where the class's accessToken is None, in the Secret
+<company namespace>.<company>-operate in the operator's own namespace, under
+the key credential (OperateCredentialKey), and writes only its SHA-256 into
+the data pods' crewlet.yaml, so that file opens nothing. A seat pod serves no
+operate route.
 
 
 
@@ -6236,6 +6278,23 @@ _Appears in:_
 | `day` _integer_ | day is the most tokens one local day, midnight to midnight, may spend. |  | Minimum: 1 <br />Optional: \{\} <br /> |
 | `week` _integer_ | week is the most tokens one ISO week, starting on Monday, may spend. |  | Minimum: 1 <br />Optional: \{\} <br /> |
 | `month` _integer_ | month is the most tokens one calendar month may spend. |  | Minimum: 1 <br />Optional: \{\} <br /> |
+
+
+#### TokenDigest
+
+
+
+TokenDigest names an API token by its id and the SHA-256 of its value.
+
+
+
+_Appears in:_
+- [APITokensStatus](#apitokensstatus)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `id` _string_ | id is the token's id in api.auth.tokens, such as operator or access. |  | MaxLength: 58 <br />MinLength: 1 <br />Required: \{\} <br /> |
+| `sha256` _string_ | sha256 is the lowercase hex SHA-256 of the token's value. |  | MaxLength: 64 <br />MinLength: 64 <br />Pattern: `^[0-9a-f]\{64\}$` <br />Required: \{\} <br /> |
 
 
 #### TopologyStatus

@@ -69,17 +69,21 @@ func (r *CompanyReconciler) reconcileRuntime(
 func (r *CompanyReconciler) reconcileRuntimeObjects(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 ) error {
+	if err := r.clearUnusedCredentials(ctx, c, class); err != nil {
+		return err
+	}
 	keyring, keyringHeld, err := r.ensureKeyring(ctx, c)
 	if err != nil {
 		return err
 	}
-	tokens, tokensHeld, err := r.ensureAPITokens(ctx, c)
+	tokens, tokensHeld, err := r.ensureAPITokens(ctx, c, class)
 	if err != nil {
 		return err
 	}
+	publishes := render.PublishesAccessToken(class)
 	if tokens != nil && tokensHeld == nil {
-		tokensHeld = checkTokens(tokens)
-		if tokensHeld == nil {
+		tokensHeld = checkTokens(tokens, class)
+		if tokensHeld == nil && publishes {
 			if err := r.applyAPIAccess(ctx, c, tokens); err != nil {
 				return err
 			}
@@ -89,7 +93,7 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	var operate *corev1.Secret
 	if render.OperateGranted(class) {
 		var operateHeld *held
-		operate, operateHeld, err = r.ensureOperateCredential(ctx, c)
+		operate, operateHeld, err = r.ensureOperateCredential(ctx, c, class)
 		if err != nil {
 			return err
 		}
@@ -97,12 +101,24 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 			operateHeld = checkOperateCredential(operate, tokens)
 		}
 		hold = cmp.Or(hold, operateHeld)
-	} else if err := r.deleteControlled(ctx, c, secretGVK, operateSecretName(c)); err != nil {
+	} else {
 		// A credential the engine no longer holds the digest of opens
 		// nothing; one a platform supplies is its to keep.
+		if err := r.deleteControlled(ctx, c, secretGVK, operateSecretName(c)); err != nil {
+			return err
+		}
+		if err := r.deleteOperatorSecret(ctx, c, operateSecretName(c)); err != nil {
+			return err
+		}
+	}
+	c.Status.APIAccessSecretRef = crewletaiv1alpha1.SecretReference{}
+	if publishes {
+		c.Status.APIAccessSecretRef.Name = apiAccessSecretName(c)
+	} else if err := r.deleteControlledIn(ctx, c, secretGVK, c.Namespace, apiAccessSecretName(c)); err != nil {
+		// The token it holds no longer opens the engine once the data pods
+		// run without it (keepWithdrawn).
 		return err
 	}
-	c.Status.APIAccessSecretRef = crewletaiv1alpha1.SecretReference{Name: apiAccessSecretName(c)}
 	c.Status.Endpoints.API = apiURL(c)
 
 	platform, platformMissing, err := r.readPlatformValues(ctx, c, class)
@@ -286,6 +302,10 @@ func (r *CompanyReconciler) runWorkload(
 		}
 		image = runningImage(existing)
 	}
+	admitted, gated, err := r.gateTokens(ctx, c, class, existing, pools, image, bootstrap.YAML)
+	if err != nil || gated != nil {
+		return value(gated), err
+	}
 
 	if held, err := r.preflightGate(ctx, c, class, existing, image, refusal, bootstrap.YAML); held != nil {
 		return holdBack(held.reason, held.message)
@@ -317,6 +337,7 @@ func (r *CompanyReconciler) runWorkload(
 	}
 	progress := rolloutOf(sts)
 	recordRollout(c, sts, progress.ready)
+	recordAPITokens(c, class.Name, sts, admitted)
 	if err := r.recordVersionOnClaims(ctx, c, claims); err != nil {
 		return metav1.Condition{}, err
 	}
@@ -349,6 +370,41 @@ func (r *CompanyReconciler) runWorkload(
 	default:
 		return runtimeCondition(metav1.ConditionFalse, crewletaiv1alpha1.ReasonPodsNotReady, progress.message), nil
 	}
+}
+
+// gateTokens is what the class's token mode and status.apiTokens allow before the data pods get the
+// crewlet.yaml rendered: the tokens it admits, or the RuntimeReady condition of a hold that writes
+// nothing. THE IMAGE THE DATA PODS WILL RUN is what the mode is checked against, never the one asked for.
+func (r *CompanyReconciler) gateTokens(
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+	existing *appsv1.StatefulSet, pools *seatPlan, image string, bootstrap []byte,
+) ([]crewletaiv1alpha1.TokenDigest, *metav1.Condition, error) {
+	holdBack := func(reason, message string) ([]crewletaiv1alpha1.TokenDigest, *metav1.Condition, error) {
+		// Suspended, holdBack stops the engine as it drains; else stopAsDecided stops what runs.
+		recordDataStatus(c, existing)
+		if err := r.reconcileSeatPools(ctx, c, class, pools, nil); err != nil {
+			return nil, nil, err
+		}
+		held, err := r.holdBack(ctx, c, existing, reason, message)
+		return nil, &held, err
+	}
+	if mode := digestTokensRefusal(class, image); mode != nil {
+		return holdBack(mode.reason, mode.message)
+	}
+	admitted, err := render.TokenDigestsOf(bootstrap)
+	if err != nil {
+		return nil, nil, fmt.Errorf("reading the tokens of the data pods' crewlet.yaml: %w", err)
+	}
+	if dataStopped(existing) {
+		// No data pod runs an earlier crewlet.yaml.
+		c.Status.APITokens.Previous = nil
+	}
+	if len(earlierTokens(c.Status.APITokens, admitted)) > maxEarlierTokens {
+		return holdBack(crewletaiv1alpha1.ReasonTokenRecordFull, fmt.Sprintf("The data pods' rollout has not finished, "+
+			"and the tokens the crewlet.yaml files before it admit would be more than status.apiTokens.previous holds "+
+			"(%d): the engine is stopped until no data pod runs an earlier one, and then runs the current one.", maxEarlierTokens))
+	}
+	return admitted, nil, nil
 }
 
 // seatPodsLeftWhileSuspended stops a suspended Company's seat pods and
@@ -656,6 +712,11 @@ func (r *CompanyReconciler) finalize(ctx context.Context, c *crewletaiv1alpha1.C
 		return ctrl.Result{}, err
 	}
 
+	// The objects of the Company outside its namespaces, with no owner
+	// reference to collect them.
+	if err := r.deleteOperatorSecrets(ctx, c); err != nil {
+		return ctrl.Result{}, err
+	}
 	base := c.DeepCopy()
 	controllerutil.RemoveFinalizer(c, crewletaiv1alpha1.CompanyFinalizer)
 	if err := r.Patch(ctx, c, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {

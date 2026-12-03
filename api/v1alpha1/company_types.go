@@ -2062,7 +2062,8 @@ type CompanyStatus struct {
 	// (APIAccessTokenKey) and the API's in-cluster base URL under the key
 	// url (APIAccessURLKey). It is for the company's consumers (a control
 	// plane, a dashboard); the operator uses a token of its own, so revoking
-	// this one never locks the operator out.
+	// this one never locks the operator out. Unset where the class's
+	// spec.accessToken is None, which publishes no token.
 	//
 	// The token holds Crewlet's admin grant, which takes in every app, so
 	// whoever holds it can rewrite the company document where the operator
@@ -2075,6 +2076,55 @@ type CompanyStatus struct {
 	// <company>-bootstrap.
 	// +optional
 	APIAccessSecretRef SecretReference `json:"apiAccessSecretRef,omitzero"`
+
+	// apiTokens are the API tokens the engine's data pods admit, by id and SHA-256, never the value.
+	// Only the operator writes it, and it decides from it whether a withdrawn token still opens the
+	// engine (RuntimeReady=False, AccessTokenWithdrawn).
+	// +optional
+	APITokens APITokensStatus `json:"apiTokens,omitzero"`
+}
+
+// APITokensStatus is which API tokens the engine's data pods admit.
+// +kubebuilder:validation:MinProperties=1
+type APITokensStatus struct {
+	// className is the EngineClass the template's crewlet.yaml was written
+	// under. Withdrawal is judged by its mode while the Company is not
+	// accepted, whatever spec.engineClassName names then.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	ClassName string `json:"className,omitempty"`
+
+	// template are the tokens of the crewlet.yaml the operator last wrote
+	// into the data pods' template.
+	// +optional
+	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=8
+	Template []TokenDigest `json:"template,omitempty"`
+
+	// previous are the tokens of an earlier crewlet.yaml that a data pod not
+	// yet rolled onto the template may still admit. Empty once every data
+	// pod runs the template; never cut short (RuntimeReady=False, TokenRecordFull).
+	// +optional
+	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=16
+	Previous []TokenDigest `json:"previous,omitempty"`
+}
+
+// TokenDigest names an API token by its id and the SHA-256 of its value.
+type TokenDigest struct {
+	// id is the token's id in api.auth.tokens, such as operator or access.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=58
+	ID string `json:"id,omitempty"`
+
+	// sha256 is the lowercase hex SHA-256 of the token's value.
+	// +required
+	// +kubebuilder:validation:MinLength=64
+	// +kubebuilder:validation:MaxLength=64
+	// +kubebuilder:validation:Pattern=`^[0-9a-f]{64}$`
+	SHA256 string `json:"sha256,omitempty"`
 }
 
 // Company is one Crewlet company: the operator runs an engine for it and keeps

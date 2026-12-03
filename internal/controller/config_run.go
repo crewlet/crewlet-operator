@@ -93,7 +93,10 @@ type configRun struct {
 	// operate route.
 	operateServed    *metav1.Condition
 	operateUngranted bool
-	config           *crewletaiv1alpha1.ConfigStatus
+	// operateFailed is the first status read through the operate routes that
+	// failed this reconcile: every condition read through them is Unknown.
+	operateFailed *engine.OperateReadError
+	config        *crewletaiv1alpha1.ConfigStatus
 	// wrote is whether this reconcile activated a revision.
 	wrote bool
 	// confirmed is the revision, empty for none, that this reconcile found
@@ -117,6 +120,9 @@ type configRun struct {
 	// fleetErr why it could not; both nil when it did not try (fleetOf).
 	fleet    *engine.Fleet
 	fleetErr error
+	// toolsErr is the error that kept the engine's integration status from
+	// being read, nil when it was read or not asked.
+	toolsErr error
 
 	// rendered is where the rendered document pins its seats, and running
 	// where the document the engine runs or is applying does, once this
@@ -201,7 +207,7 @@ func (run *configRun) reconcile(ctx context.Context) (ctrl.Result, error) {
 		// The document did not get as far as the engine (an object of it
 		// is refused, or a Secret is missing), and its conditions say so.
 		var resolveErr error
-		if eng, resolveErr = run.Engines.Engine(ctx, run.company); resolveErr != nil {
+		if eng, resolveErr = run.Engines.Engine(ctx, run.company, run.class); resolveErr != nil {
 			logf.FromContext(ctx).V(1).Info("No engine to read the seats' pauses from", "error", resolveErr.Error())
 			return result, nil
 		}
@@ -252,6 +258,7 @@ func (run *configRun) reconcileDocument(ctx context.Context) (ctrl.Result, error
 		}
 		run.refused(refusals)
 		run.lookAtFleet(ctx)
+		run.operateUnread(run.fleetErr)
 		if run.policy() != crewletaiv1alpha1.ManagementPolicyEnforce {
 			return ctrl.Result{}, nil
 		}
@@ -280,6 +287,7 @@ func (run *configRun) reconcileDocument(ctx context.Context) (ctrl.Result, error
 		}
 		if blocked {
 			run.lookAtFleet(ctx)
+			run.operateUnread(run.fleetErr)
 			return run.withdrawHeld(ctx, *run.read)
 		}
 	}
@@ -290,7 +298,7 @@ func (run *configRun) reconcileDocument(ctx context.Context) (ctrl.Result, error
 		// back here.
 		return ctrl.Result{}, nil
 	}
-	eng, err := run.Engines.Engine(ctx, c)
+	eng, err := run.engine(ctx)
 	if err != nil {
 		run.unavailable(err)
 		return ctrl.Result{RequeueAfter: engineRetryInterval}, nil
@@ -301,10 +309,13 @@ func (run *configRun) reconcileDocument(ctx context.Context) (ctrl.Result, error
 		if isAPIServerError(err) {
 			return ctrl.Result{}, err
 		}
-		return run.engineFailed(ctx, eng, err), nil
+		result := run.engineFailed(ctx, eng, err)
+		run.operateUnread(err)
+		return result, nil
 	}
 	health, healthErr := run.readHealth(ctx, eng)
 	run.readOperate(ctx)
+	run.operateUnread(healthErr, run.fleetErr, run.toolsErr)
 	result = run.verifyApplied(ctx, eng, health, healthErr, result)
 	run.narrowPlacement(ctx, eng, health, healthErr)
 	result = run.holdResync(result)
@@ -2134,12 +2145,17 @@ func (run *configRun) readHealth(ctx context.Context, eng *engine.Client) (engin
 	if run.company.Spec.Founder.Seat != "" && healthErr == nil && health.Identity == engine.IdentityUnclaimed {
 		seed = run.founderSeed(ctx, eng)
 	}
-	run.identityClaimed = identityClaimed(health, healthErr, run.humanSeats(ctx), apiAccessSecretName(run.company),
+	access := ""
+	if render.PublishesAccessToken(run.class) {
+		access = apiAccessSecretName(run.company)
+	}
+	run.identityClaimed = identityClaimed(health, healthErr, run.humanSeats(ctx), access,
 		dataStatefulSetName(run.company)+"-0", run.company, seed)
 
 	tools, err := eng.Integrations(ctx)
 	if err != nil {
 		logf.FromContext(ctx).V(1).Info("Failed to read the engine's integration status", "error", err.Error())
+		run.toolsErr = err
 		return health, healthErr
 	}
 	run.health = make(map[string]engine.IntegrationStatus, len(tools))
@@ -2147,6 +2163,21 @@ func (run *configRun) readHealth(ctx context.Context, eng *engine.Client) (engin
 		run.health[t.Key] = t
 	}
 	return health, healthErr
+}
+
+// engine is the Company's engine as the operator reaches it. A class that
+// publishes no access token has its status read (health, fleet, integrations)
+// through the operate routes, with the credential the operator minted.
+func (run *configRun) engine(ctx context.Context) (*engine.Client, error) {
+	eng, err := run.Engines.Engine(ctx, run.company, run.class)
+	if err != nil || run.class == nil || render.PublishesAccessToken(run.class) {
+		return eng, err
+	}
+	op, err := run.Engines.Operate(ctx, run.company, run.class)
+	if err != nil {
+		return nil, err
+	}
+	return eng.ReadingThrough(op), nil
 }
 
 // readOperate asks the engine what it serves on its operate routes, with the
@@ -2167,14 +2198,62 @@ func (run *configRun) readOperate(ctx context.Context) {
 		return
 	}
 	var capabilities engine.OperateCapabilities
-	eng, err := run.Engines.Operate(ctx, run.company)
+	eng, err := run.Engines.Operate(ctx, run.company, run.class)
 	if err == nil {
 		capabilities, err = eng.OperateCapabilities(ctx)
 	}
 	if err != nil {
 		logf.FromContext(ctx).V(1).Info("Failed to read the engine's operate capabilities", "error", err.Error())
 	}
-	run.operateServed = operateServed(capabilities, err, run.class.Name, operateSecretName(run.company))
+	run.operateServed = operateServed(capabilities, err, run.class.Name, run.operateSecret())
+}
+
+// operateUnread sets every condition read through the operate routes to
+// Unknown when one of errs is such a read that failed, so that none of them
+// stands on an answer from before it.
+func (run *configRun) operateUnread(errs ...error) {
+	for _, err := range errs {
+		if failed, ok := errors.AsType[*engine.OperateReadError](err); ok && run.operateFailed == nil {
+			run.operateFailed = failed
+		}
+	}
+	if run.operateFailed == nil {
+		return
+	}
+	unknown := func(conditionType string) *metav1.Condition {
+		return &metav1.Condition{Type: conditionType, Status: metav1.ConditionUnknown,
+			Reason: crewletaiv1alpha1.ReasonOperateReadFailed, Message: operateUnreadMessage(run.operateFailed)}
+	}
+	run.engineHealthy = unknown(crewletaiv1alpha1.ConditionEngineHealthy)
+	run.identityClaimed = unknown(crewletaiv1alpha1.ConditionIdentityClaimed)
+	// A definite answer of the capabilities read (outside the allowed
+	// sources, the credential refused) says more than Unknown does.
+	if !run.operateUngranted && (run.operateServed == nil || run.operateServed.Status != metav1.ConditionFalse) {
+		run.operateServed = unknown(crewletaiv1alpha1.ConditionOperateServed)
+	}
+}
+
+// operateSecret names the Secret the operate credential is in: beside the
+// engine, or in the operator's own namespace (credentialsKey).
+func (run *configRun) operateSecret() string {
+	key, ok := credentialsKey(run.company, run.class, run.OperatorNamespace, operateSecretName(run.company))
+	if !ok {
+		return operateSecretName(run.company)
+	}
+	if key.Namespace == engineNamespace(run.company) {
+		return key.Name
+	}
+	return fmt.Sprintf("%s in the operator's namespace %s", key.Name, key.Namespace)
+}
+
+// operateUnreadMessage says which operate route failed and what it answered.
+func operateUnreadMessage(failed *engine.OperateReadError) string {
+	answered := "got no answer"
+	if code := failed.StatusCode(); code != 0 {
+		answered = fmt.Sprintf("answered %d", code)
+	}
+	return ended(fmt.Sprintf("The engine's status is read through its operate routes, and GET %s %s: %s",
+		failed.Route, answered, failed.Err.Error()))
 }
 
 // operateServed is the OperateServed condition for what the engine, every data
@@ -2353,7 +2432,8 @@ func (run *configRun) founderSeed(ctx context.Context, eng *engine.Client) *foun
 // iam` runs in: it reads the node to reach from a crewlet.yaml, which only
 // the engine's pods hold. A Company with a founder seed is told where its
 // invitation stands (seed, nil before anybody could read it) and, once
-// somebody has joined, to remove the seed.
+// somebody has joined, to remove the seed. One whose class publishes no
+// access token (accessSecret empty) is told to seed its first person.
 //
 // A company that has never had anybody join is the state of every new
 // company, and nothing else tells whoever created it that the next step is
@@ -2365,10 +2445,13 @@ func identityClaimed(
 ) *metav1.Condition {
 	founder := company.Spec.Founder
 	c := &metav1.Condition{Type: crewletaiv1alpha1.ConditionIdentityClaimed}
-	tokenWay := fmt.Sprintf("Bring the first person in with the access token in Secret %s (status.apiAccessSecretRef): "+
-		"sign in to the dashboard with it and invite or add yourself onto your seat, or run `crewlet iam invite <email> "+
-		"-seat <handle> -grants admin -config %s/%s -api http://127.0.0.1:%d` in pod %s with it in CREWLET_API_TOKEN.",
-		accessSecret, configDir, configFile, render.APIPort, dataPod)
+	tokenWay := ""
+	if accessSecret != "" {
+		tokenWay = fmt.Sprintf(" Bring the first person in with the access token in Secret %s (status.apiAccessSecretRef): "+
+			"sign in to the dashboard with it and invite or add yourself onto your seat, or run `crewlet iam invite <email> "+
+			"-seat <handle> -grants admin -config %s/%s -api http://127.0.0.1:%d` in pod %s with it in CREWLET_API_TOKEN.",
+			accessSecret, configDir, configFile, render.APIPort, dataPod)
+	}
 	switch {
 	case err != nil:
 		c.Status, c.Reason = metav1.ConditionUnknown, crewletaiv1alpha1.ReasonIdentityNotReported
@@ -2387,10 +2470,15 @@ func identityClaimed(
 			"Add a Seat of kind Human for each person who signs in to the engine's dashboard."
 	case health.Identity == engine.IdentityUnclaimed && founder.Seat != "":
 		c.Status, c.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonUnclaimed
-		c.Message = "Nobody has joined the company yet. " + founderSeedSays(company, humanSeats, seed) + " " + tokenWay
+		c.Message = "Nobody has joined the company yet. " + founderSeedSays(company, humanSeats, seed) + tokenWay
+	case health.Identity == engine.IdentityUnclaimed && accessSecret == "":
+		c.Status, c.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonUnclaimed
+		c.Message = fmt.Sprintf("Nobody has joined the company yet. Its Human seats are %s. Its class publishes no access "+
+			"token (spec.accessToken None): seed the first person with the Company's spec.founder, whose invitation "+
+			"the engine issues itself while nobody has joined.", seatList(humanSeats))
 	case health.Identity == engine.IdentityUnclaimed:
 		c.Status, c.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonUnclaimed
-		c.Message = fmt.Sprintf("Nobody has joined the company yet. Its Human seats are %s. %s", seatList(humanSeats), tokenWay)
+		c.Message = fmt.Sprintf("Nobody has joined the company yet. Its Human seats are %s.%s", seatList(humanSeats), tokenWay)
 	case health.Identity == "":
 		c.Status, c.Reason = metav1.ConditionUnknown, crewletaiv1alpha1.ReasonIdentityNotReported
 		c.Message = "The engine did not say whether anybody has joined the company."

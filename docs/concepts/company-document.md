@@ -336,9 +336,10 @@ than 64 TiB, a guard against a unit mistake rather than a limit on the
 volume, so a volume larger than about 85 TiB gives the stream 64 TiB and
 leaves the rest to the store and its snapshots.
 
-It holds the node's credentials as values: the two API tokens (the
-operator's own, and the one published for consumers in
-`status.apiAccessSecretRef`), every key of the secret store's keyring, and
+It holds the node's credentials as values: the API tokens (the operator's
+own, and the one published for consumers in `status.apiAccessSecretRef`,
+unless the class's `accessToken` is `None`), every key of the secret store's
+keyring, and
 the object store's keys when the class keeps files in S3 and the Company
 names its own (`spec.objects.credentialsSecretRef`). That is why it lives in a Secret,
 `<company>-bootstrap`, and why the pod mounts that one key of it, readable
@@ -360,12 +361,14 @@ every seat's conversations and memory. A person signs in at the engine's
 dashboard; a machine sends a bearer token. The data pod serves admin
 (`api.auth.admin: serve`): it is the company's only API node and the one the
 operator administers the company through, and Crewlet refuses a token granted
-admin on a node that refuses it. Both tokens hold admin
+admin on a node that refuses it. Each token holds admin
 (`grants: [admin]`). Every route the operator calls (the document, the secret
 store, the fleet, the integrations and the pause tools) is admin's in
 Crewlet's authority table, and admin cannot be split, so it is the least the
 operator's token can hold; the access token holds what the operator does, so
-that a platform can do the same, the company's first person included.
+that a platform can do the same, the company's first person included. A class
+whose `accessToken` is `None` lists the operator's token alone ([A class that
+publishes no access token](runtime.md#a-class-that-publishes-no-access-token)).
 
 Under the management policy `Enforce` it also names the operator's token the
 company document's only writer (`api.auth.company_writers: [operator]`), so the

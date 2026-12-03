@@ -1950,7 +1950,8 @@ spec:
                   (APIAccessTokenKey) and the API's in-cluster base URL under the key
                   url (APIAccessURLKey). It is for the company's consumers (a control
                   plane, a dashboard); the operator uses a token of its own, so revoking
-                  this one never locks the operator out.
+                  this one never locks the operator out. Unset where the class's
+                  spec.accessToken is None, which publishes no token.
 
                   The token holds Crewlet's admin grant, which takes in every app, so
                   whoever holds it can rewrite the company document where the operator
@@ -1969,6 +1970,79 @@ spec:
                     type: string
                 required:
                 - name
+                type: object
+              apiTokens:
+                description: |-
+                  apiTokens are the API tokens the engine's data pods admit, by id and SHA-256, never the value.
+                  Only the operator writes it, and it decides from it whether a withdrawn token still opens the
+                  engine (RuntimeReady=False, AccessTokenWithdrawn).
+                minProperties: 1
+                properties:
+                  className:
+                    description: |-
+                      className is the EngineClass the template's crewlet.yaml was written
+                      under. Withdrawal is judged by its mode while the Company is not
+                      accepted, whatever spec.engineClassName names then.
+                    maxLength: 253
+                    minLength: 1
+                    type: string
+                  previous:
+                    description: |-
+                      previous are the tokens of an earlier crewlet.yaml that a data pod not
+                      yet rolled onto the template may still admit. Empty once every data
+                      pod runs the template; never cut short (RuntimeReady=False, TokenRecordFull).
+                    items:
+                      description: TokenDigest names an API token by its id and the
+                        SHA-256 of its value.
+                      properties:
+                        id:
+                          description: id is the token's id in api.auth.tokens, such
+                            as operator or access.
+                          maxLength: 58
+                          minLength: 1
+                          type: string
+                        sha256:
+                          description: sha256 is the lowercase hex SHA-256 of the
+                            token's value.
+                          maxLength: 64
+                          minLength: 64
+                          pattern: ^[0-9a-f]{64}$
+                          type: string
+                      required:
+                      - id
+                      - sha256
+                      type: object
+                    maxItems: 16
+                    type: array
+                    x-kubernetes-list-type: atomic
+                  template:
+                    description: |-
+                      template are the tokens of the crewlet.yaml the operator last wrote
+                      into the data pods' template.
+                    items:
+                      description: TokenDigest names an API token by its id and the
+                        SHA-256 of its value.
+                      properties:
+                        id:
+                          description: id is the token's id in api.auth.tokens, such
+                            as operator or access.
+                          maxLength: 58
+                          minLength: 1
+                          type: string
+                        sha256:
+                          description: sha256 is the lowercase hex SHA-256 of the
+                            token's value.
+                          maxLength: 64
+                          minLength: 64
+                          pattern: ^[0-9a-f]{64}$
+                          type: string
+                      required:
+                      - id
+                      - sha256
+                      type: object
+                    maxItems: 8
+                    type: array
+                    x-kubernetes-list-type: atomic
                 type: object
               conditions:
                 description: |-
