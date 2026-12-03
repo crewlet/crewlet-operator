@@ -3615,8 +3615,8 @@ var _ = Describe("Company runtime", func() {
 			reconciled(company)
 			Expect(keys().Annotations).To(HaveKeyWithValue(LinkHostsAnnotation, nimbusHost))
 
-			By("following a change of the dashboard's address, with the same key, keeping the earlier host until " +
-				"every data pod runs with the new one")
+			By("following a change of the dashboard's address, with the same key, keeping the earlier host for the " +
+				"overlap after every data pod runs with the new one")
 			updateCompany(company, func(c *crewletaiv1alpha1.Company) {
 				c.Spec.Exposure.DashboardBaseURL = "https://" + acmeHost
 			})
@@ -3627,8 +3627,17 @@ var _ = Describe("Company runtime", func() {
 			Expect(keys().Annotations).To(HaveKeyWithValue(LinkHostsAnnotation, acmeHost+","+nimbusHost),
 				"the earlier host left before the data pods rolled")
 			rollOut()
+			result := reconcileWith(newReconciler(), company)
+			Expect(keys().Annotations).To(HaveKeyWithValue(LinkHostsAnnotation, acmeHost+","+nimbusHost),
+				"the earlier host left as the data pods rolled, while mail queued before may still link to it")
+			Expect(keys().Annotations).To(HaveKey(platformMailHostRunningAnno))
+			Expect(result.RequeueAfter).To(BeNumerically("~", platformMailOverlap, time.Minute))
+			reconciled(company)
+			Expect(keys().Annotations).To(HaveKeyWithValue(LinkHostsAnnotation, acmeHost+","+nimbusHost))
+			backdate(platformMailHostRunningAnno, platformMailOverlap+time.Minute)
 			reconciled(company)
 			Expect(keys().Annotations).To(HaveKeyWithValue(LinkHostsAnnotation, acmeHost))
+			Expect(keys().Annotations).NotTo(HaveKey(platformMailHostRunningAnno))
 
 			By("never keeping an earlier host the class no longer allows")
 			updateClass(class, func(c *crewletaiv1alpha1.EngineClass) {
