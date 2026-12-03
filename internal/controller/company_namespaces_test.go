@@ -1618,6 +1618,43 @@ var _ = Describe("A class's per-company namespaces", func() {
 		Expect(dataStatefulSetsOf(got)).To(HaveLen(1))
 	})
 
+	It("starts no engine while its class's object is refused, though its namespaces exist", func() {
+		class := perCompanyClass("objrefnew-", func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.Namespaces.PerCompany.Workload.Objects = []crewletaiv1alpha1.NamespaceObject{podPolicy(policyName)}
+		})
+		c := company(class.Name)
+
+		By("a first reconcile that creates the namespaces and stops before the engine")
+		r := newReconciler()
+		r.Client = refusedQuotas{k8sClient}
+		_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
+		Expect(err).To(HaveOccurred())
+		got := &crewletaiv1alpha1.Company{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), got)).To(Succeed())
+		noEngine(got)
+		workload, _ := namesOf(got, class)
+		namespaceNamed(workload)
+
+		By("an object the class lists that names a namespace")
+		updateLive(class, func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.Namespaces.PerCompany.Workload.Objects = []crewletaiv1alpha1.NamespaceObject{
+				podPolicy(policyName), podPolicy("placed", func(obj *unstructured.Unstructured) { obj.SetNamespace("elsewhere") }),
+			}
+		})
+		got = reconciled(c)
+		Expect(namespacesReady(got).Reason).To(Equal(crewletaiv1alpha1.ReasonObjectRefused))
+		Expect(got.Status.Namespaces.Workload).To(Equal(workload))
+		noEngine(got)
+		objectIn(podPolicyGVK, workload, policyName)
+
+		updateLive(class, func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.Namespaces.PerCompany.Workload.Objects = []crewletaiv1alpha1.NamespaceObject{podPolicy(policyName)}
+		})
+		got = reconciled(c)
+		Expect(namespacesReady(got).Status).To(Equal(metav1.ConditionTrue))
+		Expect(dataStatefulSetsOf(got)).To(HaveLen(1))
+	})
+
 	It("looks at a Company again every few minutes while its class lists objects", func() {
 		class := perCompanyClass("objresync-", func(c *crewletaiv1alpha1.EngineClass) {
 			c.Spec.Namespaces.PerCompany.Workload.Objects = []crewletaiv1alpha1.NamespaceObject{podPolicy(policyName)}

@@ -375,8 +375,9 @@ deleted, the workload namespace's under `deletionPolicy: Delete`. Under
 `Retain` they stay in the kept workload namespace with its other guards.
 
 The schema refuses an object without `metadata.name`, one with
-`metadata.generateName`, and one of a kind that runs pods or grants rights
-(`Pod`, `ReplicationController`, the `apps`, `batch` and
+`metadata.generateName`, and one of a kind that runs, scales or reroutes
+pods or grants rights (`Pod`, `ReplicationController`, `Endpoints`,
+`EndpointSlice`, the `apps`, `batch`, `autoscaling` and
 `rbac.authorization.k8s.io` groups) or that the operator keeps in the
 namespaces itself (`Secret`, `ServiceAccount`, `Service`,
 `PersistentVolumeClaim`, `ResourceQuota`, `LimitRange`,
@@ -411,9 +412,6 @@ company's namespace:
   syncs), which would start pods the class never sees;
 - a network plugin's own policy kinds, whose rules can admit what
   `crewlet-default-deny` refuses;
-- Endpoints and EndpointSlices, which can point a Service at any address;
-- HorizontalPodAutoscalers, which can scale the engine's StatefulSets away
-  from what the class sizes them to;
 - a ConfigMap named `kube-root-ca.crt`, which Kubernetes keeps in every
   namespace;
 - route kinds other than `HTTPRoute`, which can expose the engine on hosts
@@ -456,8 +454,9 @@ administrators write. The Company names its class, and its
 operator starts no engine for the Company until it is `True`, and changes a
 running one only while it is, or while only a class's object is held back
 (`ObjectRefused`, `ObjectNameTaken`): an engine whose data StatefulSet
-exists runs on, and none is started. A suspension reaches the engine
-whatever it says:
+exists runs on, and none is started. A suspended Company keeps its data
+StatefulSet, so resuming it while an object is held back starts its engine
+again. A suspension reaches the engine whatever it says:
 
 | Status | Reason | When |
 |---|---|---|

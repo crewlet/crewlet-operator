@@ -394,6 +394,9 @@ func TestCompanyNamespaceObjectRules(t *testing.T) {
 		"Secrets":          {ruleGroup, ruleResource + "secrets"},
 		"network policies": {ruleGroup + "networking.k8s.io", ruleResource + "networkpolicies"},
 		"routes":           {ruleGroup + "gateway.networking.k8s.io", ruleResource + "httproutes"},
+		"Endpoints":        {ruleGroup, ruleResource + "endpoints"},
+		"EndpointSlices":   {ruleGroup + "discovery.k8s.io", ruleResource + "endpointslices"},
+		"autoscalers":      {ruleGroup + "autoscaling", ruleResource + "horizontalpodautoscalers"},
 	} {
 		if out, err := render(values...); err == nil || !strings.Contains(out, "objectRules") {
 			t.Errorf("the chart renders %s in objectRules: %v\n%s", name, err, out)

@@ -1772,9 +1772,10 @@ spec:
                                   - message: 'metadata.generateName would make a new
                                       object on every reconcile: name the object'
                                     rule: '!has(self.metadata) || !has(self.metadata.generateName)'
-                                  - message: an object may not be of a kind that runs
-                                      pods or grants rights (Pod, ReplicationController,
-                                      the apps, batch and rbac.authorization.k8s.io
+                                  - message: an object may not be of a kind that runs,
+                                      scales or reroutes pods or grants rights (Pod,
+                                      ReplicationController, Endpoints, EndpointSlice,
+                                      the apps, batch, autoscaling and rbac.authorization.k8s.io
                                       groups), nor one the operator keeps in a company's
                                       namespaces itself (Secret, ServiceAccount, Service,
                                       PersistentVolumeClaim, ResourceQuota, LimitRange,
@@ -1782,11 +1783,14 @@ spec:
                                       HTTPRoute)
                                     rule: '!((self.apiVersion == ''v1'' && self.kind
                                       in [''Pod'', ''ReplicationController'', ''Secret'',
-                                      ''ServiceAccount'', ''Service'', ''PersistentVolumeClaim'',
-                                      ''ResourceQuota'', ''LimitRange'']) || self.apiVersion.startsWith(''apps/'')
+                                      ''ServiceAccount'', ''Service'', ''Endpoints'',
+                                      ''PersistentVolumeClaim'', ''ResourceQuota'',
+                                      ''LimitRange'']) || self.apiVersion.startsWith(''apps/'')
                                       || self.apiVersion.startsWith(''batch/'') ||
-                                      self.apiVersion.startsWith(''rbac.authorization.k8s.io/'')
-                                      || (self.apiVersion.startsWith(''policy/'')
+                                      self.apiVersion.startsWith(''autoscaling/'')
+                                      || self.apiVersion.startsWith(''rbac.authorization.k8s.io/'')
+                                      || (self.apiVersion.startsWith(''discovery.k8s.io/'')
+                                      && self.kind == ''EndpointSlice'') || (self.apiVersion.startsWith(''policy/'')
                                       && self.kind == ''PodDisruptionBudget'') ||
                                       (self.apiVersion.startsWith(''networking.k8s.io/'')
                                       && self.kind in [''Ingress'', ''NetworkPolicy''])
@@ -1930,9 +1934,10 @@ spec:
                                   - message: 'metadata.generateName would make a new
                                       object on every reconcile: name the object'
                                     rule: '!has(self.metadata) || !has(self.metadata.generateName)'
-                                  - message: an object may not be of a kind that runs
-                                      pods or grants rights (Pod, ReplicationController,
-                                      the apps, batch and rbac.authorization.k8s.io
+                                  - message: an object may not be of a kind that runs,
+                                      scales or reroutes pods or grants rights (Pod,
+                                      ReplicationController, Endpoints, EndpointSlice,
+                                      the apps, batch, autoscaling and rbac.authorization.k8s.io
                                       groups), nor one the operator keeps in a company's
                                       namespaces itself (Secret, ServiceAccount, Service,
                                       PersistentVolumeClaim, ResourceQuota, LimitRange,
@@ -1940,11 +1945,14 @@ spec:
                                       HTTPRoute)
                                     rule: '!((self.apiVersion == ''v1'' && self.kind
                                       in [''Pod'', ''ReplicationController'', ''Secret'',
-                                      ''ServiceAccount'', ''Service'', ''PersistentVolumeClaim'',
-                                      ''ResourceQuota'', ''LimitRange'']) || self.apiVersion.startsWith(''apps/'')
+                                      ''ServiceAccount'', ''Service'', ''Endpoints'',
+                                      ''PersistentVolumeClaim'', ''ResourceQuota'',
+                                      ''LimitRange'']) || self.apiVersion.startsWith(''apps/'')
                                       || self.apiVersion.startsWith(''batch/'') ||
-                                      self.apiVersion.startsWith(''rbac.authorization.k8s.io/'')
-                                      || (self.apiVersion.startsWith(''policy/'')
+                                      self.apiVersion.startsWith(''autoscaling/'')
+                                      || self.apiVersion.startsWith(''rbac.authorization.k8s.io/'')
+                                      || (self.apiVersion.startsWith(''discovery.k8s.io/'')
+                                      && self.kind == ''EndpointSlice'') || (self.apiVersion.startsWith(''policy/'')
                                       && self.kind == ''PodDisruptionBudget'') ||
                                       (self.apiVersion.startsWith(''networking.k8s.io/'')
                                       && self.kind in [''Ingress'', ''NetworkPolicy''])

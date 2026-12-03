@@ -34,8 +34,9 @@ other objects are still applied, and no engine is started until it is gone,
 though one that already runs runs on.
 
 - **What may be listed.** The schema refuses an object without a name, one
-  with `generateName`, and one of a kind that runs pods or grants rights
-  (`Pod`, `ReplicationController`, the `apps`, `batch` and
+  with `generateName`, and one of a kind that runs, scales or reroutes pods
+  or grants rights (`Pod`, `ReplicationController`, `Endpoints`,
+  `EndpointSlice`, the `apps`, `batch`, `autoscaling` and
   `rbac.authorization.k8s.io` groups) or that the operator keeps in the
   namespaces itself, which the class's own fields set
   (`NamespaceObjectKindRefused`). What the schema cannot see, the operator

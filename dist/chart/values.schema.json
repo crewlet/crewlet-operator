@@ -40,12 +40,16 @@
             "additionalProperties": false,
             "allOf": [
               {
-                "description": "Kinds a class's schema refuses: they run pods, grant rights, or the operator keeps them itself.",
+                "description": "Kinds a class's schema refuses: they run, scale or reroute pods, grant rights, or the operator keeps them itself.",
                 "if": {"properties": {"apiGroups": {"contains": {"const": ""}}}},
                 "then": {"properties": {"resources": {"items": {"not": {"enum": [
-                  "pods", "replicationcontrollers", "secrets", "serviceaccounts", "services",
+                  "pods", "replicationcontrollers", "secrets", "serviceaccounts", "services", "endpoints",
                   "persistentvolumeclaims", "resourcequotas", "limitranges", "namespaces"
                 ]}}}}}
+              },
+              {
+                "if": {"properties": {"apiGroups": {"contains": {"const": "discovery.k8s.io"}}}},
+                "then": {"properties": {"resources": {"items": {"not": {"const": "endpointslices"}}}}}
               },
               {
                 "if": {"properties": {"apiGroups": {"contains": {"const": "policy"}}}},
@@ -67,7 +71,7 @@
                 "items": {
                   "type": "string",
                   "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$",
-                  "not": {"enum": ["apps", "batch", "rbac.authorization.k8s.io", "crewlet.ai", "admissionregistration.k8s.io"]}
+                  "not": {"enum": ["apps", "batch", "autoscaling", "rbac.authorization.k8s.io", "crewlet.ai", "admissionregistration.k8s.io"]}
                 }
               },
               "resources": {

@@ -290,7 +290,7 @@ type NamespaceObject struct {
 	// +kubebuilder:pruning:PreserveUnknownFields
 	// +kubebuilder:validation:XValidation:rule="has(self.metadata) && has(self.metadata.name)",message="an object needs metadata.name: the operator applies it by its name in each company's namespace"
 	// +kubebuilder:validation:XValidation:rule="!has(self.metadata) || !has(self.metadata.generateName)",message="metadata.generateName would make a new object on every reconcile: name the object"
-	// +kubebuilder:validation:XValidation:rule="!((self.apiVersion == 'v1' && self.kind in ['Pod', 'ReplicationController', 'Secret', 'ServiceAccount', 'Service', 'PersistentVolumeClaim', 'ResourceQuota', 'LimitRange']) || self.apiVersion.startsWith('apps/') || self.apiVersion.startsWith('batch/') || self.apiVersion.startsWith('rbac.authorization.k8s.io/') || (self.apiVersion.startsWith('policy/') && self.kind == 'PodDisruptionBudget') || (self.apiVersion.startsWith('networking.k8s.io/') && self.kind in ['Ingress', 'NetworkPolicy']) || (self.apiVersion.startsWith('gateway.networking.k8s.io/') && self.kind == 'HTTPRoute'))",message="an object may not be of a kind that runs pods or grants rights (Pod, ReplicationController, the apps, batch and rbac.authorization.k8s.io groups), nor one the operator keeps in a company's namespaces itself (Secret, ServiceAccount, Service, PersistentVolumeClaim, ResourceQuota, LimitRange, PodDisruptionBudget, Ingress, NetworkPolicy, HTTPRoute)"
+	// +kubebuilder:validation:XValidation:rule="!((self.apiVersion == 'v1' && self.kind in ['Pod', 'ReplicationController', 'Secret', 'ServiceAccount', 'Service', 'Endpoints', 'PersistentVolumeClaim', 'ResourceQuota', 'LimitRange']) || self.apiVersion.startsWith('apps/') || self.apiVersion.startsWith('batch/') || self.apiVersion.startsWith('autoscaling/') || self.apiVersion.startsWith('rbac.authorization.k8s.io/') || (self.apiVersion.startsWith('discovery.k8s.io/') && self.kind == 'EndpointSlice') || (self.apiVersion.startsWith('policy/') && self.kind == 'PodDisruptionBudget') || (self.apiVersion.startsWith('networking.k8s.io/') && self.kind in ['Ingress', 'NetworkPolicy']) || (self.apiVersion.startsWith('gateway.networking.k8s.io/') && self.kind == 'HTTPRoute'))",message="an object may not be of a kind that runs, scales or reroutes pods or grants rights (Pod, ReplicationController, Endpoints, EndpointSlice, the apps, batch, autoscaling and rbac.authorization.k8s.io groups), nor one the operator keeps in a company's namespaces itself (Secret, ServiceAccount, Service, PersistentVolumeClaim, ResourceQuota, LimitRange, PodDisruptionBudget, Ingress, NetworkPolicy, HTTPRoute)"
 	Manifest runtime.RawExtension `json:"manifest,omitempty"`
 }
 
@@ -302,28 +302,32 @@ type NamespaceObject struct {
 // namespaced. The class's condition names each object; a Company's names
 // the class. No namespace is created, nor an engine started, until the class
 // is corrected; a Company whose namespaces exist keeps them guarded, with
-// the class's other objects applied and none pruned, and its engine runs on.
+// the class's other objects applied and none pruned, and an engine that
+// already runs runs on.
 const ReasonObjectRefused = "ObjectRefused"
 
 // ReasonObjectNameTaken is NamespacesReady=False on a Company when an object
 // of a name its class's objects give exists in one of its namespaces and is
 // not one the operator applied for the class: it is never adopted. The
-// message names it; the namespaces stay guarded and the engine runs on.
+// message names it; the class's other objects are applied, the namespaces stay
+// guarded, an engine that already runs runs on, and none is started.
 const ReasonObjectNameTaken = "ObjectNameTaken"
 
 // NamespaceObjectKindRefused reports whether namespaces.perCompany's objects
-// may not be of a kind: one that runs pods, grants rights, or that the
+// may not be of a kind: one that runs, scales or reroutes pods, grants rights, or that the
 // operator keeps in a company's namespaces itself. The schema refuses the same
 // kinds; the operator checks again because it prunes what it applied by kind.
 func NamespaceObjectKindRefused(group, kind string) bool {
 	switch group {
-	case "apps", "batch", "rbac.authorization.k8s.io":
+	case "apps", "batch", "autoscaling", "rbac.authorization.k8s.io":
 		return true
 	case "":
 		return slices.Contains([]string{
-			"Pod", "ReplicationController", "Secret", "ServiceAccount", "Service", "PersistentVolumeClaim",
+			"Pod", "ReplicationController", "Secret", "ServiceAccount", "Service", "Endpoints", "PersistentVolumeClaim",
 			"ResourceQuota", "LimitRange",
 		}, kind)
+	case "discovery.k8s.io":
+		return kind == "EndpointSlice"
 	case "policy":
 		return kind == "PodDisruptionBudget"
 	case "networking.k8s.io":

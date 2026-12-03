@@ -236,7 +236,7 @@ func TestEngineClassNamespaceObjects(t *testing.T) {
 		policy    = "PodPolicy"
 		msgName   = "an object needs metadata.name"
 		msgGen    = "metadata.generateName would make a new object on every reconcile"
-		msgKinds  = "an object may not be of a kind that runs pods or grants rights"
+		msgKinds  = "an object may not be of a kind that runs, scales or reroutes pods or grants rights"
 	)
 	named := func(apiVersion, kind string) v1.NamespaceObject {
 		return object(apiVersion, kind, map[string]any{nameKey: name})
@@ -251,6 +251,7 @@ func TestEngineClassNamespaceObjects(t *testing.T) {
 		{"apps/v1", "StatefulSet"}, {"batch/v1", "CronJob"}, {"rbac.authorization.k8s.io/v1", "RoleBinding"},
 		{"policy/v1", "PodDisruptionBudget"}, {"networking.k8s.io/v1", "Ingress"},
 		{"networking.k8s.io/v1", "NetworkPolicy"}, {"gateway.networking.k8s.io/v1", "HTTPRoute"},
+		{"v1", "Endpoints"}, {"discovery.k8s.io/v1", "EndpointSlice"}, {"autoscaling/v2", "HorizontalPodAutoscaler"},
 	}
 	seventeen := make([]v1.NamespaceObject, 17)
 	for i := range seventeen {
