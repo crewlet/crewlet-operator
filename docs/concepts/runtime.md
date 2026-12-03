@@ -1335,11 +1335,15 @@ were readable beside the engine, and one switched back to `Publish` mints
 them beside the engine again. The operator's namespace must not be one the
 platform lets a tenant read Secrets in.
 
-A token the class withdrew stops working on every path of a reconcile, an
-error or a crash of the reconcile included, whatever else keeps the operator
-from writing the data pods a new `crewlet.yaml`: a hold, an object in its way
-that it does not own, a Company that is not accepted, namespaces that are not
-ready, a suspension that has not stopped the pods. Each time, it removes its
+A token the class withdrew stops working on every return of a reconcile of a
+Company that is not being deleted (whose deletion stops the engine anyway), an
+error or a crash of the reconcile included, from the first read of the
+Company's namespaces on, whatever else keeps the operator from writing the
+data pods a new `crewlet.yaml`: a hold, an object in its way that it does not
+own, a Company that is not accepted, namespaces that are not ready, a
+suspension. It acts on what each pass finds, never on a condition an earlier
+pass stored: a suspended engine whose pods still run is stopped there and
+then, seat pods first. Each time, it removes its
 credentials and `<company>-api-access` from beside the engine and unsets
 `status.apiAccessSecretRef`, and writes that to the Company's status even when
 the rest of the reconcile failed. It records in `status.apiTokens`, which only it
@@ -1359,13 +1363,15 @@ never from the bootstrap Secret:
   names then: naming a class that does not exist, or one that does not admit
   the namespace, does not keep a token working when the class it ran under
   stops publishing, and a change of that class reaches the Company at once.
-- Where neither resolves, the Company is judged as under a class that
-  publishes no token, never skipped: fail closed. That is so when no class
-  is recorded (as for a Company the operator ran before it kept this record,
-  after an upgrade) and the class it names does not exist, and when the
-  recorded class was deleted and the named one does not exist either. Its
+- Where neither is known to exist, the Company is judged as under a class
+  that publishes no token, never skipped: fail closed. That is so when no
+  class is recorded (as for a Company the operator ran before it kept this
+  record, after an upgrade) and the class it names does not exist, and when
+  the recorded class was deleted and the named one does not exist either. Its
   engine is then stopped and its published token and Secrets beside the
-  engine removed, until a class it names exists.
+  engine removed, until a class it names exists. A class that cannot be read
+  (the API server or the cache failing) proves nothing missing: the pass acts
+  on nothing and tries again.
 - An unfinished rollout whose earlier tokens would be more than the record
   holds (16) stops the engine (`RuntimeReady=False`, `TokenRecordFull`) until
   no data pod runs an earlier `crewlet.yaml`, rather than forget one.
