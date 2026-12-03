@@ -4,7 +4,8 @@ for the chart generator to turn into one. It lets the manager create and
 delete namespaces and write quotas and limit ranges, which only an
 EngineClass with namespaces mode PerCompany needs (ADR-0009). The
 manager-writes admission policy holds those writes to the namespaces the
-manager creates for a company.
+manager creates for a company. objectRules add the kinds such a class's
+objects are of, which only the platform knows (ADR-0011).
 */ -}}
 {{- if .Values.companyNamespaces.enabled }}
 apiVersion: rbac.authorization.k8s.io/v1
@@ -33,6 +34,18 @@ rules:
   verbs:
   - create
   - patch
+{{- range .Values.companyNamespaces.objectRules }}
+- apiGroups:
+  {{- toYaml .apiGroups | nindent 2 }}
+  resources:
+  {{- toYaml .resources | nindent 2 }}
+  verbs:
+  - get
+  - list
+  - create
+  - patch
+  - delete
+{{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

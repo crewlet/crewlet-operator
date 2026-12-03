@@ -5,7 +5,9 @@
 # keeps everyone else from writing them, so that no one can hand the
 # operator a namespace it did not create by labelling it as the company's,
 # or turn a company's workload namespace into its boxes namespace; the
-# component of any other namespace stays anyone's to set.
+# component of any other namespace stays anyone's to set. It also keeps the
+# record of the kinds of a class's objects the operator applied in a company's
+# namespace (crewlet.ai/applied-kinds) the operator's alone to write.
 # Only the manager, by its exact user name (config/default's namespace and
 # name prefix), is exempt: manager-writes holds it instead. The cluster's
 # administrators (system:masters) may relabel a namespace a deleted company
@@ -53,6 +55,15 @@ spec:
       variables.labels[?'app.kubernetes.io/component'] == variables.oldLabels[?'app.kubernetes.io/component']
     message: >-
       only the operator changes or removes the app.kubernetes.io/component of a
+      namespace it created for a company
+  # The kinds of its class's objects the operator applied there, which it
+  # prunes by (ADR-0011).
+  - expression: >-
+      variables.oldLabels[?'app.kubernetes.io/managed-by'].orValue('') != 'crewlet-operator' ||
+      object.?metadata.?annotations.orValue({})[?'crewlet.ai/applied-kinds'] ==
+      oldObject.?metadata.?annotations.orValue({})[?'crewlet.ai/applied-kinds']
+    message: >-
+      only the operator sets, changes or removes the crewlet.ai/applied-kinds of a
       namespace it created for a company
 ---
 apiVersion: admissionregistration.k8s.io/v1

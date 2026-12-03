@@ -1,6 +1,7 @@
 package crd_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	v1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
 )
@@ -203,5 +205,112 @@ func TestEngineClassNamespaces(t *testing.T) {
 				c.Spec.Namespaces.PerCompany.Workload.Quota = corev1.ResourceList{corev1.ResourcePods: resource.MustParse("20")}
 			},
 		},
+	})
+}
+
+// TestEngineClassNamespaceObjects holds the schema of a class's objects for
+// each company's namespaces to what it refuses, each refusal with its rule's
+// message, and to v1.NamespaceObjectKindRefused, which the operator checks
+// again before it prunes by kind (ADR-0011).
+func TestEngineClassNamespaceObjects(t *testing.T) {
+	// object is a class's object of apiVersion and kind with metadata, which
+	// is left out when nil, and nothing else.
+	object := func(apiVersion, kind string, metadata map[string]any) v1.NamespaceObject {
+		obj := map[string]any{"apiVersion": apiVersion}
+		if kind != "" {
+			obj["kind"] = kind
+		}
+		if metadata != nil {
+			obj["metadata"] = metadata
+		}
+		raw, err := json.Marshal(obj)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v1.NamespaceObject{Manifest: runtime.RawExtension{Raw: raw}}
+	}
+	const (
+		nameKey   = "name"
+		name      = "tenant"
+		policyAPI = "example.com/v1"
+		policy    = "PodPolicy"
+		msgName   = "an object needs metadata.name"
+		msgGen    = "metadata.generateName would make a new object on every reconcile"
+		msgKinds  = "an object may not be of a kind that runs, scales or reroutes pods or grants rights"
+	)
+	named := func(apiVersion, kind string) v1.NamespaceObject {
+		return object(apiVersion, kind, map[string]any{nameKey: name})
+	}
+	workload := func(objects ...v1.NamespaceObject) func(*v1.EngineClass) {
+		return perCompany(func(s *v1.PerCompanyNamespaces) { s.Workload.Objects = objects })
+	}
+	allowed := [][2]string{{policyAPI, policy}, {"v1", "ConfigMap"}, {"policy/v1", "Eviction"}}
+	refused := [][2]string{
+		{"v1", "Pod"}, {"v1", "ReplicationController"}, {"v1", "Secret"}, {"v1", "ServiceAccount"}, {"v1", "Service"},
+		{"v1", "PersistentVolumeClaim"}, {"v1", "ResourceQuota"}, {"v1", "LimitRange"}, {"apps/v1", "Deployment"},
+		{"apps/v1", "StatefulSet"}, {"batch/v1", "CronJob"}, {"rbac.authorization.k8s.io/v1", "RoleBinding"},
+		{"policy/v1", "PodDisruptionBudget"}, {"networking.k8s.io/v1", "Ingress"},
+		{"networking.k8s.io/v1", "NetworkPolicy"}, {"gateway.networking.k8s.io/v1", "HTTPRoute"},
+		{"v1", "Endpoints"}, {"discovery.k8s.io/v1", "EndpointSlice"}, {"autoscaling/v2", "HorizontalPodAutoscaler"},
+	}
+	seventeen := make([]v1.NamespaceObject, 17)
+	for i := range seventeen {
+		seventeen[i] = object(policyAPI, policy, map[string]any{nameKey: fmt.Sprintf("p%d", i)})
+	}
+	cases := make([]createCase[*v1.EngineClass], 0, 7+len(allowed)+len(refused))
+	cases = append(cases,
+		createCase[*v1.EngineClass]{name: "per-company namespaces with no objects are accepted", mutate: perCompany()},
+		createCase[*v1.EngineClass]{
+			name: "objects in both namespaces are accepted",
+			mutate: perCompany(func(s *v1.PerCompanyNamespaces) {
+				s.Workload.Objects = []v1.NamespaceObject{named(policyAPI, policy)}
+				s.Boxes.Objects = []v1.NamespaceObject{named(policyAPI, policy)}
+			}),
+		},
+		createCase[*v1.EngineClass]{
+			name:   "an object without a name is refused",
+			mutate: workload(object(policyAPI, policy, map[string]any{"labels": map[string]any{"a": "b"}})),
+			want:   msgName,
+		},
+		createCase[*v1.EngineClass]{
+			name: "an object without metadata is refused", mutate: workload(object(policyAPI, policy, nil)), want: msgName,
+		},
+		createCase[*v1.EngineClass]{
+			name:   "an object with a generated name is refused",
+			mutate: workload(object(policyAPI, policy, map[string]any{nameKey: name, "generateName": name + "-"})),
+			want:   msgGen,
+		},
+		createCase[*v1.EngineClass]{
+			name:   "an object without a kind is refused",
+			mutate: workload(object(policyAPI, "", map[string]any{nameKey: name})),
+			want:   "manifest.kind: Required value",
+		},
+		createCase[*v1.EngineClass]{
+			name: "seventeen objects are refused", mutate: workload(seventeen...), want: "must have at most 16 items",
+		},
+	)
+	for _, k := range allowed {
+		cases = append(cases, createCase[*v1.EngineClass]{
+			name: "a " + k[1] + " is accepted", mutate: workload(named(k[0], k[1])),
+		})
+	}
+	for _, k := range refused {
+		cases = append(cases, createCase[*v1.EngineClass]{
+			name: "a " + k[1] + " of " + k[0] + " is refused", mutate: workload(named(k[0], k[1])), want: msgKinds,
+		})
+	}
+	runCreateCases(t, engineClass, cases)
+
+	t.Run("the operator refuses the kinds the schema refuses", func(t *testing.T) {
+		for _, k := range allowed {
+			if gv, _ := schema.ParseGroupVersion(k[0]); v1.NamespaceObjectKindRefused(gv.Group, k[1]) {
+				t.Errorf("the operator refuses a %s the schema accepts", k[1])
+			}
+		}
+		for _, k := range refused {
+			if gv, _ := schema.ParseGroupVersion(k[0]); !v1.NamespaceObjectKindRefused(gv.Group, k[1]) {
+				t.Errorf("the operator accepts a %s of %s, which the schema refuses", k[1], k[0])
+			}
+		}
 	})
 }
