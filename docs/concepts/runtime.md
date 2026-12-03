@@ -1335,18 +1335,31 @@ were readable beside the engine, and one switched back to `Publish` mints
 them beside the engine again. The operator's namespace must not be one the
 platform lets a tenant read Secrets in.
 
-A token the class withdrew stops working on every path of a reconcile,
-whatever else keeps the operator from writing the data pods a new
-`crewlet.yaml`: a hold, an object in its way that it does not own, a Company
-that is not accepted, namespaces that are not ready. Each time, it removes
-its credentials and `<company>-api-access` from beside the engine and unsets
-`status.apiAccessSecretRef`. It records the id and SHA-256 of each token the
-data pods' `crewlet.yaml` admits in `status.apiTokens`, which only it writes,
-and decides from that record alone, never from the bootstrap Secret: while
-the `crewlet.yaml` in the data pods' template still admits a withdrawn token,
-the engine is stopped (`RuntimeReady=False`, `AccessTokenWithdrawn`) until
-the operator can write one without it, and a data pod still on an earlier
-template that admits one is deleted, to come back on the current one.
+A token the class withdrew stops working on every path of a reconcile, an
+error included, whatever else keeps the operator from writing the data pods a
+new `crewlet.yaml`: a hold, an object in its way that it does not own, a
+Company that is not accepted, namespaces that are not ready, a suspension
+that has not stopped the pods. Each time, it removes its credentials and
+`<company>-api-access` from beside the engine and unsets
+`status.apiAccessSecretRef`. It records in `status.apiTokens`, which only it
+writes, the class the data pods' `crewlet.yaml` was written under and the id
+and SHA-256 of each token it admits, and decides from that record alone,
+never from the bootstrap Secret:
+
+- While the `crewlet.yaml` in the data pods' template still admits a
+  withdrawn token, the engine is stopped (`RuntimeReady=False`,
+  `AccessTokenWithdrawn`) until the operator can write one without it.
+- A data pod still on an earlier template that admits one is deleted, to come
+  back on the current one. The StatefulSet is read from the API server first,
+  so a pod already on the current template is never taken.
+- The class judged is the one the Company names while it is accepted, and
+  otherwise the one the template was written under, whatever the Company
+  names then: naming a class that does not exist, or one that does not admit
+  the namespace, does not keep a token working when the class it ran under
+  stops publishing.
+- An unfinished rollout whose earlier tokens would be more than the record
+  holds (16) stops the engine (`RuntimeReady=False`, `TokenRecordFull`) until
+  no data pod runs an earlier `crewlet.yaml`, rather than forget one.
 
 What that guarantees depends on where the engine runs:
 
@@ -1370,12 +1383,21 @@ That is the API alone. The tenant's code in the engine pod still reads the
 volume.
 
 Such a class needs an engine image of Crewlet v1.1.0 or later, the first to
-admit `token_sha256`. On an image tagged with an older version the operator
-refuses the mode (`RuntimeReady=False`, `AccessTokenModeUnsupported`, naming
-the version): an engine that runs keeps the mode it runs in, its access token
-still published, and one that runs nothing yet is not started. A tag that is
-no version (`main`, a digest) is taken as able, and the platform answers for
-it.
+admit `token_sha256`, and the class is the authority: it never falls back to
+publishing a token. Where the image the data pods would run (after any
+`spec.runtime.version` the class allows, and after a downgrade it refuses) is
+tagged with an older version, the engine is not run: it is stopped, or not
+started (`RuntimeReady=False`, `AccessTokenModeUnsupported`, naming the
+version). A tag of two parts reads as its `.0` release (`v1.0` is `v1.0.0`),
+and a pre-release orders before its release, so `v1.1.0-rc.1` is refused. A
+tag that is no version (`main`, a digest) is taken as able, and the platform
+answers for it.
+
+So raise the class's engine image to v1.1.0 or later, and every version its
+Companies name with `spec.runtime.version`, before switching it to `None`.
+The class reports `AccessTokenModeSupported=False`,
+`EngineVersionsUnsupported` while its image is older, or while it allows
+`spec.runtime.version`, with which a Company may name an older one.
 
 A Secret the operator did not make, left where the class's other mode keeps
 the credentials (a supplied `<company>-api-tokens` beside the engine under
