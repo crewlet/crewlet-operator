@@ -503,6 +503,9 @@ type BackupTaken struct {
 	// TakenAt is when the backup started: nothing in it is older than the
 	// state at this instant.
 	TakenAt time.Time
+	// TakenAtRFC3339 is taken_at verbatim as the engine wrote it, to its
+	// fraction of a second: what names the backup to its shipper.
+	TakenAtRFC3339 string
 	// FinishedAt is when its manifest was written.
 	FinishedAt time.Time
 	// NodeID is the node that took it.

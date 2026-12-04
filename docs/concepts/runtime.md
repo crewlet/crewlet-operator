@@ -1768,28 +1768,29 @@ in the namespace the engine runs in:
 - **Its own identity.** It runs as the ServiceAccount `<company>-backup`,
   with `serviceAccountAnnotations` and no Kubernetes token mounted. Grant it
   the destination through your cloud's workload identity, never a credential
-  in `env`. Under EKS Pod Identity, which binds a role to a namespace and
-  ServiceAccount by an association rather than an annotation, create the
-  association for each company's `<company>-backup`.
+  in `env`. Where your cloud binds an identity to a namespace and
+  ServiceAccount by a record of its own rather than an annotation, make that
+  record for each company's `<company>-backup`.
 - **Its own network.** The NetworkPolicy `<company>-backup` admits nothing to
   the shipper's pod and lets it out only by `egress`, so list the cluster's
-  DNS, the destination and any identity agent your cloud runs on each node
-  (EKS Pod Identity's answers at `169.254.170.23` on port 80).
+  DNS, the destination and your cloud's workload identity endpoint.
 - **What it is given.** `CREWLET_BACKUP_DIR`, `CREWLET_COMPANY` (the
   Company's name), `CREWLET_NAMESPACE` (the namespace it runs in),
-  `CREWLET_BACKUP_TAKEN_AT` (the `taken_at` of the backup the Job is for, as
-  the engine answered it, in RFC 3339; unset for a Job that only drains a full
-  directory) and the class's `env`; a class may set no variable starting
+  `CREWLET_BACKUP_TAKEN_AT` (the `taken_at` of the backup the Job is for,
+  verbatim as the engine answered it, in RFC 3339 to the engine's fraction of
+  a second; unset for a Job that only drains a full directory) and the class's `env`; a class may set no variable starting
   `CREWLET_`. Each backup
   the engine finished is a directory there holding `manifest.json`, which
   the engine writes last; one without it is a backup still being written or
   one that failed.
 
-The shipper ships every finished backup, removes each once it has verified
-the copy, and exits `0` only when every one was shipped, the one
-`CREWLET_BACKUP_TAKEN_AT` names among them, so a Job that succeeds proves that
-backup was shipped. It exits `3` when no backup taken at that time is on the
-volume (shipped or removed before), which fails the Job at once. Any other
+The shipper ships every finished backup and removes each once it has verified
+the copy. It exits `0` once the one `CREWLET_BACKUP_TAKEN_AT` names is
+shipped, so a Job that succeeds proves that backup was shipped; another backup
+it could not ship is its own to report, and does not fail that Job. A Job that
+only drains the directory exits `0` once every backup there is shipped. It
+exits `3` when no backup taken at that time is on the volume (shipped or
+removed before), which fails the Job at once. Any other
 exit fails the Job after one more try (a pod the cluster took away is not
 counted), and what the shipper printed last is the failure's message. While a
 Job runs, the operator asks for no other backup. Past
@@ -1803,9 +1804,9 @@ records a failure. Nothing is lost: the shipper removes a backup only once
 every object of it is verified, and a later Job ships it.
 
 A Company's first backup is due at an instant within the first
-`intervalSeconds` that its UID decides, so the Companies a class turns backups
-on for at once are spread over the interval instead of all asking at the same
-time. Each later one is due `intervalSeconds` after the last attempt, or a
+`intervalSeconds` that its UID decides, recorded once as
+`status.backup.firstDueTime`, so the Companies a class turns backups on for at
+once are spread over the interval instead of all asking at the same time. Each later one is due `intervalSeconds` after the last attempt, or a
 quarter of that after a failure, never sooner than 15 minutes. After a failed
 shipment the next attempt ships the same backup again with a new Job, without
 asking the engine for another: a new full backup on every failed attempt would
@@ -1819,7 +1820,8 @@ it:
 | Field | What |
 |---|---|
 | `status.backup.lastAttemptTime` | When the operator last asked the engine for a backup, or ran a shipper again for one taken but not shipped. |
-| `status.backup.lastTakenTime` | When the engine took the newest backup it was asked for (its manifest's `taken_at`). |
+| `status.backup.firstDueTime` | When the Company's first backup is due, recorded once its class takes backups for it. |
+| `status.backup.lastTakenAt` | When the engine took the newest backup it was asked for: its manifest's `taken_at`, verbatim, which a Job that ships that backup again is given. |
 | `status.backup.lastSuccessfulTime` | When the engine took the newest backup a shipper shipped: the age `BackupCurrent` measures. |
 | `status.backup.lastFailureTime`, `lastFailure` | When the last backup that could not be taken or shipped failed, and why: the engine's refusal, or the shipper's last words. |
 | `status.backup.job` | The newest backup's Job. |

@@ -2052,6 +2052,13 @@ spec:
                   last failure.
                 minProperties: 1
                 properties:
+                  firstDueTime:
+                    description: |-
+                      firstDueTime is when the Company's first backup is due: the instant of
+                      the interval its UID decides, recorded once its class takes backups
+                      for it and cleared once the class takes none.
+                    format: date-time
+                    type: string
                   job:
                     description: job is the shipper Job of the newest backup.
                     maxLength: 63
@@ -2082,11 +2089,14 @@ spec:
                       shipper shipped: the age BackupCurrent measures.
                     format: date-time
                     type: string
-                  lastTakenTime:
+                  lastTakenAt:
                     description: |-
-                      lastTakenTime is when the engine took the newest backup the operator
-                      asked for, as its manifest says (taken_at).
-                    format: date-time
+                      lastTakenAt is when the engine took the newest backup the operator
+                      asked for: its manifest's taken_at, verbatim as the engine answered
+                      it (RFC 3339, to the engine's fraction of a second), which a Job that
+                      ships that backup again is given to find it by.
+                    maxLength: 64
+                    minLength: 1
                     type: string
                 type: object
               boxService:

@@ -2109,19 +2109,23 @@ func thirtyThreeMeters() string {
 func TestBackupReadsTheManifest(t *testing.T) {
 	f := newFakeEngine(t)
 	f.handle("POST /operate/v1/backup", answer(http.StatusOK,
-		`{"taken_at":"2026-12-04T03:00:00.25Z","finished_at":"2026-12-04T03:00:02Z","node_id":"node-0",`+
+		`{"taken_at":"2026-12-04T03:00:00.250000000Z","finished_at":"2026-12-04T03:00:02Z","node_id":"node-0",`+
 			`"engine_version":"v0.9.0","stores":[{"file":"store.db"}]}`))
 	got, err := f.client().Backup(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := engine.BackupTaken{
-		TakenAt:    time.Date(2026, 12, 4, 3, 0, 0, 250_000_000, time.UTC),
-		FinishedAt: time.Date(2026, 12, 4, 3, 0, 2, 0, time.UTC),
-		NodeID:     "node-0",
+		TakenAt:        time.Date(2026, 12, 4, 3, 0, 0, 250_000_000, time.UTC),
+		TakenAtRFC3339: "2026-12-04T03:00:00.250000000Z",
+		FinishedAt:     time.Date(2026, 12, 4, 3, 0, 2, 0, time.UTC),
+		NodeID:         "node-0",
 	}
 	if !got.TakenAt.Equal(want.TakenAt) || !got.FinishedAt.Equal(want.FinishedAt) || got.NodeID != want.NodeID {
 		t.Errorf("Backup() = %+v, want %+v", got, want)
+	}
+	if got.TakenAtRFC3339 != want.TakenAtRFC3339 {
+		t.Errorf("Backup() kept taken_at as %q, want the engine's %q verbatim", got.TakenAtRFC3339, want.TakenAtRFC3339)
 	}
 	if seen := f.only(); seen.header.Get("Authorization") != "Bearer "+testAuth || len(seen.body) != 0 {
 		t.Errorf("Backup() sent Authorization %q and body %q, want the client's credential and no body",
@@ -2161,6 +2165,8 @@ func TestBackupRefusalsCarryTheirCode(t *testing.T) {
 		{"another backup runs", `{"error":"backup_running","hint":"a backup is already running on this node"}`, engine.CodeBackupRunning, http.StatusConflict},
 		{"the directory is full", `{"error":"backup_limit","hint":"move a backup out of operate.backup_dir"}`, engine.CodeBackupLimit, http.StatusConflict},
 		{"no taken_at", `{"finished_at":"2026-12-04T03:00:09Z"}`, "", http.StatusOK},
+		{"taken_at not a time", `{"taken_at":"yesterday","finished_at":"2026-12-04T03:00:09Z"}`, "", http.StatusOK},
+		{"taken_at too long", `{"taken_at":"2026-12-04T03:00:00.` + strings.Repeat("0", 60) + `Z"}`, "", http.StatusOK},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFakeEngine(t)

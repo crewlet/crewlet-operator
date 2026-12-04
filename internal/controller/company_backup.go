@@ -73,8 +73,8 @@ const (
 	backupDirEnv       = "CREWLET_BACKUP_DIR"
 	backupCompanyEnv   = "CREWLET_COMPANY"
 	backupNamespaceEnv = "CREWLET_NAMESPACE"
-	// backupTakenAtEnv is when the backup the Job is for was taken, as the
-	// engine's answer says: the shipper exits 0 only once that one is shipped.
+	// backupTakenAtEnv is when the backup the Job is for was taken, verbatim
+	// as the engine answered: the shipper exits 0 only once that one is shipped.
 	backupTakenAtEnv = "CREWLET_BACKUP_TAKEN_AT"
 )
 
@@ -186,6 +186,7 @@ func (r *CompanyReconciler) reconcileBackups(
 	settings := backupSettings(class)
 	if settings == nil {
 		meta.RemoveStatusCondition(&c.Status.Conditions, crewletaiv1alpha1.ConditionBackupCurrent)
+		c.Status.Backup.FirstDueTime = nil
 		r.backups().forget(c.UID)
 		return 0, r.clearBackups(ctx, c)
 	}
@@ -194,6 +195,7 @@ func (r *CompanyReconciler) reconcileBackups(
 	}
 	recorded := *c.Status.Backup.DeepCopy()
 	now := r.now()
+	scheduleFirstBackup(c, settings, now)
 	jobs, err := r.collectBackupJobs(ctx, c, recorded, now)
 	if err != nil {
 		return 0, err
@@ -281,13 +283,12 @@ func (r *CompanyReconciler) backupTaken(
 	var apiErr *engine.APIError
 	switch {
 	case call.err == nil:
-		taken := metav1.NewTime(call.taken.TakenAt)
-		c.Status.Backup.LastTakenTime = &taken
-		return r.startShipper(ctx, c, class, settings, call.taken.TakenAt, now)
+		c.Status.Backup.LastTakenAt = call.taken.TakenAtRFC3339
+		return r.startShipper(ctx, c, class, settings, call.taken.TakenAtRFC3339, now)
 	case errors.As(call.err, &apiErr) && apiErr.Code == engine.CodeBackupLimit:
 		recordBackupFailure(&c.Status.Backup, now, "The engine took no backup: its backup directory holds as many "+
 			"backups not yet shipped as it keeps, so a shipper runs to ship them first.")
-		return r.startShipper(ctx, c, class, settings, time.Time{}, now)
+		return r.startShipper(ctx, c, class, settings, "", now)
 	default:
 		recordBackupFailure(&c.Status.Backup, now, "The engine took no backup: "+call.err.Error())
 		return nil
@@ -296,11 +297,12 @@ func (r *CompanyReconciler) backupTaken(
 
 // startShipper runs the Job that ships the backups in the data volume's
 // backup directory, on the node of the data pod that holds the volume: the
-// one the operator asked (dataPodURL). takenAt is the backup it was started
-// for, zero for a Job that only drains the directory.
+// one the operator asked (dataPodURL). takenAt is the engine's taken_at of
+// the backup it was started for, verbatim; "" for a Job that only drains the
+// directory.
 func (r *CompanyReconciler) startShipper(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
-	settings *crewletaiv1alpha1.BackupSettings, takenAt, now time.Time,
+	settings *crewletaiv1alpha1.BackupSettings, takenAt string, now time.Time,
 ) error {
 	pod, err := r.firstDataPod(ctx, c)
 	if err != nil {
@@ -391,7 +393,7 @@ func shipperInTheWay(job *batchv1.Job, pod *corev1.Pod) string {
 // not its affinity or spread, which may keep pods off the engine's node.
 func backupJob(
 	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, settings *crewletaiv1alpha1.BackupSettings,
-	name, node string, takenAt time.Time,
+	name, node, takenAt string,
 ) (*batchv1ac.JobApplyConfiguration, error) {
 	shipper := settings.Shipper
 	env := make([]*corev1ac.EnvVarApplyConfiguration, 0, 4+len(shipper.Env))
@@ -400,8 +402,8 @@ func backupJob(
 		corev1ac.EnvVar().WithName(backupCompanyEnv).WithValue(c.Name),
 		corev1ac.EnvVar().WithName(backupNamespaceEnv).WithValueFrom(corev1ac.EnvVarSource().
 			WithFieldRef(corev1ac.ObjectFieldSelector().WithFieldPath("metadata.namespace"))))
-	if !takenAt.IsZero() {
-		env = append(env, corev1ac.EnvVar().WithName(backupTakenAtEnv).WithValue(takenAt.UTC().Format(time.RFC3339Nano)))
+	if takenAt != "" {
+		env = append(env, corev1ac.EnvVar().WithName(backupTakenAtEnv).WithValue(takenAt))
 	}
 	for _, e := range shipper.Env {
 		env = append(env, corev1ac.EnvVar().WithName(e.Name).WithValue(e.Value))
@@ -490,8 +492,8 @@ func backupJob(
 			WithTemplate(corev1ac.PodTemplateSpec().
 				WithLabels(labelsFor(c, componentBackup)).
 				WithSpec(spec)))
-	if !takenAt.IsZero() {
-		job.WithAnnotations(map[string]string{backupTakenAtAnnotation: takenAt.UTC().Format(time.RFC3339Nano)})
+	if takenAt != "" {
+		job.WithAnnotations(map[string]string{backupTakenAtAnnotation: takenAt})
 	}
 	return job, nil
 }
@@ -538,9 +540,10 @@ func (r *CompanyReconciler) applyBackupIdentity(
 type backupJobs struct {
 	// running is whether a shipper Job still runs.
 	running bool
-	// gone is when the backup the newest finished Job was for was taken,
-	// where that Job found it no longer on the volume (backupExitAbsent).
-	gone time.Time
+	// gone is the taken_at of the backup the newest finished Job was for,
+	// verbatim, where that Job found it no longer on the volume
+	// (backupExitAbsent).
+	gone string
 }
 
 // collectBackupJobs records what the Company's finished shipper Jobs say in
@@ -569,7 +572,7 @@ func (r *CompanyReconciler) collectBackupJobs(
 		complete, failed := jobCondition(job, batchv1.JobComplete), jobCondition(job, batchv1.JobFailed)
 		switch {
 		case complete != nil:
-			if t, ok := backupTakenAt(job); ok {
+			if _, t, ok := backupTakenAt(job); ok {
 				recordBackupShipped(&c.Status.Backup, t)
 			}
 		case failed != nil:
@@ -579,9 +582,9 @@ func (r *CompanyReconciler) collectBackupJobs(
 			}
 			exits[job.Name] = code
 			message := fmt.Sprintf("The shipper Job %s failed (%s): %s", job.Name, failed.Reason, said)
-			if t, ok := backupTakenAt(job); ok && code == backupExitAbsent {
+			if taken, _, ok := backupTakenAt(job); ok && code == backupExitAbsent {
 				message = fmt.Sprintf("The shipper Job %s found no backup taken at %s on the data volume: it was shipped or "+
-					"removed before, so the next attempt asks the engine for a new one.", job.Name, t.UTC().Format(time.RFC3339Nano))
+					"removed before, so the next attempt asks the engine for a new one.", job.Name, taken)
 			}
 			recordBackupFailure(&c.Status.Backup, failed.LastTransitionTime.Time, message)
 		default:
@@ -612,7 +615,7 @@ func (r *CompanyReconciler) collectBackupJobs(
 		return cmp.Or(b.CreationTimestamp.Compare(a.CreationTimestamp.Time), strings.Compare(b.Name, a.Name))
 	})
 	if len(finished) > 0 && exits[finished[0].Name] == backupExitAbsent {
-		out.gone, _ = backupTakenAt(finished[0])
+		out.gone, _, _ = backupTakenAt(finished[0])
 	}
 	for i, job := range finished {
 		if i == 0 || !backupOutcomeRecorded(job, recorded) {
@@ -625,11 +628,12 @@ func (r *CompanyReconciler) collectBackupJobs(
 	return out, nil
 }
 
-// backupTakenAt is when the backup a Job was started for was taken, where it
-// was started for one.
-func backupTakenAt(job *batchv1.Job) (time.Time, bool) {
-	t, err := time.Parse(time.RFC3339Nano, job.Annotations[backupTakenAtAnnotation])
-	return t, err == nil
+// backupTakenAt is the engine's taken_at of the backup a Job was started
+// for, verbatim and parsed, where it was started for one.
+func backupTakenAt(job *batchv1.Job) (string, time.Time, bool) {
+	taken := job.Annotations[backupTakenAtAnnotation]
+	t, err := time.Parse(time.RFC3339Nano, taken)
+	return taken, t, err == nil
 }
 
 // backupOutcomeRecorded reports whether status (as read) already holds what a
@@ -638,14 +642,24 @@ func backupOutcomeRecorded(job *batchv1.Job, status crewletaiv1alpha1.BackupStat
 	if failed := jobCondition(job, batchv1.JobFailed); failed != nil {
 		return status.LastFailureTime != nil && !status.LastFailureTime.Before(&failed.LastTransitionTime)
 	}
-	t, ok := backupTakenAt(job)
-	return !ok || (status.LastSuccessfulTime != nil && !status.LastSuccessfulTime.Time.Before(t))
+	_, t, ok := backupTakenAt(job)
+	return !ok || backupShippedSince(&status, t)
+}
+
+// statusSecond is t as a metav1.Time in status keeps it, to the whole second:
+// an engine's time is compared with status at that precision.
+func statusSecond(t time.Time) time.Time { return t.Truncate(time.Second) }
+
+// backupShippedSince reports whether the newest shipped backup was taken at
+// or after takenAt, to the second status keeps.
+func backupShippedSince(status *crewletaiv1alpha1.BackupStatus, takenAt time.Time) bool {
+	return status.LastSuccessfulTime != nil && !statusSecond(status.LastSuccessfulTime.Time).Before(statusSecond(takenAt))
 }
 
 // recordBackupShipped moves lastSuccessfulTime to takenAt, never back.
 func recordBackupShipped(status *crewletaiv1alpha1.BackupStatus, takenAt time.Time) {
-	if status.LastSuccessfulTime == nil || status.LastSuccessfulTime.Time.Before(takenAt) {
-		t := metav1.NewTime(takenAt)
+	if !backupShippedSince(status, takenAt) {
+		t := metav1.NewTime(statusSecond(takenAt))
 		status.LastSuccessfulTime = &t
 	}
 }
@@ -664,26 +678,41 @@ func recordBackupFailure(status *crewletaiv1alpha1.BackupStatus, at time.Time, m
 	status.LastFailure = message
 }
 
-// backupDue is how long until the next backup is due: an interval after the
-// last attempt, or backupRetry after it where it failed, and for the first one
-// the Company's own instant of the interval (backupFirstDue).
-func backupDue(c *crewletaiv1alpha1.Company, settings *crewletaiv1alpha1.BackupSettings, now time.Time) time.Duration {
+// scheduleFirstBackup records when the Company's first backup is due, once:
+// the next instant its UID decides (backupFirstDue). A recorded instant
+// further off than an interval, which a class whose interval shrank leaves,
+// is recorded again.
+func scheduleFirstBackup(c *crewletaiv1alpha1.Company, settings *crewletaiv1alpha1.BackupSettings, now time.Time) {
 	status := &c.Status.Backup
 	interval := time.Duration(settings.IntervalSeconds) * time.Second
-	if status.LastAttemptTime == nil {
-		return backupFirstDue(c.UID, interval, now)
+	if status.LastAttemptTime != nil || status.FirstDueTime != nil && !status.FirstDueTime.After(now.Add(interval)) {
+		return
 	}
-	wait := interval
+	due := metav1.NewTime(statusSecond(now.Add(backupFirstDue(c.UID, interval, now))))
+	status.FirstDueTime = &due
+}
+
+// backupDue is how long until the next backup is due: an interval after the
+// last attempt, or backupRetry after it where it failed, and for the first one
+// the instant scheduleFirstBackup recorded.
+func backupDue(c *crewletaiv1alpha1.Company, settings *crewletaiv1alpha1.BackupSettings, now time.Time) time.Duration {
+	status := &c.Status.Backup
+	if status.LastAttemptTime == nil {
+		if status.FirstDueTime == nil {
+			return 0
+		}
+		return max(status.FirstDueTime.Sub(now), 0)
+	}
+	wait := time.Duration(settings.IntervalSeconds) * time.Second
 	if backupFailing(status) {
 		wait = backupRetry(settings)
 	}
 	return max(status.LastAttemptTime.Add(wait).Sub(now), 0)
 }
 
-// backupFirstDue is how long until a Company's first backup: the instant of
-// each interval its UID hashes to. A class that turns backups on makes every
-// one of its Companies due at once; this spreads them over the interval, and
-// the same Company keeps its instant across restarts.
+// backupFirstDue is how long from now until the next instant of the interval
+// a Company's UID hashes to. A class that turns backups on makes every one of
+// its Companies due at once; this spreads them over the interval.
 func backupFirstDue(uid types.UID, interval time.Duration, now time.Time) time.Duration {
 	if interval <= 0 {
 		return 0
@@ -703,19 +732,16 @@ func backupFailing(status *crewletaiv1alpha1.BackupStatus) bool {
 		(status.LastSuccessfulTime == nil || status.LastSuccessfulTime.Before(status.LastFailureTime))
 }
 
-// backupUnshipped is when the newest backup the engine took for the operator
-// was taken, where no shipper shipped it and the newest one did not find it
-// gone from the volume (gone): the next attempt ships it instead of asking
-// for another.
-func backupUnshipped(status *crewletaiv1alpha1.BackupStatus, gone time.Time) (time.Time, bool) {
-	if status.LastTakenTime == nil {
-		return time.Time{}, false
+// backupUnshipped is the engine's taken_at, verbatim, of the newest backup it
+// took for the operator, where no shipper shipped it and the newest one did
+// not find it gone from the volume (gone): the next attempt ships it instead
+// of asking for another.
+func backupUnshipped(status *crewletaiv1alpha1.BackupStatus, gone string) (string, bool) {
+	taken, err := time.Parse(time.RFC3339Nano, status.LastTakenAt)
+	if err != nil || status.LastTakenAt == gone || backupShippedSince(status, taken) {
+		return "", false
 	}
-	taken := status.LastTakenTime.Time
-	if status.LastSuccessfulTime != nil && !status.LastSuccessfulTime.Before(status.LastTakenTime) || taken.Equal(gone) {
-		return time.Time{}, false
-	}
-	return taken, true
+	return status.LastTakenAt, true
 }
 
 // backupRetry is how soon a failed backup is tried again: a quarter of the

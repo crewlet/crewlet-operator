@@ -243,14 +243,26 @@ var _ = Describe("Company scheduled backups", func() {
 			State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: code, Message: message}}}}
 		Expect(k8sClient.Status().Update(ctx, pod)).To(Succeed())
 	}
-	// dueFirst moves the clock to the Company's first backup (backupFirstDue).
+	// dueFirst moves the clock past the Company's first instant
+	// (backupFirstDue), as a requeue lands: a moment after it.
 	dueFirst := func(company *crewletaiv1alpha1.Company) {
-		clock = clock.Add(backupFirstDue(company.UID, time.Hour, clock))
+		clock = clock.Add(backupFirstDue(company.UID, time.Hour, clock) + 1500*time.Millisecond)
 	}
-	// shipped has the engine answer the next backup as taken at taken.
-	shipped := func(taken time.Time) {
+	// shipped has the engine answer the next backup as taken at taken, and
+	// returns that taken_at as the engine wrote it: to the nanosecond, with a
+	// trailing zero a reformatted time would drop.
+	shipped := func(taken time.Time) string {
+		text := taken.UTC().Truncate(time.Second).Add(123_456_700).Format("2006-01-02T15:04:05.000000000Z07:00")
 		fake.answer(http.StatusOK, fmt.Sprintf(`{"taken_at":%q,"finished_at":%q,"node_id":"node-0"}`,
-			taken.Format(time.RFC3339Nano), taken.Add(5*time.Second).Format(time.RFC3339Nano)))
+			text, taken.Add(5*time.Second).Format(time.RFC3339Nano)))
+		return text
+	}
+	// second is a taken_at as status keeps it, to the second.
+	second := func(takenAt string) time.Time {
+		GinkgoHelper()
+		t, err := time.Parse(time.RFC3339Nano, takenAt)
+		Expect(err).NotTo(HaveOccurred())
+		return t.Truncate(time.Second)
 	}
 	newCompany := func(class *crewletaiv1alpha1.EngineClass) *crewletaiv1alpha1.Company {
 		GinkgoHelper()
@@ -263,13 +275,12 @@ var _ = Describe("Company scheduled backups", func() {
 		return reconciled(company)
 	}
 	// takenAndHandedOn has the engine take a backup at the Company's first
-	// instant and returns its shipper Job.
-	takenAndHandedOn := func(company *crewletaiv1alpha1.Company) (*crewletaiv1alpha1.Company, time.Time, batchv1.Job) {
+	// instant and returns its taken_at and shipper Job.
+	takenAndHandedOn := func(company *crewletaiv1alpha1.Company) (*crewletaiv1alpha1.Company, string, batchv1.Job) {
 		GinkgoHelper()
 		rollOut()
 		dueFirst(company)
-		taken := clock.Add(2 * time.Second).UTC().Truncate(time.Second)
-		shipped(taken)
+		taken := shipped(clock.Add(2 * time.Second))
 		company = reconciled(company)
 		callEnded(company)
 		company = reconciled(company)
@@ -321,24 +332,27 @@ var _ = Describe("Company scheduled backups", func() {
 		Expect(current(company).Status).To(Equal(metav1.ConditionUnknown))
 		Expect(current(company).Reason).To(Equal(crewletaiv1alpha1.ReasonBackupNotYetShipped))
 
-		By("asking for none before the Company's own instant of the interval")
+		By("asking for none before the Company's own instant of the interval, which it records once")
+		wait := backupFirstDue(company.UID, time.Hour, clock)
+		Expect(company.Status.Backup.FirstDueTime).NotTo(BeNil())
+		Expect(company.Status.Backup.FirstDueTime.Time).To(BeTemporally("==", clock.Add(wait).Truncate(time.Second)))
 		rollOut()
-		if wait := backupFirstDue(company.UID, time.Hour, clock); wait > 0 {
+		if wait > time.Second {
 			company = reconciled(company)
 			Expect(fake.backups()).To(BeZero())
 			Expect(company.Status.Backup.LastAttemptTime).To(BeNil())
 		}
 
-		By("asking the engine for one at that instant, and shipping it from the first data pod's node")
+		By("asking the engine for one on the first look past that instant, and shipping it from the first data pod's node")
 		dueFirst(company)
-		taken := clock.Add(2 * time.Second).UTC().Truncate(time.Second)
-		shipped(taken)
+		taken := shipped(clock.Add(2 * time.Second))
 		company = reconciled(company)
+		Expect(company.Status.Backup.LastAttemptTime).NotTo(BeNil(), "a look past the first instant asked for no backup")
 		Expect(company.Status.Backup.LastAttemptTime.Time).To(BeTemporally("==", clock.Truncate(time.Second)))
 		callEnded(company)
 		company = reconciled(company)
 		Expect(fake.backups()).To(Equal(1))
-		Expect(company.Status.Backup.LastTakenTime.Time).To(BeTemporally("==", taken))
+		Expect(company.Status.Backup.LastTakenAt).To(Equal(taken))
 		jobs := backupJobs()
 		Expect(jobs).To(HaveLen(1))
 		job := &jobs[0]
@@ -351,7 +365,7 @@ var _ = Describe("Company scheduled backups", func() {
 			},
 		}), "a backup that is not on the volume is not there for a second pod either")
 		Expect(company.Status.Backup.Job).To(Equal(job.Name))
-		Expect(job.Annotations).To(HaveKeyWithValue(backupTakenAtAnnotation, taken.Format(time.RFC3339Nano)))
+		Expect(job.Annotations).To(HaveKeyWithValue(backupTakenAtAnnotation, taken))
 		pod := job.Spec.Template.Spec
 		Expect(pod.ServiceAccountName).To(Equal(backupServiceAccountName(company)))
 		Expect(*pod.AutomountServiceAccountToken).To(BeFalse())
@@ -378,7 +392,7 @@ var _ = Describe("Company scheduled backups", func() {
 			corev1.EnvVar{Name: backupCompanyEnv, Value: companyName},
 			corev1.EnvVar{Name: backupNamespaceEnv, ValueFrom: &corev1.EnvVarSource{
 				FieldRef: &corev1.ObjectFieldSelector{APIVersion: "v1", FieldPath: "metadata.namespace"}}},
-			corev1.EnvVar{Name: backupTakenAtEnv, Value: taken.Format(time.RFC3339Nano)},
+			corev1.EnvVar{Name: backupTakenAtEnv, Value: taken},
 			corev1.EnvVar{Name: "BACKUP_BUCKET", Value: "backups"},
 		))
 		Expect(*job.Spec.ActiveDeadlineSeconds).To(Equal(int64(backupDeadlineSeconds)))
@@ -390,7 +404,7 @@ var _ = Describe("Company scheduled backups", func() {
 		By("reporting the backup current once the shipper shipped it")
 		finish(job, true, clock.Add(time.Minute))
 		company = reconciled(company)
-		Expect(company.Status.Backup.LastSuccessfulTime.Time).To(BeTemporally("==", taken))
+		Expect(company.Status.Backup.LastSuccessfulTime.Time).To(BeTemporally("==", second(taken)))
 		Expect(current(company).Status).To(Equal(metav1.ConditionTrue))
 		Expect(current(company).Reason).To(Equal(crewletaiv1alpha1.ReasonBackupCurrent))
 
@@ -425,7 +439,7 @@ var _ = Describe("Company scheduled backups", func() {
 		get(&batchv1.Job{}, drain.Name)
 
 		By("turning stale once the newest shipped backup is older than the class allows")
-		clock = taken.Add(2*time.Hour + time.Second)
+		clock = second(taken).Add(2*time.Hour + 2*time.Second)
 		company = reconciled(company)
 		Expect(current(company).Status).To(Equal(metav1.ConditionFalse))
 		Expect(current(company).Reason).To(Equal(crewletaiv1alpha1.ReasonBackupStale))
@@ -437,6 +451,7 @@ var _ = Describe("Company scheduled backups", func() {
 		callEnded(company)
 		company = reconciled(company)
 		Expect(meta.FindStatusCondition(company.Status.Conditions, crewletaiv1alpha1.ConditionBackupCurrent)).To(BeNil())
+		Expect(company.Status.Backup.FirstDueTime).To(BeNil(), "a class that takes backups again would find every Company due at once")
 		absent(&corev1.ServiceAccount{}, backupServiceAccountName(company))
 		absent(&networkingv1.NetworkPolicy{}, backupPolicyName(company))
 		Expect(backupJobs()).To(BeEmpty())
@@ -464,19 +479,20 @@ var _ = Describe("Company scheduled backups", func() {
 			}
 		}
 		Expect(again.Name).To(Equal(backupJobName(company, clock)))
-		Expect(again.Annotations).To(HaveKeyWithValue(backupTakenAtAnnotation, taken.Format(time.RFC3339Nano)))
-		Expect(again.Spec.Template.Spec.Containers[0].Env).To(ContainElement(corev1.EnvVar{Name: backupTakenAtEnv, Value: taken.Format(time.RFC3339Nano)}))
+		Expect(again.Annotations).To(HaveKeyWithValue(backupTakenAtAnnotation, taken),
+			"the new shipper names the backup otherwise than the engine did, so it matches no manifest")
+		Expect(again.Spec.Template.Spec.Containers[0].Env).To(ContainElement(corev1.EnvVar{Name: backupTakenAtEnv, Value: taken}))
 
 		By("recording that backup shipped once the new shipper ships it, and the failure as past")
 		finish(&again, true, clock.Add(time.Minute))
 		company = reconciled(company)
-		Expect(company.Status.Backup.LastSuccessfulTime.Time).To(BeTemporally("==", taken))
+		Expect(company.Status.Backup.LastSuccessfulTime.Time).To(BeTemporally("==", second(taken)))
 		Expect(current(company).Status).To(Equal(metav1.ConditionTrue))
 		Expect(current(company).Message).NotTo(ContainSubstring("failed"))
 
 		By("asking the engine for a new backup an interval later")
 		clock = clock.Add(time.Hour)
-		shipped(clock.Add(time.Second).UTC().Truncate(time.Second))
+		shipped(clock.Add(time.Second))
 		company = reconciled(company)
 		Expect(company.Status.Backup.LastAttemptTime.Time).To(BeTemporally("==", clock.Truncate(time.Second)))
 		callEnded(company)
@@ -504,11 +520,11 @@ var _ = Describe("Company scheduled backups", func() {
 		exited(&again, backupExitAbsent, "")
 		company = reconciled(company)
 		Expect(company.Status.Backup.LastFailure).To(ContainSubstring(
-			fmt.Sprintf("found no backup taken at %s on the data volume", taken.Format(time.RFC3339Nano))))
+			fmt.Sprintf("found no backup taken at %s on the data volume", taken)))
 
 		By("asking for a new one when the retry is due")
 		clock = clock.Add(backupRetryFloor)
-		shipped(clock.Add(time.Second).UTC().Truncate(time.Second))
+		shipped(clock.Add(time.Second))
 		company = reconciled(company)
 		callEnded(company)
 		Expect(fake.backups()).To(Equal(2))

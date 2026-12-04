@@ -23,8 +23,9 @@ type BackupSettings struct {
 	// interval, and never sooner than 15 minutes: one taken but not shipped
 	// is shipped again by a new Job, and a new one is asked for only once it
 	// is shipped (or its shipper finds it gone). A Company's first backup is
-	// due at an instant of the interval its UID decides, so the Companies a
-	// class turns backups on for at once are spread over the interval.
+	// due at an instant of the interval its UID decides (status.backup's
+	// firstDueTime), so the Companies a class turns backups on for at once
+	// are spread over the interval.
 	// +required
 	// +kubebuilder:validation:Minimum=900
 	// +kubebuilder:validation:Maximum=604800
@@ -50,12 +51,13 @@ type BackupSettings struct {
 // the data volume's backup directory, and nothing else of the volume,
 // mounted at the path CREWLET_BACKUP_DIR names. Every backup the engine
 // finished there is a directory holding manifest.json, which the engine
-// writes last. The shipper ships each one, removes it once shipped, and
-// exits 0 only when every one was, among them the one the Job is for, which
-// CREWLET_BACKUP_TAKEN_AT names by its manifest's taken_at (RFC 3339; unset
-// for a Job that only drains a full directory). Any other exit is a failed
-// backup, and 3 says no backup taken then is on the volume, so the operator
-// asks the engine for a new one instead of shipping that one again. A
+// writes last. The shipper ships each one and removes it once shipped. A
+// Job started for a backup, which CREWLET_BACKUP_TAKEN_AT names by its
+// manifest's taken_at verbatim as the engine answered it (RFC 3339), exits 0
+// once that one is shipped; a Job that only drains a full directory, with no
+// CREWLET_BACKUP_TAKEN_AT, exits 0 once every one is. Any other exit is a
+// failed backup, and 3 says no backup taken then is on the volume, so the
+// operator asks the engine for a new one instead of shipping that one again. A
 // shipper Job is stopped where the data pod is pending or placed on another
 // node, which could not attach the volume the shipper holds. It
 // runs as the ServiceAccount <company>-backup, which the operator creates
@@ -81,8 +83,9 @@ type BackupShipper struct {
 
 	// serviceAccountAnnotations are the annotations of the <company>-backup
 	// ServiceAccount the shipper runs as, such as the one that binds it to a
-	// cloud identity. Under EKS Pod Identity, which binds by association
-	// instead, the platform creates each association for that account.
+	// cloud identity. Where a cloud binds an identity to a namespace and
+	// ServiceAccount by its own record instead, the platform makes that
+	// record for each Company's account.
 	// +optional
 	// +kubebuilder:validation:MaxProperties=16
 	ServiceAccountAnnotations map[string]string `json:"serviceAccountAnnotations,omitempty"`
@@ -96,8 +99,8 @@ type BackupShipper struct {
 	// egress is where the shipper's pod may connect to: the NetworkPolicy
 	// the operator writes for it admits nothing in and these rules out.
 	// List the cluster's DNS, the destination (an object store's addresses
-	// on 443, say) and the workload identity agent a cloud puts on each
-	// node. Unset, the pod may connect nowhere.
+	// on 443, say) and the cloud's workload identity endpoint. Unset, the
+	// pod may connect nowhere.
 	// +optional
 	// +listType=atomic
 	// +kubebuilder:validation:MaxItems=16
@@ -131,16 +134,26 @@ type BackupShipperEnvVar struct {
 // BackupStatus is what became of a company's scheduled backups.
 // +kubebuilder:validation:MinProperties=1
 type BackupStatus struct {
+	// firstDueTime is when the Company's first backup is due: the instant of
+	// the interval its UID decides, recorded once its class takes backups
+	// for it and cleared once the class takes none.
+	// +optional
+	FirstDueTime *metav1.Time `json:"firstDueTime,omitempty"`
+
 	// lastAttemptTime is when the operator last asked the engine for a
 	// backup, or ran a shipper again for one taken but not shipped,
 	// whatever came of it.
 	// +optional
 	LastAttemptTime *metav1.Time `json:"lastAttemptTime,omitempty"`
 
-	// lastTakenTime is when the engine took the newest backup the operator
-	// asked for, as its manifest says (taken_at).
+	// lastTakenAt is when the engine took the newest backup the operator
+	// asked for: its manifest's taken_at, verbatim as the engine answered
+	// it (RFC 3339, to the engine's fraction of a second), which a Job that
+	// ships that backup again is given to find it by.
 	// +optional
-	LastTakenTime *metav1.Time `json:"lastTakenTime,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=64
+	LastTakenAt string `json:"lastTakenAt,omitempty"`
 
 	// lastSuccessfulTime is when the engine took the newest backup the
 	// shipper shipped: the age BackupCurrent measures.

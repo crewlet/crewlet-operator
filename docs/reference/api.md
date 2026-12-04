@@ -769,7 +769,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `intervalSeconds` _integer_ | intervalSeconds is how long after the operator last asked for a backup<br />it asks again: at least 15 minutes, at most a week. A backup that could<br />not be taken or shipped is tried again after a quarter of the<br />interval, and never sooner than 15 minutes: one taken but not shipped<br />is shipped again by a new Job, and a new one is asked for only once it<br />is shipped (or its shipper finds it gone). A Company's first backup is<br />due at an instant of the interval its UID decides, so the Companies a<br />class turns backups on for at once are spread over the interval. |  | Maximum: 604800 <br />Minimum: 900 <br />Required: \{\} <br /> |
+| `intervalSeconds` _integer_ | intervalSeconds is how long after the operator last asked for a backup<br />it asks again: at least 15 minutes, at most a week. A backup that could<br />not be taken or shipped is tried again after a quarter of the<br />interval, and never sooner than 15 minutes: one taken but not shipped<br />is shipped again by a new Job, and a new one is asked for only once it<br />is shipped (or its shipper finds it gone). A Company's first backup is<br />due at an instant of the interval its UID decides (status.backup's<br />firstDueTime), so the Companies a class turns backups on for at once<br />are spread over the interval. |  | Maximum: 604800 <br />Minimum: 900 <br />Required: \{\} <br /> |
 | `maxAgeSeconds` _integer_ | maxAgeSeconds is how old the newest backup the shipper shipped may be,<br />counted from when the engine took it, before the Company's<br />BackupCurrent condition turns False (Stale, or NeverShipped while none<br />was): longer than intervalSeconds, at most 30 days. |  | Maximum: 2.592e+06 <br />Minimum: 1800 <br />Required: \{\} <br /> |
 | `shipper` _[BackupShipper](#backupshipper)_ | shipper is what each backup's Job runs. |  | Required: \{\} <br /> |
 
@@ -784,12 +784,13 @@ node of the engine's first data pod, as the engine's user and group, with
 the data volume's backup directory, and nothing else of the volume,
 mounted at the path CREWLET_BACKUP_DIR names. Every backup the engine
 finished there is a directory holding manifest.json, which the engine
-writes last. The shipper ships each one, removes it once shipped, and
-exits 0 only when every one was, among them the one the Job is for, which
-CREWLET_BACKUP_TAKEN_AT names by its manifest's taken_at (RFC 3339; unset
-for a Job that only drains a full directory). Any other exit is a failed
-backup, and 3 says no backup taken then is on the volume, so the operator
-asks the engine for a new one instead of shipping that one again. A
+writes last. The shipper ships each one and removes it once shipped. A
+Job started for a backup, which CREWLET_BACKUP_TAKEN_AT names by its
+manifest's taken_at verbatim as the engine answered it (RFC 3339), exits 0
+once that one is shipped; a Job that only drains a full directory, with no
+CREWLET_BACKUP_TAKEN_AT, exits 0 once every one is. Any other exit is a
+failed backup, and 3 says no backup taken then is on the volume, so the
+operator asks the engine for a new one instead of shipping that one again. A
 shipper Job is stopped where the data pod is pending or placed on another
 node, which could not attach the volume the shipper holds. It
 runs as the ServiceAccount <company>-backup, which the operator creates
@@ -807,9 +808,9 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `image` _string_ | image is the shipper's image, by tag or, better, by digest. |  | MaxLength: 512 <br />MinLength: 1 <br />Required: \{\} <br /> |
 | `env` _[BackupShipperEnvVar](#backupshipperenvvar) array_ | env is the shipper's own configuration, such as where it ships to:<br />values only, never a credential, and no name starting CREWLET_, which<br />are the operator's. |  | MaxItems: 32 <br />Optional: \{\} <br /> |
-| `serviceAccountAnnotations` _object (keys:string, values:string)_ | serviceAccountAnnotations are the annotations of the <company>-backup<br />ServiceAccount the shipper runs as, such as the one that binds it to a<br />cloud identity. Under EKS Pod Identity, which binds by association<br />instead, the platform creates each association for that account. |  | MaxProperties: 16 <br />Optional: \{\} <br /> |
+| `serviceAccountAnnotations` _object (keys:string, values:string)_ | serviceAccountAnnotations are the annotations of the <company>-backup<br />ServiceAccount the shipper runs as, such as the one that binds it to a<br />cloud identity. Where a cloud binds an identity to a namespace and<br />ServiceAccount by its own record instead, the platform makes that<br />record for each Company's account. |  | MaxProperties: 16 <br />Optional: \{\} <br /> |
 | `resources` _[ResourceRequirements](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#resourcerequirements-v1-core)_ | resources are the shipper container's requests and limits, which count<br />towards the namespace's quota beside the engine's. Unset, the<br />namespace's defaults apply. |  | Optional: \{\} <br /> |
-| `egress` _[NetworkPolicyEgressRule](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#networkpolicyegressrule-v1-networking) array_ | egress is where the shipper's pod may connect to: the NetworkPolicy<br />the operator writes for it admits nothing in and these rules out.<br />List the cluster's DNS, the destination (an object store's addresses<br />on 443, say) and the workload identity agent a cloud puts on each<br />node. Unset, the pod may connect nowhere. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+| `egress` _[NetworkPolicyEgressRule](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#networkpolicyegressrule-v1-networking) array_ | egress is where the shipper's pod may connect to: the NetworkPolicy<br />the operator writes for it admits nothing in and these rules out.<br />List the cluster's DNS, the destination (an object store's addresses<br />on 443, say) and the cloud's workload identity endpoint. Unset, the<br />pod may connect nowhere. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 | `activeDeadlineSeconds` _integer_ | activeDeadlineSeconds bounds one Job: a shipper still running after it<br />is stopped, and its backup is tried again later. Unset, one hour. |  | Maximum: 86400 <br />Minimum: 300 <br />Optional: \{\} <br /> |
 
 
@@ -844,8 +845,9 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
+| `firstDueTime` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | firstDueTime is when the Company's first backup is due: the instant of<br />the interval its UID decides, recorded once its class takes backups<br />for it and cleared once the class takes none. |  | Optional: \{\} <br /> |
 | `lastAttemptTime` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | lastAttemptTime is when the operator last asked the engine for a<br />backup, or ran a shipper again for one taken but not shipped,<br />whatever came of it. |  | Optional: \{\} <br /> |
-| `lastTakenTime` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | lastTakenTime is when the engine took the newest backup the operator<br />asked for, as its manifest says (taken_at). |  | Optional: \{\} <br /> |
+| `lastTakenAt` _string_ | lastTakenAt is when the engine took the newest backup the operator<br />asked for: its manifest's taken_at, verbatim as the engine answered<br />it (RFC 3339, to the engine's fraction of a second), which a Job that<br />ships that backup again is given to find it by. |  | MaxLength: 64 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `lastSuccessfulTime` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | lastSuccessfulTime is when the engine took the newest backup the<br />shipper shipped: the age BackupCurrent measures. |  | Optional: \{\} <br /> |
 | `lastFailureTime` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | lastFailureTime is when the last backup that could not be taken or<br />shipped failed; lastFailure says why. |  | Optional: \{\} <br /> |
 | `lastFailure` _string_ | lastFailure says why the last backup that failed did. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |

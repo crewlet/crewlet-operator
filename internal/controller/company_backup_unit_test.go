@@ -38,9 +38,10 @@ func TestBackupSubPathIsTheOperateBackupDirectory(t *testing.T) {
 	}
 }
 
-// TestBackupDueFollowsTheLastAttempt: at the Company's own instant when none
-// was made, an interval after one that did not fail, and a quarter of it
-// (never under 15 minutes) after one that did, until a later backup shipped.
+// TestBackupDueFollowsTheLastAttempt: at the instant recorded for the first
+// when none was made, an interval after one that did not fail, and a quarter
+// of it (never under 15 minutes) after one that did, until a later backup
+// shipped.
 func TestBackupDueFollowsTheLastAttempt(t *testing.T) {
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 	attempt := now.Add(-10 * time.Minute)
@@ -50,7 +51,8 @@ func TestBackupDueFollowsTheLastAttempt(t *testing.T) {
 		interval int32
 		want     time.Duration
 	}{
-		{"never asked", crewletaiv1alpha1.BackupStatus{}, 3600, backupFirstDue("uid-a", time.Hour, now)},
+		{"never asked, its instant ahead", crewletaiv1alpha1.BackupStatus{FirstDueTime: at(now.Add(20 * time.Minute))}, 3600, 20 * time.Minute},
+		{"never asked, its instant passed", crewletaiv1alpha1.BackupStatus{FirstDueTime: at(now.Add(-time.Second))}, 3600, 0},
 		{"asked, not failed", crewletaiv1alpha1.BackupStatus{LastAttemptTime: at(attempt)}, 3600, 50 * time.Minute},
 		{"failed since", crewletaiv1alpha1.BackupStatus{LastAttemptTime: at(attempt), LastFailureTime: at(attempt)}, 3600, 5 * time.Minute},
 		{"failed, a quarter above the floor", crewletaiv1alpha1.BackupStatus{LastAttemptTime: at(attempt), LastFailureTime: at(attempt)}, 7200, 20 * time.Minute},
@@ -233,9 +235,6 @@ func TestBackupFirstDueSpreadsCompanies(t *testing.T) {
 		if wait < 0 || wait >= interval {
 			t.Fatalf("backupFirstDue(%s) = %s, outside [0, %s)", uid, wait, interval)
 		}
-		if again := backupFirstDue(uid, interval, now.Add(wait)); again != 0 {
-			t.Fatalf("at the instant it named, %s is due in %s", uid, again)
-		}
 		if later := backupFirstDue(uid, interval, now.Add(interval)); later != wait {
 			t.Fatalf("%s is due in %s, and an interval later in %s", uid, wait, later)
 		}
@@ -251,29 +250,133 @@ func TestBackupFirstDueSpreadsCompanies(t *testing.T) {
 	}
 }
 
-// TestBackupUnshippedIsShippedAgain: the newest backup taken is shipped again
-// until one shipped it or its shipper found it gone.
+// TestFirstBackupIsTakenOnceItsInstantPassed: a look that comes after the
+// Company's first instant, as every requeue does, finds the backup due, and
+// the instant is recorded once.
+func TestFirstBackupIsTakenOnceItsInstantPassed(t *testing.T) {
+	settings := backupTestSettings()
+	interval := time.Duration(settings.IntervalSeconds) * time.Second
+	start := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	for i := range 200 {
+		company := &crewletaiv1alpha1.Company{}
+		company.UID = types.UID(fmt.Sprintf("2c1e8b9a-%04d-4b8e-9c1d-0123456789ab", i))
+		scheduleFirstBackup(company, settings, start)
+		recorded := company.Status.Backup.FirstDueTime
+		wait := backupDue(company, settings, start)
+		if recorded == nil || wait < 0 || wait >= interval {
+			t.Fatalf("%s: first backup recorded at %v, due in %s; want an instant within %s", company.UID, recorded, wait, interval)
+		}
+		for _, late := range []time.Duration{time.Millisecond, 1500 * time.Millisecond, interval / 2, 3 * interval} {
+			now := start.Add(wait + late)
+			scheduleFirstBackup(company, settings, now)
+			if !company.Status.Backup.FirstDueTime.Equal(recorded) {
+				t.Fatalf("%s: the first instant moved from %s to %s", company.UID, recorded, company.Status.Backup.FirstDueTime)
+			}
+			if again := backupDue(company, settings, now); again != 0 {
+				t.Fatalf("%s: a look %s past its first instant finds the backup due in %s", company.UID, late, again)
+			}
+		}
+	}
+}
+
+// TestFirstBackupFollowsAShorterInterval: an instant recorded under a longer
+// interval than the class now sets is recorded again within the new one.
+func TestFirstBackupFollowsAShorterInterval(t *testing.T) {
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	settings := backupTestSettings()
+	company := &crewletaiv1alpha1.Company{}
+	company.UID = "uid-a"
+	company.Status.Backup.FirstDueTime = at(now.Add(6 * 24 * time.Hour))
+	scheduleFirstBackup(company, settings, now)
+	if wait := backupDue(company, settings, now); wait > time.Hour {
+		t.Errorf("first backup due in %s under an interval of an hour", wait)
+	}
+	company.Status.Backup = crewletaiv1alpha1.BackupStatus{LastAttemptTime: at(now)}
+	scheduleFirstBackup(company, settings, now)
+	if company.Status.Backup.FirstDueTime != nil {
+		t.Error("a first instant was recorded after an attempt")
+	}
+}
+
+// takenAtText is a taken_at as an engine writes one: to the nanosecond, with
+// the trailing zero a reformatted time would drop.
+const takenAtText = "2026-12-04T12:00:00.123456700Z"
+
+// TestBackupUnshippedIsShippedAgain: the newest backup taken is shipped again,
+// by the engine's taken_at verbatim, until one shipped it or its shipper found
+// it gone.
 func TestBackupUnshippedIsShippedAgain(t *testing.T) {
-	taken := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	taken, err := time.Parse(time.RFC3339Nano, takenAtText)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []struct {
 		name   string
 		status crewletaiv1alpha1.BackupStatus
-		gone   time.Time
+		gone   string
 		want   bool
 	}{
-		{"none taken", crewletaiv1alpha1.BackupStatus{}, time.Time{}, false},
-		{"taken, not shipped", crewletaiv1alpha1.BackupStatus{LastTakenTime: at(taken)}, time.Time{}, true},
-		{"taken, an older one shipped", crewletaiv1alpha1.BackupStatus{LastTakenTime: at(taken), LastSuccessfulTime: at(taken.Add(-time.Hour))}, time.Time{}, true},
-		{"taken and shipped", crewletaiv1alpha1.BackupStatus{LastTakenTime: at(taken), LastSuccessfulTime: at(taken)}, time.Time{}, false},
-		{"gone from the volume", crewletaiv1alpha1.BackupStatus{LastTakenTime: at(taken)}, taken, false},
-		{"an older one gone", crewletaiv1alpha1.BackupStatus{LastTakenTime: at(taken)}, taken.Add(-time.Hour), true},
+		{"none taken", crewletaiv1alpha1.BackupStatus{}, "", false},
+		{"taken, not shipped", crewletaiv1alpha1.BackupStatus{LastTakenAt: takenAtText}, "", true},
+		{"taken, an older one shipped", crewletaiv1alpha1.BackupStatus{LastTakenAt: takenAtText, LastSuccessfulTime: at(taken.Add(-time.Second))}, "", true},
+		{"taken and shipped", crewletaiv1alpha1.BackupStatus{LastTakenAt: takenAtText, LastSuccessfulTime: at(taken)}, "", false},
+		{"taken and shipped, kept to the second", crewletaiv1alpha1.BackupStatus{LastTakenAt: takenAtText, LastSuccessfulTime: at(taken.Truncate(time.Second))}, "", false},
+		{"gone from the volume", crewletaiv1alpha1.BackupStatus{LastTakenAt: takenAtText}, takenAtText, false},
+		{"an older one gone", crewletaiv1alpha1.BackupStatus{LastTakenAt: takenAtText}, "2026-12-04T11:00:00.5Z", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got, ok := backupUnshipped(&c.status, c.gone)
-			if ok != c.want || (ok && !got.Equal(taken)) {
-				t.Errorf("backupUnshipped() = %s, %v; want %v", got, ok, c.want)
+			if ok != c.want || (ok && got != takenAtText) {
+				t.Errorf("backupUnshipped() = %q, %v; want %q, %v", got, ok, takenAtText, c.want)
 			}
 		})
+	}
+}
+
+// TestBackupJobRecordedToTheSecond: a Job that shipped a backup taken within a
+// second is recorded once status holds that second, which is all a
+// metav1.Time keeps, so it is deleted and not recorded again.
+func TestBackupJobRecordedToTheSecond(t *testing.T) {
+	taken, err := time.Parse(time.RFC3339Nano, takenAtText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := &batchv1.Job{}
+	job.Annotations = map[string]string{backupTakenAtAnnotation: takenAtText}
+	read := crewletaiv1alpha1.BackupStatus{LastSuccessfulTime: at(taken.Truncate(time.Second))}
+	if !backupOutcomeRecorded(job, read) {
+		t.Error("a shipped Job is not recorded by the status that holds its backup to the second")
+	}
+	before := *read.LastSuccessfulTime
+	recordBackupShipped(&read, taken)
+	if !read.LastSuccessfulTime.Equal(&before) {
+		t.Errorf("recording the same backup again moved lastSuccessfulTime from %s to %s", before, read.LastSuccessfulTime)
+	}
+	if backupOutcomeRecorded(job, crewletaiv1alpha1.BackupStatus{LastSuccessfulTime: at(taken.Add(-time.Second))}) {
+		t.Error("a shipped Job is recorded by a status that holds an older backup")
+	}
+}
+
+// TestBackupJobCarriesTheEngineTakenAtVerbatim: the Job names its backup by
+// the engine's own text of taken_at, which a shipper matches.
+func TestBackupJobCarriesTheEngineTakenAtVerbatim(t *testing.T) {
+	c := &crewletaiv1alpha1.Company{}
+	c.Name, c.Namespace = "nimbus", "tenants"
+	job, err := backupJob(c, &crewletaiv1alpha1.EngineClass{}, backupTestSettings(), "nimbus-backup-x", "node-a", takenAtText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := job.Annotations[backupTakenAtAnnotation]; got != takenAtText {
+		t.Errorf("annotation %s = %q, want %q", backupTakenAtAnnotation, got, takenAtText)
+	}
+	var env string
+	for _, e := range job.Spec.Template.Spec.Containers[0].Env {
+		if *e.Name == backupTakenAtEnv {
+			env = *e.Value
+		}
+	}
+	if env != takenAtText {
+		t.Errorf("%s = %q, want %q", backupTakenAtEnv, env, takenAtText)
 	}
 }
 

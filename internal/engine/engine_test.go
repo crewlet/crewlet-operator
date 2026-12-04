@@ -1095,6 +1095,9 @@ func TestEngineBackupTakesOneIntoTheOperateDirectory(t *testing.T) {
 	if taken.TakenAt.Before(before) || taken.FinishedAt.Before(taken.TakenAt) {
 		t.Errorf("Backup() = %+v, want taken after %s and finished after it was taken", taken, before)
 	}
+	if verbatim, err := time.Parse(time.RFC3339Nano, taken.TakenAtRFC3339); err != nil || !verbatim.Equal(taken.TakenAt) {
+		t.Errorf("Backup() kept taken_at as %q (%v), want the engine's own text of %s", taken.TakenAtRFC3339, err, taken.TakenAt)
+	}
 	manifests, err := filepath.Glob(filepath.Join(e.Dir, "operate-backups", "*", "manifest.json"))
 	if err != nil || len(manifests) != 1 {
 		t.Errorf("the operate backup directory holds manifests %v (%v), want one", manifests, err)

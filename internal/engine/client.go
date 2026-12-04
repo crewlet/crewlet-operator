@@ -820,7 +820,7 @@ func (c *Client) Backup(ctx context.Context) (BackupTaken, error) {
 	long, done := c.unhurried()
 	defer done()
 	var manifest struct {
-		TakenAt    time.Time `json:"taken_at"`
+		TakenAt    string    `json:"taken_at"`
 		FinishedAt time.Time `json:"finished_at"`
 		NodeID     string    `json:"node_id"`
 	}
@@ -828,11 +828,21 @@ func (c *Client) Backup(ctx context.Context) (BackupTaken, error) {
 		&manifest); err != nil {
 		return BackupTaken{}, err
 	}
-	if manifest.TakenAt.IsZero() {
+	takenAt, err := time.Parse(time.RFC3339Nano, manifest.TakenAt)
+	switch {
+	case manifest.TakenAt == "":
 		return BackupTaken{}, fmt.Errorf("POST %sbackup: the engine's manifest names no taken_at", operatePrefix)
+	case err != nil || len(manifest.TakenAt) > maxTakenAtLength:
+		return BackupTaken{}, fmt.Errorf("POST %sbackup: the engine's taken_at %.80q is not an RFC 3339 time", operatePrefix,
+			manifest.TakenAt)
 	}
-	return BackupTaken{TakenAt: manifest.TakenAt, FinishedAt: manifest.FinishedAt, NodeID: manifest.NodeID}, nil
+	return BackupTaken{TakenAt: takenAt, TakenAtRFC3339: manifest.TakenAt, FinishedAt: manifest.FinishedAt,
+		NodeID: manifest.NodeID}, nil
 }
+
+// maxTakenAtLength bounds a backup's taken_at: RFC 3339 to the nanosecond,
+// with an offset, is 35 characters.
+const maxTakenAtLength = 64
 
 // unhurried is c with no bound on the wait for an answer's headers but the
 // request's context: the shared transport gives up on those after

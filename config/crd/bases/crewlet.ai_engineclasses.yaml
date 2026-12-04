@@ -157,8 +157,9 @@ spec:
                       interval, and never sooner than 15 minutes: one taken but not shipped
                       is shipped again by a new Job, and a new one is asked for only once it
                       is shipped (or its shipper finds it gone). A Company's first backup is
-                      due at an instant of the interval its UID decides, so the Companies a
-                      class turns backups on for at once are spread over the interval.
+                      due at an instant of the interval its UID decides (status.backup's
+                      firstDueTime), so the Companies a class turns backups on for at once
+                      are spread over the interval.
                     format: int32
                     maximum: 604800
                     minimum: 900
@@ -189,8 +190,8 @@ spec:
                           egress is where the shipper's pod may connect to: the NetworkPolicy
                           the operator writes for it admits nothing in and these rules out.
                           List the cluster's DNS, the destination (an object store's addresses
-                          on 443, say) and the workload identity agent a cloud puts on each
-                          node. Unset, the pod may connect nowhere.
+                          on 443, say) and the cloud's workload identity endpoint. Unset, the
+                          pod may connect nowhere.
                         items:
                           description: |-
                             NetworkPolicyEgressRule describes a particular set of traffic that is allowed out of pods
@@ -488,8 +489,9 @@ spec:
                         description: |-
                           serviceAccountAnnotations are the annotations of the <company>-backup
                           ServiceAccount the shipper runs as, such as the one that binds it to a
-                          cloud identity. Under EKS Pod Identity, which binds by association
-                          instead, the platform creates each association for that account.
+                          cloud identity. Where a cloud binds an identity to a namespace and
+                          ServiceAccount by its own record instead, the platform makes that
+                          record for each Company's account.
                         maxProperties: 16
                         type: object
                     required:
