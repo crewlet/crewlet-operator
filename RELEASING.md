@@ -19,10 +19,10 @@ flowchart TD
     T --> I
     E["engine<br/>ghcr.io/crewlet/crewlet:main resolved to a digest<br/>Crewlet's signature checked<br/>copied to ghcr.io/crewlet/crewlet-operator/engine<br/>tagged with its Crewlet commit"] --> G
     E --> V
-    I["image<br/>buildx: linux/amd64 + linux/arm64<br/>pushed to ghcr.io/crewlet/crewlet-operator by digest, no tag"] --> V
+    I["image, sandboxd-image<br/>buildx: linux/amd64 + linux/arm64<br/>the manager and crewlet-sandboxd images pushed by digest, no tag"] --> V
     G["gate<br/>the tagged commit is on main<br/>make check passes on it, against that Crewlet commit"] --> S
-    V["scan<br/>the manager image and the engine copy, each platform, by digest<br/>no fixable HIGH or CRITICAL vulnerability"] --> S
-    S["publish<br/>cosign keyless signature on the scanned digest<br/>then tagged :v0.2.0, :v0.2, :latest<br/>GitHub build-provenance attestation<br/>the engine tagged v0.2.0 and signed"] --> C
+    V["scan<br/>the manager and sandboxd images and the engine copy, each platform, by digest<br/>no fixable HIGH or CRITICAL vulnerability"] --> S
+    S["publish<br/>cosign keyless signatures on the scanned digests<br/>then each tagged :v0.2.0, :v0.2, :latest<br/>GitHub build-provenance attestations<br/>the engine tagged v0.2.0 and signed"] --> C
     C["chart<br/>helm package --version 0.2.0 --app-version v0.2.0<br/>push to oci://ghcr.io/crewlet/charts, sign"] --> R
     R["GitHub Release<br/>notes: the engine and the Kubernetes minor, then the merged pull requests<br/>install.yaml with the image pinned by digest"]
 ```
@@ -34,6 +34,10 @@ What a release publishes:
   (`vX.Y.Z-rc.N`) publishes the image under that tag alone: no `vX.Y`, no
   `latest`. It carries an SBOM, a keyless cosign signature and a
   GitHub build-provenance attestation, all bound to the manifest digest.
+- **The crewlet-sandboxd image** `ghcr.io/crewlet/crewlet-operator/sandboxd`,
+  the box service built from the same tag (the Dockerfile's `sandboxd`
+  target), for the same platforms, under the same tags, with its own SBOM,
+  signature and attestation.
 - **The engine image** the release was tested against,
   `ghcr.io/crewlet/crewlet-operator/engine:vX.Y.Z`: Crewlet's `main` image
   as the `gate` job tested it, copied whole (both platforms, the same
@@ -84,24 +88,24 @@ carries it ([If a release goes wrong](#if-a-release-goes-wrong)).
 Once the gate passes, the `publish` job tags the kept engine with the
 release's version and signs it, and the Release's notes name it.
 
-The `image` job, beside them, builds the manager image for both platforms
-and pushes it by digest with no tag, so it names nothing either, and one a
-failed release leaves behind claims nothing. The `scan` job publishes
-nothing: it holds both images to [the image scan](#the-image-scan). The
-`publish` job waits for the gate and the scan, then signs the manager image's
-digest, tags it and attests it.
+The `image` and `sandboxd-image` jobs, beside them, build the manager and
+crewlet-sandboxd images for both platforms and push them by digest with no
+tag, so they name nothing either, and one a failed release leaves behind
+claims nothing. The `scan` job publishes nothing: it holds every image to
+[the image scan](#the-image-scan). The `publish` job waits for the gate and
+the scan, then signs each image's digest, tags it and attests it.
 
 ### The image scan
 
 Every image a release publishes is scanned with [Trivy](https://trivy.dev)
-first, on both platforms, by the digest it is published at: the manager
-image the `image` job pushed with no tag, and the engine copy. Only then does
-the `publish` job sign and tag them. The scan
+first, on both platforms, by the digest it is published at: the manager and
+crewlet-sandboxd images their jobs pushed with no tag, and the engine copy.
+Only then does the `publish` job sign and tag them. The scan
 covers the OS packages and the Go binaries, and fails on a HIGH or CRITICAL
 finding that has a fixed version (`--ignore-unfixed`). The job holds no token
 that can push or sign, since the scanner and its database are fetched as it
 runs. `ci.yml`'s `image scan` job runs the same scan on its own platform's
-manager image, so a finding shows on the pull request or push to `main` that
+manager and sandboxd images, so a finding shows on the pull request or push to `main` that
 meets it rather than first on a tag. It is a job of its own that restores and
 saves no Actions cache, so nothing the scanner runs can reach a cache that
 jobs holding more restore, `release.yml`'s `engine` job among them.
@@ -113,10 +117,11 @@ publish to the same scan (its RELEASING.md, "The image scan").
 A finding in the engine that a fix has reached since its image was built is
 cleared by a new image of Crewlet's `main`, whose build takes every Debian
 fix; then re-run all of the release's jobs, as for a failed `gate`. A finding
-in the manager is cleared on `main` here: an indirect Go module is raised to
-the fixed release ([CONTRIBUTING.md](CONTRIBUTING.md#latest-versions)). The
-manager has no accepted findings, so no ignore file of its own; one would be
-a `.trivyignore.yaml` here, which the scan steps would name.
+in the manager or sandboxd image is cleared on `main` here: an indirect Go
+module is raised to the fixed release
+([CONTRIBUTING.md](CONTRIBUTING.md#latest-versions)). Neither has accepted
+findings, so there is no ignore file of this repository's own; one would be a
+`.trivyignore.yaml` here, which the scan steps would name.
 
 ### Cutting a release
 

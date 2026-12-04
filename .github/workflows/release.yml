@@ -1,12 +1,12 @@
 name: release
 
-# Publishes a release from a `v*` tag: the multi-arch manager image, signed
-# and attested; the engine image the release was tested against, tagged and
-# signed; the Helm chart as an OCI artifact; and a GitHub Release with
-# generated notes, the engine it runs and the kustomize-rendered install.yaml.
-# Nothing is published unless the tagged commit is on main and passes `make
-# check`, and both images pass the image scan by the digests they are
-# published at. See RELEASING.md.
+# Publishes a release from a `v*` tag: the multi-arch manager image and the
+# crewlet-sandboxd image, signed and attested; the engine image the release
+# was tested against, tagged and signed; the Helm chart as an OCI artifact;
+# and a GitHub Release with generated notes, the engine it runs and the
+# kustomize-rendered install.yaml. Nothing is published unless the tagged
+# commit is on main and passes `make check`, and every image passes the image
+# scan by the digest it is published at. See RELEASING.md.
 #
 # API module tags (`api/v*`) do not match `v*` and release nothing here: a Go
 # module tag is published by pushing it.
@@ -28,6 +28,8 @@ env:
   # Where a release keeps the engine it was tested against; see the engine
   # job.
   ENGINE_IMAGE: ghcr.io/crewlet/crewlet-operator/engine
+  # crewlet-sandboxd, the box service; see the sandboxd-image job.
+  SANDBOXD_IMAGE: ghcr.io/crewlet/crewlet-operator/sandboxd
   CHART_REPOSITORY: oci://ghcr.io/crewlet/charts
 
 jobs:
@@ -62,7 +64,7 @@ jobs:
           cache-dependency-path: |
             go.sum
             api/go.sum
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           # crewlet signs its main image in cosign 3's bundle format.
           cosign-release: v3.1.3
@@ -193,15 +195,57 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           sbom: true
 
-  # Both images the release publishes, each platform, held to the image scan
-  # by the digests they are published at (RELEASING.md, "The image scan"):
-  # the manager image the image job pushed, and the engine copy, with the
-  # findings Crewlet accepts for it, read at the commit it was built from.
+  # crewlet-sandboxd, the box service built from this repository: its own
+  # image, built and pushed by digest as the manager's is, and published
+  # under the same tags, so a release's chart runs the service it was tested
+  # with.
+  sandboxd-image:
+    name: sandboxd image (build, push by digest)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+      tags: ${{ steps.meta.outputs.tags }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.SANDBOXD_IMAGE }}
+          tags: |
+            type=semver,pattern={{version}},prefix=v
+            type=semver,pattern={{major}}.{{minor}},prefix=v
+          labels: |
+            org.opencontainers.image.licenses=Elastic-2.0
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: sandboxd
+          platforms: linux/amd64,linux/arm64
+          outputs: type=image,name=${{ env.SANDBOXD_IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          labels: ${{ steps.meta.outputs.labels }}
+          sbom: true
+
+  # Every image the release publishes, each platform, held to the image scan
+  # by the digest it is published at (RELEASING.md, "The image scan"): the
+  # manager and sandboxd images their jobs pushed, and the engine copy, with
+  # the findings Crewlet accepts for it, read at the commit it was built from.
   # The scanner and its database are third-party code fetched at run time, so
   # this job holds no token that can push or sign.
   scan:
     name: scan (${{ matrix.platform }})
-    needs: [engine, image]
+    needs: [engine, image, sandboxd-image]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -229,6 +273,17 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
           cache: false
+      - name: scan the sandboxd image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_PLATFORM: ${{ matrix.platform }}
+        with:
+          image-ref: ${{ env.SANDBOXD_IMAGE }}@${{ needs.sandboxd-image.outputs.digest }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          cache: false
       - name: scan the engine
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         env:
@@ -242,10 +297,10 @@ jobs:
           trivyignores: crewlet/.trivyignore.yaml
           cache: false
 
-  # Signs, tags and attests the digests the gate tested and the scan passed.
+  # Signs, tags and attests the digests the scan passed, once the gate has.
   publish:
     name: publish (sign, tag, attest)
-    needs: [engine, gate, image, scan]
+    needs: [engine, gate, image, sandboxd-image, scan]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -266,38 +321,41 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           # The installer's own default lags cosign's releases; the binary
           # that signs is pinned here, to the newest.
           cosign-release: v3.1.3
-      # Signs the manifest list by digest, before any tag names it, so every
-      # tag that points at it carries the signature and no tag can be moved
-      # under it.
-      - name: sign the image
+      # Each image's manifest list is signed by digest before any tag names
+      # it, so every tag that points at it carries the signature and no tag
+      # can be moved under it. `imagetools create` from one index pushes that
+      # index unchanged, so each tag names the digest scanned and signed; the
+      # check holds that.
+      - name: sign and tag the images
         env:
-          DIGEST: ${{ needs.image.outputs.digest }}
-        run: cosign sign --yes "${IMAGE}@${DIGEST}"
-      # `imagetools create` from one index pushes that index unchanged, so
-      # each tag names the digest scanned and signed; the check holds that.
-      - name: tag the image
-        env:
-          DIGEST: ${{ needs.image.outputs.digest }}
-          TAGS: ${{ needs.image.outputs.tags }}
+          MANAGER_DIGEST: ${{ needs.image.outputs.digest }}
+          MANAGER_TAGS: ${{ needs.image.outputs.tags }}
+          SANDBOXD_DIGEST: ${{ needs.sandboxd-image.outputs.digest }}
+          SANDBOXD_TAGS: ${{ needs.sandboxd-image.outputs.tags }}
         run: |
           set -euo pipefail
-          mapfile -t tags < <(grep . <<<"$TAGS")
-          test "${#tags[@]}" -gt 0
-          args=()
-          for tag in "${tags[@]}"; do args+=(--tag "$tag"); done
-          docker buildx imagetools create "${args[@]}" "${IMAGE}@${DIGEST}"
-          for tag in "${tags[@]}"; do
-            tagged="$(docker buildx imagetools inspect "$tag" --format '{{.Manifest.Digest}}')"
-            if [ "$tagged" != "$DIGEST" ]; then
-              echo "::error::$tag names $tagged, not the image scanned and signed, $DIGEST"
-              exit 1
-            fi
-          done
+          publish() {
+            local repository="$1" digest="$2" tag tagged tags args=()
+            mapfile -t tags < <(grep . <<<"$3")
+            test "${#tags[@]}" -gt 0
+            cosign sign --yes "${repository}@${digest}"
+            for tag in "${tags[@]}"; do args+=(--tag "$tag"); done
+            docker buildx imagetools create "${args[@]}" "${repository}@${digest}"
+            for tag in "${tags[@]}"; do
+              tagged="$(docker buildx imagetools inspect "$tag" --format '{{.Manifest.Digest}}')"
+              if [ "$tagged" != "$digest" ]; then
+                echo "::error::$tag names $tagged, not the image scanned and signed, $digest"
+                exit 1
+              fi
+            done
+          }
+          publish "$IMAGE" "$MANAGER_DIGEST" "$MANAGER_TAGS"
+          publish "$SANDBOXD_IMAGE" "$SANDBOXD_DIGEST" "$SANDBOXD_TAGS"
       # The engine the gate tested, under this release's tag and with this
       # workflow's signature, as the image above: an installer runs the
       # engine the release was tested against, verifies it the same way, and
@@ -319,6 +377,11 @@ jobs:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ needs.image.outputs.digest }}
           push-to-registry: true
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.SANDBOXD_IMAGE }}
+          subject-digest: ${{ needs.sandboxd-image.outputs.digest }}
+          push-to-registry: true
 
   chart:
     name: chart
@@ -338,7 +401,7 @@ jobs:
           cache-dependency-path: |
             go.sum
             api/go.sum
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: v3.1.3
       # cosign reads registry credentials from Docker's configuration only;
