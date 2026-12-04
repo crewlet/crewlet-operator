@@ -5,7 +5,7 @@ name: release
 # signed; the Helm chart as an OCI artifact; and a GitHub Release with
 # generated notes, the engine it runs and the kustomize-rendered install.yaml.
 # Nothing is published unless the tagged commit is on main and passes `make
-# check`. See RELEASING.md.
+# check`, and both images pass the image scan. See RELEASING.md.
 #
 # API module tags (`api/v*`) do not match `v*` and release nothing here: a Go
 # module tag is published by pushing it.
@@ -136,9 +136,69 @@ jobs:
           CREWLET_VERSION: ${{ needs.engine.outputs.commit }}
         run: make check
 
+  # Both images the release publishes, each platform, held to the image scan
+  # before either is tagged (RELEASING.md, "The image scan"): the manager
+  # image built as the image job builds it, loaded rather than pushed, and
+  # the engine copy by its digest, with the findings Crewlet accepts for it,
+  # read at the commit it was built from. The scanner and its database are
+  # third-party code fetched at run time, so this job holds no token that
+  # can push or sign.
+  scan:
+    name: scan (${{ matrix.platform }})
+    needs: engine
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        platform: [linux/amd64, linux/arm64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: crewlet/crewlet
+          ref: ${{ needs.engine.outputs.commit }}
+          path: crewlet
+          sparse-checkout: .trivyignore.yaml
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          load: true
+          tags: crewlet-operator:scan
+      # The image scan's settings, the same in ci.yml's build job.
+      - name: scan the manager image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_IMAGE_SRC: docker
+        with:
+          image-ref: crewlet-operator:scan
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          cache: false
+      - name: scan the engine
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_PLATFORM: ${{ matrix.platform }}
+        with:
+          image-ref: ${{ env.ENGINE_IMAGE }}@${{ needs.engine.outputs.digest }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          trivyignores: crewlet/.trivyignore.yaml
+          cache: false
+
   image:
     name: image
-    needs: [engine, gate]
+    needs: [engine, gate, scan]
     runs-on: ubuntu-latest
     permissions:
       contents: read

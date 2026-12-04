@@ -616,6 +616,11 @@ Two cases are settled once, here:
   `sigs.k8s.io/structured-merge-diff`) are released in lockstep, and a blanket
   `go get -u ./...` mixes generations that do not build together. The
   `k8s.io/*` staging modules themselves all sit on the same patch release.
+  The one exception is a fix [the image scan](RELEASING.md#the-image-scan)
+  asks for: the module is raised, in both modules where both require it, to
+  its newest release, or to the oldest release with the fix where the newest
+  would move a family the direct ones keep in step (OpenTelemetry's modules,
+  say), in a `build(deps)` commit that names the advisory.
 - **The API module's `go` line** is the floor of its own dependencies, as
   described [above](#two-go-modules).
 

@@ -132,6 +132,21 @@ jobs:
       - run: make build
       # Built, never pushed: release.yml is the only workflow that publishes.
       - run: make docker-build IMG=crewlet-operator:ci
+      # The image scan release.yml runs on both platforms before it publishes
+      # (RELEASING.md, "The image scan"), here on this platform's image, so a
+      # finding shows on the pull request or push that meets it, not first on
+      # a tag.
+      - name: scan the image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_IMAGE_SRC: docker
+        with:
+          image-ref: crewlet-operator:ci
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          cache: false
 
   signoff:
     name: sign-off

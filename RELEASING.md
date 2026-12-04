@@ -17,7 +17,9 @@ nothing for a tag to disagree with: **the tag is the version.**
 flowchart TD
     T["git push origin v0.2.0"] --> E
     E["engine<br/>ghcr.io/crewlet/crewlet:main resolved to a digest<br/>Crewlet's signature checked<br/>copied to ghcr.io/crewlet/crewlet-operator/engine<br/>tagged with its Crewlet commit"] --> G
+    E --> V
     G["gate<br/>the tagged commit is on main<br/>make check passes on it, against that Crewlet commit"] --> I
+    V["scan<br/>the manager image and the engine copy, each platform<br/>no fixable HIGH or CRITICAL vulnerability"] --> I
     I["image<br/>buildx: linux/amd64 + linux/arm64<br/>ghcr.io/crewlet/crewlet-operator:v0.2.0, :v0.2, :latest"] --> S
     S["sign + attest<br/>cosign keyless signature<br/>GitHub build-provenance attestation<br/>the engine tagged v0.2.0 and signed"] --> C
     C["chart<br/>helm package --version 0.2.0 --app-version v0.2.0<br/>push to oci://ghcr.io/crewlet/charts, sign"] --> R
@@ -80,6 +82,33 @@ the operator needed the fix instead, delete the tag and tag the commit that
 carries it ([If a release goes wrong](#if-a-release-goes-wrong)).
 Once the gate passes, the `image` job tags the kept engine with the
 release's version and signs it, and the Release's notes name it.
+
+The `scan` job, beside the gate, publishes nothing either: it holds both
+images to [the image scan](#the-image-scan), and the `image` job waits for it.
+
+### The image scan
+
+Every image a release publishes is scanned with [Trivy](https://trivy.dev)
+first, on both platforms: the manager image, built as the `image` job builds
+it and loaded rather than pushed, and the engine copy, by its digest. The scan
+covers the OS packages and the Go binaries, and fails on a HIGH or CRITICAL
+finding that has a fixed version (`--ignore-unfixed`). The job holds no token
+that can push or sign, since the scanner and its database are fetched as it
+runs. `ci.yml`'s `build` job runs the same scan on its own platform's manager
+image, so a finding shows on the pull request or push to `main` that meets
+it rather than first on a tag.
+
+The engine's findings are Crewlet's: the scan reads the ones Crewlet has
+assessed and accepts from its `.trivyignore.yaml`, at the commit the engine
+image was built from, and Crewlet's own image workflows hold every image they
+publish to the same scan (its RELEASING.md, "The image scan").
+A finding in the engine that a fix has reached since its image was built is
+cleared by a new image of Crewlet's `main`, whose build takes every Debian
+fix; then re-run all of the release's jobs, as for a failed `gate`. A finding
+in the manager is cleared on `main` here: an indirect Go module is raised to
+the fixed release ([CONTRIBUTING.md](CONTRIBUTING.md#latest-versions)). The
+manager has no accepted findings, so no ignore file of its own; one would be
+a `.trivyignore.yaml` here, which the scan steps would name.
 
 ### Cutting a release
 
@@ -160,7 +189,7 @@ to install the released image and chart.
 A tag that produced broken artifacts is not moved or reused: the image and
 chart may already have been pulled, and their signatures name the tag. Fix
 the problem on `main` and release the next patch version. If the workflow
-failed before publishing anything (a failed `gate` publishes nothing), delete
+failed before publishing anything (a failed `gate` or `scan` publishes nothing), delete
 the tag (`git push --delete origin vX.Y.Z`), fix, and tag again.
 
 ## The API module: `api/v*` tags
