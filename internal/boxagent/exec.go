@@ -15,9 +15,9 @@ import (
 	"github.com/crewlet/crewlet-operator/internal/boxproto"
 )
 
-// defaultExecTimeout bounds an exec whose request names no timeout: the
+// DefaultExecTimeout bounds an exec whose request names no timeout: the
 // engine always sends one, ten minutes where its caller named none.
-const defaultExecTimeout = 10 * time.Minute
+const DefaultExecTimeout = 10 * time.Minute
 
 // timedOutExit is the status of an exec cut off by its timeout, as a shell's
 // timeout(1) and the engine's own boxes report it.
@@ -112,7 +112,7 @@ func (cfg *Config) exec(req *Request) (*Answer, error) {
 	}
 	timeout := time.Duration(c.TimeoutSeconds * float64(time.Second))
 	if timeout <= 0 {
-		timeout = defaultExecTimeout
+		timeout = DefaultExecTimeout
 	}
 	var stdout, stderr clipped
 	cmd := exec.Command("sh", "-c", c.Command) //nolint:gosec,noctx // the box runs what it is asked to; its timeout kills the group below

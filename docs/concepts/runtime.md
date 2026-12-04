@@ -1604,9 +1604,19 @@ its boxes at once (commands, file reads and writes, pauses and resumes,
 each an exec through the API server); one past it is refused as at
 capacity, which the engine waits out. Code in a box runs as the user of
 the service's agent and can write to its output, so the service reads an
-operation's answer to about 3 MiB at most, and 32 MiB of answers across
-every company at once, and answers an operation past either unavailable:
-no box can grow the shared service's memory past its limit.
+operation's answer to about 3 MiB at most, `--max-answer-bytes` of answers
+across every company at once (32 MiB unset), and
+`--max-answer-bytes-per-company` of one company's (a quarter of it unset),
+and answers an operation past any of them unavailable: no box can grow the
+shared service's memory past its limit, and no company's boxes can take
+the room another company's answers are read in. Nor does the service wait
+on a box for ever: once an agent begins its answer it must finish it, and
+it must take each write the service makes to it, within `--stream-timeout`
+(a minute unset), and every operation ends at `--operation-timeout` (30
+minutes unset); one cut short either way is answered unavailable. A
+command's own timeout is held a stream timeout short of the operation
+timeout, so the agent ends a command that runs on and still answers with
+its exit status 124; run longer work as a job.
 
 **Reports.** On the same sweep it writes each company's report, a ConfigMap
 in its namespace named as the account and labelled

@@ -37,6 +37,11 @@
 // and stderr, so the service trusts neither: it reads one answer line of a
 // bounded size and a read's bytes up to the size answered, ends an operation
 // that writes more, and counts what reaches stderr without keeping any of it.
+// Nor does it wait on a box: an answer begun is read whole within the stream
+// timeout, each write to the agent is taken within it, every operation ends
+// at the operation timeout, and the bytes of answers being read are bounded
+// for each account below the bound across every account, so an account whose
+// boxes stall their answers holds none of the room the others read in.
 //
 // # Limits
 //

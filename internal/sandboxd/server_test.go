@@ -165,7 +165,21 @@ func (f *fakeCluster) Run(_ context.Context, namespace, id string, stdin io.Read
 	if !ok {
 		return ErrGone
 	}
-	return boxagent.Serve(b.cfg, stdin, stdout)
+	in, done := streamed(stdin)
+	defer done()
+	return boxagent.Serve(b.cfg, in, stdout)
+}
+
+// streamed is stdin as an exec's agent reads it: copied in by the stream,
+// each piece taken by the agent before the stream reads the next. done ends
+// the copy once the agent reads no more.
+func streamed(stdin io.Reader) (io.Reader, func()) {
+	pr, pw := io.Pipe()
+	go func() {
+		_, err := io.Copy(pw, stdin)
+		_ = pw.CloseWithError(err)
+	}()
+	return pr, func() { _ = pr.Close() }
 }
 
 // staticAccounts are accounts by token.

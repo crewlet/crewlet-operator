@@ -40,6 +40,12 @@ type Options struct {
 	MaxLease time.Duration
 	// MaxStreams bounds the operations each account runs in its boxes at once.
 	MaxStreams int
+	// MaxHolding and MaxHoldingPerCompany bound the bytes of the answers
+	// being read at once, across every account and of each.
+	MaxHolding, MaxHoldingPerCompany int
+	// OperationTimeout bounds one operation, and StreamTimeout a stalled
+	// exec stream.
+	OperationTimeout, StreamTimeout time.Duration
 	// AgentImage is the service's own image.
 	AgentImage string
 	// ReadyWithin bounds how long a box may take to start.
@@ -81,6 +87,8 @@ func Run(ctx context.Context, config *rest.Config, opts *Options, log *slog.Logg
 		MaxBoxes:   opts.MaxBoxes,
 		MaxLease:   opts.MaxLease,
 		MaxStreams: opts.MaxStreams,
+		MaxHolding: opts.MaxHolding, MaxHoldingPerAccount: opts.MaxHoldingPerCompany,
+		OperationTimeout: opts.OperationTimeout, StreamTimeout: opts.StreamTimeout,
 		AgentImage: opts.AgentImage,
 		Log:        log,
 	}
@@ -91,11 +99,7 @@ func Run(ctx context.Context, config *rest.Config, opts *Options, log *slog.Logg
 	if _, err := certs.get(nil); err != nil {
 		return fmt.Errorf("the service's certificate: %w", err)
 	}
-	protocol := &http.Server{
-		Addr: opts.Listen, Handler: server.Handler(), ReadHeaderTimeout: 30 * time.Second,
-		TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: certs.get},
-		ErrorLog:  slog.NewLogLogger(log.Handler(), slog.LevelWarn),
-	}
+	protocol := protocolServer(opts, server, certs, log)
 
 	errs := make(chan error, 2)
 	go func() { errs <- serveUntil(ctx, probes, func(l net.Listener) error { return probes.Serve(l) }) }()
@@ -111,12 +115,27 @@ func Run(ctx context.Context, config *rest.Config, opts *Options, log *slog.Logg
 	}()
 	ready.Store(true)
 	log.Info("serving boxes", "listen", opts.Listen, "namespace", opts.Namespace, "maxBoxes", opts.MaxBoxes,
-		"maxLease", opts.MaxLease.String(), "maxStreamsPerCompany", opts.MaxStreams)
+		"maxLease", opts.MaxLease.String(), "maxStreamsPerCompany", opts.MaxStreams,
+		"maxAnswerBytes", server.maxHolding(), "maxAnswerBytesPerCompany", server.maxHoldingPerAccount(),
+		"operationTimeout", server.operationTimeout().String(), "streamTimeout", server.streamTimeout().String())
 	select {
 	case <-ctx.Done():
 		return nil
 	case err := <-errs:
 		return err
+	}
+}
+
+// protocolServer serves the protocol. No request is read or answered for
+// longer than an operation may run and its answer take, so a connection
+// that stops reading or writing is closed.
+func protocolServer(opts *Options, server *Server, certs *certFiles, log *slog.Logger) *http.Server {
+	most := server.operationTimeout() + server.streamTimeout()
+	return &http.Server{
+		Addr: opts.Listen, Handler: server.Handler(),
+		ReadHeaderTimeout: 30 * time.Second, ReadTimeout: most, WriteTimeout: most, IdleTimeout: 2 * time.Minute,
+		TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: certs.get},
+		ErrorLog:  slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
 }
 

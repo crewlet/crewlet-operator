@@ -19,7 +19,7 @@ import (
 const floodMark = "box-wrote-this "
 
 // floodBound is the most a flooding box writes before it gives up: far past
-// maxAnswer, so a service that reads it all is told from one that stops.
+// MaxAnswer, so a service that reads it all is told from one that stops.
 const floodBound = 64 << 20
 
 // floodingCluster is a fakeCluster whose boxes' agents write head to their
@@ -55,7 +55,7 @@ func (f *floodingCluster) Run(ctx context.Context, namespace, id string, _ io.Re
 }
 
 // TestABoxFloodingItsAgentsStdoutIsCutOff holds the service to reading at
-// most maxAnswer bytes of what a box's agent writes, on every route that
+// most MaxAnswer bytes of what a box's agent writes, on every route that
 // runs it: an answer line that never ends, and bytes past a whole answer,
 // end the operation and answer unavailable, with nothing the box wrote in
 // the answer or the service's log; a read streams no more than the size its
@@ -104,7 +104,7 @@ func TestABoxFloodingItsAgentsStdoutIsCutOff(t *testing.T) {
 			}
 			// The pipe hands over what the service reads, a chunk and the
 			// reader's buffer at most past what it keeps.
-			if got, most := flood.written.Load(), int64(maxAnswer+2*(32<<10)+4096); got > most {
+			if got, most := flood.written.Load(), int64(MaxAnswer+2*(32<<10)+4096); got > most {
 				t.Errorf("the service read %d bytes of the flood, want at most %d", got, most)
 			}
 			if strings.Contains(string(body)+logged.String(), strings.TrimSpace(floodMark)) && tc.answer == "" {
@@ -186,7 +186,7 @@ func TestAnAccountRunsAtMostMaxStreamsOperationsAtOnce(t *testing.T) {
 }
 
 // TestTheAnswersBeingReadAreBoundAcrossAccounts holds every answer being
-// read to maxHolding bytes together: an operation whose answer would pass
+// read to DefaultMaxHolding bytes together: an operation whose answer would pass
 // it answers unavailable, and the bytes are given back as each ends.
 //
 // Mutation: hold no count of the answers' bytes, and the exec runs past the
@@ -195,15 +195,15 @@ func TestTheAnswersBeingReadAreBoundAcrossAccounts(t *testing.T) {
 	s := newService(t)
 	b := s.create(t, tokenNimbus, ownerA)
 	s.mu.Lock()
-	s.holding = maxHolding - 8
+	s.holding = DefaultMaxHolding - 8
 	s.mu.Unlock()
 	status, _, body := s.call(t, tokenNimbus, http.MethodPost, boxproto.RouteExec, boxproto.Command{Command: "echo hello"}, b.ID)
 	if status != http.StatusServiceUnavailable || codeOf(t, body) != boxproto.CodeUnavailable {
 		t.Errorf("an answer past the service's bound answered %d %s, want 503 unavailable", status, body)
 	}
 	s.mu.Lock()
-	if s.holding != maxHolding-8 {
-		t.Errorf("after the refused operation the service holds %d bytes, want %d", s.holding, maxHolding-8)
+	if s.holding != DefaultMaxHolding-8 {
+		t.Errorf("after the refused operation the service holds %d bytes, want %d", s.holding, DefaultMaxHolding-8)
 	}
 	s.holding = 0
 	s.mu.Unlock()

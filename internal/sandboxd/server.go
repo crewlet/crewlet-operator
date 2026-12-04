@@ -72,6 +72,21 @@ type Server struct {
 	// MaxStreams is how many operations each account may run in its boxes
 	// at once, each an exec through the API server; 0 is no bound.
 	MaxStreams int
+	// MaxHolding bounds the bytes of every answer being read at once, across
+	// every account; 0 is DefaultMaxHolding.
+	MaxHolding int
+	// MaxHoldingPerAccount bounds the bytes of one account's answers being
+	// read at once, so a box that never ends its answers holds none of the
+	// room other accounts read in; 0 is a quarter of MaxHolding, or MaxAnswer
+	// where that is more.
+	MaxHoldingPerAccount int
+	// OperationTimeout bounds one operation, an exec's own timeout held
+	// within it; 0 is DefaultOperationTimeout.
+	OperationTimeout time.Duration
+	// StreamTimeout bounds a stalled exec stream: the agent's answer is read
+	// whole within it of its first byte, and each write to the agent is
+	// taken within it; 0 is DefaultStreamTimeout.
+	StreamTimeout time.Duration
 	// AgentImage is the service's own image, whose agent every box runs.
 	AgentImage string
 	// Now is the service's clock; nil is time.Now.
@@ -89,10 +104,52 @@ type Server struct {
 	// what they hold of an account the service no longer has.
 	counts, making map[string]int
 	totals         map[string]*accountTotals
-	// streams are each account's operations under way, and holding the
-	// bytes of the answers being read.
+	// streams are each account's operations under way, holding the bytes of
+	// the answers being read, and held those of each account's.
 	streams map[string]int
 	holding int
+	held    map[string]int
+}
+
+// Bounds the service holds an operation to where its Server names none.
+const (
+	// MaxAnswer bounds the answer line the service reads from a box's agent:
+	// an exec's two streams of boxproto.OutputBytes, each byte six once
+	// escaped as JSON at worst, and room for the rest.
+	MaxAnswer = 2*6*boxproto.OutputBytes + 64<<10
+	// DefaultMaxHolding keeps the answers being read within the service's
+	// memory limit, whatever the number of accounts.
+	DefaultMaxHolding = 32 << 20
+	// DefaultOperationTimeout is past the ten minutes the engine gives a
+	// command whose caller names no timeout.
+	DefaultOperationTimeout = 30 * time.Minute
+	// DefaultStreamTimeout is far past the time an agent takes to write the
+	// longest answer.
+	DefaultStreamTimeout = time.Minute
+)
+
+// orDefault is v, or d where v is not positive.
+func orDefault[T int | time.Duration](v, d T) T {
+	if v > 0 {
+		return v
+	}
+	return d
+}
+
+func (s *Server) maxHolding() int { return orDefault(s.MaxHolding, DefaultMaxHolding) }
+
+// maxHoldingPerAccount is at least one longest answer, so any answer may be
+// read while the account reads no other.
+func (s *Server) maxHoldingPerAccount() int {
+	return orDefault(s.MaxHoldingPerAccount, max(s.maxHolding()/4, MaxAnswer))
+}
+
+func (s *Server) operationTimeout() time.Duration {
+	return orDefault(s.OperationTimeout, DefaultOperationTimeout)
+}
+
+func (s *Server) streamTimeout() time.Duration {
+	return orDefault(s.StreamTimeout, DefaultStreamTimeout)
 }
 
 // accountTotals are the totals of the account of UID: an account of the same
@@ -420,18 +477,8 @@ func (s *Server) agent(
 		go func() { _ = pw.CloseWithError(boxagent.WriteFrames(pw, body)) }()
 		stdin = io.MultiReader(stdin, pr)
 	}
-	return s.answered(w, r, box, s.start(r.Context(), box, stdin), true)
+	return s.answered(w, r, box, s.start(r.Context(), accountOf(r).Name, box, stdin), true)
 }
-
-// maxAnswer bounds the answer line the service reads from a box's agent: an
-// exec's two streams of boxproto.OutputBytes, each byte six once escaped as
-// JSON at worst, and room for the rest.
-const maxAnswer = 2*6*boxproto.OutputBytes + 64<<10
-
-// maxHolding bounds the bytes of every answer being read at once, whatever
-// the number of accounts: maxAnswer bounds one answer and MaxStreams an
-// account's, and this keeps the service's memory within its limit.
-const maxHolding = 32 << 20
 
 // admit holds a place for one more operation of account's under MaxStreams,
 // and returns the function that gives it up; it answers the request itself,
@@ -457,23 +504,33 @@ func (s *Server) admit(w http.ResponseWriter, account *boxaccount.Account) (func
 	}, true
 }
 
-// hold takes n more bytes of answers being read under maxHolding, false
-// where they would pass it.
-func (s *Server) hold(n int) bool {
+// hold takes n more bytes of account's answers being read, false where
+// they would pass the account's bound or the bound across every account.
+func (s *Server) hold(account string, n int) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.holding+n > maxHolding {
+	if s.holding+n > s.maxHolding() || s.held[account]+n > s.maxHoldingPerAccount() {
 		return false
 	}
+	if s.held == nil {
+		s.held = map[string]int{}
+	}
 	s.holding += n
+	s.held[account] += n
 	return true
 }
 
-// unhold gives up n bytes hold took.
-func (s *Server) unhold(n int) {
+// unhold gives up n bytes hold took for account.
+func (s *Server) unhold(account string, n int) {
+	if n == 0 {
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.holding -= n
+	if s.held[account] -= n; s.held[account] <= 0 {
+		delete(s.held, account)
+	}
 }
 
 // answerError is an answer the service does not read on. It never quotes the
@@ -491,45 +548,135 @@ const (
 	errHoldingAnswers    answerError = "the service holds as many answers being read as it may"
 )
 
+// cutError is why the service cut an operation short.
+type cutError string
+
+func (e cutError) Error() string { return string(e) }
+
+// The operations the service cuts short.
+const (
+	errPastDeadline  cutError = "the operation ran past the service's operation timeout"
+	errAnswerStalled cutError = "the agent did not finish its answer within the service's stream timeout"
+	errStdinStalled  cutError = "the agent did not take what the service wrote to it within the service's stream timeout"
+)
+
 // operation is one operation of a box's agent under way. Its stdout is read
 // through a pipe, so the service holds no more of what a box writes than it
 // has read, and the operation is stopped once the service reads no further.
 type operation struct {
-	s      *Server
-	out    *bufio.Reader
-	pipe   *io.PipeReader
-	ran    chan error
-	cancel context.CancelFunc
-	// held is what the answer holds of maxHolding until the operation ends.
+	s       *Server
+	account string
+	out     *bufio.Reader
+	pipe    *io.PipeReader
+	in      *takenWithin
+	ran     chan error
+	ctx     context.Context
+	cancel  context.CancelCauseFunc
+	// answering is the stream timeout of the answer being read, from its
+	// first byte; only the request's goroutine reads, so it needs no lock.
+	answering *time.Timer
+	// held is what the answer holds of the bounds until it is decoded.
 	held int
 
 	once sync.Once
 	err  error
 }
 
-// start runs one operation of box's agent, stdin its request.
-func (s *Server) start(ctx context.Context, box *Box, stdin io.Reader) *operation {
-	ctx, cancel := context.WithCancel(ctx)
+// start runs one operation of account's in box, stdin its request, for at
+// most the operation timeout.
+func (s *Server) start(ctx context.Context, account string, box *Box, stdin io.Reader) *operation {
+	ctx, stop := context.WithTimeoutCause(ctx, s.operationTimeout(), errPastDeadline)
+	ctx, cancel := context.WithCancelCause(ctx)
 	pr, pw := io.Pipe()
-	op := &operation{s: s, out: bufio.NewReader(pr), pipe: pr, ran: make(chan error, 1), cancel: cancel}
+	op := &operation{s: s, account: account, pipe: pr, ran: make(chan error, 1), ctx: ctx,
+		cancel: func(cause error) { cancel(cause); stop() }}
+	// A stall ends the exec, and what the service reads on ends with its cause.
+	cut := func(cause error) {
+		cancel(cause)
+		_ = pw.CloseWithError(cause)
+	}
+	timeout := s.streamTimeout()
+	op.out = bufio.NewReader(&firstRead{r: pr, first: func() {
+		op.answering = time.AfterFunc(timeout, func() { cut(errAnswerStalled) })
+	}})
+	op.in = &takenWithin{r: stdin, timeout: timeout, stalled: func() { cut(errStdinStalled) }}
 	go func() {
-		err := s.Cluster.Run(ctx, box.Namespace, box.ID, stdin, pw)
+		err := s.Cluster.Run(ctx, box.Namespace, box.ID, op.in, pw)
 		_ = pw.CloseWithError(err)
 		op.ran <- err
 	}()
 	return op
 }
 
+// firstRead calls first once, when its first bytes are read.
+type firstRead struct {
+	r     io.Reader
+	first func()
+}
+
+func (f *firstRead) Read(p []byte) (int, error) {
+	n, err := f.r.Read(p)
+	if n > 0 && f.first != nil {
+		f.first()
+		f.first = nil
+	}
+	return n, err
+}
+
+// takenWithin is an operation's stdin: the exec stream must take each piece
+// it hands over, and ask for the next, within timeout, or stalled is called.
+// A wait for the request's own body is not counted.
+type takenWithin struct {
+	r       io.Reader
+	timeout time.Duration
+	stalled func()
+
+	mu    sync.Mutex
+	timer *time.Timer
+	ended bool
+}
+
+func (t *takenWithin) Read(p []byte) (int, error) {
+	t.disarm()
+	n, err := t.r.Read(p)
+	if n > 0 {
+		t.mu.Lock()
+		if !t.ended {
+			t.timer = time.AfterFunc(t.timeout, t.stalled)
+		}
+		t.mu.Unlock()
+	}
+	return n, err
+}
+
+func (t *takenWithin) disarm() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.timer != nil {
+		t.timer.Stop()
+		t.timer = nil
+	}
+}
+
+// end disarms t for good, once the operation has ended.
+func (t *takenWithin) end() {
+	t.disarm()
+	t.mu.Lock()
+	t.ended = true
+	t.mu.Unlock()
+}
+
 // answer reads the agent's answer, the first line of its stdout, of at most
-// maxAnswer bytes.
+// MaxAnswer bytes. The line's bytes are held under the bounds until it is
+// decoded.
 func (op *operation) answer() (*boxagent.Answer, error) {
 	var line []byte
 	for {
 		chunk, err := op.out.ReadSlice('\n')
-		if len(line)+len(chunk) > maxAnswer {
+		if len(line)+len(chunk) > MaxAnswer {
 			return nil, errAnswerTooLong
 		}
-		if !op.s.hold(len(chunk)) {
+		if !op.s.hold(op.account, len(chunk)) {
 			return nil, errHoldingAnswers
 		}
 		op.held += len(chunk)
@@ -542,21 +689,46 @@ func (op *operation) answer() (*boxagent.Answer, error) {
 		}
 	}
 	var a boxagent.Answer
-	if json.Unmarshal(line, &a) != nil {
+	err := json.Unmarshal(line, &a)
+	op.release()
+	if err != nil {
 		return nil, errAnswerUndecodable
 	}
 	return &a, nil
 }
 
+// release gives up the bytes the answer held.
+func (op *operation) release() {
+	op.s.unhold(op.account, op.held)
+	op.held = 0
+}
+
+// answered stops the answer's stream timeout once it is read.
+func (op *operation) answered() {
+	if op.answering != nil {
+		op.answering.Stop()
+	}
+}
+
 // end stops the operation where it still runs, and returns how it ran.
 func (op *operation) end() error {
 	op.once.Do(func() {
-		op.cancel()
+		op.answered()
+		op.in.end()
+		op.cancel(nil)
 		_ = op.pipe.Close()
 		op.err = <-op.ran
-		op.s.unhold(op.held)
+		op.release()
 	})
 	return op.err
+}
+
+// cut is why the service cut the operation short, nil where it did not.
+func (op *operation) cut() error {
+	if cut, ok := errors.AsType[cutError](context.Cause(op.ctx)); ok {
+		return cut
+	}
+	return nil
 }
 
 // answered reads op's answer and answers the request itself where it holds
@@ -566,15 +738,22 @@ func (op *operation) end() error {
 func (s *Server) answered(w http.ResponseWriter, r *http.Request, box *Box, op *operation, whole bool) *boxagent.Answer {
 	a, err := op.answer()
 	if err == nil && whole {
-		if _, more := op.out.ReadByte(); more == nil {
+		switch _, more := op.out.ReadByte(); {
+		case more == nil:
 			err = errPastAnswer
+		case !errors.Is(more, io.EOF):
+			err = more
 		}
 	}
+	op.answered()
 	var ran error
 	if err != nil || whole {
 		ran = op.end()
 	}
+	cut := op.cut()
 	switch {
+	case cut != nil && (err != nil || ran != nil):
+		s.unavailable(w, "running an operation in a box", cut)
 	case errors.As(err, new(answerError)):
 		s.unavailable(w, "reading the agent's answer", err)
 	case ran != nil:
@@ -604,10 +783,22 @@ func (s *Server) exec(w http.ResponseWriter, r *http.Request, box *Box) error {
 	if !decode(w, r, &c) {
 		return nil
 	}
+	c.TimeoutSeconds = s.execTimeout(c.TimeoutSeconds)
 	if a := s.agent(w, r, box, &boxagent.Request{Op: boxagent.OpExec, Command: &c}, nil); a != nil {
 		answer(w, http.StatusOK, a.Exec)
 	}
 	return nil
+}
+
+// execTimeout is the timeout an exec runs under: the one asked for, or the
+// agent's default, held a stream timeout within the operation timeout, so the
+// agent ends the command and its answer still arrives.
+func (s *Server) execTimeout(asked float64) float64 {
+	most := max(s.operationTimeout()-s.streamTimeout(), s.operationTimeout()/2)
+	if asked <= 0 {
+		asked = boxagent.DefaultExecTimeout.Seconds()
+	}
+	return min(asked, most.Seconds())
 }
 
 func (s *Server) startJob(w http.ResponseWriter, r *http.Request, box *Box) error {
@@ -684,7 +875,7 @@ func (s *Server) readFile(w http.ResponseWriter, r *http.Request, box *Box) erro
 		return nil
 	}
 	defer done()
-	op := s.start(r.Context(), box, bytes.NewReader(append(line, '\n')))
+	op := s.start(r.Context(), accountOf(r).Name, box, bytes.NewReader(append(line, '\n')))
 	defer func() { _ = op.end() }()
 	a := s.answered(w, r, box, op, false)
 	if a == nil {

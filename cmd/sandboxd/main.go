@@ -90,6 +90,14 @@ func serve(args []string) error {
 		"the longest lease, running or paused, a box may be made with: a create asking for more is refused")
 	fs.IntVar(&opts.MaxStreams, "max-streams-per-company", 16,
 		"the most operations (commands, file reads and writes, pauses) each company may run in its boxes at once")
+	fs.IntVar(&opts.MaxHolding, "max-answer-bytes", sandboxd.DefaultMaxHolding,
+		"the most bytes of the boxes' answers the service reads at once across every company")
+	fs.IntVar(&opts.MaxHoldingPerCompany, "max-answer-bytes-per-company", 0,
+		"the most bytes of one company's answers the service reads at once; 0 is a quarter of --max-answer-bytes")
+	fs.DurationVar(&opts.OperationTimeout, "operation-timeout", sandboxd.DefaultOperationTimeout,
+		"the longest one operation runs: a command's own timeout is held within it")
+	fs.DurationVar(&opts.StreamTimeout, "stream-timeout", sandboxd.DefaultStreamTimeout,
+		"how long a box's agent may take to finish an answer it began, or to take what the service writes to it")
 	fs.StringVar(&opts.AgentImage, "agent-image", "", "the service's own image, whose agent every box runs")
 	fs.DurationVar(&opts.ReadyWithin, "ready-within", 45*time.Second,
 		"how long a box may take to start before it is given up: below the minute the engine waits for one")
@@ -109,6 +117,18 @@ func serve(args []string) error {
 		return errors.New("--max-lease is positive")
 	case opts.MaxStreams < 1:
 		return errors.New("--max-streams-per-company is at least 1")
+	case opts.MaxHolding < 2*sandboxd.MaxAnswer:
+		return fmt.Errorf("--max-answer-bytes is at least %d, two of the longest answers", 2*sandboxd.MaxAnswer)
+	case opts.MaxHoldingPerCompany != 0 &&
+		(opts.MaxHoldingPerCompany < sandboxd.MaxAnswer || opts.MaxHoldingPerCompany > opts.MaxHolding-sandboxd.MaxAnswer):
+		// Below one longest answer a company could never read it; above the
+		// rest, one company could hold the room every other reads in.
+		return fmt.Errorf("--max-answer-bytes-per-company is 0, or from %d to --max-answer-bytes less %[1]d",
+			sandboxd.MaxAnswer)
+	case opts.StreamTimeout <= 0:
+		return errors.New("--stream-timeout is positive")
+	case opts.OperationTimeout <= opts.StreamTimeout:
+		return errors.New("--operation-timeout is longer than --stream-timeout")
 	}
 	config, err := ctrlconfig.GetConfig()
 	if err != nil {
