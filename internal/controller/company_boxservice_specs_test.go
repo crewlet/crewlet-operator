@@ -37,6 +37,7 @@ var _ = Describe("A class's box service", func() {
 	var records, service string
 
 	BeforeEach(func() {
+		Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, &corev1.Namespace{Name: operatorNamespace}))).To(Succeed())
 		for _, name := range []*string{&records, &service} {
 			ns := &corev1.Namespace{GenerateName: "box-service-"}
 			Expect(k8sClient.Create(ctx, ns)).To(Succeed())
@@ -208,6 +209,23 @@ var _ = Describe("A class's box service", func() {
 		roots.AddCert(ca)
 		_, err = leaf.Verify(x509.VerifyOptions{DNSName: "sandboxd." + service + ".svc", Roots: roots})
 		Expect(err).NotTo(HaveOccurred(), "the service's certificate does not verify for the name the engines dial")
+
+		authorities := &corev1.Secret{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: operatorNamespace,
+			Name: boxServiceCAName(&class.Spec.BoxService)}, authorities)).To(Succeed())
+		Expect(authorities.Data[caCertKey]).To(Equal(tls.Data[tlsCAKey]))
+		caKey, err := parseKey(authorities.Data[caKeyKey])
+		Expect(err).NotTo(HaveOccurred())
+		Expect(leaf.CheckSignatureFrom(ca)).To(Succeed())
+		Expect(caKey.PublicKey.Equal(ca.PublicKey)).To(BeTrue())
+		inService := &corev1.SecretList{}
+		Expect(k8sClient.List(ctx, inService, client.InNamespace(service))).To(Succeed())
+		for _, secret := range inService.Items {
+			for name, value := range secret.Data {
+				Expect(string(value)).NotTo(ContainSubstring(string(authorities.Data[caKeyKey])),
+					"Secret %s holds the authority's key under %s, where the service may read it", secret.Name, name)
+			}
+		}
 
 		bootstrap := &corev1.Secret{}
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: c.Status.Namespaces.Workload, Name: bootstrapSecretName(c)}, bootstrap)).

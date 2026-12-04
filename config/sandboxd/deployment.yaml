@@ -75,8 +75,13 @@ spec:
           mountPath: /etc/crewlet-sandboxd/tls
           readOnly: true
       volumes:
-      # The service's certificate, for the name the engines dial it at:
-      # https://crewlet-sandboxd.crewlet-sandboxd.svc:8443.
+      # The service's certificate and its key alone, for the name the engines
+      # dial it at: https://crewlet-sandboxd.crewlet-sandboxd.svc:8443.
       - name: tls
         secret:
           secretName: crewlet-sandboxd-tls
+          items:
+          - key: tls.crt
+            path: tls.crt
+          - key: tls.key
+            path: tls.key

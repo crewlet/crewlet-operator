@@ -7,9 +7,12 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"maps"
 	"math/big"
+	"net"
+	"net/url"
 	"slices"
 	"testing"
 	"time"
@@ -186,69 +189,152 @@ func TestBoxServiceRecordReadsBackWhatItWrites(t *testing.T) {
 	}
 }
 
+// verifyLeaf verifies the leaf certificate der against the authorities in
+// trusted as of at, for name where it is not "".
+func verifyLeaf(trusted, der []byte, name string, at time.Time) error {
+	block, _ := pem.Decode(der)
+	if block != nil {
+		der = block.Bytes
+	}
+	leaf, err := x509.ParseCertificate(der)
+	if err != nil {
+		return err
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(trusted) {
+		return errors.New("no authority to trust")
+	}
+	_, err = leaf.Verify(x509.VerifyOptions{DNSName: name, Roots: roots, CurrentTime: at,
+		KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}})
+	return err
+}
+
 // TestABoxServiceCertificateIsIssuedForItsNameAlone holds the service's
-// certificate to its name: issued with an authority of its own, kept while
-// it names the host and lapses no sooner than a month, issued again by the
-// same authority after that, with a new authority for another host, and
-// an authority that vouches for no other name, since every engine of the
-// class trusts it.
+// certificate to its name: issued by an authority of its own, kept while it
+// names the host and lapses no sooner than a month, issued again by the same
+// authority after that, with a new authority for another host; and the
+// authority to vouching for no other name, IP address, URI or mailbox, since
+// every engine of the class trusts it.
 //
-// Mutation: drop the authority's name constraints, and a certificate it
-// signs for another host verifies.
+// Mutation: drop the authority's exclusions, and a certificate it signs for
+// an IP address verifies.
 func TestABoxServiceCertificateIsIssuedForItsNameAlone(t *testing.T) {
 	const host = "crewlet-sandboxd.crewlet-sandboxd.svc"
 	now := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
-	first, changed, err := issueBoxServiceCert(nil, host, now)
-	if err != nil || !changed {
-		t.Fatalf("no certificate was issued (%v)", err)
-	}
-	verify := func(data map[string][]byte, name string, at time.Time) error {
-		ca, err := parseCert(data[tlsCAKey])
-		if err != nil {
-			return err
-		}
-		leaf, err := parseCert(data[tlsCertKey])
-		if err != nil {
-			return err
-		}
-		roots := x509.NewCertPool()
-		roots.AddCert(ca)
-		_, err = leaf.Verify(x509.VerifyOptions{DNSName: name, Roots: roots, CurrentTime: at})
-		return err
-	}
-	for _, name := range []string{host, host + ".cluster.local"} {
-		if err := verify(first, name, now); err != nil {
-			t.Errorf("the certificate does not verify for %s: %v", name, err)
-		}
-	}
-
-	again, changed, _ := issueBoxServiceCert(first, host, now.Add(300*24*time.Hour))
-	if changed || !bytes.Equal(again[tlsCertKey], first[tlsCertKey]) {
-		t.Error("a certificate good for two more months was issued again")
-	}
-	renewed, changed, _ := issueBoxServiceCert(first, host, now.Add(340*24*time.Hour))
-	if !changed || bytes.Equal(renewed[tlsCertKey], first[tlsCertKey]) || !bytes.Equal(renewed[tlsCAKey], first[tlsCAKey]) {
-		t.Error("a certificate within a month of lapsing was not issued again by the same authority")
-	}
-	moved, _, _ := issueBoxServiceCert(first, "other.crewlet-sandboxd.svc", now)
-	if bytes.Equal(moved[tlsCAKey], first[tlsCAKey]) {
-		t.Error("an authority for one host was kept for another")
-	}
-
-	ca, _ := parseCert(first[tlsCAKey])
-	caKey, _ := parseKey(first[caPrivateKey])
-	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	forged, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{
-		SerialNumber: big.NewInt(7), DNSNames: []string{"api.example.com"},
-		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(time.Hour),
-		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-	}, ca, &key.PublicKey, caKey)
+	cas, err := rotateBoxServiceAuthorities(nil, boxServiceNames(host), now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	other := map[string][]byte{tlsCAKey: first[tlsCAKey],
-		tlsCertKey: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: forged})}
-	if err := verify(other, "api.example.com", now); err == nil {
-		t.Error("the service's authority vouches for a name not its own")
+	first, err := issueBoxServiceCert(nil, cas, host, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := first[caKeyKey]; ok {
+		t.Error("the service's TLS data holds the authority's key")
+	}
+	for _, name := range []string{host, host + ".cluster.local"} {
+		if err := verifyLeaf(first[tlsCAKey], first[tlsCertKey], name, now); err != nil {
+			t.Errorf("the certificate does not verify for %s: %v", name, err)
+		}
+	}
+	leaf, _ := parseCert(first[tlsCertKey])
+	if got := leaf.NotAfter.Sub(now); got != boxServiceCertValidity {
+		t.Errorf("the certificate is valid for %s, want %s", got, boxServiceCertValidity)
+	}
+
+	later := now.Add(50 * 24 * time.Hour)
+	if again, _ := issueBoxServiceCert(first, cas, host, later); !bytes.Equal(again[tlsCertKey], first[tlsCertKey]) {
+		t.Error("a certificate good for more than a month was issued again")
+	}
+	renewedAt := now.Add(65 * 24 * time.Hour)
+	if kept, _ := rotateBoxServiceAuthorities(cas, boxServiceNames(host), renewedAt); !maps.EqualFunc(kept, cas, bytes.Equal) {
+		t.Error("an authority with most of its two years left was replaced")
+	}
+	renewed, _ := issueBoxServiceCert(first, cas, host, renewedAt)
+	if bytes.Equal(renewed[tlsCertKey], first[tlsCertKey]) || !bytes.Equal(renewed[tlsCAKey], first[tlsCAKey]) {
+		t.Error("a certificate within a month of lapsing was not issued again by the same authority")
+	}
+	moved, _ := rotateBoxServiceAuthorities(cas, boxServiceNames("other.crewlet-sandboxd.svc"), now)
+	if bytes.Equal(moved[caCertKey], cas[caCertKey]) {
+		t.Error("an authority for one host was kept for another")
+	}
+
+	ca, _ := parseCert(cas[caCertKey])
+	caKey, _ := parseKey(cas[caKeyKey])
+	for name, template := range map[string]*x509.Certificate{
+		"another DNS name": {DNSNames: []string{"api.example.com"}},
+		"an IP address":    {IPAddresses: []net.IP{net.ParseIP("10.0.0.1")}},
+		"an IPv6 address":  {IPAddresses: []net.IP{net.ParseIP("fd00::1")}},
+		"its name and an IP address": {DNSNames: []string{host},
+			IPAddresses: []net.IP{net.ParseIP("192.168.1.10")}},
+		"a URI":     {URIs: []*url.URL{{Scheme: "spiffe", Host: "cluster.local", Path: "/ns/x/sa/y"}}},
+		"a mailbox": {EmailAddresses: []string{"ops@example.com"}},
+	} {
+		key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		template.SerialNumber = big.NewInt(7)
+		template.NotBefore, template.NotAfter = now.Add(-time.Hour), now.Add(time.Hour)
+		template.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
+		forged, err := x509.CreateCertificate(rand.Reader, template, ca, &key.PublicKey, caKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := verifyLeaf(first[tlsCAKey], forged, "", now); err == nil {
+			t.Errorf("the service's authority vouches for %s", name)
+		}
+	}
+}
+
+// TestABoxServiceAuthorityHandsOverAheadOfItsEnd walks an authority to its
+// end: the next one is made half a year ahead and given to the engines
+// beside it, while the current one still issues, and issues once the current
+// one cannot cover a whole certificate, so every certificate the service is
+// given verifies against the authorities the engines were given before it.
+//
+// Mutation: make the next authority only once the current one cannot issue,
+// and the engines' authorities from before the switch refuse the service's
+// new certificate.
+func TestABoxServiceAuthorityHandsOverAheadOfItsEnd(t *testing.T) {
+	const host = "crewlet-sandboxd.crewlet-sandboxd.svc"
+	names := boxServiceNames(host)
+	start := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	cas, err := rotateBoxServiceAuthorities(nil, names, start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tls, err := issueBoxServiceCert(nil, cas, host, start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	given := tls[tlsCAKey]
+	first, _ := parseCert(cas[caCertKey])
+	sawNext, switched := false, false
+	// A reconcile every week for three years: every authority's end and the
+	// next one's middle.
+	for at := start; at.Before(start.Add(3 * 365 * 24 * time.Hour)); at = at.Add(7 * 24 * time.Hour) {
+		cas, err = rotateBoxServiceAuthorities(cas, names, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tls, err = issueBoxServiceCert(tls, cas, host, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := verifyLeaf(given, tls[tlsCertKey], host, at); err != nil {
+			t.Fatalf("at %s the service's certificate does not verify against what the engines were given: %v",
+				at.Format(time.DateOnly), err)
+		}
+		if err := verifyLeaf(tls[tlsCAKey], tls[tlsCertKey], host, at); err != nil {
+			t.Fatalf("at %s the service's certificate does not verify against its own authorities: %v",
+				at.Format(time.DateOnly), err)
+		}
+		sawNext = sawNext || len(cas[nextCertKey]) > 0
+		if issuing, _ := parseCert(cas[caCertKey]); !issuing.Equal(first) {
+			switched = true
+		}
+		// The engines roll to read new authorities within the week.
+		given = tls[tlsCAKey]
+	}
+	if !sawNext || !switched {
+		t.Errorf("in three years a next authority was made %v and took over %v, want both", sawNext, switched)
 	}
 }

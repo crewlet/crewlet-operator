@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -11,7 +12,9 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"maps"
 	"math/big"
+	"net"
 	"slices"
 	"time"
 
@@ -50,13 +53,17 @@ const appNameLabel = "app.kubernetes.io/name"
 // the class's box service BoxRunnerRole there.
 const boxServiceBindingName = "crewlet-box-service"
 
-// The certificate the operator issues a box service, and its authority: a CA
-// of ten years, which the engines' pods read at start, and a serving
-// certificate of a year, issued again a month before it lapses, which the
-// service reads again when it changes.
+// The certificate the operator issues a box service, and its authorities. The
+// certificate is of 90 days, issued again a month before it lapses, which the
+// service reads again when it changes. An authority is of two years: the next
+// one is made half a year before the current one lapses and given to the
+// engines beside it, which read it as they roll, and issues the certificate
+// once the current one cannot cover a whole one, so no engine is served a
+// certificate it does not trust.
 const (
-	boxServiceCAValidity   = 10 * 365 * 24 * time.Hour
-	boxServiceCertValidity = 365 * 24 * time.Hour
+	boxServiceCAValidity   = 2 * 365 * 24 * time.Hour
+	boxServiceCAAhead      = 180 * 24 * time.Hour
+	boxServiceCertValidity = 90 * 24 * time.Hour
 	boxServiceCertRenew    = 30 * 24 * time.Hour
 )
 
@@ -66,6 +73,16 @@ const (
 	tlsCertKey = "tls.crt"
 	tlsKeyKey  = "tls.key"
 	tlsCAKey   = "ca.crt"
+)
+
+// The keys of the operator's Secret of a box service's authorities, in the
+// operator's own namespace: the authority that issues the certificate, and
+// the next one, while there is one.
+const (
+	caCertKey   = "ca.crt"
+	caKeyKey    = "ca.key"
+	nextCertKey = "next.crt"
+	nextKeyKey  = "next.key"
 )
 
 // boxServiceCADir is where an engine pod of a class with a box service reads
@@ -90,6 +107,13 @@ const boxServiceRefresh = 2 * time.Minute
 // boxServiceTLSName is the service's TLS Secret, in its namespace, which its
 // Deployment mounts.
 func boxServiceTLSName(s *crewletaiv1alpha1.BoxServiceSettings) string { return s.ServiceName + "-tls" }
+
+// boxServiceCAName is the operator's Secret of the service's authorities, in
+// the operator's namespace: never the service's, whose Secrets the service
+// may read, and whoever holds an authority's key may stand in for the service.
+func boxServiceCAName(s *crewletaiv1alpha1.BoxServiceSettings) string {
+	return "box-service-ca." + s.Namespace + "." + s.ServiceName
+}
 
 // boxServiceHost is the name the engines dial the service at.
 func boxServiceHost(s *crewletaiv1alpha1.BoxServiceSettings) string {
@@ -184,137 +208,233 @@ func (r *CompanyReconciler) withdrawBoxService(ctx context.Context, boxes string
 	return nil
 }
 
-// reconcileBoxServiceTLS keeps the service's TLS Secret and returns the
-// authority its certificate chains to, which every engine of the class is
-// given. A Secret of the name the operator did not make is the platform's
-// own certificate, used as it is: its ca.crt is what the engines trust.
+// reconcileBoxServiceTLS keeps the service's authorities and its TLS Secret,
+// and returns the authorities its certificate chains to, which every engine
+// of the class is given. A TLS Secret of the name the operator did not make
+// is the platform's own certificate, used as it is: its ca.crt is what the
+// engines trust.
 func (r *CompanyReconciler) reconcileBoxServiceTLS(ctx context.Context, class *crewletaiv1alpha1.EngineClass) ([]byte, error) {
 	s := &class.Spec.BoxService
-	key := types.NamespacedName{Namespace: s.Namespace, Name: boxServiceTLSName(s)}
-	secret := &corev1.Secret{}
-	err := r.APIReader.Get(ctx, key, secret)
-	switch {
-	case apierrors.IsNotFound(err):
-		secret = nil
-	case err != nil:
-		return nil, fmt.Errorf("reading Secret %s: %w", key, err)
-	case secret.Labels[managedByLabel] != FieldOwner:
-		if len(secret.Data[tlsCAKey]) == 0 {
-			return nil, fmt.Errorf("the box service's certificate Secret %s is not the operator's and holds no %s "+
-				"to give the engines", key, tlsCAKey)
-		}
-		return secret.Data[tlsCAKey], nil
-	}
-	now := time.Now()
-	var data map[string][]byte
-	if secret != nil {
-		data = secret.Data
-	}
-	issued, changed, err := issueBoxServiceCert(data, boxServiceHost(s), now)
+	tlsKey := types.NamespacedName{Namespace: s.Namespace, Name: boxServiceTLSName(s)}
+	tls, err := r.readOperatorSecret(ctx, tlsKey)
 	if err != nil {
 		return nil, err
 	}
-	if !changed {
-		return issued[tlsCAKey], nil
+	if tls != nil && tls.Labels[managedByLabel] != FieldOwner {
+		if len(tls.Data[tlsCAKey]) == 0 {
+			return nil, fmt.Errorf("the box service's certificate Secret %s is not the operator's and holds no %s "+
+				"to give the engines", tlsKey, tlsCAKey)
+		}
+		return tls.Data[tlsCAKey], nil
 	}
-	// The service's, which every company of the class names: no company's
-	// labels, so no company's deletion takes it.
-	labels := map[string]string{managedByLabel: FieldOwner, appNameLabel: "crewlet-sandboxd"}
-	if secret == nil {
-		err = r.Create(ctx, &corev1.Secret{Namespace: key.Namespace, Name: key.Name, Labels: labels,
-			Type: corev1.SecretTypeOpaque, Data: issued}, client.FieldOwner(FieldOwner))
-	} else {
-		patched := secret.DeepCopy()
-		patched.Data = issued
-		err = r.Patch(ctx, patched, client.MergeFromWithOptions(secret, client.MergeFromWithOptimisticLock{}),
-			client.FieldOwner(FieldOwner))
-	}
+	caKey := types.NamespacedName{Namespace: r.OperatorNamespace, Name: boxServiceCAName(s)}
+	cas, err := r.readOperatorSecret(ctx, caKey)
 	if err != nil {
-		return nil, fmt.Errorf("writing Secret %s: %w", key, err)
+		return nil, err
+	}
+	if cas != nil && cas.Labels[managedByLabel] != FieldOwner {
+		return nil, fmt.Errorf("Secret %s, where the operator keeps the box service's authorities, is not the operator's", caKey)
+	}
+	now := time.Now()
+	host := boxServiceHost(s)
+	authorities, err := rotateBoxServiceAuthorities(dataOf(cas), boxServiceNames(host), now)
+	if err != nil {
+		return nil, err
+	}
+	// The authorities first: one the engines were given is never lost.
+	if err := r.writeServiceSecret(ctx, caKey, cas, authorities); err != nil {
+		return nil, err
+	}
+	issued, err := issueBoxServiceCert(dataOf(tls), authorities, host, now)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.writeServiceSecret(ctx, tlsKey, tls, issued); err != nil {
+		return nil, err
 	}
 	return issued[tlsCAKey], nil
 }
 
-// issueBoxServiceCert returns the service's TLS data for host as of now: the
-// data given where its authority holds and its certificate names host and
-// lapses no sooner than boxServiceCertRenew, a certificate issued again by
-// its authority where it does not, and a new authority where there is none.
-func issueBoxServiceCert(data map[string][]byte, host string, now time.Time) (map[string][]byte, bool, error) {
-	names := []string{host, host + ".cluster.local"}
-	caCert, caKey := parseAuthority(data, names, now)
-	if caCert != nil {
-		if leaf, err := parseCert(data[tlsCertKey]); err == nil && leaf.CheckSignatureFrom(caCert) == nil &&
-			slices.Contains(leaf.DNSNames, host) && now.Add(boxServiceCertRenew).Before(leaf.NotAfter) {
-			if _, err := parseKey(data[tlsKeyKey]); err == nil {
-				return data, false, nil
-			}
+// readOperatorSecret reads the Secret at key from the API server, nil where
+// there is none.
+func (r *CompanyReconciler) readOperatorSecret(ctx context.Context, key types.NamespacedName) (*corev1.Secret, error) {
+	secret := &corev1.Secret{}
+	err := r.APIReader.Get(ctx, key, secret)
+	switch {
+	case apierrors.IsNotFound(err):
+		return nil, nil
+	case err != nil:
+		return nil, fmt.Errorf("reading Secret %s: %w", key, err)
+	}
+	return secret, nil
+}
+
+// dataOf is secret's data, nil for no Secret.
+func dataOf(secret *corev1.Secret) map[string][]byte {
+	if secret == nil {
+		return nil
+	}
+	return secret.Data
+}
+
+// writeServiceSecret creates the box service's Secret at key, or patches the
+// one read at the version read, to hold exactly data; nothing where it does.
+// It is the service's, which every company of the class names: no company's
+// labels, so no company's deletion takes it.
+func (r *CompanyReconciler) writeServiceSecret(
+	ctx context.Context, key types.NamespacedName, existing *corev1.Secret, data map[string][]byte,
+) error {
+	var err error
+	if existing == nil {
+		labels := map[string]string{managedByLabel: FieldOwner, appNameLabel: "crewlet-sandboxd"}
+		err = r.Create(ctx, &corev1.Secret{Namespace: key.Namespace, Name: key.Name, Labels: labels,
+			Type: corev1.SecretTypeOpaque, Data: data}, client.FieldOwner(FieldOwner))
+	} else {
+		if maps.EqualFunc(existing.Data, data, bytes.Equal) {
+			return nil
+		}
+		patched := existing.DeepCopy()
+		patched.Data = data
+		err = r.Patch(ctx, patched, client.MergeFromWithOptions(existing, client.MergeFromWithOptimisticLock{}),
+			client.FieldOwner(FieldOwner))
+	}
+	if err != nil {
+		return fmt.Errorf("writing Secret %s: %w", key, err)
+	}
+	return nil
+}
+
+// boxServiceNames are the names the service's certificate holds, and the only
+// ones its authorities may vouch for.
+func boxServiceNames(host string) []string { return []string{host, host + ".cluster.local"} }
+
+// authority is one certificate authority and its key.
+type authority struct {
+	cert *x509.Certificate
+	key  *ecdsa.PrivateKey
+}
+
+// pem is a's certificate and key as the authorities' Secret holds them.
+func (a *authority) pem() (cert, key []byte, err error) {
+	der, err := x509.MarshalECPrivateKey(a.key)
+	if err != nil {
+		return nil, nil, err
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: a.cert.Raw}),
+		pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}), nil
+}
+
+// rotateBoxServiceAuthorities returns the authorities' Secret data for names
+// as of now: the authority that issues, made where there is none, followed
+// by the next one, made boxServiceCAAhead before the current one lapses,
+// which takes its place once the current one cannot cover a whole
+// certificate.
+func rotateBoxServiceAuthorities(data map[string][]byte, names []string, now time.Time) (map[string][]byte, error) {
+	current := parseAuthority(data[caCertKey], data[caKeyKey], names, now)
+	next := parseAuthority(data[nextCertKey], data[nextKeyKey], names, now)
+	if current == nil || now.Add(boxServiceCertValidity).After(current.cert.NotAfter) {
+		current, next = next, nil
+	}
+	var err error
+	if current == nil {
+		if current, err = newAuthority(names, now); err != nil {
+			return nil, err
 		}
 	}
-	if caCert == nil {
-		var err error
-		caCert, caKey, err = newAuthority(names, now)
-		if err != nil {
-			return nil, false, err
+	if next == nil && now.Add(boxServiceCAAhead).After(current.cert.NotAfter) {
+		if next, err = newAuthority(names, now); err != nil {
+			return nil, err
+		}
+	}
+	out := map[string][]byte{}
+	if out[caCertKey], out[caKeyKey], err = current.pem(); err != nil {
+		return nil, err
+	}
+	if next != nil {
+		if out[nextCertKey], out[nextKeyKey], err = next.pem(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// issueBoxServiceCert returns the service's TLS data for host as of now: the
+// certificate data holds where the issuing authority of authorities signed it
+// and it names host and lapses no sooner than boxServiceCertRenew, else one
+// that authority issues again. Its ca.crt is every authority the engines are
+// to trust: the issuing one, and the next.
+func issueBoxServiceCert(data, authorities map[string][]byte, host string, now time.Time) (map[string][]byte, error) {
+	caCert, err := parseCert(authorities[caCertKey])
+	if err != nil {
+		return nil, err
+	}
+	caKey, err := parseKey(authorities[caKeyKey])
+	if err != nil {
+		return nil, err
+	}
+	trusted := slices.Concat(authorities[caCertKey], authorities[nextCertKey])
+	if leaf, err := parseCert(data[tlsCertKey]); err == nil && leaf.CheckSignatureFrom(caCert) == nil &&
+		slices.Contains(leaf.DNSNames, host) && now.Add(boxServiceCertRenew).Before(leaf.NotAfter) {
+		if _, err := parseKey(data[tlsKeyKey]); err == nil {
+			return map[string][]byte{tlsCertKey: data[tlsCertKey], tlsKeyKey: data[tlsKeyKey], tlsCAKey: trusted}, nil
 		}
 	}
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 120))
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	template := &x509.Certificate{
 		SerialNumber: serial,
 		Subject:      pkix.Name{CommonName: host},
-		DNSNames:     names,
-		NotBefore:    now.Add(-time.Hour), NotAfter: now.Add(boxServiceCertValidity),
+		DNSNames:     boxServiceNames(host),
+		NotBefore:    now.Add(-time.Hour),
+		// Never past its authority: a certificate is valid only while its
+		// chain is.
+		NotAfter:    minTime(now.Add(boxServiceCertValidity), caCert.NotAfter),
 		KeyUsage:    x509.KeyUsageDigitalSignature,
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
 	der, err := x509.CreateCertificate(rand.Reader, template, caCert, &key.PublicKey, caKey)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	keyDER, err := x509.MarshalECPrivateKey(key)
 	if err != nil {
-		return nil, false, err
-	}
-	caKeyDER, err := x509.MarshalECPrivateKey(caKey)
-	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	return map[string][]byte{
-		tlsCertKey:   pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}),
-		tlsKeyKey:    pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}),
-		tlsCAKey:     pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caCert.Raw}),
-		caPrivateKey: pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: caKeyDER}),
-	}, true, nil
+		tlsCertKey: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}),
+		tlsKeyKey:  pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}),
+		tlsCAKey:   trusted,
+	}, nil
 }
 
-// caPrivateKey is the authority's key in the service's TLS Secret, which the
-// operator alone reads, to issue the certificate again: the service mounts
-// the certificate and its key alone.
-const caPrivateKey = "ca.key"
-
-// parseAuthority is the authority data holds, nil where it holds none for
-// names alone that is valid a year from now, past which it is replaced well
-// before it lapses.
-func parseAuthority(data map[string][]byte, names []string, now time.Time) (*x509.Certificate, *ecdsa.PrivateKey) {
-	cert, err := parseCert(data[tlsCAKey])
-	if err != nil || !cert.IsCA || now.Add(boxServiceCertValidity).After(cert.NotAfter) ||
-		!cert.PermittedDNSDomainsCritical || !slices.Equal(cert.PermittedDNSDomains, names) {
-		return nil, nil
+func minTime(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
 	}
-	key, err := parseKey(data[caPrivateKey])
+	return b
+}
+
+// parseAuthority is the authority of certData and keyData, nil where they
+// hold none for names alone, under constraintsFor, that is valid now.
+func parseAuthority(certData, keyData []byte, names []string, now time.Time) *authority {
+	cert, err := parseCert(certData)
+	if err != nil || !cert.IsCA || !now.Before(cert.NotAfter) || !constrainedTo(cert, names) {
+		return nil
+	}
+	key, err := parseKey(keyData)
 	if err != nil {
-		return nil, nil
+		return nil
 	}
 	if pub, ok := cert.PublicKey.(*ecdsa.PublicKey); !ok || !pub.Equal(&key.PublicKey) {
-		return nil, nil
+		return nil
 	}
-	return cert, key
+	return &authority{cert: cert, key: key}
 }
 
 func parseCert(data []byte) (*x509.Certificate, error) {
@@ -333,37 +453,69 @@ func parseKey(data []byte) (*ecdsa.PrivateKey, error) {
 	return x509.ParseECPrivateKey(block.Bytes)
 }
 
+// everyIP is every IPv4 and IPv6 address, which an authority excludes.
+var everyIP = []*net.IPNet{
+	{IP: net.IPv4zero.To4(), Mask: net.CIDRMask(0, 32)},
+	{IP: net.IPv6zero, Mask: net.CIDRMask(0, 128)},
+}
+
+// constrain holds template, an authority, to vouching for names alone: the
+// engines add it to the authorities they trust every server by, so one that
+// could vouch for another DNS name, any IP address, URI or mailbox would let
+// whoever holds its key stand in for any server an engine dials. The empty
+// constraint matches every URI host and mailbox domain.
+func constrain(template *x509.Certificate, names []string) {
+	template.PermittedDNSDomainsCritical = true
+	template.PermittedDNSDomains = names
+	template.ExcludedIPRanges = everyIP
+	template.ExcludedURIDomains = []string{""}
+	template.ExcludedEmailAddresses = []string{""}
+}
+
+// constrainedTo reports whether cert is constrained as constrain makes an
+// authority for names.
+func constrainedTo(cert *x509.Certificate, names []string) bool {
+	want := &x509.Certificate{}
+	constrain(want, names)
+	return cert.PermittedDNSDomainsCritical && slices.Equal(cert.PermittedDNSDomains, want.PermittedDNSDomains) &&
+		slices.EqualFunc(cert.ExcludedIPRanges, want.ExcludedIPRanges, func(a, b *net.IPNet) bool { return a.String() == b.String() }) &&
+		slices.Equal(cert.ExcludedURIDomains, want.ExcludedURIDomains) &&
+		slices.Equal(cert.ExcludedEmailAddresses, want.ExcludedEmailAddresses) &&
+		len(cert.PermittedIPRanges)+len(cert.PermittedURIDomains)+len(cert.PermittedEmailAddresses)+
+			len(cert.ExcludedDNSDomains) == 0
+}
+
 // newAuthority is a fresh self-signed authority, valid boxServiceCAValidity,
-// that vouches for names alone: the engines add it to the authorities they
-// trust every server by, so one that could vouch for any name would let
-// whoever holds its key stand in for any server an engine dials.
-func newAuthority(names []string, now time.Time) (*x509.Certificate, *ecdsa.PrivateKey, error) {
+// that vouches for names alone (constrain).
+func newAuthority(names []string, now time.Time) (*authority, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 120))
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	template := &x509.Certificate{
-		SerialNumber:                serial,
-		Subject:                     pkix.Name{CommonName: "crewlet box service authority"},
-		NotBefore:                   now.Add(-time.Hour),
-		NotAfter:                    now.Add(boxServiceCAValidity),
-		IsCA:                        true,
-		BasicConstraintsValid:       true,
-		MaxPathLenZero:              true,
-		KeyUsage:                    x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
-		PermittedDNSDomainsCritical: true,
-		PermittedDNSDomains:         names,
+		SerialNumber:          serial,
+		Subject:               pkix.Name{CommonName: "crewlet box service authority"},
+		NotBefore:             now.Add(-time.Hour),
+		NotAfter:              now.Add(boxServiceCAValidity),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		MaxPathLenZero:        true,
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
 	}
+	constrain(template, names)
 	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	cert, err := x509.ParseCertificate(der)
-	return cert, key, err
+	if err != nil {
+		return nil, err
+	}
+	return &authority{cert: cert, key: key}, nil
 }
 
 // BoxServiceCAKey is the key, in each engine pod's bootstrap Secret, of the

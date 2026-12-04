@@ -1534,13 +1534,20 @@ service:
   credentials. The operator issues the service's certificate into the
   Secret `<serviceName>-tls` in its namespace (`tls.crt`, `tls.key`,
   `ca.crt`), for `<serviceName>.<namespace>.svc` and its `.cluster.local`
-  form, a year at a time, issued again a month before it lapses, from an
-  authority of ten years that may vouch for those names alone. Each engine
-  pod is given that authority, the `box-service-ca.crt` of its bootstrap
-  Secret mounted at `/etc/crewlet/box-service-ca`, and
+  form, 90 days at a time, issued again a month before it lapses, from an
+  authority of two years that may vouch for those names alone: no other
+  name, and no IP address, URI or mailbox. The authority's key is kept in
+  the Secret `box-service-ca.<namespace>.<serviceName>` of the operator's
+  own namespace, never the service's, whose Secrets the service may read.
+  Each engine pod is given the authorities, the `box-service-ca.crt` of its
+  bootstrap Secret mounted at `/etc/crewlet/box-service-ca`, and
   `SSL_CERT_DIR=/etc/ssl/certs:/etc/crewlet/box-service-ca`, so it trusts
-  the service beside the system's authorities; a new authority rolls the
-  pods, which read it only at start. A Secret of that name the operator did
+  the service beside the system's authorities; new authorities roll the
+  pods, which read them only at start. Half a year before an authority
+  lapses the operator makes the next one and gives it to the engines beside
+  it, and three months before, once the current one can no longer cover a
+  whole certificate, the next one issues the service's certificate: the
+  engines trusted it long before, so the hand-over interrupts no call. A Secret of that name the operator did
   not make is the platform's own certificate, from cert-manager say: the
   operator leaves it as it is and gives the engines its `ca.crt`.
 - **Network.** Under `networkPolicy.mode: Isolated` the engine pods may
