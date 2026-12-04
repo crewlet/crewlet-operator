@@ -134,6 +134,48 @@ jobs:
       - run: make docker-build IMG=crewlet-operator:ci
       - run: make docker-build-sandboxd SANDBOXD_IMG=crewlet-sandboxd:ci
 
+  # The image scan release.yml runs on both platforms before it publishes
+  # (RELEASING.md, "The image scan"), here on this platform's images, so a
+  # finding shows on the pull request or push that meets it, not first on a
+  # tag. A job of its own, with no Actions cache restored or saved: the
+  # scanner and its database are third-party code fetched at run time, and a
+  # cache this job saved on main would be restored by jobs that hold more,
+  # release.yml's engine job among them. The images are built again here
+  # rather than handed over from build, which saves caches.
+  scan:
+    name: image scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make docker-build IMG=crewlet-operator:scan
+      - run: make docker-build-sandboxd SANDBOXD_IMG=crewlet-sandboxd:scan
+      - name: scan the manager image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_IMAGE_SRC: docker
+        with:
+          image-ref: crewlet-operator:scan
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          cache: false
+      - name: scan the sandboxd image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_IMAGE_SRC: docker
+        with:
+          image-ref: crewlet-sandboxd:scan
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          cache: false
+
   signoff:
     name: sign-off
     # Pull requests only, and the guard is load-bearing: the step reads

@@ -129,7 +129,9 @@ Two more suites are not part of `make check`:
   and fails, on Docker's containerd image store, on the platforms that were
   never pulled. On a host that cannot run kind's default cluster,
   `KIND_CONFIG` names a kind cluster configuration to create it with.
-- `make docker-build` builds the image; CI's `build` job runs it too.
+- `make docker-build` builds the image, and `make docker-build-sandboxd` the
+  crewlet-sandboxd image; CI's `build` job runs both, and its `image scan` job
+  builds them again to scan them (RELEASING.md, "The image scan").
 
 The [`ci.yml`](.github/workflows/ci.yml) jobs call these same targets, so a
 local run and CI run the same commands with the same pinned tools.
@@ -616,6 +618,11 @@ Two cases are settled once, here:
   `sigs.k8s.io/structured-merge-diff`) are released in lockstep, and a blanket
   `go get -u ./...` mixes generations that do not build together. The
   `k8s.io/*` staging modules themselves all sit on the same patch release.
+  The one exception is a fix [the image scan](RELEASING.md#the-image-scan)
+  asks for: the module is raised, in both modules where both require it, to
+  its newest release, or to the oldest release with the fix where the newest
+  would move a family the direct ones keep in step (OpenTelemetry's modules,
+  say), in a `build(deps)` commit that names the advisory.
 - **The API module's `go` line** is the floor of its own dependencies, as
   described [above](#two-go-modules).
 

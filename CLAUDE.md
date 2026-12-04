@@ -186,7 +186,8 @@ with the version in a trailing comment. Establish "newest" from the source
 (`https://proxy.golang.org/<module>/@latest`, the project's releases, the
 registry), never from memory. A version held back on purpose carries its
 reason in a comment at the pin. Indirect Go dependencies stay where the direct
-ones put them (the k8s.io modules move in lockstep). CONTRIBUTING.md,
+ones put them (the k8s.io modules move in lockstep), except to take a fix the
+image scan asks for (CONTRIBUTING.md, "Latest versions"). CONTRIBUTING.md,
 "Latest versions", lists the pins Dependabot cannot see.
 
 Dependabot's pull requests approve themselves and merge once CI passes
