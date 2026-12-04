@@ -33,6 +33,11 @@
 // keeps it from the service too. A paused box takes no operation that would
 // read it.
 //
+// Code in a box runs as its agent's user and can write to the agent's stdout
+// and stderr, so the service trusts neither: it reads one answer line of a
+// bounded size and a read's bytes up to the size answered, ends an operation
+// that writes more, and counts what reaches stderr without keeping any of it.
+//
 // # Limits
 //
 // A create is refused at_capacity, which holds the engine's run until a box

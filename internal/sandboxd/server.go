@@ -385,21 +385,116 @@ func (s *Server) agent(
 		go func() { _ = pw.CloseWithError(boxagent.WriteFrames(pw, body)) }()
 		stdin = io.MultiReader(stdin, pr)
 	}
-	var stdout bytes.Buffer
-	if err := s.Cluster.Run(r.Context(), box.Namespace, box.ID, stdin, &stdout); err != nil {
-		s.runFailed(w, r, box, err)
-		return nil
+	return s.answered(w, r, box, s.start(r.Context(), box, stdin), true)
+}
+
+// maxAnswer bounds the answer line the service reads from a box's agent: an
+// exec's two streams of boxproto.OutputBytes, each byte six once escaped as
+// JSON at worst, and room for the rest.
+const maxAnswer = 2*6*boxproto.OutputBytes + 64<<10
+
+// answerError is an answer the service does not read on. It never quotes the
+// answer: code in a box runs as its agent's user, and may write anything to
+// the agent's stdout.
+type answerError string
+
+func (e answerError) Error() string { return string(e) }
+
+// The answers the service does not read on.
+const (
+	errAnswerTooLong     answerError = "the agent's answer is longer than the service reads"
+	errPastAnswer        answerError = "the agent wrote past its answer"
+	errAnswerUndecodable answerError = "the agent's answer does not decode"
+)
+
+// operation is one operation of a box's agent under way. Its stdout is read
+// through a pipe, so the service holds no more of what a box writes than it
+// has read, and the operation is stopped once the service reads no further.
+type operation struct {
+	out    *bufio.Reader
+	pipe   *io.PipeReader
+	ran    chan error
+	cancel context.CancelFunc
+
+	once sync.Once
+	err  error
+}
+
+// start runs one operation of box's agent, stdin its request.
+func (s *Server) start(ctx context.Context, box *Box, stdin io.Reader) *operation {
+	ctx, cancel := context.WithCancel(ctx)
+	pr, pw := io.Pipe()
+	op := &operation{out: bufio.NewReader(pr), pipe: pr, ran: make(chan error, 1), cancel: cancel}
+	go func() {
+		err := s.Cluster.Run(ctx, box.Namespace, box.ID, stdin, pw)
+		_ = pw.CloseWithError(err)
+		op.ran <- err
+	}()
+	return op
+}
+
+// answer reads the agent's answer, the first line of its stdout, of at most
+// maxAnswer bytes.
+func (op *operation) answer() (*boxagent.Answer, error) {
+	var line []byte
+	for {
+		chunk, err := op.out.ReadSlice('\n')
+		if len(line)+len(chunk) > maxAnswer {
+			return nil, errAnswerTooLong
+		}
+		line = append(line, chunk...)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, bufio.ErrBufferFull) {
+			return nil, fmt.Errorf("the agent answered no line: %w", err)
+		}
 	}
-	a, err := firstAnswer(bufio.NewReader(&stdout))
-	if err != nil {
+	var a boxagent.Answer
+	if json.Unmarshal(line, &a) != nil {
+		return nil, errAnswerUndecodable
+	}
+	return &a, nil
+}
+
+// end stops the operation where it still runs, and returns how it ran.
+func (op *operation) end() error {
+	op.once.Do(func() {
+		op.cancel()
+		_ = op.pipe.Close()
+		op.err = <-op.ran
+	})
+	return op.err
+}
+
+// answered reads op's answer and answers the request itself where it holds
+// no answer to go on: it returns the answer, or nil once it has answered. An
+// answer that is whole is all the operation writes, and the operation has
+// ended; any other is followed by bytes the caller reads, then ends.
+func (s *Server) answered(w http.ResponseWriter, r *http.Request, box *Box, op *operation, whole bool) *boxagent.Answer {
+	a, err := op.answer()
+	if err == nil && whole {
+		if _, more := op.out.ReadByte(); more == nil {
+			err = errPastAnswer
+		}
+	}
+	var ran error
+	if err != nil || whole {
+		ran = op.end()
+	}
+	switch {
+	case errors.As(err, new(answerError)):
 		s.unavailable(w, "reading the agent's answer", err)
-		return nil
-	}
-	if a.Problem != nil {
+	case ran != nil:
+		s.runFailed(w, r, box, ran)
+	case err != nil:
+		s.unavailable(w, "reading the agent's answer", err)
+	case a.Problem != nil:
 		refuse(w, a.Problem)
-		return nil
+	default:
+		return a
 	}
-	return a
+	return nil
 }
 
 // runFailed answers an operation that did not run: the box is gone, or the
@@ -410,18 +505,6 @@ func (s *Server) runFailed(w http.ResponseWriter, r *http.Request, box *Box, err
 		return
 	}
 	s.unavailable(w, "running an operation in a box", err)
-}
-
-func firstAnswer(r *bufio.Reader) (*boxagent.Answer, error) {
-	line, err := r.ReadBytes('\n')
-	if err != nil {
-		return nil, fmt.Errorf("the agent answered no line: %w", err)
-	}
-	var a boxagent.Answer
-	if err := json.Unmarshal(line, &a); err != nil {
-		return nil, err
-	}
-	return &a, nil
 }
 
 func (s *Server) exec(w http.ResponseWriter, r *http.Request, box *Box) error {
@@ -504,31 +587,17 @@ func (s *Server) readFile(w http.ResponseWriter, r *http.Request, box *Box) erro
 	if err != nil {
 		return err
 	}
-	pr, pw := io.Pipe()
-	ran := make(chan error, 1)
-	go func() {
-		err := s.Cluster.Run(r.Context(), box.Namespace, box.ID, bytes.NewReader(append(line, '\n')), pw)
-		_ = pw.CloseWithError(err)
-		ran <- err
-	}()
-	defer func() { _ = pr.Close() }()
-	out := bufio.NewReader(pr)
-	a, err := firstAnswer(out)
-	if err != nil {
-		if runErr := <-ran; runErr != nil {
-			s.runFailed(w, r, box, runErr)
-			return nil
-		}
-		return err
-	}
-	if a.Problem != nil {
-		refuse(w, a.Problem)
+	op := s.start(r.Context(), box, bytes.NewReader(append(line, '\n')))
+	defer func() { _ = op.end() }()
+	a := s.answered(w, r, box, op, false)
+	if a == nil {
 		return nil
 	}
 	w.Header().Set(boxproto.HeaderFileSize, strconv.FormatInt(a.Size, 10))
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.WriteHeader(http.StatusOK)
-	_, _ = io.Copy(w, out)
+	// No more than the size the agent answered: past it is nothing it read.
+	_, _ = io.Copy(w, io.LimitReader(op.out, a.Size))
 	return nil
 }
 

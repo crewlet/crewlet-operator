@@ -1,7 +1,6 @@
 package sandboxd
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -229,12 +228,22 @@ func (k *Kube) Run(ctx context.Context, namespace, id string, stdin io.Reader, s
 	if err != nil {
 		return err
 	}
-	var stderr bytes.Buffer
+	var stderr tally
 	err = exec.StreamWithContext(ctx, remotecommand.StreamOptions{Stdin: stdin, Stdout: stdout, Stderr: &stderr})
 	if err != nil {
-		return fmt.Errorf("the agent in box %s/%s: %w (%s)", namespace, id, err, strings.TrimSpace(stderr.String()))
+		return fmt.Errorf("the agent in box %s/%s: %w (%d bytes on its stderr)", namespace, id, err, stderr)
 	}
 	return nil
+}
+
+// tally counts what is written to it and keeps none of it: code in a box runs
+// as its agent's user and may write anything to the agent's stderr, which
+// must neither grow the service's memory nor reach its logs.
+type tally int64
+
+func (t *tally) Write(p []byte) (int, error) {
+	*t += tally(len(p))
+	return len(p), nil
 }
 
 // ReportLabel marks the ConfigMap holding an account's report in the
