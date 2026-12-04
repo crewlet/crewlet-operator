@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
@@ -23,6 +24,8 @@ const (
 	boxService   = "crewlet-sandboxd"
 	boxBinding   = "crewlet-box-service"
 	bindingRules = "the operator binds only ClusterRole crewlet-box-runner"
+	subjectRule  = "the operator binds crewlet-box-runner only to the box service's ServiceAccount " +
+		boxService + "/" + boxService
 )
 
 // boxBindingIn is the RoleBinding the operator writes in a company's boxes
@@ -42,9 +45,13 @@ func boxBindingIn(ns string, mutate ...func(*rbacv1.RoleBinding)) *rbacv1.RoleBi
 
 // TestManagerGrantsABoxServiceItsBoxesNamespaceAlone holds the manager's box
 // service rights, with the chart's sandboxd on, to the one grant the
-// operator makes: crewlet-box-runner, to one ServiceAccount, in a boxes
-// namespace it created for a company. It may bind that role without holding
-// its rights, and binds no other, nowhere else.
+// operator makes: crewlet-box-runner, to the chart's box service's
+// ServiceAccount alone, in a boxes namespace it created for a company. It
+// may bind that role without holding its rights, and binds no other,
+// nowhere else, to no one else.
+//
+// Mutation: hold the subject to its kind alone, and the manager binds the
+// role to a company's engine ServiceAccount.
 func TestManagerGrantsABoxServiceItsBoxesNamespaceAlone(t *testing.T) {
 	m := as(t, managerUser)
 	boxes := namespace(t, "bx-"+tenantName+"-box", companyNamespaceLabels("boxes")).Name
@@ -53,6 +60,13 @@ func TestManagerGrantsABoxServiceItsBoxesNamespaceAlone(t *testing.T) {
 	awaitPolicy(t,
 		func() error { return m.Create(ctx, boxBindingIn(other)) },
 		func() { _ = admin.Delete(ctx, boxBindingIn(other)) })
+	toEngine := func(b *rbacv1.RoleBinding) {
+		b.Name = "engine-grant"
+		b.Subjects = []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: tenantName + "-engine", Namespace: workload}}
+	}
+	awaitPolicy(t,
+		func() error { return m.Create(ctx, boxBindingIn(boxes, toEngine)) },
+		func() { _ = admin.Delete(ctx, boxBindingIn(boxes, toEngine)) })
 
 	t.Run("grants the box service crewlet-box-runner in a boxes namespace", func(t *testing.T) {
 		expect(t, m.Create(ctx, boxBindingIn(boxes)), "")
@@ -69,8 +83,17 @@ func TestManagerGrantsABoxServiceItsBoxesNamespaceAlone(t *testing.T) {
 		}, "forbidden"},
 		"to two subjects": {boxes, func(b *rbacv1.RoleBinding) {
 			b.Name = "two"
-			b.Subjects = append(b.Subjects, rbacv1.Subject{Kind: rbacv1.ServiceAccountKind, Name: "x", Namespace: "x"})
+			b.Subjects = append(b.Subjects, b.Subjects[0])
 		}, bindingRules},
+		"to a company's engine ServiceAccount": {boxes, toEngine, subjectRule},
+		"to a ServiceAccount of the service's name in another namespace": {boxes, func(b *rbacv1.RoleBinding) {
+			b.Name = "elsewhere"
+			b.Subjects[0].Namespace = workload
+		}, subjectRule},
+		"to another ServiceAccount of the service's namespace": {boxes, func(b *rbacv1.RoleBinding) {
+			b.Name = "neighbour"
+			b.Subjects[0].Name = defaultSA
+		}, subjectRule},
 		"to a group": {boxes, func(b *rbacv1.RoleBinding) {
 			b.Name = "group"
 			b.Subjects = []rbacv1.Subject{{Kind: rbacv1.GroupKind, APIGroup: rbacv1.GroupName, Name: "system:authenticated"}}
@@ -170,6 +193,9 @@ type sandboxdObjects struct {
 	policy     *networkingv1.NetworkPolicy
 	role       *rbacv1.Role
 	deployment *appsv1.Deployment
+	// binding is the admission policy holding the manager's grant to the
+	// service's ServiceAccount.
+	binding *admissionregistrationv1.ValidatingAdmissionPolicy
 }
 
 func sandboxdObjectsOf(t *testing.T, source string, data []byte, into *sandboxdObjects) {
@@ -186,6 +212,9 @@ func sandboxdObjectsOf(t *testing.T, source string, data []byte, into *sandboxdO
 		case "Deployment":
 			into.deployment = &appsv1.Deployment{}
 			out = into.deployment
+		case policyKind:
+			into.binding = &admissionregistrationv1.ValidatingAdmissionPolicy{}
+			out = into.binding
 		default:
 			return
 		}
@@ -197,8 +226,9 @@ func sandboxdObjectsOf(t *testing.T, source string, data []byte, into *sandboxdO
 
 // TestConfigSandboxdInstallsWhatTheChartDoes holds config/sandboxd to the
 // chart's crewlet-sandboxd: the same policy admitting the companies' engines
-// alone, the same rights in its namespace, the same flags, and the
-// certificate and its key alone mounted.
+// alone, the same rights in its namespace, the same flags, the certificate
+// and its key alone mounted, and the same hold on the manager's grant to the
+// service's ServiceAccount.
 //
 // Mutation: drop config/sandboxd's NetworkPolicy, and the service takes
 // connections from any pod of the cluster.
@@ -231,6 +261,11 @@ func TestConfigSandboxdInstallsWhatTheChartDoes(t *testing.T) {
 		!reflect.DeepEqual(config.policy.Spec.PolicyTypes, chart.policy.Spec.PolicyTypes) ||
 		config.policy.Spec.PodSelector.MatchLabels[nameLabel] != chart.policy.Spec.PodSelector.MatchLabels[nameLabel] {
 		t.Errorf("config/sandboxd's policy is %+v, the chart's %+v", config.policy.Spec, chart.policy.Spec)
+	}
+	if chart.binding == nil || config.binding == nil ||
+		!reflect.DeepEqual(config.binding.Spec.Validations, chart.binding.Spec.Validations) ||
+		!reflect.DeepEqual(config.binding.Spec.MatchConstraints, chart.binding.Spec.MatchConstraints) {
+		t.Errorf("config/sandboxd holds the manager's grant by %+v, the chart by %+v", config.binding, chart.binding)
 	}
 	if config.role == nil || !reflect.DeepEqual(config.role.Rules, chart.role.Rules) {
 		t.Errorf("config/sandboxd's Role grants %+v, the chart's %+v", config.role, chart.role.Rules)

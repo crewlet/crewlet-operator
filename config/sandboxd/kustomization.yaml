@@ -11,6 +11,7 @@ resources:
 - role.yaml
 - box_runner_role.yaml
 - manager_role.yaml
+- manager_policy.yaml
 - deployment.yaml
 - service.yaml
 - network_policy.yaml

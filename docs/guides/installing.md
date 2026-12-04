@@ -204,8 +204,9 @@ An EngineClass with `spec.boxService` runs every box of its companies on a
 box service, in each company's boxes namespace rather than the engine pod
 ([Box service](../concepts/runtime.md#box-service)). The chart installs the
 one that ships with the operator, `crewlet-sandboxd`, with
-`sandboxd.enabled: true`, beside the manager's rights to grant it each boxes
-namespace and read its reports; `config/sandboxd` installs the same beside
+`sandboxd.enabled: true`, beside the manager's rights to grant it, and its
+ServiceAccount alone, each boxes namespace and read its reports;
+`config/sandboxd` installs the same beside
 `dist/install.yaml`, naming the manager as `config/default` does. Such a
 class needs `companyNamespaces.enabled` too:
 

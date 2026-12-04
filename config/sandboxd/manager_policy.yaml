@@ -1,0 +1,44 @@
+# The manager binds crewlet-box-runner (manager_role.yaml) to this service's
+# ServiceAccount alone. manager-writes holds each RoleBinding it writes to
+# that role, to one ServiceAccount, in a company's boxes namespace; this
+# policy names the ServiceAccount, so a manager that misbehaved could not
+# hand another tenant's ServiceAccount the rights to run pods, and exec into
+# them, in a company's boxes namespace. Installed with the manager's rights
+# to bind the role, and matching the manager by its exact user name.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: crewlet-operator-box-service-binding
+  labels:
+    app.kubernetes.io/name: crewlet-operator
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [rbac.authorization.k8s.io]
+      apiVersions: ["*"]
+      resources: [rolebindings]
+      operations: [CREATE, UPDATE]
+  matchConditions:
+  - name: manager
+    expression: >-
+      request.userInfo.username == 'system:serviceaccount:crewlet-operator-system:crewlet-operator-controller-manager'
+  validations:
+  - expression: >-
+      object.?subjects.orValue([]).all(s, s.kind != 'ServiceAccount' ||
+      (s.name == 'crewlet-sandboxd' && s.?namespace.orValue('') == 'crewlet-sandboxd'))
+    message: >-
+      the operator binds crewlet-box-runner only to the box service's ServiceAccount
+      crewlet-sandboxd/crewlet-sandboxd
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: crewlet-operator-box-service-binding
+  labels:
+    app.kubernetes.io/name: crewlet-operator
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  policyName: crewlet-operator-box-service-binding
+  validationActions: [Deny]

@@ -1573,7 +1573,14 @@ service:
   its Service ([crewlet-sandboxd](#crewlet-sandboxd)). The manager needs the
   box service rights for it, which the chart's `sandboxd.enabled` and
   `config/sandboxd` install, and the `manager-writes` admission policy holds
-  every RoleBinding it writes to that one grant.
+  every RoleBinding it writes to that one grant. A second policy installed
+  with those rights holds the grant's subject to the ServiceAccount of the
+  service they install (`sandboxd.namespace`/`sandboxd.name`, or
+  `crewlet-sandboxd/crewlet-sandboxd`), so the manager hands no other
+  ServiceAccount the right to run pods in a boxes namespace; a class that
+  names another box service has its grant refused and reported
+  (`BoxServiceReported=False BoxServiceNotBound`), and that service's own
+  install binds it.
 - **Status.** The service reports each company in a ConfigMap of its
   namespace, which the operator copies onto the Company every two minutes:
   `status.boxService` (its boxes now, how many are paused and allowed, the
