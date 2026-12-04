@@ -13,9 +13,12 @@ import (
 )
 
 const (
-	clusterRoleKind = "ClusterRole"
-	verbGet         = "get"
-	subStatus       = "status"
+	clusterRoleKind        = "ClusterRole"
+	clusterRoleBindingKind = "ClusterRoleBinding"
+	verbGet                = "get"
+	subStatus              = "status"
+	// everyone is the group of every authenticated user.
+	everyone = "system:authenticated"
 )
 
 // namespacedResources are the resources of every namespaced kind of the

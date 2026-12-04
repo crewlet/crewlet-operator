@@ -1532,11 +1532,17 @@ service made there (`app.kubernetes.io/managed-by: crewlet-sandboxd`), boxes
 that would otherwise run on with no service to remove them. It records the
 grant on the boxes namespace (`crewlet.ai/box-service-grant`, the service's
 `<namespace>/<serviceName>`) before it makes it, and removes the record
-only once all of that is gone, so a grant is withdrawn even where every
-reconcile since it was made stopped short. A Secret of either name it did not make is
-never written over (`RuntimeReady=False NameConflict`), and one it cannot
-write, in a namespace that does not exist, say, holds the pods back as they
-are (`RuntimeReady=False BoxServiceAccountNotPublished`).
+only once a fresh look finds all of that gone, so a grant is withdrawn even
+where every reconcile since it was made stopped short. Until then the
+Company reports `BoxServiceReported=False BoxServiceNotWithdrawn`: what is
+still there, a box's pod given its second to stop, say, looked at again
+every five seconds, or, where the API server forbids the operator to read
+or remove it, why, tried again every minute. A Company whose class never
+named a service reads the record from the operator's cache, so it asks the
+API server nothing. A Secret of either name it did not make is never written
+over (`RuntimeReady=False NameConflict`), and one it cannot write, in a
+namespace that does not exist, say, holds the pods back as they are
+(`RuntimeReady=False BoxServiceAccountNotPublished`).
 
 **The way between them.** The operator wires each company's engine to the
 service:
@@ -1563,8 +1569,9 @@ service:
   authority handed over from stays in `ca.crt`, its key dropped, for a
   month more, so an engine pod that restarts on the new authorities still
   trusts the certificate the service serves until it reads the new one. A
-  Secret of that name the operator did not make is the platform's own certificate, from cert-manager say: the
-  operator leaves it as it is and gives the engines its `ca.crt`.
+  Secret of that name the operator did not make is the platform's own
+  certificate, from cert-manager say: the operator leaves it as it is and
+  gives the engines its `ca.crt`.
 - **Network.** Under `networkPolicy.mode: Isolated` the engine pods may
   reach the service's namespace on its port, and the boxes namespace's
   policy already admits a box to the engine's public port and nothing else
@@ -1576,13 +1583,16 @@ service:
   box service rights for it, which the chart's `sandboxd.enabled` and
   `config/sandboxd` install, and the `manager-writes` admission policy holds
   every RoleBinding it writes to that one grant. A second policy installed
-  with those rights holds the grant's subject to the ServiceAccount of the
+  with those rights holds the grant's subjects to the ServiceAccount of the
   service they install (`sandboxd.namespace`/`sandboxd.name`, or
-  `crewlet-sandboxd/crewlet-sandboxd`), so the manager hands no other
-  ServiceAccount the right to run pods in a boxes namespace; a class that
-  names another box service has its grant refused and reported
-  (`BoxServiceReported=False BoxServiceNotBound`), and that service's own
-  install binds it.
+  `crewlet-sandboxd/crewlet-sandboxd`) alone, refusing a group, a user or
+  any other ServiceAccount itself, so the manager hands no one else the
+  right to run pods in a boxes namespace. It matches the manager as
+  `manager-writes` does, as a ServiceAccount of its name in whatever
+  namespace it was installed in, so it holds a manager installed under
+  another namespace too. A class that names another box service has its
+  grant refused and reported (`BoxServiceReported=False
+  BoxServiceNotBound`), and that service's own install binds it.
 - **Status.** The service reports each company in a ConfigMap of its
   namespace, which the operator copies onto the Company every two minutes:
   `status.boxService` (its boxes now, how many are paused and allowed, the
@@ -1598,9 +1608,10 @@ from this repository as an image of its own
 The chart installs it with `sandboxd.enabled: true`, in the namespace
 `sandboxd.namespace` (`crewlet-sandboxd`) as the Service, ServiceAccount and
 Deployment `sandboxd.name` (`crewlet-sandboxd`) on port 8443, with
-`sandboxd.maxBoxes` (20), `sandboxd.maxLease` (24h) and
-`sandboxd.maxStreamsPerCompany` (16), and the manager's box service rights; a class names
-it as `boxService.namespace` and `boxService.serviceName`. Without the
+`sandboxd.maxBoxes` (20), `sandboxd.maxLease` (24h),
+`sandboxd.maxStreamsPerCompany` (16) and `sandboxd.maxExecTimeout` (29m),
+and the manager's box service rights; a class names it as
+`boxService.namespace` and `boxService.serviceName`. Without the
 chart, `config/sandboxd` installs the same, once its image is named:
 
 ```sh
@@ -1617,12 +1628,12 @@ account's count itself, and a restart holds the engines' runs until it is
 back, which they wait out as a service that did not answer.
 
 **What it may do.** Its ServiceAccount reads the accounts and writes and
-removes their reports in its own namespace, and nothing else there. In a company's boxes
-namespace it may do what the ClusterRole `crewlet-box-runner` grants (make,
-read, patch and remove pods, exec into them, make Secrets), and only where
-the operator's RoleBinding binds the role to it: the service makes no pod
-and reads no Secret anywhere else, the company's workload namespace
-included.
+removes their reports in its own namespace, and nothing else there. In a
+company's boxes namespace it may do what the ClusterRole
+`crewlet-box-runner` grants (make, read, patch and remove pods, exec into
+them, make Secrets), and only where the operator's RoleBinding binds the
+role to it: the service makes no pod and reads no Secret anywhere else, the
+company's workload namespace included.
 
 **A box** is a pod in its company's boxes namespace, named by the box's id,
 running the class's `image` under its `runtimeClassName`, requesting the
@@ -1662,10 +1673,23 @@ the room another company's answers are read in. Nor does the service wait
 on a box for ever: once an agent begins its answer it must finish it, and
 it must take each write the service makes to it, within `--stream-timeout`
 (a minute unset), and every operation ends at `--operation-timeout` (30
-minutes unset); one cut short either way is answered unavailable. A
-command's own timeout is held a stream timeout short of the operation
-timeout, so the agent ends a command that runs on and still answers with
-its exit status 124; run longer work as a job.
+minutes unset); one cut short either way is answered unavailable.
+
+A command runs for at most `--max-exec-timeout`
+(`sandboxd.maxExecTimeout`, 29 minutes). Set, it may be no longer than
+the operation timeout less the stream timeout, so the agent ends a command
+that runs on and still answers within the operation. Unset, it is that
+difference, or half the operation timeout when that is longer. A command whose own timeout is longer still runs, under that
+bound, and the service logs that it held it. If the bound ends it, it
+answers exit status 124, as for its own timeout, and its stderr names the
+bound and the timeout asked for:
+
+```text
+timed out after 29m0s, the longest the box service runs a command, short of the 45m0s asked for: run a longer command as a job
+```
+
+Run longer work as a job, or raise `--operation-timeout` and the bound
+together.
 
 **Reports.** On the same sweep it writes each company's report, a ConfigMap
 in its namespace named as the account and labelled
@@ -1749,8 +1773,9 @@ spec:
 Once the engine runs (`RuntimeReady=True`) and a backup is due, the operator
 checks that the engine announces the `operate.backup` feature
 (`GET /operate/capabilities`) and asks the first data pod for one,
-`POST /operate/v1/backup` with the operate credential. The engine writes it under `/var/lib/crewlet/operate-backups` on
-its data volume and answers once it is written and verified, which for a
+`POST /operate/v1/backup` with the operate credential. The engine writes it
+under `/var/lib/crewlet/operate-backups` on its data volume and answers once
+it is written and verified, which for a
 large store takes minutes, so the operator waits for the answer away from
 its reconcile. It then runs the shipper as a Job, `<company>-backup-<time>`,
 in the namespace the engine runs in:
@@ -1778,8 +1803,8 @@ in the namespace the engine runs in:
   Company's name), `CREWLET_NAMESPACE` (the namespace it runs in),
   `CREWLET_BACKUP_TAKEN_AT` (the `taken_at` of the backup the Job is for,
   verbatim as the engine answered it, in RFC 3339 to the engine's fraction of
-  a second; unset for a Job that only drains a full directory) and the class's `env`; a class may set no variable starting
-  `CREWLET_`. Each backup
+  a second; unset for a Job that only drains a full directory) and the
+  class's `env`; a class may set no variable starting `CREWLET_`. Each backup
   the engine finished is a directory there holding `manifest.json`, which
   the engine writes last; one without it is a backup still being written or
   one that failed.
@@ -1806,7 +1831,10 @@ every object of it is verified, and a later Job ships it.
 A Company's first backup is due at an instant within the first
 `intervalSeconds` that its UID decides, recorded once as
 `status.backup.firstDueTime`, so the Companies a class turns backups on for at
-once are spread over the interval instead of all asking at the same time. Each later one is due `intervalSeconds` after the last attempt, or a
+once are spread over the interval instead of all asking at the same time. A
+class that stops taking backups clears both `firstDueTime` and
+`lastAttemptTime`, so turning them on again spreads its Companies the same
+way. Each later one is due `intervalSeconds` after the last attempt, or a
 quarter of that after a failure, never sooner than 15 minutes. After a failed
 shipment the next attempt ships the same backup again with a new Job, without
 asking the engine for another: a new full backup on every failed attempt would
@@ -1819,8 +1847,8 @@ it:
 
 | Field | What |
 |---|---|
-| `status.backup.lastAttemptTime` | When the operator last asked the engine for a backup, or ran a shipper again for one taken but not shipped. |
-| `status.backup.firstDueTime` | When the Company's first backup is due, recorded once its class takes backups for it. |
+| `status.backup.lastAttemptTime` | When the operator last asked the engine for a backup, or ran a shipper again for one taken but not shipped; cleared once the class takes none. |
+| `status.backup.firstDueTime` | When the Company's first backup is due, recorded once its class takes backups for it, and cleared once it takes none. |
 | `status.backup.lastTakenAt` | When the engine took the newest backup it was asked for: its manifest's `taken_at`, verbatim, which a Job that ships that backup again is given. |
 | `status.backup.lastSuccessfulTime` | When the engine took the newest backup a shipper shipped: the age `BackupCurrent` measures. |
 | `status.backup.lastFailureTime`, `lastFailure` | When the last backup that could not be taken or shipped failed, and why: the engine's refusal, or the shipper's last words. |

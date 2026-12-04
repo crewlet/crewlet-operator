@@ -267,6 +267,13 @@ sandboxd:
   ## The most operations each company may run in its boxes at once.
   ##
   maxStreamsPerCompany: 16
+  ## The longest a command runs in a box, at most 29m (the service's
+  ## 30-minute operation, less a minute for the answer). A command asking
+  ## for longer runs this long, and if it is still running then, it ends
+  ## with exit status 124 and says the service's bound ended it. Run longer
+  ## work as a job.
+  ##
+  maxExecTimeout: 29m
   resources:
     requests:
       cpu: 50m

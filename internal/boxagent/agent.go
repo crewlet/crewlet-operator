@@ -74,6 +74,10 @@ type Request struct {
 	Op string `json:"op"`
 	// Command is what exec and start-job run.
 	Command *boxproto.Command `json:"command,omitempty"`
+	// AskedTimeoutSeconds is the timeout an exec's caller asked for where
+	// the service runs the command for less, Command.TimeoutSeconds: an exec
+	// that runs out of that says the service's bound ended it.
+	AskedTimeoutSeconds float64 `json:"asked_timeout_seconds,omitempty"`
 	// Job is the job of job, end-job and kill-job, and PID the process
 	// end-job signals.
 	Job string `json:"job,omitempty"`

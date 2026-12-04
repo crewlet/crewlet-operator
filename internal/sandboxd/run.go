@@ -46,6 +46,8 @@ type Options struct {
 	// OperationTimeout bounds one operation, and StreamTimeout a stalled
 	// exec stream.
 	OperationTimeout, StreamTimeout time.Duration
+	// MaxExecTimeout bounds how long an exec runs.
+	MaxExecTimeout time.Duration
 	// AgentImage is the service's own image.
 	AgentImage string
 	// ReadyWithin bounds how long a box may take to start.
@@ -89,8 +91,9 @@ func Run(ctx context.Context, config *rest.Config, opts *Options, log *slog.Logg
 		MaxStreams: opts.MaxStreams,
 		MaxHolding: opts.MaxHolding, MaxHoldingPerAccount: opts.MaxHoldingPerCompany,
 		OperationTimeout: opts.OperationTimeout, StreamTimeout: opts.StreamTimeout,
-		AgentImage: opts.AgentImage,
-		Log:        log,
+		MaxExecTimeout: opts.MaxExecTimeout,
+		AgentImage:     opts.AgentImage,
+		Log:            log,
 	}
 	reporter := &ConfigMapReporter{Client: client, Namespace: opts.Namespace}
 	var ready atomic.Bool
@@ -117,7 +120,8 @@ func Run(ctx context.Context, config *rest.Config, opts *Options, log *slog.Logg
 	log.Info("serving boxes", "listen", opts.Listen, "namespace", opts.Namespace, "maxBoxes", opts.MaxBoxes,
 		"maxLease", opts.MaxLease.String(), "maxStreamsPerCompany", opts.MaxStreams,
 		"maxAnswerBytes", server.maxHolding(), "maxAnswerBytesPerCompany", server.maxHoldingPerAccount(),
-		"operationTimeout", server.operationTimeout().String(), "streamTimeout", server.streamTimeout().String())
+		"operationTimeout", server.operationTimeout().String(), "streamTimeout", server.streamTimeout().String(),
+		"maxExecTimeout", server.maxExecTimeout().String())
 	select {
 	case <-ctx.Done():
 		return nil

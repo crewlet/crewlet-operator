@@ -160,7 +160,8 @@ type BoxServiceStatus struct {
 // service serves it: True while its report is fresh, False where the service
 // has not reported it lately or the operator could not grant the service its
 // boxes namespace. A Company reports it only while its class names a box
-// service. It does not count towards Ready.
+// service, and after that until what the service was granted and made in
+// the company's boxes namespace is gone. It does not count towards Ready.
 const ConditionBoxServiceReported = "BoxServiceReported"
 
 // The reasons of BoxServiceReported.
@@ -174,4 +175,9 @@ const (
 	// ReasonBoxServiceNotBound is BoxServiceReported=False: the operator
 	// could not grant the service the company's boxes namespace.
 	ReasonBoxServiceNotBound = "BoxServiceNotBound"
+	// ReasonBoxServiceNotWithdrawn is BoxServiceReported=False once the
+	// class names no box service: what the one it named was granted and made
+	// in the company's boxes namespace is not all gone yet, or the operator
+	// may not remove it.
+	ReasonBoxServiceNotWithdrawn = "BoxServiceNotWithdrawn"
 )

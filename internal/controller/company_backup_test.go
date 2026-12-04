@@ -446,15 +446,26 @@ var _ = Describe("Company scheduled backups", func() {
 
 		By("clearing what the backups left once the class takes none")
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(class), class)).To(Succeed())
+		settings := class.Spec.Backup
 		class.Spec.Backup = crewletaiv1alpha1.BackupSettings{}
 		Expect(k8sClient.Update(ctx, class)).To(Succeed())
 		callEnded(company)
 		company = reconciled(company)
 		Expect(meta.FindStatusCondition(company.Status.Conditions, crewletaiv1alpha1.ConditionBackupCurrent)).To(BeNil())
 		Expect(company.Status.Backup.FirstDueTime).To(BeNil(), "a class that takes backups again would find every Company due at once")
+		Expect(company.Status.Backup.LastAttemptTime).To(BeNil(), "a class that takes backups again would find every Company due at once")
 		absent(&corev1.ServiceAccount{}, backupServiceAccountName(company))
 		absent(&networkingv1.NetworkPolicy{}, backupPolicyName(company))
 		Expect(backupJobs()).To(BeEmpty())
+
+		By("spreading the Companies over the interval again once the class takes backups again")
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(class), class)).To(Succeed())
+		class.Spec.Backup = settings
+		Expect(k8sClient.Update(ctx, class)).To(Succeed())
+		company = reconciled(company)
+		wait = backupFirstDue(company.UID, time.Hour, clock)
+		Expect(company.Status.Backup.FirstDueTime).NotTo(BeNil(), "the Company is due at once rather than at its instant")
+		Expect(company.Status.Backup.FirstDueTime.Time).To(BeTemporally("==", clock.Add(wait).Truncate(time.Second)))
 	})
 
 	It("ships a backup again after its shipper failed, and asks for a new one only once it is shipped", func() {

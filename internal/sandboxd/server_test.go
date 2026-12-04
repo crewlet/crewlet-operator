@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -46,15 +47,17 @@ type fakeBox struct {
 	cfg *boxagent.Config
 }
 
-// fakeCluster keeps boxes in memory, each a directory its agent runs in, as
-// a box's pod would hold it.
+// fakeCluster keeps boxes in memory, each a directory under root its agent
+// runs in, as a box's pod would hold it.
 type fakeCluster struct {
-	t   *testing.T
-	now func() time.Time
+	root string
+	now  func() time.Time
 
 	mu     sync.Mutex
 	boxes  map[string]*fakeBox
 	noRoom bool
+	// made are the directories of every box made, removed or not.
+	made []*boxagent.Config
 	// reaped counts the sweeps that removed ended boxes' pods.
 	reaped int
 }
@@ -65,7 +68,10 @@ func (f *fakeCluster) MakeBox(_ context.Context, account *boxaccount.Account, id
 	if f.noRoom {
 		return nil, ErrNoRoom
 	}
-	dir := f.t.TempDir()
+	dir, err := os.MkdirTemp(f.root, "box-")
+	if err != nil {
+		return nil, err
+	}
 	self, err := os.Executable()
 	if err != nil {
 		return nil, err
@@ -90,11 +96,22 @@ func (f *fakeCluster) MakeBox(_ context.Context, account *boxaccount.Account, id
 		f.boxes = map[string]*fakeBox{}
 	}
 	f.boxes[key(b.Namespace, id)] = &fakeBox{box: b, cfg: cfg}
-	f.t.Cleanup(func() { killJobsIn(cfg) })
+	f.made = append(f.made, cfg)
 	return &b, nil
 }
 
-// killJobsIn ends every job a test left in a box.
+// killJobs ends every job a test left in any box it made.
+func (f *fakeCluster) killJobs() {
+	f.mu.Lock()
+	made := slices.Clone(f.made)
+	f.mu.Unlock()
+	for _, cfg := range made {
+		killJobsIn(cfg)
+	}
+}
+
+// killJobsIn ends every job a test left in a box, and waits for each job's
+// supervisor to record its end in the box's state, its last write there.
 func killJobsIn(cfg *boxagent.Config) {
 	entries, _ := os.ReadDir(filepath.Join(cfg.State, "jobs"))
 	for _, e := range entries {
@@ -104,7 +121,24 @@ func killJobsIn(cfg *boxagent.Config) {
 			_ = syscall.Kill(-rec.Group, syscall.SIGCONT)
 			_ = syscall.Kill(-rec.Group, syscall.SIGKILL)
 		}
+		for deadline := time.Now().Add(10 * time.Second); jobRunning(cfg, e.Name()) && time.Now().Before(deadline); {
+			time.Sleep(10 * time.Millisecond)
+		}
 	}
+}
+
+// jobRunning reports whether box's agent still reads job id as running.
+func jobRunning(cfg *boxagent.Config, id string) bool {
+	line, err := json.Marshal(boxagent.Request{Op: boxagent.OpJob, Job: id})
+	if err != nil {
+		return false
+	}
+	var out bytes.Buffer
+	if boxagent.Serve(cfg, bytes.NewReader(append(line, '\n')), &out) != nil {
+		return false
+	}
+	var a boxagent.Answer
+	return json.Unmarshal(out.Bytes(), &a) == nil && a.Job != nil && a.Job.State == boxproto.JobRunning
 }
 
 func (f *fakeCluster) Box(_ context.Context, namespace, id string) (*Box, error) {
@@ -238,20 +272,44 @@ type service struct {
 	cluster *fakeCluster
 	clock   *clock
 	url     string
+	// served counts the requests the service has finished answering.
+	served atomic.Int64
 }
 
+// newService serves a fakeCluster until the test ends. A request whose
+// client gave up may still run in a box then, so the boxes' jobs are ended
+// and their directories removed only after the server has closed, which
+// waits for every request it took.
 func newService(t *testing.T) *service {
 	t.Helper()
 	c := &clock{at: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
-	cluster := &fakeCluster{t: t, now: c.now}
+	cluster := &fakeCluster{root: t.TempDir(), now: c.now}
+	t.Cleanup(cluster.killJobs)
 	s := &Server{
 		Cluster:  cluster,
 		Accounts: staticAccounts{tokenNimbus: testAccount("nimbus", 2), tokenAcme: testAccount("acme", 1)},
 		Now:      c.now,
 	}
-	ts := httptest.NewServer(s.Handler())
+	svc := &service{Server: s, cluster: cluster, clock: c}
+	handler := s.Handler()
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer svc.served.Add(1)
+		handler.ServeHTTP(w, r)
+	}))
 	t.Cleanup(ts.Close)
-	return &service{Server: s, cluster: cluster, clock: c, url: ts.URL}
+	svc.url = ts.URL
+	return svc
+}
+
+// awaitServed waits until the service has finished answering n requests.
+func (s *service) awaitServed(t *testing.T, n int64) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); s.served.Load() < n; {
+		if time.Now().After(deadline) {
+			t.Fatalf("the service answered %d requests, want %d", s.served.Load(), n)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 // call makes one request as token and returns its status, header and body.
@@ -458,7 +516,8 @@ func (f *failingBody) Read(p []byte) (int, error) {
 }
 
 // TestABodyCutShortLeavesTheFileAsItWas holds a write whose body breaks off
-// to leaving the file whole.
+// to leaving the file whole. The client gives up as its body breaks, before
+// the service has handled the write, so the test waits for the service.
 func TestABodyCutShortLeavesTheFileAsItWas(t *testing.T) {
 	s := newService(t)
 	b := s.create(t, tokenNimbus, ownerA)
@@ -472,9 +531,11 @@ func TestABodyCutShortLeavesTheFileAsItWas(t *testing.T) {
 		t.Fatal(err)
 	}
 	req.Header.Set("Authorization", "Bearer "+tokenNimbus)
+	before := s.served.Load()
 	if resp, err := http.DefaultClient.Do(req); err == nil {
 		_ = resp.Body.Close()
 	}
+	s.awaitServed(t, before+1)
 	_, _, body := s.call(t, tokenNimbus, http.MethodGet, boxproto.RouteReadFile+"?path="+file, nil, b.ID)
 	if string(body) != "whole" {
 		t.Errorf("a body cut short left the file %q", body)

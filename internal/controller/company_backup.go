@@ -186,7 +186,10 @@ func (r *CompanyReconciler) reconcileBackups(
 	settings := backupSettings(class)
 	if settings == nil {
 		meta.RemoveStatusCondition(&c.Status.Conditions, crewletaiv1alpha1.ConditionBackupCurrent)
-		c.Status.Backup.FirstDueTime = nil
+		// The last attempt goes with the first instant: a class that takes
+		// backups again then spreads its Companies over the interval
+		// (scheduleFirstBackup), where an old attempt would leave each due.
+		c.Status.Backup.FirstDueTime, c.Status.Backup.LastAttemptTime = nil, nil
 		r.backups().forget(c.UID)
 		return 0, r.clearBackups(ctx, c)
 	}

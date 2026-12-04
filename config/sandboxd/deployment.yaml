@@ -35,6 +35,7 @@ spec:
         - --max-boxes=20
         - --max-lease=24h
         - --max-streams-per-company=16
+        - --max-exec-timeout=29m
         env:
         - name: POD_NAMESPACE
           valueFrom:

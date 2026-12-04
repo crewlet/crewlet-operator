@@ -83,6 +83,10 @@ type Server struct {
 	// OperationTimeout bounds one operation, an exec's own timeout held
 	// within it; 0 is DefaultOperationTimeout.
 	OperationTimeout time.Duration
+	// MaxExecTimeout is the longest an exec runs: one asking for longer
+	// runs this long, and its answer says the service's bound ended it. 0,
+	// or more than the operation timeout admits, is the most it admits.
+	MaxExecTimeout time.Duration
 	// StreamTimeout bounds a stalled exec stream: the agent's answer is read
 	// whole within it of its first byte, and each write to the agent is
 	// taken within it; 0 is DefaultStreamTimeout.
@@ -150,6 +154,17 @@ func (s *Server) operationTimeout() time.Duration {
 
 func (s *Server) streamTimeout() time.Duration {
 	return orDefault(s.StreamTimeout, DefaultStreamTimeout)
+}
+
+// maxExecTimeout is the longest an exec runs: MaxExecTimeout, held a stream
+// timeout within the operation timeout (or to half of it, when that is
+// longer), so the agent ends the command and its answer still arrives.
+func (s *Server) maxExecTimeout() time.Duration {
+	most := max(s.operationTimeout()-s.streamTimeout(), s.operationTimeout()/2)
+	if s.MaxExecTimeout > 0 {
+		return min(s.MaxExecTimeout, most)
+	}
+	return most
 }
 
 // accountTotals are the totals of the account of UID: an account of the same
@@ -647,12 +662,17 @@ func (t *takenWithin) disarm() {
 	}
 }
 
-// end disarms t for good, once the operation has ended.
+// end disarms t for good, once the operation has ended. Marking it ended and
+// stopping its timer under one lock leaves no moment in which a read that
+// returns arms another.
 func (t *takenWithin) end() {
-	t.disarm()
 	t.mu.Lock()
+	defer t.mu.Unlock()
 	t.ended = true
-	t.mu.Unlock()
+	if t.timer != nil {
+		t.timer.Stop()
+		t.timer = nil
+	}
 }
 
 // answer reads the agent's answer, the first line of its stdout, of at most
@@ -772,22 +792,25 @@ func (s *Server) exec(w http.ResponseWriter, r *http.Request, box *Box) error {
 	if !decode(w, r, &c) {
 		return nil
 	}
-	c.TimeoutSeconds = s.execTimeout(c.TimeoutSeconds)
-	if a := s.agent(w, r, box, &boxagent.Request{Op: boxagent.OpExec, Command: &c}, nil); a != nil {
-		answer(w, http.StatusOK, a.Exec)
-	}
-	return nil
-}
-
-// execTimeout is the timeout an exec runs under: the one asked for, or the
-// agent's default, held a stream timeout within the operation timeout, so the
-// agent ends the command and its answer still arrives.
-func (s *Server) execTimeout(asked float64) float64 {
-	most := max(s.operationTimeout()-s.streamTimeout(), s.operationTimeout()/2)
+	req := &boxagent.Request{Op: boxagent.OpExec, Command: &c}
+	asked := c.TimeoutSeconds
 	if asked <= 0 {
 		asked = boxagent.DefaultExecTimeout.Seconds()
 	}
-	return min(asked, most.Seconds())
+	// A command asking for longer than the service's bound runs under it
+	// rather than being refused, since most end well within it; the agent's
+	// answer names the bound where it ends one.
+	if most := s.maxExecTimeout().Seconds(); asked > most {
+		s.log().Info("held an exec to the service's longest", "account", accountOf(r).Name,
+			"timeoutSeconds", asked, "maxExecTimeoutSeconds", most)
+		c.TimeoutSeconds, req.AskedTimeoutSeconds = most, asked
+	} else {
+		c.TimeoutSeconds = asked
+	}
+	if a := s.agent(w, r, box, req, nil); a != nil {
+		answer(w, http.StatusOK, a.Exec)
+	}
+	return nil
 }
 
 func (s *Server) startJob(w http.ResponseWriter, r *http.Request, box *Box) error {
