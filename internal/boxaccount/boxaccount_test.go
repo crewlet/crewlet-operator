@@ -7,6 +7,8 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+
+	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
 )
 
 // account is an account Secret holding settings and the digests of tokens.
@@ -104,5 +106,25 @@ func TestAnAccountWithoutWhereToMakeBoxesIsRefused(t *testing.T) {
 				t.Error("Parse took it")
 			}
 		})
+	}
+}
+
+// TestAnAccountIsTheCompanysByItsUID holds an account's UID to the Company's
+// the operator labels its Secret with, and to the Secret's own where there is
+// no such label, so a Company created again under the same name is a new
+// account whose totals start over.
+//
+// Mutation: take the Secret's UID alone, and an account re-created by the
+// operator under the same Company reads as a new one.
+func TestAnAccountIsTheCompanysByItsUID(t *testing.T) {
+	s := account(t, settings(), nil)
+	s.UID = "secret-uid"
+	a, err := Parse(s)
+	if err != nil || a.UID != "secret-uid" {
+		t.Errorf("an account Secret with no Company's UID reads as UID %q (%v), want the Secret's", a.UID, err)
+	}
+	s.Labels = map[string]string{crewletaiv1alpha1.CompanyUIDLabel: "company-uid"}
+	if a, err := Parse(s); err != nil || a.UID != "company-uid" {
+		t.Errorf("an account Secret of a Company reads as UID %q (%v), want the Company's", a.UID, err)
 	}
 }

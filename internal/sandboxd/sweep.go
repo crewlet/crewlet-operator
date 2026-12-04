@@ -3,8 +3,11 @@ package sandboxd
 import (
 	"context"
 	"errors"
+	"maps"
+	"strings"
 	"time"
 
+	"github.com/crewlet/crewlet-operator/internal/boxaccount"
 	"github.com/crewlet/crewlet-operator/internal/boxproto"
 )
 
@@ -12,6 +15,9 @@ import (
 // totals, written on every sweep for the operator to copy onto the Company's
 // status.
 type Report struct {
+	// UID is the account's (boxaccount.Account's UID): a Company created
+	// again under the same name carries on from no report of the one before.
+	UID string `json:"uid"`
 	// ReportedAt is when the service wrote it: a report that stops moving is
 	// a service that stopped serving the account.
 	ReportedAt time.Time `json:"reportedAt"`
@@ -25,37 +31,48 @@ type Report struct {
 
 // Reporter keeps each account's report where the operator reads it.
 type Reporter interface {
-	// Totals are every account's totals as last reported, which a service
-	// that restarts carries on from.
-	Totals(ctx context.Context) (map[string]Totals, error)
+	// Reports are every account's report as last written, which a service
+	// that restarts carries the totals on from.
+	Reports(ctx context.Context) (map[string]Report, error)
 	// Report writes account's report.
 	Report(ctx context.Context, account string, r *Report) error
+	// Remove removes account's report; nil where there is none.
+	Remove(ctx context.Context, account string) error
 }
 
-// Load carries every account's totals on from reporter.
+// Load carries every account's totals on from reporter, each to the account
+// of its UID alone. The next sweep removes the report of an account the
+// service no longer has.
 func (s *Server) Load(ctx context.Context, reporter Reporter) error {
-	totals, err := reporter.Totals(ctx)
+	reports, err := reporter.Reports(ctx)
 	if err != nil {
 		return err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for account, t := range totals {
-		*s.totalsOf(account) = t
+	if s.totals == nil {
+		s.totals = map[string]*accountTotals{}
+	}
+	for account, r := range reports {
+		s.totals[account] = &accountTotals{uid: r.UID, Totals: r.Totals}
 	}
 	return nil
 }
 
 // Sweep reads every account's boxes once: it removes the pods of boxes that
-// ended on their own and each box no request has touched for its lease, counts the seconds each box existed since the
-// last sweep, and reports each account. A box first seen counts as touched
-// now. It returns the first failure and goes on past it.
+// ended on their own and each box no request has touched for its lease,
+// counts the seconds each box existed since the last sweep, and reports each
+// account; then it drops what it holds of every account it no longer has. A
+// box first seen counts as touched now. It returns every failure and goes on
+// past each.
 func (s *Server) Sweep(ctx context.Context, since time.Duration, reporter Reporter) error {
 	var failed []error
-	for _, account := range s.Accounts.All() {
+	accounts := s.Accounts.All()
+	for _, account := range accounts {
 		if err := s.Cluster.RemoveEnded(ctx, account.Settings.BoxesNamespace); err != nil {
 			failed = append(failed, err)
 		}
+		listed := s.now()
 		boxes, err := s.Cluster.Boxes(ctx, account.Settings.BoxesNamespace)
 		if err != nil {
 			failed = append(failed, err)
@@ -72,9 +89,11 @@ func (s *Server) Sweep(ctx context.Context, since time.Duration, reporter Report
 			s.counts, s.making = map[string]int{}, map[string]int{}
 		}
 		s.counts[account.Name] = len(boxes)
-		totals := s.totalsOf(account.Name)
+		totals := s.totalsOf(account)
+		boxNow := map[string]bool{}
 		for i := range boxes {
 			b := &boxes[i]
+			boxNow[key(b.Namespace, b.ID)] = true
 			if b.State == boxproto.StatePaused {
 				paused++
 			}
@@ -89,7 +108,13 @@ func (s *Server) Sweep(ctx context.Context, since time.Duration, reporter Report
 				lapsed = append(lapsed, *b)
 			}
 		}
-		report := &Report{ReportedAt: now, Boxes: len(boxes) - len(lapsed), Paused: paused,
+		// A box the listing no longer holds is gone; one touched since the
+		// listing began may be one made meanwhile.
+		maps.DeleteFunc(s.touched, func(k string, at time.Time) bool {
+			ns, _, _ := strings.Cut(k, "/")
+			return ns == account.Settings.BoxesNamespace && !boxNow[k] && at.Before(listed)
+		})
+		report := &Report{UID: account.UID, ReportedAt: now, Boxes: len(boxes) - len(lapsed), Paused: paused,
 			MaxBoxes: account.Settings.MaxBoxes, Totals: *totals}
 		s.mu.Unlock()
 		for i := range lapsed {
@@ -105,6 +130,47 @@ func (s *Server) Sweep(ctx context.Context, since time.Duration, reporter Report
 				failed = append(failed, err)
 			}
 		}
+	}
+	failed = append(failed, s.prune(ctx, accounts, reporter))
+	return errors.Join(failed...)
+}
+
+// prune drops what the service holds of every account but those it has: the
+// count of its boxes, which would otherwise hold their places under MaxBoxes
+// for good, the touches of its boxes, its totals and its report. A create
+// under way keeps its place until it gives it up.
+func (s *Server) prune(ctx context.Context, accounts []*boxaccount.Account, reporter Reporter) error {
+	names, namespaces := map[string]bool{}, map[string]bool{}
+	for _, a := range accounts {
+		names[a.Name], namespaces[a.Settings.BoxesNamespace] = true, true
+	}
+	s.mu.Lock()
+	maps.DeleteFunc(s.counts, func(name string, _ int) bool { return !names[name] })
+	maps.DeleteFunc(s.making, func(name string, n int) bool { return !names[name] && n == 0 })
+	maps.DeleteFunc(s.touched, func(k string, _ time.Time) bool {
+		ns, _, _ := strings.Cut(k, "/")
+		return !namespaces[ns]
+	})
+	gone := map[string]*accountTotals{}
+	for name, t := range s.totals {
+		if !names[name] {
+			gone[name] = t
+		}
+	}
+	s.mu.Unlock()
+	var failed []error
+	for name, t := range gone {
+		if reporter != nil {
+			if err := reporter.Remove(ctx, name); err != nil {
+				failed = append(failed, err)
+				continue
+			}
+		}
+		s.mu.Lock()
+		if s.totals[name] == t {
+			delete(s.totals, name)
+		}
+		s.mu.Unlock()
 	}
 	return errors.Join(failed...)
 }

@@ -195,3 +195,30 @@ func TestARemovedBoxKeepsItsQuotaUntilItsContainerStops(t *testing.T) {
 		t.Errorf("the box pods were deleted with graces %v, want %v", graces, want)
 	}
 }
+
+// TestAReportIsKeptAndRemovedInAConfigMap holds ConfigMapReporter to writing
+// a report it reads back whole, with its UID, and to removing it, a report
+// already gone being no failure.
+func TestAReportIsKeptAndRemovedInAConfigMap(t *testing.T) {
+	c := &ConfigMapReporter{Client: fake.NewClientset(), Namespace: "crewlet-sandboxd"}
+	ctx := context.Background()
+	want := Report{UID: "uid-nimbus", Boxes: 1, MaxBoxes: 2, BoxesMade: 4}
+	for range 2 {
+		if err := c.Report(ctx, "tenants.nimbus", &want); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reports, err := c.Reports(ctx)
+	if err != nil || len(reports) != 1 || reports["tenants.nimbus"].UID != want.UID ||
+		reports["tenants.nimbus"].BoxesMade != want.BoxesMade {
+		t.Errorf("the reports read back as %+v (%v), want %+v", reports, err, want)
+	}
+	for range 2 {
+		if err := c.Remove(ctx, "tenants.nimbus"); err != nil {
+			t.Errorf("removing the report: %v", err)
+		}
+	}
+	if reports, err := c.Reports(ctx); err != nil || len(reports) != 0 {
+		t.Errorf("after the removal the reports are %+v (%v)", reports, err)
+	}
+}

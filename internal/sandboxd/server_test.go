@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -195,7 +196,7 @@ const (
 )
 
 func testAccount(name string, maxBoxes int32) *boxaccount.Account {
-	return &boxaccount.Account{Name: name, Settings: boxaccount.Settings{
+	return &boxaccount.Account{Name: name, UID: "uid-" + name, Settings: boxaccount.Settings{
 		BoxesNamespace: "co-" + name + "-box", Image: "registry.example.com/box:v1",
 		CPU: resource.MustParse("1"), Memory: resource.MustParse("2Gi"), EphemeralStorage: resource.MustParse("10Gi"),
 		MaxBoxes: maxBoxes,
@@ -534,14 +535,17 @@ type memoryReporter struct {
 	reports map[string]Report
 }
 
-func (m *memoryReporter) Totals(context.Context) (map[string]Totals, error) {
+func (m *memoryReporter) Reports(context.Context) (map[string]Report, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	out := map[string]Totals{}
-	for name, r := range m.reports {
-		out[name] = r.Totals
-	}
-	return out, nil
+	return maps.Clone(m.reports), nil
+}
+
+func (m *memoryReporter) Remove(_ context.Context, account string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.reports, account)
+	return nil
 }
 
 func (m *memoryReporter) Report(_ context.Context, account string, r *Report) error {
@@ -641,5 +645,120 @@ func TestAnAccountIsFoundByItsTokensDigests(t *testing.T) {
 	store.Delete(secret.Name)
 	if _, ok := store.Account("token-one"); ok {
 		t.Error("a deleted account is still served")
+	}
+}
+
+// TestARemovedAccountGivesUpWhatTheServiceHeldOfIt holds a sweep to dropping
+// every account the service no longer has: its boxes no longer count toward
+// the service's limit, and its touches, totals and report are gone.
+//
+// Mutation: keep counts of accounts the sweep no longer reads, and acme's
+// create is refused at the service's limit for good.
+func TestARemovedAccountGivesUpWhatTheServiceHeldOfIt(t *testing.T) {
+	s := newService(t)
+	s.MaxBoxes = 2
+	s.create(t, tokenNimbus, ownerA)
+	s.create(t, tokenNimbus, "node-b")
+	reporter := &memoryReporter{}
+	ctx := context.Background()
+	if err := s.Sweep(ctx, time.Minute, reporter); err != nil {
+		t.Fatal(err)
+	}
+	if status, _, body := s.call(t, tokenAcme, http.MethodPost, boxproto.RouteCreate, boxproto.CreateBox{
+		Owner: ownerA, Turn: "t", LeaseSeconds: 1, PausedLeaseSeconds: 1,
+	}); status != http.StatusTooManyRequests {
+		t.Fatalf("a create past the service's limit answered %d %s", status, body)
+	}
+
+	delete(s.Accounts.(staticAccounts), tokenNimbus)
+	if err := s.Sweep(ctx, time.Minute, reporter); err != nil {
+		t.Fatal(err)
+	}
+	s.create(t, tokenAcme, ownerA)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.counts["nimbus"]; ok {
+		t.Errorf("the service still counts the removed account's boxes: %v", s.counts)
+	}
+	if _, ok := s.totals["nimbus"]; ok {
+		t.Error("the service still holds the removed account's totals")
+	}
+	for k := range s.touched {
+		if strings.HasPrefix(k, "co-nimbus-box/") {
+			t.Errorf("the service still holds the touch of the removed account's box %s", k)
+		}
+	}
+	if _, ok := reporter.reports["nimbus"]; ok {
+		t.Error("the removed account's report is still there")
+	}
+}
+
+// TestABoxGoneOnItsOwnIsForgotten holds a sweep to dropping the touch of a
+// box its listing no longer holds, so boxes that end on their own grow no
+// record, and to keeping one made after the listing began.
+func TestABoxGoneOnItsOwnIsForgotten(t *testing.T) {
+	s := newService(t)
+	gone := s.create(t, tokenNimbus, ownerA)
+	s.cluster.mu.Lock()
+	delete(s.cluster.boxes, key("co-nimbus-box", gone.ID))
+	s.cluster.mu.Unlock()
+	s.clock.add(time.Second)
+	made := s.create(t, tokenNimbus, "node-b")
+	s.cluster.mu.Lock()
+	delete(s.cluster.boxes, key("co-nimbus-box", made.ID))
+	s.cluster.mu.Unlock()
+	if err := s.Sweep(context.Background(), time.Minute, nil); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.touched[key("co-nimbus-box", gone.ID)]; ok {
+		t.Error("the touch of a box gone before the listing is still held")
+	}
+	if _, ok := s.touched[key("co-nimbus-box", made.ID)]; !ok {
+		t.Error("the touch of a box made as the listing began was dropped")
+	}
+}
+
+// TestAReportIsOfOneCompany holds the totals to the account of their UID: a
+// restarted service carries on none of a report of an earlier account of the
+// same name, nor a running one an account created again meanwhile, and the
+// report of an account it no longer has is removed.
+//
+// Mutation: carry every report's totals on by name, and the Company created
+// again starts from the earlier one's five boxes.
+func TestAReportIsOfOneCompany(t *testing.T) {
+	s := newService(t)
+	ctx := context.Background()
+	reporter := &memoryReporter{reports: map[string]Report{
+		"nimbus": {UID: "uid-earlier", BoxesMade: 5},
+		"acme":   {UID: "uid-acme", BoxesMade: 3},
+		"gone":   {UID: "uid-gone", BoxesMade: 1},
+	}}
+	if err := s.Load(ctx, reporter); err != nil {
+		t.Fatal(err)
+	}
+	s.create(t, tokenNimbus, ownerA)
+	if err := s.Sweep(ctx, time.Minute, reporter); err != nil {
+		t.Fatal(err)
+	}
+	if r := reporter.reports["nimbus"]; r.UID != "uid-nimbus" || r.BoxesMade != 1 {
+		t.Errorf("nimbus's report is %+v, want its own UID and its one box", r)
+	}
+	if r := reporter.reports["acme"]; r.UID != "uid-acme" || r.BoxesMade != 3 {
+		t.Errorf("acme's report is %+v, want the totals it carried on", r)
+	}
+	if _, ok := reporter.reports["gone"]; ok {
+		t.Error("the report of an account the service does not have is still there")
+	}
+
+	again := testAccount("nimbus", 2)
+	again.UID = "uid-again"
+	s.Accounts.(staticAccounts)[tokenNimbus] = again
+	if err := s.Sweep(ctx, time.Minute, reporter); err != nil {
+		t.Fatal(err)
+	}
+	if r := reporter.reports["nimbus"]; r.UID != "uid-again" || r.BoxesMade != 0 {
+		t.Errorf("the report of nimbus created again is %+v, want its own UID and none made", r)
 	}
 }

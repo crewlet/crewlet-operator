@@ -1551,8 +1551,8 @@ change. One replica serves: it keeps each box's lease and each account's
 count itself, and a restart holds the engines' runs until it is back, which
 they wait out as a service that did not answer.
 
-**What it may do.** Its ServiceAccount reads the accounts and writes their
-reports in its own namespace, and nothing else there. In a company's boxes
+**What it may do.** Its ServiceAccount reads the accounts and writes and
+removes their reports in its own namespace, and nothing else there. In a company's boxes
 namespace it may do what the ClusterRole `crewlet-box-runner` grants (make,
 read, patch and remove pods, exec into them, make Secrets), and only where a
 RoleBinding in that namespace binds the role to it: the service makes no pod
@@ -1601,7 +1601,11 @@ in its namespace named as the account and labelled
 `crewlet.ai/box-service-report: "true"`, whose `report.json` holds its boxes
 now, how many are paused, how many it may have, and its running totals:
 boxes made, creates refused at capacity, and the seconds its boxes existed.
-A restarted service carries the totals on from the reports.
+A restarted service carries the totals on from the reports. A report names
+its account's UID, the Company's, so a Company created again under the
+same name starts totals of its own. Once an account is gone (its Company
+deleted, or its class no longer naming the service), the next sweep removes
+its report and stops counting its boxes toward `--max-boxes`.
 
 ---
 

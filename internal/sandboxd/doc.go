@@ -54,7 +54,11 @@
 // and its totals (boxes made, creates refused at capacity, seconds its boxes
 // existed), in a ConfigMap of the service's namespace named as the account,
 // which the operator reads. A restarted service carries the totals on from
-// the reports.
+// the reports, each to the account of its UID alone, so a Company created
+// again under the same name starts its own. The sweep then drops what the
+// service holds of every account it no longer has: the count of its boxes,
+// which would otherwise hold their places under --max-boxes, the touches of
+// its boxes, its totals and its report.
 //
 // One replica serves: the leases and the counts behind the limits are its
 // own, and two would each admit a box the other's count already holds.

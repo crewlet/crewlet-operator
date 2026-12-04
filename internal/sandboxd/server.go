@@ -79,9 +79,17 @@ type Server struct {
 	// seen, so a restart extends a lease by at most one lease.
 	touched map[string]time.Time
 	// counts are each account's boxes as last listed, and making those being
-	// made, so the limits hold across concurrent creates.
+	// made, so the limits hold across concurrent creates. Every sweep drops
+	// what they hold of an account the service no longer has.
 	counts, making map[string]int
-	totals         map[string]*Totals
+	totals         map[string]*accountTotals
+}
+
+// accountTotals are the totals of the account of UID: an account of the same
+// name and another UID starts its own.
+type accountTotals struct {
+	uid string
+	Totals
 }
 
 // Totals are what the service has done for one account since its report
@@ -109,17 +117,19 @@ func (s *Server) log() *slog.Logger {
 	return slog.Default()
 }
 
-// totalsOf is account's totals, made on first use. The caller holds s.mu.
-func (s *Server) totalsOf(account string) *Totals {
+// totalsOf is account's totals, made on first use and made again for an
+// account that is not the one of its name they were counted for. The caller
+// holds s.mu.
+func (s *Server) totalsOf(account *boxaccount.Account) *Totals {
 	if s.totals == nil {
-		s.totals = map[string]*Totals{}
+		s.totals = map[string]*accountTotals{}
 	}
-	t, ok := s.totals[account]
-	if !ok {
-		t = &Totals{}
-		s.totals[account] = t
+	t, ok := s.totals[account.Name]
+	if !ok || t.uid != account.UID {
+		t = &accountTotals{uid: account.UID}
+		s.totals[account.Name] = t
 	}
-	return t
+	return &t.Totals
 }
 
 func key(namespace, id string) string { return namespace + "/" + id }
@@ -203,7 +213,7 @@ func (s *Server) reserve(ctx context.Context, account *boxaccount.Account) (bool
 		total += n + s.making[name]
 	}
 	if len(boxes)+s.making[account.Name] >= int(account.Settings.MaxBoxes) || (s.MaxBoxes > 0 && total >= s.MaxBoxes) {
-		s.totalsOf(account.Name).AtCapacity++
+		s.totalsOf(account).AtCapacity++
 		return false, nil
 	}
 	s.making[account.Name]++
@@ -211,12 +221,12 @@ func (s *Server) reserve(ctx context.Context, account *boxaccount.Account) (bool
 }
 
 // release gives up a place reserve held, counting the box where it was made.
-func (s *Server) release(account string, made bool) {
+func (s *Server) release(account *boxaccount.Account, made bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.making[account]--
+	s.making[account.Name]--
 	if made {
-		s.counts[account]++
+		s.counts[account.Name]++
 		s.totalsOf(account).BoxesMade++
 	}
 }
@@ -245,11 +255,11 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	box, err := s.Cluster.MakeBox(r.Context(), account, boxID(), &req)
-	s.release(account.Name, err == nil)
+	s.release(account, err == nil)
 	switch {
 	case errors.Is(err, ErrNoRoom):
 		s.mu.Lock()
-		s.totalsOf(account.Name).AtCapacity++
+		s.totalsOf(account).AtCapacity++
 		s.mu.Unlock()
 		refuse(w, &boxproto.ProblemBody{Code: boxproto.CodeAtCapacity, Message: "no node has room for the box now"})
 		return

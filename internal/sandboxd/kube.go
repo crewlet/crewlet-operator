@@ -266,22 +266,31 @@ type ConfigMapReporter struct {
 	Namespace string
 }
 
-// Totals implements Reporter.
-func (c *ConfigMapReporter) Totals(ctx context.Context) (map[string]Totals, error) {
+// Reports implements Reporter.
+func (c *ConfigMapReporter) Reports(ctx context.Context) (map[string]Report, error) {
 	list, err := c.Client.CoreV1().ConfigMaps(c.Namespace).List(ctx, metav1.ListOptions{
 		LabelSelector: labels.SelectorFromSet(labels.Set{ReportLabel: boxValue}).String(),
 	})
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]Totals{}
+	out := map[string]Report{}
 	for i := range list.Items {
 		var r Report
 		if json.Unmarshal([]byte(list.Items[i].Data[ReportKey]), &r) == nil {
-			out[list.Items[i].Name] = r.Totals
+			out[list.Items[i].Name] = r
 		}
 	}
 	return out, nil
+}
+
+// Remove implements Reporter.
+func (c *ConfigMapReporter) Remove(ctx context.Context, account string) error {
+	err := c.Client.CoreV1().ConfigMaps(c.Namespace).Delete(ctx, account, metav1.DeleteOptions{})
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	return err
 }
 
 // Report implements Reporter.

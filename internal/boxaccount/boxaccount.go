@@ -14,6 +14,7 @@
 package boxaccount
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
@@ -23,6 +24,8 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+
+	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
 )
 
 // Label marks a company's account Secret, set to LabelValue: a box service
@@ -69,6 +72,10 @@ func Digest(token string) string {
 type Account struct {
 	// Name is the account's name, its Secret's.
 	Name string
+	// UID tells this account from an earlier one of its name: the UID of the
+	// Company the operator labels its Secret with, else the Secret's own. A
+	// Company created again under the same name is a new account.
+	UID string
 	// Settings are its boxes' namespace and limits.
 	Settings Settings
 	// Digests are the digests of the tokens it accepts, by token id.
@@ -94,7 +101,7 @@ func Parse(s *corev1.Secret) (*Account, error) {
 	if !ok {
 		return nil, fmt.Errorf("account Secret %s/%s holds no %s", s.Namespace, s.Name, SettingsKey)
 	}
-	a := &Account{Name: s.Name, Digests: map[string]string{}}
+	a := &Account{Name: s.Name, UID: cmp.Or(s.Labels[crewletaiv1alpha1.CompanyUIDLabel], string(s.UID)), Digests: map[string]string{}}
 	if err := json.Unmarshal(raw, &a.Settings); err != nil {
 		return nil, fmt.Errorf("account Secret %s/%s: %s does not decode: %w", s.Namespace, s.Name, SettingsKey, err)
 	}

@@ -207,6 +207,8 @@ func TestTheServiceMakesBoxesOnlyInABoxesNamespace(t *testing.T) {
 		{serviceNS, resSecrets, "", verbList, true},
 		{serviceNS, resSecrets, "", verbCreate, false},
 		{serviceNS, resConfigmaps, "", verbUpdate, true},
+		{serviceNS, resConfigmaps, "", verbDelete, true},
+		{otherNS, resConfigmaps, "", verbDelete, false},
 		{otherNS, resPods, "", verbCreate, false},
 		{otherNS, resSecrets, "", verbGet, false},
 		{"", resPods, "", verbList, false},
