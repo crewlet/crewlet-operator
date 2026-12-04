@@ -43,6 +43,15 @@ func boxBindingIn(ns string, mutate ...func(*rbacv1.RoleBinding)) *rbacv1.RoleBi
 	return b
 }
 
+// toEngineIn makes a box binding grant the role to a company's engine
+// ServiceAccount in workload instead.
+func toEngineIn(workload string) func(*rbacv1.RoleBinding) {
+	return func(b *rbacv1.RoleBinding) {
+		b.Name = "engine-grant"
+		b.Subjects = []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: tenantName + "-engine", Namespace: workload}}
+	}
+}
+
 // TestManagerGrantsABoxServiceItsBoxesNamespaceAlone holds the manager's box
 // service rights, with the chart's sandboxd on, to the one grant the
 // operator makes: crewlet-box-runner, to the chart's box service's
@@ -60,10 +69,7 @@ func TestManagerGrantsABoxServiceItsBoxesNamespaceAlone(t *testing.T) {
 	awaitPolicy(t,
 		func() error { return m.Create(ctx, boxBindingIn(other)) },
 		func() { _ = admin.Delete(ctx, boxBindingIn(other)) })
-	toEngine := func(b *rbacv1.RoleBinding) {
-		b.Name = "engine-grant"
-		b.Subjects = []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: tenantName + "-engine", Namespace: workload}}
-	}
+	toEngine := toEngineIn(workload)
 	awaitPolicy(t,
 		func() error { return m.Create(ctx, boxBindingIn(boxes, toEngine)) },
 		func() { _ = admin.Delete(ctx, boxBindingIn(boxes, toEngine)) })
@@ -127,12 +133,7 @@ func TestAManagerInstalledElsewhereIsHeldToItsBoxService(t *testing.T) {
 	t.Cleanup(func() { _ = admin.Delete(ctx, grant) })
 	m := as(t, "system:serviceaccount:"+elsewhere+":"+manager)
 	boxes := namespace(t, "bx-elsewhere-box", companyNamespaceLabels("boxes")).Name
-	toEngine := func(b *rbacv1.RoleBinding) {
-		b.Name = "engine-grant"
-		b.Subjects = []rbacv1.Subject{
-			{Kind: rbacv1.ServiceAccountKind, Name: tenantName + "-engine", Namespace: "bx-elsewhere"},
-		}
-	}
+	toEngine := toEngineIn("bx-elsewhere")
 	awaitPolicy(t,
 		func() error { return m.Create(ctx, boxBindingIn(boxes, toEngine)) },
 		func() { _ = admin.Delete(ctx, boxBindingIn(boxes, toEngine)) })
@@ -150,12 +151,7 @@ func TestAManagerInstalledElsewhereIsHeldToItsBoxService(t *testing.T) {
 func TestTheManagerWithoutItsGroupIsHeldToItsBoxService(t *testing.T) {
 	m := impersonate(t, managerUser, "system:authenticated")
 	boxes := namespace(t, "bx-ungrouped-box", companyNamespaceLabels("boxes")).Name
-	toEngine := func(b *rbacv1.RoleBinding) {
-		b.Name = "engine-grant"
-		b.Subjects = []rbacv1.Subject{
-			{Kind: rbacv1.ServiceAccountKind, Name: tenantName + "-engine", Namespace: "bx-ungrouped"},
-		}
-	}
+	toEngine := toEngineIn("bx-ungrouped")
 	awaitPolicy(t,
 		func() error { return m.Create(ctx, boxBindingIn(boxes, toEngine)) },
 		func() { _ = admin.Delete(ctx, boxBindingIn(boxes, toEngine)) })
