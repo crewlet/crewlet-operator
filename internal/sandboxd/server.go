@@ -156,18 +156,7 @@ func (s *Server) streamTimeout() time.Duration {
 // name and another UID starts its own.
 type accountTotals struct {
 	uid string
-	Totals
-}
-
-// Totals are what the service has done for one account since its report
-// began: the operator copies them onto the Company's status.
-type Totals struct {
-	// BoxesMade counts the boxes made.
-	BoxesMade int64 `json:"boxesMade"`
-	// AtCapacity counts the boxes refused because a limit was reached.
-	AtCapacity int64 `json:"atCapacity"`
-	// BoxSeconds sums the seconds every box of the account has existed.
-	BoxSeconds int64 `json:"boxSeconds"`
+	boxaccount.Totals
 }
 
 func (s *Server) now() time.Time {
@@ -187,7 +176,7 @@ func (s *Server) log() *slog.Logger {
 // totalsOf is account's totals, made on first use and made again for an
 // account that is not the one of its name they were counted for. The caller
 // holds s.mu.
-func (s *Server) totalsOf(account *boxaccount.Account) *Totals {
+func (s *Server) totalsOf(account *boxaccount.Account) *boxaccount.Totals {
 	if s.totals == nil {
 		s.totals = map[string]*accountTotals{}
 	}

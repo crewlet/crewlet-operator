@@ -547,10 +547,10 @@ func TestAPausedBoxTakesNoCommandUntilItResumes(t *testing.T) {
 // memoryReporter keeps reports in memory.
 type memoryReporter struct {
 	mu      sync.Mutex
-	reports map[string]Report
+	reports map[string]boxaccount.Report
 }
 
-func (m *memoryReporter) Reports(context.Context) (map[string]Report, error) {
+func (m *memoryReporter) Reports(context.Context) (map[string]boxaccount.Report, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return maps.Clone(m.reports), nil
@@ -563,11 +563,11 @@ func (m *memoryReporter) Remove(_ context.Context, account string) error {
 	return nil
 }
 
-func (m *memoryReporter) Report(_ context.Context, account string, r *Report) error {
+func (m *memoryReporter) Report(_ context.Context, account string, r *boxaccount.Report) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.reports == nil {
-		m.reports = map[string]Report{}
+		m.reports = map[string]boxaccount.Report{}
 	}
 	m.reports[account] = *r
 	return nil
@@ -748,7 +748,7 @@ func TestABoxGoneOnItsOwnIsForgotten(t *testing.T) {
 func TestAReportIsOfOneCompany(t *testing.T) {
 	s := newService(t)
 	ctx := context.Background()
-	reporter := &memoryReporter{reports: map[string]Report{
+	reporter := &memoryReporter{reports: map[string]boxaccount.Report{
 		"nimbus": {UID: "uid-earlier", BoxesMade: 5},
 		"acme":   {UID: "uid-acme", BoxesMade: 3},
 		"gone":   {UID: "uid-gone", BoxesMade: 1},

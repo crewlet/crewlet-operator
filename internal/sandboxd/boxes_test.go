@@ -16,6 +16,7 @@ import (
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
 
+	"github.com/crewlet/crewlet-operator/internal/boxaccount"
 	"github.com/crewlet/crewlet-operator/internal/boxproto"
 )
 
@@ -202,7 +203,7 @@ func TestARemovedBoxKeepsItsQuotaUntilItsContainerStops(t *testing.T) {
 func TestAReportIsKeptAndRemovedInAConfigMap(t *testing.T) {
 	c := &ConfigMapReporter{Client: fake.NewClientset(), Namespace: "crewlet-sandboxd"}
 	ctx := context.Background()
-	want := Report{UID: "uid-nimbus", Boxes: 1, MaxBoxes: 2, BoxesMade: 4}
+	want := boxaccount.Report{UID: "uid-nimbus", Boxes: 1, MaxBoxes: 2, BoxesMade: 4}
 	for range 2 {
 		if err := c.Report(ctx, "tenants.nimbus", &want); err != nil {
 			t.Fatal(err)

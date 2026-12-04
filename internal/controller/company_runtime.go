@@ -168,11 +168,14 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	hold = cmp.Or(hold, mailHeld)
 	// Written before the engine is given a token, so the box service
 	// accepts every token the engine presents.
-	boxDue, boxHeld, err := r.reconcileBoxService(ctx, c, class)
+	boxes, boxHeld, err := r.reconcileBoxService(ctx, c, class)
 	if err != nil {
 		return 0, err
 	}
 	hold = cmp.Or(hold, boxHeld)
+	if boxes.ca != nil {
+		platform[BoxServiceCAKey] = boxes.ca
+	}
 
 	runtimeReady, err := r.reconcileWorkload(ctx, c, class,
 		&workloadInputs{keyring, tokens, operate, objects, founder, platform, mail, missing, hold, addresses})
@@ -181,7 +184,7 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	}
 	runtimeReady.ObservedGeneration = c.Generation
 	meta.SetStatusCondition(&c.Status.Conditions, runtimeReady)
-	return sooner(boxDue, mail.due()), nil
+	return sooner(boxes.due, mail.due()), nil
 }
 
 // workloadInputs is what the data pods are started from, as

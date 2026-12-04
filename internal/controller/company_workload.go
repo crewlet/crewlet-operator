@@ -566,6 +566,7 @@ func podTemplate(
 	if err != nil {
 		return nil, err
 	}
+	withBoxServiceCA(class, bootstrapSecretName(c), spec, container)
 	spec.WithContainers(container).
 		WithVolumes(
 			configVolume(bootstrapSecretName(c)),
@@ -899,7 +900,11 @@ func engineEnv(
 	// engine's Service, which any data pod behind it serves (ADR-0014).
 	boxes := render.UsesBoxService(class)
 	if boxes {
-		env = append(env, literal(envBridgeURL, boxEngineURL(c)))
+		env = append(env,
+			literal(envBridgeURL, boxEngineURL(c)),
+			// The system's authorities and the box service's, which the
+			// engine dials over https (withBoxServiceCA).
+			literal(envSSLCertDir, systemCertDir+":"+boxServiceCADir))
 	}
 
 	if t := class.Spec.Telemetry; t.OTLPEndpoint != "" {

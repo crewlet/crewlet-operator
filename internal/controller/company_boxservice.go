@@ -244,35 +244,58 @@ func boxServiceSettings(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.E
 	}
 }
 
+// boxService is what one reconcile decided about a Company's box service:
+// the authority its engine pods trust the service by, nil where the class
+// names none, and how soon its next step is due, or 0.
+type boxService struct {
+	ca  []byte
+	due time.Duration
+}
+
 // reconcileBoxService keeps the Company's account in the box service's
-// namespace its class names and the engine's token beside the engine,
-// deletes any account it left elsewhere and the token where the class names
-// no service, and returns how soon a rotation takes its next step. A Secret
-// of either name the operator did not make, or a write the API server
-// refuses, holds the pods back.
+// namespace its class names and the engine's token beside the engine, grants
+// the service the Company's boxes namespace, keeps the certificate it serves,
+// and copies its report onto the status; it deletes any account it left
+// elsewhere, and the token and the grant where the class names no service. A
+// Secret of either name the operator did not make, or a write the API server
+// refuses, holds the pods back; a grant it refuses is reported alone.
 func (r *CompanyReconciler) reconcileBoxService(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
-) (time.Duration, *held, error) {
+) (boxService, *held, error) {
 	key, enabled := boxServiceAccount(c, class)
 	if err := r.deleteBoxServiceAccounts(ctx, r.Client, c, key); err != nil {
-		return 0, nil, err
+		return boxService{}, nil, err
+	}
+	notBound, err := r.reconcileBoxServiceBinding(ctx, c, class)
+	if err != nil {
+		return boxService{}, nil, err
 	}
 	tokenKey := types.NamespacedName{Namespace: engineNamespace(c), Name: render.BoxServiceTokenSecretName(c)}
 	if !enabled {
-		return 0, nil, r.deleteControlled(ctx, c, secretGVK, tokenKey.Name)
+		clearBoxServiceStatus(c)
+		return boxService{}, nil, r.deleteControlled(ctx, c, secretGVK, tokenKey.Name)
 	}
 	if c.Status.Namespaces.Boxes == "" {
 		// The class requires namespaces mode PerCompany, which runs no
 		// engine before both namespaces are guarded.
-		return 0, nil, fmt.Errorf("company %s/%s has no boxes namespace in its status", c.Namespace, c.Name)
+		return boxService{}, nil, fmt.Errorf("company %s/%s has no boxes namespace in its status", c.Namespace, c.Name)
+	}
+	ca, err := r.reconcileBoxServiceTLS(ctx, class)
+	if err != nil {
+		return boxService{}, &held{
+			reason: crewletaiv1alpha1.ReasonBoxServiceAccountNotPublished,
+			message: fmt.Sprintf("The operator could not keep the certificate box service %s/%s serves with, which "+
+				"the engine trusts it by: %s The pods are held as they are.", class.Spec.BoxService.Namespace,
+				class.Spec.BoxService.ServiceName, ended(err.Error())),
+		}, nil
 	}
 	account, hold, err := r.readCompanySecret(ctx, c, key, "no Company's box service account labels")
 	if hold != nil || err != nil {
-		return 0, hold, err
+		return boxService{}, hold, err
 	}
 	token, hold, err := r.readCompanySecret(ctx, c, tokenKey, "no Company's box service token labels")
 	if hold != nil || err != nil {
-		return 0, hold, err
+		return boxService{}, hold, err
 	}
 
 	digests := map[string]string{}
@@ -288,11 +311,11 @@ func (r *CompanyReconciler) reconcileBoxService(
 	kept, due, err := rotation.step(digests, now, time.Duration(class.Spec.BoxService.TokenRotationSeconds)*time.Second,
 		newBoxServiceToken)
 	if err != nil {
-		return 0, nil, err
+		return boxService{}, nil, err
 	}
 	settings, err := json.Marshal(boxServiceSettings(c, class))
 	if err != nil {
-		return 0, nil, fmt.Errorf("encoding the box service account of Company %s/%s: %w", c.Namespace, c.Name, err)
+		return boxService{}, nil, fmt.Errorf("encoding the box service account of Company %s/%s: %w", c.Namespace, c.Name, err)
 	}
 	data := map[string][]byte{boxaccount.SettingsKey: settings}
 	for id, digest := range kept {
@@ -306,7 +329,7 @@ func (r *CompanyReconciler) reconcileBoxService(
 	labels[boxaccount.Label] = boxaccount.LabelValue
 	// The account first: the service knows a token before the engine has it.
 	if hold, err := r.writeCompanySecret(ctx, class, key, account, labels, annotations, boxServiceRecord, data); hold != nil || err != nil {
-		return 0, hold, err
+		return boxService{}, hold, err
 	}
 	tokenData := map[string][]byte{render.BoxServiceTokenKey: []byte(rotation.active.value)}
 	tokenAnnotations := map[string]string{boxServiceTokenIDAnno: rotation.active.id}
@@ -316,7 +339,13 @@ func (r *CompanyReconciler) reconcileBoxService(
 	}
 	hold, err = r.writeCompanySecret(ctx, class, tokenKey, token, labelsFor(c, componentBoxService), tokenAnnotations,
 		[]string{boxServiceTokenIDAnno, boxServiceNextTokenIDAno}, tokenData)
-	return due, hold, err
+	if hold != nil || err != nil {
+		return boxService{}, hold, err
+	}
+	if err := r.reportBoxService(ctx, c, class, key, notBound); err != nil {
+		return boxService{}, nil, err
+	}
+	return boxService{ca: ca, due: sooner(due, boxServiceRefresh)}, nil, nil
 }
 
 // readCompanySecret reads a Secret the operator keeps for the Company from the

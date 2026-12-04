@@ -41,7 +41,7 @@ spec:
             fieldRef:
               fieldPath: metadata.namespace
         # The image this container runs, which every box copies its agent
-        # from: kustomize's image setting rewrites both.
+        # from: the kustomization's replacement copies it here.
         - name: AGENT_IMAGE
           value: crewlet-sandboxd:latest
         ports:

@@ -1,0 +1,40 @@
+# The manager's rights for an EngineClass with a box service (ADR-0014): to
+# grant the service crewlet-box-runner in each company's boxes namespace,
+# which it may bind without holding the role's rights itself, and to read
+# the service's report of each company. Installed with the service, so that
+# an install that runs none never holds them; the manager-writes admission
+# policy holds every RoleBinding it writes to that one grant.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: crewlet-operator-box-service
+  labels:
+    app.kubernetes.io/name: crewlet-operator
+    app.kubernetes.io/managed-by: kustomize
+rules:
+- apiGroups: [rbac.authorization.k8s.io]
+  resources: [rolebindings]
+  verbs: [get, create, patch, delete]
+- apiGroups: [rbac.authorization.k8s.io]
+  resources: [clusterroles]
+  resourceNames: [crewlet-box-runner]
+  verbs: [bind]
+- apiGroups: [""]
+  resources: [configmaps]
+  verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: crewlet-operator-box-service
+  labels:
+    app.kubernetes.io/name: crewlet-operator
+    app.kubernetes.io/managed-by: kustomize
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: crewlet-operator-box-service
+subjects:
+- kind: ServiceAccount
+  name: crewlet-operator-controller-manager
+  namespace: crewlet-operator-system

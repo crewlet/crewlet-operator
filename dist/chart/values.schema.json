@@ -27,6 +27,27 @@
         }
       }
     },
+    "sandboxd": {
+      "type": "object",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "namespace": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"},
+        "name": {
+          "description": "The Service, ServiceAccount and Deployment, a DNS label short enough for its -tls Secret.",
+          "type": "string", "maxLength": 59, "pattern": "^[a-z]([-a-z0-9]*[a-z0-9])?$"
+        },
+        "image": {
+          "type": "object",
+          "properties": {
+            "repository": {"type": "string", "minLength": 1},
+            "tag": {"type": "string"},
+            "pullPolicy": {"enum": ["Always", "IfNotPresent", "Never"]}
+          }
+        },
+        "maxBoxes": {"type": "integer", "minimum": 1},
+        "resources": {"type": "object"}
+      }
+    },
     "companyNamespaces": {
       "type": "object",
       "properties": {

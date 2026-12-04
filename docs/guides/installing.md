@@ -194,6 +194,29 @@ ServiceAccount (with `config/company-namespaces`, those of
 cluster's administrators are usually not in that group, and are held to the
 policy like anyone else.
 
+### A box service for each company's boxes
+
+An EngineClass with `spec.boxService` runs every box of its companies on a
+box service, in each company's boxes namespace rather than the engine pod
+([Box service](../concepts/runtime.md#box-service)). The chart installs the
+one that ships with the operator, `crewlet-sandboxd`, with
+`sandboxd.enabled: true`, beside the manager's rights to grant it each boxes
+namespace and read its reports; `config/sandboxd` installs the same beside
+`dist/install.yaml`, naming the manager as `config/default` does. Such a
+class needs `companyNamespaces.enabled` too:
+
+```yaml
+companyNamespaces:
+  enabled: true
+sandboxd:
+  enabled: true
+  maxBoxes: 20   # the most boxes it runs at once across every company
+```
+
+Without the manager's rights, such a class's Companies report
+`BoxServiceReported=False` with `BoxServiceNotBound`, and the service makes
+no box for them.
+
 ## Install
 
 ```bash

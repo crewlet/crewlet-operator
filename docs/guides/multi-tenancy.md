@@ -196,7 +196,9 @@ Units, LLMProviders, MCPServers and the Secrets they reference stay in the
 Company's namespace, and so does the API access Secret
 (`status.apiAccessSecretRef`). A value `spec.runtime.env` takes from a Secret
 is copied into the engine's bootstrap Secret, since a pod reads Secrets of
-its own namespace only. Boxes still run in the engine pod.
+its own namespace only. Boxes run in the boxes namespace where the class
+names a box service ([Box service](../concepts/runtime.md#box-service)), and
+in the engine pod otherwise.
 
 Two things a class with this mode does differently:
 

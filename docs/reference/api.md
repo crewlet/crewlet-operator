@@ -795,6 +795,30 @@ _Appears in:_
 | `tokenRotationSeconds` _integer_ | tokenRotationSeconds is how long a company's engine presents one token<br />before the operator rotates it. A rotation adds the new token's<br />digest to the company's account, gives the engine the token a minute<br />later, through its secret store and without a restart, and removes<br />the old digest an hour after that. Unset, a token is replaced only<br />when its digest leaves the account. |  | Minimum: 86400 <br />Optional: \{\} <br /> |
 
 
+#### BoxServiceStatus
+
+
+
+BoxServiceStatus is the company's account on its class's box service, as
+the service last reported it: its boxes now, and its running totals.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [CompanyStatus](#companystatus)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `reportedAt` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | reportedAt is when the service wrote the report. A report that stops<br />moving is a service that stopped serving the company<br />(BoxServiceReported says so). |  | Required: \{\} <br /> |
+| `boxes` _integer_ | boxes is how many boxes the company has, running or paused. |  | Minimum: 0 <br />Required: \{\} <br /> |
+| `paused` _integer_ | paused is how many of them are paused. |  | Minimum: 0 <br />Required: \{\} <br /> |
+| `maxBoxes` _integer_ | maxBoxes is how many boxes the company may have at once. |  | Minimum: 0 <br />Required: \{\} <br /> |
+| `boxesMade` _integer_ | boxesMade counts the boxes the service has made for the company. |  | Minimum: 0 <br />Required: \{\} <br /> |
+| `atCapacity` _integer_ | atCapacity counts the boxes the service refused the company because a<br />limit was reached: the company's, the service's or the cluster's. |  | Minimum: 0 <br />Required: \{\} <br /> |
+| `boxSeconds` _integer_ | boxSeconds sums the seconds every box of the company has existed. |  | Minimum: 0 <br />Required: \{\} <br /> |
+
+
 #### BoxSize
 
 
@@ -1328,7 +1352,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Ready (the summary), Accepted, RuntimeReady,<br />SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and<br />EngineHealthy, IdentityClaimed, SeatsPlaced and UsageTotalsReported,<br />which it does not. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Ready (the summary), Accepted, RuntimeReady,<br />SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and<br />EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported and<br />BoxServiceReported, which it does not. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 | `observedGeneration` _integer_ | observedGeneration is the metadata.generation this status describes. |  | Minimum: 1 <br />Optional: \{\} <br /> |
 | `engine` _[EngineStatus](#enginestatus)_ | engine is what runs the company. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `topology` _[TopologyStatus](#topologystatus)_ | topology is the state of the company's pods. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -1338,6 +1362,7 @@ _Appears in:_
 | `apiAccessSecretRef` _[SecretReference](#secretreference)_ | apiAccessSecretRef names the Secret, in the Company's namespace, that<br />holds a bearer token for the engine's API under the key token<br />(APIAccessTokenKey) and the API's in-cluster base URL under the key<br />url (APIAccessURLKey). It is for the company's consumers (a control<br />plane, a dashboard); the operator uses a token of its own, so revoking<br />this one never locks the operator out. Unset where the class's<br />spec.accessToken is None, which publishes no token.<br />The token holds Crewlet's admin grant, which takes in every app, so<br />whoever holds it can rewrite the company document where the operator<br />does not manage it, reveal every value in the engine's secret store<br />(the class's platform model keys included: it is a deployment's own<br />token, not a person's machine token, which Crewlet refuses a reveal),<br />and invite or create the company's people. Grant read on this Secret<br />only to whoever may do that, by resourceNames: read on every Secret of<br />the namespace also exposes <company>-api-tokens, <company>-keyring and<br /><company>-bootstrap. |  | Optional: \{\} <br /> |
 | `apiTokens` _[APITokensStatus](#apitokensstatus)_ | apiTokens are the API tokens the engine's data pods admit, by id and SHA-256, never the value.<br />Only the operator writes it, and it decides from it whether a withdrawn token still opens the<br />engine (RuntimeReady=False, AccessTokenWithdrawn). |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `usageTotals` _[UsageTotalsStatus](#usagetotalsstatus)_ | usageTotals is the company's cumulative usage, as the engine last<br />answered GET /operate/v1/usage/totals to the operator, so that a reader<br />gets it from the Company rather than from the engine. The operator asks<br />every few minutes, only where the class sets spec.operate and the engine<br />announces the operate.usage_totals feature, and copies the answer<br />whole; an answer it could not read leaves the last one here<br />(UsageTotalsReported says why). Within one source and epoch no total<br />here ever decreases. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `boxService` _[BoxServiceStatus](#boxservicestatus)_ | boxService is the company's account on its class's box service, as<br />the service last reported it (BoxServiceReported says how lately).<br />Unset where the class names no box service. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 
 
 #### CompanyTopology

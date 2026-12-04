@@ -2024,8 +2024,8 @@ type CompanyEndpoints struct {
 type CompanyStatus struct {
 	// conditions are Ready (the summary), Accepted, RuntimeReady,
 	// SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and
-	// EngineHealthy, IdentityClaimed, SeatsPlaced and UsageTotalsReported,
-	// which it does not.
+	// EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported and
+	// BoxServiceReported, which it does not.
 	// +optional
 	// +listType=map
 	// +listMapKey=type
@@ -2094,6 +2094,12 @@ type CompanyStatus struct {
 	// here ever decreases.
 	// +optional
 	UsageTotals UsageTotalsStatus `json:"usageTotals,omitzero"`
+
+	// boxService is the company's account on its class's box service, as
+	// the service last reported it (BoxServiceReported says how lately).
+	// Unset where the class names no box service.
+	// +optional
+	BoxService BoxServiceStatus `json:"boxService,omitzero"`
 }
 
 // UsageTotalsStatus is one answer of the engine's GET /operate/v1/usage/totals.
