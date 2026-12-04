@@ -2044,6 +2044,50 @@ spec:
                     type: array
                     x-kubernetes-list-type: atomic
                 type: object
+              backup:
+                description: |-
+                  backup is what became of the company's scheduled backups, where its
+                  class sets spec.backup: when the operator last asked for one, when
+                  the newest one taken and the newest one shipped were taken, and the
+                  last failure.
+                minProperties: 1
+                properties:
+                  job:
+                    description: job is the shipper Job of the newest backup.
+                    maxLength: 63
+                    minLength: 1
+                    type: string
+                  lastAttemptTime:
+                    description: |-
+                      lastAttemptTime is when the operator last asked the engine for a
+                      backup, whatever came of it.
+                    format: date-time
+                    type: string
+                  lastFailure:
+                    description: lastFailure says why the last backup that failed
+                      did.
+                    maxLength: 2048
+                    minLength: 1
+                    type: string
+                  lastFailureTime:
+                    description: |-
+                      lastFailureTime is when the last backup that could not be taken or
+                      shipped failed; lastFailure says why.
+                    format: date-time
+                    type: string
+                  lastSuccessfulTime:
+                    description: |-
+                      lastSuccessfulTime is when the engine took the newest backup the
+                      shipper shipped: the age BackupCurrent measures.
+                    format: date-time
+                    type: string
+                  lastTakenTime:
+                    description: |-
+                      lastTakenTime is when the engine took the newest backup the operator
+                      asked for, as its manifest says (taken_at).
+                    format: date-time
+                    type: string
+                type: object
               boxService:
                 description: |-
                   boxService is the company's account on its class's box service, as
@@ -2107,8 +2151,8 @@ spec:
                 description: |-
                   conditions are Ready (the summary), Accepted, RuntimeReady,
                   SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and
-                  EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported and
-                  BoxServiceReported, which it does not.
+                  EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported,
+                  BoxServiceReported and BackupCurrent, which it does not.
                 items:
                   description: Condition contains details for one aspect of the current
                     state of this API Resource.
