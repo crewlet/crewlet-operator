@@ -280,19 +280,40 @@ var _ = Describe("A class's box service", func() {
 		)), "the engine pods may not reach the service")
 	})
 
-	It("removes the service's boxes from the boxes namespace once the class stops naming it", func() {
-		class := boxServiceClass()
-		c := reconciled(newBoxCompany(class.Name))
-		DeferCleanup(func() { release(c) })
-		boxes := c.Status.Namespaces.Boxes
-		byService := map[string]string{managedByLabel: boxaccount.ManagedBy}
-		box := &corev1.Pod{Namespace: boxes, Name: "box-1", Labels: byService, Spec: corev1.PodSpec{
+	byService := map[string]string{managedByLabel: boxaccount.ManagedBy}
+	// boxPod is a pod of the service's in the boxes namespace, as the
+	// namespace's restricted Pod Security level admits it.
+	boxPod := func(boxes, name string) *corev1.Pod {
+		return &corev1.Pod{Namespace: boxes, Name: name, Labels: byService, Spec: corev1.PodSpec{
 			SecurityContext: &corev1.PodSecurityContext{RunAsNonRoot: new(true),
 				SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault}},
 			Containers: []corev1.Container{{Name: "box", Image: boxImage,
 				SecurityContext: &corev1.SecurityContext{AllowPrivilegeEscalation: new(false),
 					Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}}}},
 		}}
+	}
+	// stopNamingTheService has the class name no box service.
+	stopNamingTheService := func(class *crewletaiv1alpha1.EngineClass) {
+		GinkgoHelper()
+		latest := &crewletaiv1alpha1.EngineClass{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(class), latest)).To(Succeed())
+		latest.Spec.BoxService = crewletaiv1alpha1.BoxServiceSettings{}
+		Expect(k8sClient.Update(ctx, latest)).To(Succeed())
+	}
+	// grantRecord is the boxes namespace's record of a box service's grant.
+	grantRecord := func(boxes string) string {
+		GinkgoHelper()
+		ns := &corev1.Namespace{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Name: boxes}, ns)).To(Succeed())
+		return ns.Annotations[boxServiceGrantAnnotation]
+	}
+
+	It("removes the service's boxes from the boxes namespace once the class stops naming it", func() {
+		class := boxServiceClass()
+		c := reconciled(newBoxCompany(class.Name))
+		DeferCleanup(func() { release(c) })
+		boxes := c.Status.Namespaces.Boxes
+		box := boxPod(boxes, "box-1")
 		env := &corev1.Secret{Namespace: boxes, Name: "box-1-env", Labels: byService}
 		kept := &corev1.Secret{Namespace: boxes, Name: "kept-by-another",
 			Labels: map[string]string{managedByLabel: "another-controller"}}
@@ -343,6 +364,88 @@ var _ = Describe("A class's box service", func() {
 		Expect(ns.Annotations).NotTo(HaveKey(boxServiceGrantAnnotation), "the withdrawn grant is still recorded")
 	})
 
+	It("keeps the grant's record and says so until everything the service was granted and made is gone", func() {
+		class := boxServiceClass()
+		c := reconciled(newBoxCompany(class.Name))
+		DeferCleanup(func() { release(c) })
+		boxes := c.Status.Namespaces.Boxes
+		// A finalizer holds the pod, as a node holds one while its box stops.
+		held := boxPod(boxes, "box-held")
+		held.Finalizers = []string{"example.com/hold"}
+		Expect(k8sClient.Create(ctx, held)).To(Succeed())
+		letGo := func() {
+			GinkgoHelper()
+			if err := k8sClient.Get(ctx, client.ObjectKeyFromObject(held), held); apierrors.IsNotFound(err) {
+				return
+			}
+			held.Finalizers = nil
+			Expect(client.IgnoreNotFound(k8sClient.Update(ctx, held))).To(Succeed())
+		}
+		DeferCleanup(letGo)
+
+		stopNamingTheService(class)
+		result, err := newReconciler().Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.RequeueAfter).To(And(BeNumerically(">", 0), BeNumerically("<=", boxServiceWithdrawPoll)),
+			"a withdrawal still under way is not looked at again soon")
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), c)).To(Succeed())
+		err = k8sClient.Get(ctx, client.ObjectKey{Namespace: boxes, Name: boxServiceBindingName}, &rbacv1.RoleBinding{})
+		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the grant is kept while the pod stops (err=%v)", err)
+		Expect(grantRecord(boxes)).To(Equal(service+"/"+class.Spec.BoxService.ServiceName),
+			"the grant's record is gone while a pod the service made is still there")
+		reported := meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionBoxServiceReported)
+		Expect(reported).NotTo(BeNil(), "the Company does not say its withdrawal is under way")
+		Expect(reported.Status).To(Equal(metav1.ConditionFalse))
+		Expect(reported.Reason).To(Equal(crewletaiv1alpha1.ReasonBoxServiceNotWithdrawn))
+		Expect(reported.Message).To(ContainSubstring("still there: Pod box-held."))
+
+		letGo()
+		c = reconciled(c)
+		Expect(grantRecord(boxes)).To(BeEmpty(), "the grant's record outlives everything it granted")
+		Expect(meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionBoxServiceReported)).To(BeNil())
+	})
+
+	It("keeps the grant and its record, and says so, while it may not remove the grant", func() {
+		class := boxServiceClass()
+		c := reconciled(newBoxCompany(class.Name))
+		DeferCleanup(func() { release(c) })
+		boxes := c.Status.Namespaces.Boxes
+		stopNamingTheService(class)
+
+		watching, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+		Expect(err).NotTo(HaveOccurred())
+		forbidden := newReconciler()
+		forbidden.APIReader = interceptor.NewClient(watching, interceptor.Funcs{
+			Get: func(ctx context.Context, cl client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+				if m, ok := obj.(*metav1.PartialObjectMetadata); ok && m.GroupVersionKind().Kind == "RoleBinding" {
+					return apierrors.NewForbidden(rbacv1.Resource("rolebindings"), key.Name,
+						errors.New("the manager has no box service rights"))
+				}
+				return cl.Get(ctx, key, obj, opts...)
+			},
+		})
+		result, err := forbidden.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.RequeueAfter).To(And(BeNumerically(">", 0), BeNumerically("<=", forbiddenRetry)),
+			"a withdrawal the operator may not make is not tried again")
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), c)).To(Succeed())
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: boxes, Name: boxServiceBindingName}, &rbacv1.RoleBinding{})).
+			To(Succeed(), "the grant is gone though its read was forbidden")
+		Expect(grantRecord(boxes)).NotTo(BeEmpty(), "the record of a grant the operator may not remove is gone")
+		reported := meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionBoxServiceReported)
+		Expect(reported).NotTo(BeNil(), "the Company does not say its grant could not be withdrawn")
+		Expect(reported.Status).To(Equal(metav1.ConditionFalse))
+		Expect(reported.Reason).To(Equal(crewletaiv1alpha1.ReasonBoxServiceNotWithdrawn))
+		Expect(reported.Message).To(ContainSubstring("may not remove"))
+
+		By("finishing once the operator may")
+		c = reconciled(c)
+		err = k8sClient.Get(ctx, client.ObjectKey{Namespace: boxes, Name: boxServiceBindingName}, &rbacv1.RoleBinding{})
+		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the service keeps its grant without the class naming it (err=%v)", err)
+		Expect(grantRecord(boxes)).To(BeEmpty())
+		Expect(meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionBoxServiceReported)).To(BeNil())
+	})
+
 	It("reads no grant for a company whose class never named a service", func() {
 		class := boxServiceClass()
 		latest := &crewletaiv1alpha1.EngineClass{}
@@ -354,25 +457,30 @@ var _ = Describe("A class's box service", func() {
 
 		watching, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
 		Expect(err).NotTo(HaveOccurred())
+		// Once the boxes namespace exists, the cache answers whether it holds
+		// a grant: the API server is asked nothing of it on every reconcile.
+		var boxes string
 		refusing := newReconciler()
 		refusing.APIReader = interceptor.NewClient(watching, interceptor.Funcs{
 			Get: func(ctx context.Context, cl client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
 				_, binding := obj.(*rbacv1.RoleBinding)
-				if m, ok := obj.(*metav1.PartialObjectMetadata); ok && m.GroupVersionKind().Kind == "RoleBinding" {
-					binding = true
-				}
-				if binding {
+				m, partial := obj.(*metav1.PartialObjectMetadata)
+				switch {
+				case binding || partial && m.GroupVersionKind().Kind == "RoleBinding":
 					return errors.New("a RoleBinding was read")
+				case partial && m.GroupVersionKind().Kind == "Namespace" && boxes != "" && key.Name == boxes:
+					return errors.New("the boxes namespace's grant record was read from the API server")
 				}
 				return cl.Get(ctx, key, obj, opts...)
 			},
 		})
-		for range 2 {
+		for range 3 {
 			_, err := refusing.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
 			Expect(err).NotTo(HaveOccurred())
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), c)).To(Succeed())
+			boxes = c.Status.Namespaces.Boxes
 		}
-		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), c)).To(Succeed())
-		Expect(c.Status.Namespaces.Boxes).NotTo(BeEmpty(), "the company has no boxes namespace to read a grant in")
+		Expect(boxes).NotTo(BeEmpty(), "the company has no boxes namespace to read a grant in")
 	})
 
 	It("copies the service's report of the company onto its status, and says when it stops", func() {

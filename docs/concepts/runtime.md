@@ -1532,11 +1532,17 @@ service made there (`app.kubernetes.io/managed-by: crewlet-sandboxd`), boxes
 that would otherwise run on with no service to remove them. It records the
 grant on the boxes namespace (`crewlet.ai/box-service-grant`, the service's
 `<namespace>/<serviceName>`) before it makes it, and removes the record
-only once all of that is gone, so a grant is withdrawn even where every
-reconcile since it was made stopped short. A Secret of either name it did not make is
-never written over (`RuntimeReady=False NameConflict`), and one it cannot
-write, in a namespace that does not exist, say, holds the pods back as they
-are (`RuntimeReady=False BoxServiceAccountNotPublished`).
+only once a fresh look finds all of that gone, so a grant is withdrawn even
+where every reconcile since it was made stopped short. Until then the
+Company reports `BoxServiceReported=False BoxServiceNotWithdrawn`: what is
+still there, a box's pod given its second to stop, say, looked at again
+every five seconds, or, where the API server forbids the operator to read
+or remove it, why, tried again every minute. A Company whose class never
+named a service reads the record from the operator's cache, so it asks the
+API server nothing. A Secret of either name it did not make is never written
+over (`RuntimeReady=False NameConflict`), and one it cannot write, in a
+namespace that does not exist, say, holds the pods back as they are
+(`RuntimeReady=False BoxServiceAccountNotPublished`).
 
 **The way between them.** The operator wires each company's engine to the
 service:
@@ -1563,8 +1569,9 @@ service:
   authority handed over from stays in `ca.crt`, its key dropped, for a
   month more, so an engine pod that restarts on the new authorities still
   trusts the certificate the service serves until it reads the new one. A
-  Secret of that name the operator did not make is the platform's own certificate, from cert-manager say: the
-  operator leaves it as it is and gives the engines its `ca.crt`.
+  Secret of that name the operator did not make is the platform's own
+  certificate, from cert-manager say: the operator leaves it as it is and
+  gives the engines its `ca.crt`.
 - **Network.** Under `networkPolicy.mode: Isolated` the engine pods may
   reach the service's namespace on its port, and the boxes namespace's
   policy already admits a box to the engine's public port and nothing else

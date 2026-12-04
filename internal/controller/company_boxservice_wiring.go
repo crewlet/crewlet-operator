@@ -2,6 +2,7 @@ package controller
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -17,6 +18,7 @@ import (
 	"math/big"
 	"net"
 	"slices"
+	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -132,34 +134,16 @@ func boxServiceHost(s *crewletaiv1alpha1.BoxServiceSettings) string {
 }
 
 // reconcileBoxServiceBinding grants the class's box service BoxRunnerRole in
-// the Company's boxes namespace, and nowhere else, or removes the grant and
-// the service's boxes where the class names no service. The service's ServiceAccount is named as its
-// Service. A grant the API server refuses (the manager was given no right to
-// bind the role) is reported, and holds nothing else back.
+// the Company's boxes namespace, and nowhere else. The service's
+// ServiceAccount is named as its Service. A grant the API server refuses
+// (the manager was given no right to bind the role) is reported, and holds
+// nothing else back.
 func (r *CompanyReconciler) reconcileBoxServiceBinding(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 ) (string, error) {
 	boxes := c.Status.Namespaces.Boxes
 	if boxes == "" {
 		return "", nil
-	}
-	if !render.UsesBoxService(class) {
-		// The record and the condition are kept while a grant may exist and
-		// cleared once what it left is gone: without either there is no
-		// grant to read, which an install without the box service's rights
-		// would be refused.
-		recorded, err := r.boxServiceGrant(ctx, boxes)
-		if err != nil {
-			return "", err
-		}
-		reported := meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionBoxServiceReported) != nil
-		if !reported && recorded[boxServiceGrantAnnotation] == "" {
-			return "", nil
-		}
-		if err := r.withdrawBoxService(ctx, boxes); err != nil {
-			return "", err
-		}
-		return "", r.recordBoxServiceGrant(ctx, boxes, recorded, "")
 	}
 	s := &class.Spec.BoxService
 	existing := &metav1.PartialObjectMetadata{}
@@ -173,7 +157,7 @@ func (r *CompanyReconciler) reconcileBoxServiceBinding(
 	case err != nil && !apierrors.IsNotFound(err) && !apierrors.IsForbidden(err):
 		return "", fmt.Errorf("reading RoleBinding %s/%s: %w", boxes, boxServiceBindingName, err)
 	}
-	recorded, err := r.boxServiceGrant(ctx, boxes)
+	recorded, err := r.boxServiceGrant(ctx, r.APIReader, boxes)
 	if err != nil {
 		return "", err
 	}
@@ -194,12 +178,12 @@ func (r *CompanyReconciler) reconcileBoxServiceBinding(
 	return "", err
 }
 
-// boxServiceGrant reads the annotations of the boxes namespace from the API
-// server: nil where the namespace is gone, and every grant in it with it.
-func (r *CompanyReconciler) boxServiceGrant(ctx context.Context, boxes string) (map[string]string, error) {
+// boxServiceGrant reads the annotations of the boxes namespace through
+// reader: nil where the namespace is gone, and every grant in it with it.
+func (r *CompanyReconciler) boxServiceGrant(ctx context.Context, reader client.Reader, boxes string) (map[string]string, error) {
 	ns := &metav1.PartialObjectMetadata{}
 	ns.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("Namespace"))
-	err := r.APIReader.Get(ctx, types.NamespacedName{Name: boxes}, ns)
+	err := reader.Get(ctx, types.NamespacedName{Name: boxes}, ns)
 	switch {
 	case apierrors.IsNotFound(err):
 		return nil, nil
@@ -239,32 +223,106 @@ func (r *CompanyReconciler) recordBoxServiceGrant(
 	return nil
 }
 
+// boxServiceWithdrawPoll is how soon a withdrawal is looked at again while
+// what it removes is still there: a box's pod has a second to stop.
+const boxServiceWithdrawPoll = 5 * time.Second
+
+// grantLeft is what is left of a box service's grant the class no longer
+// names: why it is not all gone, and how soon to look again; zero once gone.
+type grantLeft struct {
+	message string
+	again   time.Duration
+}
+
+// withdrawBoxServiceGrant withdraws the grant of a box service the class no
+// longer names from the Company's boxes namespace, and removes everything the
+// service made there, and the grant's record once a fresh look finds none of
+// it left. The record and the BoxServiceReported condition are kept until
+// then: without either there is no grant to look for, which an install
+// without the box service's rights would be refused.
+func (r *CompanyReconciler) withdrawBoxServiceGrant(ctx context.Context, c *crewletaiv1alpha1.Company) (grantLeft, error) {
+	boxes := c.Status.Namespaces.Boxes
+	if boxes == "" {
+		return grantLeft{}, nil
+	}
+	if meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionBoxServiceReported) == nil {
+		// A class that never named a service is the common case, and the
+		// cache answers it. A record the cache holds no copy of yet is
+		// read on the reconcile its arrival brings (namespaceChanged).
+		cached, err := r.boxServiceGrant(ctx, r.Client, boxes)
+		if err != nil || cached[boxServiceGrantAnnotation] == "" {
+			return grantLeft{}, err
+		}
+	}
+	recorded, err := r.boxServiceGrant(ctx, r.APIReader, boxes)
+	if err != nil || recorded == nil {
+		return grantLeft{}, err
+	}
+	service := cmp.Or(recorded[boxServiceGrantAnnotation], "the class named")
+	left, err := r.withdrawBoxService(ctx, boxes)
+	switch {
+	case apierrors.IsForbidden(err):
+		return grantLeft{again: forbiddenRetry, message: fmt.Sprintf("The class names no box service, and the "+
+			"operator may not remove what box service %s was granted in the Company's boxes namespace %s "+
+			"(RoleBinding %s, and the service's pods and Secrets): %s It keeps the grant's record and tries "+
+			"again every minute: give the manager its box service rights again (the chart's sandboxd.enabled, "+
+			"or config/sandboxd).", service, boxes, boxServiceBindingName, ended(err.Error()))}, nil
+	case err != nil:
+		return grantLeft{}, err
+	case len(left) > 0:
+		return grantLeft{again: boxServiceWithdrawPoll, message: fmt.Sprintf("The class names no box service, "+
+			"and the operator is removing what box service %s was granted and made in the Company's boxes "+
+			"namespace %s; still there: %s.", service, boxes, strings.Join(left, ", "))}, nil
+	}
+	return grantLeft{}, r.recordBoxServiceGrant(ctx, boxes, recorded, "")
+}
+
 // withdrawBoxService removes what a box service the class no longer names
 // left in the Company's boxes namespace: the operator's grant first, so the
 // service makes nothing there any more, then every pod and Secret it made,
-// which nothing else would remove.
-func (r *CompanyReconciler) withdrawBoxService(ctx context.Context, boxes string) error {
+// which nothing else would remove. It returns what a second look still
+// finds there, a pod given its second to stop, say.
+func (r *CompanyReconciler) withdrawBoxService(ctx context.Context, boxes string) ([]string, error) {
+	if _, err := r.boxServiceLeft(ctx, boxes, true); err != nil {
+		return nil, err
+	}
+	return r.boxServiceLeft(ctx, boxes, false)
+}
+
+// boxServiceLeft reads, from the API server, the operator's grant of a box
+// service in the boxes namespace and every pod and Secret the service made
+// there, deleting each where remove is set, and names them. A RoleBinding of
+// the grant's name that is not the operator's is no grant of its own.
+func (r *CompanyReconciler) boxServiceLeft(ctx context.Context, boxes string, remove bool) ([]string, error) {
+	var left []string
 	binding := &metav1.PartialObjectMetadata{}
 	binding.SetGroupVersionKind(rbacv1.SchemeGroupVersion.WithKind("RoleBinding"))
 	err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: boxes, Name: boxServiceBindingName}, binding)
 	switch {
 	case err == nil && binding.Labels[managedByLabel] == FieldOwner:
+		left = append(left, "RoleBinding "+boxServiceBindingName)
 		uid := binding.UID
-		if err := client.IgnoreNotFound(r.Delete(ctx, binding, client.Preconditions{UID: &uid})); err != nil {
-			return fmt.Errorf("deleting RoleBinding %s/%s: %w", boxes, boxServiceBindingName, err)
+		if remove {
+			if err := client.IgnoreNotFound(r.Delete(ctx, binding, client.Preconditions{UID: &uid})); err != nil {
+				return nil, fmt.Errorf("deleting RoleBinding %s/%s: %w", boxes, boxServiceBindingName, err)
+			}
 		}
-	case err != nil && !apierrors.IsNotFound(err) && !apierrors.IsForbidden(err):
-		return fmt.Errorf("reading RoleBinding %s/%s: %w", boxes, boxServiceBindingName, err)
+	case err != nil && !apierrors.IsNotFound(err):
+		return nil, fmt.Errorf("reading RoleBinding %s/%s: %w", boxes, boxServiceBindingName, err)
 	}
 	for _, kind := range []string{"Pod", secretGVK.Kind} {
 		list := &metav1.PartialObjectMetadataList{}
 		list.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind(kind + "List"))
 		if err := r.APIReader.List(ctx, list, client.InNamespace(boxes),
 			client.MatchingLabels{managedByLabel: boxaccount.ManagedBy}); err != nil {
-			return fmt.Errorf("listing the box service's %ss in %s: %w", kind, boxes, err)
+			return nil, fmt.Errorf("listing the box service's %ss in %s: %w", kind, boxes, err)
 		}
 		for i := range list.Items {
 			obj := &list.Items[i]
+			left = append(left, kind+" "+obj.Name)
+			if !remove {
+				continue
+			}
 			obj.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind(kind))
 			uid := obj.UID
 			// A box's processes have the second the service gives them.
@@ -273,11 +331,11 @@ func (r *CompanyReconciler) withdrawBoxService(ctx context.Context, boxes string
 				opts = append(opts, client.GracePeriodSeconds(1))
 			}
 			if err := client.IgnoreNotFound(r.Delete(ctx, obj, opts...)); err != nil {
-				return fmt.Errorf("deleting %s %s/%s of the box service: %w", kind, boxes, obj.Name, err)
+				return nil, fmt.Errorf("deleting %s %s/%s of the box service: %w", kind, boxes, obj.Name, err)
 			}
 		}
 	}
-	return nil
+	return left, nil
 }
 
 // reconcileBoxServiceTLS keeps the service's authorities and its TLS Secret,
@@ -739,8 +797,16 @@ func count32[T int | int32](n T) *int32 { return new(int32(min(max(int64(n), 0),
 func count64(n int64) *int64 { return new(max(n, 0)) }
 
 // clearBoxServiceStatus removes what a class's box service reported, where
-// the class names none.
-func clearBoxServiceStatus(c *crewletaiv1alpha1.Company) {
+// the class names none, and says on BoxServiceReported why its grant is not
+// all withdrawn yet, where it is not.
+func clearBoxServiceStatus(c *crewletaiv1alpha1.Company, left grantLeft) {
 	c.Status.BoxService = crewletaiv1alpha1.BoxServiceStatus{}
-	meta.RemoveStatusCondition(&c.Status.Conditions, crewletaiv1alpha1.ConditionBoxServiceReported)
+	if left.message == "" {
+		meta.RemoveStatusCondition(&c.Status.Conditions, crewletaiv1alpha1.ConditionBoxServiceReported)
+		return
+	}
+	meta.SetStatusCondition(&c.Status.Conditions, metav1.Condition{
+		Type: crewletaiv1alpha1.ConditionBoxServiceReported, Status: metav1.ConditionFalse,
+		Reason: crewletaiv1alpha1.ReasonBoxServiceNotWithdrawn, Message: left.message, ObservedGeneration: c.Generation,
+	})
 }

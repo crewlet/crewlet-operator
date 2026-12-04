@@ -282,14 +282,18 @@ func (r *CompanyReconciler) reconcileBoxService(
 	if err := r.deleteBoxServiceAccounts(ctx, r.Client, c, key); err != nil {
 		return boxService{}, nil, err
 	}
+	tokenKey := types.NamespacedName{Namespace: engineNamespace(c), Name: render.BoxServiceTokenSecretName(c)}
+	if !enabled {
+		left, err := r.withdrawBoxServiceGrant(ctx, c)
+		if err != nil {
+			return boxService{}, nil, err
+		}
+		clearBoxServiceStatus(c, left)
+		return boxService{due: left.again}, nil, r.deleteControlled(ctx, c, secretGVK, tokenKey.Name)
+	}
 	notBound, err := r.reconcileBoxServiceBinding(ctx, c, class)
 	if err != nil {
 		return boxService{}, nil, err
-	}
-	tokenKey := types.NamespacedName{Namespace: engineNamespace(c), Name: render.BoxServiceTokenSecretName(c)}
-	if !enabled {
-		clearBoxServiceStatus(c)
-		return boxService{}, nil, r.deleteControlled(ctx, c, secretGVK, tokenKey.Name)
 	}
 	if c.Status.Namespaces.Boxes == "" {
 		// The class requires namespaces mode PerCompany, which runs no
