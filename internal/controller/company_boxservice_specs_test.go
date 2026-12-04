@@ -18,6 +18,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -313,10 +314,10 @@ var _ = Describe("A class's box service", func() {
 		}
 		Expect(reported(c).Reason).To(Equal(crewletaiv1alpha1.ReasonBoxServiceNotReporting))
 
-		write := func(at time.Time) {
+		write := func(at time.Time, uid types.UID) {
 			GinkgoHelper()
-			data, err := json.Marshal(boxaccount.Report{ReportedAt: at, Boxes: 2, Paused: 1, MaxBoxes: 3,
-				BoxesMade: 7, AtCapacity: 1, BoxSeconds: 4200})
+			data, err := json.Marshal(boxaccount.Report{UID: string(uid), ReportedAt: at, Boxes: 2,
+				Paused: 1, MaxBoxes: 3, BoxesMade: 7, AtCapacity: 1, BoxSeconds: 4200})
 			Expect(err).NotTo(HaveOccurred())
 			cm := &corev1.ConfigMap{Namespace: service, Name: records + "." + boxCompany,
 				Labels: map[string]string{boxaccount.ReportLabel: boxaccount.LabelValue},
@@ -327,14 +328,20 @@ var _ = Describe("A class's box service", func() {
 				Expect(err).NotTo(HaveOccurred())
 			}
 		}
-		write(time.Now())
+		write(time.Now(), "uid-of-an-earlier-company")
+		c = reconciled(c)
+		Expect(reported(c).Reason).To(Equal(crewletaiv1alpha1.ReasonBoxServiceNotReporting),
+			"a report of an earlier Company of the name is copied")
+		Expect(c.Status.BoxService.BoxesMade).To(BeNil())
+
+		write(time.Now(), c.UID)
 		c = reconciled(c)
 		Expect(reported(c).Status).To(Equal(metav1.ConditionTrue))
 		Expect(c.Status.BoxService.Boxes).To(HaveValue(BeEquivalentTo(2)))
 		Expect(c.Status.BoxService.BoxesMade).To(HaveValue(BeEquivalentTo(7)))
 		Expect(c.Status.BoxService.BoxSeconds).To(HaveValue(BeEquivalentTo(4200)))
 
-		write(time.Now().Add(-10 * time.Minute))
+		write(time.Now().Add(-10*time.Minute), c.UID)
 		c = reconciled(c)
 		Expect(reported(c).Status).To(Equal(metav1.ConditionFalse))
 		Expect(reported(c).Reason).To(Equal(crewletaiv1alpha1.ReasonBoxServiceNotReporting))

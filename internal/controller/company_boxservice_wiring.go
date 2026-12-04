@@ -414,7 +414,8 @@ func boxServiceEgress(class *crewletaiv1alpha1.EngineClass) []*networkingv1ac.Ne
 // reportBoxService copies the service's report of the Company onto its
 // status, and says on BoxServiceReported whether it is fresh, or why there
 // is none: a grant the operator could not make (notBound), or a service
-// that wrote none lately. Neither holds anything back.
+// that wrote none lately. Neither holds anything back. A report of another
+// UID is of an earlier Company of the name, and none of this one's.
 func (r *CompanyReconciler) reportBoxService(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, account types.NamespacedName,
 	notBound string,
@@ -426,7 +427,8 @@ func (r *CompanyReconciler) reportBoxService(
 	}
 	var report boxaccount.Report
 	read := err == nil && cm.Labels[boxaccount.ReportLabel] == boxaccount.LabelValue &&
-		json.Unmarshal([]byte(cm.Data[boxaccount.ReportKey]), &report) == nil && !report.ReportedAt.IsZero()
+		json.Unmarshal([]byte(cm.Data[boxaccount.ReportKey]), &report) == nil && !report.ReportedAt.IsZero() &&
+		report.UID == string(c.UID)
 	if read {
 		c.Status.BoxService = crewletaiv1alpha1.BoxServiceStatus{
 			ReportedAt: &metav1.Time{Time: report.ReportedAt},
