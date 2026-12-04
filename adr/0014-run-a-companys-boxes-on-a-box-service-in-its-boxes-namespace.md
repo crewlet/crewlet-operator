@@ -3,7 +3,7 @@
 - **Status:** accepted
 - **Authority:** `internal/controller`, `company_boxservice.go`;
   `internal/render`, `boxservice.go`; `internal/boxaccount`;
-  `docs/concepts/runtime.md`, "Box service"
+  `internal/sandboxd`; `docs/concepts/runtime.md`, "Box service"
 - **Enforced-by:**
   - `test/crd.TestEngineClassBoxService`
   - `internal/render.TestBoxServicePlacesEveryRunInTheRemoteCell`
@@ -13,6 +13,12 @@
   - `internal/controller.TestBoxServiceTokensThatLeaveTheAccountAreReplaced`
   - `internal/boxaccount.TestAnAccountAcceptsTheTokensItHoldsTheDigestsOf`
   - the runtime suite's box service specs
+  - `internal/boxproto.TestTheWireFollowsTheEngine`
+  - `internal/sandboxd.TestTheServiceMakesBoxesOnlyInABoxesNamespace`
+  - `internal/sandboxd.TestABoxBelongsToTheAccountThatMadeIt`
+  - `internal/sandboxd.TestLimitsRefuseABoxAsAtCapacity`
+  - `internal/sandboxd.TestASweepRemovesWhatNobodyTouchesAndReportsEachAccount`
+  - `internal/sandboxd.TestABoxPodIsSizedAndPlacedByItsAccount`
 
 ## Context
 
@@ -85,6 +91,19 @@ boxes per company; whoever writes a Company states neither, so it cannot
 widen its share of the cluster. A service bounds the boxes it runs across
 every company on its own.
 
+**crewlet-sandboxd ships with the operator as such a service**, an image of
+its own built from this repository. It reads the accounts in its namespace,
+makes each box a pod in its company's boxes namespace under the class's
+image, RuntimeClass and size, refuses a box past the company's count, its
+own `--max-boxes` or a cluster with no room as at capacity, removes a box
+nobody touched for its lease, and reports each company's boxes and running
+totals in a ConfigMap of its namespace. Its identity may make pods only
+where a RoleBinding in a boxes namespace grants it the ClusterRole
+`crewlet-box-runner`, which grants nothing until bound; in its own namespace
+it reads the accounts and writes the reports alone. It reaches a box only
+through the API server's exec of its agent, never over the box's network.
+`internal/sandboxd` holds the detail.
+
 ## Consequences
 
 A run no longer reads the engine's keyring, store or volume, and the boxes
@@ -115,5 +134,5 @@ itself would need the service to write into every workload namespace. The
 token itself in the service's namespace, rather than its digest, would turn
 a read of that namespace into a way to act as every company.
 
-This record does not decide how a service isolates, places or images a box,
-how many boxes it runs at once across companies, or what it reports.
+This record does not decide how another service isolates, places or images
+a box, how many boxes it runs at once across companies, or what it reports.
