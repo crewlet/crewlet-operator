@@ -1527,7 +1527,11 @@ the Company is deleted, once its engine has stopped, and the token Secret
 when the class stops naming one. Then it also withdraws the service's grant
 in the company's boxes namespace and deletes every pod and Secret the
 service made there (`app.kubernetes.io/managed-by: crewlet-sandboxd`), boxes
-that would otherwise run on with no service to remove them. A Secret of either name it did not make is
+that would otherwise run on with no service to remove them. It records the
+grant on the boxes namespace (`crewlet.ai/box-service-grant`, the service's
+`<namespace>/<serviceName>`) before it makes it, and removes the record
+only once all of that is gone, so a grant is withdrawn even where every
+reconcile since it was made stopped short. A Secret of either name it did not make is
 never written over (`RuntimeReady=False NameConflict`), and one it cannot
 write, in a namespace that does not exist, say, holds the pods back as they
 are (`RuntimeReady=False BoxServiceAccountNotPublished`).

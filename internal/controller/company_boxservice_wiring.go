@@ -54,6 +54,12 @@ const appNameLabel = "app.kubernetes.io/name"
 // the class's box service BoxRunnerRole there.
 const boxServiceBindingName = "crewlet-box-service"
 
+// boxServiceGrantAnnotation records, on a company's boxes namespace, the box
+// service granted BoxRunnerRole there, as <namespace>/<name>. It is written
+// before the grant and removed once the grant and the service's boxes are
+// gone, so a grant is withdrawn whatever stopped the reconciles that made it.
+const boxServiceGrantAnnotation = "crewlet.ai/box-service-grant"
+
 // The certificate the operator issues a box service, and its authorities. The
 // certificate is of 90 days, issued again a month before it lapses, which the
 // service reads again when it changes. An authority is of two years: the next
@@ -138,13 +144,22 @@ func (r *CompanyReconciler) reconcileBoxServiceBinding(
 		return "", nil
 	}
 	if !render.UsesBoxService(class) {
-		// The condition is set while a class names a service and cleared once
-		// what it left is gone: without it there is nothing to read, which an
-		// install without the box service's rights would be refused.
-		if meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionBoxServiceReported) == nil {
+		// The record and the condition are kept while a grant may exist and
+		// cleared once what it left is gone: without either there is no
+		// grant to read, which an install without the box service's rights
+		// would be refused.
+		recorded, err := r.boxServiceGrant(ctx, boxes)
+		if err != nil {
+			return "", err
+		}
+		reported := meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionBoxServiceReported) != nil
+		if !reported && recorded[boxServiceGrantAnnotation] == "" {
 			return "", nil
 		}
-		return "", r.withdrawBoxService(ctx, boxes)
+		if err := r.withdrawBoxService(ctx, boxes); err != nil {
+			return "", err
+		}
+		return "", r.recordBoxServiceGrant(ctx, boxes, recorded, "")
 	}
 	s := &class.Spec.BoxService
 	existing := &metav1.PartialObjectMetadata{}
@@ -158,6 +173,13 @@ func (r *CompanyReconciler) reconcileBoxServiceBinding(
 	case err != nil && !apierrors.IsNotFound(err) && !apierrors.IsForbidden(err):
 		return "", fmt.Errorf("reading RoleBinding %s/%s: %w", boxes, boxServiceBindingName, err)
 	}
+	recorded, err := r.boxServiceGrant(ctx, boxes)
+	if err != nil {
+		return "", err
+	}
+	if err := r.recordBoxServiceGrant(ctx, boxes, recorded, s.Namespace+"/"+s.ServiceName); err != nil {
+		return "", err
+	}
 	binding := rbacv1ac.RoleBinding(boxServiceBindingName, boxes).
 		WithLabels(labelsFor(c, componentBoxService)).
 		WithRoleRef(rbacv1ac.RoleRef().WithAPIGroup(rbacv1.GroupName).WithKind("ClusterRole").WithName(BoxRunnerRole)).
@@ -170,6 +192,51 @@ func (r *CompanyReconciler) reconcileBoxServiceBinding(
 			s.Namespace, s.ServiceName, boxes, boxServiceBindingName, BoxRunnerRole, ended(err.Error())), nil
 	}
 	return "", err
+}
+
+// boxServiceGrant reads the annotations of the boxes namespace from the API
+// server: nil where the namespace is gone, and every grant in it with it.
+func (r *CompanyReconciler) boxServiceGrant(ctx context.Context, boxes string) (map[string]string, error) {
+	ns := &metav1.PartialObjectMetadata{}
+	ns.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("Namespace"))
+	err := r.APIReader.Get(ctx, types.NamespacedName{Name: boxes}, ns)
+	switch {
+	case apierrors.IsNotFound(err):
+		return nil, nil
+	case err != nil:
+		return nil, fmt.Errorf("reading Namespace %s: %w", boxes, err)
+	}
+	if ns.Annotations == nil {
+		return map[string]string{}, nil
+	}
+	return ns.Annotations, nil
+}
+
+// recordBoxServiceGrant records service as granted in the boxes namespace,
+// or no grant for "", where its annotations as read say otherwise; nothing
+// where the namespace is gone.
+func (r *CompanyReconciler) recordBoxServiceGrant(
+	ctx context.Context, boxes string, annotations map[string]string, service string,
+) error {
+	if annotations == nil || annotations[boxServiceGrantAnnotation] == service {
+		return nil
+	}
+	value := any(service)
+	if service == "" {
+		value = nil
+	}
+	patch, err := json.Marshal(map[string]any{"metadata": map[string]any{
+		"annotations": map[string]any{boxServiceGrantAnnotation: value}}})
+	if err != nil {
+		return err
+	}
+	ns := &metav1.PartialObjectMetadata{}
+	ns.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("Namespace"))
+	ns.SetName(boxes)
+	if err := r.Patch(ctx, ns, client.RawPatch(types.MergePatchType, patch), client.FieldOwner(FieldOwner)); err != nil {
+		return fmt.Errorf("recording box service %q's grant on Namespace %s: %w", service, boxes, err)
+	}
+	return nil
 }
 
 // withdrawBoxService removes what a box service the class no longer names

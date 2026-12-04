@@ -313,6 +313,36 @@ var _ = Describe("A class's box service", func() {
 		Expect(meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionBoxServiceReported)).To(BeNil())
 	})
 
+	It("withdraws a grant whose reconciles never got past it once the class stops naming the service", func() {
+		class := boxServiceClass()
+		// A Secret of the authorities' name the operator did not make holds
+		// every reconcile at the certificate, after the grant.
+		foreign := &corev1.Secret{Namespace: operatorNamespace, Name: boxServiceCAName(&class.Spec.BoxService)}
+		Expect(k8sClient.Create(ctx, foreign)).To(Succeed())
+		DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, foreign))).To(Succeed()) })
+		c := reconciled(newBoxCompany(class.Name))
+		DeferCleanup(func() { release(c) })
+		boxes := c.Status.Namespaces.Boxes
+		Expect(boxes).NotTo(BeEmpty())
+		Expect(meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionBoxServiceReported)).To(BeNil(),
+			"the reconcile got as far as the report")
+		binding := &rbacv1.RoleBinding{Namespace: boxes, Name: boxServiceBindingName}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(binding), binding)).To(Succeed())
+		ns := &corev1.Namespace{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Name: boxes}, ns)).To(Succeed())
+		Expect(ns.Annotations).To(HaveKeyWithValue(boxServiceGrantAnnotation, service+"/"+class.Spec.BoxService.ServiceName))
+
+		latest := &crewletaiv1alpha1.EngineClass{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(class), latest)).To(Succeed())
+		latest.Spec.BoxService = crewletaiv1alpha1.BoxServiceSettings{}
+		Expect(k8sClient.Update(ctx, latest)).To(Succeed())
+		c = reconciled(c)
+		err := k8sClient.Get(ctx, client.ObjectKeyFromObject(binding), binding)
+		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the service keeps its grant without the class naming it (err=%v)", err)
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Name: boxes}, ns)).To(Succeed())
+		Expect(ns.Annotations).NotTo(HaveKey(boxServiceGrantAnnotation), "the withdrawn grant is still recorded")
+	})
+
 	It("reads no grant for a company whose class never named a service", func() {
 		class := boxServiceClass()
 		latest := &crewletaiv1alpha1.EngineClass{}

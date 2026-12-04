@@ -190,7 +190,8 @@ one can hand the operator a namespace by labelling it as a company's, and
 from changing or removing the `app.kubernetes.io/component` of a namespace
 the operator created, so that no one turns a company's workload namespace
 into its boxes namespace, or its `crewlet.ai/applied-kinds` record of the
-kinds of a class's objects. It
+kinds of a class's objects or `crewlet.ai/box-service-grant` record of the
+box service it granted a boxes namespace. It
 exempts the manager by its exact user name, the release's namespace and
 ServiceAccount (with `config/company-namespaces`, those of
 `dist/install.yaml`), and the `system:masters` group alone: a managed
