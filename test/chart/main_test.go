@@ -167,8 +167,8 @@ func as(t *testing.T, user string) client.Client {
 	return impersonate(t, user, "system:serviceaccounts", "system:authenticated")
 }
 
-// impersonate is a client that acts as the user named, in the groups given
-// alone.
+// impersonate is a client that acts as the user named, in the groups given.
+// Name at least one: given none, the API server adds a ServiceAccount's own.
 func impersonate(t *testing.T, user string, groups ...string) client.Client {
 	t.Helper()
 	impersonated := rest.CopyConfig(cfg)

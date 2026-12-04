@@ -100,8 +100,8 @@ func serve(args []string) error {
 		"how long a box's agent may take to finish an answer it began, or to take what the service writes to it")
 	fs.DurationVar(&opts.MaxExecTimeout, "max-exec-timeout", 0,
 		"the longest a command runs: one asking for longer runs this long, and its answer says the service's bound "+
-			"ended it; at most --operation-timeout less --stream-timeout, which 0 is (or half --operation-timeout, "+
-			"when that is longer)")
+			"ended it; at most --operation-timeout less --stream-timeout; 0 is that difference, or half "+
+			"--operation-timeout when that is longer")
 	fs.StringVar(&opts.AgentImage, "agent-image", "", "the service's own image, whose agent every box runs")
 	fs.DurationVar(&opts.ReadyWithin, "ready-within", 45*time.Second,
 		"how long a box may take to start before it is given up: below the minute the engine waits for one")
