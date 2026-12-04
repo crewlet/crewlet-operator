@@ -1118,8 +1118,8 @@ other:
 
 | Field | Written by |
 |---|---|
-| `conditions` `Accepted`, `NamespacesReady`, `RuntimeReady`, `Exposed`, `SeatsPlaced`, `Ready` | the runtime reconciler (this page) |
-| `observedGeneration`, `engine`, `topology`, `endpoints`, `apiAccessSecretRef`, `namespaces` | the runtime reconciler |
+| `conditions` `Accepted`, `NamespacesReady`, `RuntimeReady`, `Exposed`, `SeatsPlaced`, `BackupCurrent`, `Ready` | the runtime reconciler (this page) |
+| `observedGeneration`, `engine`, `topology`, `endpoints`, `apiAccessSecretRef`, `namespaces`, `backup` | the runtime reconciler |
 | `conditions` `SecretsSynced`, `ConfigApplied`, `EngineHealthy`, `IdentityClaimed`, `OperateServed`, `UsageTotalsReported`; `config`, `usageTotals` | the config reconciler, which [applies the company document](applying.md) |
 
 `Ready` is `True` when `Accepted`, `NamespacesReady` (set only under a
@@ -1243,7 +1243,9 @@ spec:
   whole copy of the company's store. The engine keeps at most three there
   and refuses a fourth until one is moved away, and they count against the
   volume like the store itself: move each off the volume once it is written,
-  as [Backups](#backups) says of every backup.
+  as [Backups](#backups) says of every backup, or have the operator take
+  them on a schedule and ship each one ([Scheduled
+  backups](#scheduled-backups)).
 
 Each time the config reconciler reaches the engine, it asks
 `GET /operate/capabilities` with the credential and reports the answer as
@@ -1681,7 +1683,9 @@ its report and stops counting its boxes toward `--max-boxes`.
 
 ## Backups
 
-The operator takes no backup, and Crewlet needs them for more than recovery:
+Unless its class sets `spec.backup` ([Scheduled
+backups](#scheduled-backups)), the operator takes no backup, and Crewlet needs
+them for more than recovery:
 it trims every one of its state logs only behind a verified backup younger
 than its `stream.tracker_retention.backup_max_age`, 24 hours by default,
 which the operator leaves as it is
@@ -1714,6 +1718,111 @@ delete old ones from the volume: they count against its size.
 
 Crewlet's own guide, [Backups & Restore](https://github.com/crewlet/crewlet/blob/main/docs/guides/backup.md),
 covers what a backup holds and how to restore one.
+
+### Scheduled backups
+
+A class that grants the operate routes (`spec.operate`, [The operate
+grant](#the-operate-grant)) may have the operator take each company's backups
+on a schedule and hand every one to a shipper of the platform's choosing,
+which moves it off the node:
+
+```yaml
+spec:
+  operate:
+    allowedSources: [10.244.0.0/16]
+  backup:
+    intervalSeconds: 86400   # a backup a day
+    maxAgeSeconds: 129600    # BackupCurrent turns False after 36 hours
+    shipper:
+      image: registry.example.com/backup-shipper@sha256:...
+      env:
+        - { name: BACKUP_BUCKET, value: company-backups }
+      serviceAccountAnnotations:
+        cloud.example.com/identity: backup-writer
+      egress:
+        - ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+          to: [{ namespaceSelector: {}, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+        - ports: [{ protocol: TCP, port: 443 }]
+          to: [{ ipBlock: { cidr: 0.0.0.0/0, except: [10.0.0.0/8, 169.254.169.254/32] } }]
+```
+
+Once the engine runs (`RuntimeReady=True`) and a backup is due, the operator
+asks the first data pod for one, `POST /operate/v1/backup` with the operate
+credential. The engine writes it under `/var/lib/crewlet/operate-backups` on
+its data volume and answers once it is written and verified, which for a
+large store takes minutes, so the operator waits for the answer away from
+its reconcile. It then runs the shipper as a Job, `<company>-backup-<time>`,
+in the namespace the engine runs in:
+
+- **On the engine's node.** The data volume can be mounted by one node at a
+  time, so the Job's pod is pinned to the node of `<company>-data-0` by the
+  node's name. It takes the class's runtime class, priority class, node
+  selector and tolerations, but not its affinity or spread constraints,
+  which could keep it off that node.
+- **The backups and nothing else.** Only the volume's `operate-backups`
+  directory is mounted, at the path `CREWLET_BACKUP_DIR` names, writable
+  because the shipper removes each backup it shipped; the store beside it is
+  not in the pod. The pod runs as the engine's user and group, which own what
+  the engine wrote, with a read-only root filesystem and no capabilities.
+- **Its own identity.** It runs as the ServiceAccount `<company>-backup`,
+  with `serviceAccountAnnotations` and no Kubernetes token mounted. Grant it
+  the destination through your cloud's workload identity, never a credential
+  in `env`. Under EKS Pod Identity, which binds a role to a namespace and
+  ServiceAccount by an association rather than an annotation, create the
+  association for each company's `<company>-backup`.
+- **Its own network.** The NetworkPolicy `<company>-backup` admits nothing to
+  the shipper's pod and lets it out only by `egress`, so list the cluster's
+  DNS, the destination and any identity agent your cloud runs on each node
+  (EKS Pod Identity's answers at `169.254.170.23` on port 80).
+- **What it is given.** `CREWLET_BACKUP_DIR`, `CREWLET_COMPANY` (the
+  Company's name), `CREWLET_NAMESPACE` (the namespace it runs in) and the
+  class's `env`; a class may set no variable starting `CREWLET_`. Each backup
+  the engine finished is a directory there holding `manifest.json`, which
+  the engine writes last; one without it is a backup still being written or
+  one that failed.
+
+The shipper ships every finished backup, removes each once it has verified
+the copy, and exits `0` only when every one was shipped; any other exit fails
+the Job (it is tried once more first, and a pod the cluster took away is not
+counted), and what the shipper printed last is the failure's message. While a
+Job runs, the operator asks for no other backup. Past
+`shipper.activeDeadlineSeconds`, an hour by default, the Job is stopped. The
+newest finished Job is kept for you to read, for up to a week.
+
+The next backup is due `intervalSeconds` after the operator last asked for
+one, or after a failure a quarter of that, never sooner than 15 minutes. A
+directory already holding the engine's limit of backups (three by default)
+refuses the next one; the operator then runs the shipper alone, to ship what
+is there and make room, and asks again after the shorter wait. The status says
+what came of it:
+
+| Field | What |
+|---|---|
+| `status.backup.lastAttemptTime` | When the operator last asked the engine for a backup. |
+| `status.backup.lastTakenTime` | When the engine took the newest backup it was asked for (its manifest's `taken_at`). |
+| `status.backup.lastSuccessfulTime` | When the engine took the newest backup a shipper shipped: the age `BackupCurrent` measures. |
+| `status.backup.lastFailureTime`, `lastFailure` | When the last backup that could not be taken or shipped failed, and why: the engine's refusal, or the shipper's last words. |
+| `status.backup.job` | The newest backup's Job. |
+
+`BackupCurrent` compares the newest shipped backup's age with `maxAgeSeconds`:
+
+| Status | Reason | When |
+|---|---|---|
+| True | `Current` | The newest shipped backup is younger than `maxAgeSeconds`. |
+| False | `Stale` | It is older. The message names the last failure since, if any. |
+| Unknown | `NotYetShipped` | None was shipped yet, and the Company is younger than `maxAgeSeconds`. |
+| False | `NeverShipped` | None was shipped, and the Company is older than `maxAgeSeconds`. |
+
+`Ready` does not include it: a company without a recent backup still runs,
+and the condition is what to alert on. A suspended Company takes no backup,
+so its condition turns `Stale` in time. A class that stops setting
+`spec.backup` has the operator delete the Jobs, `<company>-backup` and its
+NetworkPolicy, and drop the condition; the backups already on the volume
+stay there. Each shipper Job counts against the namespace's quota and limits
+beside the engine, so leave room for it (`shipper.resources`).
+
+Back up the `<company>-keyring` Secret too: the shipper ships what the engine
+wrote, which opens nothing without the keyring.
 
 ---
 

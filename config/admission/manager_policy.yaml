@@ -7,9 +7,10 @@
 # namespace off with a policy that selects its every pod. This policy holds the
 # manager to the objects it makes: each carries
 # app.kubernetes.io/managed-by=crewlet-operator, Secrets are Opaque, a
-# StatefulSet or a Job runs its pods as a company's engine ServiceAccount, without the
-# node's namespaces, host paths or privileged containers, and a budget or a
-# NetworkPolicy selects a company's engine pods and nothing else. A namespace
+# StatefulSet or a Job runs its pods as a company's engine ServiceAccount (a
+# backup's Job as the company's backup ServiceAccount), without the node's
+# namespaces, host paths or privileged containers, and a budget or a
+# NetworkPolicy selects a company's engine or backup pods and nothing else. A namespace
 # it creates carries its labels and the restricted Pod Security level, and a
 # ResourceQuota, a LimitRange or a policy over a whole namespace goes only into
 # a namespace it created for a company (ADR-0009), and a RoleBinding only
@@ -133,7 +134,12 @@ spec:
     message: the operator writes only Secrets of type Opaque
   - expression: >-
       !(request.resource.resource in ['statefulsets', 'jobs']) || request.operation == 'DELETE' ||
-      (object.spec.template.spec.?serviceAccountName.orValue('').endsWith('-engine') &&
+      ((object.spec.template.spec.?serviceAccountName.orValue('').endsWith('-engine') ||
+        (request.resource.resource == 'jobs' &&
+        object.spec.template.?metadata.?labels.orValue({})[?'app.kubernetes.io/component'].orValue('') == 'backup' &&
+        object.spec.template.?metadata.?labels.orValue({})[?'crewlet.ai/company'].orValue('') != '' &&
+        object.spec.template.spec.?serviceAccountName.orValue('') ==
+          object.spec.template.metadata.labels['crewlet.ai/company'] + '-backup')) &&
       !object.spec.template.spec.?hostNetwork.orValue(false) &&
       !object.spec.template.spec.?hostPID.orValue(false) &&
       !object.spec.template.spec.?hostIPC.orValue(false) &&
@@ -141,8 +147,8 @@ spec:
       object.spec.template.spec.containers.all(c, !c.?securityContext.?privileged.orValue(false)) &&
       object.spec.template.spec.?initContainers.orValue([]).all(c, !c.?securityContext.?privileged.orValue(false)))
     message: >-
-      the operator runs only engine pods: as a ServiceAccount named *-engine, without the node's
-      network, PID or IPC namespace, host paths or privileged containers
+      the operator runs only engine pods, as a ServiceAccount named *-engine, and a company's backup pods,
+      as <company>-backup, without the node's network, PID or IPC namespace, host paths or privileged containers
   # A budget covers a company's seat pods: the pool's or the seat's, and a
   # Shared pool's excludes a PerSeat seat's pods by the seat label's absence.
   - expression: >-
@@ -155,18 +161,18 @@ spec:
     message: >-
       the operator budgets disruptions only of a company's seat pods: a selector of
       app.kubernetes.io/name=crewlet, app.kubernetes.io/component=seats and crewlet.ai/company
-  # A policy selects a company's data pods, its seat pods or its preflight
-  # pods, by labels alone.
+  # A policy selects a company's data pods, its seat pods, its preflight
+  # pods or its backup pods, by labels alone.
   - expression: >-
       request.resource.resource != 'networkpolicies' || request.operation == 'DELETE' ||
       variables.companyNamespace ||
       (variables.podSelector[?'app.kubernetes.io/name'].orValue('') == 'crewlet' &&
-      variables.podSelector[?'app.kubernetes.io/component'].orValue('') in ['data', 'seats', 'preflight'] &&
+      variables.podSelector[?'app.kubernetes.io/component'].orValue('') in ['data', 'seats', 'preflight', 'backup'] &&
       variables.podSelector[?'crewlet.ai/company'].orValue('') != '' &&
       object.spec.podSelector.?matchExpressions.orValue([]).size() == 0)
     message: >-
-      the operator's NetworkPolicies select only a company's engine pods: a podSelector of
-      app.kubernetes.io/name=crewlet, app.kubernetes.io/component data, seats or preflight and crewlet.ai/company,
+      the operator's NetworkPolicies select only a company's engine or backup pods: a podSelector of
+      app.kubernetes.io/name=crewlet, app.kubernetes.io/component data, seats, preflight or backup and crewlet.ai/company,
       except in a namespace it created for a company
   # A namespace is a company's, named as the operator names one and held to
   # the restricted Pod Security level.

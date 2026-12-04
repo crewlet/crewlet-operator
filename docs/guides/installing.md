@@ -48,12 +48,14 @@ chart and `dist/install.yaml` also install a ValidatingAdmissionPolicy,
 to them: every object it writes, changes or deletes carries
 `app.kubernetes.io/managed-by: crewlet-operator` (a Secret it adopts may gain
 the label, with its data unchanged), every Secret it writes is `Opaque`, and
-every StatefulSet runs its pods as a ServiceAccount named `*-engine`, without
-the node's network, PID or IPC namespaces, host paths or privileged
-containers, and every PodDisruptionBudget and NetworkPolicy selects a
-company's engine pods (by `app.kubernetes.io/name: crewlet`, a component of
-`data` or `seats`, and `crewlet.ai/company`) and nothing else. Beside its own,
-it deletes only a box service's pods and Secrets
+every StatefulSet or Job runs its pods as a ServiceAccount named `*-engine`
+(a company's [scheduled backup](../concepts/runtime.md#scheduled-backups)
+Job as `<company>-backup`, labelled as that company's backup), without the
+node's network, PID or IPC namespaces, host paths or privileged containers,
+and every PodDisruptionBudget and NetworkPolicy selects a company's engine or
+backup pods (by `app.kubernetes.io/name: crewlet`, a component of `data`,
+`seats`, `preflight` or `backup`, and `crewlet.ai/company`) and nothing else.
+Beside its own, it deletes only a box service's pods and Secrets
 (`app.kubernetes.io/managed-by: crewlet-sandboxd`) in a company's boxes
 namespace, once the class no longer names the service. Whoever takes
 over the manager's token therefore cannot mint a token for another
@@ -61,7 +63,7 @@ ServiceAccount, run a pod on a node's terms, hold up every node drain with a
 budget over the cluster's DNS, or cut off a namespace with a policy that
 selects all of its pods. It can
 still read every Secret in the cluster, and run an engine-shaped pod with any
-image as a company's engine ServiceAccount: protect the manager's namespace
+image as a company's engine or backup ServiceAccount: protect the manager's namespace
 as you would any controller with cluster-wide Secret read.
 
 The policy matches the manager's ServiceAccount by the end of its name,

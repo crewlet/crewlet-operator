@@ -126,15 +126,18 @@ spec:
   - expression: request.resource.resource != 'secrets' || request.operation == 'DELETE'
       || object.?type.orValue('Opaque') == 'Opaque'
     message: the operator writes only Secrets of type Opaque
-  - expression: '!(request.resource.resource in [''statefulsets'', ''jobs'']) || request.operation
-      == ''DELETE'' || (object.spec.template.spec.?serviceAccountName.orValue('''').endsWith(''-engine'')
-      && !object.spec.template.spec.?hostNetwork.orValue(false) && !object.spec.template.spec.?hostPID.orValue(false)
-      && !object.spec.template.spec.?hostIPC.orValue(false) && object.spec.template.spec.?volumes.orValue([]).all(v,
-      !has(v.hostPath)) && object.spec.template.spec.containers.all(c, !c.?securityContext.?privileged.orValue(false))
-      && object.spec.template.spec.?initContainers.orValue([]).all(c, !c.?securityContext.?privileged.orValue(false)))'
-    message: 'the operator runs only engine pods: as a ServiceAccount named *-engine,
-      without the node''s network, PID or IPC namespace, host paths or privileged
-      containers'
+  - expression: |-
+      !(request.resource.resource in ['statefulsets', 'jobs']) || request.operation == 'DELETE' || ((object.spec.template.spec.?serviceAccountName.orValue('').endsWith('-engine') ||
+
+        (request.resource.resource == 'jobs' &&
+        object.spec.template.?metadata.?labels.orValue({})[?'app.kubernetes.io/component'].orValue('') == 'backup' &&
+        object.spec.template.?metadata.?labels.orValue({})[?'crewlet.ai/company'].orValue('') != '' &&
+        object.spec.template.spec.?serviceAccountName.orValue('') ==
+          object.spec.template.metadata.labels['crewlet.ai/company'] + '-backup')) &&
+      !object.spec.template.spec.?hostNetwork.orValue(false) && !object.spec.template.spec.?hostPID.orValue(false) && !object.spec.template.spec.?hostIPC.orValue(false) && object.spec.template.spec.?volumes.orValue([]).all(v, !has(v.hostPath)) && object.spec.template.spec.containers.all(c, !c.?securityContext.?privileged.orValue(false)) && object.spec.template.spec.?initContainers.orValue([]).all(c, !c.?securityContext.?privileged.orValue(false)))
+    message: the operator runs only engine pods, as a ServiceAccount named *-engine,
+      and a company's backup pods, as <company>-backup, without the node's network,
+      PID or IPC namespace, host paths or privileged containers
   - expression: |-
       request.resource.resource != 'poddisruptionbudgets' || request.operation == 'DELETE' || (variables.selected[?'app.kubernetes.io/name'].orValue('') == 'crewlet' && variables.selected[?'app.kubernetes.io/component'].orValue('') == 'seats' && variables.selected[?'crewlet.ai/company'].orValue('') != '' && object.spec.?selector.?matchExpressions.orValue([]).all(e,
 
@@ -144,12 +147,12 @@ spec:
   - expression: request.resource.resource != 'networkpolicies' || request.operation
       == 'DELETE' || variables.companyNamespace || (variables.podSelector[?'app.kubernetes.io/name'].orValue('')
       == 'crewlet' && variables.podSelector[?'app.kubernetes.io/component'].orValue('')
-      in ['data', 'seats', 'preflight'] && variables.podSelector[?'crewlet.ai/company'].orValue('')
+      in ['data', 'seats', 'preflight', 'backup'] && variables.podSelector[?'crewlet.ai/company'].orValue('')
       != '' && object.spec.podSelector.?matchExpressions.orValue([]).size() == 0)
-    message: 'the operator''s NetworkPolicies select only a company''s engine pods:
-      a podSelector of app.kubernetes.io/name=crewlet, app.kubernetes.io/component
-      data, seats or preflight and crewlet.ai/company, except in a namespace it created
-      for a company'
+    message: 'the operator''s NetworkPolicies select only a company''s engine or backup
+      pods: a podSelector of app.kubernetes.io/name=crewlet, app.kubernetes.io/component
+      data, seats, preflight or backup and crewlet.ai/company, except in a namespace
+      it created for a company'
   - expression: |-
       request.resource.resource != 'namespaces' || request.operation == 'DELETE' || (variables.identity.all(k, object.metadata.labels[?k].orValue('') != '') && object.metadata.labels['app.kubernetes.io/component'] in ['workload', 'boxes'] && object.metadata.name.endsWith(object.metadata.labels[?'crewlet.ai/company'].orValue('') +
 

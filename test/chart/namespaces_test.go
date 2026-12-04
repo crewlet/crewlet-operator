@@ -162,7 +162,8 @@ func TestManagerCompanyNamespaces(t *testing.T) {
 		const guards = "the operator writes quotas and limits only in a namespace it created for a company"
 		expect(t, m.Create(ctx, quota(other)), guards)
 		expect(t, m.Create(ctx, limits(other)), guards)
-		expect(t, m.Create(ctx, denyAll(other)), "the operator's NetworkPolicies select only a company's engine pods")
+		expect(t, m.Create(ctx, denyAll(other)),
+			"the operator's NetworkPolicies select only a company's engine or backup pods")
 	})
 
 	t.Run("keeps a company namespace's default ServiceAccount from mounting a token, and no other", func(t *testing.T) {

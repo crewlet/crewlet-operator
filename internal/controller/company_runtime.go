@@ -672,6 +672,12 @@ func (r *CompanyReconciler) finalize(ctx context.Context, c *crewletaiv1alpha1.C
 	log := logf.FromContext(ctx)
 	retain := c.Spec.DeletionPolicy == crewletaiv1alpha1.DeletionPolicyRetain
 
+	// A shipper holds the data volume mounted: it stops before the engine.
+	r.backups().forget(c.UID)
+	if err := r.deleteBackupJobs(ctx, c); err != nil {
+		return ctrl.Result{}, err
+	}
+
 	// The seat pods go first: each drains into a data pod, which keeps
 	// what it hands over, so the data pods outlive them.
 	left, err := r.deleteSeatPools(ctx, c)

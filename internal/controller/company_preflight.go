@@ -134,7 +134,7 @@ func (r *CompanyReconciler) preflight(
 		}
 		return preflightRunning(image, fmt.Sprintf(" Its last attempt ended without a verdict (%s), and it runs again.", failed.Reason)), nil
 	}
-	said, err := r.preflightSaid(ctx, c, name)
+	said, err := r.jobSaid(ctx, c, name)
 	if err != nil {
 		return nil, err
 	}
@@ -293,9 +293,10 @@ func (r *CompanyReconciler) clearPreflights(ctx context.Context, c *crewletaiv1a
 	return r.deleteControlled(ctx, c, networkPolicyGVK, preflightPolicyName(c))
 }
 
-// preflightSaid is what the failed preflight's container said: its
-// termination message, which is the end of its log when it wrote none.
-func (r *CompanyReconciler) preflightSaid(ctx context.Context, c *crewletaiv1alpha1.Company, job string) (string, error) {
+// jobSaid is what the failed container of one of the Company's Jobs (a
+// preflight, a backup's shipper) said: its termination message, which is the
+// end of its log when it wrote none.
+func (r *CompanyReconciler) jobSaid(ctx context.Context, c *crewletaiv1alpha1.Company, job string) (string, error) {
 	pods := &corev1.PodList{}
 	if err := r.APIReader.List(ctx, pods, client.InNamespace(engineNamespace(c)),
 		client.MatchingLabels{batchv1.JobNameLabel: job}); err != nil {
@@ -304,8 +305,8 @@ func (r *CompanyReconciler) preflightSaid(ctx context.Context, c *crewletaiv1alp
 	for i := range pods.Items {
 		statuses := pods.Items[i].Status.ContainerStatuses
 		for j := range statuses {
-			// The refusing pod: pods the cluster took away end without
-			// an exit of validate's own.
+			// The failing pod: pods the cluster took away end without
+			// an exit of the container's own.
 			if t := statuses[j].State.Terminated; t != nil && t.ExitCode != 0 && strings.TrimSpace(t.Message) != "" {
 				said := strings.TrimSpace(t.Message)
 				if len(said) > preflightMessageLimit {
