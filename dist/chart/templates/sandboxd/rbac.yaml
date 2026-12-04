@@ -4,14 +4,14 @@ that ships with the operator, is opt-in (ADR-0014). Its rights in its own
 namespace, the ClusterRole crewlet-box-runner that grants it nothing until
 the operator binds it in a company's boxes namespace, and the manager's
 rights to make that binding and read the service's reports, with the policy
-that holds the binding to the service's ServiceAccount (manager-writes holds
-it to the role, one ServiceAccount, and a company's boxes namespace). The
-role's name is fixed: the operator binds it by name.
+that holds the binding's subjects to the service's ServiceAccount alone
+(manager-writes holds it to the role, one ServiceAccount, and a company's
+boxes namespace). The role's name is fixed: the operator binds it by name.
 */ -}}
 {{- if .Values.sandboxd.enabled }}
 {{- $ns := .Values.sandboxd.namespace }}
 {{- $name := .Values.sandboxd.name }}
-{{- $manager := printf "system:serviceaccount:%s:%s" .Release.Namespace (include "crewlet-operator.serviceAccountName" .) }}
+{{- $manager := include "crewlet-operator.serviceAccountName" . }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -129,13 +129,17 @@ spec:
       apiVersions: ["*"]
       resources: [rolebindings]
       operations: [CREATE, UPDATE]
+  # The manager as a ServiceAccount of its name, in any namespace, as
+  # config/sandboxd matches it.
   matchConditions:
   - name: manager
-    expression: request.userInfo.username == {{ $manager | squote }}
+    expression: >-
+      'system:serviceaccounts' in request.userInfo.?groups.orValue([]) &&
+      request.userInfo.username.endsWith({{ printf ":%s" $manager | squote }})
   validations:
   - expression: >-
-      object.?subjects.orValue([]).all(s, s.kind != 'ServiceAccount' ||
-      (s.name == {{ $name | squote }} && s.?namespace.orValue('') == {{ $ns | squote }}))
+      object.?subjects.orValue([]).all(s, s.kind == 'ServiceAccount' &&
+      s.name == {{ $name | squote }} && s.?namespace.orValue('') == {{ $ns | squote }})
     message: >-
       the operator binds crewlet-box-runner only to the box service's ServiceAccount
       {{ $ns }}/{{ $name }}

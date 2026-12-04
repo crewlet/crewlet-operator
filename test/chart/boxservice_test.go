@@ -105,6 +105,105 @@ func TestManagerGrantsABoxServiceItsBoxesNamespaceAlone(t *testing.T) {
 	}
 }
 
+// TestAManagerInstalledElsewhereIsHeldToItsBoxService holds the policy on the
+// manager's grant to the manager's ServiceAccount by its name, in whatever
+// namespace it runs, as manager-writes matches it: a manager installed under
+// another namespace, given the box service rights, binds crewlet-box-runner
+// to the service's ServiceAccount alone too.
+//
+// Mutation: match the manager by its user name in the release's namespace,
+// and the manager installed elsewhere binds the role to a company's engine.
+func TestAManagerInstalledElsewhereIsHeldToItsBoxService(t *testing.T) {
+	const elsewhere = "operator-elsewhere"
+	manager := strings.TrimPrefix(managerUser, "system:serviceaccount:"+releaseNamespace+":")
+	grant := &rbacv1.ClusterRoleBinding{
+		Name:     "box-service-" + elsewhere,
+		RoleRef:  rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: release + "-box-service"},
+		Subjects: []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: manager, Namespace: elsewhere}},
+	}
+	if err := admin.Create(ctx, grant); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = admin.Delete(ctx, grant) })
+	m := as(t, "system:serviceaccount:"+elsewhere+":"+manager)
+	boxes := namespace(t, "bx-elsewhere-box", companyNamespaceLabels("boxes")).Name
+	toEngine := func(b *rbacv1.RoleBinding) {
+		b.Name = "engine-grant"
+		b.Subjects = []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: tenantName + "-engine", Namespace: "bx-elsewhere"}}
+	}
+	awaitPolicy(t,
+		func() error { return m.Create(ctx, boxBindingIn(boxes, toEngine)) },
+		func() { _ = admin.Delete(ctx, boxBindingIn(boxes, toEngine)) })
+	expect(t, m.Create(ctx, boxBindingIn(boxes, toEngine)), subjectRule)
+	expect(t, m.Create(ctx, boxBindingIn(boxes)), "")
+}
+
+// TestTheBoxServicePolicyAloneRefusesEveryOtherSubject holds the policy on
+// the manager's grant, apart from manager-writes, to the service's
+// ServiceAccount as the grant's only subject: a copy of it that applies to a
+// user manager-writes does not match refuses a group, a user and another
+// ServiceAccount itself.
+//
+// Mutation: pass every subject that is not a ServiceAccount, as
+// manager-writes refuses those, and the copy binds the role to a group.
+func TestTheBoxServicePolicyAloneRefusesEveryOtherSubject(t *testing.T) {
+	const probeUser = "box-service-binding-probe"
+	installed := &admissionregistrationv1.ValidatingAdmissionPolicy{}
+	if err := admin.Get(ctx, client.ObjectKey{Name: release + "-box-service-binding"}, installed); err != nil {
+		t.Fatal(err)
+	}
+	probe := &admissionregistrationv1.ValidatingAdmissionPolicy{Name: probeUser, Spec: *installed.Spec.DeepCopy()}
+	probe.Spec.MatchConditions = []admissionregistrationv1.MatchCondition{
+		{Name: "probe", Expression: "request.userInfo.username == '" + probeUser + "'"},
+	}
+	bound := &admissionregistrationv1.ValidatingAdmissionPolicyBinding{Name: probeUser,
+		Spec: admissionregistrationv1.ValidatingAdmissionPolicyBindingSpec{PolicyName: probeUser,
+			ValidationActions: []admissionregistrationv1.ValidationAction{admissionregistrationv1.Deny}}}
+	grant := &rbacv1.ClusterRoleBinding{
+		Name:     probeUser,
+		RoleRef:  rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: release + "-box-service"},
+		Subjects: []rbacv1.Subject{{Kind: rbacv1.UserKind, APIGroup: rbacv1.GroupName, Name: probeUser}},
+	}
+	for _, obj := range []client.Object{probe, bound, grant} {
+		if err := admin.Create(ctx, obj); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = admin.Delete(ctx, obj) })
+	}
+	p := as(t, probeUser)
+	boxes := namespace(t, "bx-probe-box", nil).Name
+	toGroup := func(b *rbacv1.RoleBinding) {
+		b.Name = "group"
+		b.Subjects = []rbacv1.Subject{{Kind: rbacv1.GroupKind, APIGroup: rbacv1.GroupName, Name: "system:authenticated"}}
+	}
+	awaitPolicy(t,
+		func() error { return p.Create(ctx, boxBindingIn(boxes, toGroup)) },
+		func() { _ = admin.Delete(ctx, boxBindingIn(boxes, toGroup)) })
+	for name, mutate := range map[string]func(*rbacv1.RoleBinding){
+		"a group": toGroup,
+		"a user": func(b *rbacv1.RoleBinding) {
+			b.Name = "user"
+			b.Subjects = []rbacv1.Subject{{Kind: rbacv1.UserKind, APIGroup: rbacv1.GroupName, Name: "someone"}}
+		},
+		"another ServiceAccount": func(b *rbacv1.RoleBinding) {
+			b.Name = "neighbour"
+			b.Subjects[0].Name = defaultSA
+		},
+		"the service's ServiceAccount beside a group": func(b *rbacv1.RoleBinding) {
+			b.Name = "beside"
+			b.Subjects = append(b.Subjects, rbacv1.Subject{Kind: rbacv1.GroupKind, APIGroup: rbacv1.GroupName,
+				Name: "system:authenticated"})
+		},
+	} {
+		t.Run("refuses a binding to "+name, func(t *testing.T) {
+			expect(t, p.Create(ctx, boxBindingIn(boxes, mutate)), subjectRule)
+		})
+	}
+	t.Run("grants the service's ServiceAccount", func(t *testing.T) {
+		expect(t, p.Create(ctx, boxBindingIn(boxes)), "")
+	})
+}
+
 // TestBoxServiceRightsAreOptIn renders the chart with its defaults: without
 // sandboxd.enabled it installs no box service, no crewlet-box-runner and no
 // right of the manager's to grant one.
@@ -228,7 +327,7 @@ func sandboxdObjectsOf(t *testing.T, source string, data []byte, into *sandboxdO
 // chart's crewlet-sandboxd: the same policy admitting the companies' engines
 // alone, the same rights in its namespace, the same flags, the certificate
 // and its key alone mounted, and the same hold on the manager's grant to the
-// service's ServiceAccount.
+// service's ServiceAccount, matching the manager the same way.
 //
 // Mutation: drop config/sandboxd's NetworkPolicy, and the service takes
 // connections from any pod of the cluster.
@@ -264,7 +363,8 @@ func TestConfigSandboxdInstallsWhatTheChartDoes(t *testing.T) {
 	}
 	if chart.binding == nil || config.binding == nil ||
 		!reflect.DeepEqual(config.binding.Spec.Validations, chart.binding.Spec.Validations) ||
-		!reflect.DeepEqual(config.binding.Spec.MatchConstraints, chart.binding.Spec.MatchConstraints) {
+		!reflect.DeepEqual(config.binding.Spec.MatchConstraints, chart.binding.Spec.MatchConstraints) ||
+		!reflect.DeepEqual(config.binding.Spec.MatchConditions, chart.binding.Spec.MatchConditions) {
 		t.Errorf("config/sandboxd holds the manager's grant by %+v, the chart by %+v", config.binding, chart.binding)
 	}
 	if config.role == nil || !reflect.DeepEqual(config.role.Rules, chart.role.Rules) {

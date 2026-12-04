@@ -209,8 +209,11 @@ one that ships with the operator, `crewlet-sandboxd`, with
 `sandboxd.enabled: true`, beside the manager's rights to grant it, and its
 ServiceAccount alone, each boxes namespace and read its reports;
 `config/sandboxd` installs the same beside
-`dist/install.yaml`, naming the manager as `config/default` does. Such a
-class needs `companyNamespaces.enabled` too:
+`dist/install.yaml`, naming the manager as `config/default` does: an
+overlay that installs the manager under another namespace changes the
+namespace of the manager in `config/sandboxd`'s ClusterRoleBinding too,
+while its policy on the grant matches the manager's ServiceAccount by its
+name in any namespace. Such a class needs `companyNamespaces.enabled` too:
 
 ```yaml
 companyNamespaces:
