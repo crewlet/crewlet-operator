@@ -41,8 +41,8 @@ const (
 	// limits and network rules on both. The operator runs the engine, and
 	// keeps everything it makes for it, in the workload namespace; the
 	// Company and what a person writes for it stay in the Company's
-	// namespace. Boxes still run in the engine pod, until a box service
-	// starts them in the boxes namespace.
+	// namespace. Boxes run in the boxes namespace where the class names a
+	// box service (spec.boxService), and in the engine pod otherwise.
 	CompanyNamespacesPerCompany CompanyNamespacesMode = "PerCompany"
 )
 
@@ -201,8 +201,8 @@ type CompanyNamespacesStatus struct {
 	// +kubebuilder:validation:MaxLength=63
 	Workload string `json:"workload,omitempty"`
 
-	// boxes is the namespace meant for the company's boxes. Boxes do not
-	// run there yet: they run in the engine pod.
+	// boxes is the namespace meant for the company's boxes, where they run
+	// when its class names a box service, and the engine pod otherwise.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=63
