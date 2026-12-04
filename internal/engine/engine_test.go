@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -1070,5 +1071,48 @@ func TestEngineStatusReadsThroughTheOperateRoutes(t *testing.T) {
 	wrong := admin.ReadingThrough(engine.New(e.URL, strings.Repeat("w", 43)))
 	if _, err := wrong.Health(ctx); !errors.Is(err, engine.ErrUnauthorized) {
 		t.Errorf("Health() through operate with another credential = %v, want ErrUnauthorized", err)
+	}
+}
+
+// TestEngineBackupTakesOneIntoTheOperateDirectory runs POST
+// /operate/v1/backup against the real engine: it announces the feature, takes
+// a backup with the operate credential into a directory of its own under the
+// grant's backup directory, with the manifest written, refuses the operator's
+// admin token, and refuses one more once the directory holds its limit.
+func TestEngineBackupTakesOneIntoTheOperateDirectory(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := enginetest.Start(t, enginetest.WithOperate("127.0.0.0/8"))
+	capabilities, err := e.OperateClient().OperateCapabilities(ctx)
+	if err != nil || !slices.Contains(capabilities.Features, engine.FeatureBackup) {
+		t.Fatalf("OperateCapabilities() = %+v, %v; want %s announced", capabilities, err, engine.FeatureBackup)
+	}
+	before := time.Now().Add(-time.Second)
+	taken, err := e.OperateClient().Backup(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if taken.TakenAt.Before(before) || taken.FinishedAt.Before(taken.TakenAt) {
+		t.Errorf("Backup() = %+v, want taken after %s and finished after it was taken", taken, before)
+	}
+	if verbatim, err := time.Parse(time.RFC3339Nano, taken.TakenAtRFC3339); err != nil || !verbatim.Equal(taken.TakenAt) {
+		t.Errorf("Backup() kept taken_at as %q (%v), want the engine's own text of %s", taken.TakenAtRFC3339, err, taken.TakenAt)
+	}
+	manifests, err := filepath.Glob(filepath.Join(e.Dir, "operate-backups", "*", "manifest.json"))
+	if err != nil || len(manifests) != 1 {
+		t.Errorf("the operate backup directory holds manifests %v (%v), want one", manifests, err)
+	}
+	if _, err := e.Client().Backup(ctx); !errors.Is(err, engine.ErrUnauthorized) {
+		t.Errorf("Backup() with the operator's admin token = %v, want ErrUnauthorized", err)
+	}
+	var refused error
+	for range 3 {
+		if _, refused = e.OperateClient().Backup(ctx); refused != nil {
+			break
+		}
+	}
+	var apiErr *engine.APIError
+	if !errors.As(refused, &apiErr) || apiErr.Code != engine.CodeBackupLimit {
+		t.Errorf("Backup() past the directory's limit = %v, want code %s", refused, engine.CodeBackupLimit)
 	}
 }

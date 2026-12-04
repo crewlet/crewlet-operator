@@ -2102,3 +2102,86 @@ func thirtyThreeMeters() string {
 	}
 	return `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z","meters":[` + strings.Join(meters, ",") + `]}`
 }
+
+// TestBackupReadsTheManifest pins POST /operate/v1/backup: the operate
+// credential on a POST to the route, and the manifest's taken_at, finished_at
+// and node_id read back, whatever else it lists.
+func TestBackupReadsTheManifest(t *testing.T) {
+	f := newFakeEngine(t)
+	f.handle("POST /operate/v1/backup", answer(http.StatusOK,
+		`{"taken_at":"2026-12-04T03:00:00.250000000Z","finished_at":"2026-12-04T03:00:02Z","node_id":"node-0",`+
+			`"engine_version":"v0.9.0","stores":[{"file":"store.db"}]}`))
+	got, err := f.client().Backup(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := engine.BackupTaken{
+		TakenAt:        time.Date(2026, 12, 4, 3, 0, 0, 250_000_000, time.UTC),
+		TakenAtRFC3339: "2026-12-04T03:00:00.250000000Z",
+		FinishedAt:     time.Date(2026, 12, 4, 3, 0, 2, 0, time.UTC),
+		NodeID:         "node-0",
+	}
+	if !got.TakenAt.Equal(want.TakenAt) || !got.FinishedAt.Equal(want.FinishedAt) || got.NodeID != want.NodeID {
+		t.Errorf("Backup() = %+v, want %+v", got, want)
+	}
+	if got.TakenAtRFC3339 != want.TakenAtRFC3339 {
+		t.Errorf("Backup() kept taken_at as %q, want the engine's %q verbatim", got.TakenAtRFC3339, want.TakenAtRFC3339)
+	}
+	if seen := f.only(); seen.header.Get("Authorization") != "Bearer "+testAuth || len(seen.body) != 0 {
+		t.Errorf("Backup() sent Authorization %q and body %q, want the client's credential and no body",
+			seen.header.Get("Authorization"), seen.body)
+	}
+}
+
+// TestBackupWaitsPastTheSharedHeaderTimeout holds Backup to waiting for a
+// backup that takes longer than the transport of the client it was built
+// with allows for an answer's headers: the engine answers only once the
+// backup is written, and a large store takes minutes.
+func TestBackupWaitsPastTheSharedHeaderTimeout(t *testing.T) {
+	f := newFakeEngine(t)
+	f.handle("POST /operate/v1/backup", func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(300 * time.Millisecond)
+		answer(http.StatusOK, `{"taken_at":"2026-12-04T03:00:00Z","finished_at":"2026-12-04T03:00:09Z"}`)(w, r)
+	})
+	hurried := engine.NewHTTPClient()
+	hurried.Timeout = 100 * time.Millisecond
+	hurried.Transport.(*http.Transport).ResponseHeaderTimeout = 100 * time.Millisecond
+	c := engine.New(f.server.URL, testAuth, engine.WithHTTPClient(hurried))
+	if _, err := c.Backup(context.Background()); err != nil {
+		t.Fatalf("Backup() = %v, want the slow backup's manifest", err)
+	}
+	if _, err := c.OperateCapabilities(context.Background()); err == nil {
+		t.Fatal("the hurried client's other calls kept no bound; the test proves nothing")
+	}
+}
+
+// TestBackupRefusalsCarryTheirCode keeps the two refusals a scheduler acts on
+// apart, by the engine's code, and refuses a manifest without taken_at.
+func TestBackupRefusalsCarryTheirCode(t *testing.T) {
+	for _, c := range []struct {
+		name, body, code string
+		status           int
+	}{
+		{"another backup runs", `{"error":"backup_running","hint":"a backup is already running on this node"}`, engine.CodeBackupRunning, http.StatusConflict},
+		{"the directory is full", `{"error":"backup_limit","hint":"move a backup out of operate.backup_dir"}`, engine.CodeBackupLimit, http.StatusConflict},
+		{"no taken_at", `{"finished_at":"2026-12-04T03:00:09Z"}`, "", http.StatusOK},
+		{"taken_at not a time", `{"taken_at":"yesterday","finished_at":"2026-12-04T03:00:09Z"}`, "", http.StatusOK},
+		{"taken_at too long", `{"taken_at":"2026-12-04T03:00:00.` + strings.Repeat("0", 60) + `Z"}`, "", http.StatusOK},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFakeEngine(t)
+			f.handle("POST /operate/v1/backup", answer(c.status, c.body))
+			_, err := f.client().Backup(context.Background())
+			if err == nil {
+				t.Fatal("Backup() succeeded on a refusal")
+			}
+			if apiErr, ok := errors.AsType[*engine.APIError](err); ok {
+				if apiErr.Code != c.code {
+					t.Errorf("Backup() = %v with code %q, want %q", err, apiErr.Code, c.code)
+				}
+			} else if c.code != "" {
+				t.Errorf("Backup() = %v, want an *APIError with code %q", err, c.code)
+			}
+		})
+	}
+}

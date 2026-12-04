@@ -748,6 +748,112 @@ _Appears in:_
 | `apiKeySecretRef` _[SecretKeyReference](#secretkeyreference)_ | apiKeySecretRef is the Secret key holding an organization API key<br />created without scopes: Atlassian refuses a scoped key the call that<br />creates an account. Crewlet's `api_key`, a credential position. |  | Required: \{\} <br /> |
 
 
+#### BackupSettings
+
+
+
+BackupSettings has the operator take each company's backups on a schedule
+and hand every one to a shipper of the platform's choosing. Through the
+operate grant (spec.operate) the operator asks the company's first data pod
+for a backup, POST /operate/v1/backup, which the engine writes on its own
+data volume under Crewlet's operate.backup_dir; it then runs the shipper as
+a Job on that pod's node, with that volume's backup directory mounted, to
+move the backup off the node. The shipper's exit says whether it did. Before
+asking, the operator checks that the engine announces the operate.backup
+feature; BackupCurrent says Unsupported where it does not.
+
+
+
+_Appears in:_
+- [EngineClassSpec](#engineclassspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `intervalSeconds` _integer_ | intervalSeconds is how long after the operator last asked for a backup<br />it asks again: at least 15 minutes, at most a week. A backup that could<br />not be taken or shipped is tried again after a quarter of the<br />interval, and never sooner than 15 minutes: one taken but not shipped<br />is shipped again by a new Job, and a new one is asked for only once it<br />is shipped (or its shipper finds it gone). A Company's first backup is<br />due at an instant of the interval its UID decides (status.backup's<br />firstDueTime), so the Companies a class turns backups on for at once<br />are spread over the interval. |  | Maximum: 604800 <br />Minimum: 900 <br />Required: \{\} <br /> |
+| `maxAgeSeconds` _integer_ | maxAgeSeconds is how old the newest backup the shipper shipped may be,<br />counted from when the engine took it, before the Company's<br />BackupCurrent condition turns False (Stale, or NeverShipped while none<br />was): longer than intervalSeconds, at most 30 days. |  | Maximum: 2.592e+06 <br />Minimum: 1800 <br />Required: \{\} <br /> |
+| `shipper` _[BackupShipper](#backupshipper)_ | shipper is what each backup's Job runs. |  | Required: \{\} <br /> |
+
+
+#### BackupShipper
+
+
+
+BackupShipper is the container that moves one company's backups off its
+node. The operator runs it in the namespace the engine runs in, on the
+node of the engine's first data pod, as the engine's user and group, with
+the data volume's backup directory, and nothing else of the volume,
+mounted at the path CREWLET_BACKUP_DIR names. Every backup the engine
+finished there is a directory holding manifest.json, which the engine
+writes last. The shipper ships each one and removes it once shipped. A
+Job started for a backup, which CREWLET_BACKUP_TAKEN_AT names by its
+manifest's taken_at verbatim as the engine answered it (RFC 3339), exits 0
+once that one is shipped; a Job that only drains a full directory, with no
+CREWLET_BACKUP_TAKEN_AT, exits 0 once every one is. Any other exit is a
+failed backup, and 3 says no backup taken then is on the volume, so the
+operator asks the engine for a new one instead of shipping that one again. A
+shipper Job is stopped where the data pod is pending or placed on another
+node, which could not attach the volume the shipper holds. It
+runs as the ServiceAccount <company>-backup, which the operator creates
+with serviceAccountAnnotations and no token mounted: a platform grants it
+the shipper's destination through its cloud's workload identity, never
+a credential in env. Besides env it gets CREWLET_COMPANY, the Company's
+name, and CREWLET_NAMESPACE, the namespace it runs in.
+
+
+
+_Appears in:_
+- [BackupSettings](#backupsettings)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `image` _string_ | image is the shipper's image, by tag or, better, by digest. |  | MaxLength: 512 <br />MinLength: 1 <br />Required: \{\} <br /> |
+| `env` _[BackupShipperEnvVar](#backupshipperenvvar) array_ | env is the shipper's own configuration, such as where it ships to:<br />values only, never a credential, and no name starting CREWLET_, which<br />are the operator's. |  | MaxItems: 32 <br />Optional: \{\} <br /> |
+| `serviceAccountAnnotations` _object (keys:string, values:string)_ | serviceAccountAnnotations are the annotations of the <company>-backup<br />ServiceAccount the shipper runs as, such as the one that binds it to a<br />cloud identity. Where a cloud binds an identity to a namespace and<br />ServiceAccount by its own record instead, the platform makes that<br />record for each Company's account. |  | MaxProperties: 16 <br />Optional: \{\} <br /> |
+| `resources` _[ResourceRequirements](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#resourcerequirements-v1-core)_ | resources are the shipper container's requests and limits, which count<br />towards the namespace's quota beside the engine's. Unset, the<br />namespace's defaults apply. |  | Optional: \{\} <br /> |
+| `egress` _[NetworkPolicyEgressRule](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#networkpolicyegressrule-v1-networking) array_ | egress is where the shipper's pod may connect to: the NetworkPolicy<br />the operator writes for it admits nothing in and these rules out.<br />List the cluster's DNS, the destination (an object store's addresses<br />on 443, say) and the cloud's workload identity endpoint. Unset, the<br />pod may connect nowhere. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+| `activeDeadlineSeconds` _integer_ | activeDeadlineSeconds bounds one Job: a shipper still running after it<br />is stopped, and its backup is tried again later. Unset, one hour. |  | Maximum: 86400 <br />Minimum: 300 <br />Optional: \{\} <br /> |
+
+
+#### BackupShipperEnvVar
+
+
+
+BackupShipperEnvVar is one environment variable of the shipper, by value.
+
+
+
+_Appears in:_
+- [BackupShipper](#backupshipper)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `name` _string_ | name is the variable's name. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^[A-Za-z_][A-Za-z0-9_]*$` <br />Required: \{\} <br /> |
+| `value` _string_ | value is the variable's value. |  | MaxLength: 1024 <br />MinLength: 1 <br />Required: \{\} <br /> |
+
+
+#### BackupStatus
+
+
+
+BackupStatus is what became of a company's scheduled backups.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [CompanyStatus](#companystatus)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `firstDueTime` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | firstDueTime is when the Company's first backup is due: the instant of<br />the interval its UID decides, recorded once its class takes backups<br />for it and cleared once the class takes none. |  | Optional: \{\} <br /> |
+| `lastAttemptTime` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | lastAttemptTime is when the operator last asked the engine for a<br />backup, or ran a shipper again for one taken but not shipped,<br />whatever came of it. |  | Optional: \{\} <br /> |
+| `lastTakenAt` _string_ | lastTakenAt is when the engine took the newest backup the operator<br />asked for: its manifest's taken_at, verbatim as the engine answered<br />it (RFC 3339, to the engine's fraction of a second), which a Job that<br />ships that backup again is given to find it by. |  | MaxLength: 64 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `lastSuccessfulTime` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | lastSuccessfulTime is when the engine took the newest backup the<br />shipper shipped: the age BackupCurrent measures. |  | Optional: \{\} <br /> |
+| `lastFailureTime` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | lastFailureTime is when the last backup that could not be taken or<br />shipped failed; lastFailure says why. |  | Optional: \{\} <br /> |
+| `lastFailure` _string_ | lastFailure says why the last backup that failed did. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `job` _string_ | job is the shipper Job of the newest backup. |  | MaxLength: 63 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+
+
 #### BoxNamespaceGuards
 
 
@@ -1352,7 +1458,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Ready (the summary), Accepted, RuntimeReady,<br />SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and<br />EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported and<br />BoxServiceReported, which it does not. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Ready (the summary), Accepted, RuntimeReady,<br />SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and<br />EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported,<br />BoxServiceReported and BackupCurrent, which it does not. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 | `observedGeneration` _integer_ | observedGeneration is the metadata.generation this status describes. |  | Minimum: 1 <br />Optional: \{\} <br /> |
 | `engine` _[EngineStatus](#enginestatus)_ | engine is what runs the company. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `topology` _[TopologyStatus](#topologystatus)_ | topology is the state of the company's pods. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -1363,6 +1469,7 @@ _Appears in:_
 | `apiTokens` _[APITokensStatus](#apitokensstatus)_ | apiTokens are the API tokens the engine's data pods admit, by id and SHA-256, never the value.<br />Only the operator writes it, and it decides from it whether a withdrawn token still opens the<br />engine (RuntimeReady=False, AccessTokenWithdrawn). |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `usageTotals` _[UsageTotalsStatus](#usagetotalsstatus)_ | usageTotals is the company's cumulative usage, as the engine last<br />answered GET /operate/v1/usage/totals to the operator, so that a reader<br />gets it from the Company rather than from the engine. The operator asks<br />every few minutes, only where the class sets spec.operate and the engine<br />announces the operate.usage_totals feature, and copies the answer<br />whole; an answer it could not read leaves the last one here<br />(UsageTotalsReported says why). Within one source and epoch no total<br />here ever decreases. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `boxService` _[BoxServiceStatus](#boxservicestatus)_ | boxService is the company's account on its class's box service, as<br />the service last reported it (BoxServiceReported says how lately).<br />Unset where the class names no box service. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `backup` _[BackupStatus](#backupstatus)_ | backup is what became of the company's scheduled backups, where its<br />class sets spec.backup: when the operator last asked for one, when<br />the newest one taken and the newest one shipped were taken, and the<br />last failure. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 
 
 #### CompanyTopology
@@ -1936,6 +2043,7 @@ _Appears in:_
 | `dictation` _[DictationSettings](#dictationsettings)_ | dictation is how each company's data pod serves voice dictation.<br />Unset, it serves it on Crewlet's defaults. The engine reads it only at<br />start, so a change restarts each company's data pod. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `operate` _[OperateSettings](#operatesettings)_ | operate grants the operator each company engine's operate routes:<br />Crewlet's Tier A operate block. Unset, the engine serves no operate<br />route. The engine reads it only at start, so a change restarts each<br />company's data pod. |  | Optional: \{\} <br /> |
 | `accessToken` _[AccessTokenPolicy](#accesstokenpolicy)_ | accessToken is whether each company's engine gets a token for its<br />consumers beside the operator's own: Publish, the default, mints one<br />and publishes it with the API's address in the Secret the Company's<br />status.apiAccessSecretRef names; None mints and publishes none, so no<br />bearer token but the operator's opens the engine's API, and the<br />company's first person comes from its founder seed (spec.founder).<br />The operator then reads each engine's health, fleet and integrations<br />through the operate routes, so None needs spec.operate. Crewlet's<br />api.auth.tokens. A change restarts each company's data pod. | Publish | Enum: [Publish None] <br />Optional: \{\} <br /> |
+| `backup` _[BackupSettings](#backupsettings)_ | backup has the operator take each company's backups on a schedule<br />through the operate routes, so it needs spec.operate, and hand each one<br />to the shipper it names, which moves it off the engine's node. Each<br />Company reports how old its newest shipped backup is (status.backup,<br />BackupCurrent). Unset, the operator takes none. |  | Optional: \{\} <br /> |
 
 
 #### EngineClassStatus

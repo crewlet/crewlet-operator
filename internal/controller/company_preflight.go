@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -134,7 +135,7 @@ func (r *CompanyReconciler) preflight(
 		}
 		return preflightRunning(image, fmt.Sprintf(" Its last attempt ended without a verdict (%s), and it runs again.", failed.Reason)), nil
 	}
-	said, err := r.preflightSaid(ctx, c, name)
+	said, err := r.jobSaid(ctx, c, name)
 	if err != nil {
 		return nil, err
 	}
@@ -293,29 +294,43 @@ func (r *CompanyReconciler) clearPreflights(ctx context.Context, c *crewletaiv1a
 	return r.deleteControlled(ctx, c, networkPolicyGVK, preflightPolicyName(c))
 }
 
-// preflightSaid is what the failed preflight's container said: its
-// termination message, which is the end of its log when it wrote none.
-func (r *CompanyReconciler) preflightSaid(ctx context.Context, c *crewletaiv1alpha1.Company, job string) (string, error) {
+// jobSaid is what the failed container of one of the Company's Jobs (a
+// preflight, a backup's shipper) said: its termination message, which is the
+// end of its log when it wrote none.
+func (r *CompanyReconciler) jobSaid(ctx context.Context, c *crewletaiv1alpha1.Company, job string) (string, error) {
+	said, _, err := r.jobFailure(ctx, c, job)
+	return said, err
+}
+
+// jobFailure is what jobSaid says, and the exit code of the container that
+// said it, or of the first one that exited on its own where none said
+// anything: zero where none did.
+func (r *CompanyReconciler) jobFailure(ctx context.Context, c *crewletaiv1alpha1.Company, job string) (string, int32, error) {
 	pods := &corev1.PodList{}
 	if err := r.APIReader.List(ctx, pods, client.InNamespace(engineNamespace(c)),
 		client.MatchingLabels{batchv1.JobNameLabel: job}); err != nil {
-		return "", fmt.Errorf("listing the pods of Job %s/%s: %w", engineNamespace(c), job, err)
+		return "", 0, fmt.Errorf("listing the pods of Job %s/%s: %w", engineNamespace(c), job, err)
 	}
+	var code int32
 	for i := range pods.Items {
 		statuses := pods.Items[i].Status.ContainerStatuses
 		for j := range statuses {
-			// The refusing pod: pods the cluster took away end without
-			// an exit of validate's own.
-			if t := statuses[j].State.Terminated; t != nil && t.ExitCode != 0 && strings.TrimSpace(t.Message) != "" {
-				said := strings.TrimSpace(t.Message)
+			// The failing pod: pods the cluster took away end without
+			// an exit of the container's own.
+			t := statuses[j].State.Terminated
+			if t == nil || t.ExitCode == 0 {
+				continue
+			}
+			code = cmp.Or(code, t.ExitCode)
+			if said := strings.TrimSpace(t.Message); said != "" {
 				if len(said) > preflightMessageLimit {
 					said = "..." + said[len(said)-preflightMessageLimit:]
 				}
-				return said, nil
+				return said, t.ExitCode, nil
 			}
 		}
 	}
-	return "it ended without saying why (its pod is gone, or it ran out of time).", nil
+	return "it ended without saying why (its pod is gone, or it ran out of time).", code, nil
 }
 
 // deletePreflights deletes the Company's preflight Jobs but the one named

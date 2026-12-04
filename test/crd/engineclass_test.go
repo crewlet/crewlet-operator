@@ -2317,3 +2317,67 @@ func awaitAdmission(t *testing.T, class *v1.EngineClass, admitted bool) {
 		time.Sleep(250 * time.Millisecond)
 	}
 }
+
+// TestEngineClassBackup covers spec.backup: it needs the operate grant, a
+// maximum age longer than the interval, both within their bounds, a shipper
+// image, and no shipper variable the operator sets.
+func TestEngineClassBackup(t *testing.T) {
+	backup := func(mutate ...func(*v1.BackupSettings)) func(*v1.EngineClass) {
+		return func(c *v1.EngineClass) {
+			c.Spec.Operate = v1.OperateSettings{AllowedSources: []string{"10.244.30.0/24"}}
+			c.Spec.Backup = v1.BackupSettings{IntervalSeconds: 86400, MaxAgeSeconds: 129600,
+				Shipper: v1.BackupShipper{Image: "registry.example.com/shipper:v1",
+					Env: []v1.BackupShipperEnvVar{{Name: "BACKUP_BUCKET", Value: "backups"}}}}
+			for _, m := range mutate {
+				m(&c.Spec.Backup)
+			}
+		}
+	}
+	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
+		{name: "a daily backup through the operate grant is accepted", mutate: backup()},
+		{
+			name:   "a backup without the operate grant is refused",
+			mutate: func(c *v1.EngineClass) { backup()(c); c.Spec.Operate = v1.OperateSettings{} },
+			want:   "backup needs operate",
+		},
+		{
+			name:   "a maximum age no longer than the interval is refused",
+			mutate: backup(func(b *v1.BackupSettings) { b.MaxAgeSeconds = b.IntervalSeconds }),
+			want:   "maxAgeSeconds must be longer than intervalSeconds",
+		},
+		{
+			name:   "an interval under 15 minutes is refused",
+			mutate: backup(func(b *v1.BackupSettings) { b.IntervalSeconds = 60 }),
+			want:   "spec.backup.intervalSeconds: Invalid value",
+		},
+		{
+			name:   "a maximum age over 30 days is refused",
+			mutate: backup(func(b *v1.BackupSettings) { b.MaxAgeSeconds = 31 * 86400 }),
+			want:   "spec.backup.maxAgeSeconds: Invalid value",
+		},
+		{
+			name:   "a shipper without an image is refused",
+			mutate: backup(func(b *v1.BackupSettings) { b.Shipper.Image = "" }),
+			want:   "spec.backup.shipper.image",
+		},
+		{
+			name: "a shipper variable the operator sets is refused",
+			mutate: backup(func(b *v1.BackupSettings) {
+				b.Shipper.Env = append(b.Shipper.Env, v1.BackupShipperEnvVar{Name: "CREWLET_BACKUP_DIR", Value: "/"})
+			}),
+			want: "a shipper's env may not name a variable starting CREWLET_",
+		},
+		{
+			name: "a shipper variable that is no name is refused",
+			mutate: backup(func(b *v1.BackupSettings) {
+				b.Shipper.Env = append(b.Shipper.Env, v1.BackupShipperEnvVar{Name: "1BAD", Value: "x"})
+			}),
+			want: "spec.backup.shipper.env[1].name",
+		},
+		{
+			name:   "a deadline under five minutes is refused",
+			mutate: backup(func(b *v1.BackupSettings) { b.Shipper.ActiveDeadlineSeconds = 60 }),
+			want:   "spec.backup.shipper.activeDeadlineSeconds: Invalid value",
+		},
+	})
+}

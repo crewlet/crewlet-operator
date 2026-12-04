@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -29,6 +30,7 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+	"sigs.k8s.io/controller-runtime/pkg/source"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
@@ -78,9 +80,17 @@ type CompanyReconciler struct {
 	Recorder events.EventRecorder
 
 	// Engines reaches a Company's engine, for the company document a
-	// preflight validates beside crewlet.yaml. Unset, a preflight validates
-	// crewlet.yaml alone.
+	// preflight validates beside crewlet.yaml and, through the operate
+	// routes, for its scheduled backups. Unset, a preflight validates
+	// crewlet.yaml alone and no backup is taken.
 	Engines EngineResolver
+
+	// Clock is the time the backup schedule keeps; unset, the system's.
+	Clock func() time.Time
+
+	// backupCalls are the backups engines are taking (backups()).
+	backupCalls *backupCalls
+	backupsOnce sync.Once
 }
 
 // Writes use server-side apply or patch, never update, so no rule grants
@@ -285,9 +295,15 @@ func (r *CompanyReconciler) reconcileAllowed(
 			}
 			return namespacesErr, again, nil
 		}
-		// The sooner of the objects' next look and a step the runtime waits on.
+		// The soonest of the objects' next look, a step the runtime waits on
+		// and the next step of the scheduled backups.
 		due, err := r.reconcileRuntime(ctx, company, class)
-		return namespacesErr, soonest(ctrl.Result{RequeueAfter: again}, ctrl.Result{RequeueAfter: due}).RequeueAfter, err
+		if err != nil {
+			return namespacesErr, again, err
+		}
+		backups, err := r.reconcileBackups(ctx, company, class)
+		return namespacesErr, soonest(ctrl.Result{RequeueAfter: again}, ctrl.Result{RequeueAfter: due},
+			ctrl.Result{RequeueAfter: backups}).RequeueAfter, err
 	case suspended(company):
 		return nil, 0, r.stop(ctx, company)
 	}
@@ -555,7 +571,9 @@ func (r *CompanyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		// stream once the expansion lands (dataVolumeSize); no other change
 		// of a claim moves what the Company runs.
 		Watches(&corev1.PersistentVolumeClaim{}, handler.EnqueueRequestsFromMapFunc(companyOfDataClaim),
-			builder.WithPredicates(claimResized()))
+			builder.WithPredicates(claimResized())).
+		// A backup an engine finished taking for the operator (backupCalls).
+		WatchesRawSource(source.Channel(r.backups().done, &handler.EnqueueRequestForObject{}))
 	// Without the Gateway API's CRDs a watch on HTTPRoutes would fail the
 	// manager's start; GatewayAPI is false there, and nothing reads them.
 	if r.GatewayAPI {

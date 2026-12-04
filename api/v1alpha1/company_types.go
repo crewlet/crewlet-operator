@@ -2024,8 +2024,8 @@ type CompanyEndpoints struct {
 type CompanyStatus struct {
 	// conditions are Ready (the summary), Accepted, RuntimeReady,
 	// SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and
-	// EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported and
-	// BoxServiceReported, which it does not.
+	// EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported,
+	// BoxServiceReported and BackupCurrent, which it does not.
 	// +optional
 	// +listType=map
 	// +listMapKey=type
@@ -2100,6 +2100,13 @@ type CompanyStatus struct {
 	// Unset where the class names no box service.
 	// +optional
 	BoxService BoxServiceStatus `json:"boxService,omitzero"`
+
+	// backup is what became of the company's scheduled backups, where its
+	// class sets spec.backup: when the operator last asked for one, when
+	// the newest one taken and the newest one shipped were taken, and the
+	// last failure.
+	// +optional
+	Backup BackupStatus `json:"backup,omitzero"`
 }
 
 // UsageTotalsStatus is one answer of the engine's GET /operate/v1/usage/totals.

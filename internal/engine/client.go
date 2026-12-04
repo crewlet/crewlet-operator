@@ -799,6 +799,67 @@ func (c *Client) OperateCapabilities(ctx context.Context) (OperateCapabilities, 
 	}, nil
 }
 
+// BackupTimeout bounds POST /operate/v1/backup. The engine answers it only
+// once the backup is written and verified, which for a large store takes
+// minutes, so the call is not held to DefaultTimeout; the engine finishes a
+// backup whose caller hung up all the same.
+const BackupTimeout = time.Hour
+
+// Backup has the engine take a backup into its operate backup directory,
+// POST /operate/v1/backup, and returns what its manifest says of it. The
+// client's token must be the operate credential, as for
+// OperateCapabilities. The call waits for the backup to finish, up to ctx's
+// deadline or BackupTimeout, whichever is sooner, so a caller makes it off
+// any loop that must stay responsive. A refusal is an *APIError whose Code
+// names it: backup_running while another backup runs on the node,
+// backup_limit while the directory holds its limit of backups not yet moved
+// away.
+func (c *Client) Backup(ctx context.Context) (BackupTaken, error) {
+	ctx, cancel := context.WithTimeout(ctx, BackupTimeout)
+	defer cancel()
+	long, done := c.unhurried()
+	defer done()
+	var manifest struct {
+		TakenAt    string    `json:"taken_at"`
+		FinishedAt time.Time `json:"finished_at"`
+		NodeID     string    `json:"node_id"`
+	}
+	if err := long.call(ctx, request{method: http.MethodPost, path: operatePrefix + "backup"}, http.StatusOK,
+		&manifest); err != nil {
+		return BackupTaken{}, err
+	}
+	takenAt, err := time.Parse(time.RFC3339Nano, manifest.TakenAt)
+	switch {
+	case manifest.TakenAt == "":
+		return BackupTaken{}, fmt.Errorf("POST %sbackup: the engine's manifest names no taken_at", operatePrefix)
+	case err != nil || len(manifest.TakenAt) > maxTakenAtLength:
+		return BackupTaken{}, fmt.Errorf("POST %sbackup: the engine's taken_at %.80q is not an RFC 3339 time", operatePrefix,
+			manifest.TakenAt)
+	}
+	return BackupTaken{TakenAt: takenAt, TakenAtRFC3339: manifest.TakenAt, FinishedAt: manifest.FinishedAt,
+		NodeID: manifest.NodeID}, nil
+}
+
+// maxTakenAtLength bounds a backup's taken_at: RFC 3339 to the nanosecond,
+// with an offset, is 35 characters.
+const maxTakenAtLength = 64
+
+// unhurried is c with no bound on the wait for an answer's headers but the
+// request's context: the shared transport gives up on those after
+// DefaultTimeout. Its own copy of the transport is closed by done.
+func (c *Client) unhurried() (*Client, func()) {
+	long := *c
+	transport, ok := c.http.Transport.(*http.Transport)
+	if !ok {
+		long.http = &http.Client{Transport: c.http.Transport, CheckRedirect: refuseRedirects}
+		return &long, func() {}
+	}
+	clone := transport.Clone()
+	clone.ResponseHeaderTimeout = 0
+	long.http = &http.Client{Transport: clone, CheckRedirect: refuseRedirects}
+	return &long, clone.CloseIdleConnections
+}
+
 // The grammar GET /operate/v1/usage/totals holds its answer to.
 var (
 	usageEpoch     = regexp.MustCompile(`^[A-Za-z0-9._-]{1,63}$`)

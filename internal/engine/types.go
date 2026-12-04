@@ -485,6 +485,33 @@ type OperateCapabilities struct {
 	Features []string
 }
 
+// FeatureBackup is the operate feature an engine announces when it serves
+// POST /operate/v1/backup.
+const FeatureBackup = "operate.backup"
+
+// The codes of POST /operate/v1/backup's refusals a caller acts on.
+const (
+	// CodeBackupRunning is a backup asked for while another runs on the node.
+	CodeBackupRunning = "backup_running"
+	// CodeBackupLimit is a backup refused because the operate backup
+	// directory holds its limit of backups not yet moved away.
+	CodeBackupLimit = "backup_limit"
+)
+
+// BackupTaken is what the manifest of a backup the engine took says of it.
+type BackupTaken struct {
+	// TakenAt is when the backup started: nothing in it is older than the
+	// state at this instant.
+	TakenAt time.Time
+	// TakenAtRFC3339 is taken_at verbatim as the engine wrote it, to its
+	// fraction of a second: what names the backup to its shipper.
+	TakenAtRFC3339 string
+	// FinishedAt is when its manifest was written.
+	FinishedAt time.Time
+	// NodeID is the node that took it.
+	NodeID string
+}
+
 // FeatureUsageTotals is the operate feature an engine announces when it
 // serves GET /operate/v1/usage/totals.
 const FeatureUsageTotals = "operate.usage_totals"
