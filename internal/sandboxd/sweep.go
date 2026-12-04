@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -11,31 +12,13 @@ import (
 	"github.com/crewlet/crewlet-operator/internal/boxproto"
 )
 
-// Report is what the service says of one account: its boxes now, and its
-// totals, written on every sweep for the operator to copy onto the Company's
-// status.
-type Report struct {
-	// UID is the account's (boxaccount.Account's UID): a Company created
-	// again under the same name carries on from no report of the one before.
-	UID string `json:"uid"`
-	// ReportedAt is when the service wrote it: a report that stops moving is
-	// a service that stopped serving the account.
-	ReportedAt time.Time `json:"reportedAt"`
-	// Boxes are the account's boxes now, Paused how many of them are paused,
-	// and MaxBoxes how many it may have.
-	Boxes    int   `json:"boxes"`
-	Paused   int   `json:"paused"`
-	MaxBoxes int32 `json:"maxBoxes"`
-	Totals
-}
-
 // Reporter keeps each account's report where the operator reads it.
 type Reporter interface {
 	// Reports are every account's report as last written, which a service
 	// that restarts carries the totals on from.
-	Reports(ctx context.Context) (map[string]Report, error)
+	Reports(ctx context.Context) (map[string]boxaccount.Report, error)
 	// Report writes account's report.
-	Report(ctx context.Context, account string, r *Report) error
+	Report(ctx context.Context, account string, r *boxaccount.Report) error
 	// Remove removes account's report; nil where there is none.
 	Remove(ctx context.Context, account string) error
 }
@@ -114,8 +97,8 @@ func (s *Server) Sweep(ctx context.Context, since time.Duration, reporter Report
 			ns, _, _ := strings.Cut(k, "/")
 			return ns == account.Settings.BoxesNamespace && !boxNow[k] && at.Before(listed)
 		})
-		report := &Report{UID: account.UID, ReportedAt: now, Boxes: len(boxes) - len(lapsed), Paused: paused,
-			MaxBoxes: account.Settings.MaxBoxes, Totals: *totals}
+		report := &boxaccount.Report{UID: account.UID, ReportedAt: now, Boxes: len(boxes) - len(lapsed), Paused: paused,
+			MaxBoxes: account.Settings.MaxBoxes, Tokens: slices.Sorted(maps.Keys(account.Digests)), Totals: *totals}
 		s.mu.Unlock()
 		for i := range lapsed {
 			if err := s.Cluster.RemoveBox(ctx, lapsed[i].Namespace, lapsed[i].ID); err != nil {

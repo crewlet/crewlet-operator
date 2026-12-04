@@ -10,5 +10,21 @@ resources:
 - service_account.yaml
 - role.yaml
 - box_runner_role.yaml
+- manager_role.yaml
+- manager_policy.yaml
 - deployment.yaml
 - service.yaml
+- network_policy.yaml
+# Every box copies its agent from the service's own image, which the
+# Deployment hands it as AGENT_IMAGE: whatever image it runs is the one.
+replacements:
+- source:
+    kind: Deployment
+    name: crewlet-sandboxd
+    fieldPath: spec.template.spec.containers.[name=sandboxd].image
+  targets:
+  - select:
+      kind: Deployment
+      name: crewlet-sandboxd
+    fieldPaths:
+    - spec.template.spec.containers.[name=sandboxd].env.[name=AGENT_IMAGE].value

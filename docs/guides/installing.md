@@ -52,7 +52,10 @@ every StatefulSet runs its pods as a ServiceAccount named `*-engine`, without
 the node's network, PID or IPC namespaces, host paths or privileged
 containers, and every PodDisruptionBudget and NetworkPolicy selects a
 company's engine pods (by `app.kubernetes.io/name: crewlet`, a component of
-`data` or `seats`, and `crewlet.ai/company`) and nothing else. Whoever takes
+`data` or `seats`, and `crewlet.ai/company`) and nothing else. Beside its own,
+it deletes only a box service's pods and Secrets
+(`app.kubernetes.io/managed-by: crewlet-sandboxd`) in a company's boxes
+namespace, once the class no longer names the service. Whoever takes
 over the manager's token therefore cannot mint a token for another
 ServiceAccount, run a pod on a node's terms, hold up every node drain with a
 budget over the cluster's DNS, or cut off a namespace with a policy that
@@ -187,12 +190,39 @@ one can hand the operator a namespace by labelling it as a company's, and
 from changing or removing the `app.kubernetes.io/component` of a namespace
 the operator created, so that no one turns a company's workload namespace
 into its boxes namespace, or its `crewlet.ai/applied-kinds` record of the
-kinds of a class's objects. It
+kinds of a class's objects or `crewlet.ai/box-service-grant` record of the
+box service it granted a boxes namespace. It
 exempts the manager by its exact user name, the release's namespace and
 ServiceAccount (with `config/company-namespaces`, those of
 `dist/install.yaml`), and the `system:masters` group alone: a managed
 cluster's administrators are usually not in that group, and are held to the
 policy like anyone else.
+
+### A box service for each company's boxes
+
+An EngineClass with `spec.boxService` runs every box of its companies on a
+box service, in each company's boxes namespace rather than the engine pod
+([Box service](../concepts/runtime.md#box-service)). The chart installs the
+one that ships with the operator, `crewlet-sandboxd`, with
+`sandboxd.enabled: true`, beside the manager's rights to grant it, and its
+ServiceAccount alone, each boxes namespace and read its reports;
+`config/sandboxd` installs the same beside
+`dist/install.yaml`, naming the manager as `config/default` does. Such a
+class needs `companyNamespaces.enabled` too:
+
+```yaml
+companyNamespaces:
+  enabled: true
+sandboxd:
+  enabled: true
+  maxBoxes: 20               # the most boxes it runs at once across every company
+  maxLease: 24h              # the longest lease a box may be made with
+  maxStreamsPerCompany: 16   # the most operations each company runs in its boxes at once
+```
+
+Without the manager's rights, such a class's Companies report
+`BoxServiceReported=False` with `BoxServiceNotBound`, and the service makes
+no box for them.
 
 ## Install
 

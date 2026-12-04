@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -34,6 +35,11 @@ const (
 	Label      = "crewlet.ai/box-service-account"
 	LabelValue = "true"
 )
+
+// ManagedBy is the app.kubernetes.io/managed-by of every pod and Secret a box
+// service makes in a boxes namespace: the operator removes them once the
+// Company's class no longer names the service, as nothing else would.
+const ManagedBy = "crewlet-sandboxd"
 
 // SettingsKey is the Secret's key holding the account's [Settings], as JSON.
 const SettingsKey = "account.json"
@@ -124,4 +130,44 @@ func validDigest(v string) bool {
 	}
 	_, err := hex.DecodeString(v)
 	return err == nil && strings.ToLower(v) == v
+}
+
+// ReportLabel is the label, set to LabelValue, of the ConfigMap holding the
+// service's report of one account, in the service's namespace and named as the
+// account, which the operator copies onto the Company's status.
+const ReportLabel = "crewlet.ai/box-service-report"
+
+// ReportKey is the report's key in its ConfigMap, as JSON.
+const ReportKey = "report.json"
+
+// Report is what the service says of one account: its boxes now, and its
+// totals.
+type Report struct {
+	// UID is the account's (Account.UID): a Company created again under the
+	// same name carries on from no report of the one before.
+	UID string `json:"uid"`
+	// ReportedAt is when the service wrote it: a report that stops moving is
+	// a service that stopped serving the account.
+	ReportedAt time.Time `json:"reportedAt"`
+	// Boxes are the account's boxes now, Paused how many of them are paused,
+	// and MaxBoxes how many it may have.
+	Boxes    int   `json:"boxes"`
+	Paused   int   `json:"paused"`
+	MaxBoxes int32 `json:"maxBoxes"`
+	// Tokens are the ids of the tokens whose digests the service holds for
+	// the account: the operator gives the engine a new token once it is
+	// here, so the engine never presents one the service does not know yet.
+	Tokens []string `json:"tokens,omitempty"`
+	Totals
+}
+
+// Totals are what the service has done for one account since its first
+// report.
+type Totals struct {
+	// BoxesMade counts the boxes made.
+	BoxesMade int64 `json:"boxesMade"`
+	// AtCapacity counts the boxes refused because a limit was reached.
+	AtCapacity int64 `json:"atCapacity"`
+	// BoxSeconds sums the seconds every box of the account has existed.
+	BoxSeconds int64 `json:"boxSeconds"`
 }

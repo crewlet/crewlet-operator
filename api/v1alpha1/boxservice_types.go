@@ -1,6 +1,9 @@
 package v1alpha1
 
-import "k8s.io/apimachinery/pkg/api/resource"
+import (
+	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
 
 // BoxServiceSettings names the box service a class's companies run their
 // executor boxes on, in each company's boxes namespace, and the size of
@@ -73,10 +76,10 @@ type BoxServiceSettings struct {
 
 	// tokenRotationSeconds is how long a company's engine presents one token
 	// before the operator rotates it. A rotation adds the new token's
-	// digest to the company's account, gives the engine the token a minute
-	// later, through its secret store and without a restart, and removes
-	// the old digest an hour after that. Unset, a token is replaced only
-	// when its digest leaves the account.
+	// digest to the company's account, gives the engine the token once the
+	// service reports holding it (a minute later at the latest), through its
+	// secret store and without a restart, and removes the old digest an hour
+	// after that. Unset is 2592000 (30 days).
 	// +optional
 	// +kubebuilder:validation:Minimum=86400
 	TokenRotationSeconds int32 `json:"tokenRotationSeconds,omitempty"`
@@ -110,3 +113,65 @@ type BoxSize struct {
 // beside the engine: the engine is given no token its box service does not
 // accept, so the pods are held as they are.
 const ReasonBoxServiceAccountNotPublished = "BoxServiceAccountNotPublished"
+
+// BoxServiceStatus is the company's account on its class's box service, as
+// the service last reported it: its boxes now, and its running totals.
+// +kubebuilder:validation:MinProperties=1
+type BoxServiceStatus struct {
+	// reportedAt is when the service wrote the report. A report that stops
+	// moving is a service that stopped serving the company
+	// (BoxServiceReported says so).
+	// +required
+	ReportedAt *metav1.Time `json:"reportedAt,omitempty"`
+
+	// boxes is how many boxes the company has, running or paused.
+	// +required
+	// +kubebuilder:validation:Minimum=0
+	Boxes *int32 `json:"boxes,omitempty"`
+
+	// paused is how many of them are paused.
+	// +required
+	// +kubebuilder:validation:Minimum=0
+	Paused *int32 `json:"paused,omitempty"`
+
+	// maxBoxes is how many boxes the company may have at once.
+	// +required
+	// +kubebuilder:validation:Minimum=0
+	MaxBoxes *int32 `json:"maxBoxes,omitempty"`
+
+	// boxesMade counts the boxes the service has made for the company.
+	// +required
+	// +kubebuilder:validation:Minimum=0
+	BoxesMade *int64 `json:"boxesMade,omitempty"`
+
+	// atCapacity counts the boxes the service refused the company because a
+	// limit was reached: the company's, the service's or the cluster's.
+	// +required
+	// +kubebuilder:validation:Minimum=0
+	AtCapacity *int64 `json:"atCapacity,omitempty"`
+
+	// boxSeconds sums the seconds every box of the company has existed.
+	// +required
+	// +kubebuilder:validation:Minimum=0
+	BoxSeconds *int64 `json:"boxSeconds,omitempty"`
+}
+
+// ConditionBoxServiceReported reports whether the company's class's box
+// service serves it: True while its report is fresh, False where the service
+// has not reported it lately or the operator could not grant the service its
+// boxes namespace. A Company reports it only while its class names a box
+// service. It does not count towards Ready.
+const ConditionBoxServiceReported = "BoxServiceReported"
+
+// The reasons of BoxServiceReported.
+const (
+	// ReasonBoxServiceReporting is BoxServiceReported=True: the service
+	// reported the company within the last few minutes.
+	ReasonBoxServiceReporting = "BoxServiceReporting"
+	// ReasonBoxServiceNotReporting is BoxServiceReported=False: the service
+	// wrote no report of the company, or none lately.
+	ReasonBoxServiceNotReporting = "BoxServiceNotReporting"
+	// ReasonBoxServiceNotBound is BoxServiceReported=False: the operator
+	// could not grant the service the company's boxes namespace.
+	ReasonBoxServiceNotBound = "BoxServiceNotBound"
+)

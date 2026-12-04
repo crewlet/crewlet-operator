@@ -290,23 +290,29 @@ func TestOnlyTheOperatorLabelsACompanysNamespace(t *testing.T) {
 		expect(t, u.Update(ctx, plain), "")
 	})
 
-	t.Run("refuses writing the record of a class's object kinds on a company's namespace", func(t *testing.T) {
-		const annotation = "crewlet.ai/applied-kinds"
-		const recordMsg = "only the operator sets, changes or removes the crewlet.ai/applied-kinds"
-		ns := &corev1.Namespace{}
-		if err := u.Get(ctx, client.ObjectKey{Name: ours}, ns); err != nil {
-			t.Fatal(err)
-		}
-		ns.Annotations = map[string]string{annotation: "NetworkPolicy.networking.k8s.io"}
-		expect(t, u.Update(ctx, ns), recordMsg)
+	for _, record := range []struct{ annotation, value, other string }{
+		{"crewlet.ai/applied-kinds", "NetworkPolicy.networking.k8s.io", "PodPolicy.example.com"},
+		{"crewlet.ai/box-service-grant", "crewlet-sandboxd/crewlet-sandboxd", "elsewhere/sandboxd"},
+	} {
+		t.Run("refuses writing the record "+record.annotation+" on a company's namespace", func(t *testing.T) {
+			recordMsg := "only the operator sets, changes or removes the " + record.annotation
+			ns := &corev1.Namespace{}
+			if err := u.Get(ctx, client.ObjectKey{Name: ours}, ns); err != nil {
+				t.Fatal(err)
+			}
+			ns.Annotations = map[string]string{record.annotation: record.value}
+			expect(t, u.Update(ctx, ns), recordMsg)
 
-		plain := &corev1.Namespace{
-			Name: "plain-record-" + tenantName, Annotations: map[string]string{annotation: "ConfigMap"},
-		}
-		expect(t, u.Create(ctx, plain), "")
-		plain.Annotations[annotation] = "PodPolicy.example.com"
-		expect(t, u.Update(ctx, plain), "")
-	})
+			plain := &corev1.Namespace{
+				Name: "plain-record-" + strings.ReplaceAll(strings.TrimPrefix(record.annotation, "crewlet.ai/"), "-", "") +
+					"-" + tenantName,
+				Annotations: map[string]string{record.annotation: record.value},
+			}
+			expect(t, u.Create(ctx, plain), "")
+			plain.Annotations[record.annotation] = record.other
+			expect(t, u.Update(ctx, plain), "")
+		})
+	}
 
 	t.Run("lets a cluster administrator give a kept namespace to a new company", func(t *testing.T) {
 		ns := &corev1.Namespace{}

@@ -252,13 +252,6 @@ func (t *tally) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// ReportLabel marks the ConfigMap holding an account's report in the
-// service's namespace, named as the account.
-const ReportLabel = "crewlet.ai/box-service-report"
-
-// ReportKey is the report's key in its ConfigMap, as JSON.
-const ReportKey = "report.json"
-
 // ConfigMapReporter keeps each account's report in a ConfigMap of the
 // service's namespace, named as the account's Secret.
 type ConfigMapReporter struct {
@@ -267,17 +260,17 @@ type ConfigMapReporter struct {
 }
 
 // Reports implements Reporter.
-func (c *ConfigMapReporter) Reports(ctx context.Context) (map[string]Report, error) {
+func (c *ConfigMapReporter) Reports(ctx context.Context) (map[string]boxaccount.Report, error) {
 	list, err := c.Client.CoreV1().ConfigMaps(c.Namespace).List(ctx, metav1.ListOptions{
-		LabelSelector: labels.SelectorFromSet(labels.Set{ReportLabel: boxValue}).String(),
+		LabelSelector: labels.SelectorFromSet(labels.Set{boxaccount.ReportLabel: boxaccount.LabelValue}).String(),
 	})
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]Report{}
+	out := map[string]boxaccount.Report{}
 	for i := range list.Items {
-		var r Report
-		if json.Unmarshal([]byte(list.Items[i].Data[ReportKey]), &r) == nil {
+		var r boxaccount.Report
+		if json.Unmarshal([]byte(list.Items[i].Data[boxaccount.ReportKey]), &r) == nil {
 			out[list.Items[i].Name] = r
 		}
 	}
@@ -294,15 +287,15 @@ func (c *ConfigMapReporter) Remove(ctx context.Context, account string) error {
 }
 
 // Report implements Reporter.
-func (c *ConfigMapReporter) Report(ctx context.Context, account string, r *Report) error {
+func (c *ConfigMapReporter) Report(ctx context.Context, account string, r *boxaccount.Report) error {
 	data, err := json.Marshal(r)
 	if err != nil {
 		return err
 	}
 	cm := &corev1.ConfigMap{
 		Namespace: c.Namespace, Name: account,
-		Labels: map[string]string{managedByLabel: ManagedBy, ReportLabel: boxValue},
-		Data:   map[string]string{ReportKey: string(data)},
+		Labels: map[string]string{managedByLabel: ManagedBy, boxaccount.ReportLabel: boxaccount.LabelValue},
+		Data:   map[string]string{boxaccount.ReportKey: string(data)},
 	}
 	_, err = c.Client.CoreV1().ConfigMaps(c.Namespace).Update(ctx, cm, metav1.UpdateOptions{})
 	if apierrors.IsNotFound(err) {

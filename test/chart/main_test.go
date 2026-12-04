@@ -111,9 +111,9 @@ func helmBinary() string {
 	return filepath.Join("..", "..", "bin", "helm")
 }
 
-// install renders the chart, with the tenant provisioner and the company
-// namespaces' rights on, the latter with one kind of a class's objects, and
-// creates the
+// install renders the chart, with the tenant provisioner, the company
+// namespaces' rights, the latter with one kind of a class's objects, and the
+// box service on, and creates the
 // cluster-scoped RBAC and admission objects it holds.
 func install() error {
 	helm := helmBinary()
@@ -124,6 +124,7 @@ func install() error {
 		"--set", "tenantProvisioner.subjects[0].name="+provisionerName,
 		"--set", "tenantProvisioner.subjects[0].namespace="+provisionerNS,
 		"--set", "companyNamespaces.enabled=true",
+		"--set", "sandboxd.enabled=true",
 		"--set", ruleGroup+objectGroup,
 		"--set", ruleResource+objectResource,
 	)

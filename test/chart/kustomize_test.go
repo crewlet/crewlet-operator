@@ -47,20 +47,27 @@ func readYAML(t *testing.T, path string, out any) {
 // readDocuments hands decode every document of a file with its kind.
 func readDocuments(t *testing.T, path string, decode func(kind string, raw []byte)) {
 	t.Helper()
-	reader := utilyaml.NewYAMLReader(bufio.NewReader(bytes.NewReader(readConfig(t, path))))
+	eachDocument(t, path, readConfig(t, path), decode)
+}
+
+// eachDocument hands decode every document of data, read from source, with
+// its kind.
+func eachDocument(t *testing.T, source string, data []byte, decode func(kind string, raw []byte)) {
+	t.Helper()
+	reader := utilyaml.NewYAMLReader(bufio.NewReader(bytes.NewReader(data)))
 	for {
 		doc, err := reader.Read()
 		if errors.Is(err, io.EOF) {
 			return
 		}
 		if err != nil {
-			t.Fatalf("%s: %v", path, err)
+			t.Fatalf("%s: %v", source, err)
 		}
 		var meta struct {
 			Kind string `json:"kind"`
 		}
 		if err := yaml.Unmarshal(doc, &meta); err != nil {
-			t.Fatalf("%s: %v", path, err)
+			t.Fatalf("%s: %v", source, err)
 		}
 		if meta.Kind != "" {
 			decode(meta.Kind, doc)

@@ -1,17 +1,29 @@
 package controller
 
 import (
+	"context"
+	"crypto/x509"
 	"encoding/json"
+	"errors"
+	"maps"
+	"slices"
 	"strings"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
@@ -27,6 +39,7 @@ var _ = Describe("A class's box service", func() {
 	var records, service string
 
 	BeforeEach(func() {
+		Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, &corev1.Namespace{Name: operatorNamespace}))).To(Succeed())
 		for _, name := range []*string{&records, &service} {
 			ns := &corev1.Namespace{GenerateName: "box-service-"}
 			Expect(k8sClient.Create(ctx, ns)).To(Succeed())
@@ -116,6 +129,25 @@ var _ = Describe("A class's box service", func() {
 			Name: render.BoxServiceTokenSecretName(c)}, secret)).To(Succeed())
 		return secret
 	}
+	// served writes the report the service writes once it holds every token
+	// of the Company's account, and reconciles the Company.
+	served := func(c *crewletaiv1alpha1.Company) *crewletaiv1alpha1.Company {
+		GinkgoHelper()
+		parsed, err := boxaccount.Parse(account())
+		Expect(err).NotTo(HaveOccurred())
+		data, err := json.Marshal(boxaccount.Report{UID: string(c.UID), ReportedAt: time.Now(), MaxBoxes: 3,
+			Tokens: slices.Sorted(maps.Keys(parsed.Digests))})
+		Expect(err).NotTo(HaveOccurred())
+		cm := &corev1.ConfigMap{Namespace: service, Name: accountKey().Name,
+			Labels: map[string]string{boxaccount.ReportLabel: boxaccount.LabelValue},
+			Data:   map[string]string{boxaccount.ReportKey: string(data)}}
+		if err := k8sClient.Create(ctx, cm); apierrors.IsAlreadyExists(err) {
+			Expect(k8sClient.Update(ctx, cm)).To(Succeed())
+		} else {
+			Expect(err).NotTo(HaveOccurred())
+		}
+		return reconciled(c)
+	}
 	release := func(c *crewletaiv1alpha1.Company) {
 		GinkgoHelper()
 		Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, c))).To(Succeed())
@@ -152,7 +184,10 @@ var _ = Describe("A class's box service", func() {
 		Expect(parsed.Settings.CPU.String()).To(Equal("1"))
 		Expect(parsed.Settings.Memory.String()).To(Equal("2Gi"))
 		Expect(parsed.Digests).To(HaveLen(1))
+		Expect(token(c).Data).NotTo(HaveKey(render.BoxServiceTokenKey),
+			"the engine is given a token before the service holds it")
 
+		c = served(c)
 		engine := token(c)
 		value := string(engine.Data[render.BoxServiceTokenKey])
 		Expect(value).To(MatchRegexp(`^[A-Za-z0-9_-]{43}$`))
@@ -174,22 +209,248 @@ var _ = Describe("A class's box service", func() {
 		Expect(string(template)).NotTo(ContainSubstring(value), "the token is in the pod template")
 	})
 
-	It("replaces the engine's token at once when its digest leaves the account", func() {
+	It("grants the service the boxes namespace, issues its certificate, and gives the engines its authority and a way to it", func() {
 		class := boxServiceClass()
 		c := reconciled(newBoxCompany(class.Name))
 		DeferCleanup(func() { release(c) })
+
+		binding := &rbacv1.RoleBinding{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: c.Status.Namespaces.Boxes, Name: boxServiceBindingName}, binding)).
+			To(Succeed())
+		Expect(binding.RoleRef).To(Equal(rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: BoxRunnerRole}))
+		Expect(binding.Subjects).To(Equal([]rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: "sandboxd", Namespace: service}}))
+		others := &rbacv1.RoleBindingList{}
+		Expect(k8sClient.List(ctx, others, client.InNamespace(c.Status.Namespaces.Workload))).To(Succeed())
+		Expect(others.Items).To(BeEmpty(), "the service is granted the workload namespace")
+
+		tls := &corev1.Secret{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: service, Name: "sandboxd-tls"}, tls)).To(Succeed())
+		ca, err := parseCert(tls.Data[tlsCAKey])
+		Expect(err).NotTo(HaveOccurred())
+		leaf, err := parseCert(tls.Data[tlsCertKey])
+		Expect(err).NotTo(HaveOccurred())
+		roots := x509.NewCertPool()
+		roots.AddCert(ca)
+		_, err = leaf.Verify(x509.VerifyOptions{DNSName: "sandboxd." + service + ".svc", Roots: roots})
+		Expect(err).NotTo(HaveOccurred(), "the service's certificate does not verify for the name the engines dial")
+
+		authorities := &corev1.Secret{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: operatorNamespace,
+			Name: boxServiceCAName(&class.Spec.BoxService)}, authorities)).To(Succeed())
+		Expect(authorities.Data[caCertKey]).To(Equal(tls.Data[tlsCAKey]))
+		caKey, err := parseKey(authorities.Data[caKeyKey])
+		Expect(err).NotTo(HaveOccurred())
+		Expect(leaf.CheckSignatureFrom(ca)).To(Succeed())
+		Expect(caKey.PublicKey.Equal(ca.PublicKey)).To(BeTrue())
+		inService := &corev1.SecretList{}
+		Expect(k8sClient.List(ctx, inService, client.InNamespace(service))).To(Succeed())
+		for _, secret := range inService.Items {
+			for name, value := range secret.Data {
+				Expect(string(value)).NotTo(ContainSubstring(string(authorities.Data[caKeyKey])),
+					"Secret %s holds the authority's key under %s, where the service may read it", secret.Name, name)
+			}
+		}
+
+		bootstrap := &corev1.Secret{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: c.Status.Namespaces.Workload, Name: bootstrapSecretName(c)}, bootstrap)).
+			To(Succeed())
+		Expect(bootstrap.Data[BoxServiceCAKey]).To(Equal(tls.Data[tlsCAKey]))
+		set := &appsv1.StatefulSet{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: c.Status.Namespaces.Workload, Name: dataStatefulSetName(c)}, set)).
+			To(Succeed())
+		pod := set.Spec.Template.Spec
+		Expect(pod.Volumes).To(ContainElement(HaveField("Name", boxServiceCAVolume)))
+		for _, v := range pod.Volumes {
+			if v.Name == boxServiceCAVolume {
+				Expect(v.Secret.SecretName).To(Equal(bootstrapSecretName(c)))
+				Expect(v.Secret.Items).To(Equal([]corev1.KeyToPath{{Key: BoxServiceCAKey, Path: tlsCAKey}}),
+					"the pod reads more of its bootstrap Secret than the authority")
+			}
+		}
+		Expect(pod.Containers[0].VolumeMounts).To(ContainElement(HaveField("MountPath", boxServiceCADir)))
+		Expect(pod.Containers[0].Env).To(ContainElement(corev1.EnvVar{Name: envSSLCertDir, Value: systemCertDir + ":" + boxServiceCADir}))
+
+		policy := &networkingv1.NetworkPolicy{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: c.Status.Namespaces.Workload, Name: networkPolicyName(c)}, policy)).
+			To(Succeed())
+		Expect(policy.Spec.Egress).To(ContainElement(SatisfyAll(
+			HaveField("Ports", ContainElement(HaveField("Port", HaveValue(Equal(intstr.FromInt32(8443)))))),
+			HaveField("To", ContainElement(HaveField("NamespaceSelector", HaveValue(HaveField("MatchLabels",
+				HaveKeyWithValue(corev1.LabelMetadataName, service)))))),
+		)), "the engine pods may not reach the service")
+	})
+
+	It("removes the service's boxes from the boxes namespace once the class stops naming it", func() {
+		class := boxServiceClass()
+		c := reconciled(newBoxCompany(class.Name))
+		DeferCleanup(func() { release(c) })
+		boxes := c.Status.Namespaces.Boxes
+		byService := map[string]string{managedByLabel: boxaccount.ManagedBy}
+		box := &corev1.Pod{Namespace: boxes, Name: "box-1", Labels: byService, Spec: corev1.PodSpec{
+			SecurityContext: &corev1.PodSecurityContext{RunAsNonRoot: new(true),
+				SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault}},
+			Containers: []corev1.Container{{Name: "box", Image: boxImage,
+				SecurityContext: &corev1.SecurityContext{AllowPrivilegeEscalation: new(false),
+					Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}}}},
+		}}
+		env := &corev1.Secret{Namespace: boxes, Name: "box-1-env", Labels: byService}
+		kept := &corev1.Secret{Namespace: boxes, Name: "kept-by-another",
+			Labels: map[string]string{managedByLabel: "another-controller"}}
+		for _, obj := range []client.Object{box, env, kept} {
+			Expect(k8sClient.Create(ctx, obj)).To(Succeed())
+		}
+
+		latest := &crewletaiv1alpha1.EngineClass{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(class), latest)).To(Succeed())
+		latest.Spec.BoxService = crewletaiv1alpha1.BoxServiceSettings{}
+		Expect(k8sClient.Update(ctx, latest)).To(Succeed())
+		c = reconciled(c)
+		for _, obj := range []client.Object{box, env, &rbacv1.RoleBinding{Namespace: boxes, Name: boxServiceBindingName}} {
+			err := k8sClient.Get(ctx, client.ObjectKeyFromObject(obj), obj)
+			Expect(apierrors.IsNotFound(err)).To(BeTrue(), "%s is left in the boxes namespace (err=%v)", obj.GetName(), err)
+		}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(kept), kept)).To(Succeed(), "a Secret of another's is gone")
+		Expect(meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionBoxServiceReported)).To(BeNil())
+	})
+
+	It("withdraws a grant whose reconciles never got past it once the class stops naming the service", func() {
+		class := boxServiceClass()
+		// A Secret of the authorities' name the operator did not make holds
+		// every reconcile at the certificate, after the grant.
+		foreign := &corev1.Secret{Namespace: operatorNamespace, Name: boxServiceCAName(&class.Spec.BoxService)}
+		Expect(k8sClient.Create(ctx, foreign)).To(Succeed())
+		DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, foreign))).To(Succeed()) })
+		c := reconciled(newBoxCompany(class.Name))
+		DeferCleanup(func() { release(c) })
+		boxes := c.Status.Namespaces.Boxes
+		Expect(boxes).NotTo(BeEmpty())
+		Expect(meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionBoxServiceReported)).To(BeNil(),
+			"the reconcile got as far as the report")
+		binding := &rbacv1.RoleBinding{Namespace: boxes, Name: boxServiceBindingName}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(binding), binding)).To(Succeed())
+		ns := &corev1.Namespace{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Name: boxes}, ns)).To(Succeed())
+		Expect(ns.Annotations).To(HaveKeyWithValue(boxServiceGrantAnnotation, service+"/"+class.Spec.BoxService.ServiceName))
+
+		latest := &crewletaiv1alpha1.EngineClass{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(class), latest)).To(Succeed())
+		latest.Spec.BoxService = crewletaiv1alpha1.BoxServiceSettings{}
+		Expect(k8sClient.Update(ctx, latest)).To(Succeed())
+		c = reconciled(c)
+		err := k8sClient.Get(ctx, client.ObjectKeyFromObject(binding), binding)
+		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the service keeps its grant without the class naming it (err=%v)", err)
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Name: boxes}, ns)).To(Succeed())
+		Expect(ns.Annotations).NotTo(HaveKey(boxServiceGrantAnnotation), "the withdrawn grant is still recorded")
+	})
+
+	It("reads no grant for a company whose class never named a service", func() {
+		class := boxServiceClass()
+		latest := &crewletaiv1alpha1.EngineClass{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(class), latest)).To(Succeed())
+		latest.Spec.BoxService = crewletaiv1alpha1.BoxServiceSettings{}
+		Expect(k8sClient.Update(ctx, latest)).To(Succeed())
+		c := newBoxCompany(class.Name)
+		DeferCleanup(func() { release(c) })
+
+		watching, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+		Expect(err).NotTo(HaveOccurred())
+		refusing := newReconciler()
+		refusing.APIReader = interceptor.NewClient(watching, interceptor.Funcs{
+			Get: func(ctx context.Context, cl client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+				_, binding := obj.(*rbacv1.RoleBinding)
+				if m, ok := obj.(*metav1.PartialObjectMetadata); ok && m.GroupVersionKind().Kind == "RoleBinding" {
+					binding = true
+				}
+				if binding {
+					return errors.New("a RoleBinding was read")
+				}
+				return cl.Get(ctx, key, obj, opts...)
+			},
+		})
+		for range 2 {
+			_, err := refusing.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
+			Expect(err).NotTo(HaveOccurred())
+		}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), c)).To(Succeed())
+		Expect(c.Status.Namespaces.Boxes).NotTo(BeEmpty(), "the company has no boxes namespace to read a grant in")
+	})
+
+	It("copies the service's report of the company onto its status, and says when it stops", func() {
+		class := boxServiceClass()
+		c := reconciled(newBoxCompany(class.Name))
+		DeferCleanup(func() { release(c) })
+		reported := func(c *crewletaiv1alpha1.Company) *metav1.Condition {
+			GinkgoHelper()
+			cond := meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionBoxServiceReported)
+			Expect(cond).NotTo(BeNil())
+			return cond
+		}
+		Expect(reported(c).Reason).To(Equal(crewletaiv1alpha1.ReasonBoxServiceNotReporting))
+
+		write := func(at time.Time, uid types.UID) {
+			GinkgoHelper()
+			data, err := json.Marshal(boxaccount.Report{UID: string(uid), ReportedAt: at, Boxes: 2,
+				Paused: 1, MaxBoxes: 3, BoxesMade: 7, AtCapacity: 1, BoxSeconds: 4200})
+			Expect(err).NotTo(HaveOccurred())
+			cm := &corev1.ConfigMap{Namespace: service, Name: records + "." + boxCompany,
+				Labels: map[string]string{boxaccount.ReportLabel: boxaccount.LabelValue},
+				Data:   map[string]string{boxaccount.ReportKey: string(data)}}
+			if err := k8sClient.Create(ctx, cm); apierrors.IsAlreadyExists(err) {
+				Expect(k8sClient.Update(ctx, cm)).To(Succeed())
+			} else {
+				Expect(err).NotTo(HaveOccurred())
+			}
+		}
+		write(time.Now(), "uid-of-an-earlier-company")
+		c = reconciled(c)
+		Expect(reported(c).Reason).To(Equal(crewletaiv1alpha1.ReasonBoxServiceNotReporting),
+			"a report of an earlier Company of the name is copied")
+		Expect(c.Status.BoxService.BoxesMade).To(BeNil())
+
+		write(time.Now(), c.UID)
+		c = reconciled(c)
+		Expect(reported(c).Status).To(Equal(metav1.ConditionTrue))
+		Expect(c.Status.BoxService.Boxes).To(HaveValue(BeEquivalentTo(2)))
+		Expect(c.Status.BoxService.BoxesMade).To(HaveValue(BeEquivalentTo(7)))
+		Expect(c.Status.BoxService.BoxSeconds).To(HaveValue(BeEquivalentTo(4200)))
+
+		write(time.Now().Add(-10*time.Minute), c.UID)
+		c = reconciled(c)
+		Expect(reported(c).Status).To(Equal(metav1.ConditionFalse))
+		Expect(reported(c).Reason).To(Equal(crewletaiv1alpha1.ReasonBoxServiceNotReporting))
+		Expect(c.Status.BoxService.BoxesMade).To(HaveValue(BeEquivalentTo(7)), "the last report is dropped")
+
+		latest := &crewletaiv1alpha1.EngineClass{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(class), latest)).To(Succeed())
+		latest.Spec.BoxService = crewletaiv1alpha1.BoxServiceSettings{}
+		Expect(k8sClient.Update(ctx, latest)).To(Succeed())
+		c = reconciled(c)
+		Expect(meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionBoxServiceReported)).To(BeNil())
+		Expect(c.Status.BoxService).To(Equal(crewletaiv1alpha1.BoxServiceStatus{}))
+		err := k8sClient.Get(ctx, client.ObjectKey{Namespace: c.Status.Namespaces.Boxes, Name: boxServiceBindingName}, &rbacv1.RoleBinding{})
+		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the service keeps its grant without the class naming it (err=%v)", err)
+	})
+
+	It("replaces the engine's token once the service holds another, when its digest leaves the account", func() {
+		class := boxServiceClass()
+		c := served(reconciled(newBoxCompany(class.Name)))
+		DeferCleanup(func() { release(c) })
 		first := token(c).Annotations[boxServiceTokenIDAnno]
+		Expect(first).NotTo(BeEmpty())
 
 		secret := account()
 		delete(secret.Data, boxaccount.DigestPrefix+first)
 		Expect(k8sClient.Update(ctx, secret)).To(Succeed())
-		reconciled(c)
+		c = reconciled(c)
+		Expect(token(c).Annotations[boxServiceTokenIDAnno]).To(Equal(first),
+			"the engine is given a new token before the service holds it")
+		c = served(c)
 		second := token(c).Annotations[boxServiceTokenIDAnno]
 		Expect(second).NotTo(Equal(first))
 		Expect(account().Data).To(HaveKey(boxaccount.DigestPrefix + second))
 
 		Expect(k8sClient.Delete(ctx, account())).To(Succeed())
-		reconciled(c)
+		c = served(reconciled(c))
 		third := token(c)
 		Expect(third.Annotations[boxServiceTokenIDAnno]).NotTo(Equal(second))
 		parsed, err := boxaccount.Parse(account())

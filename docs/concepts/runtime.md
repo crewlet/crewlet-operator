@@ -1467,7 +1467,7 @@ spec:
       memory: 2Gi                   # unset is 2Gi
       ephemeralStorage: 10Gi        # unset is 10Gi
     maxBoxesPerCompany: 2           # unset is 2
-    tokenRotationSeconds: 7776000   # 90 days; unset rotates no token on a schedule
+    tokenRotationSeconds: 7776000   # 90 days; unset is 30 days
 ```
 
 The company document places every run in the remote cell: its
@@ -1503,40 +1503,103 @@ and holds it in two places:
   `crewlet.ai/next-token-since` and `crewlet.ai/retiring-tokens-since` are
   the operator's record of a rotation.
 
-The account is written before the token Secret, so the service knows a token
-before the engine presents it. A rotation, every `tokenRotationSeconds`,
-keeps a window in which the service accepts both tokens:
+Every new token's digest is written into the account first, and the engine
+is given the token once the service's report lists the token's id (the
+report names the ids of the tokens the service holds, never a token or a
+digest), or a minute later where the service has not reported it: the
+engine never presents a token the service does not know yet. A new company's
+document waits for its first token that long. A rotation, every
+`tokenRotationSeconds` (30 days unset), keeps a window in which the service
+accepts both tokens:
 
 1. the new token's digest is added to the account beside the old one;
-2. a minute later, the engine is given the new token, through its store and
-   without a restart;
+2. once the service holds it, a minute later at the latest, the engine is
+   given the new token, through its store and without a restart;
 3. an hour later, the old digest leaves the account.
 
 A token whose digest leaves the account, or the account itself, is replaced
-at once: that is how a token that leaked is withdrawn. A box belongs to the
+as soon as the service holds the new one: that is how a token that leaked
+is withdrawn. A box belongs to the
 company, not to the token that made it, so a rotation leaves every box
 reachable. The operator deletes the account when the class stops naming a
 box service or moves its `namespace` (where it writes it again), and when
 the Company is deleted, once its engine has stopped, and the token Secret
-when the class stops naming one. A Secret of either name it did not make is
+when the class stops naming one. Then it also withdraws the service's grant
+in the company's boxes namespace and deletes every pod and Secret the
+service made there (`app.kubernetes.io/managed-by: crewlet-sandboxd`), boxes
+that would otherwise run on with no service to remove them. It records the
+grant on the boxes namespace (`crewlet.ai/box-service-grant`, the service's
+`<namespace>/<serviceName>`) before it makes it, and removes the record
+only once all of that is gone, so a grant is withdrawn even where every
+reconcile since it was made stopped short. A Secret of either name it did not make is
 never written over (`RuntimeReady=False NameConflict`), and one it cannot
 write, in a namespace that does not exist, say, holds the pods back as they
 are (`RuntimeReady=False BoxServiceAccountNotPublished`).
 
-The engine dials the service over https, which Crewlet requires since every
-request carries the token and every box is made with its run's credentials,
-so the service's certificate must be one the engine trusts for the address
-above. The engine pods must reach the service on its port: under
-`networkPolicy.mode: Isolated`, name its pods in `networkPolicy.egress.to`.
+**The way between them.** The operator wires each company's engine to the
+service:
+
+- **Trust.** The engine dials the service over https, which Crewlet requires
+  since every request carries the token and every box is made with its run's
+  credentials. The operator issues the service's certificate into the
+  Secret `<serviceName>-tls` in its namespace (`tls.crt`, `tls.key`,
+  `ca.crt`), for `<serviceName>.<namespace>.svc` and its `.cluster.local`
+  form, 90 days at a time, issued again a month before it lapses, from an
+  authority of two years that may vouch for those names alone: no other
+  name, and no IP address, URI or mailbox. The authority's key is kept in
+  the Secret `box-service-ca.<namespace>.<serviceName>` of the operator's
+  own namespace, never the service's, whose Secrets the service may read.
+  Each engine pod is given the authorities, the `box-service-ca.crt` of its
+  bootstrap Secret mounted at `/etc/crewlet/box-service-ca`, and
+  `SSL_CERT_DIR=/etc/ssl/certs:/etc/crewlet/box-service-ca`, so it trusts
+  the service beside the system's authorities; new authorities roll the
+  pods, which read them only at start. Half a year before an authority
+  lapses the operator makes the next one and gives it to the engines beside
+  it, and three months before, once the current one can no longer cover a
+  whole certificate, the next one issues the service's certificate: the
+  engines trusted it long before, so the hand-over interrupts no call. The
+  authority handed over from stays in `ca.crt`, its key dropped, for a
+  month more, so an engine pod that restarts on the new authorities still
+  trusts the certificate the service serves until it reads the new one. A
+  Secret of that name the operator did not make is the platform's own certificate, from cert-manager say: the
+  operator leaves it as it is and gives the engines its `ca.crt`.
+- **Network.** Under `networkPolicy.mode: Isolated` the engine pods may
+  reach the service's namespace on its port, and the boxes namespace's
+  policy already admits a box to the engine's public port and nothing else
+  of the engine's.
+- **Rights.** The operator grants the service the company's boxes namespace,
+  and no other: a RoleBinding `crewlet-box-service` there binds the
+  ClusterRole `crewlet-box-runner` to the service's ServiceAccount, named as
+  its Service ([crewlet-sandboxd](#crewlet-sandboxd)). The manager needs the
+  box service rights for it, which the chart's `sandboxd.enabled` and
+  `config/sandboxd` install, and the `manager-writes` admission policy holds
+  every RoleBinding it writes to that one grant. A second policy installed
+  with those rights holds the grant's subject to the ServiceAccount of the
+  service they install (`sandboxd.namespace`/`sandboxd.name`, or
+  `crewlet-sandboxd/crewlet-sandboxd`), so the manager hands no other
+  ServiceAccount the right to run pods in a boxes namespace; a class that
+  names another box service has its grant refused and reported
+  (`BoxServiceReported=False BoxServiceNotBound`), and that service's own
+  install binds it.
+- **Status.** The service reports each company in a ConfigMap of its
+  namespace, which the operator copies onto the Company every two minutes:
+  `status.boxService` (its boxes now, how many are paused and allowed, the
+  boxes made, the creates refused at capacity and the box-seconds), and
+  `BoxServiceReported`, `True` while the report is no more than three minutes
+  old ([Troubleshooting](../guides/troubleshooting.md)).
 
 ### crewlet-sandboxd
 
 `crewlet-sandboxd` is the box service that ships with the operator, built
 from this repository as an image of its own
 (`ghcr.io/crewlet/crewlet-operator/sandboxd`, released with the operator).
-`config/sandboxd` installs it in the namespace `crewlet-sandboxd`, as the
-Service `crewlet-sandboxd` on port 8443, which a class names as
-`boxService.namespace` and `boxService.serviceName`:
+The chart installs it with `sandboxd.enabled: true`, in the namespace
+`sandboxd.namespace` (`crewlet-sandboxd`) as the Service, ServiceAccount and
+Deployment `sandboxd.name` (`crewlet-sandboxd`) on port 8443, with
+`sandboxd.maxBoxes` (20), `sandboxd.maxLease` (24h) and
+`sandboxd.maxStreamsPerCompany` (16), and the manager's box service rights; a class names
+it as `boxService.namespace` and `boxService.serviceName`. Without the
+chart, `config/sandboxd` installs the same, once its image is named:
 
 ```sh
 cd config/sandboxd
@@ -1544,36 +1607,20 @@ kustomize edit set image crewlet-sandboxd=ghcr.io/crewlet/crewlet-operator/sandb
 kubectl apply -k .
 ```
 
-It serves the protocol over TLS with the certificate and key in the Secret
-`crewlet-sandboxd-tls` (`tls.crt`, `tls.key`), for the name
-`crewlet-sandboxd.crewlet-sandboxd.svc`, which it reads again when they
-change. One replica serves: it keeps each box's lease and each account's
-count itself, and a restart holds the engines' runs until it is back, which
-they wait out as a service that did not answer.
+It serves the protocol over TLS with the certificate the operator issues
+once a class names it (above), which it reads again when it changes, and a
+NetworkPolicy admits the engine pods of the companies' workload namespaces
+alone to its port. One replica serves: it keeps each box's lease and each
+account's count itself, and a restart holds the engines' runs until it is
+back, which they wait out as a service that did not answer.
 
 **What it may do.** Its ServiceAccount reads the accounts and writes and
 removes their reports in its own namespace, and nothing else there. In a company's boxes
 namespace it may do what the ClusterRole `crewlet-box-runner` grants (make,
-read, patch and remove pods, exec into them, make Secrets), and only where a
-RoleBinding in that namespace binds the role to it: the service makes no pod
+read, patch and remove pods, exec into them, make Secrets), and only where
+the operator's RoleBinding binds the role to it: the service makes no pod
 and reads no Secret anywhere else, the company's workload namespace
-included. Bind it in each boxes namespace of the class's companies:
-
-```yaml
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: crewlet-box-service
-  namespace: <prefix><company>-box
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: crewlet-box-runner
-subjects:
-- kind: ServiceAccount
-  name: crewlet-sandboxd
-  namespace: crewlet-sandboxd
-```
+included.
 
 **A box** is a pod in its company's boxes namespace, named by the box's id,
 running the class's `image` under its `runtimeClassName`, requesting the
@@ -1623,7 +1670,8 @@ in its namespace named as the account and labelled
 `crewlet.ai/box-service-report: "true"`, whose `report.json` holds its boxes
 now, how many are paused, how many it may have, and its running totals:
 boxes made, creates refused at capacity, and the seconds its boxes existed.
-A restarted service carries the totals on from the reports. A report names
+A restarted service carries the totals on from the reports, and the
+operator copies each onto its Company's status (above). A report names
 its account's UID, the Company's, so a Company created again under the
 same name starts totals of its own. Once an account is gone (its Company
 deleted, or its class no longer naming the service), the next sweep removes

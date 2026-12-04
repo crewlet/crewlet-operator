@@ -1,9 +1,10 @@
 # ADR-0014: Run a company's boxes on a box service in its boxes namespace when its class names one
 
 - **Status:** accepted
-- **Authority:** `internal/controller`, `company_boxservice.go`;
-  `internal/render`, `boxservice.go`; `internal/boxaccount`;
-  `internal/sandboxd`; `docs/concepts/runtime.md`, "Box service"
+- **Authority:** `internal/controller`, `company_boxservice.go` and
+  `company_boxservice_wiring.go`; `internal/render`, `boxservice.go`;
+  `internal/boxaccount`; `internal/sandboxd`; `docs/concepts/runtime.md`,
+  "Box service"
 - **Enforced-by:**
   - `test/crd.TestEngineClassBoxService`
   - `internal/render.TestBoxServicePlacesEveryRunInTheRemoteCell`
@@ -19,6 +20,10 @@
   - `internal/sandboxd.TestLimitsRefuseABoxAsAtCapacity`
   - `internal/sandboxd.TestASweepRemovesWhatNobodyTouchesAndReportsEachAccount`
   - `internal/sandboxd.TestABoxPodIsSizedAndPlacedByItsAccount`
+  - `internal/controller.TestABoxServiceCertificateIsIssuedForItsNameAlone`
+  - `test/chart.TestManagerGrantsABoxServiceItsBoxesNamespaceAlone`
+  - `test/chart.TestBoxServiceRightsAreOptIn`
+  - the e2e box service spec
 
 ## Context
 
@@ -121,10 +126,22 @@ nor its own, as for platform mail
 rights already cover Secrets in every namespace, and the `manager-writes`
 admission policy holds it to Secrets it labels; nothing new is granted.
 
-The engine dials the service over https, which Crewlet requires of a service
-off its host, and the engine pods must reach it: the service's certificate
-must be one the engine trusts, and under `networkPolicy.mode: Isolated` the
-class names the service's pods in `networkPolicy.egress.to`.
+**The operator wires the way between them.** It grants the service the
+company's boxes namespace alone: a RoleBinding there binds
+`crewlet-box-runner` to the service's ServiceAccount, named as its Service,
+and the `manager-writes` admission policy holds every RoleBinding the
+manager writes to that one grant, so the right to bind it, which the
+manager's opt-in box service rights carry, grants nothing else. It issues
+the service's certificate from an authority that may vouch for the service's
+names alone, since every engine of the class adds it to the authorities it
+trusts every server by, and gives each engine pod that authority through
+its bootstrap Secret, so a new one rolls the pods; a certificate Secret the
+platform supplies is used as it is. Under `networkPolicy.mode: Isolated` the
+engine pods may reach the service's namespace on its port. It copies the
+service's report of each company onto `status.boxService`, and reports on
+`BoxServiceReported`, outside `Ready`, whether it is fresh: a service that
+stops reporting holds no engine back, as an engine runs its other phases
+without boxes.
 
 The obvious alternatives are wrong here. A field on the Company naming the
 service, or its box count, would let whoever writes Company records choose
@@ -133,6 +150,12 @@ would let any company drive another's boxes. A token the service minted
 itself would need the service to write into every workload namespace. The
 token itself in the service's namespace, rather than its digest, would turn
 a read of that namespace into a way to act as every company.
+
+The engine dials the service over https, which Crewlet requires of a service
+off its host. An authority the engines trust that may vouch for any name
+would let whoever holds its key stand in for any server they dial, which is
+why the operator's is constrained to the service's names; a platform that
+supplies a broader authority of its own extends that trust itself.
 
 This record does not decide how another service isolates, places or images
 a box, how many boxes it runs at once across companies, or what it reports.
