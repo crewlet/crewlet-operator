@@ -1,0 +1,559 @@
+package sandboxd
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/crewlet/crewlet-operator/internal/boxaccount"
+	"github.com/crewlet/crewlet-operator/internal/boxagent"
+	"github.com/crewlet/crewlet-operator/internal/boxproto"
+)
+
+// Cluster is what the service asks of Kubernetes: its boxes' pods, and an
+// operation of a box's agent run through the API server's exec.
+type Cluster interface {
+	// MakeBox makes box id for account, with req, and returns it once it can
+	// take commands; ErrNoRoom where no node has room for it.
+	MakeBox(ctx context.Context, account *boxaccount.Account, id string, req *boxproto.CreateBox) (*Box, error)
+	// Box is box id in namespace; ErrGone where there is none.
+	Box(ctx context.Context, namespace, id string) (*Box, error)
+	// Boxes are every box in namespace.
+	Boxes(ctx context.Context, namespace string) ([]Box, error)
+	// RemoveBox removes box id and its files; nil where it is gone already.
+	RemoveBox(ctx context.Context, namespace, id string) error
+	// SetState records whether box id is paused.
+	SetState(ctx context.Context, namespace, id string, state boxproto.BoxState) error
+	// Run runs one operation of box id's agent, stdin its request and stdout
+	// its answer.
+	Run(ctx context.Context, namespace, id string, stdin io.Reader, stdout io.Writer) error
+}
+
+// Errors a Cluster answers with.
+var (
+	// ErrGone is a box that does not exist, or is on its way out.
+	ErrGone = errors.New("no such box")
+	// ErrNoRoom is a box no node has room for now.
+	ErrNoRoom = errors.New("no node has room for the box")
+)
+
+// Accounts finds the account a token authenticates.
+type Accounts interface {
+	// Account is the account token is one of, false for none.
+	Account(token string) (*boxaccount.Account, bool)
+	// All are every account.
+	All() []*boxaccount.Account
+}
+
+// Server serves the protocol over a Cluster, holding every box to its
+// account and to the limits.
+type Server struct {
+	Cluster  Cluster
+	Accounts Accounts
+	// MaxBoxes is how many boxes the service runs at once across every
+	// account; 0 is no bound beyond each account's.
+	MaxBoxes int
+	// AgentImage is the service's own image, whose agent every box runs.
+	AgentImage string
+	// Now is the service's clock; nil is time.Now.
+	Now func() time.Time
+	// Log is where the service logs; nil is slog's default.
+	Log *slog.Logger
+
+	mu sync.Mutex
+	// touched is when each box was last touched, by namespace/id. A box the
+	// service has not seen since it started counts as touched when first
+	// seen, so a restart extends a lease by at most one lease.
+	touched map[string]time.Time
+	// counts are each account's boxes as last listed, and making those being
+	// made, so the limits hold across concurrent creates.
+	counts, making map[string]int
+	totals         map[string]*Totals
+}
+
+// Totals are what the service has done for one account since its report
+// began: the operator copies them onto the Company's status.
+type Totals struct {
+	// BoxesMade counts the boxes made.
+	BoxesMade int64 `json:"boxesMade"`
+	// AtCapacity counts the boxes refused because a limit was reached.
+	AtCapacity int64 `json:"atCapacity"`
+	// BoxSeconds sums the seconds every box of the account has existed.
+	BoxSeconds int64 `json:"boxSeconds"`
+}
+
+func (s *Server) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+func (s *Server) log() *slog.Logger {
+	if s.Log != nil {
+		return s.Log
+	}
+	return slog.Default()
+}
+
+// totalsOf is account's totals, made on first use. The caller holds s.mu.
+func (s *Server) totalsOf(account string) *Totals {
+	if s.totals == nil {
+		s.totals = map[string]*Totals{}
+	}
+	t, ok := s.totals[account]
+	if !ok {
+		t = &Totals{}
+		s.totals[account] = t
+	}
+	return t
+}
+
+func key(namespace, id string) string { return namespace + "/" + id }
+
+// touch starts box id's lease again.
+func (s *Server) touch(namespace, id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.touched == nil {
+		s.touched = map[string]time.Time{}
+	}
+	s.touched[key(namespace, id)] = s.now()
+}
+
+// accountKey carries the authenticated account on a request's context.
+type accountKey struct{}
+
+func accountOf(r *http.Request) *boxaccount.Account {
+	a, _ := r.Context().Value(accountKey{}).(*boxaccount.Account)
+	return a
+}
+
+// Handler is the protocol's routes.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	routes := map[string]http.HandlerFunc{
+		boxproto.RouteService:   s.service,
+		boxproto.RouteCreate:    s.create,
+		boxproto.RouteList:      s.list,
+		boxproto.RouteBox:       s.boxed(s.get),
+		boxproto.RouteRemove:    s.boxed(s.remove),
+		boxproto.RouteResume:    s.boxed(s.resume),
+		boxproto.RoutePause:     s.boxed(s.pause),
+		boxproto.RouteTouch:     s.running(func(http.ResponseWriter, *http.Request, *Box) error { return nil }),
+		boxproto.RouteExec:      s.running(s.exec),
+		boxproto.RouteStartJob:  s.running(s.startJob),
+		boxproto.RouteJob:       s.running(s.job),
+		boxproto.RouteEndJob:    s.running(s.endJob),
+		boxproto.RouteKillJob:   s.running(s.killJob),
+		boxproto.RouteWriteFile: s.running(s.writeFile),
+		boxproto.RouteReadFile:  s.running(s.readFile),
+	}
+	for _, route := range boxproto.Routes {
+		mux.HandleFunc(route, s.authorized(routes[route]))
+	}
+	return mux
+}
+
+// authorized admits a request whose bearer token one account accepts.
+func (s *Server) authorized(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		account, known := s.Accounts.Account(token)
+		if !ok || token == "" || !known {
+			refuse(w, &boxproto.ProblemBody{Code: boxproto.CodeUnauthorized, Message: "no token this service knows"})
+			return
+		}
+		next(w, r.WithContext(context.WithValue(r.Context(), accountKey{}, account)))
+	}
+}
+
+func (s *Server) service(w http.ResponseWriter, _ *http.Request) {
+	answer(w, http.StatusOK, boxproto.Service{Versions: []string{boxproto.Version}})
+}
+
+// reserve holds a place for a box of account under both limits, or says
+// which is reached.
+func (s *Server) reserve(ctx context.Context, account *boxaccount.Account) (bool, error) {
+	boxes, err := s.Cluster.Boxes(ctx, account.Settings.BoxesNamespace)
+	if err != nil {
+		return false, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.counts == nil {
+		s.counts, s.making = map[string]int{}, map[string]int{}
+	}
+	s.counts[account.Name] = len(boxes)
+	total := 0
+	for name, n := range s.counts {
+		total += n + s.making[name]
+	}
+	if len(boxes)+s.making[account.Name] >= int(account.Settings.MaxBoxes) || (s.MaxBoxes > 0 && total >= s.MaxBoxes) {
+		s.totalsOf(account.Name).AtCapacity++
+		return false, nil
+	}
+	s.making[account.Name]++
+	return true, nil
+}
+
+// release gives up a place reserve held, counting the box where it was made.
+func (s *Server) release(account string, made bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.making[account]--
+	if made {
+		s.counts[account]++
+		s.totalsOf(account).BoxesMade++
+	}
+}
+
+func (s *Server) create(w http.ResponseWriter, r *http.Request) {
+	var req boxproto.CreateBox
+	if !decode(w, r, &req) {
+		return
+	}
+	switch {
+	case req.Owner == "" || (req.Turn == "") == (req.Check == ""):
+		refuse(w, &boxproto.ProblemBody{Code: boxproto.CodeInvalid, Message: "a box names its owner and one of a turn and a check"})
+		return
+	case req.LeaseSeconds <= 0 || req.PausedLeaseSeconds <= 0:
+		refuse(w, &boxproto.ProblemBody{Code: boxproto.CodeInvalid, Message: "a box's leases are positive"})
+		return
+	}
+	account := accountOf(r)
+	ok, err := s.reserve(r.Context(), account)
+	if err != nil {
+		s.unavailable(w, "listing the account's boxes", err)
+		return
+	}
+	if !ok {
+		refuse(w, &boxproto.ProblemBody{Code: boxproto.CodeAtCapacity, Message: "the account, or the service, has as many boxes as it may"})
+		return
+	}
+	box, err := s.Cluster.MakeBox(r.Context(), account, boxID(), &req)
+	s.release(account.Name, err == nil)
+	switch {
+	case errors.Is(err, ErrNoRoom):
+		s.mu.Lock()
+		s.totalsOf(account.Name).AtCapacity++
+		s.mu.Unlock()
+		refuse(w, &boxproto.ProblemBody{Code: boxproto.CodeAtCapacity, Message: "no node has room for the box now"})
+		return
+	case err != nil:
+		s.unavailable(w, "making a box", err)
+		return
+	}
+	s.touch(box.Namespace, box.ID)
+	answer(w, http.StatusCreated, box.Box)
+}
+
+func (s *Server) list(w http.ResponseWriter, r *http.Request) {
+	account := accountOf(r)
+	boxes, err := s.Cluster.Boxes(r.Context(), account.Settings.BoxesNamespace)
+	if err != nil {
+		s.unavailable(w, "listing the account's boxes", err)
+		return
+	}
+	owner := r.URL.Query().Get(boxproto.ParamOwner)
+	out := boxproto.BoxList{Boxes: []boxproto.Box{}}
+	for i := range boxes {
+		if owner == "" || boxes[i].Owner == owner {
+			out.Boxes = append(out.Boxes, boxes[i].Box)
+		}
+	}
+	answer(w, http.StatusOK, out)
+}
+
+// boxed serves a route that names a box: in the account's own namespace
+// alone, so every other account is told it is gone.
+func (s *Server) boxed(serve func(http.ResponseWriter, *http.Request, *Box)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		box, err := s.Cluster.Box(r.Context(), accountOf(r).Settings.BoxesNamespace, r.PathValue("box"))
+		switch {
+		case errors.Is(err, ErrGone):
+			refuse(w, &boxproto.ProblemBody{Code: boxproto.CodeBoxGone, Message: "no such box"})
+		case err != nil:
+			s.unavailable(w, "reading a box", err)
+		default:
+			serve(w, r, box)
+		}
+	}
+}
+
+func (s *Server) get(w http.ResponseWriter, _ *http.Request, box *Box) {
+	answer(w, http.StatusOK, box.Box)
+}
+
+func (s *Server) remove(w http.ResponseWriter, r *http.Request, box *Box) {
+	if err := s.Cluster.RemoveBox(r.Context(), box.Namespace, box.ID); err != nil {
+		s.unavailable(w, "removing a box", err)
+		return
+	}
+	s.forget(accountOf(r).Name, box)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// forget drops a removed box from the service's own records, counting the
+// seconds it existed.
+func (s *Server) forget(account string, box *Box) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.touched, key(box.Namespace, box.ID))
+	if s.counts != nil && s.counts[account] > 0 {
+		s.counts[account]--
+	}
+}
+
+// resume wakes a paused box and touches it; a running one is only touched.
+func (s *Server) resume(w http.ResponseWriter, r *http.Request, box *Box) {
+	if box.State == boxproto.StatePaused {
+		if s.agent(w, r, box, &boxagent.Request{Op: boxagent.OpResume}, nil) == nil {
+			return
+		}
+		if err := s.Cluster.SetState(r.Context(), box.Namespace, box.ID, boxproto.StateRunning); err != nil {
+			s.unavailable(w, "recording a box resumed", err)
+			return
+		}
+		box.State = boxproto.StateRunning
+	}
+	s.touch(box.Namespace, box.ID)
+	answer(w, http.StatusOK, box.Box)
+}
+
+// pause freezes a running box; a paused one is where it was asked to be.
+// Either touches it.
+func (s *Server) pause(w http.ResponseWriter, r *http.Request, box *Box) {
+	if box.State == boxproto.StateRunning {
+		if s.agent(w, r, box, &boxagent.Request{Op: boxagent.OpPause}, nil) == nil {
+			return
+		}
+		if err := s.Cluster.SetState(r.Context(), box.Namespace, box.ID, boxproto.StatePaused); err != nil {
+			s.unavailable(w, "recording a box paused", err)
+			return
+		}
+	}
+	s.touch(box.Namespace, box.ID)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// running serves a route of a running box, touching it; a paused box takes
+// none, since the service reads no paused box.
+func (s *Server) running(serve func(http.ResponseWriter, *http.Request, *Box) error) http.HandlerFunc {
+	return s.boxed(func(w http.ResponseWriter, r *http.Request, box *Box) {
+		if box.State == boxproto.StatePaused {
+			refuse(w, &boxproto.ProblemBody{Code: boxproto.CodeBoxPaused, Message: "the box is paused"})
+			return
+		}
+		s.touch(box.Namespace, box.ID)
+		if err := serve(w, r, box); err != nil {
+			s.unavailable(w, "serving a box", err)
+			return
+		}
+	})
+}
+
+// agent runs req in box, with body framed after it, and answers a refusal
+// itself: it returns the agent's answer, or nil once it has answered the
+// request. A body the request did not deliver whole is never committed.
+func (s *Server) agent(
+	w http.ResponseWriter, r *http.Request, box *Box, req *boxagent.Request, body io.Reader,
+) *boxagent.Answer {
+	line, err := json.Marshal(req)
+	if err != nil {
+		s.unavailable(w, "encoding an operation", err)
+		return nil
+	}
+	stdin := io.Reader(bytes.NewReader(append(line, '\n')))
+	if body != nil {
+		// A body that fails part way ends its frames without the end frame,
+		// so the agent leaves the file as it was.
+		pr, pw := io.Pipe()
+		go func() { _ = pw.CloseWithError(boxagent.WriteFrames(pw, body)) }()
+		stdin = io.MultiReader(stdin, pr)
+	}
+	var stdout bytes.Buffer
+	if err := s.Cluster.Run(r.Context(), box.Namespace, box.ID, stdin, &stdout); err != nil {
+		s.runFailed(w, r, box, err)
+		return nil
+	}
+	a, err := firstAnswer(bufio.NewReader(&stdout))
+	if err != nil {
+		s.unavailable(w, "reading the agent's answer", err)
+		return nil
+	}
+	if a.Problem != nil {
+		refuse(w, a.Problem)
+		return nil
+	}
+	return a
+}
+
+// runFailed answers an operation that did not run: the box is gone, or the
+// service could not reach it.
+func (s *Server) runFailed(w http.ResponseWriter, r *http.Request, box *Box, err error) {
+	if _, gone := s.Cluster.Box(r.Context(), box.Namespace, box.ID); errors.Is(gone, ErrGone) {
+		refuse(w, &boxproto.ProblemBody{Code: boxproto.CodeBoxGone, Message: "the box is gone"})
+		return
+	}
+	s.unavailable(w, "running an operation in a box", err)
+}
+
+func firstAnswer(r *bufio.Reader) (*boxagent.Answer, error) {
+	line, err := r.ReadBytes('\n')
+	if err != nil {
+		return nil, fmt.Errorf("the agent answered no line: %w", err)
+	}
+	var a boxagent.Answer
+	if err := json.Unmarshal(line, &a); err != nil {
+		return nil, err
+	}
+	return &a, nil
+}
+
+func (s *Server) exec(w http.ResponseWriter, r *http.Request, box *Box) error {
+	var c boxproto.Command
+	if !decode(w, r, &c) {
+		return nil
+	}
+	if a := s.agent(w, r, box, &boxagent.Request{Op: boxagent.OpExec, Command: &c}, nil); a != nil {
+		answer(w, http.StatusOK, a.Exec)
+	}
+	return nil
+}
+
+func (s *Server) startJob(w http.ResponseWriter, r *http.Request, box *Box) error {
+	var c boxproto.Command
+	if !decode(w, r, &c) {
+		return nil
+	}
+	if a := s.agent(w, r, box, &boxagent.Request{Op: boxagent.OpStartJob, Command: &c}, nil); a != nil {
+		answer(w, http.StatusCreated, a.Job)
+	}
+	return nil
+}
+
+func (s *Server) job(w http.ResponseWriter, r *http.Request, box *Box) error {
+	if a := s.agent(w, r, box, &boxagent.Request{Op: boxagent.OpJob, Job: r.PathValue("job")}, nil); a != nil {
+		answer(w, http.StatusOK, a.Job)
+	}
+	return nil
+}
+
+func (s *Server) endJob(w http.ResponseWriter, r *http.Request, box *Box) error {
+	var req boxproto.EndJob
+	if !decode(w, r, &req) {
+		return nil
+	}
+	if s.agent(w, r, box, &boxagent.Request{Op: boxagent.OpEndJob, Job: r.PathValue("job"), PID: req.PID}, nil) != nil {
+		w.WriteHeader(http.StatusNoContent)
+	}
+	return nil
+}
+
+func (s *Server) killJob(w http.ResponseWriter, r *http.Request, box *Box) error {
+	if s.agent(w, r, box, &boxagent.Request{Op: boxagent.OpKillJob, Job: r.PathValue("job")}, nil) != nil {
+		w.WriteHeader(http.StatusNoContent)
+	}
+	return nil
+}
+
+func (s *Server) writeFile(w http.ResponseWriter, r *http.Request, box *Box) error {
+	req := &boxagent.Request{Op: boxagent.OpWrite, Path: r.URL.Query().Get(boxproto.ParamPath)}
+	if s.agent(w, r, box, req, r.Body) != nil {
+		w.WriteHeader(http.StatusNoContent)
+	}
+	return nil
+}
+
+// readFile streams the bytes of one read, the file's size in its header
+// before the first.
+func (s *Server) readFile(w http.ResponseWriter, r *http.Request, box *Box) error {
+	q := r.URL.Query()
+	req := &boxagent.Request{Op: boxagent.OpRead, Path: q.Get(boxproto.ParamPath)}
+	count := func(name string) (*int64, bool) {
+		if !q.Has(name) {
+			return nil, true
+		}
+		n, err := strconv.ParseInt(q.Get(name), 10, 64)
+		return &n, err == nil && n >= 0
+	}
+	var ok [4]bool
+	req.Read.Max, ok[0] = count(boxproto.ParamMax)
+	req.Read.Tail, ok[1] = count(boxproto.ParamTail)
+	req.Read.Offset, ok[2] = count(boxproto.ParamOffset)
+	req.Read.Length, ok[3] = count(boxproto.ParamLength)
+	if !ok[0] || !ok[1] || !ok[2] || !ok[3] {
+		refuse(w, &boxproto.ProblemBody{Code: boxproto.CodeInvalid, Message: "a read's counts are byte counts"})
+		return nil
+	}
+	line, err := json.Marshal(req)
+	if err != nil {
+		return err
+	}
+	pr, pw := io.Pipe()
+	ran := make(chan error, 1)
+	go func() {
+		err := s.Cluster.Run(r.Context(), box.Namespace, box.ID, bytes.NewReader(append(line, '\n')), pw)
+		_ = pw.CloseWithError(err)
+		ran <- err
+	}()
+	defer func() { _ = pr.Close() }()
+	out := bufio.NewReader(pr)
+	a, err := firstAnswer(out)
+	if err != nil {
+		if runErr := <-ran; runErr != nil {
+			s.runFailed(w, r, box, runErr)
+			return nil
+		}
+		return err
+	}
+	if a.Problem != nil {
+		refuse(w, a.Problem)
+		return nil
+	}
+	w.Header().Set(boxproto.HeaderFileSize, strconv.FormatInt(a.Size, 10))
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.Copy(w, out)
+	return nil
+}
+
+// unavailable answers a failure on the service's side that a wait may clear,
+// and logs it; the engine never repeats the message.
+func (s *Server) unavailable(w http.ResponseWriter, what string, err error) {
+	s.log().Warn("box service failure", "while", what, "error", err.Error())
+	refuse(w, &boxproto.ProblemBody{Code: boxproto.CodeUnavailable, Message: what + " failed"})
+}
+
+func refuse(w http.ResponseWriter, p *boxproto.ProblemBody) {
+	answer(w, p.Code.Status(), boxproto.Problem{Error: *p})
+}
+
+func answer(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// maxRequest bounds a request body the service decodes: a command and its
+// environment, never a file, which streams.
+const maxRequest = 1 << 20
+
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := json.NewDecoder(io.LimitReader(r.Body, maxRequest)).Decode(v); err != nil {
+		refuse(w, &boxproto.ProblemBody{Code: boxproto.CodeInvalid, Message: "the body does not decode: " + err.Error()})
+		return false
+	}
+	return true
+}

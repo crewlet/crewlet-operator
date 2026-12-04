@@ -1,0 +1,14 @@
+# crewlet-sandboxd, the box service that ships with the operator, in a
+# namespace of its own: the box service of an EngineClass whose
+# spec.boxService names it (ADR-0014). Kept out of config/default so that an
+# install with no such class runs no service. Apply it beside
+# dist/install.yaml with kubectl apply -k config/sandboxd, after naming its
+# image (kustomize edit set image crewlet-sandboxd=<image>).
+namespace: crewlet-sandboxd
+resources:
+- namespace.yaml
+- service_account.yaml
+- role.yaml
+- box_runner_role.yaml
+- deployment.yaml
+- service.yaml

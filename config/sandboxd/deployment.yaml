@@ -1,0 +1,80 @@
+# One replica: the service keeps each box's lease and each account's count
+# in memory, and reads them again from the boxes' pods when it restarts. A
+# restart holds the engines' runs for as long as it takes, which they wait
+# out as a service that did not answer.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: crewlet-sandboxd
+  labels:
+    app.kubernetes.io/name: crewlet-sandboxd
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: crewlet-sandboxd
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: crewlet-sandboxd
+    spec:
+      serviceAccountName: crewlet-sandboxd
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: sandboxd
+        image: crewlet-sandboxd:latest
+        args:
+        - serve
+        - --agent-image=$(AGENT_IMAGE)
+        - --max-boxes=20
+        env:
+        - name: POD_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        # The image this container runs, which every box copies its agent
+        # from: kustomize's image setting rewrites both.
+        - name: AGENT_IMAGE
+          value: crewlet-sandboxd:latest
+        ports:
+        - name: boxes
+          containerPort: 8443
+          protocol: TCP
+        - name: probes
+          containerPort: 8081
+          protocol: TCP
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: probes
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: probes
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            memory: 256Mi
+        securityContext:
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+        volumeMounts:
+        - name: tls
+          mountPath: /etc/crewlet-sandboxd/tls
+          readOnly: true
+      volumes:
+      # The service's certificate, for the name the engines dial it at:
+      # https://crewlet-sandboxd.crewlet-sandboxd.svc:8443.
+      - name: tls
+        secret:
+          secretName: crewlet-sandboxd-tls

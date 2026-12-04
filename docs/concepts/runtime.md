@@ -1529,6 +1529,80 @@ so the service's certificate must be one the engine trusts for the address
 above. The engine pods must reach the service on its port: under
 `networkPolicy.mode: Isolated`, name its pods in `networkPolicy.egress.to`.
 
+### crewlet-sandboxd
+
+`crewlet-sandboxd` is the box service that ships with the operator, built
+from this repository as an image of its own
+(`ghcr.io/crewlet/crewlet-operator/sandboxd`, released with the operator).
+`config/sandboxd` installs it in the namespace `crewlet-sandboxd`, as the
+Service `crewlet-sandboxd` on port 8443, which a class names as
+`boxService.namespace` and `boxService.serviceName`:
+
+```sh
+cd config/sandboxd
+kustomize edit set image crewlet-sandboxd=ghcr.io/crewlet/crewlet-operator/sandboxd:<version>
+kubectl apply -k .
+```
+
+It serves the protocol over TLS with the certificate and key in the Secret
+`crewlet-sandboxd-tls` (`tls.crt`, `tls.key`), for the name
+`crewlet-sandboxd.crewlet-sandboxd.svc`, which it reads again when they
+change. One replica serves: it keeps each box's lease and each account's
+count itself, and a restart holds the engines' runs until it is back, which
+they wait out as a service that did not answer.
+
+**What it may do.** Its ServiceAccount reads the accounts and writes their
+reports in its own namespace, and nothing else there. In a company's boxes
+namespace it may do what the ClusterRole `crewlet-box-runner` grants (make,
+read, patch and remove pods, exec into them, make Secrets), and only where a
+RoleBinding in that namespace binds the role to it: the service makes no pod
+and reads no Secret anywhere else, the company's workload namespace
+included. Bind it in each boxes namespace of the class's companies:
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: crewlet-box-service
+  namespace: <prefix><company>-box
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: crewlet-box-runner
+subjects:
+- kind: ServiceAccount
+  name: crewlet-sandboxd
+  namespace: crewlet-sandboxd
+```
+
+**A box** is a pod in its company's boxes namespace, named by the box's id,
+running the class's `image` under its `runtimeClassName`, requesting the
+box size it is limited to, as user 10001 (the engine image's) with the
+restricted Pod Security level's settings and no ServiceAccount token. Its
+home, `/home/user`, and `/tmp` are volumes of its own, and its environment,
+which holds the run's credentials, is a Secret the pod owns rather than its
+spec. Its first process is the service's agent, which an init container
+copies from the service's own image, so the box image needs only `sh` and
+the harnesses; every command, job and file of the protocol is an exec of
+that agent through the API server, never a connection to the box. A box
+whose pod no node has room for, or that the namespace's quota does not
+admit, is refused as at capacity, so give the boxes namespace's quota
+(`namespaces.perCompany.boxes.quota`) room for `maxBoxesPerCompany` boxes.
+
+**Limits and leases.** A create is refused as at capacity once the company
+has `maxBoxesPerCompany` boxes, or the service runs `--max-boxes` (20 unset)
+across every company, and the engine holds the run until a box goes. Every
+30 seconds the service removes each box no request touched for its lease,
+which the engine sets from its host grace and pause TTL, so a box an engine
+node left behind does not outlive it for long.
+
+**Reports.** On the same sweep it writes each company's report, a ConfigMap
+in its namespace named as the account and labelled
+`crewlet.ai/box-service-report: "true"`, whose `report.json` holds its boxes
+now, how many are paused, how many it may have, and its running totals:
+boxes made, creates refused at capacity, and the seconds its boxes existed.
+A restarted service carries the totals on from the reports.
+
 ---
 
 ## Backups

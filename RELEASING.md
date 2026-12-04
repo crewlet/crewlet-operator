@@ -31,6 +31,10 @@ What a release publishes:
   (`vX.Y.Z-rc.N`) publishes the image under that tag alone: no `vX.Y`, no
   `latest`. It carries an SBOM, a keyless cosign signature and a
   GitHub build-provenance attestation, all bound to the manifest digest.
+- **The crewlet-sandboxd image** `ghcr.io/crewlet/crewlet-operator/sandboxd`,
+  the box service built from the same tag (the Dockerfile's `sandboxd`
+  target), for the same platforms, under the same tags, with its own SBOM,
+  signature and attestation.
 - **The engine image** the release was tested against,
   `ghcr.io/crewlet/crewlet-operator/engine:vX.Y.Z`: Crewlet's `main` image
   as the `gate` job tested it, copied whole (both platforms, the same

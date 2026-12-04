@@ -1,0 +1,33 @@
+# What the service may do in its own namespace: read each company's account,
+# which the operator writes (crewlet.ai/box-service-account), and keep each
+# account's report. Nothing else here: it creates no pod in its own
+# namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: crewlet-sandboxd
+  labels:
+    app.kubernetes.io/name: crewlet-sandboxd
+    app.kubernetes.io/managed-by: kustomize
+rules:
+- apiGroups: [""]
+  resources: [secrets]
+  verbs: [get, list, watch]
+- apiGroups: [""]
+  resources: [configmaps]
+  verbs: [get, list, watch, create, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: crewlet-sandboxd
+  labels:
+    app.kubernetes.io/name: crewlet-sandboxd
+    app.kubernetes.io/managed-by: kustomize
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: crewlet-sandboxd
+subjects:
+- kind: ServiceAccount
+  name: crewlet-sandboxd

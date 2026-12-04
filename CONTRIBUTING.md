@@ -872,8 +872,8 @@ Signed-off-by: Jane Developer <jane@example.com>
   `build` (the Makefile, the Dockerfile, `go.mod`, and every dependency bump),
   `ci` (`.github/workflows`, `.github/dependabot.yml`), `chore`, `revert`.
 - **Scope**, the area the change lands in: `api`, `controller`, `render`,
-  `engine`, `secretsync`, `chart`, `e2e`, `ci`, `docs`, `build`, `deps`,
-  `scripts`. Drop it only for a change that spans the whole repository.
+  `engine`, `secretsync`, `sandboxd`, `chart`, `e2e`, `ci`, `docs`, `build`,
+  `deps`, `scripts`. Drop it only for a change that spans the whole repository.
 - **Summary**: imperative ("add", not "added"), lowercase first word unless it
   is an identifier, no trailing period, 72 characters or fewer including the
   prefix. Say what changed for someone using the operator.

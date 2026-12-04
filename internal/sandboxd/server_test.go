@@ -1,0 +1,633 @@
+package sandboxd
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+
+	"github.com/crewlet/crewlet-operator/internal/boxaccount"
+	"github.com/crewlet/crewlet-operator/internal/boxagent"
+	"github.com/crewlet/crewlet-operator/internal/boxproto"
+)
+
+// TestMain runs the test binary as a job's supervisor where a box's agent
+// runs it so.
+func TestMain(m *testing.M) {
+	if len(os.Args) == 3 && os.Args[1] == boxagent.SuperviseArgs[0] && os.Args[2] == boxagent.SuperviseArgs[1] {
+		if err := boxagent.Supervise(os.Stdin, os.Stdout); err != nil {
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+// fakeBox is one box of fakeCluster: its record and the directories its agent
+// serves.
+type fakeBox struct {
+	box Box
+	cfg *boxagent.Config
+}
+
+// fakeCluster keeps boxes in memory, each a directory its agent runs in, as
+// a box's pod would hold it.
+type fakeCluster struct {
+	t   *testing.T
+	now func() time.Time
+
+	mu     sync.Mutex
+	boxes  map[string]*fakeBox
+	noRoom bool
+}
+
+func (f *fakeCluster) MakeBox(_ context.Context, account *boxaccount.Account, id string, req *boxproto.CreateBox) (*Box, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.noRoom {
+		return nil, ErrNoRoom
+	}
+	dir := f.t.TempDir()
+	self, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	cfg := &boxagent.Config{Home: filepath.Join(dir, "home"), State: filepath.Join(dir, "state"),
+		EnvFile: filepath.Join(dir, "env.json"), Self: self}
+	if err := os.MkdirAll(cfg.Home, 0o750); err != nil {
+		return nil, err
+	}
+	env, _ := json.Marshal(req.Env)
+	if err := os.WriteFile(cfg.EnvFile, env, 0o600); err != nil {
+		return nil, err
+	}
+	b := Box{
+		ID: id, State: boxproto.StateRunning, Home: boxproto.Home, Owner: req.Owner, Turn: req.Turn, Check: req.Check,
+		Namespace:   account.Settings.BoxesNamespace,
+		Lease:       time.Duration(req.LeaseSeconds * float64(time.Second)),
+		PausedLease: time.Duration(req.PausedLeaseSeconds * float64(time.Second)),
+		Created:     f.now(),
+	}
+	if f.boxes == nil {
+		f.boxes = map[string]*fakeBox{}
+	}
+	f.boxes[key(b.Namespace, id)] = &fakeBox{box: b, cfg: cfg}
+	f.t.Cleanup(func() { killJobsIn(cfg) })
+	return &b, nil
+}
+
+// killJobsIn ends every job a test left in a box.
+func killJobsIn(cfg *boxagent.Config) {
+	entries, _ := os.ReadDir(filepath.Join(cfg.State, "jobs"))
+	for _, e := range entries {
+		data, err := os.ReadFile(filepath.Join(cfg.State, "jobs", e.Name(), "job.json"))
+		var rec struct{ Group int }
+		if err == nil && json.Unmarshal(data, &rec) == nil && rec.Group > 1 {
+			_ = syscall.Kill(-rec.Group, syscall.SIGCONT)
+			_ = syscall.Kill(-rec.Group, syscall.SIGKILL)
+		}
+	}
+}
+
+func (f *fakeCluster) Box(_ context.Context, namespace, id string) (*Box, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	b, ok := f.boxes[key(namespace, id)]
+	if !ok {
+		return nil, ErrGone
+	}
+	copied := b.box
+	return &copied, nil
+}
+
+func (f *fakeCluster) Boxes(_ context.Context, namespace string) ([]Box, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []Box
+	for _, b := range f.boxes {
+		if b.box.Namespace == namespace {
+			out = append(out, b.box)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeCluster) RemoveBox(_ context.Context, namespace, id string) error {
+	f.mu.Lock()
+	b, ok := f.boxes[key(namespace, id)]
+	delete(f.boxes, key(namespace, id))
+	f.mu.Unlock()
+	if ok {
+		killJobsIn(b.cfg)
+	}
+	return nil
+}
+
+func (f *fakeCluster) SetState(_ context.Context, namespace, id string, state boxproto.BoxState) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	b, ok := f.boxes[key(namespace, id)]
+	if !ok {
+		return ErrGone
+	}
+	b.box.State = state
+	return nil
+}
+
+func (f *fakeCluster) Run(_ context.Context, namespace, id string, stdin io.Reader, stdout io.Writer) error {
+	f.mu.Lock()
+	b, ok := f.boxes[key(namespace, id)]
+	f.mu.Unlock()
+	if !ok {
+		return ErrGone
+	}
+	return boxagent.Serve(b.cfg, stdin, stdout)
+}
+
+// staticAccounts are accounts by token.
+type staticAccounts map[string]*boxaccount.Account
+
+func (s staticAccounts) Account(token string) (*boxaccount.Account, bool) {
+	a, ok := s[token]
+	return a, ok
+}
+
+func (s staticAccounts) All() []*boxaccount.Account {
+	var out []*boxaccount.Account
+	for _, a := range s {
+		if !slices.Contains(out, a) {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// ownerA is the engine node most boxes of the tests are made under.
+const ownerA = "node-a"
+
+// The tokens of the two accounts the tests serve.
+const (
+	tokenNimbus = "token-nimbus"
+	tokenAcme   = "token-acme"
+)
+
+func testAccount(name string, maxBoxes int32) *boxaccount.Account {
+	return &boxaccount.Account{Name: name, Settings: boxaccount.Settings{
+		BoxesNamespace: "co-" + name + "-box", Image: "registry.example.com/box:v1",
+		CPU: resource.MustParse("1"), Memory: resource.MustParse("2Gi"), EphemeralStorage: resource.MustParse("10Gi"),
+		MaxBoxes: maxBoxes,
+	}}
+}
+
+// clock is a time a test moves.
+type clock struct {
+	mu sync.Mutex
+	at time.Time
+}
+
+func (c *clock) now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.at }
+func (c *clock) add(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.at = c.at.Add(d)
+}
+
+// service is a Server over a fakeCluster serving two accounts, nimbus with
+// room for two boxes and acme for one.
+type service struct {
+	*Server
+	cluster *fakeCluster
+	clock   *clock
+	url     string
+}
+
+func newService(t *testing.T) *service {
+	t.Helper()
+	c := &clock{at: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
+	cluster := &fakeCluster{t: t, now: c.now}
+	s := &Server{
+		Cluster:  cluster,
+		Accounts: staticAccounts{tokenNimbus: testAccount("nimbus", 2), tokenAcme: testAccount("acme", 1)},
+		Now:      c.now,
+	}
+	ts := httptest.NewServer(s.Handler())
+	t.Cleanup(ts.Close)
+	return &service{Server: s, cluster: cluster, clock: c, url: ts.URL}
+}
+
+// call makes one request as token and returns its status, header and body.
+func (s *service) call(t *testing.T, token, method, route string, body any, segments ...string) (int, http.Header, []byte) {
+	t.Helper()
+	_, path, _ := strings.Cut(route, " ")
+	for _, seg := range segments {
+		start, end := strings.Index(path, "{"), strings.Index(path, "}")
+		if start < 0 {
+			break
+		}
+		path = path[:start] + seg + path[end+1:]
+	}
+	var reader io.Reader
+	switch b := body.(type) {
+	case nil:
+	case io.Reader:
+		reader = b
+	default:
+		data, err := json.Marshal(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reader = bytes.NewReader(data)
+	}
+	req, err := http.NewRequest(method, s.url+path, reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp.StatusCode, resp.Header, data
+}
+
+func codeOf(t *testing.T, body []byte) boxproto.Code {
+	t.Helper()
+	var p boxproto.Problem
+	if err := json.Unmarshal(body, &p); err != nil {
+		t.Fatalf("a refusal that is no envelope: %s", body)
+	}
+	return p.Error.Code
+}
+
+// create makes a box as token for a turn and returns it.
+func (s *service) create(t *testing.T, token, owner string) boxproto.Box {
+	t.Helper()
+	status, _, body := s.call(t, token, http.MethodPost, boxproto.RouteCreate, boxproto.CreateBox{
+		Owner: owner, Turn: "turn-" + owner, Harness: "claude-code", Env: map[string]string{"RUN_KEY": "sk-run"},
+		LeaseSeconds: 960, PausedLeaseSeconds: 2760,
+	})
+	if status != http.StatusCreated {
+		t.Fatalf("create answered %d: %s", status, body)
+	}
+	var b boxproto.Box
+	if err := json.Unmarshal(body, &b); err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// TestEveryRouteNeedsATokenTheServiceKnows holds every route to refusing a
+// request with no token, or one no account holds, as unauthorized.
+func TestEveryRouteNeedsATokenTheServiceKnows(t *testing.T) {
+	s := newService(t)
+	for _, route := range boxproto.Routes {
+		method, _, _ := strings.Cut(route, " ")
+		for _, token := range []string{"", "token-unknown"} {
+			status, _, body := s.call(t, token, method, route, nil, "b", "j")
+			if status != http.StatusUnauthorized || codeOf(t, body) != boxproto.CodeUnauthorized {
+				t.Errorf("%s with token %q answered %d %s, want 401 unauthorized", route, token, status, body)
+			}
+		}
+	}
+	status, _, body := s.call(t, tokenNimbus, http.MethodGet, boxproto.RouteService, nil)
+	var svc boxproto.Service
+	if status != http.StatusOK || json.Unmarshal(body, &svc) != nil || !slices.Equal(svc.Versions, []string{boxproto.Version}) {
+		t.Errorf("the service answered %d %s, want the versions it speaks", status, body)
+	}
+}
+
+// TestABoxBelongsToTheAccountThatMadeIt holds every route naming a box to
+// answering box_gone to another account, and a listing to an account's own
+// boxes, by owner where it names one.
+//
+// Mutation: look a box up in the namespace the request names rather than the
+// account's, and acme reads nimbus's box.
+func TestABoxBelongsToTheAccountThatMadeIt(t *testing.T) {
+	s := newService(t)
+	mine := s.create(t, tokenNimbus, ownerA)
+	s.create(t, tokenNimbus, "node-b")
+	if mine.Home != boxproto.Home || mine.State != boxproto.StateRunning || mine.Owner != ownerA || mine.Turn != "turn-node-a" {
+		t.Errorf("the box made is %+v", mine)
+	}
+	for _, route := range []string{boxproto.RouteBox, boxproto.RouteRemove, boxproto.RoutePause, boxproto.RouteResume,
+		boxproto.RouteTouch, boxproto.RouteExec, boxproto.RouteJob, boxproto.RouteReadFile} {
+		method, _, _ := strings.Cut(route, " ")
+		var body any
+		if route == boxproto.RouteExec {
+			body = boxproto.Command{Command: ":"}
+		}
+		status, _, answer := s.call(t, tokenAcme, method, route, body, mine.ID, "1")
+		if status != http.StatusNotFound || codeOf(t, answer) != boxproto.CodeBoxGone {
+			t.Errorf("another account's %s answered %d %s, want 404 box_gone", route, status, answer)
+		}
+	}
+	_, _, body := s.call(t, tokenAcme, http.MethodGet, boxproto.RouteList, nil)
+	if !strings.Contains(string(body), `"boxes":[]`) {
+		t.Errorf("another account lists %s", body)
+	}
+	_, _, body = s.call(t, tokenNimbus, http.MethodGet, boxproto.RouteList+"?owner=node-a", nil)
+	var list boxproto.BoxList
+	if err := json.Unmarshal(body, &list); err != nil || len(list.Boxes) != 1 || list.Boxes[0].ID != mine.ID {
+		t.Errorf("listing node-a's boxes answered %s, want its box alone", body)
+	}
+	status, _, _ := s.call(t, tokenNimbus, http.MethodDelete, boxproto.RouteRemove, nil, mine.ID)
+	status2, _, answer := s.call(t, tokenNimbus, http.MethodGet, boxproto.RouteBox, nil, mine.ID)
+	if status != http.StatusNoContent || status2 != http.StatusNotFound || codeOf(t, answer) != boxproto.CodeBoxGone {
+		t.Errorf("removing the box answered %d, then reading it %d", status, status2)
+	}
+}
+
+// TestABoxRunsTheProtocolThroughItsAgent drives one box through the routes a
+// run uses: a command with the box's environment, a file written and read
+// back with its size, a refusal the agent decides, and a job started, read
+// and killed.
+func TestABoxRunsTheProtocolThroughItsAgent(t *testing.T) {
+	s := newService(t)
+	b := s.create(t, tokenNimbus, ownerA)
+	status, _, body := s.call(t, tokenNimbus, http.MethodPost, boxproto.RouteExec,
+		boxproto.Command{Command: `printf %s "$RUN_KEY $EXTRA"`, Env: map[string]string{"EXTRA": "x"}, TimeoutSeconds: 30}, b.ID)
+	var res boxproto.ExecResult
+	if status != http.StatusOK || json.Unmarshal(body, &res) != nil || res.Stdout != "sk-run x" || res.ExitCode != 0 {
+		t.Errorf("exec answered %d %s, want the box's environment and the command's", status, body)
+	}
+
+	file := boxproto.Home + "/notes.txt"
+	status, _, body = s.call(t, tokenNimbus, http.MethodPut, boxproto.RouteWriteFile+"?path="+file,
+		strings.NewReader("hello box"), b.ID)
+	if status != http.StatusNoContent {
+		t.Fatalf("the write answered %d %s", status, body)
+	}
+	status, header, body := s.call(t, tokenNimbus, http.MethodGet, boxproto.RouteReadFile+"?path="+file+"&tail=3", nil, b.ID)
+	if status != http.StatusOK || header.Get(boxproto.HeaderFileSize) != "9" || string(body) != "box" {
+		t.Errorf("the tail read answered %d, size %q and %q", status, header.Get(boxproto.HeaderFileSize), body)
+	}
+	status, _, body = s.call(t, tokenNimbus, http.MethodGet, boxproto.RouteReadFile+"?path="+file+"&max=4", nil, b.ID)
+	var p boxproto.Problem
+	if status != http.StatusRequestEntityTooLarge || json.Unmarshal(body, &p) != nil || p.Error.Size != 9 {
+		t.Errorf("a read past its max answered %d %s, want 413 with size 9", status, body)
+	}
+	status, _, body = s.call(t, tokenNimbus, http.MethodGet, boxproto.RouteReadFile+"?path=/etc/passwd", nil, b.ID)
+	if status != http.StatusBadRequest || codeOf(t, body) != boxproto.CodeOutsideHome {
+		t.Errorf("a read outside the home answered %d %s", status, body)
+	}
+	status, _, body = s.call(t, tokenNimbus, http.MethodGet, boxproto.RouteReadFile+"?path="+file+"&tail=-1", nil, b.ID)
+	if status != http.StatusBadRequest || codeOf(t, body) != boxproto.CodeInvalid {
+		t.Errorf("a negative count answered %d %s", status, body)
+	}
+
+	status, _, body = s.call(t, tokenNimbus, http.MethodPost, boxproto.RouteStartJob, boxproto.Command{Command: "sleep 30"}, b.ID)
+	var job boxproto.Job
+	if status != http.StatusCreated || json.Unmarshal(body, &job) != nil || job.State != boxproto.JobRunning {
+		t.Fatalf("start-job answered %d %s", status, body)
+	}
+	if status, _, _ := s.call(t, tokenNimbus, http.MethodPost, boxproto.RouteKillJob, nil, b.ID, job.ID); status != http.StatusNoContent {
+		t.Errorf("the kill answered %d", status)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		_, _, body = s.call(t, tokenNimbus, http.MethodGet, boxproto.RouteJob, nil, b.ID, job.ID)
+		if json.Unmarshal(body, &job) == nil && job.State == boxproto.JobEnded {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the killed job reads %s", body)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	status, _, body = s.call(t, tokenNimbus, http.MethodGet, boxproto.RouteJob, nil, b.ID, "99999")
+	if status != http.StatusNotFound || codeOf(t, body) != boxproto.CodeJobGone {
+		t.Errorf("an unknown job answered %d %s", status, body)
+	}
+}
+
+// failingBody is a request body that breaks off after its first bytes.
+type failingBody struct{ sent bool }
+
+func (f *failingBody) Read(p []byte) (int, error) {
+	if f.sent {
+		return 0, errors.New("the connection broke")
+	}
+	f.sent = true
+	return copy(p, "partial"), nil
+}
+
+// TestABodyCutShortLeavesTheFileAsItWas holds a write whose body breaks off
+// to leaving the file whole.
+func TestABodyCutShortLeavesTheFileAsItWas(t *testing.T) {
+	s := newService(t)
+	b := s.create(t, tokenNimbus, ownerA)
+	file := boxproto.Home + "/kept.txt"
+	if status, _, body := s.call(t, tokenNimbus, http.MethodPut, boxproto.RouteWriteFile+"?path="+file,
+		strings.NewReader("whole"), b.ID); status != http.StatusNoContent {
+		t.Fatalf("the write answered %d %s", status, body)
+	}
+	req, err := http.NewRequest(http.MethodPut, s.url+"/v1/boxes/"+b.ID+"/files?path="+file, &failingBody{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+tokenNimbus)
+	if resp, err := http.DefaultClient.Do(req); err == nil {
+		_ = resp.Body.Close()
+	}
+	_, _, body := s.call(t, tokenNimbus, http.MethodGet, boxproto.RouteReadFile+"?path="+file, nil, b.ID)
+	if string(body) != "whole" {
+		t.Errorf("a body cut short left the file %q", body)
+	}
+}
+
+// TestLimitsRefuseABoxAsAtCapacity holds a create to each account's own
+// limit, to the service's across accounts, and to a cluster with no room,
+// each refused as at_capacity and counted, and a removed box to freeing its
+// place.
+func TestLimitsRefuseABoxAsAtCapacity(t *testing.T) {
+	s := newService(t)
+	s.MaxBoxes = 2
+	first := s.create(t, tokenNimbus, ownerA)
+	atCapacity := func(token string) {
+		t.Helper()
+		status, _, body := s.call(t, token, http.MethodPost, boxproto.RouteCreate, boxproto.CreateBox{
+			Owner: ownerA, Turn: "t", LeaseSeconds: 1, PausedLeaseSeconds: 1,
+		})
+		if status != http.StatusTooManyRequests || codeOf(t, body) != boxproto.CodeAtCapacity {
+			t.Errorf("a create past a limit answered %d %s, want 429 at_capacity", status, body)
+		}
+	}
+	s.create(t, tokenAcme, "node-x")
+	atCapacity(tokenAcme)
+	atCapacity(tokenNimbus)
+	s.call(t, tokenNimbus, http.MethodDelete, boxproto.RouteRemove, nil, first.ID)
+	s.create(t, tokenNimbus, ownerA)
+
+	s.MaxBoxes = 0
+	s.cluster.mu.Lock()
+	s.cluster.noRoom = true
+	s.cluster.mu.Unlock()
+	atCapacity(tokenNimbus)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if got := s.totals["nimbus"]; got.AtCapacity != 2 || got.BoxesMade != 2 {
+		t.Errorf("nimbus's totals are %+v, want two made and two refused", got)
+	}
+}
+
+// TestAPausedBoxTakesNoCommandUntilItResumes holds pause and resume to the
+// protocol: a paused box refuses what would read it, reads as paused, takes a
+// second pause, and runs again once resumed.
+func TestAPausedBoxTakesNoCommandUntilItResumes(t *testing.T) {
+	s := newService(t)
+	b := s.create(t, tokenNimbus, ownerA)
+	for range 2 {
+		if status, _, body := s.call(t, tokenNimbus, http.MethodPost, boxproto.RoutePause, nil, b.ID); status != http.StatusNoContent {
+			t.Fatalf("the pause answered %d %s", status, body)
+		}
+	}
+	_, _, body := s.call(t, tokenNimbus, http.MethodGet, boxproto.RouteBox, nil, b.ID)
+	if !strings.Contains(string(body), `"state":"paused"`) {
+		t.Errorf("a paused box reads %s", body)
+	}
+	status, _, body := s.call(t, tokenNimbus, http.MethodPost, boxproto.RouteExec, boxproto.Command{Command: ":"}, b.ID)
+	if status != http.StatusConflict || codeOf(t, body) != boxproto.CodeBoxPaused {
+		t.Errorf("an exec in a paused box answered %d %s, want 409 box_paused", status, body)
+	}
+	status, _, body = s.call(t, tokenNimbus, http.MethodPost, boxproto.RouteResume, nil, b.ID)
+	if status != http.StatusOK || !strings.Contains(string(body), `"state":"running"`) {
+		t.Errorf("the resume answered %d %s", status, body)
+	}
+	if status, _, _ := s.call(t, tokenNimbus, http.MethodPost, boxproto.RouteExec, boxproto.Command{Command: ":"}, b.ID); status != http.StatusOK {
+		t.Errorf("an exec after the resume answered %d", status)
+	}
+}
+
+// memoryReporter keeps reports in memory.
+type memoryReporter struct {
+	mu      sync.Mutex
+	reports map[string]Report
+}
+
+func (m *memoryReporter) Totals(context.Context) (map[string]Totals, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := map[string]Totals{}
+	for name, r := range m.reports {
+		out[name] = r.Totals
+	}
+	return out, nil
+}
+
+func (m *memoryReporter) Report(_ context.Context, account string, r *Report) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.reports == nil {
+		m.reports = map[string]Report{}
+	}
+	m.reports[account] = *r
+	return nil
+}
+
+// TestASweepRemovesWhatNobodyTouchesAndReportsEachAccount holds the sweep to
+// each box's lease in its state, a touch starting one again, the seconds
+// each box existed counted, and every account reported, with totals a
+// restarted service carries on from.
+func TestASweepRemovesWhatNobodyTouchesAndReportsEachAccount(t *testing.T) {
+	s := newService(t)
+	idle := s.create(t, tokenNimbus, ownerA)
+	busy := s.create(t, tokenNimbus, "node-b")
+	paused := s.create(t, tokenAcme, "node-x")
+	s.call(t, tokenAcme, http.MethodPost, boxproto.RoutePause, nil, paused.ID)
+	reporter := &memoryReporter{}
+	ctx := context.Background()
+
+	s.clock.add(15 * time.Minute)
+	s.call(t, tokenNimbus, http.MethodPost, boxproto.RouteTouch, nil, busy.ID)
+	s.clock.add(2 * time.Minute)
+	if err := s.Sweep(ctx, 17*time.Minute, reporter); err != nil {
+		t.Fatal(err)
+	}
+	gone := func(token string, b boxproto.Box) bool {
+		status, _, _ := s.call(t, token, http.MethodGet, boxproto.RouteBox, nil, b.ID)
+		return status == http.StatusNotFound
+	}
+	if !gone(tokenNimbus, idle) || gone(tokenNimbus, busy) || gone(tokenAcme, paused) {
+		t.Errorf("after 17 minutes: the idle box gone %v (want true), the touched one %v, the paused one %v (want false)",
+			gone(tokenNimbus, idle), gone(tokenNimbus, busy), gone(tokenAcme, paused))
+	}
+	nimbus := reporter.reports["nimbus"]
+	if nimbus.Boxes != 1 || nimbus.MaxBoxes != 2 || nimbus.BoxesMade != 2 || nimbus.BoxSeconds != 2*17*60 {
+		t.Errorf("nimbus's report is %+v, want one box of two, two made and 2040 box-seconds", nimbus)
+	}
+	if acme := reporter.reports["acme"]; acme.Paused != 1 || !acme.ReportedAt.Equal(s.clock.now()) {
+		t.Errorf("acme's report is %+v, want its paused box, reported now", acme)
+	}
+
+	s.clock.add(30 * time.Minute)
+	if err := s.Sweep(ctx, 30*time.Minute, reporter); err != nil {
+		t.Fatal(err)
+	}
+	if !gone(tokenAcme, paused) {
+		t.Error("a paused box untouched past its paused lease was kept")
+	}
+
+	restarted := &Server{Cluster: s.cluster, Accounts: s.Accounts, Now: s.clock.now}
+	if err := restarted.Load(ctx, reporter); err != nil {
+		t.Fatal(err)
+	}
+	if got := restarted.totals["nimbus"]; got.BoxesMade != 2 || got.BoxSeconds < 2*17*60 {
+		t.Errorf("a restarted service carries on from %+v", got)
+	}
+}
+
+// TestAnAccountIsFoundByItsTokensDigests holds the store to the accounts its
+// Secrets state: a token is found by its digest, an account that cannot be
+// read is dropped, and a deleted one is gone.
+func TestAnAccountIsFoundByItsTokensDigests(t *testing.T) {
+	settings, err := json.Marshal(testAccount("nimbus", 2).Settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret := &corev1.Secret{Name: "tenants.nimbus", Data: map[string][]byte{
+		boxaccount.SettingsKey:               settings,
+		boxaccount.DigestPrefix + "a1b2c3d4": []byte(boxaccount.Digest("token-one")),
+	}}
+	var store AccountStore
+	store.Set(secret)
+	if a, ok := store.Account("token-one"); !ok || a.Name != "tenants.nimbus" {
+		t.Errorf("the token is not found: %v %v", a, ok)
+	}
+	for _, token := range []string{"", "token-two", boxaccount.Digest("token-one")} {
+		if _, ok := store.Account(token); ok {
+			t.Errorf("%q is found", token)
+		}
+	}
+	broken := secret.DeepCopy()
+	broken.Data[boxaccount.SettingsKey] = []byte("{")
+	store.Set(broken)
+	if _, ok := store.Account("token-one"); ok || len(store.All()) != 0 {
+		t.Error("an account that cannot be read is still served")
+	}
+	store.Set(secret)
+	store.Delete(secret.Name)
+	if _, ok := store.Account("token-one"); ok {
+		t.Error("a deleted account is still served")
+	}
+}

@@ -132,6 +132,7 @@ jobs:
       - run: make build
       # Built, never pushed: release.yml is the only workflow that publishes.
       - run: make docker-build IMG=crewlet-operator:ci
+      - run: make docker-build-sandboxd SANDBOXD_IMG=crewlet-sandboxd:ci
 
   signoff:
     name: sign-off

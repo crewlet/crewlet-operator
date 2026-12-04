@@ -1,0 +1,22 @@
+# What the service may do in a company's boxes namespace, and nowhere else:
+# a ClusterRole that grants nothing until it is bound, which the operator
+# does with a RoleBinding in each boxes namespace of a class whose
+# spec.boxService names the service. A box is a pod, its environment a
+# Secret the pod owns, and every operation in it an exec of its agent.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: crewlet-box-runner
+  labels:
+    app.kubernetes.io/name: crewlet-sandboxd
+    app.kubernetes.io/managed-by: kustomize
+rules:
+- apiGroups: [""]
+  resources: [pods]
+  verbs: [get, list, create, patch, delete]
+- apiGroups: [""]
+  resources: [pods/exec]
+  verbs: [create]
+- apiGroups: [""]
+  resources: [secrets]
+  verbs: [create]
