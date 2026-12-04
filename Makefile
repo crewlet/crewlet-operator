@@ -214,9 +214,13 @@ signoff-test: ## Run the sign-off gate's own test suite.
 
 ##@ Build
 
+# Contributors build on macOS too: code that compiles on Linux alone (a
+# syscall only Linux has, with no build constraint) fails here, not on their
+# machines.
 .PHONY: build
-build: manifests generate fmt vet ## Build the manager binary into bin/manager.
+build: manifests generate fmt vet ## Build the manager binary into bin/manager, and every package of both modules for macOS.
 	go build -o bin/manager ./cmd
+	@for m in $(GO_MODULES); do (cd $$m && GOOS=darwin go build ./...); done
 
 .PHONY: run
 run: manifests generate fmt vet ## Run the manager from your host against the current kubeconfig.

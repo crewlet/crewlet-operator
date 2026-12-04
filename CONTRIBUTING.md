@@ -21,7 +21,7 @@ Crewlet's `main` ([The engine suite](#the-engine-suite)).
 git clone https://github.com/crewlet/crewlet-operator.git
 cd crewlet-operator
 make help     # every target, grouped
-make build    # bin/manager
+make build    # bin/manager, and every package built for macOS
 ```
 
 To run the operator against a cluster, see
