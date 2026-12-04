@@ -193,7 +193,7 @@ func (r *CompanyReconciler) reconcileBackups(
 	if err := r.applyBackupIdentity(ctx, c, settings); err != nil {
 		return 0, err
 	}
-	recorded := *c.Status.Backup.DeepCopy()
+	recorded := c.Status.Backup.DeepCopy()
 	now := r.now()
 	scheduleFirstBackup(c, settings, now)
 	jobs, err := r.collectBackupJobs(ctx, c, recorded, now)
@@ -553,7 +553,7 @@ type backupJobs struct {
 // whether one still runs. A Job is deleted only once its outcome is written,
 // so a status write that fails loses nothing.
 func (r *CompanyReconciler) collectBackupJobs(
-	ctx context.Context, c *crewletaiv1alpha1.Company, recorded crewletaiv1alpha1.BackupStatus, now time.Time,
+	ctx context.Context, c *crewletaiv1alpha1.Company, recorded *crewletaiv1alpha1.BackupStatus, now time.Time,
 ) (backupJobs, error) {
 	var out backupJobs
 	jobs := &batchv1.JobList{}
@@ -638,12 +638,12 @@ func backupTakenAt(job *batchv1.Job) (string, time.Time, bool) {
 
 // backupOutcomeRecorded reports whether status (as read) already holds what a
 // finished Job says.
-func backupOutcomeRecorded(job *batchv1.Job, status crewletaiv1alpha1.BackupStatus) bool {
+func backupOutcomeRecorded(job *batchv1.Job, status *crewletaiv1alpha1.BackupStatus) bool {
 	if failed := jobCondition(job, batchv1.JobFailed); failed != nil {
 		return status.LastFailureTime != nil && !status.LastFailureTime.Before(&failed.LastTransitionTime)
 	}
 	_, t, ok := backupTakenAt(job)
-	return !ok || backupShippedSince(&status, t)
+	return !ok || backupShippedSince(status, t)
 }
 
 // statusSecond is t as a metav1.Time in status keeps it, to the whole second:

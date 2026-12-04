@@ -174,7 +174,7 @@ func TestBackupOutcomeRecorded(t *testing.T) {
 		{"drained", drained, crewletaiv1alpha1.BackupStatus{}, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if got := backupOutcomeRecorded(c.job, c.status); got != c.want {
+			if got := backupOutcomeRecorded(c.job, &c.status); got != c.want {
 				t.Errorf("backupOutcomeRecorded() = %v, want %v", got, c.want)
 			}
 		})
@@ -344,7 +344,7 @@ func TestBackupJobRecordedToTheSecond(t *testing.T) {
 	job := &batchv1.Job{}
 	job.Annotations = map[string]string{backupTakenAtAnnotation: takenAtText}
 	read := crewletaiv1alpha1.BackupStatus{LastSuccessfulTime: at(taken.Truncate(time.Second))}
-	if !backupOutcomeRecorded(job, read) {
+	if !backupOutcomeRecorded(job, &read) {
 		t.Error("a shipped Job is not recorded by the status that holds its backup to the second")
 	}
 	before := *read.LastSuccessfulTime
@@ -352,7 +352,7 @@ func TestBackupJobRecordedToTheSecond(t *testing.T) {
 	if !read.LastSuccessfulTime.Equal(&before) {
 		t.Errorf("recording the same backup again moved lastSuccessfulTime from %s to %s", before, read.LastSuccessfulTime)
 	}
-	if backupOutcomeRecorded(job, crewletaiv1alpha1.BackupStatus{LastSuccessfulTime: at(taken.Add(-time.Second))}) {
+	if backupOutcomeRecorded(job, &crewletaiv1alpha1.BackupStatus{LastSuccessfulTime: at(taken.Add(-time.Second))}) {
 		t.Error("a shipped Job is recorded by a status that holds an older backup")
 	}
 }
@@ -361,7 +361,7 @@ func TestBackupJobRecordedToTheSecond(t *testing.T) {
 // the engine's own text of taken_at, which a shipper matches.
 func TestBackupJobCarriesTheEngineTakenAtVerbatim(t *testing.T) {
 	c := &crewletaiv1alpha1.Company{}
-	c.Name, c.Namespace = "nimbus", "tenants"
+	c.Name, c.Namespace = companyName, "tenant-"+companyName
 	job, err := backupJob(c, &crewletaiv1alpha1.EngineClass{}, backupTestSettings(), "nimbus-backup-x", "node-a", takenAtText)
 	if err != nil {
 		t.Fatal(err)
