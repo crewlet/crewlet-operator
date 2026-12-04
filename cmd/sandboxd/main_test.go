@@ -13,6 +13,7 @@ import (
 // Mutation: drop the per-company bound's check, and a company may be given
 // the whole of --max-answer-bytes.
 func TestServeRefusesBoundsThatLeaveACompanyNoRoom(t *testing.T) {
+	const maxExec = "--max-exec-timeout"
 	base := []string{"--namespace=crewlet-sandboxd", "--agent-image=registry.example.com/sandboxd:v1"}
 	for _, tc := range []struct {
 		args []string
@@ -24,9 +25,9 @@ func TestServeRefusesBoundsThatLeaveACompanyNoRoom(t *testing.T) {
 			flag: "--max-answer-bytes-per-company"},
 		{args: []string{"--stream-timeout=0s"}, flag: "--stream-timeout"},
 		{args: []string{"--operation-timeout=1m", "--stream-timeout=1m"}, flag: "--operation-timeout"},
-		{args: []string{"--max-exec-timeout=-1s"}, flag: "--max-exec-timeout"},
-		{args: []string{"--max-exec-timeout=30m"}, flag: "--max-exec-timeout"},
-		{args: []string{"--operation-timeout=10m", "--max-exec-timeout=9m1s"}, flag: "--max-exec-timeout"},
+		{args: []string{maxExec + "=-1s"}, flag: maxExec},
+		{args: []string{maxExec + "=30m"}, flag: maxExec},
+		{args: []string{"--operation-timeout=10m", maxExec + "=9m1s"}, flag: maxExec},
 	} {
 		err := serve(append(append([]string{}, base...), tc.args...))
 		if err == nil || !strings.HasPrefix(err.Error(), tc.flag+" ") {

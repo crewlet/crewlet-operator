@@ -118,7 +118,7 @@ func TestAManagerInstalledElsewhereIsHeldToItsBoxService(t *testing.T) {
 	manager := strings.TrimPrefix(managerUser, "system:serviceaccount:"+releaseNamespace+":")
 	grant := &rbacv1.ClusterRoleBinding{
 		Name:     "box-service-" + elsewhere,
-		RoleRef:  rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: release + "-box-service"},
+		RoleRef:  rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: clusterRoleKind, Name: release + "-box-service"},
 		Subjects: []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: manager, Namespace: elsewhere}},
 	}
 	if err := admin.Create(ctx, grant); err != nil {
@@ -129,7 +129,9 @@ func TestAManagerInstalledElsewhereIsHeldToItsBoxService(t *testing.T) {
 	boxes := namespace(t, "bx-elsewhere-box", companyNamespaceLabels("boxes")).Name
 	toEngine := func(b *rbacv1.RoleBinding) {
 		b.Name = "engine-grant"
-		b.Subjects = []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: tenantName + "-engine", Namespace: "bx-elsewhere"}}
+		b.Subjects = []rbacv1.Subject{
+			{Kind: rbacv1.ServiceAccountKind, Name: tenantName + "-engine", Namespace: "bx-elsewhere"},
+		}
 	}
 	awaitPolicy(t,
 		func() error { return m.Create(ctx, boxBindingIn(boxes, toEngine)) },
@@ -161,7 +163,7 @@ func TestTheBoxServicePolicyAloneRefusesEveryOtherSubject(t *testing.T) {
 			ValidationActions: []admissionregistrationv1.ValidationAction{admissionregistrationv1.Deny}}}
 	grant := &rbacv1.ClusterRoleBinding{
 		Name:     probeUser,
-		RoleRef:  rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: release + "-box-service"},
+		RoleRef:  rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: clusterRoleKind, Name: release + "-box-service"},
 		Subjects: []rbacv1.Subject{{Kind: rbacv1.UserKind, APIGroup: rbacv1.GroupName, Name: probeUser}},
 	}
 	for _, obj := range []client.Object{probe, bound, grant} {
@@ -174,7 +176,7 @@ func TestTheBoxServicePolicyAloneRefusesEveryOtherSubject(t *testing.T) {
 	boxes := namespace(t, "bx-probe-box", nil).Name
 	toGroup := func(b *rbacv1.RoleBinding) {
 		b.Name = "group"
-		b.Subjects = []rbacv1.Subject{{Kind: rbacv1.GroupKind, APIGroup: rbacv1.GroupName, Name: "system:authenticated"}}
+		b.Subjects = []rbacv1.Subject{{Kind: rbacv1.GroupKind, APIGroup: rbacv1.GroupName, Name: everyone}}
 	}
 	awaitPolicy(t,
 		func() error { return p.Create(ctx, boxBindingIn(boxes, toGroup)) },
@@ -192,7 +194,7 @@ func TestTheBoxServicePolicyAloneRefusesEveryOtherSubject(t *testing.T) {
 		"the service's ServiceAccount beside a group": func(b *rbacv1.RoleBinding) {
 			b.Name = "beside"
 			b.Subjects = append(b.Subjects, rbacv1.Subject{Kind: rbacv1.GroupKind, APIGroup: rbacv1.GroupName,
-				Name: "system:authenticated"})
+				Name: everyone})
 		},
 	} {
 		t.Run("refuses a binding to "+name, func(t *testing.T) {

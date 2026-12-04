@@ -93,7 +93,7 @@ func TestConfigSandboxdNamesTheKustomizeManager(t *testing.T) {
 
 	var conditions []admissionregistrationv1.MatchCondition
 	readDocuments(t, filepath.Join("sandboxd", "manager_policy.yaml"), func(kind string, raw []byte) {
-		if kind != "ValidatingAdmissionPolicy" {
+		if kind != policyKind {
 			return
 		}
 		var policy admissionregistrationv1.ValidatingAdmissionPolicy
@@ -110,7 +110,7 @@ func TestConfigSandboxdNamesTheKustomizeManager(t *testing.T) {
 
 	var subjects []rbacv1.Subject
 	readDocuments(t, filepath.Join("sandboxd", "manager_role.yaml"), func(kind string, raw []byte) {
-		if kind != "ClusterRoleBinding" {
+		if kind != clusterRoleBindingKind {
 			return
 		}
 		var binding rbacv1.ClusterRoleBinding
