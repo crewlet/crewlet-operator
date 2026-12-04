@@ -5,13 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
+	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/crewlet/crewlet-operator/internal/boxproto"
 )
@@ -156,5 +159,39 @@ func TestASweepRemovesThePodsOfBoxesThatEndedOnTheirOwn(t *testing.T) {
 	}
 	if _, err := k.Box(ctx, account.Settings.BoxesNamespace, "not-a-box"); !errors.Is(err, ErrGone) {
 		t.Errorf("a pod that is no box of the service's reads as one: %v", err)
+	}
+}
+
+// TestARemovedBoxKeepsItsQuotaUntilItsContainerStops holds every removal of a
+// box pod to a grace of a second: never a force delete, which frees the
+// pod's share of the namespace's quota while its container may still run.
+//
+// Mutation: delete with GracePeriodSeconds 0, and the grace read is 0.
+func TestARemovedBoxKeepsItsQuotaUntilItsContainerStops(t *testing.T) {
+	account := testAccount("nimbus", 2)
+	running := boxPod(account, "box-running", &boxproto.CreateBox{Owner: "n", Turn: "t", LeaseSeconds: 1, PausedLeaseSeconds: 1}, "img")
+	ended := running.DeepCopy()
+	ended.Name, ended.Status.Phase = "box-ended", corev1.PodFailed
+	client := fake.NewClientset(running, ended)
+	var graces []string
+	client.PrependReactor("delete", "pods", func(action k8stesting.Action) (bool, runtime.Object, error) {
+		del, _ := action.(k8stesting.DeleteActionImpl)
+		grace := "unset"
+		if g := del.DeleteOptions.GracePeriodSeconds; g != nil {
+			grace = strconv.FormatInt(*g, 10)
+		}
+		graces = append(graces, del.Name+"="+grace)
+		return false, nil, nil
+	})
+	k := &Kube{Client: client}
+	ctx := context.Background()
+	if err := k.RemoveBox(ctx, account.Settings.BoxesNamespace, running.Name); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.RemoveEnded(ctx, account.Settings.BoxesNamespace); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"box-running=1", "box-ended=1"}; !slices.Equal(graces, want) {
+		t.Errorf("the box pods were deleted with graces %v, want %v", graces, want)
 	}
 }

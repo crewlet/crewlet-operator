@@ -185,9 +185,15 @@ func (k *Kube) RemoveEnded(ctx context.Context, namespace string) error {
 	return errors.Join(failed...)
 }
 
-// RemoveBox implements Cluster: at once, since a box's files go with it.
+// removeGrace is the grace a removed box's processes have. Never 0: a pod
+// deleted with no grace is gone from the API server, and its share of the
+// namespace's quota free, while its container may still run.
+const removeGrace int64 = 1
+
+// RemoveBox implements Cluster: within removeGrace, since a box's files go
+// with it.
 func (k *Kube) RemoveBox(ctx context.Context, namespace, id string) error {
-	err := k.Client.CoreV1().Pods(namespace).Delete(ctx, id, metav1.DeleteOptions{GracePeriodSeconds: new(int64(0))})
+	err := k.Client.CoreV1().Pods(namespace).Delete(ctx, id, metav1.DeleteOptions{GracePeriodSeconds: new(removeGrace)})
 	if apierrors.IsNotFound(err) {
 		return nil
 	}
