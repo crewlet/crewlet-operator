@@ -157,8 +157,8 @@ func (s *Server) streamTimeout() time.Duration {
 }
 
 // maxExecTimeout is the longest an exec runs: MaxExecTimeout, held a stream
-// timeout within the operation timeout, so the agent ends the command and
-// its answer still arrives.
+// timeout within the operation timeout (or to half of it, when that is
+// longer), so the agent ends the command and its answer still arrives.
 func (s *Server) maxExecTimeout() time.Duration {
 	most := max(s.operationTimeout()-s.streamTimeout(), s.operationTimeout()/2)
 	if s.MaxExecTimeout > 0 {

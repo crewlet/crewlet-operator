@@ -1677,7 +1677,8 @@ minutes unset); one cut short either way is answered unavailable.
 
 A command runs for at most `--max-exec-timeout`
 (`sandboxd.maxExecTimeout`, 29 minutes). It may be no longer than the
-operation timeout less the stream timeout, which is what it is unset, so
+operation timeout less the stream timeout, which is what it is unset (or
+half the operation timeout, when that is longer), so
 the agent ends a command that runs on and still answers within the
 operation. A command whose own timeout is longer still runs, under that
 bound, and the service logs that it held it. If the bound ends it, it
@@ -1685,7 +1686,7 @@ answers exit status 124, as for its own timeout, and its stderr names the
 bound and the timeout asked for:
 
 ```text
-timed out after 29m0s, the longest the box service runs a command, short of the 45m0s asked for
+timed out after 29m0s, the longest the box service runs a command, short of the 45m0s asked for: run a longer command as a job
 ```
 
 Run longer work as a job, or raise `--operation-timeout` and the bound
