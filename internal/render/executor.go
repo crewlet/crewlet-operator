@@ -29,6 +29,9 @@ import (
 // pool, and a box is seeded with its provider's login where it signs in with
 // one and handed its key or its env where it does not, so any sign-in runs
 // there. ADR-0008 records why every run is placed so.
+// A class's spec.boxService places every run in Crewlet's remote cell
+// instead, a box its box service makes in the company's boxes namespace
+// (boxservice.go, ADR-0014).
 //
 // So the executor of a seat is a statement, never a refusal: the member every
 // launch runs on while it can, the pod it runs in, and the later runner members
@@ -215,6 +218,12 @@ func (r *renderer) executor(s *v1alpha1.Seat) (Executor, bool) {
 // made on, which serves it the seat's tools, as the comment at the top of this
 // file says.
 func (r *renderer) runsOn(s *v1alpha1.Seat, m *member) string {
+	if UsesBoxService(r.in.Class) {
+		bs := &r.in.Class.Spec.BoxService
+		return fmt.Sprintf("runs the seat's executor as %s on %s%s, in a box that the box service %s/%s makes in "+
+			"Company %s's boxes namespace, which calls the seat's tools back through the tool bridge on the "+
+			"engine's Service", m.harness, m.named(), r.heads(m), bs.Namespace, bs.ServiceName, r.in.Company.Name)
+	}
 	where := "the data pod that holds the seat"
 	if pool := SeatPool(r.in.Company, s); pool != v1alpha1.DataPool {
 		where = fmt.Sprintf("the pod of seat pool %s that holds the seat", pool)

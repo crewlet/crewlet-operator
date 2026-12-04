@@ -3,7 +3,9 @@
 - **Status:** accepted; that a Company whose class changes to another
   PerCompany class with another `namePrefix` is refused
   (`NamespacesClassChanged`) is superseded by ADR-0010, which keeps its
-  namespaces
+  namespaces; that boxes still run in the engine pod is superseded, for a
+  class that names a box service, by ADR-0014, which runs them in the boxes
+  namespace
 - **Authority:** `internal/controller` (`company_namespaces.go`, `company_place.go`), with the
   API in `api/v1alpha1/namespaces_types.go` and the admission policies in
   `config/admission/manager_policy.yaml` and

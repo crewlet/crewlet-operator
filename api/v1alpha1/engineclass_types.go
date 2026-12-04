@@ -1732,6 +1732,7 @@ type DictationSettings struct {
 // +kubebuilder:validation:XValidation:rule="self.namespaces.mode != 'PerCompany' || (has(self.networkPolicy.egress) && has(self.networkPolicy.egress.exceptCIDRs))",message="namespaces mode PerCompany needs networkPolicy.egress.exceptCIDRs: the cluster's pod, Service and node networks, which a box may never reach"
 // +kubebuilder:validation:XValidation:rule="!has(self.accessToken) || self.accessToken != 'None' || has(self.operate)",message="accessToken None needs operate: with no access token published, the operator reads each engine's health, fleet and integrations through the operate routes alone"
 // +kubebuilder:validation:XValidation:rule="!has(self.operate) || !has(self.exposure) || !has(self.exposure.api) || !has(self.exposure.api.mode) || self.exposure.api.mode == 'ClusterInternal' || has(self.exposure.trustedProxies)",message="operate with an API route (exposure.api mode Gateway or Ingress) needs exposure.trustedProxies: without them the engine reads the route's proxy as the caller of every routed request, which allowedSources may hold, and an Ingress cannot keep the operate routes off the route"
+// +kubebuilder:validation:XValidation:rule="!has(self.boxService) || self.namespaces.mode == 'PerCompany'",message="boxService needs namespaces mode PerCompany: a company's boxes run in its boxes namespace, which only PerCompany creates"
 // +kubebuilder:validation:XValidation:rule="self.namespaces.mode != 'PerCompany' || !has(self.engine.imagePullSecrets)",message="engine.imagePullSecrets cannot be used with namespaces mode PerCompany: they name Secrets in the namespace the engine runs in, which the operator creates, and it copies no pull Secret there; pull through a registry the nodes are credentialed for"
 type EngineClassSpec struct {
 	// allowedNamespaces selects, by their labels, the namespaces whose
@@ -1789,7 +1790,8 @@ type EngineClassSpec struct {
 
 	// namespaces is whether the operator creates and guards two namespaces
 	// for each company, one its engine runs in and one meant for its boxes
-	// (ADR-0009). Boxes still run in the engine pod.
+	// (ADR-0009). Boxes run there under boxService, and in the engine pod
+	// otherwise.
 	// +optional
 	// +default={"mode": "Shared"}
 	Namespaces CompanyNamespaces `json:"namespaces,omitzero"`
@@ -1830,6 +1832,14 @@ type EngineClassSpec struct {
 	// mints no key.
 	// +optional
 	PlatformMail PlatformMailSettings `json:"platformMail,omitzero"`
+
+	// boxService runs every executor box of the class's companies on a box
+	// service in the cluster, each in its company's boxes namespace, rather
+	// than in the engine pod that holds the seat (ADR-0014): Crewlet's
+	// remote cell. Unset, every run is a process of the engine pod
+	// (ADR-0008).
+	// +optional
+	BoxService BoxServiceSettings `json:"boxService,omitzero"`
 
 	// retention is who answers for backups.
 	// +optional

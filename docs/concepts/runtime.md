@@ -1437,6 +1437,100 @@ declare `platform_mail` refuses to start with the block, so set
 
 ---
 
+## Box service
+
+Every seat's executor runs in a box. Without more, a box is a process tree of
+the engine pod that holds the seat
+([ADR-0008](../../adr/0008-run-a-seats-executor-in-the-engine-pod-that-holds-it.md)).
+A class with `spec.boxService` runs every box of its companies on a box
+service in the cluster instead, each in its company's boxes namespace, away
+from the engine's keyring and volume
+([ADR-0014](../../adr/0014-run-a-companys-boxes-on-a-box-service-in-its-boxes-namespace.md)):
+Crewlet's [remote cell](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#remote-sandboxes),
+driven over its
+[remote box protocol](https://github.com/crewlet/crewlet/blob/main/docs/reference/box-protocol.md).
+It needs `namespaces.mode: PerCompany`, which creates the boxes namespace.
+
+```yaml
+spec:
+  namespaces:
+    mode: PerCompany
+    # ... perCompany, with the boxes namespace's quota room for its boxes
+  boxService:
+    namespace: crewlet-sandboxd     # where the service runs and reads accounts
+    serviceName: crewlet-sandboxd   # its Service, dialled over https
+    port: 8443                      # unset is 8443
+    image: registry.example.com/crewlet-box:v1.2.3
+    runtimeClassName: gvisor        # unset runs boxes under the nodes' default
+    box:
+      cpu: "1"                      # unset is 1
+      memory: 2Gi                   # unset is 2Gi
+      ephemeralStorage: 10Gi        # unset is 10Gi
+    maxBoxesPerCompany: 2           # unset is 2
+    tokenRotationSeconds: 7776000   # 90 days; unset rotates no token on a schedule
+```
+
+The company document places every run in the remote cell: its
+`providers.sandbox` holds `remote`, with the service's address
+`https://<serviceName>.<namespace>.svc:<port>` and the company's token as a
+reference to the engine's secret store, and `default_run_in: remote`, and no
+`local` block, so no run lands on an engine pod. Every engine pod is given
+the address a box reaches its engine at, the engine's Service on the public
+port (`http://<company>-engine.<workload namespace>.svc:8081`), as
+`CREWLET_MCP_BRIDGE_URL` for the tool bridge and, where the class sends
+telemetry, `CREWLET_SANDBOX_OTEL_RECEIVER_URL`; the boxes namespace's policy
+already admits a box there. A harness in a box signs in with a key: Crewlet
+refuses a provider placed in the remote cell that signs in with a login kept
+on the engine host.
+
+Each company's engine presents a token of its company's own, so the service
+tells the companies apart by the token alone and gives each its own boxes.
+The operator mints the token (an id of 16 hex characters and 32 random bytes)
+and holds it in two places:
+
+- the Secret `<company>-box-service` beside the engine, key `token`, which
+  the secret sync pushes into the engine's store, as it pushes every
+  referenced value;
+- the company's account, a Secret in the service's namespace named
+  `<company namespace>.<company>` and labelled
+  `crewlet.ai/box-service-account: "true"`, which the service lists and
+  watches. It holds the token's SHA-256, under `sha256.<id>`, never the
+  token, and `account.json`: the company's boxes namespace, the class's
+  `image`, `runtimeClassName`, box size and `maxBoxesPerCompany`, its
+  defaults filled in. It is annotated with the Company's identity,
+  `crewlet.ai/company-uid`, `crewlet.ai/company` and
+  `crewlet.ai/company-namespace`, and `crewlet.ai/active-token-since`,
+  `crewlet.ai/next-token-since` and `crewlet.ai/retiring-tokens-since` are
+  the operator's record of a rotation.
+
+The account is written before the token Secret, so the service knows a token
+before the engine presents it. A rotation, every `tokenRotationSeconds`,
+keeps a window in which the service accepts both tokens:
+
+1. the new token's digest is added to the account beside the old one;
+2. a minute later, the engine is given the new token, through its store and
+   without a restart;
+3. an hour later, the old digest leaves the account.
+
+A token whose digest leaves the account, or the account itself, is replaced
+at once: that is how a token that leaked is withdrawn. A box belongs to the
+company, not to the token that made it, so a rotation leaves every box
+reachable. The operator deletes the account when the class stops naming a
+box service or moves its `namespace` (where it writes it again), and when
+the Company is deleted, once its engine has stopped, and the token Secret
+when the class stops naming one. A Secret of either name it did not make is
+never written over (`RuntimeReady=False NameConflict`), and one it cannot
+write, in a namespace that does not exist, say, holds the pods back as they
+are (`RuntimeReady=False BoxServiceAccountNotPublished`).
+
+The engine dials the service over https, which Crewlet requires since every
+request carries the token and every box is made with its run's credentials,
+so the service's certificate must be one the engine trusts for the address
+above. The engine pods must reach the service on its port: under
+`networkPolicy.mode: Isolated`, name its pods in `networkPolicy.egress.to`.
+
+---
+
 ## Backups
 
 The operator takes no backup, and Crewlet needs them for more than recovery:

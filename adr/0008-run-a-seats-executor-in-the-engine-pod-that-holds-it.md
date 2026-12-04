@@ -1,6 +1,8 @@
 # ADR-0008 — Run a seat's executor in the engine pod that holds the seat
 
-- **Status:** accepted
+- **Status:** accepted; for a class that names a box service
+  (`spec.boxService`), where every run is placed is superseded by ADR-0014,
+  which runs it in a box of that service in the company's boxes namespace
 - **Authority:** `internal/render` — `ExecutorOf` and the comment on where an
   agent seat's executor runs, in `executor.go`;
   `docs/guides/harnesses.md`, "Where a seat's executor runs"
