@@ -164,11 +164,15 @@ func install() error {
 // request from that ServiceAccount.
 func as(t *testing.T, user string) client.Client {
 	t.Helper()
+	return impersonate(t, user, "system:serviceaccounts", "system:authenticated")
+}
+
+// impersonate is a client that acts as the user named, in the groups given
+// alone.
+func impersonate(t *testing.T, user string, groups ...string) client.Client {
+	t.Helper()
 	impersonated := rest.CopyConfig(cfg)
-	impersonated.Impersonate = rest.ImpersonationConfig{
-		UserName: user,
-		Groups:   []string{"system:serviceaccounts", "system:authenticated"},
-	}
+	impersonated.Impersonate = rest.ImpersonationConfig{UserName: user, Groups: groups}
 	c, err := client.New(impersonated, client.Options{Scheme: scheme})
 	if err != nil {
 		t.Fatal(err)

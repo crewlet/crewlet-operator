@@ -140,6 +140,29 @@ func TestAManagerInstalledElsewhereIsHeldToItsBoxService(t *testing.T) {
 	expect(t, m.Create(ctx, boxBindingIn(boxes)), "")
 }
 
+// TestTheManagerWithoutItsGroupIsHeldToItsBoxService holds the policy on the
+// manager's user name alone: RBAC grants a ServiceAccount's rights by that
+// name, so a request as the manager without the system:serviceaccounts group
+// binds crewlet-box-runner to the service's ServiceAccount alone too.
+//
+// Mutation: require the system:serviceaccounts group, and the request
+// without it binds the role to a company's engine.
+func TestTheManagerWithoutItsGroupIsHeldToItsBoxService(t *testing.T) {
+	m := impersonate(t, managerUser, "system:authenticated")
+	boxes := namespace(t, "bx-ungrouped-box", companyNamespaceLabels("boxes")).Name
+	toEngine := func(b *rbacv1.RoleBinding) {
+		b.Name = "engine-grant"
+		b.Subjects = []rbacv1.Subject{
+			{Kind: rbacv1.ServiceAccountKind, Name: tenantName + "-engine", Namespace: "bx-ungrouped"},
+		}
+	}
+	awaitPolicy(t,
+		func() error { return m.Create(ctx, boxBindingIn(boxes, toEngine)) },
+		func() { _ = admin.Delete(ctx, boxBindingIn(boxes, toEngine)) })
+	expect(t, m.Create(ctx, boxBindingIn(boxes, toEngine)), subjectRule)
+	expect(t, m.Create(ctx, boxBindingIn(boxes)), "")
+}
+
 // TestTheBoxServicePolicyAloneRefusesEveryOtherSubject holds the policy on
 // the manager's grant, apart from manager-writes, to the service's
 // ServiceAccount as the grant's only subject: a copy of it that applies to a

@@ -134,7 +134,7 @@ spec:
   matchConditions:
   - name: manager
     expression: >-
-      'system:serviceaccounts' in request.userInfo.?groups.orValue([]) &&
+      request.userInfo.username.startsWith('system:serviceaccount:') &&
       request.userInfo.username.endsWith({{ printf ":%s" $manager | squote }})
   validations:
   - expression: >-
