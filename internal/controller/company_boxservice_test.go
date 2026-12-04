@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"math/big"
 	"net"
 	"net/url"
@@ -18,7 +19,9 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/types"
 
+	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
 	"github.com/crewlet/crewlet-operator/internal/boxaccount"
 	"github.com/crewlet/crewlet-operator/internal/render"
 )
@@ -396,5 +399,35 @@ func TestABoxServiceAuthorityHandsOverAheadOfItsEnd(t *testing.T) {
 	}
 	if !sawNext || !switched {
 		t.Errorf("in three years a next authority was made %v and took over %v, want both", sawNext, switched)
+	}
+}
+
+// TestABoxServiceReportIsCopiedWithinTheStatusBounds holds the counts copied
+// from the service's report to what the status fields admit: a negative
+// count is 0 and one past an int32 is the most an int32 holds, so a report
+// the service got wrong never fails the write of the Company's status.
+//
+// Mutation: copy the counts as the report holds them, and boxes is -3 and
+// paused wraps to a negative int32.
+func TestABoxServiceReportIsCopiedWithinTheStatusBounds(t *testing.T) {
+	c := &crewletaiv1alpha1.Company{}
+	class := &crewletaiv1alpha1.EngineClass{Spec: crewletaiv1alpha1.EngineClassSpec{
+		BoxService: crewletaiv1alpha1.BoxServiceSettings{Namespace: "box-service", ServiceName: "box-runner"},
+	}}
+	report := &boxaccount.Report{ReportedAt: time.Now(), Boxes: -3, Paused: math.MaxInt32 + 7, MaxBoxes: -1,
+		BoxesMade: -9, AtCapacity: 4, BoxSeconds: math.MaxInt64}
+	reportBoxService(c, class, types.NamespacedName{Namespace: "box-service", Name: "co.atlas"}, "", report, true)
+	got := c.Status.BoxService
+	for field, v := range map[string]struct{ got, want int64 }{
+		"Boxes":      {int64(*got.Boxes), 0},
+		"Paused":     {int64(*got.Paused), math.MaxInt32},
+		"MaxBoxes":   {int64(*got.MaxBoxes), 0},
+		"BoxesMade":  {*got.BoxesMade, 0},
+		"AtCapacity": {*got.AtCapacity, 4},
+		"BoxSeconds": {*got.BoxSeconds, math.MaxInt64},
+	} {
+		if v.got != v.want {
+			t.Errorf("status.boxService's %s is %d, want %d", field, v.got, v.want)
+		}
 	}
 }

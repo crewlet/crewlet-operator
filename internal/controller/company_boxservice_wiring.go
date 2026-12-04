@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"math/big"
 	"net"
 	"slices"
@@ -592,9 +593,9 @@ func reportBoxService(
 	if read {
 		c.Status.BoxService = crewletaiv1alpha1.BoxServiceStatus{
 			ReportedAt: &metav1.Time{Time: report.ReportedAt},
-			Boxes:      new(int32(report.Boxes)), Paused: new(int32(report.Paused)), //nolint:gosec // counts of boxes
-			MaxBoxes: new(report.MaxBoxes), BoxesMade: new(report.BoxesMade),
-			AtCapacity: new(report.AtCapacity), BoxSeconds: new(report.BoxSeconds),
+			Boxes:      count32(report.Boxes), Paused: count32(report.Paused), MaxBoxes: count32(report.MaxBoxes),
+			BoxesMade: count64(report.BoxesMade), AtCapacity: count64(report.AtCapacity),
+			BoxSeconds: count64(report.BoxSeconds),
 		}
 	}
 	s := &class.Spec.BoxService
@@ -619,6 +620,14 @@ func reportBoxService(
 	}
 	meta.SetStatusCondition(&c.Status.Conditions, condition)
 }
+
+// count32 and count64 are a count the service wrote as the status holds it:
+// never below the fields' minimum of 0, nor past what an int32 holds. The
+// service writes the report, and one value the API server refuses would
+// fail every write of the Company's status.
+func count32[T int | int32](n T) *int32 { return new(int32(min(max(int64(n), 0), math.MaxInt32))) }
+
+func count64(n int64) *int64 { return new(max(n, 0)) }
 
 // clearBoxServiceStatus removes what a class's box service reported, where
 // the class names none.
