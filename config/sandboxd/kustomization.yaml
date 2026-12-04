@@ -13,6 +13,7 @@ resources:
 - manager_role.yaml
 - deployment.yaml
 - service.yaml
+- network_policy.yaml
 # Every box copies its agent from the service's own image, which the
 # Deployment hands it as AGENT_IMAGE: whatever image it runs is the one.
 replacements:

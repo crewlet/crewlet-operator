@@ -4,12 +4,17 @@ import (
 	"bytes"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/yaml"
 )
 
 // The box service the chart installs, and the role the operator grants it.
@@ -148,5 +153,97 @@ func TestManagerRemovesABoxServicesBoxesFromABoxesNamespaceAlone(t *testing.T) {
 		t.Run("refuses to delete "+name, func(t *testing.T) {
 			expect(t, m.Delete(ctx, obj), changesOwnOnly)
 		})
+	}
+}
+
+// nameLabel names the application an object is of.
+const nameLabel = "app.kubernetes.io/name"
+
+// sandboxdObjects are the policy, the Role and the Deployment of the box
+// service in data, a source of manifests.
+type sandboxdObjects struct {
+	policy     *networkingv1.NetworkPolicy
+	role       *rbacv1.Role
+	deployment *appsv1.Deployment
+}
+
+func sandboxdObjectsOf(t *testing.T, source string, data []byte, into *sandboxdObjects) {
+	t.Helper()
+	eachDocument(t, source, data, func(kind string, raw []byte) {
+		var out any
+		switch kind {
+		case "NetworkPolicy":
+			into.policy = &networkingv1.NetworkPolicy{}
+			out = into.policy
+		case "Role":
+			into.role = &rbacv1.Role{}
+			out = into.role
+		case "Deployment":
+			into.deployment = &appsv1.Deployment{}
+			out = into.deployment
+		default:
+			return
+		}
+		if err := yaml.Unmarshal(raw, out); err != nil {
+			t.Fatalf("%s: %v", source, err)
+		}
+	})
+}
+
+// TestConfigSandboxdInstallsWhatTheChartDoes holds config/sandboxd to the
+// chart's crewlet-sandboxd: the same policy admitting the companies' engines
+// alone, the same rights in its namespace, the same flags, and the
+// certificate and its key alone mounted.
+//
+// Mutation: drop config/sandboxd's NetworkPolicy, and the service takes
+// connections from any pod of the cluster.
+func TestConfigSandboxdInstallsWhatTheChartDoes(t *testing.T) {
+	cmd := exec.CommandContext(ctx, helmBinary(), "template", release, filepath.Join("..", "..", "dist", "chart"),
+		"--namespace", releaseNamespace, "--set", "sandboxd.enabled=true",
+		"--show-only", "templates/sandboxd/service.yaml", "--show-only", "templates/sandboxd/rbac.yaml")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("helm template: %v\n%s", err, stderr.String())
+	}
+	var chart, config sandboxdObjects
+	sandboxdObjectsOf(t, "the chart", stdout.Bytes(), &chart)
+	var kustomization struct {
+		Resources []string `json:"resources"`
+	}
+	readYAML(t, filepath.Join("sandboxd", "kustomization.yaml"), &kustomization)
+	for _, file := range kustomization.Resources {
+		path := filepath.Join("sandboxd", file)
+		sandboxdObjectsOf(t, path, readConfig(t, path), &config)
+	}
+	if chart.policy == nil || chart.role == nil || chart.deployment == nil {
+		t.Fatalf("the chart renders no policy, Role or Deployment of the service: %+v", chart)
+	}
+	if config.policy == nil {
+		t.Fatal("config/sandboxd installs no NetworkPolicy: any pod of the cluster reaches the service")
+	}
+	if !reflect.DeepEqual(config.policy.Spec.Ingress, chart.policy.Spec.Ingress) ||
+		!reflect.DeepEqual(config.policy.Spec.PolicyTypes, chart.policy.Spec.PolicyTypes) ||
+		config.policy.Spec.PodSelector.MatchLabels[nameLabel] != chart.policy.Spec.PodSelector.MatchLabels[nameLabel] {
+		t.Errorf("config/sandboxd's policy is %+v, the chart's %+v", config.policy.Spec, chart.policy.Spec)
+	}
+	if config.role == nil || !reflect.DeepEqual(config.role.Rules, chart.role.Rules) {
+		t.Errorf("config/sandboxd's Role grants %+v, the chart's %+v", config.role, chart.role.Rules)
+	}
+	flags := func(d *appsv1.Deployment) []string {
+		var out []string
+		for _, arg := range d.Spec.Template.Spec.Containers[0].Args {
+			name, _, _ := strings.Cut(arg, "=")
+			out = append(out, name)
+		}
+		slices.Sort(out)
+		return out
+	}
+	if config.deployment == nil || !slices.Equal(flags(config.deployment), flags(chart.deployment)) {
+		t.Errorf("config/sandboxd's service runs with %v, the chart's with %v", flags(config.deployment), flags(chart.deployment))
+	}
+	volumes := func(d *appsv1.Deployment) []corev1.Volume { return d.Spec.Template.Spec.Volumes }
+	if !reflect.DeepEqual(volumes(config.deployment), volumes(chart.deployment)) {
+		t.Errorf("config/sandboxd mounts %+v, the chart %+v", volumes(config.deployment), volumes(chart.deployment))
 	}
 }
