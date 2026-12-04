@@ -58,6 +58,7 @@ spec:
         - --max-boxes={{ .Values.sandboxd.maxBoxes }}
         - --max-lease={{ .Values.sandboxd.maxLease }}
         - --max-streams-per-company={{ .Values.sandboxd.maxStreamsPerCompany }}
+        - --max-exec-timeout={{ .Values.sandboxd.maxExecTimeout }}
         env:
         - name: POD_NAMESPACE
           valueFrom:

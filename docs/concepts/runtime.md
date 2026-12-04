@@ -1598,9 +1598,10 @@ from this repository as an image of its own
 The chart installs it with `sandboxd.enabled: true`, in the namespace
 `sandboxd.namespace` (`crewlet-sandboxd`) as the Service, ServiceAccount and
 Deployment `sandboxd.name` (`crewlet-sandboxd`) on port 8443, with
-`sandboxd.maxBoxes` (20), `sandboxd.maxLease` (24h) and
-`sandboxd.maxStreamsPerCompany` (16), and the manager's box service rights; a class names
-it as `boxService.namespace` and `boxService.serviceName`. Without the
+`sandboxd.maxBoxes` (20), `sandboxd.maxLease` (24h),
+`sandboxd.maxStreamsPerCompany` (16) and `sandboxd.maxExecTimeout` (29m),
+and the manager's box service rights; a class names it as
+`boxService.namespace` and `boxService.serviceName`. Without the
 chart, `config/sandboxd` installs the same, once its image is named:
 
 ```sh
@@ -1662,10 +1663,23 @@ the room another company's answers are read in. Nor does the service wait
 on a box for ever: once an agent begins its answer it must finish it, and
 it must take each write the service makes to it, within `--stream-timeout`
 (a minute unset), and every operation ends at `--operation-timeout` (30
-minutes unset); one cut short either way is answered unavailable. A
-command's own timeout is held a stream timeout short of the operation
-timeout, so the agent ends a command that runs on and still answers with
-its exit status 124; run longer work as a job.
+minutes unset); one cut short either way is answered unavailable.
+
+A command runs for at most `--max-exec-timeout`
+(`sandboxd.maxExecTimeout`, 29 minutes). It may be no longer than the
+operation timeout less the stream timeout, which is what it is unset, so
+the agent ends a command that runs on and still answers within the
+operation. A command whose own timeout is longer still runs, under that
+bound, and the service logs that it held it. If the bound ends it, it
+answers exit status 124, as for its own timeout, and its stderr names the
+bound and the timeout asked for:
+
+```text
+timed out after 29m0s, the longest the box service runs a command, short of the 45m0s asked for
+```
+
+Run longer work as a job, or raise `--operation-timeout` and the bound
+together.
 
 **Reports.** On the same sweep it writes each company's report, a ConfigMap
 in its namespace named as the account and labelled

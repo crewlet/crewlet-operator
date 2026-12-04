@@ -98,6 +98,9 @@ func serve(args []string) error {
 		"the longest one operation runs: a command's own timeout is held within it")
 	fs.DurationVar(&opts.StreamTimeout, "stream-timeout", sandboxd.DefaultStreamTimeout,
 		"how long a box's agent may take to finish an answer it began, or to take what the service writes to it")
+	fs.DurationVar(&opts.MaxExecTimeout, "max-exec-timeout", 0,
+		"the longest a command runs: one asking for longer runs this long, and its answer says the service's bound "+
+			"ended it; at most --operation-timeout less --stream-timeout, which 0 is")
 	fs.StringVar(&opts.AgentImage, "agent-image", "", "the service's own image, whose agent every box runs")
 	fs.DurationVar(&opts.ReadyWithin, "ready-within", 45*time.Second,
 		"how long a box may take to start before it is given up: below the minute the engine waits for one")
@@ -129,6 +132,9 @@ func serve(args []string) error {
 		return errors.New("--stream-timeout is positive")
 	case opts.OperationTimeout <= opts.StreamTimeout:
 		return errors.New("--operation-timeout is longer than --stream-timeout")
+	case opts.MaxExecTimeout < 0 || opts.MaxExecTimeout > opts.OperationTimeout-opts.StreamTimeout:
+		// Past it, the operation would end before the command's answer arrives.
+		return errors.New("--max-exec-timeout is at most --operation-timeout less --stream-timeout")
 	}
 	config, err := ctrlconfig.GetConfig()
 	if err != nil {

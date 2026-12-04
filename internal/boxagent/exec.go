@@ -132,6 +132,10 @@ func (cfg *Config) exec(req *Request) (*Answer, error) {
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		<-done
 		said := "timed out after " + timeout.String()
+		if asked := time.Duration(req.AskedTimeoutSeconds * float64(time.Second)); asked > timeout {
+			said += fmt.Sprintf(", the longest the box service runs a command, short of the %s asked for: "+
+				"run a longer command as a job", asked)
+		}
 		if s := strings.TrimSpace(stderr.buf.String()); s != "" {
 			said += "\n" + s
 		}

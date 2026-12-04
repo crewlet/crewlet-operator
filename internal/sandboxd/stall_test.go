@@ -315,9 +315,10 @@ func (c *recordingCluster) Run(ctx context.Context, namespace, id string, stdin 
 }
 
 // TestAnExecsTimeoutIsHeldWithinTheOperationTimeout holds the timeout an
-// exec runs under a stream timeout within the operation timeout, so the
-// agent ends a command and answers before the service stops reading: a
-// shorter one is kept, and none is the agent's default held so too.
+// exec runs under to the service's longest, MaxExecTimeout, itself held a
+// stream timeout within the operation timeout, so the agent ends a command
+// and answers before the service stops reading: a shorter one is kept, none
+// is the agent's default, and the agent is told what was asked of one held.
 //
 // Mutation: send the exec's timeout as asked, and the agent is sent an
 // hour.
@@ -328,18 +329,63 @@ func TestAnExecsTimeoutIsHeldWithinTheOperationTimeout(t *testing.T) {
 	b := s.create(t, tokenNimbus, ownerA)
 	rec := &recordingCluster{fakeCluster: s.cluster}
 	s.Cluster = rec
-	for _, asked := range []float64{3600, 5, 0} {
+	for _, tc := range []struct {
+		longest   time.Duration
+		asked     float64
+		sent, was float64
+	}{
+		{longest: 0, asked: 3600, sent: 120, was: 3600},
+		{longest: 0, asked: 5, sent: 5},
+		{longest: 0, asked: 0, sent: 120, was: 600},
+		{longest: 90 * time.Second, asked: 3600, sent: 90, was: 3600},
+		{longest: 90 * time.Second, asked: 60, sent: 60},
+		{longest: time.Hour, asked: 3600, sent: 120, was: 3600},
+	} {
+		s.MaxExecTimeout = tc.longest
 		if status, _, body := s.call(t, tokenNimbus, http.MethodPost, boxproto.RouteExec,
-			boxproto.Command{Command: ":", TimeoutSeconds: asked}, b.ID); status != http.StatusOK {
+			boxproto.Command{Command: ":", TimeoutSeconds: tc.asked}, b.ID); status != http.StatusOK {
 			t.Fatalf("the exec answered %d %s", status, body)
 		}
+		rec.mu.Lock()
+		got := rec.sent[len(rec.sent)-1]
+		rec.mu.Unlock()
+		if got.Command.TimeoutSeconds != tc.sent || got.AskedTimeoutSeconds != tc.was {
+			t.Errorf("under a longest exec of %s, an exec asking for %vs was sent to the agent as %vs, asked %vs; "+
+				"want %vs, asked %vs", tc.longest, tc.asked, got.Command.TimeoutSeconds, got.AskedTimeoutSeconds,
+				tc.sent, tc.was)
+		}
 	}
-	got := make([]float64, 0, len(rec.sent))
-	for _, req := range rec.sent {
-		got = append(got, req.Command.TimeoutSeconds)
+}
+
+// TestAnExecTheServicesBoundEndsSaysSo holds an exec that runs past the
+// service's longest to the answer of a timed-out command, 124, whose stderr
+// names the service's bound and the timeout asked for, apart from one that
+// ran out of its own.
+//
+// Mutation: drop what was asked from the agent's request, and the command
+// reads as having run out of its own timeout.
+func TestAnExecTheServicesBoundEndsSaysSo(t *testing.T) {
+	s := newService(t)
+	s.MaxExecTimeout = 300 * time.Millisecond
+	b := s.create(t, tokenNimbus, ownerA)
+	run := func(asked float64) boxproto.ExecResult {
+		t.Helper()
+		status, _, body := s.call(t, tokenNimbus, http.MethodPost, boxproto.RouteExec,
+			boxproto.Command{Command: "sleep 30", TimeoutSeconds: asked}, b.ID)
+		var res boxproto.ExecResult
+		if status != http.StatusOK || json.Unmarshal(body, &res) != nil {
+			t.Fatalf("the exec answered %d %s", status, body)
+		}
+		return res
 	}
-	if want := []float64{120, 5, 120}; len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
-		t.Errorf("the agent was sent the timeouts %v, want %v", got, want)
+	held := run(60)
+	if held.ExitCode != 124 || !strings.HasPrefix(held.Stderr, "timed out after 300ms, the longest the box service "+
+		"runs a command, short of the 1m0s asked for") {
+		t.Errorf("an exec the service's bound ended answered %+v, want 124 and the bound named", held)
+	}
+	own := run(0.2)
+	if own.ExitCode != 124 || own.Stderr != "timed out after 200ms" {
+		t.Errorf("an exec that ran out of its own timeout answered %+v, want 124 and that timeout alone", own)
 	}
 }
 

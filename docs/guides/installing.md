@@ -220,6 +220,7 @@ sandboxd:
   maxBoxes: 20               # the most boxes it runs at once across every company
   maxLease: 24h              # the longest lease a box may be made with
   maxStreamsPerCompany: 16   # the most operations each company runs in its boxes at once
+  maxExecTimeout: 29m        # the longest a command runs in a box, at most 29m
 ```
 
 Without the manager's rights, such a class's Companies report
