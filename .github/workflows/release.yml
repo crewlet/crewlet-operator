@@ -5,7 +5,8 @@ name: release
 # signed; the Helm chart as an OCI artifact; and a GitHub Release with
 # generated notes, the engine it runs and the kustomize-rendered install.yaml.
 # Nothing is published unless the tagged commit is on main and passes `make
-# check`, and both images pass the image scan. See RELEASING.md.
+# check`, and both images pass the image scan by the digests they are
+# published at. See RELEASING.md.
 #
 # API module tags (`api/v*`) do not match `v*` and release nothing here: a Go
 # module tag is published by pushing it.
@@ -136,84 +137,20 @@ jobs:
           CREWLET_VERSION: ${{ needs.engine.outputs.commit }}
         run: make check
 
-  # Both images the release publishes, each platform, held to the image scan
-  # before either is tagged (RELEASING.md, "The image scan"): the manager
-  # image built as the image job builds it, loaded rather than pushed, and
-  # the engine copy by its digest, with the findings Crewlet accepts for it,
-  # read at the commit it was built from. The scanner and its database are
-  # third-party code fetched at run time, so this job holds no token that
-  # can push or sign.
-  scan:
-    name: scan (${{ matrix.platform }})
-    needs: engine
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    strategy:
-      matrix:
-        platform: [linux/amd64, linux/arm64]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: crewlet/crewlet
-          ref: ${{ needs.engine.outputs.commit }}
-          path: crewlet
-          sparse-checkout: .trivyignore.yaml
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          platforms: ${{ matrix.platform }}
-          load: true
-          tags: crewlet-operator:scan
-      # The image scan's settings, the same in ci.yml's build job.
-      - name: scan the manager image
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        env:
-          TRIVY_IMAGE_SRC: docker
-        with:
-          image-ref: crewlet-operator:scan
-          scanners: vuln
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
-          cache: false
-      - name: scan the engine
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        env:
-          TRIVY_PLATFORM: ${{ matrix.platform }}
-        with:
-          image-ref: ${{ env.ENGINE_IMAGE }}@${{ needs.engine.outputs.digest }}
-          scanners: vuln
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
-          trivyignores: crewlet/.trivyignore.yaml
-          cache: false
-
+  # The manager image, built once and pushed by digest with no tag, so
+  # nothing names it until the scan job has passed that digest and the
+  # publish job has signed it. Like the engine copy, an untagged image left
+  # by a release whose gate or scan fails claims nothing.
   image:
-    name: image
-    needs: [engine, gate, scan]
+    name: image (build, push by digest)
     runs-on: ubuntu-latest
     permissions:
       contents: read
       # Push to GHCR with the run's own token.
       packages: write
-      # Keyless cosign signing and the provenance attestation both take an
-      # OIDC token that names this workflow run.
-      id-token: write
-      attestations: write
-      # actions/attest pushes the attestation next to the image and records
-      # the image as an artifact of this repository (its storage record);
-      # without this permission that record fails on every release.
-      artifact-metadata: write
     outputs:
       digest: ${{ steps.build.outputs.digest }}
+      tags: ${{ steps.meta.outputs.tags }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -231,7 +168,8 @@ jobs:
       # of the pattern because, for a pre-release tag, metadata-action
       # replaces every pattern but {{raw}} with {{version}} and keeps only the
       # prefix: v0.2.0-rc.1 is then published as v0.2.0-rc.1 (by both lines),
-      # which is the tag the chart's appVersion names.
+      # which is the tag the chart's appVersion names. The publish job applies
+      # the tags once the scan has passed.
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
@@ -251,21 +189,115 @@ jobs:
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.meta.outputs.labels }}
           sbom: true
+
+  # Both images the release publishes, each platform, held to the image scan
+  # by the digests they are published at (RELEASING.md, "The image scan"):
+  # the manager image the image job pushed, and the engine copy, with the
+  # findings Crewlet accepts for it, read at the commit it was built from.
+  # The scanner and its database are third-party code fetched at run time, so
+  # this job holds no token that can push or sign.
+  scan:
+    name: scan (${{ matrix.platform }})
+    needs: [engine, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        platform: [linux/amd64, linux/arm64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: crewlet/crewlet
+          ref: ${{ needs.engine.outputs.commit }}
+          path: crewlet
+          sparse-checkout: .trivyignore.yaml
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      # The image scan's settings, the same in ci.yml's scan job.
+      - name: scan the manager image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_PLATFORM: ${{ matrix.platform }}
+        with:
+          image-ref: ${{ env.IMAGE }}@${{ needs.image.outputs.digest }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          cache: false
+      - name: scan the engine
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_PLATFORM: ${{ matrix.platform }}
+        with:
+          image-ref: ${{ env.ENGINE_IMAGE }}@${{ needs.engine.outputs.digest }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          trivyignores: crewlet/.trivyignore.yaml
+          cache: false
+
+  # Signs, tags and attests the digests the gate tested and the scan passed.
+  publish:
+    name: publish (sign, tag, attest)
+    needs: [engine, gate, image, scan]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Tag in GHCR with the run's own token.
+      packages: write
+      # Keyless cosign signing and the provenance attestation both take an
+      # OIDC token that names this workflow run.
+      id-token: write
+      attestations: write
+      # actions/attest pushes the attestation next to the image and records
+      # the image as an artifact of this repository (its storage record);
+      # without this permission that record fails on every release.
+      artifact-metadata: write
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
         with:
           # The installer's own default lags cosign's releases; the binary
           # that signs is pinned here, to the newest.
           cosign-release: v3.1.3
-      # Signs the manifest list by digest, so every tag that points at it
-      # carries the signature and no tag can be moved under it.
+      # Signs the manifest list by digest, before any tag names it, so every
+      # tag that points at it carries the signature and no tag can be moved
+      # under it.
       - name: sign the image
         env:
-          DIGEST: ${{ steps.build.outputs.digest }}
+          DIGEST: ${{ needs.image.outputs.digest }}
         run: cosign sign --yes "${IMAGE}@${DIGEST}"
+      # `imagetools create` from one index pushes that index unchanged, so
+      # each tag names the digest scanned and signed; the check holds that.
+      - name: tag the image
+        env:
+          DIGEST: ${{ needs.image.outputs.digest }}
+          TAGS: ${{ needs.image.outputs.tags }}
+        run: |
+          set -euo pipefail
+          mapfile -t tags < <(grep . <<<"$TAGS")
+          test "${#tags[@]}" -gt 0
+          args=()
+          for tag in "${tags[@]}"; do args+=(--tag "$tag"); done
+          docker buildx imagetools create "${args[@]}" "${IMAGE}@${DIGEST}"
+          for tag in "${tags[@]}"; do
+            tagged="$(docker buildx imagetools inspect "$tag" --format '{{.Manifest.Digest}}')"
+            if [ "$tagged" != "$DIGEST" ]; then
+              echo "::error::$tag names $tagged, not the image scanned and signed, $DIGEST"
+              exit 1
+            fi
+          done
       # The engine the gate tested, under this release's tag and with this
       # workflow's signature, as the image above: an installer runs the
       # engine the release was tested against, verifies it the same way, and
@@ -285,12 +317,12 @@ jobs:
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ env.IMAGE }}
-          subject-digest: ${{ steps.build.outputs.digest }}
+          subject-digest: ${{ needs.image.outputs.digest }}
           push-to-registry: true
 
   chart:
     name: chart
-    needs: image
+    needs: publish
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -339,7 +371,7 @@ jobs:
 
   github-release:
     name: GitHub Release
-    needs: [engine, image, chart]
+    needs: [engine, image, publish, chart]
     runs-on: ubuntu-latest
     permissions:
       # Creating the release and uploading its asset.

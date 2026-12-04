@@ -231,8 +231,9 @@ linux/amd64 and linux/arm64, labels it with the commit
 against. Each release copies the image its tests ran into
 `ghcr.io/crewlet/crewlet-operator/engine`, under the release's version, and
 signs the copy from its own workflow, as it signs the operator's image, once
-both images have passed a vulnerability scan of each platform (no HIGH or
-CRITICAL finding that has a fix); the release's notes name it by tag and
+both images have passed a vulnerability scan of each platform, by the digests
+they are published at (no HIGH or CRITICAL finding that has a fix); the
+release's notes name it by tag and
 digest, with the Crewlet commit it was built from:
 
 ```bash

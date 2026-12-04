@@ -16,12 +16,13 @@ nothing for a tag to disagree with: **the tag is the version.**
 ```mermaid
 flowchart TD
     T["git push origin v0.2.0"] --> E
+    T --> I
     E["engine<br/>ghcr.io/crewlet/crewlet:main resolved to a digest<br/>Crewlet's signature checked<br/>copied to ghcr.io/crewlet/crewlet-operator/engine<br/>tagged with its Crewlet commit"] --> G
     E --> V
-    G["gate<br/>the tagged commit is on main<br/>make check passes on it, against that Crewlet commit"] --> I
-    V["scan<br/>the manager image and the engine copy, each platform<br/>no fixable HIGH or CRITICAL vulnerability"] --> I
-    I["image<br/>buildx: linux/amd64 + linux/arm64<br/>ghcr.io/crewlet/crewlet-operator:v0.2.0, :v0.2, :latest"] --> S
-    S["sign + attest<br/>cosign keyless signature<br/>GitHub build-provenance attestation<br/>the engine tagged v0.2.0 and signed"] --> C
+    I["image<br/>buildx: linux/amd64 + linux/arm64<br/>pushed to ghcr.io/crewlet/crewlet-operator by digest, no tag"] --> V
+    G["gate<br/>the tagged commit is on main<br/>make check passes on it, against that Crewlet commit"] --> S
+    V["scan<br/>the manager image and the engine copy, each platform, by digest<br/>no fixable HIGH or CRITICAL vulnerability"] --> S
+    S["publish<br/>cosign keyless signature on the scanned digest<br/>then tagged :v0.2.0, :v0.2, :latest<br/>GitHub build-provenance attestation<br/>the engine tagged v0.2.0 and signed"] --> C
     C["chart<br/>helm package --version 0.2.0 --app-version v0.2.0<br/>push to oci://ghcr.io/crewlet/charts, sign"] --> R
     R["GitHub Release<br/>notes: the engine and the Kubernetes minor, then the merged pull requests<br/>install.yaml with the image pinned by digest"]
 ```
@@ -80,17 +81,22 @@ fixed, re-run all of the release's jobs, so that the `engine` job reads
 `main` again (re-running the failed `gate` alone tests the same engine); if
 the operator needed the fix instead, delete the tag and tag the commit that
 carries it ([If a release goes wrong](#if-a-release-goes-wrong)).
-Once the gate passes, the `image` job tags the kept engine with the
+Once the gate passes, the `publish` job tags the kept engine with the
 release's version and signs it, and the Release's notes name it.
 
-The `scan` job, beside the gate, publishes nothing either: it holds both
-images to [the image scan](#the-image-scan), and the `image` job waits for it.
+The `image` job, beside them, builds the manager image for both platforms
+and pushes it by digest with no tag, so it names nothing either, and one a
+failed release leaves behind claims nothing. The `scan` job publishes
+nothing: it holds both images to [the image scan](#the-image-scan). The
+`publish` job waits for the gate and the scan, then signs the manager image's
+digest, tags it and attests it.
 
 ### The image scan
 
 Every image a release publishes is scanned with [Trivy](https://trivy.dev)
-first, on both platforms: the manager image, built as the `image` job builds
-it and loaded rather than pushed, and the engine copy, by its digest. The scan
+first, on both platforms, by the digest it is published at: the manager
+image the `image` job pushed with no tag, and the engine copy. Only then does
+the `publish` job sign and tag them. The scan
 covers the OS packages and the Go binaries, and fails on a HIGH or CRITICAL
 finding that has a fixed version (`--ignore-unfixed`). The job holds no token
 that can push or sign, since the scanner and its database are fetched as it
@@ -189,8 +195,9 @@ to install the released image and chart.
 A tag that produced broken artifacts is not moved or reused: the image and
 chart may already have been pulled, and their signatures name the tag. Fix
 the problem on `main` and release the next patch version. If the workflow
-failed before publishing anything (a failed `gate` or `scan` publishes nothing), delete
-the tag (`git push --delete origin vX.Y.Z`), fix, and tag again.
+failed before publishing anything (a failed `gate` or `scan` publishes nothing; an
+untagged image the `image` job pushed claims nothing), delete the tag
+(`git push --delete origin vX.Y.Z`), fix, and tag again.
 
 ## The API module: `api/v*` tags
 
