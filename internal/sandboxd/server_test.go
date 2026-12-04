@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -577,6 +578,9 @@ func (m *memoryReporter) Report(_ context.Context, account string, r *Report) er
 // each box existed counted, and every account reported, with totals a
 // restarted service carries on from.
 func TestASweepRemovesWhatNobodyTouchesAndReportsEachAccount(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("pausing a box has its agent read /proc, which only Linux has")
+	}
 	s := newService(t)
 	idle := s.create(t, tokenNimbus, ownerA)
 	busy := s.create(t, tokenNimbus, "node-b")
