@@ -15,12 +15,13 @@ nothing for a tag to disagree with: **the tag is the version.**
 
 ```mermaid
 flowchart TD
-    T["git push origin v0.2.0"] --> E
-    T --> I
+    T["git push origin v0.2.0"] --> M
+    M["on main<br/>the tagged commit is on main, before anything is pushed"] --> E
+    M --> I
     E["engine<br/>ghcr.io/crewlet/crewlet:main resolved to a digest<br/>Crewlet's signature checked<br/>copied to ghcr.io/crewlet/crewlet-operator/engine<br/>tagged with its Crewlet commit"] --> G
     E --> V
     I["image, sandboxd-image<br/>buildx: linux/amd64 + linux/arm64<br/>the manager and crewlet-sandboxd images pushed by digest, no tag"] --> V
-    G["gate<br/>the tagged commit is on main<br/>make check passes on it, against that Crewlet commit"] --> S
+    G["gate<br/>make check passes on the tagged commit, against that Crewlet commit"] --> S
     V["scan<br/>the manager and sandboxd images and the engine copy, each platform, by digest<br/>no fixable HIGH or CRITICAL vulnerability"] --> S
     S["publish<br/>cosign keyless signatures on the scanned digests<br/>then each tagged :v0.2.0, :v0.2, :latest<br/>GitHub build-provenance attestations<br/>the engine tagged v0.2.0 and signed"] --> C
     C["chart<br/>helm package --version 0.2.0 --app-version v0.2.0<br/>push to oci://ghcr.io/crewlet/charts, sign"] --> R
@@ -63,7 +64,13 @@ What a release publishes:
 A tag with a pre-release suffix (`v0.2.0-rc.1`) is published as a GitHub
 pre-release and does not move `latest`.
 
-The first job, `engine`, keeps the engine the release is tested against.
+The first job, `on-main`, publishes nothing and holds no write permission:
+it fails the release unless the tagged commit is an ancestor of `main`, and
+every job that pushes anything, even an untagged image, waits for it. A tag
+on an unmerged branch pushes nothing, so a mistaken tag costs only its
+deletion.
+
+The `engine` job keeps the engine the release is tested against.
 Every suite runs Crewlet's `main` image (ADR-0002), a tag that moves with
 every build of Crewlet's `main`, and GHCR deletes the image it named once
 `main` has moved and that image is an hour old, often minutes after the
@@ -75,11 +82,10 @@ for the commit its label names, and copies it by that digest into
 anything is tested. The copy names a Crewlet commit and nothing about the
 release, so one a failed release leaves behind claims nothing.
 
-The second job, `gate`, publishes nothing: it fails the release unless the
-tagged commit is an ancestor of `main` and `make check` passes on it, against
-the Crewlet commit the `engine` job kept (`CREWLET_VERSION`). A tag on an
-unmerged branch, or on a commit that broke since it merged, releases nothing,
-so a mistaken tag costs only its deletion. A tag pushed while Crewlet's
+The `gate` job publishes nothing: it fails the release unless `make check`
+passes on the tagged commit, against the Crewlet commit the `engine` job kept
+(`CREWLET_VERSION`). A tag on a commit that broke since it merged releases
+nothing, so a mistaken tag costs only its deletion. A tag pushed while Crewlet's
 `main` breaks the operator releases nothing either. Once Crewlet's `main` is
 fixed, re-run all of the release's jobs, so that the `engine` job reads
 `main` again (re-running the failed `gate` alone tests the same engine); if
@@ -88,7 +94,7 @@ carries it ([If a release goes wrong](#if-a-release-goes-wrong)).
 Once the gate passes, the `publish` job tags the kept engine with the
 release's version and signs it, and the Release's notes name it.
 
-The `image` and `sandboxd-image` jobs, beside them, build the manager and
+The `image` and `sandboxd-image` jobs, beside them once `on-main` has passed, build the manager and
 crewlet-sandboxd images for both platforms and push them by digest with no
 tag, so they name nothing either, and one a failed release leaves behind
 claims nothing. The `scan` job publishes nothing: it holds every image to
@@ -128,8 +134,8 @@ findings, so there is no ignore file of this repository's own; one would be a
 
 ### Cutting a release
 
-1. Make sure `main` is green (the `gate` job refuses a commit that is not
-   on `main` or does not pass `make check`, but finding out from a failed
+1. Make sure `main` is green (the `on-main` and `gate` jobs refuse a commit
+   that is not on `main` or does not pass `make check`, but finding out from a failed
    release is slower), and that the pull request titles since the last
    tag read as release notes (`gh pr list --state merged --base main`); fix a
    title before tagging, because the notes are generated from them. The
@@ -205,7 +211,7 @@ to install the released image and chart.
 A tag that produced broken artifacts is not moved or reused: the image and
 chart may already have been pulled, and their signatures name the tag. Fix
 the problem on `main` and release the next patch version. If the workflow
-failed before publishing anything (a failed `gate` or `scan` publishes nothing; an
+failed before publishing anything (a failed `on-main`, `gate` or `scan` publishes nothing; an
 untagged image the `image` job pushed claims nothing), delete the tag
 (`git push --delete origin vX.Y.Z`), fix, and tag again.
 

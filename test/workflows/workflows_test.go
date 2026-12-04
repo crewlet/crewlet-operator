@@ -60,12 +60,41 @@ func (p *permissions) UnmarshalYAML(v *yaml.Node) error {
 	return nil
 }
 
+// writes reports whether the permissions grant any write.
+func (p permissions) writes() bool {
+	for scope, access := range p {
+		if access == "write" || (scope == "*" && access == "write-all") {
+			return true
+		}
+	}
+	return false
+}
+
 // permissionsOf is what a job holds: its own block, or the workflow's.
 func (w workflow) permissionsOf(name string) permissions {
 	if p := w.Jobs[name].Permissions; p != nil {
 		return p
 	}
 	return w.Permissions
+}
+
+// waitsFor reports whether job name needs job dep, directly or through
+// another job.
+func (w workflow) waitsFor(name, dep string) bool {
+	seen := map[string]bool{}
+	queue := slices.Clone(w.Jobs[name].Needs)
+	for len(queue) > 0 {
+		next := queue[0]
+		queue = queue[1:]
+		if next == dep {
+			return true
+		}
+		if !seen[next] {
+			seen[next] = true
+			queue = append(queue, w.Jobs[next].Needs...)
+		}
+	}
+	return false
 }
 
 // repoRoot is the module root: this package is test/workflows, two levels
@@ -110,6 +139,45 @@ func every(t *testing.T) map[string]workflow {
 		out[filepath.Base(p)] = read(t, p)
 	}
 	return out
+}
+
+var onMain = regexp.MustCompile(`git merge-base --is-ancestor "\$GITHUB_SHA" origin/main`)
+
+// NOTHING IS PUSHED BEFORE THE TAGGED COMMIT IS KNOWN TO BE ON MAIN: a tag on
+// a commit main never merged publishes nothing, not even an untagged image,
+// so every release job that can write waits for the job that checks it.
+// Mutation, red: drop `needs: on-main` from the engine, image or
+// sandboxd-image job, or give that check a write permission.
+func TestNothingIsPushedBeforeTheTaggedCommitIsOnMain(t *testing.T) {
+	t.Parallel()
+	w := read(t, filepath.Join(repoRoot(t), ".github", "workflows", "release.yml"))
+	var checks []string
+	for name, j := range w.Jobs {
+		if slices.ContainsFunc(j.Steps, func(s step) bool { return onMain.MatchString(s.Run) }) {
+			checks = append(checks, name)
+		}
+	}
+	if len(checks) != 1 {
+		t.Fatalf("release.yml checks that the tagged commit is on main in %d jobs (%v), "+
+			"want one that every writing job waits for", len(checks), checks)
+	}
+	check := checks[0]
+	if w.permissionsOf(check).writes() {
+		t.Errorf("release.yml: %s checks the tag and can write, so it can push before its own check", check)
+	}
+	var writers int
+	for name := range w.Jobs {
+		if name == check || !w.permissionsOf(name).writes() {
+			continue
+		}
+		writers++
+		if !w.waitsFor(name, check) {
+			t.Errorf("release.yml: job %s can write (%v) but does not wait for %s", name, w.permissionsOf(name), check)
+		}
+	}
+	if writers == 0 {
+		t.Error("release.yml has no job that can write, so nothing here was checked")
+	}
 }
 
 var envRef = regexp.MustCompile(`\$\{\{\s*env\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}`)
