@@ -357,3 +357,37 @@ func TestTheProtocolIsServedWithinTheOperationTimeout(t *testing.T) {
 			h.ReadTimeout, h.WriteTimeout, h.IdleTimeout, most, most)
 	}
 }
+
+// TestAnEndedStdinHasNoTimerArmed holds an operation's stdin to arming no
+// stream timeout once the operation has ended, a read the stream finishes
+// as the operation ends included: an armed one would outlive the operation
+// by the stream timeout, and cut it again.
+//
+// Mutation: mark the stdin ended apart from stopping its timer, and a read
+// that returns in between leaves a timer armed.
+func TestAnEndedStdinHasNoTimerArmed(t *testing.T) {
+	for i := range 100000 {
+		in := &takenWithin{r: strings.NewReader("taken"), timeout: time.Hour, stalled: func() {}}
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			<-start
+			_, _ = in.Read(make([]byte, 8))
+		})
+		wg.Go(func() {
+			<-start
+			in.end()
+		})
+		close(start)
+		wg.Wait()
+		in.mu.Lock()
+		armed := in.timer != nil
+		if armed {
+			in.timer.Stop()
+		}
+		in.mu.Unlock()
+		if armed {
+			t.Fatalf("run %d: a stream timeout is armed after the operation ended", i)
+		}
+	}
+}

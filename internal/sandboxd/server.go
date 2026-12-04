@@ -647,12 +647,17 @@ func (t *takenWithin) disarm() {
 	}
 }
 
-// end disarms t for good, once the operation has ended.
+// end disarms t for good, once the operation has ended. Marking it ended and
+// stopping its timer under one lock leaves no moment in which a read that
+// returns arms another.
 func (t *takenWithin) end() {
-	t.disarm()
 	t.mu.Lock()
+	defer t.mu.Unlock()
 	t.ended = true
-	t.mu.Unlock()
+	if t.timer != nil {
+		t.timer.Stop()
+		t.timer = nil
+	}
 }
 
 // answer reads the agent's answer, the first line of its stdout, of at most
