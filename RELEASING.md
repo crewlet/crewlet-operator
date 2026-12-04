@@ -100,9 +100,11 @@ the `publish` job sign and tag them. The scan
 covers the OS packages and the Go binaries, and fails on a HIGH or CRITICAL
 finding that has a fixed version (`--ignore-unfixed`). The job holds no token
 that can push or sign, since the scanner and its database are fetched as it
-runs. `ci.yml`'s `build` job runs the same scan on its own platform's manager
-image, so a finding shows on the pull request or push to `main` that meets
-it rather than first on a tag.
+runs. `ci.yml`'s `image scan` job runs the same scan on its own platform's
+manager image, so a finding shows on the pull request or push to `main` that
+meets it rather than first on a tag. It is a job of its own that restores and
+saves no Actions cache, so nothing the scanner runs can reach a cache that
+jobs holding more restore, `release.yml`'s `engine` job among them.
 
 The engine's findings are Crewlet's: the scan reads the ones Crewlet has
 assessed and accepts from its `.trivyignore.yaml`, at the commit the engine

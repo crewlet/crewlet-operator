@@ -129,7 +129,8 @@ Two more suites are not part of `make check`:
   and fails, on Docker's containerd image store, on the platforms that were
   never pulled. On a host that cannot run kind's default cluster,
   `KIND_CONFIG` names a kind cluster configuration to create it with.
-- `make docker-build` builds the image; CI's `build` job runs it too.
+- `make docker-build` builds the image; CI's `build` job runs it too, and its
+  `image scan` job builds it again to scan it (RELEASING.md, "The image scan").
 
 The [`ci.yml`](.github/workflows/ci.yml) jobs call these same targets, so a
 local run and CI run the same commands with the same pinned tools.
