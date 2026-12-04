@@ -1628,12 +1628,12 @@ account's count itself, and a restart holds the engines' runs until it is
 back, which they wait out as a service that did not answer.
 
 **What it may do.** Its ServiceAccount reads the accounts and writes and
-removes their reports in its own namespace, and nothing else there. In a company's boxes
-namespace it may do what the ClusterRole `crewlet-box-runner` grants (make,
-read, patch and remove pods, exec into them, make Secrets), and only where
-the operator's RoleBinding binds the role to it: the service makes no pod
-and reads no Secret anywhere else, the company's workload namespace
-included.
+removes their reports in its own namespace, and nothing else there. In a
+company's boxes namespace it may do what the ClusterRole
+`crewlet-box-runner` grants (make, read, patch and remove pods, exec into
+them, make Secrets), and only where the operator's RoleBinding binds the
+role to it: the service makes no pod and reads no Secret anywhere else, the
+company's workload namespace included.
 
 **A box** is a pod in its company's boxes namespace, named by the box's id,
 running the class's `image` under its `runtimeClassName`, requesting the
@@ -1773,8 +1773,9 @@ spec:
 Once the engine runs (`RuntimeReady=True`) and a backup is due, the operator
 checks that the engine announces the `operate.backup` feature
 (`GET /operate/capabilities`) and asks the first data pod for one,
-`POST /operate/v1/backup` with the operate credential. The engine writes it under `/var/lib/crewlet/operate-backups` on
-its data volume and answers once it is written and verified, which for a
+`POST /operate/v1/backup` with the operate credential. The engine writes it
+under `/var/lib/crewlet/operate-backups` on its data volume and answers once
+it is written and verified, which for a
 large store takes minutes, so the operator waits for the answer away from
 its reconcile. It then runs the shipper as a Job, `<company>-backup-<time>`,
 in the namespace the engine runs in:
@@ -1802,8 +1803,8 @@ in the namespace the engine runs in:
   Company's name), `CREWLET_NAMESPACE` (the namespace it runs in),
   `CREWLET_BACKUP_TAKEN_AT` (the `taken_at` of the backup the Job is for,
   verbatim as the engine answered it, in RFC 3339 to the engine's fraction of
-  a second; unset for a Job that only drains a full directory) and the class's `env`; a class may set no variable starting
-  `CREWLET_`. Each backup
+  a second; unset for a Job that only drains a full directory) and the
+  class's `env`; a class may set no variable starting `CREWLET_`. Each backup
   the engine finished is a directory there holding `manifest.json`, which
   the engine writes last; one without it is a backup still being written or
   one that failed.
@@ -1830,7 +1831,8 @@ every object of it is verified, and a later Job ships it.
 A Company's first backup is due at an instant within the first
 `intervalSeconds` that its UID decides, recorded once as
 `status.backup.firstDueTime`, so the Companies a class turns backups on for at
-once are spread over the interval instead of all asking at the same time. Each later one is due `intervalSeconds` after the last attempt, or a
+once are spread over the interval instead of all asking at the same time.
+Each later one is due `intervalSeconds` after the last attempt, or a
 quarter of that after a failure, never sooner than 15 minutes. After a failed
 shipment the next attempt ships the same backup again with a new Job, without
 asking the engine for another: a new full backup on every failed attempt would
