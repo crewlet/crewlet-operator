@@ -97,8 +97,8 @@ func boxServiceHost(s *crewletaiv1alpha1.BoxServiceSettings) string {
 }
 
 // reconcileBoxServiceBinding grants the class's box service BoxRunnerRole in
-// the Company's boxes namespace, and nowhere else, or removes the grant where
-// the class names no service. The service's ServiceAccount is named as its
+// the Company's boxes namespace, and nowhere else, or removes the grant and
+// the service's boxes where the class names no service. The service's ServiceAccount is named as its
 // Service. A grant the API server refuses (the manager was given no right to
 // bind the role) is reported, and holds nothing else back.
 func (r *CompanyReconciler) reconcileBoxServiceBinding(
@@ -109,19 +109,13 @@ func (r *CompanyReconciler) reconcileBoxServiceBinding(
 		return "", nil
 	}
 	if !render.UsesBoxService(class) {
-		binding := &metav1.PartialObjectMetadata{}
-		binding.SetGroupVersionKind(rbacv1.SchemeGroupVersion.WithKind("RoleBinding"))
-		err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: boxes, Name: boxServiceBindingName}, binding)
-		switch {
-		case apierrors.IsNotFound(err) || apierrors.IsForbidden(err):
-			return "", nil
-		case err != nil:
-			return "", err
-		case binding.Labels[managedByLabel] != FieldOwner:
+		// The condition is set while a class names a service and cleared once
+		// what it left is gone: without it there is nothing to read, which an
+		// install without the box service's rights would be refused.
+		if meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionBoxServiceReported) == nil {
 			return "", nil
 		}
-		uid := binding.UID
-		return "", client.IgnoreNotFound(r.Delete(ctx, binding, client.Preconditions{UID: &uid}))
+		return "", r.withdrawBoxService(ctx, boxes)
 	}
 	s := &class.Spec.BoxService
 	existing := &metav1.PartialObjectMetadata{}
@@ -147,6 +141,47 @@ func (r *CompanyReconciler) reconcileBoxServiceBinding(
 			s.Namespace, s.ServiceName, boxes, boxServiceBindingName, BoxRunnerRole, ended(err.Error())), nil
 	}
 	return "", err
+}
+
+// withdrawBoxService removes what a box service the class no longer names
+// left in the Company's boxes namespace: the operator's grant first, so the
+// service makes nothing there any more, then every pod and Secret it made,
+// which nothing else would remove.
+func (r *CompanyReconciler) withdrawBoxService(ctx context.Context, boxes string) error {
+	binding := &metav1.PartialObjectMetadata{}
+	binding.SetGroupVersionKind(rbacv1.SchemeGroupVersion.WithKind("RoleBinding"))
+	err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: boxes, Name: boxServiceBindingName}, binding)
+	switch {
+	case err == nil && binding.Labels[managedByLabel] == FieldOwner:
+		uid := binding.UID
+		if err := client.IgnoreNotFound(r.Delete(ctx, binding, client.Preconditions{UID: &uid})); err != nil {
+			return fmt.Errorf("deleting RoleBinding %s/%s: %w", boxes, boxServiceBindingName, err)
+		}
+	case err != nil && !apierrors.IsNotFound(err) && !apierrors.IsForbidden(err):
+		return fmt.Errorf("reading RoleBinding %s/%s: %w", boxes, boxServiceBindingName, err)
+	}
+	for _, kind := range []string{"Pod", "Secret"} {
+		list := &metav1.PartialObjectMetadataList{}
+		list.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind(kind + "List"))
+		if err := r.APIReader.List(ctx, list, client.InNamespace(boxes),
+			client.MatchingLabels{managedByLabel: boxaccount.ManagedBy}); err != nil {
+			return fmt.Errorf("listing the box service's %ss in %s: %w", kind, boxes, err)
+		}
+		for i := range list.Items {
+			obj := &list.Items[i]
+			obj.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind(kind))
+			uid := obj.UID
+			// A box's processes have the second the service gives them.
+			opts := []client.DeleteOption{client.Preconditions{UID: &uid}}
+			if kind == "Pod" {
+				opts = append(opts, client.GracePeriodSeconds(1))
+			}
+			if err := client.IgnoreNotFound(r.Delete(ctx, obj, opts...)); err != nil {
+				return fmt.Errorf("deleting %s %s/%s of the box service: %w", kind, boxes, obj.Name, err)
+			}
+		}
+	}
+	return nil
 }
 
 // reconcileBoxServiceTLS keeps the service's TLS Secret and returns the

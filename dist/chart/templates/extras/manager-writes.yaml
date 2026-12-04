@@ -117,7 +117,10 @@ spec:
       == 'secrets' && request.operation == 'UPDATE' && object.?data.orValue({}) ==
       oldObject.?data.orValue({}) && object.?type == oldObject.?type) || (request.resource.resource
       == 'serviceaccounts' && request.operation == 'UPDATE' && request.name == 'default'
-      && variables.companyNamespace)
+      && variables.companyNamespace) || (request.operation == 'DELETE' && request.resource.resource
+      in ['pods', 'secrets'] && oldObject.?metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('')
+      == 'crewlet-sandboxd' && variables.companyNamespace && namespaceObject.metadata.labels[?'app.kubernetes.io/component'].orValue('')
+      == 'boxes')
     messageExpression: 'request.resource.resource + '' '' + request.namespace + ''/''
       + request.name + '': the operator changes or deletes only objects labelled app.kubernetes.io/managed-by=crewlet-operator'''
   - expression: request.resource.resource != 'secrets' || request.operation == 'DELETE'

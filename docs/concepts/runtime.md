@@ -1518,7 +1518,10 @@ company, not to the token that made it, so a rotation leaves every box
 reachable. The operator deletes the account when the class stops naming a
 box service or moves its `namespace` (where it writes it again), and when
 the Company is deleted, once its engine has stopped, and the token Secret
-when the class stops naming one. A Secret of either name it did not make is
+when the class stops naming one. Then it also withdraws the service's grant
+in the company's boxes namespace and deletes every pod and Secret the
+service made there (`app.kubernetes.io/managed-by: crewlet-sandboxd`), boxes
+that would otherwise run on with no service to remove them. A Secret of either name it did not make is
 never written over (`RuntimeReady=False NameConflict`), and one it cannot
 write, in a namespace that does not exist, say, holds the pods back as they
 are (`RuntimeReady=False BoxServiceAccountNotPublished`).

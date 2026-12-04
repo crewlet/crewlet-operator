@@ -20,7 +20,7 @@ import (
 const (
 	managedByLabel = "app.kubernetes.io/managed-by"
 	// ManagedBy is managedByLabel's value on every object the service makes.
-	ManagedBy  = "crewlet-sandboxd"
+	ManagedBy  = boxaccount.ManagedBy
 	nameLabel  = "app.kubernetes.io/name"
 	boxName    = "crewlet-box"
 	BoxLabel   = "crewlet.ai/box"

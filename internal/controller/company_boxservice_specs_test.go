@@ -1,8 +1,10 @@
 package controller
 
 import (
+	"context"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
@@ -18,6 +20,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
@@ -232,6 +235,70 @@ var _ = Describe("A class's box service", func() {
 			HaveField("To", ContainElement(HaveField("NamespaceSelector", HaveValue(HaveField("MatchLabels",
 				HaveKeyWithValue(corev1.LabelMetadataName, service)))))),
 		)), "the engine pods may not reach the service")
+	})
+
+	It("removes the service's boxes from the boxes namespace once the class stops naming it", func() {
+		class := boxServiceClass()
+		c := reconciled(newBoxCompany(class.Name))
+		DeferCleanup(func() { release(c) })
+		boxes := c.Status.Namespaces.Boxes
+		byService := map[string]string{managedByLabel: boxaccount.ManagedBy}
+		box := &corev1.Pod{Namespace: boxes, Name: "box-1", Labels: byService, Spec: corev1.PodSpec{
+			SecurityContext: &corev1.PodSecurityContext{RunAsNonRoot: new(true),
+				SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault}},
+			Containers: []corev1.Container{{Name: "box", Image: boxImage,
+				SecurityContext: &corev1.SecurityContext{AllowPrivilegeEscalation: new(false),
+					Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}}}},
+		}}
+		env := &corev1.Secret{Namespace: boxes, Name: "box-1-env", Labels: byService}
+		kept := &corev1.Secret{Namespace: boxes, Name: "platform", Labels: map[string]string{managedByLabel: "platform"}}
+		for _, obj := range []client.Object{box, env, kept} {
+			Expect(k8sClient.Create(ctx, obj)).To(Succeed())
+		}
+
+		latest := &crewletaiv1alpha1.EngineClass{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(class), latest)).To(Succeed())
+		latest.Spec.BoxService = crewletaiv1alpha1.BoxServiceSettings{}
+		Expect(k8sClient.Update(ctx, latest)).To(Succeed())
+		c = reconciled(c)
+		for _, obj := range []client.Object{box, env, &rbacv1.RoleBinding{Namespace: boxes, Name: boxServiceBindingName}} {
+			err := k8sClient.Get(ctx, client.ObjectKeyFromObject(obj), obj)
+			Expect(apierrors.IsNotFound(err)).To(BeTrue(), "%s is left in the boxes namespace (err=%v)", obj.GetName(), err)
+		}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(kept), kept)).To(Succeed(), "a Secret of another's is gone")
+		Expect(meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionBoxServiceReported)).To(BeNil())
+	})
+
+	It("reads no grant for a company whose class never named a service", func() {
+		class := boxServiceClass()
+		latest := &crewletaiv1alpha1.EngineClass{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(class), latest)).To(Succeed())
+		latest.Spec.BoxService = crewletaiv1alpha1.BoxServiceSettings{}
+		Expect(k8sClient.Update(ctx, latest)).To(Succeed())
+		c := newBoxCompany(class.Name)
+		DeferCleanup(func() { release(c) })
+
+		watching, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+		Expect(err).NotTo(HaveOccurred())
+		refusing := newReconciler()
+		refusing.APIReader = interceptor.NewClient(watching, interceptor.Funcs{
+			Get: func(ctx context.Context, cl client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+				_, binding := obj.(*rbacv1.RoleBinding)
+				if m, ok := obj.(*metav1.PartialObjectMetadata); ok && m.GroupVersionKind().Kind == "RoleBinding" {
+					binding = true
+				}
+				if binding {
+					return errors.New("a RoleBinding was read")
+				}
+				return cl.Get(ctx, key, obj, opts...)
+			},
+		})
+		for range 2 {
+			_, err := refusing.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
+			Expect(err).NotTo(HaveOccurred())
+		}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), c)).To(Succeed())
+		Expect(c.Status.Namespaces.Boxes).NotTo(BeEmpty(), "the company has no boxes namespace to read a grant in")
 	})
 
 	It("copies the service's report of the company onto its status, and says when it stops", func() {

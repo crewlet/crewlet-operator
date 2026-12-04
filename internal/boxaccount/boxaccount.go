@@ -36,6 +36,11 @@ const (
 	LabelValue = "true"
 )
 
+// ManagedBy is the app.kubernetes.io/managed-by of every pod and Secret a box
+// service makes in a boxes namespace: the operator removes them once the
+// Company's class no longer names the service, as nothing else would.
+const ManagedBy = "crewlet-sandboxd"
+
 // SettingsKey is the Secret's key holding the account's [Settings], as JSON.
 const SettingsKey = "account.json"
 

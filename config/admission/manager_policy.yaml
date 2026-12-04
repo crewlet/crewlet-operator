@@ -14,7 +14,9 @@
 # ResourceQuota, a LimitRange or a policy over a whole namespace goes only into
 # a namespace it created for a company (ADR-0009), and a RoleBinding only
 # grants a box service crewlet-box-runner in a company's boxes namespace
-# (ADR-0014). It is in-tree admission (no webhook) and matches the manager's
+# (ADR-0014), whose pods and Secrets labelled
+# app.kubernetes.io/managed-by=crewlet-sandboxd are the only others it may
+# delete, once the class no longer names the service. It is in-tree admission (no webhook) and matches the manager's
 # ServiceAccount only. Reading every Secret stays possible: see
 # docs/guides/installing.md, "What the operator may do".
 apiVersion: admissionregistration.k8s.io/v1
@@ -110,12 +112,18 @@ spec:
   # labels it without touching its data.
   # The default ServiceAccount of a namespace it created for a company is
   # labelled when it is kept from mounting a token.
+  # A box service's pods and Secrets in a company's boxes namespace are
+  # removed once the class no longer names the service.
   - expression: >-
       request.operation == 'CREATE' || variables.wasManaged ||
       (request.resource.resource == 'secrets' && request.operation == 'UPDATE' &&
       object.?data.orValue({}) == oldObject.?data.orValue({}) && object.?type == oldObject.?type) ||
       (request.resource.resource == 'serviceaccounts' && request.operation == 'UPDATE' &&
-      request.name == 'default' && variables.companyNamespace)
+      request.name == 'default' && variables.companyNamespace) ||
+      (request.operation == 'DELETE' && request.resource.resource in ['pods', 'secrets'] &&
+      oldObject.?metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet-sandboxd' &&
+      variables.companyNamespace &&
+      namespaceObject.metadata.labels[?'app.kubernetes.io/component'].orValue('') == 'boxes')
     messageExpression: >-
       request.resource.resource + ' ' + request.namespace + '/' + request.name +
       ': the operator changes or deletes only objects labelled app.kubernetes.io/managed-by=crewlet-operator'

@@ -52,7 +52,10 @@ every StatefulSet runs its pods as a ServiceAccount named `*-engine`, without
 the node's network, PID or IPC namespaces, host paths or privileged
 containers, and every PodDisruptionBudget and NetworkPolicy selects a
 company's engine pods (by `app.kubernetes.io/name: crewlet`, a component of
-`data` or `seats`, and `crewlet.ai/company`) and nothing else. Whoever takes
+`data` or `seats`, and `crewlet.ai/company`) and nothing else. Beside its own,
+it deletes only a box service's pods and Secrets
+(`app.kubernetes.io/managed-by: crewlet-sandboxd`) in a company's boxes
+namespace, once the class no longer names the service. Whoever takes
 over the manager's token therefore cannot mint a token for another
 ServiceAccount, run a pod on a node's terms, hold up every node drain with a
 budget over the cluster's DNS, or cut off a namespace with a policy that
