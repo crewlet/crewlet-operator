@@ -1831,8 +1831,10 @@ every object of it is verified, and a later Job ships it.
 A Company's first backup is due at an instant within the first
 `intervalSeconds` that its UID decides, recorded once as
 `status.backup.firstDueTime`, so the Companies a class turns backups on for at
-once are spread over the interval instead of all asking at the same time.
-Each later one is due `intervalSeconds` after the last attempt, or a
+once are spread over the interval instead of all asking at the same time. A
+class that stops taking backups clears both `firstDueTime` and
+`lastAttemptTime`, so turning them on again spreads its Companies the same
+way. Each later one is due `intervalSeconds` after the last attempt, or a
 quarter of that after a failure, never sooner than 15 minutes. After a failed
 shipment the next attempt ships the same backup again with a new Job, without
 asking the engine for another: a new full backup on every failed attempt would
@@ -1845,8 +1847,8 @@ it:
 
 | Field | What |
 |---|---|
-| `status.backup.lastAttemptTime` | When the operator last asked the engine for a backup, or ran a shipper again for one taken but not shipped. |
-| `status.backup.firstDueTime` | When the Company's first backup is due, recorded once its class takes backups for it. |
+| `status.backup.lastAttemptTime` | When the operator last asked the engine for a backup, or ran a shipper again for one taken but not shipped; cleared once the class takes none. |
+| `status.backup.firstDueTime` | When the Company's first backup is due, recorded once its class takes backups for it, and cleared once it takes none. |
 | `status.backup.lastTakenAt` | When the engine took the newest backup it was asked for: its manifest's `taken_at`, verbatim, which a Job that ships that backup again is given. |
 | `status.backup.lastSuccessfulTime` | When the engine took the newest backup a shipper shipped: the age `BackupCurrent` measures. |
 | `status.backup.lastFailureTime`, `lastFailure` | When the last backup that could not be taken or shipped failed, and why: the engine's refusal, or the shipper's last words. |

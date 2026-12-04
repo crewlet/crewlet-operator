@@ -142,7 +142,9 @@ type BackupStatus struct {
 
 	// lastAttemptTime is when the operator last asked the engine for a
 	// backup, or ran a shipper again for one taken but not shipped,
-	// whatever came of it.
+	// whatever came of it. Cleared with firstDueTime once the class takes
+	// no backups, so a class that takes them again spreads its Companies
+	// over the interval rather than finding each due at once.
 	// +optional
 	LastAttemptTime *metav1.Time `json:"lastAttemptTime,omitempty"`
 
