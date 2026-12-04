@@ -12,13 +12,19 @@ import (
 // for a backup, POST /operate/v1/backup, which the engine writes on its own
 // data volume under Crewlet's operate.backup_dir; it then runs the shipper as
 // a Job on that pod's node, with that volume's backup directory mounted, to
-// move the backup off the node. The shipper's exit says whether it did.
+// move the backup off the node. The shipper's exit says whether it did. Before
+// asking, the operator checks that the engine announces the operate.backup
+// feature; BackupCurrent says Unsupported where it does not.
 // +kubebuilder:validation:XValidation:rule="self.maxAgeSeconds > self.intervalSeconds",message="maxAgeSeconds must be longer than intervalSeconds: a backup taken on time would otherwise already be too old"
 type BackupSettings struct {
 	// intervalSeconds is how long after the operator last asked for a backup
 	// it asks again: at least 15 minutes, at most a week. A backup that could
 	// not be taken or shipped is tried again after a quarter of the
-	// interval, and never sooner than 15 minutes.
+	// interval, and never sooner than 15 minutes: one taken but not shipped
+	// is shipped again by a new Job, and a new one is asked for only once it
+	// is shipped (or its shipper finds it gone). A Company's first backup is
+	// due at an instant of the interval its UID decides, so the Companies a
+	// class turns backups on for at once are spread over the interval.
 	// +required
 	// +kubebuilder:validation:Minimum=900
 	// +kubebuilder:validation:Maximum=604800
@@ -45,7 +51,13 @@ type BackupSettings struct {
 // mounted at the path CREWLET_BACKUP_DIR names. Every backup the engine
 // finished there is a directory holding manifest.json, which the engine
 // writes last. The shipper ships each one, removes it once shipped, and
-// exits 0 only when every one was; any other exit is a failed backup. It
+// exits 0 only when every one was, among them the one the Job is for, which
+// CREWLET_BACKUP_TAKEN_AT names by its manifest's taken_at (RFC 3339; unset
+// for a Job that only drains a full directory). Any other exit is a failed
+// backup, and 3 says no backup taken then is on the volume, so the operator
+// asks the engine for a new one instead of shipping that one again. A
+// shipper Job is stopped where the data pod is pending or placed on another
+// node, which could not attach the volume the shipper holds. It
 // runs as the ServiceAccount <company>-backup, which the operator creates
 // with serviceAccountAnnotations and no token mounted: a platform grants it
 // the shipper's destination through its cloud's workload identity, never
@@ -120,7 +132,8 @@ type BackupShipperEnvVar struct {
 // +kubebuilder:validation:MinProperties=1
 type BackupStatus struct {
 	// lastAttemptTime is when the operator last asked the engine for a
-	// backup, whatever came of it.
+	// backup, or ran a shipper again for one taken but not shipped,
+	// whatever came of it.
 	// +optional
 	LastAttemptTime *metav1.Time `json:"lastAttemptTime,omitempty"`
 
@@ -176,4 +189,9 @@ const (
 	// ReasonBackupNotYetShipped is BackupCurrent=Unknown: no backup was
 	// shipped yet, and the Company is younger than backup.maxAgeSeconds.
 	ReasonBackupNotYetShipped = "NotYetShipped"
+
+	// ReasonBackupUnsupported is BackupCurrent=False: the engine announces no
+	// operate.backup feature, so it cannot take a backup, and no backup it
+	// shipped is younger than backup.maxAgeSeconds.
+	ReasonBackupUnsupported = "Unsupported"
 )

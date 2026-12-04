@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -297,26 +298,39 @@ func (r *CompanyReconciler) clearPreflights(ctx context.Context, c *crewletaiv1a
 // preflight, a backup's shipper) said: its termination message, which is the
 // end of its log when it wrote none.
 func (r *CompanyReconciler) jobSaid(ctx context.Context, c *crewletaiv1alpha1.Company, job string) (string, error) {
+	said, _, err := r.jobFailure(ctx, c, job)
+	return said, err
+}
+
+// jobFailure is what jobSaid says, and the exit code of the container that
+// said it, or of the first one that exited on its own where none said
+// anything: zero where none did.
+func (r *CompanyReconciler) jobFailure(ctx context.Context, c *crewletaiv1alpha1.Company, job string) (string, int32, error) {
 	pods := &corev1.PodList{}
 	if err := r.APIReader.List(ctx, pods, client.InNamespace(engineNamespace(c)),
 		client.MatchingLabels{batchv1.JobNameLabel: job}); err != nil {
-		return "", fmt.Errorf("listing the pods of Job %s/%s: %w", engineNamespace(c), job, err)
+		return "", 0, fmt.Errorf("listing the pods of Job %s/%s: %w", engineNamespace(c), job, err)
 	}
+	var code int32
 	for i := range pods.Items {
 		statuses := pods.Items[i].Status.ContainerStatuses
 		for j := range statuses {
 			// The failing pod: pods the cluster took away end without
 			// an exit of the container's own.
-			if t := statuses[j].State.Terminated; t != nil && t.ExitCode != 0 && strings.TrimSpace(t.Message) != "" {
-				said := strings.TrimSpace(t.Message)
+			t := statuses[j].State.Terminated
+			if t == nil || t.ExitCode == 0 {
+				continue
+			}
+			code = cmp.Or(code, t.ExitCode)
+			if said := strings.TrimSpace(t.Message); said != "" {
 				if len(said) > preflightMessageLimit {
 					said = "..." + said[len(said)-preflightMessageLimit:]
 				}
-				return said, nil
+				return said, t.ExitCode, nil
 			}
 		}
 	}
-	return "it ended without saying why (its pod is gone, or it ran out of time).", nil
+	return "it ended without saying why (its pod is gone, or it ran out of time).", code, nil
 }
 
 // deletePreflights deletes the Company's preflight Jobs but the one named

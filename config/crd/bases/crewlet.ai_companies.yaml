@@ -2057,7 +2057,8 @@ spec:
                   lastAttemptTime:
                     description: |-
                       lastAttemptTime is when the operator last asked the engine for a
-                      backup, whatever came of it.
+                      backup, or ran a shipper again for one taken but not shipped,
+                      whatever came of it.
                     format: date-time
                     type: string
                   lastFailure:

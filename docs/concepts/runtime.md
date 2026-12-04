@@ -1747,8 +1747,9 @@ spec:
 ```
 
 Once the engine runs (`RuntimeReady=True`) and a backup is due, the operator
-asks the first data pod for one, `POST /operate/v1/backup` with the operate
-credential. The engine writes it under `/var/lib/crewlet/operate-backups` on
+checks that the engine announces the `operate.backup` feature
+(`GET /operate/capabilities`) and asks the first data pod for one,
+`POST /operate/v1/backup` with the operate credential. The engine writes it under `/var/lib/crewlet/operate-backups` on
 its data volume and answers once it is written and verified, which for a
 large store takes minutes, so the operator waits for the answer away from
 its reconcile. It then runs the shipper as a Job, `<company>-backup-<time>`,
@@ -1775,30 +1776,49 @@ in the namespace the engine runs in:
   DNS, the destination and any identity agent your cloud runs on each node
   (EKS Pod Identity's answers at `169.254.170.23` on port 80).
 - **What it is given.** `CREWLET_BACKUP_DIR`, `CREWLET_COMPANY` (the
-  Company's name), `CREWLET_NAMESPACE` (the namespace it runs in) and the
-  class's `env`; a class may set no variable starting `CREWLET_`. Each backup
+  Company's name), `CREWLET_NAMESPACE` (the namespace it runs in),
+  `CREWLET_BACKUP_TAKEN_AT` (the `taken_at` of the backup the Job is for, as
+  the engine answered it, in RFC 3339; unset for a Job that only drains a full
+  directory) and the class's `env`; a class may set no variable starting
+  `CREWLET_`. Each backup
   the engine finished is a directory there holding `manifest.json`, which
   the engine writes last; one without it is a backup still being written or
   one that failed.
 
 The shipper ships every finished backup, removes each once it has verified
-the copy, and exits `0` only when every one was shipped; any other exit fails
-the Job (it is tried once more first, and a pod the cluster took away is not
+the copy, and exits `0` only when every one was shipped, the one
+`CREWLET_BACKUP_TAKEN_AT` names among them, so a Job that succeeds proves that
+backup was shipped. It exits `3` when no backup taken at that time is on the
+volume (shipped or removed before), which fails the Job at once. Any other
+exit fails the Job after one more try (a pod the cluster took away is not
 counted), and what the shipper printed last is the failure's message. While a
 Job runs, the operator asks for no other backup. Past
 `shipper.activeDeadlineSeconds`, an hour by default, the Job is stopped. The
 newest finished Job is kept for you to read, for up to a week.
 
-The next backup is due `intervalSeconds` after the operator last asked for
-one, or after a failure a quarter of that, never sooner than 15 minutes. A
-directory already holding the engine's limit of backups (three by default)
-refuses the next one; the operator then runs the shipper alone, to ship what
-is there and make room, and asks again after the shorter wait. The status says
-what came of it:
+A running shipper holds the data volume on its node. If `<company>-data-0` is
+made again and is pending, or is placed on another node, it cannot attach the
+volume until the shipper ends, so the operator stops the Job at once and
+records a failure. Nothing is lost: the shipper removes a backup only once
+every object of it is verified, and a later Job ships it.
+
+A Company's first backup is due at an instant within the first
+`intervalSeconds` that its UID decides, so the Companies a class turns backups
+on for at once are spread over the interval instead of all asking at the same
+time. Each later one is due `intervalSeconds` after the last attempt, or a
+quarter of that after a failure, never sooner than 15 minutes. After a failed
+shipment the next attempt ships the same backup again with a new Job, without
+asking the engine for another: a new full backup on every failed attempt would
+fill the data volume while shipping fails. The operator asks for a new backup
+once the last one is shipped, or once its shipper exits `3`. A directory
+already holding the engine's limit of backups (three by default) refuses the
+next one; the operator then runs the shipper alone, to ship what is there and
+make room, and asks again after the shorter wait. The status says what came of
+it:
 
 | Field | What |
 |---|---|
-| `status.backup.lastAttemptTime` | When the operator last asked the engine for a backup. |
+| `status.backup.lastAttemptTime` | When the operator last asked the engine for a backup, or ran a shipper again for one taken but not shipped. |
 | `status.backup.lastTakenTime` | When the engine took the newest backup it was asked for (its manifest's `taken_at`). |
 | `status.backup.lastSuccessfulTime` | When the engine took the newest backup a shipper shipped: the age `BackupCurrent` measures. |
 | `status.backup.lastFailureTime`, `lastFailure` | When the last backup that could not be taken or shipped failed, and why: the engine's refusal, or the shipper's last words. |
@@ -1812,6 +1832,10 @@ what came of it:
 | False | `Stale` | It is older. The message names the last failure since, if any. |
 | Unknown | `NotYetShipped` | None was shipped yet, and the Company is younger than `maxAgeSeconds`. |
 | False | `NeverShipped` | None was shipped, and the Company is older than `maxAgeSeconds`. |
+| False | `Unsupported` | The engine announces no `operate.backup` feature, so it takes no backup, and no shipped backup is younger than `maxAgeSeconds`. Run an engine release that serves `POST /operate/v1/backup`. |
+
+Each message stays the same until the condition changes, so the status is not
+rewritten on every look.
 
 `Ready` does not include it: a company without a recent backup still runs,
 and the condition is what to alert on. A suspended Company takes no backup,

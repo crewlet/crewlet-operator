@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"fmt"
 	"path"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
 	"github.com/crewlet/crewlet-operator/internal/render"
@@ -36,9 +38,9 @@ func TestBackupSubPathIsTheOperateBackupDirectory(t *testing.T) {
 	}
 }
 
-// TestBackupDueFollowsTheLastAttempt: at once when none was made, an interval
-// after one that did not fail, and a quarter of it (never under 15 minutes)
-// after one that did, until a later backup shipped.
+// TestBackupDueFollowsTheLastAttempt: at the Company's own instant when none
+// was made, an interval after one that did not fail, and a quarter of it
+// (never under 15 minutes) after one that did, until a later backup shipped.
 func TestBackupDueFollowsTheLastAttempt(t *testing.T) {
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 	attempt := now.Add(-10 * time.Minute)
@@ -48,7 +50,7 @@ func TestBackupDueFollowsTheLastAttempt(t *testing.T) {
 		interval int32
 		want     time.Duration
 	}{
-		{"never asked", crewletaiv1alpha1.BackupStatus{}, 3600, 0},
+		{"never asked", crewletaiv1alpha1.BackupStatus{}, 3600, backupFirstDue("uid-a", time.Hour, now)},
 		{"asked, not failed", crewletaiv1alpha1.BackupStatus{LastAttemptTime: at(attempt)}, 3600, 50 * time.Minute},
 		{"failed since", crewletaiv1alpha1.BackupStatus{LastAttemptTime: at(attempt), LastFailureTime: at(attempt)}, 3600, 5 * time.Minute},
 		{"failed, a quarter above the floor", crewletaiv1alpha1.BackupStatus{LastAttemptTime: at(attempt), LastFailureTime: at(attempt)}, 7200, 20 * time.Minute},
@@ -60,7 +62,10 @@ func TestBackupDueFollowsTheLastAttempt(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			settings := backupTestSettings()
 			settings.IntervalSeconds = c.interval
-			if got := backupDue(&c.status, settings, now); got != c.want {
+			company := &crewletaiv1alpha1.Company{}
+			company.UID = "uid-a"
+			company.Status.Backup = c.status
+			if got := backupDue(company, settings, now); got != c.want {
 				t.Errorf("backupDue() = %s, want %s", got, c.want)
 			}
 		})
@@ -84,7 +89,21 @@ func TestBackupCurrentAgesTheNewestShippedBackup(t *testing.T) {
 		{"shipped an hour ago", now.Add(-48 * time.Hour), crewletaiv1alpha1.BackupStatus{LastSuccessfulTime: at(now.Add(-time.Hour))},
 			metav1.ConditionTrue, crewletaiv1alpha1.ReasonBackupCurrent, time.Hour + time.Second, "within backup.maxAgeSeconds (2h0m0s)"},
 		{"shipped three hours ago", now.Add(-48 * time.Hour), crewletaiv1alpha1.BackupStatus{LastSuccessfulTime: at(now.Add(-3 * time.Hour))},
-			metav1.ConditionFalse, crewletaiv1alpha1.ReasonBackupStale, 0, "3h0m0s ago"},
+			metav1.ConditionFalse, crewletaiv1alpha1.ReasonBackupStale, 0, "longer ago than backup.maxAgeSeconds (2h0m0s) allows"},
+		{"an engine that takes none", now.Add(-3 * time.Hour), crewletaiv1alpha1.BackupStatus{LastAttemptTime: at(now.Add(-time.Minute)),
+			LastFailureTime: at(now.Add(-time.Minute)), LastFailure: backupUnsupportedMessage},
+			metav1.ConditionFalse, crewletaiv1alpha1.ReasonBackupUnsupported, 0, "announces no operate.backup operate feature"},
+		{"an engine that takes none, after one shipped", now.Add(-48 * time.Hour), crewletaiv1alpha1.BackupStatus{
+			LastSuccessfulTime: at(now.Add(-3 * time.Hour)), LastAttemptTime: at(now.Add(-time.Minute)),
+			LastFailureTime: at(now.Add(-time.Minute)), LastFailure: backupUnsupportedMessage},
+			metav1.ConditionFalse, crewletaiv1alpha1.ReasonBackupUnsupported, 0, "The newest backup shipped was taken at 2026-12-04T09:00:00Z."},
+		{"an engine that takes none, its last backup still current", now.Add(-48 * time.Hour), crewletaiv1alpha1.BackupStatus{
+			LastSuccessfulTime: at(now.Add(-time.Hour)), LastAttemptTime: at(now.Add(-time.Minute)),
+			LastFailureTime: at(now.Add(-time.Minute)), LastFailure: backupUnsupportedMessage},
+			metav1.ConditionTrue, crewletaiv1alpha1.ReasonBackupCurrent, time.Hour + time.Second, backupUnsupportedMessage},
+		{"a failure a later attempt replaced", now.Add(-48 * time.Hour), crewletaiv1alpha1.BackupStatus{LastSuccessfulTime: at(now.Add(-3 * time.Hour)),
+			LastAttemptTime: at(now.Add(-time.Minute)), LastFailureTime: at(now.Add(-time.Hour)), LastFailure: backupUnsupportedMessage},
+			metav1.ConditionFalse, crewletaiv1alpha1.ReasonBackupStale, 0, "allows."},
 		{"failing since it shipped", now.Add(-48 * time.Hour), crewletaiv1alpha1.BackupStatus{LastSuccessfulTime: at(now.Add(-3 * time.Hour)),
 			LastFailureTime: at(now.Add(-time.Minute)), LastFailure: "upload refused"},
 			metav1.ConditionFalse, crewletaiv1alpha1.ReasonBackupStale, 0, "The last backup failed at 2026-12-04T11:59:00Z: upload refused"},
@@ -198,5 +217,111 @@ func TestNoBackupWithoutTheOperateGrant(t *testing.T) {
 	}
 	if backupSettings(nil) != nil {
 		t.Error("a Company without a class takes backups")
+	}
+}
+
+// TestBackupFirstDueSpreadsCompanies: a Company's first backup is due at an
+// instant of the interval its UID names, the same on every look, and the
+// instants of many Companies fill the interval.
+func TestBackupFirstDueSpreadsCompanies(t *testing.T) {
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	interval := time.Hour
+	quarters := [4]int{}
+	for i := range 1000 {
+		uid := types.UID(fmt.Sprintf("8f6c2a1e-%04d-4b8e-9c1d-0123456789ab", i))
+		wait := backupFirstDue(uid, interval, now)
+		if wait < 0 || wait >= interval {
+			t.Fatalf("backupFirstDue(%s) = %s, outside [0, %s)", uid, wait, interval)
+		}
+		if again := backupFirstDue(uid, interval, now.Add(wait)); again != 0 {
+			t.Fatalf("at the instant it named, %s is due in %s", uid, again)
+		}
+		if later := backupFirstDue(uid, interval, now.Add(interval)); later != wait {
+			t.Fatalf("%s is due in %s, and an interval later in %s", uid, wait, later)
+		}
+		quarters[wait*4/interval]++
+	}
+	for q, n := range quarters {
+		if n < 200 {
+			t.Errorf("quarter %d of the interval holds %d of 1000 first backups: %v", q, n, quarters)
+		}
+	}
+	if backupFirstDue("uid", 0, now) != 0 {
+		t.Error("no interval, yet a wait")
+	}
+}
+
+// TestBackupUnshippedIsShippedAgain: the newest backup taken is shipped again
+// until one shipped it or its shipper found it gone.
+func TestBackupUnshippedIsShippedAgain(t *testing.T) {
+	taken := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		name   string
+		status crewletaiv1alpha1.BackupStatus
+		gone   time.Time
+		want   bool
+	}{
+		{"none taken", crewletaiv1alpha1.BackupStatus{}, time.Time{}, false},
+		{"taken, not shipped", crewletaiv1alpha1.BackupStatus{LastTakenTime: at(taken)}, time.Time{}, true},
+		{"taken, an older one shipped", crewletaiv1alpha1.BackupStatus{LastTakenTime: at(taken), LastSuccessfulTime: at(taken.Add(-time.Hour))}, time.Time{}, true},
+		{"taken and shipped", crewletaiv1alpha1.BackupStatus{LastTakenTime: at(taken), LastSuccessfulTime: at(taken)}, time.Time{}, false},
+		{"gone from the volume", crewletaiv1alpha1.BackupStatus{LastTakenTime: at(taken)}, taken, false},
+		{"an older one gone", crewletaiv1alpha1.BackupStatus{LastTakenTime: at(taken)}, taken.Add(-time.Hour), true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got, ok := backupUnshipped(&c.status, c.gone)
+			if ok != c.want || (ok && !got.Equal(taken)) {
+				t.Errorf("backupUnshipped() = %s, %v; want %v", got, ok, c.want)
+			}
+		})
+	}
+}
+
+// TestShipperInTheWayOfAMovedDataPod: a running shipper stops for a data pod
+// that is pending or on another node than the one the shipper is pinned to.
+func TestShipperInTheWayOfAMovedDataPod(t *testing.T) {
+	pinned := &batchv1.Job{}
+	pinned.Spec.Template.Spec.Affinity = &corev1.Affinity{NodeAffinity: &corev1.NodeAffinity{
+		RequiredDuringSchedulingIgnoredDuringExecution: &corev1.NodeSelector{NodeSelectorTerms: []corev1.NodeSelectorTerm{{
+			MatchFields: []corev1.NodeSelectorRequirement{{Key: "metadata.name", Operator: corev1.NodeSelectorOpIn,
+				Values: []string{"node-a"}}},
+		}}},
+	}}
+	pod := func(node string, phase corev1.PodPhase) *corev1.Pod {
+		p := &corev1.Pod{}
+		p.Name, p.Spec.NodeName, p.Status.Phase = "nimbus-data-0", node, phase
+		return p
+	}
+	for _, c := range []struct {
+		name string
+		pod  *corev1.Pod
+		says string
+	}{
+		{"running beside it", pod("node-a", corev1.PodRunning), ""},
+		{"no data pod", nil, ""},
+		{"on another node", pod("node-b", corev1.PodRunning), `on node "node-b", not on node "node-a"`},
+		{"pending, unscheduled", pod("", corev1.PodPending), "is pending"},
+		{"pending beside it", pod("node-a", corev1.PodPending), "is pending"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := shipperInTheWay(pinned, c.pod)
+			if (c.says == "") != (got == "") || !strings.Contains(got, c.says) {
+				t.Errorf("shipperInTheWay() = %q, want %q", got, c.says)
+			}
+		})
+	}
+}
+
+// TestBackupCurrentMessagesHoldBetweenFlips: a stale condition says the same
+// at every look, so a reconcile rewrites no status.
+func TestBackupCurrentMessagesHoldBetweenFlips(t *testing.T) {
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	company := &crewletaiv1alpha1.Company{}
+	company.CreationTimestamp = metav1.NewTime(now.Add(-48 * time.Hour))
+	company.Status.Backup = crewletaiv1alpha1.BackupStatus{LastSuccessfulTime: at(now.Add(-3 * time.Hour))}
+	first, _ := backupCurrent(company, backupTestSettings(), now)
+	later, _ := backupCurrent(company, backupTestSettings(), now.Add(37*time.Minute+3*time.Second))
+	if first != later {
+		t.Errorf("BackupCurrent moved by itself: %+v, then %+v", first, later)
 	}
 }

@@ -157,7 +157,11 @@ spec:
                       intervalSeconds is how long after the operator last asked for a backup
                       it asks again: at least 15 minutes, at most a week. A backup that could
                       not be taken or shipped is tried again after a quarter of the
-                      interval, and never sooner than 15 minutes.
+                      interval, and never sooner than 15 minutes: one taken but not shipped
+                      is shipped again by a new Job, and a new one is asked for only once it
+                      is shipped (or its shipper finds it gone). A Company's first backup is
+                      due at an instant of the interval its UID decides, so the Companies a
+                      class turns backups on for at once are spread over the interval.
                     format: int32
                     maximum: 604800
                     minimum: 900
