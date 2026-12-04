@@ -78,6 +78,8 @@ test/e2e/             kind-based e2e suite (build tag e2e)
 test/envtestbin/      finds bin/k8s's newest test binaries for a run outside make
 test/enginecommit/    reads the Crewlet commit an engine image was built from,
                       for make crewlet
+test/workflows/       reads the workflows: holds release.yml to its gates and
+                      every image scan to what it needs to run
 scripts/              the DCO sign-off gate and its tests
 hack/                 generator configuration
 ```
