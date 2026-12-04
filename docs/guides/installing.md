@@ -213,7 +213,9 @@ companyNamespaces:
   enabled: true
 sandboxd:
   enabled: true
-  maxBoxes: 20   # the most boxes it runs at once across every company
+  maxBoxes: 20               # the most boxes it runs at once across every company
+  maxLease: 24h              # the longest lease a box may be made with
+  maxStreamsPerCompany: 16   # the most operations each company runs in its boxes at once
 ```
 
 Without the manager's rights, such a class's Companies report

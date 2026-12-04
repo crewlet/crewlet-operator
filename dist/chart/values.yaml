@@ -260,6 +260,13 @@ sandboxd:
   ## nodes the boxes' RuntimeClass schedules them onto.
   ##
   maxBoxes: 20
+  ## The longest lease, running or paused, a box may be made with: raise it
+  ## beside an engine's pause TTL that needs more.
+  ##
+  maxLease: 24h
+  ## The most operations each company may run in its boxes at once.
+  ##
+  maxStreamsPerCompany: 16
   resources:
     requests:
       cpu: 50m

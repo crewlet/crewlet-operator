@@ -56,6 +56,8 @@ spec:
         - serve
         - --agent-image={{ $image }}
         - --max-boxes={{ .Values.sandboxd.maxBoxes }}
+        - --max-lease={{ .Values.sandboxd.maxLease }}
+        - --max-streams-per-company={{ .Values.sandboxd.maxStreamsPerCompany }}
         env:
         - name: POD_NAMESPACE
           valueFrom:

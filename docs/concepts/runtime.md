@@ -1569,7 +1569,8 @@ from this repository as an image of its own
 The chart installs it with `sandboxd.enabled: true`, in the namespace
 `sandboxd.namespace` (`crewlet-sandboxd`) as the Service, ServiceAccount and
 Deployment `sandboxd.name` (`crewlet-sandboxd`) on port 8443, with
-`sandboxd.maxBoxes` (20) and the manager's box service rights; a class names
+`sandboxd.maxBoxes` (20), `sandboxd.maxLease` (24h) and
+`sandboxd.maxStreamsPerCompany` (16), and the manager's box service rights; a class names
 it as `boxService.namespace` and `boxService.serviceName`. Without the
 chart, `config/sandboxd` installs the same, once its image is named:
 
