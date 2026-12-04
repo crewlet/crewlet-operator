@@ -242,17 +242,25 @@ jobs:
   # manager and sandboxd images their jobs pushed, and the engine copy, with
   # the findings Crewlet accepts for it, read at the commit it was built from.
   # The scanner and its database are third-party code fetched at run time, so
-  # this job holds no token that can push or sign.
+  # this job holds no token that can push or sign: it reads the packages, and
+  # logs in to read them, since a package GHCR creates on its first push may
+  # be private.
   scan:
     name: scan (${{ matrix.platform }})
     needs: [engine, image, sandboxd-image]
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      packages: read
     strategy:
       matrix:
         platform: [linux/amd64, linux/arm64]
     steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: crewlet/crewlet

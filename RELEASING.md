@@ -104,7 +104,9 @@ Only then does the `publish` job sign and tag them. The scan
 covers the OS packages and the Go binaries, and fails on a HIGH or CRITICAL
 finding that has a fixed version (`--ignore-unfixed`). The job holds no token
 that can push or sign, since the scanner and its database are fetched as it
-runs. `ci.yml`'s `image scan` job runs the same scan on its own platform's
+runs; it reads the packages and logs in to the registry to pull them, so it
+scans a private package as it does a public one (GHCR creates a package
+private on its first push). `ci.yml`'s `image scan` job runs the same scan on its own platform's
 manager and sandboxd images, so a finding shows on the pull request or push to `main` that
 meets it rather than first on a tag. It is a job of its own that restores and
 saves no Actions cache, so nothing the scanner runs can reach a cache that
