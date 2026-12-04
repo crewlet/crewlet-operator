@@ -302,7 +302,8 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
-          trivyignores: crewlet/.trivyignore.yaml
+          # Crewlet's accepted findings, only if its commit has the file: trivy-action fails on a named file that is missing.
+          trivyignores: ${{ hashFiles('crewlet/.trivyignore.yaml') != '' && 'crewlet/.trivyignore.yaml' || '' }}
           cache: false
 
   # Signs, tags and attests the digests the scan passed, once the gate has.

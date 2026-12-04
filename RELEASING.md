@@ -114,7 +114,8 @@ jobs holding more restore, `release.yml`'s `engine` job among them.
 
 The engine's findings are Crewlet's: the scan reads the ones Crewlet has
 assessed and accepts from its `.trivyignore.yaml`, at the commit the engine
-image was built from, and Crewlet's own image workflows hold every image they
+image was built from, when that commit has the file (`trivy-action` fails on
+an ignore file it is given that is missing), and Crewlet's own image workflows hold every image they
 publish to the same scan (its RELEASING.md, "The image scan").
 A finding in the engine that a fix has reached since its image was built is
 cleared by a new image of Crewlet's `main`, whose build takes every Debian
