@@ -1594,7 +1594,19 @@ has `maxBoxesPerCompany` boxes, or the service runs `--max-boxes` (20 unset)
 across every company, and the engine holds the run until a box goes. Every
 30 seconds the service removes each box no request touched for its lease,
 which the engine sets from its host grace and pause TTL, so a box an engine
-node left behind does not outlive it for long.
+node left behind does not outlive it for long. A create whose lease, running
+or paused, is past `--max-lease` (24 hours unset) is refused as invalid,
+and logged with the leases asked for: raise it beside a pause TTL that
+needs more.
+
+Each company may run `--max-streams-per-company` operations (16 unset) in
+its boxes at once (commands, file reads and writes, pauses and resumes,
+each an exec through the API server); one past it is refused as at
+capacity, which the engine waits out. Code in a box runs as the user of
+the service's agent and can write to its output, so the service reads an
+operation's answer to about 3 MiB at most, and 32 MiB of answers across
+every company at once, and answers an operation past either unavailable:
+no box can grow the shared service's memory past its limit.
 
 **Reports.** On the same sweep it writes each company's report, a ConfigMap
 in its namespace named as the account and labelled

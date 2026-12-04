@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/crewlet/crewlet-operator/internal/boxproto"
 )
@@ -110,5 +111,103 @@ func TestABoxFloodingItsAgentsStdoutIsCutOff(t *testing.T) {
 				t.Errorf("what the box wrote reached the answer or the log: %.300s %.300s", body, logged.String())
 			}
 		})
+	}
+}
+
+// blockingCluster is a fakeCluster whose operations in box hold until
+// released.
+type blockingCluster struct {
+	*fakeCluster
+	box     string
+	release chan struct{}
+}
+
+func (b *blockingCluster) Run(ctx context.Context, namespace, id string, stdin io.Reader, stdout io.Writer) error {
+	if id == b.box {
+		select {
+		case <-b.release:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return b.fakeCluster.Run(ctx, namespace, id, stdin, stdout)
+}
+
+// TestAnAccountRunsAtMostMaxStreamsOperationsAtOnce holds each account to
+// MaxStreams operations in its boxes at once: one more is refused at
+// capacity while another account's still runs, and the place is free again
+// once an operation ends.
+//
+// Mutation: admit every operation, and nimbus's second exec runs.
+func TestAnAccountRunsAtMostMaxStreamsOperationsAtOnce(t *testing.T) {
+	s := newService(t)
+	s.MaxStreams = 1
+	busy := s.create(t, tokenNimbus, ownerA)
+	other := s.create(t, tokenNimbus, "node-b")
+	theirs := s.create(t, tokenAcme, "node-x")
+	blocking := &blockingCluster{fakeCluster: s.cluster, box: busy.ID, release: make(chan struct{})}
+	s.Cluster = blocking
+	exec := func(token, box string) (int, []byte) {
+		status, _, body := s.call(t, token, http.MethodPost, boxproto.RouteExec, boxproto.Command{Command: ":"}, box)
+		return status, body
+	}
+	first := make(chan int, 1)
+	go func() {
+		status, _ := exec(tokenNimbus, busy.ID)
+		first <- status
+	}()
+	for {
+		s.mu.Lock()
+		running := s.streams["nimbus"]
+		s.mu.Unlock()
+		if running == 1 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if status, body := exec(tokenNimbus, other.ID); status != http.StatusTooManyRequests || codeOf(t, body) != boxproto.CodeAtCapacity {
+		t.Errorf("an operation past the account's limit answered %d %s, want 429 at_capacity", status, body)
+	}
+	if status, body := exec(tokenAcme, theirs.ID); status != http.StatusOK {
+		t.Errorf("another account's operation answered %d %s", status, body)
+	}
+	close(blocking.release)
+	if status := <-first; status != http.StatusOK {
+		t.Errorf("the operation held answered %d", status)
+	}
+	if status, body := exec(tokenNimbus, other.ID); status != http.StatusOK {
+		t.Errorf("an operation once the first ended answered %d %s", status, body)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.streams) != 0 || s.holding != 0 {
+		t.Errorf("with nothing running the service holds streams %v and %d bytes of answers", s.streams, s.holding)
+	}
+}
+
+// TestTheAnswersBeingReadAreBoundAcrossAccounts holds every answer being
+// read to maxHolding bytes together: an operation whose answer would pass
+// it answers unavailable, and the bytes are given back as each ends.
+//
+// Mutation: hold no count of the answers' bytes, and the exec runs past the
+// bound.
+func TestTheAnswersBeingReadAreBoundAcrossAccounts(t *testing.T) {
+	s := newService(t)
+	b := s.create(t, tokenNimbus, ownerA)
+	s.mu.Lock()
+	s.holding = maxHolding - 8
+	s.mu.Unlock()
+	status, _, body := s.call(t, tokenNimbus, http.MethodPost, boxproto.RouteExec, boxproto.Command{Command: "echo hello"}, b.ID)
+	if status != http.StatusServiceUnavailable || codeOf(t, body) != boxproto.CodeUnavailable {
+		t.Errorf("an answer past the service's bound answered %d %s, want 503 unavailable", status, body)
+	}
+	s.mu.Lock()
+	if s.holding != maxHolding-8 {
+		t.Errorf("after the refused operation the service holds %d bytes, want %d", s.holding, maxHolding-8)
+	}
+	s.holding = 0
+	s.mu.Unlock()
+	if status, _, body := s.call(t, tokenNimbus, http.MethodPost, boxproto.RouteExec, boxproto.Command{Command: "echo hello"}, b.ID); status != http.StatusOK {
+		t.Errorf("the exec answered %d %s once there was room", status, body)
 	}
 }

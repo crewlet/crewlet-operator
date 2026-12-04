@@ -66,6 +66,12 @@ type Server struct {
 	// MaxBoxes is how many boxes the service runs at once across every
 	// account; 0 is no bound beyond each account's.
 	MaxBoxes int
+	// MaxLease is the longest lease, running or paused, a box may be made
+	// with; 0 is no bound.
+	MaxLease time.Duration
+	// MaxStreams is how many operations each account may run in its boxes
+	// at once, each an exec through the API server; 0 is no bound.
+	MaxStreams int
 	// AgentImage is the service's own image, whose agent every box runs.
 	AgentImage string
 	// Now is the service's clock; nil is time.Now.
@@ -83,6 +89,10 @@ type Server struct {
 	// what they hold of an account the service no longer has.
 	counts, making map[string]int
 	totals         map[string]*accountTotals
+	// streams are each account's operations under way, and holding the
+	// bytes of the answers being read.
+	streams map[string]int
+	holding int
 }
 
 // accountTotals are the totals of the account of UID: an account of the same
@@ -245,6 +255,16 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	account := accountOf(r)
+	// A lease past the bound would keep a box an engine left behind, and its
+	// share of the quota, for as long as it asks.
+	if s.MaxLease > 0 && max(req.LeaseSeconds, req.PausedLeaseSeconds) > s.MaxLease.Seconds() {
+		s.log().Info("refused a box whose lease is past the service's maximum", "account", account.Name,
+			"leaseSeconds", req.LeaseSeconds, "pausedLeaseSeconds", req.PausedLeaseSeconds,
+			"maxLeaseSeconds", s.MaxLease.Seconds())
+		refuse(w, &boxproto.ProblemBody{Code: boxproto.CodeInvalid,
+			Message: fmt.Sprintf("a box's leases are at most %d seconds on this service", int64(s.MaxLease.Seconds()))})
+		return
+	}
 	ok, err := s.reserve(r.Context(), account)
 	if err != nil {
 		s.unavailable(w, "listing the account's boxes", err)
@@ -382,6 +402,11 @@ func (s *Server) running(serve func(http.ResponseWriter, *http.Request, *Box) er
 func (s *Server) agent(
 	w http.ResponseWriter, r *http.Request, box *Box, req *boxagent.Request, body io.Reader,
 ) *boxagent.Answer {
+	done, ok := s.admit(w, accountOf(r))
+	if !ok {
+		return nil
+	}
+	defer done()
 	line, err := json.Marshal(req)
 	if err != nil {
 		s.unavailable(w, "encoding an operation", err)
@@ -403,6 +428,54 @@ func (s *Server) agent(
 // JSON at worst, and room for the rest.
 const maxAnswer = 2*6*boxproto.OutputBytes + 64<<10
 
+// maxHolding bounds the bytes of every answer being read at once, whatever
+// the number of accounts: maxAnswer bounds one answer and MaxStreams an
+// account's, and this keeps the service's memory within its limit.
+const maxHolding = 32 << 20
+
+// admit holds a place for one more operation of account's under MaxStreams,
+// and returns the function that gives it up; it answers the request itself,
+// at capacity, where there is none.
+func (s *Server) admit(w http.ResponseWriter, account *boxaccount.Account) (func(), bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.MaxStreams > 0 && s.streams[account.Name] >= s.MaxStreams {
+		refuse(w, &boxproto.ProblemBody{Code: boxproto.CodeAtCapacity,
+			Message: "the account runs as many operations in its boxes as it may"})
+		return nil, false
+	}
+	if s.streams == nil {
+		s.streams = map[string]int{}
+	}
+	s.streams[account.Name]++
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.streams[account.Name]--; s.streams[account.Name] <= 0 {
+			delete(s.streams, account.Name)
+		}
+	}, true
+}
+
+// hold takes n more bytes of answers being read under maxHolding, false
+// where they would pass it.
+func (s *Server) hold(n int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.holding+n > maxHolding {
+		return false
+	}
+	s.holding += n
+	return true
+}
+
+// unhold gives up n bytes hold took.
+func (s *Server) unhold(n int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.holding -= n
+}
+
 // answerError is an answer the service does not read on. It never quotes the
 // answer: code in a box runs as its agent's user, and may write anything to
 // the agent's stdout.
@@ -415,16 +488,20 @@ const (
 	errAnswerTooLong     answerError = "the agent's answer is longer than the service reads"
 	errPastAnswer        answerError = "the agent wrote past its answer"
 	errAnswerUndecodable answerError = "the agent's answer does not decode"
+	errHoldingAnswers    answerError = "the service holds as many answers being read as it may"
 )
 
 // operation is one operation of a box's agent under way. Its stdout is read
 // through a pipe, so the service holds no more of what a box writes than it
 // has read, and the operation is stopped once the service reads no further.
 type operation struct {
+	s      *Server
 	out    *bufio.Reader
 	pipe   *io.PipeReader
 	ran    chan error
 	cancel context.CancelFunc
+	// held is what the answer holds of maxHolding until the operation ends.
+	held int
 
 	once sync.Once
 	err  error
@@ -434,7 +511,7 @@ type operation struct {
 func (s *Server) start(ctx context.Context, box *Box, stdin io.Reader) *operation {
 	ctx, cancel := context.WithCancel(ctx)
 	pr, pw := io.Pipe()
-	op := &operation{out: bufio.NewReader(pr), pipe: pr, ran: make(chan error, 1), cancel: cancel}
+	op := &operation{s: s, out: bufio.NewReader(pr), pipe: pr, ran: make(chan error, 1), cancel: cancel}
 	go func() {
 		err := s.Cluster.Run(ctx, box.Namespace, box.ID, stdin, pw)
 		_ = pw.CloseWithError(err)
@@ -452,6 +529,10 @@ func (op *operation) answer() (*boxagent.Answer, error) {
 		if len(line)+len(chunk) > maxAnswer {
 			return nil, errAnswerTooLong
 		}
+		if !op.s.hold(len(chunk)) {
+			return nil, errHoldingAnswers
+		}
+		op.held += len(chunk)
 		line = append(line, chunk...)
 		if err == nil {
 			break
@@ -473,6 +554,7 @@ func (op *operation) end() error {
 		op.cancel()
 		_ = op.pipe.Close()
 		op.err = <-op.ran
+		op.s.unhold(op.held)
 	})
 	return op.err
 }
@@ -597,6 +679,11 @@ func (s *Server) readFile(w http.ResponseWriter, r *http.Request, box *Box) erro
 	if err != nil {
 		return err
 	}
+	done, admitted := s.admit(w, accountOf(r))
+	if !admitted {
+		return nil
+	}
+	defer done()
 	op := s.start(r.Context(), box, bytes.NewReader(append(line, '\n')))
 	defer func() { _ = op.end() }()
 	a := s.answered(w, r, box, op, false)

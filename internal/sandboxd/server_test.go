@@ -762,3 +762,25 @@ func TestAReportIsOfOneCompany(t *testing.T) {
 		t.Errorf("the report of nimbus created again is %+v, want its own UID and none made", r)
 	}
 }
+
+// TestALeasePastTheServicesMaximumIsRefused holds a create to MaxLease, for
+// the running lease and the paused one alike.
+//
+// Mutation: take any positive lease, and a box asking for a year is made.
+func TestALeasePastTheServicesMaximumIsRefused(t *testing.T) {
+	s := newService(t)
+	s.MaxLease = time.Hour
+	for _, leases := range [][2]float64{{3601, 60}, {60, 3601}, {365 * 24 * 3600, 365 * 24 * 3600}} {
+		status, _, body := s.call(t, tokenNimbus, http.MethodPost, boxproto.RouteCreate, boxproto.CreateBox{
+			Owner: ownerA, Turn: "t", LeaseSeconds: leases[0], PausedLeaseSeconds: leases[1],
+		})
+		if status != http.StatusBadRequest || codeOf(t, body) != boxproto.CodeInvalid {
+			t.Errorf("a create with leases %v answered %d %s, want 400 invalid", leases, status, body)
+		}
+	}
+	if status, _, body := s.call(t, tokenNimbus, http.MethodPost, boxproto.RouteCreate, boxproto.CreateBox{
+		Owner: ownerA, Turn: "t", LeaseSeconds: 3600, PausedLeaseSeconds: 3600,
+	}); status != http.StatusCreated {
+		t.Errorf("a create with leases at the maximum answered %d %s", status, body)
+	}
+}

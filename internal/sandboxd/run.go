@@ -36,6 +36,10 @@ type Options struct {
 	ProbeListen string
 	// MaxBoxes bounds the boxes the service runs across every account.
 	MaxBoxes int
+	// MaxLease bounds the leases a box may be made with.
+	MaxLease time.Duration
+	// MaxStreams bounds the operations each account runs in its boxes at once.
+	MaxStreams int
 	// AgentImage is the service's own image.
 	AgentImage string
 	// ReadyWithin bounds how long a box may take to start.
@@ -75,6 +79,8 @@ func Run(ctx context.Context, config *rest.Config, opts *Options, log *slog.Logg
 		Cluster:    &Kube{Client: client, Config: config, AgentImage: opts.AgentImage, ReadyWithin: opts.ReadyWithin},
 		Accounts:   accounts,
 		MaxBoxes:   opts.MaxBoxes,
+		MaxLease:   opts.MaxLease,
+		MaxStreams: opts.MaxStreams,
 		AgentImage: opts.AgentImage,
 		Log:        log,
 	}
@@ -104,7 +110,8 @@ func Run(ctx context.Context, config *rest.Config, opts *Options, log *slog.Logg
 		errs <- serveUntil(ctx, protocol, func(l net.Listener) error { return protocol.ServeTLS(l, "", "") })
 	}()
 	ready.Store(true)
-	log.Info("serving boxes", "listen", opts.Listen, "namespace", opts.Namespace, "maxBoxes", opts.MaxBoxes)
+	log.Info("serving boxes", "listen", opts.Listen, "namespace", opts.Namespace, "maxBoxes", opts.MaxBoxes,
+		"maxLease", opts.MaxLease.String(), "maxStreamsPerCompany", opts.MaxStreams)
 	select {
 	case <-ctx.Done():
 		return nil

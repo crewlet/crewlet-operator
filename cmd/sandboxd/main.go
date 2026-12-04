@@ -86,6 +86,10 @@ func serve(args []string) error {
 	fs.StringVar(&opts.KeyFile, "tls-key-file", "/etc/crewlet-sandboxd/tls/tls.key", "the certificate's key")
 	fs.StringVar(&opts.ProbeListen, "probe-listen", ":8081", "the address /healthz and /readyz are served on")
 	fs.IntVar(&opts.MaxBoxes, "max-boxes", 20, "the most boxes the service runs at once across every company")
+	fs.DurationVar(&opts.MaxLease, "max-lease", 24*time.Hour,
+		"the longest lease, running or paused, a box may be made with: a create asking for more is refused")
+	fs.IntVar(&opts.MaxStreams, "max-streams-per-company", 16,
+		"the most operations (commands, file reads and writes, pauses) each company may run in its boxes at once")
 	fs.StringVar(&opts.AgentImage, "agent-image", "", "the service's own image, whose agent every box runs")
 	fs.DurationVar(&opts.ReadyWithin, "ready-within", 45*time.Second,
 		"how long a box may take to start before it is given up: below the minute the engine waits for one")
@@ -101,6 +105,10 @@ func serve(args []string) error {
 		return errors.New("--agent-image names the service's own image, whose agent every box runs")
 	case opts.MaxBoxes < 1:
 		return errors.New("--max-boxes is at least 1")
+	case opts.MaxLease <= 0:
+		return errors.New("--max-lease is positive")
+	case opts.MaxStreams < 1:
+		return errors.New("--max-streams-per-company is at least 1")
 	}
 	config, err := ctrlconfig.GetConfig()
 	if err != nil {

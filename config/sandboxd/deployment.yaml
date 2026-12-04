@@ -33,6 +33,8 @@ spec:
         - serve
         - --agent-image=$(AGENT_IMAGE)
         - --max-boxes=20
+        - --max-lease=24h
+        - --max-streams-per-company=16
         env:
         - name: POD_NAMESPACE
           valueFrom:
