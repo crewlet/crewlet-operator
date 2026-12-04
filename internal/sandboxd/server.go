@@ -30,6 +30,9 @@ type Cluster interface {
 	Box(ctx context.Context, namespace, id string) (*Box, error)
 	// Boxes are every box in namespace.
 	Boxes(ctx context.Context, namespace string) ([]Box, error)
+	// RemoveEnded removes every box pod in namespace whose box ended on its
+	// own, its container gone, which no request names any more.
+	RemoveEnded(ctx context.Context, namespace string) error
 	// RemoveBox removes box id and its files; nil where it is gone already.
 	RemoveBox(ctx context.Context, namespace, id string) error
 	// SetState records whether box id is paused.

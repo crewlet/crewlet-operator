@@ -46,13 +46,16 @@ func (s *Server) Load(ctx context.Context, reporter Reporter) error {
 	return nil
 }
 
-// Sweep reads every account's boxes once: it removes each box no request
-// has touched for its lease, counts the seconds each box existed since the
+// Sweep reads every account's boxes once: it removes the pods of boxes that
+// ended on their own and each box no request has touched for its lease, counts the seconds each box existed since the
 // last sweep, and reports each account. A box first seen counts as touched
 // now. It returns the first failure and goes on past it.
 func (s *Server) Sweep(ctx context.Context, since time.Duration, reporter Reporter) error {
 	var failed []error
 	for _, account := range s.Accounts.All() {
+		if err := s.Cluster.RemoveEnded(ctx, account.Settings.BoxesNamespace); err != nil {
+			failed = append(failed, err)
+		}
 		boxes, err := s.Cluster.Boxes(ctx, account.Settings.BoxesNamespace)
 		if err != nil {
 			failed = append(failed, err)

@@ -168,6 +168,24 @@ func (k *Kube) Boxes(ctx context.Context, namespace string) ([]Box, error) {
 	return out, nil
 }
 
+// RemoveEnded implements Cluster: a pod that failed or exited is a box
+// gone to the protocol (boxOf), and would otherwise stay for the
+// namespace's life.
+func (k *Kube) RemoveEnded(ctx context.Context, namespace string) error {
+	pods, err := k.Client.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{LabelSelector: boxSelector})
+	if err != nil {
+		return err
+	}
+	var failed []error
+	for i := range pods.Items {
+		p := &pods.Items[i]
+		if p.DeletionTimestamp == nil && (p.Status.Phase == corev1.PodFailed || p.Status.Phase == corev1.PodSucceeded) {
+			failed = append(failed, k.RemoveBox(ctx, namespace, p.Name))
+		}
+	}
+	return errors.Join(failed...)
+}
+
 // RemoveBox implements Cluster: at once, since a box's files go with it.
 func (k *Kube) RemoveBox(ctx context.Context, namespace, id string) error {
 	err := k.Client.CoreV1().Pods(namespace).Delete(ctx, id, metav1.DeleteOptions{GracePeriodSeconds: new(int64(0))})

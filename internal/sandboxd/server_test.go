@@ -53,6 +53,8 @@ type fakeCluster struct {
 	mu     sync.Mutex
 	boxes  map[string]*fakeBox
 	noRoom bool
+	// reaped counts the sweeps that removed ended boxes' pods.
+	reaped int
 }
 
 func (f *fakeCluster) MakeBox(_ context.Context, account *boxaccount.Account, id string, req *boxproto.CreateBox) (*Box, error) {
@@ -124,6 +126,13 @@ func (f *fakeCluster) Boxes(_ context.Context, namespace string) ([]Box, error) 
 		}
 	}
 	return out, nil
+}
+
+func (f *fakeCluster) RemoveEnded(context.Context, string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reaped++
+	return nil
 }
 
 func (f *fakeCluster) RemoveBox(_ context.Context, namespace, id string) error {
@@ -567,6 +576,9 @@ func TestASweepRemovesWhatNobodyTouchesAndReportsEachAccount(t *testing.T) {
 	gone := func(token string, b boxproto.Box) bool {
 		status, _, _ := s.call(t, token, http.MethodGet, boxproto.RouteBox, nil, b.ID)
 		return status == http.StatusNotFound
+	}
+	if s.cluster.reaped != 2 {
+		t.Errorf("a sweep removed the ended boxes' pods of %d accounts, want both", s.cluster.reaped)
 	}
 	if !gone(tokenNimbus, idle) || gone(tokenNimbus, busy) || gone(tokenAcme, paused) {
 		t.Errorf("after 17 minutes: the idle box gone %v (want true), the touched one %v, the paused one %v (want false)",

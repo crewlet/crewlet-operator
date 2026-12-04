@@ -1,13 +1,17 @@
 package sandboxd
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes/fake"
 
 	"github.com/crewlet/crewlet-operator/internal/boxproto"
 )
@@ -112,5 +116,45 @@ func TestABoxThatCannotStartIsToldFromOneThatMayYet(t *testing.T) {
 		if failed != c.failed || !strings.Contains(why, c.why) || (c.why == "" && why != "") {
 			t.Errorf("%s: read as %q, failed %v; want %q, %v", name, why, failed, c.why, c.failed)
 		}
+	}
+}
+
+// TestASweepRemovesThePodsOfBoxesThatEndedOnTheirOwn holds Kube to removing
+// a box pod that failed or exited, which is no box any more, and leaving a
+// running one and a pod that is no box of the service's.
+func TestASweepRemovesThePodsOfBoxesThatEndedOnTheirOwn(t *testing.T) {
+	account := testAccount("nimbus", 2)
+	pod := func(name string, phase corev1.PodPhase) *corev1.Pod {
+		p := boxPod(account, name, &boxproto.CreateBox{Owner: "n", Turn: "t", LeaseSeconds: 1, PausedLeaseSeconds: 1}, "img")
+		p.Status.Phase = phase
+		return p
+	}
+	other := &corev1.Pod{Namespace: account.Settings.BoxesNamespace, Name: "not-a-box",
+		Status: corev1.PodStatus{Phase: corev1.PodFailed}}
+	client := fake.NewClientset(pod("box-running", corev1.PodRunning), pod("box-failed", corev1.PodFailed),
+		pod("box-exited", corev1.PodSucceeded), other)
+	k := &Kube{Client: client}
+	ctx := context.Background()
+	if err := k.RemoveEnded(ctx, account.Settings.BoxesNamespace); err != nil {
+		t.Fatal(err)
+	}
+	pods, err := client.CoreV1().Pods(account.Settings.BoxesNamespace).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	left := make([]string, 0, len(pods.Items))
+	for i := range pods.Items {
+		left = append(left, pods.Items[i].Name)
+	}
+	slices.Sort(left)
+	if !slices.Equal(left, []string{"box-running", "not-a-box"}) {
+		t.Errorf("after the sweep the namespace holds %v, want the running box and the pod that is none", left)
+	}
+	boxes, err := k.Boxes(ctx, account.Settings.BoxesNamespace)
+	if err != nil || len(boxes) != 1 || boxes[0].ID != "box-running" {
+		t.Errorf("the boxes are %v (%v), want the running one alone", boxes, err)
+	}
+	if _, err := k.Box(ctx, account.Settings.BoxesNamespace, "not-a-box"); !errors.Is(err, ErrGone) {
+		t.Errorf("a pod that is no box of the service's reads as one: %v", err)
 	}
 }
