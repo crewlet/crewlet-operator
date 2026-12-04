@@ -60,7 +60,8 @@ const boxServiceBindingName = "crewlet-box-service"
 // one is made half a year before the current one lapses and given to the
 // engines beside it, which read it as they roll, and issues the certificate
 // once the current one cannot cover a whole one, so no engine is served a
-// certificate it does not trust.
+// certificate it does not trust; the one it took over from stays trusted for
+// a renewal period, while the service still serves what it issued.
 const (
 	boxServiceCAValidity   = 2 * 365 * 24 * time.Hour
 	boxServiceCAAhead      = 180 * 24 * time.Hour
@@ -77,13 +78,16 @@ const (
 )
 
 // The keys of the operator's Secret of a box service's authorities, in the
-// operator's own namespace: the authority that issues the certificate, and
-// the next one, while there is one.
+// operator's own namespace: the authority that issues the certificate, the
+// next one, while there is one, and the one handed over from, without its
+// key, with when the engines stop trusting it.
 const (
-	caCertKey   = "ca.crt"
-	caKeyKey    = "ca.key"
-	nextCertKey = "next.crt"
-	nextKeyKey  = "next.key"
+	caCertKey        = "ca.crt"
+	caKeyKey         = "ca.key"
+	nextCertKey      = "next.crt"
+	nextKeyKey       = "next.key"
+	previousCertKey  = "previous.crt"
+	previousUntilKey = "previous.until"
 )
 
 // boxServiceCADir is where an engine pod of a class with a box service reads
@@ -305,6 +309,9 @@ func (r *CompanyReconciler) writeServiceSecret(
 	return nil
 }
 
+// pemCertificate is the type of a certificate's PEM block.
+const pemCertificate = "CERTIFICATE"
+
 // boxServiceNames are the names the service's certificate holds, and the only
 // ones its authorities may vouch for.
 func boxServiceNames(host string) []string { return []string{host, host + ".cluster.local"} }
@@ -321,7 +328,7 @@ func (a *authority) pem() (cert, key []byte, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: a.cert.Raw}),
+	return pem.EncodeToMemory(&pem.Block{Type: pemCertificate, Bytes: a.cert.Raw}),
 		pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}), nil
 }
 
@@ -329,11 +336,17 @@ func (a *authority) pem() (cert, key []byte, err error) {
 // as of now: the authority that issues, made where there is none, followed
 // by the next one, made boxServiceCAAhead before the current one lapses,
 // which takes its place once the current one cannot cover a whole
-// certificate.
+// certificate. The one it took the place of stays trusted, its key dropped,
+// for boxServiceCertRenew: the service serves the certificate it issued
+// until it reads the new one, and restarted engines trust only the bundle.
 func rotateBoxServiceAuthorities(data map[string][]byte, names []string, now time.Time) (map[string][]byte, error) {
 	current := parseAuthority(data[caCertKey], data[caKeyKey], names, now)
 	next := parseAuthority(data[nextCertKey], data[nextKeyKey], names, now)
+	previous, until := parsePreviousAuthority(data, names, now)
 	if current == nil || now.Add(boxServiceCertValidity).After(current.cert.NotAfter) {
+		if current != nil {
+			previous, until = current.cert, now.Add(boxServiceCertRenew)
+		}
 		current, next = next, nil
 	}
 	var err error
@@ -356,14 +369,33 @@ func rotateBoxServiceAuthorities(data map[string][]byte, names []string, now tim
 			return nil, err
 		}
 	}
+	if previous != nil {
+		out[previousCertKey] = pem.EncodeToMemory(&pem.Block{Type: pemCertificate, Bytes: previous.Raw})
+		out[previousUntilKey] = []byte(until.UTC().Format(time.RFC3339))
+	}
 	return out, nil
+}
+
+// parsePreviousAuthority is the authority data holds as handed over from,
+// and until when it is trusted; nil once that has passed, or where data
+// holds none for names that is valid now.
+func parsePreviousAuthority(data map[string][]byte, names []string, now time.Time) (*x509.Certificate, time.Time) {
+	until, err := time.Parse(time.RFC3339, string(data[previousUntilKey]))
+	if err != nil || !now.Before(until) {
+		return nil, time.Time{}
+	}
+	cert := parseAuthorityCert(data[previousCertKey], names, now)
+	if cert == nil {
+		return nil, time.Time{}
+	}
+	return cert, until
 }
 
 // issueBoxServiceCert returns the service's TLS data for host as of now: the
 // certificate data holds where the issuing authority of authorities signed it
 // and it names host and lapses no sooner than boxServiceCertRenew, else one
 // that authority issues again. Its ca.crt is every authority the engines are
-// to trust: the issuing one, and the next.
+// to trust: the issuing one, the next, and the one handed over from.
 func issueBoxServiceCert(data, authorities map[string][]byte, host string, now time.Time) (map[string][]byte, error) {
 	caCert, err := parseCert(authorities[caCertKey])
 	if err != nil {
@@ -373,7 +405,7 @@ func issueBoxServiceCert(data, authorities map[string][]byte, host string, now t
 	if err != nil {
 		return nil, err
 	}
-	trusted := slices.Concat(authorities[caCertKey], authorities[nextCertKey])
+	trusted := slices.Concat(authorities[caCertKey], authorities[nextCertKey], authorities[previousCertKey])
 	if leaf, err := parseCert(data[tlsCertKey]); err == nil && leaf.CheckSignatureFrom(caCert) == nil &&
 		slices.Contains(leaf.DNSNames, host) && now.Add(boxServiceCertRenew).Before(leaf.NotAfter) {
 		if _, err := parseKey(data[tlsKeyKey]); err == nil {
@@ -408,7 +440,7 @@ func issueBoxServiceCert(data, authorities map[string][]byte, host string, now t
 		return nil, err
 	}
 	return map[string][]byte{
-		tlsCertKey: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}),
+		tlsCertKey: pem.EncodeToMemory(&pem.Block{Type: pemCertificate, Bytes: der}),
 		tlsKeyKey:  pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}),
 		tlsCAKey:   trusted,
 	}, nil
@@ -424,8 +456,8 @@ func minTime(a, b time.Time) time.Time {
 // parseAuthority is the authority of certData and keyData, nil where they
 // hold none for names alone, under constraintsFor, that is valid now.
 func parseAuthority(certData, keyData []byte, names []string, now time.Time) *authority {
-	cert, err := parseCert(certData)
-	if err != nil || !cert.IsCA || !now.Before(cert.NotAfter) || !constrainedTo(cert, names) {
+	cert := parseAuthorityCert(certData, names, now)
+	if cert == nil {
 		return nil
 	}
 	key, err := parseKey(keyData)
@@ -436,6 +468,16 @@ func parseAuthority(certData, keyData []byte, names []string, now time.Time) *au
 		return nil
 	}
 	return &authority{cert: cert, key: key}
+}
+
+// parseAuthorityCert is the authority certificate of certData, nil where it
+// holds none for names alone, under constraintsFor, that is valid now.
+func parseAuthorityCert(certData []byte, names []string, now time.Time) *x509.Certificate {
+	cert, err := parseCert(certData)
+	if err != nil || !cert.IsCA || !now.Before(cert.NotAfter) || !constrainedTo(cert, names) {
+		return nil
+	}
+	return cert
 }
 
 func parseCert(data []byte) (*x509.Certificate, error) {

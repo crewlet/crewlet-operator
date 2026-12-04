@@ -431,3 +431,60 @@ func TestABoxServiceReportIsCopiedWithinTheStatusBounds(t *testing.T) {
 		}
 	}
 }
+
+// TestABoxServiceAuthorityStaysTrustedARenewalPeriodPastItsHandOver walks an
+// authority past its hand-over: an engine that restarts on the new
+// authorities still trusts the certificate the service serves until it
+// reads the one issued with them, and the authority handed over from leaves
+// the engines' trust a renewal period later, its key never kept.
+//
+// Mutation: give the engines the issuing and next authorities alone, and at
+// the hand-over the certificate the service still serves does not verify.
+func TestABoxServiceAuthorityStaysTrustedARenewalPeriodPastItsHandOver(t *testing.T) {
+	const host = "crewlet-sandboxd.crewlet-sandboxd.svc"
+	names := boxServiceNames(host)
+	start := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	cas, err := rotateBoxServiceAuthorities(nil, names, start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tls, err := issueBoxServiceCert(nil, cas, host, start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := slices.Clone(cas[caCertKey])
+	var handedOver time.Time
+	for at := start; at.Before(start.Add(3 * 365 * 24 * time.Hour)); at = at.Add(24 * time.Hour) {
+		served := tls[tlsCertKey]
+		if cas, err = rotateBoxServiceAuthorities(cas, names, at); err != nil {
+			t.Fatal(err)
+		}
+		if tls, err = issueBoxServiceCert(tls, cas, host, at); err != nil {
+			t.Fatal(err)
+		}
+		if err := verifyLeaf(tls[tlsCAKey], served, host, at); err != nil {
+			t.Fatalf("at %s an engine restarted on the new authorities refuses the certificate the service still serves: %v",
+				at.Format(time.DateOnly), err)
+		}
+		if _, ok := cas["previous.key"]; ok {
+			t.Fatal("the authority handed over from keeps its key")
+		}
+		trustsFirst := bytes.Contains(tls[tlsCAKey], first)
+		if handedOver.IsZero() && !bytes.Equal(cas[caCertKey], first) {
+			handedOver = at
+		}
+		switch {
+		case handedOver.IsZero() && !trustsFirst:
+			t.Fatalf("at %s the engines no longer trust the issuing authority", at.Format(time.DateOnly))
+		case !handedOver.IsZero() && at.Before(handedOver.Add(boxServiceCertRenew)) && !trustsFirst:
+			t.Fatalf("at %s, %s after the hand-over, the engines no longer trust the authority handed over from",
+				at.Format(time.DateOnly), at.Sub(handedOver))
+		case !handedOver.IsZero() && !at.Before(handedOver.Add(boxServiceCertRenew)) && trustsFirst:
+			t.Fatalf("at %s, %s after the hand-over, the engines still trust the authority handed over from",
+				at.Format(time.DateOnly), at.Sub(handedOver))
+		}
+	}
+	if handedOver.IsZero() {
+		t.Error("in three years the first authority never handed over")
+	}
+}

@@ -1553,8 +1553,11 @@ service:
   lapses the operator makes the next one and gives it to the engines beside
   it, and three months before, once the current one can no longer cover a
   whole certificate, the next one issues the service's certificate: the
-  engines trusted it long before, so the hand-over interrupts no call. A Secret of that name the operator did
-  not make is the platform's own certificate, from cert-manager say: the
+  engines trusted it long before, so the hand-over interrupts no call. The
+  authority handed over from stays in `ca.crt`, its key dropped, for a
+  month more, so an engine pod that restarts on the new authorities still
+  trusts the certificate the service serves until it reads the new one. A
+  Secret of that name the operator did not make is the platform's own certificate, from cert-manager say: the
   operator leaves it as it is and gives the engines its `ca.crt`.
 - **Network.** Under `networkPolicy.mode: Isolated` the engine pods may
   reach the service's namespace on its port, and the boxes namespace's
