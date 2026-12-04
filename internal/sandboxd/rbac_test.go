@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	authorizationv1 "k8s.io/api/authorization/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -163,6 +164,31 @@ func TestTheServiceMakesBoxesOnlyInABoxesNamespace(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	review := func(namespace, resource, subresource, verb string) bool {
+		t.Helper()
+		review, err := admin.AuthorizationV1().SubjectAccessReviews().Create(ctx, &authorizationv1.SubjectAccessReview{
+			Spec: authorizationv1.SubjectAccessReviewSpec{
+				User:   serviceUser,
+				Groups: []string{"system:serviceaccounts", "system:serviceaccounts:" + serviceNS, "system:authenticated"},
+				ResourceAttributes: &authorizationv1.ResourceAttributes{
+					Namespace: namespace, Resource: resource, Subresource: subresource, Verb: verb,
+				},
+			},
+		}, metav1.CreateOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return review.Status.Allowed
+	}
+	// The API server's authorizer reads role bindings from a cache of its
+	// own, which takes a moment to see the one just made.
+	deadline := time.Now().Add(30 * time.Second)
+	for !review(boxesNS, resPods, "", verbCreate) {
+		if time.Now().After(deadline) {
+			t.Fatal("the role binding never granted the service its boxes namespace")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 	for _, c := range []struct {
 		namespace, resource, subresource, verb string
 		allowed                                bool
@@ -186,24 +212,11 @@ func TestTheServiceMakesBoxesOnlyInABoxesNamespace(t *testing.T) {
 		{"", resPods, "", verbList, false},
 		{"", resNamespaces, "", verbList, false},
 	} {
-		review, err := admin.AuthorizationV1().SubjectAccessReviews().Create(ctx, &authorizationv1.SubjectAccessReview{
-			Spec: authorizationv1.SubjectAccessReviewSpec{
-				User:   serviceUser,
-				Groups: []string{"system:serviceaccounts", "system:serviceaccounts:" + serviceNS, "system:authenticated"},
-				ResourceAttributes: &authorizationv1.ResourceAttributes{
-					Namespace: c.namespace, Resource: c.resource, Subresource: c.subresource, Verb: c.verb,
-				},
-			},
-		}, metav1.CreateOptions{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if review.Status.Allowed != c.allowed {
+		if allowed := review(c.namespace, c.resource, c.subresource, c.verb); allowed != c.allowed {
 			t.Errorf("the service may %s %s/%s in %q: %v, want %v", c.verb, c.resource, c.subresource, c.namespace,
-				review.Status.Allowed, c.allowed)
+				allowed, c.allowed)
 		}
 	}
-
 	impersonated := rest.CopyConfig(cfg)
 	impersonated.Impersonate = rest.ImpersonationConfig{
 		UserName: serviceUser, Groups: []string{"system:serviceaccounts", "system:serviceaccounts:" + serviceNS},
