@@ -1467,7 +1467,7 @@ spec:
       memory: 2Gi                   # unset is 2Gi
       ephemeralStorage: 10Gi        # unset is 10Gi
     maxBoxesPerCompany: 2           # unset is 2
-    tokenRotationSeconds: 7776000   # 90 days; unset rotates no token on a schedule
+    tokenRotationSeconds: 7776000   # 90 days; unset is 30 days
 ```
 
 The company document places every run in the remote cell: its
@@ -1503,17 +1503,23 @@ and holds it in two places:
   `crewlet.ai/next-token-since` and `crewlet.ai/retiring-tokens-since` are
   the operator's record of a rotation.
 
-The account is written before the token Secret, so the service knows a token
-before the engine presents it. A rotation, every `tokenRotationSeconds`,
-keeps a window in which the service accepts both tokens:
+Every new token's digest is written into the account first, and the engine
+is given the token once the service's report lists the token's id (the
+report names the ids of the tokens the service holds, never a token or a
+digest), or a minute later where the service has not reported it: the
+engine never presents a token the service does not know yet. A new company's
+document waits for its first token that long. A rotation, every
+`tokenRotationSeconds` (30 days unset), keeps a window in which the service
+accepts both tokens:
 
 1. the new token's digest is added to the account beside the old one;
-2. a minute later, the engine is given the new token, through its store and
-   without a restart;
+2. once the service holds it, a minute later at the latest, the engine is
+   given the new token, through its store and without a restart;
 3. an hour later, the old digest leaves the account.
 
 A token whose digest leaves the account, or the account itself, is replaced
-at once: that is how a token that leaked is withdrawn. A box belongs to the
+as soon as the service holds the new one: that is how a token that leaked
+is withdrawn. A box belongs to the
 company, not to the token that made it, so a rotation leaves every box
 reachable. The operator deletes the account when the class stops naming a
 box service or moves its `namespace` (where it writes it again), and when

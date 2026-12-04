@@ -184,7 +184,7 @@ func (r *CompanyReconciler) withdrawBoxService(ctx context.Context, boxes string
 	case err != nil && !apierrors.IsNotFound(err) && !apierrors.IsForbidden(err):
 		return fmt.Errorf("reading RoleBinding %s/%s: %w", boxes, boxServiceBindingName, err)
 	}
-	for _, kind := range []string{"Pod", "Secret"} {
+	for _, kind := range []string{"Pod", secretGVK.Kind} {
 		list := &metav1.PartialObjectMetadataList{}
 		list.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind(kind + "List"))
 		if err := r.APIReader.List(ctx, list, client.InNamespace(boxes),
@@ -233,7 +233,7 @@ func (r *CompanyReconciler) reconcileBoxServiceTLS(ctx context.Context, class *c
 		return nil, err
 	}
 	if cas != nil && cas.Labels[managedByLabel] != FieldOwner {
-		return nil, fmt.Errorf("Secret %s, where the operator keeps the box service's authorities, is not the operator's", caKey)
+		return nil, fmt.Errorf("the operator did not make Secret %s, where it keeps the box service's authorities", caKey)
 	}
 	now := time.Now()
 	host := boxServiceHost(s)
@@ -563,24 +563,32 @@ func boxServiceEgress(class *crewletaiv1alpha1.EngineClass) []*networkingv1ac.Ne
 	}
 }
 
-// reportBoxService copies the service's report of the Company onto its
-// status, and says on BoxServiceReported whether it is fresh, or why there
-// is none: a grant the operator could not make (notBound), or a service
-// that wrote none lately. Neither holds anything back. A report of another
-// UID is of an earlier Company of the name, and none of this one's.
-func (r *CompanyReconciler) reportBoxService(
-	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, account types.NamespacedName,
-	notBound string,
-) error {
+// readBoxServiceReport reads the service's report of the Company at
+// account, false where there is none of it. A report of another UID is of an
+// earlier Company of the name, and none of this one's.
+func (r *CompanyReconciler) readBoxServiceReport(
+	ctx context.Context, c *crewletaiv1alpha1.Company, account types.NamespacedName,
+) (boxaccount.Report, bool, error) {
 	cm := &corev1.ConfigMap{}
 	err := r.APIReader.Get(ctx, account, cm)
 	if err != nil && !apierrors.IsNotFound(err) && !apierrors.IsForbidden(err) {
-		return fmt.Errorf("reading the box service's report %s: %w", account, err)
+		return boxaccount.Report{}, false, fmt.Errorf("reading the box service's report %s: %w", account, err)
 	}
 	var report boxaccount.Report
 	read := err == nil && cm.Labels[boxaccount.ReportLabel] == boxaccount.LabelValue &&
 		json.Unmarshal([]byte(cm.Data[boxaccount.ReportKey]), &report) == nil && !report.ReportedAt.IsZero() &&
 		report.UID == string(c.UID)
+	return report, read, nil
+}
+
+// reportBoxService copies the service's report of the Company onto its
+// status, and says on BoxServiceReported whether it is fresh, or why there
+// is none: a grant the operator could not make (notBound), or a service
+// that wrote none lately. Neither holds anything back.
+func reportBoxService(
+	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, account types.NamespacedName,
+	notBound string, report *boxaccount.Report, read bool,
+) {
 	if read {
 		c.Status.BoxService = crewletaiv1alpha1.BoxServiceStatus{
 			ReportedAt: &metav1.Time{Time: report.ReportedAt},
@@ -610,7 +618,6 @@ func (r *CompanyReconciler) reportBoxService(
 			s.Namespace, s.ServiceName, report.Boxes, report.MaxBoxes)
 	}
 	meta.SetStatusCondition(&c.Status.Conditions, condition)
-	return nil
 }
 
 // clearBoxServiceStatus removes what a class's box service reported, where

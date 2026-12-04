@@ -76,10 +76,10 @@ type BoxServiceSettings struct {
 
 	// tokenRotationSeconds is how long a company's engine presents one token
 	// before the operator rotates it. A rotation adds the new token's
-	// digest to the company's account, gives the engine the token a minute
-	// later, through its secret store and without a restart, and removes
-	// the old digest an hour after that. Unset, a token is replaced only
-	// when its digest leaves the account.
+	// digest to the company's account, gives the engine the token once the
+	// service reports holding it (a minute later at the latest), through its
+	// secret store and without a restart, and removes the old digest an hour
+	// after that. Unset is 2592000 (30 days).
 	// +optional
 	// +kubebuilder:validation:Minimum=86400
 	TokenRotationSeconds int32 `json:"tokenRotationSeconds,omitempty"`

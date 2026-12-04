@@ -102,7 +102,11 @@ func TestBoxServiceRightsAreOptIn(t *testing.T) {
 
 // changesOwnOnly is the refusal of a change to an object the operator did
 // not make.
-const changesOwnOnly = "the operator changes or deletes only objects labelled app.kubernetes.io/managed-by=crewlet-operator"
+const changesOwnOnly = "the operator changes or deletes only objects labelled " +
+	managedByKey + "=crewlet-operator"
+
+// managedByKey is the label naming who manages an object.
+const managedByKey = "app.kubernetes.io/managed-by"
 
 // TestManagerRemovesABoxServicesBoxesFromABoxesNamespaceAlone holds the
 // manager, beside its own objects, to deleting only a box service's pods and
@@ -113,7 +117,7 @@ func TestManagerRemovesABoxServicesBoxesFromABoxesNamespaceAlone(t *testing.T) {
 	boxes := namespace(t, "rm-"+tenantName+"-box", companyNamespaceLabels("boxes")).Name
 	workload := namespace(t, "rm-"+tenantName, companyNamespaceLabels("workload")).Name
 	other := namespace(t, "rm-not-a-company", nil).Name
-	byService := map[string]string{"app.kubernetes.io/managed-by": boxService}
+	byService := map[string]string{managedByKey: boxService}
 	secret := func(ns, name string, labels map[string]string) *corev1.Secret {
 		t.Helper()
 		s := &corev1.Secret{Namespace: ns, Name: name, Labels: labels}
@@ -147,8 +151,9 @@ func TestManagerRemovesABoxServicesBoxesFromABoxesNamespaceAlone(t *testing.T) {
 		"the service's Secret in a workload namespace":   secret(workload, "box-2-env", byService),
 		"the service's pod in a workload namespace":      pod(workload, "box-2", byService),
 		"the service's Secret in no company's namespace": secret(other, "box-3-env", byService),
-		"another's Secret in a boxes namespace":          secret(boxes, "platform", map[string]string{"app.kubernetes.io/managed-by": "platform"}),
-		"an unlabelled pod in a boxes namespace":         pod(boxes, "unlabelled", nil),
+		"another's Secret in a boxes namespace": secret(boxes, "kept-by-another",
+			map[string]string{managedByKey: "another-controller"}),
+		"an unlabelled pod in a boxes namespace": pod(boxes, "unlabelled", nil),
 	} {
 		t.Run("refuses to delete "+name, func(t *testing.T) {
 			expect(t, m.Delete(ctx, obj), changesOwnOnly)
@@ -231,7 +236,7 @@ func TestConfigSandboxdInstallsWhatTheChartDoes(t *testing.T) {
 		t.Errorf("config/sandboxd's Role grants %+v, the chart's %+v", config.role, chart.role.Rules)
 	}
 	flags := func(d *appsv1.Deployment) []string {
-		var out []string
+		out := make([]string, 0, len(d.Spec.Template.Spec.Containers[0].Args))
 		for _, arg := range d.Spec.Template.Spec.Containers[0].Args {
 			name, _, _ := strings.Cut(arg, "=")
 			out = append(out, name)
@@ -240,7 +245,8 @@ func TestConfigSandboxdInstallsWhatTheChartDoes(t *testing.T) {
 		return out
 	}
 	if config.deployment == nil || !slices.Equal(flags(config.deployment), flags(chart.deployment)) {
-		t.Errorf("config/sandboxd's service runs with %v, the chart's with %v", flags(config.deployment), flags(chart.deployment))
+		t.Errorf("config/sandboxd's service runs with %v, the chart's with %v",
+			flags(config.deployment), flags(chart.deployment))
 	}
 	volumes := func(d *appsv1.Deployment) []corev1.Volume { return d.Spec.Template.Spec.Volumes }
 	if !reflect.DeepEqual(volumes(config.deployment), volumes(chart.deployment)) {

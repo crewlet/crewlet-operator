@@ -170,9 +170,13 @@ var _ = Describe("Box service", Ordered, func() {
 	})
 
 	It("makes, drives and removes a box with the company's own token, and holds the company to its count", func() {
+		// The engine is given its token once the service reports holding it.
 		token := &corev1.Secret{}
 		tokenKey := types.NamespacedName{Namespace: boxesWorkload, Name: boxesCompany + "-box-service"}
-		Expect(k8sClient.Get(ctx, tokenKey, token)).To(Succeed())
+		Eventually(func(g Gomega) {
+			g.Expect(k8sClient.Get(ctx, tokenKey, token)).To(Succeed())
+			g.Expect(token.Data).To(HaveKey("token"))
+		}).Should(Succeed())
 		certs := &corev1.Secret{}
 		certsKey := types.NamespacedName{Namespace: sandboxdNS, Name: sandboxdName + "-tls"}
 		Expect(k8sClient.Get(ctx, certsKey, certs)).To(Succeed())

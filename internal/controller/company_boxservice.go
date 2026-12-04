@@ -2,6 +2,7 @@ package controller
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -9,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -50,10 +52,17 @@ const (
 	boxServiceNextSinceAnno    = "crewlet.ai/next-token-since"
 	boxServiceRetiringSinceAno = "crewlet.ai/retiring-tokens-since"
 
-	// boxServicePropagation is how long a rotation's new token is in the
-	// account before the engine is given it: long enough for the service's
-	// watch of its account Secrets to have loaded it.
+	// boxServicePropagation is how long a new token is in the account
+	// before the engine is given it, where the service has not reported it
+	// sooner: long enough for the service's watch of its account Secrets to
+	// have loaded it.
 	boxServicePropagation = time.Minute
+	// boxServiceLoadPoll is how often the operator reads the service's report
+	// while a new token waits for it.
+	boxServiceLoadPoll = 5 * time.Second
+	// defaultBoxServiceTokenRotation is how long the engine presents one
+	// token where the class names no tokenRotationSeconds.
+	defaultBoxServiceTokenRotation = 30 * 24 * time.Hour
 	// boxServiceOverlap is how long an old token stays accepted after the
 	// engine is given the new one: the secret sync pushes it within seconds
 	// of the write, and an hour covers the retries of a sync that failed.
@@ -110,15 +119,17 @@ func newBoxServiceToken() (boxToken, error) {
 }
 
 // step moves a Company's tokens on as of now, with the digests the account
-// holds by token id: a first token, or one for a token whose digest left the
-// account, at once; a rotation's new token into the account first and to the
-// engine boxServicePropagation later; and the old digests out
-// boxServiceOverlap after that. It updates the rotation and returns the
-// digests the account is to hold and how soon the next step is due (0 for
-// none). A token whose digest the account does not hold is never given to
-// the engine: removing its digest is how a leaked token is withdrawn.
+// holds by token id and loaded, whether the service reports holding a
+// token's: every new token (a first one, one for a token whose digest left
+// the account, a rotation's) goes into the account first and to the engine
+// once the service holds it, or boxServicePropagation later at the latest;
+// a rotation's old digests leave boxServiceOverlap after that. It updates
+// the rotation and returns the digests the account is to hold and how soon
+// the next step is due (0 for none). A token whose digest the account does
+// not hold is never given to the engine: removing its digest is how a leaked
+// token is withdrawn.
 func (t *tokenRotation) step(
-	digests map[string]string, now time.Time, rotation time.Duration, mint mintToken,
+	digests map[string]string, now time.Time, rotation time.Duration, mint mintToken, loaded func(id string) bool,
 ) (map[string]string, time.Duration, error) {
 	kept := maps.Clone(digests)
 	if kept == nil {
@@ -135,19 +146,18 @@ func (t *tokenRotation) step(
 	case held(t.active):
 		// A record that lost its time starts the token's age again.
 		t.activeSince = now
-	case t.next.id != "":
-		// The engine's token was withdrawn: the next one is already
-		// accepted, so it goes to the engine at once.
-		t.active, t.activeSince, t.next, t.nextSince = t.next, now, boxToken{}, time.Time{}
-	default:
+	case t.next.id == "":
+		// A first token, or one for the engine's withdrawn token, waits for
+		// the service as a rotation's does: the engine presents nothing the
+		// service does not know.
 		tok, err := mint()
 		if err != nil {
 			return nil, 0, err
 		}
 		kept[tok.id] = boxaccount.Digest(tok.value)
-		t.active, t.activeSince = tok, now
+		t.next, t.nextSince = tok, now
 	}
-	if t.next.id != "" && !now.Before(t.nextSince.Add(boxServicePropagation)) {
+	if t.next.id != "" && (loaded(t.next.id) || !now.Before(t.nextSince.Add(boxServicePropagation))) {
 		t.active, t.activeSince, t.next, t.nextSince = t.next, now, boxToken{}, time.Time{}
 		t.retiringSince = now
 	}
@@ -173,6 +183,12 @@ func (t *tokenRotation) step(
 		t.next, t.nextSince = tok, now
 	}
 
+	return kept, t.due(now, rotation, retiring), nil
+}
+
+// due is how soon t's next step is due as of now, 0 for none: a waiting
+// token's, a rotation's, or the old digests' leaving.
+func (t *tokenRotation) due(now time.Time, rotation time.Duration, retiring bool) time.Duration {
 	var due time.Duration
 	soon := func(at time.Time) {
 		if d := max(at.Sub(now), time.Second); due == 0 || d < due {
@@ -181,14 +197,14 @@ func (t *tokenRotation) step(
 	}
 	switch {
 	case t.next.id != "":
-		soon(t.nextSince.Add(boxServicePropagation))
+		soon(minTime(t.nextSince.Add(boxServicePropagation), now.Add(boxServiceLoadPoll)))
 	case rotation > 0 && !retiring:
 		soon(t.activeSince.Add(rotation))
 	}
 	if retiring {
 		soon(t.retiringSince.Add(boxServiceOverlap))
 	}
-	return kept, due, nil
+	return due
 }
 
 // annotations writes the account's record of t, unset times left out.
@@ -306,10 +322,15 @@ func (r *CompanyReconciler) reconcileBoxService(
 			}
 		}
 	}
+	report, reported, err := r.readBoxServiceReport(ctx, c, key)
+	if err != nil {
+		return boxService{}, nil, err
+	}
+	loaded := func(id string) bool { return reported && slices.Contains(report.Tokens, id) }
 	rotation := rotationOf(token, account)
 	now := time.Now().UTC().Truncate(time.Second)
-	kept, due, err := rotation.step(digests, now, time.Duration(class.Spec.BoxService.TokenRotationSeconds)*time.Second,
-		newBoxServiceToken)
+	every := cmp.Or(time.Duration(class.Spec.BoxService.TokenRotationSeconds)*time.Second, defaultBoxServiceTokenRotation)
+	kept, due, err := rotation.step(digests, now, every, newBoxServiceToken, loaded)
 	if err != nil {
 		return boxService{}, nil, err
 	}
@@ -331,8 +352,14 @@ func (r *CompanyReconciler) reconcileBoxService(
 	if hold, err := r.writeCompanySecret(ctx, class, key, account, labels, annotations, boxServiceRecord, data); hold != nil || err != nil {
 		return boxService{}, hold, err
 	}
-	tokenData := map[string][]byte{render.BoxServiceTokenKey: []byte(rotation.active.value)}
-	tokenAnnotations := map[string]string{boxServiceTokenIDAnno: rotation.active.id}
+	// No token for the engine until the service holds its first: the
+	// document's reference to it waits, rather than the engine presenting
+	// a token the service would refuse.
+	tokenData, tokenAnnotations := map[string][]byte{}, map[string]string{}
+	if rotation.active.id != "" {
+		tokenData[render.BoxServiceTokenKey] = []byte(rotation.active.value)
+		tokenAnnotations[boxServiceTokenIDAnno] = rotation.active.id
+	}
 	if rotation.next.id != "" {
 		tokenData[boxServiceNextKey] = []byte(rotation.next.value)
 		tokenAnnotations[boxServiceNextTokenIDAno] = rotation.next.id
@@ -342,9 +369,7 @@ func (r *CompanyReconciler) reconcileBoxService(
 	if hold != nil || err != nil {
 		return boxService{}, hold, err
 	}
-	if err := r.reportBoxService(ctx, c, class, key, notBound); err != nil {
-		return boxService{}, nil, err
-	}
+	reportBoxService(c, class, key, notBound, &report, reported)
 	return boxService{ca: ca, due: sooner(due, boxServiceRefresh)}, nil, nil
 }
 

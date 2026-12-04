@@ -154,6 +154,10 @@ type Report struct {
 	Boxes    int   `json:"boxes"`
 	Paused   int   `json:"paused"`
 	MaxBoxes int32 `json:"maxBoxes"`
+	// Tokens are the ids of the tokens whose digests the service holds for
+	// the account: the operator gives the engine a new token once it is
+	// here, so the engine never presents one the service does not know yet.
+	Tokens []string `json:"tokens,omitempty"`
 	Totals
 }
 

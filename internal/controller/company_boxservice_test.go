@@ -40,48 +40,63 @@ func digestsOf(tokens ...boxToken) map[string]string {
 	return out
 }
 
-// TestBoxServiceTokensRotateWithAnOverlap walks a rotation: a first token at
-// once, a new token's digest into the account a rotation later, the engine
-// given it only boxServicePropagation after that, and the old digest out
-// boxServiceOverlap after the engine has it, with each next step timed.
+// never is a service that has reported no token, always one that holds
+// every token.
+func never(string) bool  { return false }
+func always(string) bool { return true }
+
+// TestBoxServiceTokensRotateWithAnOverlap walks a rotation: a first token's
+// digest into the account, the engine given it boxServicePropagation later,
+// a new token's digest a rotation after that, the engine given it only
+// boxServicePropagation later, and the old digest out boxServiceOverlap
+// after the engine has it, with each next step timed, of a service that
+// reports no token.
 //
 // Mutations, each red: give the engine the new token at once; remove the old
 // digest when the new token reaches the engine.
 func TestBoxServiceTokensRotateWithAnOverlap(t *testing.T) {
 	var m tokenMinter
 	const rotation = 24 * time.Hour
-	start := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	begin := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 	ids := func(digests map[string]string) []string { return slices.Sorted(maps.Keys(digests)) }
 
 	var r tokenRotation
-	digests, due, err := r.step(nil, start, rotation, m.mint)
+	digests, due, err := r.step(nil, begin, rotation, m.mint, never)
 	if err != nil {
 		t.Fatal(err)
 	}
-	first := r.active
-	if len(digests) != 1 || digests[first.id] != boxaccount.Digest(first.value) {
-		t.Fatalf("a first token is not given at once with its digest: %+v, digests %v", r, ids(digests))
+	first := r.next
+	if r.active.id != "" || len(digests) != 1 || digests[first.id] != boxaccount.Digest(first.value) {
+		t.Fatalf("a first token is not in the account alone, waiting for the service: %+v, digests %v", r, ids(digests))
+	}
+	if due != boxServiceLoadPoll {
+		t.Errorf("a first token's next step is due in %v, want %v", due, boxServiceLoadPoll)
+	}
+	start := begin.Add(boxServicePropagation)
+	digests, due, _ = r.step(digests, start, rotation, m.mint, never)
+	if r.active != first || r.next.id != "" {
+		t.Fatalf("a first token is not given to the engine %v after its digest: %+v", boxServicePropagation, r)
 	}
 	if due != rotation {
 		t.Errorf("a first token's rotation is due in %v, want %v", due, rotation)
 	}
 
-	digests, due, _ = r.step(digests, start.Add(rotation), rotation, m.mint)
+	digests, due, _ = r.step(digests, start.Add(rotation), rotation, m.mint, never)
 	next := r.next
 	if r.active != first || next.id == "" || len(digests) != 2 {
 		t.Fatalf("a due rotation does not add the new token's digest alone: %+v, digests %v", r, ids(digests))
 	}
-	if due != boxServicePropagation {
-		t.Errorf("the new token is given to the engine in %v, want %v", due, boxServicePropagation)
+	if due != boxServiceLoadPoll {
+		t.Errorf("the service's report is read again in %v, want %v", due, boxServiceLoadPoll)
 	}
 
-	digests, _, _ = r.step(digests, start.Add(rotation+boxServicePropagation-time.Second), rotation, m.mint)
+	digests, _, _ = r.step(digests, start.Add(rotation+boxServicePropagation-time.Second), rotation, m.mint, never)
 	if r.active != first {
 		t.Errorf("the engine is given the new token before the service has had %v to load it", boxServicePropagation)
 	}
 
 	given := start.Add(rotation + boxServicePropagation)
-	digests, due, _ = r.step(digests, given, rotation, m.mint)
+	digests, due, _ = r.step(digests, given, rotation, m.mint, never)
 	if r.active != next || r.next.id != "" || len(digests) != 2 {
 		t.Fatalf("the new token is not given to the engine with the old digest kept: %+v, digests %v", r, ids(digests))
 	}
@@ -89,11 +104,11 @@ func TestBoxServiceTokensRotateWithAnOverlap(t *testing.T) {
 		t.Errorf("the old digest leaves in %v, want %v", due, boxServiceOverlap)
 	}
 
-	digests, due, _ = r.step(digests, given.Add(boxServiceOverlap-time.Second), rotation, m.mint)
+	digests, due, _ = r.step(digests, given.Add(boxServiceOverlap-time.Second), rotation, m.mint, never)
 	if len(digests) != 2 || due != time.Second {
 		t.Errorf("the old digest left early, or is not timed to leave: digests %v, due %v", ids(digests), due)
 	}
-	digests, due, _ = r.step(digests, given.Add(boxServiceOverlap), rotation, m.mint)
+	digests, due, _ = r.step(digests, given.Add(boxServiceOverlap), rotation, m.mint, never)
 	if !slices.Equal(ids(digests), []string{next.id}) {
 		t.Errorf("the old digest did not leave after the overlap: digests %v", ids(digests))
 	}
@@ -104,21 +119,62 @@ func TestBoxServiceTokensRotateWithAnOverlap(t *testing.T) {
 		t.Errorf("%d tokens were minted for one rotation, want 2", m.minted)
 	}
 
-	var none tokenRotation
-	_, due, _ = none.step(nil, start, 0, m.mint)
+	none := tokenRotation{active: first, activeSince: start}
+	_, due, _ = none.step(digestsOf(first), start, 0, m.mint, never)
 	if due != 0 {
-		t.Errorf("a class that rotates no token has a step due in %v", due)
+		t.Errorf("a rotation of none has a step due in %v", due)
 	}
-	_, _, _ = none.step(digestsOf(none.active), start.Add(1000*rotation), 0, m.mint)
+	_, _, _ = none.step(digestsOf(none.active), start.Add(1000*rotation), 0, m.mint, never)
 	if none.next.id != "" {
-		t.Error("a class that rotates no token rotated one")
+		t.Error("a rotation of none rotated a token")
+	}
+}
+
+// TestANewTokenReachesTheEngineOnceTheServiceHoldsIt holds every new token,
+// a first one and a rotation's, to reaching the engine as soon as the
+// service reports holding it, and never before, however long it waits.
+//
+// Mutation: give the engine a first token at once, and it presents a token
+// the service has not loaded.
+func TestANewTokenReachesTheEngineOnceTheServiceHoldsIt(t *testing.T) {
+	var m tokenMinter
+	now := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	held := make([]string, 0, 2)
+	holds := func(id string) bool { return slices.Contains(held, id) }
+
+	var r tokenRotation
+	digests, _, _ := r.step(nil, now, time.Hour, m.mint, holds)
+	if r.active.id != "" {
+		t.Fatalf("a first token reaches the engine before the service holds it: %+v", r)
+	}
+	digests, _, _ = r.step(digests, now.Add(10*time.Second), time.Hour, m.mint, holds)
+	if r.active.id != "" {
+		t.Fatalf("a first token reaches the engine before the service holds it: %+v", r)
+	}
+	held = append(held, r.next.id)
+	first := r.next
+	digests, _, _ = r.step(digests, now.Add(20*time.Second), time.Hour, m.mint, holds)
+	if r.active != first {
+		t.Fatalf("a first token the service holds does not reach the engine: %+v", r)
+	}
+
+	digests, _, _ = r.step(digests, now.Add(time.Hour+20*time.Second), time.Hour, m.mint, holds)
+	next := r.next
+	if next.id == "" || r.active != first {
+		t.Fatalf("a due rotation does not wait for the service: %+v", r)
+	}
+	held = append(held, next.id)
+	_, _, _ = r.step(digests, now.Add(time.Hour+25*time.Second), time.Hour, m.mint, holds)
+	if r.active != next {
+		t.Errorf("a rotation's token the service holds waits for the propagation still: %+v", r)
 	}
 }
 
 // TestBoxServiceTokensThatLeaveTheAccountAreReplaced holds the operator to
 // never giving the engine a token whose digest the account does not hold:
-// one removed is replaced at once, by the next token where the account holds
-// it, and a next token whose digest is gone is no longer planned.
+// one removed is replaced, once the service holds the new one, by the next
+// token where the account holds it, and a next token whose digest is gone is
+// no longer planned.
 //
 // Mutation: keep the engine's token while its digest is gone, and the first
 // case fails.
@@ -129,31 +185,35 @@ func TestBoxServiceTokensThatLeaveTheAccountAreReplaced(t *testing.T) {
 	kept := boxToken{id: "kept000000000000", value: "kept"}
 
 	r := tokenRotation{active: removed, activeSince: now.Add(-time.Hour)}
-	digests, _, _ := r.step(map[string]string{}, now, 0, m.mint)
-	if r.active == removed || r.active.id == "" || len(digests) != 1 || digests[r.active.id] == "" {
-		t.Errorf("a token whose digest left the account is not replaced at once: %+v, digests %v", r, digests)
+	digests, _, _ := r.step(map[string]string{}, now, 0, m.mint, never)
+	if r.next.id == "" || len(digests) != 1 || digests[r.next.id] == "" {
+		t.Errorf("a token whose digest left the account has no replacement in the account: %+v, digests %v", r, digests)
+	}
+	_, _, _ = r.step(digests, now, 0, m.mint, always)
+	if r.active == removed || r.active.id == "" || digests[r.active.id] == "" {
+		t.Errorf("a token whose digest left the account is not replaced once the service holds another: %+v", r)
 	}
 
 	r = tokenRotation{active: removed, activeSince: now.Add(-time.Hour), next: kept, nextSince: now}
-	_, _, _ = r.step(digestsOf(kept), now, 0, m.mint)
+	_, _, _ = r.step(digestsOf(kept), now, 0, m.mint, always)
 	if r.active != kept || r.next.id != "" {
 		t.Errorf("a token whose digest left the account is not replaced by the next one it holds: %+v", r)
 	}
 
 	r = tokenRotation{active: kept, activeSince: now.Add(-time.Hour), next: removed, nextSince: now}
-	_, _, _ = r.step(digestsOf(kept), now, 0, m.mint)
+	_, _, _ = r.step(digestsOf(kept), now, 0, m.mint, always)
 	if r.next.id != "" || r.active != kept {
 		t.Errorf("a next token whose digest left the account is still planned: %+v", r)
 	}
 
 	r = tokenRotation{active: boxToken{id: kept.id, value: "another value"}, activeSince: now.Add(-time.Hour)}
-	_, _, _ = r.step(digestsOf(kept), now, 0, m.mint)
+	_, _, _ = r.step(digestsOf(kept), now, 0, m.mint, always)
 	if r.active.id == kept.id {
 		t.Errorf("a token whose value is not the one the account holds the digest of is kept: %+v", r)
 	}
 
 	r = tokenRotation{active: kept}
-	_, due, _ := r.step(digestsOf(kept), now, time.Hour, m.mint)
+	_, due, _ := r.step(digestsOf(kept), now, time.Hour, m.mint, never)
 	if r.active != kept || !r.activeSince.Equal(now) || due != time.Hour {
 		t.Errorf("a token whose record lost its time is not kept and aged from now: %+v, due %v", r, due)
 	}

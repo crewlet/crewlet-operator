@@ -5,6 +5,8 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -127,6 +129,25 @@ var _ = Describe("A class's box service", func() {
 			Name: render.BoxServiceTokenSecretName(c)}, secret)).To(Succeed())
 		return secret
 	}
+	// served writes the report the service writes once it holds every token
+	// of the Company's account, and reconciles the Company.
+	served := func(c *crewletaiv1alpha1.Company) *crewletaiv1alpha1.Company {
+		GinkgoHelper()
+		parsed, err := boxaccount.Parse(account())
+		Expect(err).NotTo(HaveOccurred())
+		data, err := json.Marshal(boxaccount.Report{UID: string(c.UID), ReportedAt: time.Now(), MaxBoxes: 3,
+			Tokens: slices.Sorted(maps.Keys(parsed.Digests))})
+		Expect(err).NotTo(HaveOccurred())
+		cm := &corev1.ConfigMap{Namespace: service, Name: accountKey().Name,
+			Labels: map[string]string{boxaccount.ReportLabel: boxaccount.LabelValue},
+			Data:   map[string]string{boxaccount.ReportKey: string(data)}}
+		if err := k8sClient.Create(ctx, cm); apierrors.IsAlreadyExists(err) {
+			Expect(k8sClient.Update(ctx, cm)).To(Succeed())
+		} else {
+			Expect(err).NotTo(HaveOccurred())
+		}
+		return reconciled(c)
+	}
 	release := func(c *crewletaiv1alpha1.Company) {
 		GinkgoHelper()
 		Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, c))).To(Succeed())
@@ -163,7 +184,10 @@ var _ = Describe("A class's box service", func() {
 		Expect(parsed.Settings.CPU.String()).To(Equal("1"))
 		Expect(parsed.Settings.Memory.String()).To(Equal("2Gi"))
 		Expect(parsed.Digests).To(HaveLen(1))
+		Expect(token(c).Data).NotTo(HaveKey(render.BoxServiceTokenKey),
+			"the engine is given a token before the service holds it")
 
+		c = served(c)
 		engine := token(c)
 		value := string(engine.Data[render.BoxServiceTokenKey])
 		Expect(value).To(MatchRegexp(`^[A-Za-z0-9_-]{43}$`))
@@ -270,7 +294,8 @@ var _ = Describe("A class's box service", func() {
 					Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}}}},
 		}}
 		env := &corev1.Secret{Namespace: boxes, Name: "box-1-env", Labels: byService}
-		kept := &corev1.Secret{Namespace: boxes, Name: "platform", Labels: map[string]string{managedByLabel: "platform"}}
+		kept := &corev1.Secret{Namespace: boxes, Name: "kept-by-another",
+			Labels: map[string]string{managedByLabel: "another-controller"}}
 		for _, obj := range []client.Object{box, env, kept} {
 			Expect(k8sClient.Create(ctx, obj)).To(Succeed())
 		}
@@ -376,22 +401,26 @@ var _ = Describe("A class's box service", func() {
 		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the service keeps its grant without the class naming it (err=%v)", err)
 	})
 
-	It("replaces the engine's token at once when its digest leaves the account", func() {
+	It("replaces the engine's token once the service holds another, when its digest leaves the account", func() {
 		class := boxServiceClass()
-		c := reconciled(newBoxCompany(class.Name))
+		c := served(reconciled(newBoxCompany(class.Name)))
 		DeferCleanup(func() { release(c) })
 		first := token(c).Annotations[boxServiceTokenIDAnno]
+		Expect(first).NotTo(BeEmpty())
 
 		secret := account()
 		delete(secret.Data, boxaccount.DigestPrefix+first)
 		Expect(k8sClient.Update(ctx, secret)).To(Succeed())
-		reconciled(c)
+		c = reconciled(c)
+		Expect(token(c).Annotations[boxServiceTokenIDAnno]).To(Equal(first),
+			"the engine is given a new token before the service holds it")
+		c = served(c)
 		second := token(c).Annotations[boxServiceTokenIDAnno]
 		Expect(second).NotTo(Equal(first))
 		Expect(account().Data).To(HaveKey(boxaccount.DigestPrefix + second))
 
 		Expect(k8sClient.Delete(ctx, account())).To(Succeed())
-		reconciled(c)
+		c = served(reconciled(c))
 		third := token(c)
 		Expect(third.Annotations[boxServiceTokenIDAnno]).NotTo(Equal(second))
 		parsed, err := boxaccount.Parse(account())

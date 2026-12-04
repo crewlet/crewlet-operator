@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -97,7 +98,7 @@ func (s *Server) Sweep(ctx context.Context, since time.Duration, reporter Report
 			return ns == account.Settings.BoxesNamespace && !boxNow[k] && at.Before(listed)
 		})
 		report := &boxaccount.Report{UID: account.UID, ReportedAt: now, Boxes: len(boxes) - len(lapsed), Paused: paused,
-			MaxBoxes: account.Settings.MaxBoxes, Totals: *totals}
+			MaxBoxes: account.Settings.MaxBoxes, Tokens: slices.Sorted(maps.Keys(account.Digests)), Totals: *totals}
 		s.mu.Unlock()
 		for i := range lapsed {
 			if err := s.Cluster.RemoveBox(ctx, lapsed[i].Namespace, lapsed[i].ID); err != nil {
