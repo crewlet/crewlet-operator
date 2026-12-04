@@ -126,7 +126,7 @@ var _ = Describe("Company scheduled backups", func() {
 				},
 				Operate: crewletaiv1alpha1.OperateSettings{AllowedSources: []string{"10.244.0.0/16"}},
 				PodTemplate: crewletaiv1alpha1.EnginePodTemplate{Spec: crewletaiv1alpha1.EnginePodSpec{
-					RuntimeClassName: "gvisor",
+					RuntimeClassName: "sandboxed",
 					Tolerations:      []corev1.Toleration{{Key: "example.com/pool", Value: "engines", Effect: corev1.TaintEffectNoSchedule}},
 					// Kept off the engine's node, the shipper could never mount its volume.
 					Affinity: &corev1.Affinity{PodAntiAffinity: &corev1.PodAntiAffinity{
@@ -359,7 +359,7 @@ var _ = Describe("Company scheduled backups", func() {
 		Expect(pod.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms).To(Equal([]corev1.NodeSelectorTerm{{
 			MatchFields: []corev1.NodeSelectorRequirement{{Key: "metadata.name", Operator: corev1.NodeSelectorOpIn, Values: []string{dataNode}}},
 		}}))
-		Expect(pod.RuntimeClassName).To(HaveValue(Equal("gvisor")))
+		Expect(pod.RuntimeClassName).To(HaveValue(Equal(class.Spec.PodTemplate.Spec.RuntimeClassName)))
 		Expect(pod.Tolerations).To(Equal(class.Spec.PodTemplate.Spec.Tolerations))
 		Expect(*pod.SecurityContext.RunAsUser).To(Equal(engineUID), "the engine's user owns what the engine wrote")
 		Expect(*pod.SecurityContext.FSGroup).To(Equal(engineUID))
