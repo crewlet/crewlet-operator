@@ -272,7 +272,7 @@ func (r *CompanyReconciler) withdrawBoxServiceGrant(ctx context.Context, c *crew
 	case len(left) > 0:
 		return grantLeft{again: boxServiceWithdrawPoll, message: fmt.Sprintf("The class names no box service, "+
 			"and the operator is removing what box service %s was granted and made in the Company's boxes "+
-			"namespace %s; still there: %s.", service, boxes, strings.Join(left, ", "))}, nil
+			"namespace %s; still there: %s", service, boxes, ended(strings.Join(left, ", ")))}, nil
 	}
 	return grantLeft{}, r.recordBoxServiceGrant(ctx, boxes, recorded, "")
 }
