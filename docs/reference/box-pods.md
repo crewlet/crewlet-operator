@@ -4,9 +4,9 @@ What the operator and a company's engine agree on when the engine starts its
 own boxes as pods in the company's boxes namespace: Crewlet's `kubernetes`
 cell. The operator builds the namespace and every guard around it from the
 class and the Company; the engine creates, drives and removes its box pods
-inside those guards and can change none of them. Platform admission (a
-ValidatingAdmissionPolicy a cluster's administrators install) and a usage
-meter are separate parties that rely on the same names, so every label,
+inside those guards and can change none of them. The operator's admission
+policy holds every pod of the namespace to the class's shape, and a usage
+meter is a separate party; both rely on the same names, so every label,
 annotation, key and verb below is part of the contract.
 
 The decision and why: [ADR-0014](../../adr/0014-let-a-companys-engine-run-its-boxes-as-pods-in-its-boxes-namespace.md).
@@ -47,6 +47,14 @@ replaces it. The account's automounted token stays off. A secret store that
 trusts this account for anything else must require an audience of its own,
 so the engine's API token is accepted nowhere but the API server.
 
+Anything that runs in an engine pod can read this token: a `Stdio` MCP
+server's command, a harness, and whatever an agent's tool calls have them
+do. With it, such code can do what the role below grants, in the boxes
+namespace alone, and no more: the [box pods policy](#the-box-pods-policy)
+refuses any pod it creates there that does not take the class's shape, so
+it cannot run code outside the class's RuntimeClass, nodes, image, hard time
+limit and finalizers.
+
 The ClusterRole `crewlet-box-engine` grants nothing until bound. The operator
 binds it in the boxes namespace alone, with the RoleBinding
 `crewlet-box-engine` whose one subject is `<company>-engine` in the workload
@@ -62,10 +70,11 @@ so that it can withdraw a grant whatever stopped the reconciles that made it
 | `configmaps`, named `crewlet-box-limits` | `get` | the company's ceilings and totals |
 
 Nothing else: no `pods/exec`, `pods/attach`, `pods/portforward`,
-`pods/ephemeralcontainers`, `pods/log`, no `patch` or `update` of a pod, no
-`update`, `delete` or `list` of a Secret, no other namespace, no node, and no
-Secret of the workload namespace. The engine cannot read or edit the quota,
-the limit range, the network policies, the role or its binding. A pod's
+`pods/ephemeralcontainers`, `pods/binding`, `pods/log`, no `patch` or
+`update` of a pod, no `update`, `delete` or `list` of a Secret, no other
+namespace, no node, and no Secret of the workload namespace. The engine
+cannot read or edit the quota, the limit range, the network policies, the
+box shape, the role or its binding. A pod's
 spec cannot change after it is created, and its labels, annotations and
 finalizers cannot change through this role, so what admission and the meter
 read of a pod is what the engine created.
@@ -87,31 +96,39 @@ Every guard is applied again on every reconcile, from the class and the
 Company. The engine reads some of them and changes none.
 
 - **ResourceQuota** `crewlet-company`: the class's
-  `namespaces.perCompany.boxes.quota`. Because a box requests its default
-  size and is limited at the ceiling (below), bound `pods`, `requests.cpu` and
-  `requests.memory` here; a `limits.*` entry smaller than one ceiling refuses
-  every box. While a ceiling is reached (below), the operator sets `pods` to
+  `namespaces.perCompany.boxes.quota`. A box requests at least the default
+  size and at most the ceiling, and is limited at the ceiling (below), so
+  bound `pods`, `requests.cpu` and `requests.memory` here, allowing for
+  boxes that request up to the ceiling; a `limits.*` entry smaller than one
+  ceiling refuses every box. While a ceiling is reached (below), the operator sets `pods` to
   `0`: Kubernetes then refuses every new box, and boxes already running
   finish. It does so for a Company its class no longer accepts too, whose
   engine runs on.
 - **LimitRange** `crewlet-company`: the class's
   `namespaces.perCompany.boxes.containers`. `defaultRequest` is a box's
-  default size and `max` its ceiling; a class with `boxPods` must give both
-  `cpu` and `memory` in each.
+  default size, which Kubernetes falls back on for a container that sets no
+  request, and `max` its ceiling. The engine sets every box's requests
+  itself, from the default size up to `max`. A class with `boxPods` must give
+  both `cpu` and `memory` in each.
 - **NetworkPolicies**: the boxes namespace's `crewlet-default-deny` admits
   nothing; `crewlet-boxes` lets a box reach the cluster's DNS, its engine's
-  public port and the internet outside the class's excepted blocks, and,
-  under `boxPods`, admits the workload namespace's engine pods to a box on
-  TCP 8443. In the workload namespace, `crewlet-boxes-to-engine` admits the
+  public port and the internet outside the class's excepted blocks and,
+  under `boxPods`, outside `boxPods.apiServer.cidrs` too, so a box never
+  reaches the API server its engine starts it through; those blocks open no
+  address family of their own. Under `boxPods` it admits the workload
+  namespace's engine pods to a box on TCP 8443. In the workload namespace, `crewlet-boxes-to-engine` admits the
   boxes to the engine's public port, and the engine pods' policy lets them
   reach the boxes namespace on TCP 8443 and the API server's endpoints:
   `boxPods.apiServer.cidrs` on `boxPods.apiServer.port` (443 unset, 6443 on
   a kubeadm or kind cluster), the addresses and port the `kubernetes`
   Service's EndpointSlice lists, since a NetworkPolicy sees a packet after
   the Service's address is translated.
+- **ConfigMap** `crewlet-box-shape`: the shape every box pod must have, from
+  the class's `boxPods`, which the [box pods policy](#the-box-pods-policy)
+  reads. The operator writes it before it grants the engine the namespace.
 - **ConfigMap** `crewlet-box-limits`: the company's ceilings and totals
-  (below). The name is the operator's in a boxes namespace: a class's
-  `spec.objects` may not use it there.
+  (below). Both names are the operator's in a boxes namespace: a class's
+  `spec.objects` may not use them there.
 
 ## The cell the engine is given
 
@@ -166,9 +183,9 @@ run:
 ## A box pod
 
 The engine creates a box as one pod and one Secret of the same name,
-`box-<12 lowercase hex>`, in the boxes namespace. Admission may refuse any
-pod that differs from this shape, its labels, annotations and finalizers
-included.
+`box-<12 lowercase hex>`, in the boxes namespace. The
+[box pods policy](#the-box-pods-policy) refuses a pod that differs from this
+shape in what the class fixes; a platform's own admission may refuse more.
 
 ### Labels and annotations
 
@@ -181,6 +198,7 @@ included.
 | annotation `crewlet.ai/box-owner` | pod | the node's own name |
 | annotation `crewlet.ai/box-turn` | pod | the run's turn, for a run |
 | annotation `crewlet.ai/box-check` | pod | the check attempt, for a check |
+| annotation `crewlet.ai/box-seat` | pod | the agent id of the run's seat, on a run's box where the engine sets it, never on a check's |
 
 The engine sets the class's finalizers (`kubernetes.finalizers`, from
 `boxPods.finalizers`) on every box pod when it creates it, and removes none;
@@ -222,7 +240,7 @@ spec:
       command: [crewlet, box-serve]
       ports: [{name: box, containerPort: 8443, protocol: TCP}]
       resources:
-        requests: {cpu: 125m, memory: 1024Mi}   # kubernetes.default_size
+        requests: {cpu: 125m, memory: 1024Mi}   # at least kubernetes.default_size, at most kubernetes.ceiling
         limits: {cpu: 8000m, memory: 16384Mi}   # kubernetes.ceiling
       securityContext:
         allowPrivilegeEscalation: false
@@ -244,8 +262,10 @@ spec:
     - {name: state, emptyDir: {}}
 ```
 
-The engine requests the default size for every box and limits it at the
-ceiling; learning a box's size from what its seat used is a later change.
+The engine requests at least the default size for every box and limits it
+at the ceiling. It may raise a box's requests within the default size and
+the ceiling from what its seat's recent boxes used; the limits stay at the
+ceiling.
 
 The image holds `crewlet` on its `PATH`, `sh`, and the harnesses its seats
 run, and runs as user 10001: an image built from the engine image is one.
@@ -276,6 +296,72 @@ dials the pod's IP, checks the certificate against the pod's name, and
 accepts that certificate and no other. Commands, files and output travel
 between the engine and the helper alone; the box calls its engine for tools,
 telemetry and git, as every box does.
+
+## The box pods policy
+
+The ValidatingAdmissionPolicy `crewlet-operator-box-pods` and its binding,
+installed with the company namespace rights (the chart's
+`companyNamespaces.enabled`, or `config/company-namespaces`), check every pod
+created in a namespace labelled `app.kubernetes.io/managed-by:
+crewlet-operator` and `app.kubernetes.io/component: boxes`, whoever creates
+it: the engine, anything that holds its token, and a cluster administrator
+alike. A hand-made pod in a boxes namespace is refused like any other that
+does not take the shape. The binding reads the shape from the ConfigMap
+`crewlet-box-shape` in the pod's own namespace, which the operator writes
+from the class; a boxes namespace without it, such as one whose class sets
+no `boxPods`, admits no pod at all. Its keys are strings, a list one item
+per line:
+
+| Key | Holds |
+|---|---|
+| `image` | `boxPods.image` |
+| `runtimeClassName` | `boxPods.runtimeClassName` |
+| `maxRunSeconds` | `boxPods.maxRunSeconds` |
+| `nodeSelector` | `boxPods.nodeSelector`, one `key=value` per line |
+| `tolerations` | `boxPods.tolerations`, one `key\|operator\|value\|effect` per line |
+| `finalizers` | `boxPods.finalizers` |
+
+A pod is admitted only where:
+
+- it carries `app.kubernetes.io/managed-by: crewlet` and
+  `app.kubernetes.io/component: box`, by which the operator sweeps and
+  withdraws it;
+- its `runtimeClassName` is the class's;
+- it names no node (`spec.nodeName`), so the scheduler places it;
+- its `nodeSelector` holds the class's, and may hold more, such as the keys
+  a RuntimeClass's scheduling adds;
+- every toleration is one of the class's, or one of the two the cluster
+  gives every pod for a node that is not ready or unreachable
+  (`node.kubernetes.io/not-ready` and `node.kubernetes.io/unreachable`,
+  operator `Exists`, effect `NoExecute`, with `tolerationSeconds`). A
+  RuntimeClass whose scheduling adds tolerations, as some sandboxed
+  runtimes' do, needs them listed in `boxPods.tolerations` too: until they
+  are, every box pod is refused, and the refusal names each toleration;
+- `activeDeadlineSeconds` is set, above 0 and at most `maxRunSeconds`;
+- it carries the class's finalizers;
+- every container, init containers included, runs the class's image;
+- it runs as the namespace's `default` ServiceAccount (`serviceAccountName`
+  unset or `default`) with `automountServiceAccountToken: false`;
+- its volumes are `emptyDir` and `secret` volumes alone, so no projected
+  ServiceAccount token, host path or claim;
+- it shares none of the node's namespaces (`hostNetwork`, `hostPID`,
+  `hostIPC`). The restricted Pod Security level the operator sets on the
+  namespace refuses these too, with host paths, host ports and privileged
+  containers.
+
+Only creation is checked. The engine may not update, patch, bind or add
+ephemeral containers to a pod, so a box pod keeps the shape it was admitted
+with, and the parties that change a pod afterwards (a meter removing its
+finalizer, the cluster's own controllers) are never refused. A box's size is
+the LimitRange's and the quota's to bound. A pod's priority class is not
+held: a box pod naming a high priority class could preempt other workloads
+of the cluster, and pinning priority, with a ResourceQuota scoped to
+priority classes or a policy of its own, is the platform's admission rule.
+
+When the class's box shape changes, the operator rewrites `crewlet-box-shape`
+at once: an engine still running its previous document has the box pods it
+asks for refused until it runs the new one, and reports each such run's
+refusal as a configuration error.
 
 ## How a box ends
 
@@ -329,16 +415,15 @@ status:
         previous:             # the window before, as it closed; unset until the first move
           windowStart: "2026-11-01T00:00:00Z"
           spent: 298000
-    pending:                  # box pods the meter recorded and has not released, at most 256
-      - uid: 6f1c2d3e-0000-4000-8000-000000000001
 ```
 
 The meter writes `status.meter` with server-side apply on the status
 subresource, as the field manager `usage-meter`. The operator never writes
 it, and its own status writes leave it as the meter wrote it. It reads only
-the totals: a ceiling's `window`, and the meter's `previous` and `pending`,
-are the meter's own, and so is a total with no ceiling of its name, which
-the operator ignores.
+the totals and when they were counted: a ceiling's `window`, and a total's
+`previous`, are the meter's own, and so is a total with no ceiling of its
+name, which the operator ignores. What the meter keeps of each box pod it
+counts is its own to keep, outside the Company.
 
 A ceiling is reached when its total's `spent` plus `committed` is at least
 its `limit`. While any ceiling is reached the operator closes the quota
@@ -350,6 +435,18 @@ ceiling it reports `NoCeilings`, and with every total below its ceiling
 `WithinCeilings`. A ceiling narrows what the class's quota allows and can
 never widen it. The operator looks at the totals at least once a minute,
 and at once when a change to the Company changes which ceilings are reached.
+
+A meter writes `observedAt` with its totals, and is expected to write again
+within a few minutes. While a ceiling has a total and `observedAt` is more
+than five minutes old, or unset, the totals may be behind what the boxes
+used: `BoxesOpen` keeps the status they decide, and the quota stays open or
+closed as they decide, but its reason is `MeterStale`, and its message
+names when the meter last counted. A stale meter never opens or closes the
+quota by itself.
+
+A ceiling holds only where whoever it caps cannot edit the Company: a
+platform that caps a tenant writes its Companies through a role the tenant
+does not hold ([Multi-tenancy](../guides/multi-tenancy.md)).
 
 The operator writes the ConfigMap `crewlet-box-limits` in the boxes
 namespace, key `limits.json`, for the engine to read. Each amount is a
@@ -379,8 +476,8 @@ When the class stops setting `boxPods`, the operator withdraws the grant and
 removes what was made under it: the RoleBinding first, so the engine makes
 nothing more there, then every pod and Secret in the boxes namespace with
 the labels `app.kubernetes.io/managed-by: crewlet` and
-`app.kubernetes.io/component: box`, and the ConfigMap `crewlet-box-limits`,
-each deleted by its UID. A pod already being deleted is not deleted again,
+`app.kubernetes.io/component: box`, and the ConfigMaps `crewlet-box-shape`
+and `crewlet-box-limits`, each deleted by its UID. A pod already being deleted is not deleted again,
 and keeps its own grace period. The operator removes the grant's record once
 a fresh look finds none of it left, so a grant is withdrawn even where every
 reconcile since it was made stopped short. Until then the Company reports
@@ -396,12 +493,27 @@ holds would otherwise outlive the Company in a namespace that never
 finishes terminating. A boxes namespace without the record was never
 granted, so no engine made a box there.
 
-In both, the operator removes no finalizer. Once only finalizers have held
-what is left for a minute, the message names each one and the operator looks
+In both, the operator removes no finalizer. Once everything left has been
+deleting for a minute past its `deletionTimestamp` (for a pod, the end of
+its grace period), the message names what holds each object, a finalizer or
+the node a pod no finalizer holds was placed on, and the operator looks
 again every minute. A finalizer whose owner no longer runs keeps the
 Company, or the grant's record, until an administrator removes it from the
-pods ([Troubleshooting](../guides/troubleshooting.md)). Where the manager may
+pods ([Troubleshooting](../guides/troubleshooting.md)); a pod whose node is
+lost goes once the Node is deleted, or an administrator force-deletes it. Where the manager may
 not read or remove what is left, a withdrawal says so on `BoxesOpen`, and a
 deletion reports `NamespacesReady=False` with reason `NamespacesNotDeleted`
 and a Warning event, as for namespaces it may not delete; either tries again
 every minute.
+
+While a deleted Company's engine stops, before its boxes are removed, the
+operator no longer applies the boxes quota: a ceiling reached in that window
+does not close it.
+
+When a Company's EngineClass is deleted, nothing governs its boxes until it
+names a class again: the operator applies no ceiling (the quota stays as it
+last wrote it, open or closed), sweeps no box pod and leaves `BoxesOpen` as
+it was, while the engine, its grant and `crewlet-box-shape` stay, so every
+box pod the engine starts still takes the shape last written. A class
+created again under the name, or another class the Company moves to, has
+the operator act again; one without `boxPods` withdraws the grant as above.

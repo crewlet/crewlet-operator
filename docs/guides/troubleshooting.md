@@ -49,6 +49,7 @@ flowchart TD
     SYM -->|"EngineHealthy=False,<br/>log_ceiling_short on executor"| EL["The executor log is too small<br/>for a week of turns"]
     SYM -->|"EngineHealthy=False,<br/>objects_bucket_near_ceiling"| OB["The files bucket fills"]
     SYM -->|"a deleted Company stays,<br/>BoxPodsNotWithdrawn"| BH["A deleted Company stays<br/>while a box pod is held"]
+    SYM -->|"a run fails: the API refused<br/>to create the box's pod"| BR["A box pod is refused"]
     SYM -->|"a warning, nothing broken"| AD["Read what the engine<br/>is worth telling you"]
 ```
 
@@ -139,8 +140,9 @@ with your last change yet.
 | | True | `WithinCeilings` | Every ceiling has a total of its name in `status.meter`, below it. |
 | | True | `Unmetered` | No ceiling is reached, and one at least has no total of its name in `status.meter`, which the meter writes: that ceiling closes nothing until a meter writes its total. Check that the meter runs and writes the total under the ceiling's `name`. |
 | | False | `CeilingReached` | A total's `spent` plus `committed` reached its ceiling's `limit`; the message names each. The operator holds the boxes namespace's quota at `pods: 0`, so no new box starts and the engine holds new runs, while boxes already running finish. Raise or remove the ceiling, or wait for the meter's window to move; the quota opens again on its own ([Quota refusals and ceilings](../reference/box-pods.md#quota-refusals-and-ceilings)). |
+| | True or False | `MeterStale` | A ceiling has a total, and `status.meter.observedAt` is more than five minutes old, or unset: the totals may be behind what the boxes used. The status, and the quota, stay as the totals decide; the message says what they decide and when the meter last counted. Check that the meter runs and may write the Company's status as the field manager `usage-meter`. |
 | | False | `BoxEngineNotBound` | As for `RuntimeReady`: the engine could not be granted its boxes namespace, so its pods are held as they are. |
-| | False | `BoxPodsNotWithdrawn` | The class no longer sets `spec.boxPods`, or the Company is deleted, and what the engine was granted and made in the boxes namespace (the RoleBinding `crewlet-box-engine`, its box pods and Secrets, the ConfigMap `crewlet-box-limits`) is not all gone yet. While a box pod stops, the message names what is still there and the operator looks again every five seconds; once only finalizers hold what is left, it names them and looks every minute. A deleted Company, and its boxes namespace, are kept until no box pod is left. Where the manager may not read or remove them, a withdrawal says so here and the operator tries again every minute; a deleted Company reports `NamespacesReady=False` with `NamespacesNotDeleted` instead. See [A deleted Company stays while a box pod is held](#a-deleted-company-stays-while-a-box-pod-is-held). |
+| | False | `BoxPodsNotWithdrawn` | The class no longer sets `spec.boxPods`, or the Company is deleted, and what the engine was granted and made in the boxes namespace (the RoleBinding `crewlet-box-engine`, its box pods and Secrets, the ConfigMaps `crewlet-box-shape` and `crewlet-box-limits`) is not all gone yet. While a box pod stops, the message names what is still there and the operator looks again every five seconds; once everything left has been deleting for a minute past its grace period, it names what holds each, a finalizer or the node of a pod no finalizer holds, and looks every minute. A deleted Company, and its boxes namespace, are kept until no box pod is left. Where the manager may not read or remove them, a withdrawal says so here and the operator tries again every minute; a deleted Company reports `NamespacesReady=False` with `NamespacesNotDeleted` instead. See [A deleted Company stays while a box pod is held](#a-deleted-company-stays-while-a-box-pod-is-held). |
 | `ConfigApplied` | True | `Applied` | The engine runs the rendered document: it reports the epoch of the revision `status.config.revisionID` names applied. |
 | | True | `DriftCorrected` | Under `Enforce`, someone changed the document in the engine and the operator applied the rendered one over it. A `Drifted` event names what differed. |
 | | True | `InSync` | Under `Observe`, the engine runs exactly the rendered document. |
@@ -1240,8 +1242,38 @@ kubectl patch pod <pod> -n <boxes namespace> --type=json -p='[
   {"op":"remove","path":"/metadata/finalizers/<index>"}]'
 ```
 
+A pod that no finalizer holds and that stays past its grace period waits for
+its node to say it stopped; the message names the node. Where the node is
+lost, the pod goes once its Node object is deleted, or once an administrator
+force-deletes it (`kubectl delete pod <pod> -n <boxes namespace> --force
+--grace-period=0`), which gives up waiting for the box's processes to stop.
+
 The same holds a class's withdrawal of `spec.boxPods`: the grant's record on
 the boxes namespace stays until the pods are gone.
+
+## A box pod is refused
+
+Under a class with `spec.boxPods`, a run that fails with "the Kubernetes API
+refused to create the box's pod" and names the admission policy
+`crewlet-operator-box-pods` asked for a pod outside the class's box shape
+([The box pods policy](../reference/box-pods.md#the-box-pods-policy)); the
+refusal names the rule. The usual causes:
+
+- **The RuntimeClass adds tolerations.** A RuntimeClass whose `scheduling`
+  lists tolerations adds them to every pod that names it, and the policy
+  admits only the class's own. List each one the refusal names in
+  `spec.boxPods.tolerations`:
+
+  ```bash
+  kubectl get runtimeclass <name> -o jsonpath='{.scheduling.tolerations}'
+  ```
+
+- **The class's box shape just changed.** The operator rewrote the shape at
+  once, and the engine ran its previous document until it applied the new
+  one (`ConfigApplied`). Runs after that start their boxes.
+- **"no params found".** The boxes namespace holds no ConfigMap
+  `crewlet-box-shape`: the class sets no `spec.boxPods`, or the operator has
+  not reconciled the Company since it did (`NamespacesReady`).
 
 ## Read what the engine is worth telling you
 

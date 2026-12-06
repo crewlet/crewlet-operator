@@ -4,7 +4,8 @@
 - **Authority:** `docs/reference/box-pods.md`, the contract with the engine;
   `internal/controller`, `company_boxpods.go`; `internal/render`,
   `boxpods.go`; the API in `api/v1alpha1/boxpods_types.go`; the admission
-  policy in `config/admission/manager_policy.yaml`
+  policies in `config/admission/manager_policy.yaml` and
+  `config/company-namespaces/box_pods_policy.yaml`, with the chart's copies
 - **Enforced-by:**
   - `test/crd.TestEngineClassBoxPods`
   - `test/crd.TestCompanyBoxCeilings`
@@ -13,8 +14,11 @@
   - `internal/render.TestContractKubernetesCell`
   - `internal/controller.TestTheBoxEngineRoleGrantsTheContractAlone`
   - `internal/controller.TestACeilingClosesTheQuotaAndItsMoveOpensIt`
+  - `internal/controller.TestAStaleMeterIsSaidAndDecidesAsItsTotals`
   - `internal/controller.TestBoxCeilingsDecidedPassesWhatTheCeilingsDecide`
   - `internal/controller.TestABoxPodThatFinishedOrNeverStartedIsSwept`
+  - `internal/controller.TestRemovingSaysWhatHoldsWhatIsLeft`
+  - `internal/controller.TestBoxesNeverReachTheAPIServer`
   - `internal/controller.TestTheDocumentWaitsForTheBoxesNamespace`
   - the controller suite's box pods specs in "A class's per-company
     namespaces", among them "keeps a deleted Company and its boxes namespace
@@ -24,6 +28,12 @@
   - `test/chart.TestManagerKeepsTheBoxLimitsInABoxesNamespaceAlone`
   - `test/chart.TestManagerSweepsTheEnginesBoxesFromABoxesNamespaceAlone`
   - `test/chart.TestConfigCompanyNamespacesGrantWhatTheChartDoes`
+  - `test/chart.TestBoxPodsTakeTheClassShape`
+  - `test/chart.TestTheClassListsItsRuntimeClassTolerations`
+  - `test/chart.TestConfigBoxPodsPolicyIsTheCharts`
+  - `internal/render.TestMirroredEngineDeclarationsAreUnchanged`, which
+    fails when the engine's box pod changes, so the policy is checked
+    against it again
 
 ## Context
 
@@ -80,7 +90,35 @@ spent plus committed is at least its limit. While one is reached the
 operator closes the quota to new boxes, for a Company its class no longer
 accepts too, running ones finish, and it writes the state into the ConfigMap
 `crewlet-box-limits` so the engine can say why a run is refused. A ceiling
-only narrows the class's quota.
+only narrows the class's quota. Totals more than five minutes old still
+decide, and `BoxesOpen` says they are stale (`MeterStale`): closing the quota
+because a meter paused would stop every company it counts. The meter's
+status holds its totals, each with the window before it, and nothing else.
+
+**Every pod created in a boxes namespace takes the class's shape, whoever
+creates it.** The engine pod's token can be read by anything that runs
+there, the company's own code included, so the role alone would let that
+code start any pod in the boxes namespace. The admission policy
+`crewlet-operator-box-pods`, shipped with the company namespace rights,
+matches every pod creation in a boxes namespace and refuses one that does
+not carry the box labels, the class's RuntimeClass, image (init containers
+included), finalizers and node selector (the pod's may hold more, such as
+what the RuntimeClass adds), an `activeDeadlineSeconds` above zero and at
+most the class's `maxRunSeconds`, the namespace's `default` ServiceAccount
+with no token mounted, `emptyDir` and Secret volumes only, no node name and
+none of the node's namespaces. A pod tolerates only what the class lists,
+and the two `NoExecute` tolerations for not-ready and unreachable nodes the
+API server adds to every pod; a RuntimeClass's scheduling tolerations are
+refused until the class lists them, by name. The policy reads the shape from
+the ConfigMap `crewlet-box-shape` the operator writes in each boxes
+namespace, which the engine cannot read or write, and refuses every pod
+where it is missing. It has no exemption: a pod an administrator makes by
+hand in a boxes namespace is refused too, and the engine is granted neither
+`pods/binding` nor `pods/ephemeralcontainers`, the two ways to change where
+or what a created pod runs. The policy is complete on its own, so the
+operator is safe without any admission a platform adds. It does not hold a
+pod's priority class: a box naming a high one could preempt other workloads,
+and pinning priority is the platform's admission rule.
 
 **Only a finalizer's owner removes it.** The engine sets the class's
 finalizers, a meter's say, on every box pod it creates, and neither it nor
@@ -97,7 +135,7 @@ creation, so a run's Secret does not linger.
 
 **Nothing made under a grant outlives it.** When the class drops `boxPods`,
 the operator deletes the RoleBinding, then the box pods and Secrets by their
-labels and UIDs, and its ConfigMap, and keeps the grant's record on the
+labels and UIDs, and its two ConfigMaps, and keeps the grant's record on the
 namespace until a fresh look finds none of them. When a Company is deleted,
 it does the same once the engine has stopped, wherever the namespace carries
 the grant's record, and keeps the Company and its boxes namespace until none
@@ -136,5 +174,12 @@ not run, deleted box pods, and the run Secrets they own, stay, and so does a
 deleted Company. That is the meter's guarantee that no box goes uncounted,
 and the condition names the finalizer that holds.
 
+The shape is proved rule by rule against a real API server, which runs the
+RuntimeClass and default toleration admission before the policy; the
+ServiceAccount admission it does not run is stood in for by a pod naming the
+`default` ServiceAccount. No end-to-end test starts a box on a cluster with a
+RuntimeClass and a network plugin.
+
 This record does not decide how the meter counts, which admission rules a
-platform adds, or how many boxes a cluster runs across companies.
+platform adds beyond the box shape, or how many boxes a cluster runs across
+companies.
