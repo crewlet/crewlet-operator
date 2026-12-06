@@ -167,6 +167,7 @@ providers:
       ceiling: {cpu_millicores: 8000, memory_mib: 16384}        # LimitRange max
       max_run_seconds: 86400                # boxPods.maxRunSeconds, 86400 unset
       finalizers: [meter.example.com/usage] # boxPods.finalizers
+      chromium_sandbox: waived              # boxPods.chromiumSandbox Waived, beside a browser seat alone
 ```
 
 CPU is written in millicores and memory in whole MiB, rounded down, so a box
@@ -176,20 +177,35 @@ Every engine pod is also given its company's Service on the public port as
 `CREWLET_MCP_BRIDGE_URL`, and as `CREWLET_SANDBOX_OTEL_RECEIVER_URL` where the
 class sends telemetry: the addresses a box reaches its engine at.
 
+### A seat's browser
+
+A Seat with `spec.sandbox.browser` gets a headless Chromium in its box pod,
+which its harness drives through the box's own MCP server named `browser`
+(Crewlet's `role.sandbox.browser`). The engine runs it only in this cell, so
+its dry run refuses such a Seat, as `Invalid` on the Seat, under a class
+without `boxPods`, and on a model provider whose `webTools` is `Denied`. The
+box image then also holds Node.js 22 or later, npm and a Chromium.
+
+Chromium runs with its own sandbox unless the class's
+`boxPods.chromiumSandbox` is `Waived`, which runs it with `--no-sandbox`:
+waive it only where `runtimeClassName` names a sandboxed runtime, which the
+operator cannot check. The operator writes `chromium_sandbox: waived` only
+while one of the company's seats has a browser and launches a box, on a
+model provider or on a fleet with a member, since the engine refuses a
+`chromium_sandbox` no browser seat's box reads, and never writes
+`required`, the default. Chromium keeps its shared memory
+in `/tmp` (`--disable-dev-shm-usage`), which counts against the box's disk
+(the LimitRange above).
+
 ## What the cell does not run
 
 In a company whose runs all land in this cell, the engine's own validation
-refuses two things:
+refuses a model entry that signs its harness in with a login the engine
+host keeps (`auth.mode: subscription` on a harness that keeps one): a login
+file never leaves the engine host, so such an entry needs a key.
 
-- a model entry that signs its harness in with a login the engine host
-  keeps (`auth.mode: subscription` on a harness that keeps one): a login
-  file never leaves the engine host, so such an entry needs a key;
-- a seat with `sandbox.browser`: a seat's browser runs only in a container
-  box today.
-
-The operator does not check these itself: the engine refuses such a
-document as it refuses any it cannot run. One more it accepts and does not
-run:
+The operator does not check this itself: the engine refuses such a document
+as it refuses any it cannot run. One more it accepts and does not run:
 
 - a code check on Gitlet, the engine's own git host: Gitlet is accepted,
   but no check runs, since a check runs in a container made from

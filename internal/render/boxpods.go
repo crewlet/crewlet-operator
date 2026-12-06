@@ -86,6 +86,8 @@ type kubernetesSandboxDoc struct {
 	Ceiling       boxSizeDoc         `json:"ceiling"`
 	MaxRunSeconds int32              `json:"max_run_seconds"`
 	Finalizers    []string           `json:"finalizers,omitempty"`
+	// ChromiumSandbox is written only as waived, by waiveChromiumSandbox.
+	ChromiumSandbox string `json:"chromium_sandbox,omitempty"`
 }
 
 type boxTolerationDoc struct {
@@ -136,4 +138,55 @@ func (r *renderer) placeInBoxPods(doc *sandboxDoc) {
 	doc.DefaultRunIn = sandboxKubernetes
 	doc.Local = nil
 	doc.Kubernetes = k
+}
+
+// chromiumSandboxWaived is Crewlet's chromium_sandbox that runs Chromium with
+// --no-sandbox.
+const chromiumSandboxWaived = "waived"
+
+// waiveChromiumSandbox writes the class's waived Chromium sandbox into doc's
+// kubernetes block while one of its seats has a browser and launches a box:
+// Crewlet refuses a chromium_sandbox no browser seat's box reads. Required,
+// the default, is never written.
+func (r *renderer) waiveChromiumSandbox(doc *companyDoc) {
+	sandbox := doc.Providers.Sandbox
+	if sandbox == nil || sandbox.Kubernetes == nil || len(doc.Providers.LLM) == 0 ||
+		r.in.Class.Spec.BoxPods.ChromiumSandbox != v1alpha1.BoxChromiumSandboxWaived ||
+		!hasBrowserSeat(doc.Roles, doc.Units, doc.Providers.launchesBox) {
+		return
+	}
+	sandbox.Kubernetes.ChromiumSandbox = chromiumSandboxWaived
+}
+
+// hasBrowserSeat reports whether a role of roles or of units, at any depth,
+// gives its executor a browser and launches a box on its executor chain.
+func hasBrowserSeat(roles []roleDoc, units []unitDoc, launches func(chain []string) bool) bool {
+	for i := range roles {
+		if roles[i].Sandbox != nil && roles[i].Sandbox.Browser && launches(roles[i].LLM.Default) {
+			return true
+		}
+	}
+	for i := range units {
+		if hasBrowserSeat(units[i].Roles, units[i].Children, launches) {
+			return true
+		}
+	}
+	return false
+}
+
+// launchesBox reports whether Crewlet starts a box for a seat whose executor
+// chain is chain. A chain naming a fleet alone starts none while no member of
+// the fleet is a providers.llm entry: the seat waits for one to join.
+func (p *providersDoc) launchesBox(chain []string) bool {
+	if len(chain) != 1 {
+		return true
+	}
+	name, fleet := strings.CutPrefix(chain[0], fleetRefPrefix)
+	if !fleet {
+		return true
+	}
+	return slices.ContainsFunc(p.LLMFleets[name].Members, func(member string) bool {
+		_, ok := p.LLM[member]
+		return ok
+	})
 }

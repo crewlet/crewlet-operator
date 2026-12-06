@@ -149,6 +149,15 @@ func TestEngineClassBoxPods(t *testing.T) {
 			want:   "spec.boxPods.runtimeClassName: Required value",
 		},
 		{
+			name:   "Chromium's sandbox waived is accepted",
+			mutate: box(func(b *v1.BoxPodsSettings) { b.ChromiumSandbox = v1.BoxChromiumSandboxWaived }),
+		},
+		{
+			name:   "a Chromium sandbox setting of another word is refused",
+			mutate: box(func(b *v1.BoxPodsSettings) { b.ChromiumSandbox = "Off" }),
+			want:   `spec.boxPods.chromiumSandbox: Unsupported value: "Off"`,
+		},
+		{
 			name:   "a time limit under ten minutes is refused",
 			mutate: box(func(b *v1.BoxPodsSettings) { b.MaxRunSeconds = 599 }),
 			want:   "should be greater than or equal to 600",

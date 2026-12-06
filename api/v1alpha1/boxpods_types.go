@@ -14,7 +14,9 @@ type BoxPodsSettings struct {
 	// image is every box pod's image, pinned by digest (name@sha256:<64 hex
 	// digits>), so every box runs exactly the image that was reviewed. It
 	// holds crewlet on its PATH, sh and the harnesses the seats run, and runs
-	// as user 10001: an image built from the engine image is one. Crewlet's
+	// as user 10001: an image built from the engine image is one. For a seat
+	// with a browser (a Seat's spec.sandbox.browser) it also holds Node.js 22
+	// or later, npm and a Chromium. Crewlet's
 	// providers.sandbox.kubernetes.image.
 	// +required
 	// +kubebuilder:validation:MinLength=1
@@ -72,6 +74,18 @@ type BoxPodsSettings struct {
 	// +kubebuilder:validation:XValidation:rule="self.all(f, f.matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?([.][a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*/[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$') && f.indexOf('/') <= 253)",message="finalizers must be qualified names with a prefix of their own: a DNS subdomain, '/', and a name of at most 63 letters, digits, '-', '_' and '.'"
 	Finalizers []string `json:"finalizers,omitempty"`
 
+	// chromiumSandbox is Chromium's own sandbox in the box of a seat with a
+	// browser: Required, the default, or Waived, which runs Chromium with
+	// --no-sandbox, for a RuntimeClass under which Chromium's own sandbox
+	// cannot start. Waive it only where runtimeClassName names a sandboxed
+	// runtime: boxPods always names a RuntimeClass, but the operator cannot
+	// tell what it isolates. Written into a company's document only while
+	// one of its seats has a browser and launches a box (a seat on a fleet
+	// with no member launches none), since Crewlet refuses it otherwise.
+	// Crewlet's providers.sandbox.kubernetes.chromium_sandbox.
+	// +optional
+	ChromiumSandbox BoxChromiumSandbox `json:"chromiumSandbox,omitempty"`
+
 	// apiServer is where the engine pods reach the Kubernetes API server,
 	// which their NetworkPolicy admits: the engine starts its boxes through
 	// it. Unlike the engine's other addresses this is not in the engine's
@@ -80,6 +94,19 @@ type BoxPodsSettings struct {
 	// +required
 	APIServer BoxPodsAPIServer `json:"apiServer,omitzero"`
 }
+
+// BoxChromiumSandbox is whether Chromium runs with its own sandbox in a
+// seat's box.
+// +kubebuilder:validation:Enum=Required;Waived
+type BoxChromiumSandbox string
+
+// The Chromium sandbox settings.
+const (
+	// BoxChromiumSandboxRequired runs Chromium with its own sandbox.
+	BoxChromiumSandboxRequired BoxChromiumSandbox = "Required"
+	// BoxChromiumSandboxWaived runs Chromium with --no-sandbox.
+	BoxChromiumSandboxWaived BoxChromiumSandbox = "Waived"
+)
 
 // BoxPodToleration is one taint every box pod tolerates, as Kubernetes
 // spells it.

@@ -671,6 +671,7 @@ type roleSandboxDoc struct {
 	Env               map[string]string `json:"env,omitempty"`
 	OptionalKeys      []string          `json:"optional_keys,omitempty"`
 	Setup             []setupStepDoc    `json:"setup,omitempty"`
+	Browser           bool              `json:"browser,omitempty"`
 }
 
 type roleSandboxMCP struct {

@@ -120,9 +120,11 @@ const (
 	mcpServerTypesGo = "api/v1alpha1/mcpserver_types.go"
 	unitTypesGo      = "api/v1alpha1/unit_types.go"
 	// toolServersMd and harnessesMd are the guides that state what a tool
-	// server and an executor run are started with.
+	// server and an executor run are started with, and boxPodsMd the
+	// contract of a box pod.
 	toolServersMd = "docs/guides/tool-servers.md"
 	harnessesMd   = "docs/guides/harnesses.md"
+	boxPodsMd     = "docs/reference/box-pods.md"
 	// runtimeMd is the page that states what an engine pod is made of and
 	// where its boxes live, and multiTenancyMd the guide to hosting many
 	// companies' engines on one cluster.
@@ -260,6 +262,8 @@ const (
 	topologyGo        = "internal/render/topology.go"
 	localGo           = "internal/sandbox/local.go"
 	kubeGo            = "internal/sandbox/kube.go"
+	browserGo         = "internal/config/browser.go"
+	configSandboxGo   = "internal/config/sandbox.go"
 	localBoxGo        = "internal/sandbox/local_box.go"
 	llmProviderTypes  = "api/v1alpha1/llmprovider_types.go"
 	listenersGo       = "cmd/crewlet/listeners.go"
@@ -1624,7 +1628,7 @@ var directBox = []string{
 var boxShape = []string{
 	"internal/render/boxpods.go", "config/company-namespaces/box_pods_policy.yaml",
 	"dist/chart/templates/company-namespaces/box-pods-policy.yaml", "test/chart/boxshape_test.go",
-	"docs/reference/box-pods.md",
+	boxPodsMd,
 }
 
 // boxDisk is every operator file that copies how a box pod gets its disk:
@@ -1633,7 +1637,16 @@ var boxShape = []string{
 // limit.
 var boxDisk = []string{
 	"internal/controller/company_boxpods.go", "internal/controller/company_namespaces_test.go",
-	"api/v1alpha1/namespaces_types.go", "docs/reference/box-pods.md",
+	"api/v1alpha1/namespaces_types.go", boxPodsMd,
+}
+
+// browserSeat is every operator file that copies where a seat's browser runs
+// and when a cell's chromium_sandbox is read: the Seat's browser, the class's
+// waiver, the render that writes the waiver only beside a browser seat, and
+// the guides.
+var browserSeat = []string{
+	"api/v1alpha1/seat_types.go", "api/v1alpha1/boxpods_types.go", "internal/render/boxpods.go",
+	"internal/render/boxpods_test.go", boxPodsMd, harnessesMd,
 }
 
 // runTelemetry is every operator file that states where a seat's executor run
@@ -2491,6 +2504,47 @@ var mirrored = []mirror{
 		decides: "a box pod's requests and limits name CPU and memory alone, so its ephemeral-storage request and " +
 			"limit are the boxes LimitRange's",
 		digest: "3e7d765bdb1397e8d9699b9aeb9595acb50d28be935cd18b531b82a1639e3fb4",
+		read:   kubernetesBrowserRead,
+	},
+	{
+		file: browserGo, name: "(*Company).validateBrowserSeats",
+		against: browserSeat,
+		decides: "a seat's sandbox.browser is refused where a box its executor can launch in is in neither the " +
+			"container nor the kubernetes cell, as every box is outside box pods, or on an entry that denies the web",
+		digest: "08ed0b5105b95214232ef71ba6c90d7f043c5f38506ca5ea66c9259c0b3e498e",
+		read:   kubernetesBrowserRead,
+	},
+	{
+		file: browserGo, name: "(*Company).chromiumSandboxRead",
+		against: browserSeat,
+		decides: "a kubernetes.chromium_sandbox is refused unless a seat with sandbox.browser launches in the " +
+			"kubernetes cell, so the render writes it only beside a browser seat and a provider",
+		digest: "39cd9e5793ba2c8f17c533bdfa5a6d88a2c2b66dff05693715a28882bbf7113f",
+		read:   kubernetesBrowserRead,
+	},
+	{
+		file: companyGo, name: "(*Company).executorSeats",
+		against: browserSeat,
+		decides: "a seat whose executor chain names a fleet with no member is no executor seat, so it launches no " +
+			"box to read a chromium_sandbox, and the render writes the waiver beside no such seat alone",
+		digest: "13a28ac7beaa87ee5938e7823e6fe5d4e9f5fbe225cdc4000e973c4e368fa1b9",
+		read:   kubernetesBrowserRead,
+	},
+	{
+		file: "internal/config/seatboxes.go", name: "(*Company).SeatBoxes",
+		against: browserSeat,
+		decides: "an executor seat launches a box in the cell of each entry of its chain that runs an executor, and " +
+			"a chain with none is refused on its own, so a browser seat on providers or a staffed fleet reads its " +
+			"cell's chromium_sandbox",
+		digest: "86338835867e6422a7b5b0c6b5182f2fd496eb95398c6baa44ee440d7f4c77e0",
+		read:   kubernetesBrowserRead,
+	},
+	{
+		file: configSandboxGo, name: "(*SandboxProvider).ChromiumSandbox",
+		against: browserSeat,
+		decides: "Chromium's own sandbox is waived only where the cell's block writes chromium_sandbox exactly " +
+			"waived, and required otherwise, so the render never writes required",
+		digest: "882018fe7a9777da812291943880e2b6f9790900b8fc85941845e39a3cb86255",
 		read:   kubernetesBrowserRead,
 	},
 	{
