@@ -31,15 +31,15 @@ import (
 	"github.com/crewlet/crewlet-operator/internal/render"
 )
 
-// routedPath is the one path prefix a route sends to the engine: every path,
-// to the one port the route is for.
+// routedPath is the path prefix a route of a host of its own sends to the
+// engine: every path, to the one port the route is for.
 //
 // The webhooks' route reaches the engine's public listener (render.PublicPort)
 // and nothing else, and that listener is where the line between public and
 // private is drawn: Crewlet serves there only the routes outside parties call
-// without an operator credential (/webhooks/, /otlp/{token}, /mcp/{token}),
-// decided from one list of its own, and answers any other path as one
-// nothing serves. Repeating those prefixes in the route would add no
+// without an operator credential (/webhooks/, /otlp/{token}, /mcp/{token}, a
+// box's git), decided from one list of its own, and answers any other path as
+// one nothing serves. Repeating those prefixes in the route would add no
 // boundary the listener does not already hold, since the admin API is not on
 // that port to be reached by any path; it would add a second list, which a
 // Crewlet release that serves a new public route outgrows silently, its
@@ -47,6 +47,12 @@ import (
 // route reaches the API port, which serves no public route, and keeps one
 // prefix of it to itself (route.unrouted): the engine's operate routes, whose
 // source check would read the route's proxy as every routed caller.
+//
+// A class whose webhooks share the API's host (webhooks.mode APIHost) is the
+// one exception: there the host's other paths are the API's, so the webhooks
+// take render.WebhookPrefix alone. That is every route a vendor calls; the
+// rest of the public listener's routes are a box's, which it calls on its own
+// pod's listener, on loopback, and which no route needs to reach.
 const routedPath = "/"
 
 // The kinds of the objects the operator writes for a Company.
@@ -92,9 +98,17 @@ type route struct {
 	// hostname is the expanded host name template, or the wildcard under it
 	// for an origin per artifact.
 	hostname string
+	// prefix is the path prefix of hostname sent to port: routedPath, or
+	// render.WebhookPrefix for webhooks on the API's host.
+	prefix string
 	// unrouted are path prefixes an HTTPRoute answers itself and never
 	// forwards. An Ingress cannot, which the class's rules account for.
 	unrouted []string
+	// webhooksHost is, on the API's Ingress of a class whose webhooks share
+	// its host, the host whose render.WebhookPrefix the Ingress sends to the
+	// public listener: hostname, or the one first recorded for the Company
+	// (firstWebhooksHost) once hostname moved from it.
+	webhooksHost string
 }
 
 // routeState is what a route's controller reported about it.
@@ -131,12 +145,15 @@ type engineAddresses struct {
 // it (api.external_url) and, while its public listener is open, where that is
 // reached (api.public.external_url); it reads both only at start, so a change
 // of either restarts the data pod. ADR-0006 records how each is chosen when
-// nothing names one, and ADR-0007 the artifact origin's address.
+// nothing names one, ADR-0007 the artifact origin's address, and ADR-0015 how
+// webhooks on the API's host keep the first host recorded for the Company.
 func (r *CompanyReconciler) reconcileExposure(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 ) (metav1.Condition, engineAddresses, error) {
 	exposure := class.Spec.Exposure
-	webhooks, api, artifacts := webhooksRouteOf(c, &exposure.Webhooks), apiRouteOf(c, &exposure.API),
+	first := firstWebhooksHost(c, &exposure)
+	c.Status.Endpoints.WebhooksHost = first
+	webhooks, api, artifacts := webhooksRouteOf(c, &exposure, first), apiRouteOf(c, &exposure, first),
 		artifactsRouteOf(c, &exposure.Artifacts)
 
 	// The public base URL does not wait for the route to be accepted: it is
@@ -150,6 +167,8 @@ func (r *CompanyReconciler) reconcileExposure(
 	switch exposure.Webhooks.Mode {
 	case crewletaiv1alpha1.WebhookExposureGateway, crewletaiv1alpha1.WebhookExposureIngress:
 		c.Status.Endpoints.PublicBaseURL = cmp.Or(stated, "https://"+webhooks.hostname)
+	case crewletaiv1alpha1.WebhookExposureAPIHost:
+		c.Status.Endpoints.PublicBaseURL = cmp.Or(stated, "https://"+first)
 	case crewletaiv1alpha1.WebhookExposureExternal:
 		c.Status.Endpoints.PublicBaseURL = stated
 	case crewletaiv1alpha1.WebhookExposureNone:
@@ -212,6 +231,14 @@ func (r *CompanyReconciler) reconcileExposure(
 			"set spec.exposure.publicBaseURL to the address vendors deliver to.", class.Name)
 		return exposed, addresses, nil
 	}
+	if exposure.Webhooks.Mode == crewletaiv1alpha1.WebhookExposureAPIHost && underAPath(stated, first) {
+		exposed.Status, exposed.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonPublicBaseURLNotRouted
+		exposed.Message = fmt.Sprintf("EngineClass %s routes the webhooks on the API's host (webhooks.mode APIHost), and the "+
+			"Company's spec.exposure.publicBaseURL %s is on that host, %s, under a path: the route sends %s of the host to the "+
+			"engine's public listener, so no delivery to this address reaches it. The address cannot change once set: a "+
+			"Company on this host states https://%s, or no address at all.", class.Name, stated, first, render.WebhookPrefix, first)
+		return exposed, addresses, nil
+	}
 	for _, state := range states {
 		if !state.accepted {
 			exposed.Status, exposed.Reason, exposed.Message = metav1.ConditionFalse, state.reason, state.message
@@ -252,14 +279,31 @@ func (r *CompanyReconciler) reconcileExposure(
 	return exposed, addresses, nil
 }
 
-// webhooksRouteOf is the route a class's webhooks exposure asks for.
-func webhooksRouteOf(c *crewletaiv1alpha1.Company, w *crewletaiv1alpha1.WebhookExposure) route {
-	rt := route{what: "webhooks", name: webhooksRouteName(c), component: componentWebhooks, port: render.PublicPort}
+// webhooksRouteOf is the route a class's webhooks exposure asks for. first is
+// the host webhooks on the API's host are routed on (firstWebhooksHost).
+//
+// Webhooks on the API's host through Gateways get an HTTPRoute of their own,
+// for render.WebhookPrefix alone, which the Gateway merges with the API's
+// route by the longer prefix: an HTTPRoute's hostnames hold for every rule, so
+// once the API's host moves from first, first needs a route the API's host is
+// not on. It has one from the start, so that nothing is created when the
+// hosts part. Through an Ingress the API's own Ingress carries them
+// (apiRouteOf): a rule there is per host, and one Ingress keeps one TLS entry
+// for both hosts, whose Secret a certificate controller issues for both,
+// where two Ingresses naming one Secret would contend for it.
+func webhooksRouteOf(c *crewletaiv1alpha1.Company, exposure *crewletaiv1alpha1.ExposureSettings, first string) route {
+	w := &exposure.Webhooks
+	rt := route{what: "webhooks", name: webhooksRouteName(c), component: componentWebhooks, port: render.PublicPort, prefix: routedPath}
 	switch w.Mode {
 	case crewletaiv1alpha1.WebhookExposureGateway:
 		rt.gateway = &w.Gateway
 	case crewletaiv1alpha1.WebhookExposureIngress:
 		rt.ingress = w.Ingress
+	case crewletaiv1alpha1.WebhookExposureAPIHost:
+		if exposure.API.Mode == crewletaiv1alpha1.APIExposureGateway {
+			rt.gateway, rt.hostname, rt.prefix = &exposure.API.Gateway, first, render.WebhookPrefix
+		}
+		return rt
 	case crewletaiv1alpha1.WebhookExposureExternal, crewletaiv1alpha1.WebhookExposureNone:
 	}
 	if w.Hostname != "" {
@@ -268,10 +312,12 @@ func webhooksRouteOf(c *crewletaiv1alpha1.Company, w *crewletaiv1alpha1.WebhookE
 	return rt
 }
 
-// apiRouteOf is the route a class's API exposure asks for.
-func apiRouteOf(c *crewletaiv1alpha1.Company, a *crewletaiv1alpha1.APIExposure) route {
+// apiRouteOf is the route a class's API exposure asks for. Under webhooks on
+// the API's host an Ingress also routes them on first (see webhooksRouteOf).
+func apiRouteOf(c *crewletaiv1alpha1.Company, exposure *crewletaiv1alpha1.ExposureSettings, first string) route {
+	a := &exposure.API
 	rt := route{
-		what: "API", name: apiRouteName(c), component: componentAPI, port: render.APIPort,
+		what: "API", name: apiRouteName(c), component: componentAPI, port: render.APIPort, prefix: routedPath,
 		unrouted: []string{render.OperatePrefix},
 	}
 	switch a.Mode {
@@ -284,13 +330,42 @@ func apiRouteOf(c *crewletaiv1alpha1.Company, a *crewletaiv1alpha1.APIExposure) 
 	if a.Hostname != "" {
 		rt.hostname = render.ExpandTemplate(a.Hostname, c)
 	}
+	if exposure.Webhooks.Mode == crewletaiv1alpha1.WebhookExposureAPIHost && rt.ingress != nil {
+		rt.what, rt.webhooksHost = "API and the webhooks", first
+	}
 	return rt
+}
+
+// firstWebhooksHost is the host a class whose webhooks share the API's host
+// routes them on, and empty under every other mode: the Company's
+// status.endpoints.webhooksHost, else the API's host now (ADR-0015).
+//
+// The record is the status, which only the operator writes and nothing
+// recreates, rather than the Company's spec or metadata, which its tenant
+// writes: a host a Company could name would be routed on the class's shared
+// Gateways and Ingress controllers, where it could take another company's
+// deliveries, so only the class's templates make a host.
+func firstWebhooksHost(c *crewletaiv1alpha1.Company, exposure *crewletaiv1alpha1.ExposureSettings) string {
+	if exposure.Webhooks.Mode != crewletaiv1alpha1.WebhookExposureAPIHost {
+		return ""
+	}
+	return cmp.Or(c.Status.Endpoints.WebhooksHost, render.ExpandTemplate(exposure.API.Hostname, c))
+}
+
+// underAPath reports whether a Company's stated public address is on the host
+// the webhooks are routed on but under a path, which the route, taking
+// render.WebhookPrefix of that host alone, never sends to the public
+// listener. An address on another host is one something in front of the
+// routes forwards, as under the other modes.
+func underAPath(stated, host string) bool {
+	u, err := url.Parse(stated)
+	return err == nil && stated != "" && strings.EqualFold(u.Hostname(), host) && u.EscapedPath() != ""
 }
 
 // artifactsRouteOf is the route a class's artifacts exposure asks for: under
 // an origin per artifact, the wildcard that matches every artifact's host.
 func artifactsRouteOf(c *crewletaiv1alpha1.Company, a *crewletaiv1alpha1.ArtifactExposure) route {
-	rt := route{what: "artifacts", name: artifactsRouteName(c), component: componentArtifacts, port: render.ArtifactsPort}
+	rt := route{what: "artifacts", name: artifactsRouteName(c), component: componentArtifacts, port: render.ArtifactsPort, prefix: routedPath}
 	switch a.Mode {
 	case crewletaiv1alpha1.ArtifactExposureGateway:
 		rt.gateway = &a.Gateway
@@ -478,7 +553,7 @@ func (r *CompanyReconciler) applyHTTPRoute(ctx context.Context, c *crewletaiv1al
 			WithName(gatewayv1.ObjectName(engineServiceName(c))).
 			WithPort(rt.port)).
 		WithMatches(gatewayv1ac.HTTPRouteMatch().
-			WithPath(gatewayv1ac.HTTPPathMatch().WithType(gatewayv1.PathMatchPathPrefix).WithValue(routedPath)))
+			WithPath(gatewayv1ac.HTTPPathMatch().WithType(gatewayv1.PathMatchPathPrefix).WithValue(rt.prefix)))
 	spec := gatewayv1ac.HTTPRouteSpec().
 		WithHostnames(gatewayv1.Hostname(rt.hostname)).
 		WithRules(rule)
@@ -604,25 +679,45 @@ func (r *CompanyReconciler) gatewaysServeHTTPS(
 // applyIngress writes a route as an Ingress. An Ingress has no acceptance of
 // its own; it counts as accepted once its controller published an address
 // for it.
+//
+// The API's Ingress of a class whose webhooks share its host also sends
+// render.WebhookPrefix of rt.webhooksHost to the public listener, and keeps
+// that host in its one TLS entry, so its certificate goes on covering it
+// after the API's host moves. Of two prefixes of one host the longer wins.
 func (r *CompanyReconciler) applyIngress(ctx context.Context, c *crewletaiv1alpha1.Company, rt *route) (*routeState, error) {
-	paths := networkingv1ac.HTTPIngressRuleValue().
-		WithPaths(networkingv1ac.HTTPIngressPath().
-			WithPath(routedPath).
+	path := func(prefix string, port int32) *networkingv1ac.HTTPIngressPathApplyConfiguration {
+		return networkingv1ac.HTTPIngressPath().
+			WithPath(prefix).
 			WithPathType(networkingv1.PathTypePrefix).
 			WithBackend(networkingv1ac.IngressBackend().
 				WithService(networkingv1ac.IngressServiceBackend().
 					WithName(engineServiceName(c)).
-					WithPort(networkingv1ac.ServiceBackendPort().WithNumber(rt.port)))))
+					WithPort(networkingv1ac.ServiceBackendPort().WithNumber(port))))
+	}
+	hosts := []string{rt.hostname}
+	routed := networkingv1ac.HTTPIngressRuleValue()
+	switch rt.webhooksHost {
+	case "":
+	case rt.hostname:
+		routed.WithPaths(path(render.WebhookPrefix, render.PublicPort))
+	default:
+		hosts = append(hosts, rt.webhooksHost)
+	}
 	spec := networkingv1ac.IngressSpec().
 		WithRules(networkingv1ac.IngressRule().
 			WithHost(rt.hostname).
-			WithHTTP(paths))
+			WithHTTP(routed.WithPaths(path(rt.prefix, rt.port))))
+	if len(hosts) > 1 {
+		spec.WithRules(networkingv1ac.IngressRule().
+			WithHost(rt.webhooksHost).
+			WithHTTP(networkingv1ac.HTTPIngressRuleValue().WithPaths(path(render.WebhookPrefix, render.PublicPort))))
+	}
 	if rt.ingress.ClassName != "" {
 		spec.WithIngressClassName(rt.ingress.ClassName)
 	}
 	if rt.ingress.TLS.SecretName != "" {
 		spec.WithTLS(networkingv1ac.IngressTLS().
-			WithHosts(rt.hostname).
+			WithHosts(hosts...).
 			WithSecretName(render.ExpandTemplate(rt.ingress.TLS.SecretName, c)))
 	}
 	ingress := networkingv1ac.Ingress(rt.name, engineNamespace(c)).
@@ -644,7 +739,7 @@ func (r *CompanyReconciler) applyIngress(ctx context.Context, c *crewletaiv1alph
 	}
 	return &routeState{
 		accepted: true,
-		message:  fmt.Sprintf("Ingress %s routes the %s from %s.", rt.name, rt.what, rt.hostname),
+		message:  fmt.Sprintf("Ingress %s routes the %s from %s.", rt.name, rt.what, strings.Join(hosts, " and ")),
 	}, nil
 }
 
@@ -676,7 +771,8 @@ func (r *CompanyReconciler) reconcileNetworkPolicy(
 // controller, or the class's external forwarders); the artifact port from the
 // artifacts' route alone. None admits another's peers: a webhook's proxy
 // reaches no admin route, and an API consumer has no business on the port
-// published to the internet. A rule
+// published to the internet. Under webhooks on the API's host one route
+// serves both ports, so its proxies reach both. A rule
 // with no peer is left out rather than written empty, which would admit
 // every source. Egress is engineEgress.
 func (r *CompanyReconciler) reconcileEnginePolicy(
@@ -780,7 +876,7 @@ func publicPeers(
 ) []*networkingv1ac.NetworkPolicyPeerApplyConfiguration {
 	webhooks := &class.Spec.Exposure.Webhooks
 	var peers []*networkingv1ac.NetworkPolicyPeerApplyConfiguration
-	if routed := webhookRouteNamespaces(c, webhooks); len(routed) > 0 {
+	if routed := webhookRouteNamespaces(c, &class.Spec.Exposure); len(routed) > 0 {
 		peers = append(peers, namespacesNamed(routed...))
 	}
 	for i := range webhooks.External.Forwarders {
@@ -966,13 +1062,17 @@ func selectorOf(s *metav1.LabelSelector) *metav1ac.LabelSelectorApplyConfigurati
 }
 
 // webhookRouteNamespaces are the namespaces the webhooks' route reaches the
-// data pods' public port from; see routeNamespaces.
-func webhookRouteNamespaces(c *crewletaiv1alpha1.Company, w *crewletaiv1alpha1.WebhookExposure) []string {
+// data pods' public port from, the API route's for webhooks on the API's
+// host; see routeNamespaces.
+func webhookRouteNamespaces(c *crewletaiv1alpha1.Company, exposure *crewletaiv1alpha1.ExposureSettings) []string {
+	w := &exposure.Webhooks
 	switch w.Mode {
 	case crewletaiv1alpha1.WebhookExposureGateway:
 		return routeNamespaces(c, &w.Gateway, nil)
 	case crewletaiv1alpha1.WebhookExposureIngress:
 		return routeNamespaces(c, nil, w.Ingress)
+	case crewletaiv1alpha1.WebhookExposureAPIHost:
+		return apiRouteNamespaces(c, &exposure.API)
 	case crewletaiv1alpha1.WebhookExposureExternal, crewletaiv1alpha1.WebhookExposureNone:
 		// No route: an External forwarder is admitted as a peer of its own
 		// (external.forwarders), and under None nothing arrives.

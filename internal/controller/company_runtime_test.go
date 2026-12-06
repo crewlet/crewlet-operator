@@ -3042,7 +3042,8 @@ var _ = Describe("Company runtime", func() {
 			Expect(exposed.Reason).To(Equal(crewletaiv1alpha1.ReasonPublicBaseURLMissing))
 			Expect(condition(company, crewletaiv1alpha1.ConditionReady).Reason).NotTo(Equal(crewletaiv1alpha1.ReasonAvailable))
 
-			updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.Exposure.PublicBaseURL = relayURL })
+			By("taking the address once stated, without a trailing '/', as the engine drops it from the base of its own addresses")
+			updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.Exposure.PublicBaseURL = relayURL + "//" })
 			company = reconciled(company)
 			exposed = condition(company, crewletaiv1alpha1.ConditionExposed)
 			Expect(exposed.Status).To(Equal(metav1.ConditionTrue))
@@ -3050,13 +3051,6 @@ var _ = Describe("Company runtime", func() {
 			Expect(company.Status.Endpoints.PublicBaseURL).To(Equal(relayURL))
 			absent(&gatewayv1.HTTPRoute{}, webhooksRoute)
 			absent(&networkingv1.Ingress{}, webhooksRoute)
-
-			By("dropping a trailing '/', as the engine does from the base of its own addresses")
-			updateCompany(company, func(c *crewletaiv1alpha1.Company) {
-				c.Spec.Exposure.PublicBaseURL = "https://relay.example.com/nimbus//"
-			})
-			company = reconciled(company)
-			Expect(company.Status.Endpoints.PublicBaseURL).To(Equal(relayURL))
 
 			By("admitting the class's forwarders to the public port, and to nothing else")
 			policy := &networkingv1.NetworkPolicy{}
@@ -3155,6 +3149,220 @@ var _ = Describe("Company runtime", func() {
 			Expect(tierA()).To(ContainSubstring("external_url: https://crewlet.sso.example.com/nimbus\n"))
 			Expect(tierA()).To(ContainSubstring("allowed_origins:\n    - " + apiURL + "\n"))
 			Expect(hash()).NotTo(Equal(before), "a new address the engine reads only at start rolled no pod")
+		})
+
+		Context("webhooks on the API's host", func() {
+			const apiRoute = "nimbus-api"
+			// apiHostClass routes the API through an HTTPS Gateway in the
+			// spec's namespace and takes the webhooks on its host.
+			apiHostClass := func() *crewletaiv1alpha1.EngineClass {
+				GinkgoHelper()
+				Expect(k8sClient.Create(ctx, &gatewayv1.Gateway{
+					Namespace: namespace,
+					Name:      internalGateway,
+					Spec: gatewayv1.GatewaySpec{
+						GatewayClassName: internalGateway,
+						Listeners: []gatewayv1.Listener{{
+							Name: "https", Port: 443, Protocol: gatewayv1.HTTPSProtocolType,
+							TLS: &gatewayv1.ListenerTLSConfig{CertificateRefs: []gatewayv1.SecretObjectReference{{Name: "public-tls"}}},
+						}},
+					},
+				})).To(Succeed())
+				return newClass(func(c *crewletaiv1alpha1.EngineClass) {
+					c.Spec.Exposure.API = crewletaiv1alpha1.APIExposure{
+						Mode:     crewletaiv1alpha1.APIExposureGateway,
+						Gateway:  crewletaiv1alpha1.GatewayExposure{ParentRefs: []crewletaiv1alpha1.GatewayParentReference{{Name: internalGateway}}},
+						Hostname: "{{uid}}.example.com",
+					}
+					c.Spec.Exposure.Webhooks = crewletaiv1alpha1.WebhookExposure{Mode: crewletaiv1alpha1.WebhookExposureAPIHost}
+				})
+			}
+			// publicURL is api.public.external_url in the data pod's
+			// crewlet.yaml.
+			publicURL := func() string {
+				GinkgoHelper()
+				bootstrap := &corev1.Secret{}
+				get(bootstrap, bootstrapName)
+				var tierA struct {
+					API struct {
+						Public struct {
+							ExternalURL string `json:"external_url"`
+						} `json:"public"`
+					} `json:"api"`
+				}
+				Expect(yaml.Unmarshal(bootstrap.Data[configFile], &tierA)).To(Succeed())
+				return tierA.API.Public.ExternalURL
+			}
+			hostnames := func(name string) []gatewayv1.Hostname {
+				GinkgoHelper()
+				route := &gatewayv1.HTTPRoute{}
+				get(route, name)
+				return route.Spec.Hostnames
+			}
+			prefix := networkingv1.PathTypePrefix
+			ingressPath := func(path string, port int32) networkingv1.HTTPIngressPath {
+				return networkingv1.HTTPIngressPath{
+					Path: path, PathType: &prefix,
+					Backend: networkingv1.IngressBackend{Service: &networkingv1.IngressServiceBackend{
+						Name: engineName, Port: networkingv1.ServiceBackendPort{Number: port},
+					}},
+				}
+			}
+
+			It("routes /webhooks/ of the API's host to the public listener, and keeps that host when the API's moves", func() {
+				class := apiHostClass()
+				company := reconciled(newCompany(class.Name))
+				host := string(company.UID) + ".example.com"
+
+				By("sending /webhooks/ alone to the public listener, on a route of its own beside the API's")
+				route := &gatewayv1.HTTPRoute{}
+				get(route, webhooksRoute)
+				ownedByCompany(route, company)
+				Expect(route.Spec.Hostnames).To(Equal([]gatewayv1.Hostname{gatewayv1.Hostname(host)}))
+				Expect(route.Spec.ParentRefs).To(HaveLen(1))
+				Expect(string(route.Spec.ParentRefs[0].Name)).To(Equal(internalGateway), "the webhooks left the API's Gateway")
+				Expect(route.Spec.Rules).To(HaveLen(1))
+				Expect(*route.Spec.Rules[0].Matches[0].Path.Type).To(Equal(gatewayv1.PathMatchPathPrefix))
+				Expect(*route.Spec.Rules[0].Matches[0].Path.Value).To(Equal("/webhooks/"),
+					"a box's routes on the public listener were routed beside the webhooks")
+				Expect(*route.Spec.Rules[0].BackendRefs[0].Port).To(Equal(gatewayv1.PortNumber(8081)))
+				api := &gatewayv1.HTTPRoute{}
+				get(api, apiRoute)
+				Expect(api.Spec.Hostnames).To(Equal([]gatewayv1.Hostname{gatewayv1.Hostname(host)}))
+				Expect(*api.Spec.Rules[0].Matches[0].Path.Value).To(Equal("/"))
+				Expect(*api.Spec.Rules[0].BackendRefs[0].Port).To(Equal(gatewayv1.PortNumber(8080)))
+				Expect(company.Status.Endpoints.WebhooksHost).To(Equal(host))
+				Expect(company.Status.Endpoints.PublicBaseURL).To(Equal("https://" + host))
+				Expect(publicURL()).To(Equal("https://" + host))
+
+				By("admitting the API Gateway's namespace to the public port as well as the API's")
+				policy := &networkingv1.NetworkPolicy{}
+				get(policy, engineName)
+				Expect(ingressRules(policy)).To(ContainElements(fromNamespaces(8080, namespace), fromNamespaces(8081, namespace)))
+
+				accept(webhooksRoute, namespace, internalGateway)
+				accept(apiRoute, namespace, internalGateway)
+				company = reconciled(company)
+				Expect(condition(company, crewletaiv1alpha1.ConditionExposed).Reason).To(Equal(crewletaiv1alpha1.ReasonRouteAccepted))
+
+				By("keeping the first host's webhooks and the public address when the class moves the API's host")
+				moved := string(company.UID) + ".renamed.example.com"
+				updateClass(class, func(c *crewletaiv1alpha1.EngineClass) { c.Spec.Exposure.API.Hostname = "{{uid}}.renamed.example.com" })
+				company = reconciled(company)
+				Expect(hostnames(apiRoute)).To(Equal([]gatewayv1.Hostname{gatewayv1.Hostname(moved)}))
+				Expect(hostnames(webhooksRoute)).To(Equal([]gatewayv1.Hostname{gatewayv1.Hostname(host)}),
+					"the address vendors were given lost its route")
+				Expect(company.Status.Endpoints.DashboardBaseURL).To(Equal("https://" + moved))
+				Expect(company.Status.Endpoints.WebhooksHost).To(Equal(host))
+				Expect(company.Status.Endpoints.PublicBaseURL).To(Equal("https://" + host))
+				Expect(publicURL()).To(Equal("https://"+host), "the engine was told a public address vendors were never given")
+
+				By("routing the first host again after its route is deleted")
+				Expect(k8sClient.Delete(ctx, route)).To(Succeed())
+				reconciled(company)
+				Expect(hostnames(webhooksRoute)).To(Equal([]gatewayv1.Hostname{gatewayv1.Hostname(host)}))
+
+				By("keeping the first host in the API's Ingress, and in its certificate, when the class moves to an Ingress")
+				updateClass(class, func(c *crewletaiv1alpha1.EngineClass) {
+					ingress := &crewletaiv1alpha1.IngressExposure{ClassName: "nginx", ControllerNamespaces: []string{"ingress-nginx"}}
+					ingress.TLS.SecretName = "{{name}}-api-tls"
+					c.Spec.Exposure.API = crewletaiv1alpha1.APIExposure{
+						Mode: crewletaiv1alpha1.APIExposureIngress, Ingress: ingress, Hostname: "{{uid}}.renamed.example.com",
+					}
+				})
+				company = reconciled(company)
+				absent(&gatewayv1.HTTPRoute{}, webhooksRoute)
+				absent(&gatewayv1.HTTPRoute{}, apiRoute)
+				absent(&networkingv1.Ingress{}, webhooksRoute)
+				ingress := &networkingv1.Ingress{}
+				get(ingress, apiRoute)
+				Expect(ingress.Spec.Rules).To(Equal([]networkingv1.IngressRule{
+					{Host: moved, HTTP: &networkingv1.HTTPIngressRuleValue{Paths: []networkingv1.HTTPIngressPath{ingressPath("/", 8080)}}},
+					{Host: host, HTTP: &networkingv1.HTTPIngressRuleValue{Paths: []networkingv1.HTTPIngressPath{ingressPath("/webhooks/", 8081)}}},
+				}))
+				Expect(ingress.Spec.TLS).To(Equal([]networkingv1.IngressTLS{{Hosts: []string{moved, host}, SecretName: "nimbus-api-tls"}}))
+				Expect(company.Status.Endpoints.PublicBaseURL).To(Equal("https://" + host))
+				get(policy, engineName)
+				Expect(ingressRules(policy)).To(ContainElement(fromNamespaces(8081, "ingress-nginx")))
+				Expect(ingressRules(policy)).NotTo(ContainElement(fromNamespaces(8081, namespace)), "the Gateway's namespace outlived its route")
+
+				By("dropping the record when the class stops taking webhooks on the API's host")
+				updateClass(class, func(c *crewletaiv1alpha1.EngineClass) {
+					c.Spec.Exposure.Webhooks = crewletaiv1alpha1.WebhookExposure{Mode: crewletaiv1alpha1.WebhookExposureNone}
+				})
+				company = reconciled(company)
+				Expect(company.Status.Endpoints.WebhooksHost).To(BeEmpty())
+				Expect(company.Status.Endpoints.PublicBaseURL).To(BeEmpty())
+				get(ingress, apiRoute)
+				Expect(ingress.Spec.Rules).To(Equal([]networkingv1.IngressRule{
+					{Host: moved, HTTP: &networkingv1.HTTPIngressRuleValue{Paths: []networkingv1.HTTPIngressPath{ingressPath("/", 8080)}}},
+				}))
+				Expect(ingress.Spec.TLS).To(Equal([]networkingv1.IngressTLS{{Hosts: []string{moved}, SecretName: "nimbus-api-tls"}}))
+			})
+
+			It("sends /webhooks/ of an API Ingress's own host to the public listener", func() {
+				class := newClass(func(c *crewletaiv1alpha1.EngineClass) {
+					ingress := &crewletaiv1alpha1.IngressExposure{ClassName: "nginx", ControllerNamespaces: []string{"ingress-nginx"}}
+					ingress.TLS.SecretName = "{{name}}-api-tls"
+					c.Spec.Exposure.API = crewletaiv1alpha1.APIExposure{
+						Mode: crewletaiv1alpha1.APIExposureIngress, Ingress: ingress, Hostname: "{{uid}}.example.com",
+					}
+					c.Spec.Exposure.Webhooks = crewletaiv1alpha1.WebhookExposure{Mode: crewletaiv1alpha1.WebhookExposureAPIHost}
+				})
+				company := reconciled(newCompany(class.Name))
+				host := string(company.UID) + ".example.com"
+				ingress := &networkingv1.Ingress{}
+				get(ingress, apiRoute)
+				Expect(ingress.Spec.Rules).To(Equal([]networkingv1.IngressRule{{
+					Host: host,
+					HTTP: &networkingv1.HTTPIngressRuleValue{Paths: []networkingv1.HTTPIngressPath{
+						ingressPath("/webhooks/", 8081), ingressPath("/", 8080),
+					}},
+				}}))
+				Expect(ingress.Spec.TLS).To(Equal([]networkingv1.IngressTLS{{Hosts: []string{host}, SecretName: "nimbus-api-tls"}}))
+				absent(&networkingv1.Ingress{}, webhooksRoute)
+				absent(&gatewayv1.HTTPRoute{}, webhooksRoute)
+				Expect(company.Status.Endpoints.PublicBaseURL).To(Equal("https://" + host))
+			})
+
+			It("routes no host a Company states, and reports an address under a path of its routed host", func() {
+				class := apiHostClass()
+				company := reconciled(newCompany(class.Name))
+				host := string(company.UID) + ".example.com"
+
+				By("giving a Company that states another company's host no route for it")
+				rival := &crewletaiv1alpha1.Company{
+					Namespace: namespace,
+					Name:      "rival",
+					Spec: crewletaiv1alpha1.CompanySpec{
+						CompanyName: "Rival", EngineClassName: class.Name,
+						Exposure: crewletaiv1alpha1.CompanyExposure{PublicBaseURL: "https://" + host},
+					},
+				}
+				Expect(k8sClient.Create(ctx, rival)).To(Succeed())
+				rival = reconciled(rival)
+				own := gatewayv1.Hostname(string(rival.UID) + ".example.com")
+				Expect(hostnames("rival-webhooks")).To(Equal([]gatewayv1.Hostname{own}))
+				Expect(hostnames("rival-api")).To(Equal([]gatewayv1.Hostname{own}))
+				routes := &gatewayv1.HTTPRouteList{}
+				Expect(k8sClient.List(ctx, routes, client.InNamespace(namespace))).To(Succeed())
+				for i := range routes.Items {
+					if slices.Contains(routes.Items[i].Spec.Hostnames, gatewayv1.Hostname(host)) {
+						ownedByCompany(&routes.Items[i], company)
+					}
+				}
+				Expect(rival.Status.Endpoints.WebhooksHost).To(Equal(string(own)))
+				Expect(rival.Status.Endpoints.PublicBaseURL).To(Equal("https://"+host),
+					"an address on another host is one something in front of the routes forwards")
+
+				By("reporting a stated address on the routed host under a path, which the route never reaches")
+				updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.Exposure.PublicBaseURL = "https://" + host + "/hooks" })
+				company = reconciled(company)
+				exposed := condition(company, crewletaiv1alpha1.ConditionExposed)
+				Expect(exposed.Status).To(Equal(metav1.ConditionFalse))
+				Expect(exposed.Reason).To(Equal(crewletaiv1alpha1.ReasonPublicBaseURLNotRouted))
+				Expect(exposed.Message).To(ContainSubstring("https://" + host + "/hooks"))
+			})
 		})
 
 		It("routes artifacts through an HTTPS Gateway to the artifact listener alone, a host per artifact", func() {
