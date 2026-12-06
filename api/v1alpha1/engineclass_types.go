@@ -774,7 +774,8 @@ const (
 	// to the API, which vendors must then be able to reach. The API's host
 	// when the operator first reconciles a company under this mode keeps
 	// its webhooks for as long as the Company exists, should the API's host
-	// move (ADR-0015).
+	// move, unless an administrator clears the Company's
+	// status.endpoints.webhooksHost (ADR-0015).
 	WebhookExposureAPIHost WebhookExposureMode = "APIHost"
 	// WebhookExposureExternal creates nothing public: something outside the
 	// operator (a relay, an API gateway) forwards to the public port of the

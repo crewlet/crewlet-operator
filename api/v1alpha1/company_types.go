@@ -2005,15 +2005,19 @@ type CompanyEndpoints struct {
 	// +kubebuilder:validation:MaxLength=2048
 	PublicBaseURL string `json:"publicBaseURL,omitempty"`
 
-	// webhooksHost is, while the class's webhooks.mode is APIHost, the host
-	// its routes take the vendors' webhooks on: the host of the API's route
-	// when the operator first reconciled the company under that mode,
-	// before any route is accepted. It is kept when the API's
-	// host moves, as a change of the class's api.hostname or of the
-	// Company's class moves it, so the address vendors were given goes on
-	// reaching the engine for as long as the Company exists, and is cleared
-	// when the class stops taking webhooks on the API's host. It is the
-	// operator's record, which the routes are rebuilt from.
+	// webhooksHost is the host a class whose webhooks.mode is APIHost takes
+	// the vendors' webhooks on for this Company: the host of the API's route
+	// when the operator first reconciled the Company under that mode, before
+	// any route is accepted. It is kept when the API's host moves, as a
+	// change of the class's api.hostname or of the Company's class moves it,
+	// so the address vendors were given goes on reaching the engine for as
+	// long as the Company exists. It is the operator's record, which the
+	// routes are rebuilt from, and the operator never clears it: under
+	// another mode it is kept and routed nowhere, and taken up again when the
+	// Company returns to APIHost. Only an administrator clears it, with a
+	// write to the status subresource. The operator records a host only while
+	// no other Company's record holds it, whatever that Company's class, and
+	// a field selector finds the Company that holds one.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=253
@@ -2246,6 +2250,7 @@ type TokenDigest struct {
 // +kubebuilder:printcolumn:name="Seats",type=integer,JSONPath=`.status.config.objects.seats`
 // +kubebuilder:printcolumn:name="Revision",type=string,JSONPath=`.status.config.revisionID`
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`
+// +kubebuilder:selectablefield:JSONPath=`.status.endpoints.webhooksHost`
 // +kubebuilder:validation:XValidation:rule="self.metadata.name.matches('^[a-z]([-a-z0-9]*[a-z0-9])?$') && size(self.metadata.name) <= 47",message="a Company's name must be a DNS label of at most 47 characters that starts with a letter, because it names the company's StatefulSet and Service"
 type Company struct {
 	metav1.TypeMeta `json:",inline"`

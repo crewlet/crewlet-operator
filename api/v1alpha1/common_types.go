@@ -928,9 +928,15 @@ const (
 
 	// ReasonPublicBaseURLNotRouted is Exposed=False when the class's
 	// webhooks.mode is APIHost and the Company's spec.exposure.publicBaseURL
-	// is on the host the webhooks are routed on but under a path, which the
-	// route does not send to the public listener.
+	// is on the host the webhooks are routed on but under a path or on a port
+	// other than 443, which the route does not send to the public listener.
 	ReasonPublicBaseURLNotRouted = "PublicBaseURLNotRouted"
+
+	// ReasonWebhooksHostInUse is Exposed=False when the class's webhooks.mode
+	// is APIHost and another Company recorded the host this Company's
+	// webhooks would be routed on first: they are routed nowhere, and the
+	// Company has no public address of the class's.
+	ReasonWebhooksHostInUse = "WebhooksHostInUse"
 
 	// ReasonNotExposed is Healthy=False on an integration that needs inbound
 	// delivery when the company has no public address
