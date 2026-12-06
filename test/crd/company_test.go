@@ -1266,6 +1266,12 @@ func TestCompanyEngineConfigRoundTrips(t *testing.T) {
 }
 
 func TestCompanyImmutability(t *testing.T) {
+	const (
+		hooksURL                  = "https://hooks.nimbus.example"
+		dashboardURL              = "https://nimbus.example"
+		msgPublicBaseURLImmutable = "publicBaseURL is immutable once set"
+		msgPublicBaseURLKept      = "exposure.publicBaseURL cannot be removed once set"
+	)
 	runUpdateCases(t, company, []updateCase[*v1.Company]{
 		{
 			name: "the company's other fields can change",
@@ -1283,6 +1289,49 @@ func TestCompanyImmutability(t *testing.T) {
 			name:   "topology.data.replicas cannot become 3",
 			mutate: func(c *v1.Company) { c.Spec.Topology.Data.Replicas = 3 },
 			want:   msgThreeReplicas,
+		},
+
+		// Vendors keep every webhook address built on the public address.
+		{
+			name:   "publicBaseURL can be set where it was unset",
+			mutate: func(c *v1.Company) { c.Spec.Exposure.PublicBaseURL = hooksURL },
+		},
+		{
+			name:   "publicBaseURL cannot change",
+			before: func(c *v1.Company) { c.Spec.Exposure.PublicBaseURL = hooksURL },
+			mutate: func(c *v1.Company) { c.Spec.Exposure.PublicBaseURL = "https://hooks.nimbus-labs.example" },
+			want:   msgPublicBaseURLImmutable,
+		},
+		{
+			name:   "publicBaseURL cannot gain a trailing '/'",
+			before: func(c *v1.Company) { c.Spec.Exposure.PublicBaseURL = hooksURL },
+			mutate: func(c *v1.Company) { c.Spec.Exposure.PublicBaseURL = hooksURL + "/" },
+			want:   msgPublicBaseURLImmutable,
+		},
+		{
+			name: "publicBaseURL cannot be removed",
+			before: func(c *v1.Company) {
+				c.Spec.Exposure.PublicBaseURL = hooksURL
+				c.Spec.Exposure.DashboardBaseURL = dashboardURL
+			},
+			mutate: func(c *v1.Company) { c.Spec.Exposure.PublicBaseURL = "" },
+			want:   msgPublicBaseURLKept,
+		},
+		{
+			name:   "exposure cannot be dropped while it holds publicBaseURL",
+			before: func(c *v1.Company) { c.Spec.Exposure.PublicBaseURL = hooksURL },
+			mutate: func(c *v1.Company) { c.Spec.Exposure = v1.CompanyExposure{} },
+			want:   msgPublicBaseURLKept,
+		},
+		{
+			name:   "exposure's other addresses can change beside publicBaseURL",
+			before: func(c *v1.Company) { c.Spec.Exposure.PublicBaseURL = hooksURL },
+			mutate: func(c *v1.Company) { c.Spec.Exposure.DashboardBaseURL = dashboardURL },
+		},
+		{
+			name:   "exposure without publicBaseURL can still be dropped",
+			before: func(c *v1.Company) { c.Spec.Exposure.DashboardBaseURL = dashboardURL },
+			mutate: func(c *v1.Company) { c.Spec.Exposure = v1.CompanyExposure{} },
 		},
 	})
 }

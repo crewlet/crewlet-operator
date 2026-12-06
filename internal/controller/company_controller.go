@@ -207,6 +207,9 @@ func (r *CompanyReconciler) finish(
 	// The optimistic lock makes a status write fail, and the reconcile
 	// retry, rather than drop a condition the config reconciler wrote since
 	// the Company was read: a merge patch replaces the whole list.
+	// The webhooks host has a write of its own (recordWebhooksHost), which
+	// this one leaves alone.
+	company.Status.Endpoints.WebhooksHost = base.Status.Endpoints.WebhooksHost
 	key := client.ObjectKeyFromObject(company)
 	if err := r.Status().Patch(ctx, company, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {
 		if failed != nil {
@@ -510,14 +513,19 @@ func countOf[T any](items []T, company string, companyOf func(T) string) int32 {
 // change, or become the default), the labels of its namespace, which the
 // class may admit by, the Seats and MCPServers its limits count,
 // the platform's Secrets its class copies into its namespace, and a keyring
-// or tokens Secret another controller supplies. Each of those enqueues the
-// Companies it can affect.
+// or tokens Secret another controller supplies, and another Company's record
+// of a webhooks host (webhooksHostOf). Each of those enqueues the Companies
+// it can affect.
 //
 // Everything owned except the StatefulSet is watched as metadata only: the
 // reconciler writes those objects whole with server-side apply and reads the
 // status it needs from the apply's answer, so a full cache of every Secret,
 // ConfigMap and Service in the cluster would buy nothing.
 func (r *CompanyReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	if err := mgr.GetFieldIndexer().IndexField(context.Background(), &crewletaiv1alpha1.Company{},
+		webhooksHostIndex, indexWebhooksHost); err != nil {
+		return fmt.Errorf("indexing Companies by %s: %w", webhooksHostIndex, err)
+	}
 	b := ctrl.NewControllerManagedBy(mgr).
 		For(&crewletaiv1alpha1.Company{}, builder.WithPredicates(predicate.Or[client.Object](
 			predicate.GenerationChangedPredicate{}, configReported()))).
@@ -540,6 +548,10 @@ func (r *CompanyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 				return r.companiesNamed(ctx, obj.GetName())
 			}),
 			builder.WithPredicates(deletedOnly())).
+		// A host one Company records or lets go is decided again for the
+		// others on it (webhooksHostOf).
+		Watches(&crewletaiv1alpha1.Company{}, handler.EnqueueRequestsFromMapFunc(r.companiesOnWebhooksHost),
+			builder.WithPredicates(webhooksHostChanged())).
 		// A namespace's labels decide whether its Companies' classes admit
 		// them (spec.allowedNamespaces), and its mesh port lists are merged
 		// into their engine pods' (namespaceMeshPorts).
@@ -812,6 +824,52 @@ func claimResized() predicate.Funcs {
 		},
 		GenericFunc: func(event.GenericEvent) bool { return false },
 	}
+}
+
+// webhooksHostChanged passes a Company's deletion and a change of its
+// status.endpoints.webhooksHost.
+func webhooksHostChanged() predicate.Funcs {
+	return predicate.Funcs{
+		CreateFunc: func(event.CreateEvent) bool { return false },
+		DeleteFunc: func(event.DeleteEvent) bool { return true },
+		UpdateFunc: func(e event.UpdateEvent) bool {
+			old, ok := e.ObjectOld.(*crewletaiv1alpha1.Company)
+			updated, ok2 := e.ObjectNew.(*crewletaiv1alpha1.Company)
+			return ok && ok2 && old.Status.Endpoints.WebhooksHost != updated.Status.Endpoints.WebhooksHost
+		},
+		GenericFunc: func(event.GenericEvent) bool { return false },
+	}
+}
+
+// companiesOnWebhooksHost maps a Company to the Companies whose webhooks
+// host it may decide: itself, since an administrator's clear of its record
+// changes no generation, which its own watch passes; those that record its
+// host; and those held back by one (WebhooksHostInUse). The map is called for
+// the old and the new object of an update, so a host let go is decided again
+// too.
+func (r *CompanyReconciler) companiesOnWebhooksHost(ctx context.Context, obj client.Object) []reconcile.Request {
+	c, ok := obj.(*crewletaiv1alpha1.Company)
+	if !ok {
+		return nil
+	}
+	requests := []reconcile.Request{{NamespacedName: client.ObjectKeyFromObject(c)}}
+	companies := &crewletaiv1alpha1.CompanyList{}
+	if err := r.List(ctx, companies); err != nil {
+		logf.FromContext(ctx).Error(err, "Failed to list the Companies a webhooks host change affects", "company", client.ObjectKeyFromObject(c))
+		return requests
+	}
+	for i := range companies.Items {
+		other := &companies.Items[i]
+		if other.UID == c.UID {
+			continue
+		}
+		exposed := meta.FindStatusCondition(other.Status.Conditions, crewletaiv1alpha1.ConditionExposed)
+		held := exposed != nil && exposed.Reason == crewletaiv1alpha1.ReasonWebhooksHostInUse
+		if held || (c.Status.Endpoints.WebhooksHost != "" && other.Status.Endpoints.WebhooksHost == c.Status.Endpoints.WebhooksHost) {
+			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(other)})
+		}
+	}
+	return requests
 }
 
 // deletedOnly passes the deletion of an object, and nothing else.

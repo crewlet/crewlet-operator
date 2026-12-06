@@ -583,10 +583,11 @@ func TestEngineClassExposure(t *testing.T) {
 		})
 	}
 	const (
-		apiHost           = "{{uid}}.api.internal.example.com"
-		artifactsHost     = "{{uid}}.crewletusercontent.example"
-		msgTrustedProxies = "trustedProxies must be canonical CIDRs"
-		msgArtifactsHost  = "artifacts.hostname must differ from api.hostname and webhooks.hostname, " +
+		apiHost              = "{{uid}}.api.internal.example.com"
+		artifactsHost        = "{{uid}}.crewletusercontent.example"
+		msgAPIHostNeedsRoute = "webhooks.mode APIHost needs api.mode Gateway or Ingress"
+		msgTrustedProxies    = "trustedProxies must be canonical CIDRs"
+		msgArtifactsHost     = "artifacts.hostname must differ from api.hostname and webhooks.hostname, " +
 			"and neither may be under it"
 	)
 
@@ -738,6 +739,59 @@ func TestEngineClassExposure(t *testing.T) {
 				apiGatewayHost(webhookHost)(c)
 			},
 			want: "webhooks.hostname and api.hostname must differ",
+		},
+		// Webhooks on the API's host: the one host takes both, so the
+		// webhooks name no host or route of their own.
+		{
+			name: "webhooks on the host of an API Gateway route are accepted",
+			mutate: func(c *v1.EngineClass) {
+				webhooks(v1.WebhookExposure{Mode: v1.WebhookExposureAPIHost})(c)
+				apiGatewayHost(apiHost)(c)
+			},
+		},
+		{
+			name: "webhooks on the host of an API Ingress are accepted",
+			mutate: func(c *v1.EngineClass) {
+				webhooks(v1.WebhookExposure{Mode: v1.WebhookExposureAPIHost})(c)
+				api(v1.APIExposure{Mode: v1.APIExposureIngress, Ingress: ingressWithTLS("{{name}}-api-tls"), Hostname: apiHost})(c)
+			},
+		},
+		{
+			name:   "webhooks on the API's host with no API route are refused",
+			mutate: webhooks(v1.WebhookExposure{Mode: v1.WebhookExposureAPIHost}),
+			want:   msgAPIHostNeedsRoute,
+		},
+		{
+			name: "webhooks on the API's host under an explicit ClusterInternal API are refused",
+			mutate: func(c *v1.EngineClass) {
+				webhooks(v1.WebhookExposure{Mode: v1.WebhookExposureAPIHost})(c)
+				api(v1.APIExposure{Mode: v1.APIExposureClusterInternal})(c)
+			},
+			want: msgAPIHostNeedsRoute,
+		},
+		{
+			name: "webhooks on the API's host with a hostname of their own are refused",
+			mutate: func(c *v1.EngineClass) {
+				webhooks(v1.WebhookExposure{Mode: v1.WebhookExposureAPIHost, Hostname: webhookHost})(c)
+				apiGatewayHost(apiHost)(c)
+			},
+			want: msgHostnameMode,
+		},
+		{
+			name: "webhooks on the API's host with Gateways of their own are refused",
+			mutate: func(c *v1.EngineClass) {
+				webhooks(v1.WebhookExposure{Mode: v1.WebhookExposureAPIHost, Gateway: gatewayExposure()})(c)
+				apiGatewayHost(apiHost)(c)
+			},
+			want: msgGatewayMode,
+		},
+		{
+			name: "webhooks on the API's host with an Ingress of their own are refused",
+			mutate: func(c *v1.EngineClass) {
+				webhooks(v1.WebhookExposure{Mode: v1.WebhookExposureAPIHost, Ingress: ingressWithTLS("{{name}}-tls")})(c)
+				apiGatewayHost(apiHost)(c)
+			},
+			want: msgIngressMode,
 		},
 		{
 			name:   "an API Gateway without gateway is refused",

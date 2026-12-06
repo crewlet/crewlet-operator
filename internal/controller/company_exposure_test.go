@@ -204,3 +204,30 @@ func TestAddressRefusalNamesWhereTheAddressCameFrom(t *testing.T) {
 		})
 	}
 }
+
+// TestUnroutedOnHost pins which stated public addresses a class that takes
+// the webhooks on the API's host reports as ones its route never reaches:
+// those on the routed host under a path or on a port other than 443, and no
+// address on another host, which something in front of the routes forwards.
+func TestUnroutedOnHost(t *testing.T) {
+	const host = "nimbus.example.com"
+	for _, tc := range []struct {
+		stated string
+		want   bool
+	}{
+		{stated: "https://" + host, want: false},
+		{stated: "https://NIMBUS.example.com", want: false},
+		{stated: "https://" + host + ":443", want: false},
+		{stated: "https://" + host + "/hooks", want: true},
+		{stated: "https://" + host + ":8443", want: true},
+		{stated: "https://relay.example.com/nimbus", want: false},
+		{stated: "", want: false},
+	} {
+		if got := unroutedOnHost(tc.stated, host); got != tc.want {
+			t.Errorf("unroutedOnHost(%q, %q) = %t, want %t", tc.stated, host, got, tc.want)
+		}
+	}
+	if unroutedOnHost("https://"+host+"/hooks", "") {
+		t.Error("an address is reported against no routed host")
+	}
+}
