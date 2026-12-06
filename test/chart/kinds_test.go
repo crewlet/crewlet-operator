@@ -58,9 +58,20 @@ func allowed(
 	t *testing.T, c client.Client, namespace, verb string, resource schema.GroupResource, subresource string,
 ) bool {
 	t.Helper()
+	return allowedNamed(t, c, namespace, verb, resource, subresource, "")
+}
+
+// allowedNamed asks the API server, as c, whether c may verb the object
+// named name of the resource (and subresource) in namespace; an empty name
+// asks about every object of it.
+func allowedNamed(
+	t *testing.T, c client.Client, namespace, verb string, resource schema.GroupResource, subresource, name string,
+) bool {
+	t.Helper()
 	review := &authorizationv1.SelfSubjectAccessReview{Spec: authorizationv1.SelfSubjectAccessReviewSpec{
 		ResourceAttributes: &authorizationv1.ResourceAttributes{
 			Namespace: namespace, Verb: verb, Group: resource.Group, Resource: resource.Resource, Subresource: subresource,
+			Name: name,
 		},
 	}}
 	if err := c.Create(ctx, review); err != nil {
