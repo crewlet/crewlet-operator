@@ -126,7 +126,7 @@ func TestEngineClassNamespaces(t *testing.T) {
 					s.Labels[fmt.Sprintf("example.com/l%d", i)] = "x"
 				}
 			}),
-			want: "must have at most 16 items",
+			want: msgPastSixteen,
 		},
 		{
 			name:   "a workload namespace without a quota is refused",
@@ -286,7 +286,7 @@ func TestEngineClassNamespaceObjects(t *testing.T) {
 			want:   "manifest.kind: Required value",
 		},
 		createCase[*v1.EngineClass]{
-			name: "seventeen objects are refused", mutate: workload(seventeen...), want: "must have at most 16 items",
+			name: "seventeen objects are refused", mutate: workload(seventeen...), want: msgPastSixteen,
 		},
 	)
 	for _, k := range allowed {

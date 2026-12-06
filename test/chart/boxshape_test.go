@@ -6,7 +6,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -34,7 +33,7 @@ const (
 	ruleTolerations  = "a box pod tolerates only the taints the class's tolerations name"
 	ruleDeadline     = "a box pod's activeDeadlineSeconds is set, and at most the class's maxRunSeconds"
 	ruleGrace        = "a box pod's terminationGracePeriodSeconds is at most 30"
-	ruleFinalizers   = "a box pod carries the class's finalizers and no others"
+	ruleFinalizers   = "a box pod carries no finalizers"
 	ruleImage        = "every container of a box pod, init containers included, runs the class's image"
 	ruleAccount      = "a box pod runs as its namespace's default ServiceAccount"
 	ruleVolumes      = "a box pod's volumes are emptyDir and Secret volumes alone"
@@ -45,14 +44,13 @@ const (
 )
 
 // The box shape of the policy specs' class: its node pool's label and taint,
-// the label a RuntimeClass's own scheduling adds, and a meter's finalizer.
+// and the label a RuntimeClass's own scheduling adds.
 const (
 	boxPool        = "example.com/pool"
 	poolBoxes      = "boxes"
 	boxPoolTaint   = "example.com/boxes"
 	runtimeNodeKey = "sandbox.example.com/runtime"
 	runtimeGVisor  = "gvisor"
-	meterFinalizer = "meter.example.com/usage"
 	notReadyTaint  = "node.kubernetes.io/not-ready"
 	// A taint no box tolerates.
 	controlPlaneTaint = "node-role.kubernetes.io/control-plane"
@@ -67,9 +65,9 @@ const (
 )
 
 // boxClass is an EngineClass with box pods of runtimeClass, as the API holds
-// them: an image by digest, a node pool by label and taint, an hour's hard
-// limit, and finalizers.
-func boxClass(runtimeClass string, finalizers ...string) *crewletv1alpha1.EngineClass {
+// them: an image by digest, a node pool by label and taint, and an hour's hard
+// limit.
+func boxClass(runtimeClass string) *crewletv1alpha1.EngineClass {
 	return &crewletv1alpha1.EngineClass{Spec: crewletv1alpha1.EngineClassSpec{
 		BoxPods: crewletv1alpha1.BoxPodsSettings{
 			Image:            "registry.example.com/crewlet-box@sha256:" + strings.Repeat("c", 64),
@@ -80,7 +78,6 @@ func boxClass(runtimeClass string, finalizers ...string) *crewletv1alpha1.Engine
 				Effect: crewletv1alpha1.BoxPodTaintEffect(corev1.TaintEffectNoSchedule),
 			}},
 			MaxRunSeconds: boxRunSeconds,
-			Finalizers:    finalizers,
 		},
 	}}
 }
@@ -111,7 +108,6 @@ func enginePod(boxes, name string, class *crewletv1alpha1.EngineClass, mutate ..
 			"crewlet.ai/box-owner": "5d41402abc4b2a76b9719d911017c592", "crewlet.ai/box-for": boxForRun},
 		Annotations: map[string]string{"crewlet.ai/box-owner": "node-a", "crewlet.ai/box-turn": "turn-1",
 			"crewlet.ai/box-seat": "6f1c2b0e-5d4a-4f3b-9c8e-7a2d1e0f4b5c"},
-		Finalizers: slices.Clone(s.Finalizers),
 		Spec: corev1.PodSpec{
 			RuntimeClassName: new(s.RuntimeClassName), NodeSelector: maps.Clone(s.NodeSelector), Tolerations: tolerations,
 			ActiveDeadlineSeconds: &deadline, RestartPolicy: corev1.RestartPolicyNever,
@@ -197,9 +193,6 @@ func awaitRule(t *testing.T, pod *corev1.Pod, want string) {
 			return
 		}
 		if err == nil {
-			released := pod.DeepCopy()
-			released.Finalizers = nil
-			_ = admin.Patch(ctx, released, client.MergeFrom(pod))
 			_ = admin.Delete(ctx, pod)
 		}
 		if time.Now().After(deadline) {
@@ -209,8 +202,7 @@ func awaitRule(t *testing.T, pod *corev1.Pod, want string) {
 	}
 }
 
-// admitted creates pod and expects it admitted, then removes it, its
-// finalizers first.
+// admitted creates pod and expects it admitted, then removes it.
 func admitted(t *testing.T, pod *corev1.Pod) *corev1.Pod {
 	t.Helper()
 	expect(t, admin.Create(ctx, pod), "")
@@ -218,12 +210,7 @@ func admitted(t *testing.T, pod *corev1.Pod) *corev1.Pod {
 	if err := admin.Get(ctx, client.ObjectKeyFromObject(pod), got); err != nil {
 		t.Fatal(err)
 	}
-	released := got.DeepCopy()
-	released.Finalizers = nil
-	if err := admin.Patch(ctx, released, client.MergeFrom(got)); err != nil {
-		t.Fatal(err)
-	}
-	if err := admin.Delete(ctx, released); err != nil {
+	if err := admin.Delete(ctx, got); err != nil {
 		t.Fatal(err)
 	}
 	return got
@@ -251,7 +238,7 @@ func TestBoxPodsTakeTheClassShape(t *testing.T) {
 	unrestricted := namespace(t, "bx-unrestricted-box", bare).Name
 	unshaped := namespace(t, "bx-unshaped-box", companyNamespaceLabels(componentBoxes)).Name
 	runtimeClass(t, "bx-gvisor")
-	class := boxClass("bx-gvisor", meterFinalizer)
+	class := boxClass("bx-gvisor")
 	boxShapeIn(t, as(t, managerUser), boxes, class)
 	boxShapeIn(t, admin, unrestricted, class)
 	if err := admin.Create(ctx, &corev1.ServiceAccount{Namespace: boxes, Name: "box-runner"}); err != nil {
@@ -283,7 +270,7 @@ func TestBoxPodsTakeTheClassShape(t *testing.T) {
 		// does not run, makes of the engine's pod.
 		admitted(t, pod(func(p *corev1.Pod) { p.Spec.ServiceAccountName = defaultSA }))
 	})
-	t.Run("admits the box pod of a class that names no nodes, tolerations or finalizers", func(t *testing.T) {
+	t.Run("admits the box pod of a class that names no nodes or tolerations", func(t *testing.T) {
 		minimal := boxClass("bx-gvisor")
 		minimal.Spec.BoxPods.NodeSelector, minimal.Spec.BoxPods.Tolerations = nil, nil
 		bare := namespace(t, "bx-minimal-box", companyNamespaceLabels(componentBoxes)).Name
@@ -348,9 +335,8 @@ func TestBoxPodsTakeTheClassShape(t *testing.T) {
 		"past the class's limit": {func(p *corev1.Pod) {
 			p.Spec.ActiveDeadlineSeconds = new(int64(boxRunSeconds + 1))
 		}, ruleDeadline},
-		"without the meter's hold": {func(p *corev1.Pod) { p.Finalizers = nil }, ruleFinalizers},
-		"with a finalizer the class does not name": {func(p *corev1.Pod) {
-			p.Finalizers = append(p.Finalizers, "example.com/never")
+		"with a finalizer": {func(p *corev1.Pod) {
+			p.Finalizers = []string{"example.com/hold"}
 		}, ruleFinalizers},
 		"with a grace period that outlasts its hard limit": {func(p *corev1.Pod) {
 			p.Spec.TerminationGracePeriodSeconds = new(int64(1000000000))
@@ -425,7 +411,7 @@ func TestBoxPodsTakeTheClassShape(t *testing.T) {
 	})
 	t.Run("leaves a namespace that is not a company's boxes alone", func(t *testing.T) {
 		admitted(t, enginePod(workload, "anything", class, func(p *corev1.Pod) {
-			p.Labels, p.Finalizers, p.Spec.RuntimeClassName, p.Spec.NodeSelector = nil, nil, nil, nil
+			p.Labels, p.Spec.RuntimeClassName, p.Spec.NodeSelector = nil, nil, nil
 			p.Spec.Tolerations, p.Spec.ActiveDeadlineSeconds = nil, nil
 			p.Spec.Containers[0].Image = otherImage
 		}))

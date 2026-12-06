@@ -23,3 +23,8 @@ rules:
   resources: [configmaps]
   resourceNames: [crewlet-box-limits]
   verbs: [get]
+# The box pods' resource metrics, which the engine counts each box's CPU and
+# memory from.
+- apiGroups: [metrics.k8s.io]
+  resources: [pods]
+  verbs: [get, list]

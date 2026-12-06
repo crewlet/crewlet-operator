@@ -17,13 +17,12 @@ import (
 const boxPodsImage = "registry.example.com/crewlet-box@sha256:" +
 	"3f1c9e2a4b5d6c7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e"
 
-// The RuntimeClass the box pods run under, the taint of the box nodes and
-// its value, and what the API server says of a list past eight items.
+// The RuntimeClass the box pods run under, and the taint of the box nodes
+// and its value.
 const (
 	boxRuntime  = "gvisor"
 	boxTaint    = "example.com/boxes"
 	boxTaintSet = "yes"
-	atMostEight = "must have at most 8 items"
 )
 
 // boxPods gives a class per-company namespaces whose boxes namespace sizes a
@@ -56,14 +55,13 @@ func boxPods(mutate ...func(*v1.EngineClass)) func(*v1.EngineClass) {
 // names and nothing the engine takes.
 func TestEngineClassBoxPods(t *testing.T) {
 	const (
-		msgImage      = "image must be pinned by digest"
-		msgRuntime    = "runtimeClassName must be a RuntimeClass's name"
-		msgFinalizers = "finalizers must be qualified names with a prefix of their own"
-		msgEqual      = "a toleration with operator Equal tolerates one taint, named by its key"
-		msgExists     = "a toleration with operator Exists tolerates any value, so it takes none"
-		msgCIDRs      = "apiServer.cidrs must be canonical CIDRs"
-		msgMode       = "boxPods needs namespaces mode PerCompany"
-		msgSize       = "boxPods needs namespaces.perCompany.boxes.containers.defaultRequest and max to each give " +
+		msgImage   = "image must be pinned by digest"
+		msgRuntime = "runtimeClassName must be a RuntimeClass's name"
+		msgEqual   = "a toleration with operator Equal tolerates one taint, named by its key"
+		msgExists  = "a toleration with operator Exists tolerates any value, so it takes none"
+		msgCIDRs   = "apiServer.cidrs must be canonical CIDRs"
+		msgMode    = "boxPods needs namespaces mode PerCompany"
+		msgSize    = "boxPods needs namespaces.perCompany.boxes.containers.defaultRequest and max to each give " +
 			"cpu and memory"
 		msgCPU    = "boxPods needs namespaces.perCompany.boxes.containers.defaultRequest.cpu above 0"
 		msgMemory = "boxPods needs namespaces.perCompany.boxes.containers.defaultRequest.memory of at least 512Mi"
@@ -96,9 +94,6 @@ func TestEngineClassBoxPods(t *testing.T) {
 			}
 		})
 	}
-	// A DNS subdomain of 255 characters: four labels of 63, past the 253 a
-	// finalizer's prefix may have.
-	longPrefix := strings.TrimSuffix(strings.Repeat(strings.Repeat("a", 63)+".", 4), ".")
 	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
 		{name: "box pods are accepted", mutate: boxPods()},
 		{
@@ -113,14 +108,7 @@ func TestEngineClassBoxPods(t *testing.T) {
 					{Operator: v1.BoxPodTolerationExists, Effect: v1.BoxPodTaintEffect(corev1.TaintEffectNoExecute)},
 				}
 				b.MaxRunSeconds = 600
-				b.Finalizers = []string{"meter.example.com/usage", "audit.example.com/box"}
 				b.APIServer = v1.BoxPodsAPIServer{CIDRs: []string{"172.18.0.2/32", "fd00::1/128"}, Port: 6443}
-			}),
-		},
-		{
-			name: "a 253-character finalizer prefix is accepted",
-			mutate: box(func(b *v1.BoxPodsSettings) {
-				b.Finalizers = []string{longPrefix[:252] + "a/usage"}
 			}),
 		},
 		{
@@ -161,30 +149,6 @@ func TestEngineClassBoxPods(t *testing.T) {
 			name:   "a time limit under ten minutes is refused",
 			mutate: box(func(b *v1.BoxPodsSettings) { b.MaxRunSeconds = 599 }),
 			want:   "should be greater than or equal to 600",
-		},
-		{
-			name:   "a finalizer without a prefix is refused",
-			mutate: box(func(b *v1.BoxPodsSettings) { b.Finalizers = []string{"usage"} }),
-			want:   msgFinalizers,
-		},
-		{
-			name:   "a finalizer prefix of more than 253 characters is refused",
-			mutate: box(func(b *v1.BoxPodsSettings) { b.Finalizers = []string{longPrefix + "/usage"} }),
-			want:   msgFinalizers,
-		},
-		{
-			name:   "a finalizer named twice is refused",
-			mutate: box(func(b *v1.BoxPodsSettings) { b.Finalizers = []string{"a.example.com/x", "a.example.com/x"} }),
-			want:   msgDuplicate,
-		},
-		{
-			name: "five finalizers are refused",
-			mutate: box(func(b *v1.BoxPodsSettings) {
-				for i := range 5 {
-					b.Finalizers = append(b.Finalizers, fmt.Sprintf("f%d.example.com/hold", i))
-				}
-			}),
-			want: "must have at most 4 items",
 		},
 		{
 			name: "operator Equal without a key is refused",
@@ -270,140 +234,85 @@ func TestEngineClassBoxPods(t *testing.T) {
 	})
 }
 
-// TestCompanyBoxCeilings holds spec.boxCeilings to ceilings a meter can be
-// held to: one per name, at most eight, a limit no total goes under, and a
-// window that ends after it starts.
-func TestCompanyBoxCeilings(t *testing.T) {
-	start := metav1.NewTime(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
-	end := metav1.NewTime(time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC))
-	ceiling := func(name string, limit int64) v1.BoxCeiling {
-		return v1.BoxCeiling{Name: name, Limit: new(limit), Window: v1.BoxCeilingWindow{Start: &start, End: &end}}
-	}
-	ceilings := func(mutate func([]v1.BoxCeiling) []v1.BoxCeiling) func(*v1.Company) {
+// meterBoxSeconds is a meter of the engine's usage totals a budget prices.
+const meterBoxSeconds = "box_seconds"
+
+// TestCompanyBoxBudget holds spec.boxBudget to a limit, rates of the usage
+// totals' meters and a reading of what was left, each as the operator reads
+// them.
+func TestCompanyBoxBudget(t *testing.T) {
+	budget := func(mutate func(*v1.BoxBudget)) func(*v1.Company) {
 		return func(c *v1.Company) {
-			c.Spec.BoxCeilings = mutate([]v1.BoxCeiling{ceiling("compute", 360000), ceiling("box-seconds", 0)})
+			c.Spec.BoxBudget = v1.BoxBudget{
+				Limit: new(int64(100000)),
+				Rates: []v1.BoxBudgetRate{
+					{Meter: meterBoxSeconds, Amount: new(int64(2)), Per: 1},
+					{Meter: "box_memory_above_default_mib_seconds", Amount: new(int64(1)), Per: 1024},
+				},
+				Remaining: v1.BoxBudgetRemaining{Amount: new(int64(-5)), Source: "s1", Epoch: "019a3f5e-7c41",
+					Totals: []v1.UsageMeter{{Name: meterBoxSeconds, Total: new(int64(1 << 40))}}},
+			}
+			if mutate != nil {
+				mutate(&c.Spec.BoxBudget)
+			}
 		}
 	}
 	runCreateCases(t, company, []createCase[*v1.Company]{
-		{name: "no ceilings are accepted"},
-		{name: "ceilings are accepted", mutate: ceilings(func(c []v1.BoxCeiling) []v1.BoxCeiling { return c })},
-		{
-			name: "a window that ends when it starts is refused",
-			mutate: ceilings(func(c []v1.BoxCeiling) []v1.BoxCeiling {
-				c[0].Window.End = &start
-				return c
-			}),
-			want: "window.end must be after window.start",
-		},
-		{
-			name: "a window that ends before it starts is refused",
-			mutate: ceilings(func(c []v1.BoxCeiling) []v1.BoxCeiling {
-				c[1].Window = v1.BoxCeilingWindow{Start: &end, End: &start}
-				return c
-			}),
-			want: "window.end must be after window.start",
-		},
-		{
-			name: "a ceiling without a window is refused",
-			mutate: ceilings(func(c []v1.BoxCeiling) []v1.BoxCeiling {
-				c[0].Window = v1.BoxCeilingWindow{}
-				return c
-			}),
-			want: "spec.boxCeilings[0].window",
-		},
-		{
-			name: "a ceiling without a limit is refused",
-			mutate: ceilings(func(c []v1.BoxCeiling) []v1.BoxCeiling {
-				c[0].Limit = nil
-				return c
-			}),
-			want: "spec.boxCeilings[0].limit: Required value",
-		},
-		{
-			name: "a negative limit is refused",
-			mutate: ceilings(func(c []v1.BoxCeiling) []v1.BoxCeiling {
-				c[0].Limit = new(int64(-1))
-				return c
-			}),
-			want: "should be greater than or equal to 0",
-		},
-		{
-			name: "a ceiling named twice is refused",
-			mutate: ceilings(func(c []v1.BoxCeiling) []v1.BoxCeiling {
-				c[1].Name = c[0].Name
-				return c
-			}),
-			want: msgDuplicate,
-		},
-		{
-			name: "a name in capitals is refused",
-			mutate: ceilings(func(c []v1.BoxCeiling) []v1.BoxCeiling {
-				c[0].Name = "Compute"
-				return c
-			}),
-			want: "spec.boxCeilings[0].name",
-		},
-		{
-			name: "nine ceilings are refused",
-			mutate: ceilings(func([]v1.BoxCeiling) []v1.BoxCeiling {
-				out := make([]v1.BoxCeiling, 0, 9)
-				for i := range 9 {
-					out = append(out, ceiling(fmt.Sprintf("c%d", i), 1))
-				}
-				return out
-			}),
-			want: atMostEight,
-		},
+		{name: "no budget is accepted"},
+		{name: "a budget is accepted", mutate: budget(nil)},
+		{name: "a budget without a reading is accepted", mutate: budget(func(b *v1.BoxBudget) {
+			b.Remaining = v1.BoxBudgetRemaining{}
+		})},
+		{name: "a rate with no per prices one unit", mutate: budget(func(b *v1.BoxBudget) { b.Rates[0].Per = 0 })},
+		{name: "a budget without a limit is refused", mutate: budget(func(b *v1.BoxBudget) { b.Limit = nil }),
+			want: "spec.boxBudget.limit: Required value"},
+		{name: "a negative limit is refused", mutate: budget(func(b *v1.BoxBudget) { b.Limit = new(int64(-1)) }),
+			want: msgBelowZero},
+		{name: "a budget without rates is refused", mutate: budget(func(b *v1.BoxBudget) { b.Rates = nil }),
+			want: "spec.boxBudget.rates"},
+		{name: "a meter priced twice is refused",
+			mutate: budget(func(b *v1.BoxBudget) { b.Rates[1].Meter = meterBoxSeconds }), want: msgDuplicate},
+		{name: "a meter in capitals is refused", mutate: budget(func(b *v1.BoxBudget) { b.Rates[0].Meter = "Box_seconds" }),
+			want: "spec.boxBudget.rates[0].meter"},
+		{name: "a negative amount is refused", mutate: budget(func(b *v1.BoxBudget) { b.Rates[0].Amount = new(int64(-1)) }),
+			want: msgBelowZero},
+		{name: "a negative per is refused", mutate: budget(func(b *v1.BoxBudget) { b.Rates[0].Per = -1 }),
+			want: msgBelowOne},
+		{name: "seventeen rates are refused", mutate: budget(func(b *v1.BoxBudget) {
+			b.Rates = nil
+			for i := range 17 {
+				b.Rates = append(b.Rates, v1.BoxBudgetRate{Meter: fmt.Sprintf("meter_%d", i), Amount: new(int64(1))})
+			}
+		}), want: msgPastSixteen},
+		{name: "a reading without a source is refused", mutate: budget(func(b *v1.BoxBudget) { b.Remaining.Source = "" }),
+			want: "spec.boxBudget.remaining.source"},
+		{name: "a reading of an epoch with a space is refused", mutate: budget(func(b *v1.BoxBudget) {
+			b.Remaining.Epoch = "epoch 1"
+		}), want: "spec.boxBudget.remaining.epoch"},
 	})
 }
 
-// TestCompanyBoxMeterStatus holds status.meter to what a meter writes: a
-// total per name, at most eight, of amounts no lower than zero.
-func TestCompanyBoxMeterStatus(t *testing.T) {
+// TestCompanyBoxBudgetStatus holds status.boxBudget to a judgement with the
+// instant it was made.
+func TestCompanyBoxBudgetStatus(t *testing.T) {
 	namespace := newNamespace(t)
-	windowStart := metav1.NewTime(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
-	valid := func() v1.BoxMeter {
-		return v1.BoxMeter{
-			ObservedAt: &windowStart,
-			Totals: []v1.BoxMeterTotal{
-				{Name: "compute", WindowStart: &windowStart, Spent: new(int64(351000)), Committed: new(int64(9000)),
-					Previous: v1.BoxMeterPreviousWindow{WindowStart: &windowStart, Spent: new(int64(1))}},
-				{Name: "box-seconds", WindowStart: &windowStart, Spent: new(int64(1 << 40)), Committed: new(int64(0))},
-			},
-		}
-	}
+	judged := metav1.NewTime(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
 	for i, c := range []struct {
 		name   string
-		mutate func(*v1.BoxMeter)
+		status v1.BoxBudgetStatus
 		want   string
 	}{
-		{name: "a meter's totals are stored"},
-		{name: "a total with no ceiling is stored", mutate: func(m *v1.BoxMeter) {
-			m.Totals = append(m.Totals, v1.BoxMeterTotal{Name: "memory-mib-seconds", WindowStart: &windowStart,
-				Spent: new(int64(7)), Committed: new(int64(0))})
-		}},
-		{name: "a negative spent is refused", mutate: func(m *v1.BoxMeter) { m.Totals[0].Spent = new(int64(-1)) },
-			want: "status.meter.totals[0].spent"},
-		{name: "a negative committed is refused", mutate: func(m *v1.BoxMeter) { m.Totals[1].Committed = new(int64(-1)) },
-			want: "status.meter.totals[1].committed"},
-		{name: "a total named twice is refused", mutate: func(m *v1.BoxMeter) { m.Totals[1].Name = "compute" },
-			want: msgDuplicate},
-		{name: "nine totals are refused", mutate: func(m *v1.BoxMeter) {
-			for j := range 7 {
-				m.Totals = append(m.Totals, v1.BoxMeterTotal{Name: fmt.Sprintf("total-%d", j), WindowStart: &windowStart,
-					Spent: new(int64(0)), Committed: new(int64(0))})
-			}
-		}, want: atMostEight},
+		{name: "a judgement is stored", status: v1.BoxBudgetStatus{JudgedAt: &judged, Charged: new(int64(10)),
+			Committed: new(int64(20)), Unread: new(int64(30)), Available: new(int64(-60))}},
+		{name: "a judgement without its instant is refused", status: v1.BoxBudgetStatus{Charged: new(int64(10))},
+			want: "status.boxBudget.judgedAt"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			obj := company(namespace, fmt.Sprintf("%s-m%02d", strings.ToLower(namespacePrefix(namespace)), i))
+			obj := company(namespace, fmt.Sprintf("%s-b%02d", strings.ToLower(namespacePrefix(namespace)), i))
 			if err := k8sClient.Create(ctx, obj); err != nil {
 				t.Fatalf("creating the Company: %v", err)
 			}
-			obj.Status.Meter = valid()
-			if c.mutate != nil {
-				c.mutate(&obj.Status.Meter)
-			}
+			obj.Status.BoxBudget = c.status
 			expect(t, k8sClient.Status().Update(ctx, obj), c.want)
 		})
 	}

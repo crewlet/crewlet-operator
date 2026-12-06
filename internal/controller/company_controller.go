@@ -86,7 +86,8 @@ type CompanyReconciler struct {
 	// crewlet.yaml alone and no backup is taken.
 	Engines EngineResolver
 
-	// Clock is the time the backup schedule keeps; unset, the system's.
+	// Clock is the time the backup schedule and the box budget keep; unset,
+	// the system's.
 	Clock func() time.Time
 
 	// backupCalls are the backups engines are taking (backups()).
@@ -276,8 +277,8 @@ func (r *CompanyReconciler) decideAccepted(
 // and Ready says why nothing changes. Suspending is the exception. It is how a platform stops a
 // tenant's engine and keeps its data, and it needs nothing a refusal could be about, so it takes
 // effect whatever else is wrong: otherwise a tenant could keep a suspended engine running by
-// declaring one Seat more than its class allows. Box ceilings hold for the same reason
-// (keepBoxCeilings).
+// declaring one Seat more than its class allows. A box budget holds for the same reason
+// (keepBoxBudget).
 func (r *CompanyReconciler) reconcileAllowed(
 	ctx context.Context, company *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, isAccepted bool,
 ) (error, time.Duration, error) {
@@ -313,9 +314,9 @@ func (r *CompanyReconciler) reconcileAllowed(
 	if suspended(company) {
 		stopErr = r.stop(ctx, company)
 	}
-	// The engine keeps what it runs and the grant it was given, so its
-	// ceilings still close its boxes' quota.
-	keep, err := r.keepBoxCeilings(ctx, company, class)
+	// The engine keeps what it runs and the grant it was given, so its box
+	// budget still closes its boxes' quota.
+	keep, err := r.keepBoxBudget(ctx, company, class)
 	return nil, keep, errors.Join(stopErr, err)
 }
 
@@ -542,7 +543,7 @@ func (r *CompanyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	b := ctrl.NewControllerManagedBy(mgr).
 		WithOptions(controller.Options{MaxConcurrentReconciles: companyWorkers}).
 		For(&crewletaiv1alpha1.Company{}, builder.WithPredicates(predicate.Or[client.Object](
-			predicate.GenerationChangedPredicate{}, configReported(), boxCeilingsDecided(r.now)))).
+			predicate.GenerationChangedPredicate{}, configReported(), boxBudgetMoved()))).
 		Owns(&appsv1.StatefulSet{}).
 		Owns(&batchv1.Job{}).
 		// A budget's status moves with every readiness flip of a seat pod,

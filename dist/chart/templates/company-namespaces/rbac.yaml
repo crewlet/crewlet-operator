@@ -131,4 +131,11 @@ rules:
   - crewlet-box-limits
   verbs:
   - get
+- apiGroups:
+  - metrics.k8s.io
+  resources:
+  - pods
+  verbs:
+  - get
+  - list
 {{- end }}

@@ -20,8 +20,6 @@ providers:
       default_size:
         cpu_millicores: 500
         memory_mib: 1525
-      finalizers:
-      - meter.example.com/usage
       image: registry.example.com/crewlet-box@sha256:3f1c9e2a4b5d6c7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e
       max_run_seconds: 7200
       namespace: co-solo-box

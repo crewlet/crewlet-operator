@@ -2,7 +2,7 @@
 # whoever creates it, a cluster administrator included, must have the shape
 # its class's spec.boxPods gives (ADR-0014, docs/reference/box-pods.md): the
 # engine's labels, the class's RuntimeClass, image, node selector,
-# tolerations, hard time limit and finalizers, a grace period of at most 30
+# tolerations and hard time limit, no finalizers, a grace period of at most 30
 # seconds, no node of its own choosing, the namespace's default
 # ServiceAccount without a token, emptyDir and Secret volumes alone, none of
 # the node's namespaces, neither system priority class and no pod affinity
@@ -13,8 +13,8 @@
 # the binding's parameters; a boxes namespace without it admits no pod. Only
 # creation is checked: the engine may not update, patch, bind or add
 # ephemeral containers to a pod, so a box pod keeps the shape it was
-# admitted with, and the parties that do change pods (a meter removing its
-# finalizer, the cluster's own controllers) are never refused. The
+# admitted with, and the parties that do change pods (the cluster's own
+# controllers) are never refused. The
 # restricted Pod Security level the operator sets on the namespace refuses
 # the node's namespaces, host paths, host ports and privileged containers
 # too. Other priority classes are not held: pinning priority is a platform's
@@ -52,9 +52,6 @@ spec:
   - name: tolerations
     expression: >-
       variables.shape[?'tolerations'].orValue('') == '' ? [] : variables.shape['tolerations'].split('\n')
-  - name: finalizers
-    expression: >-
-      variables.shape[?'finalizers'].orValue('') == '' ? [] : variables.shape['finalizers'].split('\n')
   # The pod's node selector, spelled as the shape spells the class's.
   - name: podNodeSelector
     expression: >-
@@ -105,11 +102,8 @@ spec:
   # The kubelet stops a pod past its deadline with the pod's own grace period.
   - expression: object.spec.?terminationGracePeriodSeconds.orValue(30) <= 30
     message: a box pod's terminationGracePeriodSeconds is at most 30, so it stops soon after its hard limit
-  - expression: >-
-      variables.finalizers.all(f, f in object.metadata.?finalizers.orValue([])) &&
-      object.metadata.?finalizers.orValue([]).all(f, f in variables.finalizers)
-    messageExpression: >-
-      "a box pod carries the class's finalizers and no others: " + variables.finalizers.join(', ')
+  - expression: object.metadata.?finalizers.orValue([]).size() == 0
+    message: a box pod carries no finalizers, so a deleted one goes at once and frees its room in the quota
   - expression: variables.images.all(i, i == variables.shape[?'image'].orValue('-'))
     messageExpression: >-
       "every container of a box pod, init containers included, runs the class's image " +

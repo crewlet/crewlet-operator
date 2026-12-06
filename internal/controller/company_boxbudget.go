@@ -1,0 +1,328 @@
+package controller
+
+import (
+	"context"
+	"fmt"
+	"math/big"
+	"reflect"
+	"time"
+
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/event"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
+
+	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
+	"github.com/crewlet/crewlet-operator/internal/render"
+)
+
+// THE BOX BUDGET (ADR-0014). The operator closes a company's boxes quota once
+// what its box pods may have cost reaches spec.boxBudget: the engine's usage
+// totals priced at the budget's rates since remaining was read, plus what the
+// running box pods can still cost to their hard time limits, plus the most
+// the quota could have let box pods cost since the totals were read. A budget
+// it cannot judge closes the quota too.
+
+// The engine's box meters, which box pods move while they run.
+const (
+	meterBoxSeconds            = "box_seconds"
+	meterBoxCPUAboveDefault    = "box_cpu_above_default_millicore_seconds"
+	meterBoxMemoryAboveDefault = "box_memory_above_default_mib_seconds"
+)
+
+// boxMeterLag is how far the engine's box meters may trail the instant its
+// totals were read: a pass of its box meter, and a metrics sample's window.
+const boxMeterLag = time.Minute
+
+// boxBudgetCeiling names the budget in limits.json, for the engine's words.
+const boxBudgetCeiling = "budget"
+
+// boxBudgetJudgement is how a Company's box budget stands as of one instant.
+type boxBudgetJudgement struct {
+	// set is whether the Company sets a budget; judged whether it could be
+	// judged, and closed whether the quota is closed.
+	set, judged, closed bool
+	reason, message     string
+	// left is what was left before what the totals added since: remaining's
+	// amount, or limit.
+	left int64
+	// status is status.boxBudget, unset where it was not judged.
+	status crewletaiv1alpha1.BoxBudgetStatus
+}
+
+// boxUnits are units of the engine's box meters, by meter.
+type boxUnits map[string]*big.Int
+
+func (u boxUnits) add(meter string, n *big.Int) {
+	if u[meter] == nil {
+		u[meter] = new(big.Int)
+	}
+	u[meter].Add(u[meter], n)
+}
+
+// judgeBoxBudget judges c's box budget at now, with pods the box pods in its
+// boxes namespace and class its governing class.
+func judgeBoxBudget(
+	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, pods []corev1.Pod, now time.Time,
+) boxBudgetJudgement {
+	budget := &c.Spec.BoxBudget
+	if budget.Limit == nil {
+		return boxBudgetJudgement{reason: crewletaiv1alpha1.ReasonNoBudget,
+			message: "The Company sets no box budget: the boxes namespace's quota alone bounds its boxes."}
+	}
+	unjudged := func(why string) boxBudgetJudgement {
+		return boxBudgetJudgement{set: true, closed: true, reason: crewletaiv1alpha1.ReasonBudgetUnjudged,
+			message: why + " The boxes namespace's quota lets no new box pod start until the budget can be " +
+				"judged; boxes already running finish."}
+	}
+	totals := &c.Status.UsageTotals
+	if totals.Source == "" || totals.Epoch == "" || totals.ObservedAt == nil || len(totals.Meters) == 0 {
+		return unjudged("status.usageTotals holds no totals of the engine's yet.")
+	}
+	current := meterTotals(totals.Meters)
+	left, from := *budget.Limit, map[string]int64{}
+	if r := &budget.Remaining; r.Amount != nil {
+		left = min(*r.Amount, left)
+		if r.Source == totals.Source && r.Epoch == totals.Epoch {
+			from = meterTotals(r.Totals)
+		}
+	}
+
+	charged, prices := new(big.Int), map[string]crewletaiv1alpha1.BoxBudgetRate{}
+	for _, rate := range budget.Rates {
+		total, ok := current[rate.Meter]
+		if !ok {
+			return unjudged(fmt.Sprintf("status.usageTotals has no meter %s, which spec.boxBudget prices.", rate.Meter))
+		}
+		if total < from[rate.Meter] {
+			return unjudged(fmt.Sprintf("status.usageTotals holds less of %s than spec.boxBudget.remaining was "+
+				"read at, in the same series.", rate.Meter))
+		}
+		prices[rate.Meter] = rate
+		charged.Add(charged, price(big.NewInt(total-from[rate.Meter]), rate))
+	}
+
+	committed, unread := new(big.Int), new(big.Int)
+	if pricesBoxes(prices) {
+		perPod, ok := boxesPodBound(class)
+		if !ok {
+			return unjudged("The boxes namespace's quota bounds no number of pods, so what box pods could cost " +
+				"since the engine's totals were read has no bound.")
+		}
+		committed = priceUnits(boxPodsCommitted(class, pods, now), prices)
+		unreadFor := ceilSeconds(now.Sub(totals.ObservedAt.Time) + boxMeterLag)
+		unread = priceUnits(boxPodUnits(class, perPod, 0, 0, unreadFor), prices)
+	}
+	available := new(big.Int).Sub(big.NewInt(left), charged)
+	available.Sub(available, committed).Sub(available, unread)
+	for _, n := range []*big.Int{charged, committed, unread, available} {
+		if !n.IsInt64() {
+			return unjudged("A cost of the box budget overflows.")
+		}
+	}
+
+	j := boxBudgetJudgement{set: true, judged: true, left: left, status: crewletaiv1alpha1.BoxBudgetStatus{
+		JudgedAt: &metav1.Time{Time: now}, Charged: new(charged.Int64()), Committed: new(committed.Int64()),
+		Unread: new(unread.Int64()), Available: new(available.Int64()),
+	}}
+	figures := fmt.Sprintf("%d charged since it was read, %d committed by the running box pods and %d the quota "+
+		"could have let box pods cost since the engine's totals were read", charged, committed, unread)
+	if available.Sign() > 0 {
+		j.reason = crewletaiv1alpha1.ReasonWithinBudget
+		j.message = ended(fmt.Sprintf("The box budget has %d available of %d: %s", available, left, figures))
+		return j
+	}
+	j.closed, j.reason = true, crewletaiv1alpha1.ReasonBudgetSpent
+	j.message = fmt.Sprintf("The box budget has none left of %d: %s. The boxes namespace's quota lets no new box "+
+		"pod start until running boxes end, the budget moves or it is removed; boxes already running finish.",
+		left, figures)
+	return j
+}
+
+// meterTotals are meters' totals by name.
+func meterTotals(meters []crewletaiv1alpha1.UsageMeter) map[string]int64 {
+	out := make(map[string]int64, len(meters))
+	for _, m := range meters {
+		out[m.Name] = deref(m.Total)
+	}
+	return out
+}
+
+// deref is the value n points at, 0 for none.
+func deref(n *int64) int64 {
+	if n == nil {
+		return 0
+	}
+	return *n
+}
+
+// price is what units of rate's meter cost, rounded up.
+func price(units *big.Int, rate crewletaiv1alpha1.BoxBudgetRate) *big.Int {
+	per := max(rate.Per, 1)
+	cost := new(big.Int).Mul(units, big.NewInt(deref(rate.Amount)))
+	cost.Add(cost, big.NewInt(per-1))
+	return cost.Quo(cost, big.NewInt(per))
+}
+
+// priceUnits is what units cost at prices; a meter with no price costs
+// nothing.
+func priceUnits(units boxUnits, prices map[string]crewletaiv1alpha1.BoxBudgetRate) *big.Int {
+	total := new(big.Int)
+	for meter, n := range units {
+		if rate, ok := prices[meter]; ok {
+			total.Add(total, price(n, rate))
+		}
+	}
+	return total
+}
+
+// pricesBoxes is whether prices price a meter box pods move.
+func pricesBoxes(prices map[string]crewletaiv1alpha1.BoxBudgetRate) bool {
+	for _, meter := range []string{meterBoxSeconds, meterBoxCPUAboveDefault, meterBoxMemoryAboveDefault} {
+		if _, ok := prices[meter]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// boxesPodBound is how many pods the class's boxes quota lets run at once,
+// false where it bounds none.
+func boxesPodBound(class *crewletaiv1alpha1.EngineClass) (int64, bool) {
+	hard := class.Spec.Namespaces.PerCompany.Boxes.Quota
+	for _, name := range []corev1.ResourceName{corev1.ResourcePods, "count/pods"} {
+		if q, ok := hard[name]; ok {
+			return q.Value(), true
+		}
+	}
+	return 0, false
+}
+
+// boxPodUnits is what pods box pods of cpu millicores and mib MiB (the
+// class's ceiling where 0) add to the box meters over seconds.
+func boxPodUnits(class *crewletaiv1alpha1.EngineClass, pods, cpu, mib, seconds int64) boxUnits {
+	defaultCPU, defaultMiB, ceilingCPU, ceilingMiB := render.BoxSizes(class)
+	if cpu <= 0 {
+		cpu = ceilingCPU
+	}
+	if mib <= 0 {
+		mib = ceilingMiB
+	}
+	podSeconds := new(big.Int).Mul(big.NewInt(pods), big.NewInt(seconds))
+	return boxUnits{
+		meterBoxSeconds:            podSeconds,
+		meterBoxCPUAboveDefault:    new(big.Int).Mul(podSeconds, big.NewInt(max(cpu-defaultCPU, 0))),
+		meterBoxMemoryAboveDefault: new(big.Int).Mul(podSeconds, big.NewInt(max(mib-defaultMiB, 0))),
+	}
+}
+
+// boxPodsCommitted is what the box pods still running can add to the box
+// meters, each at its limits to its hard time limit.
+func boxPodsCommitted(class *crewletaiv1alpha1.EngineClass, pods []corev1.Pod, now time.Time) boxUnits {
+	units := boxUnits{}
+	for i := range pods {
+		pod := &pods[i]
+		if pod.Status.Phase == corev1.PodSucceeded || pod.Status.Phase == corev1.PodFailed {
+			continue
+		}
+		deadline := int64(class.Spec.BoxPods.MaxRunSeconds)
+		if d := pod.Spec.ActiveDeadlineSeconds; d != nil {
+			deadline = *d
+		}
+		started := pod.CreationTimestamp.Time
+		if s := pod.Status.StartTime; s != nil {
+			started = s.Time
+		}
+		ran := int64(max(now.Sub(started), 0) / time.Second)
+		cpu, mib := podLimits(pod)
+		for meter, n := range boxPodUnits(class, 1, cpu, mib, max(deadline-ran, 0)) {
+			units.add(meter, n)
+		}
+	}
+	return units
+}
+
+// podLimits are pod's CPU limit in millicores and memory limit in MiB,
+// rounded up, 0 for a resource a container leaves unlimited.
+func podLimits(pod *corev1.Pod) (cpu, mib int64) {
+	for i := range pod.Spec.Containers {
+		l := pod.Spec.Containers[i].Resources.Limits
+		if l.Cpu().IsZero() || l.Memory().IsZero() {
+			return 0, 0
+		}
+		cpu += l.Cpu().MilliValue()
+		mib += (l.Memory().Value() + mebibyte - 1) / mebibyte
+	}
+	return cpu, mib
+}
+
+// mebibyte is a MiB in bytes.
+const mebibyte = 1 << 20
+
+// ceilSeconds is d in whole seconds, rounded up, at least 0.
+func ceilSeconds(d time.Duration) int64 {
+	if d <= 0 {
+		return 0
+	}
+	return int64((d + time.Second - 1) / time.Second)
+}
+
+// judgeBoxBudget judges c's box budget under class, reading the box pods in
+// its boxes namespace where the budget prices what they use.
+func (r *CompanyReconciler) judgeBoxBudget(
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, boxes string,
+) (boxBudgetJudgement, error) {
+	var pods []corev1.Pod
+	if c.Spec.BoxBudget.Limit != nil && boxes != "" {
+		list := &corev1.PodList{}
+		if err := r.APIReader.List(ctx, list, client.InNamespace(boxes), boxSelector); err != nil {
+			return boxBudgetJudgement{}, fmt.Errorf("listing the box pods in %s: %w", boxes, err)
+		}
+		pods = list.Items
+	}
+	return judgeBoxBudget(c, class, pods, r.now()), nil
+}
+
+// recordBoxBudget writes j onto c's status: status.boxBudget, keeping its
+// judgedAt while the figures stay as they were, and BoxesOpen.
+func recordBoxBudget(c *crewletaiv1alpha1.Company, j *boxBudgetJudgement) {
+	next := j.status
+	if old := c.Status.BoxBudget; old.JudgedAt != nil && next.JudgedAt != nil {
+		old.JudgedAt = next.JudgedAt
+		if reflect.DeepEqual(old, next) {
+			next.JudgedAt = c.Status.BoxBudget.JudgedAt
+		}
+	}
+	c.Status.BoxBudget = next
+	condition := metav1.Condition{Type: crewletaiv1alpha1.ConditionBoxesOpen, Status: metav1.ConditionTrue,
+		Reason: j.reason, Message: j.message, ObservedGeneration: c.Generation}
+	if j.closed {
+		condition.Status = metav1.ConditionFalse
+	}
+	meta.SetStatusCondition(&c.Status.Conditions, condition)
+}
+
+// boxBudgetMoved passes a Company update that moves the engine's usage totals
+// a box budget is judged from; a change of spec.boxBudget is a new
+// generation, which another predicate passes.
+func boxBudgetMoved() predicate.Funcs {
+	return predicate.Funcs{
+		UpdateFunc: func(e event.UpdateEvent) bool {
+			old, ok := e.ObjectOld.(*crewletaiv1alpha1.Company)
+			if !ok {
+				return false
+			}
+			updated, ok := e.ObjectNew.(*crewletaiv1alpha1.Company)
+			if !ok {
+				return false
+			}
+			return updated.Spec.BoxBudget.Limit != nil &&
+				!reflect.DeepEqual(old.Status.UsageTotals, updated.Status.UsageTotals)
+		},
+		CreateFunc:  func(event.CreateEvent) bool { return false },
+		DeleteFunc:  func(event.DeleteEvent) bool { return false },
+		GenericFunc: func(event.GenericEvent) bool { return false },
+	}
+}

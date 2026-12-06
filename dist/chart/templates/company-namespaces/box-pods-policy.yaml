@@ -42,9 +42,6 @@ spec:
   - name: tolerations
     expression: >-
       variables.shape[?'tolerations'].orValue('') == '' ? [] : variables.shape['tolerations'].split('\n')
-  - name: finalizers
-    expression: >-
-      variables.shape[?'finalizers'].orValue('') == '' ? [] : variables.shape['finalizers'].split('\n')
   # The pod's node selector, spelled as the shape spells the class's.
   - name: podNodeSelector
     expression: >-
@@ -95,11 +92,8 @@ spec:
   # The kubelet stops a pod past its deadline with the pod's own grace period.
   - expression: object.spec.?terminationGracePeriodSeconds.orValue(30) <= 30
     message: a box pod's terminationGracePeriodSeconds is at most 30, so it stops soon after its hard limit
-  - expression: >-
-      variables.finalizers.all(f, f in object.metadata.?finalizers.orValue([])) &&
-      object.metadata.?finalizers.orValue([]).all(f, f in variables.finalizers)
-    messageExpression: >-
-      "a box pod carries the class's finalizers and no others: " + variables.finalizers.join(', ')
+  - expression: object.metadata.?finalizers.orValue([]).size() == 0
+    message: a box pod carries no finalizers, so a deleted one goes at once and frees its room in the quota
   - expression: variables.images.all(i, i == variables.shape[?'image'].orValue('-'))
     messageExpression: >-
       "every container of a box pod, init containers included, runs the class's image " +

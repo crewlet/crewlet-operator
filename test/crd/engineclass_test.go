@@ -1208,7 +1208,7 @@ func TestEngineClassSeatPools(t *testing.T) {
 		{
 			name:   "a negative maxPods is refused",
 			mutate: pools(v1.SeatPoolSettings{Policy: v1.SeatPoolsAllowed, MaxPods: -1}),
-			want:   "should be greater than or equal to 1",
+			want:   msgBelowOne,
 		},
 		{
 			name:   "Allowed without maxPods is refused",

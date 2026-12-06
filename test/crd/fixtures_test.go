@@ -25,6 +25,10 @@ const (
 	platformKeyNS = "crewlet-system"
 	containerKey  = "PLAT"
 	poolName      = "general"
+	// The API server's refusals of a number or list past its bound.
+	msgBelowZero   = "should be greater than or equal to 0"
+	msgBelowOne    = "should be greater than or equal to 1"
+	msgPastSixteen = "must have at most 16 items"
 	// whiteSpace is a value of white space alone, which every rule that
 	// trims refuses as empty.
 	whiteSpace = " \t "

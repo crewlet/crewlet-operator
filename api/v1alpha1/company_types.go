@@ -2139,7 +2139,8 @@ type CompanyStatus struct {
 	Backup BackupStatus `json:"backup,omitzero"`
 
 	// boxBudget is how spec.boxBudget stood when the operator last judged
-	// it. Only the operator writes it.
+	// it, unset while there is no budget or it cannot be judged. Only the
+	// operator writes it.
 	// +optional
 	BoxBudget BoxBudgetStatus `json:"boxBudget,omitzero"`
 }

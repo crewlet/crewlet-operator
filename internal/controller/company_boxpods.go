@@ -26,8 +26,6 @@ import (
 	rbacv1ac "k8s.io/client-go/applyconfigurations/rbac/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/event"
-	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
 	"github.com/crewlet/crewlet-operator/internal/render"
@@ -36,8 +34,9 @@ import (
 // A class's spec.boxPods has each company's engine start its boxes as pods
 // in the company's boxes namespace (ADR-0014, docs/reference/box-pods.md).
 // The operator grants the engine's ServiceAccount the ClusterRole
-// BoxEngineRole there alone, closes the namespace's quota while a ceiling of
-// the Company's is reached, writes the ceilings for the engine to read, and
+// BoxEngineRole there alone, closes the namespace's quota while the Company's
+// box budget has none left (company_boxbudget.go), writes the budget for the
+// engine to read, and
 // removes box pods whose engine is gone. Every name below is part of the
 // contract with the engine, admission and a meter.
 const (
@@ -54,8 +53,8 @@ const (
 	// that made it.
 	boxEngineGrantAnnotation = "crewlet.ai/box-engine-grant"
 
-	// boxLimitsName is the ConfigMap the engine reads the company's
-	// ceilings from, and boxLimitsKey its key.
+	// boxLimitsName is the ConfigMap the engine reads why its boxes are
+	// closed from, and boxLimitsKey its key.
 	boxLimitsName = "crewlet-box-limits"
 	boxLimitsKey  = "limits.json"
 
@@ -69,16 +68,12 @@ const (
 	boxComponent = "box"
 
 	// boxPodsResync is how soon a Company of a class with box pods is
-	// looked at again: its finished pods are swept on time and the
-	// meter's totals reach the engine's ConfigMap.
+	// looked at again: its finished pods are swept on time and its box
+	// budget is judged again.
 	boxPodsResync = time.Minute
 	// boxPodsWithdrawPoll is how soon a withdrawal is looked at again while
 	// what it removes is still there: a box pod has ten seconds to stop.
 	boxPodsWithdrawPoll = 5 * time.Second
-
-	// meterStaleAfter is how old status.meter.observedAt may grow before
-	// BoxesOpen says the totals may be behind (MeterStale).
-	meterStaleAfter = 5 * time.Minute
 
 	// A finished box pod is removed this long after it finished, and one
 	// that never left Pending this long after it was created.
@@ -119,159 +114,12 @@ func boxEngineURL(c *crewletaiv1alpha1.Company) string {
 // boxSelector selects the box pods and Secrets the engine made.
 var boxSelector = client.MatchingLabels{managedByLabel: boxManagedBy, componentLabel: boxComponent}
 
-// ceilingState is one of a Company's box ceilings against the meter's total
-// of its name: unmetered where the meter writes none.
-type ceilingState struct {
-	name    string
-	limit   int64
-	total   *crewletaiv1alpha1.BoxMeterTotal
-	reached bool
-}
-
-// ceilingReached is whether spent and committed reach limit, without
-// overflow: the API holds all three to at least 0.
-func ceilingReached(spent, committed, limit int64) bool {
-	return spent >= limit-committed
-}
-
-// boxCeilings are the Company's ceilings against the meter's totals, in the
-// order spec.boxCeilings lists them, and whether any is reached. A total of
-// no ceiling's name is the meter's own and counts for nothing.
-func boxCeilings(c *crewletaiv1alpha1.Company) ([]ceilingState, bool) {
-	states := make([]ceilingState, 0, len(c.Spec.BoxCeilings))
-	closed := false
-	for _, ceiling := range c.Spec.BoxCeilings {
-		state := ceilingState{name: ceiling.Name, limit: deref(ceiling.Limit)}
-		if i := slices.IndexFunc(c.Status.Meter.Totals, func(t crewletaiv1alpha1.BoxMeterTotal) bool {
-			return t.Name == ceiling.Name
-		}); i >= 0 {
-			state.total = &c.Status.Meter.Totals[i]
-			state.reached = ceilingReached(deref(state.total.Spent), deref(state.total.Committed), state.limit)
-		}
-		closed = closed || state.reached
-		states = append(states, state)
-	}
-	return states, closed
-}
-
-// deref is the value n points at, 0 for none.
-func deref(n *int64) int64 {
-	if n == nil {
-		return 0
-	}
-	return *n
-}
-
-// meterStale is whether the totals the Company's ceilings are held to may be
-// behind, as of now: a ceiling has a total, and the meter counted them more
-// than meterStaleAfter ago, or never said when.
-func meterStale(c *crewletaiv1alpha1.Company, states []ceilingState, now time.Time) bool {
-	if !slices.ContainsFunc(states, func(s ceilingState) bool { return s.total != nil }) {
-		return false
-	}
-	at := c.Status.Meter.ObservedAt
-	return at == nil || now.Sub(at.Time) > meterStaleAfter
-}
-
-// boxesOpen is BoxesOpen as the Company's ceilings and the meter's totals
-// decide it, as of now. A stale meter changes the reason, never the
-// decision: the quota stays as the totals last written decide.
-func boxesOpen(c *crewletaiv1alpha1.Company, now time.Time) metav1.Condition {
-	states, closed := boxCeilings(c)
-	condition := metav1.Condition{
-		Type: crewletaiv1alpha1.ConditionBoxesOpen, Status: metav1.ConditionTrue, ObservedGeneration: c.Generation,
-	}
-	var reached, unmetered []string
-	for _, s := range states {
-		switch {
-		case s.reached:
-			reached = append(reached, fmt.Sprintf("%s (%d spent and %d committed of %d)",
-				s.name, deref(s.total.Spent), deref(s.total.Committed), s.limit))
-		case s.total == nil:
-			unmetered = append(unmetered, s.name)
-		}
-	}
-	switch {
-	case closed:
-		condition.Status, condition.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonCeilingReached
-		condition.Message = fmt.Sprintf("Reached: %s. The boxes namespace's quota lets no new box pod start until "+
-			"the ceiling moves above its total or is removed; boxes already running finish.", strings.Join(reached, "; "))
-	case len(states) == 0:
-		condition.Reason = crewletaiv1alpha1.ReasonNoCeilings
-		condition.Message = "The Company sets no box ceiling: the boxes namespace's quota alone bounds its boxes."
-	case len(unmetered) > 0:
-		condition.Reason = crewletaiv1alpha1.ReasonUnmetered
-		condition.Message = fmt.Sprintf("No ceiling is reached, and status.meter holds no total of %s, which closes "+
-			"nothing until a meter writes one.", strings.Join(unmetered, ", "))
-	default:
-		condition.Reason = crewletaiv1alpha1.ReasonWithinCeilings
-		condition.Message = "Every ceiling's total is below it."
-	}
-	if !meterStale(c, states, now) {
-		return condition
-	}
-	condition.Reason = crewletaiv1alpha1.ReasonMeterStale
-	if at := c.Status.Meter.ObservedAt; at != nil {
-		condition.Message += fmt.Sprintf(" The meter last counted these totals at %s, more than five minutes ago, so "+
-			"they may be behind what the boxes used; the quota stays as they decide until the meter writes again.",
-			at.UTC().Format(time.RFC3339))
-	} else {
-		condition.Message += " status.meter does not say when the meter counted these totals (observedAt), so they " +
-			"may be behind what the boxes used; the quota stays as they decide until the meter says when."
-	}
-	return condition
-}
-
-// boxCeilingsOutcome is what a Company's ceilings decide as of now, for a
-// predicate to compare: which are reached, which unmetered and whether the
-// meter is stale, not the totals or when they were counted, which a meter
-// moves all the time and the periodic look picks up.
-func boxCeilingsOutcome(c *crewletaiv1alpha1.Company, now time.Time) string {
-	states, _ := boxCeilings(c)
-	var reached, unmetered []string
-	for _, s := range states {
-		switch {
-		case s.reached:
-			reached = append(reached, s.name)
-		case s.total == nil:
-			unmetered = append(unmetered, s.name)
-		}
-	}
-	return fmt.Sprintf("stale=%t reached=%s unmetered=%s",
-		meterStale(c, states, now), strings.Join(reached, ","), strings.Join(unmetered, ","))
-}
-
-// boxCeilingsDecided passes a Company update that changes what its ceilings
-// decide (boxCeilingsOutcome) on now's clock, which a meter's write of
-// status.meter can, and no other status write does. A change of
-// spec.boxCeilings is a new generation, which another predicate passes.
-func boxCeilingsDecided(now func() time.Time) predicate.Funcs {
-	return predicate.Funcs{
-		UpdateFunc: func(e event.UpdateEvent) bool {
-			old, ok := e.ObjectOld.(*crewletaiv1alpha1.Company)
-			if !ok {
-				return false
-			}
-			updated, ok := e.ObjectNew.(*crewletaiv1alpha1.Company)
-			if !ok {
-				return false
-			}
-			at := now()
-			return boxCeilingsOutcome(old, at) != boxCeilingsOutcome(updated, at)
-		},
-		CreateFunc:  func(event.CreateEvent) bool { return false },
-		DeleteFunc:  func(event.DeleteEvent) bool { return false },
-		GenericFunc: func(event.GenericEvent) bool { return false },
-	}
-}
-
 // boxesQuota is the boxes namespace's ResourceQuota spec.hard: the class's,
-// with pods at 0 while one of the Company's ceilings is reached under box
-// pods, so Kubernetes refuses every new box and lets running ones finish. A
-// copy: the class is never changed.
-func boxesQuota(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) corev1.ResourceList {
+// with pods at 0 while closed under box pods, so Kubernetes refuses every new
+// box and lets running ones finish. A copy: the class is never changed.
+func boxesQuota(class *crewletaiv1alpha1.EngineClass, closed bool) corev1.ResourceList {
 	hard := maps.Clone(class.Spec.Namespaces.PerCompany.Boxes.Quota)
-	if _, closed := boxCeilings(c); closed && render.UsesBoxPods(class) {
+	if closed && render.UsesBoxPods(class) {
 		if hard == nil {
 			hard = corev1.ResourceList{}
 		}
@@ -321,9 +169,8 @@ func withQuantity(list corev1.ResourceList, name corev1.ResourceName, q resource
 	return list
 }
 
-// boxLimits is limits.json, which the engine reads to say which ceiling
-// holds a run back. Amounts are decimal strings; a ceiling the meter writes
-// no total of has no spent or committed.
+// boxLimits is limits.json, which the engine reads to say why a run is held
+// back. Amounts are decimal strings.
 type boxLimits struct {
 	Closed     bool              `json:"closed"`
 	Ceilings   []boxLimitCeiling `json:"ceilings"`
@@ -338,20 +185,20 @@ type boxLimitCeiling struct {
 	Reached   bool   `json:"reached"`
 }
 
-// boxLimitsJSON is the Company's limits.json. observed_at is when the meter
-// counted the totals, never when the operator wrote them.
-func boxLimitsJSON(c *crewletaiv1alpha1.Company) ([]byte, error) {
-	states, closed := boxCeilings(c)
-	limits := boxLimits{Closed: closed, Ceilings: make([]boxLimitCeiling, 0, len(states))}
-	for _, s := range states {
-		ceiling := boxLimitCeiling{Name: s.name, Limit: strconv.FormatInt(s.limit, 10), Reached: s.reached}
-		if s.total != nil {
-			ceiling.Spent = strconv.FormatInt(deref(s.total.Spent), 10)
-			ceiling.Committed = strconv.FormatInt(deref(s.total.Committed), 10)
-		}
-		limits.Ceilings = append(limits.Ceilings, ceiling)
+// boxLimitsJSON is limits.json for c's budget as j judged it: the budget as a
+// ceiling where it was judged, none where it could not be. observed_at is when
+// the engine read the totals, never when the operator wrote them.
+func boxLimitsJSON(c *crewletaiv1alpha1.Company, j *boxBudgetJudgement) ([]byte, error) {
+	limits := boxLimits{Closed: j.closed, Ceilings: []boxLimitCeiling{}}
+	if j.judged {
+		limits.Ceilings = append(limits.Ceilings, boxLimitCeiling{
+			Name: boxBudgetCeiling, Limit: strconv.FormatInt(j.left, 10),
+			Spent:     strconv.FormatInt(deref(j.status.Charged), 10),
+			Committed: strconv.FormatInt(deref(j.status.Committed)+deref(j.status.Unread), 10),
+			Reached:   j.closed,
+		})
 	}
-	if at := c.Status.Meter.ObservedAt; at != nil {
+	if at := c.Status.UsageTotals.ObservedAt; j.set && at != nil {
 		limits.ObservedAt = at.UTC().Format(time.RFC3339)
 	}
 	out, err := json.Marshal(limits)
@@ -362,19 +209,19 @@ func boxLimitsJSON(c *crewletaiv1alpha1.Company) ([]byte, error) {
 }
 
 // boxGuards are the guards of the Company's boxes namespace that follow its
-// class's box pods and its ceilings: the quota, and under box pods the shape
-// the admission policy holds every box pod to (boxShapeName), written
-// before the engine is granted the namespace, and the ConfigMap the engine
-// reads the ceilings from.
+// class's box pods and its budget as j judged it: the quota, and under box
+// pods the shape the admission policy holds every box pod to
+// (boxShapeName), written before the engine is granted the namespace, and the
+// ConfigMap the engine reads the budget from.
 func boxGuards(
-	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, boxes string,
+	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, boxes string, j *boxBudgetJudgement,
 ) ([]runtime.ApplyConfiguration, error) {
 	guards := make([]runtime.ApplyConfiguration, 0, 3)
-	guards = append(guards, guardQuota(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes, boxesQuota(c, class)))
+	guards = append(guards, guardQuota(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes, boxesQuota(class, j.closed)))
 	if !render.UsesBoxPods(class) {
 		return guards, nil
 	}
-	limits, err := boxLimitsJSON(c)
+	limits, err := boxLimitsJSON(c, j)
 	if err != nil {
 		return nil, err
 	}
@@ -385,12 +232,12 @@ func boxGuards(
 			WithData(map[string]string{boxLimitsKey: string(limits)})), nil
 }
 
-// keepBoxCeilings holds a Company its class does not accept to its ceilings:
+// keepBoxBudget holds a Company its class does not accept to its box budget:
 // the engine keeps running what it runs, and its grant with it, so the quota
-// still closes while a ceiling is reached, and finished box pods are still
+// still closes once the budget has none left, and finished box pods are still
 // swept. The governing class decides, as for the access token
 // (governingClass). It returns how soon to look again, 0 for never.
-func (r *CompanyReconciler) keepBoxCeilings(
+func (r *CompanyReconciler) keepBoxBudget(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 ) (time.Duration, error) {
 	boxes := c.Status.Namespaces.Boxes
@@ -402,7 +249,11 @@ func (r *CompanyReconciler) keepBoxCeilings(
 		governing.Spec.Namespaces.Mode != crewletaiv1alpha1.CompanyNamespacesPerCompany {
 		return 0, err
 	}
-	guards, err := boxGuards(c, governing, boxes)
+	judged, err := r.judgeBoxBudget(ctx, c, governing, boxes)
+	if err != nil {
+		return 0, err
+	}
+	guards, err := boxGuards(c, governing, boxes, &judged)
 	if err != nil {
 		return 0, err
 	}
@@ -411,7 +262,7 @@ func (r *CompanyReconciler) keepBoxCeilings(
 			return 0, fmt.Errorf("applying a guard of the Company's boxes namespace: %w", err)
 		}
 	}
-	meta.SetStatusCondition(&c.Status.Conditions, boxesOpen(c, r.now()))
+	recordBoxBudget(c, &judged)
 	return boxPodsResync, r.sweepBoxPods(ctx, boxes)
 }
 
@@ -429,6 +280,7 @@ func (r *CompanyReconciler) reconcileBoxEngine(
 		if err != nil {
 			return nil, 0, err
 		}
+		c.Status.BoxBudget = crewletaiv1alpha1.BoxBudgetStatus{}
 		if left.message == "" {
 			meta.RemoveStatusCondition(&c.Status.Conditions, crewletaiv1alpha1.ConditionBoxesOpen)
 		} else {
