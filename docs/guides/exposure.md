@@ -10,8 +10,10 @@ authenticates itself without an operator credential: vendors' webhooks
 (`/webhooks/`), and a coding run's telemetry (`/otlp/{token}`) and tool calls
 (`/mcp/{token}`), with a token signed for its one run in the path. Only
 the public listener needs to be reachable from the internet, and only it is
-routed there; port 8080 stays in the cluster unless the class gives it an
-internal route ([Reach the API from elsewhere](#reach-the-api-from-elsewhere)).
+routed there; port 8080 stays in the cluster unless the class gives it a
+route ([Reach the API from elsewhere](#reach-the-api-from-elsewhere)).
+A class may instead take the webhooks on the API's own host, routing
+`/webhooks/` alone to the public listener ([On the API's host](#on-the-apis-host)).
 This guide sets up the webhook routes, the public address vendors are given,
 the address people reach the dashboard at, an internal route to the API, and
 the network policy around each engine. The objects involved are described in
@@ -48,18 +50,21 @@ address when the class leaves that to it.
 |---|---|---|
 | `Gateway` | The cluster runs a Gateway API implementation | `https://<hostname>`, or the Company's `spec.exposure.publicBaseURL` |
 | `Ingress` | The cluster has an Ingress controller | the same |
+| `APIHost` | Vendors deliver to the host people reach the API and the dashboard at, through the API's route ([On the API's host](#on-the-apis-host)) | `https://<the API's host, as first recorded>`, or the Company's `spec.exposure.publicBaseURL` |
 | `External` | Something outside the operator (a CDN, a tunnel, a load balancer you manage) forwards to the engine | the Company's `spec.exposure.publicBaseURL`, which is then required |
 | `None` (the default) | Nothing reaches the engine from outside: development, or companies whose integrations deliver no webhooks (Mattermost, an Atlassian organization) | none; integrations that need inbound delivery report `Healthy=False NotExposed` |
 
-Whatever the mode, the route sends every path of its host to the public
-listener (the engine Service's port `public`, 8081), and never to the API
-port. It names no path prefix: the listener itself is the boundary, and
+Under `Gateway` and `Ingress`, the route sends every path of its host to the
+public listener (the engine Service's port `public`, 8081), and never to the
+API port. It names no path prefix: the listener itself is the boundary, and
 Crewlet decides which routes are public from one list of its own, so a
 route that repeated `/webhooks/`, `/otlp/` and `/mcp/` would add no
 protection the listener does not give (the admin API is not on that port to
 be reached by any path) and would be a second list to keep in step, which a
 Crewlet release serving a new public route would outgrow with nothing to
-say so. What the public listener serves depends on what the engine is given:
+say so. Under `APIHost` the host is the API's, so its route takes
+`/webhooks/` alone, and a box's routes stay off it. What the public listener
+serves depends on what the engine is given:
 
 - `/webhooks/`: always. A delivery for a vendor the company has not
   connected is refused (`503`).
@@ -222,6 +227,11 @@ since every address the engine builds on this one appends a path to it;
 and it refuses a user name, which Crewlet would take too, since a
 credential is never written into an address.
 
+The address cannot change once set, nor be removed: vendors keep every
+webhook address the engine builds on it, and each would have to be
+registered again. The API refuses the change, under every mode, so choose an
+address that can last before the Company's first integration.
+
 Under `networkPolicy.mode: Isolated`, name the pods that
 forward (a tunnel's or a relay's pods in the cluster) in the class, so the
 policy admits them to the public port and to nothing else. The class is
@@ -249,7 +259,79 @@ admitted by namespace; isolate those engines with your CNI's own policy and
 
 A Company may set `publicBaseURL` under the other modes too, when the
 address vendors use differs from the route's host (a CDN in front of the
-Gateway, say).
+Gateway, say). The operator never routes it: it is the address the engine is
+told, and what is in front of the route forwards it there.
+
+### On the API's host
+
+With `mode: APIHost` vendors deliver to the host of the API's route, so a
+company is reached at one name, under one certificate. The class routes the
+API ([Reach the API from elsewhere](#reach-the-api-from-elsewhere)) and gives
+the webhooks no Gateway, Ingress or host name of their own:
+
+```yaml
+spec:                       # EngineClass
+  exposure:
+    api:
+      mode: Gateway
+      gateway:
+        parentRefs:
+          - {namespace: gateway-system, name: public}
+      hostname: "{{name}}.{{namespace}}.example.com"
+    webhooks:
+      mode: APIHost
+```
+
+Only `/webhooks/` of that host reaches the public listener; every other path
+stays the API's. Through Gateways the operator adds the HTTPRoute
+`<company>-webhooks` on the API's Gateways for `/webhooks/` of the host,
+which the Gateway merges with the API's route by the longer prefix. Through
+an Ingress, the API's own Ingress `<company>-api` carries a `/webhooks/` path
+to the public port beside `/` to the API port. A box's routes (`/mcp/`,
+`/otlp/`, a box's git) are not routed: a box calls them on its own pod's
+listener.
+
+The API's route then serves vendors, so it must be on a listener, or an
+Ingress controller, that vendors reach, and the API Ingress's annotations
+apply to their deliveries too. Every request to the API still needs a
+credential, and its HTTPRoute still answers the operate routes at the
+Gateway.
+
+The first host is kept. When the operator first reconciles a Company under
+`APIHost`, it records the API's host in `status.endpoints.webhooksHost`,
+before any route is accepted, and builds the public address on it,
+`https://<webhooksHost>`, unless the Company states its own. When the class's
+`api.hostname` changes, or the Company moves to another class that also takes
+the webhooks on the API's host, the API's route moves to the new host and the
+first host keeps its `/webhooks/` route for as long as the Company exists, so
+vendors keep every address they were given:
+
+- Through Gateways, `<company>-webhooks` stays on the first host. Its
+  certificate is the Gateway listener's: keep the first host on it.
+- Through an Ingress, `<company>-api` carries a rule for each host,
+  `/webhooks/` alone on the first, and lists both in its one TLS entry, so a
+  certificate controller that issues the class's `tls.secretName` keeps the
+  first host on the certificate.
+
+`/webhooks/` of the new host is not routed, since the engine builds every
+webhook address on the first. The record is cleared when the class stops
+taking the webhooks on the API's host, and a class that takes them there
+again records the API's host as it is then. So correct a class's
+`api.hostname` before its Companies use it: a Company already recorded keeps
+its host. To move one that has no hooks registered yet, clear its
+`status.endpoints.webhooksHost` (`kubectl edit company <name>
+--subresource=status`), and the operator records the API's host as it is
+then. It lives in the status, which
+only the operator writes, because a host a Company could name would be routed
+on Gateways every company of the class shares, where one company could take
+another's deliveries. A Company's `publicBaseURL` is never routed: under
+`APIHost`, one on the first host under a path would reach nothing, since the
+route takes `/webhooks/` of the host alone, and the Company reports
+`Exposed=False PublicBaseURLNotRouted`
+([ADR-0015](../../adr/0015-route-webhooks-on-the-api-host-and-keep-the-first-host.md)).
+
+While the engine restarts it answers a delivery `503` with a `Retry-After`,
+and the vendor delivers it again.
 
 ## Reach the API from elsewhere
 
@@ -277,11 +359,13 @@ that port does not serve. One prefix stays off it: `/operate/`, the engine's
 [operate routes](../concepts/runtime.md#the-operate-grant), which its
 HTTPRoute answers at the Gateway without forwarding; an Ingress cannot leave a
 path out, which is one reason a class that grants them beside an API route
-must name its proxies. Put it only on a listener that is not public. Its
-host name must differ from the webhooks' (the class is refused otherwise):
-both routes take every path of their host, so on one host the Gateway or
-Ingress controller would pick which port answers, and the public host could
-serve the admin API.
+must name its proxies. Put it only on a listener that is not public,
+unless the webhooks arrive on its host
+([On the API's host](#on-the-apis-host)). Under `webhooks.mode` `Gateway` or
+`Ingress`, its host name must differ from the webhooks' (the class is refused
+otherwise): both routes take every path of their host, so on one host the
+Gateway or Ingress controller would pick which port answers, and the public
+host could serve the admin API.
 `status.endpoints.exposedAPI` is its address once accepted. Every request
 still needs a credential: a person signed in at the dashboard, or a token.
 
@@ -509,7 +593,8 @@ The API port, 8080, only from:
 
 The public port, 8081, only from where webhooks arrive: `exposure.webhooks`'
 `gateway.proxyNamespaces` (its Gateways' own namespaces when unset),
-`ingress.controllerNamespaces`, or `external.forwarders`. Under
+`ingress.controllerNamespaces`, or `external.forwarders`; under
+`webhooks.mode: APIHost`, the namespaces the API's route arrives from. Under
 `webhooks.mode: None` nothing is admitted to it.
 
 The artifact port, 8082, only from where the artifacts' route arrives, by
@@ -533,7 +618,8 @@ flowchart LR
 ```
 
 So a webhook's proxy reaches no admin route, and an API consumer cannot
-reach the port published to the internet. Everything else, other tenants and
+reach the port published to the internet; under `webhooks.mode: APIHost` one
+route serves both ports, so its proxies reach both. Everything else, other tenants and
 the tenant's own other pods included, is refused. Name your consumers in the
 class, by namespace and pod labels:
 

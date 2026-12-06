@@ -101,6 +101,7 @@ with your last change yet.
 | | False | `NameConflict` | An HTTPRoute or Ingress of the route's name (`<company>-webhooks`, `<company>-api`, `<company>-artifacts`) exists and is someone else's; rename or delete it. |
 | | False | `GatewayAPINotInstalled` | The class routes through Gateways and the cluster had no Gateway API when the operator started. Install it and restart the operator. |
 | | False | `PublicBaseURLMissing` | The class's webhooks mode is `External` and the Company has no `spec.exposure.publicBaseURL`. |
+| | False | `PublicBaseURLNotRouted` | The class's webhooks mode is `APIHost` and the Company's `spec.exposure.publicBaseURL` is on the routed host under a path, which the route does not serve: it takes `/webhooks/` of the host alone. The address cannot change once set, so the Company is created again with an address the route serves, or something in front of the route forwards that path to it ([On the API's host](exposure.md#on-the-apis-host)). |
 | | False | `RouteNotHTTPS` | No Gateway listener the artifacts route attaches to is HTTPS, so the data pod opens no artifact origin; add one with a certificate for the route's host. |
 | `SecretsSynced` | True | `Synced` | The engine's secret store holds every referenced value. The message counts the values a tool server or a seat's executor run may go without whose Secret or key does not exist, which the store does not hold, so the engine leaves each out ([A key that may go without its value](tool-servers.md#a-key-that-may-go-without-its-value)); names, in a sentence of its own, those the store keeps as they were for the revision the engine runs, because that revision reads them as required or is one whose reading the operator does not know (another document somebody else activated), or for the engine's active revision, where that is one stored without a seal, which nobody can read while its nodes run the revision before it, each to go once a revision that lets it go runs; names, in another, those it keeps only for a revision an engine pod runs or would start on other than the fleet's, or for a pod whose revisions the operator does not know, with the pods, each to go once no pod runs or would start on a revision that references it ([The engine did not apply a revision](#the-engine-did-not-apply-a-revision)); and, the Company having no `ResolvedRefs`, names the values of its own setup steps a run goes without, under a key a step's `optionalKeys` lists, and a value of theirs that holds nothing under a key none lists, which every executor run starts without. |
 | | False | `SecretNotFound` | A referenced Secret or key is missing; the message names each. |
@@ -818,9 +819,11 @@ kubectl get events -n acme --field-selector involvedObject.name=acme,reason=Appl
 
 Check `Exposed` on the Company and `Healthy` on the Integration, then that the
 vendor has the address the status gives (`Seat.status.integrations`,
-`Integration.status.webhookURL`) — they never change for a seat, and
-`publicBaseURL` changes only with the class's host name template or the
-Company's own `spec.exposure.publicBaseURL`.
+`Integration.status.webhookURL`). They never change for a seat, and
+`publicBaseURL` changes only with the class's host name template or its
+webhooks mode, since the Company's own `spec.exposure.publicBaseURL` cannot
+change once set, and under `webhooks.mode: APIHost` the API's host moving
+leaves it on the first host.
 [Exposure and network policy](exposure.md) covers the routes.
 
 Webhooks reach the engine's public listener, port 8081 of the

@@ -1,6 +1,9 @@
 # ADR-0006 — Tell the engine an address it is reached at, always
 
-- **Status:** accepted
+- **Status:** accepted; that a Company's `spec.exposure.publicBaseURL` may
+  change where the public listener is reached is superseded by ADR-0015,
+  which holds it to the value first set and adds the API's first host to the
+  sources of that address
 - **Authority:** `internal/controller` — `engineAddressesOf` and
   `reconcileExposure`; `docs/guides/exposure.md`, "Where people reach the
   dashboard"
