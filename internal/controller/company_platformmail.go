@@ -95,14 +95,6 @@ type platformMail struct {
 	again time.Duration
 }
 
-// due is how soon the next step of a rotation is due, 0 for none.
-func (m *platformMail) due() time.Duration {
-	if m == nil {
-		return 0
-	}
-	return m.again
-}
-
 // engine is what the data pods' crewlet.yaml is given: nil for none.
 func (m *platformMail) engine() *render.PlatformMail {
 	if m == nil {

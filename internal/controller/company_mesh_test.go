@@ -222,11 +222,9 @@ func TestAMeshExclusionKeepsTheNamespacesLinkerdPorts(t *testing.T) {
 // TestANamespacesLinkerdPortsRerenderItsCompanies holds the namespace watch
 // to the lists the engine pods merge: an update that changes one of
 // Linkerd's two skip lists is passed, so its Companies' pods follow, as is
-// one that changes the namespace's labels, which its classes admit it by,
-// and one that changes a box service's grant record, which a Company whose
-// class names no service reads from the cache; one that changes any other
-// annotation, an Istio key among them, which no mesh reads off a namespace,
-// is not.
+// one that changes the namespace's labels, which its classes admit it by;
+// one that changes any other annotation, an Istio key among them, which no
+// mesh reads off a namespace, is not.
 func TestANamespacesLinkerdPortsRerenderItsCompanies(t *testing.T) {
 	t.Parallel()
 	changed := namespaceChanged()
@@ -246,8 +244,6 @@ func TestANamespacesLinkerdPortsRerenderItsCompanies(t *testing.T) {
 		{"Linkerd's outbound list set", nil, map[string]string{linkerdOutbound: "443"}, true},
 		{"Linkerd's inbound list changed", map[string]string{linkerdInbound: "80"}, map[string]string{linkerdInbound: "80,443"}, true},
 		{"Linkerd's outbound list removed", map[string]string{linkerdOutbound: "443"}, nil, true},
-		{"a box service's grant recorded", nil, map[string]string{boxServiceGrantAnnotation: "crewlet-sandboxd/crewlet-sandboxd"}, true},
-		{"a box service's grant record removed", map[string]string{boxServiceGrantAnnotation: "crewlet-sandboxd/crewlet-sandboxd"}, nil, true},
 		{"an Istio list set", nil, map[string]string{istioOutbound: "443"}, false},
 		{"another annotation set", nil, map[string]string{"example.com/team": "a"}, false},
 		{"nothing changed", map[string]string{linkerdOutbound: "443"}, map[string]string{linkerdOutbound: "443"}, false},

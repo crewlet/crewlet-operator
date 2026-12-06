@@ -129,9 +129,9 @@ Two more suites are not part of `make check`:
   and fails, on Docker's containerd image store, on the platforms that were
   never pulled. On a host that cannot run kind's default cluster,
   `KIND_CONFIG` names a kind cluster configuration to create it with.
-- `make docker-build` builds the image, and `make docker-build-sandboxd` the
-  crewlet-sandboxd image; CI's `build` job runs both, and its `image scan` job
-  builds them again to scan them (RELEASING.md, "The image scan").
+- `make docker-build` builds the image; CI's `build` job runs it, and its
+  `image scan` job builds it again to scan it (RELEASING.md, "The image
+  scan").
 
 The [`ci.yml`](.github/workflows/ci.yml) jobs call these same targets, so a
 local run and CI run the same commands with the same pinned tools.
@@ -879,8 +879,8 @@ Signed-off-by: Jane Developer <jane@example.com>
   `build` (the Makefile, the Dockerfile, `go.mod`, and every dependency bump),
   `ci` (`.github/workflows`, `.github/dependabot.yml`), `chore`, `revert`.
 - **Scope**, the area the change lands in: `api`, `controller`, `render`,
-  `engine`, `secretsync`, `sandboxd`, `chart`, `e2e`, `ci`, `docs`, `build`,
-  `deps`, `scripts`. Drop it only for a change that spans the whole repository.
+  `engine`, `secretsync`, `chart`, `e2e`, `ci`, `docs`, `build`, `deps`,
+  `scripts`. Drop it only for a change that spans the whole repository.
 - **Summary**: imperative ("add", not "added"), lowercase first word unless it
   is an identifier, no trailing period, 72 characters or fewer including the
   prefix. Say what changed for someone using the operator.

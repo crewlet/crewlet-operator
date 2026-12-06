@@ -655,9 +655,6 @@ func (r *renderer) providersDoc() providersDoc {
 		CommitAttribution:      s.CommitAttribution,
 		Setup:                  r.setup(r.owner, s.Setup),
 	}
-	if UsesBoxService(r.in.Class) {
-		r.placeOnBoxService(doc.Sandbox)
-	}
 	r.source(Path{keyProviders, "sandbox"}, r.owner)
 	return doc
 }

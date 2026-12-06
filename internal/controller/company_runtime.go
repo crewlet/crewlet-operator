@@ -66,7 +66,7 @@ func (r *CompanyReconciler) reconcileRuntime(
 
 // reconcileRuntimeObjects writes the objects of an accepted Company's
 // runtime, in order; see reconcileRuntime. It returns how soon a platform
-// mail key's or a box service token's rotation takes its next step, or 0.
+// mail key's rotation takes its next step, or 0.
 func (r *CompanyReconciler) reconcileRuntimeObjects(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 ) (time.Duration, error) {
@@ -166,16 +166,6 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 		return 0, err
 	}
 	hold = cmp.Or(hold, mailHeld)
-	// Written before the engine is given a token, so the box service
-	// accepts every token the engine presents.
-	boxes, boxHeld, err := r.reconcileBoxService(ctx, c, class)
-	if err != nil {
-		return 0, err
-	}
-	hold = cmp.Or(hold, boxHeld)
-	if boxes.ca != nil {
-		platform[BoxServiceCAKey] = boxes.ca
-	}
 
 	runtimeReady, err := r.reconcileWorkload(ctx, c, class,
 		&workloadInputs{keyring, tokens, operate, objects, founder, platform, mail, missing, hold, addresses})
@@ -184,7 +174,10 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	}
 	runtimeReady.ObservedGeneration = c.Generation
 	meta.SetStatusCondition(&c.Status.Conditions, runtimeReady)
-	return sooner(boxes.due, mail.due()), nil
+	if mail == nil {
+		return 0, nil
+	}
+	return mail.again, nil
 }
 
 // workloadInputs is what the data pods are started from, as
@@ -744,15 +737,12 @@ func (r *CompanyReconciler) finalize(ctx context.Context, c *crewletaiv1alpha1.C
 	}
 
 	// The objects of the Company outside its namespaces, with no owner
-	// reference to collect them. The relay stops taking its mail, and the
-	// box service its engine's token, once the engine has stopped.
+	// reference to collect them. The relay stops taking its mail once the
+	// engine has stopped.
 	if err := r.deleteOperatorSecrets(ctx, c); err != nil {
 		return ctrl.Result{}, err
 	}
 	if err := r.deletePlatformMailKeys(ctx, r.APIReader, c, types.NamespacedName{}); err != nil {
-		return ctrl.Result{}, err
-	}
-	if err := r.deleteBoxServiceAccounts(ctx, r.APIReader, c, types.NamespacedName{}); err != nil {
 		return ctrl.Result{}, err
 	}
 	base := c.DeepCopy()

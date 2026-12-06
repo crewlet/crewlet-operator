@@ -107,7 +107,6 @@ has a field that fills it with a reference.
 | `providers.embeddings.api_key` | `Company.spec.embeddings.apiKeySecretRef` | `SecretKeyReference` |
 | `providers.sandbox.setup[].files.*` | `Company.spec.sandbox.setup[].files[].valueFrom.secretKeyRef` | one `SecretKeyReference` per file |
 | `providers.sandbox.setup[].env.*` | `Company.spec.sandbox.setup[].env[].valueFrom.secretKeyRef` | one `SecretKeyReference` per variable |
-| `providers.sandbox.remote.token` | `EngineClass.spec.boxService` | none: the operator mints a token for each company into Secret `<company>-box-service` beside its engine, key `token`, and rotates it |
 | `mcp_servers[].env.*` | `MCPServer.spec.env[].valueFrom.secretKeyRef` | one `SecretKeyReference` per variable |
 | `mcp_servers[].headers.*` | `MCPServer.spec.headers[].valueFrom.secretKeyRef` | one `SecretKeyReference` per header |
 | `mcp_servers[].oauth.client_secret`, for the company's own OAuth client (client Own, or grant ClientCredentials) | `MCPServer.spec.oauth.clientSecret.secretKeyRef` | `SecretKeyReference` |
@@ -179,6 +178,7 @@ harness's, take no literal value.
 | Crewlet position | Why it is not offered |
 |---|---|
 | `providers.sandbox.local.runtime_env.*` | Crewlet's `container` cell, the one this environment is for, is not offered: every seat's executor runs in Crewlet's `direct` cell, on the engine pod that holds the seat, and `spec.engineConfig` may not set `providers`. |
+| `providers.sandbox.remote.token` | Crewlet's `remote` cell, the box service this token reaches, is not offered: every seat's executor runs in Crewlet's `direct` cell, on the engine pod that holds the seat, and `spec.engineConfig` may not set `providers`. |
 | `integrations.slack.app_config_token` | The operator's Slack seats are apps made outside the engine, whose credentials each Seat hands in from a Secret (`Seat.spec.integrations.slack.credentialsSecretRef`); the engine creating each agent's app, which this token is for, is not offered. |
 | `integrations.ssh.provisioning.certificate_authority`, `integrations.ssh.provisioning.next_certificate_authority` | Crewlet's SSH integration, whose certificate authority this is, is not offered: no Integration renders `integrations.ssh` and no Seat an SSH block, and `spec.engineConfig` may not set `integrations`, so no company document holds an `ssh` block. |
 | `code.checks.env.*`, `code.repos[].mirror_from.credential`, `code.repos[].mirror_to.credential`, `code.repos[].import.credential` | Gitlet, the engine's own git host, is not offered: no pod the operator runs has the `gitlet` role or the cache that serves a company's repositories, and `spec.engineConfig` may not set `code`, so no company document holds a `code` block. |
@@ -315,13 +315,6 @@ document. The operator handles them without a field:
   never the credential, which is why it is no position of the table above;
   the operator presents it on the engine's operate routes alone
   ([The operate grant](runtime.md#the-operate-grant)).
-- **The box service token**, while the company's class sets
-  `spec.boxService`, is minted by the operator into the Secret
-  `<company>-box-service` beside the engine and pushed into the engine's
-  secret store like any referenced value, so a rotation reaches the running
-  engine without a restart. The box service is given only the token's
-  SHA-256, in the company's account in its own namespace, never the token
-  ([Box service](runtime.md#box-service)).
 - **Object-store keys** are each company's own:
   `Company.spec.objects.credentialsSecretRef`, keys `accessKeyID` and
   `secretAccessKey`, in the company's namespace, for the class's S3 bucket.

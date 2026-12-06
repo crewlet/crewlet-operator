@@ -874,77 +874,6 @@ _Appears in:_
 | `objects` _[NamespaceObject](#namespaceobject) array_ | objects are applied in the namespace beside its quota, limits and network<br />rules, for what the cluster needs in every tenant namespace and the<br />operator does not know about, such as a network or pod security policy of<br />a custom kind. Each manifest is a whole namespaced object without<br />metadata.namespace: the operator applies it into the namespace with<br />server-side apply and its own labels (the Company's name and namespace<br />among them) over the object's, again whenever it reconciles the Company,<br />and deletes one the class no longer lists. The schema refuses a kind that<br />runs pods, grants rights or that the operator keeps in the namespace<br />itself; the operator refuses an object that names a namespace, repeats<br />another's kind and name, or is of a cluster-scoped kind or one the cluster<br />does not serve, on the class's Accepted condition and its Companies'<br />NamespacesReady (ObjectRefused). The manager needs rights to each kind<br />named. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 
 
-#### BoxServiceSettings
-
-
-
-BoxServiceSettings names the box service a class's companies run their
-executor boxes on, in each company's boxes namespace, and the size of
-those boxes (ADR-0014). The service runs in the cluster and answers
-Crewlet's remote box protocol; crewlet-sandboxd, which ships with the
-operator, is one.
-
-
-
-_Appears in:_
-- [EngineClassSpec](#engineclassspec)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `namespace` _string_ | namespace is the box service's namespace. The operator keeps one<br />Secret there for each company of the class, named <company<br />namespace>.<company name> and labelled<br />crewlet.ai/box-service-account=true: the company's account, which<br />holds the SHA-256 digest of every token the service accepts from the<br />company's engine, never a token, with the company's boxes namespace<br />and the limits below. It deletes the Secret with the Company. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$` <br />Required: \{\} <br /> |
-| `serviceName` _string_ | serviceName is the box service's Service in namespace. Each company's<br />engine dials it at https://<serviceName>.<namespace>.svc:<port>,<br />Crewlet's providers.sandbox.remote.url, with its company's token. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[a-z]([-a-z0-9]*[a-z0-9])?$` <br />Required: \{\} <br /> |
-| `port` _integer_ | port is the Service's port that serves the protocol over https.<br />Unset is 8443. |  | Maximum: 65535 <br />Minimum: 1 <br />Optional: \{\} <br /> |
-| `image` _string_ | image is the image every box of the class's companies runs, by tag or<br />by digest. It holds sh and the harnesses its seats' executors run on,<br />and runs as user 10001, the engine image's user: an image built from<br />the engine image, as the harness images are, is one. A box's home,<br />/home/user, and /tmp are volumes of its own. |  | MaxLength: 512 <br />MinLength: 1 <br />Required: \{\} <br /> |
-| `runtimeClassName` _string_ | runtimeClassName is the RuntimeClass every box runs under: a sandboxed<br />runtime such as gVisor, whose nodes the RuntimeClass's own scheduling<br />selects. Unset runs boxes under the nodes' default runtime. The<br />operator only names it: the RuntimeClass and its nodes are the<br />platform's. |  | MaxLength: 253 <br />MinLength: 1 <br />Optional: \{\} <br /> |
-| `box` _[BoxSize](#boxsize)_ | box is the size of each box: what it requests and is limited to. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-| `maxBoxesPerCompany` _integer_ | maxBoxesPerCompany is how many boxes each company of the class may<br />have at once, running or paused: a company's size is its class. The<br />service refuses a box past it as at capacity, which holds the run<br />until a box of the company goes. Unset is 2. |  | Maximum: 64 <br />Minimum: 1 <br />Optional: \{\} <br /> |
-| `tokenRotationSeconds` _integer_ | tokenRotationSeconds is how long a company's engine presents one token<br />before the operator rotates it. A rotation adds the new token's<br />digest to the company's account, gives the engine the token once the<br />service reports holding it (a minute later at the latest), through its<br />secret store and without a restart, and removes the old digest an hour<br />after that. Unset is 2592000 (30 days). |  | Minimum: 86400 <br />Optional: \{\} <br /> |
-
-
-#### BoxServiceStatus
-
-
-
-BoxServiceStatus is the company's account on its class's box service, as
-the service last reported it: its boxes now, and its running totals.
-
-_Validation:_
-- MinProperties: 1
-
-_Appears in:_
-- [CompanyStatus](#companystatus)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `reportedAt` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | reportedAt is when the service wrote the report. A report that stops<br />moving is a service that stopped serving the company<br />(BoxServiceReported says so). |  | Required: \{\} <br /> |
-| `boxes` _integer_ | boxes is how many boxes the company has, running or paused. |  | Minimum: 0 <br />Required: \{\} <br /> |
-| `paused` _integer_ | paused is how many of them are paused. |  | Minimum: 0 <br />Required: \{\} <br /> |
-| `maxBoxes` _integer_ | maxBoxes is how many boxes the company may have at once. |  | Minimum: 0 <br />Required: \{\} <br /> |
-| `boxesMade` _integer_ | boxesMade counts the boxes the service has made for the company. |  | Minimum: 0 <br />Required: \{\} <br /> |
-| `atCapacity` _integer_ | atCapacity counts the boxes the service refused the company because a<br />limit was reached: the company's, the service's or the cluster's. |  | Minimum: 0 <br />Required: \{\} <br /> |
-| `boxSeconds` _integer_ | boxSeconds sums the seconds every box of the company has existed. |  | Minimum: 0 <br />Required: \{\} <br /> |
-
-
-#### BoxSize
-
-
-
-BoxSize is what one box requests and is limited to: the same value for
-both, so a box gets what it was sized for wherever it is placed.
-
-_Validation:_
-- MinProperties: 1
-
-_Appears in:_
-- [BoxServiceSettings](#boxservicesettings)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `cpu` _[Quantity](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#quantity-resource-api)_ | cpu is each box's CPU. Unset is 1. |  | Optional: \{\} <br /> |
-| `memory` _[Quantity](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#quantity-resource-api)_ | memory is each box's memory. Unset is 2Gi. |  | Optional: \{\} <br /> |
-| `ephemeralStorage` _[Quantity](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#quantity-resource-api)_ | ephemeralStorage bounds what each box writes: its home, /tmp and its<br />container's own layer together. A box that writes more is evicted,<br />and its run carried on in a fresh box. Unset is 10Gi. |  | Optional: \{\} <br /> |
-
-
 #### ChatBackend
 
 _Underlying type:_ _string_
@@ -1289,7 +1218,7 @@ _Appears in:_
 | Field | Description |
 | --- | --- |
 | `Shared` | CompanyNamespacesShared creates no namespace: a company's engine runs<br />in the namespace of its Company, which whoever writes the Company<br />created.<br /> |
-| `PerCompany` | CompanyNamespacesPerCompany makes the operator create a workload and a<br />boxes namespace for each company and keep Pod Security, a quota,<br />limits and network rules on both. The operator runs the engine, and<br />keeps everything it makes for it, in the workload namespace; the<br />Company and what a person writes for it stay in the Company's<br />namespace. Boxes run in the boxes namespace where the class names a<br />box service (spec.boxService), and in the engine pod otherwise.<br /> |
+| `PerCompany` | CompanyNamespacesPerCompany makes the operator create a workload and a<br />boxes namespace for each company and keep Pod Security, a quota,<br />limits and network rules on both. The operator runs the engine, and<br />keeps everything it makes for it, in the workload namespace; the<br />Company and what a person writes for it stay in the Company's<br />namespace. Boxes still run in the engine pod, until a box service<br />starts them in the boxes namespace.<br /> |
 
 
 #### CompanyNamespacesStatus
@@ -1310,7 +1239,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `workload` _string_ | workload is the namespace the engine runs in, with its Secrets,<br />volumes, Services, routes and network policies. |  | MaxLength: 63 <br />MinLength: 1 <br />Optional: \{\} <br /> |
-| `boxes` _string_ | boxes is the namespace meant for the company's boxes, where they run<br />when its class names a box service, and the engine pod otherwise. |  | MaxLength: 63 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `boxes` _string_ | boxes is the namespace meant for the company's boxes. Boxes do not<br />run there yet: they run in the engine pod. |  | MaxLength: 63 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
 
 #### CompanyObjects
@@ -1458,7 +1387,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Ready (the summary), Accepted, RuntimeReady,<br />SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and<br />EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported,<br />BoxServiceReported and BackupCurrent, which it does not. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Ready (the summary), Accepted, RuntimeReady,<br />SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and<br />EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported and<br />BackupCurrent, which it does not. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 | `observedGeneration` _integer_ | observedGeneration is the metadata.generation this status describes. |  | Minimum: 1 <br />Optional: \{\} <br /> |
 | `engine` _[EngineStatus](#enginestatus)_ | engine is what runs the company. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `topology` _[TopologyStatus](#topologystatus)_ | topology is the state of the company's pods. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -1468,7 +1397,6 @@ _Appears in:_
 | `apiAccessSecretRef` _[SecretReference](#secretreference)_ | apiAccessSecretRef names the Secret, in the Company's namespace, that<br />holds a bearer token for the engine's API under the key token<br />(APIAccessTokenKey) and the API's in-cluster base URL under the key<br />url (APIAccessURLKey). It is for the company's consumers (a control<br />plane, a dashboard); the operator uses a token of its own, so revoking<br />this one never locks the operator out. Unset where the class's<br />spec.accessToken is None, which publishes no token.<br />The token holds Crewlet's admin grant, which takes in every app, so<br />whoever holds it can rewrite the company document where the operator<br />does not manage it, reveal every value in the engine's secret store<br />(the class's platform model keys included: it is a deployment's own<br />token, not a person's machine token, which Crewlet refuses a reveal),<br />and invite or create the company's people. Grant read on this Secret<br />only to whoever may do that, by resourceNames: read on every Secret of<br />the namespace also exposes <company>-api-tokens, <company>-keyring and<br /><company>-bootstrap. |  | Optional: \{\} <br /> |
 | `apiTokens` _[APITokensStatus](#apitokensstatus)_ | apiTokens are the API tokens the engine's data pods admit, by id and SHA-256, never the value.<br />Only the operator writes it, and it decides from it whether a withdrawn token still opens the<br />engine (RuntimeReady=False, AccessTokenWithdrawn). |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `usageTotals` _[UsageTotalsStatus](#usagetotalsstatus)_ | usageTotals is the company's cumulative usage, as the engine last<br />answered GET /operate/v1/usage/totals to the operator, so that a reader<br />gets it from the Company rather than from the engine. The operator asks<br />every few minutes, only where the class sets spec.operate and the engine<br />announces the operate.usage_totals feature, and copies the answer<br />whole; an answer it could not read leaves the last one here<br />(UsageTotalsReported says why). Within one source and epoch no total<br />here ever decreases. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-| `boxService` _[BoxServiceStatus](#boxservicestatus)_ | boxService is the company's account on its class's box service, as<br />the service last reported it (BoxServiceReported says how lately).<br />Unset where the class names no box service. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `backup` _[BackupStatus](#backupstatus)_ | backup is what became of the company's scheduled backups, where its<br />class sets spec.backup: when the operator last asked for one, when<br />the newest one taken and the newest one shipped were taken, and the<br />last failure. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 
 
@@ -2029,7 +1957,7 @@ _Appears in:_
 | `objects` _[ObjectSettings](#objectsettings)_ | objects is where each company's files are kept. | \{ backend:NATS \} | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `exposure` _[ExposureSettings](#exposuresettings)_ | exposure is how each company is reached from outside its namespace. | \{ api:map[mode:ClusterInternal] artifacts:map[mode:None] webhooks:map[mode:None] \} | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `networkPolicy` _[NetworkPolicySettings](#networkpolicysettings)_ | networkPolicy is the NetworkPolicy the operator puts around each<br />company's engine pods. | \{ mode:Isolated \} | MinProperties: 1 <br />Optional: \{\} <br /> |
-| `namespaces` _[CompanyNamespaces](#companynamespaces)_ | namespaces is whether the operator creates and guards two namespaces<br />for each company, one its engine runs in and one meant for its boxes<br />(ADR-0009). Boxes run there under boxService, and in the engine pod<br />otherwise. | \{ mode:Shared \} | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `namespaces` _[CompanyNamespaces](#companynamespaces)_ | namespaces is whether the operator creates and guards two namespaces<br />for each company, one its engine runs in and one meant for its boxes<br />(ADR-0009). Boxes still run in the engine pod. | \{ mode:Shared \} | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `podTemplate` _[EnginePodTemplate](#enginepodtemplate)_ | podTemplate is what is added to every engine pod. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `serviceAccount` _[EngineServiceAccount](#engineserviceaccount)_ | serviceAccount is what is added to each company's engine<br />ServiceAccount. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `service` _[EngineService](#engineservice)_ | service is what is added to each company's engine Service, which the<br />class's routes send to. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -2037,7 +1965,6 @@ _Appears in:_
 | `limits` _[EngineLimits](#enginelimits)_ | limits caps what a company may declare. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `telemetry` _[TelemetrySettings](#telemetrysettings)_ | telemetry sends the engine's traces to a collector. Unset exports<br />nothing. |  | Optional: \{\} <br /> |
 | `platformMail` _[PlatformMailSettings](#platformmailsettings)_ | platformMail hands each company's platform mail to a relay the<br />platform runs. Unset, the engine is given no relay and the operator<br />mints no key. |  | Optional: \{\} <br /> |
-| `boxService` _[BoxServiceSettings](#boxservicesettings)_ | boxService runs every executor box of the class's companies on a box<br />service in the cluster, each in its company's boxes namespace, rather<br />than in the engine pod that holds the seat (ADR-0014): Crewlet's<br />remote cell. Unset, every run is a process of the engine pod<br />(ADR-0008). |  | Optional: \{\} <br /> |
 | `retention` _[RetentionSettings](#retentionsettings)_ | retention is who answers for backups. |  | Optional: \{\} <br /> |
 | `signIn` _[SignInSettings](#signinsettings)_ | signIn are the limits each company's own sign-in policy is held<br />within. Unset, every company requires a second factor, as Crewlet does<br />by default, and may set its other values anywhere in Crewlet's ranges. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `dictation` _[DictationSettings](#dictationsettings)_ | dictation is how each company's data pod serves voice dictation.<br />Unset, it serves it on Crewlet's defaults. The engine reads it only at<br />start, so a change restarts each company's data pod. |  | MinProperties: 1 <br />Optional: \{\} <br /> |

@@ -856,7 +856,6 @@ func seatPodTemplate(
 	if rc := class.Spec.SeatPools.RuntimeClassName; rc != "" {
 		spec.WithRuntimeClassName(rc)
 	}
-	withBoxServiceCA(class, secret, spec, container)
 	spec.WithContainers(container).
 		WithVolumes(
 			configVolume(secret),

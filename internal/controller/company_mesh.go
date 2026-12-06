@@ -76,24 +76,16 @@ func (r *CompanyReconciler) namespaceMeshPorts(ctx context.Context, c *crewletai
 
 // namespaceChanged passes a namespace update its Companies follow: one that
 // changes its labels, which decide whether its Companies' classes admit them
-// (spec.allowedNamespaces), its mesh port lists (meshPortsChanged), or the
-// record of a box service's grant in a boxes namespace, which a Company whose
-// class names none reads from the cache (withdrawBoxServiceGrant).
+// (spec.allowedNamespaces), or its mesh port lists (meshPortsChanged).
 func namespaceChanged() predicate.Predicate {
-	return predicate.Or[client.Object](predicate.LabelChangedPredicate{}, meshPortsChanged(),
-		annotationsChanged(boxServiceGrantAnnotation))
+	return predicate.Or[client.Object](predicate.LabelChangedPredicate{}, meshPortsChanged())
 }
 
 // meshPortsChanged passes a namespace update that changes one of
 // namespacedMeshPorts, which the engine pods of its Companies carry merged
-// with the leaf port.
+// with the leaf port. A namespace's creation and deletion are the label
+// predicate's to pass.
 func meshPortsChanged() predicate.Funcs {
-	return annotationsChanged(namespacedMeshPorts...)
-}
-
-// annotationsChanged passes an update that changes one of keys. A
-// namespace's creation and deletion are the label predicate's to pass.
-func annotationsChanged(keys ...string) predicate.Funcs {
 	return predicate.Funcs{
 		CreateFunc: func(event.CreateEvent) bool { return false },
 		DeleteFunc: func(event.DeleteEvent) bool { return false },
@@ -102,7 +94,7 @@ func annotationsChanged(keys ...string) predicate.Funcs {
 				return false
 			}
 			old, updated := e.ObjectOld.GetAnnotations(), e.ObjectNew.GetAnnotations()
-			return slices.ContainsFunc(keys, func(key string) bool { return old[key] != updated[key] })
+			return slices.ContainsFunc(namespacedMeshPorts, func(key string) bool { return old[key] != updated[key] })
 		},
 		GenericFunc: func(event.GenericEvent) bool { return false },
 	}

@@ -293,7 +293,6 @@ func TestOnlyTheOperatorLabelsACompanysNamespace(t *testing.T) {
 
 	for _, record := range []struct{ annotation, value, other string }{
 		{"crewlet.ai/applied-kinds", "NetworkPolicy.networking.k8s.io", "PodPolicy.example.com"},
-		{"crewlet.ai/box-service-grant", "crewlet-sandboxd/crewlet-sandboxd", "elsewhere/sandboxd"},
 	} {
 		t.Run("refuses writing the record "+record.annotation+" on a company's namespace", func(t *testing.T) {
 			recordMsg := "only the operator sets, changes or removes the " + record.annotation

@@ -13,11 +13,7 @@
 # NetworkPolicy selects a company's engine or backup pods and nothing else. A namespace
 # it creates carries its labels and the restricted Pod Security level, and a
 # ResourceQuota, a LimitRange or a policy over a whole namespace goes only into
-# a namespace it created for a company (ADR-0009), and a RoleBinding only
-# grants a box service crewlet-box-runner in a company's boxes namespace
-# (ADR-0014), whose pods and Secrets labelled
-# app.kubernetes.io/managed-by=crewlet-sandboxd are the only others it may
-# delete, once the class no longer names the service. It is in-tree admission (no webhook) and matches the manager's
+# a namespace it created for a company (ADR-0009). It is in-tree admission (no webhook) and matches the manager's
 # ServiceAccount only. Reading every Secret stays possible: see
 # docs/guides/installing.md, "What the operator may do".
 apiVersion: admissionregistration.k8s.io/v1
@@ -62,10 +58,6 @@ spec:
     - apiGroups: [gateway.networking.k8s.io]
       apiVersions: ["*"]
       resources: [httproutes]
-      operations: [CREATE, UPDATE, DELETE]
-    - apiGroups: [rbac.authorization.k8s.io]
-      apiVersions: ["*"]
-      resources: [rolebindings]
       operations: [CREATE, UPDATE, DELETE]
   # The manager's ServiceAccount, by the end of its name, which kustomize
   # (crewlet-operator-controller-manager) and the chart (<release>-...
@@ -113,18 +105,12 @@ spec:
   # labels it without touching its data.
   # The default ServiceAccount of a namespace it created for a company is
   # labelled when it is kept from mounting a token.
-  # A box service's pods and Secrets in a company's boxes namespace are
-  # removed once the class no longer names the service.
   - expression: >-
       request.operation == 'CREATE' || variables.wasManaged ||
       (request.resource.resource == 'secrets' && request.operation == 'UPDATE' &&
       object.?data.orValue({}) == oldObject.?data.orValue({}) && object.?type == oldObject.?type) ||
       (request.resource.resource == 'serviceaccounts' && request.operation == 'UPDATE' &&
-      request.name == 'default' && variables.companyNamespace) ||
-      (request.operation == 'DELETE' && request.resource.resource in ['pods', 'secrets'] &&
-      oldObject.?metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet-sandboxd' &&
-      variables.companyNamespace &&
-      namespaceObject.metadata.labels[?'app.kubernetes.io/component'].orValue('') == 'boxes')
+      request.name == 'default' && variables.companyNamespace)
     messageExpression: >-
       request.resource.resource + ' ' + request.namespace + '/' + request.name +
       ': the operator changes or deletes only objects labelled app.kubernetes.io/managed-by=crewlet-operator'
@@ -202,18 +188,6 @@ spec:
     messageExpression: >-
       request.resource.resource + ' ' + request.namespace + '/' + request.name +
       ': the operator writes quotas and limits only in a namespace it created for a company'
-  # A role binding grants a class's box service crewlet-box-runner in a
-  # company's boxes namespace, and nothing else (ADR-0014).
-  - expression: >-
-      request.resource.resource != 'rolebindings' || request.operation == 'DELETE' ||
-      (variables.companyNamespace &&
-      namespaceObject.metadata.labels[?'app.kubernetes.io/component'].orValue('') == 'boxes' &&
-      object.roleRef.kind == 'ClusterRole' && object.roleRef.name == 'crewlet-box-runner' &&
-      object.?subjects.orValue([]).size() == 1 &&
-      object.subjects.all(s, s.kind == 'ServiceAccount'))
-    messageExpression: >-
-      'rolebindings ' + request.namespace + '/' + request.name +
-      ': the operator binds only ClusterRole crewlet-box-runner, to one ServiceAccount, in a boxes namespace it created for a company'
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding

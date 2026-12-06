@@ -2101,71 +2101,12 @@ spec:
                     minLength: 1
                     type: string
                 type: object
-              boxService:
-                description: |-
-                  boxService is the company's account on its class's box service, as
-                  the service last reported it (BoxServiceReported says how lately).
-                  Unset where the class names no box service.
-                minProperties: 1
-                properties:
-                  atCapacity:
-                    description: |-
-                      atCapacity counts the boxes the service refused the company because a
-                      limit was reached: the company's, the service's or the cluster's.
-                    format: int64
-                    minimum: 0
-                    type: integer
-                  boxSeconds:
-                    description: boxSeconds sums the seconds every box of the company
-                      has existed.
-                    format: int64
-                    minimum: 0
-                    type: integer
-                  boxes:
-                    description: boxes is how many boxes the company has, running
-                      or paused.
-                    format: int32
-                    minimum: 0
-                    type: integer
-                  boxesMade:
-                    description: boxesMade counts the boxes the service has made for
-                      the company.
-                    format: int64
-                    minimum: 0
-                    type: integer
-                  maxBoxes:
-                    description: maxBoxes is how many boxes the company may have at
-                      once.
-                    format: int32
-                    minimum: 0
-                    type: integer
-                  paused:
-                    description: paused is how many of them are paused.
-                    format: int32
-                    minimum: 0
-                    type: integer
-                  reportedAt:
-                    description: |-
-                      reportedAt is when the service wrote the report. A report that stops
-                      moving is a service that stopped serving the company
-                      (BoxServiceReported says so).
-                    format: date-time
-                    type: string
-                required:
-                - atCapacity
-                - boxSeconds
-                - boxes
-                - boxesMade
-                - maxBoxes
-                - paused
-                - reportedAt
-                type: object
               conditions:
                 description: |-
                   conditions are Ready (the summary), Accepted, RuntimeReady,
                   SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and
-                  EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported,
-                  BoxServiceReported and BackupCurrent, which it does not.
+                  EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported and
+                  BackupCurrent, which it does not.
                 items:
                   description: Condition contains details for one aspect of the current
                     state of this API Resource.
@@ -2713,8 +2654,8 @@ spec:
                 properties:
                   boxes:
                     description: |-
-                      boxes is the namespace meant for the company's boxes, where they run
-                      when its class names a box service, and the engine pod otherwise.
+                      boxes is the namespace meant for the company's boxes. Boxes do not
+                      run there yet: they run in the engine pod.
                     maxLength: 63
                     minLength: 1
                     type: string

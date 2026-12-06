@@ -506,137 +506,6 @@ spec:
                 - message: 'maxAgeSeconds must be longer than intervalSeconds: a backup
                     taken on time would otherwise already be too old'
                   rule: self.maxAgeSeconds > self.intervalSeconds
-              boxService:
-                description: |-
-                  boxService runs every executor box of the class's companies on a box
-                  service in the cluster, each in its company's boxes namespace, rather
-                  than in the engine pod that holds the seat (ADR-0014): Crewlet's
-                  remote cell. Unset, every run is a process of the engine pod
-                  (ADR-0008).
-                properties:
-                  box:
-                    description: 'box is the size of each box: what it requests and
-                      is limited to.'
-                    minProperties: 1
-                    properties:
-                      cpu:
-                        anyOf:
-                        - type: integer
-                        - type: string
-                        description: cpu is each box's CPU. Unset is 1.
-                        pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
-                        x-kubernetes-int-or-string: true
-                        x-kubernetes-validations:
-                        - message: 'box.cpu must be at least 100m: a harness''s own
-                            runtime does not start in less'
-                          rule: '!quantity(string(self)).isLessThan(quantity(''100m''))'
-                      ephemeralStorage:
-                        anyOf:
-                        - type: integer
-                        - type: string
-                        description: |-
-                          ephemeralStorage bounds what each box writes: its home, /tmp and its
-                          container's own layer together. A box that writes more is evicted,
-                          and its run carried on in a fresh box. Unset is 10Gi.
-                        pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
-                        x-kubernetes-int-or-string: true
-                        x-kubernetes-validations:
-                        - message: 'box.ephemeralStorage must be at least 1Gi: a box
-                            holds a checkout of the seat''s repository and its harness''s
-                            home'
-                          rule: '!quantity(string(self)).isLessThan(quantity(''1Gi''))'
-                      memory:
-                        anyOf:
-                        - type: integer
-                        - type: string
-                        description: memory is each box's memory. Unset is 2Gi.
-                        pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
-                        x-kubernetes-int-or-string: true
-                        x-kubernetes-validations:
-                        - message: 'box.memory must be at least 512Mi: a harness''s
-                            own runtime and a git checkout do not fit in less'
-                          rule: '!quantity(string(self)).isLessThan(quantity(''512Mi''))'
-                    type: object
-                  image:
-                    description: |-
-                      image is the image every box of the class's companies runs, by tag or
-                      by digest. It holds sh and the harnesses its seats' executors run on,
-                      and runs as user 10001, the engine image's user: an image built from
-                      the engine image, as the harness images are, is one. A box's home,
-                      /home/user, and /tmp are volumes of its own.
-                    maxLength: 512
-                    minLength: 1
-                    type: string
-                  maxBoxesPerCompany:
-                    description: |-
-                      maxBoxesPerCompany is how many boxes each company of the class may
-                      have at once, running or paused: a company's size is its class. The
-                      service refuses a box past it as at capacity, which holds the run
-                      until a box of the company goes. Unset is 2.
-                    format: int32
-                    maximum: 64
-                    minimum: 1
-                    type: integer
-                  namespace:
-                    description: |-
-                      namespace is the box service's namespace. The operator keeps one
-                      Secret there for each company of the class, named <company
-                      namespace>.<company name> and labelled
-                      crewlet.ai/box-service-account=true: the company's account, which
-                      holds the SHA-256 digest of every token the service accepts from the
-                      company's engine, never a token, with the company's boxes namespace
-                      and the limits below. It deletes the Secret with the Company.
-                    maxLength: 63
-                    minLength: 1
-                    pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
-                    type: string
-                  port:
-                    description: |-
-                      port is the Service's port that serves the protocol over https.
-                      Unset is 8443.
-                    format: int32
-                    maximum: 65535
-                    minimum: 1
-                    type: integer
-                  runtimeClassName:
-                    description: |-
-                      runtimeClassName is the RuntimeClass every box runs under: a sandboxed
-                      runtime such as gVisor, whose nodes the RuntimeClass's own scheduling
-                      selects. Unset runs boxes under the nodes' default runtime. The
-                      operator only names it: the RuntimeClass and its nodes are the
-                      platform's.
-                    maxLength: 253
-                    minLength: 1
-                    type: string
-                    x-kubernetes-validations:
-                    - message: 'runtimeClassName must be a RuntimeClass''s name: lowercase
-                        letters, digits, ''-'' and ''.'''
-                      rule: self.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$')
-                  serviceName:
-                    description: |-
-                      serviceName is the box service's Service in namespace. Each company's
-                      engine dials it at https://<serviceName>.<namespace>.svc:<port>,
-                      Crewlet's providers.sandbox.remote.url, with its company's token.
-                    maxLength: 63
-                    minLength: 1
-                    pattern: ^[a-z]([-a-z0-9]*[a-z0-9])?$
-                    type: string
-                  tokenRotationSeconds:
-                    description: |-
-                      tokenRotationSeconds is how long a company's engine presents one token
-                      before the operator rotates it. A rotation adds the new token's
-                      digest to the company's account, gives the engine the token once the
-                      service reports holding it (a minute later at the latest), through its
-                      secret store and without a restart, and removes the old digest an hour
-                      after that. Unset is 2592000 (30 days).
-                    format: int32
-                    minimum: 86400
-                    type: integer
-                required:
-                - image
-                - namespace
-                - serviceName
-                type: object
               data:
                 description: data sizes the pods that hold each company's estate.
                 properties:
@@ -1908,8 +1777,7 @@ spec:
                 description: |-
                   namespaces is whether the operator creates and guards two namespaces
                   for each company, one its engine runs in and one meant for its boxes
-                  (ADR-0009). Boxes run there under boxService, and in the engine pod
-                  otherwise.
+                  (ADR-0009). Boxes still run in the engine pod.
                 minProperties: 1
                 properties:
                   mode:
@@ -5446,9 +5314,6 @@ spec:
             - message: 'backup needs operate: the operator asks each engine for a
                 backup through its operate routes'
               rule: '!has(self.backup) || has(self.operate)'
-            - message: 'boxService needs namespaces mode PerCompany: a company''s
-                boxes run in its boxes namespace, which only PerCompany creates'
-              rule: '!has(self.boxService) || self.namespaces.mode == ''PerCompany'''
             - message: 'engine.imagePullSecrets cannot be used with namespaces mode
                 PerCompany: they name Secrets in the namespace the engine runs in,
                 which the operator creates, and it copies no pull Secret there; pull
