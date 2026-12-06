@@ -440,6 +440,14 @@ refusal as a configuration error.
   could not count is kept for a later count. The engine gives a pod ten minutes to become ready and
   deletes it if it does not, and deletes at once one that cannot start as
   written (an image name the runtime refuses, a container it cannot create).
+- **Meter removal.** The engine's box meter, which one engine node runs at a
+  time over every box pod in the namespace, whichever node made it, deletes
+  a pod that ended (`Succeeded` or `Failed`) more than ten minutes ago once
+  it has recorded the pod's final figures. It deletes by the pod's UID, so a
+  newer pod of the same name is never touched, and logs
+  `kubernetes_box_ended_pod_removed`. A pod whose node left, or that its node
+  never removed, then goes within minutes of its end rather than at the
+  sweep, and its Secret goes with it.
 - **Sweep.** For a box pod whose engine was away or could not count it, the
   operator deletes, in the boxes namespace and by the labels above and their
   UIDs, the Secret of a pod that finished (`Succeeded` or `Failed`) more than

@@ -1487,7 +1487,6 @@ spec:
     tolerations:
       - {key: example.com/pool, operator: Equal, value: boxes, effect: NoSchedule}
     maxRunSeconds: 86400                    # every box's hard time limit; unset is 86400
-    finalizers: [meter.example.com/usage]   # set on every box pod; unset sets none
     apiServer:                              # the kubernetes Service's endpoints
       cidrs: [10.0.0.1/32]
       port: 6443                            # unset is 443
@@ -1516,7 +1515,7 @@ The operator keeps every bound the engine works within, on every reconcile:
   one grant. A binding the API server refuses holds the engine pods as they
   are (`RuntimeReady=False` and `BoxesOpen=False`, `BoxEngineNotBound`).
 - **Shape.** It writes the class's box shape (image, RuntimeClass, node
-  selector, tolerations, finalizers and `maxRunSeconds`) into the ConfigMap
+  selector, tolerations and `maxRunSeconds`) into the ConfigMap
   `crewlet-box-shape`, which the admission policy `crewlet-operator-box-pods`
   reads to refuse any pod created in the boxes namespace that does not take
   it, whoever creates it: the engine's token, which code in an engine pod can
@@ -1545,10 +1544,10 @@ When the class stops setting `boxPods`, the operator withdraws the grant and
 deletes the box pods, their Secrets and its two ConfigMaps; when the Company
 is deleted it does the same once the engine has stopped, and keeps the Company
 and the boxes namespace until no box pod is left. Neither ever removes a
-finalizer: a pod a meter's finalizer holds stays until the meter releases it
+finalizer: an object a finalizer holds stays until the finalizer's owner
+releases it
 (`BoxesOpen=False`, `BoxPodsNotWithdrawn`). Every name, label and verb the
-engine, admission and a meter rely on is in [Box
-pods](../reference/box-pods.md).
+engine and admission rely on is in [Box pods](../reference/box-pods.md).
 
 ---
 
