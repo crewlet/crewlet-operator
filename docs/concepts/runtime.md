@@ -937,8 +937,11 @@ outgrow with nothing to say so ([Exposure and network policy](../guides/exposure
 `APIHost` routes `/webhooks/` alone, since every other path of the host is
 the API's and a box calls its own routes on loopback (below). Its host is
 the API route's when the operator first reconciles the Company under it, kept in
-`status.endpoints.webhooksHost` whatever the API's host becomes, until the
-class stops taking the webhooks on the API's host
+`status.endpoints.webhooksHost` whatever the API's host becomes. The operator
+writes that record on its own, before it renders a route on it, and never
+clears it: under another mode it is routed nowhere, and only an administrator
+clears it. It holds the host against every other Company, whose webhooks are
+then routed nowhere (`WebhooksHostInUse`)
 ([On the API's host](../guides/exposure.md#on-the-apis-host),
 [ADR-0015](../../adr/0015-route-webhooks-on-the-api-host-and-keep-the-first-host.md)).
 
@@ -991,9 +994,10 @@ it `Accepted`, an Ingress when its controller published an address for it.
 Until then it is `False` with `RouteNotAccepted` and what the controller
 reported. A class that routes nothing gives `Exposed=True` with `NoRoutes`.
 `External` without the Company's `publicBaseURL` is `PublicBaseURLMissing`,
-`APIHost` with a Company's `publicBaseURL` under a path of the routed host
-`PublicBaseURLNotRouted`, and an artifacts route with no HTTPS Gateway
-listener `RouteNotHTTPS`.
+`APIHost` with a Company's `publicBaseURL` under a path of the routed host,
+or on a port other than 443, `PublicBaseURLNotRouted`, `APIHost` on a host
+another Company recorded first `WebhooksHostInUse`, and an artifacts route
+with no HTTPS Gateway listener `RouteNotHTTPS`.
 
 The Gateway API is optional. The operator checks for its HTTPRoute kind when
 it starts and runs without it; a class that routes through Gateways is then

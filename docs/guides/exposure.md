@@ -230,7 +230,15 @@ credential is never written into an address.
 The address cannot change once set, nor be removed: vendors keep every
 webhook address the engine builds on it, and each would have to be
 registered again. The API refuses the change, under every mode, so choose an
-address that can last before the Company's first integration.
+address that can last before the Company's first integration. Moving a
+company to another address means deleting its Company under
+`deletionPolicy: Retain` (the default) and creating it again, with the same
+name and namespace and the new address. It finds its kept volumes and
+keyring, and with them its estate
+([Deletion](../concepts/runtime.md#deletion)), but its engine stops until the
+new Company runs, the new Company has a new UID (so every host or name a
+class builds on `{{uid}}` changes, a kept webhooks host included), and every
+hook a vendor holds is registered again on the new address.
 
 Under `networkPolicy.mode: Isolated`, name the pods that
 forward (a tunnel's or a relay's pods in the cluster) in the class, so the
@@ -282,6 +290,13 @@ spec:                       # EngineClass
       mode: APIHost
 ```
 
+A template of the Company's name and namespace gives hosts people can read.
+The class's rules keep the hosts one template makes apart, but a host a
+Company keeps after the template changes can meet the host the new template
+gives another Company. The operator then routes it for the Company that
+recorded it first alone ([Two Companies on one host](#two-companies-on-one-host)).
+A template with `{{uid}}` never meets another.
+
 Only `/webhooks/` of that host reaches the public listener; every other path
 stays the API's. Through Gateways the operator adds the HTTPRoute
 `<company>-webhooks` on the API's Gateways for `/webhooks/` of the host,
@@ -299,7 +314,7 @@ Gateway.
 
 The first host is kept. When the operator first reconciles a Company under
 `APIHost`, it records the API's host in `status.endpoints.webhooksHost`,
-before any route is accepted, and builds the public address on it,
+before it renders a route on it, and builds the public address on it,
 `https://<webhooksHost>`, unless the Company states its own. When the class's
 `api.hostname` changes, or the Company moves to another class that also takes
 the webhooks on the API's host, the API's route moves to the new host and the
@@ -309,26 +324,78 @@ vendors keep every address they were given:
 - Through Gateways, `<company>-webhooks` stays on the first host. Its
   certificate is the Gateway listener's: keep the first host on it.
 - Through an Ingress, `<company>-api` carries a rule for each host,
-  `/webhooks/` alone on the first, and lists both in its one TLS entry, so a
-  certificate controller that issues the class's `tls.secretName` keeps the
-  first host on the certificate.
+  `/webhooks/` alone on the first, and gives the first host a TLS entry of
+  its own, with the Secret `<secretName>-webhooks`, so the API's certificate
+  never waits on a host only vendors use. A certificate controller issues
+  that Secret once the API's host moves, and until it has, deliveries to the
+  first host meet the controller's default certificate: issue it ahead of the
+  move (a certificate for the first host, in a Secret of that name) and none
+  goes unserved.
+
+A Company that moves to another class takes the first host along to the new
+class's Gateways or Ingress controller, so the platform moves what serves
+that host there too: its DNS record, a certificate for it on the new class's
+Gateway listener, or for its Ingress, and a listener that admits the route's
+host and namespace. Until then the route may not be accepted
+(`RouteNotAccepted`), or deliveries still reach the old class's proxies,
+which no longer route the host.
 
 `/webhooks/` of the new host is not routed, since the engine builds every
-webhook address on the first. The record is cleared when the class stops
-taking the webhooks on the API's host, and a class that takes them there
-again records the API's host as it is then. So correct a class's
-`api.hostname` before its Companies use it: a Company already recorded keeps
-its host. To move one that has no hooks registered yet, clear its
-`status.endpoints.webhooksHost` (`kubectl edit company <name>
---subresource=status`), and the operator records the API's host as it is
-then. It lives in the status, which
-only the operator writes, because a host a Company could name would be routed
-on Gateways every company of the class shares, where one company could take
-another's deliveries. A Company's `publicBaseURL` is never routed: under
-`APIHost`, one on the first host under a path would reach nothing, since the
-route takes `/webhooks/` of the host alone, and the Company reports
-`Exposed=False PublicBaseURLNotRouted`
+webhook address on the first. The operator never clears the record: under a
+class that no longer takes the webhooks on the API's host it is kept and
+routed nowhere, and a class that takes them there again routes the same
+host. So correct a class's `api.hostname` before its Companies use it: a
+Company already recorded keeps its host.
+
+The record lives in the status, which only the operator writes, because a
+host a Company could name would be routed on Gateways every company of the
+class shares, where one company could take another's deliveries. The
+operator writes it on its own, with server-side apply as the field manager
+`crewlet-operator-webhooks-host`, and its other status writes leave it alone,
+so a status write that conflicts never drops it. Only an administrator
+clears it, with a write to the status subresource:
+
+```bash
+kubectl patch company <name> -n <namespace> --subresource=status --type=json \
+  -p '[{"op":"remove","path":"/status/endpoints/webhooksHost"}]'
+```
+
+`kubectl edit company <name> -n <namespace> --subresource=status` does the
+same. Clear it only for a Company with no hooks registered on its host, or
+once every vendor has a new address: under `APIHost` the operator then
+records the API's host as it is, the old host loses its route, and the
+engine restarts on the new public address.
+
+A Company's `publicBaseURL` is never routed: under
+`APIHost`, one on the first host under a path, or on a port other than 443,
+would reach nothing, since the route takes `/webhooks/` of the host alone,
+and the Company reports `Exposed=False PublicBaseURLNotRouted`
 ([ADR-0015](../../adr/0015-route-webhooks-on-the-api-host-and-keep-the-first-host.md)).
+
+#### Two Companies on one host
+
+The record that came first keeps a host. The operator records a host for a
+Company only while no other Company's record holds it, so a Company that
+recorded a host keeps it against one that has not. Two records of one host
+arise only when two Companies record it at once, before either sees the
+other's; the older Company keeps it then. Any other Company the host would go
+to reports `Exposed=False WebhooksHostInUse`: its webhooks are routed nowhere
+and it has no public address of the class's, so integrations that need one
+report it as unexposed rather than hand vendors an address another company
+answers. A record under a class of another mode still holds its host, since
+its Company takes the host up again when it returns to `APIHost`. The Company
+held back takes the host once the holder lets it go: when the holder is
+deleted, or an administrator clears its record. The condition does not name
+the holder, which may be another tenant's; a field selector finds it:
+
+```bash
+kubectl get companies -A --field-selector status.endpoints.webhooksHost=<host>
+```
+
+Give the class's `api.hostname` a template that keeps the two apart, or move
+the Company held back to a class whose template does. One held back with a
+record of its own (the two recorded the host at once) keeps that record:
+clear it, and the operator records the API's host as it is then.
 
 While the engine restarts it answers a delivery `503` with a `Retry-After`,
 and the vendor delivers it again.
