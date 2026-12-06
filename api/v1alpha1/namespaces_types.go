@@ -130,7 +130,9 @@ type BoxNamespaceGuards struct {
 	// +kubebuilder:validation:XValidation:rule="self.size() > 0",message="quota must name at least one resource"
 	Quota corev1.ResourceList `json:"quota,omitempty"`
 
-	// containers is the namespace's LimitRange for each container.
+	// containers is the namespace's LimitRange for each container. Under
+	// boxPods, where it names no ephemeral-storage, every box requests 2Gi of
+	// it and is limited at 10Gi (docs/reference/box-pods.md).
 	// +required
 	Containers ContainerLimits `json:"containers,omitzero"`
 

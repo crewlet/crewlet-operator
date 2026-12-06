@@ -67,6 +67,8 @@ func TestEngineClassBoxPods(t *testing.T) {
 			"cpu and memory"
 		msgCPU    = "boxPods needs namespaces.perCompany.boxes.containers.defaultRequest.cpu above 0"
 		msgMemory = "boxPods needs namespaces.perCompany.boxes.containers.defaultRequest.memory of at least 512Mi"
+		msgDisk   = "boxPods needs ephemeral-storage in both namespaces.perCompany.boxes.containers.defaultRequest " +
+			"and max, or in none of default, defaultRequest and max"
 	)
 	box := func(mutate func(*v1.BoxPodsSettings)) func(*v1.EngineClass) {
 		return boxPods(func(c *v1.EngineClass) { mutate(&c.Spec.BoxPods) })
@@ -74,6 +76,24 @@ func TestEngineClassBoxPods(t *testing.T) {
 	request := func(name corev1.ResourceName, quantity string) func(*v1.EngineClass) {
 		return boxPods(func(c *v1.EngineClass) {
 			c.Spec.Namespaces.PerCompany.Boxes.Containers.DefaultRequest[name] = resource.MustParse(quantity)
+		})
+	}
+	// disk names ephemeral-storage in the boxes LimitRange's default,
+	// defaultRequest and max, each where its quantity is not empty.
+	disk := func(byDefault, request, ceiling string) func(*v1.EngineClass) {
+		return boxPods(func(c *v1.EngineClass) {
+			limits := &c.Spec.Namespaces.PerCompany.Boxes.Containers
+			for list, quantity := range map[*corev1.ResourceList]string{
+				&limits.Default: byDefault, &limits.DefaultRequest: request, &limits.Max: ceiling,
+			} {
+				if quantity == "" {
+					continue
+				}
+				if *list == nil {
+					*list = corev1.ResourceList{}
+				}
+				(*list)[corev1.ResourceEphemeralStorage] = resource.MustParse(quantity)
+			}
 		})
 	}
 	// A DNS subdomain of 255 characters: four labels of 63, past the 253 a
@@ -229,6 +249,14 @@ func TestEngineClassBoxPods(t *testing.T) {
 			want: msgMemory,
 		},
 		{name: "a default request of 512Mi of memory is accepted", mutate: request(corev1.ResourceMemory, "512Mi")},
+		// Mutation: drop the disk rule, or let either side name it alone, and
+		// a refused case is accepted.
+		{name: "a disk in the default request and the ceiling is accepted", mutate: disk("", "1Gi", "4Gi")},
+		{name: "a disk in all three is accepted", mutate: disk("4Gi", "1Gi", "4Gi")},
+		{name: "a disk in the default request alone is refused", mutate: disk("", "1Gi", ""), want: msgDisk},
+		{name: "a disk in the ceiling alone is refused", mutate: disk("", "", "4Gi"), want: msgDisk},
+		{name: "a disk in the default limit alone is refused", mutate: disk("4Gi", "", ""), want: msgDisk},
+		{name: "a disk in the default limit and request alone is refused", mutate: disk("4Gi", "1Gi", ""), want: msgDisk},
 	})
 }
 

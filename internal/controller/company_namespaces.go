@@ -290,7 +290,7 @@ func (r *CompanyReconciler) reconcileNamespaces(
 		defaultDeny(c, workload, crewletaiv1alpha1.NamespaceComponentWorkload),
 		boxesToEngine(c, workload, boxes),
 		noTokenServiceAccount(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes),
-		guardLimits(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes, &settings.Boxes.Containers),
+		guardLimits(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes, boxesLimits(class)),
 		defaultDeny(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes),
 		boxesPolicy(c, workload, boxes, class, &settings.Boxes),
 	}, ceilingGuards...)

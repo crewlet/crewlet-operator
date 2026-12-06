@@ -99,8 +99,10 @@ Company. The engine reads some of them and changes none.
   `namespaces.perCompany.boxes.quota`. A box requests at least the default
   size and at most the ceiling, and is limited at the ceiling (below), so
   bound `pods`, `requests.cpu` and `requests.memory` here, allowing for
-  boxes that request up to the ceiling; a `limits.*` entry smaller than one
-  ceiling refuses every box. While a ceiling is reached (below), the operator sets `pods` to
+  boxes that request up to the ceiling, and `requests.ephemeral-storage` for
+  their disk, which every box requests at the LimitRange's
+  `defaultRequest`; a `limits.*` entry smaller than one ceiling, or than one
+  box's disk limit, refuses every box. While a ceiling is reached (below), the operator sets `pods` to
   `0`: Kubernetes then refuses every new box, and boxes already running
   finish. It does so for a Company its class no longer accepts too, whose
   engine runs on.
@@ -110,6 +112,20 @@ Company. The engine reads some of them and changes none.
   request, and `max` its ceiling. The engine sets every box's requests
   itself, from the default size up to `max`. A class with `boxPods` must give
   both `cpu` and `memory` in each.
+
+  `ephemeral-storage` is a box's disk: its home, `/tmp` and state, the
+  `emptyDir` volumes it writes on its node, since its root filesystem is
+  read-only. The engine sets no disk of its own, so Kubernetes gives every
+  box a request of `defaultRequest` and a limit of `max`, which it makes the
+  default limit, as it admits the pod. Where the class names
+  `ephemeral-storage` in none of `default`, `defaultRequest` and `max`, the
+  operator gives every box a request of 2Gi and a limit of 10Gi: room for a
+  clone, a build and a browser's shared memory, which Chromium keeps in
+  `/tmp` (`--disable-dev-shm-usage`), and a bound on each box, so that one
+  box cannot fill its node's disk. A class that names it names it in both
+  `defaultRequest` and `max`. Raise both for seats that build large
+  repositories or browse heavy pages: the kubelet evicts a box that writes
+  past its limit, and its run ends with it.
 - **NetworkPolicies**: the boxes namespace's `crewlet-default-deny` admits
   nothing; `crewlet-boxes` lets a box reach the cluster's DNS, its engine's
   public port and the internet outside the class's excepted blocks and,
@@ -265,7 +281,9 @@ spec:
 The engine requests at least the default size for every box and limits it
 at the ceiling. It may raise a box's requests within the default size and
 the ceiling from what its seat's recent boxes used; the limits stay at the
-ceiling.
+ceiling. Kubernetes adds the box's `ephemeral-storage` request and limit
+from the LimitRange as it admits the pod, before the box pods policy, which
+holds no resources.
 
 The image holds `crewlet` on its `PATH`, `sh`, and the harnesses its seats
 run, and runs as user 10001: an image built from the engine image is one.

@@ -1627,6 +1627,15 @@ var boxShape = []string{
 	"docs/reference/box-pods.md",
 }
 
+// boxDisk is every operator file that copies how a box pod gets its disk:
+// the engine requests and limits its CPU and memory alone, so the boxes
+// LimitRange the operator applies gives it an ephemeral-storage request and
+// limit.
+var boxDisk = []string{
+	"internal/controller/company_boxpods.go", "internal/controller/company_namespaces_test.go",
+	"api/v1alpha1/namespaces_types.go", "docs/reference/box-pods.md",
+}
+
 // runTelemetry is every operator file that states where a seat's executor run
 // exports its traces: to its own pod's listener, on loopback, which every pod
 // given the class's collector serves. The controller gives every engine pod
@@ -2475,6 +2484,14 @@ var mirrored = []mirror{
 			"which the box pods policy requires and the sweep and withdrawal select by",
 		digest: "215ce5cd9b6805cbb8266c2c4460bef662a8372ad18bae1e90b3ecedf1429625",
 		read:   kubernetesCellRead,
+	},
+	{
+		file: kubeGo, name: "kubeQuantities",
+		against: boxDisk,
+		decides: "a box pod's requests and limits name CPU and memory alone, so its ephemeral-storage request and " +
+			"limit are the boxes LimitRange's",
+		digest: "3e7d765bdb1397e8d9699b9aeb9595acb50d28be935cd18b531b82a1639e3fb4",
+		read:   kubernetesBrowserRead,
 	},
 	{
 		file: localGo, name: "DefaultBoxRoot",

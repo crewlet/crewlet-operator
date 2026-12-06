@@ -280,6 +280,47 @@ func boxesQuota(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineCla
 	return hard
 }
 
+// The ephemeral storage every box pod is given under box pods where its class
+// names none. The engine sets a box's CPU and memory alone, so the boxes
+// LimitRange gives each box its disk: the scheduler reserves boxDiskRequest on
+// the box's node, room for a clone, a build and a browser's shared memory,
+// which Chromium keeps in /tmp (--disable-dev-shm-usage); the kubelet evicts a
+// box whose home, /tmp and state write more than boxDiskLimit, so one box
+// cannot fill its node's disk.
+var (
+	boxDiskRequest = resource.MustParse("2Gi")
+	boxDiskLimit   = resource.MustParse("10Gi")
+)
+
+// boxesLimits is the boxes namespace's LimitRange item: the class's, with an
+// ephemeral-storage request of boxDiskRequest and a max of boxDiskLimit under
+// box pods where the class names ephemeral-storage nowhere in it. The API
+// server makes a max the default limit of a container that states none, so
+// every box is limited at it. A copy: the class is never changed.
+func boxesLimits(class *crewletaiv1alpha1.EngineClass) *crewletaiv1alpha1.ContainerLimits {
+	limits := class.Spec.Namespaces.PerCompany.Boxes.Containers.DeepCopy()
+	if !render.UsesBoxPods(class) {
+		return limits
+	}
+	for _, list := range []corev1.ResourceList{limits.Default, limits.DefaultRequest, limits.Max} {
+		if _, named := list[corev1.ResourceEphemeralStorage]; named {
+			return limits
+		}
+	}
+	limits.DefaultRequest = withQuantity(limits.DefaultRequest, corev1.ResourceEphemeralStorage, boxDiskRequest)
+	limits.Max = withQuantity(limits.Max, corev1.ResourceEphemeralStorage, boxDiskLimit)
+	return limits
+}
+
+// withQuantity is list with name set to q, list itself when it is not nil.
+func withQuantity(list corev1.ResourceList, name corev1.ResourceName, q resource.Quantity) corev1.ResourceList {
+	if list == nil {
+		list = corev1.ResourceList{}
+	}
+	list[name] = q.DeepCopy()
+	return list
+}
+
 // boxLimits is limits.json, which the engine reads to say which ceiling
 // holds a run back. Amounts are decimal strings; a ceiling the meter writes
 // no total of has no spent or committed.

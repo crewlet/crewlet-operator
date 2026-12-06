@@ -1987,8 +1987,10 @@ spec:
                           the company's boxes.
                         properties:
                           containers:
-                            description: containers is the namespace's LimitRange
-                              for each container.
+                            description: |-
+                              containers is the namespace's LimitRange for each container. Under
+                              boxPods, where it names no ephemeral-storage, every box requests 2Gi of
+                              it and is limited at 10Gi (docs/reference/box-pods.md).
                             minProperties: 1
                             properties:
                               default:
@@ -5514,6 +5516,16 @@ spec:
                 && has(self.namespaces.perCompany.boxes.containers.max) && [''cpu'',
                 ''memory''].all(r, r in self.namespaces.perCompany.boxes.containers.defaultRequest
                 && r in self.namespaces.perCompany.boxes.containers.max))'
+            - message: boxPods needs ephemeral-storage in both namespaces.perCompany.boxes.containers.defaultRequest
+                and max, or in none of default, defaultRequest and max, where every
+                box requests 2Gi and is limited at 10Gi
+              rule: '!has(self.boxPods) || !has(self.namespaces.perCompany) || ((has(self.namespaces.perCompany.boxes.containers.defaultRequest)
+                && ''ephemeral-storage'' in self.namespaces.perCompany.boxes.containers.defaultRequest)
+                == (has(self.namespaces.perCompany.boxes.containers.max) && ''ephemeral-storage''
+                in self.namespaces.perCompany.boxes.containers.max) && (!has(self.namespaces.perCompany.boxes.containers.default)
+                || !(''ephemeral-storage'' in self.namespaces.perCompany.boxes.containers.default)
+                || (has(self.namespaces.perCompany.boxes.containers.max) && ''ephemeral-storage''
+                in self.namespaces.perCompany.boxes.containers.max)))'
             - message: 'boxPods needs namespaces.perCompany.boxes.containers.defaultRequest.cpu
                 above 0: the engine refuses a box with no CPU'
               rule: '!has(self.boxPods) || !has(self.namespaces.perCompany) || !has(self.namespaces.perCompany.boxes.containers.defaultRequest)
