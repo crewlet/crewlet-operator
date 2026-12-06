@@ -1,0 +1,311 @@
+# Box Pods
+
+What the operator and a company's engine agree on when the engine starts its
+own boxes as pods in the company's boxes namespace: Crewlet's `kubernetes`
+cell. The operator builds the namespace and every guard around it from the
+class and the Company; the engine creates, drives and removes its box pods
+inside those guards and can change none of them. Platform admission (a
+ValidatingAdmissionPolicy a cluster's administrators install) and a usage
+meter are separate parties that rely on the same names, so every label,
+annotation, key and verb below is part of the contract.
+
+The decision and why: [ADR-0014](../../adr/0014-let-a-companys-engine-run-its-boxes-as-pods-in-its-boxes-namespace.md).
+The engine's side: Crewlet's
+[Kubernetes cell](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#kubernetes-boxes).
+
+## Namespaces
+
+A class with `spec.boxPods` needs `spec.namespaces.mode: PerCompany`, which
+gives each Company two namespaces
+([ADR-0009](../../adr/0009-create-and-guard-each-companys-namespaces-when-its-class-asks.md)):
+
+| Namespace | Name | Holds |
+|---|---|---|
+| Workload | `<namePrefix><company>` | the engine, its Secrets and volumes |
+| Boxes | `<namePrefix><company>-box` | the company's box pods and their per-run Secrets, nothing else |
+
+`status.namespaces.boxes` names the boxes namespace. The operator starts no
+engine for the Company, and so no box, until `NamespacesReady` is True.
+
+## The engine's account and its rights
+
+The engine runs as the ServiceAccount `<company>-engine` in the workload
+namespace, as it does without box pods. Under `spec.boxPods` its pods mount
+one token for it, projected and bound to the pod:
+
+| | |
+|---|---|
+| Volume | `kube-api-access`, mounted read-only at `/var/run/secrets/kubernetes.io/serviceaccount` |
+| Token | `token`, audience the API server's default, expiring after 3600 seconds and rotated by the kubelet |
+| Authority | `ca.crt`, the cluster's root certificate, from the `kube-root-ca.crt` ConfigMap |
+| Namespace | `namespace`, from the downward API: the workload namespace |
+
+The engine reads the token file again before every call, since the kubelet
+replaces it. The account's automounted token stays off. A secret store that
+trusts this account for anything else must require an audience of its own,
+so the engine's API token is accepted nowhere but the API server.
+
+The ClusterRole `crewlet-box-engine` grants nothing until bound. The operator
+binds it in the boxes namespace alone, with the RoleBinding
+`crewlet-box-engine` whose one subject is `<company>-engine` in the workload
+namespace:
+
+| Resources | Verbs | Why |
+|---|---|---|
+| `pods` | `get`, `list`, `watch`, `create`, `delete` | a box's life |
+| `secrets` | `get`, `create` | each box's Secret, which goes with its pod |
+| `configmaps`, named `crewlet-box-limits` | `get` | the company's ceilings and totals |
+
+Nothing else: no `pods/exec`, `pods/attach`, `pods/portforward`,
+`pods/ephemeralcontainers`, `pods/log`, no `patch` or `update` of a pod, no
+`update`, `delete` or `list` of a Secret, no other namespace, no node, and no
+Secret of the workload namespace. The engine cannot read or edit the quota,
+the limit range, the network policies, the role or its binding. A pod's spec cannot change after it is created, and its labels,
+annotations and finalizers cannot change through this role, so what admission
+and the meter read of a pod is what the engine created.
+
+## Guards the operator owns
+
+Every guard is applied again on every reconcile, from the class and the
+Company. The engine reads some of them and changes none.
+
+- **ResourceQuota** `crewlet-company`: the class's
+  `namespaces.perCompany.boxes.quota`. Because a box requests its default
+  size and is limited at the ceiling (below), bound `pods`, `requests.cpu` and
+  `requests.memory` here; a `limits.*` entry smaller than one ceiling refuses
+  every box. While a ceiling is reached (below), the operator sets `pods` to
+  `0`: Kubernetes then refuses every new box, and boxes already running
+  finish.
+- **LimitRange** `crewlet-company`: the class's
+  `namespaces.perCompany.boxes.containers`. `defaultRequest` is a box's
+  default size and `max` its ceiling; a class with `boxPods` must give both
+  `cpu` and `memory` in each.
+- **NetworkPolicies**: the boxes namespace's `crewlet-default-deny` admits
+  nothing; `crewlet-boxes` lets a box reach the cluster's DNS, its engine's
+  public port and the internet outside the class's excepted blocks, and,
+  under `boxPods`, admits the workload namespace's engine pods to a box on
+  TCP 8443. In the workload namespace, `crewlet-boxes-to-engine` admits the
+  boxes to the engine's public port, and the engine pods' policy lets them
+  reach the boxes namespace on TCP 8443 and the API server at
+  `boxPods.apiServer`.
+- **ConfigMap** `crewlet-box-limits`: the company's ceilings and totals
+  (below).
+
+## The cell the engine is given
+
+The operator renders the class into the company document's
+`providers.sandbox`, with `default_run_in: kubernetes` and no `local` or
+`remote` block, so no run lands on an engine pod:
+
+```yaml
+providers:
+  sandbox:
+    default_run_in: kubernetes
+    kubernetes:
+      namespace: t-acme-box                 # status.namespaces.boxes
+      image: registry.example.com/crewlet-box@sha256:...   # boxPods.image, by digest
+      runtime_class: gvisor                 # boxPods.runtimeClassName
+      node_selector: {crewlet.ai/pool: sandbox}            # boxPods.nodeSelector
+      tolerations:                          # boxPods.tolerations
+        - {key: crewlet.ai/pool, operator: Equal, value: sandbox, effect: NoSchedule}
+      default_size: {cpu_millicores: 125, memory_mib: 1024}     # LimitRange defaultRequest
+      ceiling: {cpu_millicores: 8000, memory_mib: 16384}        # LimitRange max
+      max_run_seconds: 86400                # boxPods.maxRunSeconds
+```
+
+Every engine pod is also given its company's Service on the public port as
+`CREWLET_MCP_BRIDGE_URL`, and as `CREWLET_SANDBOX_OTEL_RECEIVER_URL` where the
+class sends telemetry: the addresses a box reaches its engine at.
+
+## What the cell does not run
+
+The engine's own validation refuses, in a company whose runs all land in
+this cell:
+
+- a model entry that signs its harness in with a login the engine host
+  keeps (`auth.mode: subscription` on a harness that keeps one): a login
+  file never leaves the engine host, so such an entry needs a key;
+- a seat with `sandbox.browser`: a seat's browser runs only in a container
+  box today.
+
+The operator does not check these itself: the engine refuses such a
+document as it refuses any it cannot run.
+
+## A box pod
+
+The engine creates a box as one pod and one Secret of the same name,
+`box-<12 lowercase hex>`, in the boxes namespace. Admission may refuse any
+pod that differs from this shape.
+
+### Labels and annotations
+
+| Key | On | Value |
+|---|---|---|
+| label `app.kubernetes.io/managed-by` | pod, Secret | `crewlet` |
+| label `app.kubernetes.io/component` | pod, Secret | `box` |
+| label `crewlet.ai/box-owner` | pod, Secret | a label-safe digest of the engine node that drives the box |
+| label `crewlet.ai/box-for` | pod, Secret | `run` or `check` |
+| annotation `crewlet.ai/box-owner` | pod | the node's own name |
+| annotation `crewlet.ai/box-turn` | pod | the run's turn, for a run |
+| annotation `crewlet.ai/box-check` | pod | the check attempt, for a check |
+
+The engine sets no finalizer and removes none. Admission may add a meter's
+finalizer to every box pod; the engine reads a pod that is being deleted as
+a box that is gone.
+
+### Spec
+
+```yaml
+spec:
+  runtimeClassName: gvisor                 # kubernetes.runtime_class
+  nodeSelector: {crewlet.ai/pool: sandbox}  # kubernetes.node_selector
+  tolerations: [...]                       # kubernetes.tolerations
+  activeDeadlineSeconds: 86400             # kubernetes.max_run_seconds: the hard time limit
+  restartPolicy: Never
+  serviceAccountName: default
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  shareProcessNamespace: true              # the pause process reaps the box's orphans
+  hostNetwork: false
+  hostPID: false
+  hostIPC: false
+  terminationGracePeriodSeconds: 10
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: box
+      image: registry.example.com/crewlet-box@sha256:...   # kubernetes.image
+      command: [crewlet, box-serve]
+      ports: [{name: box, containerPort: 8443, protocol: TCP}]
+      resources:
+        requests: {cpu: 125m, memory: 1024Mi}   # kubernetes.default_size
+        limits: {cpu: 8000m, memory: 16384Mi}   # kubernetes.ceiling
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: [ALL]}
+      readinessProbe:
+        tcpSocket: {port: 8443}
+        periodSeconds: 1
+      volumeMounts:
+        - {name: run, mountPath: /run/crewlet/box, readOnly: true}
+        - {name: home, mountPath: /home/user}
+        - {name: tmp, mountPath: /tmp}
+        - {name: state, mountPath: /var/lib/crewlet}
+  volumes:
+    - name: run
+      secret: {secretName: box-<hex>, defaultMode: 0440}   # group 10001 through fsGroup
+    - {name: home, emptyDir: {}}
+    - {name: tmp, emptyDir: {}}
+    - {name: state, emptyDir: {}}
+```
+
+The engine requests the default size for every box and limits it at the
+ceiling; learning a box's size from what its seat used is a later change.
+
+The image holds `crewlet` on its `PATH`, `sh`, and the harnesses its seats
+run, and runs as user 10001: an image built from the engine image is one.
+
+### The per-run Secret
+
+The engine creates it right after the pod, `immutable: true` and owned by the
+pod (an owner reference to its UID, without `blockOwnerDeletion`, so deleting
+the pod deletes it), and the kubelet starts the box only once it exists. It
+carries the pod's four labels. Every value a run is handed lives here and
+never in the pod's spec:
+
+| Key | Holds |
+|---|---|
+| `create.json` | the box as the protocol creates it (`POST /v1/boxes`'s body), the run's environment and credentials among it |
+| `token` | the bearer token the engine presents to the box |
+| `tls.crt`, `tls.key` | a self-signed certificate for the pod's name alone, which the engine pins |
+
+### How the engine drives a box
+
+The Kubernetes API carries a box's life alone. `crewlet box-serve`, the
+helper in the box, serves Crewlet's
+[remote box protocol](https://github.com/crewlet/crewlet/blob/main/docs/reference/box-protocol.md)
+for that one box over TLS 1.3 on port 8443, with the Secret's certificate, to
+a caller presenting the Secret's token. The helper makes the box from
+`create.json` when it starts, so the pod is ready once the box is. The engine
+dials the pod's IP, checks the certificate against the pod's name, and
+accepts that certificate and no other. Commands, files and output travel
+between the engine and the helper alone; the box calls its engine for tools,
+telemetry and git, as every box does.
+
+## How a box ends
+
+- **Lease.** The helper keeps the box protocol's lease: while its engine
+  drives the box it touches it, and a box left untouched past the engine's
+  host grace plus a minute (and the pause TTL as well while it is paused) is
+  ended by its helper, which then exits. The pod stops and frees its room in
+  the quota. The lease is housekeeping, not a bound on the box's own code,
+  which runs as the helper's user and could keep it alive.
+- **Hard time limit.** `activeDeadlineSeconds` ends a box at
+  `max_run_seconds` after it started, paused or not, so the most a box can use
+  is known when it starts. With the quota, it is the bound that holds whatever
+  the box runs; a meter's `committed` total (below) counts a running box to
+  its deadline.
+- **Removal.** The engine deletes a box pod when it is done with the box, and
+  deletes one it finds ended (its deadline, its helper's exit, an eviction)
+  as soon as it sees it; it reads a pod that ended or is being deleted as a
+  box that is gone. The engine gives a pod ten minutes to become ready and
+  deletes it if it does not, and deletes at once one that cannot start as
+  written (an image name the runtime refuses, a container it cannot create).
+- **Sweep.** For a box pod whose engine is gone, the operator deletes, in the
+  boxes namespace and by the labels above, a pod that finished
+  (`Succeeded` or `Failed`) more than ten minutes ago, and a pod still
+  `Pending` fifteen minutes after its creation. A deleted pod's Secret goes
+  with it, so a run's credentials outlive its box by ten minutes at most.
+
+## Quota refusals and ceilings
+
+A Company may set ceilings on running totals that something in the cell
+meters, and that meter writes the totals onto the Company's status. Amounts
+are Kubernetes quantities, in whatever unit the meter counts:
+
+```yaml
+spec:
+  boxCeilings:              # written with the Company
+    - name: compute
+      limit: "360000"
+status:
+  meter:                    # written by the meter alone, never by the operator
+    observedAt: "2026-12-05T10:00:00Z"
+    totals:
+      - name: compute
+        spent: "351000"     # what ended boxes used
+        committed: "9000"   # the most running boxes can still use, to their deadlines
+```
+
+A ceiling is reached when its total's `spent` plus `committed` is at least
+its `limit`. While any ceiling is reached the operator closes the quota
+(`pods: 0`, above) and reports `BoxesOpen=False` with reason
+`CeilingReached`; when the ceiling moves above the total, or is removed, it
+opens the quota again. A ceiling with no total of its name closes nothing,
+and the Company reports `BoxesOpen=True` with reason `Unmetered`. A ceiling
+narrows what the class's quota allows and can never widen it.
+
+The operator writes the ConfigMap `crewlet-box-limits` in the boxes
+namespace, key `limits.json`, for the engine to read. Each amount is the
+quantity's canonical string, and `reached` marks each ceiling that is:
+
+```json
+{
+  "closed": true,
+  "ceilings": [
+    {"name": "compute", "limit": "360k", "spent": "351k", "committed": "9k", "reached": true}
+  ],
+  "observed_at": "2026-12-05T10:00:00Z"
+}
+```
+
+When the quota refuses a box, the engine holds the run, as for a provider
+that is not available, and tries again later: room comes back when a box
+ends, and a ceiling reopens without a person. Where `closed` is true the
+held run's message names each reached ceiling and its totals. Kubernetes'
+quota is the enforcement; the engine's reading is for its message alone.
