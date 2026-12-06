@@ -24,6 +24,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
@@ -521,11 +522,19 @@ func countOf[T any](items []T, company string, companyOf func(T) string) int32 {
 // Everything owned except the StatefulSet is watched as metadata only: the
 // reconciler writes those objects whole with server-side apply and reads the
 // status it needs from the apply's answer, so a full cache of every Secret,
-// ConfigMap and Service in the cluster would buy nothing.
+// ConfigMap and Service in the cluster would buy nothing. The quotas the
+// operator keeps are watched whole, so that a change of their status alone
+// can be told from one of their spec (quotaChanged).
+//
+// companyWorkers Companies are reconciled at once, never one Company twice:
+// what one Company's reconcile writes that another's could is created, never
+// applied, or written at the version read, as it already is for the other
+// controllers writing beside this one.
 func (r *CompanyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	b := ctrl.NewControllerManagedBy(mgr).
+		WithOptions(controller.Options{MaxConcurrentReconciles: companyWorkers}).
 		For(&crewletaiv1alpha1.Company{}, builder.WithPredicates(predicate.Or[client.Object](
-			predicate.GenerationChangedPredicate{}, configReported(), boxCeilingsDecided()))).
+			predicate.GenerationChangedPredicate{}, configReported(), boxCeilingsDecided(r.now)))).
 		Owns(&appsv1.StatefulSet{}).
 		Owns(&batchv1.Job{}).
 		// A budget's status moves with every readiness flip of a seat pod,
@@ -553,7 +562,11 @@ func (r *CompanyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		// What the operator keeps in the namespaces it creates for a Company
 		// carries no owner reference, which cannot cross namespaces: its
 		// labels name the Company (ADR-0009).
-		WatchesMetadata(&corev1.ResourceQuota{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels)).
+		// A boxes namespace's quota has its status rewritten at every box
+		// pod's start and end, which changes nothing the operator applied.
+		// A LimitRange has no status: every update of one is a change.
+		Watches(&corev1.ResourceQuota{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels),
+			builder.WithPredicates(quotaChanged())).
 		WatchesMetadata(&corev1.LimitRange{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels)).
 		WatchesMetadata(&networkingv1.NetworkPolicy{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels)).
 		WatchesMetadata(&corev1.ServiceAccount{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels)).
@@ -647,6 +660,32 @@ func seatPlacementChanged() predicate.Funcs {
 				old.Spec.Handle != updated.Spec.Handle
 		},
 		GenericFunc: func(event.GenericEvent) bool { return false },
+	}
+}
+
+// companyWorkers is how many Companies the Company controller reconciles at
+// once.
+const companyWorkers = 4
+
+// quotaChanged passes every event of a ResourceQuota but an update of its
+// status alone, which the API server's quota controller makes whenever what
+// the namespace holds changes.
+func quotaChanged() predicate.Funcs {
+	return predicate.Funcs{
+		UpdateFunc: func(e event.UpdateEvent) bool {
+			old, okOld := e.ObjectOld.(*corev1.ResourceQuota)
+			updated, okNew := e.ObjectNew.(*corev1.ResourceQuota)
+			if !okOld || !okNew {
+				return true
+			}
+			return !equality.Semantic.DeepEqual(old.Spec, updated.Spec) ||
+				old.GetGeneration() != updated.GetGeneration() ||
+				!equality.Semantic.DeepEqual(old.GetDeletionTimestamp(), updated.GetDeletionTimestamp()) ||
+				!equality.Semantic.DeepEqual(old.GetLabels(), updated.GetLabels()) ||
+				!equality.Semantic.DeepEqual(old.GetAnnotations(), updated.GetAnnotations()) ||
+				!slices.Equal(old.GetFinalizers(), updated.GetFinalizers()) ||
+				!equality.Semantic.DeepEqual(old.GetOwnerReferences(), updated.GetOwnerReferences())
+		},
 	}
 }
 

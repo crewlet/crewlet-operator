@@ -187,12 +187,12 @@ spec:
       crewlet-box-engine in a company''s boxes " + "namespace, to that company''s
       engine ServiceAccount in its workload namespace"'
   - expression: request.resource.resource != 'configmaps' || (variables.boxesNamespace
-      && request.name == 'crewlet-box-limits') || (variables.companyNamespace && variables.labels[?'crewlet.ai/role'].orValue('')
-      == 'object')
+      && request.name in ['crewlet-box-limits', 'crewlet-box-shape']) || (variables.companyNamespace
+      && variables.labels[?'crewlet.ai/role'].orValue('') == 'object')
     messageExpression: '''configmaps '' + request.namespace + ''/'' + request.name
-      + ": the operator writes only the ConfigMap crewlet-box-limits in a company''s
-      boxes namespace, and a " + "class''s objects in a namespace it created for a
-      company"'
+      + ": the operator writes only the ConfigMaps crewlet-box-limits and crewlet-box-shape
+      in a company''s boxes " + "namespace, and a class''s objects in a namespace
+      it created for a company"'
   variables:
   - expression: '''app.kubernetes.io/managed-by'' in object.?metadata.?labels.orValue({})
       && object.metadata.labels[''app.kubernetes.io/managed-by''] == ''crewlet-operator'''

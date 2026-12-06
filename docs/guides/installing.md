@@ -155,13 +155,13 @@ spec:
     expression: >-
       oldObject.?metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet-operator' &&
       oldObject.?metadata.?labels.orValue({})[?'crewlet.ai/role'].orValue('') == 'object'
-  # The box limits ConfigMap of a company's boxes namespace, a guard the
-  # operator keeps itself and manager-writes holds, where objectRules grant
-  # ConfigMaps (ADR-0014).
+  # The box limits and box shape ConfigMaps of a company's boxes namespace,
+  # guards the operator keeps itself and manager-writes holds, where
+  # objectRules grant ConfigMaps (ADR-0014).
   - name: boxLimits
     expression: >-
       request.resource.group == '' && request.resource.resource == 'configmaps' &&
-      request.name == 'crewlet-box-limits' &&
+      request.name in ['crewlet-box-limits', 'crewlet-box-shape'] &&
       namespaceObject.?metadata.?labels.orValue({})[?'app.kubernetes.io/component'].orValue('') == 'boxes'
   validations:
   - expression: variables.companyNamespace
@@ -214,15 +214,32 @@ An EngineClass with `spec.boxPods` has each company's engine start its boxes
 as pods in the company's boxes namespace rather than the engine pod
 ([Box pods](../concepts/runtime.md#box-pods)). It needs the company namespace
 rights above, which also install the ClusterRole `crewlet-box-engine` the
-operator binds to each engine there, and give the manager the right to bind
-that role and no other, and to write RoleBindings and ConfigMaps.
+operator binds to each engine there, give the manager the right to bind
+that role and no other, and to write RoleBindings and ConfigMaps, and
+install the admission policy `crewlet-operator-box-pods`.
 `crewlet-operator-manager-writes` holds a RoleBinding the manager writes to
-that one grant, a ConfigMap to `crewlet-box-limits` in a boxes namespace or a
-class's object, and a pod or Secret it deletes in a boxes namespace to an
-engine's boxes. Nothing else is installed for it; the cluster provides:
+that one grant, a ConfigMap to `crewlet-box-limits` or `crewlet-box-shape` in
+a boxes namespace or a class's object, and a pod or Secret it deletes in a
+boxes namespace to an engine's boxes.
+
+Each engine pod then holds an API token that may create pods in its boxes
+namespace, and anything that runs in the engine pod can read it, a tenant's
+`Stdio` MCP server included. `crewlet-operator-box-pods` is what holds every
+pod created in a boxes namespace, by anyone, a cluster administrator
+included, to the class's box shape: its RuntimeClass, image, nodes,
+tolerations, hard time limit and finalizers, no node named, no ServiceAccount
+token and no volume beyond `emptyDir` and Secret
+([The box pods policy](../reference/box-pods.md#the-box-pods-policy)). It
+reads that shape from the ConfigMap `crewlet-box-shape` the operator writes
+in each boxes namespace, and admits no pod in one without it. It does not
+pin a pod's priority class: where a box pod naming a high priority class
+could preempt other workloads, pinning priority is an admission rule of the
+platform's own. Nothing else is installed for it; the cluster provides:
 
 - the RuntimeClass the class names, a sandboxed runtime such as gVisor, and
-  nodes that run it;
+  nodes that run it. Where its `scheduling` adds tolerations, list them in
+  `spec.boxPods.tolerations` too: the box pods policy admits only the
+  class's;
 - a box image, by digest, that holds `crewlet`, `sh` and the seats'
   harnesses and runs as user 10001: one built from the engine image is one;
 - the API server's endpoints, for `boxPods.apiServer`:

@@ -17,12 +17,13 @@ import (
 const boxPodsImage = "registry.example.com/crewlet-box@sha256:" +
 	"3f1c9e2a4b5d6c7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e"
 
-// The RuntimeClass the box pods run under, and the taint of the box nodes
-// and its value.
+// The RuntimeClass the box pods run under, the taint of the box nodes and
+// its value, and what the API server says of a list past eight items.
 const (
 	boxRuntime  = "gvisor"
 	boxTaint    = "example.com/boxes"
 	boxTaintSet = "yes"
+	atMostEight = "must have at most 8 items"
 )
 
 // boxPods gives a class per-company namespaces whose boxes namespace sizes a
@@ -313,14 +314,13 @@ func TestCompanyBoxCeilings(t *testing.T) {
 				}
 				return out
 			}),
-			want: "must have at most 8 items",
+			want: atMostEight,
 		},
 	})
 }
 
 // TestCompanyBoxMeterStatus holds status.meter to what a meter writes: a
-// total per name, at most eight, of amounts no lower than zero, and at most
-// 256 pending pods, each named once.
+// total per name, at most eight, of amounts no lower than zero.
 func TestCompanyBoxMeterStatus(t *testing.T) {
 	namespace := newNamespace(t)
 	windowStart := metav1.NewTime(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
@@ -332,7 +332,6 @@ func TestCompanyBoxMeterStatus(t *testing.T) {
 					Previous: v1.BoxMeterPreviousWindow{WindowStart: &windowStart, Spent: new(int64(1))}},
 				{Name: "box-seconds", WindowStart: &windowStart, Spent: new(int64(1 << 40)), Committed: new(int64(0))},
 			},
-			Pending: []v1.BoxMeterPending{{UID: "0f6c1d2e-pod"}},
 		}
 	}
 	for i, c := range []struct {
@@ -351,14 +350,12 @@ func TestCompanyBoxMeterStatus(t *testing.T) {
 			want: "status.meter.totals[1].committed"},
 		{name: "a total named twice is refused", mutate: func(m *v1.BoxMeter) { m.Totals[1].Name = "compute" },
 			want: msgDuplicate},
-		{name: "a pending pod named twice is refused",
-			mutate: func(m *v1.BoxMeter) { m.Pending = append(m.Pending, m.Pending[0]) }, want: msgDuplicate},
-		{name: "257 pending pods are refused", mutate: func(m *v1.BoxMeter) {
-			m.Pending = nil
-			for j := range 257 {
-				m.Pending = append(m.Pending, v1.BoxMeterPending{UID: fmt.Sprintf("pod-%d", j)})
+		{name: "nine totals are refused", mutate: func(m *v1.BoxMeter) {
+			for j := range 7 {
+				m.Totals = append(m.Totals, v1.BoxMeterTotal{Name: fmt.Sprintf("total-%d", j), WindowStart: &windowStart,
+					Spent: new(int64(0)), Committed: new(int64(0))})
 			}
-		}, want: "must have at most 256 items"},
+		}, want: atMostEight},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			obj := company(namespace, fmt.Sprintf("%s-m%02d", strings.ToLower(namespacePrefix(namespace)), i))

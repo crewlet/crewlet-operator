@@ -325,7 +325,7 @@ func (r *CompanyReconciler) reconcileNamespaces(
 	}
 	c.Status.Namespaces = crewletaiv1alpha1.CompanyNamespacesStatus{Workload: workload, Boxes: boxes}
 	if render.UsesBoxPods(class) {
-		meta.SetStatusCondition(&c.Status.Conditions, boxesOpen(c))
+		meta.SetStatusCondition(&c.Status.Conditions, boxesOpen(c, r.now()))
 	}
 	switch {
 	case len(taken) > 0:
@@ -513,7 +513,11 @@ func boxesPolicy(
 	for i := range dns {
 		resolvers = append(resolvers, peerOf(&dns[i]))
 	}
-	outside := boxEgress(class, &settings.Egress)
+	var apiServer []string
+	if render.UsesBoxPods(engineClass) {
+		apiServer = engineClass.Spec.BoxPods.APIServer.CIDRs
+	}
+	outside := boxEgress(class, &settings.Egress, apiServer)
 	egress := make([]*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration, 0, 2+len(outside))
 	egress = append(egress,
 		dnsEgress().WithTo(resolvers...),
@@ -537,9 +541,20 @@ func boxesPolicy(
 // a family the class's and the boxes' exceptCIDRs name a block of, but those
 // blocks and the cloud metadata endpoint; and the boxes' egress.to. A family
 // neither list names is closed: its "everything" would include the cluster's
-// own networks of that family, which no list keeps out.
-func boxEgress(class, boxes *crewletaiv1alpha1.NetworkPolicyEgress) []*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration {
+// own networks of that family, which no list keeps out. Under box pods the
+// API server's endpoints (apiServer) are kept out of a family that is open,
+// so a box never reaches the API server its engine starts it through; they
+// open no family of their own.
+func boxEgress(
+	class, boxes *crewletaiv1alpha1.NetworkPolicyEgress, apiServer []string,
+) []*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration {
 	except := slices.Concat(class.ExceptCIDRs, boxes.ExceptCIDRs)
+	kept := slices.Clone(except)
+	for _, block := range apiServer {
+		if !slices.Contains(kept, block) {
+			kept = append(kept, block)
+		}
+	}
 	var peers []*networkingv1ac.NetworkPolicyPeerApplyConfiguration
 	for _, family := range []struct {
 		ipv6 bool
@@ -551,7 +566,7 @@ func boxEgress(class, boxes *crewletaiv1alpha1.NetworkPolicyEgress) []*networkin
 		})
 		if named {
 			peers = append(peers, networkingv1ac.NetworkPolicyPeer().WithIPBlock(networkingv1ac.IPBlock().
-				WithCIDR(family.any).WithExcept(exceptCIDRs(except, family.ipv6)...)))
+				WithCIDR(family.any).WithExcept(exceptCIDRs(kept, family.ipv6)...)))
 		}
 	}
 	var rules []*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration

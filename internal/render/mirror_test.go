@@ -259,6 +259,7 @@ const (
 	// topologyGo is the render's pod sizes, which several rows name.
 	topologyGo        = "internal/render/topology.go"
 	localGo           = "internal/sandbox/local.go"
+	kubeGo            = "internal/sandbox/kube.go"
 	localBoxGo        = "internal/sandbox/local_box.go"
 	llmProviderTypes  = "api/v1alpha1/llmprovider_types.go"
 	listenersGo       = "cmd/crewlet/listeners.go"
@@ -1607,6 +1608,16 @@ var directBox = []string{
 	runtimeMd, harnessesMd,
 }
 
+// boxShape is every operator file that copies what a box pod the engine makes
+// in the kubernetes cell carries: the shape the box pods policy admits, which
+// the operator writes from the class (BoxShape), the policy in the config and
+// the chart, and the test's copy of the engine's pod.
+var boxShape = []string{
+	"internal/render/boxpods.go", "config/company-namespaces/box_pods_policy.yaml",
+	"dist/chart/templates/company-namespaces/box-pods-policy.yaml", "test/chart/boxshape_test.go",
+	"docs/reference/box-pods.md",
+}
+
 // runTelemetry is every operator file that states where a seat's executor run
 // exports its traces: to its own pod's listener, on loopback, which every pod
 // given the class's collector serves. The controller gives every engine pod
@@ -2435,6 +2446,24 @@ var mirrored = []mirror{
 		decides: "a direct box is made under its box root (BoxRoot), made absolute, so the state_dir the render " +
 			"writes puts every box on the pod's sandboxes volume",
 		digest: "f0b0d53241d8c9ade18bc102fc939050955f5f1e028af2acc95185b5831b7bea",
+		read:   kubernetesCellRead,
+	},
+	{
+		file: kubeGo, name: "(*KubeBoxes).pod",
+		against: boxShape,
+		decides: "every box pod carries the class's RuntimeClass, image (in its one container), node selector, " +
+			"tolerations and finalizers, activeDeadlineSeconds of maxRunSeconds, no node name, " +
+			"automountServiceAccountToken false under the default ServiceAccount, and emptyDir and Secret volumes " +
+			"alone, which is the shape the box pods policy admits and nothing more",
+		digest: "9e587c0cef2f930df304f08f8348d075c2ccea97794ae9e00dd9760a20f6705f",
+		read:   kubernetesCellRead,
+	},
+	{
+		file: kubeGo, name: "(*KubeBoxes).labels",
+		against: boxShape,
+		decides: "every box pod is labelled app.kubernetes.io/managed-by=crewlet and app.kubernetes.io/component=box, " +
+			"which the box pods policy requires and the sweep and withdrawal select by",
+		digest: "215ce5cd9b6805cbb8266c2c4460bef662a8372ad18bae1e90b3ecedf1429625",
 		read:   kubernetesCellRead,
 	},
 	{

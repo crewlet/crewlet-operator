@@ -74,7 +74,7 @@ func TestManagerCompanyNamespaces(t *testing.T) {
 	const msg = "the operator creates only a company's namespaces"
 	t.Run("creates a company's namespaces at the restricted level", func(t *testing.T) {
 		expect(t, m.Create(ctx, &corev1.Namespace{Name: workloadNS, Labels: companyNamespaceLabels("workload")}), "")
-		expect(t, m.Create(ctx, &corev1.Namespace{Name: boxesNS, Labels: companyNamespaceLabels("boxes")}), "")
+		expect(t, m.Create(ctx, &corev1.Namespace{Name: boxesNS, Labels: companyNamespaceLabels(componentBoxes)}), "")
 	})
 	for name, c := range map[string]struct {
 		name   string
@@ -330,7 +330,7 @@ func TestOnlyTheOperatorLabelsACompanysNamespace(t *testing.T) {
 // TestCompanyNamespaceRightsAreOptIn renders the chart with its defaults:
 // without companyNamespaces.enabled the manager may not create namespaces,
 // no namespace's labels need guarding, since it creates none, and no engine
-// is given a role for boxes.
+// is given a role for boxes, nor are box pods held to a shape.
 func TestCompanyNamespaceRightsAreOptIn(t *testing.T) {
 	cmd := exec.CommandContext(ctx, helmBinary(), "template", release, filepath.Join("..", "..", "dist", "chart"),
 		"--namespace", releaseNamespace)
@@ -347,6 +347,10 @@ func TestCompanyNamespaceRightsAreOptIn(t *testing.T) {
 	}
 	if strings.Contains(stdout.String(), "name: "+boxEngineRole) {
 		t.Error("the chart's defaults install the box engine role without the rights to bind it")
+	}
+	if strings.Contains(stdout.String(), boxPodsPolicy) {
+		t.Error("the chart's defaults install the box pods policy, which would refuse every pod of a namespace " +
+			"labelled as a company's boxes")
 	}
 }
 

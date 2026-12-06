@@ -2715,30 +2715,12 @@ spec:
                 minProperties: 1
                 properties:
                   observedAt:
-                    description: observedAt is when the meter counted the totals.
+                    description: |-
+                      observedAt is when the meter counted the totals. While a ceiling
+                      has a total and observedAt is unset or more than five minutes old,
+                      BoxesOpen reports MeterStale.
                     format: date-time
                     type: string
-                  pending:
-                    description: |-
-                      pending are the box pods the meter has recorded and not yet released,
-                      by UID: the meter's own record, which the operator does not read.
-                    items:
-                      description: BoxMeterPending is a box pod a meter has recorded
-                        and not yet released.
-                      properties:
-                        uid:
-                          description: uid is the pod's UID.
-                          maxLength: 128
-                          minLength: 1
-                          type: string
-                      required:
-                      - uid
-                      type: object
-                    maxItems: 256
-                    type: array
-                    x-kubernetes-list-map-keys:
-                    - uid
-                    x-kubernetes-list-type: map
                   totals:
                     description: |-
                       totals are the meter's running totals, by name. A total with no

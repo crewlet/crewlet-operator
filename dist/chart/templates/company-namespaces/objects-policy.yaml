@@ -47,13 +47,13 @@ spec:
     expression: >-
       oldObject.?metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet-operator' &&
       oldObject.?metadata.?labels.orValue({})[?'crewlet.ai/role'].orValue('') == 'object'
-  # The box limits ConfigMap of a company's boxes namespace, a guard the
-  # operator keeps itself and manager-writes holds, where objectRules grant
-  # ConfigMaps (ADR-0014).
+  # The box limits and box shape ConfigMaps of a company's boxes namespace,
+  # guards the operator keeps itself and manager-writes holds, where
+  # objectRules grant ConfigMaps (ADR-0014).
   - name: boxLimits
     expression: >-
       request.resource.group == '' && request.resource.resource == 'configmaps' &&
-      request.name == 'crewlet-box-limits' &&
+      request.name in ['crewlet-box-limits', 'crewlet-box-shape'] &&
       namespaceObject.?metadata.?labels.orValue({})[?'app.kubernetes.io/component'].orValue('') == 'boxes'
   validations:
   - expression: variables.companyNamespace

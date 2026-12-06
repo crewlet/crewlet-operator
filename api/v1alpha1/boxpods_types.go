@@ -202,7 +202,9 @@ type BoxCeilingWindow struct {
 // reads it and never writes it.
 // +kubebuilder:validation:MinProperties=1
 type BoxMeter struct {
-	// observedAt is when the meter counted the totals.
+	// observedAt is when the meter counted the totals. While a ceiling
+	// has a total and observedAt is unset or more than five minutes old,
+	// BoxesOpen reports MeterStale.
 	// +optional
 	ObservedAt *metav1.Time `json:"observedAt,omitempty"`
 
@@ -213,14 +215,6 @@ type BoxMeter struct {
 	// +listMapKey=name
 	// +kubebuilder:validation:MaxItems=8
 	Totals []BoxMeterTotal `json:"totals,omitempty"`
-
-	// pending are the box pods the meter has recorded and not yet released,
-	// by UID: the meter's own record, which the operator does not read.
-	// +optional
-	// +listType=map
-	// +listMapKey=uid
-	// +kubebuilder:validation:MaxItems=256
-	Pending []BoxMeterPending `json:"pending,omitempty"`
 }
 
 // BoxMeterTotal is one of a meter's running totals.
@@ -266,15 +260,6 @@ type BoxMeterPreviousWindow struct {
 	Spent *int64 `json:"spent,omitempty"`
 }
 
-// BoxMeterPending is a box pod a meter has recorded and not yet released.
-type BoxMeterPending struct {
-	// uid is the pod's UID.
-	// +required
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=128
-	UID string `json:"uid,omitempty"`
-}
-
 // ConditionBoxesOpen reports whether the company's engine may start new box
 // pods: True while no ceiling of spec.boxCeilings is reached, False while
 // one is, when the operator closes the boxes namespace's quota, or while the
@@ -298,6 +283,12 @@ const (
 	// and the quota lets no new box pod start until the ceiling moves above
 	// it or is removed. Boxes already running finish.
 	ReasonCeilingReached = "CeilingReached"
+	// ReasonMeterStale is BoxesOpen=True or False, as the totals decide:
+	// a ceiling has a total, and status.meter.observedAt is unset or more
+	// than five minutes old, so the totals may be behind what the boxes
+	// used. The quota stays open or closed as they decide until the meter
+	// writes again.
+	ReasonMeterStale = "MeterStale"
 	// ReasonBoxPodsNotWithdrawn is BoxesOpen=False once the class sets no
 	// boxPods, or the Company is deleted: the engine's grant in the boxes
 	// namespace, or the box pods and Secrets it made there, are not all gone

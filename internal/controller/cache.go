@@ -30,13 +30,18 @@ const lastAppliedAnnotation = corev1.LastAppliedConfigAnnotation
 //   - StatefulSets, cached whole because the runtime reconciler reads their
 //     status, only when the operator manages them. The one read that must
 //     also see a StatefulSet of someone else's (existingStatefulSet) asks the
-//     API server when the cache has none.
+//     API server when the cache has none;
+//   - ResourceQuotas, cached whole so that a change of their status alone is
+//     told from one of their spec (quotaChanged), only when the operator
+//     manages them. One whose label is taken off leaves the cache as a
+//     deletion, which still names its Company.
 func CacheOptions() cache.Options {
 	return cache.Options{
 		DefaultTransform: cache.TransformStripManagedFields(),
 		ByObject: map[client.Object]cache.ByObject{
-			&appsv1.StatefulSet{}: {Label: labels.SelectorFromSet(labels.Set{managedByLabel: FieldOwner})},
-			&corev1.Secret{}:      {Transform: stripSecretMetadata()},
+			&appsv1.StatefulSet{}:   {Label: labels.SelectorFromSet(labels.Set{managedByLabel: FieldOwner})},
+			&corev1.ResourceQuota{}: {Label: labels.SelectorFromSet(labels.Set{managedByLabel: FieldOwner})},
+			&corev1.Secret{}:        {Transform: stripSecretMetadata()},
 			// Read for the engine version recorded on them and their sizes.
 			&corev1.PersistentVolumeClaim{}: {Label: labels.SelectorFromSet(labels.Set{managedByLabel: FieldOwner})},
 		},

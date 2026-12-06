@@ -1,0 +1,133 @@
+# Every pod created in a boxes namespace the operator made for a company,
+# whoever creates it, a cluster administrator included, must have the shape
+# its class's spec.boxPods gives (ADR-0014, docs/reference/box-pods.md): the
+# engine's labels, the class's RuntimeClass, image, node selector,
+# tolerations, hard time limit and finalizers, no node of its own choosing,
+# the namespace's default ServiceAccount without a token, emptyDir and Secret
+# volumes alone, and none of the node's namespaces. The engine's token lets it
+# create pods there, and anything that runs in an engine pod can read that
+# token: this policy holds every such pod to the class's sandbox and nodes.
+# The shape is the ConfigMap crewlet-box-shape the operator writes in each
+# boxes namespace, the binding's parameters; a boxes namespace without it
+# admits no pod. Only creation is checked: the engine may not update, patch,
+# bind or add ephemeral containers to a pod, so a box pod keeps the shape it
+# was admitted with, and the parties that do change pods (a meter removing
+# its finalizer, the cluster's own controllers) are never refused. The
+# restricted Pod Security level the operator sets on the namespace refuses
+# the node's namespaces, host paths, host ports and privileged containers
+# too. A pod's priority class is not held: pinning it is a platform's own
+# admission rule.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: crewlet-operator-box-pods
+  labels:
+    app.kubernetes.io/name: crewlet-operator
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  failurePolicy: Fail
+  paramKind:
+    apiVersion: v1
+    kind: ConfigMap
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        app.kubernetes.io/managed-by: crewlet-operator
+        app.kubernetes.io/component: boxes
+    resourceRules:
+    - apiGroups: [""]
+      apiVersions: ["*"]
+      resources: [pods]
+      operations: [CREATE]
+  variables:
+  # The shape, as the operator writes it (crewlet-box-shape): a list is one
+  # item per line.
+  - name: shape
+    expression: params.?data.orValue({})
+  - name: nodeSelector
+    expression: >-
+      variables.shape[?'nodeSelector'].orValue('') == '' ? [] : variables.shape['nodeSelector'].split('\n')
+  - name: tolerations
+    expression: >-
+      variables.shape[?'tolerations'].orValue('') == '' ? [] : variables.shape['tolerations'].split('\n')
+  - name: finalizers
+    expression: >-
+      variables.shape[?'finalizers'].orValue('') == '' ? [] : variables.shape['finalizers'].split('\n')
+  # The pod's node selector, spelled as the shape spells the class's.
+  - name: podNodeSelector
+    expression: >-
+      object.spec.?nodeSelector.orValue({}).map(k, k + '=' + object.spec.nodeSelector[k])
+  # The pod's tolerations, spelled as the shape spells the class's, that are
+  # neither one of the class's nor one of the two the cluster gives every pod
+  # for a node that is not ready or unreachable (DefaultTolerationSeconds).
+  - name: strayTolerations
+    expression: >-
+      object.spec.?tolerations.orValue([]).filter(t,
+      !(!has(t.tolerationSeconds) &&
+      (t.?key.orValue('') + '|' + t.?operator.orValue('Equal') + '|' + t.?value.orValue('') + '|' +
+      t.?effect.orValue('')) in variables.tolerations) &&
+      !(t.?key.orValue('') in ['node.kubernetes.io/not-ready', 'node.kubernetes.io/unreachable'] &&
+      t.?operator.orValue('') == 'Exists' && t.?effect.orValue('') == 'NoExecute' && has(t.tolerationSeconds))
+      ).map(t, t.?key.orValue('') + '|' + t.?operator.orValue('Equal') + '|' + t.?value.orValue('') + '|' +
+      t.?effect.orValue(''))
+  - name: images
+    expression: >-
+      object.spec.containers.map(c, c.?image.orValue('')) +
+      object.spec.?initContainers.orValue([]).map(c, c.?image.orValue(''))
+  validations:
+  - expression: >-
+      object.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet' &&
+      object.metadata.?labels.orValue({})[?'app.kubernetes.io/component'].orValue('') == 'box'
+    message: >-
+      a pod in a company's boxes namespace is a box pod: it carries app.kubernetes.io/managed-by=crewlet
+      and app.kubernetes.io/component=box, by which the operator sweeps and withdraws it
+  - expression: object.spec.?runtimeClassName.orValue('') == variables.shape[?'runtimeClassName'].orValue('-')
+    messageExpression: >-
+      "a box pod runs under the class's RuntimeClass " + variables.shape[?'runtimeClassName'].orValue('')
+  - expression: object.spec.?nodeName.orValue('') == ''
+    message: a box pod is placed by the scheduler on the class's nodes, so it names no node (spec.nodeName)
+  - expression: variables.nodeSelector.all(l, l in variables.podNodeSelector)
+    messageExpression: >-
+      "a box pod's nodeSelector holds the class's: " + variables.nodeSelector.join(', ')
+  - expression: variables.strayTolerations.size() == 0
+    messageExpression: >-
+      "a box pod tolerates only the taints the class's tolerations name, and the not-ready and unreachable
+      ones the cluster gives every pod; a RuntimeClass's own tolerations are listed in the class too. Not the
+      class's (key|operator|value|effect): " + variables.strayTolerations.join(', ')
+  - expression: >-
+      has(object.spec.activeDeadlineSeconds) && object.spec.activeDeadlineSeconds > 0 &&
+      object.spec.activeDeadlineSeconds <= int(variables.shape[?'maxRunSeconds'].orValue('0'))
+    messageExpression: >-
+      "a box pod's activeDeadlineSeconds is set, and at most the class's maxRunSeconds, " +
+      variables.shape[?'maxRunSeconds'].orValue('')
+  - expression: variables.finalizers.all(f, f in object.metadata.?finalizers.orValue([]))
+    messageExpression: >-
+      "a box pod carries the class's finalizers: " + variables.finalizers.join(', ')
+  - expression: variables.images.all(i, i == variables.shape[?'image'].orValue('-'))
+    messageExpression: >-
+      "every container of a box pod, init containers included, runs the class's image " +
+      variables.shape[?'image'].orValue('')
+  - expression: >-
+      object.spec.?serviceAccountName.orValue('') in ['', 'default'] &&
+      !object.spec.?automountServiceAccountToken.orValue(true)
+    message: a box pod runs as its namespace's default ServiceAccount, with automountServiceAccountToken false
+  - expression: object.spec.?volumes.orValue([]).all(v, has(v.emptyDir) || has(v.secret))
+    message: a box pod's volumes are emptyDir and Secret volumes alone
+  - expression: >-
+      !object.spec.?hostNetwork.orValue(false) && !object.spec.?hostPID.orValue(false) &&
+      !object.spec.?hostIPC.orValue(false)
+    message: a box pod shares none of the node's namespaces (hostNetwork, hostPID, hostIPC)
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: crewlet-operator-box-pods
+  labels:
+    app.kubernetes.io/name: crewlet-operator
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  policyName: crewlet-operator-box-pods
+  validationActions: [Deny]
+  paramRef:
+    name: crewlet-box-shape
+    parameterNotFoundAction: Deny

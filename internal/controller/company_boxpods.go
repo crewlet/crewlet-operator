@@ -59,6 +59,11 @@ const (
 	boxLimitsName = "crewlet-box-limits"
 	boxLimitsKey  = "limits.json"
 
+	// boxShapeName is the ConfigMap the operator writes the shape every box
+	// pod must have into, which the admission policy crewlet-operator-box-pods
+	// reads as its parameters (render.BoxShape).
+	boxShapeName = render.BoxShapeName
+
 	// The labels the engine sets on every box pod and Secret it creates.
 	boxManagedBy = "crewlet"
 	boxComponent = "box"
@@ -70,6 +75,10 @@ const (
 	// boxPodsWithdrawPoll is how soon a withdrawal is looked at again while
 	// what it removes is still there: a box pod has ten seconds to stop.
 	boxPodsWithdrawPoll = 5 * time.Second
+
+	// meterStaleAfter is how old status.meter.observedAt may grow before
+	// BoxesOpen says the totals may be behind (MeterStale).
+	meterStaleAfter = 5 * time.Minute
 
 	// A finished box pod is removed this long after it finished, and one
 	// that never left Pending this long after it was created.
@@ -153,9 +162,21 @@ func deref(n *int64) int64 {
 	return *n
 }
 
+// meterStale is whether the totals the Company's ceilings are held to may be
+// behind, as of now: a ceiling has a total, and the meter counted them more
+// than meterStaleAfter ago, or never said when.
+func meterStale(c *crewletaiv1alpha1.Company, states []ceilingState, now time.Time) bool {
+	if !slices.ContainsFunc(states, func(s ceilingState) bool { return s.total != nil }) {
+		return false
+	}
+	at := c.Status.Meter.ObservedAt
+	return at == nil || now.Sub(at.Time) > meterStaleAfter
+}
+
 // boxesOpen is BoxesOpen as the Company's ceilings and the meter's totals
-// decide it.
-func boxesOpen(c *crewletaiv1alpha1.Company) metav1.Condition {
+// decide it, as of now. A stale meter changes the reason, never the
+// decision: the quota stays as the totals last written decide.
+func boxesOpen(c *crewletaiv1alpha1.Company, now time.Time) metav1.Condition {
 	states, closed := boxCeilings(c)
 	condition := metav1.Condition{
 		Type: crewletaiv1alpha1.ConditionBoxesOpen, Status: metav1.ConditionTrue, ObservedGeneration: c.Generation,
@@ -186,32 +207,45 @@ func boxesOpen(c *crewletaiv1alpha1.Company) metav1.Condition {
 		condition.Reason = crewletaiv1alpha1.ReasonWithinCeilings
 		condition.Message = "Every ceiling's total is below it."
 	}
+	if !meterStale(c, states, now) {
+		return condition
+	}
+	condition.Reason = crewletaiv1alpha1.ReasonMeterStale
+	if at := c.Status.Meter.ObservedAt; at != nil {
+		condition.Message += fmt.Sprintf(" The meter last counted these totals at %s, more than five minutes ago, so "+
+			"they may be behind what the boxes used; the quota stays as they decide until the meter writes again.",
+			at.UTC().Format(time.RFC3339))
+	} else {
+		condition.Message += " status.meter does not say when the meter counted these totals (observedAt), so they " +
+			"may be behind what the boxes used; the quota stays as they decide until the meter says when."
+	}
 	return condition
 }
 
-// boxCeilingsOutcome is what a Company's ceilings decide, for a predicate to
-// compare: which are reached and which unmetered, not the totals, which a
-// meter moves all the time and the periodic look picks up.
-func boxCeilingsOutcome(c *crewletaiv1alpha1.Company) string {
-	condition := boxesOpen(c)
-	if condition.Reason != crewletaiv1alpha1.ReasonCeilingReached {
-		return condition.Reason + ":" + condition.Message
-	}
+// boxCeilingsOutcome is what a Company's ceilings decide as of now, for a
+// predicate to compare: which are reached, which unmetered and whether the
+// meter is stale, not the totals or when they were counted, which a meter
+// moves all the time and the periodic look picks up.
+func boxCeilingsOutcome(c *crewletaiv1alpha1.Company, now time.Time) string {
 	states, _ := boxCeilings(c)
-	var reached []string
+	var reached, unmetered []string
 	for _, s := range states {
-		if s.reached {
+		switch {
+		case s.reached:
 			reached = append(reached, s.name)
+		case s.total == nil:
+			unmetered = append(unmetered, s.name)
 		}
 	}
-	return condition.Reason + ":" + strings.Join(reached, ",")
+	return fmt.Sprintf("stale=%t reached=%s unmetered=%s",
+		meterStale(c, states, now), strings.Join(reached, ","), strings.Join(unmetered, ","))
 }
 
 // boxCeilingsDecided passes a Company update that changes what its ceilings
-// decide (boxCeilingsOutcome), which a meter's write of status.meter can,
-// and no other status write does. A change of spec.boxCeilings is a new
-// generation, which another predicate passes.
-func boxCeilingsDecided() predicate.Funcs {
+// decide (boxCeilingsOutcome) on now's clock, which a meter's write of
+// status.meter can, and no other status write does. A change of
+// spec.boxCeilings is a new generation, which another predicate passes.
+func boxCeilingsDecided(now func() time.Time) predicate.Funcs {
 	return predicate.Funcs{
 		UpdateFunc: func(e event.UpdateEvent) bool {
 			old, ok := e.ObjectOld.(*crewletaiv1alpha1.Company)
@@ -222,7 +256,8 @@ func boxCeilingsDecided() predicate.Funcs {
 			if !ok {
 				return false
 			}
-			return boxCeilingsOutcome(old) != boxCeilingsOutcome(updated)
+			at := now()
+			return boxCeilingsOutcome(old, at) != boxCeilingsOutcome(updated, at)
 		},
 		CreateFunc:  func(event.CreateEvent) bool { return false },
 		DeleteFunc:  func(event.DeleteEvent) bool { return false },
@@ -286,12 +321,14 @@ func boxLimitsJSON(c *crewletaiv1alpha1.Company) ([]byte, error) {
 }
 
 // boxGuards are the guards of the Company's boxes namespace that follow its
-// ceilings: the quota, and under box pods the ConfigMap the engine reads
-// them from.
+// class's box pods and its ceilings: the quota, and under box pods the shape
+// the admission policy holds every box pod to (boxShapeName), written
+// before the engine is granted the namespace, and the ConfigMap the engine
+// reads the ceilings from.
 func boxGuards(
 	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, boxes string,
 ) ([]runtime.ApplyConfiguration, error) {
-	guards := make([]runtime.ApplyConfiguration, 0, 2)
+	guards := make([]runtime.ApplyConfiguration, 0, 3)
 	guards = append(guards, guardQuota(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes, boxesQuota(c, class)))
 	if !render.UsesBoxPods(class) {
 		return guards, nil
@@ -300,9 +337,11 @@ func boxGuards(
 	if err != nil {
 		return nil, err
 	}
-	return append(guards, corev1ac.ConfigMap(boxLimitsName, boxes).
-		WithLabels(guardLabels(c, crewletaiv1alpha1.NamespaceComponentBoxes)).
-		WithData(map[string]string{boxLimitsKey: string(limits)})), nil
+	labels := guardLabels(c, crewletaiv1alpha1.NamespaceComponentBoxes)
+	return append(guards,
+		corev1ac.ConfigMap(boxShapeName, boxes).WithLabels(labels).WithData(render.BoxShape(class)),
+		corev1ac.ConfigMap(boxLimitsName, boxes).WithLabels(labels).
+			WithData(map[string]string{boxLimitsKey: string(limits)})), nil
 }
 
 // keepBoxCeilings holds a Company its class does not accept to its ceilings:
@@ -331,7 +370,7 @@ func (r *CompanyReconciler) keepBoxCeilings(
 			return 0, fmt.Errorf("applying a guard of the Company's boxes namespace: %w", err)
 		}
 	}
-	meta.SetStatusCondition(&c.Status.Conditions, boxesOpen(c))
+	meta.SetStatusCondition(&c.Status.Conditions, boxesOpen(c, r.now()))
 	return boxPodsResync, r.sweepBoxPods(ctx, boxes)
 }
 
@@ -510,8 +549,8 @@ func (r *CompanyReconciler) withdrawBoxEngine(ctx context.Context, c *crewletaiv
 	}
 	grantee := cmp.Or(recorded[boxEngineGrantAnnotation], "the Company's engine")
 	lead := fmt.Sprintf("The class has no box pods, so the operator removes what %s was granted and made in the "+
-		"Company's boxes namespace %s (RoleBinding %s, its box pods and Secrets, and ConfigMap %s), and keeps the "+
-		"grant's record until all of it is gone", grantee, boxes, BoxEngineRole, boxLimitsName)
+		"Company's boxes namespace %s (RoleBinding %s, its box pods and Secrets, and ConfigMaps %s and %s), and keeps "+
+		"the grant's record until all of it is gone", grantee, boxes, BoxEngineRole, boxLimitsName, boxShapeName)
 	left, err := r.removeBoxEngine(ctx, boxes, lead)
 	switch {
 	case apierrors.IsForbidden(err):
@@ -558,7 +597,7 @@ func (r *CompanyReconciler) releaseBoxes(ctx context.Context, c *crewletaiv1alph
 }
 
 // removeBoxEngine deletes the engine's grant in the boxes namespace, the box
-// pods and Secrets it made there and the operator's ConfigMap, and says what
+// pods and Secrets it made there and the operator's ConfigMaps, and says what
 // a fresh look still finds, after lead, which says why: zero once all is
 // gone. A refusal of the manager's rights is the caller's to report.
 func (r *CompanyReconciler) removeBoxEngine(ctx context.Context, boxes, lead string) (grantLeft, error) {
@@ -572,76 +611,107 @@ func (r *CompanyReconciler) removeBoxEngine(ctx context.Context, boxes, lead str
 	return removing(lead, left, r.now()), nil
 }
 
-// boxLeft is one object a removal found still there, and the finalizers that
-// hold it where it is already being deleted.
+// boxLeft is one object a removal found still there: the node a pod was
+// placed on, and the finalizers that hold it where it is already being
+// deleted.
 type boxLeft struct {
 	name       string
+	node       string
 	deletedAt  *metav1.Time
 	finalizers []string
 }
 
-// removing says what a removal still waits for. Where every object left has
-// been deleting for longer than a box pod takes to stop, only finalizers hold
-// them, which the operator never removes: it names them and looks again at
-// the slower pace.
+// removing says what a removal still waits for. An object deleting for a
+// minute past its deletionTimestamp, which for a pod is already the end of
+// its grace period, is stuck: a finalizer holds it, which the operator never
+// removes, or its node never said its pod stopped. Where every object left
+// is stuck, it names what holds each and looks again at the slower pace.
 func removing(lead string, left []boxLeft, now time.Time) grantLeft {
 	names := make([]string, 0, len(left))
-	stuck := true
+	stuck, held, unheld := true, false, false
 	for _, l := range left {
-		name := l.name
+		var notes []string
+		if l.deletedAt != nil && l.node != "" {
+			notes = append(notes, "on node "+l.node)
+		}
 		if l.deletedAt != nil && len(l.finalizers) > 0 {
-			name += " (held by " + strings.Join(l.finalizers, ", ") + ")"
+			notes = append(notes, "held by "+strings.Join(l.finalizers, ", "))
+		}
+		name := l.name
+		if len(notes) > 0 {
+			name += " (" + strings.Join(notes, ", ") + ")"
 		}
 		names = append(names, name)
-		stuck = stuck && l.deletedAt != nil && len(l.finalizers) > 0 && now.Sub(l.deletedAt.Time) >= time.Minute
+		stuck = stuck && l.deletedAt != nil && now.Sub(l.deletedAt.Time) >= time.Minute
+		held = held || len(l.finalizers) > 0
+		unheld = unheld || len(l.finalizers) == 0
 	}
 	out := grantLeft{again: boxPodsWithdrawPoll, message: lead + ". Still there: " + ended(strings.Join(names, ", "))}
-	if stuck {
-		out.again = boxPodsResync
+	if !stuck {
+		return out
+	}
+	out.again = boxPodsResync
+	if held {
 		out.message += " A finalizer is removed by the party that set it, a meter say, never by the operator; " +
 			"where that party no longer runs, an administrator removes it."
+	}
+	if unheld {
+		out.message += " A pod past its grace period that no finalizer holds waits for its node to say it stopped; " +
+			"where the node is lost, the pod goes once the Node is deleted, or an administrator force-deletes it."
 	}
 	return out
 }
 
 // boxPodsLeft reads, from the API server, the operator's grant in the boxes
 // namespace, every box pod and Secret the engine made there and the
-// operator's ConfigMap, deleting each where remove is set (the grant first,
+// operator's ConfigMaps, deleting each where remove is set (the grant first,
 // so the engine makes nothing more there), and names them. An object of the
-// grant's or the ConfigMap's name that is not the operator's is not its to
+// grant's or a ConfigMap's name that is not the operator's is not its to
 // remove. A pod already being deleted is not deleted again.
 func (r *CompanyReconciler) boxPodsLeft(ctx context.Context, boxes string, remove bool) ([]boxLeft, error) {
 	var left []boxLeft
-	drop := func(kind string, obj *metav1.PartialObjectMetadata) error {
-		left = append(left, boxLeft{name: kind + " " + obj.Name, deletedAt: obj.DeletionTimestamp, finalizers: obj.Finalizers})
-		if !remove || obj.DeletionTimestamp != nil {
+	drop := func(kind string, obj client.Object, node string) error {
+		left = append(left, boxLeft{
+			name: kind + " " + obj.GetName(), node: node, deletedAt: obj.GetDeletionTimestamp(), finalizers: obj.GetFinalizers(),
+		})
+		if !remove || obj.GetDeletionTimestamp() != nil {
 			return nil
 		}
-		uid := obj.UID
+		uid := obj.GetUID()
 		if err := client.IgnoreNotFound(r.Delete(ctx, obj, client.Preconditions{UID: &uid})); err != nil {
-			return fmt.Errorf("deleting %s %s/%s: %w", kind, boxes, obj.Name, err)
+			return fmt.Errorf("deleting %s %s/%s: %w", kind, boxes, obj.GetName(), err)
 		}
 		return nil
 	}
 	if err := r.dropOperatorObject(ctx, boxes, rbacv1.SchemeGroupVersion.WithKind("RoleBinding"), BoxEngineRole, drop); err != nil {
 		return nil, err
 	}
-	for _, kind := range []string{"Pod", secretGVK.Kind} {
-		list := &metav1.PartialObjectMetadataList{}
-		list.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind(kind + "List"))
-		if err := r.APIReader.List(ctx, list, client.InNamespace(boxes), boxSelector); err != nil {
-			return nil, fmt.Errorf("listing the box %ss in %s: %w", kind, boxes, err)
-		}
-		for i := range list.Items {
-			obj := &list.Items[i]
-			obj.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind(kind))
-			if err := drop(kind, obj); err != nil {
-				return nil, err
-			}
+	// Whole pods, for the node each was placed on.
+	pods := &corev1.PodList{}
+	if err := r.APIReader.List(ctx, pods, client.InNamespace(boxes), boxSelector); err != nil {
+		return nil, fmt.Errorf("listing the box Pods in %s: %w", boxes, err)
+	}
+	for i := range pods.Items {
+		if err := drop("Pod", &pods.Items[i], pods.Items[i].Spec.NodeName); err != nil {
+			return nil, err
 		}
 	}
-	if err := r.dropOperatorObject(ctx, boxes, corev1.SchemeGroupVersion.WithKind("ConfigMap"), boxLimitsName, drop); err != nil {
-		return nil, err
+	secrets := &metav1.PartialObjectMetadataList{}
+	secrets.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("SecretList"))
+	if err := r.APIReader.List(ctx, secrets, client.InNamespace(boxes), boxSelector); err != nil {
+		return nil, fmt.Errorf("listing the box Secrets in %s: %w", boxes, err)
+	}
+	for i := range secrets.Items {
+		obj := &secrets.Items[i]
+		obj.SetGroupVersionKind(secretGVK)
+		if err := drop(secretGVK.Kind, obj, ""); err != nil {
+			return nil, err
+		}
+	}
+	for _, name := range []string{boxShapeName, boxLimitsName} {
+		if err := r.dropOperatorObject(ctx, boxes, corev1.SchemeGroupVersion.WithKind("ConfigMap"), name, drop); err != nil {
+			return nil, err
+		}
 	}
 	return left, nil
 }
@@ -650,7 +720,7 @@ func (r *CompanyReconciler) boxPodsLeft(ctx context.Context, boxes string, remov
 // namespace, read from the API server, where it is the operator's.
 func (r *CompanyReconciler) dropOperatorObject(
 	ctx context.Context, boxes string, gvk schema.GroupVersionKind, name string,
-	drop func(kind string, obj *metav1.PartialObjectMetadata) error,
+	drop func(kind string, obj client.Object, node string) error,
 ) error {
 	obj := &metav1.PartialObjectMetadata{}
 	obj.SetGroupVersionKind(gvk)
@@ -663,7 +733,7 @@ func (r *CompanyReconciler) dropOperatorObject(
 	case obj.Labels[managedByLabel] != FieldOwner:
 		return nil
 	}
-	return drop(gvk.Kind, obj)
+	return drop(gvk.Kind, obj, "")
 }
 
 // sweepBoxPods deletes, in the boxes namespace, the box pods whose engine

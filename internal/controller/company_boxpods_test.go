@@ -51,10 +51,18 @@ func boxPodsClass() *crewletaiv1alpha1.EngineClass {
 	}}
 }
 
+// boxPodsTestNow is the clock of the box pods tests, when the meter of
+// meteredCompany counted its totals.
+var boxPodsTestNow = time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+
 // meteredCompany is a Company with ceilings of these limits, by name, and
-// the meter's totals of spent and committed, by name.
+// the meter's totals of spent and committed, by name, counted at
+// boxPodsTestNow.
 func meteredCompany(ceilings map[string]int64, totals map[string][2]int64) *crewletaiv1alpha1.Company {
 	c := &crewletaiv1alpha1.Company{Namespace: recordsNS, Name: nsCompany}
+	if totals != nil {
+		c.Status.Meter.ObservedAt = &metav1.Time{Time: boxPodsTestNow}
+	}
 	for _, name := range sortedKeys(ceilings) {
 		c.Spec.BoxCeilings = append(c.Spec.BoxCeilings, crewletaiv1alpha1.BoxCeiling{Name: name, Limit: new(ceilings[name])})
 	}
@@ -104,7 +112,7 @@ func TestACeilingClosesTheQuotaAndItsMoveOpensIt(t *testing.T) {
 	if q := class.Spec.Namespaces.PerCompany.Boxes.Quota[corev1.ResourcePods]; q.String() != "8" {
 		t.Errorf("closing the quota wrote the class's pods to %s", q.String())
 	}
-	condition := boxesOpen(reached)
+	condition := boxesOpen(reached, boxPodsTestNow)
 	if condition.Status != metav1.ConditionFalse || condition.Reason != crewletaiv1alpha1.ReasonCeilingReached ||
 		!strings.Contains(condition.Message, "compute (351000 spent and 9000 committed of 360000)") ||
 		strings.Contains(condition.Message, totalBoxSeconds) {
@@ -116,19 +124,19 @@ func TestACeilingClosesTheQuotaAndItsMoveOpensIt(t *testing.T) {
 	if got := pods(moved); got != "8" {
 		t.Errorf("a ceiling moved above its total leaves the quota's pods at %s, want the class's 8", got)
 	}
-	if c := boxesOpen(moved); c.Status != metav1.ConditionTrue || c.Reason != crewletaiv1alpha1.ReasonWithinCeilings {
+	if c := boxesOpen(moved, boxPodsTestNow); c.Status != metav1.ConditionTrue || c.Reason != crewletaiv1alpha1.ReasonWithinCeilings {
 		t.Errorf("a ceiling above its total: %+v", c)
 	}
 
 	removed := reached.DeepCopy()
 	removed.Spec.BoxCeilings = nil
-	if got, c := pods(removed), boxesOpen(removed); got != "8" || c.Reason != crewletaiv1alpha1.ReasonNoCeilings {
+	if got, c := pods(removed), boxesOpen(removed, boxPodsTestNow); got != "8" || c.Reason != crewletaiv1alpha1.ReasonNoCeilings {
 		t.Errorf("no ceiling: pods %s, %+v; want 8 and NoCeilings", got, c)
 	}
 
 	unmetered := meteredCompany(map[string]int64{ceilingCompute: 360000, ceilingGPU: 0},
 		map[string][2]int64{ceilingCompute: {1, 1}})
-	if got, c := pods(unmetered), boxesOpen(unmetered); got != "8" || c.Status != metav1.ConditionTrue ||
+	if got, c := pods(unmetered), boxesOpen(unmetered, boxPodsTestNow); got != "8" || c.Status != metav1.ConditionTrue ||
 		c.Reason != crewletaiv1alpha1.ReasonUnmetered || !strings.Contains(c.Message, ceilingGPU) {
 		t.Errorf("a ceiling without a total: pods %s, %+v; want 8 and Unmetered naming it", got, c)
 	}
@@ -158,6 +166,7 @@ func TestACeilingClosesTheQuotaAndItsMoveOpensIt(t *testing.T) {
 
 	// The engine's own fixture, as it parses it.
 	engineFixture := meteredCompany(map[string]int64{"box-hours": 100}, map[string][2]int64{"box-hours": {98, 3}})
+	engineFixture.Status.Meter.ObservedAt = nil
 	got, err := boxLimitsJSON(engineFixture)
 	if err != nil {
 		t.Fatal(err)
@@ -178,20 +187,84 @@ func TestACeilingClosesTheQuotaAndItsMoveOpensIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `{"closed":false,"ceilings":[]}`; string(got) != want {
+	if want := `{"closed":false,"ceilings":[],"observed_at":"2026-12-05T10:00:00Z"}`; string(got) != want {
 		t.Errorf("limits.json without ceilings = %s, want %s", got, want)
 	}
 }
 
-// TestBoxCeilingsDecidedPassesWhatTheCeilingsDecide passes a meter's write
-// that opens or closes the quota, or meters a ceiling that was not, and
-// none that only moves the totals.
+// TestAStaleMeterIsSaidAndDecidesAsItsTotals: while a ceiling has a total
+// and the meter counted the totals more than five minutes ago, or never said
+// when, BoxesOpen says MeterStale with the time they were counted, and stays
+// True or False, and the quota open or closed, as the totals decide. A meter
+// that wrote no total of any ceiling is Unmetered, however old, and a Company
+// without ceilings has nothing for a meter to be stale about.
 //
-// Mutation: compare the totals, or pass nothing, and this fails.
+// Mutation: close the quota on a stale meter, take an unset observedAt for a
+// fresh one, or say the age instead of the time, and this fails.
+func TestAStaleMeterIsSaidAndDecidesAsItsTotals(t *testing.T) {
+	t.Parallel()
+	class := boxPodsClass()
+	counted := func(c *crewletaiv1alpha1.Company, ago time.Duration) *crewletaiv1alpha1.Company {
+		c.Status.Meter.ObservedAt = &metav1.Time{Time: boxPodsTestNow.Add(-ago)}
+		return c
+	}
+	later := boxPodsTestNow.Add(time.Hour)
+	for _, tc := range []struct {
+		name       string
+		company    *crewletaiv1alpha1.Company
+		status     metav1.ConditionStatus
+		reason     string
+		says, pods string
+	}{
+		{"within its ceilings", counted(meteredCompany(map[string]int64{ceilingCompute: 100},
+			map[string][2]int64{ceilingCompute: {10, 10}}), 6*time.Minute),
+			metav1.ConditionTrue, crewletaiv1alpha1.ReasonMeterStale, "at 2026-12-05T09:54:00Z", "8"},
+		{"at a ceiling", counted(meteredCompany(map[string]int64{ceilingCompute: 100},
+			map[string][2]int64{ceilingCompute: {90, 10}}), 6*time.Minute),
+			metav1.ConditionFalse, crewletaiv1alpha1.ReasonMeterStale, "Reached: compute", "0"},
+		{"five minutes old", counted(meteredCompany(map[string]int64{ceilingCompute: 100},
+			map[string][2]int64{ceilingCompute: {10, 10}}), 5*time.Minute),
+			metav1.ConditionTrue, crewletaiv1alpha1.ReasonWithinCeilings, "below it", "8"},
+		{"never said when", func() *crewletaiv1alpha1.Company {
+			c := meteredCompany(map[string]int64{ceilingCompute: 100}, map[string][2]int64{ceilingCompute: {10, 10}})
+			c.Status.Meter.ObservedAt = nil
+			return c
+		}(), metav1.ConditionTrue, crewletaiv1alpha1.ReasonMeterStale, "(observedAt)", "8"},
+		{"metering no ceiling", counted(meteredCompany(map[string]int64{ceilingCompute: 100},
+			map[string][2]int64{totalBoxSeconds: {10, 10}}), time.Hour),
+			metav1.ConditionTrue, crewletaiv1alpha1.ReasonUnmetered, ceilingCompute, "8"},
+		{"without ceilings", counted(meteredCompany(nil, map[string][2]int64{ceilingCompute: {10, 10}}), time.Hour),
+			metav1.ConditionTrue, crewletaiv1alpha1.ReasonNoCeilings, "sets no box ceiling", "8"},
+	} {
+		c := boxesOpen(tc.company, boxPodsTestNow)
+		if c.Status != tc.status || c.Reason != tc.reason || !strings.Contains(c.Message, tc.says) {
+			t.Errorf("%s: %+v, want %s %s saying %q", tc.name, c, tc.status, tc.reason, tc.says)
+		}
+		if q := boxesQuota(tc.company, class)[corev1.ResourcePods]; q.String() != tc.pods {
+			t.Errorf("%s: the quota's pods are %s, want %s", tc.name, q.String(), tc.pods)
+		}
+		if again := boxesOpen(tc.company, later); tc.reason == crewletaiv1alpha1.ReasonMeterStale && again.Message != c.Message {
+			t.Errorf("%s: the message moves with the clock: %q, then %q", tc.name, c.Message, again.Message)
+		}
+	}
+}
+
+// TestBoxCeilingsDecidedPassesWhatTheCeilingsDecide passes a meter's write
+// that opens or closes the quota, meters a ceiling that was not, or brings a
+// stale meter back, and none that only moves the totals or when they were
+// counted.
+//
+// Mutation: compare the totals or observedAt, or pass nothing, and this fails.
 func TestBoxCeilingsDecidedPassesWhatTheCeilingsDecide(t *testing.T) {
 	t.Parallel()
 	update := func(old, updated *crewletaiv1alpha1.Company) bool {
-		return boxCeilingsDecided().Update(event.UpdateEvent{ObjectOld: old, ObjectNew: updated})
+		return boxCeilingsDecided(func() time.Time { return boxPodsTestNow }).
+			Update(event.UpdateEvent{ObjectOld: old, ObjectNew: updated})
+	}
+	countedAt := func(c *crewletaiv1alpha1.Company, ago time.Duration) *crewletaiv1alpha1.Company {
+		c = c.DeepCopy()
+		c.Status.Meter.ObservedAt = &metav1.Time{Time: boxPodsTestNow.Add(-ago)}
+		return c
 	}
 	within := meteredCompany(map[string]int64{ceilingCompute: 100}, map[string][2]int64{ceilingCompute: {10, 10}})
 	moved := meteredCompany(map[string]int64{ceilingCompute: 100}, map[string][2]int64{ceilingCompute: {20, 10}})
@@ -205,6 +278,12 @@ func TestBoxCeilingsDecidedPassesWhatTheCeilingsDecide(t *testing.T) {
 	}
 	if !update(unmetered, within) {
 		t.Error("a write that meters a ceiling does not pass")
+	}
+	if update(countedAt(within, time.Minute), within) || update(countedAt(within, 7*time.Minute), countedAt(within, 6*time.Minute)) {
+		t.Error("a write that only moves when the totals were counted passes")
+	}
+	if !update(countedAt(within, 6*time.Minute), within) || !update(within, countedAt(within, 6*time.Minute)) {
+		t.Error("a write that makes the meter stale or fresh does not pass")
 	}
 }
 
@@ -347,5 +426,79 @@ func TestTheDocumentWaitsForTheBoxesNamespace(t *testing.T) {
 	}
 	if run.objectsChecked || run.doc != nil {
 		t.Error("the document was rendered before status.namespaces named the boxes namespace")
+	}
+}
+
+// TestRemovingSaysWhatHoldsWhatIsLeft: a removal looks again soon while what
+// it removes may still stop, and once every object left has been deleting a
+// minute past its deletionTimestamp (for a pod, the end of its grace period)
+// it looks every minute and says what holds each: a finalizer, or the node a
+// pod no finalizer holds was placed on.
+//
+// Mutation: hold a pod stuck only where a finalizer holds it, or leave out its
+// node, and this fails.
+func TestRemovingSaysWhatHoldsWhatIsLeft(t *testing.T) {
+	t.Parallel()
+	const lead = "Removing"
+	deleting := func(ago time.Duration) *metav1.Time { return &metav1.Time{Time: boxPodsTestNow.Add(-ago)} }
+	lost := boxLeft{name: "Pod box-a", node: "node-1", deletedAt: deleting(61 * time.Second)}
+	held := boxLeft{name: "Pod box-b", deletedAt: deleting(2 * time.Minute), finalizers: []string{"meter.example.com/usage"}}
+	for _, tc := range []struct {
+		name  string
+		left  []boxLeft
+		again time.Duration
+		says  []string
+		not   []string
+	}{
+		{"a pod just past its grace period", []boxLeft{{name: "Pod box-a", node: "node-1", deletedAt: deleting(30 * time.Second)}},
+			boxPodsWithdrawPoll, []string{"Pod box-a (on node node-1)"}, []string{"force-deletes"}},
+		{"a pod whose node never said it stopped", []boxLeft{lost}, boxPodsResync,
+			[]string{"Pod box-a (on node node-1)", "force-deletes it"}, []string{"A finalizer"}},
+		{"a pod a finalizer holds", []boxLeft{held}, boxPodsResync,
+			[]string{"Pod box-b (held by meter.example.com/usage)", "an administrator removes it"}, []string{"force-deletes"}},
+		{"both", []boxLeft{lost, held}, boxPodsResync, []string{"force-deletes it", "an administrator removes it"}, nil},
+		{"one not yet deleting", []boxLeft{held, {name: "Secret box-c"}}, boxPodsWithdrawPoll,
+			[]string{"Secret box-c."}, []string{"an administrator"}},
+	} {
+		got := removing(lead, tc.left, boxPodsTestNow)
+		if got.again != tc.again {
+			t.Errorf("%s: looks again in %s, want %s", tc.name, got.again, tc.again)
+		}
+		for _, want := range tc.says {
+			if !strings.Contains(got.message, want) {
+				t.Errorf("%s: %q does not say %q", tc.name, got.message, want)
+			}
+		}
+		for _, unwanted := range tc.not {
+			if strings.Contains(got.message, unwanted) {
+				t.Errorf("%s: %q says %q", tc.name, got.message, unwanted)
+			}
+		}
+	}
+}
+
+// TestBoxesNeverReachTheAPIServer: under box pods the API server's endpoints
+// are kept out of every family the boxes may reach outside the cluster, and
+// open none of their own: a family no exceptCIDRs name stays closed.
+//
+// Mutation: add the API server's blocks before choosing the families, or
+// leave them out, and this fails.
+func TestBoxesNeverReachTheAPIServer(t *testing.T) {
+	t.Parallel()
+	const cluster, node, service = "10.0.0.0/8", "172.18.0.2/32", "10.0.0.1/32"
+	apiServer := []string{service, node, "fd00::1/128"}
+	open := &crewletaiv1alpha1.NetworkPolicyEgress{ExceptCIDRs: []string{cluster, node}}
+	rules := boxEgress(open, &crewletaiv1alpha1.NetworkPolicyEgress{}, apiServer)
+	if len(rules) != 1 || len(rules[0].To) != 1 || rules[0].To[0].IPBlock == nil {
+		t.Fatalf("an IPv4 exceptCIDRs gives %d rules, want one of one IPv4 block", len(rules))
+	}
+	block := rules[0].To[0].IPBlock
+	if want := []string{metadataIPv4, cluster, node, service}; *block.CIDR != anyIPv4 ||
+		!slices.Equal(block.Except, want) {
+		t.Errorf("the boxes reach %s except %v, want %s except %v", *block.CIDR, block.Except, anyIPv4, want)
+	}
+	none := &crewletaiv1alpha1.NetworkPolicyEgress{}
+	if rules := boxEgress(none, none, apiServer); len(rules) != 0 {
+		t.Errorf("the API server's endpoints alone open %d egress rules for the boxes, want none", len(rules))
 	}
 }

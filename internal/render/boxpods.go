@@ -1,6 +1,11 @@
 package render
 
 import (
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+
 	corev1 "k8s.io/api/core/v1"
 
 	"github.com/crewlet/crewlet-operator/api/v1alpha1"
@@ -21,6 +26,47 @@ const sandboxKubernetes = "kubernetes"
 
 // mebibyte is the unit a box's memory is written in.
 const mebibyte = 1 << 20
+
+// BoxShapeName is the ConfigMap the operator writes in a company's boxes
+// namespace under box pods: the shape every box pod there must have, which
+// the admission policy crewlet-operator-box-pods reads as its parameters.
+const BoxShapeName = "crewlet-box-shape"
+
+// The keys of BoxShapeName's data. A list is one item per line, since an
+// admission policy's CEL reads strings and decodes no JSON; a toleration is
+// key|operator|value|effect, the way the policy spells a pod's.
+const (
+	BoxShapeImage         = "image"
+	BoxShapeRuntimeClass  = "runtimeClassName"
+	BoxShapeMaxRunSeconds = "maxRunSeconds"
+	BoxShapeNodeSelector  = "nodeSelector"
+	BoxShapeTolerations   = "tolerations"
+	BoxShapeFinalizers    = "finalizers"
+)
+
+// BoxShape is BoxShapeName's data for class: the image, RuntimeClass, hard
+// time limit, node selector (key=value), tolerations and finalizers every box
+// pod in its companies' boxes namespaces must have, as its document gives
+// them to the engine.
+func BoxShape(class *v1alpha1.EngineClass) map[string]string {
+	s := &class.Spec.BoxPods
+	selector := make([]string, 0, len(s.NodeSelector))
+	for _, key := range slices.Sorted(maps.Keys(s.NodeSelector)) {
+		selector = append(selector, key+"="+s.NodeSelector[key])
+	}
+	tolerations := make([]string, 0, len(s.Tolerations))
+	for _, t := range s.Tolerations {
+		tolerations = append(tolerations, strings.Join([]string{t.Key, string(t.Operator), t.Value, string(t.Effect)}, "|"))
+	}
+	return map[string]string{
+		BoxShapeImage:         s.Image,
+		BoxShapeRuntimeClass:  s.RuntimeClassName,
+		BoxShapeMaxRunSeconds: strconv.FormatInt(int64(s.MaxRunSeconds), 10),
+		BoxShapeNodeSelector:  strings.Join(selector, "\n"),
+		BoxShapeTolerations:   strings.Join(tolerations, "\n"),
+		BoxShapeFinalizers:    strings.Join(s.Finalizers, "\n"),
+	}
+}
 
 // UsesBoxPods reports whether class has its companies' engines start their
 // boxes as pods: its boxPods names an image, which the API requires of it.

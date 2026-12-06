@@ -1779,17 +1779,21 @@ var _ = Describe("A class's per-company namespaces", func() {
 		}
 	}
 	// meter writes status.meter as a meter does, with server-side apply as
-	// usage-meter: the total compute and a total of the meter's own.
-	meter := func(c *crewletaiv1alpha1.Company, spent, committed int64) {
+	// usage-meter: the total compute, with the window before it, and a total
+	// of the meter's own, counted now, to the second. It returns when.
+	meter := func(c *crewletaiv1alpha1.Company, spent, committed int64) time.Time {
 		GinkgoHelper()
+		counted := time.Now().UTC().Truncate(time.Second)
 		apply := fmt.Sprintf(`{"apiVersion": %q, "kind": "Company", "metadata": {"name": %q, "namespace": %q},
-			"status": {"meter": {"observedAt": "2026-12-05T10:00:00Z", "totals": [
-				{"name": "compute", "windowStart": "2026-12-01T00:00:00Z", "spent": %d, "committed": %d},
-				{"name": "box-seconds", "windowStart": "2026-12-01T00:00:00Z", "spent": %d, "committed": 0}],
-				"pending": [{"uid": "0f6c1d2e-pod"}]}}}`,
-			crewletaiv1alpha1.GroupVersion.String(), c.Name, c.Namespace, spent, committed, int64(1)<<40)
+			"status": {"meter": {"observedAt": %q, "totals": [
+				{"name": "compute", "windowStart": "2026-12-01T00:00:00Z", "spent": %d, "committed": %d,
+					"previous": {"windowStart": "2026-11-01T00:00:00Z", "spent": 42}},
+				{"name": "box-seconds", "windowStart": "2026-12-01T00:00:00Z", "spent": %d, "committed": 0}]}}}`,
+			crewletaiv1alpha1.GroupVersion.String(), c.Name, c.Namespace, counted.Format(time.RFC3339),
+			spent, committed, int64(1)<<40)
 		Expect(k8sClient.Status().Patch(ctx, c.DeepCopy(), client.RawPatch(types.ApplyPatchType, []byte(apply)),
 			client.FieldOwner(usageMeterManager), client.ForceOwnership)).To(Succeed())
+		return counted
 	}
 	boxesOpenOf := func(c *crewletaiv1alpha1.Company) *metav1.Condition {
 		GinkgoHelper()
@@ -1828,6 +1832,10 @@ var _ = Describe("A class's per-company namespaces", func() {
 		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, client.ObjectKey{Namespace: workload, Name: BoxEngineRole}, &rbacv1.RoleBinding{}))).
 			To(BeTrue(), "the engine is granted its workload namespace")
 		Expect(limitsOf(boxes)).To(Equal(`{"closed":false,"ceilings":[]}`))
+		shape := &corev1.ConfigMap{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: boxes, Name: boxShapeName}, shape)).To(Succeed())
+		Expect(shape.Data).To(Equal(render.BoxShape(class)))
+		Expect(shape.Labels).To(HaveKeyWithValue(managedByLabel, FieldOwner))
 
 		set := &appsv1.StatefulSet{}
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: workload, Name: dataStatefulSetName(got)}, set)).To(Succeed())
@@ -1874,12 +1882,26 @@ var _ = Describe("A class's per-company namespaces", func() {
 		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonUnmetered))
 		Expect(quotaPods(boxes)).To(Equal("8"))
 
-		meter(c, 351000, 9000)
+		counted := meter(c, 351000, 9000)
 		got = reconciled(c)
 		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonCeilingReached))
 		Expect(quotaPods(boxes)).To(Equal("0"))
 		Expect(limitsOf(boxes)).To(Equal(`{"closed":true,"ceilings":[{"name":"compute","limit":"360000","spent":"351000",` +
-			`"committed":"9000","reached":true}],"observed_at":"2026-12-05T10:00:00Z"}`))
+			`"committed":"9000","reached":true}],"observed_at":"` + counted.Format(time.RFC3339) + `"}`))
+
+		By("a Company with box pods is looked at again within a minute, so a meter that stops is said")
+		res, resErr := newReconciler().Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
+		Expect(resErr).NotTo(HaveOccurred())
+		Expect(res.RequeueAfter).To(And(BeNumerically(">", 0), BeNumerically("<=", boxPodsResync)))
+
+		By("a meter that stopped writing")
+		stale := newReconciler()
+		stale.Clock = func() time.Time { return counted.Add(6 * time.Minute) }
+		got = reconciledBy(stale, c)
+		Expect(boxesOpenOf(got).Status).To(Equal(metav1.ConditionFalse))
+		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonMeterStale))
+		Expect(boxesOpenOf(got).Message).To(ContainSubstring("at " + counted.Format(time.RFC3339)))
+		Expect(quotaPods(boxes)).To(Equal("0"), "a stale meter opened the quota")
 
 		By("the config reconciler's own status write")
 		run := &configRun{
@@ -1894,7 +1916,10 @@ var _ = Describe("A class's per-company namespaces", func() {
 		got = reconciled(c)
 		Expect(got.Status.Meter.Totals).To(HaveLen(2))
 		Expect(got.Status.Meter.Totals[0].Spent).To(HaveValue(Equal(int64(351000))))
-		Expect(got.Status.Meter.Pending).To(Equal([]crewletaiv1alpha1.BoxMeterPending{{UID: "0f6c1d2e-pod"}}))
+		Expect(got.Status.Meter.Totals[0].Previous.Spent).To(HaveValue(Equal(int64(42))))
+		Expect(got.Status.Meter.ObservedAt).NotTo(BeNil())
+		Expect(got.Status.Meter.ObservedAt.Time.Equal(counted)).To(BeTrue(), "observedAt is %s, want %s",
+			got.Status.Meter.ObservedAt, counted)
 		var meterOwners []string
 		for _, entry := range got.ManagedFields {
 			if entry.Subresource == "status" && entry.FieldsV1 != nil && strings.Contains(entry.FieldsV1.GetRawString(), `"f:meter"`) {
@@ -1981,7 +2006,7 @@ var _ = Describe("A class's per-company namespaces", func() {
 			name string
 			obj  client.Object
 		}{
-			{BoxEngineRole, &rbacv1.RoleBinding{}}, {boxLimitsName, &corev1.ConfigMap{}},
+			{BoxEngineRole, &rbacv1.RoleBinding{}}, {boxLimitsName, &corev1.ConfigMap{}}, {boxShapeName, &corev1.ConfigMap{}},
 			{pod.Name, &corev1.Pod{}}, {pod.Name, &corev1.Secret{}},
 		} {
 			err := k8sClient.Get(ctx, client.ObjectKey{Namespace: boxes, Name: gone.name}, gone.obj)

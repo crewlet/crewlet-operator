@@ -910,25 +910,8 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `observedAt` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | observedAt is when the meter counted the totals. |  | Optional: \{\} <br /> |
+| `observedAt` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | observedAt is when the meter counted the totals. While a ceiling<br />has a total and observedAt is unset or more than five minutes old,<br />BoxesOpen reports MeterStale. |  | Optional: \{\} <br /> |
 | `totals` _[BoxMeterTotal](#boxmetertotal) array_ | totals are the meter's running totals, by name. A total with no<br />ceiling of its name is the meter's own, which the operator ignores. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
-| `pending` _[BoxMeterPending](#boxmeterpending) array_ | pending are the box pods the meter has recorded and not yet released,<br />by UID: the meter's own record, which the operator does not read. |  | MaxItems: 256 <br />Optional: \{\} <br /> |
-
-
-#### BoxMeterPending
-
-
-
-BoxMeterPending is a box pod a meter has recorded and not yet released.
-
-
-
-_Appears in:_
-- [BoxMeter](#boxmeter)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `uid` _string_ | uid is the pod's UID. |  | MaxLength: 128 <br />MinLength: 1 <br />Required: \{\} <br /> |
 
 
 #### BoxMeterPreviousWindow

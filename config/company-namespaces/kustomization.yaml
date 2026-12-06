@@ -1,10 +1,12 @@
 # The manager's rights for EngineClasses with namespaces mode PerCompany
-# (ADR-0009), and the admission policy that keeps everyone else off the
-# labels it tells their namespaces by, kept out of config/default so that an install that uses no
-# such class never holds them. Apply it beside dist/install.yaml with
-# kubectl apply -k config/company-namespaces, or set the chart's
-# companyNamespaces.enabled.
+# (ADR-0009), the admission policy that keeps everyone else off the labels it
+# tells their namespaces by, and the one that holds every pod of a boxes
+# namespace to its class's box shape (ADR-0014), kept out of config/default so
+# that an install that uses no such class never holds them. Apply it beside
+# dist/install.yaml with kubectl apply -k config/company-namespaces, or set the
+# chart's companyNamespaces.enabled.
 resources:
 - role.yaml
 - box_engine_role.yaml
 - labels_policy.yaml
+- box_pods_policy.yaml

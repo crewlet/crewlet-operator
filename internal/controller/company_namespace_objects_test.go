@@ -140,7 +140,9 @@ func TestClassObjectsRefuseWhatTheSchemaCannotSee(t *testing.T) {
 		}), "objects[1] (ConfigMap " + policyName + ") sets metadata.finalizers and status", false},
 		{"too many bytes", big, fmt.Sprintf("objects[1] holds %d bytes", len(big.Manifest.Raw)), false},
 		{"the box ceilings' name", objectOf(configMapGVK, boxLimitsName),
-			"objects[1] (ConfigMap " + boxLimitsName + ") takes the name of the ConfigMap the operator keeps", false},
+			"objects[1] (ConfigMap " + boxLimitsName + ") takes the name of a ConfigMap the operator keeps", false},
+		{"the box shape's name", objectOf(configMapGVK, boxShapeName),
+			"objects[1] (ConfigMap " + boxShapeName + ") takes the name of a ConfigMap the operator keeps", false},
 	} {
 		_, refusal, err := classObjects(mapper, class(nil, []crewletaiv1alpha1.NamespaceObject{policy, c.object}))
 		if err != nil {
