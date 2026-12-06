@@ -5,9 +5,13 @@ import (
 	"slices"
 	"testing"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/event"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
 )
@@ -46,6 +50,75 @@ func TestAClassChangeQueuesTheCompaniesItGoverns(t *testing.T) {
 	slices.Sort(got)
 	if want := []string{"moved-away", "names-it", "names-none"}; !slices.Equal(got, want) {
 		t.Errorf("a change of EngineClass %s queues %v, want %v", changed, got, want)
+	}
+}
+
+// TestAWebhooksHostChangeQueuesTheCompaniesItDecides: a change of a Company's
+// webhooks host record, or its deletion, queues the Company itself, whose own
+// watch passes no status-only change such as an administrator's clear, the
+// Companies that record the same host, and those held back by a holder
+// (WebhooksHostInUse); an update that keeps the record queues none.
+func TestAWebhooksHostChangeQueuesTheCompaniesItDecides(t *testing.T) {
+	scheme := runtime.NewScheme()
+	if err := clientgoscheme.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	if err := crewletaiv1alpha1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	const host = "nimbus.tenant-a.example.com"
+	company := func(name, record, reason string) *crewletaiv1alpha1.Company {
+		c := &crewletaiv1alpha1.Company{Namespace: testTenant, Name: name, UID: types.UID(name)}
+		c.Status.Endpoints.WebhooksHost = record
+		if reason != "" {
+			c.Status.Conditions = []metav1.Condition{{
+				Type: crewletaiv1alpha1.ConditionExposed, Status: metav1.ConditionFalse, Reason: reason,
+				Message: reason, LastTransitionTime: metav1.Now(),
+			}}
+		}
+		return c
+	}
+	// The holder as the cache serves it once an administrator cleared its record.
+	reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(
+		company("holder", "", ""),
+		company("held", "", crewletaiv1alpha1.ReasonWebhooksHostInUse),
+		company("same-host", host, ""),
+		company("elsewhere", "other.tenant-a.example.com", crewletaiv1alpha1.ReasonRouteNotAccepted),
+	).Build()
+	r := &CompanyReconciler{Client: reader}
+	names := func(requests []reconcile.Request) []string {
+		got := make([]string, 0, len(requests))
+		for _, request := range requests {
+			got = append(got, request.Name)
+		}
+		slices.Sort(got)
+		return got
+	}
+	recorded, cleared := company("holder", host, ""), company("holder", "", "")
+	if got, want := names(r.companiesOnWebhooksHost(context.Background(), recorded)), []string{"held", "holder", "same-host"}; !slices.Equal(got, want) {
+		t.Errorf("the holder as it was queues %v, want %v", got, want)
+	}
+	if got, want := names(r.companiesOnWebhooksHost(context.Background(), cleared)), []string{"held", "holder"}; !slices.Equal(got, want) {
+		t.Errorf("the holder as it is queues %v, want %v", got, want)
+	}
+
+	changed := webhooksHostChanged()
+	edited := recorded.DeepCopy()
+	edited.Generation++
+	for _, c := range []struct {
+		name string
+		got  bool
+		want bool
+	}{
+		{"the record cleared", changed.Update(event.UpdateEvent{ObjectOld: recorded, ObjectNew: cleared}), true},
+		{"the record made", changed.Update(event.UpdateEvent{ObjectOld: cleared, ObjectNew: recorded}), true},
+		{"the record kept", changed.Update(event.UpdateEvent{ObjectOld: recorded, ObjectNew: edited}), false},
+		{"the holder deleted", changed.Delete(event.DeleteEvent{Object: recorded}), true},
+		{"a Company created", changed.Create(event.CreateEvent{Object: recorded}), false},
+	} {
+		if c.got != c.want {
+			t.Errorf("%s: webhooksHostChanged = %v, want %v", c.name, c.got, c.want)
+		}
 	}
 }
 

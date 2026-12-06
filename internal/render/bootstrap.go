@@ -88,7 +88,7 @@ const (
 	//
 	// Every data pod opens it, whether or not its class routes anything to
 	// it: which routes the engine serves where is then a fact about the pod
-	// that the class's exposure cannot change, so the API's route never
+	// that the class's exposure cannot change, so the API port never
 	// serves /webhooks/, and a pod nothing routes to serves its public
 	// routes to nobody, which is what the class's NetworkPolicy and the
 	// absence of a route already make of them. Crewlet requires the
@@ -371,6 +371,11 @@ type operateDoc struct {
 // OperatePrefix is the path prefix of the engine's operate routes
 // (Crewlet's auth.OperatePrefix), which no route of the operator forwards.
 const OperatePrefix = "/operate/"
+
+// WebhookPrefix is the path prefix of the vendors' webhooks on the public
+// listener (Crewlet's auth.WebhookPrefix): the one prefix a class whose
+// webhooks share the API's host routes there.
+const WebhookPrefix = "/webhooks/"
 
 // OperateBackupDir is where an operate backup is written: on the data volume,
 // beside the store it copies, a new directory per backup.

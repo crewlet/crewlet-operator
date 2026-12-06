@@ -1138,15 +1138,21 @@ type CompanyTopology struct {
 // +kubebuilder:validation:MinProperties=1
 type CompanyExposure struct {
 	// publicBaseURL is the HTTPS address vendors deliver webhooks to,
-	// overriding the one the class's webhooks.hostname derives. A seat's
+	// overriding the one the class's routes derive: https://<hostname> of
+	// webhooks.hostname, or under webhooks.mode APIHost
+	// https://<status.endpoints.webhooksHost>. A seat's
 	// executor run never dials it: its box, on a data pod or a seat pod,
 	// calls the seat's tools and exports its traces on its own pod's
 	// listener, on loopback. Required when the class's webhooks.mode is
 	// External, where something outside the operator (a relay, an API
 	// gateway) forwards it to the engine's public listener. A trailing '/'
 	// is dropped, as Crewlet drops it. Crewlet's api.public.external_url, in
-	// the data pod's crewlet.yaml, which the engine reads only at start:
-	// changing it restarts the data pod.
+	// the data pod's crewlet.yaml, which the engine reads only at start.
+	//
+	// It is immutable once set, and cannot be removed: every vendor keeps
+	// the webhook addresses the engine built on it, so a new address would
+	// need every hook registered again. Set it when the Company is created,
+	// or leave it unset for the class's routes to derive it.
 	// Its host is a name, an IPv4
 	// address or an IPv6 address in brackets, followed by at most one port,
 	// 1 to 65535: Crewlet refuses to start on any other, but for an IPv6
@@ -1165,6 +1171,7 @@ type CompanyExposure struct {
 	// +kubebuilder:validation:XValidation:rule="!self.matches('^[^:/?#]+://[^/?#]*@')",message="publicBaseURL may not hold a user name or password: a credential is named through a Secret, never written into an address"
 	// +kubebuilder:validation:XValidation:rule="!self.contains('?') && !self.contains('#')",message="publicBaseURL may not have a query or a fragment: Crewlet builds every webhook address by appending a path to it"
 	// +kubebuilder:validation:XValidation:rule="!self.matches('[$][{][A-Za-z_][A-Za-z0-9_]*[}]')",message="publicBaseURL may not hold a ${NAME} reference: the operator refuses every one it did not write, since in many fields the engine resolves one from its own secret store and environment, which hold credentials that are not this object's to name"
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="publicBaseURL is immutable once set: vendors keep every webhook address the engine built on it"
 	PublicBaseURL string `json:"publicBaseURL,omitempty"`
 
 	// dashboardBaseURL is where a browser reaches the engine: its dashboard,
@@ -1367,6 +1374,7 @@ type CompanyObjects struct {
 // integrations are objects of their own that name the Company in their
 // spec.companyRef.
 // +kubebuilder:validation:XValidation:rule="!has(self.knowledge) || !has(self.knowledge.vectors) || !self.knowledge.vectors || has(self.embeddings)",message="knowledge.vectors needs spec.embeddings: there is nothing to compute an embedding with"
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.exposure) || !has(oldSelf.exposure.publicBaseURL) || (has(self.exposure) && has(self.exposure.publicBaseURL))",message="exposure.publicBaseURL cannot be removed once set: vendors keep every webhook address the engine built on it",fieldPath=".exposure.publicBaseURL"
 type CompanySpec struct {
 	// engineClassName is the EngineClass the company runs with. Unset uses
 	// the class annotated crewlet.ai/is-default-class=true.
@@ -1995,7 +2003,9 @@ type CompanyEndpoints struct {
 
 	// publicBaseURL is the address vendors deliver webhooks to, when the
 	// company has one: spec.exposure.publicBaseURL, or https://<hostname>
-	// from the class's webhooks.hostname. It reaches the engine's public
+	// from the class's webhooks.hostname, or under webhooks.mode APIHost
+	// https://<webhooksHost>, which stays when the API's host moves. It
+	// reaches the engine's public
 	// listener, and every vendor route is a path under it, such as
 	// /webhooks/forge for an Atlassian Forge relay. Unset while the class's
 	// webhooks.mode is None, which exposes nothing, and under External
@@ -2006,6 +2016,24 @@ type CompanyEndpoints struct {
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=2048
 	PublicBaseURL string `json:"publicBaseURL,omitempty"`
+
+	// webhooksHost is the host a class whose webhooks.mode is APIHost takes
+	// the vendors' webhooks on for this Company: the host of the API's route
+	// when the operator first reconciled the Company under that mode, before
+	// any route is accepted. It is kept when the API's host moves, as a
+	// change of the class's api.hostname or of the Company's class moves it,
+	// so the address vendors were given goes on reaching the engine for as
+	// long as the Company exists. It is the operator's record, which the
+	// routes are rebuilt from, and the operator never clears it: under
+	// another mode it is kept and routed nowhere, and taken up again when the
+	// Company returns to APIHost. Only an administrator clears it, with a
+	// write to the status subresource. The operator records a host only while
+	// no other Company's record holds it, whatever that Company's class, and
+	// a field selector finds the Company that holds one.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	WebhooksHost string `json:"webhooksHost,omitempty"`
 
 	// dashboardBaseURL is where a browser reaches the engine, its dashboard
 	// and its people's sign-in: spec.exposure.dashboardBaseURL, else the
@@ -2235,6 +2263,7 @@ type TokenDigest struct {
 // +kubebuilder:printcolumn:name="Seats",type=integer,JSONPath=`.status.config.objects.seats`
 // +kubebuilder:printcolumn:name="Revision",type=string,JSONPath=`.status.config.revisionID`
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`
+// +kubebuilder:selectablefield:JSONPath=`.status.endpoints.webhooksHost`
 // +kubebuilder:validation:XValidation:rule="self.metadata.name.matches('^[a-z]([-a-z0-9]*[a-z0-9])?$') && size(self.metadata.name) <= 47",message="a Company's name must be a DNS label of at most 47 characters that starts with a letter, because it names the company's StatefulSet and Service"
 type Company struct {
 	metav1.TypeMeta `json:",inline"`

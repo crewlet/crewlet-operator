@@ -908,7 +908,7 @@ decides which routes are public, from one list of its own; the public
 listener answers every other path as one nothing serves, and port 8080
 answers a public route with `404` and a hint naming the public listener.
 Every data pod opens both, whatever its class routes, so which routes each
-port serves is a fact about the pod and the API's route never serves
+port serves is a fact about the pod and the API port never serves
 `/webhooks/`. The engine is told where each is reached (its `crewlet.yaml`'s
 `api.external_url` and `api.public.external_url`), which it reads only at
 start, so a class that starts or stops routing either restarts the data pod.
@@ -919,6 +919,7 @@ given the address (below).
 |---|---|---|
 | `Gateway` | HTTPRoute `<name>-webhooks` on the class's Gateways: the expanded `hostname`, every path, to the engine Service's port `public` | `spec.exposure.publicBaseURL`, else `https://<hostname>` |
 | `Ingress` | Ingress `<name>-webhooks`: the class's IngressClass, annotations and TLS Secret, the expanded `hostname`, every path, to port `public` | the same |
+| `APIHost` | Through the API's route: HTTPRoute `<name>-webhooks` on the API's Gateways, or a rule in the API's Ingress `<name>-api`, for `/webhooks/` of the first host, to port `public` | `spec.exposure.publicBaseURL`, else `https://<status.endpoints.webhooksHost>` |
 | `External` | Nothing: something outside the operator forwards to `<name>-engine:8081` | `spec.exposure.publicBaseURL`, which is required |
 | `None` | Nothing | unset |
 
@@ -928,11 +929,21 @@ listener is reached at its address inside the cluster,
 of a listener it opens: a webhook address or an app manifest the engine builds
 on it is one no vendor can reach.
 
-The route names no path prefix. The public listener is the boundary: the
-admin API is not on its port to be reached by any path, and a route that
-repeated the engine's list of public prefixes would only be a second list,
-which a Crewlet release that serves a new public route would outgrow with
-nothing to say so ([Exposure and network policy](../guides/exposure.md)).
+A `Gateway` or `Ingress` route names no path prefix. The public listener is
+the boundary: the admin API is not on its port to be reached by any path, and
+a route that repeated the engine's list of public prefixes would only be a
+second list, which a Crewlet release that serves a new public route would
+outgrow with nothing to say so ([Exposure and network policy](../guides/exposure.md)).
+`APIHost` routes `/webhooks/` alone, since every other path of the host is
+the API's and a box calls its own routes on loopback (below). Its host is
+the API route's when the operator first reconciles the Company under it, kept in
+`status.endpoints.webhooksHost` whatever the API's host becomes. The operator
+writes that record on its own, before it renders a route on it, and never
+clears it: under another mode it is routed nowhere, and only an administrator
+clears it. It holds the host against every other Company, whose webhooks are
+then routed nowhere (`WebhooksHostInUse`)
+([On the API's host](../guides/exposure.md#on-the-apis-host),
+[ADR-0015](../../adr/0015-route-webhooks-on-the-api-host-and-keep-the-first-host.md)).
 
 A coding run never calls the engine back at the public address. Every agent
 seat's executor is its harness's run in a box on the engine pod that holds
@@ -982,8 +993,11 @@ route exists and was accepted: an HTTPRoute when each Gateway it names reports
 it `Accepted`, an Ingress when its controller published an address for it.
 Until then it is `False` with `RouteNotAccepted` and what the controller
 reported. A class that routes nothing gives `Exposed=True` with `NoRoutes`.
-`External` without the Company's `publicBaseURL` is `PublicBaseURLMissing`, and
-an artifacts route with no HTTPS Gateway listener `RouteNotHTTPS`.
+`External` without the Company's `publicBaseURL` is `PublicBaseURLMissing`,
+`APIHost` with a Company's `publicBaseURL` under a path of the routed host,
+or on a port other than 443, `PublicBaseURLNotRouted`, `APIHost` on a host
+another Company recorded first `WebhooksHostInUse`, and an artifacts route
+with no HTTPS Gateway listener `RouteNotHTTPS`.
 
 The Gateway API is optional. The operator checks for its HTTPRoute kind when
 it starts and runs without it; a class that routes through Gateways is then
@@ -1008,10 +1022,12 @@ traffic to port 8080 only from:
   `ingress.controllerNamespaces`, which `Isolated` requires;
 
 and to port 8081 only from where the webhooks' route arrives from: the same
-fields of `exposure.webhooks`, or its `external.forwarders`; and to port 8082
+fields of `exposure.webhooks`, or its `external.forwarders`, or under
+`APIHost` those of `exposure.api`; and to port 8082
 only from where the artifacts' route arrives from. No port admits another's
 sources, so a webhook's proxy reaches no admin route and an API consumer
-cannot reach the port published to the internet. Everything
+cannot reach the port published to the internet; under `APIHost` one route
+serves both ports, so its proxies reach both. Everything
 else is refused. Outward, the engine, which runs code its tenant
 supplies, may reach DNS, the pods of its own namespace, the class's
 `networkPolicy.egress.to`, and every address but the cloud metadata

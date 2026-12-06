@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -217,6 +218,13 @@ func bootstrapEnv(doc *BootstrapDocument) map[string]string {
 // meanwhile may hold it, and nothing a contract test asks reaches it.
 func startDataPod(t *testing.T, in *BootstrapInput, env ...string) (*enginetest.Engine, *BootstrapDocument) {
 	t.Helper()
+	return startDataPodOn(t, in, 0, env...)
+}
+
+// startDataPodOn is startDataPod with the public listener kept, on the
+// loopback interface at port public, unless public is 0.
+func startDataPodOn(t *testing.T, in *BootstrapInput, public int, env ...string) (*enginetest.Engine, *BootstrapDocument) {
+	t.Helper()
 	tierA, err := Bootstrap(in)
 	if err != nil {
 		t.Fatal(err)
@@ -233,7 +241,11 @@ func startDataPod(t *testing.T, in *BootstrapInput, env ...string) (*enginetest.
 		api := doc["api"].(map[string]any)
 		api["host"], api["port"] = "127.0.0.1", port
 		// Fixed ports every case would share.
-		delete(api, "public")
+		if listener, ok := api["public"].(map[string]any); ok && public != 0 {
+			listener["host"], listener["port"] = "127.0.0.1", public
+		} else {
+			delete(api, "public")
+		}
 		delete(api, "artifacts")
 		doc["store"].(map[string]any)["path"] = filepath.Join(dir, "store", "crewlet.db")
 		doc["stream"].(map[string]any)["store_dir"] = filepath.Join(dir, "stream")
@@ -824,6 +836,47 @@ func TestContractOperateGrantOpensTheOperateRoutesAlone(t *testing.T) {
 	e, _ = startDataPod(t, elsewhere.input(t))
 	if _, err := engine.New(e.URL, testOperateCredential).OperateCapabilities(ctx); !errors.Is(err, engine.ErrNoRoute) {
 		t.Errorf("OperateCapabilities() from outside the allowed sources = %v, want ErrNoRoute", err)
+	}
+}
+
+// TestContractWebhookPrefixIsThePublicListeners runs a data pod with its
+// public listener open, as the operator renders it: the listener serves a
+// vendor's delivery under WebhookPrefix, the one prefix a class whose webhooks
+// share the API's host routes to it, and the API port does not. A Crewlet
+// that moved its webhooks would leave those classes routing a prefix the
+// engine no longer serves, and fails here.
+func TestContractWebhookPrefixIsThePublicListeners(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	public := listener.Addr().(*net.TCPAddr).Port
+	if err := listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	e, _ := startDataPodOn(t, bootstrapCases()[0].input(t), public)
+	deliver := func(base string) (int, string) {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, base+WebhookPrefix+"gitlab", strings.NewReader("{}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.StatusCode, string(body)
+	}
+	if status, body := deliver(fmt.Sprintf("http://127.0.0.1:%d", public)); status == http.StatusNotFound {
+		t.Errorf("POST %sgitlab on the public listener = %d %s, want a webhook route that judges the delivery", WebhookPrefix, status, body)
+	}
+	if status, body := deliver(e.URL); status != http.StatusNotFound {
+		t.Errorf("POST %sgitlab on the API port = %d %s, want 404: the public listener alone serves it", WebhookPrefix, status, body)
 	}
 }
 
