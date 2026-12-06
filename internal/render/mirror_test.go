@@ -1474,6 +1474,14 @@ const (
 	// window of their own, which a bucket more does not widen, and
 	// (*KubeBoxes).pod builds the same box pod.
 	kubernetesBrowserRead = "v1.1.1-0.20261206103356-2a79ddab4007"
+	// kubernetesBoxSizeRead is crewlet's 088b433090 (crewlet/crewlet#2365),
+	// where a kubernetes box requests what its seat's last boxes used, within
+	// default_size and ceiling, and its pod carries the seat's agent id as
+	// crewlet.ai/box-seat, as docs/reference/box-pods.md names both. The box
+	// pods policy reads neither. buildSandbox hands the backend the fleet store
+	// that keeps those uses, and positionsHolding declares their class, a small
+	// value no boot lists, so no boot window the operator counts moves.
+	kubernetesBoxSizeRead = "v1.1.1-0.20261206144635-088b43309050"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2043,8 +2051,8 @@ var mirrored = []mirror{
 			"none, its default_max_turns as every run's round cap, uncapped where it names none, its " +
 			"commit_attribution, on unless false, as whether every run's own commits credit Crewlet, and its " +
 			"setup steps as the setup every box is given; a company with no sandbox has none, and runs no executor",
-		digest: "3b081e145b109ab57b7c088166c7f501f8107f724a2539d14da0bf76d0eed06b",
-		read:   remoteCellRead,
+		digest: "3345a7f3e691ca7b8128db7a9d379324ca73a9ed43fcada7ca86410e582a8757",
+		read:   kubernetesBoxSizeRead,
 	},
 	{
 		file: "internal/config/sandbox.go", name: "(*SandboxProvider).MaxTurns",
@@ -2487,8 +2495,8 @@ var mirrored = []mirror{
 			"no node name, priority class or affinity, automountServiceAccountToken false under the default " +
 			"ServiceAccount, and emptyDir and Secret volumes alone, which is the shape the box pods policy admits " +
 			"and nothing more",
-		digest: "9e587c0cef2f930df304f08f8348d075c2ccea97794ae9e00dd9760a20f6705f",
-		read:   kubernetesCellRead,
+		digest: "cb6cb8a2a294f8d2cbe55a3777736cc406529a78e35527df294497557ada790d",
+		read:   kubernetesBoxSizeRead,
 	},
 	{
 		file: kubeGo, name: "(*KubeBoxes).labels",
@@ -4112,8 +4120,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value",
-		digest: "c3ad1199ae37ff95509f7f62de16ce6e22879014a146075185b2b7d4d83ba6ad",
-		read:   usageTotalsRead,
+		digest: "2744c4bf6b7467716af56f49c51a5ee822a4cf8af65b024a019a3ff8c3be4197",
+		read:   kubernetesBoxSizeRead,
 	},
 	{
 		file: settleGo, name: "runValue",
