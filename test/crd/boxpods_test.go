@@ -266,6 +266,7 @@ func TestEngineClassBoxPods(t *testing.T) {
 		{name: "a disk in the ceiling alone is refused", mutate: disk("", "", "4Gi"), want: msgDisk},
 		{name: "a disk in the default limit alone is refused", mutate: disk("4Gi", "", ""), want: msgDisk},
 		{name: "a disk in the default limit and request alone is refused", mutate: disk("4Gi", "1Gi", ""), want: msgDisk},
+		{name: "a disk in the default limit and the ceiling alone is refused", mutate: disk("4Gi", "", "4Gi"), want: msgDisk},
 	})
 }
 

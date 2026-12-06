@@ -275,21 +275,28 @@ func TestDiffContract(t *testing.T) {
 	for _, c := range companyCases() {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			doc, err := Company(c.input(t))
-			if err != nil {
-				t.Fatal(err)
-			}
-			client := enginetest.Start(t).Client()
-			active := applyAndRead(t, client, engine.ApplyRequest{Document: doc.YAML, Summary: "contract test", CreateOnly: true})
-			got, err := Diff(doc.YAML, active.Document)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(got) > 0 {
-				t.Errorf("Diff() of a document and the engine's encoding of it = %q, want nothing\n--- rendered\n%s\n--- served\n%s",
-					paths(got), doc.YAML, active.Document)
-			}
+			roundTrips(t, c.input(t))
 		})
+	}
+}
+
+// roundTrips applies the document rendered from in to a real engine and fails
+// where Diff reads the document the engine then serves as differing from it.
+func roundTrips(t *testing.T, in *Input) {
+	t.Helper()
+	doc, err := Company(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := enginetest.Start(t).Client()
+	active := applyAndRead(t, client, engine.ApplyRequest{Document: doc.YAML, Summary: "contract test", CreateOnly: true})
+	got, err := Diff(doc.YAML, active.Document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) > 0 {
+		t.Errorf("Diff() of a document and the engine's encoding of it = %q, want nothing\n--- rendered\n%s\n--- served\n%s",
+			paths(got), doc.YAML, active.Document)
 	}
 }
 
