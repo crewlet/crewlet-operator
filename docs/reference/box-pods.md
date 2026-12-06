@@ -338,7 +338,11 @@ A pod is admitted only where:
   runtimes' do, needs them listed in `boxPods.tolerations` too: until they
   are, every box pod is refused, and the refusal names each toleration;
 - `activeDeadlineSeconds` is set, above 0 and at most `maxRunSeconds`;
-- it carries the class's finalizers;
+- `terminationGracePeriodSeconds` is at most 30 (the engine sets 10, and
+  unset is 30): past its deadline the kubelet stops a pod with the pod's own
+  grace period, so a longer one would let it run on;
+- it carries the class's finalizers and no others, so nothing but their
+  owners holds a box pod's deletion;
 - every container, init containers included, runs the class's image;
 - it runs as the namespace's `default` ServiceAccount (`serviceAccountName`
   unset or `default`) with `automountServiceAccountToken: false`;
@@ -347,16 +351,21 @@ A pod is admitted only where:
 - it shares none of the node's namespaces (`hostNetwork`, `hostPID`,
   `hostIPC`). The restricted Pod Security level the operator sets on the
   namespace refuses these too, with host paths, host ports and privileged
-  containers.
+  containers;
+- its `priorityClassName` is neither `system-node-critical` nor
+  `system-cluster-critical`;
+- it sets no pod affinity or anti-affinity, which would place it by where
+  other namespaces' pods run.
 
 Only creation is checked. The engine may not update, patch, bind or add
 ephemeral containers to a pod, so a box pod keeps the shape it was admitted
 with, and the parties that change a pod afterwards (a meter removing its
 finalizer, the cluster's own controllers) are never refused. A box's size is
-the LimitRange's and the quota's to bound. A pod's priority class is not
-held: a box pod naming a high priority class could preempt other workloads
-of the cluster, and pinning priority, with a ResourceQuota scoped to
-priority classes or a policy of its own, is the platform's admission rule.
+the LimitRange's and the quota's to bound. Priority classes other than the
+two system ones are not held: a box pod naming a high one could preempt
+other workloads of the cluster, and pinning priority, with a ResourceQuota
+scoped to priority classes or a policy of its own, is the platform's
+admission rule.
 
 When the class's box shape changes, the operator rewrites `crewlet-box-shape`
 at once: an engine still running its previous document has the box pods it

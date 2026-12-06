@@ -92,9 +92,14 @@ spec:
     messageExpression: >-
       "a box pod's activeDeadlineSeconds is set, and at most the class's maxRunSeconds, " +
       variables.shape[?'maxRunSeconds'].orValue('')
-  - expression: variables.finalizers.all(f, f in object.metadata.?finalizers.orValue([]))
+  # The kubelet stops a pod past its deadline with the pod's own grace period.
+  - expression: object.spec.?terminationGracePeriodSeconds.orValue(30) <= 30
+    message: a box pod's terminationGracePeriodSeconds is at most 30, so it stops soon after its hard limit
+  - expression: >-
+      variables.finalizers.all(f, f in object.metadata.?finalizers.orValue([])) &&
+      object.metadata.?finalizers.orValue([]).all(f, f in variables.finalizers)
     messageExpression: >-
-      "a box pod carries the class's finalizers: " + variables.finalizers.join(', ')
+      "a box pod carries the class's finalizers and no others: " + variables.finalizers.join(', ')
   - expression: variables.images.all(i, i == variables.shape[?'image'].orValue('-'))
     messageExpression: >-
       "every container of a box pod, init containers included, runs the class's image " +
@@ -109,6 +114,12 @@ spec:
       !object.spec.?hostNetwork.orValue(false) && !object.spec.?hostPID.orValue(false) &&
       !object.spec.?hostIPC.orValue(false)
     message: a box pod shares none of the node's namespaces (hostNetwork, hostPID, hostIPC)
+  - expression: >-
+      !(object.spec.?priorityClassName.orValue('') in ['system-node-critical', 'system-cluster-critical'])
+    message: a box pod takes neither system priority class (system-node-critical, system-cluster-critical)
+  - expression: >-
+      !object.spec.?affinity.?podAffinity.hasValue() && !object.spec.?affinity.?podAntiAffinity.hasValue()
+    message: a box pod sets no pod affinity or anti-affinity, which would place it by other namespaces' pods
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding

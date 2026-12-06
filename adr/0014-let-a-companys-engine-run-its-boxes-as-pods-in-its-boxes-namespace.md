@@ -100,25 +100,28 @@ creates it.** The engine pod's token can be read by anything that runs
 there, the company's own code included, so the role alone would let that
 code start any pod in the boxes namespace. The admission policy
 `crewlet-operator-box-pods`, shipped with the company namespace rights,
-matches every pod creation in a boxes namespace and refuses one that does
-not carry the box labels, the class's RuntimeClass, image (init containers
-included), finalizers and node selector (the pod's may hold more, such as
-what the RuntimeClass adds), an `activeDeadlineSeconds` above zero and at
-most the class's `maxRunSeconds`, the namespace's `default` ServiceAccount
-with no token mounted, `emptyDir` and Secret volumes only, no node name and
-none of the node's namespaces. A pod tolerates only what the class lists,
-and the two `NoExecute` tolerations for not-ready and unreachable nodes the
-API server adds to every pod; a RuntimeClass's scheduling tolerations are
+matches every pod creation in a boxes namespace and admits only one that
+carries the box labels, the class's RuntimeClass, image (init containers
+included), finalizers and no others, and node selector (the pod's may hold
+more, such as what the RuntimeClass adds), an `activeDeadlineSeconds` above
+zero and at most the class's `maxRunSeconds`, a grace period of at most 30
+seconds, the namespace's `default` ServiceAccount with no token mounted, and
+`emptyDir` and Secret volumes only, and that names no node, shares none of
+the node's namespaces, takes neither system priority class and sets no pod
+affinity or anti-affinity. A pod tolerates only what the class lists, and
+the two `NoExecute` tolerations for not-ready and unreachable nodes the API
+server adds to every pod; a RuntimeClass's scheduling tolerations are
 refused until the class lists them, by name. The policy reads the shape from
 the ConfigMap `crewlet-box-shape` the operator writes in each boxes
 namespace, which the engine cannot read or write, and refuses every pod
 where it is missing. It has no exemption: a pod an administrator makes by
 hand in a boxes namespace is refused too, and the engine is granted neither
 `pods/binding` nor `pods/ephemeralcontainers`, the two ways to change where
-or what a created pod runs. The policy is complete on its own, so the
-operator is safe without any admission a platform adds. It does not hold a
-pod's priority class: a box naming a high one could preempt other workloads,
-and pinning priority is the platform's admission rule.
+or what a created pod runs. The policy holds the boxes to their sandbox,
+nodes, time and identity without any admission a platform adds. It refuses
+the two system priority classes and holds no other: a box naming a high one
+could preempt other workloads, and pinning priority is the platform's
+admission rule.
 
 **Only a finalizer's owner removes it.** The engine sets the class's
 finalizers, a meter's say, on every box pod it creates, and neither it nor

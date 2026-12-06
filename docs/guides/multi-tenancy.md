@@ -775,9 +775,9 @@ the namespace's `default` ServiceAccount with no token mounted, `emptyDir`
 and Secret volumes only, and none of the node's namespaces. A tenant holding
 the token can still start boxes of that shape, up to the boxes namespace's
 quota, read the boxes and their Secrets there and delete the boxes, its
-other agents' included. The policy does not hold a pod's priority class: a
-box naming a high one could preempt other workloads, so pin priority in the
-platform's own admission ([The box pods
+other agents' included. The policy refuses the two system priority classes
+and holds no other: a box naming a high one could preempt other workloads,
+so pin priority in the platform's own admission ([The box pods
 policy](../reference/box-pods.md#the-box-pods-policy)).
 
 So whatever a class gives its companies' engines reaches every tenant of the

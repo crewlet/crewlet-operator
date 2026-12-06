@@ -2,21 +2,23 @@
 # whoever creates it, a cluster administrator included, must have the shape
 # its class's spec.boxPods gives (ADR-0014, docs/reference/box-pods.md): the
 # engine's labels, the class's RuntimeClass, image, node selector,
-# tolerations, hard time limit and finalizers, no node of its own choosing,
-# the namespace's default ServiceAccount without a token, emptyDir and Secret
-# volumes alone, and none of the node's namespaces. The engine's token lets it
-# create pods there, and anything that runs in an engine pod can read that
-# token: this policy holds every such pod to the class's sandbox and nodes.
-# The shape is the ConfigMap crewlet-box-shape the operator writes in each
-# boxes namespace, the binding's parameters; a boxes namespace without it
-# admits no pod. Only creation is checked: the engine may not update, patch,
-# bind or add ephemeral containers to a pod, so a box pod keeps the shape it
-# was admitted with, and the parties that do change pods (a meter removing
-# its finalizer, the cluster's own controllers) are never refused. The
+# tolerations, hard time limit and finalizers, a grace period of at most 30
+# seconds, no node of its own choosing, the namespace's default
+# ServiceAccount without a token, emptyDir and Secret volumes alone, none of
+# the node's namespaces, neither system priority class and no pod affinity
+# or anti-affinity. The engine's token lets it create pods there, and
+# anything that runs in an engine pod can read that token: this policy holds
+# every such pod to the class's sandbox and nodes. The shape is the
+# ConfigMap crewlet-box-shape the operator writes in each boxes namespace,
+# the binding's parameters; a boxes namespace without it admits no pod. Only
+# creation is checked: the engine may not update, patch, bind or add
+# ephemeral containers to a pod, so a box pod keeps the shape it was
+# admitted with, and the parties that do change pods (a meter removing its
+# finalizer, the cluster's own controllers) are never refused. The
 # restricted Pod Security level the operator sets on the namespace refuses
 # the node's namespaces, host paths, host ports and privileged containers
-# too. A pod's priority class is not held: pinning it is a platform's own
-# admission rule.
+# too. Other priority classes are not held: pinning priority is a platform's
+# own admission rule.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -100,9 +102,14 @@ spec:
     messageExpression: >-
       "a box pod's activeDeadlineSeconds is set, and at most the class's maxRunSeconds, " +
       variables.shape[?'maxRunSeconds'].orValue('')
-  - expression: variables.finalizers.all(f, f in object.metadata.?finalizers.orValue([]))
+  # The kubelet stops a pod past its deadline with the pod's own grace period.
+  - expression: object.spec.?terminationGracePeriodSeconds.orValue(30) <= 30
+    message: a box pod's terminationGracePeriodSeconds is at most 30, so it stops soon after its hard limit
+  - expression: >-
+      variables.finalizers.all(f, f in object.metadata.?finalizers.orValue([])) &&
+      object.metadata.?finalizers.orValue([]).all(f, f in variables.finalizers)
     messageExpression: >-
-      "a box pod carries the class's finalizers: " + variables.finalizers.join(', ')
+      "a box pod carries the class's finalizers and no others: " + variables.finalizers.join(', ')
   - expression: variables.images.all(i, i == variables.shape[?'image'].orValue('-'))
     messageExpression: >-
       "every container of a box pod, init containers included, runs the class's image " +
@@ -117,6 +124,12 @@ spec:
       !object.spec.?hostNetwork.orValue(false) && !object.spec.?hostPID.orValue(false) &&
       !object.spec.?hostIPC.orValue(false)
     message: a box pod shares none of the node's namespaces (hostNetwork, hostPID, hostIPC)
+  - expression: >-
+      !(object.spec.?priorityClassName.orValue('') in ['system-node-critical', 'system-cluster-critical'])
+    message: a box pod takes neither system priority class (system-node-critical, system-cluster-critical)
+  - expression: >-
+      !object.spec.?affinity.?podAffinity.hasValue() && !object.spec.?affinity.?podAntiAffinity.hasValue()
+    message: a box pod sets no pod affinity or anti-affinity, which would place it by other namespaces' pods
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding

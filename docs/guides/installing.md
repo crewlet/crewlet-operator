@@ -231,10 +231,11 @@ tolerations, hard time limit and finalizers, no node named, no ServiceAccount
 token and no volume beyond `emptyDir` and Secret
 ([The box pods policy](../reference/box-pods.md#the-box-pods-policy)). It
 reads that shape from the ConfigMap `crewlet-box-shape` the operator writes
-in each boxes namespace, and admits no pod in one without it. It does not
-pin a pod's priority class: where a box pod naming a high priority class
-could preempt other workloads, pinning priority is an admission rule of the
-platform's own. Nothing else is installed for it; the cluster provides:
+in each boxes namespace, and admits no pod in one without it. It refuses
+the two system priority classes and pins no other: where a box pod naming a
+high priority class could preempt other workloads, pinning priority is an
+admission rule of the platform's own. Nothing else is installed for it; the
+cluster provides:
 
 - the RuntimeClass the class names, a sandboxed runtime such as gVisor, and
   nodes that run it. Where its `scheduling` adds tolerations, list them in

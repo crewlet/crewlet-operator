@@ -1285,6 +1285,12 @@ refusal names the rule. The usual causes:
   kubectl get runtimeclass <name> -o jsonpath='{.scheduling.tolerations}'
   ```
 
+- **A mutating webhook changes the pod.** Admission runs the policy after
+  every mutating webhook, so a sidecar injector (a service mesh's, for one)
+  or another webhook that adds a container, a projected volume or a
+  toleration to pods in a boxes namespace gets every box pod refused. Exclude
+  the boxes namespaces from injection, for example by the namespace label
+  `app.kubernetes.io/component: boxes` in the webhook's `namespaceSelector`.
 - **The class's box shape just changed.** The operator rewrote the shape at
   once, and the engine ran its previous document until it applied the new
   one (`ConfigApplied`). Runs after that start their boxes.

@@ -14,6 +14,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	nodev1 "k8s.io/api/node/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -32,11 +33,14 @@ const (
 	ruleNodeSelector = "a box pod's nodeSelector holds the class's"
 	ruleTolerations  = "a box pod tolerates only the taints the class's tolerations name"
 	ruleDeadline     = "a box pod's activeDeadlineSeconds is set, and at most the class's maxRunSeconds"
-	ruleFinalizers   = "a box pod carries the class's finalizers"
+	ruleGrace        = "a box pod's terminationGracePeriodSeconds is at most 30"
+	ruleFinalizers   = "a box pod carries the class's finalizers and no others"
 	ruleImage        = "every container of a box pod, init containers included, runs the class's image"
 	ruleAccount      = "a box pod runs as its namespace's default ServiceAccount"
 	ruleVolumes      = "a box pod's volumes are emptyDir and Secret volumes alone"
 	ruleHost         = "a box pod shares none of the node's namespaces"
+	rulePriority     = "a box pod takes neither system priority class"
+	ruleAffinity     = "a box pod sets no pod affinity or anti-affinity"
 	noShape          = "no params found"
 )
 
@@ -302,6 +306,11 @@ func TestBoxPodsTakeTheClassShape(t *testing.T) {
 	})
 
 	otherImage := "registry.example.com/crewlet-box@sha256:" + strings.Repeat("d", 64)
+	// Pods of any namespace, by a label, as a probe of where they run.
+	otherPods := corev1.PodAffinityTerm{
+		LabelSelector:     &metav1.LabelSelector{MatchLabels: map[string]string{"app": "payments"}},
+		NamespaceSelector: &metav1.LabelSelector{}, TopologyKey: corev1.LabelHostname,
+	}
 	for name, c := range map[string]struct {
 		mutate func(*corev1.Pod)
 		want   string
@@ -339,7 +348,29 @@ func TestBoxPodsTakeTheClassShape(t *testing.T) {
 			p.Spec.ActiveDeadlineSeconds = new(int64(boxRunSeconds + 1))
 		}, ruleDeadline},
 		"without the meter's hold": {func(p *corev1.Pod) { p.Finalizers = nil }, ruleFinalizers},
-		"of another image":         {func(p *corev1.Pod) { p.Spec.Containers[0].Image = otherImage }, ruleImage},
+		"with a finalizer the class does not name": {func(p *corev1.Pod) {
+			p.Finalizers = append(p.Finalizers, "example.com/never")
+		}, ruleFinalizers},
+		"with a grace period that outlasts its hard limit": {func(p *corev1.Pod) {
+			p.Spec.TerminationGracePeriodSeconds = new(int64(1000000000))
+		}, ruleGrace},
+		"at the node-critical priority": {func(p *corev1.Pod) {
+			p.Spec.PriorityClassName = "system-node-critical"
+		}, rulePriority},
+		"at the cluster-critical priority": {func(p *corev1.Pod) {
+			p.Spec.PriorityClassName = "system-cluster-critical"
+		}, rulePriority},
+		"placed by other pods": {func(p *corev1.Pod) {
+			p.Spec.Affinity = &corev1.Affinity{PodAffinity: &corev1.PodAffinity{
+				RequiredDuringSchedulingIgnoredDuringExecution: []corev1.PodAffinityTerm{otherPods},
+			}}
+		}, ruleAffinity},
+		"placed away from other pods": {func(p *corev1.Pod) {
+			p.Spec.Affinity = &corev1.Affinity{PodAntiAffinity: &corev1.PodAntiAffinity{
+				RequiredDuringSchedulingIgnoredDuringExecution: []corev1.PodAffinityTerm{otherPods},
+			}}
+		}, ruleAffinity},
+		"of another image": {func(p *corev1.Pod) { p.Spec.Containers[0].Image = otherImage }, ruleImage},
 		"with an init container of another image": {func(p *corev1.Pod) {
 			init := p.Spec.Containers[0]
 			init.Name, init.Image, init.Ports, init.ReadinessProbe = "init", otherImage, nil, nil
