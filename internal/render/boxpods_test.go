@@ -65,7 +65,6 @@ kubernetes:
   default_size: {cpu_millicores: 500, memory_mib: 1525}
   ceiling: {cpu_millicores: 2000, memory_mib: 4096}
   max_run_seconds: 7200
-  finalizers: [meter.example.com/usage]
 `), &want); err != nil {
 		t.Fatal(err)
 	}

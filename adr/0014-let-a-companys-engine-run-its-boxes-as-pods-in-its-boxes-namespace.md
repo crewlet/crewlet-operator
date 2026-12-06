@@ -8,14 +8,16 @@
   `config/company-namespaces/box_pods_policy.yaml`, with the chart's copies
 - **Enforced-by:**
   - `test/crd.TestEngineClassBoxPods`
-  - `test/crd.TestCompanyBoxCeilings`
-  - `test/crd.TestCompanyBoxMeterStatus`
+  - `test/crd.TestCompanyBoxBudget`
+  - `test/crd.TestCompanyBoxBudgetStatus`
   - `internal/render.TestBoxPodsPlaceEveryRunInTheKubernetesCell`
   - `internal/render.TestContractKubernetesCell`
   - `internal/controller.TestTheBoxEngineRoleGrantsTheContractAlone`
-  - `internal/controller.TestACeilingClosesTheQuotaAndItsMoveOpensIt`
-  - `internal/controller.TestAStaleMeterIsSaidAndDecidesAsItsTotals`
-  - `internal/controller.TestBoxCeilingsDecidedPassesWhatTheCeilingsDecide`
+  - `internal/controller.TestABudgetClosesTheQuotaOnceItsCostReachesItsLimit`
+  - `internal/controller.TestABudgetThatCannotBeJudgedClosesTheQuota`
+  - `internal/controller.TestLimitsJSONIsWhatTheEngineParses`
+  - `internal/controller.TestTheBudgetsJudgementIsWrittenOnlyWhenItMoves`
+  - `internal/controller.TestBoxBudgetMovedPassesAMoveOfTheTotals`
   - `internal/controller.TestABoxPodThatFinishedOrNeverStartedIsSwept`
   - `internal/controller.TestRemovingSaysWhatHoldsWhatIsLeft`
   - `internal/controller.TestBoxesNeverReachTheAPIServer`
@@ -58,8 +60,8 @@ make them there alone, and bounds it cannot move.
 **A class may set `spec.boxPods`, and then every run of its companies is a
 box pod in the company's boxes namespace.** It needs `namespaces.mode:
 PerCompany`. The class names the box image by digest, the RuntimeClass, the
-node pool, the hard time limit, the finalizers the engine sets on every box
-pod, and the API server's endpoints the engine pods may reach; the boxes
+node pool, the hard time limit, and the API server's endpoints the engine
+pods may reach; the boxes
 namespace's LimitRange gives the default size and the ceiling, and its quota
 how much the company's boxes may hold at once. The operator renders them as
 Crewlet's `providers.sandbox.kubernetes` with `default_run_in: kubernetes`
@@ -68,7 +70,8 @@ before the boxes namespace exists.
 
 **The engine may manage its company's box pods and nothing else.** The
 ClusterRole `crewlet-box-engine` grants pods, the creation and reading of
-their Secrets, and the reading of one ConfigMap, never `exec`, `attach`, a
+their Secrets, the reading of one ConfigMap and of the pods' resource
+metrics, never `exec`, `attach`, a
 pod's `patch`, a Secret's `update` or another namespace, and grants nothing
 until bound. The operator
 binds it in the boxes namespace alone to the engine's ServiceAccount, and
@@ -82,18 +85,26 @@ box would hold every run.
 
 **The operator owns every bound.** The quota, the limit range, the network
 policies and the role are applied again on every reconcile, and the engine
-reads none of them but the ConfigMap below. A Company may set ceilings,
-whole numbers with the window a meter counts them in, on totals the meter
-writes onto `status.meter` with server-side apply as `usage-meter`; the
-operator never writes `status.meter`. A ceiling is reached while its total's
-spent plus committed is at least its limit. While one is reached the
-operator closes the quota to new boxes, for a Company its class no longer
-accepts too, running ones finish, and it writes the state into the ConfigMap
-`crewlet-box-limits` so the engine can say why a run is refused. A ceiling
-only narrows the class's quota. Totals more than five minutes old still
-decide, and `BoxesOpen` says they are stale (`MeterStale`): closing the quota
-because a meter paused would stop every company it counts. The meter's
-status holds its totals, each with the window before it, and nothing else.
+reads none of them but the ConfigMap below. The engine counts what its
+boxes use into its usage totals, from each pod's record and the cluster's
+resource metrics, and the operator copies those totals whole onto
+`status.usageTotals` (ADR-0013). A Company may set a box budget: a limit,
+rates on the totals' meters and what was left at one reading of them. What
+is available is what was left less what the totals add since at the rates,
+what the box pods not yet ended can still cost to their hard time limits
+and grace, and what the quota could have let box pods cost since the totals
+were read. The operator sizes the quota's pods, for a Company its class no
+longer accepts too, to the live box pods and the new ones what is available
+pays a whole run at the ceiling for, so Kubernetes' admission bounds what new
+boxes commit; running ones finish. It judges the budget and writes the quota
+first in every reconcile, and at least once a minute whatever else fails, so
+the budget can be passed by at most the boxes that refill freed places
+between two judgements. A reading of another series counts the current one
+from zero. A budget it cannot judge closes the quota: totals that stop being
+copied grow what is unread until it closes. It writes
+the state into the ConfigMap `crewlet-box-limits` so the engine can say why a
+run is refused, and onto `status.boxBudget`. A budget only narrows the
+class's quota.
 
 **Every pod created in a boxes namespace takes the class's shape, whoever
 creates it.** The engine pod's token can be read by anything that runs
@@ -101,8 +112,8 @@ there, the company's own code included, so the role alone would let that
 code start any pod in the boxes namespace. The admission policy
 `crewlet-operator-box-pods`, shipped with the company namespace rights,
 matches every pod creation in a boxes namespace and admits only one that
-carries the box labels, the class's RuntimeClass, image (init containers
-included), finalizers and no others, and node selector (the pod's may hold
+carries the box labels, no finalizers, the class's RuntimeClass, image
+(init containers included) and node selector (the pod's may hold
 more, such as what the RuntimeClass adds), an `activeDeadlineSeconds` above
 zero and at most the class's `maxRunSeconds`, a grace period of at most 30
 seconds, the namespace's `default` ServiceAccount with no token mounted, and
@@ -123,18 +134,20 @@ the two system priority classes and holds no other: a box naming a high one
 could preempt other workloads, and pinning priority is the platform's
 admission rule.
 
-**Only a finalizer's owner removes it.** The engine sets the class's
-finalizers, a meter's say, on every box pod it creates, and neither it nor
-the operator removes one: each owner releases the pod once it has read it.
+**A box pod carries no finalizer.** The engine counts a box to its end
+before it deletes its pod, so nothing need hold a deleted box pod, and a
+deleted one frees its room in the quota at once.
 
 **A box is bounded by its hard time limit and the quota, and cleaned up
 when its engine is gone.** Every box pod carries `activeDeadlineSeconds` from
 the class. The helper in the box ends it once its engine stops touching it,
 as the box protocol's lease says, which is housekeeping rather than a bound,
 since the box's code runs as the helper's user. The engine deletes the pods
-it is done with or finds ended; the operator sweeps box pods that finished
-more than ten minutes ago or are still pending fifteen minutes after their
-creation, so a run's Secret does not linger.
+it is done with or finds ended, once it has counted them; the operator
+deletes the Secret of a box pod that finished more than ten minutes ago, so a
+run's environment does not linger, the pod a day after it finished, so an
+engine that was away can still count it, and a pod still pending fifteen
+minutes after its creation.
 
 **Nothing made under a grant outlives it.** When the class drops `boxPods`,
 the operator deletes the RoleBinding, then the box pods and Secrets by their
@@ -168,14 +181,14 @@ output and long commands and which the API's fairness rules do not cover. A
 field on the Company naming the image, the size or the quota would let
 whoever writes Company records choose what the class decides. Renewing a
 lease on the pod would need `patch` of pods, which would also let an engine
-drop a finalizer another party relies on; renewing it on the box's Secret
+change the labels the operator sweeps and withdraws its boxes by; renewing it on the box's Secret
 would need `update` of Secrets and a sweep keyed to a time the engine writes.
 The helper keeps the lease the box protocol already has and ends its own box.
 
-A meter's finalizer makes the meter part of every box's end: while it does
-not run, deleted box pods, and the run Secrets they own, stay, and so does a
-deleted Company. That is the meter's guarantee that no box goes uncounted,
-and the condition names the finalizer that holds.
+A finalizer held by a usage meter would make the meter part of every box's
+end: while it did not run, deleted box pods, the run Secrets they own and a
+deleted Company would stay. Counting a box before its pod is deleted, from
+the pod's own record, gives the same guarantee and holds nothing.
 
 The shape is proved rule by rule against a real API server, which runs the
 RuntimeClass and default toleration admission before the policy; the
@@ -183,6 +196,6 @@ ServiceAccount admission it does not run is stood in for by a pod naming the
 `default` ServiceAccount. No end-to-end test starts a box on a cluster with a
 RuntimeClass and a network plugin.
 
-This record does not decide how the meter counts, which admission rules a
-platform adds beyond the box shape, or how many boxes a cluster runs across
+This record does not decide how the engine counts its boxes, what a budget's
+rates are, which admission rules a platform adds beyond the box shape, or how many boxes a cluster runs across
 companies.

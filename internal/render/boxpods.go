@@ -41,13 +41,12 @@ const (
 	BoxShapeMaxRunSeconds = "maxRunSeconds"
 	BoxShapeNodeSelector  = "nodeSelector"
 	BoxShapeTolerations   = "tolerations"
-	BoxShapeFinalizers    = "finalizers"
 )
 
 // BoxShape is BoxShapeName's data for class: the image, RuntimeClass, hard
-// time limit, node selector (key=value), tolerations and finalizers every box
-// pod in its companies' boxes namespaces must have, as its document gives
-// them to the engine.
+// time limit, node selector (key=value) and tolerations every box pod in its
+// companies' boxes namespaces must have, as its document gives them to the
+// engine.
 func BoxShape(class *v1alpha1.EngineClass) map[string]string {
 	s := &class.Spec.BoxPods
 	selector := make([]string, 0, len(s.NodeSelector))
@@ -64,7 +63,6 @@ func BoxShape(class *v1alpha1.EngineClass) map[string]string {
 		BoxShapeMaxRunSeconds: strconv.FormatInt(int64(s.MaxRunSeconds), 10),
 		BoxShapeNodeSelector:  strings.Join(selector, "\n"),
 		BoxShapeTolerations:   strings.Join(tolerations, "\n"),
-		BoxShapeFinalizers:    strings.Join(s.Finalizers, "\n"),
 	}
 }
 
@@ -85,7 +83,6 @@ type kubernetesSandboxDoc struct {
 	DefaultSize   boxSizeDoc         `json:"default_size"`
 	Ceiling       boxSizeDoc         `json:"ceiling"`
 	MaxRunSeconds int32              `json:"max_run_seconds"`
-	Finalizers    []string           `json:"finalizers,omitempty"`
 	// ChromiumSandbox is written only as waived, by waiveChromiumSandbox.
 	ChromiumSandbox string `json:"chromium_sandbox,omitempty"`
 }
@@ -100,6 +97,14 @@ type boxTolerationDoc struct {
 type boxSizeDoc struct {
 	CPUMillicores int64 `json:"cpu_millicores"`
 	MemoryMiB     int64 `json:"memory_mib"`
+}
+
+// BoxSizes are class's default box size and ceiling, CPU in millicores and
+// memory in MiB, as its companies' engines are told them.
+func BoxSizes(class *v1alpha1.EngineClass) (defaultCPU, defaultMiB, ceilingCPU, ceilingMiB int64) {
+	containers := &class.Spec.Namespaces.PerCompany.Boxes.Containers
+	d, c := boxSize(containers.DefaultRequest), boxSize(containers.Max)
+	return d.CPUMillicores, d.MemoryMiB, c.CPUMillicores, c.MemoryMiB
 }
 
 // boxSize is the box size limits give: CPU in millicores and memory in whole
@@ -128,7 +133,6 @@ func (r *renderer) placeInBoxPods(doc *sandboxDoc) {
 		DefaultSize:   boxSize(containers.DefaultRequest),
 		Ceiling:       boxSize(containers.Max),
 		MaxRunSeconds: s.MaxRunSeconds,
-		Finalizers:    s.Finalizers,
 	}
 	for _, t := range s.Tolerations {
 		k.Tolerations = append(k.Tolerations, boxTolerationDoc{

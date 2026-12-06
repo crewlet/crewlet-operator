@@ -338,7 +338,7 @@ func TestCompanyValidation(t *testing.T) {
 		{
 			name:   "a message horizon below 0 is refused",
 			mutate: chatRetention(-1),
-			want:   "should be greater than or equal to 0",
+			want:   msgBelowZero,
 		},
 		{
 			name: "a typing status the engine does not have is refused",
@@ -442,7 +442,7 @@ func TestCompanyValidation(t *testing.T) {
 		{
 			name:   "a negative threshold is refused",
 			mutate: fleets(v1.LLMFleet{Name: fleetName, ThresholdPoints: -1}),
-			want:   "should be greater than or equal to 1",
+			want:   msgBelowOne,
 		},
 		{
 			name: "a member listed twice is refused",

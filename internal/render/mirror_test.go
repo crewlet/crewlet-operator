@@ -2479,8 +2479,8 @@ var mirrored = []mirror{
 	{
 		file: kubeGo, name: "(*KubeBoxes).pod",
 		against: boxShape,
-		decides: "every box pod carries the class's RuntimeClass, image (in its one container), node selector, " +
-			"tolerations and finalizers, activeDeadlineSeconds of maxRunSeconds, a grace period of 10 seconds, " +
+		decides: "every box pod carries the class's RuntimeClass, image (in its one container), node selector " +
+			"and tolerations, no finalizers, activeDeadlineSeconds of maxRunSeconds, a grace period of 10 seconds, " +
 			"no node name, priority class or affinity, automountServiceAccountToken false under the default " +
 			"ServiceAccount, and emptyDir and Secret volumes alone, which is the shape the box pods policy admits " +
 			"and nothing more",

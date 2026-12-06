@@ -1526,15 +1526,20 @@ The operator keeps every bound the engine works within, on every reconcile:
   at `apiServer`, which `networkPolicy.egress.exceptCIDRs` would otherwise
   keep them off. A box reaches its engine's public port and nothing else of
   the engine's, never the API server.
-- **Quota and ceilings.** The boxes namespace's quota bounds how many boxes
-  run at once. A Company may set `spec.boxCeilings` on totals a meter writes
-  onto `status.meter`; while one is reached the operator closes the quota to
-  new boxes (`BoxesOpen=False`, `CeilingReached`), running ones finish, and
-  it writes the ceilings into `crewlet-box-limits` for the engine to say why
-  a run waits. Totals more than five minutes old say so (`MeterStale`)
-  without changing that decision.
-- **Sweep.** It deletes box pods whose engine left them: finished more than
-  ten minutes ago, or still pending fifteen minutes after their creation.
+- **Quota and budget.** The boxes namespace's quota bounds how many boxes
+  run at once. A Company may set `spec.boxBudget`, a limit and the rates of
+  meters on `status.usageTotals`; the operator judges it from those totals,
+  what live box pods may still cost to their time limits and what the quota
+  may have spent since the totals were read, and writes the figures to
+  `status.boxBudget`. It sizes the quota's pods to the boxes what is
+  available pays a whole run for; once that is none, or the budget cannot be
+  judged, it closes the quota to new boxes (`BoxesOpen=False`, `BudgetSpent`
+  or `BudgetUnjudged`), running ones finish, and it writes the budget into
+  `crewlet-box-limits` for the engine to say why a run waits.
+- **Sweep.** It deletes what an engine that was away left: the Secret of a
+  box pod that finished more than ten minutes ago, the pod a day after it
+  finished, so the engine can still count it, and a pod still pending fifteen
+  minutes after its creation.
 
 When the class stops setting `boxPods`, the operator withdraws the grant and
 deletes the box pods, their Secrets and its two ConfigMaps; when the Company

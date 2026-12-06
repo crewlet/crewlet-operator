@@ -1607,17 +1607,14 @@ type CompanySpec struct {
 	// +optional
 	Objects CompanyObjects `json:"objects,omitzero"`
 
-	// boxCeilings are ceilings on the running totals a meter writes onto
-	// status.meter, where the class sets spec.boxPods: while any total
-	// reaches its ceiling, the operator lets no new box pod start, and
-	// boxes already running finish (BoxesOpen). A ceiling narrows what the
-	// class's boxes quota allows and can never widen it. Unset, only the
-	// quota bounds the boxes.
+	// boxBudget limits what the company's box pods may cost, where the class
+	// sets spec.boxPods: the operator sizes the boxes quota to the new box
+	// pods what is left can pay a whole run for, and once that is none lets
+	// no new box pod start, while boxes already running finish (BoxesOpen).
+	// It narrows what the class's boxes quota allows and can never widen it.
+	// Unset, only the quota bounds the boxes.
 	// +optional
-	// +listType=map
-	// +listMapKey=name
-	// +kubebuilder:validation:MaxItems=8
-	BoxCeilings []BoxCeiling `json:"boxCeilings,omitempty"`
+	BoxBudget BoxBudget `json:"boxBudget,omitzero"`
 
 	// suspend stops the engine and keeps its data volumes; setting it back
 	// to false starts it again. It takes effect whatever else is wrong with
@@ -2142,12 +2139,11 @@ type CompanyStatus struct {
 	// +optional
 	Backup BackupStatus `json:"backup,omitzero"`
 
-	// meter is what a meter in the company's boxes namespace counted of its
-	// box pods, against which spec.boxCeilings hold (BoxesOpen). The meter
-	// writes it with server-side apply as the field manager usage-meter;
-	// the operator reads it and never writes it.
+	// boxBudget is how spec.boxBudget stood when the operator last judged
+	// it, unset while there is no budget or it cannot be judged. Only the
+	// operator writes it.
 	// +optional
-	Meter BoxMeter `json:"meter,omitzero"`
+	BoxBudget BoxBudgetStatus `json:"boxBudget,omitzero"`
 }
 
 // UsageTotalsStatus is one answer of the engine's GET /operate/v1/usage/totals.

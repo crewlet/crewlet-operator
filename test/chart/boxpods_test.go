@@ -286,8 +286,8 @@ func TestManagerSweepsTheEnginesBoxesFromABoxesNamespaceAlone(t *testing.T) {
 		}
 		return s
 	}
-	// The engine's box pods, of a class that names no finalizer, which the
-	// box pods policy admits in the boxes namespace.
+	// The engine's box pods, which the box pods policy admits in the boxes
+	// namespace.
 	runtimeClass(t, "bs-gvisor")
 	class := boxClass("bs-gvisor")
 	boxShapeIn(t, admin, boxes, class)

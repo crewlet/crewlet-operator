@@ -5,9 +5,10 @@ own boxes as pods in the company's boxes namespace: Crewlet's `kubernetes`
 cell. The operator builds the namespace and every guard around it from the
 class and the Company; the engine creates, drives and removes its box pods
 inside those guards and can change none of them. The operator's admission
-policy holds every pod of the namespace to the class's shape, and a usage
-meter is a separate party; both rely on the same names, so every label,
-annotation, key and verb below is part of the contract.
+policy holds every pod of the namespace to the class's shape, and the engine
+counts what its boxes use from the pods' own records; both rely on the same
+names, so every label, annotation, key and verb below is part of the
+contract.
 
 The decision and why: [ADR-0014](../../adr/0014-let-a-companys-engine-run-its-boxes-as-pods-in-its-boxes-namespace.md).
 The engine's side: Crewlet's
@@ -52,8 +53,8 @@ server's command, a harness, and whatever an agent's tool calls have them
 do. With it, such code can do what the role below grants, in the boxes
 namespace alone, and no more: the [box pods policy](#the-box-pods-policy)
 refuses any pod it creates there that does not take the class's shape, so
-it cannot run code outside the class's RuntimeClass, nodes, image, hard time
-limit and finalizers.
+it cannot run code outside the class's RuntimeClass, nodes, image and hard
+time limit.
 
 The ClusterRole `crewlet-box-engine` grants nothing until bound. The operator
 binds it in the boxes namespace alone, with the RoleBinding
@@ -67,7 +68,8 @@ so that it can withdraw a grant whatever stopped the reconciles that made it
 |---|---|---|
 | `pods` | `get`, `list`, `watch`, `create`, `delete` | a box's life |
 | `secrets` | `get`, `create` | each box's Secret, which goes with its pod |
-| `configmaps`, named `crewlet-box-limits` | `get` | the company's ceilings and totals |
+| `configmaps`, named `crewlet-box-limits` | `get` | why the operator closed the boxes (below) |
+| `pods.metrics.k8s.io` | `list` | each box's CPU and memory, which the engine counts |
 
 Nothing else: no `pods/exec`, `pods/attach`, `pods/portforward`,
 `pods/ephemeralcontainers`, `pods/binding`, `pods/log`, no `patch` or
@@ -75,9 +77,9 @@ Nothing else: no `pods/exec`, `pods/attach`, `pods/portforward`,
 namespace, no node, and no Secret of the workload namespace. The engine
 cannot read or edit the quota, the limit range, the network policies, the
 box shape, the role or its binding. A pod's
-spec cannot change after it is created, and its labels, annotations and
-finalizers cannot change through this role, so what admission and the meter
-read of a pod is what the engine created.
+spec cannot change after it is created, and its labels and annotations
+cannot change through this role, so what admission and the engine's box
+meter read of a pod is what the engine created.
 
 The manager may bind `crewlet-box-engine` and no other role, and the
 `crewlet-operator-manager-writes` admission policy holds every RoleBinding it
@@ -104,10 +106,13 @@ Company. The engine reads some of them and changes none.
   `defaultRequest` (2Gi where the class names no disk, below); a `limits.*`
   entry smaller than one ceiling, or than one box's disk limit (10Gi where
   the class names no disk), refuses every box, so every run waits for room
-  that no box's end can free. While a ceiling is reached (below), the operator sets `pods` to
-  `0`: Kubernetes then refuses every new box, and boxes already running
-  finish. It does so for a Company its class no longer accepts too, whose
-  engine runs on.
+  that no box's end can free. A box pod that ended may be kept for up to a
+  day (Sweep, below): a quota on `pods` does not count it, one on
+  `count/pods` does. Where the Company sets a box budget (below), the
+  operator sets `pods` to the boxes it pays for, never more than the class's,
+  and to `0` while it pays for none or cannot be judged: Kubernetes then
+  refuses every box past it, and boxes already running finish. It does so for
+  a Company its class no longer accepts too, whose engine runs on.
 - **LimitRange** `crewlet-company`: the class's
   `namespaces.perCompany.boxes.containers`. `defaultRequest` is a box's
   default size, which Kubernetes falls back on for a container that sets no
@@ -144,8 +149,8 @@ Company. The engine reads some of them and changes none.
 - **ConfigMap** `crewlet-box-shape`: the shape every box pod must have, from
   the class's `boxPods`, which the [box pods policy](#the-box-pods-policy)
   reads. The operator writes it before it grants the engine the namespace.
-- **ConfigMap** `crewlet-box-limits`: the company's ceilings and totals
-  (below). Both names are the operator's in a boxes namespace: a class's
+- **ConfigMap** `crewlet-box-limits`: why the operator closed the boxes,
+  from the Company's box budget (below). Both names are the operator's in a boxes namespace: a class's
   `spec.objects` may not use them there.
 
 ## The cell the engine is given
@@ -168,7 +173,6 @@ providers:
       default_size: {cpu_millicores: 125, memory_mib: 1024}     # LimitRange defaultRequest
       ceiling: {cpu_millicores: 8000, memory_mib: 16384}        # LimitRange max
       max_run_seconds: 86400                # boxPods.maxRunSeconds, 86400 unset
-      finalizers: [meter.example.com/usage] # boxPods.finalizers
       chromium_sandbox: waived              # boxPods.chromiumSandbox Waived, beside a browser seat alone
 ```
 
@@ -247,11 +251,9 @@ shape in what the class fixes; a platform's own admission may refuse more.
 | annotation `crewlet.ai/box-check` | pod | the check attempt, for a check |
 | annotation `crewlet.ai/box-seat` | pod | the agent id of the run's seat, on a run's box where the engine sets it, never on a check's |
 
-The engine sets the class's finalizers (`kubernetes.finalizers`, from
-`boxPods.finalizers`) on every box pod when it creates it, and removes none;
-nor does the operator. Each finalizer's owner, a usage meter for example,
-releases the pod once it has read it, and until then the engine reads a pod
-that is being deleted as a box that is gone.
+A box pod carries no finalizers: the engine counts a box to its end before it
+deletes its pod, and the box pods policy refuses a pod that carries one, so a
+deleted box pod goes at once and frees its room in the quota.
 
 ### Spec
 
@@ -260,7 +262,6 @@ metadata:
   name: box-<hex>
   labels: {...}                            # the table above
   annotations: {...}                       # the table above
-  finalizers: [meter.example.com/usage]    # kubernetes.finalizers, set at create
 spec:
   runtimeClassName: gvisor                 # kubernetes.runtime_class
   nodeSelector: {example.com/pool: boxes}  # kubernetes.node_selector
@@ -368,7 +369,6 @@ per line:
 | `maxRunSeconds` | `boxPods.maxRunSeconds` |
 | `nodeSelector` | `boxPods.nodeSelector`, one `key=value` per line |
 | `tolerations` | `boxPods.tolerations`, one `key\|operator\|value\|effect` per line |
-| `finalizers` | `boxPods.finalizers` |
 
 A pod is admitted only where:
 
@@ -390,8 +390,7 @@ A pod is admitted only where:
 - `terminationGracePeriodSeconds` is at most 30 (the engine sets 10, and
   unset is 30): past its deadline the kubelet stops a pod with the pod's own
   grace period, so a longer one would let it run on;
-- it carries the class's finalizers and no others, so nothing but their
-  owners holds a box pod's deletion;
+- it carries no finalizers, so nothing holds a box pod's deletion;
 - every container, init containers included, runs the class's image;
 - it runs as the namespace's `default` ServiceAccount (`serviceAccountName`
   unset or `default`) with `automountServiceAccountToken: false`;
@@ -408,8 +407,8 @@ A pod is admitted only where:
 
 Only creation is checked. The engine may not update, patch, bind or add
 ephemeral containers to a pod, so a box pod keeps the shape it was admitted
-with, and the parties that change a pod afterwards (a meter removing its
-finalizer, the cluster's own controllers) are never refused. A box's size is
+with, and the parties that change a pod afterwards (the cluster's own
+controllers) are never refused. A box's size is
 the LimitRange's and the quota's to bound. Priority classes other than the
 two system ones are not held: a box pod naming a high one could preempt
 other workloads of the cluster, and pinning priority, with a ResourceQuota
@@ -432,91 +431,161 @@ refusal as a configuration error.
 - **Hard time limit.** `activeDeadlineSeconds` ends a box at
   `max_run_seconds` after it started, paused or not, so the most a box can use
   is known when it starts. With the quota, it is the bound that holds whatever
-  the box runs; a meter's `committed` total (below) counts a running box to
+  the box runs; the box budget's `committed` (below) counts a running box to
   its deadline.
-- **Removal.** The engine deletes a box pod when it is done with the box, and
-  deletes one it finds ended (its deadline, its helper's exit, an eviction)
-  as soon as it sees it; it reads a pod that ended or is being deleted as a
-  box that is gone. The engine gives a pod ten minutes to become ready and
+- **Removal.** The engine counts a box to its end and then deletes its pod
+  when it is done with the box, and does the same for one it finds ended (its
+  deadline, its helper's exit, an eviction) as soon as it sees it; it reads a
+  pod that ended or is being deleted as a box that is gone. A pod whose end it
+  could not count is kept for a later count. The engine gives a pod ten minutes to become ready and
   deletes it if it does not, and deletes at once one that cannot start as
   written (an image name the runtime refuses, a container it cannot create).
-- **Sweep.** For a box pod whose engine is gone, the operator deletes, in the
-  boxes namespace and by the labels above, a pod that finished
-  (`Succeeded` or `Failed`) more than ten minutes ago, and a pod still
-  `Pending` fifteen minutes after its creation. A deleted pod's Secret goes
-  with it, so a run's credentials outlive its box by ten minutes at most,
-  unless the class names finalizers: the pod's Secret, with the run's
-  environment, then stays until each finalizer's owner releases the pod.
+- **Sweep.** For a box pod whose engine was away or could not count it, the
+  operator deletes, in the boxes namespace and by the labels above and their
+  UIDs, the Secret of a pod that finished (`Succeeded` or `Failed`) more than
+  ten minutes ago, the pod itself once it finished more than a day ago, and a
+  pod still `Pending` fifteen minutes after its creation. The pod is kept for
+  the day so an engine that comes back can still count it from its record,
+  which is all the count needs; its Secret goes sooner, so a run's
+  environment outlives its box by ten minutes at most. A deleted pod's Secret
+  goes with it.
 
-## Quota refusals and ceilings
+## Quota refusals and the box budget
 
-A Company may set ceilings on running totals that a meter in the cell
-counts. Each limit is a whole number, in whatever unit the meter counts, with
-the window the meter counts its total in:
+A Company may set a budget on what its box pods cost, priced from the
+engine's usage totals, which the operator copies onto `status.usageTotals`
+every few minutes ([Usage totals](../concepts/runtime.md#usage-totals)). The engine counts its
+boxes' box seconds, and their CPU and memory above the default size, into
+three meters there (`box_seconds`, `box_cpu_above_default_millicore_seconds`
+and `box_memory_above_default_mib_seconds`), from each pod's own record and
+the cluster's resource metrics, never from what a box reports:
 
 ```yaml
 spec:
-  boxCeilings:                # written with the Company, at most 8
-    - name: compute
-      limit: 360000
-      window:
-        start: "2026-12-01T00:00:00Z"
-        end: "2027-01-01T00:00:00Z"
+  boxBudget:
+    limit: 500000             # the most the box pods may cost, in the rates' unit
+    rates:                    # one per meter of status.usageTotals, at most 16
+      - meter: box_seconds
+        amount: 2             # costs 2 for every `per` units, rounded up
+        per: 1
+      - meter: box_memory_above_default_mib_seconds
+        amount: 1
+        per: 1024
+    remaining:                # what was left at one reading of the totals; optional
+      amount: 200000
+      source: 0f8e2c4a-6a52-4f8e-9d1b-3c7a9e5b2d10
+      epoch: 019a3f5e-7c41-7b2a-9e6d-2f4c8a1b0e93
+      totals:
+        - {name: box_seconds, total: 96120}
 status:
-  meter:                      # written by the meter alone
-    observedAt: "2026-12-05T10:00:00Z"
-    totals:                   # at most 8, by name
-      - name: compute
-        windowStart: "2026-12-01T00:00:00Z"
-        spent: 351000         # what ended boxes used in the window
-        committed: 9000       # the most running boxes can still use, to their deadlines
-        previous:             # the window before, as it closed; unset until the first move
-          windowStart: "2026-11-01T00:00:00Z"
-          spent: 298000
+  boxBudget:                  # written by the operator alone
+    judgedAt: "2026-12-05T10:00:00Z"
+    charged: 1200             # what the totals add, at the rates, since remaining
+    committed: 30600          # the most the box pods not yet ended can still cost
+    unread: 8160              # the most the quota could have let box pods cost since the totals were read
+    available: 160040         # what was left less the three
 ```
 
-The meter writes `status.meter` with server-side apply on the status
-subresource, as the field manager `usage-meter`. The operator never writes
-it, and its own status writes leave it as the meter wrote it. It reads only
-the totals and when they were counted: a ceiling's `window`, and a total's
-`previous`, are the meter's own, and so is a total with no ceiling of its
-name, which the operator ignores. What the meter keeps of each box pod it
-counts is its own to keep, outside the Company.
+The figures above are for a class whose boxes quota allows 8 pods, with
+`maxRunSeconds: 3600`, the cell above (default 1024 MiB, ceiling 16384 MiB)
+and CPU unrated, so a box second at the ceiling costs 2 + 15 = 17: one box
+running at the ceiling with 1,800 seconds left commits 30,600, and the 8 pods
+for the meters' minute of lag 8,160.
 
-A ceiling is reached when its total's `spent` plus `committed` is at least
-its `limit`. While any ceiling is reached the operator closes the quota
-(`pods: 0`, above) and reports `BoxesOpen=False` with reason
-`CeilingReached`; when the ceiling moves above the total, or is removed, it
-opens the quota again. A ceiling with no total of its name closes nothing,
-and the Company reports `BoxesOpen=True` with reason `Unmetered`; with no
-ceiling it reports `NoCeilings`, and with every total below its ceiling
-`WithinCeilings`. A ceiling narrows what the class's quota allows and can
-never widen it. The operator looks at the totals at least once a minute,
-and at once when a change to the Company changes which ceilings are reached.
+The operator judges the budget at least once a minute, whatever else its
+reconcile meets, and whenever the copied totals or the budget change. It
+judges the budget and writes the boxes quota before anything else a
+reconcile does can fail:
 
-A meter writes `observedAt` with its totals, and is expected to write again
-within a few minutes. While a ceiling has a total and `observedAt` is more
-than five minutes old, or unset, the totals may be behind what the boxes
-used: `BoxesOpen` keeps the status they decide, and the quota stays open or
-closed as they decide, but its reason is `MeterStale`, and its message
-names when the meter last counted. A stale meter never opens or closes the
-quota by itself.
+- **What was left** is `remaining.amount`, never more than `limit`, or
+  `limit` where `remaining` is unset.
+- **Charged** is each priced meter's total less its total in `remaining`, at
+  its rate, rounded up. A meter with no rate costs nothing. A reading of
+  another `source` or `epoch` than the current totals counts the current
+  series from zero. The engine starts a new epoch at what it holds, not at
+  zero, so that charges the series again: whatever writes the budget rewrites
+  `remaining` whenever `status.usageTotals` shows a new `source` or `epoch`,
+  and takes `remaining.totals` from `status.usageTotals` itself (totals read
+  from the engine directly can be ahead of the copy, which leaves the budget
+  unjudged until the next copy). Within one series a total below
+  `remaining`'s judges nothing, so lost figures never reopen the quota.
+- **Committed** is what every box pod not yet ended can still cost, from now
+  to its start plus its `activeDeadlineSeconds` and its termination grace
+  period (30 seconds where it states none), at its CPU and memory limits: its
+  containers' together, or its largest init container's where that is more,
+  the LimitRange's `max` where a container states none, and never more than
+  `max`. A pod not started yet has its whole run ahead, and a pod being
+  deleted still counts.
+- **Unread** is what the quota's `pods`, or the box pods not yet ended where
+  more run, could have cost at the ceiling since
+  `status.usageTotals.observedAt`, plus a minute for the engine's box meter to
+  catch up. Totals that stop being copied therefore close the boxes in time.
+  `observedAt` is on the engine's clock: totals read more than five minutes
+  ahead of the operator's clock, or more than an hour ago, judge nothing, and
+  a clock less far ahead counts from zero.
 
-A ceiling holds only where whoever it caps cannot edit the Company: a
-platform that caps a tenant writes its Companies through a role the tenant
-does not hold ([Multi-tenancy](../guides/multi-tenancy.md)).
+**What one box commits.** A box counts from its start at its limits to its
+`activeDeadlineSeconds`, the class's `maxRunSeconds` (T), and its grace of
+30 seconds. At the ceiling one box commits T + 30 `box_seconds`, (ceiling CPU
+less default CPU) × (T + 30) `box_cpu_above_default_millicore_seconds` and
+(ceiling memory less default memory) × (T + 30)
+`box_memory_above_default_mib_seconds`, each at its rate. With the rates and
+cell above that is 17 × (T + 30): 1,469,310 at the default T of 86400, more
+than a whole limit of 100,000, and 61,710 at `maxRunSeconds: 3600`.
+
+**The sized quota.** The operator sets the boxes quota's `pods` to the box
+pods not yet ended plus as many new boxes as `available` pays one box's
+commitment for, never more than the class's `pods`. Above, 160,040 pays for
+two boxes of 61,710, so the quota admits 3 pods, 1 of them running.
+Kubernetes admits each pod against the quota as it is created, so a box
+starts only where the budget, as last judged, pays for its whole run. Between
+two judgements a box that ends frees its place, and another can start in it
+before the operator judges again: the budget can be passed by at most those
+refills, one box's commitment each, and the next judgement counts them.
+
+`unread` never falls below the quota's pods for a minute at the ceiling, and
+it rises towards the quota's pods for the copy interval and a minute just
+before each copy: above, 8,160 just after a copy and 48,960 just before the
+next one five minutes later. So a limit L admits one box with nothing
+running and nothing charged only while L is at least 17 × (T + 30) plus
+`unread`: a limit of 100,000 admits one box throughout at T = 2,940 (17 ×
+2,970 = 50,490, plus 48,960), part of each copy interval at T = 3,600, and
+never at the default T. A small limit therefore needs a class with a short
+`maxRunSeconds`.
+
+While `available` pays for no new box the operator sets the quota's `pods` to
+`0` and reports `BoxesOpen=False` with reason `BudgetSpent`; it opens the
+quota again when running boxes end, the totals are read again, or the budget
+moves. A budget it cannot judge closes the quota with reason
+`BudgetUnjudged`: no totals copied yet, totals read too far ahead or too
+long ago, a priced meter missing from them, a total below `remaining`'s in
+the same series, box pods it cannot list, a boxes quota that bounds no
+`pods` while a box meter is priced, or a cost past a 64-bit integer; it then
+leaves `status.boxBudget` unset. While it pays for at least one more box it
+reports `WithinBudget`, and with no budget `NoBudget`. A budget that prices no
+box meter leaves the class's quota as it is while any of it is available. A
+budget narrows what the class's quota allows and can never widen it, and it
+lets boxes already running finish.
+
+A budget holds only where whoever it limits cannot edit the Company: a
+platform that limits a tenant writes its Companies through a role the tenant
+does not hold ([Multi-tenancy](../guides/multi-tenancy.md)). Whatever writes
+the budget keeps `limit`, `rates` and `remaining` in step, since the operator
+reads them as one.
 
 The operator writes the ConfigMap `crewlet-box-limits` in the boxes
-namespace, key `limits.json`, for the engine to read. Each amount is a
-base-10 integer string, `reached` marks each ceiling that is, a ceiling with
-no total omits `spent` and `committed`, and `observed_at` is the meter's
-`observedAt`, omitted where the meter wrote none:
+namespace, key `limits.json`, for the engine to read. The budget is one
+ceiling named `budget`: `limit` is what was left, `spent` what was charged,
+and `committed` the committed and unread together, each a base-10 integer
+string, and `reached` whether it pays for no new box. A budget that cannot be
+judged writes no ceiling, and `observed_at` is when the engine read the
+totals:
 
 ```json
 {
   "closed": true,
   "ceilings": [
-    {"name": "compute", "limit": "360000", "spent": "351000", "committed": "9000", "reached": true}
+    {"name": "budget", "limit": "40000", "spent": "28000", "committed": "8160", "reached": true}
   ],
   "observed_at": "2026-12-05T10:00:00Z"
 }
@@ -524,8 +593,8 @@ no total omits `spent` and `committed`, and `observed_at` is the meter's
 
 When the quota refuses a box, the engine holds the run, as for a provider
 that is not available, and tries again later: room comes back when a box
-ends, and a ceiling reopens without a person. Where `closed` is true the
-held run's message names each reached ceiling and its totals. Kubernetes'
+ends, and a budget reopens without a person. Where `closed` is true the
+held run's message names the budget and its figures. Kubernetes'
 quota is the enforcement; the engine's reading is for its message alone.
 
 ## Withdrawal and deletion

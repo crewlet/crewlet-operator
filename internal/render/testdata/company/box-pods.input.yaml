@@ -37,8 +37,6 @@ spec:
     - operator: Exists
       effect: NoExecute
     maxRunSeconds: 7200
-    finalizers:
-    - meter.example.com/usage
     apiServer:
       cidrs:
       - 10.96.0.1/32

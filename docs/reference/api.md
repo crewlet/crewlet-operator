@@ -854,15 +854,18 @@ _Appears in:_
 | `job` _string_ | job is the shipper Job of the newest backup. |  | MaxLength: 63 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
 
-#### BoxCeiling
+#### BoxBudget
 
 
 
-BoxCeiling is a ceiling on one running total a meter in the boxes namespace
-counts and writes onto the Company's status.meter (ADR-0014): while the
-total reaches it, the operator lets no new box start. The operator reads it
-and never writes it; the engine reads it from the ConfigMap
-crewlet-box-limits the operator writes in the boxes namespace.
+BoxBudget is a limit on what the company's box pods may cost, priced from
+the engine's usage totals (status.usageTotals) at the budget's rates. The
+operator closes the boxes namespace's quota to new box pods once the
+cost reaches the limit, counting what running box pods can still cost
+and what the quota could have let start since the totals were read; boxes
+already running finish. A budget narrows what the class's quota allows
+and can never widen it. Whatever writes it keeps limit, rates and
+remaining in step: the operator reads them as one.
 
 
 
@@ -871,26 +874,71 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `name` _string_ | name is the total the ceiling holds, a status.meter.totals name. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$` <br />Required: \{\} <br /> |
-| `limit` _integer_ | limit is the ceiling, in whatever unit the meter counts the total in.<br />The ceiling is reached while the total's spent plus committed is at<br />least limit, so a limit of 0 closes the boxes as soon as the total is<br />written. |  | Minimum: 0 <br />Required: \{\} <br /> |
-| `window` _[BoxCeilingWindow](#boxceilingwindow)_ | window is the period the meter counts the total against this ceiling<br />for. The operator does not read it: a total counts against the<br />ceiling whatever window it was counted in. |  | Required: \{\} <br /> |
+| `limit` _integer_ | limit is the most the box pods may cost, in the unit the rates price<br />in. A limit of 0 closes the boxes. |  | Minimum: 0 <br />Required: \{\} <br /> |
+| `rates` _[BoxBudgetRate](#boxbudgetrate) array_ | rates price the engine's usage totals, one rate per meter. A meter<br />with no rate costs nothing. |  | MaxItems: 16 <br />MinItems: 1 <br />Required: \{\} <br /> |
+| `remaining` _[BoxBudgetRemaining](#boxbudgetremaining)_ | remaining is what was left of limit at a reading of the engine's<br />usage totals, from which the operator counts what the totals add<br />since. Unset, every total of the current series counts against<br />limit from zero. A reading of another source or epoch counts the<br />current series from zero too, so whatever writes the budget rewrites<br />remaining from status.usageTotals whenever its source or epoch moves. |  | Optional: \{\} <br /> |
 
 
-#### BoxCeilingWindow
+#### BoxBudgetRate
 
 
 
-BoxCeilingWindow is the period a meter counts a ceiling's total for.
+BoxBudgetRate is what one meter of the engine's usage totals costs: amount
+for every per units of the meter, rounded up.
 
 
 
 _Appears in:_
-- [BoxCeiling](#boxceiling)
+- [BoxBudget](#boxbudget)
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `start` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | start is when the window opens. |  | Required: \{\} <br /> |
-| `end` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | end is when the window closes. |  | Required: \{\} <br /> |
+| `meter` _string_ | meter is the meter priced: a name of status.usageTotals.meters. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9_]*$` <br />Required: \{\} <br /> |
+| `amount` _integer_ | amount is the cost of per units of the meter, in the unit limit is in. |  | Minimum: 0 <br />Required: \{\} <br /> |
+| `per` _integer_ | per is how many units of the meter amount prices. Unset, 1. | 1 | Minimum: 1 <br />Optional: \{\} <br /> |
+
+
+#### BoxBudgetRemaining
+
+
+
+BoxBudgetRemaining is what was left of a budget's limit at one reading of
+the engine's usage totals. A reading of another source or epoch than the
+current totals' counts nothing: the current series then counts from zero.
+
+
+
+_Appears in:_
+- [BoxBudget](#boxbudget)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `amount` _integer_ | amount is what was left of limit after the totals below were priced.<br />Zero or less closes the boxes. |  | Required: \{\} <br /> |
+| `source` _string_ | source is the totals' source, as status.usageTotals.source gave it. |  | MaxLength: 253 <br />MinLength: 1 <br />Required: \{\} <br /> |
+| `epoch` _string_ | epoch is the totals' epoch, as status.usageTotals.epoch gave it. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9._-]+$` <br />Required: \{\} <br /> |
+| `totals` _[UsageMeter](#usagemeter) array_ | totals are the meters' totals amount was left at. A priced meter<br />missing here counts from zero. |  | MaxItems: 32 <br />Optional: \{\} <br /> |
+
+
+#### BoxBudgetStatus
+
+
+
+BoxBudgetStatus is how a Company's box budget stood when the operator last
+judged it. Each figure is in the unit the budget's limit is in.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [CompanyStatus](#companystatus)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `judgedAt` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | judgedAt is when the operator judged the budget. |  | Required: \{\} <br /> |
+| `charged` _integer_ | charged is what the engine's usage totals add, at the rates, since<br />spec.boxBudget.remaining (from zero in a new series). |  | Required: \{\} <br /> |
+| `committed` _integer_ | committed is the most the box pods not yet ended can still cost, each<br />at its limits to its hard time limit and grace period. |  | Required: \{\} <br /> |
+| `unread` _integer_ | unread is the most the quota could have let box pods cost since the<br />engine's totals were read. |  | Required: \{\} <br /> |
+| `available` _integer_ | available is remaining less charged, committed and unread: the<br />boxes quota admits as many new box pods as it pays a whole run at the<br />ceiling for, and none while that is less than one. |  | Required: \{\} <br /> |
 
 
 #### BoxChromiumSandbox
@@ -910,64 +958,6 @@ _Appears in:_
 | --- | --- |
 | `Required` | BoxChromiumSandboxRequired runs Chromium with its own sandbox.<br /> |
 | `Waived` | BoxChromiumSandboxWaived runs Chromium with --no-sandbox.<br /> |
-
-
-#### BoxMeter
-
-
-
-BoxMeter is what a meter in the boxes namespace counted of the company's
-boxes, as it last wrote it. The meter writes it with server-side apply on
-the status subresource as the field manager usage-meter; the operator
-reads it and never writes it.
-
-_Validation:_
-- MinProperties: 1
-
-_Appears in:_
-- [CompanyStatus](#companystatus)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `observedAt` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | observedAt is when the meter counted the totals. While a ceiling<br />has a total and observedAt is unset or more than five minutes old,<br />BoxesOpen reports MeterStale. |  | Optional: \{\} <br /> |
-| `totals` _[BoxMeterTotal](#boxmetertotal) array_ | totals are the meter's running totals, by name. A total with no<br />ceiling of its name is the meter's own, which the operator ignores. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
-
-
-#### BoxMeterPreviousWindow
-
-
-
-BoxMeterPreviousWindow is the total of a window that closed.
-
-
-
-_Appears in:_
-- [BoxMeterTotal](#boxmetertotal)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `windowStart` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | windowStart is when the window opened. |  | Required: \{\} <br /> |
-| `spent` _integer_ | spent is what the boxes used in the window. |  | Minimum: 0 <br />Required: \{\} <br /> |
-
-
-#### BoxMeterTotal
-
-
-
-BoxMeterTotal is one of a meter's running totals.
-
-
-
-_Appears in:_
-- [BoxMeter](#boxmeter)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `name` _string_ | name is the total's name, which a spec.boxCeilings entry of the same<br />name holds. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$` <br />Required: \{\} <br /> |
-| `windowStart` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | windowStart is when the window the total counts in opened. |  | Required: \{\} <br /> |
-| `spent` _integer_ | spent is what the boxes that ended used in the window. |  | Minimum: 0 <br />Required: \{\} <br /> |
-| `committed` _integer_ | committed is the most the boxes still running can use, each to its<br />hard time limit. |  | Minimum: 0 <br />Required: \{\} <br /> |
-| `previous` _[BoxMeterPreviousWindow](#boxmeterpreviouswindow)_ | previous is the window before this one, as it closed; unset until the<br />meter first moves to a new window. |  | Optional: \{\} <br /> |
 
 
 #### BoxNamespaceGuards
@@ -1086,7 +1076,6 @@ _Appears in:_
 | `nodeSelector` _object (keys:string, values:string)_ | nodeSelector places every box pod on the nodes with these labels. The<br />engine refuses a key or value that is not a label's, and with it the<br />company's document (ConfigApplied). Crewlet's<br />providers.sandbox.kubernetes.node_selector. |  | MaxProperties: 16 <br />Optional: \{\} <br /> |
 | `tolerations` _[BoxPodToleration](#boxpodtoleration) array_ | tolerations are the taints of the box nodes every box pod tolerates.<br />Crewlet's providers.sandbox.kubernetes.tolerations. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 | `maxRunSeconds` _integer_ | maxRunSeconds is every box pod's hard time limit, its<br />activeDeadlineSeconds, paused or not: the most one box can use is<br />known when it starts. Crewlet's<br />providers.sandbox.kubernetes.max_run_seconds. | 86400 | Minimum: 600 <br />Optional: \{\} <br /> |
-| `finalizers` _string array_ | finalizers are set by the engine on every box pod it creates, and<br />removed by no one but the party that owns each: a usage meter's, say,<br />which the meter removes once it has recorded the pod. Neither the<br />engine nor the operator ever removes one, so a class that names a<br />meter's finalizer needs that meter running, or its box pods never<br />finish deleting. Each is a qualified name with a prefix of its own<br />(example.com/name). Crewlet's<br />providers.sandbox.kubernetes.finalizers. |  | MaxItems: 4 <br />items:MaxLength: 317 <br />Optional: \{\} <br /> |
 | `chromiumSandbox` _[BoxChromiumSandbox](#boxchromiumsandbox)_ | chromiumSandbox is Chromium's own sandbox in the box of a seat with a<br />browser: Required, the default, or Waived, which runs Chromium with<br />--no-sandbox, for a RuntimeClass under which Chromium's own sandbox<br />cannot start. Waived, a page that exploits Chromium's renderer runs as<br />the box's user, beside the run's credentials and workspace, and the<br />RuntimeClass only keeps it off the node. Waive it only where<br />runtimeClassName names a sandboxed runtime: boxPods always names a<br />RuntimeClass, but the operator cannot tell what it isolates. Required,<br />where the runtime's default seccomp profile refuses Chromium's sandbox,<br />Crewlet withholds the browser from each run and the run goes on without<br />it. Written into a company's document only while one of its seats has a<br />browser and launches a box (a seat on a fleet with no member launches<br />none), since Crewlet refuses it otherwise. Crewlet's<br />providers.sandbox.kubernetes.chromium_sandbox. |  | Enum: [Required Waived] <br />Optional: \{\} <br /> |
 | `apiServer` _[BoxPodsAPIServer](#boxpodsapiserver)_ | apiServer is where the engine pods reach the Kubernetes API server,<br />which their NetworkPolicy admits: the engine starts its boxes through<br />it. Unlike the engine's other addresses this is not in the engine's<br />document: the engine finds the API server through the<br />KUBERNETES_SERVICE_HOST the kubelet gives every pod. |  | Required: \{\} <br /> |
 
@@ -1587,7 +1576,7 @@ _Appears in:_
 | `exposure` _[CompanyExposure](#companyexposure)_ | exposure overrides how the company is reached. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `runtime` _[CompanyRuntime](#companyruntime)_ | runtime is the company's bounded overrides of its class. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `objects` _[CompanyObjects](#companyobjects)_ | objects is the company's own access to its class's object store. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-| `boxCeilings` _[BoxCeiling](#boxceiling) array_ | boxCeilings are ceilings on the running totals a meter writes onto<br />status.meter, where the class sets spec.boxPods: while any total<br />reaches its ceiling, the operator lets no new box pod start, and<br />boxes already running finish (BoxesOpen). A ceiling narrows what the<br />class's boxes quota allows and can never widen it. Unset, only the<br />quota bounds the boxes. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
+| `boxBudget` _[BoxBudget](#boxbudget)_ | boxBudget limits what the company's box pods may cost, where the class<br />sets spec.boxPods: the operator sizes the boxes quota to the new box<br />pods what is left can pay a whole run for, and once that is none lets<br />no new box pod start, while boxes already running finish (BoxesOpen).<br />It narrows what the class's boxes quota allows and can never widen it.<br />Unset, only the quota bounds the boxes. |  | Optional: \{\} <br /> |
 | `suspend` _boolean_ | suspend stops the engine and keeps its data volumes; setting it back<br />to false starts it again. It takes effect whatever else is wrong with<br />the Company, even while it is not Accepted. Meanwhile the Company<br />reports Ready=False with the reason Suspended, and vendors keep<br />delivering webhooks, some disabling a subscription after a long run of<br />failed deliveries. |  | Optional: \{\} <br /> |
 | `deletionPolicy` _[DeletionPolicy](#deletionpolicy)_ | deletionPolicy is what happens to the data volumes when the Company is<br />deleted. With Retain the keyring Secret is kept as well, since the<br />volumes cannot be read without it. | Retain | Enum: [Retain Delete] <br />Optional: \{\} <br /> |
 
@@ -1617,7 +1606,7 @@ _Appears in:_
 | `apiTokens` _[APITokensStatus](#apitokensstatus)_ | apiTokens are the API tokens the engine's data pods admit, by id and SHA-256, never the value.<br />Only the operator writes it, and it decides from it whether a withdrawn token still opens the<br />engine (RuntimeReady=False, AccessTokenWithdrawn). |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `usageTotals` _[UsageTotalsStatus](#usagetotalsstatus)_ | usageTotals is the company's cumulative usage, as the engine last<br />answered GET /operate/v1/usage/totals to the operator, so that a reader<br />gets it from the Company rather than from the engine. The operator asks<br />every few minutes, only where the class sets spec.operate and the engine<br />announces the operate.usage_totals feature, and copies the answer<br />whole; an answer it could not read leaves the last one here<br />(UsageTotalsReported says why). Within one source and epoch no total<br />here ever decreases. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `backup` _[BackupStatus](#backupstatus)_ | backup is what became of the company's scheduled backups, where its<br />class sets spec.backup: when the operator last asked for one, when<br />the newest one taken and the newest one shipped were taken, and the<br />last failure. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-| `meter` _[BoxMeter](#boxmeter)_ | meter is what a meter in the company's boxes namespace counted of its<br />box pods, against which spec.boxCeilings hold (BoxesOpen). The meter<br />writes it with server-side apply as the field manager usage-meter;<br />the operator reads it and never writes it. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `boxBudget` _[BoxBudgetStatus](#boxbudgetstatus)_ | boxBudget is how spec.boxBudget stood when the operator last judged<br />it, unset while there is no budget or it cannot be judged. Only the<br />operator writes it. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 
 
 #### CompanyTopology
@@ -6861,6 +6850,7 @@ UsageMeter is one meter's total.
 
 
 _Appears in:_
+- [BoxBudgetRemaining](#boxbudgetremaining)
 - [UsageTotalsStatus](#usagetotalsstatus)
 
 | Field | Description | Default | Validation |
