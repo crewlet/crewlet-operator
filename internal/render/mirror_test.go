@@ -1471,6 +1471,13 @@ const (
 	// that keeps those uses, and positionsHolding declares their class, a small
 	// value no boot lists, so no boot window the operator counts moves.
 	kubernetesBoxSizeRead = "v1.1.1-0.20261206144635-088b43309050"
+	// kubernetesBoxUsageRead is crewlet's 6b0f8b49ac (crewlet/crewlet#2366),
+	// where the engine counts its kubernetes boxes from their pods' records.
+	// (*KubeBoxes).pod sets no finalizers, as the box pods policy requires, and
+	// positionsHolding declares the box meter's shards a small class, which the
+	// meter reads by key on its passes and no boot lists, so no boot window the
+	// operator counts moves.
+	kubernetesBoxUsageRead = "v1.1.1-0.20261206212503-6b0f8b49acab"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2484,8 +2491,8 @@ var mirrored = []mirror{
 			"no node name, priority class or affinity, automountServiceAccountToken false under the default " +
 			"ServiceAccount, and emptyDir and Secret volumes alone, which is the shape the box pods policy admits " +
 			"and nothing more",
-		digest: "cb6cb8a2a294f8d2cbe55a3777736cc406529a78e35527df294497557ada790d",
-		read:   kubernetesBoxSizeRead,
+		digest: "2a8e6a23a775afd863dfdbea72aa21234851df65de8414546920abc3d487d391",
+		read:   kubernetesBoxUsageRead,
 	},
 	{
 		file: kubeGo, name: "(*KubeBoxes).labels",
@@ -4109,8 +4116,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value",
-		digest: "2744c4bf6b7467716af56f49c51a5ee822a4cf8af65b024a019a3ff8c3be4197",
-		read:   kubernetesBoxSizeRead,
+		digest: "f2239aae664dc99145484a84729e03447c6a9ead18c3002fda762ea10d5db492",
+		read:   kubernetesBoxUsageRead,
 	},
 	{
 		file: settleGo, name: "runValue",
