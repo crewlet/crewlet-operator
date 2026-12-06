@@ -109,8 +109,9 @@ func enginePod(boxes, name string, class *crewletv1alpha1.EngineClass, mutate ..
 		Namespace: boxes, Name: name,
 		Labels: map[string]string{labelManagedBy: boxManagedBy, labelComponent: boxComponent,
 			"crewlet.ai/box-owner": "5d41402abc4b2a76b9719d911017c592", "crewlet.ai/box-for": boxForRun},
-		Annotations: map[string]string{"crewlet.ai/box-owner": "node-a", "crewlet.ai/box-turn": "turn-1"},
-		Finalizers:  slices.Clone(s.Finalizers),
+		Annotations: map[string]string{"crewlet.ai/box-owner": "node-a", "crewlet.ai/box-turn": "turn-1",
+			"crewlet.ai/box-seat": "6f1c2b0e-5d4a-4f3b-9c8e-7a2d1e0f4b5c"},
+		Finalizers: slices.Clone(s.Finalizers),
 		Spec: corev1.PodSpec{
 			RuntimeClassName: new(s.RuntimeClassName), NodeSelector: maps.Clone(s.NodeSelector), Tolerations: tolerations,
 			ActiveDeadlineSeconds: &deadline, RestartPolicy: corev1.RestartPolicyNever,

@@ -201,6 +201,28 @@ func TestContractKubernetesCell(t *testing.T) {
 	}
 }
 
+// TestDiffContractKubernetesCell is TestDiffContract for the box pods case,
+// which companyCases leaves out, with a seat's browser on and Chromium's
+// sandbox waived, and with a seat's browser off: the engine's encoding of
+// neither may read as drift.
+func TestDiffContractKubernetesCell(t *testing.T) {
+	for name, mutate := range map[string]func(*Input){
+		"box pods": func(*Input) {},
+		"a browser seat with Chromium's sandbox waived": func(in *Input) {
+			withBrowserSeat(in)
+			in.Class.Spec.BoxPods.ChromiumSandbox = v1alpha1.BoxChromiumSandboxWaived
+		},
+		"a seat with its browser off": func(in *Input) { in.Seats[0].Spec.Sandbox.Browser = new(false) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			in := companyCase{name: caseBoxPods}.input(t)
+			mutate(in)
+			roundTrips(t, in)
+		})
+	}
+}
+
 // keyChromiumSandbox is Crewlet's providers.sandbox.kubernetes.chromium_sandbox.
 const keyChromiumSandbox = "chromium_sandbox"
 

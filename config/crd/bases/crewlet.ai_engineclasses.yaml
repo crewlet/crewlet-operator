@@ -563,12 +563,17 @@ spec:
                       chromiumSandbox is Chromium's own sandbox in the box of a seat with a
                       browser: Required, the default, or Waived, which runs Chromium with
                       --no-sandbox, for a RuntimeClass under which Chromium's own sandbox
-                      cannot start. Waive it only where runtimeClassName names a sandboxed
-                      runtime: boxPods always names a RuntimeClass, but the operator cannot
-                      tell what it isolates. Written into a company's document only while
-                      one of its seats has a browser and launches a box (a seat on a fleet
-                      with no member launches none), since Crewlet refuses it otherwise.
-                      Crewlet's providers.sandbox.kubernetes.chromium_sandbox.
+                      cannot start. Waived, a page that exploits Chromium's renderer runs as
+                      the box's user, beside the run's credentials and workspace, and the
+                      RuntimeClass only keeps it off the node. Waive it only where
+                      runtimeClassName names a sandboxed runtime: boxPods always names a
+                      RuntimeClass, but the operator cannot tell what it isolates. Required,
+                      where the runtime's default seccomp profile refuses Chromium's sandbox,
+                      Crewlet withholds the browser from each run and the run goes on without
+                      it. Written into a company's document only while one of its seats has a
+                      browser and launches a box (a seat on a fleet with no member launches
+                      none), since Crewlet refuses it otherwise. Crewlet's
+                      providers.sandbox.kubernetes.chromium_sandbox.
                     enum:
                     - Required
                     - Waived
@@ -580,7 +585,9 @@ spec:
                       holds crewlet on its PATH, sh and the harnesses the seats run, and runs
                       as user 10001: an image built from the engine image is one. For a seat
                       with a browser (a Seat's spec.sandbox.browser) it also holds Node.js 22
-                      or later, npm and a Chromium. Crewlet's
+                      or later, npm and a Chromium, and each box's npm installs Playwright MCP
+                      into its empty home, from a registry or mirror the boxes reach unless the
+                      image carries the whole locked npm cache. Crewlet's
                       providers.sandbox.kubernetes.image.
                     maxLength: 512
                     minLength: 1
