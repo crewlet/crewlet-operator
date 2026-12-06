@@ -69,7 +69,7 @@ so that it can withdraw a grant whatever stopped the reconciles that made it
 | `pods` | `get`, `list`, `watch`, `create`, `delete` | a box's life |
 | `secrets` | `get`, `create` | each box's Secret, which goes with its pod |
 | `configmaps`, named `crewlet-box-limits` | `get` | why the operator closed the boxes (below) |
-| `pods.metrics.k8s.io` | `get`, `list` | each box's CPU and memory, which the engine counts |
+| `pods.metrics.k8s.io` | `list` | each box's CPU and memory, which the engine counts |
 
 Nothing else: no `pods/exec`, `pods/attach`, `pods/portforward`,
 `pods/ephemeralcontainers`, `pods/binding`, `pods/log`, no `patch` or
@@ -108,11 +108,11 @@ Company. The engine reads some of them and changes none.
   the class names no disk), refuses every box, so every run waits for room
   that no box's end can free. A box pod that ended may be kept for up to a
   day (Sweep, below): a quota on `pods` does not count it, one on
-  `count/pods` does. While the Company's box budget has none left, or cannot be judged
-  (below), the operator sets `pods` to
-  `0`: Kubernetes then refuses every new box, and boxes already running
-  finish. It does so for a Company its class no longer accepts too, whose
-  engine runs on.
+  `count/pods` does. Where the Company sets a box budget (below), the
+  operator sets `pods` to the boxes it pays for, never more than the class's,
+  and to `0` while it pays for none or cannot be judged: Kubernetes then
+  refuses every box past it, and boxes already running finish. It does so for
+  a Company its class no longer accepts too, whose engine runs on.
 - **LimitRange** `crewlet-company`: the class's
   `namespaces.perCompany.boxes.containers`. `defaultRequest` is a box's
   default size, which Kubernetes falls back on for a container that sets no
@@ -463,7 +463,7 @@ the cluster's resource metrics, never from what a box reports:
 ```yaml
 spec:
   boxBudget:
-    limit: 100000             # the most the box pods may cost, in the rates' unit
+    limit: 500000             # the most the box pods may cost, in the rates' unit
     rates:                    # one per meter of status.usageTotals, at most 16
       - meter: box_seconds
         amount: 2             # costs 2 for every `per` units, rounded up
@@ -472,7 +472,7 @@ spec:
         amount: 1
         per: 1024
     remaining:                # what was left at one reading of the totals; optional
-      amount: 40000
+      amount: 200000
       source: 0f8e2c4a-6a52-4f8e-9d1b-3c7a9e5b2d10
       epoch: 019a3f5e-7c41-7b2a-9e6d-2f4c8a1b0e93
       totals:
@@ -481,54 +481,89 @@ status:
   boxBudget:                  # written by the operator alone
     judgedAt: "2026-12-05T10:00:00Z"
     charged: 1200             # what the totals add, at the rates, since remaining
-    committed: 10500          # the most the running box pods can still cost
-    unread: 3120              # the most the quota could have let box pods cost since the totals were read
-    available: 25180          # remaining less the three; closed at 0 or less
+    committed: 30600          # the most the box pods not yet ended can still cost
+    unread: 8160              # the most the quota could have let box pods cost since the totals were read
+    available: 160040         # what was left less the three
 ```
 
-The operator judges the budget at least once a minute and whenever the
-copied totals or the budget change:
+The figures above are for a class whose boxes quota allows 8 pods, with
+`maxRunSeconds: 3600`, the cell above (default 1024 MiB, ceiling 16384 MiB)
+and CPU unrated, so a box second at the ceiling costs 2 + 15 = 17: one box
+running at the ceiling with 1,800 seconds left commits 30,600, and the 8 pods
+for the meters' minute of lag 8,160.
+
+The operator judges the budget at least once a minute, whatever else its
+reconcile meets, and whenever the copied totals or the budget change. It
+judges the budget and writes the boxes quota before anything else a
+reconcile does can fail:
 
 - **What was left** is `remaining.amount`, never more than `limit`, or
   `limit` where `remaining` is unset.
 - **Charged** is each priced meter's total less its total in `remaining`, at
-  its rate, rounded up. A reading of another `source` or `epoch` than the
-  current totals counts the current series from zero, so totals that went
-  back are never charged twice. A meter with no rate costs nothing.
-- **Committed** is what every box pod not yet ended can still cost, at its
-  CPU and memory limits (the LimitRange's `max` where a container states
-  none), from now to its `activeDeadlineSeconds`.
-- **Unread** is what the quota's `pods` could have cost at the ceiling since
-  `status.usageTotals.observedAt`, plus a minute for the engine's box meter
-  to catch up. Totals that stop being copied therefore close the boxes in
-  time.
+  its rate, rounded up. A meter with no rate costs nothing. A reading of
+  another `source` or `epoch` than the current totals counts the current
+  series from zero. The engine starts a new epoch at what it holds, not at
+  zero, so that charges the series again: whatever writes the budget rewrites
+  `remaining` whenever `status.usageTotals` shows a new `source` or `epoch`,
+  and takes `remaining.totals` from `status.usageTotals` itself (totals read
+  from the engine directly can be ahead of the copy, which leaves the budget
+  unjudged until the next copy). Within one series a total below
+  `remaining`'s judges nothing, so lost figures never reopen the quota.
+- **Committed** is what every box pod not yet ended can still cost, from now
+  to its start plus its `activeDeadlineSeconds` and its termination grace
+  period (30 seconds where it states none), at its CPU and memory limits: its
+  containers' together, or its largest init container's where that is more,
+  the LimitRange's `max` where a container states none, and never more than
+  `max`. A pod not started yet has its whole run ahead, and a pod being
+  deleted still counts.
+- **Unread** is what the quota's `pods`, or the box pods not yet ended where
+  more run, could have cost at the ceiling since
+  `status.usageTotals.observedAt`, plus a minute for the engine's box meter to
+  catch up. Totals that stop being copied therefore close the boxes in time.
+  `observedAt` is on the engine's clock: totals read more than five minutes
+  ahead of the operator's clock, or more than an hour ago, judge nothing, and
+  a clock less far ahead counts from zero.
 
 **What one box commits.** A box counts from its start at its limits to its
-`activeDeadlineSeconds`, the class's `maxRunSeconds` (T). At the ceiling one
-box commits T `box_seconds`, (ceiling CPU less default CPU) × T
-`box_cpu_above_default_millicore_seconds` and (ceiling memory less default
-memory) × T `box_memory_above_default_mib_seconds`, each at its rate. With the
-rates above and the cell above (default 1024 MiB, ceiling 16384 MiB, CPU
-unrated) that is 2 × T + 15 × T = 17 × T: 1,468,800 at the default T of 86400,
-more than the whole limit of 100,000, and 61,200 at `maxRunSeconds: 3600`.
+`activeDeadlineSeconds`, the class's `maxRunSeconds` (T), and its grace of
+30 seconds. At the ceiling one box commits T + 30 `box_seconds`, (ceiling CPU
+less default CPU) × (T + 30) `box_cpu_above_default_millicore_seconds` and
+(ceiling memory less default memory) × (T + 30)
+`box_memory_above_default_mib_seconds`, each at its rate. With the rates and
+cell above that is 17 × (T + 30): 1,469,310 at the default T of 86400, more
+than a whole limit of 100,000, and 61,710 at `maxRunSeconds: 3600`.
 
-A box that starts while any of the budget is available is let run: the
-quota closes once the operator next judges it, within a minute, and the box
-runs to its end. So while what is available is less than one box's
-commitment, the box that starts closes the quota until it ends, and the budget
-can be passed by at most the commitment of each box that started since the
-last judgement. A small limit therefore needs a class with a short
-`maxRunSeconds`, so that one box commits a small part of it.
+**The sized quota.** The operator sets the boxes quota's `pods` to the box
+pods not yet ended plus as many new boxes as `available` pays one box's
+commitment for, never more than the class's `pods`. Above, 160,040 pays for
+two boxes of 61,710, so the quota admits 3 pods, 1 of them running.
+Kubernetes admits each pod against the quota as it is created, so a box
+starts only where the budget, as last judged, pays for its whole run. Between
+two judgements a box that ends frees its place, and another can start in it
+before the operator judges again: the budget can be passed by at most those
+refills, one box's commitment each, and the next judgement counts them.
 
-While `available` is 0 or less the operator closes the quota (`pods: 0`,
-above) and reports `BoxesOpen=False` with reason `BudgetSpent`; it opens the
+`unread` never falls below the quota's pods for a minute at the ceiling, and
+it rises towards the quota's pods for the copy interval and a minute just
+before each copy: above, 8,160 just after a copy and 48,960 just before the
+next one five minutes later. So a limit L admits one box with nothing
+running and nothing charged only while L is at least 17 × (T + 30) plus
+`unread`: a limit of 100,000 admits one box throughout at T = 2,940 (17 ×
+2,970 = 50,490, plus 48,960), part of each copy interval at T = 3,600, and
+never at the default T. A small limit therefore needs a class with a short
+`maxRunSeconds`.
+
+While `available` pays for no new box the operator sets the quota's `pods` to
+`0` and reports `BoxesOpen=False` with reason `BudgetSpent`; it opens the
 quota again when running boxes end, the totals are read again, or the budget
 moves. A budget it cannot judge closes the quota with reason
-`BudgetUnjudged`: no totals copied yet, a priced meter missing from them, a
-total below `remaining`'s in the same series, a boxes quota that bounds no
-`pods` while a box meter is priced, or a cost past a 64-bit integer; it
-then leaves `status.boxBudget` unset. With
-some available it reports `WithinBudget`, and with no budget `NoBudget`. A
+`BudgetUnjudged`: no totals copied yet, totals read too far ahead or too
+long ago, a priced meter missing from them, a total below `remaining`'s in
+the same series, box pods it cannot list, a boxes quota that bounds no
+`pods` while a box meter is priced, or a cost past a 64-bit integer; it then
+leaves `status.boxBudget` unset. While it pays for at least one more box it
+reports `WithinBudget`, and with no budget `NoBudget`. A budget that prices no
+box meter leaves the class's quota as it is while any of it is available. A
 budget narrows what the class's quota allows and can never widen it, and it
 lets boxes already running finish.
 
@@ -542,14 +577,15 @@ The operator writes the ConfigMap `crewlet-box-limits` in the boxes
 namespace, key `limits.json`, for the engine to read. The budget is one
 ceiling named `budget`: `limit` is what was left, `spent` what was charged,
 and `committed` the committed and unread together, each a base-10 integer
-string. A budget that cannot be judged writes no ceiling, and `observed_at`
-is when the engine read the totals:
+string, and `reached` whether it pays for no new box. A budget that cannot be
+judged writes no ceiling, and `observed_at` is when the engine read the
+totals:
 
 ```json
 {
   "closed": true,
   "ceilings": [
-    {"name": "budget", "limit": "40000", "spent": "28000", "committed": "13620", "reached": true}
+    {"name": "budget", "limit": "40000", "spent": "28000", "committed": "8160", "reached": true}
   ],
   "observed_at": "2026-12-05T10:00:00Z"
 }

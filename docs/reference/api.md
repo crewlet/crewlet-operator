@@ -876,7 +876,7 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `limit` _integer_ | limit is the most the box pods may cost, in the unit the rates price<br />in. A limit of 0 closes the boxes. |  | Minimum: 0 <br />Required: \{\} <br /> |
 | `rates` _[BoxBudgetRate](#boxbudgetrate) array_ | rates price the engine's usage totals, one rate per meter. A meter<br />with no rate costs nothing. |  | MaxItems: 16 <br />MinItems: 1 <br />Required: \{\} <br /> |
-| `remaining` _[BoxBudgetRemaining](#boxbudgetremaining)_ | remaining is what was left of limit at a reading of the engine's<br />usage totals, from which the operator counts what the totals add<br />since. Unset, every total of the current series counts against<br />limit from zero. |  | Optional: \{\} <br /> |
+| `remaining` _[BoxBudgetRemaining](#boxbudgetremaining)_ | remaining is what was left of limit at a reading of the engine's<br />usage totals, from which the operator counts what the totals add<br />since. Unset, every total of the current series counts against<br />limit from zero. A reading of another source or epoch counts the<br />current series from zero too, so whatever writes the budget rewrites<br />remaining from status.usageTotals whenever its source or epoch moves. |  | Optional: \{\} <br /> |
 
 
 #### BoxBudgetRate
@@ -936,9 +936,9 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `judgedAt` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | judgedAt is when the operator judged the budget. |  | Required: \{\} <br /> |
 | `charged` _integer_ | charged is what the engine's usage totals add, at the rates, since<br />spec.boxBudget.remaining (from zero in a new series). |  | Required: \{\} <br /> |
-| `committed` _integer_ | committed is the most the running box pods can still cost, each at<br />its limits to its hard time limit. |  | Required: \{\} <br /> |
+| `committed` _integer_ | committed is the most the box pods not yet ended can still cost, each<br />at its limits to its hard time limit and grace period. |  | Required: \{\} <br /> |
 | `unread` _integer_ | unread is the most the quota could have let box pods cost since the<br />engine's totals were read. |  | Required: \{\} <br /> |
-| `available` _integer_ | available is remaining less charged, committed and unread: the<br />boxes are closed while it is zero or less. |  | Required: \{\} <br /> |
+| `available` _integer_ | available is remaining less charged, committed and unread: the<br />boxes quota admits as many new box pods as it pays a whole run at the<br />ceiling for, and none while that is less than one. |  | Required: \{\} <br /> |
 
 
 #### BoxChromiumSandbox
@@ -1576,7 +1576,7 @@ _Appears in:_
 | `exposure` _[CompanyExposure](#companyexposure)_ | exposure overrides how the company is reached. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `runtime` _[CompanyRuntime](#companyruntime)_ | runtime is the company's bounded overrides of its class. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `objects` _[CompanyObjects](#companyobjects)_ | objects is the company's own access to its class's object store. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-| `boxBudget` _[BoxBudget](#boxbudget)_ | boxBudget limits what the company's box pods may cost, where the class<br />sets spec.boxPods: once it has none left the operator lets no new box<br />pod start, and boxes already running finish (BoxesOpen). It narrows<br />what the class's boxes quota allows and can never widen it. Unset,<br />only the quota bounds the boxes. |  | Optional: \{\} <br /> |
+| `boxBudget` _[BoxBudget](#boxbudget)_ | boxBudget limits what the company's box pods may cost, where the class<br />sets spec.boxPods: the operator sizes the boxes quota to the new box<br />pods what is left can pay a whole run for, and once that is none lets<br />no new box pod start, while boxes already running finish (BoxesOpen).<br />It narrows what the class's boxes quota allows and can never widen it.<br />Unset, only the quota bounds the boxes. |  | Optional: \{\} <br /> |
 | `suspend` _boolean_ | suspend stops the engine and keeps its data volumes; setting it back<br />to false starts it again. It takes effect whatever else is wrong with<br />the Company, even while it is not Accepted. Meanwhile the Company<br />reports Ready=False with the reason Suspended, and vendors keep<br />delivering webhooks, some disabling a subscription after a long run of<br />failed deliveries. |  | Optional: \{\} <br /> |
 | `deletionPolicy` _[DeletionPolicy](#deletionpolicy)_ | deletionPolicy is what happens to the data volumes when the Company is<br />deleted. With Retain the keyring Secret is kept as well, since the<br />volumes cannot be read without it. | Retain | Enum: [Retain Delete] <br />Optional: \{\} <br /> |
 

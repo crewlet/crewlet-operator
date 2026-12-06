@@ -1531,7 +1531,8 @@ The operator keeps every bound the engine works within, on every reconcile:
   meters on `status.usageTotals`; the operator judges it from those totals,
   what live box pods may still cost to their time limits and what the quota
   may have spent since the totals were read, and writes the figures to
-  `status.boxBudget`. Once nothing is available, or the budget cannot be
+  `status.boxBudget`. It sizes the quota's pods to the boxes what is
+  available pays a whole run for; once that is none, or the budget cannot be
   judged, it closes the quota to new boxes (`BoxesOpen=False`, `BudgetSpent`
   or `BudgetUnjudged`), running ones finish, and it writes the budget into
   `crewlet-box-limits` for the engine to say why a run waits.

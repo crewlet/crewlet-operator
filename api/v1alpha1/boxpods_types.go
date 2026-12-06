@@ -202,7 +202,9 @@ type BoxBudget struct {
 	// remaining is what was left of limit at a reading of the engine's
 	// usage totals, from which the operator counts what the totals add
 	// since. Unset, every total of the current series counts against
-	// limit from zero.
+	// limit from zero. A reading of another source or epoch counts the
+	// current series from zero too, so whatever writes the budget rewrites
+	// remaining from status.usageTotals whenever its source or epoch moves.
 	// +optional
 	Remaining BoxBudgetRemaining `json:"remaining,omitzero"`
 }
@@ -273,8 +275,8 @@ type BoxBudgetStatus struct {
 	// +required
 	Charged *int64 `json:"charged,omitempty"`
 
-	// committed is the most the running box pods can still cost, each at
-	// its limits to its hard time limit.
+	// committed is the most the box pods not yet ended can still cost, each
+	// at its limits to its hard time limit and grace period.
 	// +required
 	Committed *int64 `json:"committed,omitempty"`
 
@@ -284,7 +286,8 @@ type BoxBudgetStatus struct {
 	Unread *int64 `json:"unread,omitempty"`
 
 	// available is remaining less charged, committed and unread: the
-	// boxes are closed while it is zero or less.
+	// boxes quota admits as many new box pods as it pays a whole run at the
+	// ceiling for, and none while that is less than one.
 	// +required
 	Available *int64 `json:"available,omitempty"`
 }
@@ -302,16 +305,19 @@ const ConditionBoxesOpen = "BoxesOpen"
 const (
 	// ReasonNoBudget is BoxesOpen=True: the Company sets no box budget.
 	ReasonNoBudget = "NoBudget"
-	// ReasonWithinBudget is BoxesOpen=True: the budget has some left.
+	// ReasonWithinBudget is BoxesOpen=True: the budget pays for at least
+	// one more box pod, and the quota admits as many as it pays for; where
+	// it prices no box meter, some of it is left.
 	ReasonWithinBudget = "WithinBudget"
-	// ReasonBudgetSpent is BoxesOpen=False: the budget has none left, and
-	// the quota lets no new box pod start until running boxes end, the
-	// budget moves or it is removed. Boxes already running finish.
+	// ReasonBudgetSpent is BoxesOpen=False: the budget cannot pay for one
+	// more box pod, and the quota lets no new one start until running boxes
+	// end, the budget moves or it is removed. Boxes already running finish.
 	ReasonBudgetSpent = "BudgetSpent"
 	// ReasonBudgetUnjudged is BoxesOpen=False: the budget cannot be judged,
-	// since status.usageTotals holds no totals, a priced meter is missing
-	// from them, the boxes quota bounds no number of box pods, or a cost
-	// overflows. The quota stays closed until it can be.
+	// since status.usageTotals holds no totals or totals read on a clock
+	// far ahead or long ago, a priced meter is missing from them, the box
+	// pods cannot be listed, the boxes quota bounds no number of box pods,
+	// or a cost overflows. The quota stays closed until it can be.
 	ReasonBudgetUnjudged = "BudgetUnjudged"
 	// ReasonBoxPodsNotWithdrawn is BoxesOpen=False once the class sets no
 	// boxPods, or the Company is deleted: the engine's grant in the boxes

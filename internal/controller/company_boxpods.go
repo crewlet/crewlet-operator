@@ -118,15 +118,23 @@ func boxEngineURL(c *crewletaiv1alpha1.Company) string {
 var boxSelector = client.MatchingLabels{managedByLabel: boxManagedBy, componentLabel: boxComponent}
 
 // boxesQuota is the boxes namespace's ResourceQuota spec.hard: the class's,
-// with pods at 0 while closed under box pods, so Kubernetes refuses every new
-// box and lets running ones finish. A copy: the class is never changed.
-func boxesQuota(class *crewletaiv1alpha1.EngineClass, closed bool) corev1.ResourceList {
+// with pods at what the box budget admits under box pods, 0 while it is closed,
+// so Kubernetes refuses every new box past it and lets running ones finish. A
+// copy: the class is never changed.
+func boxesQuota(class *crewletaiv1alpha1.EngineClass, j *boxBudgetJudgement) corev1.ResourceList {
 	hard := maps.Clone(class.Spec.Namespaces.PerCompany.Boxes.Quota)
-	if closed && render.UsesBoxPods(class) {
+	if !render.UsesBoxPods(class) {
+		return hard
+	}
+	pods := j.admit
+	if j.closed {
+		pods = new(int64(0))
+	}
+	if pods != nil {
 		if hard == nil {
 			hard = corev1.ResourceList{}
 		}
-		hard[corev1.ResourcePods] = resource.MustParse("0")
+		hard[corev1.ResourcePods] = *resource.NewQuantity(*pods, resource.DecimalSI)
 	}
 	return hard
 }
@@ -220,7 +228,7 @@ func boxGuards(
 	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, boxes string, j *boxBudgetJudgement,
 ) ([]runtime.ApplyConfiguration, error) {
 	guards := make([]runtime.ApplyConfiguration, 0, 3)
-	guards = append(guards, guardQuota(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes, boxesQuota(class, j.closed)))
+	guards = append(guards, guardQuota(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes, boxesQuota(class, j)))
 	if !render.UsesBoxPods(class) {
 		return guards, nil
 	}
@@ -241,7 +249,7 @@ func boxGuards(
 // swept. The governing class decides, as for the access token
 // (governingClass). It returns how soon to look again, 0 for never.
 func (r *CompanyReconciler) keepBoxBudget(
-	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, held *boxBudgetJudgement,
 ) (time.Duration, error) {
 	boxes := c.Status.Namespaces.Boxes
 	if boxes == "" {
@@ -252,11 +260,16 @@ func (r *CompanyReconciler) keepBoxBudget(
 		governing.Spec.Namespaces.Mode != crewletaiv1alpha1.CompanyNamespacesPerCompany {
 		return 0, err
 	}
-	judged, err := r.judgeBoxBudget(ctx, c, governing, boxes)
-	if err != nil {
-		return 0, err
+	// Judged at the reconcile's start (holdBoxBudget).
+	judged := held
+	if judged == nil {
+		fresh, err := r.judgeBoxBudget(ctx, c, governing, boxes)
+		if err != nil {
+			return 0, err
+		}
+		judged = &fresh
 	}
-	guards, err := boxGuards(c, governing, boxes, &judged)
+	guards, err := boxGuards(c, governing, boxes, judged)
 	if err != nil {
 		return 0, err
 	}
@@ -265,7 +278,7 @@ func (r *CompanyReconciler) keepBoxBudget(
 			return 0, fmt.Errorf("applying a guard of the Company's boxes namespace: %w", err)
 		}
 	}
-	recordBoxBudget(c, &judged)
+	recordBoxBudget(c, judged)
 	return boxPodsResync, r.sweepBoxPods(ctx, boxes)
 }
 

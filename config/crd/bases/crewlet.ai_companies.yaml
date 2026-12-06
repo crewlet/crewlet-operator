@@ -234,10 +234,11 @@ spec:
               boxBudget:
                 description: |-
                   boxBudget limits what the company's box pods may cost, where the class
-                  sets spec.boxPods: once it has none left the operator lets no new box
-                  pod start, and boxes already running finish (BoxesOpen). It narrows
-                  what the class's boxes quota allows and can never widen it. Unset,
-                  only the quota bounds the boxes.
+                  sets spec.boxPods: the operator sizes the boxes quota to the new box
+                  pods what is left can pay a whole run for, and once that is none lets
+                  no new box pod start, while boxes already running finish (BoxesOpen).
+                  It narrows what the class's boxes quota allows and can never widen it.
+                  Unset, only the quota bounds the boxes.
                 properties:
                   limit:
                     description: |-
@@ -289,7 +290,9 @@ spec:
                       remaining is what was left of limit at a reading of the engine's
                       usage totals, from which the operator counts what the totals add
                       since. Unset, every total of the current series counts against
-                      limit from zero.
+                      limit from zero. A reading of another source or epoch counts the
+                      current series from zero too, so whatever writes the budget rewrites
+                      remaining from status.usageTotals whenever its source or epoch moves.
                     properties:
                       amount:
                         description: |-
@@ -2239,7 +2242,8 @@ spec:
                   available:
                     description: |-
                       available is remaining less charged, committed and unread: the
-                      boxes are closed while it is zero or less.
+                      boxes quota admits as many new box pods as it pays a whole run at the
+                      ceiling for, and none while that is less than one.
                     format: int64
                     type: integer
                   charged:
@@ -2250,8 +2254,8 @@ spec:
                     type: integer
                   committed:
                     description: |-
-                      committed is the most the running box pods can still cost, each at
-                      its limits to its hard time limit.
+                      committed is the most the box pods not yet ended can still cost, each
+                      at its limits to its hard time limit and grace period.
                     format: int64
                     type: integer
                   judgedAt:

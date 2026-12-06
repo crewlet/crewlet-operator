@@ -89,14 +89,19 @@ reads none of them but the ConfigMap below. The engine counts what its
 boxes use into its usage totals, from each pod's record and the cluster's
 resource metrics, and the operator copies those totals whole onto
 `status.usageTotals` (ADR-0013). A Company may set a box budget: a limit,
-rates on the totals' meters and what was left at one reading of them. The
-operator closes the quota to new boxes, for a Company its class no longer
-accepts too, once what was left less what the totals add since at the
-rates, what the running box pods can still cost to their hard time limits,
-and what the quota could have let box pods cost since the totals were read
-reaches zero; running ones finish. A reading of another series counts the
-current one from zero. A budget it cannot judge closes the quota too:
-totals that stop being copied grow what is unread until it closes. It writes
+rates on the totals' meters and what was left at one reading of them. What
+is available is what was left less what the totals add since at the rates,
+what the box pods not yet ended can still cost to their hard time limits
+and grace, and what the quota could have let box pods cost since the totals
+were read. The operator sizes the quota's pods, for a Company its class no
+longer accepts too, to the live box pods and the new ones what is available
+pays a whole run at the ceiling for, so Kubernetes' admission bounds what new
+boxes commit; running ones finish. It judges the budget and writes the quota
+first in every reconcile, and at least once a minute whatever else fails, so
+the budget can be passed by at most the boxes that refill freed places
+between two judgements. A reading of another series counts the current one
+from zero. A budget it cannot judge closes the quota: totals that stop being
+copied grow what is unread until it closes. It writes
 the state into the ConfigMap `crewlet-box-limits` so the engine can say why a
 run is refused, and onto `status.boxBudget`. A budget only narrows the
 class's quota.

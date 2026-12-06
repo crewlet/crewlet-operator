@@ -209,7 +209,7 @@ func (r *CompanyReconciler) writeNamespace(
 // namespace is the Company's only if it carries the Company's UID. An error
 // is reported on NamespacesReady before it is returned.
 func (r *CompanyReconciler) reconcileNamespaces(
-	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, held *boxBudgetJudgement,
 ) error {
 	if class.Spec.Namespaces.Mode != crewletaiv1alpha1.CompanyNamespacesPerCompany {
 		// status.namespaces names what the Company owns (ownedNamespaces);
@@ -279,11 +279,17 @@ func (r *CompanyReconciler) reconcileNamespaces(
 		}
 	}
 
-	judged, err := r.judgeBoxBudget(ctx, c, class, boxes)
-	if err != nil {
-		return failed(err)
+	// Judged at the reconcile's start where the boxes namespace already was
+	// (holdBoxBudget).
+	judged := held
+	if judged == nil || boxes != c.Status.Namespaces.Boxes {
+		fresh, err := r.judgeBoxBudget(ctx, c, class, boxes)
+		if err != nil {
+			return failed(err)
+		}
+		judged = &fresh
 	}
-	budgetGuards, err := boxGuards(c, class, boxes, &judged)
+	budgetGuards, err := boxGuards(c, class, boxes, judged)
 	if err != nil {
 		return failed(err)
 	}
@@ -329,7 +335,7 @@ func (r *CompanyReconciler) reconcileNamespaces(
 	}
 	c.Status.Namespaces = crewletaiv1alpha1.CompanyNamespacesStatus{Workload: workload, Boxes: boxes}
 	if render.UsesBoxPods(class) {
-		recordBoxBudget(c, &judged)
+		recordBoxBudget(c, judged)
 	}
 	switch {
 	case len(taken) > 0:

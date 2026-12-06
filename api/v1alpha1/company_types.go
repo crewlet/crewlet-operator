@@ -1608,10 +1608,11 @@ type CompanySpec struct {
 	Objects CompanyObjects `json:"objects,omitzero"`
 
 	// boxBudget limits what the company's box pods may cost, where the class
-	// sets spec.boxPods: once it has none left the operator lets no new box
-	// pod start, and boxes already running finish (BoxesOpen). It narrows
-	// what the class's boxes quota allows and can never widen it. Unset,
-	// only the quota bounds the boxes.
+	// sets spec.boxPods: the operator sizes the boxes quota to the new box
+	// pods what is left can pay a whole run for, and once that is none lets
+	// no new box pod start, while boxes already running finish (BoxesOpen).
+	// It narrows what the class's boxes quota allows and can never widen it.
+	// Unset, only the quota bounds the boxes.
 	// +optional
 	BoxBudget BoxBudget `json:"boxBudget,omitzero"`
 

@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -16,8 +17,10 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/yaml"
 
@@ -160,25 +163,31 @@ func TestABoxIsGivenItsDiskWhereTheClassNamesNone(t *testing.T) {
 	}
 }
 
-// TestABudgetClosesTheQuotaOnceItsCostReachesItsLimit: the budget's cost is
-// what the engine's totals add at its rates since remaining was read (from
-// zero in a new series), what the running box pods can still cost to their
-// hard time limits, and what the quota's pods could have cost since the
-// totals were read and the meters' lag; the quota closes to 0 pods once that
-// reaches what was left, and opens again when boxes end or the budget moves.
-// The class is never changed.
+// TestABudgetSizesTheQuotaToTheBoxesItCanPayFor: the budget's cost is what
+// the engine's totals add at its rates since remaining was read (from zero in
+// a new series), what the running box pods can still cost to their hard time
+// limits and grace, and what the quota's pods could have cost since the
+// totals were read and the meters' lag; the quota admits the running pods
+// and as many new ones as what is left pays a whole box's commitment for,
+// closing to 0 pods below one, and opens again when boxes end or the budget
+// moves. The class is never changed.
 //
 // Mutation: price the totals from zero in the same series, carry the old
-// reading into a new one, leave out the running pods or the unread stretch,
-// round a cost down, or close the class's ResourceList in place, and this
-// fails.
-func TestABudgetClosesTheQuotaOnceItsCostReachesItsLimit(t *testing.T) {
+// reading into a new one, leave out the running pods, their grace or the
+// unread stretch, round a cost down, open the quota for less than one box,
+// admit past the class's pods, or close the class's ResourceList in place,
+// and this fails.
+func TestABudgetSizesTheQuotaToTheBoxesItCanPayFor(t *testing.T) {
 	t.Parallel()
 	class := boxPodsClass()
 	running := []corev1.Pod{runningBoxPod(10 * time.Minute)}
-	// The running pod: 3000 s left at 500m and 1Gi above the default costs
-	// 6000 + 1500 + 3000; the quota's 8 pods for the 60 s lag at the
-	// ceiling cost 960 + 720 + 1440; 1000 box seconds charged cost 2000.
+	ended := []corev1.Pod{*boxPod("box-ended", boxPodsTestNow, corev1.PodSucceeded)}
+	// The running pod: 3030 s left (its deadline and grace) at 500m and 1Gi
+	// above the default costs 6060 + 1515 + 3030 = 10605; the quota's 8 pods
+	// for the 60 s lag at the ceiling cost 960 + 720 + 1440 = 3120; 1000 box
+	// seconds charged cost 2000: 15725 in all. One box at the ceiling for
+	// 3630 s commits 7260 + 5445 + 10890 = 23595.
+	const fixed, oneBox = 15725, 23595
 	for _, tc := range []struct {
 		name      string
 		company   *crewletaiv1alpha1.Company
@@ -186,47 +195,60 @@ func TestABudgetClosesTheQuotaOnceItsCostReachesItsLimit(t *testing.T) {
 		at        time.Time
 		available int64
 		reason    string
+		quota     string
 	}{
-		{"within it", budgetedCompany(20000, 1000), running, boxPodsTestNow, 4380, crewletaiv1alpha1.ReasonWithinBudget},
-		{"at it", budgetedCompany(15620, 1000), running, boxPodsTestNow, 0, crewletaiv1alpha1.ReasonBudgetSpent},
-		{"once the box ended", budgetedCompany(15620, 1000), []corev1.Pod{*boxPod("box-ended", boxPodsTestNow,
-			corev1.PodSucceeded)}, boxPodsTestNow, 10500, crewletaiv1alpha1.ReasonWithinBudget},
+		{"for two more boxes", budgetedCompany(70000, 1000), running, boxPodsTestNow, 70000 - fixed,
+			crewletaiv1alpha1.ReasonWithinBudget, "3"},
+		{"for more boxes than the class's pods", budgetedCompany(300000, 1000), running, boxPodsTestNow,
+			300000 - fixed, crewletaiv1alpha1.ReasonWithinBudget, "8"},
+		{"for less than one box", budgetedCompany(fixed+oneBox-1, 1000), running, boxPodsTestNow, oneBox - 1,
+			crewletaiv1alpha1.ReasonBudgetSpent, "0"},
+		{"at it", budgetedCompany(fixed, 1000), running, boxPodsTestNow, 0, crewletaiv1alpha1.ReasonBudgetSpent, "0"},
+		{"once the box ended", budgetedCompany(fixed+oneBox-1, 1000), ended, boxPodsTestNow, oneBox - 1 + 10605,
+			crewletaiv1alpha1.ReasonWithinBudget, "1"},
 		{"ten minutes after the totals were read", budgetedCompany(20000, 1000), running,
-			boxPodsTestNow.Add(10 * time.Minute), 20000 - 2000 - 8400 - 34320, crewletaiv1alpha1.ReasonBudgetSpent},
-		{"from a reading in the same series", withRemaining(budgetedCompany(20000, 1000), 15000, "e1", 700), running,
-			boxPodsTestNow, 15000 - 600 - 13620, crewletaiv1alpha1.ReasonWithinBudget},
-		{"from a reading in another series", withRemaining(budgetedCompany(20000, 1000), 15000, "e0", 700), running,
-			boxPodsTestNow, 15000 - 2000 - 13620, crewletaiv1alpha1.ReasonBudgetSpent},
-		{"from a reading above the limit", withRemaining(budgetedCompany(15620, 1000), 90000, "e0", 0), running,
-			boxPodsTestNow, 0, crewletaiv1alpha1.ReasonBudgetSpent},
+			boxPodsTestNow.Add(10 * time.Minute), 20000 - 2000 - 8505 - 34320, crewletaiv1alpha1.ReasonBudgetSpent, "0"},
+		{"from a reading in the same series", withRemaining(budgetedCompany(70000, 1000), 38000, "e1", 700), running,
+			boxPodsTestNow, 38000 - 600 - 13725, crewletaiv1alpha1.ReasonWithinBudget, "2"},
+		{"from a reading in another series", withRemaining(budgetedCompany(70000, 1000), 38000, "e0", 700), running,
+			boxPodsTestNow, 38000 - 2000 - 13725, crewletaiv1alpha1.ReasonBudgetSpent, "0"},
+		{"from a reading above the limit", withRemaining(budgetedCompany(fixed, 1000), 90000, "e0", 0), running,
+			boxPodsTestNow, 0, crewletaiv1alpha1.ReasonBudgetSpent, "0"},
 	} {
 		j := judgeBoxBudget(tc.company, class, tc.pods, tc.at)
 		if !j.judged || j.reason != tc.reason || deref(j.status.Available) != tc.available {
 			t.Errorf("%s: %s with %d available (%s); want %s with %d", tc.name, j.reason, deref(j.status.Available),
 				j.message, tc.reason, tc.available)
 		}
-		want := "8"
-		if tc.reason == crewletaiv1alpha1.ReasonBudgetSpent {
-			want = "0"
-		}
-		if q := boxesQuota(class, j.closed)[corev1.ResourcePods]; q.String() != want {
-			t.Errorf("%s: the quota's pods are %s, want %s", tc.name, q.String(), want)
+		if q := boxesQuota(class, &j)[corev1.ResourcePods]; q.String() != tc.quota {
+			t.Errorf("%s: the quota's pods are %s, want %s (%s)", tc.name, q.String(), tc.quota, j.message)
 		}
 	}
-	j := judgeBoxBudget(budgetedCompany(20000, 1000), class, running, boxPodsTestNow)
+	j := judgeBoxBudget(budgetedCompany(70000, 1000), class, running, boxPodsTestNow)
 	if got := (crewletaiv1alpha1.BoxBudgetStatus{JudgedAt: j.status.JudgedAt, Charged: new(int64(2000)),
-		Committed: new(int64(10500)), Unread: new(int64(3120)), Available: new(int64(4380))}); !equality.Semantic.DeepEqual(j.status, got) {
+		Committed: new(int64(10605)), Unread: new(int64(3120)), Available: new(int64(70000 - fixed))}); !equality.Semantic.DeepEqual(j.status, got) {
 		t.Errorf("status.boxBudget = %+v, want %+v", j.status, got)
 	}
-	if q := boxesQuota(class, true)[corev1.ResourceRequestsCPU]; q.String() != "4" {
+	if !strings.Contains(j.message, "One box commits 23595, so the boxes namespace's quota admits 3 box pods, 1 of them running.") {
+		t.Errorf("a sized quota says %q", j.message)
+	}
+	short := judgeBoxBudget(budgetedCompany(fixed+oneBox-1, 1000), class, running, boxPodsTestNow)
+	if !strings.Contains(short.message, "less than the 23595 one box commits") {
+		t.Errorf("a budget short of one box says %q", short.message)
+	}
+	closed := &boxBudgetJudgement{closed: true}
+	if q := boxesQuota(class, closed)[corev1.ResourceRequestsCPU]; q.String() != "4" {
 		t.Errorf("closing the quota changed its requests.cpu to %s", q.String())
 	}
+	if q := boxesQuota(class, &boxBudgetJudgement{})[corev1.ResourcePods]; q.String() != "8" {
+		t.Errorf("a quota the budget does not bound has %s pods, not the class's 8", q.String())
+	}
 	if q := class.Spec.Namespaces.PerCompany.Boxes.Quota[corev1.ResourcePods]; q.String() != "8" {
-		t.Errorf("closing the quota wrote the class's pods to %s", q.String())
+		t.Errorf("sizing the quota wrote the class's pods to %s", q.String())
 	}
 	direct := boxPodsClass()
 	direct.Spec.BoxPods = crewletaiv1alpha1.BoxPodsSettings{}
-	if q := boxesQuota(direct, true)[corev1.ResourcePods]; q.String() != "8" {
+	if q := boxesQuota(direct, closed)[corev1.ResourcePods]; q.String() != "8" {
 		t.Errorf("a class without box pods closes the quota to %s", q.String())
 	}
 }
@@ -281,7 +303,7 @@ func TestABudgetThatCannotBeJudgedClosesTheQuota(t *testing.T) {
 		if !j.closed || j.judged || j.reason != crewletaiv1alpha1.ReasonBudgetUnjudged || !strings.Contains(j.message, tc.says) {
 			t.Errorf("%s: %+v; want it closed and unjudged, saying %q", tc.name, j, tc.says)
 		}
-		if q := boxesQuota(tc.class, j.closed)[corev1.ResourcePods]; q.String() != "0" {
+		if q := boxesQuota(tc.class, &j)[corev1.ResourcePods]; q.String() != "0" {
 			t.Errorf("%s: the quota's pods are %s, want 0", tc.name, q.String())
 		}
 	}
@@ -299,8 +321,8 @@ func TestABudgetThatCannotBeJudgedClosesTheQuota(t *testing.T) {
 
 // TestLimitsJSONIsWhatTheEngineParses: the budget is one ceiling the engine
 // names in its words, with what is left, what was charged and what is
-// committed and unread; an unjudged budget closes with no ceiling, and no
-// budget writes neither.
+// committed and unread, reached once it cannot pay for one more box; an
+// unjudged budget closes with no ceiling, and no budget writes neither.
 func TestLimitsJSONIsWhatTheEngineParses(t *testing.T) {
 	t.Parallel()
 	class := boxPodsClass()
@@ -310,10 +332,12 @@ func TestLimitsJSONIsWhatTheEngineParses(t *testing.T) {
 		company *crewletaiv1alpha1.Company
 		want    string
 	}{
-		{"judged", budgetedCompany(20000, 1000), `{"closed":false,"ceilings":[{"name":"budget","limit":"20000",` +
-			`"spent":"2000","committed":"13620","reached":false}],"observed_at":"2026-12-05T10:00:00Z"}`},
+		{"judged", budgetedCompany(70000, 1000), `{"closed":false,"ceilings":[{"name":"budget","limit":"70000",` +
+			`"spent":"2000","committed":"13725","reached":false}],"observed_at":"2026-12-05T10:00:00Z"}`},
+		{"short of one box", budgetedCompany(20000, 1000), `{"closed":true,"ceilings":[{"name":"budget","limit":"20000",` +
+			`"spent":"2000","committed":"13725","reached":true}],"observed_at":"2026-12-05T10:00:00Z"}`},
 		{"spent", budgetedCompany(100, 1000), `{"closed":true,"ceilings":[{"name":"budget","limit":"100",` +
-			`"spent":"2000","committed":"13620","reached":true}],"observed_at":"2026-12-05T10:00:00Z"}`},
+			`"spent":"2000","committed":"13725","reached":true}],"observed_at":"2026-12-05T10:00:00Z"}`},
 		{"unjudged", func() *crewletaiv1alpha1.Company {
 			c := budgetedCompany(100, 0)
 			c.Status.UsageTotals = crewletaiv1alpha1.UsageTotalsStatus{}
@@ -534,7 +558,7 @@ func TestTheBoxEngineRoleGrantsTheContractAlone(t *testing.T) {
 		{APIGroups: []string{""}, Resources: []string{"pods"}, Verbs: []string{get, "list", "watch", create, "delete"}},
 		{APIGroups: []string{""}, Resources: []string{"secrets"}, Verbs: []string{get, create}},
 		{APIGroups: []string{""}, Resources: []string{"configmaps"}, ResourceNames: []string{boxLimitsName}, Verbs: []string{get}},
-		{APIGroups: []string{"metrics.k8s.io"}, Resources: []string{"pods"}, Verbs: []string{get, "list"}},
+		{APIGroups: []string{"metrics.k8s.io"}, Resources: []string{"pods"}, Verbs: []string{"list"}},
 	}
 	if role.Name != BoxEngineRole || role.AggregationRule != nil || !equality.Semantic.DeepEqual(role.Rules, want) {
 		t.Errorf("ClusterRole %s grants %+v (aggregation %v), want exactly %+v", role.Name, role.Rules, role.AggregationRule, want)
@@ -650,5 +674,187 @@ func TestBoxesNeverReachTheAPIServer(t *testing.T) {
 	none := &crewletaiv1alpha1.NetworkPolicyEgress{}
 	if rules := boxEgress(none, none, apiServer); len(rules) != 0 {
 		t.Errorf("the API server's endpoints alone open %d egress rules for the boxes, want none", len(rules))
+	}
+}
+
+// TestABoxPodCommitsWhatItCanStillRun: a live box pod commits its limits
+// (its containers' together, or its largest init container's, capped at the
+// ceiling; the ceiling where it has none) from now to its start plus its
+// deadline and grace; a pod not started yet commits its whole run, one being
+// deleted still commits, and an ended one commits nothing.
+//
+// Mutation: count a pending pod's run from its creation, drop the grace,
+// ignore init containers, uncap a limit, or skip a deleting pod, and this
+// fails.
+func TestABoxPodCommitsWhatItCanStillRun(t *testing.T) {
+	t.Parallel()
+	class := boxPodsClass()
+	limited := func(pod corev1.Pod, cpu, memory string) corev1.Pod {
+		pod.Spec.Containers[0].Resources.Limits = corev1.ResourceList{
+			corev1.ResourceCPU: resource.MustParse(cpu), corev1.ResourceMemory: resource.MustParse(memory)}
+		return pod
+	}
+	withInit := func(cpu, memory string) corev1.Pod {
+		pod := runningBoxPod(10 * time.Minute)
+		pod.Spec.InitContainers = []corev1.Container{{Name: "init", Resources: corev1.ResourceRequirements{
+			Limits: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse(cpu), corev1.ResourceMemory: resource.MustParse(memory)},
+		}}}
+		return pod
+	}
+	pending := runningBoxPod(9 * time.Minute)
+	pending.Status.Phase, pending.Status.StartTime = corev1.PodPending, nil
+	shortGrace := runningBoxPod(3610 * time.Second)
+	shortGrace.Spec.TerminationGracePeriodSeconds = new(int64(5))
+	deleting := runningBoxPod(10 * time.Minute)
+	deleting.DeletionTimestamp = &metav1.Time{Time: boxPodsTestNow}
+	unlimited := runningBoxPod(10 * time.Minute)
+	unlimited.Spec.Containers[0].Resources = corev1.ResourceRequirements{}
+	// At 1 CPU and 2Gi a second costs 2 + 0.5 + 1; at the ceiling 2 + 1.5 + 3.
+	for _, tc := range []struct {
+		name      string
+		pod       corev1.Pod
+		committed int64
+	}{
+		{"running for ten minutes", runningBoxPod(10 * time.Minute), 6060 + 1515 + 3030},
+		{"not started yet", pending, 7260 + 1815 + 3630},
+		{"past its deadline, in its grace", runningBoxPod(3610 * time.Second), 40 + 10 + 20},
+		{"past its own shorter grace", shortGrace, 0},
+		{"being deleted", deleting, 6060 + 1515 + 3030},
+		{"without limits", unlimited, 6060 + 4545 + 9090},
+		{"above the ceiling", limited(runningBoxPod(10*time.Minute), "4", "8Gi"), 6060 + 4545 + 9090},
+		{"with a larger init container", withInit("2", "4Gi"), 6060 + 4545 + 9090},
+		{"with a smaller init container", withInit("250m", "512Mi"), 6060 + 1515 + 3030},
+		{"ended", *boxPod("box-ended", boxPodsTestNow, corev1.PodFailed), 0},
+	} {
+		j := judgeBoxBudget(budgetedCompany(math.MaxInt32, 0), class, []corev1.Pod{tc.pod}, boxPodsTestNow)
+		if deref(j.status.Committed) != tc.committed {
+			t.Errorf("%s: commits %d, want %d", tc.name, deref(j.status.Committed), tc.committed)
+		}
+	}
+}
+
+// TestTheUnreadStretchIsBounded: the totals' age counts from 0 however far
+// ahead the engine's clock is, within five minutes, and the meters' lag is
+// always added; totals further ahead, or more than an hour old, judge nothing.
+// The stretch covers the live pods where more run than the quota now allows,
+// and a quota that bounds only count/pods bounds it too.
+//
+// Mutation: let a clock ahead cancel the lag, judge ancient or future totals,
+// or cover only the class's pods, and this fails.
+func TestTheUnreadStretchIsBounded(t *testing.T) {
+	t.Parallel()
+	class := boxPodsClass()
+	readAt := func(at time.Time) *crewletaiv1alpha1.Company {
+		c := budgetedCompany(math.MaxInt32, 0)
+		c.Status.UsageTotals.ObservedAt = &metav1.MicroTime{Time: at}
+		return c
+	}
+	// The quota's 8 pods at the ceiling cost 6.5 a second.
+	for _, tc := range []struct {
+		name   string
+		at     time.Time
+		unread int64
+	}{
+		{"read just now", boxPodsTestNow, 960 + 720 + 1440},
+		{"read on a clock three minutes ahead", boxPodsTestNow.Add(3 * time.Minute), 960 + 720 + 1440},
+		{"read an hour ago", boxPodsTestNow.Add(-time.Hour), 58560 + 43920 + 87840},
+	} {
+		j := judgeBoxBudget(readAt(tc.at), class, nil, boxPodsTestNow)
+		if !j.judged || deref(j.status.Unread) != tc.unread {
+			t.Errorf("%s: %d unread (%s), want %d", tc.name, deref(j.status.Unread), j.message, tc.unread)
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		at   time.Time
+		says string
+	}{
+		{"read on a clock six minutes ahead", boxPodsTestNow.Add(6 * time.Minute), "more than five minutes ahead"},
+		{"read two hours ago", boxPodsTestNow.Add(-2 * time.Hour), "more than an hour ago"},
+		{"read centuries ago", time.Date(1700, 1, 1, 0, 0, 0, 0, time.UTC), "more than an hour ago"},
+	} {
+		j := judgeBoxBudget(readAt(tc.at), class, nil, boxPodsTestNow)
+		if j.judged || !j.closed || j.reason != crewletaiv1alpha1.ReasonBudgetUnjudged || !strings.Contains(j.message, tc.says) {
+			t.Errorf("%s: %+v; want it closed and unjudged, saying %q", tc.name, j, tc.says)
+		}
+		if q := boxesQuota(class, &j)[corev1.ResourcePods]; q.String() != "0" {
+			t.Errorf("%s: the quota's pods are %s, want 0", tc.name, q.String())
+		}
+	}
+
+	lowered := boxPodsClass()
+	lowered.Spec.Namespaces.PerCompany.Boxes.Quota[corev1.ResourcePods] = resource.MustParse("1")
+	eight := make([]corev1.Pod, 8)
+	for i := range eight {
+		eight[i] = runningBoxPod(10 * time.Minute)
+		eight[i].Name = fmt.Sprintf("box-running-%d", i)
+	}
+	j := judgeBoxBudget(budgetedCompany(math.MaxInt32, 0), lowered, eight, boxPodsTestNow)
+	if deref(j.status.Unread) != 960+720+1440 {
+		t.Errorf("8 pods running under a quota of 1: %d unread, want the 8 pods' 3120", deref(j.status.Unread))
+	}
+	if q := boxesQuota(lowered, &j)[corev1.ResourcePods]; q.String() != "1" {
+		t.Errorf("8 pods running under a quota of 1: the quota admits %s, want 1", q.String())
+	}
+
+	counted := boxPodsClass()
+	delete(counted.Spec.Namespaces.PerCompany.Boxes.Quota, corev1.ResourcePods)
+	counted.Spec.Namespaces.PerCompany.Boxes.Quota["count/pods"] = resource.MustParse("4")
+	j = judgeBoxBudget(budgetedCompany(math.MaxInt32, 0), counted, nil, boxPodsTestNow)
+	if !j.judged || deref(j.status.Unread) != 480+360+720 {
+		t.Errorf("a quota of 4 count/pods: %d unread (%s), want 1560", deref(j.status.Unread), j.message)
+	}
+	if q := boxesQuota(counted, &j)[corev1.ResourcePods]; q.String() != "4" {
+		t.Errorf("a quota of 4 count/pods admits %s pods, want 4", q.String())
+	}
+}
+
+// TestTheBoxBudgetClockLooksAtEveryBudgetedCompany: each tick enqueues every
+// Company that sets a box budget over a boxes namespace and is not being
+// deleted, and none other.
+//
+// Mutation: enqueue a Company without a budget, without a boxes namespace or
+// being deleted, or stop after a tick, and this fails.
+func TestTheBoxBudgetClockLooksAtEveryBudgetedCompany(t *testing.T) {
+	t.Parallel()
+	company := func(name string, budget bool, boxes string) *crewletaiv1alpha1.Company {
+		c := &crewletaiv1alpha1.Company{Namespace: recordsNS, Name: name}
+		if budget {
+			c.Spec.BoxBudget.Limit = new(int64(100))
+		}
+		c.Status.Namespaces.Boxes = boxes
+		return c
+	}
+	deleting := company("deleting", true, "co-deleting-box")
+	deleting.Finalizers = []string{"example.com/clock-test"}
+	deleting.DeletionTimestamp = &metav1.Time{Time: boxPodsTestNow}
+	scheme := runtime.NewScheme()
+	if err := crewletaiv1alpha1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(
+		company("budgeted", true, boxPodsTestBoxes),
+		company("unbudgeted", false, "co-unbudgeted-box"),
+		company("no-boxes", true, ""),
+		deleting,
+	).Build()
+	r := &CompanyReconciler{Client: reader}
+	events := make(chan event.GenericEvent)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- r.boxBudgetClock(time.Millisecond, events)(ctx) }()
+	for tick := range 3 {
+		select {
+		case e := <-events:
+			if e.Object.GetName() != "budgeted" {
+				t.Errorf("tick %d enqueued %s", tick, e.Object.GetName())
+			}
+		case <-time.After(30 * time.Second):
+			t.Fatalf("tick %d enqueued nothing", tick)
+		}
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Errorf("the clock stopped with %v", err)
 	}
 }
