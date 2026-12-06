@@ -41,8 +41,8 @@ const (
 	// limits and network rules on both. The operator runs the engine, and
 	// keeps everything it makes for it, in the workload namespace; the
 	// Company and what a person writes for it stay in the Company's
-	// namespace. Boxes still run in the engine pod, until a box service
-	// starts them in the boxes namespace.
+	// namespace. Boxes run in the engine pod unless the class's boxPods
+	// starts them in the boxes namespace (ADR-0014).
 	CompanyNamespacesPerCompany CompanyNamespacesMode = "PerCompany"
 )
 

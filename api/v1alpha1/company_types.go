@@ -1599,6 +1599,18 @@ type CompanySpec struct {
 	// +optional
 	Objects CompanyObjects `json:"objects,omitzero"`
 
+	// boxCeilings are ceilings on the running totals a meter writes onto
+	// status.meter, where the class sets spec.boxPods: while any total
+	// reaches its ceiling, the operator lets no new box pod start, and
+	// boxes already running finish (BoxesOpen). A ceiling narrows what the
+	// class's boxes quota allows and can never widen it. Unset, only the
+	// quota bounds the boxes.
+	// +optional
+	// +listType=map
+	// +listMapKey=name
+	// +kubebuilder:validation:MaxItems=8
+	BoxCeilings []BoxCeiling `json:"boxCeilings,omitempty"`
+
 	// suspend stops the engine and keeps its data volumes; setting it back
 	// to false starts it again. It takes effect whatever else is wrong with
 	// the Company, even while it is not Accepted. Meanwhile the Company
@@ -2024,8 +2036,8 @@ type CompanyEndpoints struct {
 type CompanyStatus struct {
 	// conditions are Ready (the summary), Accepted, RuntimeReady,
 	// SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and
-	// EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported and
-	// BackupCurrent, which it does not.
+	// EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported,
+	// BackupCurrent and BoxesOpen, which it does not.
 	// +optional
 	// +listType=map
 	// +listMapKey=type
@@ -2101,6 +2113,13 @@ type CompanyStatus struct {
 	// last failure.
 	// +optional
 	Backup BackupStatus `json:"backup,omitzero"`
+
+	// meter is what a meter in the company's boxes namespace counted of its
+	// box pods, against which spec.boxCeilings hold (BoxesOpen). The meter
+	// writes it with server-side apply as the field manager usage-meter;
+	// the operator reads it and never writes it.
+	// +optional
+	Meter BoxMeter `json:"meter,omitzero"`
 }
 
 // UsageTotalsStatus is one answer of the engine's GET /operate/v1/usage/totals.
