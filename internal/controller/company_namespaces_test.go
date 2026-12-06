@@ -1925,14 +1925,15 @@ var _ = Describe("A class's per-company namespaces", func() {
 		noEngine(got)
 	})
 
-	It("withdraws the engine's grant and what it made once the class has no box pods", func() {
-		class := perCompanyClass("bw-", withBoxPods)
-		c := company(class.Name)
-		got := reconciled(c)
-		_, boxes := namesOf(got, class)
-		labels := map[string]string{managedByLabel: boxManagedBy, componentLabel: boxComponent}
-		Expect(k8sClient.Create(ctx, &corev1.Pod{
-			ObjectMeta: metav1.ObjectMeta{Namespace: boxes, Name: "box-0123456789ab", Labels: labels},
+	// boxPodIn creates, in boxes, a box pod as the engine makes one, held by
+	// finalizers, which the boxes namespace's restricted Pod Security admits.
+	boxPodIn := func(boxes string, class *crewletaiv1alpha1.EngineClass, finalizers ...string) *corev1.Pod {
+		GinkgoHelper()
+		pod := &corev1.Pod{
+			ObjectMeta: metav1.ObjectMeta{
+				Namespace: boxes, Name: "box-0123456789ab", Finalizers: finalizers,
+				Labels: map[string]string{managedByLabel: boxManagedBy, componentLabel: boxComponent},
+			},
 			Spec: corev1.PodSpec{
 				SecurityContext: &corev1.PodSecurityContext{
 					RunAsNonRoot:   new(true),
@@ -1946,9 +1947,19 @@ var _ = Describe("A class's per-company namespaces", func() {
 					},
 				}},
 			},
-		})).To(Succeed())
+		}
+		Expect(k8sClient.Create(ctx, pod)).To(Succeed())
+		return pod
+	}
+
+	It("withdraws the engine's grant and what it made once the class has no box pods", func() {
+		class := perCompanyClass("bw-", withBoxPods)
+		c := company(class.Name)
+		got := reconciled(c)
+		_, boxes := namesOf(got, class)
+		pod := boxPodIn(boxes, class)
 		Expect(k8sClient.Create(ctx, &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Namespace: boxes, Name: "box-0123456789ab", Labels: labels},
+			ObjectMeta: metav1.ObjectMeta{Namespace: boxes, Name: pod.Name, Labels: pod.Labels},
 		})).To(Succeed())
 		unlabelled := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: boxes, Name: "someone-elses"}}
 		Expect(k8sClient.Create(ctx, unlabelled)).To(Succeed())
@@ -1969,5 +1980,57 @@ var _ = Describe("A class's per-company namespaces", func() {
 		Expect(namespaceNamed(boxes).Annotations).NotTo(HaveKey(boxEngineGrantAnnotation))
 		Expect(meta.FindStatusCondition(got.Status.Conditions, crewletaiv1alpha1.ConditionBoxesOpen)).To(BeNil())
 		Expect(quotaPods(boxes)).To(Equal("8"))
+	})
+
+	It("keeps a deleted Company and its boxes namespace until a finalizer releases its last box pod", func() {
+		class := perCompanyClass("bd-", withBoxPods)
+		c := company(class.Name, func(c *crewletaiv1alpha1.Company) {
+			c.Spec.DeletionPolicy = crewletaiv1alpha1.DeletionPolicyDelete
+		})
+		got := reconciled(c)
+		workload, boxes := namesOf(got, class)
+		const meterFinalizer = "meter.example.com/usage"
+		pod := boxPodIn(boxes, class, meterFinalizer)
+		Expect(k8sClient.Delete(ctx, c)).To(Succeed())
+
+		r := newReconciler()
+		clock := time.Now()
+		r.Clock = func() time.Time { return clock }
+		var result reconcile.Result
+		for range 10 {
+			var err error
+			result, err = r.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
+			Expect(err).NotTo(HaveOccurred())
+			orphanDataStatefulSets(c)
+		}
+		Expect(result.RequeueAfter).To(Equal(boxPodsWithdrawPoll))
+		got = &crewletaiv1alpha1.Company{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), got)).To(Succeed(), "the Company was released")
+		held := boxesOpenOf(got)
+		Expect(held.Reason).To(Equal(crewletaiv1alpha1.ReasonBoxPodsNotWithdrawn))
+		Expect(held.Message).To(ContainSubstring("Pod " + pod.Name + " (held by " + meterFinalizer + ")"))
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(pod), pod)).To(Succeed())
+		Expect(pod.DeletionTimestamp).NotTo(BeNil(), "the box pod was not deleted")
+		Expect(pod.Finalizers).To(Equal([]string{meterFinalizer}), "the operator changed the pod's finalizers")
+		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, client.ObjectKey{Namespace: boxes, Name: BoxEngineRole}, &rbacv1.RoleBinding{}))).
+			To(BeTrue(), "the engine is still granted the boxes namespace")
+		Expect(namespaceNamed(boxes).DeletionTimestamp).To(BeNil(), "the boxes namespace is deleted under a held box pod")
+		Expect(namespaceNamed(workload).DeletionTimestamp).To(BeNil())
+
+		By("a hold that outlasts a box pod's stop")
+		clock = pod.DeletionTimestamp.Add(time.Minute)
+		result, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.RequeueAfter).To(Equal(boxPodsResync))
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), got)).To(Succeed())
+		Expect(boxesOpenOf(got).Message).To(ContainSubstring("an administrator removes it"))
+
+		By("the finalizer's owner releasing the pod")
+		released := pod.DeepCopy()
+		released.Finalizers = nil
+		Expect(k8sClient.Patch(ctx, released, client.MergeFrom(pod))).To(Succeed())
+		release(c)
+		Expect(namespaceNamed(boxes).DeletionTimestamp).NotTo(BeNil())
+		Expect(namespaceNamed(workload).DeletionTimestamp).NotTo(BeNil())
 	})
 })

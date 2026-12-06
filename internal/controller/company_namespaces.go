@@ -846,17 +846,33 @@ func (r *CompanyReconciler) namespacesNotDeleted(ctx context.Context, c *crewlet
 		"Give the manager its company namespace rights again (the chart's companyNamespaces.enabled, or " +
 		"config/company-namespaces): they must stay while any Company of a class with namespaces mode PerCompany exists. " +
 		ended(cause.Error())
-	base := c.DeepCopy()
-	meta.SetStatusCondition(&c.Status.Conditions, metav1.Condition{
+	result, err := r.keepDeleted(ctx, c, metav1.Condition{
 		Type: crewletaiv1alpha1.ConditionNamespacesReady, Status: metav1.ConditionFalse,
-		Reason: crewletaiv1alpha1.ReasonNamespacesNotDeleted, Message: message, ObservedGeneration: c.Generation,
-	})
-	if err := r.Status().Patch(ctx, c, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {
-		return ctrl.Result{}, fmt.Errorf("updating the status of Company %s/%s: %w", c.Namespace, c.Name, err)
+		Reason: crewletaiv1alpha1.ReasonNamespacesNotDeleted, Message: message,
+	}, forbiddenRetry)
+	if err != nil {
+		return result, err
 	}
 	r.Recorder.Eventf(c, nil, corev1.EventTypeWarning, crewletaiv1alpha1.ReasonNamespacesNotDeleted, "DeleteNamespaces", "%s", message)
 	logf.FromContext(ctx).Info("The Company's namespaces may not be deleted; keeping the Company", "error", cause.Error())
-	return ctrl.Result{RequeueAfter: forbiddenRetry}, nil
+	return result, nil
+}
+
+// keepDeleted keeps a deleted Company, saying why on condition, and looks at
+// it again after again. A condition that says nothing new is not written
+// again.
+func (r *CompanyReconciler) keepDeleted(
+	ctx context.Context, c *crewletaiv1alpha1.Company, condition metav1.Condition, again time.Duration,
+) (ctrl.Result, error) {
+	base := c.DeepCopy()
+	condition.ObservedGeneration = c.Generation
+	if !meta.SetStatusCondition(&c.Status.Conditions, condition) {
+		return ctrl.Result{RequeueAfter: again}, nil
+	}
+	if err := r.Status().Patch(ctx, c, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {
+		return ctrl.Result{}, fmt.Errorf("updating the status of Company %s/%s: %w", c.Namespace, c.Name, err)
+	}
+	return ctrl.Result{RequeueAfter: again}, nil
 }
 
 // ownedNamespaces are the namespaces the operator created for the Company,

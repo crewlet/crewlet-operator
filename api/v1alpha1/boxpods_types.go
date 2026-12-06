@@ -279,9 +279,9 @@ type BoxMeterPending struct {
 // pods: True while no ceiling of spec.boxCeilings is reached, False while
 // one is, when the operator closes the boxes namespace's quota, or while the
 // operator cannot grant the engine its boxes namespace. A Company reports it
-// only while its class sets spec.boxPods, and after that until what the
-// engine was granted and made in the boxes namespace is gone. It does not
-// count towards Ready.
+// only while its class sets spec.boxPods, and after that, or once it is
+// deleted, until what the engine was granted and made in the boxes namespace
+// is gone. It does not count towards Ready.
 const ConditionBoxesOpen = "BoxesOpen"
 
 // The reasons of BoxesOpen.
@@ -299,9 +299,10 @@ const (
 	// it or is removed. Boxes already running finish.
 	ReasonCeilingReached = "CeilingReached"
 	// ReasonBoxPodsNotWithdrawn is BoxesOpen=False once the class sets no
-	// boxPods: the engine's grant in the boxes namespace, or the box pods
-	// and Secrets it made there, are not all gone yet, or the operator may
-	// not remove them.
+	// boxPods, or the Company is deleted: the engine's grant in the boxes
+	// namespace, or the box pods and Secrets it made there, are not all gone
+	// yet, or the operator may not remove them. A deleted Company, and its
+	// boxes namespace, are kept until they are.
 	ReasonBoxPodsNotWithdrawn = "BoxPodsNotWithdrawn"
 )
 

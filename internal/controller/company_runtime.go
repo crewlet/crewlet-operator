@@ -649,10 +649,13 @@ func (e *nameConflictError) message() string {
 //     every data pod are gone. Each pod drains on SIGTERM: running turns
 //     finish, waiting ones are handed back. The Company's other objects stay
 //     until then, so a draining engine keeps its Services, Secrets and routes.
-//  2. With deletionPolicy Delete the data volume claims are deleted. With
+//  2. In a boxes namespace, the engine's grant and every box pod are deleted,
+//     and the operator waits until every box pod is gone, a finalizer's hold
+//     included (releaseBoxes).
+//  3. With deletionPolicy Delete the data volume claims are deleted. With
 //     Retain they are left, and so is the keyring Secret, which is released
 //     from the Company: the volumes cannot be read without it.
-//  3. The finalizer is removed; the garbage collector deletes everything else
+//  4. The finalizer is removed; the garbage collector deletes everything else
 //     the Company owns.
 //
 // Under Retain the StatefulSet is deleted with the Orphan propagation
@@ -719,6 +722,10 @@ func (r *CompanyReconciler) finalize(ctx context.Context, c *crewletaiv1alpha1.C
 		}
 		log.V(1).Info("Waiting for the data pods to stop", "pods", len(pods.Items))
 		return ctrl.Result{RequeueAfter: drainPollInterval}, nil
+	}
+	// The engine has stopped, so it starts no more boxes.
+	if kept, result, err := r.releaseBoxes(ctx, c); kept || err != nil {
+		return result, err
 	}
 
 	switch c.Spec.DeletionPolicy {

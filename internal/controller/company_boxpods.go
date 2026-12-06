@@ -24,6 +24,7 @@ import (
 	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
 	networkingv1ac "k8s.io/client-go/applyconfigurations/networking/v1"
 	rbacv1ac "k8s.io/client-go/applyconfigurations/rbac/v1"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
@@ -476,20 +477,20 @@ func (r *CompanyReconciler) recordBoxEngineGrant(
 	return nil
 }
 
-// grantLeft is what is left of a grant the class no longer gives: why it is
-// not all gone, and how soon to look again; zero once gone.
+// grantLeft is what is left of an engine's grant and boxes the operator is
+// removing: why it is not all gone, and how soon to look again; zero once
+// gone.
 type grantLeft struct {
 	message string
 	again   time.Duration
 }
 
 // withdrawBoxEngine withdraws the engine's grant from the Company's boxes
-// namespace once its class has no box pods, and removes the box pods and
-// Secrets the engine made there and the operator's ConfigMap, and the
+// namespace once its class has no box pods, with the box pods and Secrets the
+// engine made there and the operator's ConfigMap (removeBoxEngine), and the
 // grant's record once a fresh look finds none of it left. The record and
 // BoxesOpen are kept until then: without either there is no grant to look
-// for. A box pod a meter's finalizer holds stays until the meter releases
-// it; the operator never removes a finalizer.
+// for.
 func (r *CompanyReconciler) withdrawBoxEngine(ctx context.Context, c *crewletaiv1alpha1.Company) (grantLeft, error) {
 	boxes := c.Status.Namespaces.Boxes
 	if boxes == "" {
@@ -509,39 +510,75 @@ func (r *CompanyReconciler) withdrawBoxEngine(ctx context.Context, c *crewletaiv
 		return grantLeft{}, err
 	}
 	grantee := cmp.Or(recorded[boxEngineGrantAnnotation], "the Company's engine")
-	if _, err = r.boxPodsLeft(ctx, boxes, true); err == nil {
-		var left []boxLeft
-		left, err = r.boxPodsLeft(ctx, boxes, false)
-		if err == nil && len(left) > 0 {
-			return withdrawing(grantee, boxes, left, r.now()), nil
-		}
-	}
-	switch {
-	case apierrors.IsForbidden(err):
-		return grantLeft{again: forbiddenRetry, message: fmt.Sprintf("The class has no box pods, and the operator may "+
-			"not remove what %s was granted and made in the Company's boxes namespace %s (RoleBinding %s, its box pods "+
-			"and Secrets, and ConfigMap %s): %s It keeps the grant's record and tries again every minute: give the "+
-			"manager its company namespace rights again (the chart's companyNamespaces.enabled, or "+
-			"config/company-namespaces).", grantee, boxes, BoxEngineRole, boxLimitsName, ended(err.Error()))}, nil
-	case err != nil:
-		return grantLeft{}, err
+	left, err := r.removeBoxEngine(ctx, boxes, fmt.Sprintf("The class has no box pods, so the operator removes "+
+		"what %s was granted and made in the Company's boxes namespace %s (RoleBinding %s, its box pods and Secrets, "+
+		"and ConfigMap %s), and keeps the grant's record until all of it is gone", grantee, boxes, BoxEngineRole,
+		boxLimitsName))
+	if err != nil || left.message != "" {
+		return left, err
 	}
 	return grantLeft{}, r.recordBoxEngineGrant(ctx, boxes, recorded, "")
 }
 
-// boxLeft is one object a withdrawal found still there, and the finalizers
-// that hold it where it is already being deleted.
+// releaseBoxes keeps a deleted Company, and its boxes namespace, until the
+// box pods there are gone, having removed them and the engine's grant once
+// its engine has stopped: a box pod a finalizer holds would otherwise
+// outlive the Company in a namespace that never finishes terminating. It
+// reports what is left on BoxesOpen, and whether it keeps the Company.
+func (r *CompanyReconciler) releaseBoxes(ctx context.Context, c *crewletaiv1alpha1.Company) (bool, ctrl.Result, error) {
+	boxes := c.Status.Namespaces.Boxes
+	if boxes == "" {
+		return false, ctrl.Result{}, nil
+	}
+	left, err := r.removeBoxEngine(ctx, boxes, fmt.Sprintf("The Company is being deleted, so the operator removes "+
+		"the box pods and what its engine was granted in the boxes namespace %s, and keeps the Company and that "+
+		"namespace until all of it is gone", boxes))
+	if err != nil || left.message == "" {
+		return false, ctrl.Result{}, err
+	}
+	result, err := r.keepDeleted(ctx, c, metav1.Condition{
+		Type: crewletaiv1alpha1.ConditionBoxesOpen, Status: metav1.ConditionFalse,
+		Reason: crewletaiv1alpha1.ReasonBoxPodsNotWithdrawn, Message: left.message,
+	}, left.again)
+	return true, result, err
+}
+
+// removeBoxEngine deletes the engine's grant in the boxes namespace, the box
+// pods and Secrets it made there and the operator's ConfigMap, and says what
+// a fresh look still finds, after lead, which says why: zero once all is
+// gone. Rights the API server refuses are a message, not an error: the
+// caller keeps what it holds until they are back.
+func (r *CompanyReconciler) removeBoxEngine(ctx context.Context, boxes, lead string) (grantLeft, error) {
+	left, err := r.boxPodsLeft(ctx, boxes, true)
+	if err == nil {
+		left, err = r.boxPodsLeft(ctx, boxes, false)
+	}
+	switch {
+	case apierrors.IsForbidden(err):
+		return grantLeft{again: forbiddenRetry, message: fmt.Sprintf("%s, but it may not remove them: %s It tries "+
+			"again every minute: give the manager its company namespace rights again (the chart's "+
+			"companyNamespaces.enabled, or config/company-namespaces).", lead, ended(err.Error()))}, nil
+	case err != nil:
+		return grantLeft{}, err
+	case len(left) == 0:
+		return grantLeft{}, nil
+	}
+	return removing(lead, left, r.now()), nil
+}
+
+// boxLeft is one object a removal found still there, and the finalizers that
+// hold it where it is already being deleted.
 type boxLeft struct {
 	name       string
 	deletedAt  *metav1.Time
 	finalizers []string
 }
 
-// withdrawing says what a withdrawal still waits for. Where every object
-// left has been deleting for longer than a box pod takes to stop, only
-// finalizers hold them, which the operator never removes: it names them and
-// looks again at the slower pace.
-func withdrawing(grantee, boxes string, left []boxLeft, now time.Time) grantLeft {
+// removing says what a removal still waits for. Where every object left has
+// been deleting for longer than a box pod takes to stop, only finalizers hold
+// them, which the operator never removes: it names them and looks again at
+// the slower pace.
+func removing(lead string, left []boxLeft, now time.Time) grantLeft {
 	names := make([]string, 0, len(left))
 	stuck := true
 	for _, l := range left {
@@ -552,12 +589,11 @@ func withdrawing(grantee, boxes string, left []boxLeft, now time.Time) grantLeft
 		names = append(names, name)
 		stuck = stuck && l.deletedAt != nil && len(l.finalizers) > 0 && now.Sub(l.deletedAt.Time) >= time.Minute
 	}
-	out := grantLeft{again: boxPodsWithdrawPoll, message: fmt.Sprintf("The class has no box pods, and the operator "+
-		"is removing what %s was granted and made in the Company's boxes namespace %s; still there: %s",
-		grantee, boxes, ended(strings.Join(names, ", ")))}
+	out := grantLeft{again: boxPodsWithdrawPoll, message: lead + ". Still there: " + ended(strings.Join(names, ", "))}
 	if stuck {
 		out.again = boxPodsResync
-		out.message += " A finalizer is removed by the party that set it, a meter say, never by the operator."
+		out.message += " A finalizer is removed by the party that set it, a meter say, never by the operator; " +
+			"where that party no longer runs, an administrator removes it."
 	}
 	return out
 }
