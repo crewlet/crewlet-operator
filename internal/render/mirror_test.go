@@ -1352,10 +1352,6 @@ const (
 	// credentials, still written first and never cached. Every operator run
 	// is direct, which caches nothing, so no verdict the operator copies moves.
 	homeCacheRead = "v0.1.1-0.20261126223343-441d2735829d"
-	// remoteCellRead is crewlet's 1077d8b732 (crewlet/crewlet#2295): buildSandbox names this node's remote
-	// boxes, and a launch refuses a cell off the engine host whose box would dial a loopback address. Every
-	// operator run is in the direct cell, on the engine host, and providers.sandbox.remote is not offered.
-	remoteCellRead = "v1.1.1-0.20261203053719-1077d8b73291"
 	// sessionLoadsRead is crewlet's 7aadfc337f (crewlet/crewlet#2031), where a
 	// run loads what a person's session of its harness loads: the launch
 	// passes no names of the environment that signs the harness in, since the
@@ -1452,13 +1448,6 @@ const (
 	// again, and the pulls only subscribe inboxes, asking the broker nothing,
 	// so every request and bound the boot window counts holds.
 	standingPullRead = "v1.1.1-0.20261203055012-c7b61638c8c2"
-	// usageTotalsRead is crewlet/crewlet#2324's engine (cf05254c1457), where
-	// positionsHolding declares two more classes of the positions register
-	// than at smallClassesRead: the platform mail queue's (crewlet/crewlet#2322)
-	// and the usage totals' source and epoch, each a small value. Every key a
-	// boot lists is still of a small class, so no boot window the operator
-	// counts moves.
-	usageTotalsRead = "v1.1.1-0.20261203161747-cf05254c1457"
 	// kubernetesCellRead is crewlet's fc92fb4094 (crewlet/crewlet#2358), the
 	// kubernetes cell, where NewLocal refuses a box home kept at a fixed path
 	// outside the direct cell or at one that is not clean and absolute. The
