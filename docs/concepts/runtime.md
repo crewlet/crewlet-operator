@@ -1535,8 +1535,10 @@ The operator keeps every bound the engine works within, on every reconcile:
   judged, it closes the quota to new boxes (`BoxesOpen=False`, `BudgetSpent`
   or `BudgetUnjudged`), running ones finish, and it writes the budget into
   `crewlet-box-limits` for the engine to say why a run waits.
-- **Sweep.** It deletes box pods whose engine left them: finished more than
-  ten minutes ago, or still pending fifteen minutes after their creation.
+- **Sweep.** It deletes what an engine that was away left: the Secret of a
+  box pod that finished more than ten minutes ago, the pod a day after it
+  finished, so the engine can still count it, and a pod still pending fifteen
+  minutes after its creation.
 
 When the class stops setting `boxPods`, the operator withdraws the grant and
 deletes the box pods, their Secrets and its two ConfigMaps; when the Company

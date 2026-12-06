@@ -138,9 +138,11 @@ when its engine is gone.** Every box pod carries `activeDeadlineSeconds` from
 the class. The helper in the box ends it once its engine stops touching it,
 as the box protocol's lease says, which is housekeeping rather than a bound,
 since the box's code runs as the helper's user. The engine deletes the pods
-it is done with or finds ended; the operator sweeps box pods that finished
-more than ten minutes ago or are still pending fifteen minutes after their
-creation, so a run's Secret does not linger.
+it is done with or finds ended, once it has counted them; the operator
+deletes the Secret of a box pod that finished more than ten minutes ago, so a
+run's environment does not linger, the pod a day after it finished, so an
+engine that was away can still count it, and a pod still pending fifteen
+minutes after its creation.
 
 **Nothing made under a grant outlives it.** When the class drops `boxPods`,
 the operator deletes the RoleBinding, then the box pods and Secrets by their

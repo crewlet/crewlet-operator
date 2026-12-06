@@ -224,7 +224,7 @@ func boxPodsCommitted(class *crewletaiv1alpha1.EngineClass, pods []corev1.Pod, n
 	units := boxUnits{}
 	for i := range pods {
 		pod := &pods[i]
-		if pod.Status.Phase == corev1.PodSucceeded || pod.Status.Phase == corev1.PodFailed {
+		if boxPodFinished(pod) {
 			continue
 		}
 		deadline := int64(class.Spec.BoxPods.MaxRunSeconds)

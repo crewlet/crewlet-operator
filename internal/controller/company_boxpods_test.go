@@ -410,12 +410,14 @@ func boxPod(name string, created time.Time, phase corev1.PodPhase) *corev1.Pod {
 }
 
 // TestABoxPodThatFinishedOrNeverStartedIsSwept: in the boxes namespace, a box
-// pod that finished more than ten minutes ago, or is still Pending fifteen
-// minutes after its creation, is deleted by its UID; a running one, a younger
-// one, one being deleted, and a pod of other labels are left, and no
+// pod that finished more than a day ago, or is still Pending fifteen minutes
+// after its creation, is deleted by its UID, and so is the Secret of every box
+// pod that finished more than ten minutes ago; a running pod, a younger one,
+// one being deleted, and a pod or Secret of other labels are left, and no
 // finalizer is touched.
 //
-// Mutation: sweep by creation time alone, sweep running pods, delete a pod
+// Mutation: sweep by creation time alone, sweep running pods, delete a
+// finished pod with its Secret, keep the Secret to the pod's day, delete a pod
 // already being deleted, or list without the box labels, and this fails.
 func TestABoxPodThatFinishedOrNeverStartedIsSwept(t *testing.T) {
 	t.Parallel()
@@ -423,16 +425,17 @@ func TestABoxPodThatFinishedOrNeverStartedIsSwept(t *testing.T) {
 	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	ago := func(d time.Duration) time.Time { return now.Add(-d) }
 	terminated := func(pod *corev1.Pod, at time.Time) *corev1.Pod {
-		pod.Status.ContainerStatuses = []corev1.ContainerStatus{{Name: "box", State: corev1.ContainerState{
+		pod.Status.ContainerStatuses = []corev1.ContainerStatus{{Name: boxComponent, State: corev1.ContainerState{
 			Terminated: &corev1.ContainerStateTerminated{FinishedAt: metav1.Time{Time: at}},
 		}}}
 		return pod
 	}
-	finishedLongAgo := terminated(boxPod("finished-long-ago", ago(3*time.Hour), corev1.PodSucceeded), ago(11*time.Minute))
-	finishedLately := terminated(boxPod("finished-lately", ago(3*time.Hour), corev1.PodFailed), ago(9*time.Minute))
-	failedUnstarted := boxPod("failed-unstarted", ago(3*time.Hour), corev1.PodFailed)
+	finishedLongAgo := terminated(boxPod("finished-long-ago", ago(30*time.Hour), corev1.PodSucceeded), ago(25*time.Hour))
+	finishedLately := terminated(boxPod("finished-lately", ago(3*time.Hour), corev1.PodFailed), ago(11*time.Minute))
+	finishedJustNow := terminated(boxPod("finished-just-now", ago(3*time.Hour), corev1.PodSucceeded), ago(9*time.Minute))
+	failedUnstarted := boxPod("failed-unstarted", ago(30*time.Hour), corev1.PodFailed)
 	failedUnstarted.Status.Conditions = []corev1.PodCondition{{
-		Type: corev1.PodReady, Status: corev1.ConditionFalse, LastTransitionTime: metav1.Time{Time: ago(20 * time.Minute)},
+		Type: corev1.PodReady, Status: corev1.ConditionFalse, LastTransitionTime: metav1.Time{Time: ago(25 * time.Hour)},
 	}}
 	pendingLong := boxPod("pending-long", ago(16*time.Minute), corev1.PodPending)
 	pendingLately := boxPod("pending-lately", ago(14*time.Minute), corev1.PodPending)
@@ -440,18 +443,33 @@ func TestABoxPodThatFinishedOrNeverStartedIsSwept(t *testing.T) {
 	deleting := terminated(boxPod("deleting", ago(3*time.Hour), corev1.PodSucceeded), ago(time.Hour))
 	deleting.DeletionTimestamp = &metav1.Time{Time: ago(time.Hour)}
 	deleting.Finalizers = []string{"meter.example.com/recorded"}
-	other := terminated(boxPod(foreign, ago(3*time.Hour), corev1.PodSucceeded), ago(time.Hour))
+	other := terminated(boxPod(foreign, ago(30*time.Hour), corev1.PodSucceeded), ago(25*time.Hour))
 	other.Labels = map[string]string{managedByLabel: "someone-else", componentLabel: boxComponent}
 
-	objects := []client.Object{finishedLongAgo, finishedLately, failedUnstarted, pendingLong, pendingLately, running, deleting, other}
-	for _, obj := range objects {
-		if pod, ok := obj.(*corev1.Pod); ok && boxPodExpired(pod, now) != slices.Contains(
-			// The other labels' pod is as old as an expired one: only the
-			// sweep's selector keeps it.
+	pods := []*corev1.Pod{finishedLongAgo, finishedLately, finishedJustNow, failedUnstarted, pendingLong,
+		pendingLately, running, deleting, other}
+	objects := make([]client.Object, 0, 2*len(pods)+1)
+	for _, pod := range pods {
+		// The other labels' pod is as old as an expired one: only the
+		// sweep's selector keeps it.
+		if boxPodExpired(pod, now) != slices.Contains(
 			[]string{"finished-long-ago", "failed-unstarted", "pending-long", foreign}, pod.Name) {
 			t.Errorf("box pod %s expired = %v", pod.Name, boxPodExpired(pod, now))
 		}
+		secret := &corev1.Secret{
+			Namespace: boxPodsTestBoxes, Name: pod.Name, UID: types.UID("secret-" + pod.Name), Labels: pod.Labels,
+			OwnerReferences: []metav1.OwnerReference{{APIVersion: "v1", Kind: "Pod", Name: pod.Name, UID: pod.UID}},
+		}
+		objects = append(objects, pod, secret)
 	}
+	// A Secret of other labels that a finished box pod owns is not the
+	// engine's box Secret.
+	const notABoxSecret = "not-a-box-secret"
+	objects = append(objects, &corev1.Secret{
+		Namespace: boxPodsTestBoxes, Name: notABoxSecret, UID: "secret-" + notABoxSecret,
+		OwnerReferences: []metav1.OwnerReference{{APIVersion: "v1", Kind: "Pod", Name: finishedLately.Name,
+			UID: finishedLately.UID}},
+	})
 	cluster := fakeClient().WithObjects(objects...).Build()
 	r := &CompanyReconciler{Client: cluster, APIReader: cluster, Clock: func() time.Time { return now }}
 	if err := r.sweepBoxPods(context.Background(), boxPodsTestBoxes); err != nil {
@@ -469,8 +487,24 @@ func TestABoxPodThatFinishedOrNeverStartedIsSwept(t *testing.T) {
 		}
 	}
 	slices.Sort(names)
-	if want := []string{"deleting", "finished-lately", foreign, "pending-lately", "running"}; !slices.Equal(names, want) {
-		t.Errorf("after the sweep the boxes namespace holds %v, want %v", names, want)
+	if want := []string{"deleting", "finished-just-now", "finished-lately", foreign, "pending-lately",
+		"running"}; !slices.Equal(names, want) {
+		t.Errorf("after the sweep the boxes namespace holds the pods %v, want %v", names, want)
+	}
+	secrets := &corev1.SecretList{}
+	if err := cluster.List(context.Background(), secrets, client.InNamespace(boxPodsTestBoxes)); err != nil {
+		t.Fatal(err)
+	}
+	names = names[:0]
+	for _, secret := range secrets.Items {
+		names = append(names, secret.Name)
+	}
+	slices.Sort(names)
+	// The fake client collects no garbage: the Secret of a Pending pod the
+	// sweep deleted goes with its pod in a cluster.
+	if want := []string{"finished-just-now", foreign, notABoxSecret, "pending-lately", "pending-long",
+		"running"}; !slices.Equal(names, want) {
+		t.Errorf("after the sweep the boxes namespace holds the Secrets %v, want %v", names, want)
 	}
 }
 

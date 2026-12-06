@@ -106,7 +106,9 @@ Company. The engine reads some of them and changes none.
   `defaultRequest` (2Gi where the class names no disk, below); a `limits.*`
   entry smaller than one ceiling, or than one box's disk limit (10Gi where
   the class names no disk), refuses every box, so every run waits for room
-  that no box's end can free. While the Company's box budget has none left, or cannot be judged
+  that no box's end can free. A box pod that ended may be kept for up to a
+  day (Sweep, below): a quota on `pods` does not count it, one on
+  `count/pods` does. While the Company's box budget has none left, or cannot be judged
   (below), the operator sets `pods` to
   `0`: Kubernetes then refuses every new box, and boxes already running
   finish. It does so for a Company its class no longer accepts too, whose
@@ -431,17 +433,22 @@ refusal as a configuration error.
   is known when it starts. With the quota, it is the bound that holds whatever
   the box runs; the box budget's `committed` (below) counts a running box to
   its deadline.
-- **Removal.** The engine deletes a box pod when it is done with the box, and
-  deletes one it finds ended (its deadline, its helper's exit, an eviction)
-  as soon as it sees it; it reads a pod that ended or is being deleted as a
-  box that is gone. The engine gives a pod ten minutes to become ready and
+- **Removal.** The engine counts a box to its end and then deletes its pod
+  when it is done with the box, and does the same for one it finds ended (its
+  deadline, its helper's exit, an eviction) as soon as it sees it; it reads a
+  pod that ended or is being deleted as a box that is gone. A pod whose end it
+  could not count is kept for a later count. The engine gives a pod ten minutes to become ready and
   deletes it if it does not, and deletes at once one that cannot start as
   written (an image name the runtime refuses, a container it cannot create).
-- **Sweep.** For a box pod whose engine is gone, the operator deletes, in the
-  boxes namespace and by the labels above, a pod that finished
-  (`Succeeded` or `Failed`) more than ten minutes ago, and a pod still
-  `Pending` fifteen minutes after its creation. A deleted pod's Secret goes
-  with it, so a run's credentials outlive its box by ten minutes at most.
+- **Sweep.** For a box pod whose engine was away or could not count it, the
+  operator deletes, in the boxes namespace and by the labels above and their
+  UIDs, the Secret of a pod that finished (`Succeeded` or `Failed`) more than
+  ten minutes ago, the pod itself once it finished more than a day ago, and a
+  pod still `Pending` fifteen minutes after its creation. The pod is kept for
+  the day so an engine that comes back can still count it from its record,
+  which is all the count needs; its Secret goes sooner, so a run's
+  environment outlives its box by ten minutes at most. A deleted pod's Secret
+  goes with it.
 
 ## Quota refusals and the box budget
 
@@ -495,6 +502,23 @@ copied totals or the budget change:
   `status.usageTotals.observedAt`, plus a minute for the engine's box meter
   to catch up. Totals that stop being copied therefore close the boxes in
   time.
+
+**What one box commits.** A box counts from its start at its limits to its
+`activeDeadlineSeconds`, the class's `maxRunSeconds` (T). At the ceiling one
+box commits T `box_seconds`, (ceiling CPU less default CPU) × T
+`box_cpu_above_default_millicore_seconds` and (ceiling memory less default
+memory) × T `box_memory_above_default_mib_seconds`, each at its rate. With the
+rates above and the cell above (default 1024 MiB, ceiling 16384 MiB, CPU
+unrated) that is 2 × T + 15 × T = 17 × T: 1,468,800 at the default T of 86400,
+more than the whole limit of 100,000, and 61,200 at `maxRunSeconds: 3600`.
+
+A box that starts while any of the budget is available is let run: the
+quota closes once the operator next judges it, within a minute, and the box
+runs to its end. So while what is available is less than one box's
+commitment, the box that starts closes the quota until it ends, and the budget
+can be passed by at most the commitment of each box that started since the
+last judgement. A small limit therefore needs a class with a short
+`maxRunSeconds`, so that one box commits a small part of it.
 
 While `available` is 0 or less the operator closes the quota (`pods: 0`,
 above) and reports `BoxesOpen=False` with reason `BudgetSpent`; it opens the

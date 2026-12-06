@@ -75,10 +75,13 @@ const (
 	// what it removes is still there: a box pod has ten seconds to stop.
 	boxPodsWithdrawPoll = 5 * time.Second
 
-	// A finished box pod is removed this long after it finished, and one
-	// that never left Pending this long after it was created.
-	boxFinishedTTL = 10 * time.Minute
-	boxPendingTTL  = 15 * time.Minute
+	// A finished box pod is removed this long after it finished, so an
+	// engine that was away can still count it from its record, and its
+	// Secret, which holds the run's environment, this long; one that never
+	// left Pending is removed this long after it was created.
+	boxFinishedTTL       = 24 * time.Hour
+	boxFinishedSecretTTL = 10 * time.Minute
+	boxPendingTTL        = 15 * time.Minute
 )
 
 // The token an engine pod of a class with box pods reaches the API server
@@ -630,16 +633,21 @@ func (r *CompanyReconciler) dropOperatorObject(
 }
 
 // sweepBoxPods deletes, in the boxes namespace, the box pods whose engine
-// left them (boxPodExpired), each by its UID. A deleted pod's Secret goes
-// with it, through its owner reference.
+// left them (boxPodExpired) and the Secrets of box pods that finished
+// boxFinishedSecretTTL ago, each by its UID. A deleted pod's Secret goes with
+// it, through its owner reference.
 func (r *CompanyReconciler) sweepBoxPods(ctx context.Context, boxes string) error {
 	pods := &corev1.PodList{}
 	if err := r.APIReader.List(ctx, pods, client.InNamespace(boxes), boxSelector); err != nil {
 		return fmt.Errorf("listing the box pods in %s: %w", boxes, err)
 	}
 	now := r.now()
+	finished := map[types.UID]bool{}
 	for i := range pods.Items {
 		pod := &pods.Items[i]
+		if boxPodFinished(pod) && now.Sub(boxPodFinishedAt(pod)) > boxFinishedSecretTTL {
+			finished[pod.UID] = true
+		}
 		if !boxPodExpired(pod, now) {
 			continue
 		}
@@ -648,22 +656,50 @@ func (r *CompanyReconciler) sweepBoxPods(ctx context.Context, boxes string) erro
 			return fmt.Errorf("deleting box pod %s/%s: %w", boxes, pod.Name, err)
 		}
 	}
+	if len(finished) == 0 {
+		return nil
+	}
+	// Metadata alone: the sweep never reads a run's environment.
+	secrets := &metav1.PartialObjectMetadataList{}
+	secrets.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("SecretList"))
+	if err := r.APIReader.List(ctx, secrets, client.InNamespace(boxes), boxSelector); err != nil {
+		return fmt.Errorf("listing the box Secrets in %s: %w", boxes, err)
+	}
+	for i := range secrets.Items {
+		secret := &secrets.Items[i]
+		if !slices.ContainsFunc(secret.OwnerReferences, func(o metav1.OwnerReference) bool {
+			return o.APIVersion == "v1" && o.Kind == "Pod" && finished[o.UID]
+		}) {
+			continue
+		}
+		secret.SetGroupVersionKind(secretGVK)
+		uid := secret.UID
+		if err := client.IgnoreNotFound(r.Delete(ctx, secret, client.Preconditions{UID: &uid})); err != nil {
+			return fmt.Errorf("deleting box Secret %s/%s: %w", boxes, secret.Name, err)
+		}
+	}
 	return nil
+}
+
+// boxPodFinished is whether a box pod's containers are done: Succeeded or
+// Failed.
+func boxPodFinished(pod *corev1.Pod) bool {
+	return pod.Status.Phase == corev1.PodSucceeded || pod.Status.Phase == corev1.PodFailed
 }
 
 // boxPodExpired is whether a box pod is one its engine no longer drives, as
 // of now: finished (Succeeded or Failed) more than boxFinishedTTL ago, or
 // still Pending boxPendingTTL after its creation. The engine removes its own
-// boxes far sooner; these are an engine's that is gone. A pod already being
-// deleted is left to whoever holds it.
+// boxes far sooner, once it has counted them; these are an engine's that was
+// away. A pod already being deleted is left to whoever holds it.
 func boxPodExpired(pod *corev1.Pod, now time.Time) bool {
 	if pod.DeletionTimestamp != nil {
 		return false
 	}
-	switch pod.Status.Phase {
-	case corev1.PodSucceeded, corev1.PodFailed:
+	switch {
+	case boxPodFinished(pod):
 		return now.Sub(boxPodFinishedAt(pod)) > boxFinishedTTL
-	case corev1.PodPending:
+	case pod.Status.Phase == corev1.PodPending:
 		return now.Sub(pod.CreationTimestamp.Time) > boxPendingTTL
 	default:
 		return false
