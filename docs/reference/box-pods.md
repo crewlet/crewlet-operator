@@ -388,16 +388,20 @@ reconcile since it was made stopped short. Until then the Company reports
 there and looking again every five seconds.
 
 When a Company is deleted, the operator does the same once its engine has
-stopped, and keeps the Company, through its finalizer, and the boxes
-namespace until a fresh list finds no box pod left, reporting the same
-condition. Only then does it delete the boxes namespace and finish the
-deletion: a box pod a finalizer holds would otherwise outlive the Company in
-a namespace that never finishes terminating.
+stopped, wherever the boxes namespace carries the grant's record, and keeps
+the Company, through its finalizer, and the boxes namespace until a fresh
+look finds none of it left, reporting the same condition. Only then does it
+delete the boxes namespace and finish the deletion: a box pod a finalizer
+holds would otherwise outlive the Company in a namespace that never
+finishes terminating. A boxes namespace without the record was never
+granted, so no engine made a box there.
 
 In both, the operator removes no finalizer. Once only finalizers have held
 what is left for a minute, the message names each one and the operator looks
 again every minute. A finalizer whose owner no longer runs keeps the
 Company, or the grant's record, until an administrator removes it from the
 pods ([Troubleshooting](../guides/troubleshooting.md)). Where the manager may
-not read or remove what is left, the message says so and the operator tries
-again every minute.
+not read or remove what is left, a withdrawal says so on `BoxesOpen`, and a
+deletion reports `NamespacesReady=False` with reason `NamespacesNotDeleted`
+and a Warning event, as for namespaces it may not delete; either tries again
+every minute.

@@ -842,7 +842,8 @@ const forbiddenRetry = time.Minute
 // that the API server forbade deleting a deleted Company's namespaces, and
 // holds the Company until it no longer does.
 func (r *CompanyReconciler) namespacesNotDeleted(ctx context.Context, c *crewletaiv1alpha1.Company, cause error) (ctrl.Result, error) {
-	message := "The operator may not delete this Company's namespaces, so the Company is kept until it may. " +
+	message := "The operator may not delete this Company's namespaces, or the box pods in its boxes namespace, so " +
+		"the Company is kept until it may. " +
 		"Give the manager its company namespace rights again (the chart's companyNamespaces.enabled, or " +
 		"config/company-namespaces): they must stay while any Company of a class with namespaces mode PerCompany exists. " +
 		ended(cause.Error())

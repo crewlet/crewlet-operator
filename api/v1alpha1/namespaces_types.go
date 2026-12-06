@@ -260,8 +260,9 @@ const (
 	ReasonGuardsNotApplied = "GuardsNotApplied"
 
 	// ReasonNamespacesNotDeleted is NamespacesReady=False on a deleted
-	// Company whose namespaces the operator may not delete, which holds the
-	// Company until it may: its rights to them were taken away.
+	// Company whose namespaces, or the box pods in its boxes namespace, the
+	// operator may not delete, which holds the Company until it may: its
+	// rights to them were taken away.
 	ReasonNamespacesNotDeleted = "NamespacesNotDeleted"
 )
 

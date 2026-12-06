@@ -197,6 +197,23 @@ func (f forbiddenNamespaceDeletes) Delete(ctx context.Context, obj client.Object
 	return f.Client.Delete(ctx, obj, opts...)
 }
 
+// forbiddenBoxReads is an API reader without the company namespace rights to
+// read a boxes namespace's RoleBinding, as once they are taken away, which
+// records whether it was asked.
+type forbiddenBoxReads struct {
+	client.Reader
+	asked *bool
+}
+
+func (f forbiddenBoxReads) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	if gvk := obj.GetObjectKind().GroupVersionKind(); gvk.Group == rbacv1.GroupName && gvk.Kind == "RoleBinding" {
+		*f.asked = true
+		return apierrors.NewForbidden(schema.GroupResource{Group: rbacv1.GroupName, Resource: "rolebindings"}, key.Name,
+			errors.New("no rights"))
+	}
+	return f.Reader.Get(ctx, key, obj, opts...)
+}
+
 // failingNamespaceLists is an API reader that cannot list namespaces, as
 // when the API server does not answer.
 type failingNamespaceLists struct{ client.Reader }
@@ -607,6 +624,8 @@ var _ = Describe("A class's per-company namespaces", func() {
 
 		r := newReconciler()
 		r.Client = forbiddenNamespaceDeletes{k8sClient}
+		askedForBoxes := false
+		r.APIReader = forbiddenBoxReads{Reader: k8sClient, asked: &askedForBoxes}
 		log := &eventLog{}
 		r.Recorder = log
 		var result reconcile.Result
@@ -628,6 +647,7 @@ var _ = Describe("A class's per-company namespaces", func() {
 		Expect(condition.Message).To(ContainSubstring("companyNamespaces.enabled"))
 		Expect(log.of(c.Name)).To(ContainElement(ContainSubstring("Warning " + crewletaiv1alpha1.ReasonNamespacesNotDeleted)))
 		Expect(namespaceNamed(workload).DeletionTimestamp).To(BeNil())
+		Expect(askedForBoxes).To(BeFalse(), "the deletion read a boxes namespace no engine was granted")
 
 		By("the rights given back")
 		release(c)
@@ -1971,6 +1991,42 @@ var _ = Describe("A class's per-company namespaces", func() {
 		Expect(namespaceNamed(boxes).Annotations).NotTo(HaveKey(boxEngineGrantAnnotation))
 		Expect(meta.FindStatusCondition(got.Status.Conditions, crewletaiv1alpha1.ConditionBoxesOpen)).To(BeNil())
 		Expect(quotaPods(boxes)).To(Equal("8"))
+	})
+
+	It("keeps a deleted Company whose box pods it may not remove as one whose namespaces it may not delete", func() {
+		class := perCompanyClass("bf-", withBoxPods)
+		c := company(class.Name)
+		_, boxes := namesOf(reconciled(c), class)
+		Expect(k8sClient.Delete(ctx, c)).To(Succeed())
+
+		r := newReconciler()
+		askedForBoxes := false
+		r.APIReader = forbiddenBoxReads{Reader: k8sClient, asked: &askedForBoxes}
+		log := &eventLog{}
+		r.Recorder = log
+		var result reconcile.Result
+		for range 10 {
+			var err error
+			result, err = r.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
+			Expect(err).NotTo(HaveOccurred())
+			orphanDataStatefulSets(c)
+			if result.RequeueAfter == forbiddenRetry {
+				break
+			}
+		}
+		Expect(result.RequeueAfter).To(Equal(forbiddenRetry))
+		Expect(askedForBoxes).To(BeTrue())
+
+		got := &crewletaiv1alpha1.Company{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), got)).To(Succeed(), "the Company was released")
+		Expect(namespacesReady(got).Reason).To(Equal(crewletaiv1alpha1.ReasonNamespacesNotDeleted))
+		Expect(namespacesReady(got).Message).To(ContainSubstring("the box pods in its boxes namespace"))
+		Expect(log.of(c.Name)).To(ContainElement(ContainSubstring("Warning " + crewletaiv1alpha1.ReasonNamespacesNotDeleted)))
+		Expect(namespaceNamed(boxes).DeletionTimestamp).To(BeNil(), "the boxes namespace is deleted without its boxes")
+
+		By("the rights given back")
+		release(c)
+		Expect(namespaceNamed(boxes).DeletionTimestamp).NotTo(BeNil())
 	})
 
 	It("keeps a deleted Company and its boxes namespace until a finalizer releases its last box pod", func() {

@@ -99,10 +99,12 @@ creation, so a run's Secret does not linger.
 the operator deletes the RoleBinding, then the box pods and Secrets by their
 labels and UIDs, and its ConfigMap, and keeps the grant's record on the
 namespace until a fresh look finds none of them. When a Company is deleted,
-it does the same once the engine has stopped, and keeps the Company and its
-boxes namespace until no box pod is left, a finalizer's hold included; only
-then does the namespace go. A finalizer whose owner never runs keeps the
-Company until an administrator removes it from the pods.
+it does the same once the engine has stopped, wherever the namespace carries
+the grant's record, and keeps the Company and its boxes namespace until none
+of them is left, a finalizer's hold included; only then does the namespace
+go. A deletion that may not remove them is reported as one that may not
+delete the namespaces (`NamespacesNotDeleted`). A finalizer whose owner never
+runs keeps the Company until an administrator removes it from the pods.
 
 **The box service retires.** `crewlet-sandboxd`, its image, its rights, the
 `BoxService` settings, the per-company box service accounts and tokens, and

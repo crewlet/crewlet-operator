@@ -301,8 +301,10 @@ const (
 	// ReasonBoxPodsNotWithdrawn is BoxesOpen=False once the class sets no
 	// boxPods, or the Company is deleted: the engine's grant in the boxes
 	// namespace, or the box pods and Secrets it made there, are not all gone
-	// yet, or the operator may not remove them. A deleted Company, and its
-	// boxes namespace, are kept until they are.
+	// yet, or, once the class sets no boxPods, the operator may not remove
+	// them. A deleted Company, and its boxes namespace, are kept until they
+	// are gone; one whose boxes the operator may not remove reports
+	// NamespacesNotDeleted.
 	ReasonBoxPodsNotWithdrawn = "BoxPodsNotWithdrawn"
 )
 

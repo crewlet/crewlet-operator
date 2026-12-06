@@ -509,29 +509,44 @@ func (r *CompanyReconciler) withdrawBoxEngine(ctx context.Context, c *crewletaiv
 		return grantLeft{}, err
 	}
 	grantee := cmp.Or(recorded[boxEngineGrantAnnotation], "the Company's engine")
-	left, err := r.removeBoxEngine(ctx, boxes, fmt.Sprintf("The class has no box pods, so the operator removes "+
-		"what %s was granted and made in the Company's boxes namespace %s (RoleBinding %s, its box pods and Secrets, "+
-		"and ConfigMap %s), and keeps the grant's record until all of it is gone", grantee, boxes, BoxEngineRole,
-		boxLimitsName))
-	if err != nil || left.message != "" {
+	lead := fmt.Sprintf("The class has no box pods, so the operator removes what %s was granted and made in the "+
+		"Company's boxes namespace %s (RoleBinding %s, its box pods and Secrets, and ConfigMap %s), and keeps the "+
+		"grant's record until all of it is gone", grantee, boxes, BoxEngineRole, boxLimitsName)
+	left, err := r.removeBoxEngine(ctx, boxes, lead)
+	switch {
+	case apierrors.IsForbidden(err):
+		return grantLeft{again: forbiddenRetry, message: fmt.Sprintf("%s, but it may not remove them: %s It tries "+
+			"again every minute: give the manager its company namespace rights again (the chart's "+
+			"companyNamespaces.enabled, or config/company-namespaces).", lead, ended(err.Error()))}, nil
+	case err != nil || left.message != "":
 		return left, err
 	}
 	return grantLeft{}, r.recordBoxEngineGrant(ctx, boxes, recorded, "")
 }
 
-// releaseBoxes keeps a deleted Company, and its boxes namespace, until the
-// box pods there are gone, having removed them and the engine's grant once
-// its engine has stopped: a box pod a finalizer holds would otherwise
-// outlive the Company in a namespace that never finishes terminating. It
-// reports what is left on BoxesOpen, and whether it keeps the Company.
+// releaseBoxes keeps a deleted Company, and its boxes namespace, until what
+// its engine was granted and made there is gone, having removed it once the
+// engine has stopped: a box pod a finalizer holds would otherwise outlive the
+// Company in a namespace that never finishes terminating. It reports what is
+// left on BoxesOpen, rights it lacks as for namespaces it may not delete,
+// and whether it keeps the Company. A namespace no engine was granted holds
+// none of it: the grant is recorded before it is made, and the record goes
+// only once nothing made under it is left.
 func (r *CompanyReconciler) releaseBoxes(ctx context.Context, c *crewletaiv1alpha1.Company) (bool, ctrl.Result, error) {
 	boxes := c.Status.Namespaces.Boxes
 	if boxes == "" {
 		return false, ctrl.Result{}, nil
 	}
+	if recorded, err := r.boxEngineGrant(ctx, r.APIReader, boxes); err != nil || recorded[boxEngineGrantAnnotation] == "" {
+		return false, ctrl.Result{}, err
+	}
 	left, err := r.removeBoxEngine(ctx, boxes, fmt.Sprintf("The Company is being deleted, so the operator removes "+
 		"the box pods and what its engine was granted in the boxes namespace %s, and keeps the Company and that "+
 		"namespace until all of it is gone", boxes))
+	if apierrors.IsForbidden(err) {
+		result, err := r.namespacesNotDeleted(ctx, c, err)
+		return true, result, err
+	}
 	if err != nil || left.message == "" {
 		return false, ctrl.Result{}, err
 	}
@@ -545,22 +560,14 @@ func (r *CompanyReconciler) releaseBoxes(ctx context.Context, c *crewletaiv1alph
 // removeBoxEngine deletes the engine's grant in the boxes namespace, the box
 // pods and Secrets it made there and the operator's ConfigMap, and says what
 // a fresh look still finds, after lead, which says why: zero once all is
-// gone. Rights the API server refuses are a message, not an error: the
-// caller keeps what it holds until they are back.
+// gone. A refusal of the manager's rights is the caller's to report.
 func (r *CompanyReconciler) removeBoxEngine(ctx context.Context, boxes, lead string) (grantLeft, error) {
 	left, err := r.boxPodsLeft(ctx, boxes, true)
 	if err == nil {
 		left, err = r.boxPodsLeft(ctx, boxes, false)
 	}
-	switch {
-	case apierrors.IsForbidden(err):
-		return grantLeft{again: forbiddenRetry, message: fmt.Sprintf("%s, but it may not remove them: %s It tries "+
-			"again every minute: give the manager its company namespace rights again (the chart's "+
-			"companyNamespaces.enabled, or config/company-namespaces).", lead, ended(err.Error()))}, nil
-	case err != nil:
+	if err != nil || len(left) == 0 {
 		return grantLeft{}, err
-	case len(left) == 0:
-		return grantLeft{}, nil
 	}
 	return removing(lead, left, r.now()), nil
 }
