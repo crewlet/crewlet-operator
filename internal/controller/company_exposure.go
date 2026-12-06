@@ -918,7 +918,7 @@ func (r *CompanyReconciler) reconcileEnginePolicy(
 		WithPodSelector(metav1ac.LabelSelector().WithMatchLabels(selectorFor(c, componentData))).
 		WithPolicyTypes(networkingv1.PolicyTypeIngress, networkingv1.PolicyTypeEgress).
 		WithEgress(engineEgress(&settings)...).
-		WithEgress(boxServiceEgress(class)...)
+		WithEgress(boxPodsEgress(c, class)...)
 	for _, rule := range []struct {
 		port  int32
 		peers []*networkingv1ac.NetworkPolicyPeerApplyConfiguration
@@ -1106,7 +1106,7 @@ func (r *CompanyReconciler) reconcileSeatsPolicy(
 				WithPodSelector(metav1ac.LabelSelector().WithMatchLabels(selectorFor(c, componentData))))
 		spec.WithPolicyTypes(networkingv1.PolicyTypeEgress).
 			WithEgress(append([]*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration{leaf}, engineEgress(&class.Spec.NetworkPolicy)...)...).
-			WithEgress(boxServiceEgress(class)...)
+			WithEgress(boxPodsEgress(c, class)...)
 	}
 	policy := networkingv1ac.NetworkPolicy(seatsPolicyName(c), engineNamespace(c)).
 		WithLabels(labelsFor(c, componentSeats)).

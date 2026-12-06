@@ -506,136 +506,186 @@ spec:
                 - message: 'maxAgeSeconds must be longer than intervalSeconds: a backup
                     taken on time would otherwise already be too old'
                   rule: self.maxAgeSeconds > self.intervalSeconds
-              boxService:
+              boxPods:
                 description: |-
-                  boxService runs every executor box of the class's companies on a box
-                  service in the cluster, each in its company's boxes namespace, rather
-                  than in the engine pod that holds the seat (ADR-0014): Crewlet's
-                  remote cell. Unset, every run is a process of the engine pod
-                  (ADR-0008).
+                  boxPods has each company's engine start its executor boxes as pods in
+                  the company's boxes namespace, which needs namespaces mode PerCompany,
+                  instead of on the engine pods: the operator grants the engine pods and
+                  Secrets in that namespace alone and keeps the guards around them
+                  (ADR-0014, docs/reference/box-pods.md). The boxes namespace's
+                  containers limits give every box its size: it requests defaultRequest
+                  and is limited at max. Unset, boxes run in the engine pod.
                 properties:
-                  box:
-                    description: 'box is the size of each box: what it requests and
-                      is limited to.'
-                    minProperties: 1
+                  apiServer:
+                    description: |-
+                      apiServer is where the engine pods reach the Kubernetes API server,
+                      which their NetworkPolicy admits: the engine starts its boxes through
+                      it. Unlike the engine's other addresses this is not in the engine's
+                      document: the engine finds the API server through the
+                      KUBERNETES_SERVICE_HOST the kubelet gives every pod.
                     properties:
-                      cpu:
-                        anyOf:
-                        - type: integer
-                        - type: string
-                        description: cpu is each box's CPU. Unset is 1.
-                        pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
-                        x-kubernetes-int-or-string: true
-                        x-kubernetes-validations:
-                        - message: 'box.cpu must be at least 100m: a harness''s own
-                            runtime does not start in less'
-                          rule: '!quantity(string(self)).isLessThan(quantity(''100m''))'
-                      ephemeralStorage:
-                        anyOf:
-                        - type: integer
-                        - type: string
+                      cidrs:
                         description: |-
-                          ephemeralStorage bounds what each box writes: its home, /tmp and its
-                          container's own layer together. A box that writes more is evicted,
-                          and its run carried on in a fresh box. Unset is 10Gi.
-                        pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
-                        x-kubernetes-int-or-string: true
+                          cidrs are the blocks that hold the API server's endpoints, a /32 or
+                          /128 for each address, which the engine pods may reach on port alone.
+                          A NetworkPolicy names them by address because they are host-network
+                          pods or lie outside the cluster, which no pod selector matches, and
+                          networkPolicy.egress.exceptCIDRs otherwise keeps the engine off them.
+                          Each is a canonical IPv4 or IPv6 CIDR, narrower than the whole
+                          address space.
+                        items:
+                          maxLength: 43
+                          type: string
+                        maxItems: 8
+                        minItems: 1
+                        type: array
+                        x-kubernetes-list-type: set
                         x-kubernetes-validations:
-                        - message: 'box.ephemeralStorage must be at least 1Gi: a box
-                            holds a checkout of the seat''s repository and its harness''s
-                            home'
-                          rule: '!quantity(string(self)).isLessThan(quantity(''1Gi''))'
-                      memory:
-                        anyOf:
-                        - type: integer
-                        - type: string
-                        description: memory is each box's memory. Unset is 2Gi.
-                        pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
-                        x-kubernetes-int-or-string: true
-                        x-kubernetes-validations:
-                        - message: 'box.memory must be at least 512Mi: a harness''s
-                            own runtime and a git checkout do not fit in less'
-                          rule: '!quantity(string(self)).isLessThan(quantity(''512Mi''))'
+                        - message: apiServer.cidrs must be canonical CIDRs such as
+                            10.0.0.1/32 or fd00::1/128, narrower than /0
+                          rule: self.all(c, isCIDR(c) && cidr(c).prefixLength() >
+                            0 && string(cidr(c).masked()) == c)
+                      port:
+                        default: 443
+                        description: |-
+                          port is the endpoints' port: 6443 on a kubeadm or kind cluster, 443 on
+                          many managed ones. It is the endpoints' port and not the Service's,
+                          which a NetworkPolicy never sees.
+                        format: int32
+                        maximum: 65535
+                        minimum: 1
+                        type: integer
+                    required:
+                    - cidrs
                     type: object
+                  finalizers:
+                    description: |-
+                      finalizers are set by the engine on every box pod it creates, and
+                      removed by no one but the party that owns each: a usage meter's, say,
+                      which the meter removes once it has recorded the pod. Neither the
+                      engine nor the operator ever removes one, so a class that names a
+                      meter's finalizer needs that meter running, or its box pods never
+                      finish deleting. Each is a qualified name with a prefix of its own
+                      (example.com/name). Crewlet's
+                      providers.sandbox.kubernetes.finalizers.
+                    items:
+                      maxLength: 317
+                      type: string
+                    maxItems: 4
+                    type: array
+                    x-kubernetes-list-type: set
+                    x-kubernetes-validations:
+                    - message: 'finalizers must be qualified names with a prefix of
+                        their own: a DNS subdomain, ''/'', and a name of at most 63
+                        letters, digits, ''-'', ''_'' and ''.'''
+                      rule: self.all(f, f.matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?([.][a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*/[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$')
+                        && f.indexOf('/') <= 253)
                   image:
                     description: |-
-                      image is the image every box of the class's companies runs, by tag or
-                      by digest. It holds sh and the harnesses its seats' executors run on,
-                      and runs as user 10001, the engine image's user: an image built from
-                      the engine image, as the harness images are, is one. A box's home,
-                      /home/user, and /tmp are volumes of its own.
+                      image is every box pod's image, pinned by digest (name@sha256:<64 hex
+                      digits>), so every box runs exactly the image that was reviewed. It
+                      holds crewlet on its PATH, sh and the harnesses the seats run, and runs
+                      as user 10001: an image built from the engine image is one. Crewlet's
+                      providers.sandbox.kubernetes.image.
                     maxLength: 512
                     minLength: 1
                     type: string
-                  maxBoxesPerCompany:
+                    x-kubernetes-validations:
+                    - message: 'image must be pinned by digest: name@sha256:<64 lowercase
+                        hex digits>'
+                      rule: self.matches('^[^@\\s]+@sha256:[0-9a-f]{64}$')
+                  maxRunSeconds:
+                    default: 86400
                     description: |-
-                      maxBoxesPerCompany is how many boxes each company of the class may
-                      have at once, running or paused: a company's size is its class. The
-                      service refuses a box past it as at capacity, which holds the run
-                      until a box of the company goes. Unset is 2.
+                      maxRunSeconds is every box pod's hard time limit, its
+                      activeDeadlineSeconds, paused or not: the most one box can use is
+                      known when it starts. Crewlet's
+                      providers.sandbox.kubernetes.max_run_seconds.
                     format: int32
-                    maximum: 64
-                    minimum: 1
+                    minimum: 600
                     type: integer
-                  namespace:
+                  nodeSelector:
+                    additionalProperties:
+                      type: string
                     description: |-
-                      namespace is the box service's namespace. The operator keeps one
-                      Secret there for each company of the class, named <company
-                      namespace>.<company name> and labelled
-                      crewlet.ai/box-service-account=true: the company's account, which
-                      holds the SHA-256 digest of every token the service accepts from the
-                      company's engine, never a token, with the company's boxes namespace
-                      and the limits below. It deletes the Secret with the Company.
-                    maxLength: 63
-                    minLength: 1
-                    pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
-                    type: string
-                  port:
-                    description: |-
-                      port is the Service's port that serves the protocol over https.
-                      Unset is 8443.
-                    format: int32
-                    maximum: 65535
-                    minimum: 1
-                    type: integer
+                      nodeSelector places every box pod on the nodes with these labels. The
+                      engine refuses a key or value that is not a label's, and with it the
+                      company's document (ConfigApplied). Crewlet's
+                      providers.sandbox.kubernetes.node_selector.
+                    maxProperties: 16
+                    type: object
                   runtimeClassName:
                     description: |-
-                      runtimeClassName is the RuntimeClass every box runs under: a sandboxed
-                      runtime such as gVisor, whose nodes the RuntimeClass's own scheduling
-                      selects. Unset runs boxes under the nodes' default runtime. The
-                      operator only names it: the RuntimeClass and its nodes are the
-                      platform's.
+                      runtimeClassName is the RuntimeClass every box pod runs under: a
+                      sandboxed runtime such as gVisor, since a box runs code the company's
+                      people and agents supply. The RuntimeClass and its nodes are the
+                      platform's; the operator only names it. Crewlet's
+                      providers.sandbox.kubernetes.runtime_class.
                     maxLength: 253
                     minLength: 1
                     type: string
                     x-kubernetes-validations:
-                    - message: 'runtimeClassName must be a RuntimeClass''s name: lowercase
-                        letters, digits, ''-'' and ''.'''
-                      rule: self.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$')
-                  serviceName:
+                    - message: 'runtimeClassName must be a RuntimeClass''s name: DNS
+                        labels of lowercase letters, digits and ''-'', joined by ''.'''
+                      rule: self.matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?([.][a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$')
+                  tolerations:
                     description: |-
-                      serviceName is the box service's Service in namespace. Each company's
-                      engine dials it at https://<serviceName>.<namespace>.svc:<port>,
-                      Crewlet's providers.sandbox.remote.url, with its company's token.
-                    maxLength: 63
-                    minLength: 1
-                    pattern: ^[a-z]([-a-z0-9]*[a-z0-9])?$
-                    type: string
-                  tokenRotationSeconds:
-                    description: |-
-                      tokenRotationSeconds is how long a company's engine presents one token
-                      before the operator rotates it. A rotation adds the new token's
-                      digest to the company's account, gives the engine the token once the
-                      service reports holding it (a minute later at the latest), through its
-                      secret store and without a restart, and removes the old digest an hour
-                      after that. Unset is 2592000 (30 days).
-                    format: int32
-                    minimum: 86400
-                    type: integer
+                      tolerations are the taints of the box nodes every box pod tolerates.
+                      Crewlet's providers.sandbox.kubernetes.tolerations.
+                    items:
+                      description: |-
+                        BoxPodToleration is one taint every box pod tolerates, as Kubernetes
+                        spells it.
+                      properties:
+                        effect:
+                          description: effect is the taint's effect. Unset tolerates
+                            every effect.
+                          enum:
+                          - NoSchedule
+                          - PreferNoSchedule
+                          - NoExecute
+                          type: string
+                        key:
+                          description: |-
+                            key is the taint's key. Unset with operator Exists tolerates every
+                            taint.
+                          maxLength: 317
+                          minLength: 1
+                          type: string
+                          x-kubernetes-validations:
+                          - message: key must be a label key
+                            rule: self.matches('^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?([.][a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*/)?[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$')
+                        operator:
+                          description: |-
+                            operator is Equal, which tolerates the taint of key and value, or
+                            Exists, which tolerates any value of key.
+                          enum:
+                          - Equal
+                          - Exists
+                          type: string
+                        value:
+                          description: value is the taint's value, for operator Equal.
+                          maxLength: 63
+                          minLength: 1
+                          pattern: ^[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$
+                          type: string
+                      required:
+                      - operator
+                      type: object
+                      x-kubernetes-validations:
+                      - message: a toleration with operator Equal tolerates one taint,
+                          named by its key
+                        rule: self.operator == 'Exists' || has(self.key)
+                      - message: a toleration with operator Exists tolerates any value,
+                          so it takes none
+                        rule: self.operator != 'Exists' || !has(self.value)
+                    maxItems: 16
+                    type: array
+                    x-kubernetes-list-type: atomic
                 required:
+                - apiServer
                 - image
-                - namespace
-                - serviceName
+                - runtimeClassName
                 type: object
               data:
                 description: data sizes the pods that hold each company's estate.
@@ -1914,8 +1964,8 @@ spec:
                 description: |-
                   namespaces is whether the operator creates and guards two namespaces
                   for each company, one its engine runs in and one meant for its boxes
-                  (ADR-0009). Boxes run there under boxService, and in the engine pod
-                  otherwise.
+                  (ADR-0009). Boxes run in the engine pod unless boxPods starts them in
+                  the boxes namespace.
                 minProperties: 1
                 properties:
                   mode:
@@ -5452,9 +5502,29 @@ spec:
             - message: 'backup needs operate: the operator asks each engine for a
                 backup through its operate routes'
               rule: '!has(self.backup) || has(self.operate)'
-            - message: 'boxService needs namespaces mode PerCompany: a company''s
-                boxes run in its boxes namespace, which only PerCompany creates'
-              rule: '!has(self.boxService) || self.namespaces.mode == ''PerCompany'''
+            - message: 'boxPods needs namespaces mode PerCompany: the engine starts
+                its boxes in each company''s boxes namespace, which only PerCompany
+                creates and guards'
+              rule: '!has(self.boxPods) || self.namespaces.mode == ''PerCompany'''
+            - message: 'boxPods needs namespaces.perCompany.boxes.containers.defaultRequest
+                and max to each give cpu and memory: every box requests the default
+                size and is limited at the ceiling, which the engine is given from
+                them'
+              rule: '!has(self.boxPods) || !has(self.namespaces.perCompany) || (has(self.namespaces.perCompany.boxes.containers.defaultRequest)
+                && has(self.namespaces.perCompany.boxes.containers.max) && [''cpu'',
+                ''memory''].all(r, r in self.namespaces.perCompany.boxes.containers.defaultRequest
+                && r in self.namespaces.perCompany.boxes.containers.max))'
+            - message: 'boxPods needs namespaces.perCompany.boxes.containers.defaultRequest.cpu
+                above 0: the engine refuses a box with no CPU'
+              rule: '!has(self.boxPods) || !has(self.namespaces.perCompany) || !has(self.namespaces.perCompany.boxes.containers.defaultRequest)
+                || !(''cpu'' in self.namespaces.perCompany.boxes.containers.defaultRequest)
+                || quantity(string(self.namespaces.perCompany.boxes.containers.defaultRequest[''cpu''])).isGreaterThan(quantity(''0''))'
+            - message: 'boxPods needs namespaces.perCompany.boxes.containers.defaultRequest.memory
+                of at least 512Mi: the engine refuses a smaller box, since a harness''s
+                runtime and a git checkout do not fit in less'
+              rule: '!has(self.boxPods) || !has(self.namespaces.perCompany) || !has(self.namespaces.perCompany.boxes.containers.defaultRequest)
+                || !(''memory'' in self.namespaces.perCompany.boxes.containers.defaultRequest)
+                || !quantity(string(self.namespaces.perCompany.boxes.containers.defaultRequest[''memory''])).isLessThan(quantity(''512Mi''))'
             - message: 'engine.imagePullSecrets cannot be used with namespaces mode
                 PerCompany: they name Secrets in the namespace the engine runs in,
                 which the operator creates, and it copies no pull Secret there; pull

@@ -208,9 +208,8 @@ tenantProvisioner:
 ## and LimitRanges, which an EngineClass with namespaces mode PerCompany
 ## needs: the operator then creates and guards a workload and a boxes
 ## namespace for each of the class's companies, and runs each engine in its
-## workload namespace; boxes run in the boxes namespace where the class names
-## a box service (see sandboxd), and in the engine pod otherwise. Without it,
-## such a class's Companies report NamespacesReady=False (GuardsNotApplied).
+## workload namespace; boxes still run in the engine pod. Without it, such a
+## class's Companies report NamespacesReady=False (GuardsNotApplied).
 ##
 companyNamespaces:
   enabled: false
@@ -235,51 +234,6 @@ companyNamespaces:
   objectRules: []
   # - apiGroups: [example.com]
   #   resources: [podpolicies]
-
-## crewlet-sandboxd, the box service that ships with the operator: it runs
-## every box of a company whose EngineClass names it (spec.boxService with
-## this namespace and name as namespace and serviceName) as a pod in the
-## company's boxes namespace, away from the engine (ADR-0014). Enabling it
-## also lets the manager grant it each such boxes namespace and read its
-## reports. A class that names it needs companyNamespaces.
-##
-sandboxd:
-  enabled: false
-  ## The namespace the chart creates for it, and the name of its Service,
-  ## ServiceAccount and Deployment.
-  ##
-  namespace: crewlet-sandboxd
-  name: crewlet-sandboxd
-  image:
-    repository: ghcr.io/crewlet/crewlet-operator/sandboxd
-    ## Image tag. Empty means the chart's appVersion, as for the manager.
-    ##
-    tag: ""
-    pullPolicy: IfNotPresent
-  ## The most boxes it runs at once across every company: size it to the
-  ## nodes the boxes' RuntimeClass schedules them onto.
-  ##
-  maxBoxes: 20
-  ## The longest lease, running or paused, a box may be made with: raise it
-  ## beside an engine's pause TTL that needs more.
-  ##
-  maxLease: 24h
-  ## The most operations each company may run in its boxes at once.
-  ##
-  maxStreamsPerCompany: 16
-  ## The longest a command runs in a box, at most 29m (the service's
-  ## 30-minute operation, less a minute for the answer). A command asking
-  ## for longer runs this long, and if it is still running then, it ends
-  ## with exit status 124 and says the service's bound ended it. Run longer
-  ## work as a job.
-  ##
-  maxExecTimeout: 29m
-  resources:
-    requests:
-      cpu: 50m
-      memory: 64Mi
-    limits:
-      memory: 256Mi
 
 ## ServiceAccount configuration
 ##

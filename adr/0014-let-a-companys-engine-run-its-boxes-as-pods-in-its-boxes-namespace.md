@@ -1,0 +1,188 @@
+# ADR-0014: Let a company's engine run its boxes as pods in its boxes namespace, inside guards the operator owns
+
+- **Status:** accepted
+- **Authority:** `docs/reference/box-pods.md`, the contract with the engine;
+  `internal/controller`, `company_boxpods.go`; `internal/render`,
+  `boxpods.go`; the API in `api/v1alpha1/boxpods_types.go`; the admission
+  policies in `config/admission/manager_policy.yaml` and
+  `config/company-namespaces/box_pods_policy.yaml`, with the chart's copies
+- **Enforced-by:**
+  - `test/crd.TestEngineClassBoxPods`
+  - `test/crd.TestCompanyBoxCeilings`
+  - `test/crd.TestCompanyBoxMeterStatus`
+  - `internal/render.TestBoxPodsPlaceEveryRunInTheKubernetesCell`
+  - `internal/render.TestContractKubernetesCell`
+  - `internal/controller.TestTheBoxEngineRoleGrantsTheContractAlone`
+  - `internal/controller.TestACeilingClosesTheQuotaAndItsMoveOpensIt`
+  - `internal/controller.TestAStaleMeterIsSaidAndDecidesAsItsTotals`
+  - `internal/controller.TestBoxCeilingsDecidedPassesWhatTheCeilingsDecide`
+  - `internal/controller.TestABoxPodThatFinishedOrNeverStartedIsSwept`
+  - `internal/controller.TestRemovingSaysWhatHoldsWhatIsLeft`
+  - `internal/controller.TestBoxesNeverReachTheAPIServer`
+  - `internal/controller.TestTheDocumentWaitsForTheBoxesNamespace`
+  - the controller suite's box pods specs in "A class's per-company
+    namespaces", among them "keeps a deleted Company and its boxes namespace
+    until a finalizer releases its last box pod"
+  - `test/chart.TestTheEngineMayManageOnlyItsOwnBoxes`
+  - `test/chart.TestManagerBindsTheBoxEngineRoleToItsCompanysEngineAlone`
+  - `test/chart.TestManagerKeepsTheBoxLimitsInABoxesNamespaceAlone`
+  - `test/chart.TestManagerSweepsTheEnginesBoxesFromABoxesNamespaceAlone`
+  - `test/chart.TestConfigCompanyNamespacesGrantWhatTheChartDoes`
+  - `test/chart.TestBoxPodsTakeTheClassShape`
+  - `test/chart.TestTheClassListsItsRuntimeClassTolerations`
+  - `test/chart.TestConfigBoxPodsPolicyIsTheCharts`
+  - `internal/render.TestMirroredEngineDeclarationsAreUnchanged`, which
+    fails when the engine's box pod changes, so the policy is checked
+    against it again
+
+## Context
+
+Every seat's executor runs its harness in a box, and runs code the company's
+people and agents supply. Under
+[ADR-0008](0008-run-a-seats-executor-in-the-engine-pod-that-holds-it.md) a
+box is a process tree of the engine pod that holds the seat: it can read the
+engine's keyring, secret store and volume, and only the pod's boundary
+confines it.
+[ADR-0009](0009-create-and-guard-each-companys-namespaces-when-its-class-asks.md)
+gives each company of a class a boxes namespace that holds none of the
+engine's Secrets, and left open how boxes come to run there.
+
+Crewlet's `kubernetes` cell starts each box as a pod through the Kubernetes
+API of the cluster the engine runs in, with plain HTTPS calls and its pod's
+own token, and drives it over the remote box protocol, served by a helper
+inside the box. It needs a namespace to make pods in, an identity allowed to
+make them there alone, and bounds it cannot move.
+
+## Decision
+
+**A class may set `spec.boxPods`, and then every run of its companies is a
+box pod in the company's boxes namespace.** It needs `namespaces.mode:
+PerCompany`. The class names the box image by digest, the RuntimeClass, the
+node pool, the hard time limit, the finalizers the engine sets on every box
+pod, and the API server's endpoints the engine pods may reach; the boxes
+namespace's LimitRange gives the default size and the ceiling, and its quota
+how much the company's boxes may hold at once. The operator renders them as
+Crewlet's `providers.sandbox.kubernetes` with `default_run_in: kubernetes`
+and no other cell, so no run lands on an engine pod, and renders no document
+before the boxes namespace exists.
+
+**The engine may manage its company's box pods and nothing else.** The
+ClusterRole `crewlet-box-engine` grants pods, the creation and reading of
+their Secrets, and the reading of one ConfigMap, never `exec`, `attach`, a
+pod's `patch`, a Secret's `update` or another namespace, and grants nothing
+until bound. The operator
+binds it in the boxes namespace alone to the engine's ServiceAccount, and
+gives the engine pods a projected token for it, bound to the pod and expiring
+within the hour. The manager may bind that ClusterRole by name only, and the
+`manager-writes` admission policy holds every RoleBinding it writes to that
+one grant, whose one subject is the engine ServiceAccount the boxes
+namespace's company label names. A binding the API server refuses holds the
+engine pods as they are (`BoxEngineNotBound`): an engine that could start no
+box would hold every run.
+
+**The operator owns every bound.** The quota, the limit range, the network
+policies and the role are applied again on every reconcile, and the engine
+reads none of them but the ConfigMap below. A Company may set ceilings,
+whole numbers with the window a meter counts them in, on totals the meter
+writes onto `status.meter` with server-side apply as `usage-meter`; the
+operator never writes `status.meter`. A ceiling is reached while its total's
+spent plus committed is at least its limit. While one is reached the
+operator closes the quota to new boxes, for a Company its class no longer
+accepts too, running ones finish, and it writes the state into the ConfigMap
+`crewlet-box-limits` so the engine can say why a run is refused. A ceiling
+only narrows the class's quota. Totals more than five minutes old still
+decide, and `BoxesOpen` says they are stale (`MeterStale`): closing the quota
+because a meter paused would stop every company it counts. The meter's
+status holds its totals, each with the window before it, and nothing else.
+
+**Every pod created in a boxes namespace takes the class's shape, whoever
+creates it.** The engine pod's token can be read by anything that runs
+there, the company's own code included, so the role alone would let that
+code start any pod in the boxes namespace. The admission policy
+`crewlet-operator-box-pods`, shipped with the company namespace rights,
+matches every pod creation in a boxes namespace and admits only one that
+carries the box labels, the class's RuntimeClass, image (init containers
+included), finalizers and no others, and node selector (the pod's may hold
+more, such as what the RuntimeClass adds), an `activeDeadlineSeconds` above
+zero and at most the class's `maxRunSeconds`, a grace period of at most 30
+seconds, the namespace's `default` ServiceAccount with no token mounted, and
+`emptyDir` and Secret volumes only, and that names no node, shares none of
+the node's namespaces, takes neither system priority class and sets no pod
+affinity or anti-affinity. A pod tolerates only what the class lists, and
+the two `NoExecute` tolerations for not-ready and unreachable nodes the API
+server adds to every pod; a RuntimeClass's scheduling tolerations are
+refused until the class lists them, by name. The policy reads the shape from
+the ConfigMap `crewlet-box-shape` the operator writes in each boxes
+namespace, which the engine cannot read or write, and refuses every pod
+where it is missing. It has no exemption: a pod an administrator makes by
+hand in a boxes namespace is refused too, and the engine is granted neither
+`pods/binding` nor `pods/ephemeralcontainers`, the two ways to change where
+or what a created pod runs. The policy holds the boxes to their sandbox,
+nodes, time and identity without any admission a platform adds. It refuses
+the two system priority classes and holds no other: a box naming a high one
+could preempt other workloads, and pinning priority is the platform's
+admission rule.
+
+**Only a finalizer's owner removes it.** The engine sets the class's
+finalizers, a meter's say, on every box pod it creates, and neither it nor
+the operator removes one: each owner releases the pod once it has read it.
+
+**A box is bounded by its hard time limit and the quota, and cleaned up
+when its engine is gone.** Every box pod carries `activeDeadlineSeconds` from
+the class. The helper in the box ends it once its engine stops touching it,
+as the box protocol's lease says, which is housekeeping rather than a bound,
+since the box's code runs as the helper's user. The engine deletes the pods
+it is done with or finds ended; the operator sweeps box pods that finished
+more than ten minutes ago or are still pending fifteen minutes after their
+creation, so a run's Secret does not linger.
+
+**Nothing made under a grant outlives it.** When the class drops `boxPods`,
+the operator deletes the RoleBinding, then the box pods and Secrets by their
+labels and UIDs, and its two ConfigMaps, and keeps the grant's record on the
+namespace until a fresh look finds none of them. When a Company is deleted,
+it does the same once the engine has stopped, wherever the namespace carries
+the grant's record, and keeps the Company and its boxes namespace until none
+of them is left, a finalizer's hold included; only then does the namespace
+go. A deletion that may not remove them is reported as one that may not
+delete the namespaces (`NamespacesNotDeleted`). A finalizer whose owner never
+runs keeps the Company until an administrator removes it from the pods.
+
+**The box service retires.** `crewlet-sandboxd`, its image, its rights, the
+`BoxService` settings, the per-company box service accounts and tokens, and
+`status.boxService` are removed: no release carried them.
+
+## Consequences
+
+A run no longer reads the engine's keyring, store or volume, and the boxes
+namespace's guards bound it. No service stands between an engine and its
+boxes: the shared part is the Kubernetes API itself, and each engine reaches
+only its own boxes namespace. The price is a token in the engine pod, a box
+that starts as a pod rather than a process, and an image that holds the
+harnesses and the helper.
+
+The obvious alternatives are wrong here. A box service in the cluster (what
+this record replaced) holds the right to start pods and run commands in every
+company's boxes, sees every company's run secrets, keeps its leases in
+memory, and drives each box through the API server's `exec`, which clips
+output and long commands and which the API's fairness rules do not cover. A
+field on the Company naming the image, the size or the quota would let
+whoever writes Company records choose what the class decides. Renewing a
+lease on the pod would need `patch` of pods, which would also let an engine
+drop a finalizer another party relies on; renewing it on the box's Secret
+would need `update` of Secrets and a sweep keyed to a time the engine writes.
+The helper keeps the lease the box protocol already has and ends its own box.
+
+A meter's finalizer makes the meter part of every box's end: while it does
+not run, deleted box pods, and the run Secrets they own, stay, and so does a
+deleted Company. That is the meter's guarantee that no box goes uncounted,
+and the condition names the finalizer that holds.
+
+The shape is proved rule by rule against a real API server, which runs the
+RuntimeClass and default toleration admission before the policy; the
+ServiceAccount admission it does not run is stood in for by a pod naming the
+`default` ServiceAccount. No end-to-end test starts a box on a cluster with a
+RuntimeClass and a network plugin.
+
+This record does not decide how the meter counts, which admission rules a
+platform adds beyond the box shape, or how many boxes a cluster runs across
+companies.

@@ -55,9 +55,9 @@ node's network, PID or IPC namespaces, host paths or privileged containers,
 and every PodDisruptionBudget and NetworkPolicy selects a company's engine or
 backup pods (by `app.kubernetes.io/name: crewlet`, a component of `data`,
 `seats`, `preflight` or `backup`, and `crewlet.ai/company`) and nothing else.
-Beside its own, it deletes only a box service's pods and Secrets
-(`app.kubernetes.io/managed-by: crewlet-sandboxd`) in a company's boxes
-namespace, once the class no longer names the service. Whoever takes
+Beside its own, it deletes only the pods and Secrets a company's engine
+started as boxes (`app.kubernetes.io/managed-by: crewlet` and
+`app.kubernetes.io/component: box`) in a company's boxes namespace. Whoever takes
 over the manager's token therefore cannot mint a token for another
 ServiceAccount, run a pod on a node's terms, hold up every node drain with a
 budget over the cluster's DNS, or cut off a namespace with a policy that
@@ -155,16 +155,24 @@ spec:
     expression: >-
       oldObject.?metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet-operator' &&
       oldObject.?metadata.?labels.orValue({})[?'crewlet.ai/role'].orValue('') == 'object'
+  # The box limits and box shape ConfigMaps of a company's boxes namespace,
+  # guards the operator keeps itself and manager-writes holds, where
+  # objectRules grant ConfigMaps (ADR-0014).
+  - name: boxLimits
+    expression: >-
+      request.resource.group == '' && request.resource.resource == 'configmaps' &&
+      request.name in ['crewlet-box-limits', 'crewlet-box-shape'] &&
+      namespaceObject.?metadata.?labels.orValue({})[?'app.kubernetes.io/component'].orValue('') == 'boxes'
   validations:
   - expression: variables.companyNamespace
     messageExpression: >-
       request.resource.resource + ' ' + request.namespace + '/' + request.name +
       ": the operator writes a class's objects only in a namespace it created for a company"
-  - expression: request.operation == 'DELETE' || variables.classObject
+  - expression: request.operation == 'DELETE' || variables.classObject || variables.boxLimits
     message: >-
       the operator writes only a class's objects, labelled app.kubernetes.io/managed-by=crewlet-operator
       and crewlet.ai/role=object
-  - expression: request.operation == 'CREATE' || variables.wasClassObject
+  - expression: request.operation == 'CREATE' || variables.wasClassObject || variables.boxLimits
     message: the operator changes or deletes only a class's objects it applied
 ---
 apiVersion: admissionregistration.k8s.io/v1
@@ -192,43 +200,59 @@ one can hand the operator a namespace by labelling it as a company's, and
 from changing or removing the `app.kubernetes.io/component` of a namespace
 the operator created, so that no one turns a company's workload namespace
 into its boxes namespace, or its `crewlet.ai/applied-kinds` record of the
-kinds of a class's objects or `crewlet.ai/box-service-grant` record of the
-box service it granted a boxes namespace. It
+kinds of a class's objects or `crewlet.ai/box-engine-grant` record of the
+engine it granted a boxes namespace. It
 exempts the manager by its exact user name, the release's namespace and
 ServiceAccount (with `config/company-namespaces`, those of
 `dist/install.yaml`), and the `system:masters` group alone: a managed
 cluster's administrators are usually not in that group, and are held to the
 policy like anyone else.
 
-### A box service for each company's boxes
+### Box pods for each company's boxes
 
-An EngineClass with `spec.boxService` runs every box of its companies on a
-box service, in each company's boxes namespace rather than the engine pod
-([Box service](../concepts/runtime.md#box-service)). The chart installs the
-one that ships with the operator, `crewlet-sandboxd`, with
-`sandboxd.enabled: true`, beside the manager's rights to grant it, and its
-ServiceAccount alone, each boxes namespace and read its reports;
-`config/sandboxd` installs the same beside
-`dist/install.yaml`, naming the manager as `config/default` does: an
-overlay that installs the manager under another namespace changes the
-namespace of the manager in `config/sandboxd`'s ClusterRoleBinding too,
-while its policy on the grant matches the manager's ServiceAccount by its
-name in any namespace. Such a class needs `companyNamespaces.enabled` too:
+An EngineClass with `spec.boxPods` has each company's engine start its boxes
+as pods in the company's boxes namespace rather than the engine pod
+([Box pods](../concepts/runtime.md#box-pods)). It needs the company namespace
+rights above, which also install the ClusterRole `crewlet-box-engine` the
+operator binds to each engine there, give the manager the right to bind
+that role and no other, and to write RoleBindings and ConfigMaps, and
+install the admission policy `crewlet-operator-box-pods`.
+`crewlet-operator-manager-writes` holds a RoleBinding the manager writes to
+that one grant, a ConfigMap to `crewlet-box-limits` or `crewlet-box-shape` in
+a boxes namespace or a class's object, and a pod or Secret it deletes in a
+boxes namespace to an engine's boxes.
 
-```yaml
-companyNamespaces:
-  enabled: true
-sandboxd:
-  enabled: true
-  maxBoxes: 20               # the most boxes it runs at once across every company
-  maxLease: 24h              # the longest lease a box may be made with
-  maxStreamsPerCompany: 16   # the most operations each company runs in its boxes at once
-  maxExecTimeout: 29m        # the longest a command runs in a box, at most 29m
+Each engine pod then holds an API token that may create pods in its boxes
+namespace, and anything that runs in the engine pod can read it, a tenant's
+`Stdio` MCP server included. `crewlet-operator-box-pods` is what holds every
+pod created in a boxes namespace, by anyone, a cluster administrator
+included, to the class's box shape: its RuntimeClass, image, nodes,
+tolerations, hard time limit and finalizers, no node named, no ServiceAccount
+token and no volume beyond `emptyDir` and Secret
+([The box pods policy](../reference/box-pods.md#the-box-pods-policy)). It
+reads that shape from the ConfigMap `crewlet-box-shape` the operator writes
+in each boxes namespace, and admits no pod in one without it. It refuses
+the two system priority classes and pins no other: where a box pod naming a
+high priority class could preempt other workloads, pinning priority is an
+admission rule of the platform's own. Nothing else is installed for it; the
+cluster provides:
+
+- the RuntimeClass the class names, a sandboxed runtime such as gVisor, and
+  nodes that run it. Where its `scheduling` adds tolerations, list them in
+  `spec.boxPods.tolerations` too: the box pods policy admits only the
+  class's;
+- a box image, by digest, that holds `crewlet`, `sh` and the seats'
+  harnesses and runs as user 10001: one built from the engine image is one;
+- the API server's endpoints, for `boxPods.apiServer`:
+
+```bash
+kubectl get endpointslices -n default -l kubernetes.io/service-name=kubernetes \
+  -o jsonpath='{.items[*].endpoints[*].addresses[*]}{" port "}{.items[0].ports[0].port}{"\n"}'
 ```
 
-Without the manager's rights, such a class's Companies report
-`BoxServiceReported=False` with `BoxServiceNotBound`, and the service makes
-no box for them.
+Without the rights to bind the role, such a class's Companies report
+`RuntimeReady=False` and `BoxesOpen=False` with `BoxEngineNotBound`, and
+their engines are held as they are.
 
 ## Install
 

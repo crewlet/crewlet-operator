@@ -12,10 +12,29 @@ providers:
   llm_order:
   - claude
   sandbox:
-    default_run_in: remote
-    remote:
-      token: ${K8S_SOLO_BOX_SERVICE_TOKEN_AIVRQDLPHL4K}
-      url: https://crewlet-sandboxd.crewlet-sandboxd.svc:8443
+    default_run_in: kubernetes
+    kubernetes:
+      ceiling:
+        cpu_millicores: 2000
+        memory_mib: 4096
+      default_size:
+        cpu_millicores: 500
+        memory_mib: 1525
+      finalizers:
+      - meter.example.com/usage
+      image: registry.example.com/crewlet-box@sha256:3f1c9e2a4b5d6c7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e
+      max_run_seconds: 7200
+      namespace: co-solo-box
+      node_selector:
+        example.com/pool: boxes
+      runtime_class: gvisor
+      tolerations:
+      - effect: NoSchedule
+        key: example.com/boxes
+        operator: Equal
+        value: "true"
+      - effect: NoExecute
+        operator: Exists
 roles:
 - goal: Answer support email.
   handle: support

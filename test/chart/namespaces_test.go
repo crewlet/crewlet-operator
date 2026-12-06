@@ -31,6 +31,7 @@ const (
 	verbCreate    = "create"
 	verbList      = "list"
 	verbPatch     = "patch"
+	verbUpdate    = "update"
 	verbDelete    = "delete"
 	// objectGroup and objectResource are the kind of a class's objects the
 	// suite's chart grants the manager (companyNamespaces.objectRules).
@@ -73,7 +74,7 @@ func TestManagerCompanyNamespaces(t *testing.T) {
 	const msg = "the operator creates only a company's namespaces"
 	t.Run("creates a company's namespaces at the restricted level", func(t *testing.T) {
 		expect(t, m.Create(ctx, &corev1.Namespace{Name: workloadNS, Labels: companyNamespaceLabels("workload")}), "")
-		expect(t, m.Create(ctx, &corev1.Namespace{Name: boxesNS, Labels: companyNamespaceLabels("boxes")}), "")
+		expect(t, m.Create(ctx, &corev1.Namespace{Name: boxesNS, Labels: companyNamespaceLabels(componentBoxes)}), "")
 	})
 	for name, c := range map[string]struct {
 		name   string
@@ -196,7 +197,8 @@ func TestOnlyTheOperatorLabelsACompanysNamespace(t *testing.T) {
 	role := &rbacv1.ClusterRole{
 		Name: namespaceUser,
 		Rules: []rbacv1.PolicyRule{{
-			APIGroups: []string{""}, Resources: []string{"namespaces"}, Verbs: []string{verbCreate, "update", verbGet, "delete"},
+			APIGroups: []string{""}, Resources: []string{"namespaces"},
+			Verbs: []string{verbCreate, verbUpdate, verbGet, verbDelete},
 		}},
 	}
 	binding := &rbacv1.ClusterRoleBinding{
@@ -293,7 +295,7 @@ func TestOnlyTheOperatorLabelsACompanysNamespace(t *testing.T) {
 
 	for _, record := range []struct{ annotation, value, other string }{
 		{"crewlet.ai/applied-kinds", "NetworkPolicy.networking.k8s.io", "PodPolicy.example.com"},
-		{"crewlet.ai/box-service-grant", "crewlet-sandboxd/crewlet-sandboxd", "elsewhere/sandboxd"},
+		{"crewlet.ai/box-engine-grant", "co-acme/acme-engine", "co-acme/other-engine"},
 	} {
 		t.Run("refuses writing the record "+record.annotation+" on a company's namespace", func(t *testing.T) {
 			recordMsg := "only the operator sets, changes or removes the " + record.annotation
@@ -327,7 +329,8 @@ func TestOnlyTheOperatorLabelsACompanysNamespace(t *testing.T) {
 
 // TestCompanyNamespaceRightsAreOptIn renders the chart with its defaults:
 // without companyNamespaces.enabled the manager may not create namespaces,
-// and no namespace's labels need guarding, since it creates none.
+// no namespace's labels need guarding, since it creates none, and no engine
+// is given a role for boxes, nor are box pods held to a shape.
 func TestCompanyNamespaceRightsAreOptIn(t *testing.T) {
 	cmd := exec.CommandContext(ctx, helmBinary(), "template", release, filepath.Join("..", "..", "dist", "chart"),
 		"--namespace", releaseNamespace)
@@ -341,6 +344,13 @@ func TestCompanyNamespaceRightsAreOptIn(t *testing.T) {
 	}
 	if strings.Contains(stdout.String(), release+"-company-namespace-labels") {
 		t.Error("the chart's defaults install the company namespace labels policy without the rights it guards")
+	}
+	if strings.Contains(stdout.String(), "name: "+boxEngineRole) {
+		t.Error("the chart's defaults install the box engine role without the rights to bind it")
+	}
+	if strings.Contains(stdout.String(), boxPodsPolicy) {
+		t.Error("the chart's defaults install the box pods policy, which would refuse every pod of a namespace " +
+			"labelled as a company's boxes")
 	}
 }
 

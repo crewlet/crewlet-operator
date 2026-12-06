@@ -1,8 +1,5 @@
 # Image the docker-*, deploy and build-installer targets build, push or deploy.
 IMG ?= ghcr.io/crewlet/crewlet-operator:dev
-# SANDBOXD_IMG is the crewlet-sandboxd image, the box service built from this
-# repository beside the manager (the Dockerfile's sandboxd target).
-SANDBOXD_IMG ?= ghcr.io/crewlet/crewlet-operator/sandboxd:dev
 
 # The repository holds two Go modules: the operator itself (.) and its API
 # types (api/), which are a module of their own so that a consumer can import
@@ -229,10 +226,6 @@ run: manifests generate fmt vet ## Run the manager from your host against the cu
 .PHONY: docker-build
 docker-build: ## Build the manager image for the local platform.
 	$(CONTAINER_TOOL) build -t ${IMG} .
-
-.PHONY: docker-build-sandboxd
-docker-build-sandboxd: ## Build the crewlet-sandboxd image (SANDBOXD_IMG) for the local platform.
-	$(CONTAINER_TOOL) build --target sandboxd -t ${SANDBOXD_IMG} .
 
 # The engine image the e2e suite runs, pulled for this machine's platform: the
 # one platform of it the suite loads into kind (test/utils), and so the only

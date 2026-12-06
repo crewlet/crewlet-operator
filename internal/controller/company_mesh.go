@@ -77,11 +77,11 @@ func (r *CompanyReconciler) namespaceMeshPorts(ctx context.Context, c *crewletai
 // namespaceChanged passes a namespace update its Companies follow: one that
 // changes its labels, which decide whether its Companies' classes admit them
 // (spec.allowedNamespaces), its mesh port lists (meshPortsChanged), or the
-// record of a box service's grant in a boxes namespace, which a Company whose
-// class names none reads from the cache (withdrawBoxServiceGrant).
+// record of an engine's grant in a boxes namespace, which a Company whose
+// class has no box pods reads from the cache (withdrawBoxEngine).
 func namespaceChanged() predicate.Predicate {
 	return predicate.Or[client.Object](predicate.LabelChangedPredicate{}, meshPortsChanged(),
-		annotationsChanged(boxServiceGrantAnnotation))
+		annotationsChanged(boxEngineGrantAnnotation))
 }
 
 // meshPortsChanged passes a namespace update that changes one of

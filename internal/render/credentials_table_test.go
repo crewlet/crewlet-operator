@@ -71,8 +71,12 @@ const (
 		"Seat hands in from a Secret (`Seat.spec.integrations.slack.credentialsSecretRef`); the engine creating each " +
 		"agent's app, which this token is for, is not offered."
 	notOfferedLocalSandbox = "Crewlet's `container` cell, the one this environment is for, is not offered: " +
-		"every seat's executor runs in Crewlet's `direct` cell, on the engine pod that holds the seat, and " +
-		"`spec.engineConfig` may not set `providers`."
+		executorCells
+	notOfferedRemoteSandbox = "Crewlet's `remote` cell, the box service this token reaches, is not offered: " +
+		executorCells
+	executorCells = "every seat's executor runs in Crewlet's `direct` cell, on the engine pod that holds the seat, " +
+		"or in its `kubernetes` cell where the class sets `spec.boxPods`, and `spec.engineConfig` may not set " +
+		"`providers`."
 	notOfferedGitlet = "Gitlet, the engine's own git host, is not offered: no pod the operator runs has the " +
 		"`gitlet` role or the cache that serves a company's repositories, and `spec.engineConfig` may not set " +
 		"`code`, so no company document holds a `code` block."
@@ -135,13 +139,7 @@ var credentialPositions = []credentialPosition{
 		{Field: "Company.spec.sandbox.setup[].env[].valueFrom.secretKeyRef", Reference: perVariable},
 	}},
 	{Tier: tierCompany, Path: "providers.sandbox.local.runtime_env.*", Unsupported: notOfferedLocalSandbox},
-	{Tier: tierCompany, Path: "providers.sandbox.remote.token", Sources: []credentialSource{
-		{
-			Field: "EngineClass.spec.boxService",
-			Reference: "none: the operator mints a token for each company into Secret `<company>-box-service` beside " +
-				"its engine, key `token`, and rotates it",
-		},
-	}},
+	{Tier: tierCompany, Path: "providers.sandbox.remote.token", Unsupported: notOfferedRemoteSandbox},
 	{Tier: tierCompany, Path: "mcp_servers[].env.*", Sources: []credentialSource{
 		{Field: "MCPServer.spec.env[].valueFrom.secretKeyRef", Reference: perVariable},
 	}},

@@ -55,7 +55,6 @@ func companyCases() []companyCase {
 			advisories: with(nil, unitRole0, unitRole0, "units[0].children[0].roles[0]")},
 		{name: caseMinimal, advisories: agentsAlone},
 		{name: "minimal-agent", advisories: with(agentsAlone, role0, role0)},
-		{name: caseBoxService, advisories: with(agentsAlone, role0, role0)},
 		{name: "org-chart", advisories: with([]advisory{advisoryGrantedToNobody}, role0)},
 		{name: caseSlack, advisories: with(agentsAlone, role0)},
 		{name: "slack-phrases", advisories: agentsAlone},
@@ -224,7 +223,6 @@ func TestCompanyEveryCredentialPosition(t *testing.T) {
 		key     string
 	}{
 		{caseAtlassian, Path{keyRoles, 1, "integrations", "mattermost", "bot_token"}, "tenant-nimbus/triage-mattermost[botToken]"},
-		{caseBoxService, Path{keyProviders, "sandbox", sandboxRemote, BoxServiceTokenKey}, "co-solo/solo-box-service[token]"},
 	}
 	positions := []struct{ path, key string }{
 		{"providers.llm.anthropic.auth.api_key", "tenant-nimbus/anthropic[apiKey]"},

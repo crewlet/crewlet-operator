@@ -58,7 +58,7 @@ func TestInstallGuideObjectsPolicyIsTheCharts(t *testing.T) {
 		t.Fatalf("helm template: %v\n%s", err, stderr.String())
 	}
 
-	want, got := objectsPolicyObjects(t, rendered.Bytes()), objectsPolicyObjects(t, example)
+	want, got := policyObjects(t, rendered.Bytes(), objectsPolicy), policyObjects(t, example, objectsPolicy)
 	for _, kind := range []string{policyKind, policyKind + "Binding"} {
 		if want[kind] == nil || got[kind] == nil {
 			t.Errorf("%s %s: the chart renders %v, the guide shows %v",
@@ -72,9 +72,9 @@ func TestInstallGuideObjectsPolicyIsTheCharts(t *testing.T) {
 	}
 }
 
-// objectsPolicyObjects reads the policy and its binding named objectsPolicy
-// out of a stream of YAML documents, by kind.
-func objectsPolicyObjects(t *testing.T, data []byte) map[string]map[string]any {
+// policyObjects reads the objects named name, an admission policy and its
+// binding, out of a stream of YAML documents, by kind.
+func policyObjects(t *testing.T, data []byte, name string) map[string]map[string]any {
 	t.Helper()
 	out := map[string]map[string]any{}
 	reader := utilyaml.NewYAMLReader(bufio.NewReader(bytes.NewReader(data)))
@@ -93,7 +93,7 @@ func objectsPolicyObjects(t *testing.T, data []byte) map[string]map[string]any {
 		if err := utilyaml.Unmarshal(doc, &obj.Object); err != nil {
 			t.Fatal(err)
 		}
-		if obj.GetName() == objectsPolicy {
+		if obj.GetName() == name {
 			out[obj.GetKind()] = obj.Object
 		}
 	}

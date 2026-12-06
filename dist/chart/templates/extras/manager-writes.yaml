@@ -28,6 +28,7 @@ spec:
       - serviceaccounts
       - services
       - persistentvolumeclaims
+      - configmaps
     - apiGroups:
       - ""
       apiVersions:
@@ -118,9 +119,9 @@ spec:
       oldObject.?data.orValue({}) && object.?type == oldObject.?type) || (request.resource.resource
       == 'serviceaccounts' && request.operation == 'UPDATE' && request.name == 'default'
       && variables.companyNamespace) || (request.operation == 'DELETE' && request.resource.resource
-      in ['pods', 'secrets'] && oldObject.?metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('')
-      == 'crewlet-sandboxd' && variables.companyNamespace && namespaceObject.metadata.labels[?'app.kubernetes.io/component'].orValue('')
-      == 'boxes')
+      in ['pods', 'secrets'] && variables.boxesNamespace && variables.labels[?'app.kubernetes.io/managed-by'].orValue('')
+      == 'crewlet' && variables.labels[?'app.kubernetes.io/component'].orValue('')
+      == 'box')
     messageExpression: 'request.resource.resource + '' '' + request.namespace + ''/''
       + request.name + '': the operator changes or deletes only objects labelled app.kubernetes.io/managed-by=crewlet-operator'''
   - expression: request.resource.resource != 'secrets' || request.operation == 'DELETE'
@@ -174,14 +175,24 @@ spec:
     messageExpression: 'request.resource.resource + '' '' + request.namespace + ''/''
       + request.name + '': the operator writes quotas and limits only in a namespace
       it created for a company'''
-  - expression: request.resource.resource != 'rolebindings' || request.operation ==
-      'DELETE' || (variables.companyNamespace && namespaceObject.metadata.labels[?'app.kubernetes.io/component'].orValue('')
-      == 'boxes' && object.roleRef.kind == 'ClusterRole' && object.roleRef.name ==
-      'crewlet-box-runner' && object.?subjects.orValue([]).size() == 1 && object.subjects.all(s,
-      s.kind == 'ServiceAccount'))
+  - expression: request.resource.resource != 'rolebindings' || (variables.boxesNamespace
+      && request.name == 'crewlet-box-engine' && (request.operation == 'DELETE' ||
+      (object.roleRef.apiGroup == 'rbac.authorization.k8s.io' && object.roleRef.kind
+      == 'ClusterRole' && object.roleRef.name == 'crewlet-box-engine' && object.?subjects.orValue([]).size()
+      == 1 && object.subjects[0].kind == 'ServiceAccount' && object.subjects[0].name
+      == namespaceObject.metadata.labels['crewlet.ai/company'] + '-engine' && object.subjects[0].?namespace.orValue('')
+      + '-box' == request.namespace)))
     messageExpression: '''rolebindings '' + request.namespace + ''/'' + request.name
-      + '': the operator binds only ClusterRole crewlet-box-runner, to one ServiceAccount,
-      in a boxes namespace it created for a company'''
+      + ": the operator binds only ClusterRole crewlet-box-engine, as RoleBinding
+      crewlet-box-engine in a company''s boxes " + "namespace, to that company''s
+      engine ServiceAccount in its workload namespace"'
+  - expression: request.resource.resource != 'configmaps' || (variables.boxesNamespace
+      && request.name in ['crewlet-box-limits', 'crewlet-box-shape']) || (variables.companyNamespace
+      && variables.labels[?'crewlet.ai/role'].orValue('') == 'object')
+    messageExpression: '''configmaps '' + request.namespace + ''/'' + request.name
+      + ": the operator writes only the ConfigMaps crewlet-box-limits and crewlet-box-shape
+      in a company''s boxes " + "namespace, and a class''s objects in a namespace
+      it created for a company"'
   variables:
   - expression: '''app.kubernetes.io/managed-by'' in object.?metadata.?labels.orValue({})
       && object.metadata.labels[''app.kubernetes.io/managed-by''] == ''crewlet-operator'''
@@ -197,6 +208,12 @@ spec:
       == 'crewlet-operator' && namespaceObject.?metadata.?labels.orValue({})[?'crewlet.ai/company-uid'].orValue('')
       != ''
     name: companyNamespace
+  - expression: variables.companyNamespace && namespaceObject.metadata.labels[?'app.kubernetes.io/component'].orValue('')
+      == 'boxes'
+    name: boxesNamespace
+  - expression: 'request.operation == ''DELETE'' ? oldObject.?metadata.?labels.orValue({})
+      : object.?metadata.?labels.orValue({})'
+    name: labels
   - expression: '[''crewlet.ai/company'', ''crewlet.ai/company-namespace'', ''crewlet.ai/company-uid'',
       ''app.kubernetes.io/component'']'
     name: identity

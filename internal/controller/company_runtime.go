@@ -66,7 +66,7 @@ func (r *CompanyReconciler) reconcileRuntime(
 
 // reconcileRuntimeObjects writes the objects of an accepted Company's
 // runtime, in order; see reconcileRuntime. It returns how soon a platform
-// mail key's or a box service token's rotation takes its next step, or 0.
+// mail key's rotation or the box pods take their next step, or 0.
 func (r *CompanyReconciler) reconcileRuntimeObjects(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 ) (time.Duration, error) {
@@ -166,16 +166,12 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 		return 0, err
 	}
 	hold = cmp.Or(hold, mailHeld)
-	// Written before the engine is given a token, so the box service
-	// accepts every token the engine presents.
-	boxes, boxHeld, err := r.reconcileBoxService(ctx, c, class)
+	// Granted before the engine is given a document that starts box pods.
+	boxHeld, boxesAgain, err := r.reconcileBoxEngine(ctx, c, class)
 	if err != nil {
 		return 0, err
 	}
 	hold = cmp.Or(hold, boxHeld)
-	if boxes.ca != nil {
-		platform[BoxServiceCAKey] = boxes.ca
-	}
 
 	runtimeReady, err := r.reconcileWorkload(ctx, c, class,
 		&workloadInputs{keyring, tokens, operate, objects, founder, platform, mail, missing, hold, addresses})
@@ -184,7 +180,10 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	}
 	runtimeReady.ObservedGeneration = c.Generation
 	meta.SetStatusCondition(&c.Status.Conditions, runtimeReady)
-	return sooner(boxes.due, mail.due()), nil
+	if mail == nil {
+		return boxesAgain, nil
+	}
+	return soonest(ctrl.Result{RequeueAfter: mail.again}, ctrl.Result{RequeueAfter: boxesAgain}).RequeueAfter, nil
 }
 
 // workloadInputs is what the data pods are started from, as
@@ -650,10 +649,13 @@ func (e *nameConflictError) message() string {
 //     every data pod are gone. Each pod drains on SIGTERM: running turns
 //     finish, waiting ones are handed back. The Company's other objects stay
 //     until then, so a draining engine keeps its Services, Secrets and routes.
-//  2. With deletionPolicy Delete the data volume claims are deleted. With
+//  2. In a boxes namespace, the engine's grant and every box pod are deleted,
+//     and the operator waits until every box pod is gone, a finalizer's hold
+//     included (releaseBoxes).
+//  3. With deletionPolicy Delete the data volume claims are deleted. With
 //     Retain they are left, and so is the keyring Secret, which is released
 //     from the Company: the volumes cannot be read without it.
-//  3. The finalizer is removed; the garbage collector deletes everything else
+//  4. The finalizer is removed; the garbage collector deletes everything else
 //     the Company owns.
 //
 // Under Retain the StatefulSet is deleted with the Orphan propagation
@@ -721,6 +723,10 @@ func (r *CompanyReconciler) finalize(ctx context.Context, c *crewletaiv1alpha1.C
 		log.V(1).Info("Waiting for the data pods to stop", "pods", len(pods.Items))
 		return ctrl.Result{RequeueAfter: drainPollInterval}, nil
 	}
+	// The engine has stopped, so it starts no more boxes.
+	if kept, result, err := r.releaseBoxes(ctx, c); kept || err != nil {
+		return result, err
+	}
 
 	switch c.Spec.DeletionPolicy {
 	case crewletaiv1alpha1.DeletionPolicyDelete:
@@ -744,15 +750,12 @@ func (r *CompanyReconciler) finalize(ctx context.Context, c *crewletaiv1alpha1.C
 	}
 
 	// The objects of the Company outside its namespaces, with no owner
-	// reference to collect them. The relay stops taking its mail, and the
-	// box service its engine's token, once the engine has stopped.
+	// reference to collect them. The relay stops taking its mail once the
+	// engine has stopped.
 	if err := r.deleteOperatorSecrets(ctx, c); err != nil {
 		return ctrl.Result{}, err
 	}
 	if err := r.deletePlatformMailKeys(ctx, r.APIReader, c, types.NamespacedName{}); err != nil {
-		return ctrl.Result{}, err
-	}
-	if err := r.deleteBoxServiceAccounts(ctx, r.APIReader, c, types.NamespacedName{}); err != nil {
 		return ctrl.Result{}, err
 	}
 	base := c.DeepCopy()

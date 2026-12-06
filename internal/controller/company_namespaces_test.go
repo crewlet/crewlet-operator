@@ -17,6 +17,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -24,7 +25,9 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
+	rbacv1ac "k8s.io/client-go/applyconfigurations/rbac/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 	"sigs.k8s.io/yaml"
@@ -54,6 +57,10 @@ const (
 	// objects.
 	securityGroup = "sg-tenant"
 	settingsName  = "tenant-settings"
+	// The API server endpoint the box pods specs' classes admit, and the
+	// field manager a meter writes status.meter as.
+	apiServerCIDR     = "10.96.0.1/32"
+	usageMeterManager = "usage-meter"
 )
 
 // TestCompanyNamespaceNames names a Company's namespaces <prefix><name> and
@@ -190,6 +197,23 @@ func (f forbiddenNamespaceDeletes) Delete(ctx context.Context, obj client.Object
 	return f.Client.Delete(ctx, obj, opts...)
 }
 
+// forbiddenBoxReads is an API reader without the company namespace rights to
+// read a boxes namespace's RoleBinding, as once they are taken away, which
+// records whether it was asked.
+type forbiddenBoxReads struct {
+	client.Reader
+	asked *bool
+}
+
+func (f forbiddenBoxReads) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	if gvk := obj.GetObjectKind().GroupVersionKind(); gvk.Group == rbacv1.GroupName && gvk.Kind == "RoleBinding" {
+		*f.asked = true
+		return apierrors.NewForbidden(schema.GroupResource{Group: rbacv1.GroupName, Resource: "rolebindings"}, key.Name,
+			errors.New("no rights"))
+	}
+	return f.Reader.Get(ctx, key, obj, opts...)
+}
+
 // failingNamespaceLists is an API reader that cannot list namespaces, as
 // when the API server does not answer.
 type failingNamespaceLists struct{ client.Reader }
@@ -199,6 +223,18 @@ func (f failingNamespaceLists) List(ctx context.Context, list client.ObjectList,
 		return errors.New("the API server did not answer")
 	}
 	return f.Reader.List(ctx, list, opts...)
+}
+
+// refusedBindings is a client whose server refuses every RoleBinding, as for
+// a manager without the right to bind the box engine's role.
+type refusedBindings struct{ client.Client }
+
+func (r refusedBindings) Apply(ctx context.Context, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
+	if _, ok := obj.(*rbacv1ac.RoleBindingApplyConfiguration); ok {
+		return apierrors.NewForbidden(schema.GroupResource{Group: rbacv1.GroupName, Resource: "rolebindings"}, BoxEngineRole,
+			errors.New("no right to bind"))
+	}
+	return r.Client.Apply(ctx, obj, opts...)
 }
 
 // refusedQuotas is a client whose server refuses every ResourceQuota.
@@ -588,6 +624,8 @@ var _ = Describe("A class's per-company namespaces", func() {
 
 		r := newReconciler()
 		r.Client = forbiddenNamespaceDeletes{k8sClient}
+		askedForBoxes := false
+		r.APIReader = forbiddenBoxReads{Reader: k8sClient, asked: &askedForBoxes}
 		log := &eventLog{}
 		r.Recorder = log
 		var result reconcile.Result
@@ -609,6 +647,7 @@ var _ = Describe("A class's per-company namespaces", func() {
 		Expect(condition.Message).To(ContainSubstring("companyNamespaces.enabled"))
 		Expect(log.of(c.Name)).To(ContainElement(ContainSubstring("Warning " + crewletaiv1alpha1.ReasonNamespacesNotDeleted)))
 		Expect(namespaceNamed(workload).DeletionTimestamp).To(BeNil())
+		Expect(askedForBoxes).To(BeFalse(), "the deletion read a boxes namespace no engine was granted")
 
 		By("the rights given back")
 		release(c)
@@ -1712,5 +1751,358 @@ var _ = Describe("A class's per-company namespaces", func() {
 		}).WithTimeout(30 * time.Second).WithPolling(time.Second).Should(Equal(crewletaiv1alpha1.ReasonNamespacesGuarded))
 		got = reconciled(c)
 		objectIn(gadget, got.Status.Namespaces.Workload, policyName)
+	})
+
+	// withBoxPods gives a class box pods, with the default size and ceiling
+	// every box is given and the API server endpoints of a kind cluster.
+	withBoxPods := func(class *crewletaiv1alpha1.EngineClass) {
+		class.Spec.BoxPods = crewletaiv1alpha1.BoxPodsSettings{
+			Image:            "registry.example.com/crewlet-box@sha256:" + strings.Repeat("b", 64),
+			RuntimeClassName: "gvisor",
+			APIServer:        crewletaiv1alpha1.BoxPodsAPIServer{CIDRs: []string{apiServerCIDR}, Port: 6443},
+		}
+		class.Spec.Namespaces.PerCompany.Boxes.Containers = crewletaiv1alpha1.ContainerLimits{
+			DefaultRequest: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("125m"), corev1.ResourceMemory: resource.MustParse("1Gi")},
+			Max:            corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("8"), corev1.ResourceMemory: resource.MustParse("16Gi")},
+		}
+	}
+	// withCeiling gives a Company the ceiling compute at limit.
+	withCeiling := func(limit int64) func(*crewletaiv1alpha1.Company) {
+		return func(c *crewletaiv1alpha1.Company) {
+			c.Spec.BoxCeilings = []crewletaiv1alpha1.BoxCeiling{{
+				Name: "compute", Limit: new(limit),
+				Window: crewletaiv1alpha1.BoxCeilingWindow{
+					Start: &metav1.Time{Time: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)},
+					End:   &metav1.Time{Time: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)},
+				},
+			}}
+		}
+	}
+	// meter writes status.meter as a meter does, with server-side apply as
+	// usage-meter: the total compute, with the window before it, and a total
+	// of the meter's own, counted now, to the second. It returns when.
+	meter := func(c *crewletaiv1alpha1.Company, spent, committed int64) time.Time {
+		GinkgoHelper()
+		counted := time.Now().UTC().Truncate(time.Second)
+		apply := fmt.Sprintf(`{"apiVersion": %q, "kind": "Company", "metadata": {"name": %q, "namespace": %q},
+			"status": {"meter": {"observedAt": %q, "totals": [
+				{"name": "compute", "windowStart": "2026-12-01T00:00:00Z", "spent": %d, "committed": %d,
+					"previous": {"windowStart": "2026-11-01T00:00:00Z", "spent": 42}},
+				{"name": "box-seconds", "windowStart": "2026-12-01T00:00:00Z", "spent": %d, "committed": 0}]}}}`,
+			crewletaiv1alpha1.GroupVersion.String(), c.Name, c.Namespace, counted.Format(time.RFC3339),
+			spent, committed, int64(1)<<40)
+		Expect(k8sClient.Status().Patch(ctx, c.DeepCopy(), client.RawPatch(types.ApplyPatchType, []byte(apply)),
+			client.FieldOwner(usageMeterManager), client.ForceOwnership)).To(Succeed())
+		return counted
+	}
+	boxesOpenOf := func(c *crewletaiv1alpha1.Company) *metav1.Condition {
+		GinkgoHelper()
+		condition := meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionBoxesOpen)
+		Expect(condition).NotTo(BeNil(), "the Company has no BoxesOpen condition")
+		return condition
+	}
+	quotaPods := func(boxes string) string {
+		GinkgoHelper()
+		quota := &corev1.ResourceQuota{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: boxes, Name: namespaceGuardName}, quota)).To(Succeed())
+		pods := quota.Spec.Hard[corev1.ResourcePods]
+		return pods.String()
+	}
+	limitsOf := func(boxes string) string {
+		GinkgoHelper()
+		cm := &corev1.ConfigMap{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: boxes, Name: boxLimitsName}, cm)).To(Succeed())
+		return cm.Data[boxLimitsKey]
+	}
+
+	It("grants the engine its boxes namespace alone, and gives its pods the token and addresses to start boxes with", func() {
+		class := perCompanyClass("bp-", withBoxPods)
+		got := reconciled(company(class.Name))
+		workload, boxes := namesOf(got, class)
+		Expect(namespacesReady(got).Message).To(ContainSubstring("it starts its boxes as pods in " + boxes))
+		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonNoCeilings))
+
+		binding := &rbacv1.RoleBinding{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: boxes, Name: BoxEngineRole}, binding)).To(Succeed())
+		Expect(binding.RoleRef).To(Equal(rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: BoxEngineRole}))
+		Expect(binding.Subjects).To(Equal([]rbacv1.Subject{{
+			Kind: rbacv1.ServiceAccountKind, Name: serviceAccountName(got), Namespace: workload,
+		}}))
+		Expect(namespaceNamed(boxes).Annotations).To(HaveKeyWithValue(boxEngineGrantAnnotation, workload+"/"+serviceAccountName(got)))
+		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, client.ObjectKey{Namespace: workload, Name: BoxEngineRole}, &rbacv1.RoleBinding{}))).
+			To(BeTrue(), "the engine is granted its workload namespace")
+		Expect(limitsOf(boxes)).To(Equal(`{"closed":false,"ceilings":[]}`))
+		shape := &corev1.ConfigMap{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: boxes, Name: boxShapeName}, shape)).To(Succeed())
+		Expect(shape.Data).To(Equal(render.BoxShape(class)))
+		Expect(shape.Labels).To(HaveKeyWithValue(managedByLabel, FieldOwner))
+
+		set := &appsv1.StatefulSet{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: workload, Name: dataStatefulSetName(got)}, set)).To(Succeed())
+		pod := set.Spec.Template.Spec
+		Expect(pod.AutomountServiceAccountToken).To(HaveValue(BeFalse()))
+		volume := pod.Volumes[slices.IndexFunc(pod.Volumes, func(v corev1.Volume) bool { return v.Name == kubeAPIAccessVolume })]
+		Expect(volume.Projected).NotTo(BeNil())
+		Expect(volume.Projected.Sources).To(HaveLen(3))
+		Expect(volume.Projected.Sources[0].ServiceAccountToken).To(Equal(&corev1.ServiceAccountTokenProjection{
+			Path: kubeAPITokenPath, ExpirationSeconds: new(int64(kubeAPITokenSeconds)),
+		}))
+		Expect(volume.Projected.Sources[1].ConfigMap.Name).To(Equal(kubeRootCAConfigMap))
+		Expect(volume.Projected.Sources[2].DownwardAPI.Items[0].FieldRef.FieldPath).To(Equal("metadata.namespace"))
+		Expect(pod.Containers[0].VolumeMounts).To(ContainElement(corev1.VolumeMount{
+			Name: kubeAPIAccessVolume, MountPath: kubeAPIAccessDir, ReadOnly: true,
+		}))
+		Expect(pod.Containers[0].Env).To(ContainElement(corev1.EnvVar{Name: envBridgeURL, Value: boxEngineURL(got)}))
+
+		engine := &networkingv1.NetworkPolicy{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: workload, Name: networkPolicyName(got)}, engine)).To(Succeed())
+		Expect(egressRules(engine)).To(ContainElements(
+			fmt.Sprintf("ports TCP/%d", render.BoxPort), toNamespaces(boxes),
+			"ports TCP/6443", "to "+apiServerCIDR+" except []",
+		))
+		admit := &networkingv1.NetworkPolicy{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: boxes, Name: boxesPolicyName}, admit)).To(Succeed())
+		Expect(admit.Spec.PolicyTypes).To(ConsistOf(networkingv1.PolicyTypeEgress, networkingv1.PolicyTypeIngress))
+		workloadNS := selectorText(&metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{{
+			Key: corev1.LabelMetadataName, Operator: metav1.LabelSelectorOpIn, Values: []string{workload},
+		}}})
+		Expect(ingressRules(admit)).To(Equal([]string{
+			fmt.Sprintf("TCP/%d from pods {%s} in namespaces {%s}", render.BoxPort,
+				selectorText(&metav1.LabelSelector{MatchLabels: selectorFor(got, componentData)}), workloadNS),
+			fmt.Sprintf("TCP/%d from pods {%s} in namespaces {%s}", render.BoxPort,
+				selectorText(&metav1.LabelSelector{MatchLabels: selectorFor(got, componentSeats)}), workloadNS),
+		}))
+	})
+
+	It("keeps a meter's totals through both reconcilers, closes the quota while a ceiling is reached, and opens it when the ceiling moves", func() {
+		class := perCompanyClass("bm-", withBoxPods)
+		c := company(class.Name, withCeiling(360000))
+		got := reconciled(c)
+		_, boxes := namesOf(got, class)
+		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonUnmetered))
+		Expect(quotaPods(boxes)).To(Equal("8"))
+
+		counted := meter(c, 351000, 9000)
+		got = reconciled(c)
+		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonCeilingReached))
+		Expect(quotaPods(boxes)).To(Equal("0"))
+		Expect(limitsOf(boxes)).To(Equal(`{"closed":true,"ceilings":[{"name":"compute","limit":"360000","spent":"351000",` +
+			`"committed":"9000","reached":true}],"observed_at":"` + counted.Format(time.RFC3339) + `"}`))
+
+		By("a Company with box pods is looked at again within a minute, so a meter that stops is said")
+		res, resErr := newReconciler().Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
+		Expect(resErr).NotTo(HaveOccurred())
+		Expect(res.RequeueAfter).To(And(BeNumerically(">", 0), BeNumerically("<=", boxPodsResync)))
+
+		By("a meter that stopped writing")
+		stale := newReconciler()
+		stale.Clock = func() time.Time { return counted.Add(6 * time.Minute) }
+		got = reconciledBy(stale, c)
+		Expect(boxesOpenOf(got).Status).To(Equal(metav1.ConditionFalse))
+		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonMeterStale))
+		Expect(boxesOpenOf(got).Message).To(ContainSubstring("at " + counted.Format(time.RFC3339)))
+		Expect(quotaPods(boxes)).To(Equal("0"), "a stale meter opened the quota")
+
+		By("the config reconciler's own status write")
+		run := &configRun{
+			CompanyConfigReconciler: &CompanyConfigReconciler{Client: k8sClient, APIReader: k8sClient},
+			company:                 got,
+			configApplied: &metav1.Condition{
+				Type: crewletaiv1alpha1.ConditionConfigApplied, Status: metav1.ConditionTrue,
+				Reason: crewletaiv1alpha1.ReasonApplied, Message: "Applied revision r1.",
+			},
+		}
+		Expect(run.patchCompanyStatus(ctx)).To(Succeed())
+		got = reconciled(c)
+		Expect(got.Status.Meter.Totals).To(HaveLen(2))
+		Expect(got.Status.Meter.Totals[0].Spent).To(HaveValue(Equal(int64(351000))))
+		Expect(got.Status.Meter.Totals[0].Previous.Spent).To(HaveValue(Equal(int64(42))))
+		Expect(got.Status.Meter.ObservedAt).NotTo(BeNil())
+		Expect(got.Status.Meter.ObservedAt.Time.Equal(counted)).To(BeTrue(), "observedAt is %s, want %s",
+			got.Status.Meter.ObservedAt, counted)
+		var meterOwners []string
+		for _, entry := range got.ManagedFields {
+			if entry.Subresource == "status" && entry.FieldsV1 != nil && strings.Contains(entry.FieldsV1.GetRawString(), `"f:meter"`) {
+				meterOwners = append(meterOwners, entry.Manager)
+			}
+		}
+		Expect(meterOwners).To(Equal([]string{usageMeterManager}), "status.meter is written by someone beside the meter")
+
+		updateLive(c, func(c *crewletaiv1alpha1.Company) { withCeiling(400000)(c) })
+		got = reconciled(c)
+		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonWithinCeilings))
+		Expect(quotaPods(boxes)).To(Equal("8"))
+	})
+
+	It("keeps closing the quota of a Company its class no longer accepts, whose engine runs on", func() {
+		class := perCompanyClass("bk-", withBoxPods)
+		c := company(class.Name, withCeiling(100))
+		got := reconciled(c)
+		_, boxes := namesOf(got, class)
+		Expect(dataStatefulSetsOf(got)).To(HaveLen(1))
+
+		updateLive(class, func(class *crewletaiv1alpha1.EngineClass) {
+			class.Spec.AllowedNamespaces = &metav1.LabelSelector{MatchLabels: map[string]string{"example.com/admits": "nobody"}}
+		})
+		meter(c, 90, 10)
+		got = reconciled(c)
+		Expect(meta.IsStatusConditionFalse(got.Status.Conditions, crewletaiv1alpha1.ConditionAccepted)).To(BeTrue())
+		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonCeilingReached))
+		Expect(quotaPods(boxes)).To(Equal("0"))
+	})
+
+	It("holds the pods as they are while the API server refuses the engine's grant, and says why", func() {
+		class := perCompanyClass("bn-", withBoxPods)
+		c := company(class.Name)
+		r := newReconciler()
+		r.Client = refusedBindings{k8sClient}
+		got := reconciledBy(r, c)
+		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonBoxEngineNotBound))
+		ready := meta.FindStatusCondition(got.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady)
+		Expect(ready).NotTo(BeNil())
+		Expect(ready.Reason).To(Equal(crewletaiv1alpha1.ReasonBoxEngineNotBound))
+		Expect(ready.Message).To(ContainSubstring("config/company-namespaces"))
+		noEngine(got)
+	})
+
+	// boxPodIn creates, in boxes, a box pod as the engine makes one, held by
+	// finalizers, which the boxes namespace's restricted Pod Security admits.
+	boxPodIn := func(boxes string, class *crewletaiv1alpha1.EngineClass, finalizers ...string) *corev1.Pod {
+		GinkgoHelper()
+		pod := &corev1.Pod{
+			Namespace: boxes, Name: "box-0123456789ab", Finalizers: finalizers,
+			Labels: map[string]string{managedByLabel: boxManagedBy, componentLabel: boxComponent},
+			Spec: corev1.PodSpec{
+				SecurityContext: &corev1.PodSecurityContext{
+					RunAsNonRoot:   new(true),
+					SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
+				},
+				Containers: []corev1.Container{{
+					Name: "box", Image: class.Spec.BoxPods.Image,
+					SecurityContext: &corev1.SecurityContext{
+						AllowPrivilegeEscalation: new(false),
+						Capabilities:             &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}},
+					},
+				}},
+			},
+		}
+		Expect(k8sClient.Create(ctx, pod)).To(Succeed())
+		return pod
+	}
+
+	It("withdraws the engine's grant and what it made once the class has no box pods", func() {
+		class := perCompanyClass("bw-", withBoxPods)
+		c := company(class.Name)
+		got := reconciled(c)
+		_, boxes := namesOf(got, class)
+		pod := boxPodIn(boxes, class)
+		Expect(k8sClient.Create(ctx, &corev1.Secret{Namespace: boxes, Name: pod.Name, Labels: pod.Labels})).To(Succeed())
+		unlabelled := &corev1.Secret{Namespace: boxes, Name: "someone-elses"}
+		Expect(k8sClient.Create(ctx, unlabelled)).To(Succeed())
+
+		updateLive(class, func(class *crewletaiv1alpha1.EngineClass) { class.Spec.BoxPods = crewletaiv1alpha1.BoxPodsSettings{} })
+		got = reconciled(c)
+		for _, gone := range []struct {
+			name string
+			obj  client.Object
+		}{
+			{BoxEngineRole, &rbacv1.RoleBinding{}}, {boxLimitsName, &corev1.ConfigMap{}}, {boxShapeName, &corev1.ConfigMap{}},
+			{pod.Name, &corev1.Pod{}}, {pod.Name, &corev1.Secret{}},
+		} {
+			err := k8sClient.Get(ctx, client.ObjectKey{Namespace: boxes, Name: gone.name}, gone.obj)
+			Expect(apierrors.IsNotFound(err)).To(BeTrue(), "%T %s is still there", gone.obj, gone.name)
+		}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(unlabelled), unlabelled)).To(Succeed(), "a Secret the engine did not make was removed")
+		Expect(namespaceNamed(boxes).Annotations).NotTo(HaveKey(boxEngineGrantAnnotation))
+		Expect(meta.FindStatusCondition(got.Status.Conditions, crewletaiv1alpha1.ConditionBoxesOpen)).To(BeNil())
+		Expect(quotaPods(boxes)).To(Equal("8"))
+	})
+
+	It("keeps a deleted Company whose box pods it may not remove as one whose namespaces it may not delete", func() {
+		class := perCompanyClass("bf-", withBoxPods)
+		c := company(class.Name)
+		_, boxes := namesOf(reconciled(c), class)
+		Expect(k8sClient.Delete(ctx, c)).To(Succeed())
+
+		r := newReconciler()
+		askedForBoxes := false
+		r.APIReader = forbiddenBoxReads{Reader: k8sClient, asked: &askedForBoxes}
+		log := &eventLog{}
+		r.Recorder = log
+		var result reconcile.Result
+		for range 10 {
+			var err error
+			result, err = r.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
+			Expect(err).NotTo(HaveOccurred())
+			orphanDataStatefulSets(c)
+			if result.RequeueAfter == forbiddenRetry {
+				break
+			}
+		}
+		Expect(result.RequeueAfter).To(Equal(forbiddenRetry))
+		Expect(askedForBoxes).To(BeTrue())
+
+		got := &crewletaiv1alpha1.Company{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), got)).To(Succeed(), "the Company was released")
+		Expect(namespacesReady(got).Reason).To(Equal(crewletaiv1alpha1.ReasonNamespacesNotDeleted))
+		Expect(namespacesReady(got).Message).To(ContainSubstring("the box pods in its boxes namespace"))
+		Expect(log.of(c.Name)).To(ContainElement(ContainSubstring("Warning " + crewletaiv1alpha1.ReasonNamespacesNotDeleted)))
+		Expect(namespaceNamed(boxes).DeletionTimestamp).To(BeNil(), "the boxes namespace is deleted without its boxes")
+
+		By("the rights given back")
+		release(c)
+		Expect(namespaceNamed(boxes).DeletionTimestamp).NotTo(BeNil())
+	})
+
+	It("keeps a deleted Company and its boxes namespace until a finalizer releases its last box pod", func() {
+		class := perCompanyClass("bd-", withBoxPods)
+		c := company(class.Name, func(c *crewletaiv1alpha1.Company) {
+			c.Spec.DeletionPolicy = crewletaiv1alpha1.DeletionPolicyDelete
+		})
+		got := reconciled(c)
+		workload, boxes := namesOf(got, class)
+		const meterFinalizer = "meter.example.com/usage"
+		pod := boxPodIn(boxes, class, meterFinalizer)
+		Expect(k8sClient.Delete(ctx, c)).To(Succeed())
+
+		r := newReconciler()
+		clock := time.Now()
+		r.Clock = func() time.Time { return clock }
+		var result reconcile.Result
+		for range 10 {
+			var err error
+			result, err = r.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
+			Expect(err).NotTo(HaveOccurred())
+			orphanDataStatefulSets(c)
+		}
+		Expect(result.RequeueAfter).To(Equal(boxPodsWithdrawPoll))
+		got = &crewletaiv1alpha1.Company{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), got)).To(Succeed(), "the Company was released")
+		held := boxesOpenOf(got)
+		Expect(held.Reason).To(Equal(crewletaiv1alpha1.ReasonBoxPodsNotWithdrawn))
+		Expect(held.Message).To(ContainSubstring("Pod " + pod.Name + " (held by " + meterFinalizer + ")"))
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(pod), pod)).To(Succeed())
+		Expect(pod.DeletionTimestamp).NotTo(BeNil(), "the box pod was not deleted")
+		Expect(pod.Finalizers).To(Equal([]string{meterFinalizer}), "the operator changed the pod's finalizers")
+		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, client.ObjectKey{Namespace: boxes, Name: BoxEngineRole}, &rbacv1.RoleBinding{}))).
+			To(BeTrue(), "the engine is still granted the boxes namespace")
+		Expect(namespaceNamed(boxes).DeletionTimestamp).To(BeNil(), "the boxes namespace is deleted under a held box pod")
+		Expect(namespaceNamed(workload).DeletionTimestamp).To(BeNil())
+
+		By("a hold that outlasts a box pod's stop")
+		clock = pod.DeletionTimestamp.Add(time.Minute)
+		result, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.RequeueAfter).To(Equal(boxPodsResync))
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), got)).To(Succeed())
+		Expect(boxesOpenOf(got).Message).To(ContainSubstring("an administrator removes it"))
+
+		By("the finalizer's owner releasing the pod")
+		released := pod.DeepCopy()
+		released.Finalizers = nil
+		Expect(k8sClient.Patch(ctx, released, client.MergeFrom(pod))).To(Succeed())
+		release(c)
+		Expect(namespaceNamed(boxes).DeletionTimestamp).NotTo(BeNil())
+		Expect(namespaceNamed(workload).DeletionTimestamp).NotTo(BeNil())
 	})
 })

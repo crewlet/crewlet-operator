@@ -234,6 +234,69 @@ spec:
                         history for whole days'
                       rule: self % 86400 == 0
                 type: object
+              boxCeilings:
+                description: |-
+                  boxCeilings are ceilings on the running totals a meter writes onto
+                  status.meter, where the class sets spec.boxPods: while any total
+                  reaches its ceiling, the operator lets no new box pod start, and
+                  boxes already running finish (BoxesOpen). A ceiling narrows what the
+                  class's boxes quota allows and can never widen it. Unset, only the
+                  quota bounds the boxes.
+                items:
+                  description: |-
+                    BoxCeiling is a ceiling on one running total a meter in the boxes namespace
+                    counts and writes onto the Company's status.meter (ADR-0014): while the
+                    total reaches it, the operator lets no new box start. The operator reads it
+                    and never writes it; the engine reads it from the ConfigMap
+                    crewlet-box-limits the operator writes in the boxes namespace.
+                  properties:
+                    limit:
+                      description: |-
+                        limit is the ceiling, in whatever unit the meter counts the total in.
+                        The ceiling is reached while the total's spent plus committed is at
+                        least limit, so a limit of 0 closes the boxes as soon as the total is
+                        written.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    name:
+                      description: name is the total the ceiling holds, a status.meter.totals
+                        name.
+                      maxLength: 63
+                      minLength: 1
+                      pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+                      type: string
+                    window:
+                      description: |-
+                        window is the period the meter counts the total against this ceiling
+                        for. The operator does not read it: a total counts against the
+                        ceiling whatever window it was counted in.
+                      properties:
+                        end:
+                          description: end is when the window closes.
+                          format: date-time
+                          type: string
+                        start:
+                          description: start is when the window opens.
+                          format: date-time
+                          type: string
+                      required:
+                      - end
+                      - start
+                      type: object
+                      x-kubernetes-validations:
+                      - message: window.end must be after window.start
+                        rule: self.end > self.start
+                  required:
+                  - limit
+                  - name
+                  - window
+                  type: object
+                maxItems: 8
+                type: array
+                x-kubernetes-list-map-keys:
+                - name
+                x-kubernetes-list-type: map
               chat:
                 description: |-
                   chat is which chat surface the company runs: Chatlet, Crewlet's own,
@@ -2115,71 +2178,12 @@ spec:
                     minLength: 1
                     type: string
                 type: object
-              boxService:
-                description: |-
-                  boxService is the company's account on its class's box service, as
-                  the service last reported it (BoxServiceReported says how lately).
-                  Unset where the class names no box service.
-                minProperties: 1
-                properties:
-                  atCapacity:
-                    description: |-
-                      atCapacity counts the boxes the service refused the company because a
-                      limit was reached: the company's, the service's or the cluster's.
-                    format: int64
-                    minimum: 0
-                    type: integer
-                  boxSeconds:
-                    description: boxSeconds sums the seconds every box of the company
-                      has existed.
-                    format: int64
-                    minimum: 0
-                    type: integer
-                  boxes:
-                    description: boxes is how many boxes the company has, running
-                      or paused.
-                    format: int32
-                    minimum: 0
-                    type: integer
-                  boxesMade:
-                    description: boxesMade counts the boxes the service has made for
-                      the company.
-                    format: int64
-                    minimum: 0
-                    type: integer
-                  maxBoxes:
-                    description: maxBoxes is how many boxes the company may have at
-                      once.
-                    format: int32
-                    minimum: 0
-                    type: integer
-                  paused:
-                    description: paused is how many of them are paused.
-                    format: int32
-                    minimum: 0
-                    type: integer
-                  reportedAt:
-                    description: |-
-                      reportedAt is when the service wrote the report. A report that stops
-                      moving is a service that stopped serving the company
-                      (BoxServiceReported says so).
-                    format: date-time
-                    type: string
-                required:
-                - atCapacity
-                - boxSeconds
-                - boxes
-                - boxesMade
-                - maxBoxes
-                - paused
-                - reportedAt
-                type: object
               conditions:
                 description: |-
                   conditions are Ready (the summary), Accepted, RuntimeReady,
                   SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and
                   EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported,
-                  BoxServiceReported and BackupCurrent, which it does not.
+                  BackupCurrent and BoxesOpen, which it does not.
                 items:
                   description: Condition contains details for one aspect of the current
                     state of this API Resource.
@@ -2739,6 +2743,84 @@ spec:
                     minLength: 1
                     type: string
                 type: object
+              meter:
+                description: |-
+                  meter is what a meter in the company's boxes namespace counted of its
+                  box pods, against which spec.boxCeilings hold (BoxesOpen). The meter
+                  writes it with server-side apply as the field manager usage-meter;
+                  the operator reads it and never writes it.
+                minProperties: 1
+                properties:
+                  observedAt:
+                    description: |-
+                      observedAt is when the meter counted the totals. While a ceiling
+                      has a total and observedAt is unset or more than five minutes old,
+                      BoxesOpen reports MeterStale.
+                    format: date-time
+                    type: string
+                  totals:
+                    description: |-
+                      totals are the meter's running totals, by name. A total with no
+                      ceiling of its name is the meter's own, which the operator ignores.
+                    items:
+                      description: BoxMeterTotal is one of a meter's running totals.
+                      properties:
+                        committed:
+                          description: |-
+                            committed is the most the boxes still running can use, each to its
+                            hard time limit.
+                          format: int64
+                          minimum: 0
+                          type: integer
+                        name:
+                          description: |-
+                            name is the total's name, which a spec.boxCeilings entry of the same
+                            name holds.
+                          maxLength: 63
+                          minLength: 1
+                          pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+                          type: string
+                        previous:
+                          description: |-
+                            previous is the window before this one, as it closed; unset until the
+                            meter first moves to a new window.
+                          properties:
+                            spent:
+                              description: spent is what the boxes used in the window.
+                              format: int64
+                              minimum: 0
+                              type: integer
+                            windowStart:
+                              description: windowStart is when the window opened.
+                              format: date-time
+                              type: string
+                          required:
+                          - spent
+                          - windowStart
+                          type: object
+                        spent:
+                          description: spent is what the boxes that ended used in
+                            the window.
+                          format: int64
+                          minimum: 0
+                          type: integer
+                        windowStart:
+                          description: windowStart is when the window the total counts
+                            in opened.
+                          format: date-time
+                          type: string
+                      required:
+                      - committed
+                      - name
+                      - spent
+                      - windowStart
+                      type: object
+                    maxItems: 8
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - name
+                    x-kubernetes-list-type: map
+                type: object
               namespaces:
                 description: |-
                   namespaces are the namespaces the operator created for the company,
@@ -2747,8 +2829,9 @@ spec:
                 properties:
                   boxes:
                     description: |-
-                      boxes is the namespace meant for the company's boxes, where they run
-                      when its class names a box service, and the engine pod otherwise.
+                      boxes is the namespace for the company's boxes. The engine starts its
+                      boxes as pods there when the class sets boxPods; otherwise they run in
+                      the engine pod.
                     maxLength: 63
                     minLength: 1
                     type: string

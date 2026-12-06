@@ -9,8 +9,8 @@ operator a namespace by labelling it as a company's, or turn a company's
 workload namespace into its boxes namespace; the component of any other
 namespace stays anyone's to set. It also keeps the record of the kinds of a
 class's objects the operator applied there (crewlet.ai/applied-kinds), and of
-the box service it granted a boxes namespace (crewlet.ai/box-service-grant),
-the operator's alone to write. The manager is exempt
+the engine it granted a boxes namespace (crewlet.ai/box-engine-grant), the
+operator's alone to write. The manager is exempt
 by its exact user name, this release's namespace and ServiceAccount, never
 by a pattern another ServiceAccount could match; manager-writes holds it
 instead. The cluster's administrators (system:masters) may relabel a
@@ -72,15 +72,14 @@ spec:
     message: >-
       only the operator sets, changes or removes the crewlet.ai/applied-kinds of a
       namespace it created for a company
-  # The box service the operator granted crewlet-box-runner there, by which
-  # it withdraws the grant once the class no longer names the service
-  # (ADR-0014).
+  # The engine the operator granted crewlet-box-engine there, by which it
+  # withdraws the grant once the class drops boxPods (ADR-0014).
   - expression: >-
       variables.oldLabels[?'app.kubernetes.io/managed-by'].orValue('') != 'crewlet-operator' ||
-      object.?metadata.?annotations.orValue({})[?'crewlet.ai/box-service-grant'] ==
-      oldObject.?metadata.?annotations.orValue({})[?'crewlet.ai/box-service-grant']
+      object.?metadata.?annotations.orValue({})[?'crewlet.ai/box-engine-grant'] ==
+      oldObject.?metadata.?annotations.orValue({})[?'crewlet.ai/box-engine-grant']
     message: >-
-      only the operator sets, changes or removes the crewlet.ai/box-service-grant of a
+      only the operator sets, changes or removes the crewlet.ai/box-engine-grant of a
       namespace it created for a company
 ---
 apiVersion: admissionregistration.k8s.io/v1

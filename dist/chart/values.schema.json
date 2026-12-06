@@ -27,36 +27,6 @@
         }
       }
     },
-    "sandboxd": {
-      "type": "object",
-      "properties": {
-        "enabled": {"type": "boolean"},
-        "namespace": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"},
-        "name": {
-          "description": "The Service, ServiceAccount and Deployment, a DNS label short enough for its -tls Secret.",
-          "type": "string", "maxLength": 59, "pattern": "^[a-z]([-a-z0-9]*[a-z0-9])?$"
-        },
-        "image": {
-          "type": "object",
-          "properties": {
-            "repository": {"type": "string", "minLength": 1},
-            "tag": {"type": "string"},
-            "pullPolicy": {"enum": ["Always", "IfNotPresent", "Never"]}
-          }
-        },
-        "maxBoxes": {"type": "integer", "minimum": 1},
-        "maxLease": {
-          "description": "A Go duration, such as 24h or 90m.",
-          "type": "string", "pattern": "^([0-9]+(\\.[0-9]+)?(h|m|s|ms))+$"
-        },
-        "maxStreamsPerCompany": {"type": "integer", "minimum": 1},
-        "maxExecTimeout": {
-          "description": "A Go duration, at most 29m: the service's 30-minute operation timeout less its minute of stream timeout.",
-          "type": "string", "pattern": "^([0-9]+(\\.[0-9]+)?(h|m|s|ms))+$"
-        },
-        "resources": {"type": "object"}
-      }
-    },
     "companyNamespaces": {
       "type": "object",
       "properties": {

@@ -566,7 +566,7 @@ func podTemplate(
 	if err != nil {
 		return nil, err
 	}
-	withBoxServiceCA(class, bootstrapSecretName(c), spec, container)
+	withBoxEngineToken(class, spec, container)
 	spec.WithContainers(container).
 		WithVolumes(
 			configVolume(bootstrapSecretName(c)),
@@ -889,22 +889,18 @@ func engineEnv(
 		literal(envTursoCache, e.tursoCache),
 	)
 
-	// Under a class without a box service no variable hands the engine's
-	// boxes an address of it: every box an engine pod makes is in Crewlet's
-	// direct cell, on the pod's own host, and dials that pod's own listener
-	// on loopback for the seat's tools and its traces, the engine deriving
-	// it from the listener itself, a data pod's public one and a seat pod's
+	// Under a class without box pods no variable hands the engine's boxes an
+	// address of it: every box an engine pod makes is in Crewlet's direct
+	// cell, on the pod's own host, and dials that pod's own listener on
+	// loopback for the seat's tools and its traces, the engine deriving it
+	// from the listener itself, a data pod's public one and a seat pod's
 	// api.port alike (Crewlet's boxHostURL, which
 	// TestMirroredEngineDeclarationsAreUnchanged holds). ADR-0008 records
-	// why. A box of a class's box service is on no engine pod: it dials the
-	// engine's Service, which any data pod behind it serves (ADR-0014).
-	boxes := render.UsesBoxService(class)
-	if boxes {
-		env = append(env,
-			literal(envBridgeURL, boxEngineURL(c)),
-			// The system's authorities and the box service's, which the
-			// engine dials over https (withBoxServiceCA).
-			literal(envSSLCertDir, systemCertDir+":"+boxServiceCADir))
+	// why. A box pod is on no engine pod: it dials the engine's Service,
+	// which any data pod behind it serves (ADR-0014).
+	boxPods := render.UsesBoxPods(class)
+	if boxPods {
+		env = append(env, literal(envBridgeURL, boxEngineURL(c)))
 	}
 
 	if t := class.Spec.Telemetry; t.OTLPEndpoint != "" {
@@ -919,9 +915,9 @@ func engineEnv(
 		// A box exports its traces to its own pod's listener on loopback,
 		// which every pod given the collector above serves its own boxes,
 		// forwarding to the collector with its headers, which never enter
-		// the box (Crewlet's boxHostURL and withTelemetry); a box of the
-		// box service to the engine's Service.
-		if boxes {
+		// the box (Crewlet's boxHostURL and withTelemetry); a box pod to the
+		// engine's Service.
+		if boxPods {
 			env = append(env, literal(envBoxOTLPReceiverURL, boxEngineURL(c)))
 		}
 	}

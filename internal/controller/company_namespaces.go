@@ -279,18 +279,21 @@ func (r *CompanyReconciler) reconcileNamespaces(
 		}
 	}
 
-	guards := []runtime.ApplyConfiguration{
+	ceilingGuards, err := boxGuards(c, class, boxes)
+	if err != nil {
+		return failed(err)
+	}
+	guards := append([]runtime.ApplyConfiguration{
 		noTokenServiceAccount(c, workload, crewletaiv1alpha1.NamespaceComponentWorkload),
 		guardQuota(c, workload, crewletaiv1alpha1.NamespaceComponentWorkload, settings.Workload.Quota),
 		guardLimits(c, workload, crewletaiv1alpha1.NamespaceComponentWorkload, &settings.Workload.Containers),
 		defaultDeny(c, workload, crewletaiv1alpha1.NamespaceComponentWorkload),
 		boxesToEngine(c, workload, boxes),
 		noTokenServiceAccount(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes),
-		guardQuota(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes, settings.Boxes.Quota),
 		guardLimits(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes, &settings.Boxes.Containers),
 		defaultDeny(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes),
-		boxesPolicy(c, workload, boxes, &class.Spec.NetworkPolicy.Egress, &settings.Boxes),
-	}
+		boxesPolicy(c, workload, boxes, class, &settings.Boxes),
+	}, ceilingGuards...)
 	for _, obj := range guards {
 		if err := r.Apply(ctx, obj, client.FieldOwner(FieldOwner), client.ForceOwnership); err != nil {
 			return failed(fmt.Errorf("applying a guard of the Company's namespaces: %w", err))
@@ -321,6 +324,9 @@ func (r *CompanyReconciler) reconcileNamespaces(
 		}
 	}
 	c.Status.Namespaces = crewletaiv1alpha1.CompanyNamespacesStatus{Workload: workload, Boxes: boxes}
+	if render.UsesBoxPods(class) {
+		meta.SetStatusCondition(&c.Status.Conditions, boxesOpen(c, r.now()))
+	}
 	switch {
 	case len(taken) > 0:
 		refuse(crewletaiv1alpha1.ReasonObjectNameTaken, objectNameTaken(taken))
@@ -330,11 +336,15 @@ func (r *CompanyReconciler) reconcileNamespaces(
 		return nil
 	}
 
+	boxesRun := "its boxes run in the engine pod"
+	if render.UsesBoxPods(class) {
+		boxesRun = "it starts its boxes as pods in " + boxes
+	}
 	meta.SetStatusCondition(&c.Status.Conditions, metav1.Condition{
 		Type: crewletaiv1alpha1.ConditionNamespacesReady, Status: metav1.ConditionTrue,
 		Reason: crewletaiv1alpha1.ReasonNamespacesGuarded, ObservedGeneration: c.Generation,
-		Message: fmt.Sprintf("Namespaces %[1]s and %[2]s exist with Pod Security restricted, their quota, limits and network rules. "+
-			"The engine runs in %[1]s; its boxes still run in the engine pod.", workload, boxes),
+		Message: fmt.Sprintf("Namespaces %s and %s exist with Pod Security restricted, their quota, limits and network rules. "+
+			"The engine runs in %s; %s.", workload, boxes, workload, boxesRun),
 	})
 	return nil
 }
@@ -487,12 +497,14 @@ func boxesToEngine(c *crewletaiv1alpha1.Company, workload, boxes string) *networ
 
 // boxesPolicy lets the pods of the boxes namespace reach the cluster's DNS,
 // their engine's public port in the workload namespace and boxEgress alone,
-// never one another or the rest of the cluster; defaultDeny there admits
-// nothing to them.
+// never one another or the rest of the cluster. Under the class's box pods it
+// admits the engine pods to them on the box port (boxesIngress); defaultDeny
+// there admits nothing else to them.
 func boxesPolicy(
 	c *crewletaiv1alpha1.Company, workload, boxes string,
-	class *crewletaiv1alpha1.NetworkPolicyEgress, settings *crewletaiv1alpha1.BoxNamespaceGuards,
+	engineClass *crewletaiv1alpha1.EngineClass, settings *crewletaiv1alpha1.BoxNamespaceGuards,
 ) *networkingv1ac.NetworkPolicyApplyConfiguration {
+	class := &engineClass.Spec.NetworkPolicy.Egress
 	dns := settings.DNS
 	if len(dns) == 0 {
 		dns = []crewletaiv1alpha1.NetworkPolicyPeer{defaultDNSPeer}
@@ -501,7 +513,11 @@ func boxesPolicy(
 	for i := range dns {
 		resolvers = append(resolvers, peerOf(&dns[i]))
 	}
-	outside := boxEgress(class, &settings.Egress)
+	var apiServer []string
+	if render.UsesBoxPods(engineClass) {
+		apiServer = engineClass.Spec.BoxPods.APIServer.CIDRs
+	}
+	outside := boxEgress(class, &settings.Egress, apiServer)
 	egress := make([]*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration, 0, 2+len(outside))
 	egress = append(egress,
 		dnsEgress().WithTo(resolvers...),
@@ -509,21 +525,36 @@ func boxesPolicy(
 			WithPorts(tcpPort(render.PublicPort)).
 			WithTo(namespacesNamed(workload).
 				WithPodSelector(metav1ac.LabelSelector().WithMatchLabels(selectorFor(c, componentData)))))
+	spec := networkingv1ac.NetworkPolicySpec().
+		WithPodSelector(metav1ac.LabelSelector()).
+		WithPolicyTypes(networkingv1.PolicyTypeEgress).
+		WithEgress(append(egress, outside...)...)
+	if render.UsesBoxPods(engineClass) {
+		spec.WithPolicyTypes(networkingv1.PolicyTypeIngress).WithIngress(boxesIngress(c, workload))
+	}
 	return networkingv1ac.NetworkPolicy(boxesPolicyName, boxes).
 		WithLabels(guardLabels(c, crewletaiv1alpha1.NamespaceComponentBoxes)).
-		WithSpec(networkingv1ac.NetworkPolicySpec().
-			WithPodSelector(metav1ac.LabelSelector()).
-			WithPolicyTypes(networkingv1.PolicyTypeEgress).
-			WithEgress(append(egress, outside...)...))
+		WithSpec(spec)
 }
 
 // boxEgress is where a box may connect outside the cluster: every address of
 // a family the class's and the boxes' exceptCIDRs name a block of, but those
 // blocks and the cloud metadata endpoint; and the boxes' egress.to. A family
 // neither list names is closed: its "everything" would include the cluster's
-// own networks of that family, which no list keeps out.
-func boxEgress(class, boxes *crewletaiv1alpha1.NetworkPolicyEgress) []*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration {
+// own networks of that family, which no list keeps out. Under box pods the
+// API server's endpoints (apiServer) are kept out of a family that is open,
+// so a box never reaches the API server its engine starts it through; they
+// open no family of their own.
+func boxEgress(
+	class, boxes *crewletaiv1alpha1.NetworkPolicyEgress, apiServer []string,
+) []*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration {
 	except := slices.Concat(class.ExceptCIDRs, boxes.ExceptCIDRs)
+	kept := slices.Clone(except)
+	for _, block := range apiServer {
+		if !slices.Contains(kept, block) {
+			kept = append(kept, block)
+		}
+	}
 	var peers []*networkingv1ac.NetworkPolicyPeerApplyConfiguration
 	for _, family := range []struct {
 		ipv6 bool
@@ -535,7 +566,7 @@ func boxEgress(class, boxes *crewletaiv1alpha1.NetworkPolicyEgress) []*networkin
 		})
 		if named {
 			peers = append(peers, networkingv1ac.NetworkPolicyPeer().WithIPBlock(networkingv1ac.IPBlock().
-				WithCIDR(family.any).WithExcept(exceptCIDRs(except, family.ipv6)...)))
+				WithCIDR(family.any).WithExcept(exceptCIDRs(kept, family.ipv6)...)))
 		}
 	}
 	var rules []*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration
@@ -826,21 +857,38 @@ const forbiddenRetry = time.Minute
 // that the API server forbade deleting a deleted Company's namespaces, and
 // holds the Company until it no longer does.
 func (r *CompanyReconciler) namespacesNotDeleted(ctx context.Context, c *crewletaiv1alpha1.Company, cause error) (ctrl.Result, error) {
-	message := "The operator may not delete this Company's namespaces, so the Company is kept until it may. " +
+	message := "The operator may not delete this Company's namespaces, or the box pods in its boxes namespace, so " +
+		"the Company is kept until it may. " +
 		"Give the manager its company namespace rights again (the chart's companyNamespaces.enabled, or " +
 		"config/company-namespaces): they must stay while any Company of a class with namespaces mode PerCompany exists. " +
 		ended(cause.Error())
-	base := c.DeepCopy()
-	meta.SetStatusCondition(&c.Status.Conditions, metav1.Condition{
+	result, err := r.keepDeleted(ctx, c, &metav1.Condition{
 		Type: crewletaiv1alpha1.ConditionNamespacesReady, Status: metav1.ConditionFalse,
-		Reason: crewletaiv1alpha1.ReasonNamespacesNotDeleted, Message: message, ObservedGeneration: c.Generation,
-	})
-	if err := r.Status().Patch(ctx, c, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {
-		return ctrl.Result{}, fmt.Errorf("updating the status of Company %s/%s: %w", c.Namespace, c.Name, err)
+		Reason: crewletaiv1alpha1.ReasonNamespacesNotDeleted, Message: message,
+	}, forbiddenRetry)
+	if err != nil {
+		return result, err
 	}
 	r.Recorder.Eventf(c, nil, corev1.EventTypeWarning, crewletaiv1alpha1.ReasonNamespacesNotDeleted, "DeleteNamespaces", "%s", message)
 	logf.FromContext(ctx).Info("The Company's namespaces may not be deleted; keeping the Company", "error", cause.Error())
-	return ctrl.Result{RequeueAfter: forbiddenRetry}, nil
+	return result, nil
+}
+
+// keepDeleted keeps a deleted Company, saying why on condition, and looks at
+// it again after again. A condition that says nothing new is not written
+// again.
+func (r *CompanyReconciler) keepDeleted(
+	ctx context.Context, c *crewletaiv1alpha1.Company, condition *metav1.Condition, again time.Duration,
+) (ctrl.Result, error) {
+	base := c.DeepCopy()
+	condition.ObservedGeneration = c.Generation
+	if !meta.SetStatusCondition(&c.Status.Conditions, *condition) {
+		return ctrl.Result{RequeueAfter: again}, nil
+	}
+	if err := r.Status().Patch(ctx, c, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {
+		return ctrl.Result{}, fmt.Errorf("updating the status of Company %s/%s: %w", c.Namespace, c.Name, err)
+	}
+	return ctrl.Result{RequeueAfter: again}, nil
 }
 
 // ownedNamespaces are the namespaces the operator created for the Company,

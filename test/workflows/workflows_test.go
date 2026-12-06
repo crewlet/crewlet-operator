@@ -146,8 +146,8 @@ var onMain = regexp.MustCompile(`git merge-base --is-ancestor "\$GITHUB_SHA" ori
 // NOTHING IS PUSHED BEFORE THE TAGGED COMMIT IS KNOWN TO BE ON MAIN: a tag on
 // a commit main never merged publishes nothing, not even an untagged image,
 // so every release job that can write waits for the job that checks it.
-// Mutation, red: drop `needs: on-main` from the engine, image or
-// sandboxd-image job, or give that check a write permission.
+// Mutation, red: drop `needs: on-main` from the engine or image job, or give
+// that check a write permission.
 func TestNothingIsPushedBeforeTheTaggedCommitIsOnMain(t *testing.T) {
 	t.Parallel()
 	w := read(t, filepath.Join(repoRoot(t), ".github", "workflows", "release.yml"))

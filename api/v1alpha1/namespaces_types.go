@@ -41,8 +41,8 @@ const (
 	// limits and network rules on both. The operator runs the engine, and
 	// keeps everything it makes for it, in the workload namespace; the
 	// Company and what a person writes for it stay in the Company's
-	// namespace. Boxes run in the boxes namespace where the class names a
-	// box service (spec.boxService), and in the engine pod otherwise.
+	// namespace. Boxes run in the engine pod unless the class's boxPods
+	// starts them in the boxes namespace (ADR-0014).
 	CompanyNamespacesPerCompany CompanyNamespacesMode = "PerCompany"
 )
 
@@ -201,8 +201,9 @@ type CompanyNamespacesStatus struct {
 	// +kubebuilder:validation:MaxLength=63
 	Workload string `json:"workload,omitempty"`
 
-	// boxes is the namespace meant for the company's boxes, where they run
-	// when its class names a box service, and the engine pod otherwise.
+	// boxes is the namespace for the company's boxes. The engine starts its
+	// boxes as pods there when the class sets boxPods; otherwise they run in
+	// the engine pod.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=63
@@ -259,8 +260,9 @@ const (
 	ReasonGuardsNotApplied = "GuardsNotApplied"
 
 	// ReasonNamespacesNotDeleted is NamespacesReady=False on a deleted
-	// Company whose namespaces the operator may not delete, which holds the
-	// Company until it may: its rights to them were taken away.
+	// Company whose namespaces, or the box pods in its boxes namespace, the
+	// operator may not delete, which holds the Company until it may: its
+	// rights to them were taken away.
 	ReasonNamespacesNotDeleted = "NamespacesNotDeleted"
 )
 

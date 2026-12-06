@@ -111,9 +111,9 @@ func helmBinary() string {
 	return filepath.Join("..", "..", "bin", "helm")
 }
 
-// install renders the chart, with the tenant provisioner, the company
-// namespaces' rights, the latter with one kind of a class's objects, and the
-// box service on, and creates the
+// install renders the chart, with the tenant provisioner and the company
+// namespaces' rights on, the latter with one kind of a class's objects, and
+// creates the
 // cluster-scoped RBAC and admission objects it holds.
 func install() error {
 	helm := helmBinary()
@@ -124,7 +124,6 @@ func install() error {
 		"--set", "tenantProvisioner.subjects[0].name="+provisionerName,
 		"--set", "tenantProvisioner.subjects[0].namespace="+provisionerNS,
 		"--set", "companyNamespaces.enabled=true",
-		"--set", "sandboxd.enabled=true",
 		"--set", ruleGroup+objectGroup,
 		"--set", ruleResource+objectResource,
 	)
@@ -164,15 +163,11 @@ func install() error {
 // request from that ServiceAccount.
 func as(t *testing.T, user string) client.Client {
 	t.Helper()
-	return impersonate(t, user, "system:serviceaccounts", "system:authenticated")
-}
-
-// impersonate is a client that acts as the user named, in the groups given.
-// Name at least one: given none, the API server adds a ServiceAccount's own.
-func impersonate(t *testing.T, user string, groups ...string) client.Client {
-	t.Helper()
 	impersonated := rest.CopyConfig(cfg)
-	impersonated.Impersonate = rest.ImpersonationConfig{UserName: user, Groups: groups}
+	impersonated.Impersonate = rest.ImpersonationConfig{
+		UserName: user,
+		Groups:   []string{"system:serviceaccounts", "system:authenticated"},
+	}
 	c, err := client.New(impersonated, client.Options{Scheme: scheme})
 	if err != nil {
 		t.Fatal(err)

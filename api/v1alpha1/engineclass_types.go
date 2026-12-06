@@ -1745,7 +1745,10 @@ type DictationSettings struct {
 // +kubebuilder:validation:XValidation:rule="!has(self.accessToken) || self.accessToken != 'None' || has(self.operate)",message="accessToken None needs operate: with no access token published, the operator reads each engine's health, fleet and integrations through the operate routes alone"
 // +kubebuilder:validation:XValidation:rule="!has(self.operate) || !has(self.exposure) || !has(self.exposure.api) || !has(self.exposure.api.mode) || self.exposure.api.mode == 'ClusterInternal' || has(self.exposure.trustedProxies)",message="operate with an API route (exposure.api mode Gateway or Ingress) needs exposure.trustedProxies: without them the engine reads the route's proxy as the caller of every routed request, which allowedSources may hold, and an Ingress cannot keep the operate routes off the route"
 // +kubebuilder:validation:XValidation:rule="!has(self.backup) || has(self.operate)",message="backup needs operate: the operator asks each engine for a backup through its operate routes"
-// +kubebuilder:validation:XValidation:rule="!has(self.boxService) || self.namespaces.mode == 'PerCompany'",message="boxService needs namespaces mode PerCompany: a company's boxes run in its boxes namespace, which only PerCompany creates"
+// +kubebuilder:validation:XValidation:rule="!has(self.boxPods) || self.namespaces.mode == 'PerCompany'",message="boxPods needs namespaces mode PerCompany: the engine starts its boxes in each company's boxes namespace, which only PerCompany creates and guards"
+// +kubebuilder:validation:XValidation:rule="!has(self.boxPods) || !has(self.namespaces.perCompany) || (has(self.namespaces.perCompany.boxes.containers.defaultRequest) && has(self.namespaces.perCompany.boxes.containers.max) && ['cpu', 'memory'].all(r, r in self.namespaces.perCompany.boxes.containers.defaultRequest && r in self.namespaces.perCompany.boxes.containers.max))",message="boxPods needs namespaces.perCompany.boxes.containers.defaultRequest and max to each give cpu and memory: every box requests the default size and is limited at the ceiling, which the engine is given from them"
+// +kubebuilder:validation:XValidation:rule="!has(self.boxPods) || !has(self.namespaces.perCompany) || !has(self.namespaces.perCompany.boxes.containers.defaultRequest) || !('cpu' in self.namespaces.perCompany.boxes.containers.defaultRequest) || quantity(string(self.namespaces.perCompany.boxes.containers.defaultRequest['cpu'])).isGreaterThan(quantity('0'))",message="boxPods needs namespaces.perCompany.boxes.containers.defaultRequest.cpu above 0: the engine refuses a box with no CPU"
+// +kubebuilder:validation:XValidation:rule="!has(self.boxPods) || !has(self.namespaces.perCompany) || !has(self.namespaces.perCompany.boxes.containers.defaultRequest) || !('memory' in self.namespaces.perCompany.boxes.containers.defaultRequest) || !quantity(string(self.namespaces.perCompany.boxes.containers.defaultRequest['memory'])).isLessThan(quantity('512Mi'))",message="boxPods needs namespaces.perCompany.boxes.containers.defaultRequest.memory of at least 512Mi: the engine refuses a smaller box, since a harness's runtime and a git checkout do not fit in less"
 // +kubebuilder:validation:XValidation:rule="self.namespaces.mode != 'PerCompany' || !has(self.engine.imagePullSecrets)",message="engine.imagePullSecrets cannot be used with namespaces mode PerCompany: they name Secrets in the namespace the engine runs in, which the operator creates, and it copies no pull Secret there; pull through a registry the nodes are credentialed for"
 type EngineClassSpec struct {
 	// allowedNamespaces selects, by their labels, the namespaces whose
@@ -1803,11 +1806,21 @@ type EngineClassSpec struct {
 
 	// namespaces is whether the operator creates and guards two namespaces
 	// for each company, one its engine runs in and one meant for its boxes
-	// (ADR-0009). Boxes run there under boxService, and in the engine pod
-	// otherwise.
+	// (ADR-0009). Boxes run in the engine pod unless boxPods starts them in
+	// the boxes namespace.
 	// +optional
 	// +default={"mode": "Shared"}
 	Namespaces CompanyNamespaces `json:"namespaces,omitzero"`
+
+	// boxPods has each company's engine start its executor boxes as pods in
+	// the company's boxes namespace, which needs namespaces mode PerCompany,
+	// instead of on the engine pods: the operator grants the engine pods and
+	// Secrets in that namespace alone and keeps the guards around them
+	// (ADR-0014, docs/reference/box-pods.md). The boxes namespace's
+	// containers limits give every box its size: it requests defaultRequest
+	// and is limited at max. Unset, boxes run in the engine pod.
+	// +optional
+	BoxPods BoxPodsSettings `json:"boxPods,omitzero"`
 
 	// podTemplate is what is added to every engine pod.
 	// +optional
@@ -1845,14 +1858,6 @@ type EngineClassSpec struct {
 	// mints no key.
 	// +optional
 	PlatformMail PlatformMailSettings `json:"platformMail,omitzero"`
-
-	// boxService runs every executor box of the class's companies on a box
-	// service in the cluster, each in its company's boxes namespace, rather
-	// than in the engine pod that holds the seat (ADR-0014): Crewlet's
-	// remote cell. Unset, every run is a process of the engine pod
-	// (ADR-0008).
-	// +optional
-	BoxService BoxServiceSettings `json:"boxService,omitzero"`
 
 	// retention is who answers for backups.
 	// +optional

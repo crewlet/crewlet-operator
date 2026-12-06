@@ -260,6 +260,13 @@ func (run *configRun) reconcileDocument(ctx context.Context) (ctrl.Result, error
 	// Before any early return, so a class that drops the grant drops the
 	// condition whatever else the reconcile meets.
 	run.operateUngranted = !render.OperateGranted(class)
+	if render.UsesBoxPods(class) && c.Status.Namespaces.Boxes == "" {
+		// The document names the boxes namespace the engine starts its boxes
+		// in, which the runtime reconciler records once it has created it; no
+		// engine runs before then, and its status write brings the Company
+		// back here.
+		return ctrl.Result{}, nil
+	}
 
 	doc, err := render.Company(run.input())
 	// render reports every reference that does not resolve at once, so

@@ -196,9 +196,10 @@ Units, LLMProviders, MCPServers and the Secrets they reference stay in the
 Company's namespace, and so does the API access Secret
 (`status.apiAccessSecretRef`). A value `spec.runtime.env` takes from a Secret
 is copied into the engine's bootstrap Secret, since a pod reads Secrets of
-its own namespace only. Boxes run in the boxes namespace where the class
-names a box service ([Box service](../concepts/runtime.md#box-service)), and
-in the engine pod otherwise.
+its own namespace only. Boxes run in the boxes namespace, as pods the engine
+starts, where the class sets `spec.boxPods`
+([Box pods](../concepts/runtime.md#box-pods)), and in the engine pod
+otherwise.
 
 Two things a class with this mode does differently:
 
@@ -468,7 +469,7 @@ again. A suspension reaches the engine whatever it says:
 | False | `NamespaceTerminating` | A namespace of one of the names is still being deleted; the message says since when and what holds it. |
 | False | `NameReserved` | The Company's name ends in `-box`, or would give one of its engine's objects the name of a guard (`crewlet-boxes-to` would name its policy `crewlet-boxes-to-engine`). |
 | False | `PrefixConflict` | The class's prefix conflicts with an older class's. |
-| False | `NamespacesNotDeleted` | The Company was deleted and the operator may not delete its namespaces: the company namespace rights were taken away. The Company is kept until they are back. |
+| False | `NamespacesNotDeleted` | The Company was deleted and the operator may not delete its namespaces, or the box pods in its boxes namespace: the company namespace rights were taken away. The Company is kept until they are back. |
 | False | `ObjectRefused` | An object the class lists for each company's namespaces is refused ([Objects of the platform's own](#objects-of-the-platforms-own)); the message names the class, whose `Accepted` condition names the object. Namespaces that exist stay guarded and an engine that already runs runs on; no namespace is created and no engine started. |
 | False | `ObjectNameTaken` | An object of a name the class's objects give exists in one of the namespaces and is not one the operator applied; the message names it. It is never adopted; every other object is applied, the namespaces stay guarded, an engine that already runs runs on, and none is started. |
 | False | `GuardsNotApplied` | The API server refused a namespace, a guard or a class's object, for example because the manager lacks the rights; the message says why, and the operator retries. Changes to a running engine wait; a suspension goes through. |
@@ -476,8 +477,10 @@ again. A suspension reaches the engine whatever it says:
 Neither namespace is created until both names are free or the Company's.
 
 When the Company is deleted, its finalizer deletes the boxes namespace once
-the engine has stopped, and the workload namespace under
-`deletionPolicy: Delete`. Under `Retain` the workload namespace stays, with
+the engine has stopped and, under `spec.boxPods`, every box pod there is
+gone, a finalizer's hold included
+([Box pods](../reference/box-pods.md#withdrawal-and-deletion)), and the
+workload namespace under `deletionPolicy: Delete`. Under `Retain` the workload namespace stays, with
 the Company's UID on it, its guards, and exactly the data volumes and the
 keyring that opens them: the operator deletes the engine's routes (freeing
 its hostnames), Services, network policies, disruption budgets, preflight
@@ -759,6 +762,23 @@ engine refuses it a change to the company document (the operator's own token
 is the document's only writer), but that keeps the document from drifting
 rather than the token from the company: a value the document references can
 still be rewritten in the secret store and picked up with a reload.
+
+Under a class that sets `spec.boxPods`, the engine pod also holds an API
+server token, scoped to the company's boxes namespace, that the tenant's
+code can read as well. It may create, read and delete pods there, create and
+read the Secrets they mount, and read the company's ceilings, and nothing
+else: no node, no binding, no ephemeral container, no other namespace. The
+operator's `crewlet-operator-box-pods` policy holds every pod created there
+to the shape the class gives a box pod, whoever creates it: the class's
+image, RuntimeClass, node selector, tolerations, finalizers and run time,
+the namespace's `default` ServiceAccount with no token mounted, `emptyDir`
+and Secret volumes only, and none of the node's namespaces. A tenant holding
+the token can still start boxes of that shape, up to the boxes namespace's
+quota, read the boxes and their Secrets there and delete the boxes, its
+other agents' included. The policy refuses the two system priority classes
+and holds no other: a box naming a high one could preempt other workloads,
+so pin priority in the platform's own admission ([The box pods
+policy](../reference/box-pods.md#the-box-pods-policy)).
 
 So whatever a class gives its companies' engines reaches every tenant of the
 class:
