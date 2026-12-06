@@ -196,9 +196,10 @@ Units, LLMProviders, MCPServers and the Secrets they reference stay in the
 Company's namespace, and so does the API access Secret
 (`status.apiAccessSecretRef`). A value `spec.runtime.env` takes from a Secret
 is copied into the engine's bootstrap Secret, since a pod reads Secrets of
-its own namespace only. Boxes run in the boxes namespace where the class
-names a box service ([Box service](../concepts/runtime.md#box-service)), and
-in the engine pod otherwise.
+its own namespace only. Boxes run in the boxes namespace, as pods the engine
+starts, where the class sets `spec.boxPods`
+([Box pods](../concepts/runtime.md#box-pods)), and in the engine pod
+otherwise.
 
 Two things a class with this mode does differently:
 
@@ -476,8 +477,10 @@ again. A suspension reaches the engine whatever it says:
 Neither namespace is created until both names are free or the Company's.
 
 When the Company is deleted, its finalizer deletes the boxes namespace once
-the engine has stopped, and the workload namespace under
-`deletionPolicy: Delete`. Under `Retain` the workload namespace stays, with
+the engine has stopped and, under `spec.boxPods`, every box pod there is
+gone, a finalizer's hold included
+([Box pods](../reference/box-pods.md#withdrawal-and-deletion)), and the
+workload namespace under `deletionPolicy: Delete`. Under `Retain` the workload namespace stays, with
 the Company's UID on it, its guards, and exactly the data volumes and the
 keyring that opens them: the operator deletes the engine's routes (freeing
 its hostnames), Services, network policies, disruption budgets, preflight

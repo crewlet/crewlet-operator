@@ -25,7 +25,9 @@ gives each Company two namespaces
 | Boxes | `<namePrefix><company>-box` | the company's box pods and their per-run Secrets, nothing else |
 
 `status.namespaces.boxes` names the boxes namespace. The operator starts no
-engine for the Company, and so no box, until `NamespacesReady` is True.
+engine for the Company, and so no box, until `NamespacesReady` is True, and
+renders no company document until `status.namespaces.boxes` is set, since the
+document names it.
 
 ## The engine's account and its rights
 
@@ -48,7 +50,10 @@ so the engine's API token is accepted nowhere but the API server.
 The ClusterRole `crewlet-box-engine` grants nothing until bound. The operator
 binds it in the boxes namespace alone, with the RoleBinding
 `crewlet-box-engine` whose one subject is `<company>-engine` in the workload
-namespace:
+namespace, having first recorded the grant on the boxes namespace as the
+annotation `crewlet.ai/box-engine-grant: <workload namespace>/<company>-engine`,
+so that it can withdraw a grant whatever stopped the reconciles that made it
+(below). The role:
 
 | Resources | Verbs | Why |
 |---|---|---|
@@ -60,9 +65,21 @@ Nothing else: no `pods/exec`, `pods/attach`, `pods/portforward`,
 `pods/ephemeralcontainers`, `pods/log`, no `patch` or `update` of a pod, no
 `update`, `delete` or `list` of a Secret, no other namespace, no node, and no
 Secret of the workload namespace. The engine cannot read or edit the quota,
-the limit range, the network policies, the role or its binding. A pod's spec cannot change after it is created, and its labels,
-annotations and finalizers cannot change through this role, so what admission
-and the meter read of a pod is what the engine created.
+the limit range, the network policies, the role or its binding. A pod's
+spec cannot change after it is created, and its labels, annotations and
+finalizers cannot change through this role, so what admission and the meter
+read of a pod is what the engine created.
+
+The manager may bind `crewlet-box-engine` and no other role, and the
+`crewlet-operator-manager-writes` admission policy holds every RoleBinding it
+writes to this one: named `crewlet-box-engine`, in a boxes namespace, to that
+role, with one subject, the ServiceAccount `<company>-engine` the namespace's
+`crewlet.ai/company` label names, in the matching workload namespace. Where
+the API server refuses the binding (the manager was not given the right to
+bind the role), the engine could start no box and would hold every run, so
+the operator holds the engine pods as they are and the Company reports
+`RuntimeReady=False` and `BoxesOpen=False`, both with reason
+`BoxEngineNotBound`.
 
 ## Guards the operator owns
 
@@ -75,7 +92,8 @@ Company. The engine reads some of them and changes none.
   `requests.memory` here; a `limits.*` entry smaller than one ceiling refuses
   every box. While a ceiling is reached (below), the operator sets `pods` to
   `0`: Kubernetes then refuses every new box, and boxes already running
-  finish.
+  finish. It does so for a Company its class no longer accepts too, whose
+  engine runs on.
 - **LimitRange** `crewlet-company`: the class's
   `namespaces.perCompany.boxes.containers`. `defaultRequest` is a box's
   default size and `max` its ceiling; a class with `boxPods` must give both
@@ -86,10 +104,14 @@ Company. The engine reads some of them and changes none.
   under `boxPods`, admits the workload namespace's engine pods to a box on
   TCP 8443. In the workload namespace, `crewlet-boxes-to-engine` admits the
   boxes to the engine's public port, and the engine pods' policy lets them
-  reach the boxes namespace on TCP 8443 and the API server at
-  `boxPods.apiServer`.
+  reach the boxes namespace on TCP 8443 and the API server's endpoints:
+  `boxPods.apiServer.cidrs` on `boxPods.apiServer.port` (443 unset, 6443 on
+  a kubeadm or kind cluster), the addresses and port the `kubernetes`
+  Service's EndpointSlice lists, since a NetworkPolicy sees a packet after
+  the Service's address is translated.
 - **ConfigMap** `crewlet-box-limits`: the company's ceilings and totals
-  (below).
+  (below). The name is the operator's in a boxes namespace: a class's
+  `spec.objects` may not use it there.
 
 ## The cell the engine is given
 
@@ -105,13 +127,17 @@ providers:
       namespace: t-acme-box                 # status.namespaces.boxes
       image: registry.example.com/crewlet-box@sha256:...   # boxPods.image, by digest
       runtime_class: gvisor                 # boxPods.runtimeClassName
-      node_selector: {crewlet.ai/pool: sandbox}            # boxPods.nodeSelector
+      node_selector: {example.com/pool: boxes}             # boxPods.nodeSelector
       tolerations:                          # boxPods.tolerations
-        - {key: crewlet.ai/pool, operator: Equal, value: sandbox, effect: NoSchedule}
+        - {key: example.com/pool, operator: Equal, value: boxes, effect: NoSchedule}
       default_size: {cpu_millicores: 125, memory_mib: 1024}     # LimitRange defaultRequest
       ceiling: {cpu_millicores: 8000, memory_mib: 16384}        # LimitRange max
-      max_run_seconds: 86400                # boxPods.maxRunSeconds
+      max_run_seconds: 86400                # boxPods.maxRunSeconds, 86400 unset
+      finalizers: [meter.example.com/usage] # boxPods.finalizers
 ```
+
+CPU is written in millicores and memory in whole MiB, rounded down, so a box
+never asks for more than the LimitRange allows.
 
 Every engine pod is also given its company's Service on the public port as
 `CREWLET_MCP_BRIDGE_URL`, and as `CREWLET_SANDBOX_OTEL_RECEIVER_URL` where the
@@ -119,8 +145,8 @@ class sends telemetry: the addresses a box reaches its engine at.
 
 ## What the cell does not run
 
-The engine's own validation refuses, in a company whose runs all land in
-this cell:
+In a company whose runs all land in this cell, the engine's own validation
+refuses two things:
 
 - a model entry that signs its harness in with a login the engine host
   keeps (`auth.mode: subscription` on a harness that keeps one): a login
@@ -129,13 +155,20 @@ this cell:
   box today.
 
 The operator does not check these itself: the engine refuses such a
-document as it refuses any it cannot run.
+document as it refuses any it cannot run. One more it accepts and does not
+run:
+
+- a code check on Gitlet, the engine's own git host: Gitlet is accepted,
+  but no check runs, since a check runs in a container made from
+  `providers.sandbox.local.image` and the document sets no `local` block;
+  the engine says so on each check.
 
 ## A box pod
 
 The engine creates a box as one pod and one Secret of the same name,
 `box-<12 lowercase hex>`, in the boxes namespace. Admission may refuse any
-pod that differs from this shape.
+pod that differs from this shape, its labels, annotations and finalizers
+included.
 
 ### Labels and annotations
 
@@ -149,16 +182,23 @@ pod that differs from this shape.
 | annotation `crewlet.ai/box-turn` | pod | the run's turn, for a run |
 | annotation `crewlet.ai/box-check` | pod | the check attempt, for a check |
 
-The engine sets no finalizer and removes none. Admission may add a meter's
-finalizer to every box pod; the engine reads a pod that is being deleted as
-a box that is gone.
+The engine sets the class's finalizers (`kubernetes.finalizers`, from
+`boxPods.finalizers`) on every box pod when it creates it, and removes none;
+nor does the operator. Each finalizer's owner, a usage meter for example,
+releases the pod once it has read it, and until then the engine reads a pod
+that is being deleted as a box that is gone.
 
 ### Spec
 
 ```yaml
+metadata:
+  name: box-<hex>
+  labels: {...}                            # the table above
+  annotations: {...}                       # the table above
+  finalizers: [meter.example.com/usage]    # kubernetes.finalizers, set at create
 spec:
   runtimeClassName: gvisor                 # kubernetes.runtime_class
-  nodeSelector: {crewlet.ai/pool: sandbox}  # kubernetes.node_selector
+  nodeSelector: {example.com/pool: boxes}  # kubernetes.node_selector
   tolerations: [...]                       # kubernetes.tolerations
   activeDeadlineSeconds: 86400             # kubernetes.max_run_seconds: the hard time limit
   restartPolicy: Never
@@ -260,45 +300,68 @@ telemetry and git, as every box does.
   boxes namespace and by the labels above, a pod that finished
   (`Succeeded` or `Failed`) more than ten minutes ago, and a pod still
   `Pending` fifteen minutes after its creation. A deleted pod's Secret goes
-  with it, so a run's credentials outlive its box by ten minutes at most.
+  with it, so a run's credentials outlive its box by ten minutes at most,
+  unless the class names finalizers: the pod's Secret, with the run's
+  environment, then stays until each finalizer's owner releases the pod.
 
 ## Quota refusals and ceilings
 
-A Company may set ceilings on running totals that something in the cell
-meters, and that meter writes the totals onto the Company's status. Amounts
-are Kubernetes quantities, in whatever unit the meter counts:
+A Company may set ceilings on running totals that a meter in the cell
+counts. Each limit is a whole number, in whatever unit the meter counts, with
+the window the meter counts its total in:
 
 ```yaml
 spec:
-  boxCeilings:              # written with the Company
+  boxCeilings:                # written with the Company, at most 8
     - name: compute
-      limit: "360000"
+      limit: 360000
+      window:
+        start: "2026-12-01T00:00:00Z"
+        end: "2027-01-01T00:00:00Z"
 status:
-  meter:                    # written by the meter alone, never by the operator
+  meter:                      # written by the meter alone
     observedAt: "2026-12-05T10:00:00Z"
-    totals:
+    totals:                   # at most 8, by name
       - name: compute
-        spent: "351000"     # what ended boxes used
-        committed: "9000"   # the most running boxes can still use, to their deadlines
+        windowStart: "2026-12-01T00:00:00Z"
+        spent: 351000         # what ended boxes used in the window
+        committed: 9000       # the most running boxes can still use, to their deadlines
+        previous:             # the window before, as it closed; unset until the first move
+          windowStart: "2026-11-01T00:00:00Z"
+          spent: 298000
+    pending:                  # box pods the meter recorded and has not released, at most 256
+      - uid: 6f1c2d3e-0000-4000-8000-000000000001
 ```
+
+The meter writes `status.meter` with server-side apply on the status
+subresource, as the field manager `usage-meter`. The operator never writes
+it, and its own status writes leave it as the meter wrote it. It reads only
+the totals: a ceiling's `window`, and the meter's `previous` and `pending`,
+are the meter's own, and so is a total with no ceiling of its name, which
+the operator ignores.
 
 A ceiling is reached when its total's `spent` plus `committed` is at least
 its `limit`. While any ceiling is reached the operator closes the quota
 (`pods: 0`, above) and reports `BoxesOpen=False` with reason
 `CeilingReached`; when the ceiling moves above the total, or is removed, it
 opens the quota again. A ceiling with no total of its name closes nothing,
-and the Company reports `BoxesOpen=True` with reason `Unmetered`. A ceiling
-narrows what the class's quota allows and can never widen it.
+and the Company reports `BoxesOpen=True` with reason `Unmetered`; with no
+ceiling it reports `NoCeilings`, and with every total below its ceiling
+`WithinCeilings`. A ceiling narrows what the class's quota allows and can
+never widen it. The operator looks at the totals at least once a minute,
+and at once when a change to the Company changes which ceilings are reached.
 
 The operator writes the ConfigMap `crewlet-box-limits` in the boxes
-namespace, key `limits.json`, for the engine to read. Each amount is the
-quantity's canonical string, and `reached` marks each ceiling that is:
+namespace, key `limits.json`, for the engine to read. Each amount is a
+base-10 integer string, `reached` marks each ceiling that is, a ceiling with
+no total omits `spent` and `committed`, and `observed_at` is the meter's
+`observedAt`, omitted where the meter wrote none:
 
 ```json
 {
   "closed": true,
   "ceilings": [
-    {"name": "compute", "limit": "360k", "spent": "351k", "committed": "9k", "reached": true}
+    {"name": "compute", "limit": "360000", "spent": "351000", "committed": "9000", "reached": true}
   ],
   "observed_at": "2026-12-05T10:00:00Z"
 }
@@ -309,3 +372,32 @@ that is not available, and tries again later: room comes back when a box
 ends, and a ceiling reopens without a person. Where `closed` is true the
 held run's message names each reached ceiling and its totals. Kubernetes'
 quota is the enforcement; the engine's reading is for its message alone.
+
+## Withdrawal and deletion
+
+When the class stops setting `boxPods`, the operator withdraws the grant and
+removes what was made under it: the RoleBinding first, so the engine makes
+nothing more there, then every pod and Secret in the boxes namespace with
+the labels `app.kubernetes.io/managed-by: crewlet` and
+`app.kubernetes.io/component: box`, and the ConfigMap `crewlet-box-limits`,
+each deleted by its UID. A pod already being deleted is not deleted again,
+and keeps its own grace period. The operator removes the grant's record once
+a fresh look finds none of it left, so a grant is withdrawn even where every
+reconcile since it was made stopped short. Until then the Company reports
+`BoxesOpen=False` with reason `BoxPodsNotWithdrawn`, naming what is still
+there and looking again every five seconds.
+
+When a Company is deleted, the operator does the same once its engine has
+stopped, and keeps the Company, through its finalizer, and the boxes
+namespace until a fresh list finds no box pod left, reporting the same
+condition. Only then does it delete the boxes namespace and finish the
+deletion: a box pod a finalizer holds would otherwise outlive the Company in
+a namespace that never finishes terminating.
+
+In both, the operator removes no finalizer. Once only finalizers have held
+what is left for a minute, the message names each one and the operator looks
+again every minute. A finalizer whose owner no longer runs keeps the
+Company, or the grant's record, until an administrator removes it from the
+pods ([Troubleshooting](../guides/troubleshooting.md)). Where the manager may
+not read or remove what is left, the message says so and the operator tries
+again every minute.

@@ -4,8 +4,8 @@
   PerCompany class with another `namePrefix` is refused
   (`NamespacesClassChanged`) is superseded by ADR-0010, which keeps its
   namespaces; that boxes still run in the engine pod is superseded, for a
-  class that names a box service, by ADR-0014, which runs them in the boxes
-  namespace
+  class that sets `spec.boxPods`, by ADR-0014, under which the engine starts
+  them as pods in the boxes namespace
 - **Authority:** `internal/controller` (`company_namespaces.go`, `company_place.go`), with the
   API in `api/v1alpha1/namespaces_types.go` and the admission policies in
   `config/admission/manager_policy.yaml` and
@@ -44,8 +44,10 @@ cannot change once the class exists.
 
 The engine runs in the workload namespace. Boxes still run in the engine
 pod ([ADR-0008](0008-run-a-seats-executor-in-the-engine-pod-that-holds-it.md)),
-until a box service starts them in the boxes namespace, under the
-constraints below.
+unless the class's `spec.boxPods` has the engine start them in the boxes
+namespace
+([ADR-0014](0014-let-a-companys-engine-run-its-boxes-as-pods-in-its-boxes-namespace.md)),
+under the constraints below.
 
 - **Names.** The workload namespace is `<namePrefix><company>`, the boxes
   namespace `<namePrefix><company>-box`, both within 63 characters since a

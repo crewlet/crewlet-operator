@@ -1439,269 +1439,87 @@ declare `platform_mail` refuses to start with the block, so set
 
 ---
 
-## Box service
+## Box pods
 
 Every seat's executor runs in a box. Without more, a box is a process tree of
 the engine pod that holds the seat
 ([ADR-0008](../../adr/0008-run-a-seats-executor-in-the-engine-pod-that-holds-it.md)).
-A class with `spec.boxService` runs every box of its companies on a box
-service in the cluster instead, each in its company's boxes namespace, away
-from the engine's keyring and volume
-([ADR-0014](../../adr/0014-run-a-companys-boxes-on-a-box-service-in-its-boxes-namespace.md)):
-Crewlet's [remote cell](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#remote-sandboxes),
+A class with `spec.boxPods` has each company's engine start every box as a
+pod of its own in the company's boxes namespace instead, away from the
+engine's keyring and volume
+([ADR-0014](../../adr/0014-let-a-companys-engine-run-its-boxes-as-pods-in-its-boxes-namespace.md)):
+Crewlet's [kubernetes cell](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#kubernetes-boxes),
 driven over its
-[remote box protocol](https://github.com/crewlet/crewlet/blob/main/docs/reference/box-protocol.md).
-It needs `namespaces.mode: PerCompany`, which creates the boxes namespace.
+[remote box protocol](https://github.com/crewlet/crewlet/blob/main/docs/reference/box-protocol.md)
+by a helper in the box. It needs `namespaces.mode: PerCompany`, which creates
+the boxes namespace, whose LimitRange gives every box its size:
 
 ```yaml
 spec:
   namespaces:
     mode: PerCompany
-    # ... perCompany, with the boxes namespace's quota room for its boxes
-  boxService:
-    namespace: crewlet-sandboxd     # where the service runs and reads accounts
-    serviceName: crewlet-sandboxd   # its Service, dialled over https
-    port: 8443                      # unset is 8443
-    image: registry.example.com/crewlet-box:v1.2.3
-    runtimeClassName: gvisor        # unset runs boxes under the nodes' default
-    box:
-      cpu: "1"                      # unset is 1
-      memory: 2Gi                   # unset is 2Gi
-      ephemeralStorage: 10Gi        # unset is 10Gi
-    maxBoxesPerCompany: 2           # unset is 2
-    tokenRotationSeconds: 7776000   # 90 days; unset is 30 days
+    perCompany:
+      boxes:
+        quota: {pods: "8", requests.cpu: "8", requests.memory: 16Gi}
+        containers:
+          defaultRequest: {cpu: 500m, memory: 1Gi}   # every box requests this
+          max: {cpu: "2", memory: 4Gi}               # and is limited at this
+  boxPods:
+    image: registry.example.com/crewlet-box@sha256:...   # by digest
+    runtimeClassName: gvisor
+    nodeSelector: {example.com/pool: boxes}
+    tolerations:
+      - {key: example.com/pool, operator: Equal, value: boxes, effect: NoSchedule}
+    maxRunSeconds: 86400                    # every box's hard time limit; unset is 86400
+    finalizers: [meter.example.com/usage]   # set on every box pod; unset sets none
+    apiServer:                              # the kubernetes Service's endpoints
+      cidrs: [10.0.0.1/32]
+      port: 6443                            # unset is 443
 ```
 
-The company document places every run in the remote cell: its
-`providers.sandbox` holds `remote`, with the service's address
-`https://<serviceName>.<namespace>.svc:<port>` and the company's token as a
-reference to the engine's secret store, and `default_run_in: remote`, and no
-`local` block, so no run lands on an engine pod. Every engine pod is given
-the address a box reaches its engine at, the engine's Service on the public
-port (`http://<company>-engine.<workload namespace>.svc:8081`), as
-`CREWLET_MCP_BRIDGE_URL` for the tool bridge and, where the class sends
-telemetry, `CREWLET_SANDBOX_OTEL_RECEIVER_URL`; the boxes namespace's policy
-already admits a box there. A harness in a box signs in with a key: Crewlet
-refuses a provider placed in the remote cell that signs in with a login kept
-on the engine host.
+The company document places every run in the `kubernetes` cell, with
+`default_run_in: kubernetes` and no `local` block, so no run lands on an
+engine pod; the operator renders it once the boxes namespace exists. Every
+engine pod is given a projected token for its ServiceAccount, bound to the
+pod and expiring within the hour, and the address a box reaches its engine
+at, the engine's Service on the public port, as `CREWLET_MCP_BRIDGE_URL` and,
+where the class sends telemetry, `CREWLET_SANDBOX_OTEL_RECEIVER_URL`. A
+harness in a box signs in with a key: Crewlet refuses a model entry placed in
+the cell that signs in with a login kept on the engine host.
 
-Each company's engine presents a token of its company's own, so the service
-tells the companies apart by the token alone and gives each its own boxes.
-The operator mints the token (an id of 16 hex characters and 32 random bytes)
-and holds it in two places:
+The operator keeps every bound the engine works within, on every reconcile:
 
-- the Secret `<company>-box-service` beside the engine, key `token`, which
-  the secret sync pushes into the engine's store, as it pushes every
-  referenced value;
-- the company's account, a Secret in the service's namespace named
-  `<company namespace>.<company>` and labelled
-  `crewlet.ai/box-service-account: "true"`, which the service lists and
-  watches. It holds the token's SHA-256, under `sha256.<id>`, never the
-  token, and `account.json`: the company's boxes namespace, the class's
-  `image`, `runtimeClassName`, box size and `maxBoxesPerCompany`, its
-  defaults filled in. It is annotated with the Company's identity,
-  `crewlet.ai/company-uid`, `crewlet.ai/company` and
-  `crewlet.ai/company-namespace`, and `crewlet.ai/active-token-since`,
-  `crewlet.ai/next-token-since` and `crewlet.ai/retiring-tokens-since` are
-  the operator's record of a rotation.
+- **Rights.** It binds the ClusterRole `crewlet-box-engine` (pods, their
+  per-run Secrets and the ConfigMap `crewlet-box-limits`, read only) to the
+  engine's ServiceAccount with the RoleBinding `crewlet-box-engine` in the
+  boxes namespace alone, recorded first on the namespace as
+  `crewlet.ai/box-engine-grant`. The manager needs the company namespace
+  rights for it, which the chart's `companyNamespaces.enabled` and
+  `config/company-namespaces` install with the ClusterRole, and the
+  `manager-writes` admission policy holds every RoleBinding it writes to that
+  one grant. A binding the API server refuses holds the engine pods as they
+  are (`RuntimeReady=False` and `BoxesOpen=False`, `BoxEngineNotBound`).
+- **Network.** The boxes namespace admits the engine pods to a box on TCP
+  8443, and the engine pods may reach their boxes there and the API server
+  at `apiServer`, which `networkPolicy.egress.exceptCIDRs` would otherwise
+  keep them off. A box reaches its engine's public port and nothing else of
+  the engine's.
+- **Quota and ceilings.** The boxes namespace's quota bounds how many boxes
+  run at once. A Company may set `spec.boxCeilings` on totals a meter writes
+  onto `status.meter`; while one is reached the operator closes the quota to
+  new boxes (`BoxesOpen=False`, `CeilingReached`), running ones finish, and
+  it writes the ceilings into `crewlet-box-limits` for the engine to say why
+  a run waits.
+- **Sweep.** It deletes box pods whose engine left them: finished more than
+  ten minutes ago, or still pending fifteen minutes after their creation.
 
-Every new token's digest is written into the account first, and the engine
-is given the token once the service's report lists the token's id (the
-report names the ids of the tokens the service holds, never a token or a
-digest), or a minute later where the service has not reported it: the
-engine never presents a token the service does not know yet. A new company's
-document waits for its first token that long. A rotation, every
-`tokenRotationSeconds` (30 days unset), keeps a window in which the service
-accepts both tokens:
-
-1. the new token's digest is added to the account beside the old one;
-2. once the service holds it, a minute later at the latest, the engine is
-   given the new token, through its store and without a restart;
-3. an hour later, the old digest leaves the account.
-
-A token whose digest leaves the account, or the account itself, is replaced
-as soon as the service holds the new one: that is how a token that leaked
-is withdrawn. A box belongs to the
-company, not to the token that made it, so a rotation leaves every box
-reachable. The operator deletes the account when the class stops naming a
-box service or moves its `namespace` (where it writes it again), and when
-the Company is deleted, once its engine has stopped, and the token Secret
-when the class stops naming one. Then it also withdraws the service's grant
-in the company's boxes namespace and deletes every pod and Secret the
-service made there (`app.kubernetes.io/managed-by: crewlet-sandboxd`), boxes
-that would otherwise run on with no service to remove them. It records the
-grant on the boxes namespace (`crewlet.ai/box-service-grant`, the service's
-`<namespace>/<serviceName>`) before it makes it, and removes the record
-only once a fresh look finds all of that gone, so a grant is withdrawn even
-where every reconcile since it was made stopped short. Until then the
-Company reports `BoxServiceReported=False BoxServiceNotWithdrawn`: what is
-still there, a box's pod given its second to stop, say, looked at again
-every five seconds, or, where the API server forbids the operator to read
-or remove it, why, tried again every minute. A Company whose class never
-named a service reads the record from the operator's cache, so it asks the
-API server nothing. A Secret of either name it did not make is never written
-over (`RuntimeReady=False NameConflict`), and one it cannot write, in a
-namespace that does not exist, say, holds the pods back as they are
-(`RuntimeReady=False BoxServiceAccountNotPublished`).
-
-**The way between them.** The operator wires each company's engine to the
-service:
-
-- **Trust.** The engine dials the service over https, which Crewlet requires
-  since every request carries the token and every box is made with its run's
-  credentials. The operator issues the service's certificate into the
-  Secret `<serviceName>-tls` in its namespace (`tls.crt`, `tls.key`,
-  `ca.crt`), for `<serviceName>.<namespace>.svc` and its `.cluster.local`
-  form, 90 days at a time, issued again a month before it lapses, from an
-  authority of two years that may vouch for those names alone: no other
-  name, and no IP address, URI or mailbox. The authority's key is kept in
-  the Secret `box-service-ca.<namespace>.<serviceName>` of the operator's
-  own namespace, never the service's, whose Secrets the service may read.
-  Each engine pod is given the authorities, the `box-service-ca.crt` of its
-  bootstrap Secret mounted at `/etc/crewlet/box-service-ca`, and
-  `SSL_CERT_DIR=/etc/ssl/certs:/etc/crewlet/box-service-ca`, so it trusts
-  the service beside the system's authorities; new authorities roll the
-  pods, which read them only at start. Half a year before an authority
-  lapses the operator makes the next one and gives it to the engines beside
-  it, and three months before, once the current one can no longer cover a
-  whole certificate, the next one issues the service's certificate: the
-  engines trusted it long before, so the hand-over interrupts no call. The
-  authority handed over from stays in `ca.crt`, its key dropped, for a
-  month more, so an engine pod that restarts on the new authorities still
-  trusts the certificate the service serves until it reads the new one. A
-  Secret of that name the operator did not make is the platform's own
-  certificate, from cert-manager say: the operator leaves it as it is and
-  gives the engines its `ca.crt`.
-- **Network.** Under `networkPolicy.mode: Isolated` the engine pods may
-  reach the service's namespace on its port, and the boxes namespace's
-  policy already admits a box to the engine's public port and nothing else
-  of the engine's.
-- **Rights.** The operator grants the service the company's boxes namespace,
-  and no other: a RoleBinding `crewlet-box-service` there binds the
-  ClusterRole `crewlet-box-runner` to the service's ServiceAccount, named as
-  its Service ([crewlet-sandboxd](#crewlet-sandboxd)). The manager needs the
-  box service rights for it, which the chart's `sandboxd.enabled` and
-  `config/sandboxd` install, and the `manager-writes` admission policy holds
-  every RoleBinding it writes to that one grant. A second policy installed
-  with those rights holds the grant's subjects to the ServiceAccount of the
-  service they install (`sandboxd.namespace`/`sandboxd.name`, or
-  `crewlet-sandboxd/crewlet-sandboxd`) alone, refusing a group, a user or
-  any other ServiceAccount itself, so the manager hands no one else the
-  right to run pods in a boxes namespace. It matches the manager as
-  `manager-writes` does, as a ServiceAccount of its name in whatever
-  namespace it was installed in, so it holds a manager installed under
-  another namespace too. A class that names another box service has its
-  grant refused and reported (`BoxServiceReported=False
-  BoxServiceNotBound`), and that service's own install binds it.
-- **Status.** The service reports each company in a ConfigMap of its
-  namespace, which the operator copies onto the Company every two minutes:
-  `status.boxService` (its boxes now, how many are paused and allowed, the
-  boxes made, the creates refused at capacity and the box-seconds), and
-  `BoxServiceReported`, `True` while the report is no more than three minutes
-  old ([Troubleshooting](../guides/troubleshooting.md)).
-
-### crewlet-sandboxd
-
-`crewlet-sandboxd` is the box service that ships with the operator, built
-from this repository as an image of its own
-(`ghcr.io/crewlet/crewlet-operator/sandboxd`, released with the operator).
-The chart installs it with `sandboxd.enabled: true`, in the namespace
-`sandboxd.namespace` (`crewlet-sandboxd`) as the Service, ServiceAccount and
-Deployment `sandboxd.name` (`crewlet-sandboxd`) on port 8443, with
-`sandboxd.maxBoxes` (20), `sandboxd.maxLease` (24h),
-`sandboxd.maxStreamsPerCompany` (16) and `sandboxd.maxExecTimeout` (29m),
-and the manager's box service rights; a class names it as
-`boxService.namespace` and `boxService.serviceName`. Without the
-chart, `config/sandboxd` installs the same, once its image is named:
-
-```sh
-cd config/sandboxd
-kustomize edit set image crewlet-sandboxd=ghcr.io/crewlet/crewlet-operator/sandboxd:<version>
-kubectl apply -k .
-```
-
-It serves the protocol over TLS with the certificate the operator issues
-once a class names it (above), which it reads again when it changes, and a
-NetworkPolicy admits the engine pods of the companies' workload namespaces
-alone to its port. One replica serves: it keeps each box's lease and each
-account's count itself, and a restart holds the engines' runs until it is
-back, which they wait out as a service that did not answer.
-
-**What it may do.** Its ServiceAccount reads the accounts and writes and
-removes their reports in its own namespace, and nothing else there. In a
-company's boxes namespace it may do what the ClusterRole
-`crewlet-box-runner` grants (make, read, patch and remove pods, exec into
-them, make Secrets), and only where the operator's RoleBinding binds the
-role to it: the service makes no pod and reads no Secret anywhere else, the
-company's workload namespace included.
-
-**A box** is a pod in its company's boxes namespace, named by the box's id,
-running the class's `image` under its `runtimeClassName`, requesting the
-box size it is limited to, as user 10001 (the engine image's) with the
-restricted Pod Security level's settings and no ServiceAccount token. Its
-home, `/home/user`, and `/tmp` are volumes of its own, and its environment,
-which holds the run's credentials, is a Secret the pod owns rather than its
-spec. Its first process is the service's agent, which an init container
-copies from the service's own image, so the box image needs only `sh` and
-the harnesses; every command, job and file of the protocol is an exec of
-that agent through the API server, never a connection to the box. A box
-whose pod no node has room for, or that the namespace's quota does not
-admit, is refused as at capacity, so give the boxes namespace's quota
-(`namespaces.perCompany.boxes.quota`) room for `maxBoxesPerCompany` boxes.
-
-**Limits and leases.** A create is refused as at capacity once the company
-has `maxBoxesPerCompany` boxes, or the service runs `--max-boxes` (20 unset)
-across every company, and the engine holds the run until a box goes. Every
-30 seconds the service removes each box no request touched for its lease,
-which the engine sets from its host grace and pause TTL, so a box an engine
-node left behind does not outlive it for long. A create whose lease, running
-or paused, is past `--max-lease` (24 hours unset) is refused as invalid,
-and logged with the leases asked for: raise it beside a pause TTL that
-needs more.
-
-Each company may run `--max-streams-per-company` operations (16 unset) in
-its boxes at once (commands, file reads and writes, pauses and resumes,
-each an exec through the API server); one past it is refused as at
-capacity, which the engine waits out. Code in a box runs as the user of
-the service's agent and can write to its output, so the service reads an
-operation's answer to about 3 MiB at most, `--max-answer-bytes` of answers
-across every company at once (32 MiB unset), and
-`--max-answer-bytes-per-company` of one company's (a quarter of it unset),
-and answers an operation past any of them unavailable: no box can grow the
-shared service's memory past its limit, and no company's boxes can take
-the room another company's answers are read in. Nor does the service wait
-on a box for ever: once an agent begins its answer it must finish it, and
-it must take each write the service makes to it, within `--stream-timeout`
-(a minute unset), and every operation ends at `--operation-timeout` (30
-minutes unset); one cut short either way is answered unavailable.
-
-A command runs for at most `--max-exec-timeout`
-(`sandboxd.maxExecTimeout`, 29 minutes). Set, it may be no longer than
-the operation timeout less the stream timeout, so the agent ends a command
-that runs on and still answers within the operation. Unset, it is that
-difference, or half the operation timeout when that is longer. A command whose own timeout is longer still runs, under that
-bound, and the service logs that it held it. If the bound ends it, it
-answers exit status 124, as for its own timeout, and its stderr names the
-bound and the timeout asked for:
-
-```text
-timed out after 29m0s, the longest the box service runs a command, short of the 45m0s asked for: run a longer command as a job
-```
-
-Run longer work as a job, or raise `--operation-timeout` and the bound
-together.
-
-**Reports.** On the same sweep it writes each company's report, a ConfigMap
-in its namespace named as the account and labelled
-`crewlet.ai/box-service-report: "true"`, whose `report.json` holds its boxes
-now, how many are paused, how many it may have, and its running totals:
-boxes made, creates refused at capacity, and the seconds its boxes existed.
-A restarted service carries the totals on from the reports, and the
-operator copies each onto its Company's status (above). A report names
-its account's UID, the Company's, so a Company created again under the
-same name starts totals of its own. Once an account is gone (its Company
-deleted, or its class no longer naming the service), the next sweep removes
-its report and stops counting its boxes toward `--max-boxes`.
+When the class stops setting `boxPods`, the operator withdraws the grant and
+deletes the box pods, their Secrets and its ConfigMap; when the Company is
+deleted it does the same once the engine has stopped, and keeps the Company
+and the boxes namespace until no box pod is left. Neither ever removes a
+finalizer: a pod a meter's finalizer holds stays until the meter releases it
+(`BoxesOpen=False`, `BoxPodsNotWithdrawn`). Every name, label and verb the
+engine, admission and a meter rely on is in [Box pods](../reference/box-pods.md).
 
 ---
 
