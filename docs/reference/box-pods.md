@@ -101,8 +101,10 @@ Company. The engine reads some of them and changes none.
   bound `pods`, `requests.cpu` and `requests.memory` here, allowing for
   boxes that request up to the ceiling, and `requests.ephemeral-storage` for
   their disk, which every box requests at the LimitRange's
-  `defaultRequest`; a `limits.*` entry smaller than one ceiling, or than one
-  box's disk limit, refuses every box. While a ceiling is reached (below), the operator sets `pods` to
+  `defaultRequest` (2Gi where the class names no disk, below); a `limits.*`
+  entry smaller than one ceiling, or than one box's disk limit (10Gi where
+  the class names no disk), refuses every box, so every run waits for room
+  that no box's end can free. While a ceiling is reached (below), the operator sets `pods` to
   `0`: Kubernetes then refuses every new box, and boxes already running
   finish. It does so for a Company its class no longer accepts too, whose
   engine runs on.
@@ -116,8 +118,8 @@ Company. The engine reads some of them and changes none.
   `ephemeral-storage` is a box's disk: its home, `/tmp` and state, the
   `emptyDir` volumes it writes on its node, since its root filesystem is
   read-only. The engine sets no disk of its own, so Kubernetes gives every
-  box a request of `defaultRequest` and a limit of `max`, which it makes the
-  default limit, as it admits the pod. Where the class names
+  box a request of `defaultRequest` and a limit of `default`, else `max`,
+  which the API server makes the default limit, as it admits the pod. Where the class names
   `ephemeral-storage` in none of `default`, `defaultRequest` and `max`, the
   operator gives every box a request of 2Gi and a limit of 10Gi: room for a
   clone, a build and a browser's shared memory, which Chromium keeps in
@@ -175,7 +177,9 @@ never asks for more than the LimitRange allows.
 
 Every engine pod is also given its company's Service on the public port as
 `CREWLET_MCP_BRIDGE_URL`, and as `CREWLET_SANDBOX_OTEL_RECEIVER_URL` where the
-class sends telemetry: the addresses a box reaches its engine at.
+class sends telemetry: the addresses a box reaches its engine at. No engine
+pod is given `CREWLET_BOX_GIT_URL`, Gitlet's address for a box, since the
+operator does not offer Gitlet ([below](#what-the-cell-does-not-run)).
 
 ### A seat's browser
 
@@ -184,12 +188,23 @@ which its harness drives through the box's own MCP server named `browser`
 (Crewlet's `role.sandbox.browser`). The engine runs it only in this cell, so
 its dry run refuses such a Seat, as `Invalid` on the Seat, under a class
 without `boxPods`, and on a model provider whose `webTools` is `Denied`. The
-box image then also holds Node.js 22 or later, npm and a Chromium.
+box image then also holds Node.js 22 or later, npm and a Chromium. A box's
+home starts empty, so each box's npm installs Playwright MCP into it: the
+boxes reach the npm registry or a mirror, or the image carries the whole
+locked npm cache
+([what the box must carry](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#what-the-box-must-carry)).
+Where neither holds, the engine withholds the browser from every run.
 
 Chromium runs with its own sandbox unless the class's
-`boxPods.chromiumSandbox` is `Waived`, which runs it with `--no-sandbox`:
-waive it only where `runtimeClassName` names a sandboxed runtime, which the
-operator cannot check. The operator writes `chromium_sandbox: waived` only
+`boxPods.chromiumSandbox` is `Waived`, which runs it with `--no-sandbox`.
+Waived, a page that exploits Chromium's renderer runs as the box's user,
+beside the run's credentials and workspace, and the RuntimeClass only keeps
+it off the node and away from other boxes. Waive it only where
+`runtimeClassName` names a sandboxed runtime (gVisor, Kata Containers),
+which the operator cannot check. Required, where the runtime's default
+seccomp profile refuses the user namespaces Chromium's sandbox makes, as it
+does on many runtimes, the engine withholds the browser from each run with
+the cause `seccomp`, and the run goes on without it. The operator writes `chromium_sandbox: waived` only
 while one of the company's seats has a browser and launches a box, on a
 model provider or on a fleet with a member, since the engine refuses a
 `chromium_sandbox` no browser seat's box reads, and never writes
@@ -205,12 +220,12 @@ host keeps (`auth.mode: subscription` on a harness that keeps one): a login
 file never leaves the engine host, so such an entry needs a key.
 
 The operator does not check this itself: the engine refuses such a document
-as it refuses any it cannot run. One more it accepts and does not run:
+as it refuses any it cannot run.
 
-- a code check on Gitlet, the engine's own git host: Gitlet is accepted,
-  but no check runs, since a check runs in a container made from
-  `providers.sandbox.local.image` and the document sets no `local` block;
-  the engine says so on each check.
+Gitlet, the engine's own git host, is not offered (`engineConfig` may not set
+`code`), so no code check runs in this cell. The engine makes a dry-run
+create of a box pod only to ask whether a check's box has room, so it makes
+none here either.
 
 ## A box pod
 
