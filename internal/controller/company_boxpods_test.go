@@ -211,12 +211,10 @@ func TestBoxCeilingsDecidedPassesWhatTheCeilingsDecide(t *testing.T) {
 // boxPod is a box pod of the engine's labels created at created, in phase.
 func boxPod(name string, created time.Time, phase corev1.PodPhase) *corev1.Pod {
 	return &corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
-			Namespace: boxPodsTestBoxes, Name: name, UID: types.UID("uid-" + name),
-			CreationTimestamp: metav1.Time{Time: created},
-			Labels:            map[string]string{managedByLabel: boxManagedBy, componentLabel: boxComponent},
-		},
-		Status: corev1.PodStatus{Phase: phase},
+		Namespace: boxPodsTestBoxes, Name: name, UID: types.UID("uid-" + name),
+		CreationTimestamp: metav1.Time{Time: created},
+		Labels:            map[string]string{managedByLabel: boxManagedBy, componentLabel: boxComponent},
+		Status:            corev1.PodStatus{Phase: phase},
 	}
 }
 
@@ -230,6 +228,7 @@ func boxPod(name string, created time.Time, phase corev1.PodPhase) *corev1.Pod {
 // already being deleted, or list without the box labels, and this fails.
 func TestABoxPodThatFinishedOrNeverStartedIsSwept(t *testing.T) {
 	t.Parallel()
+	const foreign = "foreign"
 	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	ago := func(d time.Duration) time.Time { return now.Add(-d) }
 	terminated := func(pod *corev1.Pod, at time.Time) *corev1.Pod {
@@ -250,7 +249,7 @@ func TestABoxPodThatFinishedOrNeverStartedIsSwept(t *testing.T) {
 	deleting := terminated(boxPod("deleting", ago(3*time.Hour), corev1.PodSucceeded), ago(time.Hour))
 	deleting.DeletionTimestamp = &metav1.Time{Time: ago(time.Hour)}
 	deleting.Finalizers = []string{"meter.example.com/recorded"}
-	other := terminated(boxPod("other", ago(3*time.Hour), corev1.PodSucceeded), ago(time.Hour))
+	other := terminated(boxPod(foreign, ago(3*time.Hour), corev1.PodSucceeded), ago(time.Hour))
 	other.Labels = map[string]string{managedByLabel: "someone-else", componentLabel: boxComponent}
 
 	objects := []client.Object{finishedLongAgo, finishedLately, failedUnstarted, pendingLong, pendingLately, running, deleting, other}
@@ -258,7 +257,7 @@ func TestABoxPodThatFinishedOrNeverStartedIsSwept(t *testing.T) {
 		if pod, ok := obj.(*corev1.Pod); ok && boxPodExpired(pod, now) != slices.Contains(
 			// The other labels' pod is as old as an expired one: only the
 			// sweep's selector keeps it.
-			[]string{"finished-long-ago", "failed-unstarted", "pending-long", "other"}, pod.Name) {
+			[]string{"finished-long-ago", "failed-unstarted", "pending-long", foreign}, pod.Name) {
 			t.Errorf("box pod %s expired = %v", pod.Name, boxPodExpired(pod, now))
 		}
 	}
@@ -271,7 +270,7 @@ func TestABoxPodThatFinishedOrNeverStartedIsSwept(t *testing.T) {
 	if err := cluster.List(context.Background(), left, client.InNamespace(boxPodsTestBoxes)); err != nil {
 		t.Fatal(err)
 	}
-	var names []string
+	names := make([]string, 0, len(left.Items))
 	for _, pod := range left.Items {
 		names = append(names, pod.Name)
 		if pod.Name == "deleting" && !slices.Equal(pod.Finalizers, deleting.Finalizers) {
@@ -279,7 +278,7 @@ func TestABoxPodThatFinishedOrNeverStartedIsSwept(t *testing.T) {
 		}
 	}
 	slices.Sort(names)
-	if want := []string{"deleting", "finished-lately", "other", "pending-lately", "running"}; !slices.Equal(names, want) {
+	if want := []string{"deleting", "finished-lately", foreign, "pending-lately", "running"}; !slices.Equal(names, want) {
 		t.Errorf("after the sweep the boxes namespace holds %v, want %v", names, want)
 	}
 }
@@ -302,10 +301,11 @@ func TestTheBoxEngineRoleGrantsTheContractAlone(t *testing.T) {
 	if err := yaml.UnmarshalStrict(raw, role); err != nil {
 		t.Fatal(err)
 	}
+	const get, create = "get", "create"
 	want := []rbacv1.PolicyRule{
-		{APIGroups: []string{""}, Resources: []string{"pods"}, Verbs: []string{"get", "list", "watch", "create", "delete"}},
-		{APIGroups: []string{""}, Resources: []string{"secrets"}, Verbs: []string{"get", "create"}},
-		{APIGroups: []string{""}, Resources: []string{"configmaps"}, ResourceNames: []string{boxLimitsName}, Verbs: []string{"get"}},
+		{APIGroups: []string{""}, Resources: []string{"pods"}, Verbs: []string{get, "list", "watch", create, "delete"}},
+		{APIGroups: []string{""}, Resources: []string{"secrets"}, Verbs: []string{get, create}},
+		{APIGroups: []string{""}, Resources: []string{"configmaps"}, ResourceNames: []string{boxLimitsName}, Verbs: []string{get}},
 	}
 	if role.Name != BoxEngineRole || role.AggregationRule != nil || !equality.Semantic.DeepEqual(role.Rules, want) {
 		t.Errorf("ClusterRole %s grants %+v (aggregation %v), want exactly %+v", role.Name, role.Rules, role.AggregationRule, want)

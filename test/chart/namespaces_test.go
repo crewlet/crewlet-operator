@@ -31,6 +31,7 @@ const (
 	verbCreate    = "create"
 	verbList      = "list"
 	verbPatch     = "patch"
+	verbUpdate    = "update"
 	verbDelete    = "delete"
 	// objectGroup and objectResource are the kind of a class's objects the
 	// suite's chart grants the manager (companyNamespaces.objectRules).
@@ -196,7 +197,8 @@ func TestOnlyTheOperatorLabelsACompanysNamespace(t *testing.T) {
 	role := &rbacv1.ClusterRole{
 		Name: namespaceUser,
 		Rules: []rbacv1.PolicyRule{{
-			APIGroups: []string{""}, Resources: []string{"namespaces"}, Verbs: []string{verbCreate, "update", verbGet, "delete"},
+			APIGroups: []string{""}, Resources: []string{"namespaces"},
+			Verbs: []string{verbCreate, verbUpdate, verbGet, verbDelete},
 		}},
 	}
 	binding := &rbacv1.ClusterRoleBinding{

@@ -25,6 +25,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
 	rbacv1ac "k8s.io/client-go/applyconfigurations/rbac/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -1761,19 +1762,13 @@ var _ = Describe("A class's per-company namespaces", func() {
 	// usage-meter: the total compute and a total of the meter's own.
 	meter := func(c *crewletaiv1alpha1.Company, spent, committed int64) {
 		GinkgoHelper()
-		total := func(name string, spent, committed int64) map[string]any {
-			return map[string]any{"name": name, "windowStart": "2026-12-01T00:00:00Z", "spent": spent, "committed": committed}
-		}
-		u := &unstructured.Unstructured{Object: map[string]any{
-			"apiVersion": crewletaiv1alpha1.GroupVersion.String(), "kind": "Company",
-			"metadata": map[string]any{"name": c.Name, "namespace": c.Namespace},
-			"status": map[string]any{"meter": map[string]any{
-				"observedAt": "2026-12-05T10:00:00Z",
-				"totals":     []any{total("compute", spent, committed), total("box-seconds", 1<<40, 0)},
-				"pending":    []any{map[string]any{"uid": "0f6c1d2e-pod"}},
-			}},
-		}}
-		Expect(k8sClient.Status().Apply(ctx, client.ApplyConfigurationFromUnstructured(u),
+		apply := fmt.Sprintf(`{"apiVersion": %q, "kind": "Company", "metadata": {"name": %q, "namespace": %q},
+			"status": {"meter": {"observedAt": "2026-12-05T10:00:00Z", "totals": [
+				{"name": "compute", "windowStart": "2026-12-01T00:00:00Z", "spent": %d, "committed": %d},
+				{"name": "box-seconds", "windowStart": "2026-12-01T00:00:00Z", "spent": %d, "committed": 0}],
+				"pending": [{"uid": "0f6c1d2e-pod"}]}}}`,
+			crewletaiv1alpha1.GroupVersion.String(), c.Name, c.Namespace, spent, committed, int64(1)<<40)
+		Expect(k8sClient.Status().Patch(ctx, c.DeepCopy(), client.RawPatch(types.ApplyPatchType, []byte(apply)),
 			client.FieldOwner(usageMeterManager), client.ForceOwnership)).To(Succeed())
 	}
 	boxesOpenOf := func(c *crewletaiv1alpha1.Company) *metav1.Condition {
@@ -1882,7 +1877,7 @@ var _ = Describe("A class's per-company namespaces", func() {
 		Expect(got.Status.Meter.Pending).To(Equal([]crewletaiv1alpha1.BoxMeterPending{{UID: "0f6c1d2e-pod"}}))
 		var meterOwners []string
 		for _, entry := range got.ManagedFields {
-			if entry.Subresource == "status" && entry.FieldsV1 != nil && strings.Contains(string(entry.FieldsV1.Raw), `"f:meter"`) {
+			if entry.Subresource == "status" && entry.FieldsV1 != nil && strings.Contains(entry.FieldsV1.GetRawString(), `"f:meter"`) {
 				meterOwners = append(meterOwners, entry.Manager)
 			}
 		}
@@ -1902,7 +1897,7 @@ var _ = Describe("A class's per-company namespaces", func() {
 		Expect(dataStatefulSetsOf(got)).To(HaveLen(1))
 
 		updateLive(class, func(class *crewletaiv1alpha1.EngineClass) {
-			class.Spec.AllowedNamespaces = &metav1.LabelSelector{MatchLabels: map[string]string{"example.com/records": "no"}}
+			class.Spec.AllowedNamespaces = &metav1.LabelSelector{MatchLabels: map[string]string{"example.com/admits": "nobody"}}
 		})
 		meter(c, 90, 10)
 		got = reconciled(c)
@@ -1930,10 +1925,8 @@ var _ = Describe("A class's per-company namespaces", func() {
 	boxPodIn := func(boxes string, class *crewletaiv1alpha1.EngineClass, finalizers ...string) *corev1.Pod {
 		GinkgoHelper()
 		pod := &corev1.Pod{
-			ObjectMeta: metav1.ObjectMeta{
-				Namespace: boxes, Name: "box-0123456789ab", Finalizers: finalizers,
-				Labels: map[string]string{managedByLabel: boxManagedBy, componentLabel: boxComponent},
-			},
+			Namespace: boxes, Name: "box-0123456789ab", Finalizers: finalizers,
+			Labels: map[string]string{managedByLabel: boxManagedBy, componentLabel: boxComponent},
 			Spec: corev1.PodSpec{
 				SecurityContext: &corev1.PodSecurityContext{
 					RunAsNonRoot:   new(true),
@@ -1958,10 +1951,8 @@ var _ = Describe("A class's per-company namespaces", func() {
 		got := reconciled(c)
 		_, boxes := namesOf(got, class)
 		pod := boxPodIn(boxes, class)
-		Expect(k8sClient.Create(ctx, &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Namespace: boxes, Name: pod.Name, Labels: pod.Labels},
-		})).To(Succeed())
-		unlabelled := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: boxes, Name: "someone-elses"}}
+		Expect(k8sClient.Create(ctx, &corev1.Secret{Namespace: boxes, Name: pod.Name, Labels: pod.Labels})).To(Succeed())
+		unlabelled := &corev1.Secret{Namespace: boxes, Name: "someone-elses"}
 		Expect(k8sClient.Create(ctx, unlabelled)).To(Succeed())
 
 		updateLive(class, func(class *crewletaiv1alpha1.EngineClass) { class.Spec.BoxPods = crewletaiv1alpha1.BoxPodsSettings{} })
@@ -1971,7 +1962,7 @@ var _ = Describe("A class's per-company namespaces", func() {
 			obj  client.Object
 		}{
 			{BoxEngineRole, &rbacv1.RoleBinding{}}, {boxLimitsName, &corev1.ConfigMap{}},
-			{"box-0123456789ab", &corev1.Pod{}}, {"box-0123456789ab", &corev1.Secret{}},
+			{pod.Name, &corev1.Pod{}}, {pod.Name, &corev1.Secret{}},
 		} {
 			err := k8sClient.Get(ctx, client.ObjectKey{Namespace: boxes, Name: gone.name}, gone.obj)
 			Expect(apierrors.IsNotFound(err)).To(BeTrue(), "%T %s is still there", gone.obj, gone.name)

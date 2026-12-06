@@ -28,7 +28,15 @@ const (
 )
 
 // boxLabels are the labels the engine gives a box pod and its Secret.
-var boxLabels = map[string]string{"app.kubernetes.io/managed-by": "crewlet", "app.kubernetes.io/component": "box"}
+var boxLabels = map[string]string{labelManagedBy: boxManagedBy, labelComponent: "box"}
+
+// The labels the engine and the operator mark what they make with, and the
+// engine's value of the first.
+const (
+	labelManagedBy = "app.kubernetes.io/managed-by"
+	labelComponent = "app.kubernetes.io/component"
+	boxManagedBy   = "crewlet"
+)
 
 // boxEngineBinding is the RoleBinding the operator writes in a company's
 // boxes namespace, granting the company's engine in workload the box engine
@@ -98,19 +106,19 @@ func TestTheEngineMayManageOnlyItsOwnBoxes(t *testing.T) {
 		}
 	}
 	for _, a := range []ask{
-		{boxes, "update", pods, "", ""}, {boxes, verbPatch, pods, "", ""},
+		{boxes, verbUpdate, pods, "", ""}, {boxes, verbPatch, pods, "", ""},
 		{boxes, verbCreate, pods, "exec", ""}, {boxes, verbCreate, pods, "attach", ""},
 		{boxes, verbCreate, pods, "portforward", ""}, {boxes, verbPatch, pods, "ephemeralcontainers", ""},
 		{boxes, verbGet, pods, "log", ""}, {boxes, verbCreate, pods, "eviction", ""},
 		{boxes, verbList, secrets, "", ""}, {boxes, "watch", secrets, "", ""},
-		{boxes, verbDelete, secrets, "", ""}, {boxes, "update", secrets, "", ""},
+		{boxes, verbDelete, secrets, "", ""}, {boxes, verbUpdate, secrets, "", ""},
 		{boxes, verbGet, configMaps, "", "kube-root-ca.crt"}, {boxes, verbList, configMaps, "", ""},
 		{boxes, verbPatch, configMaps, "", boxLimits},
 		{boxes, verbCreate, schema.GroupResource{Group: rbacv1.GroupName, Resource: "rolebindings"}, "", ""},
 		{boxes, verbPatch, schema.GroupResource{Resource: "resourcequotas"}, "", ""},
 		{boxes, verbDelete, schema.GroupResource{Group: "networking.k8s.io", Resource: "networkpolicies"}, "", ""},
 		{workload, verbCreate, pods, "", ""}, {workload, verbGet, secrets, "", "box-0123456789ab"},
-		{"default", verbCreate, pods, "", ""},
+		{defaultSA, verbCreate, pods, "", ""},
 	} {
 		if allowedNamed(t, engine, a.namespace, a.verb, a.resource, a.subresource, a.name) {
 			t.Errorf("the engine may %s %s %s/%s %s", a.verb, a.resource.Resource, a.subresource, a.name, a.namespace)
@@ -278,7 +286,7 @@ func TestManagerSweepsTheEnginesBoxesFromABoxesNamespaceAlone(t *testing.T) {
 		expect(t, m.Delete(ctx, pod(boxes, "box-0123456789ab", boxLabels)), "")
 		expect(t, m.Delete(ctx, secret(boxes, "box-0123456789ab", boxLabels)), "")
 	})
-	notABox := map[string]string{"app.kubernetes.io/managed-by": "crewlet", "app.kubernetes.io/component": "data"}
+	notABox := map[string]string{labelManagedBy: boxManagedBy, labelComponent: "data"}
 	for name, obj := range map[string]client.Object{
 		"a box Secret in a workload namespace":           secret(workload, "box-0123456789ac", boxLabels),
 		"a box pod in a workload namespace":              pod(workload, "box-0123456789ac", boxLabels),

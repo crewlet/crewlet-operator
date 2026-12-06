@@ -17,6 +17,14 @@ import (
 const boxPodsImage = "registry.example.com/crewlet-box@sha256:" +
 	"3f1c9e2a4b5d6c7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e"
 
+// The RuntimeClass the box pods run under, and the taint of the box nodes
+// and its value.
+const (
+	boxRuntime  = "gvisor"
+	boxTaint    = "example.com/boxes"
+	boxTaintSet = "yes"
+)
+
 // boxPods gives a class per-company namespaces whose boxes namespace sizes a
 // box, and box pods with the fields the API requires, then mutate's changes.
 func boxPods(mutate ...func(*v1.EngineClass)) func(*v1.EngineClass) {
@@ -33,7 +41,7 @@ func boxPods(mutate ...func(*v1.EngineClass)) func(*v1.EngineClass) {
 		})(c)
 		c.Spec.BoxPods = v1.BoxPodsSettings{
 			Image:            boxPodsImage,
-			RuntimeClassName: "gvisor",
+			RuntimeClassName: boxRuntime,
 			APIServer:        v1.BoxPodsAPIServer{CIDRs: []string{"10.96.0.1/32"}},
 		}
 		for _, m := range mutate {
@@ -54,9 +62,10 @@ func TestEngineClassBoxPods(t *testing.T) {
 		msgExists     = "a toleration with operator Exists tolerates any value, so it takes none"
 		msgCIDRs      = "apiServer.cidrs must be canonical CIDRs"
 		msgMode       = "boxPods needs namespaces mode PerCompany"
-		msgSize       = "boxPods needs namespaces.perCompany.boxes.containers.defaultRequest and max to each give cpu and memory"
-		msgCPU        = "boxPods needs namespaces.perCompany.boxes.containers.defaultRequest.cpu above 0"
-		msgMemory     = "boxPods needs namespaces.perCompany.boxes.containers.defaultRequest.memory of at least 512Mi"
+		msgSize       = "boxPods needs namespaces.perCompany.boxes.containers.defaultRequest and max to each give " +
+			"cpu and memory"
+		msgCPU    = "boxPods needs namespaces.perCompany.boxes.containers.defaultRequest.cpu above 0"
+		msgMemory = "boxPods needs namespaces.perCompany.boxes.containers.defaultRequest.memory of at least 512Mi"
 	)
 	box := func(mutate func(*v1.BoxPodsSettings)) func(*v1.EngineClass) {
 		return boxPods(func(c *v1.EngineClass) { mutate(&c.Spec.BoxPods) })
@@ -76,7 +85,10 @@ func TestEngineClassBoxPods(t *testing.T) {
 			mutate: box(func(b *v1.BoxPodsSettings) {
 				b.NodeSelector = map[string]string{"example.com/pool": "boxes"}
 				b.Tolerations = []v1.BoxPodToleration{
-					{Key: "example.com/boxes", Operator: v1.BoxPodTolerationEqual, Value: "true", Effect: v1.BoxPodTaintEffect(corev1.TaintEffectNoSchedule)},
+					{
+						Key: boxTaint, Operator: v1.BoxPodTolerationEqual, Value: boxTaintSet,
+						Effect: v1.BoxPodTaintEffect(corev1.TaintEffectNoSchedule),
+					},
 					{Operator: v1.BoxPodTolerationExists, Effect: v1.BoxPodTaintEffect(corev1.TaintEffectNoExecute)},
 				}
 				b.MaxRunSeconds = 600
@@ -133,7 +145,7 @@ func TestEngineClassBoxPods(t *testing.T) {
 		{
 			name:   "a finalizer named twice is refused",
 			mutate: box(func(b *v1.BoxPodsSettings) { b.Finalizers = []string{"a.example.com/x", "a.example.com/x"} }),
-			want:   "Duplicate value",
+			want:   msgDuplicate,
 		},
 		{
 			name: "five finalizers are refused",
@@ -147,21 +159,21 @@ func TestEngineClassBoxPods(t *testing.T) {
 		{
 			name: "operator Equal without a key is refused",
 			mutate: box(func(b *v1.BoxPodsSettings) {
-				b.Tolerations = []v1.BoxPodToleration{{Operator: v1.BoxPodTolerationEqual, Value: "true"}}
+				b.Tolerations = []v1.BoxPodToleration{{Operator: v1.BoxPodTolerationEqual, Value: boxTaintSet}}
 			}),
 			want: msgEqual,
 		},
 		{
 			name: "a toleration without an operator is refused",
 			mutate: box(func(b *v1.BoxPodsSettings) {
-				b.Tolerations = []v1.BoxPodToleration{{Key: "example.com/boxes", Value: "true"}}
+				b.Tolerations = []v1.BoxPodToleration{{Key: boxTaint, Value: boxTaintSet}}
 			}),
 			want: "spec.boxPods.tolerations[0].operator: Required value",
 		},
 		{
 			name: "operator Exists with a value is refused",
 			mutate: box(func(b *v1.BoxPodsSettings) {
-				b.Tolerations = []v1.BoxPodToleration{{Key: "example.com/boxes", Operator: v1.BoxPodTolerationExists, Value: "x"}}
+				b.Tolerations = []v1.BoxPodToleration{{Key: boxTaint, Operator: v1.BoxPodTolerationExists, Value: "x"}}
 			}),
 			want: msgExists,
 		},
@@ -189,7 +201,7 @@ func TestEngineClassBoxPods(t *testing.T) {
 			name: "box pods without per-company namespaces are refused",
 			mutate: func(c *v1.EngineClass) {
 				c.Spec.BoxPods = v1.BoxPodsSettings{
-					Image: boxPodsImage, RuntimeClassName: "gvisor",
+					Image: boxPodsImage, RuntimeClassName: boxRuntime,
 					APIServer: v1.BoxPodsAPIServer{CIDRs: []string{"10.96.0.1/32"}},
 				}
 			},
@@ -282,7 +294,7 @@ func TestCompanyBoxCeilings(t *testing.T) {
 				c[1].Name = c[0].Name
 				return c
 			}),
-			want: "Duplicate value",
+			want: msgDuplicate,
 		},
 		{
 			name: "a name in capitals is refused",
@@ -295,7 +307,7 @@ func TestCompanyBoxCeilings(t *testing.T) {
 		{
 			name: "nine ceilings are refused",
 			mutate: ceilings(func([]v1.BoxCeiling) []v1.BoxCeiling {
-				var out []v1.BoxCeiling
+				out := make([]v1.BoxCeiling, 0, 9)
 				for i := range 9 {
 					out = append(out, ceiling(fmt.Sprintf("c%d", i), 1))
 				}
@@ -338,9 +350,9 @@ func TestCompanyBoxMeterStatus(t *testing.T) {
 		{name: "a negative committed is refused", mutate: func(m *v1.BoxMeter) { m.Totals[1].Committed = new(int64(-1)) },
 			want: "status.meter.totals[1].committed"},
 		{name: "a total named twice is refused", mutate: func(m *v1.BoxMeter) { m.Totals[1].Name = "compute" },
-			want: "Duplicate value"},
+			want: msgDuplicate},
 		{name: "a pending pod named twice is refused",
-			mutate: func(m *v1.BoxMeter) { m.Pending = append(m.Pending, m.Pending[0]) }, want: "Duplicate value"},
+			mutate: func(m *v1.BoxMeter) { m.Pending = append(m.Pending, m.Pending[0]) }, want: msgDuplicate},
 		{name: "257 pending pods are refused", mutate: func(m *v1.BoxMeter) {
 			m.Pending = nil
 			for j := range 257 {

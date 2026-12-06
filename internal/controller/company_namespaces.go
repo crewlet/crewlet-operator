@@ -846,7 +846,7 @@ func (r *CompanyReconciler) namespacesNotDeleted(ctx context.Context, c *crewlet
 		"Give the manager its company namespace rights again (the chart's companyNamespaces.enabled, or " +
 		"config/company-namespaces): they must stay while any Company of a class with namespaces mode PerCompany exists. " +
 		ended(cause.Error())
-	result, err := r.keepDeleted(ctx, c, metav1.Condition{
+	result, err := r.keepDeleted(ctx, c, &metav1.Condition{
 		Type: crewletaiv1alpha1.ConditionNamespacesReady, Status: metav1.ConditionFalse,
 		Reason: crewletaiv1alpha1.ReasonNamespacesNotDeleted, Message: message,
 	}, forbiddenRetry)
@@ -862,11 +862,11 @@ func (r *CompanyReconciler) namespacesNotDeleted(ctx context.Context, c *crewlet
 // it again after again. A condition that says nothing new is not written
 // again.
 func (r *CompanyReconciler) keepDeleted(
-	ctx context.Context, c *crewletaiv1alpha1.Company, condition metav1.Condition, again time.Duration,
+	ctx context.Context, c *crewletaiv1alpha1.Company, condition *metav1.Condition, again time.Duration,
 ) (ctrl.Result, error) {
 	base := c.DeepCopy()
 	condition.ObservedGeneration = c.Generation
-	if !meta.SetStatusCondition(&c.Status.Conditions, condition) {
+	if !meta.SetStatusCondition(&c.Status.Conditions, *condition) {
 		return ctrl.Result{RequeueAfter: again}, nil
 	}
 	if err := r.Status().Patch(ctx, c, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {

@@ -291,9 +291,8 @@ func boxLimitsJSON(c *crewletaiv1alpha1.Company) ([]byte, error) {
 func boxGuards(
 	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, boxes string,
 ) ([]runtime.ApplyConfiguration, error) {
-	guards := []runtime.ApplyConfiguration{
-		guardQuota(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes, boxesQuota(c, class)),
-	}
+	guards := make([]runtime.ApplyConfiguration, 0, 2)
+	guards = append(guards, guardQuota(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes, boxesQuota(c, class)))
 	if !render.UsesBoxPods(class) {
 		return guards, nil
 	}
@@ -536,7 +535,7 @@ func (r *CompanyReconciler) releaseBoxes(ctx context.Context, c *crewletaiv1alph
 	if err != nil || left.message == "" {
 		return false, ctrl.Result{}, err
 	}
-	result, err := r.keepDeleted(ctx, c, metav1.Condition{
+	result, err := r.keepDeleted(ctx, c, &metav1.Condition{
 		Type: crewletaiv1alpha1.ConditionBoxesOpen, Status: metav1.ConditionFalse,
 		Reason: crewletaiv1alpha1.ReasonBoxPodsNotWithdrawn, Message: left.message,
 	}, left.again)
@@ -696,16 +695,18 @@ func boxPodExpired(pod *corev1.Pod, now time.Time) bool {
 		return now.Sub(boxPodFinishedAt(pod)) > boxFinishedTTL
 	case corev1.PodPending:
 		return now.Sub(pod.CreationTimestamp.Time) > boxPendingTTL
+	default:
+		return false
 	}
-	return false
 }
 
 // boxPodFinishedAt is when a finished pod finished: its containers' latest
 // end, else its conditions' latest change, else its creation.
 func boxPodFinishedAt(pod *corev1.Pod) time.Time {
 	var at time.Time
-	for _, s := range slices.Concat(pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses) {
-		if t := s.State.Terminated; t != nil && t.FinishedAt.After(at) {
+	statuses := slices.Concat(pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses)
+	for i := range statuses {
+		if t := statuses[i].State.Terminated; t != nil && t.FinishedAt.After(at) {
 			at = t.FinishedAt.Time
 		}
 	}
