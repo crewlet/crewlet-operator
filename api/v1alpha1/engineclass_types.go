@@ -758,7 +758,7 @@ type IngressExposure struct {
 }
 
 // WebhookExposureMode is how vendors' webhooks reach a company's engine.
-// +kubebuilder:validation:Enum=Gateway;Ingress;External;None
+// +kubebuilder:validation:Enum=Gateway;Ingress;APIHost;External;None
 type WebhookExposureMode string
 
 // The webhook exposure modes.
@@ -768,6 +768,14 @@ const (
 	WebhookExposureGateway WebhookExposureMode = "Gateway"
 	// WebhookExposureIngress does the same with an Ingress.
 	WebhookExposureIngress WebhookExposureMode = "Ingress"
+	// WebhookExposureAPIHost routes the one path prefix /webhooks/ on the
+	// host of the class's API route to the public listener, through the
+	// API's Gateways or Ingress, and leaves every other path of that host
+	// to the API, which vendors must then be able to reach. The API's host
+	// when the operator first reconciles a company under this mode keeps
+	// its webhooks for as long as the Company exists, should the API's host
+	// move (ADR-0015).
+	WebhookExposureAPIHost WebhookExposureMode = "APIHost"
 	// WebhookExposureExternal creates nothing public: something outside the
 	// operator (a relay, an API gateway) forwards to the public port of the
 	// engine's Service, and each Company states the address it is reached
@@ -785,7 +793,9 @@ const (
 // other path as one nothing serves; the admin API, the dashboard and the
 // probes are on the API port, which this never reaches. A seat's executor run
 // never comes this way: its box calls the seat's tools and sends its traces
-// to its own engine pod's listener, on loopback.
+// to its own engine pod's listener, on loopback. So under mode APIHost, where
+// the webhooks share the API route's host, only /webhooks/ of it reaches the
+// public listener, and the box's routes are not routed at all.
 // +kubebuilder:validation:XValidation:rule="self.mode == 'Gateway' ? has(self.gateway) : !has(self.gateway)",message="gateway is required with mode Gateway and not allowed otherwise"
 // +kubebuilder:validation:XValidation:rule="self.mode == 'Ingress' ? has(self.ingress) : !has(self.ingress)",message="ingress is required with mode Ingress and not allowed otherwise"
 // +kubebuilder:validation:XValidation:rule="self.mode == 'External' || !has(self.external)",message="external is allowed with mode External only"
@@ -992,6 +1002,7 @@ type ArtifactExposure struct {
 // ExposureSettings is how a class's companies are reached.
 // +kubebuilder:validation:MinProperties=1
 // +kubebuilder:validation:XValidation:rule="!has(self.webhooks) || !has(self.api) || !has(self.webhooks.hostname) || !has(self.api.hostname) || self.webhooks.hostname != self.api.hostname",message="webhooks.hostname and api.hostname must differ: both routes take every path of their host, and the public host must reach the public listener alone"
+// +kubebuilder:validation:XValidation:rule="!has(self.webhooks) || !has(self.webhooks.mode) || self.webhooks.mode != 'APIHost' || (has(self.api) && has(self.api.mode) && self.api.mode in ['Gateway', 'Ingress'])",message="webhooks.mode APIHost needs api.mode Gateway or Ingress: the webhooks arrive on the API route's host"
 // +kubebuilder:validation:XValidation:rule="!has(self.artifacts) || !has(self.artifacts.hostname) || ((!has(self.api) || !has(self.api.hostname) || (self.api.hostname != self.artifacts.hostname && !self.api.hostname.endsWith('.' + self.artifacts.hostname))) && (!has(self.webhooks) || !has(self.webhooks.hostname) || (self.webhooks.hostname != self.artifacts.hostname && !self.webhooks.hostname.endsWith('.' + self.artifacts.hostname))))",message="artifacts.hostname must differ from api.hostname and webhooks.hostname, and neither may be under it: an artifact must never be served where the API's session runs, and Crewlet refuses an artifact origin whose host is the API's or a parent of it"
 type ExposureSettings struct {
 	// webhooks is how vendors' webhooks reach the engine.

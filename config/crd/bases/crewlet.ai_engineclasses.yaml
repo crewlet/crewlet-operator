@@ -1850,6 +1850,7 @@ spec:
                         enum:
                         - Gateway
                         - Ingress
+                        - APIHost
                         - External
                         - None
                         type: string
@@ -1874,6 +1875,11 @@ spec:
                     the public listener alone'
                   rule: '!has(self.webhooks) || !has(self.api) || !has(self.webhooks.hostname)
                     || !has(self.api.hostname) || self.webhooks.hostname != self.api.hostname'
+                - message: 'webhooks.mode APIHost needs api.mode Gateway or Ingress:
+                    the webhooks arrive on the API route''s host'
+                  rule: '!has(self.webhooks) || !has(self.webhooks.mode) || self.webhooks.mode
+                    != ''APIHost'' || (has(self.api) && has(self.api.mode) && self.api.mode
+                    in [''Gateway'', ''Ingress''])'
                 - message: 'artifacts.hostname must differ from api.hostname and webhooks.hostname,
                     and neither may be under it: an artifact must never be served
                     where the API''s session runs, and Crewlet refuses an artifact

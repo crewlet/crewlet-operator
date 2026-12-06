@@ -926,6 +926,12 @@ const (
 	// in spec.exposure.publicBaseURL.
 	ReasonPublicBaseURLMissing = "PublicBaseURLMissing"
 
+	// ReasonPublicBaseURLNotRouted is Exposed=False when the class's
+	// webhooks.mode is APIHost and the Company's spec.exposure.publicBaseURL
+	// is on the host the webhooks are routed on but under a path, which the
+	// route does not send to the public listener.
+	ReasonPublicBaseURLNotRouted = "PublicBaseURLNotRouted"
+
 	// ReasonNotExposed is Healthy=False on an integration that needs inbound
 	// delivery when the company has no public address
 	// (status.endpoints.publicBaseURL).
