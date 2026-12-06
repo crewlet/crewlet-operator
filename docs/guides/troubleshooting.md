@@ -138,12 +138,10 @@ with your last change yet.
 | | False | `UsageTotalsUnserved` | The engine does not announce `operate.usage_totals`: it is a version that serves no usage totals. An engine that does is read once it runs. |
 | | False | `UsageTotalsWentBack` | Under the source and epoch `status.usageTotals` holds, the engine answered a total below the one held, or no longer lists a meter held. The answer is not recorded, so no total there decreases, and none is until the engine lists every meter held again or begins a new epoch ([Usage totals](../concepts/runtime.md#usage-totals)). |
 | | Unknown | `UsageTotalsNotReported` | A read was due and could not be made or failed: the engine does not run or is rolling out (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), or its answer could not be read or broke the contract. `status.usageTotals` keeps the last answer, whose `observedAt` the message names. |
-| `BoxesOpen` | True | `NoCeilings` | The class sets `spec.boxPods` and the Company sets no `spec.boxCeilings`: the boxes namespace's quota alone bounds its boxes. Only while the class sets `spec.boxPods`, and after that, or once the Company is deleted, until what the engine was granted and made in the boxes namespace is gone. Not part of `Ready`. |
-| | True | `WithinCeilings` | Every ceiling has a total of its name in `status.meter`, below it. |
-| | True | `Unmetered` | No ceiling is reached, and one at least has no total of its name in `status.meter`, which the meter writes: that ceiling closes nothing until a meter writes its total. Check that the meter runs and writes the total under the ceiling's `name`. |
-| | False | `CeilingReached` | A total's `spent` plus `committed` reached its ceiling's `limit`; the message names each. The operator holds the boxes namespace's quota at `pods: 0`, so no new box starts and the engine holds new runs, while boxes already running finish. Raise or remove the ceiling, or wait for the meter's window to move; the quota opens again on its own ([Quota refusals and ceilings](../reference/box-pods.md#quota-refusals-and-ceilings)). |
-| | True or False | `MeterStale` | A ceiling has a total, and `status.meter.observedAt` is more than five minutes old, or unset: the totals may be behind what the boxes used. The status, and the quota, stay as the totals decide; the message says what they decide and when the meter last counted. Check that the meter runs and may write the Company's status as the field manager `usage-meter`. |
-| | False | `BoxEngineNotBound` | As for `RuntimeReady`: the engine could not be granted its boxes namespace, so its pods are held as they are. |
+| `BoxesOpen` | True | `NoBudget` | The class sets `spec.boxPods` and the Company sets no `spec.boxBudget`: the boxes namespace's quota alone bounds its boxes. Only while the class sets `spec.boxPods`, and after that, or once the Company is deleted, until what the engine was granted and made in the boxes namespace is gone. Not part of `Ready`. |
+| | True | `WithinBudget` | Some of the budget is still available: what was left, less what the boxes were charged since, what live box pods may still cost to their time limits and what the quota may have spent since the totals were read. `status.boxBudget` holds each figure. |
+| | False | `BudgetSpent` | Nothing of the budget is available; the message names each figure. The operator holds the boxes namespace's quota at `pods: 0`, so no new box starts and the engine holds new runs, while boxes already running finish. Raise the budget's `limit` or `remaining`, or remove it; the quota also opens again on its own once boxes end before their time limits ([Quota refusals and the box budget](../reference/box-pods.md#quota-refusals-and-the-box-budget)). |
+| | False | `BudgetUnjudged` | The budget cannot be judged, so the quota stays closed: `status.usageTotals` is not copied yet, it lacks a meter the budget prices, a total is below the reading in `remaining` of the same series, the class's quota bounds no pods while a box meter is priced, or a figure overflows. The message says which. Check that the engine serves its usage totals and that the budget's `rates` name its meters. |
 | | False | `BoxPodsNotWithdrawn` | The class no longer sets `spec.boxPods`, or the Company is deleted, and what the engine was granted and made in the boxes namespace (the RoleBinding `crewlet-box-engine`, its box pods and Secrets, the ConfigMaps `crewlet-box-shape` and `crewlet-box-limits`) is not all gone yet. While a box pod stops, the message names what is still there and the operator looks again every five seconds; once everything left has been deleting for a minute past its grace period, it names what holds each, a finalizer or the node of a pod no finalizer holds, and looks every minute. A deleted Company, and its boxes namespace, are kept until no box pod is left. Where the manager may not read or remove them, a withdrawal says so here and the operator tries again every minute; a deleted Company reports `NamespacesReady=False` with `NamespacesNotDeleted` instead. See [A deleted Company stays while a box pod is held](#a-deleted-company-stays-while-a-box-pod-is-held). |
 | `ConfigApplied` | True | `Applied` | The engine runs the rendered document: it reports the epoch of the revision `status.config.revisionID` names applied. |
 | | True | `DriftCorrected` | Under `Enforce`, someone changed the document in the engine and the operator applied the rendered one over it. A `Drifted` event names what differed. |
@@ -1235,11 +1233,10 @@ backend](https://github.com/crewlet/crewlet/blob/main/docs/concepts/object-store
 A deleted Company of a class with `spec.boxPods` is kept, with its boxes
 namespace, until no box pod is left there, and reports `BoxesOpen=False`
 with `BoxPodsNotWithdrawn`. Once its engine has stopped the operator deletes
-every box pod, but a pod with a finalizer stays until the finalizer's owner,
-a usage meter for example, removes it; the operator never removes a
-finalizer. The class names the finalizers the engine sets
-(`spec.boxPods.finalizers`), and the condition's message names the ones that
-hold:
+every box pod. A box pod is made with no finalizer, but another party may
+add one later, and a pod with a finalizer stays until that party removes it;
+the operator never removes a finalizer. The condition's message names the
+ones that hold:
 
 ```bash
 kubectl get pods -n <boxes namespace> -l app.kubernetes.io/component=box \
