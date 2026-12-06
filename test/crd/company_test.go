@@ -1268,6 +1268,7 @@ func TestCompanyEngineConfigRoundTrips(t *testing.T) {
 func TestCompanyImmutability(t *testing.T) {
 	const (
 		hooksURL                  = "https://hooks.nimbus.example"
+		dashboardURL              = "https://nimbus.example"
 		msgPublicBaseURLImmutable = "publicBaseURL is immutable once set"
 		msgPublicBaseURLKept      = "exposure.publicBaseURL cannot be removed once set"
 	)
@@ -1311,7 +1312,7 @@ func TestCompanyImmutability(t *testing.T) {
 			name: "publicBaseURL cannot be removed",
 			before: func(c *v1.Company) {
 				c.Spec.Exposure.PublicBaseURL = hooksURL
-				c.Spec.Exposure.DashboardBaseURL = "https://nimbus.example"
+				c.Spec.Exposure.DashboardBaseURL = dashboardURL
 			},
 			mutate: func(c *v1.Company) { c.Spec.Exposure.PublicBaseURL = "" },
 			want:   msgPublicBaseURLKept,
@@ -1325,11 +1326,11 @@ func TestCompanyImmutability(t *testing.T) {
 		{
 			name:   "exposure's other addresses can change beside publicBaseURL",
 			before: func(c *v1.Company) { c.Spec.Exposure.PublicBaseURL = hooksURL },
-			mutate: func(c *v1.Company) { c.Spec.Exposure.DashboardBaseURL = "https://nimbus.example" },
+			mutate: func(c *v1.Company) { c.Spec.Exposure.DashboardBaseURL = dashboardURL },
 		},
 		{
 			name:   "exposure without publicBaseURL can still be dropped",
-			before: func(c *v1.Company) { c.Spec.Exposure.DashboardBaseURL = "https://nimbus.example" },
+			before: func(c *v1.Company) { c.Spec.Exposure.DashboardBaseURL = dashboardURL },
 			mutate: func(c *v1.Company) { c.Spec.Exposure = v1.CompanyExposure{} },
 		},
 	})

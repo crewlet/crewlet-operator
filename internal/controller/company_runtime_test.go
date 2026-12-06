@@ -3152,7 +3152,17 @@ var _ = Describe("Company runtime", func() {
 		})
 
 		Context("webhooks on the API's host", func() {
-			const apiRoute = "nimbus-api"
+			const (
+				apiRoute = "nimbus-api"
+				// apiCertificate is the API Ingress's TLS Secret apiIngress names.
+				apiCertificate = "nimbus-api-tls"
+			)
+			// apiIngress routes the API through an Ingress with TLS.
+			apiIngress := func() *crewletaiv1alpha1.IngressExposure {
+				ingress := &crewletaiv1alpha1.IngressExposure{ClassName: "nginx", ControllerNamespaces: []string{"ingress-nginx"}}
+				ingress.TLS.SecretName = "{{name}}-api-tls"
+				return ingress
+			}
 			// apiHostClass routes the API through an HTTPS Gateway in the
 			// spec's namespace and takes the webhooks on its host.
 			apiHostClass := func() *crewletaiv1alpha1.EngineClass {
@@ -3163,7 +3173,7 @@ var _ = Describe("Company runtime", func() {
 					Spec: gatewayv1.GatewaySpec{
 						GatewayClassName: internalGateway,
 						Listeners: []gatewayv1.Listener{{
-							Name: "https", Port: 443, Protocol: gatewayv1.HTTPSProtocolType,
+							Name: "public", Port: 443, Protocol: gatewayv1.HTTPSProtocolType,
 							TLS: &gatewayv1.ListenerTLSConfig{CertificateRefs: []gatewayv1.SecretObjectReference{{Name: "public-tls"}}},
 						}},
 					},
@@ -3264,10 +3274,8 @@ var _ = Describe("Company runtime", func() {
 
 				By("keeping the first host in the API's Ingress, and in its certificate, when the class moves to an Ingress")
 				updateClass(class, func(c *crewletaiv1alpha1.EngineClass) {
-					ingress := &crewletaiv1alpha1.IngressExposure{ClassName: "nginx", ControllerNamespaces: []string{"ingress-nginx"}}
-					ingress.TLS.SecretName = "{{name}}-api-tls"
 					c.Spec.Exposure.API = crewletaiv1alpha1.APIExposure{
-						Mode: crewletaiv1alpha1.APIExposureIngress, Ingress: ingress, Hostname: "{{uid}}.renamed.example.com",
+						Mode: crewletaiv1alpha1.APIExposureIngress, Ingress: apiIngress(), Hostname: "{{uid}}.renamed.example.com",
 					}
 				})
 				company = reconciled(company)
@@ -3280,7 +3288,7 @@ var _ = Describe("Company runtime", func() {
 					{Host: moved, HTTP: &networkingv1.HTTPIngressRuleValue{Paths: []networkingv1.HTTPIngressPath{ingressPath("/", 8080)}}},
 					{Host: host, HTTP: &networkingv1.HTTPIngressRuleValue{Paths: []networkingv1.HTTPIngressPath{ingressPath("/webhooks/", 8081)}}},
 				}))
-				Expect(ingress.Spec.TLS).To(Equal([]networkingv1.IngressTLS{{Hosts: []string{moved, host}, SecretName: "nimbus-api-tls"}}))
+				Expect(ingress.Spec.TLS).To(Equal([]networkingv1.IngressTLS{{Hosts: []string{moved, host}, SecretName: apiCertificate}}))
 				Expect(company.Status.Endpoints.PublicBaseURL).To(Equal("https://" + host))
 				get(policy, engineName)
 				Expect(ingressRules(policy)).To(ContainElement(fromNamespaces(8081, "ingress-nginx")))
@@ -3297,15 +3305,13 @@ var _ = Describe("Company runtime", func() {
 				Expect(ingress.Spec.Rules).To(Equal([]networkingv1.IngressRule{
 					{Host: moved, HTTP: &networkingv1.HTTPIngressRuleValue{Paths: []networkingv1.HTTPIngressPath{ingressPath("/", 8080)}}},
 				}))
-				Expect(ingress.Spec.TLS).To(Equal([]networkingv1.IngressTLS{{Hosts: []string{moved}, SecretName: "nimbus-api-tls"}}))
+				Expect(ingress.Spec.TLS).To(Equal([]networkingv1.IngressTLS{{Hosts: []string{moved}, SecretName: apiCertificate}}))
 			})
 
 			It("sends /webhooks/ of an API Ingress's own host to the public listener", func() {
 				class := newClass(func(c *crewletaiv1alpha1.EngineClass) {
-					ingress := &crewletaiv1alpha1.IngressExposure{ClassName: "nginx", ControllerNamespaces: []string{"ingress-nginx"}}
-					ingress.TLS.SecretName = "{{name}}-api-tls"
 					c.Spec.Exposure.API = crewletaiv1alpha1.APIExposure{
-						Mode: crewletaiv1alpha1.APIExposureIngress, Ingress: ingress, Hostname: "{{uid}}.example.com",
+						Mode: crewletaiv1alpha1.APIExposureIngress, Ingress: apiIngress(), Hostname: "{{uid}}.example.com",
 					}
 					c.Spec.Exposure.Webhooks = crewletaiv1alpha1.WebhookExposure{Mode: crewletaiv1alpha1.WebhookExposureAPIHost}
 				})
@@ -3319,7 +3325,7 @@ var _ = Describe("Company runtime", func() {
 						ingressPath("/webhooks/", 8081), ingressPath("/", 8080),
 					}},
 				}}))
-				Expect(ingress.Spec.TLS).To(Equal([]networkingv1.IngressTLS{{Hosts: []string{host}, SecretName: "nimbus-api-tls"}}))
+				Expect(ingress.Spec.TLS).To(Equal([]networkingv1.IngressTLS{{Hosts: []string{host}, SecretName: apiCertificate}}))
 				absent(&networkingv1.Ingress{}, webhooksRoute)
 				absent(&gatewayv1.HTTPRoute{}, webhooksRoute)
 				Expect(company.Status.Endpoints.PublicBaseURL).To(Equal("https://" + host))
