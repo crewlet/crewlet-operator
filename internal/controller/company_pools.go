@@ -853,6 +853,7 @@ func seatPodTemplate(
 	if err != nil {
 		return nil, err
 	}
+	withBoxEngineToken(class, spec, container)
 	if rc := class.Spec.SeatPools.RuntimeClassName; rc != "" {
 		spec.WithRuntimeClassName(rc)
 	}

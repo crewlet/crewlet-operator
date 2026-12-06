@@ -6,4 +6,5 @@
 # companyNamespaces.enabled.
 resources:
 - role.yaml
+- box_engine_role.yaml
 - labels_policy.yaml

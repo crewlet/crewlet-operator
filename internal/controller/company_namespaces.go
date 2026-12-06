@@ -279,18 +279,21 @@ func (r *CompanyReconciler) reconcileNamespaces(
 		}
 	}
 
-	guards := []runtime.ApplyConfiguration{
+	ceilingGuards, err := boxGuards(c, class, boxes)
+	if err != nil {
+		return failed(err)
+	}
+	guards := append([]runtime.ApplyConfiguration{
 		noTokenServiceAccount(c, workload, crewletaiv1alpha1.NamespaceComponentWorkload),
 		guardQuota(c, workload, crewletaiv1alpha1.NamespaceComponentWorkload, settings.Workload.Quota),
 		guardLimits(c, workload, crewletaiv1alpha1.NamespaceComponentWorkload, &settings.Workload.Containers),
 		defaultDeny(c, workload, crewletaiv1alpha1.NamespaceComponentWorkload),
 		boxesToEngine(c, workload, boxes),
 		noTokenServiceAccount(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes),
-		guardQuota(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes, settings.Boxes.Quota),
 		guardLimits(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes, &settings.Boxes.Containers),
 		defaultDeny(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes),
-		boxesPolicy(c, workload, boxes, &class.Spec.NetworkPolicy.Egress, &settings.Boxes),
-	}
+		boxesPolicy(c, workload, boxes, class, &settings.Boxes),
+	}, ceilingGuards...)
 	for _, obj := range guards {
 		if err := r.Apply(ctx, obj, client.FieldOwner(FieldOwner), client.ForceOwnership); err != nil {
 			return failed(fmt.Errorf("applying a guard of the Company's namespaces: %w", err))
@@ -321,6 +324,9 @@ func (r *CompanyReconciler) reconcileNamespaces(
 		}
 	}
 	c.Status.Namespaces = crewletaiv1alpha1.CompanyNamespacesStatus{Workload: workload, Boxes: boxes}
+	if render.UsesBoxPods(class) {
+		meta.SetStatusCondition(&c.Status.Conditions, boxesOpen(c))
+	}
 	switch {
 	case len(taken) > 0:
 		refuse(crewletaiv1alpha1.ReasonObjectNameTaken, objectNameTaken(taken))
@@ -330,11 +336,15 @@ func (r *CompanyReconciler) reconcileNamespaces(
 		return nil
 	}
 
+	boxesRun := "its boxes run in the engine pod"
+	if render.UsesBoxPods(class) {
+		boxesRun = "it starts its boxes as pods in " + boxes
+	}
 	meta.SetStatusCondition(&c.Status.Conditions, metav1.Condition{
 		Type: crewletaiv1alpha1.ConditionNamespacesReady, Status: metav1.ConditionTrue,
 		Reason: crewletaiv1alpha1.ReasonNamespacesGuarded, ObservedGeneration: c.Generation,
-		Message: fmt.Sprintf("Namespaces %[1]s and %[2]s exist with Pod Security restricted, their quota, limits and network rules. "+
-			"The engine runs in %[1]s; its boxes still run in the engine pod.", workload, boxes),
+		Message: fmt.Sprintf("Namespaces %s and %s exist with Pod Security restricted, their quota, limits and network rules. "+
+			"The engine runs in %s; %s.", workload, boxes, workload, boxesRun),
 	})
 	return nil
 }
@@ -487,12 +497,14 @@ func boxesToEngine(c *crewletaiv1alpha1.Company, workload, boxes string) *networ
 
 // boxesPolicy lets the pods of the boxes namespace reach the cluster's DNS,
 // their engine's public port in the workload namespace and boxEgress alone,
-// never one another or the rest of the cluster; defaultDeny there admits
-// nothing to them.
+// never one another or the rest of the cluster. Under the class's box pods it
+// admits the engine pods to them on the box port (boxesIngress); defaultDeny
+// there admits nothing else to them.
 func boxesPolicy(
 	c *crewletaiv1alpha1.Company, workload, boxes string,
-	class *crewletaiv1alpha1.NetworkPolicyEgress, settings *crewletaiv1alpha1.BoxNamespaceGuards,
+	engineClass *crewletaiv1alpha1.EngineClass, settings *crewletaiv1alpha1.BoxNamespaceGuards,
 ) *networkingv1ac.NetworkPolicyApplyConfiguration {
+	class := &engineClass.Spec.NetworkPolicy.Egress
 	dns := settings.DNS
 	if len(dns) == 0 {
 		dns = []crewletaiv1alpha1.NetworkPolicyPeer{defaultDNSPeer}
@@ -509,12 +521,16 @@ func boxesPolicy(
 			WithPorts(tcpPort(render.PublicPort)).
 			WithTo(namespacesNamed(workload).
 				WithPodSelector(metav1ac.LabelSelector().WithMatchLabels(selectorFor(c, componentData)))))
+	spec := networkingv1ac.NetworkPolicySpec().
+		WithPodSelector(metav1ac.LabelSelector()).
+		WithPolicyTypes(networkingv1.PolicyTypeEgress).
+		WithEgress(append(egress, outside...)...)
+	if render.UsesBoxPods(engineClass) {
+		spec.WithPolicyTypes(networkingv1.PolicyTypeIngress).WithIngress(boxesIngress(c, workload))
+	}
 	return networkingv1ac.NetworkPolicy(boxesPolicyName, boxes).
 		WithLabels(guardLabels(c, crewletaiv1alpha1.NamespaceComponentBoxes)).
-		WithSpec(networkingv1ac.NetworkPolicySpec().
-			WithPodSelector(metav1ac.LabelSelector()).
-			WithPolicyTypes(networkingv1.PolicyTypeEgress).
-			WithEgress(append(egress, outside...)...))
+		WithSpec(spec)
 }
 
 // boxEgress is where a box may connect outside the cluster: every address of

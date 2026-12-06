@@ -201,8 +201,9 @@ type CompanyNamespacesStatus struct {
 	// +kubebuilder:validation:MaxLength=63
 	Workload string `json:"workload,omitempty"`
 
-	// boxes is the namespace meant for the company's boxes. Boxes do not
-	// run there yet: they run in the engine pod.
+	// boxes is the namespace for the company's boxes. The engine starts its
+	// boxes as pods there when the class sets boxPods; otherwise they run in
+	// the engine pod.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=63

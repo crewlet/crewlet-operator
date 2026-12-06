@@ -66,7 +66,7 @@ func (r *CompanyReconciler) reconcileRuntime(
 
 // reconcileRuntimeObjects writes the objects of an accepted Company's
 // runtime, in order; see reconcileRuntime. It returns how soon a platform
-// mail key's rotation takes its next step, or 0.
+// mail key's rotation or the box pods take their next step, or 0.
 func (r *CompanyReconciler) reconcileRuntimeObjects(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 ) (time.Duration, error) {
@@ -166,6 +166,12 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 		return 0, err
 	}
 	hold = cmp.Or(hold, mailHeld)
+	// Granted before the engine is given a document that starts box pods.
+	boxHeld, boxesAgain, err := r.reconcileBoxEngine(ctx, c, class)
+	if err != nil {
+		return 0, err
+	}
+	hold = cmp.Or(hold, boxHeld)
 
 	runtimeReady, err := r.reconcileWorkload(ctx, c, class,
 		&workloadInputs{keyring, tokens, operate, objects, founder, platform, mail, missing, hold, addresses})
@@ -175,9 +181,9 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	runtimeReady.ObservedGeneration = c.Generation
 	meta.SetStatusCondition(&c.Status.Conditions, runtimeReady)
 	if mail == nil {
-		return 0, nil
+		return boxesAgain, nil
 	}
-	return mail.again, nil
+	return soonest(ctrl.Result{RequeueAfter: mail.again}, ctrl.Result{RequeueAfter: boxesAgain}).RequeueAfter, nil
 }
 
 // workloadInputs is what the data pods are started from, as

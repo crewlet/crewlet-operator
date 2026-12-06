@@ -1453,7 +1453,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `workload` _string_ | workload is the namespace the engine runs in, with its Secrets,<br />volumes, Services, routes and network policies. |  | MaxLength: 63 <br />MinLength: 1 <br />Optional: \{\} <br /> |
-| `boxes` _string_ | boxes is the namespace meant for the company's boxes. Boxes do not<br />run there yet: they run in the engine pod. |  | MaxLength: 63 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `boxes` _string_ | boxes is the namespace for the company's boxes. The engine starts its<br />boxes as pods there when the class sets boxPods; otherwise they run in<br />the engine pod. |  | MaxLength: 63 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
 
 #### CompanyObjects

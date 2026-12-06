@@ -2810,8 +2810,9 @@ spec:
                 properties:
                   boxes:
                     description: |-
-                      boxes is the namespace meant for the company's boxes. Boxes do not
-                      run there yet: they run in the engine pod.
+                      boxes is the namespace for the company's boxes. The engine starts its
+                      boxes as pods there when the class sets boxPods; otherwise they run in
+                      the engine pod.
                     maxLength: 63
                     minLength: 1
                     type: string

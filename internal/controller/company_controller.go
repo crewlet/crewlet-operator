@@ -272,12 +272,12 @@ func (r *CompanyReconciler) decideAccepted(
 // and Ready says why nothing changes. Suspending is the exception. It is how a platform stops a
 // tenant's engine and keeps its data, and it needs nothing a refusal could be about, so it takes
 // effect whatever else is wrong: otherwise a tenant could keep a suspended engine running by
-// declaring one Seat more than its class allows.
+// declaring one Seat more than its class allows. Box ceilings hold for the same reason
+// (keepBoxCeilings).
 func (r *CompanyReconciler) reconcileAllowed(
 	ctx context.Context, company *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, isAccepted bool,
 ) (error, time.Duration, error) {
-	switch {
-	case isAccepted:
+	if isAccepted {
 		// A namespace error is on NamespacesReady already: the status is
 		// written before the reconcile is retried for it.
 		namespacesErr := r.reconcileNamespaces(ctx, company, class)
@@ -304,10 +304,15 @@ func (r *CompanyReconciler) reconcileAllowed(
 		backups, err := r.reconcileBackups(ctx, company, class)
 		return namespacesErr, soonest(ctrl.Result{RequeueAfter: again}, ctrl.Result{RequeueAfter: due},
 			ctrl.Result{RequeueAfter: backups}).RequeueAfter, err
-	case suspended(company):
-		return nil, 0, r.stop(ctx, company)
 	}
-	return nil, 0, nil
+	var stopErr error
+	if suspended(company) {
+		stopErr = r.stop(ctx, company)
+	}
+	// The engine keeps what it runs and the grant it was given, so its
+	// ceilings still close its boxes' quota.
+	keep, err := r.keepBoxCeilings(ctx, company, class)
+	return nil, keep, errors.Join(stopErr, err)
 }
 
 // listsObjects reports whether a class applies objects of its own in each
@@ -520,7 +525,7 @@ func countOf[T any](items []T, company string, companyOf func(T) string) int32 {
 func (r *CompanyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	b := ctrl.NewControllerManagedBy(mgr).
 		For(&crewletaiv1alpha1.Company{}, builder.WithPredicates(predicate.Or[client.Object](
-			predicate.GenerationChangedPredicate{}, configReported()))).
+			predicate.GenerationChangedPredicate{}, configReported(), boxCeilingsDecided()))).
 		Owns(&appsv1.StatefulSet{}).
 		Owns(&batchv1.Job{}).
 		// A budget's status moves with every readiness flip of a seat pod,

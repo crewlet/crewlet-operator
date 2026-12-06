@@ -108,6 +108,12 @@ func classObjects(mapper meta.RESTMapper, class *crewletaiv1alpha1.EngineClass) 
 					"operator ties it to the Company by its labels and deletes it with its namespace", at, strings.Join(set, " and ")))
 				continue
 			}
+			if list.component == crewletaiv1alpha1.NamespaceComponentBoxes && gvk.Group == "" && gvk.Kind == "ConfigMap" &&
+				obj.GetName() == boxLimitsName {
+				refusal.findings = append(refusal.findings, fmt.Sprintf("%s takes the name of the ConfigMap the operator "+
+					"keeps the company's box ceilings in", at))
+				continue
+			}
 			if crewletaiv1alpha1.NamespaceObjectKindRefused(gvk.Group, gvk.Kind) {
 				refusal.findings = append(refusal.findings, fmt.Sprintf("%s is of a kind that runs pods, grants rights, or "+
 					"that the operator keeps in a company's namespaces itself", at))
