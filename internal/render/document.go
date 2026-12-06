@@ -160,13 +160,14 @@ type embeddingsDoc struct {
 }
 
 type sandboxDoc struct {
-	Local                  *localSandboxDoc `json:"local"`
-	DefaultRunIn           string           `json:"default_run_in"`
-	HostGraceSeconds       int32            `json:"host_grace_seconds,omitempty"`
-	DefaultPauseTTLSeconds *int32           `json:"default_pause_ttl_seconds,omitempty"`
-	DefaultMaxTurns        *int32           `json:"default_max_turns,omitempty"`
-	CommitAttribution      *bool            `json:"commit_attribution,omitempty"`
-	Setup                  []setupStepDoc   `json:"setup,omitempty"`
+	Local                  *localSandboxDoc      `json:"local,omitempty"`
+	Kubernetes             *kubernetesSandboxDoc `json:"kubernetes,omitempty"`
+	DefaultRunIn           string                `json:"default_run_in"`
+	HostGraceSeconds       int32                 `json:"host_grace_seconds,omitempty"`
+	DefaultPauseTTLSeconds *int32                `json:"default_pause_ttl_seconds,omitempty"`
+	DefaultMaxTurns        *int32                `json:"default_max_turns,omitempty"`
+	CommitAttribution      *bool                 `json:"commit_attribution,omitempty"`
+	Setup                  []setupStepDoc        `json:"setup,omitempty"`
 }
 
 // localSandboxDoc is Crewlet's local backend as the operator renders it: the

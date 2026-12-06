@@ -655,6 +655,9 @@ func (r *renderer) providersDoc() providersDoc {
 		CommitAttribution:      s.CommitAttribution,
 		Setup:                  r.setup(r.owner, s.Setup),
 	}
+	if UsesBoxPods(r.in.Class) {
+		r.placeInBoxPods(doc.Sandbox)
+	}
 	r.source(Path{keyProviders, "sandbox"}, r.owner)
 	return doc
 }
