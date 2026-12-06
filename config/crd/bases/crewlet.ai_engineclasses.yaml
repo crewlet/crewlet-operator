@@ -573,28 +573,6 @@ spec:
                     - Required
                     - Waived
                     type: string
-                  finalizers:
-                    description: |-
-                      finalizers are set by the engine on every box pod it creates, and
-                      removed by no one but the party that owns each: a usage meter's, say,
-                      which the meter removes once it has recorded the pod. Neither the
-                      engine nor the operator ever removes one, so a class that names a
-                      meter's finalizer needs that meter running, or its box pods never
-                      finish deleting. Each is a qualified name with a prefix of its own
-                      (example.com/name). Crewlet's
-                      providers.sandbox.kubernetes.finalizers.
-                    items:
-                      maxLength: 317
-                      type: string
-                    maxItems: 4
-                    type: array
-                    x-kubernetes-list-type: set
-                    x-kubernetes-validations:
-                    - message: 'finalizers must be qualified names with a prefix of
-                        their own: a DNS subdomain, ''/'', and a name of at most 63
-                        letters, digits, ''-'', ''_'' and ''.'''
-                      rule: self.all(f, f.matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?([.][a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*/[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$')
-                        && f.indexOf('/') <= 253)
                   image:
                     description: |-
                       image is every box pod's image, pinned by digest (name@sha256:<64 hex
