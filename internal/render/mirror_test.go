@@ -1461,6 +1461,15 @@ const (
 	// render sets no fixed home, so every direct box is still made under its
 	// box root, and no verdict the operator copies moves.
 	kubernetesCellRead = "v1.1.1-0.20261206070034-fc92fb409447"
+	// kubernetesBrowserRead is crewlet's 2a79ddab40 (crewlet/crewlet#2364),
+	// where a seat's browser may run in a kubernetes box: a launch hands
+	// browserLaunch its cell, whose chromium_sandbox it reads, and the fleet
+	// store gains a bucket for the webhook deliveries it has taken, opened
+	// with the reach every other is. The member, cell, bridge and environment
+	// a launch decides do not move, the coordination buckets stay under one
+	// window of their own, which a bucket more does not widen, and
+	// (*KubeBoxes).pod builds the same box pod.
+	kubernetesBrowserRead = "v1.1.1-0.20261206103356-2a79ddab4007"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2389,8 +2398,8 @@ var mirrored = []mirror{
 			"a carried session continues only under unless its harness resumes on its launch's route, hands its " +
 			"run the verdict on a session it does not continue, and logs an integration credential withheld " +
 			"from a name the harness signs in by",
-		digest: "bbb55d467bcfd5eaf9b659dbef470d4841e89dec9b29a10c62f6dca2473d11af",
-		read:   remoteCellRead,
+		digest: "ed9376a5eb16357cb005ae260b487fa8545af29aff83e86103056ed63e86a2e4",
+		read:   kubernetesBrowserRead,
 	},
 	{
 		file: "internal/sandbox/launch.go", name: "withTelemetry",
@@ -4252,8 +4261,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "every coordination store a node opens, the fleet's, the epochs' and the leases', is told the reach " +
 			"coordinationReach gives",
-		digest: "5889c9e46b10c317bd92e5ca78d2c1ce264fb542777f817f6d0f386cd74475ae",
-		read:   writeCrossingRead,
+		digest: "8aee6571dab54c6f04328cec9534788d188a2d7059d8ea11c689ac2253f42782",
+		read:   kubernetesBrowserRead,
 	},
 	{
 		file: backendsGo, name: "coordinationReach",
