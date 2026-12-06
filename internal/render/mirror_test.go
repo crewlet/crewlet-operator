@@ -1454,6 +1454,12 @@ const (
 	// boot lists is still of a small class, so no boot window the operator
 	// counts moves.
 	usageTotalsRead = "v1.1.1-0.20261203161747-cf05254c1457"
+	// kubernetesCellRead is crewlet's fc92fb4094 (crewlet/crewlet#2358), the
+	// kubernetes cell, where NewLocal refuses a box home kept at a fixed path
+	// outside the direct cell or at one that is not clean and absolute. The
+	// render sets no fixed home, so every direct box is still made under its
+	// box root, and no verdict the operator copies moves.
+	kubernetesCellRead = "v1.1.1-0.20261206070034-fc92fb409447"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2428,8 +2434,8 @@ var mirrored = []mirror{
 		against: directBox,
 		decides: "a direct box is made under its box root (BoxRoot), made absolute, so the state_dir the render " +
 			"writes puts every box on the pod's sandboxes volume",
-		digest: "9f0675bd20e292938448d0768cd365e58a096c92b1446b1a618ab823bfbf71ef",
-		read:   noE2BMergedRead,
+		digest: "f0b0d53241d8c9ade18bc102fc939050955f5f1e028af2acc95185b5831b7bea",
+		read:   kubernetesCellRead,
 	},
 	{
 		file: localGo, name: "DefaultBoxRoot",
