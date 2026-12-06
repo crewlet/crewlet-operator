@@ -1966,9 +1966,15 @@ var _ = Describe("A class's per-company namespaces", func() {
 	})
 
 	// boxPodIn creates, in boxes, a box pod as the engine makes one, held by
-	// finalizers, which the boxes namespace's restricted Pod Security admits.
+	// finalizers, which the boxes namespace's restricted Pod Security admits:
+	// its CPU and memory requested at the default size and limited at the
+	// ceiling, and nothing else of its resources.
 	boxPodIn := func(boxes string, class *crewletaiv1alpha1.EngineClass, finalizers ...string) *corev1.Pod {
 		GinkgoHelper()
+		size := class.Spec.Namespaces.PerCompany.Boxes.Containers
+		engineSets := func(list corev1.ResourceList) corev1.ResourceList {
+			return corev1.ResourceList{corev1.ResourceCPU: list[corev1.ResourceCPU], corev1.ResourceMemory: list[corev1.ResourceMemory]}
+		}
 		pod := &corev1.Pod{
 			Namespace: boxes, Name: "box-0123456789ab", Finalizers: finalizers,
 			Labels: map[string]string{managedByLabel: boxManagedBy, componentLabel: boxComponent},
@@ -1979,6 +1985,9 @@ var _ = Describe("A class's per-company namespaces", func() {
 				},
 				Containers: []corev1.Container{{
 					Name: "box", Image: class.Spec.BoxPods.Image,
+					Resources: corev1.ResourceRequirements{
+						Requests: engineSets(size.DefaultRequest), Limits: engineSets(size.Max),
+					},
 					SecurityContext: &corev1.SecurityContext{
 						AllowPrivilegeEscalation: new(false),
 						Capabilities:             &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}},
@@ -1989,6 +1998,24 @@ var _ = Describe("A class's per-company namespaces", func() {
 		Expect(k8sClient.Create(ctx, pod)).To(Succeed())
 		return pod
 	}
+
+	// Mutation: drop the boxes disk from boxesLimits, or apply the class's
+	// LimitRange as it is, and this fails.
+	It("gives every box pod the engine makes a disk request and limit where the class names none", func() {
+		class := perCompanyClass("bs-", withBoxPods)
+		got := reconciled(company(class.Name))
+		_, boxes := namesOf(got, class)
+		pod := boxPodIn(boxes, class)
+		DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, pod))).To(Succeed()) })
+
+		stored := &corev1.Pod{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(pod), stored)).To(Succeed())
+		resources := stored.Spec.Containers[0].Resources
+		Expect(resources.Requests.StorageEphemeral().String()).To(Equal("2Gi"))
+		Expect(resources.Limits.StorageEphemeral().String()).To(Equal("10Gi"))
+		Expect(resources.Requests.Memory().String()).To(Equal("1Gi"), "the engine's own request is kept")
+		Expect(resources.Limits.Memory().String()).To(Equal("16Gi"), "the engine's own limit is kept")
+	})
 
 	It("withdraws the engine's grant and what it made once the class has no box pods", func() {
 		class := perCompanyClass("bw-", withBoxPods)

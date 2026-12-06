@@ -893,6 +893,25 @@ _Appears in:_
 | `end` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | end is when the window closes. |  | Required: \{\} <br /> |
 
 
+#### BoxChromiumSandbox
+
+_Underlying type:_ _string_
+
+BoxChromiumSandbox is whether Chromium runs with its own sandbox in a
+seat's box.
+
+_Validation:_
+- Enum: [Required Waived]
+
+_Appears in:_
+- [BoxPodsSettings](#boxpodssettings)
+
+| Field | Description |
+| --- | --- |
+| `Required` | BoxChromiumSandboxRequired runs Chromium with its own sandbox.<br /> |
+| `Waived` | BoxChromiumSandboxWaived runs Chromium with --no-sandbox.<br /> |
+
+
 #### BoxMeter
 
 
@@ -965,7 +984,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `containers` _[ContainerLimits](#containerlimits)_ | containers is the namespace's LimitRange for each container. |  | MinProperties: 1 <br />Required: \{\} <br /> |
+| `containers` _[ContainerLimits](#containerlimits)_ | containers is the namespace's LimitRange for each container. Under<br />boxPods, where it names no ephemeral-storage, every box requests 2Gi of<br />it and is limited at 10Gi (docs/reference/box-pods.md). |  | MinProperties: 1 <br />Required: \{\} <br /> |
 | `egress` _[NetworkPolicyEgress](#networkpolicyegress)_ | egress narrows where a box may connect to besides the cluster's DNS<br />and its engine's public port. A box may reach addresses outside the<br />cluster except the cloud metadata endpoints,<br />networkPolicy.egress.exceptCIDRs and these exceptCIDRs, in each<br />address family those lists name a block of, and the pods of<br />egress.to; never another box or the class's networkPolicy.egress.to. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `dns` _[NetworkPolicyPeer](#networkpolicypeer) array_ | dns is where the cluster's DNS resolver pods run, which a box may<br />reach on port 53 and no other DNS server. Unset, the pods labelled<br />k8s-app=kube-dns in kube-system. |  | MaxItems: 4 <br />MinItems: 1 <br />Optional: \{\} <br /> |
 | `objects` _[NamespaceObject](#namespaceobject) array_ | objects are applied in the namespace beside its quota, limits and network<br />rules, for what the cluster needs in every tenant namespace and the<br />operator does not know about, such as a network or pod security policy of<br />a custom kind. Each manifest is a whole namespaced object without<br />metadata.namespace: the operator applies it into the namespace with<br />server-side apply and its own labels (the Company's name and namespace<br />among them) over the object's, again whenever it reconciles the Company,<br />and deletes one the class no longer lists. The schema refuses a kind that<br />runs pods, grants rights or that the operator keeps in the namespace<br />itself; the operator refuses an object that names a namespace, repeats<br />another's kind and name, or is of a cluster-scoped kind or one the cluster<br />does not serve, on the class's Accepted condition and its Companies'<br />NamespacesReady (ObjectRefused). The manager needs rights to each kind<br />named. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
@@ -1062,12 +1081,13 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `image` _string_ | image is every box pod's image, pinned by digest (name@sha256:<64 hex<br />digits>), so every box runs exactly the image that was reviewed. It<br />holds crewlet on its PATH, sh and the harnesses the seats run, and runs<br />as user 10001: an image built from the engine image is one. Crewlet's<br />providers.sandbox.kubernetes.image. |  | MaxLength: 512 <br />MinLength: 1 <br />Required: \{\} <br /> |
+| `image` _string_ | image is every box pod's image, pinned by digest (name@sha256:<64 hex<br />digits>), so every box runs exactly the image that was reviewed. It<br />holds crewlet on its PATH, sh and the harnesses the seats run, and runs<br />as user 10001: an image built from the engine image is one. For a seat<br />with a browser (a Seat's spec.sandbox.browser) it also holds Node.js 22<br />or later, npm and a Chromium. Crewlet's<br />providers.sandbox.kubernetes.image. |  | MaxLength: 512 <br />MinLength: 1 <br />Required: \{\} <br /> |
 | `runtimeClassName` _string_ | runtimeClassName is the RuntimeClass every box pod runs under: a<br />sandboxed runtime such as gVisor, since a box runs code the company's<br />people and agents supply. The RuntimeClass and its nodes are the<br />platform's; the operator only names it. Crewlet's<br />providers.sandbox.kubernetes.runtime_class. |  | MaxLength: 253 <br />MinLength: 1 <br />Required: \{\} <br /> |
 | `nodeSelector` _object (keys:string, values:string)_ | nodeSelector places every box pod on the nodes with these labels. The<br />engine refuses a key or value that is not a label's, and with it the<br />company's document (ConfigApplied). Crewlet's<br />providers.sandbox.kubernetes.node_selector. |  | MaxProperties: 16 <br />Optional: \{\} <br /> |
 | `tolerations` _[BoxPodToleration](#boxpodtoleration) array_ | tolerations are the taints of the box nodes every box pod tolerates.<br />Crewlet's providers.sandbox.kubernetes.tolerations. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 | `maxRunSeconds` _integer_ | maxRunSeconds is every box pod's hard time limit, its<br />activeDeadlineSeconds, paused or not: the most one box can use is<br />known when it starts. Crewlet's<br />providers.sandbox.kubernetes.max_run_seconds. | 86400 | Minimum: 600 <br />Optional: \{\} <br /> |
 | `finalizers` _string array_ | finalizers are set by the engine on every box pod it creates, and<br />removed by no one but the party that owns each: a usage meter's, say,<br />which the meter removes once it has recorded the pod. Neither the<br />engine nor the operator ever removes one, so a class that names a<br />meter's finalizer needs that meter running, or its box pods never<br />finish deleting. Each is a qualified name with a prefix of its own<br />(example.com/name). Crewlet's<br />providers.sandbox.kubernetes.finalizers. |  | MaxItems: 4 <br />items:MaxLength: 317 <br />Optional: \{\} <br /> |
+| `chromiumSandbox` _[BoxChromiumSandbox](#boxchromiumsandbox)_ | chromiumSandbox is Chromium's own sandbox in the box of a seat with a<br />browser: Required, the default, or Waived, which runs Chromium with<br />--no-sandbox, for a RuntimeClass under which Chromium's own sandbox<br />cannot start. Waive it only where runtimeClassName names a sandboxed<br />runtime: boxPods always names a RuntimeClass, but the operator cannot<br />tell what it isolates. Written into a company's document only while<br />one of its seats has a browser and launches a box (a seat on a fleet<br />with no member launches none), since Crewlet refuses it otherwise.<br />Crewlet's providers.sandbox.kubernetes.chromium_sandbox. |  | Enum: [Required Waived] <br />Optional: \{\} <br /> |
 | `apiServer` _[BoxPodsAPIServer](#boxpodsapiserver)_ | apiServer is where the engine pods reach the Kubernetes API server,<br />which their NetworkPolicy admits: the engine starts its boxes through<br />it. Unlike the engine's other addresses this is not in the engine's<br />document: the engine finds the API server through the<br />KUBERNETES_SERVICE_HOST the kubelet gives every pod. |  | Required: \{\} <br /> |
 
 
@@ -4318,9 +4338,8 @@ own container's tools, and has the results of their calls cleared from a
 long session as its built-in tools' own, so a run continuing the session
 would lose them. So is the name browser: Crewlet gives a seat's own browser
 that name in the seat's box, where a server called the same would be
-replaced by it, and refuses such a server in every company document,
-though no Seat of v1alpha1 has a browser, which runs only in Crewlet's
-container cell.
+replaced by it, and refuses such a server in every company document
+(a Seat's spec.sandbox.browser).
 
 
 
@@ -6248,6 +6267,7 @@ _Appears in:_
 | `env` _[SeatEnvVar](#seatenvvar) array_ | env is the environment of the seat's executor runs, for the external<br />tokens its work needs: from Secrets, or provisioned by the engine,<br />such as the GitLab token a provisioning Integration mints for the<br />seat's account, which the engine gives its gitlab tool server too, so<br />both are one token. A run gets<br />its provider's whole env beneath this, so a variable named here wins<br />over the provider's of that name. A ClaudeCode sign-in here<br />(CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or a<br />CLAUDE_CODE_USE_* toggle) keeps the provider's own sign-in out of the<br />box, its token or key and every sign-in in its env, a gateway's<br />bearer token or a cloud switch, while the rest of its env, such as a<br />gateway's address, still reaches the run: a seat meant to bypass the<br />gateway names ANTHROPIC_BASE_URL here itself. So does a Copilot<br />sign-in here (COPILOT_GITHUB_TOKEN, GH_TOKEN or GITHUB_TOKEN). The<br />seat's own credential for a tool, provisioned or a Secret key its<br />tool server is given too, is refused under a name its executor's<br />harness signs in by. A run that goes without<br />the value is given the provider's sign-in as one with no sign-in here<br />is. It may not set a variable Crewlet sets in a box itself, which<br />Crewlet refuses in every company document, and nor may a setup step's<br />env: CREWLET_GIT_ACCESS_FILE and CREWLET_GIT_URL, the file holding a<br />box's credential on Gitlet, the engine's own git host, and the base its<br />clones and pushes reach; and CREWLET_CHECK_REPO, CREWLET_CHECK_SHA, CREWLET_CHECK_BASE,<br />CREWLET_CHECK_NAME, CREWLET_CHECK_ATTEMPT, CREWLET_CHECK_API and<br />CREWLET_CHECK_SUMMARY, what a check's box is told of the check it runs<br />(Crewlet's ReservedSandboxEnv). No box of a company the operator runs<br />is given them, since the operator does not offer Gitlet, but the names<br />are the engine's all the same. Crewlet's `env`, a credential position. |  | MaxItems: 32 <br />Optional: \{\} <br /> |
 | `optionalKeys` _string array_ | optionalKeys names variables of env whose value may go missing. An<br />executor run starts without a value that does not resolve, a Secret<br />that does not exist, holds no such key or holds an empty value, or a<br />provisioned value nothing has minted yet, whether or not it is listed<br />here: the run is the seat's turn itself, and refusing it would fail<br />every message the seat could answer meanwhile. Unlisted, the engine<br />logs each such value as a gap of the run (sandbox_env_unresolved), and<br />the operator reports an empty one on the Seat; listed, the variable is<br />left out quietly, as an absence that is expected, but for a value an<br />Integration mints for the seat, which is logged as awaited whatever<br />this says. A missing Secret or key under a listed variable is then no<br />failure of the Seat's references and holds nothing back. Under the<br />Enforce policy the operator also takes the value it pushed for it out<br />of the engine's secret store, and has the engine read the store again<br />whether or not the document can be applied, so no run starts with a<br />deleted Secret's value, but in a revision the engine runs that reads<br />the key as required (one from before the key was listed) or whose<br />reading the operator does not know (another document somebody else<br />activated), which keeps the value until the next document runs, and<br />that one is activated once with it and at once again without it; a<br />Secret key that is also read where it is required holds the document<br />while it is missing, and keeps the value it had in a revision the<br />engine runs that requires it too until the document applies. env wins<br />over a setup step's variable of the same name, and so does this list<br />over the step's optionalKeys for it. Crewlet's `optional_keys`. |  | MaxItems: 32 <br />items:MaxLength: 128 <br />items:MinLength: 1 <br />items:Pattern: `^[A-Za-z_][A-Za-z0-9_]*$` <br />Optional: \{\} <br /> |
 | `setup` _[SandboxSetupStep](#sandboxsetupstep) array_ | setup is the seat's own provisioning of its executor box, applied<br />after the Company's. Crewlet's `setup`. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+| `browser` _boolean_ | browser gives the seat's executor a headless Chromium in its box, which<br />its harness drives through the box's own MCP server named browser.<br />Crewlet runs it only in a box pod, so the engine's dry run refuses it,<br />as Invalid on the Seat, unless the Company's class has boxPods, and on<br />a model provider whose webTools is Denied. The box image needs Node.js<br />22 or later, npm and a Chromium (boxPods.image). Crewlet's `browser`. |  | Optional: \{\} <br /> |
 
 
 #### SeatSpec

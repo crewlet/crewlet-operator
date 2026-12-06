@@ -250,6 +250,15 @@ type SeatSandbox struct {
 	// +listMapKey=name
 	// +kubebuilder:validation:MaxItems=16
 	Setup []SandboxSetupStep `json:"setup,omitempty"`
+
+	// browser gives the seat's executor a headless Chromium in its box, which
+	// its harness drives through the box's own MCP server named browser.
+	// Crewlet runs it only in a box pod, so the engine's dry run refuses it,
+	// as Invalid on the Seat, unless the Company's class has boxPods, and on
+	// a model provider whose webTools is Denied. The box image needs Node.js
+	// 22 or later, npm and a Chromium (boxPods.image). Crewlet's `browser`.
+	// +optional
+	Browser *bool `json:"browser,omitempty"`
 }
 
 // SeatPlacement is where a seat runs.

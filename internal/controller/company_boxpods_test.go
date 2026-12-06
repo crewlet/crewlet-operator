@@ -83,6 +83,71 @@ func sortedKeys[V any](m map[string]V) []string {
 	return keys
 }
 
+// TestABoxIsGivenItsDiskWhereTheClassNamesNone: under box pods, a boxes
+// LimitRange that names ephemeral-storage nowhere gives every box a request
+// of 2Gi and a max of 10Gi beside the class's CPU and memory; one that names
+// it anywhere, and every class without box pods, is the class's own. The
+// class is never changed.
+//
+// Mutation: fill the disk without box pods, over a class's own value, or
+// into the class's ResourceList in place, and this fails.
+func TestABoxIsGivenItsDiskWhereTheClassNamesNone(t *testing.T) {
+	t.Parallel()
+	storage := corev1.ResourceEphemeralStorage
+	sized := func(mutate func(*crewletaiv1alpha1.ContainerLimits)) *crewletaiv1alpha1.EngineClass {
+		class := boxPodsClass()
+		class.Spec.Namespaces.PerCompany.Boxes.Containers = crewletaiv1alpha1.ContainerLimits{
+			DefaultRequest: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("125m")},
+			Max:            corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("8")},
+		}
+		if mutate != nil {
+			mutate(&class.Spec.Namespaces.PerCompany.Boxes.Containers)
+		}
+		return class
+	}
+	quantity := func(list corev1.ResourceList, name corev1.ResourceName) string {
+		if q, ok := list[name]; ok {
+			return q.String()
+		}
+		return "unset"
+	}
+
+	class := sized(nil)
+	got := boxesLimits(class)
+	if quantity(got.DefaultRequest, storage) != "2Gi" || quantity(got.Max, storage) != "10Gi" ||
+		quantity(got.DefaultRequest, corev1.ResourceCPU) != "125m" || quantity(got.Max, corev1.ResourceCPU) != "8" {
+		t.Errorf("a box with no disk named is given defaultRequest %v and max %v", got.DefaultRequest, got.Max)
+	}
+	if got.Default != nil {
+		t.Errorf("the disk was written into default too: %v", got.Default)
+	}
+	if _, written := class.Spec.Namespaces.PerCompany.Boxes.Containers.Max[storage]; written {
+		t.Error("the disk was written into the class's own LimitRange")
+	}
+
+	for name, mutate := range map[string]func(*crewletaiv1alpha1.ContainerLimits){
+		"in defaultRequest and max": func(l *crewletaiv1alpha1.ContainerLimits) {
+			l.DefaultRequest[storage] = resource.MustParse("1Gi")
+			l.Max[storage] = resource.MustParse("4Gi")
+		},
+		"in default alone": func(l *crewletaiv1alpha1.ContainerLimits) {
+			l.Default = corev1.ResourceList{storage: resource.MustParse("4Gi")}
+		},
+	} {
+		class := sized(mutate)
+		want := class.Spec.Namespaces.PerCompany.Boxes.Containers
+		if got := boxesLimits(class); !equality.Semantic.DeepEqual(*got, want) {
+			t.Errorf("a class naming its disk %s gets %+v, not its own %+v", name, *got, want)
+		}
+	}
+
+	direct := sized(nil)
+	direct.Spec.BoxPods = crewletaiv1alpha1.BoxPodsSettings{}
+	if got := boxesLimits(direct); !equality.Semantic.DeepEqual(*got, direct.Spec.Namespaces.PerCompany.Boxes.Containers) {
+		t.Errorf("a class without box pods gets %+v, not its own LimitRange", *got)
+	}
+}
+
 // TestACeilingClosesTheQuotaAndItsMoveOpensIt: a ceiling whose total's spent
 // plus committed reaches it sets the boxes quota's pods to 0 and reports
 // CeilingReached, and moving it above the total, or removing it, gives the

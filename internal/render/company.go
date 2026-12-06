@@ -480,6 +480,7 @@ func (r *renderer) company() companyDoc {
 	}
 	doc.MCPServers = r.mcpServers()
 	doc.Roles, doc.Units = r.org()
+	r.waiveChromiumSandbox(&doc)
 	doc.SeatAccessMigrated = seatAccessKinds
 	return doc
 }

@@ -99,8 +99,10 @@ Company. The engine reads some of them and changes none.
   `namespaces.perCompany.boxes.quota`. A box requests at least the default
   size and at most the ceiling, and is limited at the ceiling (below), so
   bound `pods`, `requests.cpu` and `requests.memory` here, allowing for
-  boxes that request up to the ceiling; a `limits.*` entry smaller than one
-  ceiling refuses every box. While a ceiling is reached (below), the operator sets `pods` to
+  boxes that request up to the ceiling, and `requests.ephemeral-storage` for
+  their disk, which every box requests at the LimitRange's
+  `defaultRequest`; a `limits.*` entry smaller than one ceiling, or than one
+  box's disk limit, refuses every box. While a ceiling is reached (below), the operator sets `pods` to
   `0`: Kubernetes then refuses every new box, and boxes already running
   finish. It does so for a Company its class no longer accepts too, whose
   engine runs on.
@@ -110,6 +112,20 @@ Company. The engine reads some of them and changes none.
   request, and `max` its ceiling. The engine sets every box's requests
   itself, from the default size up to `max`. A class with `boxPods` must give
   both `cpu` and `memory` in each.
+
+  `ephemeral-storage` is a box's disk: its home, `/tmp` and state, the
+  `emptyDir` volumes it writes on its node, since its root filesystem is
+  read-only. The engine sets no disk of its own, so Kubernetes gives every
+  box a request of `defaultRequest` and a limit of `max`, which it makes the
+  default limit, as it admits the pod. Where the class names
+  `ephemeral-storage` in none of `default`, `defaultRequest` and `max`, the
+  operator gives every box a request of 2Gi and a limit of 10Gi: room for a
+  clone, a build and a browser's shared memory, which Chromium keeps in
+  `/tmp` (`--disable-dev-shm-usage`), and a bound on each box, so that one
+  box cannot fill its node's disk. A class that names it names it in both
+  `defaultRequest` and `max`. Raise both for seats that build large
+  repositories or browse heavy pages: the kubelet evicts a box that writes
+  past its limit, and its run ends with it.
 - **NetworkPolicies**: the boxes namespace's `crewlet-default-deny` admits
   nothing; `crewlet-boxes` lets a box reach the cluster's DNS, its engine's
   public port and the internet outside the class's excepted blocks and,
@@ -151,6 +167,7 @@ providers:
       ceiling: {cpu_millicores: 8000, memory_mib: 16384}        # LimitRange max
       max_run_seconds: 86400                # boxPods.maxRunSeconds, 86400 unset
       finalizers: [meter.example.com/usage] # boxPods.finalizers
+      chromium_sandbox: waived              # boxPods.chromiumSandbox Waived, beside a browser seat alone
 ```
 
 CPU is written in millicores and memory in whole MiB, rounded down, so a box
@@ -160,20 +177,35 @@ Every engine pod is also given its company's Service on the public port as
 `CREWLET_MCP_BRIDGE_URL`, and as `CREWLET_SANDBOX_OTEL_RECEIVER_URL` where the
 class sends telemetry: the addresses a box reaches its engine at.
 
+### A seat's browser
+
+A Seat with `spec.sandbox.browser` gets a headless Chromium in its box pod,
+which its harness drives through the box's own MCP server named `browser`
+(Crewlet's `role.sandbox.browser`). The engine runs it only in this cell, so
+its dry run refuses such a Seat, as `Invalid` on the Seat, under a class
+without `boxPods`, and on a model provider whose `webTools` is `Denied`. The
+box image then also holds Node.js 22 or later, npm and a Chromium.
+
+Chromium runs with its own sandbox unless the class's
+`boxPods.chromiumSandbox` is `Waived`, which runs it with `--no-sandbox`:
+waive it only where `runtimeClassName` names a sandboxed runtime, which the
+operator cannot check. The operator writes `chromium_sandbox: waived` only
+while one of the company's seats has a browser and launches a box, on a
+model provider or on a fleet with a member, since the engine refuses a
+`chromium_sandbox` no browser seat's box reads, and never writes
+`required`, the default. Chromium keeps its shared memory
+in `/tmp` (`--disable-dev-shm-usage`), which counts against the box's disk
+(the LimitRange above).
+
 ## What the cell does not run
 
 In a company whose runs all land in this cell, the engine's own validation
-refuses two things:
+refuses a model entry that signs its harness in with a login the engine
+host keeps (`auth.mode: subscription` on a harness that keeps one): a login
+file never leaves the engine host, so such an entry needs a key.
 
-- a model entry that signs its harness in with a login the engine host
-  keeps (`auth.mode: subscription` on a harness that keeps one): a login
-  file never leaves the engine host, so such an entry needs a key;
-- a seat with `sandbox.browser`: a seat's browser runs only in a container
-  box today.
-
-The operator does not check these itself: the engine refuses such a
-document as it refuses any it cannot run. One more it accepts and does not
-run:
+The operator does not check this itself: the engine refuses such a document
+as it refuses any it cannot run. One more it accepts and does not run:
 
 - a code check on Gitlet, the engine's own git host: Gitlet is accepted,
   but no check runs, since a check runs in a container made from
@@ -265,7 +297,9 @@ spec:
 The engine requests at least the default size for every box and limits it
 at the ceiling. It may raise a box's requests within the default size and
 the ceiling from what its seat's recent boxes used; the limits stay at the
-ceiling.
+ceiling. Kubernetes adds the box's `ephemeral-storage` request and limit
+from the LimitRange as it admits the pod, before the box pods policy, which
+holds no resources.
 
 The image holds `crewlet` on its `PATH`, `sh`, and the harnesses its seats
 run, and runs as user 10001: an image built from the engine image is one.

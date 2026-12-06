@@ -558,6 +558,21 @@ spec:
                     required:
                     - cidrs
                     type: object
+                  chromiumSandbox:
+                    description: |-
+                      chromiumSandbox is Chromium's own sandbox in the box of a seat with a
+                      browser: Required, the default, or Waived, which runs Chromium with
+                      --no-sandbox, for a RuntimeClass under which Chromium's own sandbox
+                      cannot start. Waive it only where runtimeClassName names a sandboxed
+                      runtime: boxPods always names a RuntimeClass, but the operator cannot
+                      tell what it isolates. Written into a company's document only while
+                      one of its seats has a browser and launches a box (a seat on a fleet
+                      with no member launches none), since Crewlet refuses it otherwise.
+                      Crewlet's providers.sandbox.kubernetes.chromium_sandbox.
+                    enum:
+                    - Required
+                    - Waived
+                    type: string
                   finalizers:
                     description: |-
                       finalizers are set by the engine on every box pod it creates, and
@@ -585,7 +600,9 @@ spec:
                       image is every box pod's image, pinned by digest (name@sha256:<64 hex
                       digits>), so every box runs exactly the image that was reviewed. It
                       holds crewlet on its PATH, sh and the harnesses the seats run, and runs
-                      as user 10001: an image built from the engine image is one. Crewlet's
+                      as user 10001: an image built from the engine image is one. For a seat
+                      with a browser (a Seat's spec.sandbox.browser) it also holds Node.js 22
+                      or later, npm and a Chromium. Crewlet's
                       providers.sandbox.kubernetes.image.
                     maxLength: 512
                     minLength: 1
@@ -1987,8 +2004,10 @@ spec:
                           the company's boxes.
                         properties:
                           containers:
-                            description: containers is the namespace's LimitRange
-                              for each container.
+                            description: |-
+                              containers is the namespace's LimitRange for each container. Under
+                              boxPods, where it names no ephemeral-storage, every box requests 2Gi of
+                              it and is limited at 10Gi (docs/reference/box-pods.md).
                             minProperties: 1
                             properties:
                               default:
@@ -5514,6 +5533,16 @@ spec:
                 && has(self.namespaces.perCompany.boxes.containers.max) && [''cpu'',
                 ''memory''].all(r, r in self.namespaces.perCompany.boxes.containers.defaultRequest
                 && r in self.namespaces.perCompany.boxes.containers.max))'
+            - message: boxPods needs ephemeral-storage in both namespaces.perCompany.boxes.containers.defaultRequest
+                and max, or in none of default, defaultRequest and max, where every
+                box requests 2Gi and is limited at 10Gi
+              rule: '!has(self.boxPods) || !has(self.namespaces.perCompany) || ((has(self.namespaces.perCompany.boxes.containers.defaultRequest)
+                && ''ephemeral-storage'' in self.namespaces.perCompany.boxes.containers.defaultRequest)
+                == (has(self.namespaces.perCompany.boxes.containers.max) && ''ephemeral-storage''
+                in self.namespaces.perCompany.boxes.containers.max) && (!has(self.namespaces.perCompany.boxes.containers.default)
+                || !(''ephemeral-storage'' in self.namespaces.perCompany.boxes.containers.default)
+                || (has(self.namespaces.perCompany.boxes.containers.max) && ''ephemeral-storage''
+                in self.namespaces.perCompany.boxes.containers.max)))'
             - message: 'boxPods needs namespaces.perCompany.boxes.containers.defaultRequest.cpu
                 above 0: the engine refuses a box with no CPU'
               rule: '!has(self.boxPods) || !has(self.namespaces.perCompany) || !has(self.namespaces.perCompany.boxes.containers.defaultRequest)

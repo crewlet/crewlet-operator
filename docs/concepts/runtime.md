@@ -1476,10 +1476,10 @@ spec:
     mode: PerCompany
     perCompany:
       boxes:
-        quota: {pods: "8", requests.cpu: "8", requests.memory: 16Gi}
+        quota: {pods: "8", requests.cpu: "8", requests.memory: 16Gi, requests.ephemeral-storage: 16Gi}
         containers:
-          defaultRequest: {cpu: 500m, memory: 1Gi}   # every box requests this
-          max: {cpu: "2", memory: 4Gi}               # and is limited at this
+          defaultRequest: {cpu: 500m, memory: 1Gi, ephemeral-storage: 2Gi}   # every box requests this
+          max: {cpu: "2", memory: 4Gi, ephemeral-storage: 10Gi}              # and is limited at this
   boxPods:
     image: registry.example.com/crewlet-box@sha256:...   # by digest
     runtimeClassName: gvisor

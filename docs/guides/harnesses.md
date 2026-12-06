@@ -1614,6 +1614,21 @@ amends, cherry-picks or rebases is left alone. The Company's
 [Commit
 attribution](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#commit-attribution).
 
+### A seat's browser
+
+A Seat's `spec.sandbox.browser: true` gives its executor a headless Chromium
+in its box, which its harness drives through the box's own MCP server named
+`browser`
+([a seat's browser](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#a-seats-browser),
+Crewlet's `role.sandbox.browser`). Crewlet runs it only in a box pod, so the
+Seat's class needs `spec.boxPods`, whose image also holds Node.js 22 or
+later, npm and a Chromium, and the seat's providers keep their web tools.
+The engine's dry run refuses the browser otherwise, as `Invalid` on the
+Seat: under a class without `boxPods`, where every box runs on the engine
+pod, and on a provider whose `webTools` is `Denied`. Chromium's own sandbox
+and the class's waiver of it are in
+[Box Pods](../reference/box-pods.md#a-seats-browser).
+
 ### A value a run may go without
 
 A seat's executor run is given the values of its environment and files that
@@ -1873,9 +1888,7 @@ no image.
 Crewlet's `custom` harness and the profile `overrides` of the built-in ones are
 not offered, but for the web stance above: they name the binary and the
 arguments the engine's pod runs. Nor is the `container` cell: an engine pod
-has no container runtime to start one in, and so nor is
-[a seat's browser](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#a-seats-browser)
-(Crewlet's `role.sandbox.browser`), which runs only in a container box.
+has no container runtime to start one in.
 
 Nor is Crewlet's `inherit-env` login, which gives the harness whichever token or
 key the engine's container environment holds. A credential there is outside
