@@ -229,6 +229,13 @@ func (r *CompanyReconciler) reconcileExposure(
 			"set spec.exposure.publicBaseURL to the address vendors deliver to.", class.Name)
 		return exposed, addresses, nil
 	}
+	if exposure.Artifacts.Mode == crewletaiv1alpha1.ArtifactExposureExternal && c.Spec.Exposure.ArtifactsBaseURL == "" {
+		exposed.Status = metav1.ConditionFalse
+		exposed.Reason = crewletaiv1alpha1.ReasonArtifactsBaseURLMissing
+		exposed.Message = fmt.Sprintf("EngineClass %s has artifacts forwarded from outside the operator (artifacts.mode External): "+
+			"set spec.exposure.artifactsBaseURL to the address browsers reach them at.", class.Name)
+		return exposed, addresses, nil
+	}
 	if inUse {
 		exposed.Status, exposed.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonWebhooksHostInUse
 		exposed.Message = fmt.Sprintf("EngineClass %s routes the webhooks on the API's host (webhooks.mode APIHost), and "+
@@ -480,7 +487,7 @@ func artifactsRouteOf(c *crewletaiv1alpha1.Company, a *crewletaiv1alpha1.Artifac
 		rt.gateway = &a.Gateway
 	case crewletaiv1alpha1.ArtifactExposureIngress:
 		rt.ingress = a.Ingress
-	case crewletaiv1alpha1.ArtifactExposureNone:
+	case crewletaiv1alpha1.ArtifactExposureExternal, crewletaiv1alpha1.ArtifactExposureNone:
 	}
 	if a.Hostname != "" {
 		rt.hostname = render.ExpandTemplate(a.Hostname, c)
@@ -880,8 +887,9 @@ func (r *CompanyReconciler) reconcileNetworkPolicy(
 // operator's pods, the Gateway proxies or Ingress controller of the class's
 // API route, and the class's apiConsumers; the public port from where the
 // webhooks' route arrives from alone (its Gateway proxies or Ingress
-// controller, or the class's external forwarders); the artifact port from the
-// artifacts' route alone. None admits another's peers: a webhook's proxy
+// controller, or the class's external forwarders); the artifact port from
+// where the artifacts' route arrives from alone (likewise, or the class's
+// artifact forwarders). None admits another's peers: a webhook's proxy
 // reaches no admin route, and an API consumer has no business on the port
 // published to the internet. Under webhooks on the API's host one route
 // serves both ports, so its proxies reach both. A rule
@@ -909,10 +917,6 @@ func (r *CompanyReconciler) reconcileEnginePolicy(
 	for i := range settings.APIConsumers {
 		api = append(api, peerOf(&settings.APIConsumers[i]))
 	}
-	var artifacts []*networkingv1ac.NetworkPolicyPeerApplyConfiguration
-	if routed := artifactRouteNamespaces(c, &exposure.Artifacts); len(routed) > 0 {
-		artifacts = append(artifacts, namespacesNamed(routed...))
-	}
 
 	spec := networkingv1ac.NetworkPolicySpec().
 		WithPodSelector(metav1ac.LabelSelector().WithMatchLabels(selectorFor(c, componentData))).
@@ -922,7 +926,7 @@ func (r *CompanyReconciler) reconcileEnginePolicy(
 	for _, rule := range []struct {
 		port  int32
 		peers []*networkingv1ac.NetworkPolicyPeerApplyConfiguration
-	}{{render.APIPort, api}, {render.PublicPort, publicPeers(c, class)}, {render.ArtifactsPort, artifacts}} {
+	}{{render.APIPort, api}, {render.PublicPort, publicPeers(c, class)}, {render.ArtifactsPort, artifactPeers(c, &exposure.Artifacts)}} {
 		if len(rule.peers) > 0 {
 			spec.WithIngress(networkingv1ac.NetworkPolicyIngressRule().WithPorts(tcpPort(rule.port)).WithFrom(rule.peers...))
 		}
@@ -986,13 +990,32 @@ func outsideEgress(e *crewletaiv1alpha1.NetworkPolicyEgress) []*networkingv1ac.N
 func publicPeers(
 	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 ) []*networkingv1ac.NetworkPolicyPeerApplyConfiguration {
-	webhooks := &class.Spec.Exposure.Webhooks
 	var peers []*networkingv1ac.NetworkPolicyPeerApplyConfiguration
 	if routed := webhookRouteNamespaces(c, &class.Spec.Exposure); len(routed) > 0 {
 		peers = append(peers, namespacesNamed(routed...))
 	}
-	for i := range webhooks.External.Forwarders {
-		peers = append(peers, peerOf(&webhooks.External.Forwarders[i]))
+	return append(peers, forwarderPeers(&class.Spec.Exposure.Webhooks.External)...)
+}
+
+// artifactPeers are where the traffic of the data pods' artifact listener
+// arrives from: the namespaces of the artifacts route's proxies or
+// controller (artifactRouteNamespaces), or the class's external forwarders.
+// None under artifacts mode None, which routes nothing.
+func artifactPeers(
+	c *crewletaiv1alpha1.Company, a *crewletaiv1alpha1.ArtifactExposure,
+) []*networkingv1ac.NetworkPolicyPeerApplyConfiguration {
+	var peers []*networkingv1ac.NetworkPolicyPeerApplyConfiguration
+	if routed := artifactRouteNamespaces(c, a); len(routed) > 0 {
+		peers = append(peers, namespacesNamed(routed...))
+	}
+	return append(peers, forwarderPeers(&a.External)...)
+}
+
+// forwarderPeers are an External exposure's forwarders, as policy peers.
+func forwarderPeers(e *crewletaiv1alpha1.ExternalExposure) []*networkingv1ac.NetworkPolicyPeerApplyConfiguration {
+	peers := make([]*networkingv1ac.NetworkPolicyPeerApplyConfiguration, 0, len(e.Forwarders))
+	for i := range e.Forwarders {
+		peers = append(peers, peerOf(&e.Forwarders[i]))
 	}
 	return peers
 }
@@ -1214,8 +1237,9 @@ func artifactRouteNamespaces(c *crewletaiv1alpha1.Company, a *crewletaiv1alpha1.
 		return routeNamespaces(c, &a.Gateway, nil)
 	case crewletaiv1alpha1.ArtifactExposureIngress:
 		return routeNamespaces(c, nil, a.Ingress)
-	case crewletaiv1alpha1.ArtifactExposureNone:
-		// No route.
+	case crewletaiv1alpha1.ArtifactExposureExternal, crewletaiv1alpha1.ArtifactExposureNone:
+		// No route: an External forwarder is admitted as a peer of its own
+		// (external.forwarders), and under None nothing arrives.
 	}
 	return nil
 }

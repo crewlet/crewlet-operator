@@ -972,6 +972,9 @@ or, under `origins: Shared`, `<hostname>`. `status.endpoints.artifactsBaseURL`
 is the Company's `spec.exposure.artifactsBaseURL`, else the route's address
 while it serves `https`; the data pod opens the artifact listener only while
 it is set ([Serve artifacts from an origin of their own](../guides/exposure.md#serve-artifacts-from-an-origin-of-their-own)).
+`External` creates nothing: something outside the operator forwards to
+`<name>-engine:8082`, and the Company's `spec.exposure.artifactsBaseURL` is
+required.
 
 `status.endpoints.dashboardBaseURL` is where a browser reaches the engine,
 its dashboard and its people's sign-in: the Company's
@@ -993,7 +996,9 @@ route exists and was accepted: an HTTPRoute when each Gateway it names reports
 it `Accepted`, an Ingress when its controller published an address for it.
 Until then it is `False` with `RouteNotAccepted` and what the controller
 reported. A class that routes nothing gives `Exposed=True` with `NoRoutes`.
-`External` without the Company's `publicBaseURL` is `PublicBaseURLMissing`,
+`External` webhooks without the Company's `publicBaseURL` are
+`PublicBaseURLMissing`, `External` artifacts without its `artifactsBaseURL`
+`ArtifactsBaseURLMissing`,
 `APIHost` with a Company's `publicBaseURL` under a path of the routed host,
 or on a port other than 443, `PublicBaseURLNotRouted`, `APIHost` on a host
 another Company recorded first `WebhooksHostInUse`, and an artifacts route
@@ -1024,7 +1029,8 @@ traffic to port 8080 only from:
 and to port 8081 only from where the webhooks' route arrives from: the same
 fields of `exposure.webhooks`, or its `external.forwarders`, or under
 `APIHost` those of `exposure.api`; and to port 8082
-only from where the artifacts' route arrives from. No port admits another's
+only from where the artifacts' route arrives from, or the artifacts'
+`external.forwarders`. No port admits another's
 sources, so a webhook's proxy reaches no admin route and an API consumer
 cannot reach the port published to the internet; under `APIHost` one route
 serves both ports, so its proxies reach both. Everything

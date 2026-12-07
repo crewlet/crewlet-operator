@@ -634,9 +634,10 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `mode` _[ArtifactExposureMode](#artifactexposuremode)_ | mode is how the artifact origin is reached. | None | Enum: [None Gateway Ingress] <br />Optional: \{\} <br /> |
+| `mode` _[ArtifactExposureMode](#artifactexposuremode)_ | mode is how the artifact origin is reached. | None | Enum: [None Gateway Ingress External] <br />Optional: \{\} <br /> |
 | `gateway` _[GatewayExposure](#gatewayexposure)_ | gateway is the Gateways to attach to, for mode Gateway; a listener the<br />route attaches to must be HTTPS. |  | Optional: \{\} <br /> |
 | `ingress` _[IngressExposure](#ingressexposure)_ | ingress is the Ingress settings, for mode Ingress; tls is required. |  | Optional: \{\} <br /> |
+| `external` _[ExternalExposure](#externalexposure)_ | external is where the forwarder runs, for mode External. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `hostname` _string_ | hostname is the artifact origin's host name, a template with the<br />variables and rules of api.hostname. Use a registrable domain of its<br />own: on the dashboard's site Crewlet serves every artifact opaque. |  | MaxLength: 200 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `origins` _[ArtifactOrigins](#artifactorigins)_ | origins is PerArtifact (unset), where the route takes *.<hostname>, or<br />Shared, where it takes <hostname>. |  | Enum: [PerArtifact Shared] <br />Optional: \{\} <br /> |
 
@@ -648,7 +649,7 @@ _Underlying type:_ _string_
 ArtifactExposureMode is how browsers reach a company's artifact origin.
 
 _Validation:_
-- Enum: [None Gateway Ingress]
+- Enum: [None Gateway Ingress External]
 
 _Appears in:_
 - [ArtifactExposure](#artifactexposure)
@@ -658,6 +659,7 @@ _Appears in:_
 | `None` | ArtifactExposureNone routes nothing; the Company may state an address<br />(spec.exposure.artifactsBaseURL).<br /> |
 | `Gateway` | ArtifactExposureGateway routes the artifact hosts with an HTTPRoute.<br /> |
 | `Ingress` | ArtifactExposureIngress does the same with an Ingress.<br /> |
+| `External` | ArtifactExposureExternal creates no route: something outside the<br />operator (a tunnel, a router of your own) forwards browsers to the<br />artifacts port of the engine's Service, and each Company states the<br />address it is reached on in spec.exposure.artifactsBaseURL.<br /> |
 
 
 #### ArtifactOrigins
@@ -2505,18 +2507,19 @@ _Appears in:_
 
 
 
-ExternalExposure is where the forwarder of a class's webhooks runs, when
-something outside the operator forwards them (webhooks.mode External).
+ExternalExposure is where the forwarder of a class's webhooks or artifacts
+runs, when something outside the operator forwards them (mode External).
 
 _Validation:_
 - MinProperties: 1
 
 _Appears in:_
+- [ArtifactExposure](#artifactexposure)
 - [WebhookExposure](#webhookexposure)
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `forwarders` _[NetworkPolicyPeer](#networkpolicypeer) array_ | forwarders are the pods that forward webhooks to the engine's public<br />port: a tunnel's or a relay's pods in the cluster. They are required<br />under networkPolicy Isolated, which admits them to that port and to<br />nothing else of the engine, and refused under any other mode, which<br />has no policy to admit them to. A forwarder outside the pod network (a<br />load balancer of your own that sends traffic from the nodes or from<br />outside the cluster) cannot be admitted by namespace: isolate those<br />engines with your CNI's own policy and networkPolicy.mode None. |  | MaxItems: 16 <br />MinItems: 1 <br />Optional: \{\} <br /> |
+| `forwarders` _[NetworkPolicyPeer](#networkpolicypeer) array_ | forwarders are the pods that forward to the engine's port: the public<br />port for webhooks, the artifact port for artifacts. They are a<br />tunnel's, a relay's or a router's pods in the cluster. They are<br />required under networkPolicy Isolated, which admits them to that port<br />and to nothing else of the engine, and refused under any other mode,<br />which has no policy to admit them to. A forwarder outside the pod network (a<br />load balancer of your own that sends traffic from the nodes or from<br />outside the cluster) cannot be admitted by namespace: isolate those<br />engines with your CNI's own policy and networkPolicy.mode None. |  | MaxItems: 16 <br />MinItems: 1 <br />Optional: \{\} <br /> |
 
 
 #### FounderSeed
