@@ -97,7 +97,7 @@ var advisoryArtifactsSameSite = advisory{path: "api.artifacts.external_url", say
 const (
 	nimbusAPI       = "https://nimbus.api.example.com"
 	nimbusHooks     = "https://nimbus.hooks.example.com"
-	nimbusArtifacts = "https://{artifact}.nimbus.crewletusercontent.example"
+	nimbusArtifacts = "https://{artifact}.nimbus.usercontent.example"
 )
 
 // caseNATS is the bootstrap case of the defaults: a class whose object store
@@ -140,7 +140,7 @@ func bootstrapCases() []bootstrapCase {
 		{
 			name: "route-origin", from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
 			external: "https://crewlet.sso.example.com/nimbus", origins: []string{nimbusAPI},
-			artifacts:  "https://artifacts.crewletusercontent.example",
+			artifacts:  "https://artifacts.usercontent.example",
 			advisories: []advisory{advisoryNoTrustedProxy},
 		},
 		// The https route of a class that names the proxies in front of

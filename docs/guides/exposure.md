@@ -564,7 +564,7 @@ spec:                       # EngineClass
       gateway:
         parentRefs:
           - {namespace: gateway-system, name: usercontent}
-      hostname: "{{uid}}.crewletusercontent.example"
+      hostname: "{{uid}}.usercontent.example"
 ```
 
 | `exposure.artifacts.origins` | The route's host | The engine is told |
@@ -585,7 +585,7 @@ A Company may state its own address instead, `https://`, or `http://` on
 ```yaml
 spec:                       # Company
   exposure:
-    artifactsBaseURL: https://{artifact}.acme.crewletusercontent.example
+    artifactsBaseURL: https://{artifact}.acme.usercontent.example
 ```
 
 Publishing an artifact uploads its files through the API port: raise an

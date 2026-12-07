@@ -584,7 +584,7 @@ func TestEngineClassExposure(t *testing.T) {
 	}
 	const (
 		apiHost              = "{{uid}}.api.internal.example.com"
-		artifactsHost        = "{{uid}}.crewletusercontent.example"
+		artifactsHost        = "{{uid}}.usercontent.example"
 		msgAPIHostNeedsRoute = "webhooks.mode APIHost needs api.mode Gateway or Ingress"
 		msgTrustedProxies    = "trustedProxies must be canonical CIDRs"
 		msgArtifactsHost     = "artifacts.hostname must differ from api.hostname and webhooks.hostname, " +
@@ -964,7 +964,7 @@ func TestEngineClassExposure(t *testing.T) {
 		},
 		{
 			name:   "an artifacts hostname shared by two companies is refused",
-			mutate: artifactsGatewayHost("{{name}}-{{namespace}}.crewletusercontent.example"),
+			mutate: artifactsGatewayHost("{{name}}-{{namespace}}.usercontent.example"),
 			want:   "hostname must contain {{uid}}",
 		},
 		{
