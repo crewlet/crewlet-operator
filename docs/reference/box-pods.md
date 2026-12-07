@@ -605,6 +605,38 @@ ends, and a budget reopens without a person. Where `closed` is true the
 held run's message names the budget and its figures. Kubernetes'
 quota is the enforcement; the engine's reading is for its message alone.
 
+### A box limit
+
+A Company may set `spec.boxLimit` instead of, or beside, a budget: a cap
+that another controller judges, from whatever it counts, and renews. The
+operator prices nothing for it:
+
+```yaml
+spec:
+  boxLimit:
+    pods: 3                          # the most box pods the quota admits at once, running ones included
+    expiresAt: "2026-12-05T10:05:00Z" # renewed before then, or the quota closes
+    ceilings:                        # optional, at most 8: passed to the engine as they are
+      - {name: compute, limit: "40000", spent: "28000", committed: "8160", reached: false}
+    observedAt: "2026-12-05T10:00:00Z" # when the ceilings' figures were read; optional
+```
+
+- **pods** bounds the boxes quota's `pods`, never past the class's. `0`
+  closes the quota (`BoxesOpen=False`, `LimitReached`). Unset, the class's
+  quota alone bounds the boxes until the limit expires.
+- **expiresAt** is a lease on the operator's clock. Once it passes, the
+  operator closes the quota (`LimitExpired`) within a minute and keeps it
+  closed until the limit is renewed or removed, so a writer that stops
+  closes the boxes rather than leaving them as it last set them.
+- **ceilings** go into `limits.json` after the budget's ceiling, as they are,
+  and `observedAt` becomes its `observed_at` where no budget's totals do. The
+  engine uses them for its message alone.
+
+With a budget as well, the narrower of the two holds, and a quota the budget
+closes keeps the budget's reason. Boxes already running finish either way.
+As with a budget, a limit holds only where whoever it limits cannot edit the
+Company.
+
 ## Withdrawal and deletion
 
 When the class stops setting `boxPods`, the operator withdraws the grant and

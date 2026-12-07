@@ -828,6 +828,8 @@ func TestTheBoxBudgetClockLooksAtEveryBudgetedCompany(t *testing.T) {
 	deleting := company("deleting", true, "co-deleting-box")
 	deleting.Finalizers = []string{"example.com/clock-test"}
 	deleting.DeletionTimestamp = &metav1.Time{Time: boxPodsTestNow}
+	limited := company("limited", false, "co-limited-box")
+	limited.Spec.BoxLimit.ExpiresAt = &metav1.Time{Time: boxPodsTestNow}
 	scheme := runtime.NewScheme()
 	if err := crewletaiv1alpha1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
@@ -837,17 +839,18 @@ func TestTheBoxBudgetClockLooksAtEveryBudgetedCompany(t *testing.T) {
 		company("unbudgeted", false, "co-unbudgeted-box"),
 		company("no-boxes", true, ""),
 		deleting,
+		limited,
 	).Build()
 	r := &CompanyReconciler{Client: reader}
 	events := make(chan event.GenericEvent)
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() { done <- r.boxBudgetClock(time.Millisecond, events)(ctx) }()
-	for tick := range 3 {
+	for tick := range 4 {
 		select {
 		case e := <-events:
-			if e.Object.GetName() != "budgeted" {
-				t.Errorf("tick %d enqueued %s", tick, e.Object.GetName())
+			if name := e.Object.GetName(); name != "budgeted" && name != "limited" {
+				t.Errorf("tick %d enqueued %s", tick, name)
 			}
 		case <-time.After(30 * time.Second):
 			t.Fatalf("tick %d enqueued nothing", tick)
@@ -856,5 +859,91 @@ func TestTheBoxBudgetClockLooksAtEveryBudgetedCompany(t *testing.T) {
 	cancel()
 	if err := <-done; err != nil {
 		t.Errorf("the clock stopped with %v", err)
+	}
+}
+
+// limitedCompany is a Company with no box budget and a box limit of pods
+// (none for nil) that expires at expires.
+func limitedCompany(pods *int64, expires time.Time) *crewletaiv1alpha1.Company {
+	c := budgetedCompany(100, 0)
+	c.Spec.BoxBudget = crewletaiv1alpha1.BoxBudget{}
+	c.Spec.BoxLimit = crewletaiv1alpha1.BoxLimit{Pods: pods, ExpiresAt: &metav1.Time{Time: expires}}
+	return c
+}
+
+// TestABoxLimitBoundsTheQuotaUntilItExpires: a current box limit bounds the
+// quota's pods, never past the class's; one of no pods, or one past its
+// expiresAt, closes the quota; and with a budget the narrower of the two
+// holds, a quota the budget closed keeping the budget's reason.
+//
+// Mutation: widen the class's pods to the limit's, keep an expired limit
+// open, open one of 0 pods, or let the limit widen what the budget admits,
+// and this fails.
+func TestABoxLimitBoundsTheQuotaUntilItExpires(t *testing.T) {
+	t.Parallel()
+	class := boxPodsClass()
+	running := []corev1.Pod{runningBoxPod(10 * time.Minute)}
+	later := boxPodsTestNow.Add(5 * time.Minute)
+	withLimit := func(c *crewletaiv1alpha1.Company, pods int64, expires time.Time) *crewletaiv1alpha1.Company {
+		c.Spec.BoxLimit = crewletaiv1alpha1.BoxLimit{Pods: new(pods), ExpiresAt: &metav1.Time{Time: expires}}
+		return c
+	}
+	for _, tc := range []struct {
+		name    string
+		company *crewletaiv1alpha1.Company
+		closed  bool
+		reason  string
+		quota   string
+	}{
+		{"of some pods", limitedCompany(new(int64(3)), later), false, crewletaiv1alpha1.ReasonWithinLimit, "3"},
+		{"of more pods than the class's", limitedCompany(new(int64(20)), later), false,
+			crewletaiv1alpha1.ReasonWithinLimit, "8"},
+		{"of no pods", limitedCompany(new(int64(0)), later), true, crewletaiv1alpha1.ReasonLimitReached, "0"},
+		{"with no pods named", limitedCompany(nil, later), false, crewletaiv1alpha1.ReasonWithinLimit, "8"},
+		{"expired", limitedCompany(new(int64(3)), boxPodsTestNow), true, crewletaiv1alpha1.ReasonLimitExpired, "0"},
+		{"narrower than the budget", withLimit(budgetedCompany(70000, 1000), 2, later), false,
+			crewletaiv1alpha1.ReasonWithinBudget, "2"},
+		{"wider than the budget", withLimit(budgetedCompany(70000, 1000), 6, later), false,
+			crewletaiv1alpha1.ReasonWithinBudget, "3"},
+		{"expired beside a budget", withLimit(budgetedCompany(70000, 1000), 6, boxPodsTestNow), true,
+			crewletaiv1alpha1.ReasonLimitExpired, "0"},
+		{"beside a spent budget", withLimit(budgetedCompany(100, 1000), 6, later), true,
+			crewletaiv1alpha1.ReasonBudgetSpent, "0"},
+	} {
+		j := judgeBoxBudget(tc.company, class, running, boxPodsTestNow)
+		if j.closed != tc.closed || j.reason != tc.reason {
+			t.Errorf("%s: closed %t with %s (%s); want closed %t with %s", tc.name, j.closed, j.reason, j.message,
+				tc.closed, tc.reason)
+		}
+		if q := boxesQuota(class, &j)[corev1.ResourcePods]; q.String() != tc.quota {
+			t.Errorf("%s: the quota's pods are %s, want %s (%s)", tc.name, q.String(), tc.quota, j.message)
+		}
+	}
+	if pods := class.Spec.Namespaces.PerCompany.Boxes.Quota[corev1.ResourcePods]; pods.String() != "8" {
+		t.Errorf("the class's pods became %s", pods.String())
+	}
+}
+
+// TestABoxLimitsCeilingsReachTheEngine: limits.json carries a box limit's
+// ceilings as they are, after the budget's, and its observedAt where no
+// totals were read for a budget.
+func TestABoxLimitsCeilingsReachTheEngine(t *testing.T) {
+	t.Parallel()
+	class := boxPodsClass()
+	c := limitedCompany(new(int64(0)), boxPodsTestNow.Add(time.Minute))
+	c.Status.UsageTotals = crewletaiv1alpha1.UsageTotalsStatus{}
+	c.Spec.BoxLimit.Ceilings = []crewletaiv1alpha1.BoxLimitCeiling{
+		{Name: "compute", Limit: "40000", Spent: "28000", Committed: "8160", Reached: new(true)},
+	}
+	c.Spec.BoxLimit.ObservedAt = &metav1.Time{Time: boxPodsTestNow.Add(-time.Minute)}
+	j := judgeBoxBudget(c, class, nil, boxPodsTestNow)
+	got, err := boxLimitsJSON(c, &j)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"closed":true,"ceilings":[{"name":"compute","limit":"40000","spent":"28000","committed":"8160",` +
+		`"reached":true}],"observed_at":"2026-12-05T09:59:00Z"}`
+	if string(got) != want {
+		t.Errorf("limits.json = %s, want %s", got, want)
 	}
 }

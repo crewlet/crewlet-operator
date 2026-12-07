@@ -71,6 +71,9 @@ type boxBudgetJudgement struct {
 	admit *int64
 	// status is status.boxBudget, unset where it was not judged.
 	status crewletaiv1alpha1.BoxBudgetStatus
+	// ceilings and observedAt are what spec.boxLimit reports to the engine.
+	ceilings   []boxLimitCeiling
+	observedAt *metav1.Time
 }
 
 // boxUnits are units of the engine's box meters, by meter.
@@ -83,9 +86,76 @@ func (u boxUnits) add(meter string, n *big.Int) {
 	u[meter].Add(u[meter], n)
 }
 
-// judgeBoxBudget judges c's box budget at now, with pods the box pods in its
-// boxes namespace and class its governing class.
+// judgeBoxBudget judges c's box budget and box limit at now, with pods the
+// box pods in its boxes namespace and class its governing class: the
+// narrower of the two holds.
 func judgeBoxBudget(
+	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, pods []corev1.Pod, now time.Time,
+) boxBudgetJudgement {
+	j := judgeBudget(c, class, pods, now)
+	narrowByBoxLimit(&j, c, class, now)
+	return j
+}
+
+// narrowByBoxLimit narrows j by c's spec.boxLimit at now: an expired limit
+// or one of no pods closes the quota, and one of some pods bounds it. A
+// quota the budget already closed keeps the budget's reason.
+func narrowByBoxLimit(
+	j *boxBudgetJudgement, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, now time.Time,
+) {
+	limit := &c.Spec.BoxLimit
+	if limit.ExpiresAt == nil {
+		return
+	}
+	j.observedAt = limit.ObservedAt
+	for _, ceiling := range limit.Ceilings {
+		j.ceilings = append(j.ceilings, boxLimitCeiling{Name: ceiling.Name, Limit: ceiling.Limit,
+			Spent: ceiling.Spent, Committed: ceiling.Committed, Reached: ceiling.Reached != nil && *ceiling.Reached})
+	}
+	if j.closed {
+		return
+	}
+	expires := limit.ExpiresAt.UTC().Format(time.RFC3339)
+	switch {
+	case !now.Before(limit.ExpiresAt.Time):
+		j.closed, j.reason, j.admit = true, crewletaiv1alpha1.ReasonLimitExpired, new(int64(0))
+		j.message = fmt.Sprintf("spec.boxLimit expired at %s and was not renewed. The boxes namespace's quota "+
+			"lets no new box pod start until it is renewed or removed; boxes already running finish.", expires)
+		return
+	case limit.Pods == nil:
+	case *limit.Pods == 0:
+		j.closed, j.reason, j.admit = true, crewletaiv1alpha1.ReasonLimitReached, new(int64(0))
+		j.message = "spec.boxLimit admits no box pod. The boxes namespace's quota lets no new box pod start " +
+			"until it admits some or is removed; boxes already running finish."
+		return
+	default:
+		admit := *limit.Pods
+		if bound, bounded := boxesPodBound(class); bounded {
+			admit = min(admit, bound)
+		}
+		if j.admit == nil || admit < *j.admit {
+			j.admit = &admit
+		}
+	}
+	if j.reason == crewletaiv1alpha1.ReasonNoBudget {
+		j.reason = crewletaiv1alpha1.ReasonWithinLimit
+		j.message = fmt.Sprintf("spec.boxLimit holds until %s", expires)
+		if j.admit != nil {
+			j.message += fmt.Sprintf(": the boxes namespace's quota admits %d box pods", *j.admit)
+		}
+		j.message += "."
+		return
+	}
+	j.message += fmt.Sprintf(" spec.boxLimit holds until %s", expires)
+	if j.admit != nil {
+		j.message += fmt.Sprintf(", and the quota admits %d box pods", *j.admit)
+	}
+	j.message += "."
+}
+
+// judgeBudget judges c's box budget at now, with pods the box pods in its
+// boxes namespace and class its governing class.
+func judgeBudget(
 	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, pods []corev1.Pod, now time.Time,
 ) boxBudgetJudgement {
 	budget := &c.Spec.BoxBudget
@@ -413,9 +483,10 @@ func (r *CompanyReconciler) holdBoxBudget(
 	return &judged, listErr
 }
 
-// boxBudgetClock enqueues every Company that sets a box budget over a boxes
-// namespace, each interval, whatever its last reconcile met: an error's
-// backoff never stretches how long its quota stays as last judged.
+// boxBudgetClock enqueues every Company that sets a box budget or a box
+// limit over a boxes namespace, each interval, whatever its last reconcile
+// met: an error's backoff never stretches how long its quota stays as last
+// judged, nor keeps an expired limit open.
 func (r *CompanyReconciler) boxBudgetClock(interval time.Duration, events chan<- event.GenericEvent) manager.RunnableFunc {
 	return func(ctx context.Context) error {
 		ticker := time.NewTicker(interval)
@@ -433,7 +504,8 @@ func (r *CompanyReconciler) boxBudgetClock(interval time.Duration, events chan<-
 			}
 			for i := range companies.Items {
 				c := &companies.Items[i]
-				if c.Spec.BoxBudget.Limit == nil || c.Status.Namespaces.Boxes == "" || !c.DeletionTimestamp.IsZero() {
+				if (c.Spec.BoxBudget.Limit == nil && c.Spec.BoxLimit.ExpiresAt == nil) ||
+					c.Status.Namespaces.Boxes == "" || !c.DeletionTimestamp.IsZero() {
 					continue
 				}
 				select {

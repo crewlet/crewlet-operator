@@ -1540,7 +1540,10 @@ The operator keeps every bound the engine works within, on every reconcile:
   available pays a whole run for; once that is none, or the budget cannot be
   judged, it closes the quota to new boxes (`BoxesOpen=False`, `BudgetSpent`
   or `BudgetUnjudged`), running ones finish, and it writes the budget into
-  `crewlet-box-limits` for the engine to say why a run waits.
+  `crewlet-box-limits` for the engine to say why a run waits. A Company may
+  also set `spec.boxLimit`, a number of box pods with a lease that another
+  controller judges and renews; the quota holds to it, the narrower of the
+  two, and closes once the lease lapses (`LimitReached` or `LimitExpired`).
 - **Sweep.** It deletes what an engine that was away left: the Secret of a
   box pod that finished more than ten minutes ago, the pod a day after it
   finished, so the engine can still count it, and a pod still pending fifteen

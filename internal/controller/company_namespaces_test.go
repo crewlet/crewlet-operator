@@ -1956,6 +1956,44 @@ var _ = Describe("A class's per-company namespaces", func() {
 		Expect(namespacesReady(got).Reason).To(Equal(crewletaiv1alpha1.ReasonNamespaceTerminating))
 	})
 
+	It("holds the quota to a box limit while it is renewed, passes its ceilings to the engine, and closes it once it lapses", func() {
+		class := perCompanyClass("bl-", withBoxPods)
+		now := time.Now().UTC().Truncate(time.Second)
+		expires := metav1.NewTime(now.Add(5 * time.Minute))
+		withLimit := func(pods int64) func(*crewletaiv1alpha1.Company) {
+			return func(c *crewletaiv1alpha1.Company) {
+				c.Spec.BoxLimit = crewletaiv1alpha1.BoxLimit{Pods: new(pods), ExpiresAt: &expires,
+					Ceilings: []crewletaiv1alpha1.BoxLimitCeiling{{Name: "compute", Limit: "900", Spent: "300"}}}
+			}
+		}
+		c := company(class.Name, withLimit(3))
+		got := reconciledBy(at(now), c)
+		_, boxes := namesOf(got, class)
+		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonWithinLimit))
+		Expect(quotaPods(boxes)).To(Equal("3"))
+		Expect(limitsOf(boxes)).To(Equal(`{"closed":false,"ceilings":[{"name":"compute","limit":"900","spent":"300",` +
+			`"reached":false}]}`))
+
+		By("a limit of no pods")
+		updateLive(c, withLimit(0))
+		got = reconciledBy(at(now), c)
+		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonLimitReached))
+		Expect(quotaPods(boxes)).To(Equal("0"))
+
+		By("a limit not renewed before it expires")
+		updateLive(c, withLimit(3))
+		got = reconciledBy(at(expires.Time), c)
+		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonLimitExpired))
+		Expect(quotaPods(boxes)).To(Equal("0"), "an expired limit left the quota open")
+		Expect(limitsOf(boxes)).To(HavePrefix(`{"closed":true,`))
+
+		By("a limit removed")
+		updateLive(c, func(c *crewletaiv1alpha1.Company) { c.Spec.BoxLimit = crewletaiv1alpha1.BoxLimit{} })
+		got = reconciledBy(at(expires.Time), c)
+		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonNoBudget))
+		Expect(quotaPods(boxes)).To(Equal("8"))
+	})
+
 	It("keeps closing the quota of a Company its class no longer accepts, whose engine runs on", func() {
 		class := perCompanyClass("bk-", withBoxPods)
 		c := company(class.Name, withBudget(100))

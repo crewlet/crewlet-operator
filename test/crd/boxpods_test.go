@@ -292,6 +292,47 @@ func TestCompanyBoxBudget(t *testing.T) {
 	})
 }
 
+// TestCompanyBoxLimit holds spec.boxLimit to a number of pods, a lease and
+// ceilings the engine can read.
+func TestCompanyBoxLimit(t *testing.T) {
+	expires := metav1.NewTime(time.Date(2026, 12, 1, 0, 5, 0, 0, time.UTC))
+	limit := func(mutate func(*v1.BoxLimit)) func(*v1.Company) {
+		return func(c *v1.Company) {
+			c.Spec.BoxLimit = v1.BoxLimit{Pods: new(int64(3)), ExpiresAt: &expires,
+				Ceilings: []v1.BoxLimitCeiling{{Name: "compute", Limit: "40000", Spent: "-28000", Committed: "0",
+					Reached: new(true)}}}
+			if mutate != nil {
+				mutate(&c.Spec.BoxLimit)
+			}
+		}
+	}
+	runCreateCases(t, company, []createCase[*v1.Company]{
+		{name: "a limit is accepted", mutate: limit(nil)},
+		{name: "a limit of no pods is accepted", mutate: limit(func(l *v1.BoxLimit) { l.Pods = new(int64(0)) })},
+		{name: "a lease alone is accepted", mutate: limit(func(l *v1.BoxLimit) { l.Pods, l.Ceilings = nil, nil })},
+		{name: "a limit without expiresAt is refused", mutate: limit(func(l *v1.BoxLimit) { l.ExpiresAt = nil }),
+			want: "spec.boxLimit.expiresAt: Required value"},
+		{name: "negative pods are refused", mutate: limit(func(l *v1.BoxLimit) { l.Pods = new(int64(-1)) }),
+			want: msgBelowZero},
+		{name: "a ceiling named twice is refused", mutate: limit(func(l *v1.BoxLimit) {
+			l.Ceilings = append(l.Ceilings, l.Ceilings[0])
+		}), want: msgDuplicate},
+		{name: "a ceiling without a limit is refused", mutate: limit(func(l *v1.BoxLimit) { l.Ceilings[0].Limit = "" }),
+			want: "spec.boxLimit.ceilings[0].limit"},
+		{name: "a ceiling of a fraction is refused", mutate: limit(func(l *v1.BoxLimit) { l.Ceilings[0].Spent = "1.5" }),
+			want: "spec.boxLimit.ceilings[0].spent"},
+		{name: "a ceiling named in capitals is refused", mutate: limit(func(l *v1.BoxLimit) {
+			l.Ceilings[0].Name = "Compute"
+		}), want: "spec.boxLimit.ceilings[0].name"},
+		{name: "nine ceilings are refused", mutate: limit(func(l *v1.BoxLimit) {
+			l.Ceilings = nil
+			for i := range 9 {
+				l.Ceilings = append(l.Ceilings, v1.BoxLimitCeiling{Name: fmt.Sprintf("c%d", i), Limit: "1"})
+			}
+		}), want: "spec.boxLimit.ceilings: Too many"},
+	})
+}
+
 // TestCompanyBoxBudgetStatus holds status.boxBudget to a judgement with the
 // instant it was made.
 func TestCompanyBoxBudgetStatus(t *testing.T) {
