@@ -579,6 +579,27 @@ listener opens nothing and reports `Exposed=False RouteNotHTTPS`. Give
 artifact opaque and says so in the data pod's log. It must differ from
 `api.hostname` and `webhooks.hostname`, and neither may be under it.
 
+With `mode: External` the operator creates no route: something of your own
+(a tunnel, a router in front of several clusters) forwards browsers to port
+8082 of the `<company>-engine` Service, and each Company states the address
+in `spec.exposure.artifactsBaseURL`. Until it does, the Company reports
+`Exposed=False ArtifactsBaseURLMissing` and the data pod opens no artifact
+origin. Under `networkPolicy.mode: Isolated` name the forwarder's pods, which
+the policy then admits to port 8082 and to nothing else of the engine:
+
+```yaml
+spec:                       # EngineClass
+  exposure:
+    artifacts:
+      mode: External
+      external:
+        forwarders:
+          - namespaceSelector:
+              matchLabels: {kubernetes.io/metadata.name: edge}
+            podSelector:
+              matchLabels: {app: router}
+```
+
 A Company may state its own address instead, `https://`, or `http://` on
 `localhost` for a browser that port-forwards port 8082:
 
@@ -665,7 +686,7 @@ The public port, 8081, only from where webhooks arrive: `exposure.webhooks`'
 `webhooks.mode: None` nothing is admitted to it.
 
 The artifact port, 8082, only from where the artifacts' route arrives, by
-the same fields of `exposure.artifacts`.
+the same fields of `exposure.artifacts`, or its `external.forwarders`.
 
 ```mermaid
 flowchart LR
@@ -673,7 +694,7 @@ flowchart LR
     AC["<b>apiConsumers</b>"] -->|8080| A
     AR["<b>The API route's proxy</b>"] -->|8080| A
     WR["<b>The webhooks' proxy</b><br/><i>or forwarders</i>"] -->|8081| P
-    XR["<b>The artifacts' proxy</b>"] -->|8082| X
+    XR["<b>The artifacts' proxy</b><br/><i>or forwarders</i>"] -->|8082| X
     SP["<b>The company's seat pods</b>"] -.->|"7422, under the broker policy,<br/>while the class allows seat pools"| L
     subgraph pod["Data pod, under Isolated"]
         A["<b>:8080</b> API"]

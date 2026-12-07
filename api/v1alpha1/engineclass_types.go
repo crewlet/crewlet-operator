@@ -840,15 +840,16 @@ type WebhookExposure struct {
 	Hostname string `json:"hostname,omitempty"`
 }
 
-// ExternalExposure is where the forwarder of a class's webhooks runs, when
-// something outside the operator forwards them (webhooks.mode External).
+// ExternalExposure is where the forwarder of a class's webhooks or artifacts
+// runs, when something outside the operator forwards them (mode External).
 // +kubebuilder:validation:MinProperties=1
 type ExternalExposure struct {
-	// forwarders are the pods that forward webhooks to the engine's public
-	// port: a tunnel's or a relay's pods in the cluster. They are required
-	// under networkPolicy Isolated, which admits them to that port and to
-	// nothing else of the engine, and refused under any other mode, which
-	// has no policy to admit them to. A forwarder outside the pod network (a
+	// forwarders are the pods that forward to the engine's port: the public
+	// port for webhooks, the artifact port for artifacts. They are a
+	// tunnel's, a relay's or a router's pods in the cluster. They are
+	// required under networkPolicy Isolated, which admits them to that port
+	// and to nothing else of the engine, and refused under any other mode,
+	// which has no policy to admit them to. A forwarder outside the pod network (a
 	// load balancer of your own that sends traffic from the nodes or from
 	// outside the cluster) cannot be admitted by namespace: isolate those
 	// engines with your CNI's own policy and networkPolicy.mode None.
@@ -930,7 +931,7 @@ type APIExposure struct {
 }
 
 // ArtifactExposureMode is how browsers reach a company's artifact origin.
-// +kubebuilder:validation:Enum=None;Gateway;Ingress
+// +kubebuilder:validation:Enum=None;Gateway;Ingress;External
 type ArtifactExposureMode string
 
 // The artifact exposure modes.
@@ -942,6 +943,11 @@ const (
 	ArtifactExposureGateway ArtifactExposureMode = "Gateway"
 	// ArtifactExposureIngress does the same with an Ingress.
 	ArtifactExposureIngress ArtifactExposureMode = "Ingress"
+	// ArtifactExposureExternal creates no route: something outside the
+	// operator (a tunnel, a router of your own) forwards browsers to the
+	// artifacts port of the engine's Service, and each Company states the
+	// address it is reached on in spec.exposure.artifactsBaseURL.
+	ArtifactExposureExternal ArtifactExposureMode = "External"
 )
 
 // ArtifactOrigins is how artifacts are kept apart in a browser.
@@ -963,6 +969,7 @@ const (
 // refuses it over plain http on a routable host, so a route serves https only.
 // +kubebuilder:validation:XValidation:rule="self.mode == 'Gateway' ? has(self.gateway) : !has(self.gateway)",message="gateway is required with mode Gateway and not allowed otherwise"
 // +kubebuilder:validation:XValidation:rule="self.mode == 'Ingress' ? has(self.ingress) : !has(self.ingress)",message="ingress is required with mode Ingress and not allowed otherwise"
+// +kubebuilder:validation:XValidation:rule="self.mode == 'External' || !has(self.external)",message="external is allowed with mode External only"
 // +kubebuilder:validation:XValidation:rule="self.mode in ['Gateway', 'Ingress'] ? has(self.hostname) : !has(self.hostname)",message="hostname is required with modes Gateway and Ingress and not allowed otherwise"
 // +kubebuilder:validation:XValidation:rule="self.mode in ['Gateway', 'Ingress'] || !has(self.origins)",message="origins is allowed with modes Gateway and Ingress only"
 // +kubebuilder:validation:XValidation:rule="self.mode != 'Ingress' || (has(self.ingress) && has(self.ingress.tls))",message="an Ingress for artifacts needs ingress.tls: Crewlet refuses to start on an artifact origin reached over plain http on a routable host, since every byte a page loads would travel in the clear"
@@ -981,6 +988,10 @@ type ArtifactExposure struct {
 	// ingress is the Ingress settings, for mode Ingress; tls is required.
 	// +optional
 	Ingress *IngressExposure `json:"ingress,omitempty"`
+
+	// external is where the forwarder runs, for mode External.
+	// +optional
+	External ExternalExposure `json:"external,omitzero"`
 
 	// hostname is the artifact origin's host name, a template with the
 	// variables and rules of api.hostname. Use a registrable domain of its
@@ -1740,6 +1751,8 @@ type DictationSettings struct {
 // +kubebuilder:validation:XValidation:rule="self.networkPolicy.mode != 'Isolated' || ((!has(self.exposure.webhooks.ingress) || has(self.exposure.webhooks.ingress.controllerNamespaces)) && (!has(self.exposure.api.ingress) || has(self.exposure.api.ingress.controllerNamespaces)) && (!has(self.exposure.artifacts) || !has(self.exposure.artifacts.ingress) || has(self.exposure.artifacts.ingress.controllerNamespaces)))",message="networkPolicy Isolated with an Ingress needs ingress.controllerNamespaces: without them the policy refuses everything the Ingress forwards"
 // +kubebuilder:validation:XValidation:rule="!has(self.networkPolicy) || !has(self.networkPolicy.mode) || self.networkPolicy.mode != 'Isolated' || !has(self.exposure) || !has(self.exposure.webhooks) || !has(self.exposure.webhooks.mode) || self.exposure.webhooks.mode != 'External' || has(self.exposure.webhooks.external)",message="networkPolicy Isolated with External webhooks needs webhooks.external.forwarders: without them the policy refuses everything forwarded to the public port"
 // +kubebuilder:validation:XValidation:rule="!has(self.exposure) || !has(self.exposure.webhooks) || !has(self.exposure.webhooks.external) || (has(self.networkPolicy) && has(self.networkPolicy.mode) && self.networkPolicy.mode == 'Isolated')",message="webhooks.external.forwarders apply to networkPolicy mode Isolated only: no other mode has a policy to admit them to"
+// +kubebuilder:validation:XValidation:rule="!has(self.networkPolicy) || !has(self.networkPolicy.mode) || self.networkPolicy.mode != 'Isolated' || !has(self.exposure) || !has(self.exposure.artifacts) || !has(self.exposure.artifacts.mode) || self.exposure.artifacts.mode != 'External' || has(self.exposure.artifacts.external)",message="networkPolicy Isolated with External artifacts needs artifacts.external.forwarders: without them the policy refuses everything forwarded to the artifact port"
+// +kubebuilder:validation:XValidation:rule="!has(self.exposure) || !has(self.exposure.artifacts) || !has(self.exposure.artifacts.external) || (has(self.networkPolicy) && has(self.networkPolicy.mode) && self.networkPolicy.mode == 'Isolated')",message="artifacts.external.forwarders apply to networkPolicy mode Isolated only: no other mode has a policy to admit them to"
 // +kubebuilder:validation:XValidation:rule="self.namespaces.mode != 'PerCompany' || self.networkPolicy.mode == 'Isolated'",message="namespaces mode PerCompany needs networkPolicy mode Isolated: the operator denies every connection in a company's namespaces that a policy does not admit, and only Isolated admits the engine's own"
 // +kubebuilder:validation:XValidation:rule="self.namespaces.mode != 'PerCompany' || (has(self.networkPolicy.egress) && has(self.networkPolicy.egress.exceptCIDRs))",message="namespaces mode PerCompany needs networkPolicy.egress.exceptCIDRs: the cluster's pod, Service and node networks, which a box may never reach"
 // +kubebuilder:validation:XValidation:rule="!has(self.accessToken) || self.accessToken != 'None' || has(self.operate)",message="accessToken None needs operate: with no access token published, the operator reads each engine's health, fleet and integrations through the operate routes alone"

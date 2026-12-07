@@ -3703,6 +3703,50 @@ var _ = Describe("Company runtime", func() {
 			Expect(company.Status.Endpoints.ArtifactsBaseURL).To(Equal("https://{artifact}.tunnel.crewletusercontent.example"))
 		})
 
+		It("needs the Company's address when artifacts are forwarded from outside", func() {
+			const stated = "https://{artifact}.edge.example"
+			forwarder := "TCP/8082 from pods {component=router} in namespaces {kubernetes.io/metadata.name=edge}"
+			class := newClass(func(c *crewletaiv1alpha1.EngineClass) {
+				c.Spec.Exposure.Artifacts = crewletaiv1alpha1.ArtifactExposure{
+					Mode: crewletaiv1alpha1.ArtifactExposureExternal,
+					External: crewletaiv1alpha1.ExternalExposure{Forwarders: []crewletaiv1alpha1.NetworkPolicyPeer{{
+						NamespaceSelector: &metav1.LabelSelector{MatchLabels: map[string]string{corev1.LabelMetadataName: "edge"}},
+						PodSelector:       &metav1.LabelSelector{MatchLabels: map[string]string{"component": "router"}},
+					}}},
+				}
+			})
+			company := reconciled(newCompany(class.Name))
+			exposed := condition(company, crewletaiv1alpha1.ConditionExposed)
+			Expect(exposed.Status).To(Equal(metav1.ConditionFalse))
+			Expect(exposed.Reason).To(Equal(crewletaiv1alpha1.ReasonArtifactsBaseURLMissing))
+			Expect(company.Status.Endpoints.ArtifactsBaseURL).To(BeEmpty())
+			Expect(engine(statefulSet()).Ports).NotTo(ContainElement(HaveField("Name", artifactsPortName)))
+
+			By("opening the artifact listener on the address once stated, with no route of its own")
+			updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.Exposure.ArtifactsBaseURL = stated })
+			company = reconciled(company)
+			exposed = condition(company, crewletaiv1alpha1.ConditionExposed)
+			Expect(exposed.Status).To(Equal(metav1.ConditionTrue))
+			Expect(exposed.Reason).To(Equal(crewletaiv1alpha1.ReasonNoRoutes))
+			Expect(company.Status.Endpoints.ArtifactsBaseURL).To(Equal(stated))
+			Expect(engine(statefulSet()).Ports).To(ContainElement(
+				corev1.ContainerPort{Name: artifactsPortName, ContainerPort: 8082, Protocol: corev1.ProtocolTCP}))
+			absent(&gatewayv1.HTTPRoute{}, "nimbus-artifacts")
+			absent(&networkingv1.Ingress{}, "nimbus-artifacts")
+
+			By("admitting the class's forwarders to the artifact port, and to nothing else")
+			policy := &networkingv1.NetworkPolicy{}
+			get(policy, engineName)
+			Expect(ingressRules(policy)).To(ContainElement(forwarder))
+			for _, rule := range ingressRules(policy) {
+				if strings.HasPrefix(rule, "TCP/8082 ") {
+					Expect(rule).To(Equal(forwarder), "the artifact port admits more than the forwarders")
+				} else {
+					Expect(rule).NotTo(ContainSubstring("component=router"), "a forwarder reaches another port")
+				}
+			}
+		})
+
 		It("holds the pods back on an artifact origin that is the dashboard's", func() {
 			class := newClass()
 			company := reconciled(newCompany(class.Name))

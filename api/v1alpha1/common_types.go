@@ -926,6 +926,11 @@ const (
 	// in spec.exposure.publicBaseURL.
 	ReasonPublicBaseURLMissing = "PublicBaseURLMissing"
 
+	// ReasonArtifactsBaseURLMissing is Exposed=False when the class's
+	// artifacts.mode is External and the Company does not state its address
+	// in spec.exposure.artifactsBaseURL.
+	ReasonArtifactsBaseURLMissing = "ArtifactsBaseURLMissing"
+
 	// ReasonPublicBaseURLNotRouted is Exposed=False when the class's
 	// webhooks.mode is APIHost and the Company's spec.exposure.publicBaseURL
 	// is on the host the webhooks are routed on but under a path or on a port

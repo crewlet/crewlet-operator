@@ -958,6 +958,51 @@ func TestEngineClassExposure(t *testing.T) {
 			want:   "origins is allowed with modes Gateway and Ingress only",
 		},
 		{
+			name: "External artifacts without forwarders and no network policy are accepted",
+			mutate: func(c *v1.EngineClass) {
+				c.Spec.NetworkPolicy = v1.NetworkPolicySettings{Mode: v1.NetworkPolicyNone}
+				c.Spec.Exposure.Artifacts = v1.ArtifactExposure{Mode: v1.ArtifactExposureExternal}
+			},
+		},
+		{
+			// Under Isolated the artifact port admits only where artifacts
+			// arrive from; with no forwarder named it admits nobody.
+			name:   "Isolated External artifacts without forwarders are refused",
+			mutate: artifacts(v1.ArtifactExposure{Mode: v1.ArtifactExposureExternal}),
+			want:   "networkPolicy Isolated with External artifacts needs artifacts.external.forwarders",
+		},
+		{
+			name: "artifact forwarders with no network policy are refused",
+			mutate: func(c *v1.EngineClass) {
+				c.Spec.NetworkPolicy = v1.NetworkPolicySettings{Mode: v1.NetworkPolicyNone}
+				c.Spec.Exposure.Artifacts = v1.ArtifactExposure{Mode: v1.ArtifactExposureExternal, External: v1.ExternalExposure{
+					Forwarders: []v1.NetworkPolicyPeer{{NamespaceSelector: &metav1.LabelSelector{}}},
+				}}
+			},
+			want: "artifacts.external.forwarders apply to networkPolicy mode Isolated only",
+		},
+		{
+			name: "External artifacts with their forwarders are accepted",
+			mutate: artifacts(v1.ArtifactExposure{Mode: v1.ArtifactExposureExternal, External: v1.ExternalExposure{
+				Forwarders: []v1.NetworkPolicyPeer{{NamespaceSelector: &metav1.LabelSelector{
+					MatchLabels: map[string]string{corev1.LabelMetadataName: "edge"},
+				}}},
+			}}),
+		},
+		{
+			name: "artifacts external with mode Gateway is refused",
+			mutate: artifacts(v1.ArtifactExposure{
+				Mode: v1.ArtifactExposureGateway, Gateway: gatewayExposure(), Hostname: artifactsHost,
+				External: v1.ExternalExposure{Forwarders: []v1.NetworkPolicyPeer{{NamespaceSelector: &metav1.LabelSelector{}}}},
+			}),
+			want: "external is allowed with mode External only",
+		},
+		{
+			name:   "an artifacts hostname with mode External is refused",
+			mutate: artifacts(v1.ArtifactExposure{Mode: v1.ArtifactExposureExternal, Hostname: artifactsHost}),
+			want:   msgHostnameMode,
+		},
+		{
 			name:   "an artifacts hostname ending in a number is refused",
 			mutate: artifactsGatewayHost("{{uid}}.123"),
 			want:   "hostname may not end in a label that is a number",
