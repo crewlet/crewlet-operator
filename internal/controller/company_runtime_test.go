@@ -3627,11 +3627,11 @@ var _ = Describe("Company runtime", func() {
 				c.Spec.Exposure.Artifacts = crewletaiv1alpha1.ArtifactExposure{
 					Mode:     crewletaiv1alpha1.ArtifactExposureGateway,
 					Gateway:  crewletaiv1alpha1.GatewayExposure{ParentRefs: []crewletaiv1alpha1.GatewayParentReference{{Name: internalGateway}}},
-					Hostname: "{{uid}}.crewletusercontent.example",
+					Hostname: "{{uid}}.usercontent.example",
 				}
 			})
 			company := reconciled(newCompany(class.Name))
-			host := string(company.UID) + ".crewletusercontent.example"
+			host := string(company.UID) + ".usercontent.example"
 			tierA := func() string {
 				GinkgoHelper()
 				bootstrap := &corev1.Secret{}
@@ -3697,10 +3697,10 @@ var _ = Describe("Company runtime", func() {
 
 			By("taking the Company's own artifact origin over the route's, without its trailing '/'")
 			updateCompany(company, func(c *crewletaiv1alpha1.Company) {
-				c.Spec.Exposure.ArtifactsBaseURL = "https://{artifact}.tunnel.crewletusercontent.example/"
+				c.Spec.Exposure.ArtifactsBaseURL = "https://{artifact}.tunnel.usercontent.example/"
 			})
 			company = reconciled(company)
-			Expect(company.Status.Endpoints.ArtifactsBaseURL).To(Equal("https://{artifact}.tunnel.crewletusercontent.example"))
+			Expect(company.Status.Endpoints.ArtifactsBaseURL).To(Equal("https://{artifact}.tunnel.usercontent.example"))
 		})
 
 		It("holds the pods back on an artifact origin that is the dashboard's", func() {

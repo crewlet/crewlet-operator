@@ -26,7 +26,7 @@ func TestEngineAddressesFollowWhereTheEngineIsReached(t *testing.T) {
 	const (
 		inCluster       = "http://nimbus-engine.tenant-nimbus.svc:8081"
 		routedAPI       = "https://nimbus.api.example.com"
-		routedArtifacts = "https://{artifact}.nimbus.crewletusercontent.example"
+		routedArtifacts = "https://{artifact}.nimbus.usercontent.example"
 	)
 	for _, c := range []struct {
 		name                string
