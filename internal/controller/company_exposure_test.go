@@ -110,11 +110,13 @@ func TestEngineAddressesFollowWhereTheEngineIsReached(t *testing.T) {
 const hostnameWord = "hostname"
 
 // routeOfNamespace is an API host name template whose last label a
-// Company's namespace fills, and statedDashboard an address a Company states
-// beside its class's route.
+// Company's namespace fills, statedDashboard an address a Company states
+// beside its class's route, and artifactsOfUID an artifacts host name
+// template.
 const (
 	routeOfNamespace = "{{name}}.{{namespace}}"
 	statedDashboard  = "https://crewlet.example.com"
+	artifactsOfUID   = "{{uid}}.usercontent.example"
 )
 
 // TestAddressRefusalNamesWhereTheAddressCameFrom pins RuntimeReady's message
@@ -168,14 +170,14 @@ func TestAddressRefusalNamesWhereTheAddressCameFrom(t *testing.T) {
 		},
 		{
 			name: "the Company's artifact origin", field: render.FieldArtifactsURL,
-			artifacts: "https://crewlet.example.com", apiHost: routeOfNamespace, artifactsHost: "{{uid}}.usercontent.example",
+			artifacts: "https://crewlet.example.com", apiHost: routeOfNamespace, artifactsHost: artifactsOfUID,
 			want: []string{"spec.exposure.artifactsBaseURL: correct it"}, wantNot: []string{hostnameWord},
 		},
 		{
 			// It is never sent to the API route, though the API route's
 			// address is the one it meets.
 			name: "the artifacts route's address", field: render.FieldArtifactsURL,
-			apiHost: routeOfNamespace, artifactsHost: "{{uid}}.usercontent.example",
+			apiHost: routeOfNamespace, artifactsHost: artifactsOfUID,
 			want:    []string{`the artifacts route of EngineClass standard, its spec.exposure.artifacts.hostname "{{uid}}.usercontent.example"`},
 			wantNot: []string{"api.hostname"},
 		},

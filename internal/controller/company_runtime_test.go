@@ -3627,7 +3627,7 @@ var _ = Describe("Company runtime", func() {
 				c.Spec.Exposure.Artifacts = crewletaiv1alpha1.ArtifactExposure{
 					Mode:     crewletaiv1alpha1.ArtifactExposureGateway,
 					Gateway:  crewletaiv1alpha1.GatewayExposure{ParentRefs: []crewletaiv1alpha1.GatewayParentReference{{Name: internalGateway}}},
-					Hostname: "{{uid}}.usercontent.example",
+					Hostname: artifactsOfUID,
 				}
 			})
 			company := reconciled(newCompany(class.Name))
