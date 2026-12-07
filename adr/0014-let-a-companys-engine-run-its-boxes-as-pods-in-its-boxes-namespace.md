@@ -8,19 +8,13 @@
   `config/company-namespaces/box_pods_policy.yaml`, with the chart's copies
 - **Enforced-by:**
   - `test/crd.TestEngineClassBoxPods`
-  - `test/crd.TestCompanyBoxBudget`
-  - `test/crd.TestCompanyBoxBudgetStatus`
   - `test/crd.TestCompanyBoxLimit`
   - `internal/render.TestBoxPodsPlaceEveryRunInTheKubernetesCell`
   - `internal/render.TestContractKubernetesCell`
   - `internal/controller.TestTheBoxEngineRoleGrantsTheContractAlone`
-  - `internal/controller.TestABudgetClosesTheQuotaOnceItsCostReachesItsLimit`
-  - `internal/controller.TestABudgetThatCannotBeJudgedClosesTheQuota`
   - `internal/controller.TestLimitsJSONIsWhatTheEngineParses`
   - `internal/controller.TestABoxLimitBoundsTheQuotaUntilItExpires`
-  - `internal/controller.TestABoxLimitsCeilingsReachTheEngine`
-  - `internal/controller.TestTheBudgetsJudgementIsWrittenOnlyWhenItMoves`
-  - `internal/controller.TestBoxBudgetMovedPassesAMoveOfTheTotals`
+  - `internal/controller.TestTheBoxLimitClockLooksAtEveryLimitedCompany`
   - `internal/controller.TestABoxPodThatFinishedOrNeverStartedIsSwept`
   - `internal/controller.TestRemovingSaysWhatHoldsWhatIsLeft`
   - `internal/controller.TestBoxesNeverReachTheAPIServer`
@@ -91,30 +85,20 @@ policies and the role are applied again on every reconcile, and the engine
 reads none of them but the ConfigMap below. The engine counts what its
 boxes use into its usage totals, from each pod's record and the cluster's
 resource metrics, and the operator copies those totals whole onto
-`status.usageTotals` (ADR-0013). A Company may set a box budget: a limit,
-rates on the totals' meters and what was left at one reading of them. What
-is available is what was left less what the totals add since at the rates,
-what the box pods not yet ended can still cost to their hard time limits
-and grace, and what the quota could have let box pods cost since the totals
-were read. The operator sizes the quota's pods, for a Company its class no
-longer accepts too, to the live box pods and the new ones what is available
-pays a whole run at the ceiling for, so Kubernetes' admission bounds what new
-boxes commit; running ones finish. It judges the budget and writes the quota
-first in every reconcile, and at least once a minute whatever else fails, so
-the budget can be passed by at most the boxes that refill freed places
-between two judgements. A reading of another series counts the current one
-from zero. A budget it cannot judge closes the quota: totals that stop being
-copied grow what is unread until it closes. It writes
-the state into the ConfigMap `crewlet-box-limits` so the engine can say why a
-run is refused, and onto `status.boxBudget`. A budget only narrows the
-class's quota.
-
-A Company may instead, or as well, set a box limit that another controller
-judges and renews: a number of box pods, a lease and the ceilings the
-engine names. The operator prices nothing for it: it holds the quota's pods
-to the limit, closes the quota once the lease lapses so a writer that stops
-fails closed, and passes the ceilings to the engine as they are. With both,
-the narrower holds.
+`status.usageTotals` (ADR-0013). A Company may set a box limit that another
+controller judges, from those totals or anything else it counts, and renews:
+a number of box pods, a lease and the ceilings the engine names. The
+operator prices nothing. It holds the quota's pods to the limit, never past
+the class's, for a Company its class no longer accepts too, so Kubernetes'
+admission bounds how many boxes run; running ones finish. It judges the
+limit and writes the quota first in every reconcile, and at least once a
+minute whatever else fails. A limit of no pods, or one whose lease lapsed,
+closes the quota, so a writer that stops fails closed. It writes the
+limit's ceilings into the ConfigMap `crewlet-box-limits` as they are, so the
+engine can say why a run is refused. A limit only narrows the class's quota.
+Pricing the engine's totals is the writer's: the operator once held a
+budget of rates itself, which tied every install to one way of charging for
+boxes, and a limit any controller can drive replaced it.
 
 **Every pod created in a boxes namespace takes the class's shape, whoever
 creates it.** The engine pod's token can be read by anything that runs
@@ -206,6 +190,6 @@ ServiceAccount admission it does not run is stood in for by a pod naming the
 `default` ServiceAccount. No end-to-end test starts a box on a cluster with a
 RuntimeClass and a network plugin.
 
-This record does not decide how the engine counts its boxes, what a budget's
-rates are, which admission rules a platform adds beyond the box shape, or how many boxes a cluster runs across
+This record does not decide how the engine counts its boxes, how a box
+limit's writer prices them, which admission rules a platform adds beyond the box shape, or how many boxes a cluster runs across
 companies.

@@ -86,7 +86,7 @@ type CompanyReconciler struct {
 	// crewlet.yaml alone and no backup is taken.
 	Engines EngineResolver
 
-	// Clock is the time the backup schedule and the box budget keep; unset,
+	// Clock is the time the backup schedule and the box limit keep; unset,
 	// the system's.
 	Clock func() time.Time
 
@@ -174,9 +174,9 @@ func (r *CompanyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		// Decided, and kept for the guarantee, before the runtime runs: a panic in it must still
 		// see the class the Company names and whether it is accepted.
 		class, isAccepted, err = r.decideAccepted(ctx, company)
-		// THE BOX BUDGET FIRST, whatever fails after: its error is returned
+		// THE BOX LIMIT FIRST, whatever fails after: its error is returned
 		// once the rest has run.
-		held, holdErr := r.holdBoxBudget(ctx, company, class, isAccepted)
+		held, holdErr := r.holdBoxLimit(ctx, company, class, isAccepted)
 		if err != nil {
 			return errors.Join(err, holdErr)
 		}
@@ -281,11 +281,11 @@ func (r *CompanyReconciler) decideAccepted(
 // and Ready says why nothing changes. Suspending is the exception. It is how a platform stops a
 // tenant's engine and keeps its data, and it needs nothing a refusal could be about, so it takes
 // effect whatever else is wrong: otherwise a tenant could keep a suspended engine running by
-// declaring one Seat more than its class allows. A box budget holds for the same reason
-// (keepBoxBudget).
+// declaring one Seat more than its class allows. A box limit holds for the same reason
+// (keepBoxLimit).
 func (r *CompanyReconciler) reconcileAllowed(
 	ctx context.Context, company *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, isAccepted bool,
-	held *boxBudgetJudgement,
+	held *boxLimitJudgement,
 ) (error, time.Duration, error) {
 	if isAccepted {
 		// A namespace error is on NamespacesReady already: the status is
@@ -320,8 +320,8 @@ func (r *CompanyReconciler) reconcileAllowed(
 		stopErr = r.stop(ctx, company)
 	}
 	// The engine keeps what it runs and the grant it was given, so its box
-	// budget still closes its boxes' quota.
-	keep, err := r.keepBoxBudget(ctx, company, class, held)
+	// limit still closes its boxes' quota.
+	keep, err := r.keepBoxLimit(ctx, company, class, held)
 	return nil, keep, errors.Join(stopErr, err)
 }
 
@@ -546,13 +546,13 @@ func (r *CompanyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		return fmt.Errorf("indexing Companies by %s: %w", webhooksHostIndex, err)
 	}
 	ticks := make(chan event.GenericEvent, companyWorkers)
-	if err := mgr.Add(r.boxBudgetClock(boxPodsResync, ticks)); err != nil {
-		return fmt.Errorf("adding the box budget clock: %w", err)
+	if err := mgr.Add(r.boxLimitClock(boxPodsResync, ticks)); err != nil {
+		return fmt.Errorf("adding the box limit clock: %w", err)
 	}
 	b := ctrl.NewControllerManagedBy(mgr).
 		WithOptions(controller.Options{MaxConcurrentReconciles: companyWorkers}).
 		For(&crewletaiv1alpha1.Company{}, builder.WithPredicates(predicate.Or[client.Object](
-			predicate.GenerationChangedPredicate{}, configReported(), boxBudgetMoved()))).
+			predicate.GenerationChangedPredicate{}, configReported()))).
 		Owns(&appsv1.StatefulSet{}).
 		Owns(&batchv1.Job{}).
 		// A budget's status moves with every readiness flip of a seat pod,
@@ -614,7 +614,7 @@ func (r *CompanyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			builder.WithPredicates(claimResized())).
 		// A backup an engine finished taking for the operator (backupCalls).
 		WatchesRawSource(source.Channel(r.backups().done, &handler.EnqueueRequestForObject{})).
-		// The box budget's look each minute, which no error's backoff delays.
+		// The box limit's look each minute, which no error's backoff delays.
 		WatchesRawSource(source.Channel(ticks, &handler.EnqueueRequestForObject{}))
 	// Without the Gateway API's CRDs a watch on HTTPRoutes would fail the
 	// manager's start; GatewayAPI is false there, and nothing reads them.

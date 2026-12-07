@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -35,8 +34,8 @@ import (
 // in the company's boxes namespace (ADR-0014, docs/reference/box-pods.md).
 // The operator grants the engine's ServiceAccount the ClusterRole
 // BoxEngineRole there alone, closes the namespace's quota while the Company's
-// box budget has none left (company_boxbudget.go), writes the budget for the
-// engine to read, and
+// box limit admits none (company_boxlimit.go), writes the limit's ceilings for
+// the engine to read, and
 // removes box pods whose engine is gone. Every name below is part of the
 // contract with the engine, admission and a meter.
 const (
@@ -69,7 +68,7 @@ const (
 
 	// boxPodsResync is how soon a Company of a class with box pods is
 	// looked at again: its finished pods are swept on time and its box
-	// budget is judged again.
+	// limit is judged again.
 	boxPodsResync = time.Minute
 	// boxPodsWithdrawPoll is how soon a withdrawal is looked at again while
 	// what it removes is still there: a box pod has ten seconds to stop.
@@ -118,10 +117,10 @@ func boxEngineURL(c *crewletaiv1alpha1.Company) string {
 var boxSelector = client.MatchingLabels{managedByLabel: boxManagedBy, componentLabel: boxComponent}
 
 // boxesQuota is the boxes namespace's ResourceQuota spec.hard: the class's,
-// with pods at what the box budget admits under box pods, 0 while it is closed,
+// with pods at what the box limit admits under box pods, 0 while it is closed,
 // so Kubernetes refuses every new box past it and lets running ones finish. A
 // copy: the class is never changed.
-func boxesQuota(class *crewletaiv1alpha1.EngineClass, j *boxBudgetJudgement) corev1.ResourceList {
+func boxesQuota(class *crewletaiv1alpha1.EngineClass, j *boxLimitJudgement) corev1.ResourceList {
 	hard := maps.Clone(class.Spec.Namespaces.PerCompany.Boxes.Quota)
 	if !render.UsesBoxPods(class) {
 		return hard
@@ -196,25 +195,12 @@ type boxLimitCeiling struct {
 	Reached   bool   `json:"reached"`
 }
 
-// boxLimitsJSON is limits.json for c's budget and limit as j judged them: the
-// budget as a ceiling where it was judged, none where it could not be, then
-// the limit's ceilings as they are. observed_at is when the engine read the
-// totals, or else when the limit's figures were read, never when the operator
-// wrote them.
-func boxLimitsJSON(c *crewletaiv1alpha1.Company, j *boxBudgetJudgement) ([]byte, error) {
-	limits := boxLimits{Closed: j.closed, Ceilings: []boxLimitCeiling{}}
-	if j.judged {
-		limits.Ceilings = append(limits.Ceilings, boxLimitCeiling{
-			Name: boxBudgetCeiling, Limit: strconv.FormatInt(j.left, 10),
-			Spent:     strconv.FormatInt(deref(j.status.Charged), 10),
-			Committed: strconv.FormatInt(deref(j.status.Committed)+deref(j.status.Unread), 10),
-			Reached:   j.closed,
-		})
-	}
-	limits.Ceilings = append(limits.Ceilings, j.ceilings...)
-	if at := c.Status.UsageTotals.ObservedAt; j.set && at != nil {
-		limits.ObservedAt = at.UTC().Format(time.RFC3339)
-	} else if j.observedAt != nil {
+// boxLimitsJSON is limits.json for c's limit as j judged it: its ceilings as
+// they are, and observed_at when their figures were read, never when the
+// operator wrote them.
+func boxLimitsJSON(c *crewletaiv1alpha1.Company, j *boxLimitJudgement) ([]byte, error) {
+	limits := boxLimits{Closed: j.closed, Ceilings: append([]boxLimitCeiling{}, j.ceilings...)}
+	if j.observedAt != nil {
 		limits.ObservedAt = j.observedAt.UTC().Format(time.RFC3339)
 	}
 	out, err := json.Marshal(limits)
@@ -225,12 +211,12 @@ func boxLimitsJSON(c *crewletaiv1alpha1.Company, j *boxBudgetJudgement) ([]byte,
 }
 
 // boxGuards are the guards of the Company's boxes namespace that follow its
-// class's box pods and its budget as j judged it: the quota, and under box
+// class's box pods and its limit as j judged it: the quota, and under box
 // pods the shape the admission policy holds every box pod to
 // (boxShapeName), written before the engine is granted the namespace, and the
-// ConfigMap the engine reads the budget from.
+// ConfigMap the engine reads the limit from.
 func boxGuards(
-	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, boxes string, j *boxBudgetJudgement,
+	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, boxes string, j *boxLimitJudgement,
 ) ([]runtime.ApplyConfiguration, error) {
 	guards := make([]runtime.ApplyConfiguration, 0, 3)
 	guards = append(guards, guardQuota(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes, boxesQuota(class, j)))
@@ -248,13 +234,13 @@ func boxGuards(
 			WithData(map[string]string{boxLimitsKey: string(limits)})), nil
 }
 
-// keepBoxBudget holds a Company its class does not accept to its box budget:
+// keepBoxLimit holds a Company its class does not accept to its box limit:
 // the engine keeps running what it runs, and its grant with it, so the quota
-// still closes once the budget has none left, and finished box pods are still
+// still closes once the limit admits none, and finished box pods are still
 // swept. The governing class decides, as for the access token
 // (governingClass). It returns how soon to look again, 0 for never.
-func (r *CompanyReconciler) keepBoxBudget(
-	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, held *boxBudgetJudgement,
+func (r *CompanyReconciler) keepBoxLimit(
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, held *boxLimitJudgement,
 ) (time.Duration, error) {
 	boxes := c.Status.Namespaces.Boxes
 	if boxes == "" {
@@ -265,13 +251,10 @@ func (r *CompanyReconciler) keepBoxBudget(
 		governing.Spec.Namespaces.Mode != crewletaiv1alpha1.CompanyNamespacesPerCompany {
 		return 0, err
 	}
-	// Judged at the reconcile's start (holdBoxBudget).
+	// Judged at the reconcile's start (holdBoxLimit).
 	judged := held
 	if judged == nil {
-		fresh, err := r.judgeBoxBudget(ctx, c, governing, boxes)
-		if err != nil {
-			return 0, err
-		}
+		fresh := judgeBoxLimit(c, governing, r.now())
 		judged = &fresh
 	}
 	guards, err := boxGuards(c, governing, boxes, judged)
@@ -283,7 +266,7 @@ func (r *CompanyReconciler) keepBoxBudget(
 			return 0, fmt.Errorf("applying a guard of the Company's boxes namespace: %w", err)
 		}
 	}
-	recordBoxBudget(c, judged)
+	recordBoxLimit(c, judged)
 	return boxPodsResync, r.sweepBoxPods(ctx, boxes)
 }
 
@@ -301,7 +284,6 @@ func (r *CompanyReconciler) reconcileBoxEngine(
 		if err != nil {
 			return nil, 0, err
 		}
-		c.Status.BoxBudget = crewletaiv1alpha1.BoxBudgetStatus{}
 		if left.message == "" {
 			meta.RemoveStatusCondition(&c.Status.Conditions, crewletaiv1alpha1.ConditionBoxesOpen)
 		} else {

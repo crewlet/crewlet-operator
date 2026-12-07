@@ -1531,19 +1531,14 @@ The operator keeps every bound the engine works within, on every reconcile:
   at `apiServer`, which `networkPolicy.egress.exceptCIDRs` would otherwise
   keep them off. A box reaches its engine's public port and nothing else of
   the engine's, never the API server.
-- **Quota and budget.** The boxes namespace's quota bounds how many boxes
-  run at once. A Company may set `spec.boxBudget`, a limit and the rates of
-  meters on `status.usageTotals`; the operator judges it from those totals,
-  what live box pods may still cost to their time limits and what the quota
-  may have spent since the totals were read, and writes the figures to
-  `status.boxBudget`. It sizes the quota's pods to the boxes what is
-  available pays a whole run for; once that is none, or the budget cannot be
-  judged, it closes the quota to new boxes (`BoxesOpen=False`, `BudgetSpent`
-  or `BudgetUnjudged`), running ones finish, and it writes the budget into
-  `crewlet-box-limits` for the engine to say why a run waits. A Company may
-  also set `spec.boxLimit`, a number of box pods with a lease that another
-  controller judges and renews; the quota holds to it, the narrower of the
-  two, and closes once the lease lapses (`LimitReached` or `LimitExpired`).
+- **Quota and limit.** The boxes namespace's quota bounds how many boxes
+  run at once. A Company may set `spec.boxLimit`, a number of box pods with
+  a lease that another controller judges, from `status.usageTotals` or
+  anything else it counts, and renews. The quota holds to it, never past the
+  class's; a limit of no pods, or one whose lease lapsed, closes the quota to
+  new boxes (`BoxesOpen=False`, `LimitReached` or `LimitExpired`), running
+  ones finish, and the limit's ceilings go into `crewlet-box-limits` for the
+  engine to say why a run waits.
 - **Sweep.** It deletes what an engine that was away left: the Secret of a
   box pod that finished more than ten minutes ago, the pod a day after it
   finished, so the engine can still count it, and a pod still pending fifteen

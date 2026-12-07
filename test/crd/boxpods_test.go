@@ -234,64 +234,6 @@ func TestEngineClassBoxPods(t *testing.T) {
 	})
 }
 
-// meterBoxSeconds is a meter of the engine's usage totals a budget prices.
-const meterBoxSeconds = "box_seconds"
-
-// TestCompanyBoxBudget holds spec.boxBudget to a limit, rates of the usage
-// totals' meters and a reading of what was left, each as the operator reads
-// them.
-func TestCompanyBoxBudget(t *testing.T) {
-	budget := func(mutate func(*v1.BoxBudget)) func(*v1.Company) {
-		return func(c *v1.Company) {
-			c.Spec.BoxBudget = v1.BoxBudget{
-				Limit: new(int64(100000)),
-				Rates: []v1.BoxBudgetRate{
-					{Meter: meterBoxSeconds, Amount: new(int64(2)), Per: 1},
-					{Meter: "box_memory_above_default_mib_seconds", Amount: new(int64(1)), Per: 1024},
-				},
-				Remaining: v1.BoxBudgetRemaining{Amount: new(int64(-5)), Source: "s1", Epoch: "019a3f5e-7c41",
-					Totals: []v1.UsageMeter{{Name: meterBoxSeconds, Total: new(int64(1 << 40))}}},
-			}
-			if mutate != nil {
-				mutate(&c.Spec.BoxBudget)
-			}
-		}
-	}
-	runCreateCases(t, company, []createCase[*v1.Company]{
-		{name: "no budget is accepted"},
-		{name: "a budget is accepted", mutate: budget(nil)},
-		{name: "a budget without a reading is accepted", mutate: budget(func(b *v1.BoxBudget) {
-			b.Remaining = v1.BoxBudgetRemaining{}
-		})},
-		{name: "a rate with no per prices one unit", mutate: budget(func(b *v1.BoxBudget) { b.Rates[0].Per = 0 })},
-		{name: "a budget without a limit is refused", mutate: budget(func(b *v1.BoxBudget) { b.Limit = nil }),
-			want: "spec.boxBudget.limit: Required value"},
-		{name: "a negative limit is refused", mutate: budget(func(b *v1.BoxBudget) { b.Limit = new(int64(-1)) }),
-			want: msgBelowZero},
-		{name: "a budget without rates is refused", mutate: budget(func(b *v1.BoxBudget) { b.Rates = nil }),
-			want: "spec.boxBudget.rates"},
-		{name: "a meter priced twice is refused",
-			mutate: budget(func(b *v1.BoxBudget) { b.Rates[1].Meter = meterBoxSeconds }), want: msgDuplicate},
-		{name: "a meter in capitals is refused", mutate: budget(func(b *v1.BoxBudget) { b.Rates[0].Meter = "Box_seconds" }),
-			want: "spec.boxBudget.rates[0].meter"},
-		{name: "a negative amount is refused", mutate: budget(func(b *v1.BoxBudget) { b.Rates[0].Amount = new(int64(-1)) }),
-			want: msgBelowZero},
-		{name: "a negative per is refused", mutate: budget(func(b *v1.BoxBudget) { b.Rates[0].Per = -1 }),
-			want: msgBelowOne},
-		{name: "seventeen rates are refused", mutate: budget(func(b *v1.BoxBudget) {
-			b.Rates = nil
-			for i := range 17 {
-				b.Rates = append(b.Rates, v1.BoxBudgetRate{Meter: fmt.Sprintf("meter_%d", i), Amount: new(int64(1))})
-			}
-		}), want: msgPastSixteen},
-		{name: "a reading without a source is refused", mutate: budget(func(b *v1.BoxBudget) { b.Remaining.Source = "" }),
-			want: "spec.boxBudget.remaining.source"},
-		{name: "a reading of an epoch with a space is refused", mutate: budget(func(b *v1.BoxBudget) {
-			b.Remaining.Epoch = "epoch 1"
-		}), want: "spec.boxBudget.remaining.epoch"},
-	})
-}
-
 // TestCompanyBoxLimit holds spec.boxLimit to a number of pods, a lease and
 // ceilings the engine can read.
 func TestCompanyBoxLimit(t *testing.T) {
@@ -331,30 +273,4 @@ func TestCompanyBoxLimit(t *testing.T) {
 			}
 		}), want: "spec.boxLimit.ceilings: Too many"},
 	})
-}
-
-// TestCompanyBoxBudgetStatus holds status.boxBudget to a judgement with the
-// instant it was made.
-func TestCompanyBoxBudgetStatus(t *testing.T) {
-	namespace := newNamespace(t)
-	judged := metav1.NewTime(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
-	for i, c := range []struct {
-		name   string
-		status v1.BoxBudgetStatus
-		want   string
-	}{
-		{name: "a judgement is stored", status: v1.BoxBudgetStatus{JudgedAt: &judged, Charged: new(int64(10)),
-			Committed: new(int64(20)), Unread: new(int64(30)), Available: new(int64(-60))}},
-		{name: "a judgement without its instant is refused", status: v1.BoxBudgetStatus{Charged: new(int64(10))},
-			want: "status.boxBudget.judgedAt"},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			obj := company(namespace, fmt.Sprintf("%s-b%02d", strings.ToLower(namespacePrefix(namespace)), i))
-			if err := k8sClient.Create(ctx, obj); err != nil {
-				t.Fatalf("creating the Company: %v", err)
-			}
-			obj.Status.BoxBudget = c.status
-			expect(t, k8sClient.Status().Update(ctx, obj), c.want)
-		})
-	}
 }

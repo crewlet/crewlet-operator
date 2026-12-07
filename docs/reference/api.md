@@ -856,93 +856,6 @@ _Appears in:_
 | `job` _string_ | job is the shipper Job of the newest backup. |  | MaxLength: 63 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
 
-#### BoxBudget
-
-
-
-BoxBudget is a limit on what the company's box pods may cost, priced from
-the engine's usage totals (status.usageTotals) at the budget's rates. The
-operator closes the boxes namespace's quota to new box pods once the
-cost reaches the limit, counting what running box pods can still cost
-and what the quota could have let start since the totals were read; boxes
-already running finish. A budget narrows what the class's quota allows
-and can never widen it. Whatever writes it keeps limit, rates and
-remaining in step: the operator reads them as one.
-
-
-
-_Appears in:_
-- [CompanySpec](#companyspec)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `limit` _integer_ | limit is the most the box pods may cost, in the unit the rates price<br />in. A limit of 0 closes the boxes. |  | Minimum: 0 <br />Required: \{\} <br /> |
-| `rates` _[BoxBudgetRate](#boxbudgetrate) array_ | rates price the engine's usage totals, one rate per meter. A meter<br />with no rate costs nothing. |  | MaxItems: 16 <br />MinItems: 1 <br />Required: \{\} <br /> |
-| `remaining` _[BoxBudgetRemaining](#boxbudgetremaining)_ | remaining is what was left of limit at a reading of the engine's<br />usage totals, from which the operator counts what the totals add<br />since. Unset, every total of the current series counts against<br />limit from zero. A reading of another source or epoch counts the<br />current series from zero too, so whatever writes the budget rewrites<br />remaining from status.usageTotals whenever its source or epoch moves. |  | Optional: \{\} <br /> |
-
-
-#### BoxBudgetRate
-
-
-
-BoxBudgetRate is what one meter of the engine's usage totals costs: amount
-for every per units of the meter, rounded up.
-
-
-
-_Appears in:_
-- [BoxBudget](#boxbudget)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `meter` _string_ | meter is the meter priced: a name of status.usageTotals.meters. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9_]*$` <br />Required: \{\} <br /> |
-| `amount` _integer_ | amount is the cost of per units of the meter, in the unit limit is in. |  | Minimum: 0 <br />Required: \{\} <br /> |
-| `per` _integer_ | per is how many units of the meter amount prices. Unset, 1. | 1 | Minimum: 1 <br />Optional: \{\} <br /> |
-
-
-#### BoxBudgetRemaining
-
-
-
-BoxBudgetRemaining is what was left of a budget's limit at one reading of
-the engine's usage totals. A reading of another source or epoch than the
-current totals' counts nothing: the current series then counts from zero.
-
-
-
-_Appears in:_
-- [BoxBudget](#boxbudget)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `amount` _integer_ | amount is what was left of limit after the totals below were priced.<br />Zero or less closes the boxes. |  | Required: \{\} <br /> |
-| `source` _string_ | source is the totals' source, as status.usageTotals.source gave it. |  | MaxLength: 253 <br />MinLength: 1 <br />Required: \{\} <br /> |
-| `epoch` _string_ | epoch is the totals' epoch, as status.usageTotals.epoch gave it. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9._-]+$` <br />Required: \{\} <br /> |
-| `totals` _[UsageMeter](#usagemeter) array_ | totals are the meters' totals amount was left at. A priced meter<br />missing here counts from zero. |  | MaxItems: 32 <br />Optional: \{\} <br /> |
-
-
-#### BoxBudgetStatus
-
-
-
-BoxBudgetStatus is how a Company's box budget stood when the operator last
-judged it. Each figure is in the unit the budget's limit is in.
-
-_Validation:_
-- MinProperties: 1
-
-_Appears in:_
-- [CompanyStatus](#companystatus)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `judgedAt` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | judgedAt is when the operator judged the budget. |  | Required: \{\} <br /> |
-| `charged` _integer_ | charged is what the engine's usage totals add, at the rates, since<br />spec.boxBudget.remaining (from zero in a new series). |  | Required: \{\} <br /> |
-| `committed` _integer_ | committed is the most the box pods not yet ended can still cost, each<br />at its limits to its hard time limit and grace period. |  | Required: \{\} <br /> |
-| `unread` _integer_ | unread is the most the quota could have let box pods cost since the<br />engine's totals were read. |  | Required: \{\} <br /> |
-| `available` _integer_ | available is remaining less charged, committed and unread: the<br />boxes quota admits as many new box pods as it pays a whole run at the<br />ceiling for, and none while that is less than one. |  | Required: \{\} <br /> |
-
-
 #### BoxChromiumSandbox
 
 _Underlying type:_ _string_
@@ -967,8 +880,9 @@ _Appears in:_
 
 
 BoxLimit is a cap on a company's box pods that another controller sets
-and renews, for whatever it counts: the operator holds the boxes quota to
-it and passes its ceilings to the engine, and judges nothing itself. A
+and renews, for whatever it counts, such as a budget priced from the
+engine's usage totals: the operator holds the boxes quota to it and passes
+its ceilings to the engine, and judges nothing itself. A
 limit holds only until expiresAt, so a writer that stops renewing it
 closes the boxes rather than leaving them open. Boxes already running
 finish.
@@ -1624,7 +1538,6 @@ _Appears in:_
 | `exposure` _[CompanyExposure](#companyexposure)_ | exposure overrides how the company is reached. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `runtime` _[CompanyRuntime](#companyruntime)_ | runtime is the company's bounded overrides of its class. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `objects` _[CompanyObjects](#companyobjects)_ | objects is the company's own access to its class's object store. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-| `boxBudget` _[BoxBudget](#boxbudget)_ | boxBudget limits what the company's box pods may cost, where the class<br />sets spec.boxPods: the operator sizes the boxes quota to the new box<br />pods what is left can pay a whole run for, and once that is none lets<br />no new box pod start, while boxes already running finish (BoxesOpen).<br />It narrows what the class's boxes quota allows and can never widen it.<br />Unset, only the quota bounds the boxes. |  | Optional: \{\} <br /> |
 | `boxLimit` _[BoxLimit](#boxlimit)_ | boxLimit caps the company's box pods for as long as whoever sets it<br />renews it, where the class sets spec.boxPods: a number of box pods<br />the boxes quota admits at once, and a lease past which the quota<br />admits no new box pod (BoxesOpen). It narrows what the class's boxes<br />quota allows and can never widen it. Unset, the class's quota alone<br />bounds the boxes. |  | Optional: \{\} <br /> |
 | `suspend` _boolean_ | suspend stops the engine and keeps its data volumes; setting it back<br />to false starts it again. It takes effect whatever else is wrong with<br />the Company, even while it is not Accepted. Meanwhile the Company<br />reports Ready=False with the reason Suspended, and vendors keep<br />delivering webhooks, some disabling a subscription after a long run of<br />failed deliveries. |  | Optional: \{\} <br /> |
 | `deletionPolicy` _[DeletionPolicy](#deletionpolicy)_ | deletionPolicy is what happens to the data volumes when the Company is<br />deleted. With Retain the keyring Secret is kept as well, since the<br />volumes cannot be read without it. | Retain | Enum: [Retain Delete] <br />Optional: \{\} <br /> |
@@ -1655,7 +1568,6 @@ _Appears in:_
 | `apiTokens` _[APITokensStatus](#apitokensstatus)_ | apiTokens are the API tokens the engine's data pods admit, by id and SHA-256, never the value.<br />Only the operator writes it, and it decides from it whether a withdrawn token still opens the<br />engine (RuntimeReady=False, AccessTokenWithdrawn). |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `usageTotals` _[UsageTotalsStatus](#usagetotalsstatus)_ | usageTotals is the company's cumulative usage, as the engine last<br />answered GET /operate/v1/usage/totals to the operator, so that a reader<br />gets it from the Company rather than from the engine. The operator asks<br />every few minutes, only where the class sets spec.operate and the engine<br />announces the operate.usage_totals feature, and copies the answer<br />whole; an answer it could not read leaves the last one here<br />(UsageTotalsReported says why). Within one source and epoch no total<br />here ever decreases. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `backup` _[BackupStatus](#backupstatus)_ | backup is what became of the company's scheduled backups, where its<br />class sets spec.backup: when the operator last asked for one, when<br />the newest one taken and the newest one shipped were taken, and the<br />last failure. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-| `boxBudget` _[BoxBudgetStatus](#boxbudgetstatus)_ | boxBudget is how spec.boxBudget stood when the operator last judged<br />it, unset while there is no budget or it cannot be judged. Only the<br />operator writes it. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 
 
 #### CompanyTopology
@@ -6900,7 +6812,6 @@ UsageMeter is one meter's total.
 
 
 _Appears in:_
-- [BoxBudgetRemaining](#boxbudgetremaining)
 - [UsageTotalsStatus](#usagetotalsstatus)
 
 | Field | Description | Default | Validation |
