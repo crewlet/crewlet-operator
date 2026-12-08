@@ -234,14 +234,6 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: crewlet/crewlet
-          ref: ${{ needs.engine.outputs.commit }}
-          path: crewlet
-          sparse-checkout: .trivyignore.yaml
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
       # The image scan's settings, the same in ci.yml's scan job.
       - name: scan the manager image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -264,8 +256,6 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
-          # Crewlet's accepted findings, only if its commit has the file: trivy-action fails on a named file that is missing.
-          trivyignores: ${{ hashFiles('crewlet/.trivyignore.yaml') != '' && 'crewlet/.trivyignore.yaml' || '' }}
           cache: false
 
   # Signs, tags and attests the digests the scan passed, once the gate has.

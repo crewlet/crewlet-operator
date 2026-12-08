@@ -215,36 +215,3 @@ func TestEveryScanOfARegistryImageCanReadIt(t *testing.T) {
 		t.Error("no workflow scans a registry image, so nothing here was checked")
 	}
 }
-
-var guarded = regexp.MustCompile(`^\$\{\{ hashFiles\('([^']+)'\) != '' && '([^']+)' \|\| '' \}\}$`)
-
-// AN IGNORE FILE IS NAMED ONLY WHERE IT EXISTS: trivy-action exits 1 on a
-// named ignore file that is missing, so a scan names one of this repository's
-// files, or one it checked out from elsewhere only when that file is there.
-// Mutation, red: name crewlet/.trivyignore.yaml without its hashFiles guard.
-func TestAnIgnoreFileIsNamedOnlyWhereItExists(t *testing.T) {
-	t.Parallel()
-	root := repoRoot(t)
-	var named int
-	for file, w := range every(t) {
-		for name, j := range w.Jobs {
-			for _, s := range j.Steps {
-				ignores := s.With["trivyignores"]
-				if !strings.HasPrefix(s.Uses, "aquasecurity/trivy-action@") || ignores == "" {
-					continue
-				}
-				named++
-				if m := guarded.FindStringSubmatch(ignores); len(m) == 3 && m[1] == m[2] {
-					continue
-				}
-				if _, err := os.Stat(filepath.Join(root, ignores)); err != nil {
-					t.Errorf("%s: job %s names the ignore file %q, which this repository does not hold: "+
-						"name it as ${{ hashFiles('<file>') != '' && '<file>' || '' }}", file, name, ignores)
-				}
-			}
-		}
-	}
-	if named == 0 {
-		t.Error("no scan names an ignore file, so nothing here was checked")
-	}
-}
