@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -47,9 +48,13 @@ type Target struct {
 // ErrVault is every failure to obtain a wrapped keyring.
 var ErrVault = errors.New("vault")
 
-// requestTimeout bounds each call: a login may make Vault fetch the issuer's
-// signing keys first. A reconcile that fails is retried with backoff.
-const requestTimeout = 30 * time.Second
+// requestTimeout bounds each call, which holds a reconcile worker: Vault answers
+// in milliseconds, and a login that makes it fetch the issuer's signing keys
+// first in a second or two. A company that waits longer is retried with backoff.
+const requestTimeout = 10 * time.Second
+
+// maxErrorText bounds what of Vault's own error text reaches a condition.
+const maxErrorText = 512
 
 // maxBytes bounds what is read from a file or an answer.
 const maxBytes = 64 << 10
@@ -126,8 +131,17 @@ func newClient(t *Target, jwt string) (*client, error) {
 			return nil, fmt.Errorf("%w: the CA bundle holds no PEM certificate", ErrVault)
 		}
 	}
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+	dialer := &net.Dialer{Timeout: requestTimeout, KeepAlive: requestTimeout}
+	// A transport of its own: no proxy from the environment sees a token or a
+	// wrapped key, and no other client's settings apply.
+	transport := &http.Transport{
+		Proxy:               nil,
+		DialContext:         dialer.DialContext,
+		TLSClientConfig:     &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
+		TLSHandshakeTimeout: requestTimeout,
+		ForceAttemptHTTP2:   true,
+		MaxIdleConns:        1,
+	}
 	return &client{base: base, secrets: []string{jwt}, http: &http.Client{
 		Transport: transport,
 		Timeout:   requestTimeout,
@@ -168,7 +182,11 @@ func (c *client) post(ctx context.Context, path, token string, body, out any) er
 		if said == "" {
 			said = http.StatusText(resp.StatusCode)
 		}
-		return fmt.Errorf("status %d: %s", resp.StatusCode, c.scrub(said))
+		said = c.scrub(said)
+		if len(said) > maxErrorText {
+			said = strings.ToValidUTF8(said[:maxErrorText], "") + "..."
+		}
+		return fmt.Errorf("status %d: %s", resp.StatusCode, said)
 	}
 	if err := json.Unmarshal(answer, out); err != nil {
 		return fmt.Errorf("the answer is not JSON: %w", err)

@@ -23,6 +23,9 @@ type Vault struct {
 	Mount, Role, TransitKey  string
 	// Echo makes every refusal repeat the request body.
 	Echo bool
+	// DataKey, set, answers every authorised datakey/wrapped request in place
+	// of the transit engine: a test's malformed answer.
+	DataKey http.HandlerFunc
 
 	jwt      string
 	mu       sync.Mutex
@@ -90,6 +93,10 @@ func (v *Vault) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		if bits, _ := body["bits"].(float64); bits != 256 {
 			v.refuse(w, http.StatusBadRequest, "invalid bits", body)
+			return
+		}
+		if v.DataKey != nil {
+			v.DataKey(w, r)
 			return
 		}
 		answer(w, map[string]any{"data": map[string]any{"ciphertext": "vault:v1:" + ciphertextBody(), "key_version": 1}})

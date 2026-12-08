@@ -73,8 +73,16 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	if err := r.clearUnusedCredentials(ctx, c, class); err != nil {
 		return 0, err
 	}
-	keyring, keyringHeld, err := r.ensureKeyring(ctx, c, class)
+	// The class's Vault names for this Company, checked before anything is
+	// asked of Vault or rendered with them.
+	inVault, err := render.VaultKeyringOf(c, class)
+	var keyring *corev1.Secret
+	var keyringHeld *held
 	if err != nil {
+		keyringHeld = &held{reason: crewletaiv1alpha1.ReasonKeyringNamesRefused,
+			message: fmt.Sprintf("EngineClass %s keeps keyrings in Vault, and %v. Shorten the template or the Company's "+
+				"name or namespace; the pods are held as they are.", class.Name, err)}
+	} else if keyring, keyringHeld, err = r.ensureKeyring(ctx, c, inVault); err != nil {
 		return 0, err
 	}
 	tokens, tokensHeld, err := r.ensureAPITokens(ctx, c, class)
@@ -174,19 +182,22 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	hold = cmp.Or(hold, boxHeld)
 
 	runtimeReady, err := r.reconcileWorkload(ctx, c, class,
-		&workloadInputs{keyring, tokens, operate, objects, founder, platform, mail, missing, hold, addresses})
+		&workloadInputs{keyring, inVault, tokens, operate, objects, founder, platform, mail, missing, hold, addresses})
 	if err != nil {
 		return 0, err
 	}
 	runtimeReady.ObservedGeneration = c.Generation
 	meta.SetStatusCondition(&c.Status.Conditions, runtimeReady)
-	return soonest(mail.requeue(), ctrl.Result{RequeueAfter: boxesAgain}, keyringRetry(keyringHeld)).RequeueAfter, nil
+	return soonest(mail.requeue(), ctrl.Result{RequeueAfter: boxesAgain}, r.keyringRetry(c, keyringHeld)).RequeueAfter, nil
 }
 
 // workloadInputs is what the data pods are started from, as
 // reconcileRuntimeObjects read it.
 type workloadInputs struct {
-	keyring, tokens *corev1.Secret
+	keyring *corev1.Secret
+	// inVault is the class's Vault keyring for the Company, nil for none.
+	inVault *render.VaultKeyring
+	tokens  *corev1.Secret
 	// operate is the operate credential Secret, nil where the class grants
 	// no operate route.
 	operate *corev1.Secret
@@ -278,7 +289,7 @@ func (r *CompanyReconciler) runWorkload(
 	bootstrap, err := render.Bootstrap(&render.BootstrapInput{
 		Company:           c,
 		Class:             class,
-		Keyring:           keyringOf(keyring, render.VaultKeyringOf(c, class)),
+		Keyring:           keyringOf(keyring, in.inVault),
 		Tokens:            tokensOf(tokens),
 		Objects:           in.objects,
 		VolumeSize:        volume,
@@ -364,6 +375,7 @@ func (r *CompanyReconciler) runWorkload(
 	}
 	if err := r.reconcileSeatPools(ctx, c, class, pools, &seatInputs{
 		keyring:   keyring,
+		inVault:   in.inVault,
 		objects:   in.objects,
 		platform:  platform,
 		image:     *sts.Spec.Template.Spec.Containers[0].Image,

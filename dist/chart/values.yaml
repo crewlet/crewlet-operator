@@ -90,7 +90,8 @@ manager:
 
   ## The manager's own projected token for Vault (--vault-token-file),
   ## presented only for an EngineClass that keeps its companies' keyrings
-  ## there (spec.keyring.source Vault). Keep it: a Vault role binds the
+  ## there (spec.keyring.source Vault). A values file that sets either list
+  ## replaces it: keep the vault-token entries in both. A Vault role binds the
   ## audience vault, so the token logs in nowhere else.
   ##
   extraVolumeMounts:

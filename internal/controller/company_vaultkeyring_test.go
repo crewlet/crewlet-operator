@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,10 +32,10 @@ var _ = Describe("Company keyring kept in Vault", func() {
 		ns := &corev1.Namespace{GenerateName: "vault-keyring-"}
 		Expect(k8sClient.Create(ctx, ns)).To(Succeed())
 		namespace = ns.Name
-		fake = vaulttest.New(GinkgoT(), "cell-a", "company-"+companyName+"-operator", "company-"+companyName)
+		fake = vaulttest.New(GinkgoT(), "cell-a", namespace+"."+companyName+"-operator", namespace+"."+companyName)
 	})
 
-	newVaultClass := func() *crewletaiv1alpha1.EngineClass {
+	newVaultClass := func(mutate ...func(*crewletaiv1alpha1.VaultKeyring)) *crewletaiv1alpha1.EngineClass {
 		GinkgoHelper()
 		class := &crewletaiv1alpha1.EngineClass{
 			Name: namespace,
@@ -48,11 +49,14 @@ var _ = Describe("Company keyring kept in Vault", func() {
 					Source: crewletaiv1alpha1.KeyringSourceVault,
 					Vault: crewletaiv1alpha1.VaultKeyring{
 						Address: fake.URL, CABundle: fake.CABundle, AuthMount: "cell-a",
-						EngineRole: "company-{{name}}-engine", OperatorRole: "company-{{name}}-operator",
-						TransitKey: "company-{{name}}",
+						EngineRole: "{{namespace}}.{{name}}-engine", OperatorRole: "{{namespace}}.{{name}}-operator",
+						TransitKey: "{{namespace}}.{{name}}",
 					},
 				},
 			},
+		}
+		for _, m := range mutate {
+			m(&class.Spec.Keyring.Vault)
 		}
 		Expect(k8sClient.Create(ctx, class)).To(Succeed())
 		DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, class))).To(Succeed()) })
@@ -102,8 +106,8 @@ var _ = Describe("Company keyring kept in Vault", func() {
 		get(bootstrap, bootstrapName)
 		tierA := string(bootstrap.Data[configFile])
 		for _, want := range []string{
-			"address: " + fake.URL, "auth_mount: cell-a", "role: company-nimbus-engine",
-			"transit_key: company-nimbus", "token_file: " + render.VaultTokenFile,
+			"address: " + fake.URL, "auth_mount: cell-a", "role: " + namespace + ".nimbus-engine",
+			"transit_key: " + namespace + ".nimbus", "token_file: " + render.VaultTokenFile,
 			"wrapped_dir: " + render.ConfigDir + "/keyring", "ca_file: " + render.ConfigDir + "/vault-ca.crt",
 		} {
 			Expect(tierA).To(ContainSubstring(want))
@@ -157,10 +161,15 @@ var _ = Describe("Company keyring kept in Vault", func() {
 		ready := meta.FindStatusCondition(company.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady)
 		Expect(ready).NotTo(BeNil())
 		Expect(ready.Reason).To(Equal(crewletaiv1alpha1.ReasonKeyringUnavailable))
-		Expect(ready.Message).To(ContainSubstring("company-nimbus-operator"))
+		Expect(ready.Message).To(ContainSubstring(namespace + ".nimbus-operator"))
 		Expect(ready.Message).NotTo(ContainSubstring(fake.JWT()))
-		Expect(result.RequeueAfter).To(BeNumerically(">", 0))
-		Expect(result.RequeueAfter).To(BeNumerically("<=", vaultRetryInterval))
+		// Each company backs off on its own, twice as late each time.
+		r := reconciler(refused)
+		first, _ := reconcileWith(r, company)
+		second, _ := reconcileWith(r, company)
+		Expect(first.RequeueAfter).To(Equal(vaultRetryFirst))
+		Expect(second.RequeueAfter).To(Equal(2 * vaultRetryFirst))
+		Expect(result.RequeueAfter).To(Equal(vaultRetryFirst))
 		err := k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: keyringName}, &corev1.Secret{})
 		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "a keyring was written without Vault")
 		err = k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: dataName}, &appsv1.StatefulSet{})
@@ -189,5 +198,42 @@ var _ = Describe("Company keyring kept in Vault", func() {
 		Expect(ready.Message).To(ContainSubstring("Vault"))
 		logins, _, _ := fake.Calls()
 		Expect(logins).To(BeZero(), "the operator reached Vault for a keyring it does not wrap")
+	})
+
+	const unwrappedKey = "c2VjcmV0LWtleS1tYXRlcmlhbC1vZi0zMi1ieXRlcyE="
+	for answer, body := range map[string]string{
+		"with its plaintext":        `{"data":{"ciphertext":"vault:v1:AAAA","plaintext":"` + unwrappedKey + `"}}`,
+		"without the vault: prefix": `{"data":{"ciphertext":"` + unwrappedKey + `"}}`,
+	} {
+		It("refuses a data key Vault answers "+answer+", writing nothing and naming no key", func() {
+			fake.DataKey = func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) }
+			class := newVaultClass()
+			company := newCompany(class.Name)
+			_, company = reconcileWith(reconciler(fake.TokenFile), company)
+
+			ready := meta.FindStatusCondition(company.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(ready).NotTo(BeNil())
+			Expect(ready.Reason).To(Equal(crewletaiv1alpha1.ReasonKeyringUnavailable))
+			Expect(ready.Message).NotTo(ContainSubstring(unwrappedKey))
+			err := k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: keyringName}, &corev1.Secret{})
+			Expect(apierrors.IsNotFound(err)).To(BeTrue(), "a keyring was written from an unwrapped data key")
+		})
+	}
+
+	It("holds a Company whose expanded Vault names are longer than Crewlet takes, asking Vault nothing", func() {
+		class := newVaultClass(func(v *crewletaiv1alpha1.VaultKeyring) {
+			v.TransitKey = strings.Repeat("{{uid}}", 8)
+		})
+		company := newCompany(class.Name)
+		_, company = reconcileWith(reconciler(fake.TokenFile), company)
+
+		ready := meta.FindStatusCondition(company.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady)
+		Expect(ready).NotTo(BeNil())
+		Expect(ready.Reason).To(Equal(crewletaiv1alpha1.ReasonKeyringNamesRefused))
+		Expect(ready.Message).To(ContainSubstring("transitKey"))
+		logins, _, _ := fake.Calls()
+		Expect(logins).To(BeZero())
+		err := k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: dataName}, &appsv1.StatefulSet{})
+		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the data pods started on names the engine refuses")
 	})
 })

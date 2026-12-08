@@ -142,10 +142,20 @@ spec:
         -----BEGIN CERTIFICATE-----
         ...
       authMount: cell-a                       # JWT or Kubernetes auth, without auth/
-      engineRole: company-{{name}}-engine
-      operatorRole: company-{{name}}-operator
-      transitKey: company-{{name}}            # transitMount defaults to transit
+      engineRole: "{{namespace}}.{{name}}-engine"
+      operatorRole: "{{namespace}}.{{name}}-operator"
+      transitKey: "{{namespace}}.{{name}}"    # transitMount defaults to transit
 ```
+
+- **Names.** `engineRole` and `transitKey` must contain `{{uid}}`, or
+  `{{name}}` and `{{namespace}}` joined by a `.`, so that no two companies
+  share a role or a key. Prefer `{{namespace}}.{{name}}`: `{{uid}}` changes
+  when a Company deleted with `deletionPolicy: Retain` is created again under
+  its name, and a key or role named by it is then another one, so the
+  retained `<company>-keyring`, wrapped under the old key, no longer opens.
+  Expanded, each name is at most 255 characters, Crewlet's bound; a Company
+  whose names come to more is held with `RuntimeReady=False`, reason
+  `KeyringNamesRefused`, naming the field, and nothing is asked of Vault.
 
 - **The operator never holds a key.** For a new company it logs in as
   `operatorRole` with its own projected service account token (audience
@@ -162,14 +172,26 @@ spec:
   `/etc/crewlet/vault-ca.crt`), so a new entry rolls the pods. Every engine
   pod gets a projected token of its service account, `<company>-engine`, with
   audience `vault` and a 10-minute lifetime, at `/var/run/secrets/vault/token`.
-  `engineRole` binds that service account and needs `update` on
-  `<transitMount>/decrypt/<transitKey>` alone. The engine logs in once,
-  decrypts each entry, drops its token and never calls Vault again.
+  `engineRole` binds that service account,
+  `system:serviceaccount:<engine namespace>:<company>-engine`, and needs
+  `update` on `<transitMount>/decrypt/<transitKey>` alone. The engine logs in
+  once, decrypts each entry, drops its token and never calls Vault again.
+- **What the engine's user can read.** For the pod's life the projected token
+  and the wrapped entries stay readable by the user the engine runs as, so
+  anything running as that user in the pod can log in as `engineRole` and
+  decrypt them. That is no regression: under a `Secret` keyring the same user
+  reads the keys in the clear from `crewlet.yaml`, with the same file mode. A
+  short-lived token handed over once at start (an init container's) and then
+  removed would close it, and is not built yet.
 - **Vault down.** While Vault refuses or does not answer, a new company has
   no keyring: its pods are held with `RuntimeReady=False`, reason
-  `KeyringUnavailable`, naming the role and mount, and the operator asks again
-  every 30 seconds. A running engine is unaffected; a pod that restarts while
-  Vault is down fails closed and restarts with the kubelet's backoff.
+  `KeyringUnavailable`, naming the role and mount (Vault's own words cut to
+  512 characters), and the operator asks again after 5 seconds, twice as late
+  each time up to 5 minutes, for each company on its own; each call to Vault
+  is bounded at 10 seconds. A data key Vault answers with its plaintext, or
+  with anything but a transit ciphertext, is refused the same way and nothing
+  is written. A running engine is unaffected; a pod that restarts while Vault
+  is down fails closed and restarts with the kubelet's backoff.
 - **Never moved there.** A `<company>-keyring` holding keys in the clear under
   a Vault class is refused (`KeyringInvalid`): the operator never wraps an
   existing keyring. Rotating the transit key and rewrapping entries

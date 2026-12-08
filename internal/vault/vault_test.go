@@ -91,3 +91,40 @@ func TestTheTokenGoesNowhereButVault(t *testing.T) {
 		t.Errorf("Vault saw %d logins over plain http", logins)
 	}
 }
+
+// A data key answered with its plaintext, or with something that is not a
+// transit ciphertext, is refused: the operator keeps no key it was handed,
+// and the refusal repeats neither.
+func TestADataKeyThatIsNotWrappedIsRefused(t *testing.T) {
+	t.Parallel()
+	const plaintext = "c2VjcmV0LWtleS1tYXRlcmlhbC1vZi0zMi1ieXRlcyE="
+	for name, body := range map[string]string{
+		"with its plaintext":        `{"data":{"ciphertext":"vault:v1:AAAA","plaintext":"` + plaintext + `"}}`,
+		"without the vault: prefix": `{"data":{"ciphertext":"` + plaintext + `"}}`,
+	} {
+		v := vaulttest.New(t, "cell-a", "company-a-operator", "company-a")
+		v.DataKey = func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) }
+		wrapped, err := vault.WrappedKeys(t.Context(), target(v), []string{entry})
+		if !errors.Is(err, vault.ErrVault) || wrapped != nil {
+			t.Errorf("%s: answered %v, %v; want ErrVault and nothing", name, wrapped, err)
+			continue
+		}
+		if strings.Contains(err.Error(), plaintext) {
+			t.Errorf("%s: the refusal repeats the key: %v", name, err)
+		}
+	}
+}
+
+// Vault's own error text reaches a condition cut to a bound, whatever it says.
+func TestVaultsErrorTextIsBounded(t *testing.T) {
+	t.Parallel()
+	v := vaulttest.New(t, "cell-a", "company-a-operator", "company-a")
+	v.DataKey = func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"errors":["` + strings.Repeat("e", 4096) + `"]}`))
+	}
+	_, err := vault.WrappedKeys(t.Context(), target(v), []string{entry})
+	if err == nil || len(err.Error()) > 1024 || !strings.Contains(err.Error(), "...") {
+		t.Errorf("a 4 KiB error answered %d characters: %v", len(err.Error()), err)
+	}
+}

@@ -98,6 +98,11 @@ type CompanyReconciler struct {
 	// backupCalls are the backups engines are taking (backups()).
 	backupCalls *backupCalls
 	backupsOnce sync.Once
+
+	// retries are the companies waiting on Vault for a keyring
+	// (vaultBackoff()).
+	retries     *vaultRetries
+	retriesOnce sync.Once
 }
 
 // Writes use server-side apply or patch, never update, so no rule grants
@@ -941,4 +946,11 @@ func deletedOnly() predicate.Funcs {
 		UpdateFunc:  func(event.UpdateEvent) bool { return false },
 		GenericFunc: func(event.GenericEvent) bool { return false },
 	}
+}
+
+// vaultBackoff is the reconciler's record of the companies waiting on Vault,
+// made on first use so a reconciler built as a literal has one.
+func (r *CompanyReconciler) vaultBackoff() *vaultRetries {
+	r.retriesOnce.Do(func() { r.retries = &vaultRetries{delay: map[types.UID]time.Duration{}} })
+	return r.retries
 }
