@@ -136,14 +136,17 @@ func TestAVaultKeyringRefusesAKeyHeldInTheClear(t *testing.T) {
 func TestVaultKeyringOfExpandsTheClassNames(t *testing.T) {
 	c := &v1alpha1.Company{Namespace: "tenant-a", Name: "nimbus", UID: "5f0c"}
 	class := &v1alpha1.EngineClass{}
-	if VaultKeyringOf(c, class) != nil {
-		t.Error("a class keeping keyrings in a Secret has a Vault keyring")
+	if v, err := VaultKeyringOf(c, class); v != nil || err != nil {
+		t.Errorf("a class keeping keyrings in a Secret has a Vault keyring: %v, %v", v, err)
 	}
 	class.Spec.Keyring = v1alpha1.KeyringSettings{Source: v1alpha1.KeyringSourceVault, Vault: v1alpha1.VaultKeyring{
 		Address: "https://vault.example.com", AuthMount: testAuthMount,
 		EngineRole: "{{namespace}}-{{name}}-engine", OperatorRole: "{{uid}}-operator", TransitKey: "company-{{name}}",
 	}}
-	got := VaultKeyringOf(c, class)
+	got, err := VaultKeyringOf(c, class)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got.EngineRole != "tenant-a-nimbus-engine" || got.OperatorRole != "5f0c-operator" ||
 		got.TransitKey != testTransitKey || got.TransitMount != testTransitPath {
 		t.Errorf("expanded to %+v", got)
@@ -208,4 +211,22 @@ func equalFiles(a, b []BootstrapFile) bool {
 		}
 	}
 	return true
+}
+
+// A name the engine would refuse at start is refused here, for the Company
+// whose names come to it, naming the field.
+func TestVaultKeyringOfRefusesANameCrewletWouldNot(t *testing.T) {
+	c := &v1alpha1.Company{Namespace: "tenant-a", Name: "nimbus", UID: "0193b7a2-5e1f-7c3d-8a9b-123456789abc"}
+	class := &v1alpha1.EngineClass{}
+	class.Spec.Keyring = v1alpha1.KeyringSettings{Source: v1alpha1.KeyringSourceVault, Vault: v1alpha1.VaultKeyring{
+		Address: "https://vault.example.com", AuthMount: "cell-a",
+		EngineRole: "{{uid}}", OperatorRole: "{{uid}}-operator", TransitKey: strings.Repeat("{{uid}}", 8),
+	}}
+	if _, err := VaultKeyringOf(c, class); !errors.Is(err, ErrVaultNamesRefused) || !strings.Contains(err.Error(), "transitKey") {
+		t.Errorf("a transit key of %d characters answered %v, want ErrVaultNamesRefused naming transitKey", 8*36, err)
+	}
+	class.Spec.Keyring.Vault.TransitKey = strings.Repeat("{{uid}}", 7)
+	if _, err := VaultKeyringOf(c, class); err != nil {
+		t.Errorf("a transit key of %d characters, within Crewlet's %d, answered %v", 7*36, MaxVaultNameBytes, err)
+	}
 }

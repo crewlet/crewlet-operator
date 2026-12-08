@@ -307,14 +307,24 @@ const (
 	vaultCAPath     = "vault-ca.crt"
 )
 
+// MaxVaultNameBytes is the longest role or transit key name Crewlet takes
+// (config.MaxVaultNameBytes): a name expanded past it is held back here rather
+// than rendered into a crewlet.yaml the engine refuses at start.
+const MaxVaultNameBytes = 255
+
+// ErrVaultNamesRefused is a class's Vault keyring whose names, expanded for a
+// Company, are longer than Crewlet takes.
+var ErrVaultNamesRefused = errors.New("a Vault name expands past what Crewlet takes")
+
 // VaultKeyringOf is the class's Vault keyring for c, nil where the class
-// keeps its companies' keyrings in a Secret.
-func VaultKeyringOf(c *v1alpha1.Company, class *v1alpha1.EngineClass) *VaultKeyring {
+// keeps its companies' keyrings in a Secret. It fails with
+// ErrVaultNamesRefused when an expanded name is past MaxVaultNameBytes.
+func VaultKeyringOf(c *v1alpha1.Company, class *v1alpha1.EngineClass) (*VaultKeyring, error) {
 	if class.Spec.Keyring.Source != v1alpha1.KeyringSourceVault {
-		return nil
+		return nil, nil
 	}
 	v := class.Spec.Keyring.Vault
-	return &VaultKeyring{
+	out := &VaultKeyring{
 		Address:      v.Address,
 		CABundle:     v.CABundle,
 		AuthMount:    v.AuthMount,
@@ -323,6 +333,15 @@ func VaultKeyringOf(c *v1alpha1.Company, class *v1alpha1.EngineClass) *VaultKeyr
 		TransitMount: cmp.Or(v.TransitMount, "transit"),
 		TransitKey:   ExpandTemplate(v.TransitKey, c),
 	}
+	for _, f := range []struct{ field, value string }{
+		{"engineRole", out.EngineRole}, {"operatorRole", out.OperatorRole}, {"transitKey", out.TransitKey},
+	} {
+		if len(f.value) > MaxVaultNameBytes {
+			return nil, fmt.Errorf("%w: spec.keyring.vault.%s comes to %d characters for this Company, and Crewlet takes at "+
+				"most %d", ErrVaultNamesRefused, f.field, len(f.value), MaxVaultNameBytes)
+		}
+	}
+	return out, nil
 }
 
 // APITokens are the engine's two bearer tokens (TokenOperator, TokenAccess).

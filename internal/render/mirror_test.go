@@ -157,6 +157,10 @@ const (
 	mcpbridgeGo = "internal/api/mcpbridge/build.go"
 	bootGo      = "internal/api/boot.go"
 
+	// vaultKeyringRead is the engine whose state log start refuses a keyring
+	// still wrapped in Vault; the ceilings it reads are unchanged.
+	vaultKeyringRead = "v1.1.1-0.20261208135142-2597145aca8c"
+
 	// loopbackHostRead is the engine whose shared loopback rule
 	// (httpx.LoopbackHost) an artifact origin's plain http was first read at.
 	loopbackHostRead = "v0.1.1-0.20261202154517-2e30e3153585"
@@ -3345,8 +3349,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the state logs read their ceilings, are provisioned under one sequence ceiling, joined, and " +
 			"started under another",
-		digest: "9f8a3713ab21351a36fb77cd5d273e385b0e77cf193d956c6f741a4c44da9fe1",
-		read:   elevenLogsRead,
+		digest: "2e8be6acc0ea9509211414036f23dd25f50fb2f349a1c337b5a30cd07d36e8c2",
+		read:   vaultKeyringRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).provisionAll",
