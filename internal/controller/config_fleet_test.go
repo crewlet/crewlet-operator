@@ -56,7 +56,7 @@ func TestPodOf(t *testing.T) {
 // the engine runs; the Seat last reported node lastNode.
 func seatRun(lastNode string) (*configRun, *part) {
 	const workload = fleetWorkload
-	company := &crewletaiv1alpha1.Company{Namespace: "ns", Name: fleetCompany, UID: "company-uid"}
+	company := &crewletaiv1alpha1.Company{Namespace: "ns", Name: fleetCompany, UID: testCompanyUID}
 	company.Spec.Topology.SeatPools = []crewletaiv1alpha1.SeatPool{{Name: poolGeneral, Mode: crewletaiv1alpha1.SeatPoolShared}}
 	seat := &crewletaiv1alpha1.Seat{Namespace: "ns", Name: seatAna, Generation: 3}
 	seat.Status.Handle = seatAna
@@ -78,7 +78,7 @@ func fleetStatefulSet(name string, ready int32) *appsv1.StatefulSet {
 	sts.Namespace, sts.Name = "ns", name
 	sts.Labels = map[string]string{crewletaiv1alpha1.CompanyLabel: fleetCompany}
 	sts.OwnerReferences = []metav1.OwnerReference{{
-		APIVersion: crewletaiv1alpha1.GroupVersion.String(), Kind: "Company", Name: fleetCompany, UID: "company-uid", Controller: new(true),
+		APIVersion: crewletaiv1alpha1.GroupVersion.String(), Kind: "Company", Name: fleetCompany, UID: testCompanyUID, Controller: new(true),
 	}}
 	sts.Status.ReadyReplicas = ready
 	return sts

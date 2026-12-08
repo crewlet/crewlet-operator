@@ -98,7 +98,7 @@ func ceilingsSaid(j *boxBudgetJudgement, room int) string {
 	}
 	tail := ""
 	if j.observedAt != nil {
-		tail = " Figures as of " + j.observedAt.UTC().Format(time.RFC3339) + "."
+		tail = " " + ended("Figures as of "+j.observedAt.UTC().Format(time.RFC3339))
 	}
 	room -= len(tail)
 	var b strings.Builder
@@ -128,14 +128,14 @@ func ceilingSaid(ceiling boxLimitCeiling) string {
 	if ceiling.Committed != "" {
 		figures = append(figures, ceiling.Committed+" committed")
 	}
-	line := " " + ceiling.Name + ": limit " + ceiling.Limit
+	line := ceiling.Name + ": limit " + ceiling.Limit
 	if len(figures) > 0 {
-		line = " " + ceiling.Name + ": " + strings.Join(figures, " and ") + " of " + ceiling.Limit
+		line = ceiling.Name + ": " + strings.Join(figures, " and ") + " of " + ceiling.Limit
 	}
 	if ceiling.Reached {
 		line += ", reached"
 	}
-	return line + "."
+	return " " + ended(line)
 }
 
 // moreCeilings says that n more ceilings are not listed.

@@ -558,12 +558,11 @@ type Limits struct {
 	Version                  uint64
 }
 
-// NoticeKind is what a notice is about; NoticeSeverity how strongly the
-// dashboard draws it.
-type (
-	NoticeKind     string
-	NoticeSeverity string
-)
+// NoticeKind is what a notice is about.
+type NoticeKind string
+
+// NoticeSeverity is how strongly the dashboard draws a notice.
+type NoticeSeverity string
 
 // The kind and severity the operator writes. The engine takes the kinds
 // maintenance, limit, billing and general, and the severities info, warning

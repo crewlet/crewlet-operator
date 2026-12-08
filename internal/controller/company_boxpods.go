@@ -180,9 +180,8 @@ func withQuantity(list corev1.ResourceList, name corev1.ResourceName, q resource
 func boxGuards(
 	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, boxes string, j *boxBudgetJudgement,
 ) []runtime.ApplyConfiguration {
-	guards := []runtime.ApplyConfiguration{
-		guardQuota(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes, boxesQuota(class, j)),
-	}
+	guards := make([]runtime.ApplyConfiguration, 0, 2)
+	guards = append(guards, guardQuota(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes, boxesQuota(class, j)))
 	if !render.UsesBoxPods(class) {
 		return guards
 	}

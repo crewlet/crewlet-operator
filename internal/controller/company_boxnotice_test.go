@@ -23,6 +23,9 @@ import (
 
 // othersNotice is another writer's notice, with a member this operator does
 // not know, which a write must keep as it is.
+// limitsVersion is the limits record's member that carries its version.
+const limitsVersion = "version"
+
 const othersNotice = `{"id":"maint-2026-12-09","kind":"maintenance","severity":"info",` +
 	`"title":"Maintenance on Wednesday","ends_at":"2026-12-09T23:00:00Z","link":"https://example.com/status"}`
 
@@ -58,7 +61,7 @@ func newLimitsEngine(t *testing.T) (*limitsEngine, *operateAt) {
 func (e *limitsEngine) record() map[string]any {
 	return map[string]any{"max_people": e.maxPeople, "max_agent_seats": e.maxSeats,
 		"max_storage_bytes": e.maxStorage, "storage_counts_backups": true, "notices": e.notices,
-		"version": e.version, "set_at": "2026-12-05T09:00:00Z"}
+		limitsVersion: e.version, "set_at": "2026-12-05T09:00:00Z"}
 }
 
 func (e *limitsEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -68,12 +71,11 @@ func (e *limitsEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	route := r.Method + " " + r.URL.Path
 	switch route {
 	case "GET /operate/capabilities":
-		features := []string{"operate.health", "operate.limits"}
+		features := ""
 		if !e.noNotices {
-			features = append(features, engine.FeatureNotices)
+			features = `"` + engine.FeatureNotices + `"`
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"schema": 1, "version": "v0.9.0", "operate": []string{"v1"},
-			"features": features})
+		_, _ = fmt.Fprintf(w, `{"schema":1,"version":"v0.9.0","operate":["v1"],"features":[%s]}`, features)
 	case "GET /operate/v1/limits":
 		e.reads++
 		_ = json.NewEncoder(w).Encode(e.record())
@@ -97,7 +99,7 @@ func (e *limitsEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				`{"id":"raced-%d","kind":"general","severity":"info","title":"Raced"}`, e.version)))
 		}
 		var version uint64
-		if err := json.Unmarshal(asked["version"], &version); err != nil || version != e.version {
+		if err := json.Unmarshal(asked[limitsVersion], &version); err != nil || version != e.version {
 			e.refused++
 			w.WriteHeader(http.StatusConflict)
 			_, _ = fmt.Fprintf(w, `{"error":"stale_version","message":"stale","version":%d}`, e.version)
@@ -159,14 +161,14 @@ func (e *limitsEngine) firstWrite() []string {
 // granted.
 func noticeClass() *crewletaiv1alpha1.EngineClass {
 	class := boxPodsClass()
-	class.Spec.Operate = crewletaiv1alpha1.OperateSettings{AllowedSources: []string{"10.244.0.0/16"}}
+	class.Spec.Operate = crewletaiv1alpha1.OperateSettings{AllowedSources: []string{testOperateSource}}
 	return class
 }
 
 // withEngineRunning is c with its engine running, so its operate routes are
 // reached.
 func withEngineRunning(c *crewletaiv1alpha1.Company) *crewletaiv1alpha1.Company {
-	c.UID = "company-uid"
+	c.UID = testCompanyUID
 	meta.SetStatusCondition(&c.Status.Conditions, metav1.Condition{Type: crewletaiv1alpha1.ConditionRuntimeReady,
 		Status: metav1.ConditionTrue, Reason: "Running"})
 	return c
@@ -228,7 +230,7 @@ func TestTheBoxesNoticeIsWrittenWhenTheQuotaClosesAndRemovedWhenItOpens(t *testi
 	if err := json.Unmarshal([]byte(notices[boxesNoticeID]), &written); err != nil || !written.Same(boxesNotice(c, j)) {
 		t.Errorf("the record holds the operator's notice %s (%v), want %+v", notices[boxesNoticeID], err, boxesNotice(c, j))
 	}
-	if named := e.firstWrite(); !slices.Equal(named, []string{"max_agent_seats", "max_people", "notices", "version"}) {
+	if named := e.firstWrite(); !slices.Equal(named, []string{"max_agent_seats", "max_people", "notices", limitsVersion}) {
 		t.Errorf("the write named %v, want the people and seat limits, the notices and the version, and no "+
 			"storage limit", named)
 	}
@@ -362,7 +364,7 @@ func TestAWithdrawalRemovesTheBoxesNotice(t *testing.T) {
 		Clock: func() time.Time { return boxPodsTestNow }}
 	class := noticeClass()
 	class.Spec.BoxPods = crewletaiv1alpha1.BoxPodsSettings{}
-	c := &crewletaiv1alpha1.Company{Namespace: recordsNS, Name: nsCompany, UID: "company-uid"}
+	c := &crewletaiv1alpha1.Company{Namespace: recordsNS, Name: nsCompany, UID: testCompanyUID}
 	c.Status.Namespaces = crewletaiv1alpha1.CompanyNamespacesStatus{Workload: boxPodsTestEngine, Boxes: boxPodsTestBoxes}
 	meta.SetStatusCondition(&c.Status.Conditions, metav1.Condition{Type: crewletaiv1alpha1.ConditionBoxesOpen,
 		Status: metav1.ConditionFalse, Reason: crewletaiv1alpha1.ReasonBudgetSpent})
