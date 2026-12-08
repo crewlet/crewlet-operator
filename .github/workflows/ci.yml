@@ -215,3 +215,28 @@ jobs:
       # prints), deploys the manager with kustomize, runs the suite, deletes
       # the cluster.
       - run: make test-e2e
+
+  e2e-box-pods:
+    name: e2e box pods (kind)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            api/go.sum
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: bin
+          key: bin-e2e-box-pods-${{ runner.os }}-${{ hashFiles('Makefile', 'go.mod') }}
+      - run: shellcheck test/e2e/box-pods.sh
+      # A company's engine (ghcr.io/crewlet/crewlet:main, by digest) starts
+      # its executor boxes as pods on a kind cluster; the script checks what
+      # admits, refuses and counts them, printing each refusal and figure.
+      - run: make test-e2e-box-pods

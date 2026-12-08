@@ -1,0 +1,538 @@
+#!/usr/bin/env bash
+#
+# A company's box pods on a real cluster: the operator from this tree runs a
+# company whose engine starts each executor box as a pod through its own
+# Kubernetes executor, with its own ServiceAccount token, under the guards the
+# operator builds (docs/reference/box-pods.md) and, where BOX_ADMISSION names
+# one, a platform's own admission. It checks that:
+#
+#   (a) a box inside the quota and the admission rules runs;
+#   (b) a box past spec.boxLimit, or past its lease, is refused with a reason;
+#   (c) a box pod that asks for a privileged or host setting is refused by
+#       admission, as the engine's own identity;
+#   (d) the engine's usage counting reports the boxes on the Company.
+#
+# `make test-e2e-box-pods` creates the kind cluster, runs this and deletes the
+# cluster. Every check prints ok or FAIL; the script exits 1 if any failed.
+#
+# Environment (the make target sets the first five):
+#   KIND, KUBECTL, KUSTOMIZE, KIND_CLUSTER  the pinned tools and the cluster
+#   CREWLET_IMG          the engine image, from a registry: its digest is every
+#                        engine and box pod's image
+#   BOX_ADMISSION        optional: a kustomization of a platform's admission for
+#                        box pods, applied before the company is created
+#   BOX_ADMISSION_CASES  optional: a JSON file of more refused box pods for (c),
+#                        [{"what": "...", "patch": "<jq filter>", "refusal": "<regex>"}];
+#                        a filter reads the node's name as $node
+#   BOX_NODE_LABEL       the label of the nodes boxes run on, key=value
+#                        (example.com/sandbox=true)
+#   BOX_TOLERATION       the taint boxes tolerate there, key=value:effect
+#                        (example.com/pool=boxes:NoSchedule)
+#
+# Needs docker, jq and make. The engine image carries no harness, so each run's
+# harness exits at once in its box and its turn fails: no model is ever called,
+# and each box is still made, driven and ended by the engine.
+
+# Checks name their conditions as functions that within runs.
+# shellcheck disable=SC2329
+set -uo pipefail
+
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+# Paths the caller gives are read from where it runs this, before the cd.
+admission="${BOX_ADMISSION:+$(realpath "$BOX_ADMISSION")}"
+admission_cases="${BOX_ADMISSION_CASES:+$(realpath "$BOX_ADMISSION_CASES")}"
+cd "$root" || exit 1
+
+kind="${KIND:-kind}"
+kubectl="${KUBECTL:-kubectl}"
+kustomize="${KUSTOMIZE:-kustomize}"
+cluster="${KIND_CLUSTER:?KIND_CLUSTER names the kind cluster: run make test-e2e-box-pods}"
+engine_ref="${CREWLET_IMG:?CREWLET_IMG names the engine image: run make test-e2e-box-pods}"
+node_label="${BOX_NODE_LABEL:-example.com/sandbox=true}"
+toleration="${BOX_TOLERATION:-example.com/pool=boxes:NoSchedule}"
+
+manager_img=example.com/crewlet-operator:v0.0.1
+manager_ns=crewlet-operator-system
+tenants="box-pods"
+company=acme
+workload=bp-$company
+boxes=$workload-box
+engine_pod=$company-data-0
+# Every request (c) judges is made as the engine's own ServiceAccount.
+as_engine=(--as "system:serviceaccount:$workload:$company-engine")
+
+work="$(mktemp -d)"
+trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$work"' EXIT
+# The engine's log, followed from when it is ready, with the runtime's UTC
+# timestamps, so a check reads what it said since a moment.
+engine_log="$work/engine.log"
+touch "$engine_log"
+passed=0
+failed=0
+ok() { passed=$((passed + 1)); echo "ok    $*"; }
+bad() { failed=$((failed + 1)); echo "FAIL  $*"; }
+say() { printf '\n== %s\n' "$*"; }
+show() { sed 's/^/      /'; }
+k() { "$kubectl" "$@"; }
+
+# within seconds command...: runs command every two seconds until it succeeds,
+# for at most seconds.
+within() {
+  local deadline=$((SECONDS + $1))
+  shift
+  until "$@"; do
+    [ "$SECONDS" -ge "$deadline" ] && return 1
+    sleep 2
+  done
+}
+
+dump() {
+  say "State for the failures above"
+  k -n "$tenants" get company "$company" -o jsonpath='{range .status.conditions[*]}{.type}={.status} {.reason}: {.message}{"\n"}{end}' 2>&1 | show
+  k get pods -A -o wide 2>&1 | show
+  k -n "$boxes" get events --sort-by=.lastTimestamp 2>&1 | tail -20 | show
+  tail -60 "$engine_log" | cut -c1-400 | show
+  k -n "$manager_ns" logs deploy/crewlet-operator-controller-manager --tail=40 2>&1 | show
+}
+
+finish() {
+  [ "$failed" -gt 0 ] && dump
+  printf '\n%d passed, %d failed\n' "$passed" "$failed"
+  [ "$failed" -eq 0 ]
+  exit
+}
+
+fatal() {
+  bad "$*"
+  finish
+}
+
+condition() { # type: "status reason: message" of the Company's condition
+  k -n "$tenants" get company "$company" \
+    -o jsonpath="{range .status.conditions[?(@.type==\"$1\")]}{.status} {.reason}: {.message}{end}" 2>/dev/null
+}
+condition_is() { [[ "$(condition "$1")" == "$2"* ]]; }
+
+engine_log_since() { # since pattern: the engine's first log line since then matching pattern
+  awk -v since="${1%Z}" '$1 >= since' "$engine_log" | grep -m1 -E "$2" | cut -d' ' -f2-
+}
+
+# --- Cluster, operator and engine ----------------------------------------------------------
+
+say "Cluster, operator and engine"
+node="$("$kind" get nodes --name "$cluster" | head -1)"
+[ -n "$node" ] || fatal "kind cluster $cluster has no node"
+echo "kind cluster $cluster, node $node, Kubernetes $(k version -o json | jq -r .serverVersion.gitVersion)"
+
+make --no-print-directory docker-build IMG="$manager_img" >"$work/build.log" 2>&1 ||
+  { tail -20 "$work/build.log"; fatal "the manager image did not build"; }
+"$kind" load docker-image --name "$cluster" "$manager_img" >"$work/load.log" 2>&1 ||
+  { cat "$work/load.log"; fatal "the manager image did not load"; }
+
+# The engine and every box run the engine image by digest, which the box pods
+# policy requires; the node pulls it once, before the engine starts.
+make --no-print-directory crewlet-image CREWLET_IMG="$engine_ref" | tail -1
+image="$(docker image inspect --format '{{index .RepoDigests 0}}' "$engine_ref" 2>/dev/null)"
+[[ "$image" == *@sha256:* ]] || fatal "$engine_ref has no registry digest: name an image a registry serves"
+docker exec "$node" crictl pull "$image" >/dev/null || fatal "the node did not pull $image"
+echo "engine and box image: $image"
+
+k create namespace "$manager_ns" --dry-run=client -o yaml | k apply -f - >/dev/null
+k label --overwrite namespace "$manager_ns" pod-security.kubernetes.io/enforce=restricted >/dev/null
+make --no-print-directory install deploy IMG="$manager_img" >"$work/deploy.log" 2>&1 ||
+  { tail -20 "$work/deploy.log"; fatal "the manager did not deploy"; }
+"$kustomize" build config/company-namespaces | k apply --server-side -f - >/dev/null ||
+  fatal "the company namespace rights and box pods policy did not apply"
+k -n "$manager_ns" rollout status deploy/crewlet-operator-controller-manager --timeout=180s >/dev/null ||
+  fatal "the manager did not become ready"
+ok "the manager runs, with the company namespace rights and the box pods policy"
+
+if [ -n "$admission" ]; then
+  k apply --server-side -k "$admission" >/dev/null || fatal "the platform admission $admission did not apply"
+  # A policy admits nothing it has not type-checked yet.
+  settled() {
+    k get validatingadmissionpolicies -o json |
+      jq -e '[.items[] | select((.status.observedGeneration // 0) != .metadata.generation)] | length == 0' >/dev/null
+  }
+  within 60 settled || fatal "the platform admission's policies were not type-checked"
+  ok "the platform admission applied: $(k get validatingadmissionpolicies -o name | grep -cv crewlet-operator) policies besides the operator's"
+fi
+
+# --- Network facts the class needs ---------------------------------------------------------
+
+api="$(k get endpointslices -n default -l kubernetes.io/service-name=kubernetes \
+  -o jsonpath='{.items[0].endpoints[0].addresses[0]} {.items[0].ports[0].port}')"
+api_ip="${api% *}"
+api_port="${api#* }"
+networking="$(k -n kube-system get configmap kubeadm-config -o jsonpath='{.data.ClusterConfiguration}')"
+pod_cidr="$(awk '/podSubnet:/ {print $2}' <<<"$networking")"
+service_cidr="$(awk '/serviceSubnet:/ {print $2}' <<<"$networking")"
+node_cidr="$(docker network inspect kind --format '{{range .IPAM.Config}}{{.Subnet}} {{end}}' |
+  tr ' ' '\n' | grep -m1 -v ':')"
+manager_ip="$(k -n "$manager_ns" get pods -l control-plane=controller-manager -o jsonpath='{.items[0].status.podIP}')"
+for fact in api_ip api_port pod_cidr service_cidr node_cidr manager_ip; do
+  [ -n "${!fact}" ] || fatal "could not read $fact from the cluster"
+done
+
+# --- The class, the company and its work ---------------------------------------------------
+
+say "A company whose engine starts its boxes as pods"
+# kind has no sandboxed runtime: a RuntimeClass on runc stands in for one,
+# placing boxes as a sandbox pool's RuntimeClass does.
+label_key="${node_label%%=*}"
+label_value="${node_label#*=}"
+taint="${toleration%%:*}"
+taint_key="${taint%%=*}"
+taint_value="${taint#*=}"
+taint_effect="${toleration##*:}"
+k label nodes --all "$node_label" --overwrite >/dev/null
+
+k apply --server-side -f - >/dev/null <<EOF || fatal "the class did not apply"
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata: { name: sandbox }
+handler: runc
+scheduling:
+  nodeSelector: { $label_key: "$label_value" }
+  tolerations: [{ key: $taint_key, operator: Equal, value: $taint_value, effect: $taint_effect }]
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: EngineClass
+metadata: { name: box-pods }
+spec:
+  engine: { image: "$image", imagePullPolicy: IfNotPresent }
+  data:
+    resources: { requests: { cpu: 50m, memory: 128Mi } }
+    storage: { size: 16Gi }
+  exposure: { webhooks: { mode: None } }
+  networkPolicy:
+    mode: Isolated
+    egress: { exceptCIDRs: ["$pod_cidr", "$service_cidr", "$node_cidr"] }
+  operate: { allowedSources: ["$manager_ip/32"] }
+  namespaces:
+    mode: PerCompany
+    perCompany:
+      namePrefix: bp-
+      workload:
+        quota: { requests.cpu: "4", requests.memory: 8Gi }
+        containers: { defaultRequest: { cpu: 50m, memory: 128Mi } }
+      boxes:
+        quota: { pods: "2", requests.cpu: "1", requests.memory: 2Gi, requests.ephemeral-storage: 8Gi }
+        containers:
+          defaultRequest: { cpu: 100m, memory: 512Mi }
+          max: { cpu: 500m, memory: 1Gi }
+  boxPods:
+    image: "$image"
+    runtimeClassName: sandbox
+    nodeSelector: { $label_key: "$label_value" }
+    tolerations: [{ key: $taint_key, operator: Equal, value: $taint_value, effect: $taint_effect }]
+    maxRunSeconds: 600
+    apiServer: { cidrs: ["$api_ip/32"], port: $api_port }
+EOF
+
+# One agent seat on a placeholder key, and a Schedule that gives it a turn
+# every minute: each turn's executor run is a box. The turn's timeout ends
+# the run, and with it the box, before the next fire.
+k apply --server-side -f - >/dev/null <<EOF || fatal "the company did not apply"
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: $tenants
+  labels: { pod-security.kubernetes.io/enforce: restricted }
+---
+apiVersion: v1
+kind: Secret
+metadata: { name: model-key, namespace: $tenants }
+stringData: { apiKey: placeholder-never-sent }
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Company
+metadata: { name: $company, namespace: $tenants }
+spec:
+  engineClassName: box-pods
+  companyName: Acme
+  mission: Run every executor box as a pod.
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: LLMProvider
+metadata: { name: model, namespace: $tenants }
+spec:
+  companyRef: { name: $company }
+  harness: ClaudeCode
+  model: sonnet
+  auth: { mode: APIKey, apiKeySecretRef: { name: model-key, key: apiKey } }
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Unit
+metadata: { name: engineering, namespace: $tenants }
+spec:
+  companyRef: { name: $company }
+  displayName: Engineering
+  type: Department
+  purpose: Build what Acme sells.
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Seat
+metadata: { name: dev, namespace: $tenants }
+spec:
+  companyRef: { name: $company }
+  displayName: Developer
+  unitRef: { name: engineering }
+  goal: Write the code.
+  llm: { default: [{ name: model }] }
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Schedule
+metadata: { name: every-minute, namespace: $tenants }
+spec:
+  companyRef: { name: $company }
+  target: { seatRef: { name: dev } }
+  schedule: "* * * * *"
+  prompt: Print the box's hostname.
+  timeoutSeconds: 45
+EOF
+
+if within 300 condition_is Ready True; then
+  ok "the Company is Ready: $(condition NamespacesReady)"
+  k -n "$workload" logs -f --timestamps "$engine_pod" >"$engine_log" 2>&1 &
+else
+  fatal "the Company is not Ready: $(condition Ready)"
+fi
+if condition_is BoxesOpen True; then ok "BoxesOpen: $(condition BoxesOpen)"; else bad "BoxesOpen: $(condition BoxesOpen)"; fi
+
+# The engine's identity: its pod mounts its own projected token, and the
+# operator grants that account the box role in the boxes namespace alone.
+token_volume="$(k -n "$workload" get pod "$engine_pod" -o json |
+  jq -r '[.spec.serviceAccountName, (.spec.automountServiceAccountToken | tostring),
+    (.spec.volumes[] | select(.projected) | .projected.sources[] | select(.serviceAccountToken) |
+      "\(.serviceAccountToken.path), \(.serviceAccountToken.expirationSeconds)s")] | join(" ")')"
+if [ "$token_volume" = "$company-engine false token, 3600s" ]; then
+  ok "the engine runs as $company-engine with its own projected token, automount off"
+else
+  bad "the engine's account and token: $token_volume"
+fi
+can() { k auth can-i "${as_engine[@]}" "$@" 2>/dev/null; }
+rights="$(can create pods -n "$boxes") $(can create pods -n "$workload") $(can create pods --subresource=exec -n "$boxes") $(can patch pods -n "$boxes")"
+if [ "$rights" = "yes no no no" ]; then
+  ok "the engine may create pods in $boxes alone, and may not exec into or patch them"
+else
+  bad "the engine's rights (create in boxes, create in workload, exec, patch): $rights"
+fi
+
+# --- (a) A box inside the quota and the admission rules runs --------------------------------
+
+say "(a) A box inside the quota and the admission rules runs"
+ready_box() { # [since]: sets box to a Running and Ready box pod, created at or after since
+  box="$(k -n "$boxes" get pods -o json | jq -r --arg since "${1:-}" '[.items[] |
+    select(.metadata.creationTimestamp >= $since and .status.phase == "Running" and
+      .metadata.deletionTimestamp == null and any(.status.conditions[]?; .type == "Ready" and .status == "True")) |
+    .metadata.name][0] // empty')"
+  [ -n "$box" ]
+}
+if within 240 ready_box; then
+  k -n "$boxes" get pod "$box" -o json >"$work/box.json"
+  ok "box pod $box is Running and Ready"
+  jq -r '"runtimeClassName \(.spec.runtimeClassName), node \(.spec.nodeName), nodeSelector \(.spec.nodeSelector | tostring)",
+    "requests \(.spec.containers[0].resources.requests | tostring)",
+    "limits \(.spec.containers[0].resources.limits | tostring)",
+    "activeDeadlineSeconds \(.spec.activeDeadlineSeconds), runAsUser \(.spec.securityContext.runAsUser), readOnlyRootFilesystem \(.spec.containers[0].securityContext.readOnlyRootFilesystem), capabilities dropped \(.spec.containers[0].securityContext.capabilities.drop | join(","))",
+    "labels \(.metadata.labels | tostring)"' "$work/box.json" | show
+  # The engine logs the launch once its harness has started in the box.
+  launched_in() {
+    launched="$(engine_log_since "$(jq -r .metadata.creationTimestamp "$work/box.json")" \
+      "executor_launched .*sandbox_id=$box placement=kubernetes")"
+    [ -n "$launched" ]
+  }
+  if within 90 launched_in; then
+    ok "the engine launched the seat's run in it"
+    grep -oE 'executor_launched|agent=[^ ]+|sandbox_id=[^ ]+|placement=[^ ]+|harness=[^ ]+' <<<"$launched" | paste -sd' ' | show
+  else
+    bad "the engine logged no executor_launched for $box"
+  fi
+  if jq -e '.spec.activeDeadlineSeconds == 600 and .spec.automountServiceAccountToken == false and
+    ((.metadata.finalizers // []) | length) == 0 and .spec.containers[0].resources.requests.memory == "512Mi" and
+    .spec.containers[0].resources.limits == {"cpu": "500m", "memory": "1Gi", "ephemeral-storage": "10Gi"}' \
+    "$work/box.json" >/dev/null; then
+    ok "it asks for the default size, is limited at the ceiling, has the hard time limit and no token or finalizer"
+  else
+    bad "its shape differs from the class's"
+  fi
+  box_gone() { ! k -n "$boxes" get pod "$box" >/dev/null 2>&1; }
+  if within 180 box_gone; then
+    ok "the engine ended $box when its run ended, and its pod is gone"
+  else
+    bad "$box is still there: $(k -n "$boxes" get pod "$box" --no-headers 2>&1)"
+  fi
+else
+  bad "no box pod became ready"
+  k -n "$boxes" get events --sort-by=.lastTimestamp 2>&1 | tail -10 | show
+fi
+
+# --- (c) A privileged or host setting is refused by admission -------------------------------
+
+say "(c) A box pod with a privileged or host setting is refused, as the engine's own identity"
+if [ -s "$work/box.json" ]; then
+  # The engine's own box pod, without what the API server filled in, under a
+  # new name; each case changes one thing and is created as a server dry run.
+  jq 'del(.status, .metadata.uid, .metadata.resourceVersion, .metadata.creationTimestamp,
+      .metadata.managedFields, .metadata.generation, .metadata.namespace, .metadata.deletionTimestamp,
+      .metadata.deletionGracePeriodSeconds, .metadata.annotations["kubernetes.io/limit-ranger"],
+      .spec.nodeName, .spec.priority, .spec.preemptionPolicy) | .metadata.name = "box-000000000000"' \
+    "$work/box.json" >"$work/base.json"
+  try() { # patch: create the patched pod as the engine, as a server dry run
+    jq --arg node "$node" "$1" "$work/base.json" | k "${as_engine[@]}" -n "$boxes" create --dry-run=server -f - 2>&1
+  }
+  if out="$(try .)"; then
+    ok "the engine's own box pod, unchanged, is admitted (server dry run)"
+  else
+    bad "the engine's own box pod, unchanged, is refused: $out"
+  fi
+  cat >"$work/cases.json" <<'EOF'
+[
+  {"what": "a privileged container", "refusal": "privileged",
+   "patch": ".spec.containers[0].securityContext += {\"privileged\": true, \"allowPrivilegeEscalation\": true}"},
+  {"what": "an added capability", "refusal": "capabilities",
+   "patch": ".spec.containers[0].securityContext.capabilities.add = [\"SYS_ADMIN\"]"},
+  {"what": "running as root", "refusal": "runAsNonRoot|runAsUser=0",
+   "patch": ".spec.securityContext += {\"runAsUser\": 0, \"runAsNonRoot\": false}"},
+  {"what": "the node's network", "refusal": "hostNetwork",
+   "patch": ".spec.hostNetwork = true"},
+  {"what": "the node's process namespace", "refusal": "hostPID",
+   "patch": ".spec.hostPID = true | .spec.shareProcessNamespace = false"},
+  {"what": "a host path", "refusal": "hostPath",
+   "patch": ".spec.volumes += [{\"name\": \"host\", \"hostPath\": {\"path\": \"/\"}}] | .spec.containers[0].volumeMounts += [{\"name\": \"host\", \"mountPath\": \"/host\"}]"},
+  {"what": "a node of its choosing", "refusal": "names no node",
+   "patch": ".spec.nodeName = $node"},
+  {"what": "a system priority class", "refusal": "priority class",
+   "patch": ".spec.priorityClassName = \"system-node-critical\""},
+  {"what": "a ServiceAccount token", "refusal": "automountServiceAccountToken false",
+   "patch": ".spec.automountServiceAccountToken = true"}
+]
+EOF
+  if [ -n "$admission_cases" ]; then
+    jq -s 'add' "$work/cases.json" "$admission_cases" >"$work/all.json" || fatal "BOX_ADMISSION_CASES is no JSON array"
+    mv "$work/all.json" "$work/cases.json"
+  fi
+  while IFS= read -r case; do
+    what="$(jq -r .what <<<"$case")"
+    if out="$(try "$(jq -r .patch <<<"$case")")"; then
+      bad "$what: admitted"
+    elif grep -qE "$(jq -r .refusal <<<"$case")" <<<"$out"; then
+      ok "$what is refused"
+      sed -E 's/^Error from server \([A-Za-z]+\): (error when creating "STDIN": )?//' <<<"$out" | show
+    else
+      bad "$what: $out"
+    fi
+  done < <(jq -c '.[]' "$work/cases.json")
+else
+  bad "no box pod of the engine's to vary: (a) found none"
+fi
+
+# --- (b) A box past the box limit, or past its lease, is refused ----------------------------
+
+say "(b) A box past spec.boxLimit is refused, and so is one past the limit's lease"
+in_seconds() { jq -nr --argjson s "$1" 'now + $s | floor | todate'; }
+set_limit() { # json: replaces the Company's spec.boxLimit whole
+  k -n "$tenants" patch company "$company" --type=json \
+    -p "[{\"op\":\"add\",\"path\":\"/spec/boxLimit\",\"value\":$1}]" >/dev/null
+}
+new_box_since() { # since: whether a box pod was created at or after since
+  k -n "$boxes" get pods -o json | jq -e --arg since "$1" \
+    '[.items[] | select(.metadata.creationTimestamp >= $since)] | length > 0' >/dev/null
+}
+quota_pods() { k -n "$boxes" get resourcequota crewlet-company -o jsonpath='{.spec.hard.pods}'; }
+
+closed_at="$(date -u +%FT%TZ)"
+set_limit "{\"pods\":0,\"expiresAt\":\"$(in_seconds 1200)\",\"ceilings\":[{\"name\":\"compute\",\"limit\":\"1000\",\"spent\":\"1000\",\"committed\":\"0\",\"reached\":true}]}"
+if within 60 condition_is BoxesOpen "False LimitReached"; then
+  ok "boxLimit.pods 0 closes the boxes: BoxesOpen $(condition BoxesOpen)"
+else
+  bad "BoxesOpen under boxLimit.pods 0: $(condition BoxesOpen)"
+fi
+if [ "$(quota_pods)" = 0 ]; then ok "the boxes quota admits 0 pods"; else bad "the boxes quota admits $(quota_pods) pods"; fi
+echo "crewlet-box-limits: $(k -n "$boxes" get configmap crewlet-box-limits -o jsonpath='{.data.limits\.json}')" | show
+if out="$(jq --arg node "$node" . "$work/base.json" 2>/dev/null |
+  k "${as_engine[@]}" -n "$boxes" create --dry-run=server -f - 2>&1)"; then
+  bad "the API server admits a box pod past the limit"
+elif grep -q "exceeded quota" <<<"$out"; then
+  ok "the API server refuses a box pod past the limit"
+  sed -E 's/^Error from server \([A-Za-z]+\): (error when creating "STDIN": )?//' <<<"$out" | show
+else
+  bad "the API server's refusal past the limit: $out"
+fi
+held() { said="$(engine_log_since "$closed_at" "box ceiling is reached \(compute: 1000 spent")"; [ -n "$said" ]; }
+if within 150 held; then
+  ok "the engine holds the seat's next run and says why"
+  grep -oE 'sandbox: the company.s box ceiling[^"]*' <<<"$said" | show
+else
+  bad "the engine said nothing of the ceiling since $closed_at"
+fi
+if new_box_since "$closed_at"; then bad "a box pod started past the limit"; else ok "no box pod started past the limit"; fi
+
+set_limit "{\"pods\":2,\"expiresAt\":\"$(in_seconds 40)\"}"
+if within 60 condition_is BoxesOpen True; then
+  ok "a renewed limit opens the boxes: BoxesOpen $(condition BoxesOpen)"
+else
+  bad "BoxesOpen under a renewed limit: $(condition BoxesOpen)"
+fi
+if within 150 condition_is BoxesOpen "False LimitExpired"; then
+  ok "a limit nobody renews closes the boxes: BoxesOpen $(condition BoxesOpen)"
+  expired_at="$(date -u +%FT%TZ)"
+  closed() { said="$(engine_log_since "$expired_at" "box ceiling is reached \(the operator closed the quota\)")"; [ -n "$said" ]; }
+  if within 200 closed; then
+    ok "the engine holds the run past the expired limit and says why"
+    grep -oE 'sandbox: the company.s box ceiling[^"]*' <<<"$said" | show
+  else
+    bad "the engine said nothing of the closed quota since $expired_at"
+  fi
+  if new_box_since "$expired_at"; then
+    bad "a box pod started past the expired limit"
+  else
+    ok "no box pod started past the expired limit"
+  fi
+else
+  bad "BoxesOpen after the limit's expiry: $(condition BoxesOpen)"
+fi
+
+reopened_at="$(date -u +%FT%TZ)"
+k -n "$tenants" patch company "$company" --type=json -p '[{"op":"remove","path":"/spec/boxLimit"}]' >/dev/null
+if within 60 condition_is BoxesOpen True; then
+  ok "removing the limit opens the boxes again: BoxesOpen $(condition BoxesOpen)"
+else
+  bad "BoxesOpen without a limit: $(condition BoxesOpen)"
+fi
+if within 150 ready_box "$reopened_at"; then
+  ok "the held run starts in a new box pod, $box"
+else
+  bad "no box pod started once the limit was removed"
+fi
+
+# --- (d) Usage counting reports the boxes ---------------------------------------------------
+
+say "(d) The engine counts the boxes onto the Company's usage totals"
+# The operator copies the engine's totals every five minutes at most.
+counted() {
+  totals="$(k -n "$tenants" get company "$company" -o json | jq -c '.status.usageTotals // empty')"
+  [ -n "$totals" ] && jq -e '[.meters[] | select(.name == "box_seconds" and .total > 0)] | length == 1' <<<"$totals" >/dev/null
+}
+if within 420 counted; then
+  ok "status.usageTotals counts the box pods' time"
+  jq -r '"observedAt \(.observedAt)", (.meters[] | select(.name | test("^box_|^agent_runs$")) | "\(.name) \(.total)")' <<<"$totals" | show
+  echo "UsageTotalsReported: $(condition UsageTotalsReported)" | show
+else
+  bad "status.usageTotals has no box_seconds: ${totals:-unset}"
+fi
+
+# --- Withdrawal ------------------------------------------------------------------------------
+
+say "Deleting the Company removes its boxes and its boxes namespace"
+k -n "$tenants" delete schedule every-minute --wait=false >/dev/null
+k -n "$tenants" delete company "$company" --wait=false >/dev/null
+namespace_gone() { ! k get namespace "$boxes" >/dev/null 2>&1; }
+if within 300 namespace_gone; then
+  ok "$boxes is gone"
+else
+  bad "$boxes is still there: $(k -n "$boxes" get pods --no-headers 2>&1 | head -3)"
+fi
+
+finish
