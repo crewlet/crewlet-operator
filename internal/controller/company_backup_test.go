@@ -124,7 +124,7 @@ var _ = Describe("Company scheduled backups", func() {
 				Data: crewletaiv1alpha1.DataPodSettings{
 					Storage: crewletaiv1alpha1.DataStorage{Size: new(resource.MustParse("16Gi"))},
 				},
-				Operate: crewletaiv1alpha1.OperateSettings{AllowedSources: []string{"10.244.0.0/16"}},
+				Operate: crewletaiv1alpha1.OperateSettings{AllowedSources: []string{testOperateSource}},
 				PodTemplate: crewletaiv1alpha1.EnginePodTemplate{Spec: crewletaiv1alpha1.EnginePodSpec{
 					RuntimeClassName: "sandboxed",
 					Tolerations:      []corev1.Toleration{{Key: "example.com/pool", Value: "engines", Effect: corev1.TaintEffectNoSchedule}},

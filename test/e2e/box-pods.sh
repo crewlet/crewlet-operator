@@ -450,7 +450,12 @@ else
   bad "BoxesOpen under boxLimit.pods 0: $(condition BoxesOpen)"
 fi
 if [ "$(quota_pods)" = 0 ]; then ok "the boxes quota admits 0 pods"; else bad "the boxes quota admits $(quota_pods) pods"; fi
-echo "crewlet-box-limits: $(k -n "$boxes" get configmap crewlet-box-limits -o jsonpath='{.data.limits\.json}')" | show
+told() { [[ "$(condition BoxesOpen)" == *"The company's members are shown why on the dashboard (notice crewlet-operator-boxes)."* ]]; }
+if within 60 told; then
+  ok "the operator tells the company's members why on the engine's limits record"
+else
+  bad "the members are not told why the boxes are closed: BoxesOpen $(condition BoxesOpen)"
+fi
 if out="$(jq --arg node "$node" . "$work/base.json" 2>/dev/null |
   k "${as_engine[@]}" -n "$boxes" create --dry-run=server -f - 2>&1)"; then
   bad "the API server admits a box pod past the limit"
@@ -460,12 +465,12 @@ elif grep -q "exceeded quota" <<<"$out"; then
 else
   bad "the API server's refusal past the limit: $out"
 fi
-held() { said="$(engine_log_since "$closed_at" "box ceiling is reached \(compute: 1000 spent")"; [ -n "$said" ]; }
+held() { said="$(engine_log_since "$closed_at" "has no room for another box now")"; [ -n "$said" ]; }
 if within 150 held; then
-  ok "the engine holds the seat's next run and says why"
-  grep -oE 'sandbox: the company.s box ceiling[^"]*' <<<"$said" | show
+  ok "the engine holds the seat's next run"
+  grep -oE 'sandbox: the boxes namespace [^"]*' <<<"$said" | show
 else
-  bad "the engine said nothing of the ceiling since $closed_at"
+  bad "the engine held no run since $closed_at"
 fi
 if new_box_since "$closed_at"; then bad "a box pod started past the limit"; else ok "no box pod started past the limit"; fi
 
@@ -478,12 +483,12 @@ fi
 if within 150 condition_is BoxesOpen "False LimitExpired"; then
   ok "a limit nobody renews closes the boxes: BoxesOpen $(condition BoxesOpen)"
   expired_at="$(date -u +%FT%TZ)"
-  closed() { said="$(engine_log_since "$expired_at" "box ceiling is reached \(the operator closed the quota\)")"; [ -n "$said" ]; }
+  closed() { said="$(engine_log_since "$expired_at" "has no room for another box now")"; [ -n "$said" ]; }
   if within 200 closed; then
-    ok "the engine holds the run past the expired limit and says why"
-    grep -oE 'sandbox: the company.s box ceiling[^"]*' <<<"$said" | show
+    ok "the engine holds the run past the expired limit"
+    grep -oE 'sandbox: the boxes namespace [^"]*' <<<"$said" | show
   else
-    bad "the engine said nothing of the closed quota since $expired_at"
+    bad "the engine held no run since $expired_at"
   fi
   if new_box_since "$expired_at"; then
     bad "a box pod started past the expired limit"

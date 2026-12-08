@@ -365,14 +365,14 @@ spec:
                 properties:
                   ceilings:
                     description: |-
-                      ceilings say why the limit stands, for the engine to name when it
-                      holds a run: the operator writes them into limits.json as they are,
-                      and enforces nothing from them.
+                      ceilings say why the limit stands, for the company's members: the
+                      operator names them, as they are, in its notice of why the boxes are
+                      closed, and enforces nothing from them.
                     items:
                       description: |-
-                        BoxLimitCeiling is one ceiling a box limit reports to the engine, in
-                        whatever unit its writer counts in. Amounts are base-10 integers. Crewlet's
-                        limits.json ceilings.
+                        BoxLimitCeiling is one ceiling a box limit reports to the company's
+                        members, in whatever unit its writer counts in. Amounts are base-10
+                        integers.
                       properties:
                         committed:
                           description: committed is what is held against it but not
@@ -388,7 +388,7 @@ spec:
                           pattern: ^-?[0-9]{1,19}$
                           type: string
                         name:
-                          description: name names the ceiling in the engine's message.
+                          description: name names the ceiling in the members' notice.
                           maxLength: 63
                           minLength: 1
                           pattern: ^[a-z][a-z0-9_-]*$

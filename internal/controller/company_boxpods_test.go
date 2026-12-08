@@ -25,6 +25,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
+	"github.com/crewlet/crewlet-operator/internal/engine"
 )
 
 // The namespaces of the box pods tests.
@@ -216,7 +217,7 @@ func TestABudgetSizesTheQuotaToTheBoxesItCanPayFor(t *testing.T) {
 			boxPodsTestNow, 0, crewletaiv1alpha1.ReasonBudgetSpent, "0"},
 	} {
 		j := judgeBoxBudget(tc.company, class, tc.pods, tc.at)
-		if !j.judged || j.reason != tc.reason || deref(j.status.Available) != tc.available {
+		if j.status.JudgedAt == nil || j.reason != tc.reason || deref(j.status.Available) != tc.available {
 			t.Errorf("%s: %s with %d available (%s); want %s with %d", tc.name, j.reason, deref(j.status.Available),
 				j.message, tc.reason, tc.available)
 		}
@@ -300,7 +301,7 @@ func TestABudgetThatCannotBeJudgedClosesTheQuota(t *testing.T) {
 		}(), class, "overflows"},
 	} {
 		j := judgeBoxBudget(tc.company, tc.class, nil, boxPodsTestNow)
-		if !j.closed || j.judged || j.reason != crewletaiv1alpha1.ReasonBudgetUnjudged || !strings.Contains(j.message, tc.says) {
+		if !j.closed || j.status.JudgedAt != nil || j.reason != crewletaiv1alpha1.ReasonBudgetUnjudged || !strings.Contains(j.message, tc.says) {
 			t.Errorf("%s: %+v; want it closed and unjudged, saying %q", tc.name, j, tc.says)
 		}
 		if q := boxesQuota(tc.class, &j)[corev1.ResourcePods]; q.String() != "0" {
@@ -314,49 +315,48 @@ func TestABudgetThatCannotBeJudgedClosesTheQuota(t *testing.T) {
 	}
 	none := budgetedCompany(0, 0)
 	none.Spec.BoxBudget = crewletaiv1alpha1.BoxBudget{}
-	if j := judgeBoxBudget(none, unbounded, nil, boxPodsTestNow); j.closed || j.set || j.reason != crewletaiv1alpha1.ReasonNoBudget {
+	if j := judgeBoxBudget(none, unbounded, nil, boxPodsTestNow); j.closed || j.status.JudgedAt != nil || j.reason != crewletaiv1alpha1.ReasonNoBudget {
 		t.Errorf("no budget: %+v; want it open and unset", j)
 	}
 }
 
-// TestLimitsJSONIsWhatTheEngineParses: the budget is one ceiling the engine
-// names in its words, with what is left, what was charged and what is
-// committed and unread, reached once it cannot pay for one more box; an
-// unjudged budget closes with no ceiling, and no budget writes neither.
-func TestLimitsJSONIsWhatTheEngineParses(t *testing.T) {
+// TestTheBoxesNoticeSaysWhyInWordsThatHoldStill: a closed quota is one
+// notice, of kind limit and severity warning, titled by its reason and naming
+// the budget, but none of the charges and commitments that move each minute,
+// so a look a minute on finds the notice it wrote; an open quota is none.
+//
+// Mutation: name the charges in the body, or write a notice for an open
+// quota, and this fails.
+func TestTheBoxesNoticeSaysWhyInWordsThatHoldStill(t *testing.T) {
 	t.Parallel()
 	class := boxPodsClass()
 	running := []corev1.Pod{runningBoxPod(10 * time.Minute)}
-	for _, tc := range []struct {
-		name    string
-		company *crewletaiv1alpha1.Company
-		want    string
-	}{
-		{"judged", budgetedCompany(70000, 1000), `{"closed":false,"ceilings":[{"name":"budget","limit":"70000",` +
-			`"spent":"2000","committed":"13725","reached":false}],"observed_at":"2026-12-05T10:00:00Z"}`},
-		{"short of one box", budgetedCompany(20000, 1000), `{"closed":true,"ceilings":[{"name":"budget","limit":"20000",` +
-			`"spent":"2000","committed":"13725","reached":true}],"observed_at":"2026-12-05T10:00:00Z"}`},
-		{"spent", budgetedCompany(100, 1000), `{"closed":true,"ceilings":[{"name":"budget","limit":"100",` +
-			`"spent":"2000","committed":"13725","reached":true}],"observed_at":"2026-12-05T10:00:00Z"}`},
-		{"unjudged", func() *crewletaiv1alpha1.Company {
-			c := budgetedCompany(100, 0)
-			c.Status.UsageTotals = crewletaiv1alpha1.UsageTotalsStatus{}
-			return c
-		}(), `{"closed":true,"ceilings":[]}`},
-		{"no budget", func() *crewletaiv1alpha1.Company {
-			c := budgetedCompany(100, 0)
-			c.Spec.BoxBudget = crewletaiv1alpha1.BoxBudget{}
-			return c
-		}(), `{"closed":false,"ceilings":[]}`},
-	} {
-		j := judgeBoxBudget(tc.company, class, running, boxPodsTestNow)
-		got, err := boxLimitsJSON(tc.company, &j)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if string(got) != tc.want {
-			t.Errorf("%s: limits.json = %s, want %s", tc.name, got, tc.want)
-		}
+	open := budgetedCompany(70000, 1000)
+	j := judgeBoxBudget(open, class, running, boxPodsTestNow)
+	if n := boxesNotice(open, &j); n != nil {
+		t.Errorf("an open quota (%s) is the notice %+v, want none", j.reason, n)
+	}
+
+	short := budgetedCompany(20000, 1000)
+	j = judgeBoxBudget(short, class, running, boxPodsTestNow)
+	want := engine.Notice{ID: boxesNoticeID, Kind: engine.NoticeLimit, Severity: engine.SeverityWarning,
+		Title: "Agent work that needs a box is paused: the box budget is spent",
+		Body:  "The company's box budget, 20000 when last read, has no room left for another box." + boxesNoticeHeld}
+	if n := boxesNotice(short, &j); n == nil || !n.Same(&want) {
+		t.Fatalf("a budget short of one box (%s) is the notice %+v, want %+v", j.message, n, want)
+	}
+	later := budgetedCompany(20000, 1060)
+	j = judgeBoxBudget(later, class, running, boxPodsTestNow.Add(time.Minute))
+	if n := boxesNotice(later, &j); j.reason != crewletaiv1alpha1.ReasonBudgetSpent || n == nil || !n.Same(&want) {
+		t.Errorf("a minute on (%s) the notice is %+v, want the same %+v", j.message, n, want)
+	}
+
+	unjudged := budgetedCompany(100, 0)
+	unjudged.Status.UsageTotals = crewletaiv1alpha1.UsageTotalsStatus{}
+	j = judgeBoxBudget(unjudged, class, nil, boxPodsTestNow)
+	if n := boxesNotice(unjudged, &j); n == nil || n.Title != "Agent work that needs a box is paused: the box budget "+
+		"cannot be checked" || strings.Contains(n.Body, "100") {
+		t.Errorf("an unjudged budget is the notice %+v, want one saying it cannot be checked, naming no figure", n)
 	}
 }
 
@@ -540,9 +540,8 @@ func TestABoxPodThatFinishedOrNeverStartedIsSwept(t *testing.T) {
 // the RoleBinding to one subject: the company's engine ServiceAccount, in
 // its workload namespace, bound in its boxes namespace alone.
 //
-// Mutation: add a verb, a resource or a subresource to the role, drop the
-// ConfigMap's resource name, or bind another subject or namespace, and this
-// fails.
+// Mutation: add a verb, a resource or a subresource to the role, or bind
+// another subject or namespace, and this fails.
 func TestTheBoxEngineRoleGrantsTheContractAlone(t *testing.T) {
 	t.Parallel()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "config", "company-namespaces", "box_engine_role.yaml"))
@@ -557,7 +556,6 @@ func TestTheBoxEngineRoleGrantsTheContractAlone(t *testing.T) {
 	want := []rbacv1.PolicyRule{
 		{APIGroups: []string{""}, Resources: []string{"pods"}, Verbs: []string{get, "list", "watch", create, "delete"}},
 		{APIGroups: []string{""}, Resources: []string{"secrets"}, Verbs: []string{get, create}},
-		{APIGroups: []string{""}, Resources: []string{"configmaps"}, ResourceNames: []string{boxLimitsName}, Verbs: []string{get}},
 		{APIGroups: []string{"metrics.k8s.io"}, Resources: []string{"pods"}, Verbs: []string{"list"}},
 	}
 	if role.Name != BoxEngineRole || role.AggregationRule != nil || !equality.Semantic.DeepEqual(role.Rules, want) {
@@ -760,7 +758,7 @@ func TestTheUnreadStretchIsBounded(t *testing.T) {
 		{"read an hour ago", boxPodsTestNow.Add(-time.Hour), 58560 + 43920 + 87840},
 	} {
 		j := judgeBoxBudget(readAt(tc.at), class, nil, boxPodsTestNow)
-		if !j.judged || deref(j.status.Unread) != tc.unread {
+		if j.status.JudgedAt == nil || deref(j.status.Unread) != tc.unread {
 			t.Errorf("%s: %d unread (%s), want %d", tc.name, deref(j.status.Unread), j.message, tc.unread)
 		}
 	}
@@ -774,7 +772,7 @@ func TestTheUnreadStretchIsBounded(t *testing.T) {
 		{"read centuries ago", time.Date(1700, 1, 1, 0, 0, 0, 0, time.UTC), "more than an hour ago"},
 	} {
 		j := judgeBoxBudget(readAt(tc.at), class, nil, boxPodsTestNow)
-		if j.judged || !j.closed || j.reason != crewletaiv1alpha1.ReasonBudgetUnjudged || !strings.Contains(j.message, tc.says) {
+		if j.status.JudgedAt != nil || !j.closed || j.reason != crewletaiv1alpha1.ReasonBudgetUnjudged || !strings.Contains(j.message, tc.says) {
 			t.Errorf("%s: %+v; want it closed and unjudged, saying %q", tc.name, j, tc.says)
 		}
 		if q := boxesQuota(class, &j)[corev1.ResourcePods]; q.String() != "0" {
@@ -801,7 +799,7 @@ func TestTheUnreadStretchIsBounded(t *testing.T) {
 	delete(counted.Spec.Namespaces.PerCompany.Boxes.Quota, corev1.ResourcePods)
 	counted.Spec.Namespaces.PerCompany.Boxes.Quota["count/pods"] = resource.MustParse("4")
 	j = judgeBoxBudget(budgetedCompany(math.MaxInt32, 0), counted, nil, boxPodsTestNow)
-	if !j.judged || deref(j.status.Unread) != 480+360+720 {
+	if j.status.JudgedAt == nil || deref(j.status.Unread) != 480+360+720 {
 		t.Errorf("a quota of 4 count/pods: %d unread (%s), want 1560", deref(j.status.Unread), j.message)
 	}
 	if q := boxesQuota(counted, &j)[corev1.ResourcePods]; q.String() != "4" {
@@ -924,26 +922,50 @@ func TestABoxLimitBoundsTheQuotaUntilItExpires(t *testing.T) {
 	}
 }
 
-// TestABoxLimitsCeilingsReachTheEngine: limits.json carries a box limit's
-// ceilings as they are, after the budget's, and its observedAt where no
-// totals were read for a budget.
-func TestABoxLimitsCeilingsReachTheEngine(t *testing.T) {
+// TestABoxLimitsCeilingsReachTheMembers: the notice carries a box limit's
+// ceilings as they are and when their figures were read, and as many of
+// eight at their widest as the engine's bound on a body holds, saying how
+// many more there are.
+//
+// Mutation: drop a ceiling's figures, or list every ceiling whatever its
+// width, and this fails.
+func TestABoxLimitsCeilingsReachTheMembers(t *testing.T) {
 	t.Parallel()
 	class := boxPodsClass()
 	c := limitedCompany(new(int64(0)), boxPodsTestNow.Add(time.Minute))
 	c.Status.UsageTotals = crewletaiv1alpha1.UsageTotalsStatus{}
 	c.Spec.BoxLimit.Ceilings = []crewletaiv1alpha1.BoxLimitCeiling{
 		{Name: "compute", Limit: "40000", Spent: "28000", Committed: "8160", Reached: new(true)},
+		{Name: "seats", Limit: "12"},
 	}
 	c.Spec.BoxLimit.ObservedAt = &metav1.Time{Time: boxPodsTestNow.Add(-time.Minute)}
 	j := judgeBoxBudget(c, class, nil, boxPodsTestNow)
-	got, err := boxLimitsJSON(c, &j)
-	if err != nil {
-		t.Fatal(err)
+	want := "The company's box limit admits no box." + boxesNoticeHeld + " compute: 28000 spent and 8160 committed " +
+		"of 40000, reached. seats: limit 12. Figures as of 2026-12-05T09:59:00Z."
+	if n := boxesNotice(c, &j); n == nil || n.Body != want ||
+		n.Title != "Agent work that needs a box is paused: the box limit admits no box" {
+		t.Errorf("the notice is %+v, want the body %q", n, want)
 	}
-	want := `{"closed":true,"ceilings":[{"name":"compute","limit":"40000","spent":"28000","committed":"8160",` +
-		`"reached":true}],"observed_at":"2026-12-05T09:59:00Z"}`
-	if string(got) != want {
-		t.Errorf("limits.json = %s, want %s", got, want)
+
+	widest := limitedCompany(new(int64(3)), boxPodsTestNow.Add(-time.Minute))
+	figure := "-" + strings.Repeat("9", 19)
+	for i := range 8 {
+		widest.Spec.BoxLimit.Ceilings = append(widest.Spec.BoxLimit.Ceilings, crewletaiv1alpha1.BoxLimitCeiling{
+			Name: fmt.Sprintf("c%d", i) + strings.Repeat("x", 61), Limit: figure, Spent: figure, Committed: figure,
+			Reached: new(true),
+		})
+	}
+	widest.Spec.BoxLimit.ObservedAt = &metav1.Time{Time: boxPodsTestNow}
+	j = judgeBoxBudget(widest, class, nil, boxPodsTestNow)
+	n := boxesNotice(widest, &j)
+	switch {
+	case n == nil || j.reason != crewletaiv1alpha1.ReasonLimitExpired:
+		t.Fatalf("an expired limit (%s) is the notice %+v, want one", j.reason, n)
+	case len(n.Body) > engine.MaxNoticeBodyBytes || len(n.Title) > engine.MaxNoticeTitleBytes:
+		t.Errorf("the notice's title is %d bytes and its body %d, past the engine's %d and %d", len(n.Title),
+			len(n.Body), engine.MaxNoticeTitleBytes, engine.MaxNoticeBodyBytes)
+	case !strings.Contains(n.Body, " c0"+strings.Repeat("x", 61)+": ") || !strings.Contains(n.Body, " more ceilings.") ||
+		!strings.HasSuffix(n.Body, " Figures as of 2026-12-05T10:00:00Z."):
+		t.Errorf("the notice of eight ceilings at their widest says %q, want the first, how many more, and when", n.Body)
 	}
 }

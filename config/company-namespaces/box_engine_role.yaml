@@ -3,8 +3,7 @@
 # the operator binds it there, with the RoleBinding crewlet-box-engine whose
 # one subject is the company's engine ServiceAccount. Nothing beyond this:
 # no exec, attach, port-forward, ephemeral containers or logs, no patch or
-# update of a pod, no list, update or delete of a Secret, and no other
-# ConfigMap.
+# update of a pod, no list, update or delete of a Secret, and no ConfigMap.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -19,10 +18,6 @@ rules:
 - apiGroups: [""]
   resources: [secrets]
   verbs: [get, create]
-- apiGroups: [""]
-  resources: [configmaps]
-  resourceNames: [crewlet-box-limits]
-  verbs: [get]
 # The box pods' resource metrics, which the engine lists to count each box's
 # CPU and memory.
 - apiGroups: [metrics.k8s.io]

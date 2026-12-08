@@ -2,7 +2,8 @@
 
 - **Status:** accepted
 - **Authority:** `docs/reference/box-pods.md`, the contract with the engine;
-  `internal/controller`, `company_boxpods.go`; `internal/render`,
+  `internal/controller`, `company_boxpods.go` and `company_boxnotice.go`;
+  `internal/render`,
   `boxpods.go`; the API in `api/v1alpha1/boxpods_types.go`; the admission
   policies in `config/admission/manager_policy.yaml` and
   `config/company-namespaces/box_pods_policy.yaml`, with the chart's copies
@@ -16,9 +17,9 @@
   - `internal/controller.TestTheBoxEngineRoleGrantsTheContractAlone`
   - `internal/controller.TestABudgetClosesTheQuotaOnceItsCostReachesItsLimit`
   - `internal/controller.TestABudgetThatCannotBeJudgedClosesTheQuota`
-  - `internal/controller.TestLimitsJSONIsWhatTheEngineParses`
+  - `internal/controller.TestTheBoxesNoticeSaysWhyInWordsThatHoldStill`
   - `internal/controller.TestABoxLimitBoundsTheQuotaUntilItExpires`
-  - `internal/controller.TestABoxLimitsCeilingsReachTheEngine`
+  - `internal/controller.TestABoxLimitsCeilingsReachTheMembers`
   - `internal/controller.TestTheBudgetsJudgementIsWrittenOnlyWhenItMoves`
   - `internal/controller.TestBoxBudgetMovedPassesAMoveOfTheTotals`
   - `internal/controller.TestABoxPodThatFinishedOrNeverStartedIsSwept`
@@ -30,7 +31,7 @@
     until a finalizer releases its last box pod"
   - `test/chart.TestTheEngineMayManageOnlyItsOwnBoxes`
   - `test/chart.TestManagerBindsTheBoxEngineRoleToItsCompanysEngineAlone`
-  - `test/chart.TestManagerKeepsTheBoxLimitsInABoxesNamespaceAlone`
+  - `test/chart.TestManagerKeepsTheBoxShapeInABoxesNamespaceAlone`
   - `test/chart.TestManagerSweepsTheEnginesBoxesFromABoxesNamespaceAlone`
   - `test/chart.TestConfigCompanyNamespacesGrantWhatTheChartDoes`
   - `test/chart.TestBoxPodsTakeTheClassShape`
@@ -39,6 +40,12 @@
   - `internal/render.TestMirroredEngineDeclarationsAreUnchanged`, which
     fails when the engine's box pod changes, so the policy is checked
     against it again
+  - `internal/controller.TestTheBoxesNoticeIsWrittenWhenTheQuotaClosesAndRemovedWhenItOpens`
+  - `internal/controller.TestTheBoxesNoticeIsWrittenAgainFromAFreshReadWhenAnotherWriteLandsFirst`
+  - `internal/controller.TestBoxesOpenSaysWhyTheMembersAreNotTold`
+  - `internal/controller.TestAWithdrawalRemovesTheBoxesNotice`
+  - `internal/engine.TestSetLimitsWritesBackWhatItRead`
+  - `internal/engine.TestEngineLimitsTakeANoticeAndRefuseAStaleWrite`
 
 ## Context
 
@@ -73,8 +80,8 @@ before the boxes namespace exists.
 
 **The engine may manage its company's box pods and nothing else.** The
 ClusterRole `crewlet-box-engine` grants pods, the creation and reading of
-their Secrets, the reading of one ConfigMap and of the pods' resource
-metrics, never `exec`, `attach`, a
+their Secrets and the reading of the pods' resource metrics, never `exec`,
+`attach`, a
 pod's `patch`, a Secret's `update` or another namespace, and grants nothing
 until bound. The operator
 binds it in the boxes namespace alone to the engine's ServiceAccount, and
@@ -88,7 +95,7 @@ box would hold every run.
 
 **The operator owns every bound.** The quota, the limit range, the network
 policies and the role are applied again on every reconcile, and the engine
-reads none of them but the ConfigMap below. The engine counts what its
+reads none of them. The engine counts what its
 boxes use into its usage totals, from each pod's record and the cluster's
 resource metrics, and the operator copies those totals whole onto
 `status.usageTotals` (ADR-0013). A Company may set a box budget: a limit,
@@ -104,16 +111,28 @@ first in every reconcile, and at least once a minute whatever else fails, so
 the budget can be passed by at most the boxes that refill freed places
 between two judgements. A reading of another series counts the current one
 from zero. A budget it cannot judge closes the quota: totals that stop being
-copied grow what is unread until it closes. It writes
-the state into the ConfigMap `crewlet-box-limits` so the engine can say why a
-run is refused, and onto `status.boxBudget`. A budget only narrows the
-class's quota.
+copied grow what is unread until it closes. It writes the judgement onto
+`status.boxBudget`. A budget only narrows the class's quota.
+
+**The members are told why their boxes are closed.** The engine holds a run
+a closed quota refuses as it holds one a full quota has no room for, and
+says nothing of why. So while the quota is closed the operator writes one
+notice of its own, `crewlet-operator-boxes` (kind `limit`, severity
+`warning`), on the engine's limits record through the operate routes
+(ADR-0013), which every member sees on the dashboard, and removes it once
+the quota opens. Its words move only with the judgement, never with the
+charges of running boxes, so it is written when the quota closes or the
+budget or limit moves. The record is shared: every write reads it first and
+writes back the people and seat limits and every other writer's notice as
+read, again from a fresh read where another write lands first. An engine
+that takes no notice, or a class that grants no operate routes, tells
+nobody, and `BoxesOpen` says so.
 
 A Company may instead, or as well, set a box limit that another controller
 judges and renews: a number of box pods, a lease and the ceilings the
-engine names. The operator prices nothing for it: it holds the quota's pods
+members are told of. The operator prices nothing for it: it holds the quota's pods
 to the limit, closes the quota once the lease lapses so a writer that stops
-fails closed, and passes the ceilings to the engine as they are. With both,
+fails closed, and names the ceilings in the notice as they are. With both,
 the narrower holds.
 
 **Every pod created in a boxes namespace takes the class's shape, whoever
@@ -161,8 +180,9 @@ minutes after its creation.
 
 **Nothing made under a grant outlives it.** When the class drops `boxPods`,
 the operator deletes the RoleBinding, then the box pods and Secrets by their
-labels and UIDs, and its two ConfigMaps, and keeps the grant's record on the
-namespace until a fresh look finds none of them. When a Company is deleted,
+labels and UIDs, its ConfigMap and its notice on the engine's limits record,
+and keeps the grant's record on the namespace until a fresh look finds none
+of them. When a Company is deleted,
 it does the same once the engine has stopped, wherever the namespace carries
 the grant's record, and keeps the Company and its boxes namespace until none
 of them is left, a finalizer's hold included; only then does the namespace

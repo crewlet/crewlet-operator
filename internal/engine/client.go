@@ -12,7 +12,8 @@
 // *ValidationError whose problems carry their place in the document, one
 // refused for its size a *DocumentTooLargeError naming the sizes, a write
 // that takes a held human seat away a *SeatHeldError, a lost compare-and-set
-// matches ErrRevisionAdvanced, a refused token ErrUnauthorized, a token the
+// matches ErrRevisionAdvanced, a limits write another writer got in before
+// ErrStaleVersion, a refused token ErrUnauthorized, a token the
 // engine will not let do this ErrForbidden, a write a managed document
 // refuses this token ErrConfigManaged, a revision the engine cannot open
 // ErrRevisionUnreadable, a request the engine could not answer now
@@ -926,6 +927,56 @@ func (c *Client) UsageTotals(ctx context.Context) (UsageTotals, error) {
 		out.Meters = append(out.Meters, UsageMeter{Name: m.Name, Total: total})
 	}
 	return out, nil
+}
+
+// limitsAnswer is the limits record as GET and PUT /operate/v1/limits answer
+// it, as far as the operator reads it, and as a write sends it.
+type limitsAnswer struct {
+	MaxPeople     *int64   `json:"max_people"`
+	MaxAgentSeats *int64   `json:"max_agent_seats"`
+	Notices       []Notice `json:"notices"`
+	Version       uint64   `json:"version"`
+}
+
+func (a *limitsAnswer) limits() Limits {
+	return Limits{MaxPeople: a.MaxPeople, MaxAgentSeats: a.MaxAgentSeats, Notices: a.Notices, Version: a.Version}
+}
+
+// Limits returns the company's limits record, GET /operate/v1/limits, with
+// its notices where the engine announces FeatureNotices. The client's token
+// must be the operate credential, as for OperateCapabilities.
+func (c *Client) Limits(ctx context.Context) (Limits, error) {
+	var answer limitsAnswer
+	if err := c.call(ctx, request{method: http.MethodGet, path: operatePrefix + "limits"}, http.StatusOK,
+		&answer); err != nil {
+		return Limits{}, err
+	}
+	return answer.limits(), nil
+}
+
+// SetLimits replaces the company's limits record at l.Version, the version
+// last read, PUT /operate/v1/limits, and returns the record as stored. It
+// writes MaxPeople and MaxAgentSeats as l holds them and Notices whole, none
+// clearing every notice; the storage limit is left out, which the engine
+// keeps. A record another writer changed since l was read is refused
+// ErrStaleVersion: read it again and write from what it holds.
+func (c *Client) SetLimits(ctx context.Context, l Limits) (Limits, error) {
+	notices := l.Notices
+	if notices == nil {
+		// Left out, the engine would keep the notices it holds.
+		notices = []Notice{}
+	}
+	body, err := json.Marshal(limitsAnswer{MaxPeople: l.MaxPeople, MaxAgentSeats: l.MaxAgentSeats,
+		Notices: notices, Version: l.Version})
+	if err != nil {
+		return Limits{}, fmt.Errorf("PUT %slimits: encoding the limits: %w", operatePrefix, err)
+	}
+	var answer limitsAnswer
+	if err := c.call(ctx, request{method: http.MethodPut, path: operatePrefix + "limits",
+		header: http.Header{headerContentType: {"application/json"}}, body: body}, http.StatusOK, &answer); err != nil {
+		return Limits{}, err
+	}
+	return answer.limits(), nil
 }
 
 // Integrations returns the engine's verdict on every tool it can integrate

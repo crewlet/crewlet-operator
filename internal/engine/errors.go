@@ -116,6 +116,12 @@ var (
 	// outside its contract: the operator records none of it rather than a
 	// part it would have to guess at.
 	ErrUsageTotalsMalformed = errors.New("the engine's usage totals are outside their contract")
+
+	// ErrStaleVersion is a write of the limits record (SetLimits) at a
+	// version another writer has since replaced (409 stale_version): read the
+	// record again and write from what it holds, which keeps that writer's
+	// limits and notices.
+	ErrStaleVersion = errors.New("the engine's limits record changed since it was read")
 )
 
 // The engine's error codes this package maps onto a sentinel. Every refusal the
@@ -131,6 +137,7 @@ const (
 	codeSeatHeld          = "seat_held"
 	codeBodyTooLarge      = "body_too_large"
 	codeNoRoute           = "no_route"
+	codeStaleVersion      = "stale_version"
 )
 
 // codesForbidden are the refusals of a credential the engine accepted: the
@@ -171,7 +178,7 @@ var codesWithProblems = map[string]struct{}{
 //
 // It matches ErrUnauthorized, ErrForbidden, ErrRevisionAdvanced,
 // ErrAlreadyConfigured, ErrNoActiveRevision, ErrConfigManaged,
-// ErrRevisionUnreadable, ErrUnavailable and ErrNoRoute with errors.Is where its status
+// ErrRevisionUnreadable, ErrUnavailable, ErrNoRoute and ErrStaleVersion with errors.Is where its status
 // and code say so, so a caller can branch on the sentinel and still read the
 // engine's message.
 type APIError struct {
@@ -303,6 +310,10 @@ func (e *APIError) Is(target error) bool {
 		return e.StatusCode == http.StatusNotFound && e.Code == codeNoRoute
 	case ErrAlreadyConfigured:
 		return e.Code == codeAlreadyConfigured
+	case ErrStaleVersion:
+		// By code and status together: the engine writes stale_version
+		// elsewhere too, and a proxy's 409 says nothing about the record.
+		return e.StatusCode == http.StatusConflict && e.Code == codeStaleVersion
 	case ErrNoActiveRevision:
 		// A 412 no_active_revision is an If-Match sent to an engine with
 		// nothing active, and a 409 one a patch or reload; both mean there is

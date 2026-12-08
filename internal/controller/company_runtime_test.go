@@ -817,7 +817,7 @@ var _ = Describe("Company runtime", func() {
 
 	Context("the operate grant", func() {
 		grantOperate := func(c *crewletaiv1alpha1.EngineClass) {
-			c.Spec.Operate.AllowedSources = []string{"10.244.0.0/16"}
+			c.Spec.Operate.AllowedSources = []string{testOperateSource}
 		}
 
 		It("mints a credential per company, writes only its digest, and never regenerates it", func() {

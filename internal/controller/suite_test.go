@@ -23,6 +23,13 @@ import (
 	// +kubebuilder:scaffold:imports
 )
 
+// testOperateSource is the pod network the operator reaches engines from in
+// tests, and testCompanyUID a Company's UID where a test names one.
+const (
+	testOperateSource = "10.244.0.0/16"
+	testCompanyUID    = "company-uid"
+)
+
 // The suite runs the controllers' tests against a real kube-apiserver and
 // etcd started by envtest, with the CRDs from config/crd/bases installed, so
 // the schemas and CEL rules the API server enforces are the ones under test,

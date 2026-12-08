@@ -1806,12 +1806,6 @@ var _ = Describe("A class's per-company namespaces", func() {
 		pods := quota.Spec.Hard[corev1.ResourcePods]
 		return pods.String()
 	}
-	limitsOf := func(boxes string) string {
-		GinkgoHelper()
-		cm := &corev1.ConfigMap{}
-		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: boxes, Name: boxLimitsName}, cm)).To(Succeed())
-		return cm.Data[boxLimitsKey]
-	}
 
 	It("grants the engine its boxes namespace alone, and gives its pods the token and addresses to start boxes with", func() {
 		class := perCompanyClass("bp-", withBoxPods)
@@ -1829,7 +1823,6 @@ var _ = Describe("A class's per-company namespaces", func() {
 		Expect(namespaceNamed(boxes).Annotations).To(HaveKeyWithValue(boxEngineGrantAnnotation, workload+"/"+serviceAccountName(got)))
 		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, client.ObjectKey{Namespace: workload, Name: BoxEngineRole}, &rbacv1.RoleBinding{}))).
 			To(BeTrue(), "the engine is granted its workload namespace")
-		Expect(limitsOf(boxes)).To(Equal(`{"closed":false,"ceilings":[]}`))
 		shape := &corev1.ConfigMap{}
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: boxes, Name: boxShapeName}, shape)).To(Succeed())
 		Expect(shape.Data).To(Equal(render.BoxShape(class)))
@@ -1881,7 +1874,6 @@ var _ = Describe("A class's per-company namespaces", func() {
 		_, boxes := namesOf(got, class)
 		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonBudgetUnjudged))
 		Expect(quotaPods(boxes)).To(Equal("0"), "a budget without totals left the quota open")
-		Expect(limitsOf(boxes)).To(Equal(`{"closed":true,"ceilings":[]}`))
 
 		By("the engine's totals, read just now: 100 charged, the quota's 8 pods for the meters' lag unread, and 7 boxes paid for")
 		read := report(c, 100)
@@ -1891,8 +1883,6 @@ var _ = Describe("A class's per-company namespaces", func() {
 		Expect(got.Status.BoxBudget.Charged).To(HaveValue(Equal(int64(100))))
 		Expect(got.Status.BoxBudget.Unread).To(HaveValue(Equal(int64(8 * 60))))
 		Expect(got.Status.BoxBudget.Available).To(HaveValue(Equal(int64(5000 - 100 - 8*60))))
-		Expect(limitsOf(boxes)).To(Equal(`{"closed":false,"ceilings":[{"name":"budget","limit":"5000","spent":"100",` +
-			`"committed":"480","reached":false}],"observed_at":"` + read.Format(time.RFC3339) + `"}`))
 
 		By("a Company with box pods is looked at again within a minute, so the budget is judged on time")
 		res, resErr := at(read).Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
@@ -1956,7 +1946,7 @@ var _ = Describe("A class's per-company namespaces", func() {
 		Expect(namespacesReady(got).Reason).To(Equal(crewletaiv1alpha1.ReasonNamespaceTerminating))
 	})
 
-	It("holds the quota to a box limit while it is renewed, passes its ceilings to the engine, and closes it once it lapses", func() {
+	It("holds the quota to a box limit while it is renewed, and closes it once it lapses", func() {
 		class := perCompanyClass("bl-", withBoxPods)
 		now := time.Now().UTC().Truncate(time.Second)
 		expires := metav1.NewTime(now.Add(5 * time.Minute))
@@ -1971,8 +1961,6 @@ var _ = Describe("A class's per-company namespaces", func() {
 		_, boxes := namesOf(got, class)
 		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonWithinLimit))
 		Expect(quotaPods(boxes)).To(Equal("3"))
-		Expect(limitsOf(boxes)).To(Equal(`{"closed":false,"ceilings":[{"name":"compute","limit":"900","spent":"300",` +
-			`"reached":false}]}`))
 
 		By("a limit of no pods")
 		updateLive(c, withLimit(0))
@@ -1985,7 +1973,6 @@ var _ = Describe("A class's per-company namespaces", func() {
 		got = reconciledBy(at(expires.Time), c)
 		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonLimitExpired))
 		Expect(quotaPods(boxes)).To(Equal("0"), "an expired limit left the quota open")
-		Expect(limitsOf(boxes)).To(HavePrefix(`{"closed":true,`))
 
 		By("a limit removed")
 		updateLive(c, func(c *crewletaiv1alpha1.Company) { c.Spec.BoxLimit = crewletaiv1alpha1.BoxLimit{} })
@@ -2093,7 +2080,7 @@ var _ = Describe("A class's per-company namespaces", func() {
 			name string
 			obj  client.Object
 		}{
-			{BoxEngineRole, &rbacv1.RoleBinding{}}, {boxLimitsName, &corev1.ConfigMap{}}, {boxShapeName, &corev1.ConfigMap{}},
+			{BoxEngineRole, &rbacv1.RoleBinding{}}, {boxShapeName, &corev1.ConfigMap{}},
 			{pod.Name, &corev1.Pod{}}, {pod.Name, &corev1.Secret{}},
 		} {
 			err := k8sClient.Get(ctx, client.ObjectKey{Namespace: boxes, Name: gone.name}, gone.obj)

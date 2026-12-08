@@ -1116,3 +1116,47 @@ func TestEngineBackupTakesOneIntoTheOperateDirectory(t *testing.T) {
 		t.Errorf("Backup() past the directory's limit = %v, want code %s", refused, engine.CodeBackupLimit)
 	}
 }
+
+// TestEngineLimitsTakeANoticeAndRefuseAStaleWrite runs GET and PUT
+// /operate/v1/limits against the real engine: it announces operate.notices,
+// stores a notice written at the version read and answers it back, keeps a
+// people limit written back as read, refuses a write at the version it
+// replaced as ErrStaleVersion, and refuses the operator's admin token.
+func TestEngineLimitsTakeANoticeAndRefuseAStaleWrite(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := enginetest.Start(t, enginetest.WithOperate("127.0.0.0/8"))
+	op := e.OperateClient()
+	capabilities, err := op.OperateCapabilities(ctx)
+	if err != nil || !slices.Contains(capabilities.Features, engine.FeatureNotices) {
+		t.Fatalf("OperateCapabilities() = %+v, %v; want %s announced", capabilities, err, engine.FeatureNotices)
+	}
+	read, err := op.Limits(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read.MaxPeople = new(int64(25))
+	read.Notices = append(read.Notices, engine.Notice{ID: "crewlet-operator-boxes", Kind: engine.NoticeLimit,
+		Severity: engine.SeverityWarning, Title: "Agent work that needs a box is paused", Body: "Runs wait."})
+	stored, err := op.SetLimits(ctx, read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := op.Limits(ctx)
+	switch {
+	case err != nil:
+		t.Fatal(err)
+	case again.Version != stored.Version || again.Version == read.Version:
+		t.Errorf("the record is at version %d after a write at %d stored %d, want the stored one", again.Version,
+			read.Version, stored.Version)
+	case again.MaxPeople == nil || *again.MaxPeople != 25 || len(again.Notices) != 1 ||
+		!again.Notices[0].Same(&read.Notices[len(read.Notices)-1]):
+		t.Errorf("Limits() = %+v after the write, want 25 people and the notice written", again)
+	}
+	if _, err := op.SetLimits(ctx, read); !errors.Is(err, engine.ErrStaleVersion) {
+		t.Errorf("SetLimits() at the version it replaced = %v, want ErrStaleVersion", err)
+	}
+	if _, err := e.Client().Limits(ctx); !errors.Is(err, engine.ErrUnauthorized) {
+		t.Errorf("Limits() with the operator's admin token = %v, want ErrUnauthorized", err)
+	}
+}

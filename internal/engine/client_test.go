@@ -2185,3 +2185,71 @@ func TestBackupRefusalsCarryTheirCode(t *testing.T) {
 		})
 	}
 }
+
+// TestSetLimitsWritesBackWhatItRead pins GET and PUT /operate/v1/limits: the
+// people and seat limits are written back as read, null included, another
+// writer's notice byte for byte with the members this client does not know,
+// no notices as [] rather than left out (which would keep them), and the
+// storage limit never; a write that lost its race is ErrStaleVersion, and a
+// proxy's 409 is not.
+//
+// Mutation: omit the notices when there are none, decode another writer's
+// notice into its known fields alone, or send the storage limit, and this
+// fails.
+func TestSetLimitsWritesBackWhatItRead(t *testing.T) {
+	const others = `{"id":"maint","kind":"maintenance","severity":"info","title":"Maintenance","link":"https://example.com/s"}`
+	f := newFakeEngine(t)
+	f.handle("GET /operate/v1/limits", answer(http.StatusOK, `{"max_people":25,"max_agent_seats":null,`+
+		`"max_storage_bytes":1073741824,"storage_counts_backups":true,"notices":[`+others+`],"version":4,`+
+		`"set_at":"2026-12-05T09:00:00Z","storage":{"bytes":1,"backup_bytes":0,"counted_at":"2026-12-05T09:00:00Z"}}`))
+	f.handle("PUT /operate/v1/limits", answer(http.StatusOK, `{"max_people":25,"max_agent_seats":null,"notices":[],"version":5}`))
+	c := f.client()
+	read, err := c.Limits(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if read.MaxPeople == nil || *read.MaxPeople != 25 || read.MaxAgentSeats != nil || read.Version != 4 ||
+		len(read.Notices) != 1 || read.Notices[0].ID != "maint" || read.Notices[0].Title != "Maintenance" {
+		t.Fatalf("Limits() = %+v, want 25 people, no seat limit, version 4 and the notice maint", read)
+	}
+	ours := engine.Notice{ID: "ours", Kind: engine.NoticeLimit, Severity: engine.SeverityWarning, Title: "Paused"}
+	read.Notices = append(read.Notices, ours)
+	stored, err := c.SetLimits(context.Background(), read)
+	if err != nil || stored.Version != 5 {
+		t.Fatalf("SetLimits() = %+v, %v; want the record as stored, at version 5", stored, err)
+	}
+	f.mu.Lock()
+	sent := f.seen[1].body
+	contentType := f.seen[1].header.Get("Content-Type")
+	f.mu.Unlock()
+	want := `{"max_people":25,"max_agent_seats":null,"notices":[` + others +
+		`,{"id":"ours","kind":"limit","severity":"warning","title":"Paused"}],"version":4}`
+	if string(sent) != want || contentType != "application/json" {
+		t.Errorf("SetLimits() sent %s as %q, want %s as application/json", sent, contentType, want)
+	}
+
+	read.Notices = nil
+	if _, err := c.SetLimits(context.Background(), read); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	cleared := f.seen[2].body
+	f.mu.Unlock()
+	if !bytes.Contains(cleared, []byte(`"notices":[]`)) {
+		t.Errorf("SetLimits() with no notices sent %s, want notices as [], which clears them", cleared)
+	}
+
+	for _, tc := range []struct {
+		name, body string
+		stale      bool
+	}{
+		{"the engine's", `{"error":"stale_version","message":"stale","version":6}`, true},
+		{"a proxy's", `conflict`, false},
+	} {
+		raced := newFakeEngine(t)
+		raced.handle("PUT /operate/v1/limits", answer(http.StatusConflict, tc.body))
+		if _, err := raced.client().SetLimits(context.Background(), read); errors.Is(err, engine.ErrStaleVersion) != tc.stale {
+			t.Errorf("SetLimits() refused 409 by %s answer = %v, want ErrStaleVersion %t", tc.name, err, tc.stale)
+		}
+	}
+}

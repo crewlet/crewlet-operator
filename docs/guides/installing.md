@@ -155,24 +155,24 @@ spec:
     expression: >-
       oldObject.?metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet-operator' &&
       oldObject.?metadata.?labels.orValue({})[?'crewlet.ai/role'].orValue('') == 'object'
-  # The box limits and box shape ConfigMaps of a company's boxes namespace,
-  # guards the operator keeps itself and manager-writes holds, where
-  # objectRules grant ConfigMaps (ADR-0014).
-  - name: boxLimits
+  # The box shape ConfigMap of a company's boxes namespace, a guard the
+  # operator keeps itself and manager-writes holds, where objectRules grant
+  # ConfigMaps (ADR-0014).
+  - name: boxShape
     expression: >-
       request.resource.group == '' && request.resource.resource == 'configmaps' &&
-      request.name in ['crewlet-box-limits', 'crewlet-box-shape'] &&
+      request.name == 'crewlet-box-shape' &&
       namespaceObject.?metadata.?labels.orValue({})[?'app.kubernetes.io/component'].orValue('') == 'boxes'
   validations:
   - expression: variables.companyNamespace
     messageExpression: >-
       request.resource.resource + ' ' + request.namespace + '/' + request.name +
       ": the operator writes a class's objects only in a namespace it created for a company"
-  - expression: request.operation == 'DELETE' || variables.classObject || variables.boxLimits
+  - expression: request.operation == 'DELETE' || variables.classObject || variables.boxShape
     message: >-
       the operator writes only a class's objects, labelled app.kubernetes.io/managed-by=crewlet-operator
       and crewlet.ai/role=object
-  - expression: request.operation == 'CREATE' || variables.wasClassObject || variables.boxLimits
+  - expression: request.operation == 'CREATE' || variables.wasClassObject || variables.boxShape
     message: the operator changes or deletes only a class's objects it applied
 ---
 apiVersion: admissionregistration.k8s.io/v1
@@ -218,8 +218,8 @@ operator binds to each engine there, give the manager the right to bind
 that role and no other, and to write RoleBindings and ConfigMaps, and
 install the admission policy `crewlet-operator-box-pods`.
 `crewlet-operator-manager-writes` holds a RoleBinding the manager writes to
-that one grant, a ConfigMap to `crewlet-box-limits` or `crewlet-box-shape` in
-a boxes namespace or a class's object, and a pod or Secret it deletes in a
+that one grant, a ConfigMap to `crewlet-box-shape` in a boxes namespace or a
+class's object, and a pod or Secret it deletes in a
 boxes namespace to an engine's boxes.
 
 Each engine pod then holds an API token that may create pods in its boxes

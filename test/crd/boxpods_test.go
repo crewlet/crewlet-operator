@@ -293,7 +293,7 @@ func TestCompanyBoxBudget(t *testing.T) {
 }
 
 // TestCompanyBoxLimit holds spec.boxLimit to a number of pods, a lease and
-// ceilings the engine can read.
+// ceilings the members' notice can name.
 func TestCompanyBoxLimit(t *testing.T) {
 	expires := metav1.NewTime(time.Date(2026, 12, 1, 0, 5, 0, 0, time.UTC))
 	limit := func(mutate func(*v1.BoxLimit)) func(*v1.Company) {

@@ -289,10 +289,6 @@ func (r *CompanyReconciler) reconcileNamespaces(
 		}
 		judged = &fresh
 	}
-	budgetGuards, err := boxGuards(c, class, boxes, judged)
-	if err != nil {
-		return failed(err)
-	}
 	guards := append([]runtime.ApplyConfiguration{
 		noTokenServiceAccount(c, workload, crewletaiv1alpha1.NamespaceComponentWorkload),
 		guardQuota(c, workload, crewletaiv1alpha1.NamespaceComponentWorkload, settings.Workload.Quota),
@@ -303,7 +299,7 @@ func (r *CompanyReconciler) reconcileNamespaces(
 		guardLimits(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes, boxesLimits(class)),
 		defaultDeny(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes),
 		boxesPolicy(c, workload, boxes, class, &settings.Boxes),
-	}, budgetGuards...)
+	}, boxGuards(c, class, boxes, judged)...)
 	for _, obj := range guards {
 		if err := r.Apply(ctx, obj, client.FieldOwner(FieldOwner), client.ForceOwnership); err != nil {
 			return failed(fmt.Errorf("applying a guard of the Company's namespaces: %w", err))
@@ -335,7 +331,7 @@ func (r *CompanyReconciler) reconcileNamespaces(
 	}
 	c.Status.Namespaces = crewletaiv1alpha1.CompanyNamespacesStatus{Workload: workload, Boxes: boxes}
 	if render.UsesBoxPods(class) {
-		recordBoxBudget(c, judged)
+		r.recordBoxes(ctx, c, class, judged)
 	}
 	switch {
 	case len(taken) > 0:

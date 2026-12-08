@@ -3,7 +3,7 @@ Written by hand, as tenant-provisioner/ is: kustomize has no opt-in switch
 for the chart generator to turn into one. It lets the manager create and
 delete namespaces and write quotas and limit ranges, which only an
 EngineClass with namespaces mode PerCompany needs (ADR-0009), and bind
-crewlet-box-engine and keep the box limits ConfigMap in a boxes namespace,
+crewlet-box-engine and keep the box shape ConfigMap in a boxes namespace,
 which only a class with boxPods needs (ADR-0014). The manager-writes
 admission policy holds those writes to the namespaces the manager creates
 for a company. objectRules add the kinds such a class's objects are of,
@@ -123,14 +123,6 @@ rules:
   verbs:
   - get
   - create
-- apiGroups:
-  - ""
-  resources:
-  - configmaps
-  resourceNames:
-  - crewlet-box-limits
-  verbs:
-  - get
 - apiGroups:
   - metrics.k8s.io
   resources:
