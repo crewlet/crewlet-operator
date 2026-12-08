@@ -2122,7 +2122,7 @@ spec:
                         description: |-
                           authMount is the JWT or Kubernetes auth mount both log in at, without
                           auth/: Crewlet's secrets.vault.auth_mount.
-                        maxLength: 256
+                        maxLength: 255
                         minLength: 1
                         pattern: ^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$
                         type: string
@@ -2139,12 +2139,21 @@ spec:
                       engineRole:
                         description: |-
                           engineRole is the role each company's engine logs in as: Crewlet's
-                          secrets.vault.role. Its policy needs update on
-                          <transitMount>/decrypt/<transitKey> and nothing else.
+                          secrets.vault.role. It binds the service account
+                          system:serviceaccount:<engine namespace>:<company>-engine, audience
+                          vault, and its policy needs update on <transitMount>/decrypt/<transitKey>
+                          and nothing else. One role per company, so it names the company.
                         maxLength: 128
                         minLength: 1
                         pattern: ^([A-Za-z0-9._-]|\{\{(namespace|name|uid)\}\})+$
                         type: string
+                        x-kubernetes-validations:
+                        - message: 'engineRole must contain {{ "{{uid}}" }}, or {{ "{{name}}" }} and
+                            {{ "{{namespace}}" }} joined by a ''.'', so that no two companies
+                            share it: names and namespaces hold ''-'', so {{ "{{namespace}}" }}-{{ "{{name}}" }}
+                            is team-a-b-web for both team-a/b-web and team-a-b/web'
+                          rule: self.contains('{{ "{{uid}}" }}') || self.contains('{{ "{{name}}" }}.{{ "{{namespace}}" }}')
+                            || self.contains('{{ "{{namespace}}" }}.{{ "{{name}}" }}')
                       operatorRole:
                         description: |-
                           operatorRole is the role the operator logs in as for each company. Its
@@ -2157,24 +2166,24 @@ spec:
                       transitKey:
                         description: |-
                           transitKey is the transit key each company's entries are wrapped
-                          under: Crewlet's secrets.vault.transit_key. It is one key per company,
-                          so it names the company with at least one variable; {{ "{{name}}" }} alone
-                          suits a platform whose Company names are unique across namespaces.
+                          under: Crewlet's secrets.vault.transit_key. One key per company, so it
+                          names the company.
                         maxLength: 128
                         minLength: 1
                         pattern: ^([A-Za-z0-9._-]|\{\{(namespace|name|uid)\}\})+$
                         type: string
                         x-kubernetes-validations:
-                        - message: 'transitKey must name the company with {{ "{{uid}}" }},
-                            {{ "{{name}}" }} or {{ "{{namespace}}" }}: one key wraps one company''s
-                            keyring'
-                          rule: self.contains('{{ "{{uid}}" }}') || self.contains('{{ "{{name}}" }}')
-                            || self.contains('{{ "{{namespace}}" }}')
+                        - message: 'transitKey must contain {{ "{{uid}}" }}, or {{ "{{name}}" }} and
+                            {{ "{{namespace}}" }} joined by a ''.'', so that no two companies
+                            share it: names and namespaces hold ''-'', so {{ "{{namespace}}" }}-{{ "{{name}}" }}
+                            is team-a-b-web for both team-a/b-web and team-a-b/web'
+                          rule: self.contains('{{ "{{uid}}" }}') || self.contains('{{ "{{name}}" }}.{{ "{{namespace}}" }}')
+                            || self.contains('{{ "{{namespace}}" }}.{{ "{{name}}" }}')
                       transitMount:
                         description: |-
                           transitMount is the transit secrets engine's mount path: Crewlet's
                           secrets.vault.transit_mount. Unset, it is transit.
-                        maxLength: 256
+                        maxLength: 255
                         minLength: 1
                         pattern: ^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$
                         type: string

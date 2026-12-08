@@ -6974,7 +6974,14 @@ _Appears in:_
 
 VaultKeyring is how the operator and each company's engine reach Vault,
 and the names of each company's roles and transit key there. Each name may
-use {{namespace}}, {{name}} and {{uid}}, replaced by the Company's.
+use {{namespace}}, {{name}} and {{uid}}, replaced by the Company's; once
+replaced, each is at most 255 characters, Crewlet's bound, or the Company's
+pods are held with KeyringNamesRefused.
+
+{{uid}} changes when a Company is deleted with deletionPolicy Retain and
+created again under its name: a transit key or engine role named by it is
+then another one, and the retained keyring Secret, wrapped under the old
+key, no longer opens. {{namespace}}.{{name}} names the same company again.
 
 The operator logs in as operatorRole with its own projected service
 account token (audience vault) and asks transit/datakey/wrapped/<key>
@@ -6993,11 +7000,11 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `address` _string_ | address is Vault's base URL, which the operator and the engine both<br />reach: Crewlet's secrets.vault.address. Vault's answers carry key<br />material only to the engine, but every call carries a token, so it is<br />https. |  | MaxLength: 2048 <br />MinLength: 1 <br />Required: \{\} <br /> |
 | `caBundle` _string_ | caBundle is the PEM bundle Vault's certificate is verified against,<br />for the operator and the engine. Unset, both trust the system's roots. |  | MaxLength: 65536 <br />MinLength: 1 <br />Optional: \{\} <br /> |
-| `authMount` _string_ | authMount is the JWT or Kubernetes auth mount both log in at, without<br />auth/: Crewlet's secrets.vault.auth_mount. |  | MaxLength: 256 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$` <br />Required: \{\} <br /> |
-| `engineRole` _string_ | engineRole is the role each company's engine logs in as: Crewlet's<br />secrets.vault.role. Its policy needs update on<br /><transitMount>/decrypt/<transitKey> and nothing else. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^([A-Za-z0-9._-]\|\\{\\{(namespace\|name\|uid)\\}\\})+$` <br />Required: \{\} <br /> |
+| `authMount` _string_ | authMount is the JWT or Kubernetes auth mount both log in at, without<br />auth/: Crewlet's secrets.vault.auth_mount. |  | MaxLength: 255 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$` <br />Required: \{\} <br /> |
+| `engineRole` _string_ | engineRole is the role each company's engine logs in as: Crewlet's<br />secrets.vault.role. It binds the service account<br />system:serviceaccount:<engine namespace>:<company>-engine, audience<br />vault, and its policy needs update on <transitMount>/decrypt/<transitKey><br />and nothing else. One role per company, so it names the company. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^([A-Za-z0-9._-]\|\\{\\{(namespace\|name\|uid)\\}\\})+$` <br />Required: \{\} <br /> |
 | `operatorRole` _string_ | operatorRole is the role the operator logs in as for each company. Its<br />policy needs update on <transitMount>/datakey/wrapped/<transitKey>,<br />and never decrypt. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^([A-Za-z0-9._-]\|\\{\\{(namespace\|name\|uid)\\}\\})+$` <br />Required: \{\} <br /> |
-| `transitMount` _string_ | transitMount is the transit secrets engine's mount path: Crewlet's<br />secrets.vault.transit_mount. Unset, it is transit. |  | MaxLength: 256 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$` <br />Optional: \{\} <br /> |
-| `transitKey` _string_ | transitKey is the transit key each company's entries are wrapped<br />under: Crewlet's secrets.vault.transit_key. It is one key per company,<br />so it names the company with at least one variable; \{\{name\}\} alone<br />suits a platform whose Company names are unique across namespaces. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^([A-Za-z0-9._-]\|\\{\\{(namespace\|name\|uid)\\}\\})+$` <br />Required: \{\} <br /> |
+| `transitMount` _string_ | transitMount is the transit secrets engine's mount path: Crewlet's<br />secrets.vault.transit_mount. Unset, it is transit. |  | MaxLength: 255 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$` <br />Optional: \{\} <br /> |
+| `transitKey` _string_ | transitKey is the transit key each company's entries are wrapped<br />under: Crewlet's secrets.vault.transit_key. One key per company, so it<br />names the company. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^([A-Za-z0-9._-]\|\\{\\{(namespace\|name\|uid)\\}\\})+$` <br />Required: \{\} <br /> |
 
 
 #### WebhookExposure

@@ -1960,7 +1960,14 @@ type KeyringSettings struct {
 
 // VaultKeyring is how the operator and each company's engine reach Vault,
 // and the names of each company's roles and transit key there. Each name may
-// use {{namespace}}, {{name}} and {{uid}}, replaced by the Company's.
+// use {{namespace}}, {{name}} and {{uid}}, replaced by the Company's; once
+// replaced, each is at most 255 characters, Crewlet's bound, or the Company's
+// pods are held with KeyringNamesRefused.
+//
+// {{uid}} changes when a Company is deleted with deletionPolicy Retain and
+// created again under its name: a transit key or engine role named by it is
+// then another one, and the retained keyring Secret, wrapped under the old
+// key, no longer opens. {{namespace}}.{{name}} names the same company again.
 //
 // The operator logs in as operatorRole with its own projected service
 // account token (audience vault) and asks transit/datakey/wrapped/<key>
@@ -1993,17 +2000,20 @@ type VaultKeyring struct {
 	// auth/: Crewlet's secrets.vault.auth_mount.
 	// +required
 	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=256
+	// +kubebuilder:validation:MaxLength=255
 	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$`
 	AuthMount string `json:"authMount,omitempty"`
 
 	// engineRole is the role each company's engine logs in as: Crewlet's
-	// secrets.vault.role. Its policy needs update on
-	// <transitMount>/decrypt/<transitKey> and nothing else.
+	// secrets.vault.role. It binds the service account
+	// system:serviceaccount:<engine namespace>:<company>-engine, audience
+	// vault, and its policy needs update on <transitMount>/decrypt/<transitKey>
+	// and nothing else. One role per company, so it names the company.
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=128
 	// +kubebuilder:validation:Pattern=`^([A-Za-z0-9._-]|\{\{(namespace|name|uid)\}\})+$`
+	// +kubebuilder:validation:XValidation:rule="self.contains('{{uid}}') || self.contains('{{name}}.{{namespace}}') || self.contains('{{namespace}}.{{name}}')",message="engineRole must contain {{uid}}, or {{name}} and {{namespace}} joined by a '.', so that no two companies share it: names and namespaces hold '-', so {{namespace}}-{{name}} is team-a-b-web for both team-a/b-web and team-a-b/web"
 	EngineRole string `json:"engineRole,omitempty"`
 
 	// operatorRole is the role the operator logs in as for each company. Its
@@ -2019,19 +2029,18 @@ type VaultKeyring struct {
 	// secrets.vault.transit_mount. Unset, it is transit.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=256
+	// +kubebuilder:validation:MaxLength=255
 	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$`
 	TransitMount string `json:"transitMount,omitempty"`
 
 	// transitKey is the transit key each company's entries are wrapped
-	// under: Crewlet's secrets.vault.transit_key. It is one key per company,
-	// so it names the company with at least one variable; {{name}} alone
-	// suits a platform whose Company names are unique across namespaces.
+	// under: Crewlet's secrets.vault.transit_key. One key per company, so it
+	// names the company.
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=128
 	// +kubebuilder:validation:Pattern=`^([A-Za-z0-9._-]|\{\{(namespace|name|uid)\}\})+$`
-	// +kubebuilder:validation:XValidation:rule="self.contains('{{uid}}') || self.contains('{{name}}') || self.contains('{{namespace}}')",message="transitKey must name the company with {{uid}}, {{name}} or {{namespace}}: one key wraps one company's keyring"
+	// +kubebuilder:validation:XValidation:rule="self.contains('{{uid}}') || self.contains('{{name}}.{{namespace}}') || self.contains('{{namespace}}.{{name}}')",message="transitKey must contain {{uid}}, or {{name}} and {{namespace}} joined by a '.', so that no two companies share it: names and namespaces hold '-', so {{namespace}}-{{name}} is team-a-b-web for both team-a/b-web and team-a-b/web"
 	TransitKey string `json:"transitKey,omitempty"`
 }
 

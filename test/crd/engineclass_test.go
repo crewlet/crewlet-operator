@@ -2488,13 +2488,15 @@ func TestEngineClassKeyring(t *testing.T) {
 		msgUnion      = "vault is set exactly when source is Vault"
 		msgAddress    = "address must be an absolute https URL"
 		msgAddressRaw = "address may not hold a user name, a password, a query or a fragment"
-		msgTransitKey = "transitKey must name the company with {{uid}}, {{name}} or {{namespace}}"
+		msgTransitKey = "transitKey must contain {{uid}}, or {{name}} and {{namespace}} joined by a '.'"
+		msgEngineRole = "engineRole must contain {{uid}}, or {{name}} and {{namespace}} joined by a '.'"
 		msgCABundle   = "caBundle must hold PEM certificates"
 	)
 	valid := func() v1.VaultKeyring {
 		return v1.VaultKeyring{
 			Address: "https://vault.example.com:8200", AuthMount: "cell-a",
-			EngineRole: "company-{{name}}-engine", OperatorRole: "company-{{name}}-operator", TransitKey: "company-{{name}}",
+			EngineRole: "{{namespace}}.{{name}}-engine", OperatorRole: "company-{{name}}-operator",
+			TransitKey: "company-{{namespace}}.{{name}}",
 		}
 	}
 	keyring := func(source v1.KeyringSource, edit func(*v1.VaultKeyring)) func(*v1.EngineClass) {
@@ -2542,6 +2544,27 @@ func TestEngineClassKeyring(t *testing.T) {
 			name:   "one transit key for every company is refused",
 			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) { v.TransitKey = "crewlet" }),
 			want:   msgTransitKey,
+		},
+		{
+			name:   "a transit key named by the Company's name alone is refused",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) { v.TransitKey = "company-{{name}}" }),
+			want:   msgTransitKey,
+		},
+		{
+			name: "a transit key joining namespace and name with '-' is refused",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) {
+				v.TransitKey = "{{namespace}}-{{name}}"
+			}),
+			want: msgTransitKey,
+		},
+		{
+			name:   "an engine role named by the Company's name alone is refused",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) { v.EngineRole = "company-{{name}}-engine" }),
+			want:   msgEngineRole,
+		},
+		{
+			name:   "an engine role named by the Company's UID is accepted",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) { v.EngineRole = "{{uid}}-engine" }),
 		},
 		{
 			name:   "a variable the operator does not replace is refused",

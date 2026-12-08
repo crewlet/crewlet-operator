@@ -715,6 +715,13 @@ const (
 	// operator retries; the message names the role and mount.
 	ReasonKeyringUnavailable = "KeyringUnavailable"
 
+	// ReasonKeyringNamesRefused is RuntimeReady=False when the class keeps
+	// keyrings in Vault and a role or transit key name of its
+	// spec.keyring.vault, expanded for the Company, is longer than Crewlet
+	// takes. The pods are held back rather than started on a crewlet.yaml
+	// the engine refuses; the message names the field.
+	ReasonKeyringNamesRefused = "KeyringNamesRefused"
+
 	// ReasonPlatformMailKeysNotPublished is RuntimeReady=False when the
 	// operator could not write the Secret that gives the class's mail relay
 	// the company's platform mail keys (spec.platformMail.keysNamespace):
