@@ -96,7 +96,7 @@ change?* It runs, in order:
 files, and a step that rewrites the tree before the comparison would hide the
 drift it exists to catch.
 
-Two more suites are not part of `make check`:
+Three more suites are not part of `make check`:
 
 - `make test-e2e` creates a kind cluster, builds the manager image, pulls the
   Crewlet engine image, loads both, deploys the manager with kustomize, and
@@ -129,6 +129,24 @@ Two more suites are not part of `make check`:
   and fails, on Docker's containerd image store, on the platforms that were
   never pulled. On a host that cannot run kind's default cluster,
   `KIND_CONFIG` names a kind cluster configuration to create it with.
+- `make test-e2e-box-pods` runs `test/e2e/box-pods.sh` on the same cluster: a
+  company whose class sets `boxPods`, with a Schedule that gives its agent
+  seat a turn every minute, so its engine starts each turn's box as a pod
+  through its Kubernetes executor, as its own ServiceAccount. It checks that
+  a box inside the quota and the admission rules runs and ends; that past
+  `spec.boxLimit`, and past the limit's `expiresAt`, the quota closes, the
+  engine holds the run and names the reason, and a box starts again once the
+  limit goes; that admission refuses the engine's own box pod with a
+  privileged or host setting added (each a server dry run as the engine's
+  account); that `status.usageTotals` counts the boxes' time; and that
+  deleting the Company removes its boxes namespace. It prints every refusal
+  and figure it judges. The engine image runs by its registry digest, which
+  `boxPods.image` requires, so `CREWLET_IMG` must be an image a registry
+  serves. The engine image carries no harness, so each run ends at once in
+  its box and no model is called. `BOX_ADMISSION` names a kustomization of a
+  platform's own admission for box pods, applied before the company, and
+  `BOX_ADMISSION_CASES` more box pods it must refuse; the script's header
+  lists the rest. CI runs it on every pull request and every push to `main`.
 - `make docker-build` builds the image; CI's `build` job runs it, and its
   `image scan` job builds it again to scan it (RELEASING.md, "The image
   scan").
