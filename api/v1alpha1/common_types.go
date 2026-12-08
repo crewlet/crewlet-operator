@@ -708,6 +708,13 @@ const (
 	// data.
 	ReasonKeyringMissing = "KeyringMissing"
 
+	// ReasonKeyringUnavailable is RuntimeReady=False when the class keeps
+	// keyrings in Vault (spec.keyring.source Vault) and the operator could
+	// not obtain a new company's wrapped keyring from it: Vault unreachable,
+	// or the login or data key refused. The pods are held back and the
+	// operator retries; the message names the role and mount.
+	ReasonKeyringUnavailable = "KeyringUnavailable"
+
 	// ReasonPlatformMailKeysNotPublished is RuntimeReady=False when the
 	// operator could not write the Secret that gives the class's mail relay
 	// the company's platform mail keys (spec.platformMail.keysNamespace):

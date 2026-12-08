@@ -1909,6 +1909,16 @@ type EngineClassSpec struct {
 	// +default="Publish"
 	AccessToken AccessTokenPolicy `json:"accessToken,omitempty"`
 
+	// keyring is where each company's engine keyring is kept. Unset, or
+	// source Secret, it is the Secret <company>-keyring holding the keys,
+	// which the operator renders into the engine's crewlet.yaml (Crewlet's
+	// secrets.keys). Source Vault keeps each key only as Vault transit
+	// ciphertext, which the engine unwraps at start (Crewlet's
+	// secrets.vault). The engine reads it only at start, so a change
+	// restarts each company's pods.
+	// +optional
+	Keyring KeyringSettings `json:"keyring,omitzero"`
+
 	// backup has the operator take each company's backups on a schedule
 	// through the operate routes, so it needs spec.operate, and hand each one
 	// to the shipper it names, which moves it off the engine's node. Each
@@ -1916,6 +1926,113 @@ type EngineClassSpec struct {
 	// BackupCurrent). Unset, the operator takes none.
 	// +optional
 	Backup BackupSettings `json:"backup,omitzero"`
+}
+
+// KeyringSource is where a company's engine keyring is kept.
+// +kubebuilder:validation:Enum=Secret;Vault
+type KeyringSource string
+
+const (
+	// KeyringSourceSecret keeps the keys in the Secret <company>-keyring,
+	// which the operator generates once and renders into the engine's
+	// crewlet.yaml.
+	KeyringSourceSecret KeyringSource = "Secret"
+	// KeyringSourceVault keeps each key only as Vault transit ciphertext in
+	// the Secret <company>-keyring: the operator asks Vault for wrapped data
+	// keys and never sees a key, and the engine unwraps them at start.
+	KeyringSourceVault KeyringSource = "Vault"
+)
+
+// KeyringSettings is where a class's companies keep their engine keyring.
+// +kubebuilder:validation:MinProperties=1
+// +kubebuilder:validation:XValidation:rule="(has(self.source) && self.source == 'Vault') == has(self.vault)",message="vault is set exactly when source is Vault"
+type KeyringSettings struct {
+	// source is Secret, the default, or Vault.
+	// +optional
+	// +default="Secret"
+	Source KeyringSource `json:"source,omitempty"`
+
+	// vault is the Vault each company's keyring is wrapped in, with source
+	// Vault.
+	// +optional
+	Vault VaultKeyring `json:"vault,omitzero"`
+}
+
+// VaultKeyring is how the operator and each company's engine reach Vault,
+// and the names of each company's roles and transit key there. Each name may
+// use {{namespace}}, {{name}} and {{uid}}, replaced by the Company's.
+//
+// The operator logs in as operatorRole with its own projected service
+// account token (audience vault) and asks transit/datakey/wrapped/<key>
+// (bits 256) for each keyring entry: Vault returns ciphertext only. The
+// engine logs in as engineRole with a projected token of its pod's service
+// account, <company>-engine, also audience vault, and decrypts each entry at
+// start. Under networkPolicy mode Isolated, name Vault (or the relay in front
+// of it) in networkPolicy.egress.to.
+type VaultKeyring struct {
+	// address is Vault's base URL, which the operator and the engine both
+	// reach: Crewlet's secrets.vault.address. Vault's answers carry key
+	// material only to the engine, but every call carries a token, so it is
+	// https.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=2048
+	// +kubebuilder:validation:XValidation:rule="isURL(self) && url(self).getScheme() == 'https' && url(self).getHostname() != ''",message="address must be an absolute https URL"
+	// +kubebuilder:validation:XValidation:rule="!self.matches('^[^:/?#]+://[^/?#]*@') && !self.contains('?') && !self.contains('#')",message="address may not hold a user name, a password, a query or a fragment"
+	Address string `json:"address,omitempty"`
+
+	// caBundle is the PEM bundle Vault's certificate is verified against,
+	// for the operator and the engine. Unset, both trust the system's roots.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=65536
+	// +kubebuilder:validation:XValidation:rule="self.contains('-----BEGIN CERTIFICATE-----')",message="caBundle must hold PEM certificates"
+	CABundle string `json:"caBundle,omitempty"`
+
+	// authMount is the JWT or Kubernetes auth mount both log in at, without
+	// auth/: Crewlet's secrets.vault.auth_mount.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=256
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$`
+	AuthMount string `json:"authMount,omitempty"`
+
+	// engineRole is the role each company's engine logs in as: Crewlet's
+	// secrets.vault.role. Its policy needs update on
+	// <transitMount>/decrypt/<transitKey> and nothing else.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=128
+	// +kubebuilder:validation:Pattern=`^([A-Za-z0-9._-]|\{\{(namespace|name|uid)\}\})+$`
+	EngineRole string `json:"engineRole,omitempty"`
+
+	// operatorRole is the role the operator logs in as for each company. Its
+	// policy needs update on <transitMount>/datakey/wrapped/<transitKey>,
+	// and never decrypt.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=128
+	// +kubebuilder:validation:Pattern=`^([A-Za-z0-9._-]|\{\{(namespace|name|uid)\}\})+$`
+	OperatorRole string `json:"operatorRole,omitempty"`
+
+	// transitMount is the transit secrets engine's mount path: Crewlet's
+	// secrets.vault.transit_mount. Unset, it is transit.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=256
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$`
+	TransitMount string `json:"transitMount,omitempty"`
+
+	// transitKey is the transit key each company's entries are wrapped
+	// under: Crewlet's secrets.vault.transit_key. It is one key per company,
+	// so it names the company with at least one variable; {{name}} alone
+	// suits a platform whose Company names are unique across namespaces.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=128
+	// +kubebuilder:validation:Pattern=`^([A-Za-z0-9._-]|\{\{(namespace|name|uid)\}\})+$`
+	// +kubebuilder:validation:XValidation:rule="self.contains('{{uid}}') || self.contains('{{name}}') || self.contains('{{namespace}}')",message="transitKey must name the company with {{uid}}, {{name}} or {{namespace}}: one key wraps one company's keyring"
+	TransitKey string `json:"transitKey,omitempty"`
 }
 
 // EngineClassStatus is what the operator observed about an EngineClass.

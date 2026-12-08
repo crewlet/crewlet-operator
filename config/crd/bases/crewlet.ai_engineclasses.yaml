@@ -2075,6 +2075,117 @@ spec:
                     + self.artifacts.hostname))) && (!has(self.webhooks) || !has(self.webhooks.hostname)
                     || (self.webhooks.hostname != self.artifacts.hostname && !self.webhooks.hostname.endsWith(''.''
                     + self.artifacts.hostname))))'
+              keyring:
+                description: |-
+                  keyring is where each company's engine keyring is kept. Unset, or
+                  source Secret, it is the Secret <company>-keyring holding the keys,
+                  which the operator renders into the engine's crewlet.yaml (Crewlet's
+                  secrets.keys). Source Vault keeps each key only as Vault transit
+                  ciphertext, which the engine unwraps at start (Crewlet's
+                  secrets.vault). The engine reads it only at start, so a change
+                  restarts each company's pods.
+                minProperties: 1
+                properties:
+                  source:
+                    default: Secret
+                    description: source is Secret, the default, or Vault.
+                    enum:
+                    - Secret
+                    - Vault
+                    type: string
+                  vault:
+                    description: |-
+                      vault is the Vault each company's keyring is wrapped in, with source
+                      Vault.
+                    properties:
+                      address:
+                        description: |-
+                          address is Vault's base URL, which the operator and the engine both
+                          reach: Crewlet's secrets.vault.address. Vault's answers carry key
+                          material only to the engine, but every call carries a token, so it is
+                          https.
+                        maxLength: 2048
+                        minLength: 1
+                        type: string
+                        x-kubernetes-validations:
+                        - message: address must be an absolute https URL
+                          rule: isURL(self) && url(self).getScheme() == 'https' &&
+                            url(self).getHostname() != ''
+                        - message: address may not hold a user name, a password, a
+                            query or a fragment
+                          rule: '!self.matches(''^[^:/?#]+://[^/?#]*@'') && !self.contains(''?'')
+                            && !self.contains(''#'')'
+                      authMount:
+                        description: |-
+                          authMount is the JWT or Kubernetes auth mount both log in at, without
+                          auth/: Crewlet's secrets.vault.auth_mount.
+                        maxLength: 256
+                        minLength: 1
+                        pattern: ^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$
+                        type: string
+                      caBundle:
+                        description: |-
+                          caBundle is the PEM bundle Vault's certificate is verified against,
+                          for the operator and the engine. Unset, both trust the system's roots.
+                        maxLength: 65536
+                        minLength: 1
+                        type: string
+                        x-kubernetes-validations:
+                        - message: caBundle must hold PEM certificates
+                          rule: self.contains('-----BEGIN CERTIFICATE-----')
+                      engineRole:
+                        description: |-
+                          engineRole is the role each company's engine logs in as: Crewlet's
+                          secrets.vault.role. Its policy needs update on
+                          <transitMount>/decrypt/<transitKey> and nothing else.
+                        maxLength: 128
+                        minLength: 1
+                        pattern: ^([A-Za-z0-9._-]|\{\{(namespace|name|uid)\}\})+$
+                        type: string
+                      operatorRole:
+                        description: |-
+                          operatorRole is the role the operator logs in as for each company. Its
+                          policy needs update on <transitMount>/datakey/wrapped/<transitKey>,
+                          and never decrypt.
+                        maxLength: 128
+                        minLength: 1
+                        pattern: ^([A-Za-z0-9._-]|\{\{(namespace|name|uid)\}\})+$
+                        type: string
+                      transitKey:
+                        description: |-
+                          transitKey is the transit key each company's entries are wrapped
+                          under: Crewlet's secrets.vault.transit_key. It is one key per company,
+                          so it names the company with at least one variable; {{name}} alone
+                          suits a platform whose Company names are unique across namespaces.
+                        maxLength: 128
+                        minLength: 1
+                        pattern: ^([A-Za-z0-9._-]|\{\{(namespace|name|uid)\}\})+$
+                        type: string
+                        x-kubernetes-validations:
+                        - message: 'transitKey must name the company with {{uid}},
+                            {{name}} or {{namespace}}: one key wraps one company''s
+                            keyring'
+                          rule: self.contains('{{uid}}') || self.contains('{{name}}')
+                            || self.contains('{{namespace}}')
+                      transitMount:
+                        description: |-
+                          transitMount is the transit secrets engine's mount path: Crewlet's
+                          secrets.vault.transit_mount. Unset, it is transit.
+                        maxLength: 256
+                        minLength: 1
+                        pattern: ^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$
+                        type: string
+                    required:
+                    - address
+                    - authMount
+                    - engineRole
+                    - operatorRole
+                    - transitKey
+                    type: object
+                type: object
+                x-kubernetes-validations:
+                - message: vault is set exactly when source is Vault
+                  rule: (has(self.source) && self.source == 'Vault') == has(self.vault)
               limits:
                 description: limits caps what a company may declare.
                 minProperties: 1
