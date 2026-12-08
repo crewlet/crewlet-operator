@@ -242,7 +242,9 @@ cluster provides:
   `spec.boxPods.tolerations` too: the box pods policy admits only the
   class's;
 - a box image, by digest, that holds `crewlet`, `sh` and the seats'
-  harnesses and runs as user 10001: one built from the engine image is one;
+  harnesses and runs as user 10001: one built from the engine image is one.
+  Its `crewlet` is the engine's own build, so rebuild it with each engine
+  version the class runs: an engine refuses a box helper older than itself;
 - the API server's endpoints, for `boxPods.apiServer`:
 
 ```bash
