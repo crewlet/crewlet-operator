@@ -43,6 +43,13 @@ type configRun struct {
 	// eng is the client of the Company's engine, once resolved.
 	eng *engine.Client
 	doc *render.Document
+
+	// op is the client of the engine's operate routes and opErr why it could
+	// not be had, once opResolved (operate).
+	op         *engine.Client
+	opErr      error
+	opResolved bool
+
 	// read is what the reconcile read of the Secrets the document
 	// references, and desired the store entries the document calls for once
 	// every one of them could be read: nil while that is not so. missing is
@@ -2197,11 +2204,25 @@ func (run *configRun) engine(ctx context.Context) (*engine.Client, error) {
 	if err != nil || run.class == nil || render.PublishesAccessToken(run.class) {
 		return eng, err
 	}
-	op, err := run.Engines.Operate(ctx, run.company, run.class)
+	op, err := run.operate(ctx)
 	if err != nil {
 		return nil, err
 	}
 	return eng.ReadingThrough(op), nil
+}
+
+// operate is the client of the Company's engine with the operate credential,
+// resolved once a reconcile. The credential is read from its Secret with the
+// uncached reader, and one reconcile asks for it for each of its operate
+// reads (the status reads of a class that publishes no access token,
+// OperateServed, the usage totals and their capabilities): one Secret read
+// serves them all, and every one of them presents the same credential.
+func (run *configRun) operate(ctx context.Context) (*engine.Client, error) {
+	if !run.opResolved {
+		run.op, run.opErr = run.Engines.Operate(ctx, run.company, run.class)
+		run.opResolved = true
+	}
+	return run.op, run.opErr
 }
 
 // readOperate asks the engine what it serves on its operate routes, with the
@@ -2223,7 +2244,7 @@ func (run *configRun) readOperate(ctx context.Context) {
 	}
 	var capabilities engine.OperateCapabilities
 	run.capabilitiesRead = true
-	eng, err := run.Engines.Operate(ctx, run.company, run.class)
+	eng, err := run.operate(ctx)
 	if err == nil {
 		capabilities, err = eng.OperateCapabilities(ctx)
 	}
