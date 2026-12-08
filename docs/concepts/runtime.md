@@ -128,9 +128,8 @@ Two cases are refused rather than guessed at:
 An EngineClass with `spec.keyring.source: Vault` keeps each company's
 keyring only as HashiCorp Vault transit ciphertext, wrapped under a Vault
 transit key per company, so no Secret, file or etcd record in the cluster
-holds a key, and only the engine's memory does (Crewlet's
-[secret store](https://github.com/crewlet/crewlet/blob/main/docs/concepts/secret-store.md),
-"Keeping the keyring in Vault").
+holds a key, and only the engine's memory does
+([Keeping the keyring in Vault](https://github.com/crewlet/crewlet/blob/main/docs/concepts/secret-store.md#keeping-the-keyring-in-vault)).
 
 ```yaml
 spec:

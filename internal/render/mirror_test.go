@@ -157,9 +157,10 @@ const (
 	mcpbridgeGo = "internal/api/mcpbridge/build.go"
 	bootGo      = "internal/api/boot.go"
 
-	// vaultKeyringRead is the engine whose state log start refuses a keyring
-	// still wrapped in Vault; the ceilings it reads are unchanged.
-	vaultKeyringRead = "v1.1.1-0.20261208135142-2597145aca8c"
+	// vaultKeyringRead is crewlet's main at ed7387ce4f, where
+	// crewlet/crewlet#2390 merged: its state log start refuses a keyring still
+	// wrapped in Vault, and the ceilings it reads are unchanged.
+	vaultKeyringRead = "v1.1.1-0.20261208160933-ed7387ce4f47"
 
 	// loopbackHostRead is the engine whose shared loopback rule
 	// (httpx.LoopbackHost) an artifact origin's plain http was first read at.
