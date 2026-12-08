@@ -579,7 +579,7 @@ func (r *CompanyReconciler) writeSeatPool(
 	for _, w := range workloads {
 		doc, err := render.SeatPodBootstrap(&render.SeatPodInput{
 			Company: c, Class: class, Pool: pool, Seat: w.seat,
-			Keyring: keyringOf(in.keyring), Objects: in.objects, DataMembers: members,
+			Keyring: keyringOf(in.keyring, render.VaultKeyringOf(c, class)), Objects: in.objects, DataMembers: members,
 		})
 		if err != nil {
 			// The data pods were started from the same keyring, which
@@ -589,8 +589,7 @@ func (r *CompanyReconciler) writeSeatPool(
 		if data == nil {
 			// One document serves the Secret: a PerSeat pool's seats
 			// differ only in the environment.
-			data = maps.Clone(in.platform)
-			data[configFile] = doc.YAML
+			data = bootstrapData(in.platform, doc)
 			hash = hashOf(data)
 		}
 		pod, err := seatPodTemplate(c, class, w, secret, in.image, doc, hash, in.meshPorts)
@@ -854,12 +853,13 @@ func seatPodTemplate(
 		return nil, err
 	}
 	withBoxEngineToken(class, spec, container)
+	withVaultToken(class, spec, container)
 	if rc := class.Spec.SeatPools.RuntimeClassName; rc != "" {
 		spec.WithRuntimeClassName(rc)
 	}
 	spec.WithContainers(container).
 		WithVolumes(
-			configVolume(secret),
+			configVolume(secret, doc.Files),
 			scratchVolumeOf(w.plan.ScratchSizeLimit),
 			sandboxesVolumeOf(w.plan.SandboxSizeLimit),
 		)

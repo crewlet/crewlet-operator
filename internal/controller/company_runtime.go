@@ -73,7 +73,7 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	if err := r.clearUnusedCredentials(ctx, c, class); err != nil {
 		return 0, err
 	}
-	keyring, keyringHeld, err := r.ensureKeyring(ctx, c)
+	keyring, keyringHeld, err := r.ensureKeyring(ctx, c, class)
 	if err != nil {
 		return 0, err
 	}
@@ -180,10 +180,7 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	}
 	runtimeReady.ObservedGeneration = c.Generation
 	meta.SetStatusCondition(&c.Status.Conditions, runtimeReady)
-	if mail == nil {
-		return boxesAgain, nil
-	}
-	return soonest(ctrl.Result{RequeueAfter: mail.again}, ctrl.Result{RequeueAfter: boxesAgain}).RequeueAfter, nil
+	return soonest(mail.requeue(), ctrl.Result{RequeueAfter: boxesAgain}, keyringRetry(keyringHeld)).RequeueAfter, nil
 }
 
 // workloadInputs is what the data pods are started from, as
@@ -281,7 +278,7 @@ func (r *CompanyReconciler) runWorkload(
 	bootstrap, err := render.Bootstrap(&render.BootstrapInput{
 		Company:           c,
 		Class:             class,
-		Keyring:           keyringOf(keyring),
+		Keyring:           keyringOf(keyring, render.VaultKeyringOf(c, class)),
 		Tokens:            tokensOf(tokens),
 		Objects:           in.objects,
 		VolumeSize:        volume,

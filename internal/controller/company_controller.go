@@ -90,6 +90,11 @@ type CompanyReconciler struct {
 	// the system's.
 	Clock func() time.Time
 
+	// VaultTokenFile holds the operator's own projected service account
+	// token for Vault, read at each login, for a class that keeps its
+	// companies' keyrings there (spec.keyring.source Vault).
+	VaultTokenFile string
+
 	// backupCalls are the backups engines are taking (backups()).
 	backupCalls *backupCalls
 	backupsOnce sync.Once

@@ -380,7 +380,7 @@ var _ = Describe("Company seat pools", func() {
 		plan, err := render.PlanTopology(company, class, nil)
 		Expect(err).NotTo(HaveOccurred())
 		want, err := render.SeatPodBootstrap(&render.SeatPodInput{
-			Company: company, Class: class, Pool: plan.Pool(poolGeneral), Keyring: keyringOf(keyring),
+			Company: company, Class: class, Pool: plan.Pool(poolGeneral), Keyring: keyringOf(keyring, nil),
 			DataMembers: []string{"nimbus-data-0.nimbus-data." + namespace + ".svc"},
 		})
 		Expect(err).NotTo(HaveOccurred())
