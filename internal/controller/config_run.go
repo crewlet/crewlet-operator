@@ -2165,7 +2165,9 @@ func (run *configRun) objectCounts() crewletaiv1alpha1.AppliedObjectCounts {
 // alarms, for the EngineHealthy condition, and its verdict on each tool, for
 // the Integrations' Healthy condition. A failure to read the tools leaves
 // Healthy as it was: it is the engine's view, and the next look reads it
-// again.
+// again. A company with no Integration has no Healthy condition to decide,
+// so its engine is not asked for the tools at all: the Integration that
+// changes that is a watched object, whose creation runs the reconcile again.
 func (run *configRun) readHealth(ctx context.Context, eng *engine.Client) (engine.Health, error) {
 	health, healthErr := eng.Health(ctx)
 	if healthErr != nil {
@@ -2183,6 +2185,9 @@ func (run *configRun) readHealth(ctx context.Context, eng *engine.Client) (engin
 	run.identityClaimed = identityClaimed(health, healthErr, run.humanSeats(ctx), access,
 		dataStatefulSetName(run.company)+"-0", run.company, seed)
 
+	if len(run.vendors()) == 0 {
+		return health, healthErr
+	}
 	tools, err := eng.Integrations(ctx)
 	if err != nil {
 		logf.FromContext(ctx).V(1).Info("Failed to read the engine's integration status", "error", err.Error())
