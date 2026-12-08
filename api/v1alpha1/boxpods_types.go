@@ -264,10 +264,10 @@ type BoxBudgetRemaining struct {
 
 // BoxLimit is a cap on a company's box pods that another controller sets
 // and renews, for whatever it counts: the operator holds the boxes quota to
-// it and passes its ceilings to the engine, and judges nothing itself. A
-// limit holds only until expiresAt, so a writer that stops renewing it
-// closes the boxes rather than leaving them open. Boxes already running
-// finish.
+// it and names its ceilings to the company's members, and judges nothing
+// itself. A limit holds only until expiresAt, so a writer that stops
+// renewing it closes the boxes rather than leaving them open. Boxes already
+// running finish.
 type BoxLimit struct {
 	// pods is the most box pods the boxes namespace's quota admits at once,
 	// those not yet ended included. 0 closes the boxes. Unset, the class's
@@ -282,9 +282,9 @@ type BoxLimit struct {
 	// +required
 	ExpiresAt *metav1.Time `json:"expiresAt,omitempty"`
 
-	// ceilings say why the limit stands, for the engine to name when it
-	// holds a run: the operator writes them into limits.json as they are,
-	// and enforces nothing from them.
+	// ceilings say why the limit stands, for the company's members: the
+	// operator names them, as they are, in its notice of why the boxes are
+	// closed, and enforces nothing from them.
 	// +optional
 	// +listType=map
 	// +listMapKey=name
@@ -297,11 +297,11 @@ type BoxLimit struct {
 	ObservedAt *metav1.Time `json:"observedAt,omitempty"`
 }
 
-// BoxLimitCeiling is one ceiling a box limit reports to the engine, in
-// whatever unit its writer counts in. Amounts are base-10 integers. Crewlet's
-// limits.json ceilings.
+// BoxLimitCeiling is one ceiling a box limit reports to the company's
+// members, in whatever unit its writer counts in. Amounts are base-10
+// integers.
 type BoxLimitCeiling struct {
-	// name names the ceiling in the engine's message.
+	// name names the ceiling in the members' notice.
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=63
@@ -405,9 +405,9 @@ const (
 	ReasonLimitExpired = "LimitExpired"
 	// ReasonBoxPodsNotWithdrawn is BoxesOpen=False once the class sets no
 	// boxPods, or the Company is deleted: the engine's grant in the boxes
-	// namespace, or the box pods and Secrets it made there, are not all gone
-	// yet, or, once the class sets no boxPods, the operator may not remove
-	// them. A deleted Company, and its boxes namespace, are kept until they
+	// namespace, the box pods and Secrets it made there, or the operator's
+	// notice on the engine's limits record, are not all gone yet, or, once
+	// the class sets no boxPods, the operator may not remove them. A deleted Company, and its boxes namespace, are kept until they
 	// are gone; one whose boxes the operator may not remove reports
 	// NamespacesNotDeleted.
 	ReasonBoxPodsNotWithdrawn = "BoxPodsNotWithdrawn"

@@ -19,14 +19,12 @@ import (
 	"github.com/crewlet/crewlet-operator/internal/render"
 )
 
-// The role the operator binds a company's engine in its boxes namespace, the
-// ConfigMap of the company's box limits there, and what manager-writes says
-// of a binding, a ConfigMap and a delete it refuses.
+// The role the operator binds a company's engine in its boxes namespace, and
+// what manager-writes says of a binding, a ConfigMap and a delete it refuses.
 const (
 	boxEngineRole  = "crewlet-box-engine"
-	boxLimits      = "crewlet-box-limits"
 	bindingRule    = "the operator binds only ClusterRole crewlet-box-engine"
-	configMapRule  = "the operator writes only the ConfigMaps crewlet-box-limits and crewlet-box-shape"
+	configMapRule  = "the operator writes only the ConfigMap crewlet-box-shape"
 	changesOwnOnly = "the operator changes or deletes only objects labelled app.kubernetes.io/managed-by=crewlet-operator"
 )
 
@@ -70,13 +68,12 @@ func companyNamespacePair(t *testing.T, prefix string) (workload, boxes string) 
 
 // TestTheEngineMayManageOnlyItsOwnBoxes binds the box engine role as the
 // operator does and asks the API server what the company's engine may then
-// do: start, watch and remove pods, create and read Secrets, and read its box
-// limits, in its boxes namespace; and nothing more there or anywhere else,
-// no exec, attach, port-forward, logs or change of a running pod (no update,
-// patch, binding to a node or ephemeral container, so a box pod keeps the
-// shape the box pods policy admitted), no list or delete of a Secret, no
-// other ConfigMap, the box shape the policy reads included, and no grant of
-// its own.
+// do: start, watch and remove pods, and create and read Secrets, in its
+// boxes namespace; and nothing more there or anywhere else, no exec, attach,
+// port-forward, logs or change of a running pod (no update, patch, binding to
+// a node or ephemeral container, so a box pod keeps the shape the box pods
+// policy admitted), no list or delete of a Secret, no ConfigMap, the box
+// shape the policy reads included, and no grant of its own.
 //
 // Mutation: grant the role secrets list, or bind it in the workload
 // namespace, and the engine may read every Secret of a namespace.
@@ -108,7 +105,6 @@ func TestTheEngineMayManageOnlyItsOwnBoxes(t *testing.T) {
 		{boxes, verbGet, pods, "", ""}, {boxes, verbList, pods, "", ""}, {boxes, verbWatch, pods, "", ""},
 		{boxes, verbCreate, pods, "", ""}, {boxes, verbDelete, pods, "", ""},
 		{boxes, verbGet, secrets, "", "box-0123456789ab"}, {boxes, verbCreate, secrets, "", ""},
-		{boxes, verbGet, configMaps, "", boxLimits},
 	} {
 		if !allowedNamed(t, engine, a.namespace, a.verb, a.resource, a.subresource, a.name) {
 			t.Errorf("the engine may not %s %s %s/%s %s", a.verb, a.resource.Resource, a.subresource, a.name, a.namespace)
@@ -124,7 +120,6 @@ func TestTheEngineMayManageOnlyItsOwnBoxes(t *testing.T) {
 		{boxes, verbList, secrets, "", ""}, {boxes, verbWatch, secrets, "", ""},
 		{boxes, verbDelete, secrets, "", ""}, {boxes, verbUpdate, secrets, "", ""},
 		{boxes, verbGet, configMaps, "", "kube-root-ca.crt"}, {boxes, verbList, configMaps, "", ""},
-		{boxes, verbPatch, configMaps, "", boxLimits},
 		{boxes, verbGet, configMaps, "", render.BoxShapeName}, {boxes, verbPatch, configMaps, "", render.BoxShapeName},
 		{boxes, verbUpdate, configMaps, "", render.BoxShapeName}, {boxes, verbDelete, configMaps, "", render.BoxShapeName},
 		{boxes, verbCreate, configMaps, "", ""}, {boxes, verbWatch, configMaps, "", ""},
@@ -213,36 +208,31 @@ func TestManagerBindsTheBoxEngineRoleToItsCompanysEngineAlone(t *testing.T) {
 	})
 }
 
-// TestManagerKeepsTheBoxLimitsInABoxesNamespaceAlone holds the manager's
-// ConfigMaps to the box limits and the box shape it keeps in a boxes
-// namespace it created for a company and to a class's objects in a company's
-// namespaces: no other ConfigMap, and none in any other namespace.
-func TestManagerKeepsTheBoxLimitsInABoxesNamespaceAlone(t *testing.T) {
+// TestManagerKeepsTheBoxShapeInABoxesNamespaceAlone holds the manager's
+// ConfigMaps to the box shape it keeps in a boxes namespace it created for a
+// company and to a class's objects in a company's namespaces: no other
+// ConfigMap, and none in any other namespace.
+func TestManagerKeepsTheBoxShapeInABoxesNamespaceAlone(t *testing.T) {
 	m := as(t, managerUser)
 	workload, boxes := companyNamespacePair(t, "bl-")
 	other := namespace(t, "bl-not-a-company", nil).Name
 	configMap := func(ns, name string, labels map[string]string) *corev1.ConfigMap {
 		return &corev1.ConfigMap{Namespace: ns, Name: name, Labels: labels,
-			Data: map[string]string{"limits.json": `{"closed":false,"ceilings":[]}`}}
+			Data: map[string]string{"runtimeClassName": "gvisor"}}
 	}
 	awaitPolicy(t,
-		func() error { return m.Create(ctx, configMap(other, boxLimits, managedBy)) },
-		func() { _ = admin.Delete(ctx, configMap(other, boxLimits, managedBy)) })
+		func() error { return m.Create(ctx, configMap(other, render.BoxShapeName, managedBy)) },
+		func() { _ = admin.Delete(ctx, configMap(other, render.BoxShapeName, managedBy)) })
 	classObject := maps.Clone(managedBy)
 	classObject["crewlet.ai/role"] = "object"
 
-	t.Run("keeps the box limits in a boxes namespace", func(t *testing.T) {
-		limits := configMap(boxes, boxLimits, managedBy)
-		expect(t, m.Create(ctx, limits), "")
-		closed := limits.DeepCopy()
-		closed.Data["limits.json"] = `{"closed":true,"ceilings":[]}`
-		expect(t, m.Patch(ctx, closed, client.MergeFrom(limits)), "")
-		expect(t, m.Delete(ctx, closed), "")
-	})
 	t.Run("keeps the box shape in a boxes namespace", func(t *testing.T) {
 		shape := configMap(boxes, render.BoxShapeName, managedBy)
 		expect(t, m.Create(ctx, shape), "")
-		expect(t, m.Delete(ctx, shape), "")
+		changed := shape.DeepCopy()
+		changed.Data["runtimeClassName"] = "kata"
+		expect(t, m.Patch(ctx, changed, client.MergeFrom(shape)), "")
+		expect(t, m.Delete(ctx, changed), "")
 	})
 	t.Run("writes a class's ConfigMap in a company's namespace", func(t *testing.T) {
 		expect(t, m.Create(ctx, configMap(workload, "settings", classObject)), "")
@@ -251,16 +241,14 @@ func TestManagerKeepsTheBoxLimitsInABoxesNamespaceAlone(t *testing.T) {
 		configMap *corev1.ConfigMap
 		want      string
 	}{
-		"the box limits in no company's namespace": {configMap(other, boxLimits, managedBy), configMapRule},
-		"the box limits in a workload namespace":   {configMap(workload, boxLimits, managedBy), configMapRule},
-		"the box shape in a workload namespace":    {configMap(workload, render.BoxShapeName, managedBy), configMapRule},
-		"the box shape in no company's namespace":  {configMap(other, render.BoxShapeName, managedBy), configMapRule},
-		"another ConfigMap in a boxes namespace":   {configMap(boxes, "settings", managedBy), configMapRule},
+		"the box shape in a workload namespace":   {configMap(workload, render.BoxShapeName, managedBy), configMapRule},
+		"the box shape in no company's namespace": {configMap(other, render.BoxShapeName, managedBy), configMapRule},
+		"another ConfigMap in a boxes namespace":  {configMap(boxes, "settings", managedBy), configMapRule},
 		"a class's ConfigMap in no company's namespace": {
 			configMap(other, "settings", classObject), configMapRule,
 		},
 		"an unlabelled ConfigMap": {
-			configMap(boxes, boxLimits, nil), "the operator writes only objects labelled",
+			configMap(boxes, render.BoxShapeName, nil), "the operator writes only objects labelled",
 		},
 	} {
 		t.Run("refuses "+name, func(t *testing.T) {

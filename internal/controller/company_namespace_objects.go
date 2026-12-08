@@ -109,9 +109,9 @@ func classObjects(mapper meta.RESTMapper, class *crewletaiv1alpha1.EngineClass) 
 				continue
 			}
 			if list.component == crewletaiv1alpha1.NamespaceComponentBoxes && gvk.Group == "" && gvk.Kind == "ConfigMap" &&
-				slices.Contains([]string{boxLimitsName, boxShapeName}, obj.GetName()) {
+				obj.GetName() == boxShapeName {
 				refusal.findings = append(refusal.findings, fmt.Sprintf("%s takes the name of a ConfigMap the operator "+
-					"keeps in the boxes namespace: the company's box ceilings, or the shape every box pod must have", at))
+					"keeps in the boxes namespace: the shape every box pod must have", at))
 				continue
 			}
 			if crewletaiv1alpha1.NamespaceObjectKindRefused(gvk.Group, gvk.Kind) {

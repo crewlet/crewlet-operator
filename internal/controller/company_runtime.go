@@ -685,6 +685,7 @@ func (r *CompanyReconciler) finalize(ctx context.Context, c *crewletaiv1alpha1.C
 
 	// A shipper holds the data volume mounted: it stops before the engine.
 	r.backups().forget(c.UID)
+	r.boxesNotices().forget(c.UID)
 	if err := r.deleteBackupJobs(ctx, c); err != nil {
 		return ctrl.Result{}, err
 	}

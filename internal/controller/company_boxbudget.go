@@ -54,15 +54,11 @@ const (
 // kubelet stops a pod past its deadline with it.
 const boxPodGraceSeconds = 30
 
-// boxBudgetCeiling names the budget in limits.json, for the engine's words.
-const boxBudgetCeiling = "budget"
-
 // boxBudgetJudgement is how a Company's box budget stands as of one instant.
 type boxBudgetJudgement struct {
-	// set is whether the Company sets a budget; judged whether it could be
-	// judged, and closed whether the quota is closed.
-	set, judged, closed bool
-	reason, message     string
+	// closed is whether the quota is closed.
+	closed          bool
+	reason, message string
 	// left is what was left before what the totals added since: remaining's
 	// amount, or limit.
 	left int64
@@ -71,9 +67,16 @@ type boxBudgetJudgement struct {
 	admit *int64
 	// status is status.boxBudget, unset where it was not judged.
 	status crewletaiv1alpha1.BoxBudgetStatus
-	// ceilings and observedAt are what spec.boxLimit reports to the engine.
+	// ceilings and observedAt are what spec.boxLimit reports to the
+	// company's members (boxesNotice).
 	ceilings   []boxLimitCeiling
 	observedAt *metav1.Time
+}
+
+// boxLimitCeiling is one of spec.boxLimit's ceilings, as it is.
+type boxLimitCeiling struct {
+	Name, Limit, Spent, Committed string
+	Reached                       bool
 }
 
 // boxUnits are units of the engine's box meters, by meter.
@@ -224,7 +227,7 @@ func judgeBudget(
 		}
 	}
 
-	j := boxBudgetJudgement{set: true, judged: true, left: left, status: crewletaiv1alpha1.BoxBudgetStatus{
+	j := boxBudgetJudgement{left: left, status: crewletaiv1alpha1.BoxBudgetStatus{
 		JudgedAt: &metav1.Time{Time: now}, Charged: new(charged.Int64()), Committed: new(committed.Int64()),
 		Unread: new(unread.Int64()), Available: new(available.Int64()),
 	}}
@@ -262,7 +265,7 @@ func judgeBudget(
 // unjudgedBoxBudget is a budget that cannot be judged, for why: the quota
 // closes.
 func unjudgedBoxBudget(why string) boxBudgetJudgement {
-	return boxBudgetJudgement{set: true, closed: true, reason: crewletaiv1alpha1.ReasonBudgetUnjudged,
+	return boxBudgetJudgement{closed: true, reason: crewletaiv1alpha1.ReasonBudgetUnjudged,
 		message: why + " The boxes namespace's quota lets no new box pod start until the budget can be " +
 			"judged; boxes already running finish."}
 }
@@ -479,7 +482,7 @@ func (r *CompanyReconciler) holdBoxBudget(
 	if err := r.Apply(ctx, quota, client.FieldOwner(FieldOwner), client.ForceOwnership); err != nil {
 		return nil, errors.Join(listErr, fmt.Errorf("applying the quota of the Company's boxes namespace: %w", err))
 	}
-	recordBoxBudget(c, &judged)
+	r.recordBoxes(ctx, c, governing, &judged)
 	return &judged, listErr
 }
 

@@ -14,7 +14,7 @@ rules:
   verbs: [create, patch]
 # An EngineClass with boxPods (ADR-0014): the manager binds
 # crewlet-box-engine to a company's engine in its boxes namespace without
-# holding the role's rights itself, and keeps the box limits ConfigMap there.
+# holding the role's rights itself, and keeps the box shape ConfigMap there.
 # manager-writes holds both to the boxes namespaces it created.
 - apiGroups: [rbac.authorization.k8s.io]
   resources: [rolebindings]

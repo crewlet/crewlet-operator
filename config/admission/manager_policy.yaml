@@ -15,7 +15,7 @@
 # ResourceQuota, a LimitRange or a policy over a whole namespace goes only into
 # a namespace it created for a company (ADR-0009). In a company's boxes
 # namespace it binds crewlet-box-engine to that company's engine alone, keeps
-# the box limits and box shape ConfigMaps, and deletes the engine's box pods
+# the box shape ConfigMap, and deletes the engine's box pods
 # and Secrets (ADR-0014); any other ConfigMap it writes is a class's object in a company's
 # namespace (ADR-0011). It is in-tree admission (no webhook) and matches the manager's
 # ServiceAccount only. Reading every Secret stays possible: see
@@ -225,15 +225,15 @@ spec:
       'rolebindings ' + request.namespace + '/' + request.name +
       ": the operator binds only ClusterRole crewlet-box-engine, as RoleBinding crewlet-box-engine in a company's boxes " +
       "namespace, to that company's engine ServiceAccount in its workload namespace"
-  # A ConfigMap is a company's box limits or box shape, in its boxes
-  # namespace, or a class's object, in one of its namespaces.
+  # A ConfigMap is a company's box shape, in its boxes namespace, or a
+  # class's object, in one of its namespaces.
   - expression: >-
       request.resource.resource != 'configmaps' ||
-      (variables.boxesNamespace && request.name in ['crewlet-box-limits', 'crewlet-box-shape']) ||
+      (variables.boxesNamespace && request.name == 'crewlet-box-shape') ||
       (variables.companyNamespace && variables.labels[?'crewlet.ai/role'].orValue('') == 'object')
     messageExpression: >-
       'configmaps ' + request.namespace + '/' + request.name +
-      ": the operator writes only the ConfigMaps crewlet-box-limits and crewlet-box-shape in a company's boxes " +
+      ": the operator writes only the ConfigMap crewlet-box-shape in a company's boxes " +
       "namespace, and a class's objects in a namespace it created for a company"
 ---
 apiVersion: admissionregistration.k8s.io/v1

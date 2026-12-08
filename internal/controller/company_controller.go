@@ -82,8 +82,9 @@ type CompanyReconciler struct {
 
 	// Engines reaches a Company's engine, for the company document a
 	// preflight validates beside crewlet.yaml and, through the operate
-	// routes, for its scheduled backups. Unset, a preflight validates
-	// crewlet.yaml alone and no backup is taken.
+	// routes, for its scheduled backups and the notice that tells its members
+	// why its boxes are closed. Unset, a preflight validates crewlet.yaml
+	// alone, no backup is taken and no notice written.
 	Engines EngineResolver
 
 	// Clock is the time the backup schedule and the box budget keep; unset,
@@ -103,6 +104,11 @@ type CompanyReconciler struct {
 	// (vaultBackoff()).
 	retries     *vaultRetries
 	retriesOnce sync.Once
+
+	// noticeLooks are the last looks at each Company's boxes notice
+	// (boxesNotices()).
+	noticeLooks *boxesNotices
+	noticesOnce sync.Once
 }
 
 // Writes use server-side apply or patch, never update, so no rule grants

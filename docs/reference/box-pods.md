@@ -68,7 +68,6 @@ so that it can withdraw a grant whatever stopped the reconciles that made it
 |---|---|---|
 | `pods` | `get`, `list`, `watch`, `create`, `delete` | a box's life |
 | `secrets` | `get`, `create` | each box's Secret, which goes with its pod |
-| `configmaps`, named `crewlet-box-limits` | `get` | why the operator closed the boxes (below) |
 | `pods.metrics.k8s.io` | `list` | each box's CPU and memory, which the engine counts |
 
 Nothing else: no `pods/exec`, `pods/attach`, `pods/portforward`,
@@ -149,9 +148,8 @@ Company. The engine reads some of them and changes none.
 - **ConfigMap** `crewlet-box-shape`: the shape every box pod must have, from
   the class's `boxPods`, which the [box pods policy](#the-box-pods-policy)
   reads. The operator writes it before it grants the engine the namespace.
-- **ConfigMap** `crewlet-box-limits`: why the operator closed the boxes,
-  from the Company's box budget (below). Both names are the operator's in a boxes namespace: a class's
-  `spec.objects` may not use them there.
+  Its name is the operator's in a boxes namespace: a class's `spec.objects`
+  may not use it there.
 
 ## The cell the engine is given
 
@@ -581,29 +579,41 @@ does not hold ([Multi-tenancy](../guides/multi-tenancy.md)). Whatever writes
 the budget keeps `limit`, `rates` and `remaining` in step, since the operator
 reads them as one.
 
-The operator writes the ConfigMap `crewlet-box-limits` in the boxes
-namespace, key `limits.json`, for the engine to read. The budget is one
-ceiling named `budget`: `limit` is what was left, `spent` what was charged,
-and `committed` the committed and unread together, each a base-10 integer
-string, and `reached` whether it pays for no new box. A budget that cannot be
-judged writes no ceiling, and `observed_at` is when the engine read the
-totals:
+While the quota is closed, the operator tells the company's members why with
+one notice of its own on the engine's limits record, written through the
+operate routes ([Notices](https://github.com/crewlet/crewlet/blob/main/docs/guides/operate.md#notices)),
+which every member sees as a banner on the dashboard. Its title names the
+reason, and its body what the budget is, or the box limit's ceilings and
+when their figures were read:
 
 ```json
-{
-  "closed": true,
-  "ceilings": [
-    {"name": "budget", "limit": "40000", "spent": "28000", "committed": "8160", "reached": true}
-  ],
-  "observed_at": "2026-12-05T10:00:00Z"
-}
+{"id": "crewlet-operator-boxes", "kind": "limit", "severity": "warning",
+ "title": "Agent work that needs a box is paused: the box budget is spent",
+ "body": "The company's box budget, 40000 when last read, has no room left for another box. No new box starts until boxes open again: runs already in a box finish, and runs waiting for one start once boxes open."}
 ```
+
+- **Written when it moves.** Its words name nothing that moves while the
+  quota stays closed (what running boxes are charged and commit is in
+  `status.boxBudget`), so the operator writes the record when the quota
+  closes, its reason changes or the budget or limit moves, and removes its
+  notice once the quota opens. It reads the record again every five minutes
+  while nothing moves, so a notice a restore or another writer dropped comes
+  back.
+- **The record is shared.** Each write reads it first and writes back the
+  people and agent seat limits and every other writer's notice as read,
+  leaves the storage limit out, which the engine keeps, and is made again
+  from a fresh read where another write landed first (`409 stale_version`),
+  three times at most at one look.
+- **Where nobody is told.** `BoxesOpen`'s message says whether the members
+  are shown why. They are not where the class sets no `spec.operate`, the
+  engine announces no `operate.notices`, or the record already holds six
+  notices of other writers, the most it takes; nor until the engine runs
+  (`RuntimeReady`) or its record can be written.
 
 When the quota refuses a box, the engine holds the run, as for a provider
 that is not available, and tries again later: room comes back when a box
-ends, and a budget reopens without a person. Where `closed` is true the
-held run's message names the budget and its figures. Kubernetes'
-quota is the enforcement; the engine's reading is for its message alone.
+ends, and a budget reopens without a person. Kubernetes' quota is the
+enforcement; the notice is for the members alone.
 
 ### A box limit
 
@@ -616,7 +626,7 @@ spec:
   boxLimit:
     pods: 3                          # the most box pods the quota admits at once, running ones included
     expiresAt: "2026-12-05T10:05:00Z" # renewed before then, or the quota closes
-    ceilings:                        # optional, at most 8: passed to the engine as they are
+    ceilings:                        # optional, at most 8: named in the members' notice as they are
       - {name: compute, limit: "40000", spent: "28000", committed: "8160", reached: false}
     observedAt: "2026-12-05T10:00:00Z" # when the ceilings' figures were read; optional
 ```
@@ -628,9 +638,9 @@ spec:
   operator closes the quota (`LimitExpired`) within a minute and keeps it
   closed until the limit is renewed or removed, so a writer that stops
   closes the boxes rather than leaving them as it last set them.
-- **ceilings** go into `limits.json` after the budget's ceiling, as they are,
-  and `observedAt` becomes its `observed_at` where no budget's totals do. The
-  engine uses them for its message alone.
+- **ceilings** are named in the notice as they are, as many as its body
+  holds, with `observedAt` as when their figures were read. The operator
+  enforces nothing from them.
 
 With a budget as well, the narrower of the two holds, and a quota the budget
 closes keeps the budget's reason. Boxes already running finish either way.
@@ -643,8 +653,9 @@ When the class stops setting `boxPods`, the operator withdraws the grant and
 removes what was made under it: the RoleBinding first, so the engine makes
 nothing more there, then every pod and Secret in the boxes namespace with
 the labels `app.kubernetes.io/managed-by: crewlet` and
-`app.kubernetes.io/component: box`, and the ConfigMaps `crewlet-box-shape`
-and `crewlet-box-limits`, each deleted by its UID. A pod already being deleted is not deleted again,
+`app.kubernetes.io/component: box`, and the ConfigMap `crewlet-box-shape`,
+each deleted by its UID, and then its notice on the engine's limits record,
+once the engine runs. A pod already being deleted is not deleted again,
 and keeps its own grace period. The operator removes the grant's record once
 a fresh look finds none of it left, so a grant is withdrawn even where every
 reconcile since it was made stopped short. Until then the Company reports

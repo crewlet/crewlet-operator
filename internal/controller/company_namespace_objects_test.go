@@ -139,8 +139,6 @@ func TestClassObjectsRefuseWhatTheSchemaCannotSee(t *testing.T) {
 			obj.Object["status"] = map[string]any{"ready": true}
 		}), "objects[1] (ConfigMap " + policyName + ") sets metadata.finalizers and status", false},
 		{"too many bytes", big, fmt.Sprintf("objects[1] holds %d bytes", len(big.Manifest.Raw)), false},
-		{"the box ceilings' name", objectOf(configMapGVK, boxLimitsName),
-			"objects[1] (ConfigMap " + boxLimitsName + ") takes the name of a ConfigMap the operator keeps", false},
 		{"the box shape's name", objectOf(configMapGVK, boxShapeName),
 			"objects[1] (ConfigMap " + boxShapeName + ") takes the name of a ConfigMap the operator keeps", false},
 	} {
@@ -156,8 +154,8 @@ func TestClassObjectsRefuseWhatTheSchemaCannotSee(t *testing.T) {
 		}
 	}
 
-	if _, refusal, err := classObjects(mapper, class([]crewletaiv1alpha1.NamespaceObject{objectOf(configMapGVK, boxLimitsName)}, nil)); len(refusal.findings) > 0 || err != nil {
-		t.Errorf("the workload namespace may not hold a ConfigMap named %s: %v, %v", boxLimitsName, refusal.findings, err)
+	if _, refusal, err := classObjects(mapper, class([]crewletaiv1alpha1.NamespaceObject{objectOf(configMapGVK, boxShapeName)}, nil)); len(refusal.findings) > 0 || err != nil {
+		t.Errorf("the workload namespace may not hold a ConfigMap named %s: %v, %v", boxShapeName, refusal.findings, err)
 	}
 
 	shared := class([]crewletaiv1alpha1.NamespaceObject{objectOf(corev1.SchemeGroupVersion.WithKind("Secret"), policyName)}, nil)

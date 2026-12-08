@@ -1586,8 +1586,8 @@ the cell that signs in with a login kept on the engine host.
 
 The operator keeps every bound the engine works within, on every reconcile:
 
-- **Rights.** It binds the ClusterRole `crewlet-box-engine` (pods, their
-  per-run Secrets and the ConfigMap `crewlet-box-limits`, read only) to the
+- **Rights.** It binds the ClusterRole `crewlet-box-engine` (pods and their
+  per-run Secrets) to the
   engine's ServiceAccount with the RoleBinding `crewlet-box-engine` in the
   boxes namespace alone, recorded first on the namespace as
   `crewlet.ai/box-engine-grant`. The manager needs the company namespace
@@ -1615,18 +1615,23 @@ The operator keeps every bound the engine works within, on every reconcile:
   `status.boxBudget`. It sizes the quota's pods to the boxes what is
   available pays a whole run for; once that is none, or the budget cannot be
   judged, it closes the quota to new boxes (`BoxesOpen=False`, `BudgetSpent`
-  or `BudgetUnjudged`), running ones finish, and it writes the budget into
-  `crewlet-box-limits` for the engine to say why a run waits. A Company may
+  or `BudgetUnjudged`), and running ones finish. A Company may
   also set `spec.boxLimit`, a number of box pods with a lease that another
   controller judges and renews; the quota holds to it, the narrower of the
   two, and closes once the lease lapses (`LimitReached` or `LimitExpired`).
+- **Notice.** The engine holds a run a closed quota refuses as it holds one
+  a full quota has no room for, and says nothing of why. So while the quota
+  is closed the operator tells the company's members, with one
+  [notice](https://github.com/crewlet/crewlet/blob/main/docs/guides/operate.md#notices)
+  on the engine's limits record, through the operate routes, and removes it
+  once the quota opens; `BoxesOpen` says whether they are told.
 - **Sweep.** It deletes what an engine that was away left: the Secret of a
   box pod that finished more than ten minutes ago, the pod a day after it
   finished, so the engine can still count it, and a pod still pending fifteen
   minutes after its creation.
 
 When the class stops setting `boxPods`, the operator withdraws the grant and
-deletes the box pods, their Secrets and its two ConfigMaps; when the Company
+deletes the box pods, their Secrets, its ConfigMap and its notice; when the Company
 is deleted it does the same once the engine has stopped, and keeps the Company
 and the boxes namespace until no box pod is left. Neither ever removes a
 finalizer: an object a finalizer holds stays until the finalizer's owner

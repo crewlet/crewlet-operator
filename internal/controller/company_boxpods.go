@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -35,10 +34,9 @@ import (
 // in the company's boxes namespace (ADR-0014, docs/reference/box-pods.md).
 // The operator grants the engine's ServiceAccount the ClusterRole
 // BoxEngineRole there alone, closes the namespace's quota while the Company's
-// box budget has none left (company_boxbudget.go), writes the budget for the
-// engine to read, and
-// removes box pods whose engine is gone. Every name below is part of the
-// contract with the engine, admission and a meter.
+// box budget has none left (company_boxbudget.go), tells the company's members
+// why (company_boxnotice.go), and removes box pods whose engine is gone. Every
+// name below is part of the contract with the engine, admission and a meter.
 const (
 	// BoxEngineRole is the ClusterRole that holds what an engine may do in
 	// its boxes namespace, granting nothing until bound there; it is also
@@ -52,11 +50,6 @@ const (
 	// are gone, so a grant is withdrawn whatever stopped the reconciles
 	// that made it.
 	boxEngineGrantAnnotation = "crewlet.ai/box-engine-grant"
-
-	// boxLimitsName is the ConfigMap the engine reads why its boxes are
-	// closed from, and boxLimitsKey its key.
-	boxLimitsName = "crewlet-box-limits"
-	boxLimitsKey  = "limits.json"
 
 	// boxShapeName is the ConfigMap the operator writes the shape every box
 	// pod must have into, which the admission policy crewlet-operator-box-pods
@@ -180,72 +173,21 @@ func withQuantity(list corev1.ResourceList, name corev1.ResourceName, q resource
 	return list
 }
 
-// boxLimits is limits.json, which the engine reads to say why a run is held
-// back. Amounts are decimal strings.
-type boxLimits struct {
-	Closed     bool              `json:"closed"`
-	Ceilings   []boxLimitCeiling `json:"ceilings"`
-	ObservedAt string            `json:"observed_at,omitempty"`
-}
-
-type boxLimitCeiling struct {
-	Name      string `json:"name"`
-	Limit     string `json:"limit"`
-	Spent     string `json:"spent,omitempty"`
-	Committed string `json:"committed,omitempty"`
-	Reached   bool   `json:"reached"`
-}
-
-// boxLimitsJSON is limits.json for c's budget and limit as j judged them: the
-// budget as a ceiling where it was judged, none where it could not be, then
-// the limit's ceilings as they are. observed_at is when the engine read the
-// totals, or else when the limit's figures were read, never when the operator
-// wrote them.
-func boxLimitsJSON(c *crewletaiv1alpha1.Company, j *boxBudgetJudgement) ([]byte, error) {
-	limits := boxLimits{Closed: j.closed, Ceilings: []boxLimitCeiling{}}
-	if j.judged {
-		limits.Ceilings = append(limits.Ceilings, boxLimitCeiling{
-			Name: boxBudgetCeiling, Limit: strconv.FormatInt(j.left, 10),
-			Spent:     strconv.FormatInt(deref(j.status.Charged), 10),
-			Committed: strconv.FormatInt(deref(j.status.Committed)+deref(j.status.Unread), 10),
-			Reached:   j.closed,
-		})
-	}
-	limits.Ceilings = append(limits.Ceilings, j.ceilings...)
-	if at := c.Status.UsageTotals.ObservedAt; j.set && at != nil {
-		limits.ObservedAt = at.UTC().Format(time.RFC3339)
-	} else if j.observedAt != nil {
-		limits.ObservedAt = j.observedAt.UTC().Format(time.RFC3339)
-	}
-	out, err := json.Marshal(limits)
-	if err != nil {
-		return nil, fmt.Errorf("encoding the box limits of Company %s/%s: %w", c.Namespace, c.Name, err)
-	}
-	return out, nil
-}
-
 // boxGuards are the guards of the Company's boxes namespace that follow its
 // class's box pods and its budget as j judged it: the quota, and under box
 // pods the shape the admission policy holds every box pod to
-// (boxShapeName), written before the engine is granted the namespace, and the
-// ConfigMap the engine reads the budget from.
+// (boxShapeName), written before the engine is granted the namespace.
 func boxGuards(
 	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, boxes string, j *boxBudgetJudgement,
-) ([]runtime.ApplyConfiguration, error) {
-	guards := make([]runtime.ApplyConfiguration, 0, 3)
-	guards = append(guards, guardQuota(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes, boxesQuota(class, j)))
+) []runtime.ApplyConfiguration {
+	guards := []runtime.ApplyConfiguration{
+		guardQuota(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes, boxesQuota(class, j)),
+	}
 	if !render.UsesBoxPods(class) {
-		return guards, nil
+		return guards
 	}
-	limits, err := boxLimitsJSON(c, j)
-	if err != nil {
-		return nil, err
-	}
-	labels := guardLabels(c, crewletaiv1alpha1.NamespaceComponentBoxes)
-	return append(guards,
-		corev1ac.ConfigMap(boxShapeName, boxes).WithLabels(labels).WithData(render.BoxShape(class)),
-		corev1ac.ConfigMap(boxLimitsName, boxes).WithLabels(labels).
-			WithData(map[string]string{boxLimitsKey: string(limits)})), nil
+	return append(guards, corev1ac.ConfigMap(boxShapeName, boxes).
+		WithLabels(guardLabels(c, crewletaiv1alpha1.NamespaceComponentBoxes)).WithData(render.BoxShape(class)))
 }
 
 // keepBoxBudget holds a Company its class does not accept to its box budget:
@@ -274,16 +216,12 @@ func (r *CompanyReconciler) keepBoxBudget(
 		}
 		judged = &fresh
 	}
-	guards, err := boxGuards(c, governing, boxes, judged)
-	if err != nil {
-		return 0, err
-	}
-	for _, obj := range guards {
+	for _, obj := range boxGuards(c, governing, boxes, judged) {
 		if err := r.Apply(ctx, obj, client.FieldOwner(FieldOwner), client.ForceOwnership); err != nil {
 			return 0, fmt.Errorf("applying a guard of the Company's boxes namespace: %w", err)
 		}
 	}
-	recordBoxBudget(c, judged)
+	r.recordBoxes(ctx, c, governing, judged)
 	return boxPodsResync, r.sweepBoxPods(ctx, boxes)
 }
 
@@ -297,7 +235,7 @@ func (r *CompanyReconciler) reconcileBoxEngine(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 ) (*held, time.Duration, error) {
 	if !render.UsesBoxPods(class) {
-		left, err := r.withdrawBoxEngine(ctx, c)
+		left, err := r.withdrawBoxEngine(ctx, c, class)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -439,11 +377,14 @@ type grantLeft struct {
 
 // withdrawBoxEngine withdraws the engine's grant from the Company's boxes
 // namespace once its class has no box pods, with the box pods and Secrets the
-// engine made there and the operator's ConfigMap (removeBoxEngine), and the
+// engine made there and the operator's ConfigMap (removeBoxEngine), then the
+// operator's notice on the engine's limits record under class, and the
 // grant's record once a fresh look finds none of it left. The record and
 // BoxesOpen are kept until then: without either there is no grant to look
 // for.
-func (r *CompanyReconciler) withdrawBoxEngine(ctx context.Context, c *crewletaiv1alpha1.Company) (grantLeft, error) {
+func (r *CompanyReconciler) withdrawBoxEngine(
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+) (grantLeft, error) {
 	boxes := c.Status.Namespaces.Boxes
 	if boxes == "" {
 		return grantLeft{}, nil
@@ -463,8 +404,9 @@ func (r *CompanyReconciler) withdrawBoxEngine(ctx context.Context, c *crewletaiv
 	}
 	grantee := cmp.Or(recorded[boxEngineGrantAnnotation], "the Company's engine")
 	lead := fmt.Sprintf("The class has no box pods, so the operator removes what %s was granted and made in the "+
-		"Company's boxes namespace %s (RoleBinding %s, its box pods and Secrets, and ConfigMaps %s and %s), and keeps "+
-		"the grant's record until all of it is gone", grantee, boxes, BoxEngineRole, boxLimitsName, boxShapeName)
+		"Company's boxes namespace %s (RoleBinding %s, its box pods and Secrets, and ConfigMap %s) and its notice %s "+
+		"on the engine's limits record, and keeps the grant's record until all of it is gone", grantee, boxes,
+		BoxEngineRole, boxShapeName, boxesNoticeID)
 	left, err := r.removeBoxEngine(ctx, boxes, lead)
 	switch {
 	case apierrors.IsForbidden(err):
@@ -473,6 +415,10 @@ func (r *CompanyReconciler) withdrawBoxEngine(ctx context.Context, c *crewletaiv
 			"companyNamespaces.enabled, or config/company-namespaces).", lead, ended(err.Error()))}, nil
 	case err != nil || left.message != "":
 		return left, err
+	}
+	if notice := r.keepBoxesNotice(ctx, c, class, nil); !notice.done {
+		return grantLeft{again: boxPodsResync, message: fmt.Sprintf("%s. Notice %s may still be on the record: %s",
+			lead, boxesNoticeID, ended(notice.why))}, nil
 	}
 	return grantLeft{}, r.recordBoxEngineGrant(ctx, boxes, recorded, "")
 }
@@ -511,7 +457,7 @@ func (r *CompanyReconciler) releaseBoxes(ctx context.Context, c *crewletaiv1alph
 }
 
 // removeBoxEngine deletes the engine's grant in the boxes namespace, the box
-// pods and Secrets it made there and the operator's ConfigMaps, and says what
+// pods and Secrets it made there and the operator's ConfigMap, and says what
 // a fresh look still finds, after lead, which says why: zero once all is
 // gone. A refusal of the manager's rights is the caller's to report.
 func (r *CompanyReconciler) removeBoxEngine(ctx context.Context, boxes, lead string) (grantLeft, error) {
@@ -578,9 +524,9 @@ func removing(lead string, left []boxLeft, now time.Time) grantLeft {
 
 // boxPodsLeft reads, from the API server, the operator's grant in the boxes
 // namespace, every box pod and Secret the engine made there and the
-// operator's ConfigMaps, deleting each where remove is set (the grant first,
+// operator's ConfigMap, deleting each where remove is set (the grant first,
 // so the engine makes nothing more there), and names them. An object of the
-// grant's or a ConfigMap's name that is not the operator's is not its to
+// grant's or the ConfigMap's name that is not the operator's is not its to
 // remove. A pod already being deleted is not deleted again.
 func (r *CompanyReconciler) boxPodsLeft(ctx context.Context, boxes string, remove bool) ([]boxLeft, error) {
 	var left []boxLeft
@@ -622,10 +568,9 @@ func (r *CompanyReconciler) boxPodsLeft(ctx context.Context, boxes string, remov
 			return nil, err
 		}
 	}
-	for _, name := range []string{boxShapeName, boxLimitsName} {
-		if err := r.dropOperatorObject(ctx, boxes, corev1.SchemeGroupVersion.WithKind("ConfigMap"), name, drop); err != nil {
-			return nil, err
-		}
+	if err := r.dropOperatorObject(ctx, boxes, corev1.SchemeGroupVersion.WithKind("ConfigMap"), boxShapeName,
+		drop); err != nil {
+		return nil, err
 	}
 	return left, nil
 }
