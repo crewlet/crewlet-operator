@@ -1,6 +1,10 @@
 package engine
 
-import "time"
+import (
+	"encoding/json"
+	"slices"
+	"time"
+)
 
 // tokenLoginPrefix is the class of a Tier A token's login.
 const tokenLoginPrefix = "token:"
@@ -533,6 +537,104 @@ type UsageTotals struct {
 type UsageMeter struct {
 	Name  string
 	Total int64
+}
+
+// FeatureNotices is the operate feature an engine announces when its limits
+// record, GET and PUT /operate/v1/limits, carries notices to the company's
+// members.
+const FeatureNotices = "operate.notices"
+
+// MaxNotices is the most notices the limits record holds: a write past it is
+// refused 400 invalid.
+const MaxNotices = 6
+
+// Limits is the company's limits record as far as the operator reads and
+// writes it back (Client.Limits, Client.SetLimits): the people and agent
+// seat limits, nil where none is set, which a write must carry as read, and
+// every notice, whoever wrote it, at Version, 0 before any write.
+type Limits struct {
+	MaxPeople, MaxAgentSeats *int64
+	Notices                  []Notice
+	Version                  uint64
+}
+
+// NoticeKind is what a notice is about; NoticeSeverity how strongly the
+// dashboard draws it.
+type (
+	NoticeKind     string
+	NoticeSeverity string
+)
+
+// The kind and severity the operator writes. The engine takes the kinds
+// maintenance, limit, billing and general, and the severities info, warning
+// and critical; another writer's are kept as they are (Notice).
+const (
+	NoticeLimit     NoticeKind     = "limit"
+	SeverityWarning NoticeSeverity = "warning"
+)
+
+// The bounds of a notice, in bytes as the engine stores it: JSON, where `<`,
+// `>`, `&` and a control byte each take six.
+const (
+	MaxNoticeTitleBytes = 200
+	MaxNoticeBodyBytes  = 1000
+)
+
+// Notice is one notice of the limits record, which every member of the
+// company sees on the dashboard until EndsAt or a write removes it. ID is its
+// writer's key: 1 to 64 of a-z, 0-9, `_` and `-`, once per record.
+type Notice struct {
+	ID       string
+	Kind     NoticeKind
+	Severity NoticeSeverity
+	Title    string
+	Body     string
+	EndsAt   *time.Time
+
+	// raw is the notice as the engine answered it, written back verbatim, so
+	// a write keeps another writer's notice whole, members this client does
+	// not know included.
+	raw json.RawMessage
+}
+
+// noticeJSON is a notice's members on the wire.
+type noticeJSON struct {
+	ID       string         `json:"id"`
+	Kind     NoticeKind     `json:"kind"`
+	Severity NoticeSeverity `json:"severity"`
+	Title    string         `json:"title"`
+	Body     string         `json:"body,omitempty"`
+	EndsAt   *time.Time     `json:"ends_at,omitempty"`
+}
+
+// MarshalJSON writes a notice the engine answered as it answered it, and one
+// built here from its fields.
+func (n *Notice) MarshalJSON() ([]byte, error) {
+	if n.raw != nil {
+		return n.raw, nil
+	}
+	return json.Marshal(noticeJSON{ID: n.ID, Kind: n.Kind, Severity: n.Severity, Title: n.Title, Body: n.Body,
+		EndsAt: n.EndsAt})
+}
+
+// UnmarshalJSON reads a notice's fields and keeps it whole for MarshalJSON.
+func (n *Notice) UnmarshalJSON(data []byte) error {
+	var fields noticeJSON
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	*n = Notice{ID: fields.ID, Kind: fields.Kind, Severity: fields.Severity, Title: fields.Title, Body: fields.Body,
+		EndsAt: fields.EndsAt, raw: slices.Clone(data)}
+	return nil
+}
+
+// Same reports whether n and other say the same thing: their fields, however
+// either was spelled on the wire.
+func (n *Notice) Same(other *Notice) bool {
+	sameEnd := n.EndsAt == nil && other.EndsAt == nil ||
+		n.EndsAt != nil && other.EndsAt != nil && n.EndsAt.Equal(*other.EndsAt)
+	return n.ID == other.ID && n.Kind == other.Kind && n.Severity == other.Severity && n.Title == other.Title &&
+		n.Body == other.Body && sameEnd
 }
 
 // Fleet is the engine's view of its fleet: the live nodes, the seat leases and
