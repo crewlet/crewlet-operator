@@ -3,6 +3,7 @@ package crd_test
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -1357,13 +1358,13 @@ func TestSandboxSettingsValidation(t *testing.T) {
 			mutate: sandbox(v1.SandboxSettings{DefaultPauseTTLSeconds: new(int32(0))}),
 		},
 		{
-			name:   "a default round cap at Crewlet's ceiling of 1000 is accepted",
-			mutate: sandbox(v1.SandboxSettings{DefaultMaxTurns: new(int32(1000))}),
+			name:   "a default round cap of any size is accepted",
+			mutate: sandbox(v1.SandboxSettings{DefaultMaxTurns: new(int32(math.MaxInt32))}),
 		},
 		{
-			name:   "a default round cap past Crewlet's ceiling of 1000 is refused",
-			mutate: sandbox(v1.SandboxSettings{DefaultMaxTurns: new(int32(1001))}),
-			want:   "spec.sandbox.defaultMaxTurns in body should be less than or equal to 1000",
+			name:   "a negative default round cap is refused",
+			mutate: sandbox(v1.SandboxSettings{DefaultMaxTurns: new(int32(-1))}),
+			want:   "spec.sandbox.defaultMaxTurns in body should be greater than or equal to 0",
 		},
 	})
 
