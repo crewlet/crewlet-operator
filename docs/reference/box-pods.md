@@ -67,7 +67,7 @@ so that it can withdraw a grant whatever stopped the reconciles that made it
 | Resources | Verbs | Why |
 |---|---|---|
 | `pods` | `get`, `list`, `watch`, `create`, `delete` | a box's life |
-| `pods/exec` | `create`, `get` | every command, read and write in a box; an API server before 1.35 authorises an exec over WebSocket as `get` |
+| `pods/exec` | `create` | every command, read and write in a box |
 | `secrets` | `create` | each box's Secret, which goes with its pod |
 | `pods.metrics.k8s.io` | `list` | each box's CPU and memory, which the engine counts |
 
