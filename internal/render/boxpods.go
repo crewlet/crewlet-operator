@@ -14,11 +14,7 @@ import (
 // A class's spec.boxPods places every executor run of its companies in
 // Crewlet's kubernetes cell: a pod the company's engine starts in the
 // company's boxes namespace, inside guards the operator owns, and drives
-// over the remote box protocol (ADR-0014, docs/reference/box-pods.md).
-
-// BoxPort is the port a box pod's helper serves the remote box protocol on,
-// which the engine pods dial and the boxes namespace's policy admits them to.
-const BoxPort int32 = 8443
+// over the API server's pods/exec (ADR-0014, docs/reference/box-pods.md).
 
 // sandboxKubernetes is Crewlet's kubernetes cell: a box pod the engine starts
 // in the cluster it runs in.

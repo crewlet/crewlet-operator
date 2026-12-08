@@ -20,7 +20,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
-	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
 	networkingv1ac "k8s.io/client-go/applyconfigurations/networking/v1"
 	rbacv1ac "k8s.io/client-go/applyconfigurations/rbac/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -717,9 +716,10 @@ func withBoxEngineToken(
 		WithMountPath(kubeAPIAccessDir).WithReadOnly(true))
 }
 
-// boxPodsEgress admits an engine pod of a class with box pods to its boxes
-// on their port, and to the API server's endpoints it starts them through;
-// nothing for a class without box pods.
+// boxPodsEgress admits an engine pod of a class with box pods to the API
+// server's endpoints, through which it starts its boxes and runs every command
+// in them (pods/exec), so it never connects to a box itself; nothing for a
+// class without box pods.
 func boxPodsEgress(
 	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 ) []*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration {
@@ -732,8 +732,6 @@ func boxPodsEgress(
 		endpoints = append(endpoints, networkingv1ac.NetworkPolicyPeer().WithIPBlock(networkingv1ac.IPBlock().WithCIDR(block)))
 	}
 	return []*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration{
-		networkingv1ac.NetworkPolicyEgressRule().WithPorts(tcpPort(render.BoxPort)).
-			WithTo(namespacesNamed(c.Status.Namespaces.Boxes)),
 		networkingv1ac.NetworkPolicyEgressRule().WithPorts(tcpPort(cmp.Or(api.Port, defaultAPIServerPort))).
 			WithTo(endpoints...),
 	}
@@ -742,14 +740,3 @@ func boxPodsEgress(
 // defaultAPIServerPort is the API server endpoints' port where a class
 // leaves it unset, as the API defaults it.
 const defaultAPIServerPort int32 = 443
-
-// boxesIngress admits the Company's engine pods, data and seat pods alike,
-// to every box pod of its boxes namespace on the box port.
-func boxesIngress(c *crewletaiv1alpha1.Company, workload string) *networkingv1ac.NetworkPolicyIngressRuleApplyConfiguration {
-	from := make([]*networkingv1ac.NetworkPolicyPeerApplyConfiguration, 0, 2)
-	for _, component := range []string{componentData, componentSeats} {
-		from = append(from, namespacesNamed(workload).
-			WithPodSelector(metav1ac.LabelSelector().WithMatchLabels(selectorFor(c, component))))
-	}
-	return networkingv1ac.NetworkPolicyIngressRule().WithPorts(tcpPort(render.BoxPort)).WithFrom(from...)
-}

@@ -119,9 +119,15 @@ rules:
 - apiGroups:
   - ""
   resources:
+  - pods/exec
+  verbs:
+  - create
+  - get
+- apiGroups:
+  - ""
+  resources:
   - secrets
   verbs:
-  - get
   - create
 - apiGroups:
   - metrics.k8s.io

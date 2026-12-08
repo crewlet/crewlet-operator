@@ -43,8 +43,8 @@ one token for it, projected and bound to the pod:
 | Authority | `ca.crt`, the cluster's root certificate, from the `kube-root-ca.crt` ConfigMap |
 | Namespace | `namespace`, from the downward API: the workload namespace |
 
-The engine reads the token file again before every call, since the kubelet
-replaces it. The account's automounted token stays off. A secret store that
+The engine calls the API with client-go, which reads the token file again as
+the kubelet replaces it. The account's automounted token stays off. A secret store that
 trusts this account for anything else must require an audience of its own,
 so the engine's API token is accepted nowhere but the API server.
 
@@ -67,13 +67,14 @@ so that it can withdraw a grant whatever stopped the reconciles that made it
 | Resources | Verbs | Why |
 |---|---|---|
 | `pods` | `get`, `list`, `watch`, `create`, `delete` | a box's life |
-| `secrets` | `get`, `create` | each box's Secret, which goes with its pod |
+| `pods/exec` | `create`, `get` | every command, read and write in a box; an API server before 1.35 authorises an exec over WebSocket as `get` |
+| `secrets` | `create` | each box's Secret, which goes with its pod |
 | `pods.metrics.k8s.io` | `list` | each box's CPU and memory, which the engine counts |
 
-Nothing else: no `pods/exec`, `pods/attach`, `pods/portforward`,
+Nothing else: no `pods/attach`, `pods/portforward`,
 `pods/ephemeralcontainers`, `pods/binding`, `pods/log`, no `patch` or
-`update` of a pod, no `update`, `delete` or `list` of a Secret, no other
-namespace, no node, and no Secret of the workload namespace. The engine
+`update` of a pod, no `get`, `update`, `delete` or `list` of a Secret, no
+other namespace, no node, and no Secret of the workload namespace. The engine
 cannot read or edit the quota, the limit range, the network policies, the
 box shape, the role or its binding. A pod's
 spec cannot change after it is created, and its labels and annotations
@@ -137,10 +138,10 @@ Company. The engine reads some of them and changes none.
   public port and the internet outside the class's excepted blocks and,
   under `boxPods`, outside `boxPods.apiServer.cidrs` too, so a box never
   reaches the API server its engine starts it through; those blocks open no
-  address family of their own. Under `boxPods` it admits the workload
-  namespace's engine pods to a box on TCP 8443. In the workload namespace, `crewlet-boxes-to-engine` admits the
-  boxes to the engine's public port, and the engine pods' policy lets them
-  reach the boxes namespace on TCP 8443 and the API server's endpoints:
+  address family of their own. Nothing reaches a box, its engine included:
+  the engine drives it through the API server. In the workload namespace,
+  `crewlet-boxes-to-engine` admits the boxes to the engine's public port,
+  and the engine pods' policy lets them reach the API server's endpoints:
   `boxPods.apiServer.cidrs` on `boxPods.apiServer.port` (443 unset, 6443 on
   a kubeadm or kind cluster), the addresses and port the `kubernetes`
   Service's EndpointSlice lists, since a NetworkPolicy sees a packet after
@@ -283,8 +284,8 @@ spec:
   containers:
     - name: box
       image: registry.example.com/crewlet-box@sha256:...   # kubernetes.image
-      command: [crewlet, box-serve]
-      ports: [{name: box, containerPort: 8443, protocol: TCP}]
+      command: [sleep, "86400"]            # kubernetes.max_run_seconds
+      env: [{name: HOME, value: /home/user}]
       resources:
         requests: {cpu: 125m, memory: 1024Mi}   # at least kubernetes.default_size, at most kubernetes.ceiling
         limits: {cpu: 8000m, memory: 16384Mi}   # kubernetes.ceiling
@@ -292,9 +293,6 @@ spec:
         allowPrivilegeEscalation: false
         readOnlyRootFilesystem: true
         capabilities: {drop: [ALL]}
-      readinessProbe:
-        tcpSocket: {port: 8443}
-        periodSeconds: 1
       volumeMounts:
         - {name: run, mountPath: /run/crewlet/box, readOnly: true}
         - {name: home, mountPath: /home/user}
@@ -315,35 +313,29 @@ ceiling. Kubernetes adds the box's `ephemeral-storage` request and limit
 from the LimitRange as it admits the pod, before the box pods policy, which
 holds no resources.
 
-The image holds `crewlet` on its `PATH`, `sh`, and the harnesses its seats
-run, and runs as user 10001: an image built from the engine image is one.
+The image holds `sh`, `cat`, `dd`, `wc`, `mv`, `mkdir`, `rm` and `sleep`,
+which the engine works in the box with over exec, beside the container's
+`/proc`, and the harnesses its seats run, and runs as user 10001. Nothing of
+Crewlet goes in it.
 
 ### The per-run Secret
 
 The engine creates it right after the pod, `immutable: true` and owned by the
 pod (an owner reference to its UID, without `blockOwnerDeletion`, so deleting
 the pod deletes it), and the kubelet starts the box only once it exists. It
-carries the pod's four labels. Every value a run is handed lives here and
-never in the pod's spec:
-
-| Key | Holds |
-|---|---|
-| `create.json` | the box as the protocol creates it (`POST /v1/boxes`'s body), the run's environment and credentials among it |
-| `token` | the bearer token the engine presents to the box |
-| `tls.crt`, `tls.key` | a self-signed certificate for the pod's name alone, which the engine pins |
+carries the pod's four labels and one key, `env`: the run's environment, its
+credentials among it, as a file each command sources. The engine writes it
+and never reads it back; none of it is in the pod's spec.
 
 ### How the engine drives a box
 
-The Kubernetes API carries a box's life alone. `crewlet box-serve`, the
-helper in the box, serves Crewlet's
-[remote box protocol](https://github.com/crewlet/crewlet/blob/main/docs/reference/box-protocol.md)
-for that one box over TLS 1.3 on port 8443, with the Secret's certificate, to
-a caller presenting the Secret's token. The helper makes the box from
-`create.json` when it starts, so the pod is ready once the box is. The engine
-dials the pod's IP, checks the certificate against the pod's name, and
-accepts that certificate and no other. Commands, files and output travel
-between the engine and the helper alone; the box calls its engine for tools,
-telemetry and git, as every box does.
+The Kubernetes API carries a box's life and every command in it. The pod's
+container only sleeps out its deadline; the engine runs each command, read
+and write in it as one `pods/exec` of the same `/bin/sh` argv, the script and
+a write's bytes on its stdin, so no command, path or credential reaches the
+API server's URL or audit log. The pod shares its process namespace, so its
+pause process reaps what a command leaves behind. Nothing connects to a box:
+the box calls its engine for tools, telemetry and git, as every box does.
 
 ## The box pods policy
 
@@ -420,12 +412,10 @@ refusal as a configuration error.
 
 ## How a box ends
 
-- **Lease.** The helper keeps the box protocol's lease: while its engine
-  drives the box it touches it, and a box left untouched past the engine's
-  host grace plus a minute (and the pause TTL as well while it is paused) is
-  ended by its helper, which then exits. The pod stops and frees its room in
-  the quota. The lease is housekeeping, not a bound on the box's own code,
-  which runs as the helper's user and could keep it alive.
+- **Its node left.** The engine's box meter ends a box whose engine node has
+  been gone from the fleet for the host grace plus a minute, paused or not:
+  it counts the box to its end and deletes its pod, which frees its room in
+  the quota.
 - **Hard time limit.** `activeDeadlineSeconds` ends a box at
   `max_run_seconds` after it started, paused or not, so the most a box can use
   is known when it starts. With the quota, it is the bound that holds whatever
@@ -433,7 +423,7 @@ refusal as a configuration error.
   its deadline.
 - **Removal.** The engine counts a box to its end and then deletes its pod
   when it is done with the box, and does the same for one it finds ended (its
-  deadline, its helper's exit, an eviction) as soon as it sees it; it reads a
+  deadline, an eviction) as soon as it sees it; it reads a
   pod that ended or is being deleted as a box that is gone. A pod whose end it
   could not count is kept for a later count. The engine gives a pod ten minutes to become ready and
   deletes it if it does not, and deletes at once one that cannot start as

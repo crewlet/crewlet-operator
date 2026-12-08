@@ -241,8 +241,10 @@ cluster provides:
   nodes that run it. Where its `scheduling` adds tolerations, list them in
   `spec.boxPods.tolerations` too: the box pods policy admits only the
   class's;
-- a box image, by digest, that holds `crewlet`, `sh` and the seats'
-  harnesses and runs as user 10001: one built from the engine image is one;
+- a box image, by digest, that holds `sh`, `cat`, `dd`, `wc`, `mv`,
+  `mkdir`, `rm`, `sleep` and the seats' harnesses and runs as user 10001:
+  the engine runs every command in it over `pods/exec`, so nothing of
+  Crewlet goes in it;
 - the API server's endpoints, for `boxPods.apiServer`:
 
 ```bash

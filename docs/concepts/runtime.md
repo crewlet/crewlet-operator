@@ -1547,9 +1547,8 @@ pod of its own in the company's boxes namespace instead, away from the
 engine's keyring and volume
 ([ADR-0014](../../adr/0014-let-a-companys-engine-run-its-boxes-as-pods-in-its-boxes-namespace.md)):
 Crewlet's [kubernetes cell](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#kubernetes-boxes),
-driven over its
-[remote box protocol](https://github.com/crewlet/crewlet/blob/main/docs/reference/box-protocol.md)
-by a helper in the box. It needs `namespaces.mode: PerCompany`, which creates
+whose every command runs over the API server's `pods/exec`, so the box image
+needs nothing of Crewlet. It needs `namespaces.mode: PerCompany`, which creates
 the boxes namespace, whose LimitRange gives every box its size:
 
 ```yaml
@@ -1586,8 +1585,8 @@ the cell that signs in with a login kept on the engine host.
 
 The operator keeps every bound the engine works within, on every reconcile:
 
-- **Rights.** It binds the ClusterRole `crewlet-box-engine` (pods and their
-  per-run Secrets) to the
+- **Rights.** It binds the ClusterRole `crewlet-box-engine` (pods, exec into
+  them and the creation of their per-run Secrets) to the
   engine's ServiceAccount with the RoleBinding `crewlet-box-engine` in the
   boxes namespace alone, recorded first on the namespace as
   `crewlet.ai/box-engine-grant`. The manager needs the company namespace
@@ -1602,11 +1601,11 @@ The operator keeps every bound the engine works within, on every reconcile:
   reads to refuse any pod created in the boxes namespace that does not take
   it, whoever creates it: the engine's token, which code in an engine pod can
   read, starts nothing else.
-- **Network.** The boxes namespace admits the engine pods to a box on TCP
-  8443, and the engine pods may reach their boxes there and the API server
-  at `apiServer`, which `networkPolicy.egress.exceptCIDRs` would otherwise
-  keep them off. A box reaches its engine's public port and nothing else of
-  the engine's, never the API server.
+- **Network.** The engine pods may reach the API server at `apiServer`,
+  which `networkPolicy.egress.exceptCIDRs` would otherwise keep them off, and
+  drive their boxes through it alone: the boxes namespace admits nothing to a
+  box. A box reaches its engine's public port and nothing else of the
+  engine's, never the API server.
 - **Quota and budget.** The boxes namespace's quota bounds how many boxes
   run at once. A Company may set `spec.boxBudget`, a limit and the rates of
   meters on `status.usageTotals`; the operator judges it from those totals,

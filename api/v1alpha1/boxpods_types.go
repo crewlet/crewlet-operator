@@ -13,12 +13,13 @@ import (
 type BoxPodsSettings struct {
 	// image is every box pod's image, pinned by digest (name@sha256:<64 hex
 	// digits>), so every box runs exactly the image that was reviewed. It
-	// holds crewlet on its PATH, sh and the harnesses the seats run, and runs
-	// as user 10001: an image built from the engine image is one. For a seat
-	// with a browser (a Seat's spec.sandbox.browser) it also holds Node.js 22
-	// or later, npm and a Chromium, and each box's npm installs Playwright MCP
-	// into its empty home, from a registry or mirror the boxes reach unless the
-	// image carries the whole locked npm cache. Crewlet's
+	// holds sh, cat, dd, wc, mv, mkdir, rm, sleep and the harnesses the seats
+	// run, and runs as user 10001: the engine runs every command in a box
+	// over pods/exec, so nothing of Crewlet goes in it. For a seat with a
+	// browser (a Seat's spec.sandbox.browser) it also holds Node.js 22 or
+	// later, npm and a Chromium, and each box's npm installs Playwright MCP
+	// into its empty home, from a registry or mirror the boxes reach unless
+	// the image carries the whole locked npm cache. Crewlet's
 	// providers.sandbox.kubernetes.image.
 	// +required
 	// +kubebuilder:validation:MinLength=1

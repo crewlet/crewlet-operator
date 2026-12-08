@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -14,7 +15,6 @@ import (
 	nodev1 "k8s.io/api/node/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/util/intstr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	crewletv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
@@ -89,6 +89,7 @@ func boxClass(runtimeClass string) *crewletv1alpha1.EngineClass {
 func enginePod(boxes, name string, class *crewletv1alpha1.EngineClass, mutate ...func(*corev1.Pod)) *corev1.Pod {
 	s := &class.Spec.BoxPods
 	user, deadline, grace, mode := int64(10001), int64(s.MaxRunSeconds), int64(10), int32(0o440)
+	const home = "/home/user"
 	tolerations := make([]corev1.Toleration, 0, len(s.Tolerations))
 	for _, t := range s.Tolerations {
 		tolerations = append(tolerations, corev1.Toleration{Key: t.Key, Operator: corev1.TolerationOperator(t.Operator),
@@ -118,8 +119,8 @@ func enginePod(boxes, name string, class *crewletv1alpha1.EngineClass, mutate ..
 				SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
 			},
 			Containers: []corev1.Container{{
-				Name: "box", Image: s.Image, Command: []string{"crewlet", "box-serve"},
-				Ports: []corev1.ContainerPort{{Name: "box", ContainerPort: render.BoxPort, Protocol: corev1.ProtocolTCP}},
+				Name: "box", Image: s.Image, Command: []string{"sleep", strconv.FormatInt(int64(s.MaxRunSeconds), 10)},
+				Env: []corev1.EnvVar{{Name: "HOME", Value: home}},
 				Resources: corev1.ResourceRequirements{
 					Requests: quantities("125m", "1024Mi"), Limits: quantities("2000m", "4096Mi"),
 				},
@@ -129,13 +130,9 @@ func enginePod(boxes, name string, class *crewletv1alpha1.EngineClass, mutate ..
 				},
 				VolumeMounts: []corev1.VolumeMount{
 					{Name: runVolume, MountPath: "/run/crewlet/box", ReadOnly: true},
-					{Name: "home", MountPath: "/home/user"},
+					{Name: "home", MountPath: home},
 					{Name: "tmp", MountPath: "/tmp"},
 					{Name: "state", MountPath: "/var/lib/crewlet"},
-				},
-				ReadinessProbe: &corev1.Probe{
-					TCPSocket:     &corev1.TCPSocketAction{Port: intstr.FromInt32(render.BoxPort)},
-					PeriodSeconds: 1,
 				},
 			}},
 			Volumes: []corev1.Volume{
@@ -360,7 +357,7 @@ func TestBoxPodsTakeTheClassShape(t *testing.T) {
 		"of another image": {func(p *corev1.Pod) { p.Spec.Containers[0].Image = otherImage }, ruleImage},
 		"with an init container of another image": {func(p *corev1.Pod) {
 			init := p.Spec.Containers[0]
-			init.Name, init.Image, init.Ports, init.ReadinessProbe = "init", otherImage, nil, nil
+			init.Name, init.Image = "init", otherImage
 			p.Spec.InitContainers = []corev1.Container{init}
 		}, ruleImage},
 		"as another ServiceAccount": {func(p *corev1.Pod) { p.Spec.ServiceAccountName = "box-runner" }, ruleAccount},

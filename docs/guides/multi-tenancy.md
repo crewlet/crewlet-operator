@@ -765,8 +765,8 @@ still be rewritten in the secret store and picked up with a reload.
 
 Under a class that sets `spec.boxPods`, the engine pod also holds an API
 server token, scoped to the company's boxes namespace, that the tenant's
-code can read as well. It may create, read and delete pods there, create and
-read the Secrets they mount, and read the company's ceilings, and nothing
+code can read as well. It may create, read, exec into and delete pods there,
+create the Secrets they mount, and read the company's ceilings, and nothing
 else: no node, no binding, no ephemeral container, no other namespace. The
 operator's `crewlet-operator-box-pods` policy holds every pod created there
 to the shape the class gives a box pod, whoever creates it: the class's
@@ -774,8 +774,8 @@ image, RuntimeClass, node selector, tolerations, finalizers and run time,
 the namespace's `default` ServiceAccount with no token mounted, `emptyDir`
 and Secret volumes only, and none of the node's namespaces. A tenant holding
 the token can still start boxes of that shape, up to the boxes namespace's
-quota, read the boxes and their Secrets there and delete the boxes, its
-other agents' included. The policy refuses the two system priority classes
+quota, run commands in the boxes there, reading each run's environment and
+credentials, and delete the boxes, its other agents' included. The policy refuses the two system priority classes
 and holds no other: a box naming a high one could preempt other workloads,
 so pin priority in the platform's own admission ([The box pods
 policy](../reference/box-pods.md#the-box-pods-policy)).

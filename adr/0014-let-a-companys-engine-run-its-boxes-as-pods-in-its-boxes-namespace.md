@@ -60,9 +60,9 @@ gives each company of a class a boxes namespace that holds none of the
 engine's Secrets, and left open how boxes come to run there.
 
 Crewlet's `kubernetes` cell starts each box as a pod through the Kubernetes
-API of the cluster the engine runs in, with plain HTTPS calls and its pod's
-own token, and drives it over the remote box protocol, served by a helper
-inside the box. It needs a namespace to make pods in, an identity allowed to
+API of the cluster the engine runs in, with client-go and its pod's own
+token, and runs every command, read and write in it over the API server's
+`pods/exec`. It needs a namespace to make pods in, an identity allowed to
 make them there alone, and bounds it cannot move.
 
 ## Decision
@@ -79,11 +79,10 @@ and no other cell, so no run lands on an engine pod, and renders no document
 before the boxes namespace exists.
 
 **The engine may manage its company's box pods and nothing else.** The
-ClusterRole `crewlet-box-engine` grants pods, the creation and reading of
-their Secrets and the reading of the pods' resource metrics, never `exec`,
-`attach`, a
-pod's `patch`, a Secret's `update` or another namespace, and grants nothing
-until bound. The operator
+ClusterRole `crewlet-box-engine` grants pods, exec into them, the creation
+of their Secrets and the reading of the pods' resource metrics, never
+`attach`, a pod's `patch`, a Secret's read or `update` or another namespace,
+and grants nothing until bound. The operator
 binds it in the boxes namespace alone to the engine's ServiceAccount, and
 gives the engine pods a projected token for it, bound to the pod and expiring
 within the hour. The manager may bind that ClusterRole by name only, and the
@@ -169,9 +168,8 @@ deleted one frees its room in the quota at once.
 
 **A box is bounded by its hard time limit and the quota, and cleaned up
 when its engine is gone.** Every box pod carries `activeDeadlineSeconds` from
-the class. The helper in the box ends it once its engine stops touching it,
-as the box protocol's lease says, which is housekeeping rather than a bound,
-since the box's code runs as the helper's user. The engine deletes the pods
+the class. The engine's box meter ends a box whose engine node has left the
+fleet, which is housekeeping rather than a bound. The engine deletes the pods
 it is done with or finds ended, once it has counted them; the operator
 deletes the Secret of a box pod that finished more than ten minutes ago, so a
 run's environment does not linger, the pod a day after it finished, so an
@@ -201,19 +199,23 @@ namespace's guards bound it. No service stands between an engine and its
 boxes: the shared part is the Kubernetes API itself, and each engine reaches
 only its own boxes namespace. The price is a token in the engine pod, a box
 that starts as a pod rather than a process, and an image that holds the
-harnesses and the helper.
+harnesses.
 
 The obvious alternatives are wrong here. A box service in the cluster (what
 this record replaced) holds the right to start pods and run commands in every
-company's boxes, sees every company's run secrets, keeps its leases in
-memory, and drives each box through the API server's `exec`, which clips
-output and long commands and which the API's fairness rules do not cover. A
+company's boxes, sees every company's run secrets and keeps its leases in
+memory. A helper in the box serving the engine would put Crewlet in every
+box image and a port in every box's network policy; over `exec` the box
+image holds no part of Crewlet and nothing connects to a box, and a
+command's script and credentials ride its stdin, out of the API server's
+audit log. A
 field on the Company naming the image, the size or the quota would let
 whoever writes Company records choose what the class decides. Renewing a
 lease on the pod would need `patch` of pods, which would also let an engine
 change the labels the operator sweeps and withdraws its boxes by; renewing it on the box's Secret
 would need `update` of Secrets and a sweep keyed to a time the engine writes.
-The helper keeps the lease the box protocol already has and ends its own box.
+Instead the engine's box meter ends a box whose node has left the fleet, as
+the fleet's own roster says, and needs neither.
 
 A finalizer held by a usage meter would make the meter part of every box's
 end: while it did not run, deleted box pods, the run Secrets they own and a
