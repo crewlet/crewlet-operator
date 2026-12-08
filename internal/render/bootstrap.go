@@ -490,6 +490,7 @@ type nodeDoc struct {
 	Roles         []string          `json:"roles"`
 	Labels        map[string]string `json:"labels"`
 	MaxConcurrent int32             `json:"max_concurrent,omitempty"`
+	MaxBoxRuns    int32             `json:"max_box_runs,omitempty"`
 }
 
 type apiDoc struct {
@@ -1030,6 +1031,7 @@ func SeatPodBootstrap(in *SeatPodInput) (*BootstrapDocument, error) {
 			Roles:         []string{"seats"},
 			Labels:        labels,
 			MaxConcurrent: in.Pool.MaxConcurrentTurns,
+			MaxBoxRuns:    in.Pool.MaxBoxRuns,
 		},
 		API: &apiDoc{Host: "0.0.0.0", Port: APIPort},
 		Store: storeDoc{

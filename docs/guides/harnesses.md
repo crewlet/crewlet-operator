@@ -40,7 +40,8 @@ runs in the pod too, in a box directory on the pod's
 there (`git`, a compiler, a package manager) has to be in the image, or be
 installed by the run into its box's home
 ([Where a seat's executor runs](#where-a-seats-executor-runs)). Each running
-harness takes 200 to 450 MB. Size the class's `data.resources` for `maxConcurrent`
+harness takes 120 to 630 MiB on one turn, more resuming a long session (Crewlet's
+Code Sandbox, "Each runner's memory"). Size the class's `data.resources` for `maxConcurrent`
 of them per provider, which bounds the provider's harness in every phase but the
 executor's, and for one more, with whatever its shell runs, for each agent
 seat whose executor runs on the pod at once, which `maxConcurrent`

@@ -165,7 +165,7 @@ type DataPodSettings struct {
 
 	// resources are the compute resources of the engine container. Its
 	// memory holds the engine, the harness processes its providers run in its
-	// process (each provider's maxConcurrent of them, 200 to 450 MB each),
+	// process (each provider's maxConcurrent of them, 120 to 630 MiB each),
 	// a seat's Direct executor run, one harness and the tools it starts, for
 	// each agent seat the pod holds that runs Direct, the stopped processes
 	// of each Direct run parked on a person's question, which keep their
@@ -173,7 +173,11 @@ type DataPodSettings struct {
 	// time, the export of a Direct OpenCode run's session Crewlet saves or
 	// packs, up to about ten times the session at its peak; a save waits
 	// while the container lacks the room. A run that takes the container
-	// past its limit can take the engine with it.
+	// past its limit can take the engine with it. Crewlet keeps a line of the
+	// container's memory for its Direct runs, each at least its harness's
+	// one-turn peak, out of its own memory limit, and does not start where
+	// the container cannot hold one beside its own lines (Crewlet's
+	// deployment guide, "The boxes' line").
 	// +optional
 	Resources *corev1.ResourceRequirements `json:"resources,omitempty"`
 
@@ -355,6 +359,16 @@ type SeatPoolDefaults struct {
 	// +kubebuilder:validation:Minimum=1
 	MaxConcurrentTurns int32 `json:"maxConcurrentTurns,omitempty"`
 
+	// maxBoxRuns is how many Direct executor runs one seat pod keeps its
+	// container's memory for, each at the largest one-turn peak among the
+	// harnesses its seats run Direct: Crewlet's node.max_box_runs. Unset
+	// keeps what the container's memory leaves past the engine's own lines
+	// instead. A pod whose container cannot hold the runs beside the engine
+	// does not start, and says how short it is.
+	// +optional
+	// +kubebuilder:validation:Minimum=1
+	MaxBoxRuns int32 `json:"maxBoxRuns,omitempty"`
+
 	// resources are the compute resources of every seat pod's engine
 	// container, sized as data.resources says of a data pod's: the engine,
 	// its providers' harness processes, a Direct executor run for each agent
@@ -362,7 +376,8 @@ type SeatPoolDefaults struct {
 	// Direct run parked on a person's question, and, one at a time, the
 	// export of a Direct OpenCode run's session Crewlet saves or packs, up
 	// to about ten times the session at its peak; a save waits while the
-	// container lacks the room. Unset sets none.
+	// container lacks the room. Crewlet keeps a line of it for the Direct runs
+	// (maxBoxRuns). Unset sets none.
 	// +optional
 	Resources *corev1.ResourceRequirements `json:"resources,omitempty"`
 

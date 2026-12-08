@@ -1079,6 +1079,13 @@ type SeatPool struct {
 	// +kubebuilder:validation:Minimum=1
 	MaxConcurrentTurns int32 `json:"maxConcurrentTurns,omitempty"`
 
+	// maxBoxRuns is how many Direct executor runs one of the pool's pods
+	// keeps its container's memory for: Crewlet's node.max_box_runs. Unset
+	// takes the class's seatPools.defaults.
+	// +optional
+	// +kubebuilder:validation:Minimum=1
+	MaxBoxRuns int32 `json:"maxBoxRuns,omitempty"`
+
 	// terminationGracePeriodSeconds is how long one of the pool's pods may
 	// take to stop, finishing the turn segments the engine runs in its own
 	// process (a seat's launch, the collection of its run, the review, a
