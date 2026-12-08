@@ -163,6 +163,39 @@ Crewlet's
 [A required second factor is enrolled before anything else](https://github.com/crewlet/crewlet/blob/main/docs/concepts/identity-and-access.md#a-required-second-factor-is-enrolled-before-anything-else)
 describes the sign-in either way.
 
+## Signing in through an issuer
+
+A class may let its companies sign people in through one OpenID Connect
+issuer, trusted for which person is at the keyboard and nothing else: who is a
+member, which seat they hold and what they may do stay the company's. The
+class names the issuer, and each Company its own client there, a public
+client with no secret whose one redirect URI is the Company's
+`status.endpoints.dashboardBaseURL` followed by `/auth/oidc/callback`:
+
+```yaml
+spec:                       # EngineClass
+  signIn:
+    oidcIssuer: https://id.example.com
+---
+spec:                       # Company
+  signIn:
+    oidcClientID: acme-crewlet
+```
+
+A Company that names no client signs nobody in through the issuer. One that
+names a client its class gives no issuer, or that people reach over plain
+`http` (a port-forward's `http://localhost:8080` among them), reports
+`RuntimeReady=False IssuerSignInRefused`, naming which, and its pods keep
+running what they ran: Crewlet signs people in through an issuer only over
+https. With an issuer, a session lives at most 7 days: the class's
+`maxSessionLifetimeSeconds` may be no more than `604800`, and unset it is the
+engine's 7 days. The engine reads both values only at start, so a change
+restarts the data pod. People link their accounts by joining through an
+invitation or from their own Account page, through the engine's routes: the
+dashboard's screens for either are not served yet. Crewlet's
+[Signing in through an issuer](https://github.com/crewlet/crewlet/blob/main/docs/concepts/identity-and-access.md#signing-in-through-an-issuer)
+describes the rest.
+
 ## The first person
 
 Until somebody joins, the Company reports `IdentityClaimed=False Unclaimed`,
@@ -175,7 +208,9 @@ kubectl get company acme -n acme \
 
 The way in is the access token the Company publishes in the Secret
 `status.apiAccessSecretRef` names, which holds Crewlet's `admin`, the
-permission that invites and creates people:
+permission that invites and creates people, or a founder seed ([Or seeded
+with the Company](#or-seeded-with-the-company)), the one way in where the
+class publishes no access token (`spec.accessToken: None`):
 
 ```bash
 kubectl get secret acme-api-access -n acme -o jsonpath='{.data.token}' | base64 -d; echo
@@ -215,6 +250,68 @@ The Company turns `IdentityClaimed=True PersonEnrolled` within half a
 minute: while nobody has joined, the operator asks the engine every 30
 seconds, since nothing it watches says when somebody does. `Ready` does not
 wait for it: a company nobody has joined runs its agents all the same.
+
+### Or seeded with the Company
+
+Whoever provisions the company can put its first person in without any token,
+with a founder seed: the engine issues an invitation to `admin` on a Human
+seat, under a link the provisioner minted and delivers, while nobody has
+joined ([Crewlet's founder
+seed](https://github.com/crewlet/crewlet/blob/main/docs/concepts/identity-and-access.md#or-seeded-by-whatever-runs-the-engine)).
+Mint the link's id and secret, keep them with the person's address in a
+Secret, and name it from the Company:
+
+```bash
+# A UUIDv7, minted when the seed is set: the time in milliseconds, then random bits.
+ms=$(printf '%012x' "$(date +%s)000")
+r=$(openssl rand -hex 10)
+id="${ms:0:8}-${ms:8:4}-7${r:0:3}-$(printf '%x' $(( (0x${r:3:1} & 3) | 8 )))${r:4:3}-${r:7:12}"
+# 32 random bytes in unpadded base64url, 43 characters.
+secret=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')
+kubectl create secret generic acme-founder -n acme \
+  --from-literal=email=you@example.com --from-literal=invitationID="$id" \
+  --from-literal=secret="$secret"
+```
+
+```yaml
+apiVersion: crewlet.ai/v1alpha1
+kind: Company
+metadata:
+  name: acme
+spec:
+  founder:
+    seat: founder
+    invitationSecretRef:
+      name: acme-founder
+```
+
+- The data pod's `crewlet.yaml` holds the address, the seat, the link's id
+  and the SHA-256 of its secret, never the secret
+  ([The data pod's `crewlet.yaml`](../concepts/company-document.md#the-data-pods-crewletyaml)).
+  The engine reads it at start, so setting, changing or removing the seed
+  restarts the data pod.
+- Deliver `<dashboardBaseURL>/dashboard#/invite/<id>.<secret>`: the Company's
+  `status.endpoints.dashboardBaseURL`, then the id and the secret. The
+  invitation is good for a week. While nobody has joined, `IdentityClaimed`
+  says where it stands, read from the engine: open until when, not issued
+  yet (its seat is not a Human seat of the company, or the engine refused the
+  id), or spent.
+- The Secret holds a bare email address, a lowercase UUIDv7 and 32 random
+  bytes in unpadded base64url (43 characters), other than the company's
+  operate credential where its class grants one. The engine refuses to start
+  on another address or id, and never admits a secret of another shape, so
+  the operator holds the data pod as it is on one
+  (`RuntimeReady=False FounderSeedInvalid`), naming what is wrong and none of
+  the values; a missing Secret or key is `RuntimeReady=False SecretNotFound`.
+- Mint the id when the seed is set: the engine refuses one minted more than
+  29 days before it first issues it. A link used or expired while nobody has
+  joined is spent: write a new id and secret into the Secret, and the data pod
+  restarts onto them. Any change of the seat or the address needs a new id and
+  secret too: the engine refuses an id it issued with another seat, address
+  or secret (`founder_seed_mismatch` in the data pod's log).
+- Remove the seed once the founder has joined, as `IdentityClaimed=True`
+  then says: remove `spec.founder` first, and the Secret after it. While
+  the Company names the Secret, a missing Secret holds the data pod.
 
 ## Everyone after
 

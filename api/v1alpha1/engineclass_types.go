@@ -33,7 +33,8 @@ type EngineSettings struct {
 
 	// imagePullSecrets name Secrets in each Company's namespace that pull
 	// the image. They are referenced, not copied: the platform puts them
-	// into the tenant namespaces it creates.
+	// into the tenant namespaces it creates. Not with namespaces mode
+	// PerCompany, whose namespaces the operator creates.
 	// +optional
 	// +listType=map
 	// +listMapKey=name
@@ -757,7 +758,7 @@ type IngressExposure struct {
 }
 
 // WebhookExposureMode is how vendors' webhooks reach a company's engine.
-// +kubebuilder:validation:Enum=Gateway;Ingress;External;None
+// +kubebuilder:validation:Enum=Gateway;Ingress;APIHost;External;None
 type WebhookExposureMode string
 
 // The webhook exposure modes.
@@ -767,6 +768,15 @@ const (
 	WebhookExposureGateway WebhookExposureMode = "Gateway"
 	// WebhookExposureIngress does the same with an Ingress.
 	WebhookExposureIngress WebhookExposureMode = "Ingress"
+	// WebhookExposureAPIHost routes the one path prefix /webhooks/ on the
+	// host of the class's API route to the public listener, through the
+	// API's Gateways or Ingress, and leaves every other path of that host
+	// to the API, which vendors must then be able to reach. The API's host
+	// when the operator first reconciles a company under this mode keeps
+	// its webhooks for as long as the Company exists, should the API's host
+	// move, unless an administrator clears the Company's
+	// status.endpoints.webhooksHost (ADR-0015).
+	WebhookExposureAPIHost WebhookExposureMode = "APIHost"
 	// WebhookExposureExternal creates nothing public: something outside the
 	// operator (a relay, an API gateway) forwards to the public port of the
 	// engine's Service, and each Company states the address it is reached
@@ -784,7 +794,9 @@ const (
 // other path as one nothing serves; the admin API, the dashboard and the
 // probes are on the API port, which this never reaches. A seat's executor run
 // never comes this way: its box calls the seat's tools and sends its traces
-// to its own engine pod's listener, on loopback.
+// to its own engine pod's listener, on loopback. So under mode APIHost, where
+// the webhooks share the API route's host, only /webhooks/ of it reaches the
+// public listener, and the box's routes are not routed at all.
 // +kubebuilder:validation:XValidation:rule="self.mode == 'Gateway' ? has(self.gateway) : !has(self.gateway)",message="gateway is required with mode Gateway and not allowed otherwise"
 // +kubebuilder:validation:XValidation:rule="self.mode == 'Ingress' ? has(self.ingress) : !has(self.ingress)",message="ingress is required with mode Ingress and not allowed otherwise"
 // +kubebuilder:validation:XValidation:rule="self.mode == 'External' || !has(self.external)",message="external is allowed with mode External only"
@@ -828,15 +840,16 @@ type WebhookExposure struct {
 	Hostname string `json:"hostname,omitempty"`
 }
 
-// ExternalExposure is where the forwarder of a class's webhooks runs, when
-// something outside the operator forwards them (webhooks.mode External).
+// ExternalExposure is where the forwarder of a class's webhooks or artifacts
+// runs, when something outside the operator forwards them (mode External).
 // +kubebuilder:validation:MinProperties=1
 type ExternalExposure struct {
-	// forwarders are the pods that forward webhooks to the engine's public
-	// port: a tunnel's or a relay's pods in the cluster. They are required
-	// under networkPolicy Isolated, which admits them to that port and to
-	// nothing else of the engine, and refused under any other mode, which
-	// has no policy to admit them to. A forwarder outside the pod network (a
+	// forwarders are the pods that forward to the engine's port: the public
+	// port for webhooks, the artifact port for artifacts. They are a
+	// tunnel's, a relay's or a router's pods in the cluster. They are
+	// required under networkPolicy Isolated, which admits them to that port
+	// and to nothing else of the engine, and refused under any other mode,
+	// which has no policy to admit them to. A forwarder outside the pod network (a
 	// load balancer of your own that sends traffic from the nodes or from
 	// outside the cluster) cannot be admitted by namespace: isolate those
 	// engines with your CNI's own policy and networkPolicy.mode None.
@@ -918,7 +931,7 @@ type APIExposure struct {
 }
 
 // ArtifactExposureMode is how browsers reach a company's artifact origin.
-// +kubebuilder:validation:Enum=None;Gateway;Ingress
+// +kubebuilder:validation:Enum=None;Gateway;Ingress;External
 type ArtifactExposureMode string
 
 // The artifact exposure modes.
@@ -930,6 +943,11 @@ const (
 	ArtifactExposureGateway ArtifactExposureMode = "Gateway"
 	// ArtifactExposureIngress does the same with an Ingress.
 	ArtifactExposureIngress ArtifactExposureMode = "Ingress"
+	// ArtifactExposureExternal creates no route: something outside the
+	// operator (a tunnel, a router of your own) forwards browsers to the
+	// artifacts port of the engine's Service, and each Company states the
+	// address it is reached on in spec.exposure.artifactsBaseURL.
+	ArtifactExposureExternal ArtifactExposureMode = "External"
 )
 
 // ArtifactOrigins is how artifacts are kept apart in a browser.
@@ -951,6 +969,7 @@ const (
 // refuses it over plain http on a routable host, so a route serves https only.
 // +kubebuilder:validation:XValidation:rule="self.mode == 'Gateway' ? has(self.gateway) : !has(self.gateway)",message="gateway is required with mode Gateway and not allowed otherwise"
 // +kubebuilder:validation:XValidation:rule="self.mode == 'Ingress' ? has(self.ingress) : !has(self.ingress)",message="ingress is required with mode Ingress and not allowed otherwise"
+// +kubebuilder:validation:XValidation:rule="self.mode == 'External' || !has(self.external)",message="external is allowed with mode External only"
 // +kubebuilder:validation:XValidation:rule="self.mode in ['Gateway', 'Ingress'] ? has(self.hostname) : !has(self.hostname)",message="hostname is required with modes Gateway and Ingress and not allowed otherwise"
 // +kubebuilder:validation:XValidation:rule="self.mode in ['Gateway', 'Ingress'] || !has(self.origins)",message="origins is allowed with modes Gateway and Ingress only"
 // +kubebuilder:validation:XValidation:rule="self.mode != 'Ingress' || (has(self.ingress) && has(self.ingress.tls))",message="an Ingress for artifacts needs ingress.tls: Crewlet refuses to start on an artifact origin reached over plain http on a routable host, since every byte a page loads would travel in the clear"
@@ -969,6 +988,10 @@ type ArtifactExposure struct {
 	// ingress is the Ingress settings, for mode Ingress; tls is required.
 	// +optional
 	Ingress *IngressExposure `json:"ingress,omitempty"`
+
+	// external is where the forwarder runs, for mode External.
+	// +optional
+	External ExternalExposure `json:"external,omitzero"`
 
 	// hostname is the artifact origin's host name, a template with the
 	// variables and rules of api.hostname. Use a registrable domain of its
@@ -991,6 +1014,7 @@ type ArtifactExposure struct {
 // ExposureSettings is how a class's companies are reached.
 // +kubebuilder:validation:MinProperties=1
 // +kubebuilder:validation:XValidation:rule="!has(self.webhooks) || !has(self.api) || !has(self.webhooks.hostname) || !has(self.api.hostname) || self.webhooks.hostname != self.api.hostname",message="webhooks.hostname and api.hostname must differ: both routes take every path of their host, and the public host must reach the public listener alone"
+// +kubebuilder:validation:XValidation:rule="!has(self.webhooks) || !has(self.webhooks.mode) || self.webhooks.mode != 'APIHost' || (has(self.api) && has(self.api.mode) && self.api.mode in ['Gateway', 'Ingress'])",message="webhooks.mode APIHost needs api.mode Gateway or Ingress: the webhooks arrive on the API route's host"
 // +kubebuilder:validation:XValidation:rule="!has(self.artifacts) || !has(self.artifacts.hostname) || ((!has(self.api) || !has(self.api.hostname) || (self.api.hostname != self.artifacts.hostname && !self.api.hostname.endsWith('.' + self.artifacts.hostname))) && (!has(self.webhooks) || !has(self.webhooks.hostname) || (self.webhooks.hostname != self.artifacts.hostname && !self.webhooks.hostname.endsWith('.' + self.artifacts.hostname))))",message="artifacts.hostname must differ from api.hostname and webhooks.hostname, and neither may be under it: an artifact must never be served where the API's session runs, and Crewlet refuses an artifact origin whose host is the API's or a parent of it"
 type ExposureSettings struct {
 	// webhooks is how vendors' webhooks reach the engine.
@@ -1397,6 +1421,64 @@ type TelemetrySettings struct {
 	HeadersSecretRef NamespacedSecretKeyReference `json:"headersSecretRef,omitzero"`
 }
 
+// PlatformMailSettings has each company's engine hand the mail it sends on
+// the platform's behalf (an invitation, say) to a relay the platform runs,
+// rather than send it itself. The operator mints a key for each company,
+// gives it to the engine (Crewlet's platform_mail) and publishes it to the
+// relay in a Secret of the relay's namespace, so the relay can tell which
+// company each mail is from.
+type PlatformMailSettings struct {
+	// url is where each company's engine posts its platform mail, signed
+	// with its company's key: Crewlet's platform_mail.url. The data pods
+	// must reach it: under networkPolicy mode Isolated, name the relay's
+	// pods in networkPolicy.egress.to. Every link a mail carries is built on
+	// where people reach the company, so each company must be reached over
+	// https on the default port, or its pods are held back.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=2048
+	// +kubebuilder:validation:XValidation:rule="isURL(self) && url(self).getScheme() in ['http', 'https'] && url(self).getHostname() != ''",message="url must be an absolute http or https URL"
+	// +kubebuilder:validation:XValidation:rule="!self.matches('^[^:/?#]+://[^/?#]*@')",message="url may not hold a user name or password: the engine signs each mail with its company's key instead"
+	// +kubebuilder:validation:XValidation:rule="!self.contains('?') && !self.contains('#')",message="url may not carry a query or a fragment: Crewlet refuses to start on one"
+	URL string `json:"url,omitempty"`
+
+	// allowedLinkDomains are the domains each company of the class may be
+	// reached under: the host of its status.endpoints.dashboardBaseURL, which
+	// every link a mail carries is built on and the relay accepts links to,
+	// must be one of them or end in a dot and one of them. Whoever writes a
+	// Company chooses that address, so the class bounds it: a company outside
+	// them gets no key, and its pods are held back as they are. Each is a
+	// domain of at least two labels whose last is not a number.
+	// +required
+	// +listType=set
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=16
+	// +kubebuilder:validation:items:MaxLength=253
+	// +kubebuilder:validation:items:Pattern=`^([a-z0-9]([-a-z0-9]*[a-z0-9])?\.)+[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
+	// +kubebuilder:validation:XValidation:rule="self.all(d, !d.matches('[.][0-9]+$'))",message="allowedLinkDomains may not end in a numeric label: such a name is an address, which names no company's host"
+	AllowedLinkDomains []string `json:"allowedLinkDomains,omitempty"`
+
+	// keysNamespace is the relay's namespace. The operator keeps a Secret
+	// there for each company, named <company namespace>.<company name> and
+	// labelled crewlet.ai/notification-keys=true, that holds the keys the
+	// relay accepts from the company, and deletes it with the Company.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=63
+	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
+	KeysNamespace string `json:"keysNamespace,omitempty"`
+
+	// keyRotationSeconds is how long a company's engine signs with one key
+	// before the operator rotates it. A rotation adds the new key to the
+	// relay's Secret, gives it to the engine five minutes later, which
+	// restarts the company's data pods, and removes the old key an hour
+	// after every data pod runs with the new one. Unset, a key is replaced
+	// only when its entry leaves the relay's Secret.
+	// +optional
+	// +kubebuilder:validation:Minimum=86400
+	KeyRotationSeconds int32 `json:"keyRotationSeconds,omitempty"`
+}
+
 // EngineServiceAccount is what a class adds to the ServiceAccount the operator
 // creates for each Company's engine pods.
 // +kubebuilder:validation:MinProperties=1
@@ -1444,6 +1526,50 @@ type RetentionSettings struct {
 	BackupOwner string `json:"backupOwner,omitempty"`
 }
 
+// OperateSettings grants the operator a company engine's operate routes, which
+// read how the company runs and write its backups, drain and limits, and never
+// read its work: Crewlet's operate block
+// (https://github.com/crewlet/crewlet/blob/main/docs/guides/operate.md). The
+// operator mints one credential per company, in the Secret <company>-operate
+// beside the engine, or, where the class's accessToken is None, in the Secret
+// <company namespace>.<company>-operate in the operator's own namespace, under
+// the key credential (OperateCredentialKey), and writes only its SHA-256 into
+// the data pods' crewlet.yaml, so that file opens nothing. A seat pod serves no
+// operate route.
+type OperateSettings struct {
+	// allowedSources are the address blocks the operator's pods call the
+	// engine from, as the engine sees the caller. List the narrowest blocks
+	// that hold only the operator's pods (their node pool's pod range, say),
+	// never the whole pod network, which holds the data pod itself, whose tool
+	// servers and sandbox runs reach its API at its own address, and under
+	// networkPolicy mode None every workload of the cluster. The engine
+	// answers every other caller as if the routes were not served. Crewlet's
+	// operate.allowed_sources.
+	// +required
+	// +listType=set
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=16
+	// +kubebuilder:validation:items:MaxLength=43
+	// +kubebuilder:validation:XValidation:rule="self.all(c, isCIDR(c) && cidr(c).prefixLength() > 0 && string(cidr(c).masked()) == c)",message="allowedSources must be canonical CIDRs such as 10.244.0.0/16 or fd00::/8, narrower than /0: a /0 lets every address call the operate routes"
+	AllowedSources []string `json:"allowedSources,omitempty"`
+}
+
+// AccessTokenPolicy is whether a class's companies get an access token for
+// their consumers.
+// +kubebuilder:validation:Enum=Publish;None
+type AccessTokenPolicy string
+
+// The access token policies.
+const (
+	// AccessTokenPublish mints an access token per company, which holds
+	// Crewlet's admin grant, and publishes it in the Secret the Company's
+	// status.apiAccessSecretRef names.
+	AccessTokenPublish AccessTokenPolicy = "Publish"
+	// AccessTokenNone mints no access token and publishes none: the engine
+	// knows the operator's own token alone.
+	AccessTokenNone AccessTokenPolicy = "None"
+)
+
 // SecondFactor is whether the companies of a class must require a second factor
 // of a person signing in with a password, or may let them sign in with the
 // password alone. It maps onto Crewlet's api.auth.limits.second_factor
@@ -1466,10 +1592,12 @@ const (
 )
 
 // SignInSettings are the limits a class holds its companies' own sign-in policy
-// (Company spec.signIn) within: Crewlet's api.auth.limits. They are the
-// platform's, since they bound how far a tenant may weaken how people sign in.
+// (Company spec.signIn) within, Crewlet's api.auth.limits, and the issuer its
+// companies may sign people in through. They are the platform's, since they
+// bound how far a tenant may weaken how people sign in.
 // +kubebuilder:validation:MinProperties=1
 // +kubebuilder:validation:XValidation:rule="!has(self.acceptInsecure) || !self.acceptInsecure || (has(self.secondFactor) && self.secondFactor == 'Optional')",message="acceptInsecure applies to secondFactor Optional only: it acknowledges password-only sign-in and lifts nothing else, and set alone it has the engine warn of an insecure posture at every start about nothing"
+// +kubebuilder:validation:XValidation:rule="!has(self.oidcIssuer) || !has(self.maxSessionLifetimeSeconds) || self.maxSessionLifetimeSeconds <= 604800",message="with oidcIssuer, maxSessionLifetimeSeconds may be at most 604800 (7 days): no sign-in through an issuer outlives a week without the person returning to it"
 type SignInSettings struct {
 	// secondFactor is whether every company of the class must require a
 	// code from an authenticator app at a password sign-in (Required), or
@@ -1535,6 +1663,22 @@ type SignInSettings struct {
 	// +kubebuilder:validation:Minimum=300
 	// +kubebuilder:validation:Maximum=86400
 	MaxStepUpSeconds int32 `json:"maxStepUpSeconds,omitempty"`
+
+	// oidcIssuer is the OpenID Connect issuer a company of the class may sign
+	// people in through, exactly as its ID tokens name it: an https URL with
+	// no query, fragment or user information, in printable ASCII (an
+	// internationalized host in its ASCII form). A company signs in through it
+	// once its own spec.signIn.oidcClientID names its client there, and is
+	// trusted for which person is at the keyboard and nothing else: the
+	// company's people, seats and permissions stay its own. With it, a session
+	// lives at most 7 days (maxSessionLifetimeSeconds 604800 at most, and the
+	// engine's default). Crewlet's api.auth.oidc.issuer.
+	// +optional
+	// +kubebuilder:validation:MinLength=9
+	// +kubebuilder:validation:MaxLength=2048
+	// +kubebuilder:validation:Pattern=`^[!-~]+$`
+	// +kubebuilder:validation:XValidation:rule="isURL(self) && url(self).getScheme() == 'https' && url(self).getHostname() != '' && !self.contains('?') && !self.contains('#') && !self.contains('@')",message="oidcIssuer must be an https URL with a host and no query, fragment or user information, as OpenID Connect requires of an issuer"
+	OIDCIssuer string `json:"oidcIssuer,omitempty"`
 }
 
 // DictationSettings is how each company's data pod serves voice dictation from
@@ -1607,6 +1751,19 @@ type DictationSettings struct {
 // +kubebuilder:validation:XValidation:rule="self.networkPolicy.mode != 'Isolated' || ((!has(self.exposure.webhooks.ingress) || has(self.exposure.webhooks.ingress.controllerNamespaces)) && (!has(self.exposure.api.ingress) || has(self.exposure.api.ingress.controllerNamespaces)) && (!has(self.exposure.artifacts) || !has(self.exposure.artifacts.ingress) || has(self.exposure.artifacts.ingress.controllerNamespaces)))",message="networkPolicy Isolated with an Ingress needs ingress.controllerNamespaces: without them the policy refuses everything the Ingress forwards"
 // +kubebuilder:validation:XValidation:rule="!has(self.networkPolicy) || !has(self.networkPolicy.mode) || self.networkPolicy.mode != 'Isolated' || !has(self.exposure) || !has(self.exposure.webhooks) || !has(self.exposure.webhooks.mode) || self.exposure.webhooks.mode != 'External' || has(self.exposure.webhooks.external)",message="networkPolicy Isolated with External webhooks needs webhooks.external.forwarders: without them the policy refuses everything forwarded to the public port"
 // +kubebuilder:validation:XValidation:rule="!has(self.exposure) || !has(self.exposure.webhooks) || !has(self.exposure.webhooks.external) || (has(self.networkPolicy) && has(self.networkPolicy.mode) && self.networkPolicy.mode == 'Isolated')",message="webhooks.external.forwarders apply to networkPolicy mode Isolated only: no other mode has a policy to admit them to"
+// +kubebuilder:validation:XValidation:rule="!has(self.networkPolicy) || !has(self.networkPolicy.mode) || self.networkPolicy.mode != 'Isolated' || !has(self.exposure) || !has(self.exposure.artifacts) || !has(self.exposure.artifacts.mode) || self.exposure.artifacts.mode != 'External' || has(self.exposure.artifacts.external)",message="networkPolicy Isolated with External artifacts needs artifacts.external.forwarders: without them the policy refuses everything forwarded to the artifact port"
+// +kubebuilder:validation:XValidation:rule="!has(self.exposure) || !has(self.exposure.artifacts) || !has(self.exposure.artifacts.external) || (has(self.networkPolicy) && has(self.networkPolicy.mode) && self.networkPolicy.mode == 'Isolated')",message="artifacts.external.forwarders apply to networkPolicy mode Isolated only: no other mode has a policy to admit them to"
+// +kubebuilder:validation:XValidation:rule="self.namespaces.mode != 'PerCompany' || self.networkPolicy.mode == 'Isolated'",message="namespaces mode PerCompany needs networkPolicy mode Isolated: the operator denies every connection in a company's namespaces that a policy does not admit, and only Isolated admits the engine's own"
+// +kubebuilder:validation:XValidation:rule="self.namespaces.mode != 'PerCompany' || (has(self.networkPolicy.egress) && has(self.networkPolicy.egress.exceptCIDRs))",message="namespaces mode PerCompany needs networkPolicy.egress.exceptCIDRs: the cluster's pod, Service and node networks, which a box may never reach"
+// +kubebuilder:validation:XValidation:rule="!has(self.accessToken) || self.accessToken != 'None' || has(self.operate)",message="accessToken None needs operate: with no access token published, the operator reads each engine's health, fleet and integrations through the operate routes alone"
+// +kubebuilder:validation:XValidation:rule="!has(self.operate) || !has(self.exposure) || !has(self.exposure.api) || !has(self.exposure.api.mode) || self.exposure.api.mode == 'ClusterInternal' || has(self.exposure.trustedProxies)",message="operate with an API route (exposure.api mode Gateway or Ingress) needs exposure.trustedProxies: without them the engine reads the route's proxy as the caller of every routed request, which allowedSources may hold, and an Ingress cannot keep the operate routes off the route"
+// +kubebuilder:validation:XValidation:rule="!has(self.backup) || has(self.operate)",message="backup needs operate: the operator asks each engine for a backup through its operate routes"
+// +kubebuilder:validation:XValidation:rule="!has(self.boxPods) || self.namespaces.mode == 'PerCompany'",message="boxPods needs namespaces mode PerCompany: the engine starts its boxes in each company's boxes namespace, which only PerCompany creates and guards"
+// +kubebuilder:validation:XValidation:rule="!has(self.boxPods) || !has(self.namespaces.perCompany) || (has(self.namespaces.perCompany.boxes.containers.defaultRequest) && has(self.namespaces.perCompany.boxes.containers.max) && ['cpu', 'memory'].all(r, r in self.namespaces.perCompany.boxes.containers.defaultRequest && r in self.namespaces.perCompany.boxes.containers.max))",message="boxPods needs namespaces.perCompany.boxes.containers.defaultRequest and max to each give cpu and memory: every box requests the default size and is limited at the ceiling, which the engine is given from them"
+// +kubebuilder:validation:XValidation:rule="!has(self.boxPods) || !has(self.namespaces.perCompany) || ((has(self.namespaces.perCompany.boxes.containers.defaultRequest) && 'ephemeral-storage' in self.namespaces.perCompany.boxes.containers.defaultRequest) == (has(self.namespaces.perCompany.boxes.containers.max) && 'ephemeral-storage' in self.namespaces.perCompany.boxes.containers.max) && (!has(self.namespaces.perCompany.boxes.containers.default) || !('ephemeral-storage' in self.namespaces.perCompany.boxes.containers.default) || (has(self.namespaces.perCompany.boxes.containers.max) && 'ephemeral-storage' in self.namespaces.perCompany.boxes.containers.max)))",message="boxPods needs ephemeral-storage in both namespaces.perCompany.boxes.containers.defaultRequest and max, or in none of default, defaultRequest and max, where every box requests 2Gi and is limited at 10Gi"
+// +kubebuilder:validation:XValidation:rule="!has(self.boxPods) || !has(self.namespaces.perCompany) || !has(self.namespaces.perCompany.boxes.containers.defaultRequest) || !('cpu' in self.namespaces.perCompany.boxes.containers.defaultRequest) || quantity(string(self.namespaces.perCompany.boxes.containers.defaultRequest['cpu'])).isGreaterThan(quantity('0'))",message="boxPods needs namespaces.perCompany.boxes.containers.defaultRequest.cpu above 0: the engine refuses a box with no CPU"
+// +kubebuilder:validation:XValidation:rule="!has(self.boxPods) || !has(self.namespaces.perCompany) || !has(self.namespaces.perCompany.boxes.containers.defaultRequest) || !('memory' in self.namespaces.perCompany.boxes.containers.defaultRequest) || !quantity(string(self.namespaces.perCompany.boxes.containers.defaultRequest['memory'])).isLessThan(quantity('512Mi'))",message="boxPods needs namespaces.perCompany.boxes.containers.defaultRequest.memory of at least 512Mi: the engine refuses a smaller box, since a harness's runtime and a git checkout do not fit in less"
+// +kubebuilder:validation:XValidation:rule="self.namespaces.mode != 'PerCompany' || !has(self.engine.imagePullSecrets)",message="engine.imagePullSecrets cannot be used with namespaces mode PerCompany: they name Secrets in the namespace the engine runs in, which the operator creates, and it copies no pull Secret there; pull through a registry the nodes are credentialed for"
 type EngineClassSpec struct {
 	// allowedNamespaces selects, by their labels, the namespaces whose
 	// Companies may run with this class, as a Gateway's
@@ -1661,6 +1818,24 @@ type EngineClassSpec struct {
 	// +default={"mode": "Isolated"}
 	NetworkPolicy NetworkPolicySettings `json:"networkPolicy,omitzero"`
 
+	// namespaces is whether the operator creates and guards two namespaces
+	// for each company, one its engine runs in and one meant for its boxes
+	// (ADR-0009). Boxes run in the engine pod unless boxPods starts them in
+	// the boxes namespace.
+	// +optional
+	// +default={"mode": "Shared"}
+	Namespaces CompanyNamespaces `json:"namespaces,omitzero"`
+
+	// boxPods has each company's engine start its executor boxes as pods in
+	// the company's boxes namespace, which needs namespaces mode PerCompany,
+	// instead of on the engine pods: the operator grants the engine pods and
+	// Secrets in that namespace alone and keeps the guards around them
+	// (ADR-0014, docs/reference/box-pods.md). The boxes namespace's
+	// containers limits give every box its size: it requests defaultRequest
+	// and is limited at max. Unset, boxes run in the engine pod.
+	// +optional
+	BoxPods BoxPodsSettings `json:"boxPods,omitzero"`
+
 	// podTemplate is what is added to every engine pod.
 	// +optional
 	PodTemplate EnginePodTemplate `json:"podTemplate,omitzero"`
@@ -1692,6 +1867,12 @@ type EngineClassSpec struct {
 	// +optional
 	Telemetry TelemetrySettings `json:"telemetry,omitzero"`
 
+	// platformMail hands each company's platform mail to a relay the
+	// platform runs. Unset, the engine is given no relay and the operator
+	// mints no key.
+	// +optional
+	PlatformMail PlatformMailSettings `json:"platformMail,omitzero"`
+
 	// retention is who answers for backups.
 	// +optional
 	Retention RetentionSettings `json:"retention,omitzero"`
@@ -1707,6 +1888,160 @@ type EngineClassSpec struct {
 	// start, so a change restarts each company's data pod.
 	// +optional
 	Dictation DictationSettings `json:"dictation,omitzero"`
+
+	// operate grants the operator each company engine's operate routes:
+	// Crewlet's Tier A operate block. Unset, the engine serves no operate
+	// route. The engine reads it only at start, so a change restarts each
+	// company's data pod.
+	// +optional
+	Operate OperateSettings `json:"operate,omitzero"`
+
+	// accessToken is whether each company's engine gets a token for its
+	// consumers beside the operator's own: Publish, the default, mints one
+	// and publishes it with the API's address in the Secret the Company's
+	// status.apiAccessSecretRef names; None mints and publishes none, so no
+	// bearer token but the operator's opens the engine's API, and the
+	// company's first person comes from its founder seed (spec.founder).
+	// The operator then reads each engine's health, fleet and integrations
+	// through the operate routes, so None needs spec.operate. Crewlet's
+	// api.auth.tokens. A change restarts each company's data pod.
+	// +optional
+	// +default="Publish"
+	AccessToken AccessTokenPolicy `json:"accessToken,omitempty"`
+
+	// keyring is where each company's engine keyring is kept. Unset, or
+	// source Secret, it is the Secret <company>-keyring holding the keys,
+	// which the operator renders into the engine's crewlet.yaml (Crewlet's
+	// secrets.keys). Source Vault keeps each key only as Vault transit
+	// ciphertext, which the engine unwraps at start (Crewlet's
+	// secrets.vault). The engine reads it only at start, so a change
+	// restarts each company's pods.
+	// +optional
+	Keyring KeyringSettings `json:"keyring,omitzero"`
+
+	// backup has the operator take each company's backups on a schedule
+	// through the operate routes, so it needs spec.operate, and hand each one
+	// to the shipper it names, which moves it off the engine's node. Each
+	// Company reports how old its newest shipped backup is (status.backup,
+	// BackupCurrent). Unset, the operator takes none.
+	// +optional
+	Backup BackupSettings `json:"backup,omitzero"`
+}
+
+// KeyringSource is where a company's engine keyring is kept.
+// +kubebuilder:validation:Enum=Secret;Vault
+type KeyringSource string
+
+const (
+	// KeyringSourceSecret keeps the keys in the Secret <company>-keyring,
+	// which the operator generates once and renders into the engine's
+	// crewlet.yaml.
+	KeyringSourceSecret KeyringSource = "Secret"
+	// KeyringSourceVault keeps each key only as Vault transit ciphertext in
+	// the Secret <company>-keyring: the operator asks Vault for wrapped data
+	// keys and never sees a key, and the engine unwraps them at start.
+	KeyringSourceVault KeyringSource = "Vault"
+)
+
+// KeyringSettings is where a class's companies keep their engine keyring.
+// +kubebuilder:validation:MinProperties=1
+// +kubebuilder:validation:XValidation:rule="(has(self.source) && self.source == 'Vault') == has(self.vault)",message="vault is set exactly when source is Vault"
+type KeyringSettings struct {
+	// source is Secret, the default, or Vault.
+	// +optional
+	// +default="Secret"
+	Source KeyringSource `json:"source,omitempty"`
+
+	// vault is the Vault each company's keyring is wrapped in, with source
+	// Vault.
+	// +optional
+	Vault VaultKeyring `json:"vault,omitzero"`
+}
+
+// VaultKeyring is how the operator and each company's engine reach Vault,
+// and the names of each company's roles and transit key there. Each name may
+// use {{namespace}}, {{name}} and {{uid}}, replaced by the Company's; once
+// replaced, each is at most 255 characters, Crewlet's bound, or the Company's
+// pods are held with KeyringNamesRefused.
+//
+// {{uid}} changes when a Company is deleted with deletionPolicy Retain and
+// created again under its name: a transit key or engine role named by it is
+// then another one, and the retained keyring Secret, wrapped under the old
+// key, no longer opens. {{namespace}}.{{name}} names the same company again.
+//
+// The operator logs in as operatorRole with its own projected service
+// account token (audience vault) and asks transit/datakey/wrapped/<key>
+// (bits 256) for each keyring entry: Vault returns ciphertext only. The
+// engine logs in as engineRole with a projected token of its pod's service
+// account, <company>-engine, also audience vault, and decrypts each entry at
+// start. Under networkPolicy mode Isolated, name Vault (or the relay in front
+// of it) in networkPolicy.egress.to.
+type VaultKeyring struct {
+	// address is Vault's base URL, which the operator and the engine both
+	// reach: Crewlet's secrets.vault.address. Vault's answers carry key
+	// material only to the engine, but every call carries a token, so it is
+	// https.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=2048
+	// +kubebuilder:validation:XValidation:rule="isURL(self) && url(self).getScheme() == 'https' && url(self).getHostname() != ''",message="address must be an absolute https URL"
+	// +kubebuilder:validation:XValidation:rule="!self.matches('^[^:/?#]+://[^/?#]*@') && !self.contains('?') && !self.contains('#')",message="address may not hold a user name, a password, a query or a fragment"
+	Address string `json:"address,omitempty"`
+
+	// caBundle is the PEM bundle Vault's certificate is verified against,
+	// for the operator and the engine. Unset, both trust the system's roots.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=65536
+	// +kubebuilder:validation:XValidation:rule="self.contains('-----BEGIN CERTIFICATE-----')",message="caBundle must hold PEM certificates"
+	CABundle string `json:"caBundle,omitempty"`
+
+	// authMount is the JWT or Kubernetes auth mount both log in at, without
+	// auth/: Crewlet's secrets.vault.auth_mount.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=255
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$`
+	AuthMount string `json:"authMount,omitempty"`
+
+	// engineRole is the role each company's engine logs in as: Crewlet's
+	// secrets.vault.role. It binds the service account
+	// system:serviceaccount:<engine namespace>:<company>-engine, audience
+	// vault, and its policy needs update on <transitMount>/decrypt/<transitKey>
+	// and nothing else. One role per company, so it names the company.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=128
+	// +kubebuilder:validation:Pattern=`^([A-Za-z0-9._-]|\{\{(namespace|name|uid)\}\})+$`
+	// +kubebuilder:validation:XValidation:rule="self.contains('{{uid}}') || self.contains('{{name}}.{{namespace}}') || self.contains('{{namespace}}.{{name}}')",message="engineRole must contain {{uid}}, or {{name}} and {{namespace}} joined by a '.', so that no two companies share it: names and namespaces hold '-', so {{namespace}}-{{name}} is team-a-b-web for both team-a/b-web and team-a-b/web"
+	EngineRole string `json:"engineRole,omitempty"`
+
+	// operatorRole is the role the operator logs in as for each company. Its
+	// policy needs update on <transitMount>/datakey/wrapped/<transitKey>,
+	// and never decrypt.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=128
+	// +kubebuilder:validation:Pattern=`^([A-Za-z0-9._-]|\{\{(namespace|name|uid)\}\})+$`
+	OperatorRole string `json:"operatorRole,omitempty"`
+
+	// transitMount is the transit secrets engine's mount path: Crewlet's
+	// secrets.vault.transit_mount. Unset, it is transit.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=255
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$`
+	TransitMount string `json:"transitMount,omitempty"`
+
+	// transitKey is the transit key each company's entries are wrapped
+	// under: Crewlet's secrets.vault.transit_key. One key per company, so it
+	// names the company.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=128
+	// +kubebuilder:validation:Pattern=`^([A-Za-z0-9._-]|\{\{(namespace|name|uid)\}\})+$`
+	// +kubebuilder:validation:XValidation:rule="self.contains('{{uid}}') || self.contains('{{name}}.{{namespace}}') || self.contains('{{namespace}}.{{name}}')",message="transitKey must contain {{uid}}, or {{name}} and {{namespace}} joined by a '.', so that no two companies share it: names and namespaces hold '-', so {{namespace}}-{{name}} is team-a-b-web for both team-a/b-web and team-a-b/web"
+	TransitKey string `json:"transitKey,omitempty"`
 }
 
 // EngineClassStatus is what the operator observed about an EngineClass.
@@ -1716,10 +2051,12 @@ type EngineClassStatus struct {
 	// namespaces exist, which its schema cannot check. It is False with
 	// SecretNotFound when a Secret or key the class references does not
 	// exist, GatewayAPINotInstalled when it routes through Gateways on a
-	// cluster without the Gateway API, and GatewayNotFound when a Gateway
-	// a route names with its namespace does not exist. Companies of a class
-	// that is not accepted still run, and report what the problem does to
-	// them on their own conditions.
+	// cluster without the Gateway API, GatewayNotFound when a Gateway a route
+	// names with its namespace does not exist, and ObjectRefused when an
+	// object it applies in each company's namespaces names a namespace,
+	// repeats another, or is of a kind the cluster does not serve or that is
+	// not namespaced. Companies of a class that is not accepted still run,
+	// and report what the problem does to them on their own conditions.
 	// +optional
 	// +listType=map
 	// +listMapKey=type

@@ -133,6 +133,36 @@ jobs:
       # Built, never pushed: release.yml is the only workflow that publishes.
       - run: make docker-build IMG=crewlet-operator:ci
 
+  # The image scan release.yml runs on both platforms before it publishes
+  # (RELEASING.md, "The image scan"), here on this platform's image, so a
+  # finding shows on the pull request or push that meets it, not first on a
+  # tag. A job of its own, with no Actions cache restored or saved: the
+  # scanner and its database are third-party code fetched at run time, and a
+  # cache this job saved on main would be restored by jobs that hold more,
+  # release.yml's engine job among them. The image is built again here
+  # rather than handed over from build, which saves caches.
+  scan:
+    name: image scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make docker-build IMG=crewlet-operator:scan
+      - name: scan the manager image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_IMAGE_SRC: docker
+        with:
+          image-ref: crewlet-operator:scan
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          cache: false
+
   signoff:
     name: sign-off
     # Pull requests only, and the guard is load-bearing: the step reads
@@ -185,3 +215,28 @@ jobs:
       # prints), deploys the manager with kustomize, runs the suite, deletes
       # the cluster.
       - run: make test-e2e
+
+  e2e-box-pods:
+    name: e2e box pods (kind)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            api/go.sum
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: bin
+          key: bin-e2e-box-pods-${{ runner.os }}-${{ hashFiles('Makefile', 'go.mod') }}
+      - run: shellcheck test/e2e/box-pods.sh
+      # A company's engine (ghcr.io/crewlet/crewlet:main, by digest) starts
+      # its executor boxes as pods on a kind cluster; the script checks what
+      # admits, refuses and counts them, printing each refusal and figure.
+      - run: make test-e2e-box-pods

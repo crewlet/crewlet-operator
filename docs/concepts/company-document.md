@@ -336,11 +336,13 @@ than 64 TiB, a guard against a unit mistake rather than a limit on the
 volume, so a volume larger than about 85 TiB gives the stream 64 TiB and
 leaves the rest to the store and its snapshots.
 
-It holds the node's credentials as values: the two API tokens (the
-operator's own, and the one published for consumers in
-`status.apiAccessSecretRef`), every key of the secret store's keyring, and
+It holds the node's credentials as values: the API tokens (the operator's
+own, and the one published for consumers in `status.apiAccessSecretRef`,
+unless the class's `accessToken` is `None`), every key of the secret store's
+keyring, and
 the object store's keys when the class keeps files in S3 and the Company
-names its own (`spec.objects.credentialsSecretRef`). That is why it lives in a Secret,
+names its own (`spec.objects.credentialsSecretRef`), and the key it signs its
+platform mail with when the class relays it (`spec.platformMail`). That is why it lives in a Secret,
 `<company>-bootstrap`, and why the pod mounts that one key of it, readable
 by the engine's user alone. Its one reference is `${CREWLET_NODE_ID}`, the
 pod's name and the node's stable identity, which the pod's environment
@@ -360,12 +362,14 @@ every seat's conversations and memory. A person signs in at the engine's
 dashboard; a machine sends a bearer token. The data pod serves admin
 (`api.auth.admin: serve`): it is the company's only API node and the one the
 operator administers the company through, and Crewlet refuses a token granted
-admin on a node that refuses it. Both tokens hold admin
+admin on a node that refuses it. Each token holds admin
 (`grants: [admin]`). Every route the operator calls (the document, the secret
 store, the fleet, the integrations and the pause tools) is admin's in
 Crewlet's authority table, and admin cannot be split, so it is the least the
 operator's token can hold; the access token holds what the operator does, so
-that a platform can do the same, the company's first person included.
+that a platform can do the same, the company's first person included. A class
+whose `accessToken` is `None` lists the operator's token alone ([A class that
+publishes no access token](runtime.md#a-class-that-publishes-no-access-token)).
 
 Under the management policy `Enforce` it also names the operator's token the
 company document's only writer (`api.auth.company_writers: [operator]`), so the
@@ -399,6 +403,33 @@ Voice dictation is the class's too (`spec.dictation`), rendered as
 default, and every field left unset are left out, so a class that says
 nothing about dictation restarts no data pod ([Voice
 dictation](runtime.md#voice-dictation)).
+
+The Company's founder seed (`spec.founder`) is `api.auth.founder`: the seat
+as written, and from the Secret it names, the address, the link's id and the
+SHA-256 of the link's secret, never the secret ([Or seeded with the
+Company](../guides/people.md#or-seeded-with-the-company)).
+
+The operate grant is the class's too (`spec.operate`), rendered as `operate`
+([Operating an engine through its operate
+grant](https://github.com/crewlet/crewlet/blob/main/docs/guides/operate.md)):
+`credential_sha256` is the SHA-256 of the credential in the Secret
+`<company>-operate`, never the credential, so the file opens no operate route;
+`allowed_sources` are the class's `allowedSources`; and `backup_dir` is
+`/var/lib/crewlet/operate-backups`, on the data volume. A class without it
+renders no block, and the engine serves no operate route ([The operate
+grant](runtime.md#the-operate-grant)).
+
+Platform mail is the class's too (`spec.platformMail`), rendered as
+`platform_mail`: `url` is the class's `url`, `key_id` the id of the
+company's active key, and `key` the key in standard base64. Only the active
+key is there, and only in the data pod's `crewlet.yaml`, so a rotation
+restarts the data pods and no seat pod. A class without it renders no block
+([Platform mail](runtime.md#platform-mail)). Crewlet takes the block only
+from a node whose `api.external_url` is https on the default port, which the
+links a mail carries are built on, so the operator holds back the pods of a
+company reached otherwise (`RuntimeReady=False PlatformMailLinksNotHTTPS`). An engine whose Tier A does not
+declare `platform_mail` refuses to start on a `crewlet.yaml` that has it, so
+a class that relays mail needs an engine that reads the block.
 
 ---
 

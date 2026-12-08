@@ -48,22 +48,211 @@ chart and `dist/install.yaml` also install a ValidatingAdmissionPolicy,
 to them: every object it writes, changes or deletes carries
 `app.kubernetes.io/managed-by: crewlet-operator` (a Secret it adopts may gain
 the label, with its data unchanged), every Secret it writes is `Opaque`, and
-every StatefulSet runs its pods as a ServiceAccount named `*-engine`, without
-the node's network, PID or IPC namespaces, host paths or privileged
-containers, and every PodDisruptionBudget and NetworkPolicy selects a
-company's engine pods (by `app.kubernetes.io/name: crewlet`, a component of
-`data` or `seats`, and `crewlet.ai/company`) and nothing else. Whoever takes
+every StatefulSet or Job runs its pods as a ServiceAccount named `*-engine`
+(a company's [scheduled backup](../concepts/runtime.md#scheduled-backups)
+Job as `<company>-backup`, labelled as that company's backup), without the
+node's network, PID or IPC namespaces, host paths or privileged containers,
+and every PodDisruptionBudget and NetworkPolicy selects a company's engine or
+backup pods (by `app.kubernetes.io/name: crewlet`, a component of `data`,
+`seats`, `preflight` or `backup`, and `crewlet.ai/company`) and nothing else.
+Beside its own, it deletes only the pods and Secrets a company's engine
+started as boxes (`app.kubernetes.io/managed-by: crewlet` and
+`app.kubernetes.io/component: box`) in a company's boxes namespace. Whoever takes
 over the manager's token therefore cannot mint a token for another
 ServiceAccount, run a pod on a node's terms, hold up every node drain with a
 budget over the cluster's DNS, or cut off a namespace with a policy that
 selects all of its pods. It can
 still read every Secret in the cluster, and run an engine-shaped pod with any
-image as a company's engine ServiceAccount: protect the manager's namespace
+image as a company's engine or backup ServiceAccount: protect the manager's namespace
 as you would any controller with cluster-wide Secret read.
 
 The policy matches the manager's ServiceAccount by the end of its name,
 `crewlet-operator-controller-manager`; a `nameOverride` or `fullnameOverride`
 that changes it leaves the manager unchecked.
+
+### Namespaces for each company
+
+An EngineClass with `namespaces.mode: PerCompany` has the operator create a
+workload and a boxes namespace for each of its companies
+([Namespaces the operator creates](multi-tenancy.md#namespaces-the-operator-creates)).
+Only then does the manager need to create and delete namespaces and write
+ResourceQuotas and LimitRanges, so those rights are off by default: set the
+chart's `companyNamespaces.enabled: true`, or apply
+`kubectl apply -k config/company-namespaces` beside `dist/install.yaml`.
+`config/company-namespaces` names the manager as `config/default` installs
+it (`crewlet-operator-controller-manager` in `crewlet-operator-system`): an
+overlay that changes `config/default`'s namespace, `namePrefix` or the
+ServiceAccount's name must change the labels policy's exempt user name and
+the role binding's subject there to match.
+Without them such a class's Companies report `NamespacesReady=False` with
+`GuardsNotApplied`. Keep them while any Company of such a class exists: the
+operator deletes a deleted Company's namespaces with them, and without them
+it keeps the Company, reporting `NamespacesReady=False` with
+`NamespacesNotDeleted` and a Warning event of that reason, until they are
+back.
+
+A class may also list objects of the platform's own kinds for each
+company's namespaces ([Objects of the platform's
+own](multi-tenancy.md#objects-of-the-platforms-own)), which the manager may
+write only once it is given the rights to their kinds. Name each kind's
+resource in the chart's `companyNamespaces.objectRules`, which grants the
+manager `get`, `list`, `create`, `patch` and `delete` on it in every
+namespace:
+
+```yaml
+companyNamespaces:
+  enabled: true
+  objectRules:
+    - apiGroups: [example.com]
+      resources: [podpolicies]
+```
+
+The chart refuses a wildcard, which would grant every kind of a group or every
+group, the groups and resources a class's schema refuses, and the
+`crewlet.ai` and `admissionregistration.k8s.io` groups; these rules, not the
+schema, bound the manager, so grant only kinds whose objects sit inertly in a
+namespace ([Objects of the platform's
+own](multi-tenancy.md#objects-of-the-platforms-own) lists the hazards). With
+them it renders `<release>-company-namespace-objects`, a
+ValidatingAdmissionPolicy that holds the manager's writes of those kinds to
+the namespaces it created for a company and to objects it labels
+`crewlet.ai/role: object`. Without the rights, the API server refuses the
+object and the class's Companies report `NamespacesReady=False` with
+`GuardsNotApplied` and its message.
+
+Beside `config/company-namespaces`, bind a ClusterRole of your own with the
+same verbs to the manager's ServiceAccount, and hold it with a policy of your
+own like the chart's, here for `example.com` `podpolicies` and the manager of
+`dist/install.yaml`:
+
+```yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: crewlet-operator-company-namespace-objects
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [example.com]
+      apiVersions: ["*"]
+      resources: [podpolicies]
+      operations: [CREATE, UPDATE, DELETE]
+  matchConditions:
+  - name: manager
+    expression: request.userInfo.username == 'system:serviceaccount:crewlet-operator-system:crewlet-operator-controller-manager'
+  variables:
+  - name: companyNamespace
+    expression: >-
+      namespaceObject != null &&
+      namespaceObject.?metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet-operator' &&
+      namespaceObject.?metadata.?labels.orValue({})[?'crewlet.ai/company-uid'].orValue('') != ''
+  - name: classObject
+    expression: >-
+      object.?metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet-operator' &&
+      object.?metadata.?labels.orValue({})[?'crewlet.ai/role'].orValue('') == 'object'
+  - name: wasClassObject
+    expression: >-
+      oldObject.?metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet-operator' &&
+      oldObject.?metadata.?labels.orValue({})[?'crewlet.ai/role'].orValue('') == 'object'
+  # The box limits and box shape ConfigMaps of a company's boxes namespace,
+  # guards the operator keeps itself and manager-writes holds, where
+  # objectRules grant ConfigMaps (ADR-0014).
+  - name: boxLimits
+    expression: >-
+      request.resource.group == '' && request.resource.resource == 'configmaps' &&
+      request.name in ['crewlet-box-limits', 'crewlet-box-shape'] &&
+      namespaceObject.?metadata.?labels.orValue({})[?'app.kubernetes.io/component'].orValue('') == 'boxes'
+  validations:
+  - expression: variables.companyNamespace
+    messageExpression: >-
+      request.resource.resource + ' ' + request.namespace + '/' + request.name +
+      ": the operator writes a class's objects only in a namespace it created for a company"
+  - expression: request.operation == 'DELETE' || variables.classObject || variables.boxLimits
+    message: >-
+      the operator writes only a class's objects, labelled app.kubernetes.io/managed-by=crewlet-operator
+      and crewlet.ai/role=object
+  - expression: request.operation == 'CREATE' || variables.wasClassObject || variables.boxLimits
+    message: the operator changes or deletes only a class's objects it applied
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: crewlet-operator-company-namespace-objects
+spec:
+  policyName: crewlet-operator-company-namespace-objects
+  validationActions: [Deny]
+```
+
+`crewlet-operator-manager-writes` holds those writes too: a namespace the
+manager creates is named `<prefix><company>` after its `crewlet.ai/company`
+label (with `-box` for the boxes),
+carries `crewlet.ai/company`, `crewlet.ai/company-namespace`,
+`crewlet.ai/company-uid` and `app.kubernetes.io/component` (`workload` or
+`boxes`), which it never changes afterwards, and the restricted Pod Security
+level, enforced, audited and warned at `latest`; and it writes a
+ResourceQuota, a LimitRange or a NetworkPolicy over every pod only in a
+namespace it created for a company. A second policy, installed with the
+rights, `crewlet-operator-company-namespace-labels`, keeps everyone else from
+setting, changing or removing those `crewlet.ai/` labels or
+`app.kubernetes.io/managed-by: crewlet-operator` on any namespace, so that no
+one can hand the operator a namespace by labelling it as a company's, and
+from changing or removing the `app.kubernetes.io/component` of a namespace
+the operator created, so that no one turns a company's workload namespace
+into its boxes namespace, or its `crewlet.ai/applied-kinds` record of the
+kinds of a class's objects or `crewlet.ai/box-engine-grant` record of the
+engine it granted a boxes namespace. It
+exempts the manager by its exact user name, the release's namespace and
+ServiceAccount (with `config/company-namespaces`, those of
+`dist/install.yaml`), and the `system:masters` group alone: a managed
+cluster's administrators are usually not in that group, and are held to the
+policy like anyone else.
+
+### Box pods for each company's boxes
+
+An EngineClass with `spec.boxPods` has each company's engine start its boxes
+as pods in the company's boxes namespace rather than the engine pod
+([Box pods](../concepts/runtime.md#box-pods)). It needs the company namespace
+rights above, which also install the ClusterRole `crewlet-box-engine` the
+operator binds to each engine there, give the manager the right to bind
+that role and no other, and to write RoleBindings and ConfigMaps, and
+install the admission policy `crewlet-operator-box-pods`.
+`crewlet-operator-manager-writes` holds a RoleBinding the manager writes to
+that one grant, a ConfigMap to `crewlet-box-limits` or `crewlet-box-shape` in
+a boxes namespace or a class's object, and a pod or Secret it deletes in a
+boxes namespace to an engine's boxes.
+
+Each engine pod then holds an API token that may create pods in its boxes
+namespace, and anything that runs in the engine pod can read it, a tenant's
+`Stdio` MCP server included. `crewlet-operator-box-pods` is what holds every
+pod created in a boxes namespace, by anyone, a cluster administrator
+included, to the class's box shape: its RuntimeClass, image, nodes,
+tolerations, hard time limit and finalizers, no node named, no ServiceAccount
+token and no volume beyond `emptyDir` and Secret
+([The box pods policy](../reference/box-pods.md#the-box-pods-policy)). It
+reads that shape from the ConfigMap `crewlet-box-shape` the operator writes
+in each boxes namespace, and admits no pod in one without it. It refuses
+the two system priority classes and pins no other: where a box pod naming a
+high priority class could preempt other workloads, pinning priority is an
+admission rule of the platform's own. Nothing else is installed for it; the
+cluster provides:
+
+- the RuntimeClass the class names, a sandboxed runtime such as gVisor, and
+  nodes that run it. Where its `scheduling` adds tolerations, list them in
+  `spec.boxPods.tolerations` too: the box pods policy admits only the
+  class's;
+- a box image, by digest, that holds `crewlet`, `sh` and the seats'
+  harnesses and runs as user 10001: one built from the engine image is one;
+- the API server's endpoints, for `boxPods.apiServer`:
+
+```bash
+kubectl get endpointslices -n default -l kubernetes.io/service-name=kubernetes \
+  -o jsonpath='{.items[*].endpoints[*].addresses[*]}{" port "}{.items[0].ports[0].port}{"\n"}'
+```
+
+Without the rights to bind the role, such a class's Companies report
+`RuntimeReady=False` and `BoxesOpen=False` with `BoxEngineNotBound`, and
+their engines are held as they are.
 
 ## Install
 
@@ -101,9 +290,12 @@ linux/amd64 and linux/arm64, labels it with the commit
 **With a release of the operator**, run the engine the release was tested
 against. Each release copies the image its tests ran into
 `ghcr.io/crewlet/crewlet-operator/engine`, under the release's version, and
-signs the copy from its own workflow, as it signs the operator's image; the
-release's notes name it by tag and digest, with the Crewlet commit it was
-built from:
+signs the copy from its own workflow, as it signs the operator's image, once
+every image the release publishes has passed a vulnerability scan of each
+platform, by the digest it is published at (no HIGH or CRITICAL finding that
+has a fix); the
+release's notes name it by tag and
+digest, with the Crewlet commit it was built from:
 
 ```bash
 cosign verify ghcr.io/crewlet/crewlet-operator/engine:v0.2.0 \
@@ -246,6 +438,8 @@ tenantProvisioner:
       pod-security.kubernetes.io/enforce: restricted
     protectedPrefixes:
       - pod-security.kubernetes.io/
+      - crewlet.ai/
+      - app.kubernetes.io/
 ```
 
 The `crewlet-operator-tenant-provisioner` ClusterRole, bound to `subjects`,
@@ -261,14 +455,17 @@ else, to this:
 - a namespace is created with the tenant label and, under the protected
   prefixes, exactly the `required` labels;
 - only namespaces with the tenant label are changed or deleted, the tenant
-  label is never removed, and labels under the protected prefixes are never
-  set, changed or removed;
+  label is never removed, and labels under the protected prefixes, the
+  tenant label apart, are never set, changed or removed;
 - RoleBindings are made only in tenants' namespaces, and only to the
   tenant-access role;
 - Secrets are written only in tenants' namespaces, and never as
   `kubernetes.io/service-account-token`, whose token the API server would
   fill in for any ServiceAccount.
 
+`crewlet.ai/` and `app.kubernetes.io/` hold the labels by which the operator
+tells a namespace it created for a company
+([Namespaces the operator creates](multi-tenancy.md#namespaces-the-operator-creates)).
 Add the prefix of any namespace label that grants something (a Gateway's
 `allowedRoutes` selector, an EngineClass's `allowedNamespaces`) to
 `protectedPrefixes` when the control plane is not the one to set it.

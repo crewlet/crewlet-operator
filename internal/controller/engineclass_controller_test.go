@@ -193,6 +193,114 @@ var _ = Describe("EngineClass controller", func() {
 		Expect(meta.IsStatusConditionTrue(class.Status.Conditions, crewletaiv1alpha1.ConditionAccepted)).To(BeTrue())
 	})
 
+	It("warns while a class that publishes no access token allows an engine older than the first that admits its digest", func() {
+		class := &crewletaiv1alpha1.EngineClass{
+			GenerateName: "tokenless-",
+			Spec: crewletaiv1alpha1.EngineClassSpec{
+				AccessToken: crewletaiv1alpha1.AccessTokenNone,
+				Operate:     crewletaiv1alpha1.OperateSettings{AllowedSources: []string{"10.244.20.0/24"}},
+				Engine:      crewletaiv1alpha1.EngineSettings{Image: "ghcr.io/crewlet/crewlet:v1.0", AllowVersionOverride: new(true)},
+				Data: crewletaiv1alpha1.DataPodSettings{
+					Storage: crewletaiv1alpha1.DataStorage{Size: new(resource.MustParse("16Gi"))},
+				},
+			},
+		}
+		Expect(k8sClient.Create(ctx, class)).To(Succeed())
+		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, class)).To(Succeed()) })
+		r := &EngineClassReconciler{Client: k8sClient, APIReader: k8sClient}
+		supported := func() *metav1.Condition {
+			GinkgoHelper()
+			_, err := r.Reconcile(ctx, ctrl.Request{Name: class.Name})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(class), class)).To(Succeed())
+			return meta.FindStatusCondition(class.Status.Conditions, crewletaiv1alpha1.ConditionAccessTokenModeSupported)
+		}
+		got := supported()
+		Expect(got).NotTo(BeNil())
+		Expect(got.Status).To(Equal(metav1.ConditionFalse))
+		Expect(got.Reason).To(Equal(crewletaiv1alpha1.ReasonEngineVersionsUnsupported))
+		Expect(got.Message).To(ContainSubstring("v1.0 is older than v1.1.0"))
+		Expect(got.Message).To(ContainSubstring("spec.runtime.version"))
+
+		By("saying so once the image can and no Company may name another")
+		class.Spec.Engine.Image, class.Spec.Engine.AllowVersionOverride = engineImageV110, nil
+		Expect(k8sClient.Update(ctx, class)).To(Succeed())
+		Expect(supported().Status).To(Equal(metav1.ConditionTrue))
+
+		By("dropping it once the class publishes a token")
+		class.Spec.AccessToken = crewletaiv1alpha1.AccessTokenPublish
+		Expect(k8sClient.Update(ctx, class)).To(Succeed())
+		Expect(supported()).To(BeNil())
+	})
+
+	It("refuses a class whose objects for each company's namespaces cannot be applied there, and looks again for a kind not served", func() {
+		policy := objectOf(podPolicyGVK, policyName)
+		class := &crewletaiv1alpha1.EngineClass{
+			GenerateName: "objects-",
+			Spec: crewletaiv1alpha1.EngineClassSpec{
+				Engine: crewletaiv1alpha1.EngineSettings{Image: engineImageV020},
+				Data: crewletaiv1alpha1.DataPodSettings{
+					Storage: crewletaiv1alpha1.DataStorage{Size: new(resource.MustParse("16Gi"))},
+				},
+				NetworkPolicy: crewletaiv1alpha1.NetworkPolicySettings{
+					Mode: crewletaiv1alpha1.NetworkPolicyIsolated, Egress: crewletaiv1alpha1.NetworkPolicyEgress{ExceptCIDRs: []string{clusterCIDR}},
+				},
+				Namespaces: crewletaiv1alpha1.CompanyNamespaces{
+					Mode: crewletaiv1alpha1.CompanyNamespacesPerCompany,
+					PerCompany: crewletaiv1alpha1.PerCompanyNamespaces{
+						NamePrefix: "eco-",
+						Workload: crewletaiv1alpha1.NamespaceGuards{
+							Quota:      corev1.ResourceList{corev1.ResourcePods: resource.MustParse("8")},
+							Containers: crewletaiv1alpha1.ContainerLimits{Max: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("2Gi")}},
+							Objects:    []crewletaiv1alpha1.NamespaceObject{objectOf(unservedGVK, policyName)},
+						},
+						Boxes: crewletaiv1alpha1.BoxNamespaceGuards{
+							Quota:      corev1.ResourceList{corev1.ResourcePods: resource.MustParse("8")},
+							Containers: crewletaiv1alpha1.ContainerLimits{Max: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("2Gi")}},
+						},
+					},
+				},
+			},
+		}
+		Expect(k8sClient.Create(ctx, class)).To(Succeed())
+		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, class)).To(Succeed()) })
+		r := &EngineClassReconciler{Client: k8sClient, APIReader: k8sClient}
+		check := func() (metav1.Condition, ctrl.Result) {
+			GinkgoHelper()
+			result, err := r.Reconcile(ctx, ctrl.Request{Name: class.Name})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(class), class)).To(Succeed())
+			return *meta.FindStatusCondition(class.Status.Conditions, crewletaiv1alpha1.ConditionAccepted), result
+		}
+
+		got, result := check()
+		Expect(got.Status).To(Equal(metav1.ConditionFalse))
+		Expect(got.Reason).To(Equal(crewletaiv1alpha1.ReasonObjectRefused))
+		Expect(got.Message).To(ContainSubstring("Object namespaces.perCompany.workload.objects[0] (Unserved.example.com " +
+			policyName + ") is of a kind the cluster does not serve"))
+		Expect(result.RequeueAfter).To(Equal(unservedKindRetry), "nothing would announce the kind's definition")
+
+		By("an object that names a namespace, which no definition changes")
+		updateLive(class, func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.Namespaces.PerCompany.Workload.Objects = []crewletaiv1alpha1.NamespaceObject{
+				objectOf(podPolicyGVK, policyName, inOtherNamespace),
+			}
+		})
+		got, result = check()
+		Expect(got.Reason).To(Equal(crewletaiv1alpha1.ReasonObjectRefused))
+		Expect(got.Message).To(ContainSubstring("names namespace " + otherNamespace))
+		Expect(result.RequeueAfter).To(BeZero())
+
+		By("objects the operator can apply")
+		updateLive(class, func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.Namespaces.PerCompany.Workload.Objects = []crewletaiv1alpha1.NamespaceObject{policy}
+			c.Spec.Namespaces.PerCompany.Boxes.Objects = []crewletaiv1alpha1.NamespaceObject{policy}
+		})
+		got, _ = check()
+		Expect(got.Status).To(Equal(metav1.ConditionTrue))
+		Expect(got.Message).To(ContainSubstring("every object it applies in its companies' namespaces is of a namespaced kind"))
+	})
+
 	It("reconciles a class that no longer exists", func() {
 		r := &EngineClassReconciler{Client: k8sClient, APIReader: k8sClient}
 		_, err := r.Reconcile(ctx, ctrl.Request{Name: "gone"})

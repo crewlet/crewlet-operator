@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"k8s.io/apimachinery/pkg/api/resource"
 	"sigs.k8s.io/yaml"
 
@@ -215,6 +218,13 @@ func bootstrapEnv(doc *BootstrapDocument) map[string]string {
 // meanwhile may hold it, and nothing a contract test asks reaches it.
 func startDataPod(t *testing.T, in *BootstrapInput, env ...string) (*enginetest.Engine, *BootstrapDocument) {
 	t.Helper()
+	return startDataPodOn(t, in, 0, env...)
+}
+
+// startDataPodOn is startDataPod with the public listener kept, on the
+// loopback interface at port public, unless public is 0.
+func startDataPodOn(t *testing.T, in *BootstrapInput, public int, env ...string) (*enginetest.Engine, *BootstrapDocument) {
+	t.Helper()
 	tierA, err := Bootstrap(in)
 	if err != nil {
 		t.Fatal(err)
@@ -231,10 +241,17 @@ func startDataPod(t *testing.T, in *BootstrapInput, env ...string) (*enginetest.
 		api := doc["api"].(map[string]any)
 		api["host"], api["port"] = "127.0.0.1", port
 		// Fixed ports every case would share.
-		delete(api, "public")
+		if listener, ok := api["public"].(map[string]any); ok && public != 0 {
+			listener["host"], listener["port"] = "127.0.0.1", public
+		} else {
+			delete(api, "public")
+		}
 		delete(api, "artifacts")
 		doc["store"].(map[string]any)["path"] = filepath.Join(dir, "store", "crewlet.db")
 		doc["stream"].(map[string]any)["store_dir"] = filepath.Join(dir, "stream")
+		if operate, ok := doc["operate"].(map[string]any); ok {
+			operate["backup_dir"] = filepath.Join(dir, "operate-backups")
+		}
 		out, err := yaml.Marshal(doc)
 		if err != nil {
 			t.Fatal(err)
@@ -255,6 +272,73 @@ func TestContractBootstrap(t *testing.T) {
 			validate(t, bootstrapEnv(doc), c.advisories, "-tier", "bootstrap", write(t, "crewlet.yaml", doc.YAML))
 		})
 	}
+}
+
+// TestContractPlatformMail hands the engine a data pod's Tier A with the
+// platform_mail block a class's spec.platformMail gives it. An engine whose
+// Tier A declares the block must take it as the operator renders it; one that
+// does not yet refuses the document at the block, which is why the docs say a
+// class that relays mail needs an engine that reads it. The engine's source
+// says which of the two it is, so the day it declares the block this test
+// holds the render to it.
+func TestContractPlatformMail(t *testing.T) {
+	c := httpsCase(t)
+	in := c.input(t)
+	in.PlatformMail = testPlatformMail()
+	doc, err := Bootstrap(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := write(t, "crewlet.yaml", doc.YAML)
+	if engineDeclaresPlatformMail(t) {
+		validate(t, bootstrapEnv(doc), c.advisories, "-tier", "bootstrap", file)
+
+		// The render refuses a company reached over plain http
+		// (ErrPlatformMailNotHTTPS) because the engine does.
+		var plain map[string]any
+		if err := yaml.Unmarshal(doc.YAML, &plain); err != nil {
+			t.Fatal(err)
+		}
+		plain["api"].(map[string]any)["external_url"] = "http://nimbus.example"
+		refused, err := yaml.Marshal(plain)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, stdout, stderr, _ := verdict(t, bootstrapEnv(doc), "-tier", "bootstrap", write(t, "plain.yaml", refused))
+		if got.Valid || !strings.Contains(stdout+stderr, "external_url") {
+			t.Errorf("the engine takes platform_mail from a node reached over plain http:\n%s\n%s", stdout, stderr)
+		}
+		return
+	}
+	got, stdout, stderr, _ := verdict(t, bootstrapEnv(doc), "-tier", "bootstrap", file)
+	if got.Valid || !strings.Contains(stdout+stderr, "platform_mail") {
+		t.Errorf("an engine whose Tier A declares no platform_mail does not refuse the block:\n%s\n%s", stdout, stderr)
+	}
+}
+
+// engineDeclaresPlatformMail reports whether the engine's configuration
+// package declares a platform_mail block, read from the module source the
+// suites run.
+func engineDeclaresPlatformMail(t *testing.T) bool {
+	t.Helper()
+	source := openSource(t, enginetest.Source(t))
+	files, err := fs.Glob(source.FS(), "internal/config/*.go")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("reading the engine's configuration package: %v", err)
+	}
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		src, err := source.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Contains(src, []byte(`yaml:"platform_mail`)) {
+			return true
+		}
+	}
+	return false
 }
 
 // TestContractSeatPod validates the Tier A of every kind of seat pod on its
@@ -512,18 +596,18 @@ func TestContractAddressShapes(t *testing.T) {
 // its length among them, counted as written, {artifact} and a trailing '/'
 // included.
 var artifactShapes = []string{
-	nimbusArtifacts, "https://artifacts.crewletusercontent.example", "https://artifacts.crewletusercontent.example/",
-	" https://artifacts.crewletusercontent.example ", "   ",
+	nimbusArtifacts, "https://artifacts.usercontent.example", "https://artifacts.usercontent.example/",
+	" https://artifacts.usercontent.example ", "   ",
 	"http://localhost:8082", "http://{artifact}.localhost:8082", "http://127.0.0.1:8082", "http://[::1]:8082",
-	"http://artifacts.crewletusercontent.example", "ftp://artifacts.crewletusercontent.example",
-	"https://{artifact}--acme.crewletusercontent.example", "https://{artifact}-" + strings.Repeat("a", 36) + ".crewletusercontent.example",
-	"https://{artifact}-" + strings.Repeat("a", 37) + ".crewletusercontent.example",
-	"https://{artifact}{artifact}.crewletusercontent.example", "https://x{artifact}.crewletusercontent.example",
-	"https://{artifact}", "https://{artifact}:8443", "https://{artifact}/x", "https://{artifact}_x.crewletusercontent.example",
-	"https://{artifact}X.crewletusercontent.example",
-	"https://artifacts.crewletusercontent.example/pages", "https://artifacts.crewletusercontent.example?x=1",
-	"https://artifacts.crewletusercontent.example#x", "https://artifacts.crewletusercontent.example:0",
-	"https://artifacts.crewletusercontent.example:65536", "https://artifacts.crewletusercontent.example:8443",
+	"http://.localhost:8082", "http://artifacts.usercontent.example", "ftp://artifacts.usercontent.example",
+	"https://{artifact}--acme.usercontent.example", "https://{artifact}-" + strings.Repeat("a", 36) + ".usercontent.example",
+	"https://{artifact}-" + strings.Repeat("a", 37) + ".usercontent.example",
+	"https://{artifact}{artifact}.usercontent.example", "https://x{artifact}.usercontent.example",
+	"https://{artifact}", "https://{artifact}:8443", "https://{artifact}/x", "https://{artifact}_x.usercontent.example",
+	"https://{artifact}X.usercontent.example",
+	"https://artifacts.usercontent.example/pages", "https://artifacts.usercontent.example?x=1",
+	"https://artifacts.usercontent.example#x", "https://artifacts.usercontent.example:0",
+	"https://artifacts.usercontent.example:65536", "https://artifacts.usercontent.example:8443",
 	nimbusAPI, nimbusHooks, nimbusAPI + ":443", "https://api.example.com", "https://example.com",
 	"https://{artifact}.api.example.com", "https://{artifact}.example.com",
 	lengthAt("https://{artifact}.", "example", engineAddressMax),
@@ -667,6 +751,473 @@ func TestContractTrustedProxies(t *testing.T) {
 				t.Errorf("crewlet validate did not refuse api.trusted_proxies[0] %q:\n%s\n%s", block, stdout, stderr)
 			}
 		})
+	}
+}
+
+// TestContractOperateAllowedSources ties the API's rule on an EngineClass's
+// spec.operate.allowedSources to Crewlet's: an address without a prefix, a /0
+// and a block with host bits set, each of which the API refuses, are refused
+// by the engine at operate.allowed_sources too, so the API refuses nothing a
+// data pod would start with.
+func TestContractOperateAllowedSources(t *testing.T) {
+	for _, block := range []string{"10.0.0.7", "0.0.0.0/0", "10.0.0.7/8"} {
+		t.Run(block, func(t *testing.T) {
+			c := bootstrapCases()[0]
+			c.operate = []string{block}
+			doc, err := Bootstrap(c.input(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, stdout, stderr, _ := verdict(t, bootstrapEnv(doc), "-tier", "bootstrap", write(t, "crewlet.yaml", doc.YAML))
+			refused := slices.ContainsFunc(got.Problems, func(raw json.RawMessage) bool {
+				var p struct{ Path string }
+				return json.Unmarshal(raw, &p) == nil && p.Path == "operate.allowed_sources[0]"
+			})
+			if got.Valid || !refused {
+				t.Errorf("crewlet validate did not refuse operate.allowed_sources[0] %q:\n%s\n%s", block, stdout, stderr)
+			}
+		})
+	}
+}
+
+// TestContractOperateCredentialIsNoAPIToken ties the operator's refusal of an
+// operate credential that is one of the engine's API tokens
+// (checkOperateCredential) to Crewlet's: the engine refuses to start on such
+// a grant, since that token would open the operate routes too.
+func TestContractOperateCredentialIsNoAPIToken(t *testing.T) {
+	for _, token := range []string{testTokens.Operator, testTokens.Access} {
+		c := bootstrapCases()[0]
+		c.operate = testOperateSources
+		in := c.input(t)
+		in.OperateCredential = token
+		doc, err := Bootstrap(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, stdout, stderr, _ := verdict(t, bootstrapEnv(doc), "-tier", "bootstrap", write(t, "crewlet.yaml", doc.YAML))
+		refused := slices.ContainsFunc(got.Problems, func(raw json.RawMessage) bool {
+			var p struct{ Path string }
+			return json.Unmarshal(raw, &p) == nil && p.Path == "operate.credential_sha256"
+		})
+		if got.Valid || !refused {
+			t.Errorf("crewlet validate did not refuse an operate credential that is an API token:\n%s\n%s", stdout, stderr)
+		}
+	}
+}
+
+// TestContractOperateGrantOpensTheOperateRoutesAlone runs a data pod whose
+// class grants the operate routes, as the operator renders it: the engine
+// admits the credential whose digest alone the file holds on GET
+// /operate/capabilities, and refuses the operator's admin token there; and a
+// pod whose grant does not name the caller's address answers it as an
+// unserved path.
+func TestContractOperateGrantOpensTheOperateRoutesAlone(t *testing.T) {
+	ctx := t.Context()
+	c := bootstrapCases()[0]
+	c.operate = []string{"127.0.0.0/8"}
+	e, doc := startDataPod(t, c.input(t))
+	if bytes.Contains(doc.YAML, []byte(testOperateCredential)) {
+		t.Fatalf("the data pod's crewlet.yaml holds the operate credential:\n%s", doc.YAML)
+	}
+	granted := engine.New(e.URL, testOperateCredential)
+	got, err := granted.OperateCapabilities(ctx)
+	if err != nil {
+		t.Fatalf("OperateCapabilities() with the credential: %v", err)
+	}
+	if !slices.Contains(got.Versions, "v1") {
+		t.Errorf("OperateCapabilities() = %+v, want version v1 served", got)
+	}
+	if _, err := e.Client().OperateCapabilities(ctx); !errors.Is(err, engine.ErrUnauthorized) {
+		t.Errorf("OperateCapabilities() with the operator's admin token = %v, want ErrUnauthorized", err)
+	}
+
+	elsewhere := bootstrapCases()[0]
+	elsewhere.operate = testOperateSources
+	e, _ = startDataPod(t, elsewhere.input(t))
+	if _, err := engine.New(e.URL, testOperateCredential).OperateCapabilities(ctx); !errors.Is(err, engine.ErrNoRoute) {
+		t.Errorf("OperateCapabilities() from outside the allowed sources = %v, want ErrNoRoute", err)
+	}
+}
+
+// TestContractWebhookPrefixIsThePublicListeners runs a data pod with its
+// public listener open, as the operator renders it: the listener serves a
+// vendor's delivery under WebhookPrefix, the one prefix a class whose webhooks
+// share the API's host routes to it, and the API port does not. A Crewlet
+// that moved its webhooks would leave those classes routing a prefix the
+// engine no longer serves, and fails here.
+func TestContractWebhookPrefixIsThePublicListeners(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	public := listener.Addr().(*net.TCPAddr).Port
+	if err := listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	e, _ := startDataPodOn(t, bootstrapCases()[0].input(t), public)
+	deliver := func(base string) (int, string) {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, base+WebhookPrefix+"gitlab", strings.NewReader("{}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.StatusCode, string(body)
+	}
+	if status, body := deliver(fmt.Sprintf("http://127.0.0.1:%d", public)); status == http.StatusNotFound {
+		t.Errorf("POST %sgitlab on the public listener = %d %s, want a webhook route that judges the delivery", WebhookPrefix, status, body)
+	}
+	if status, body := deliver(e.URL); status != http.StatusNotFound {
+		t.Errorf("POST %sgitlab on the API port = %d %s, want 404: the public listener alone serves it", WebhookPrefix, status, body)
+	}
+}
+
+// engineRefusesFounder reports whether `crewlet validate` refuses the data
+// pod's crewlet.yaml of testFounder with one api.auth.founder field set to
+// value, as written, which the render may have refused itself.
+func engineRefusesFounder(t *testing.T, field, value string) bool {
+	t.Helper()
+	c := bootstrapCases()[0]
+	c.founder = &testFounder
+	doc, err := Bootstrap(c.input(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tierA map[string]any
+	if err := yaml.Unmarshal(doc.YAML, &tierA); err != nil {
+		t.Fatal(err)
+	}
+	tierA["api"].(map[string]any)["auth"].(map[string]any)["founder"].(map[string]any)[field] = value
+	out, err := yaml.Marshal(tierA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _, _, _ := verdict(t, bootstrapEnv(doc), "-tier", "bootstrap", write(t, "crewlet.yaml", out))
+	return !got.Valid && slices.ContainsFunc(got.Problems, func(raw json.RawMessage) bool {
+		var p struct{ Path string }
+		return json.Unmarshal(raw, &p) == nil && p.Path == "api.auth.founder."+field
+	})
+}
+
+// TestContractFounderSeedShapes ties the render's refusal of a founder seed's
+// address and link id to Crewlet's (config.FounderSeed.validate): whatever the
+// engine refuses to start on the render refuses too, and whatever the render
+// takes the engine takes. The render is stricter in one way only: it refuses
+// space around a value, which the engine trims.
+func TestContractFounderSeedShapes(t *testing.T) {
+	long := strings.Repeat("a", 64) + "@" + strings.Repeat("b", 300) + ".example"
+	for _, c := range []struct{ field, value string }{
+		{founderEmail, testFounder.Email},
+		{founderEmail, "first.last+tag@acme.example"},
+		{founderEmail, "Founder <founder@acme.example>"},
+		{founderEmail, "nobody"},
+		{founderEmail, "nobody@"},
+		{founderEmail, `"two words"@acme.example`},
+		{founderEmail, long},
+		{founderInvitationID, testFounder.InvitationID},
+		{founderInvitationID, strings.ToUpper(testFounder.InvitationID)},
+		{founderInvitationID, "0f8fad5b-d9cb-469f-a165-70867728950e"},
+		{founderInvitationID, "urn:uuid:" + testFounder.InvitationID},
+		{founderInvitationID, strings.ReplaceAll(testFounder.InvitationID, "-", "")},
+	} {
+		t.Run(c.field+" "+c.value, func(t *testing.T) {
+			founder := testFounder
+			if c.field == founderEmail {
+				founder.Email = c.value
+			} else {
+				founder.InvitationID = c.value
+			}
+			_, err := founderOf(&founder, "")
+			engine := engineRefusesFounder(t, c.field, c.value)
+			if engine && err == nil {
+				t.Errorf("Crewlet refuses api.auth.founder.%s %q, and the render takes it", c.field, c.value)
+			}
+			if !engine && err != nil {
+				t.Errorf("the render refuses api.auth.founder.%s %q (%v), and Crewlet takes it", c.field, c.value, err)
+			}
+		})
+	}
+}
+
+// TestContractOperateCredentialIsNoFounderLink ties the render's refusal of a
+// founder link secret that is the operate credential to Crewlet's: the engine
+// refuses to start where the two digests are equal, so the render holds the
+// pods first.
+func TestContractOperateCredentialIsNoFounderLink(t *testing.T) {
+	c := bootstrapCases()[0]
+	c.founder = &testFounder
+	c.operate = testOperateSources
+	in := c.input(t)
+	in.OperateCredential = testFounder.Secret
+	if _, err := Bootstrap(in); !errors.Is(err, ErrFounderSeedInvalid) {
+		t.Fatalf("Bootstrap() = %v, want ErrFounderSeedInvalid", err)
+	}
+	in.OperateCredential = testOperateCredential
+	doc, err := Bootstrap(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tierA map[string]any
+	if err := yaml.Unmarshal(doc.YAML, &tierA); err != nil {
+		t.Fatal(err)
+	}
+	tierA["operate"].(map[string]any)["credential_sha256"] = digest(testFounder.Secret)
+	out, err := yaml.Marshal(tierA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, stdout, stderr, _ := verdict(t, bootstrapEnv(doc), "-tier", "bootstrap", write(t, "crewlet.yaml", out))
+	refused := slices.ContainsFunc(got.Problems, func(raw json.RawMessage) bool {
+		var p struct{ Path string }
+		return json.Unmarshal(raw, &p) == nil && p.Path == "operate.credential_sha256"
+	})
+	if got.Valid || !refused {
+		t.Errorf("crewlet validate did not refuse an operate credential that is the founder link's secret:\n%s\n%s", stdout, stderr)
+	}
+}
+
+// TestContractFounderSeedIsIssued runs a data pod seeded with a founder, as the
+// operator renders it, and a company with the founder's Human seat: the
+// engine issues the seeded invitation, admin on that seat under the link id
+// the seed names, whose secret the crewlet.yaml never held.
+func TestContractFounderSeedIsIssued(t *testing.T) {
+	id, err := uuid.NewV7()
+	if err != nil {
+		t.Fatal(err)
+	}
+	founder := testFounder
+	founder.InvitationID = id.String()
+	c := bootstrapCases()[0]
+	c.founder = &founder
+	e, doc := startDataPod(t, c.input(t))
+	if bytes.Contains(doc.YAML, []byte(founder.Secret)) {
+		t.Fatalf("the data pod's crewlet.yaml holds the founder link's secret:\n%s", doc.YAML)
+	}
+	company := []byte("name: Acme\nroles:\n  - name: Founder\n    handle: founder\n    kind: human\n")
+	if _, err := e.Client().ApplyConfig(t.Context(), engine.ApplyRequest{
+		Document: company, CreateOnly: true, Summary: "a company with the founder's seat",
+	}); err != nil {
+		t.Fatalf("applying the company document: %v", err)
+	}
+	type invitation struct {
+		ID     string   `json:"id"`
+		Seat   string   `json:"seat"`
+		Grants []string `json:"grants"`
+		State  string   `json:"state"`
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, e.URL+"/iam/invitations", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+e.OperatorToken)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var page struct {
+			Invitations []invitation `json:"invitations"`
+		}
+		err = json.NewDecoder(resp.Body).Decode(&page)
+		_ = resp.Body.Close()
+		if err != nil {
+			t.Fatalf("GET /iam/invitations (%s): %v", resp.Status, err)
+		}
+		for _, inv := range page.Invitations {
+			if inv.ID == founder.InvitationID {
+				if inv.Seat != founder.Seat || !slices.Contains(inv.Grants, "admin") {
+					t.Errorf("the seeded invitation is %+v, want admin on seat %s", inv, founder.Seat)
+				}
+				// The link opens with the secret whose digest the file
+				// holds, and with no other, viewed without being spent.
+				if status, email := viewInvite(t, e.URL, founder.InvitationID, founder.Secret); status != http.StatusOK ||
+					email != founder.Email {
+					t.Errorf("viewing the seeded link with its secret = %d for %q, want 200 for %s", status, email, founder.Email)
+				}
+				if status, _ := viewInvite(t, e.URL, founder.InvitationID, testFounderOther); status != http.StatusGone {
+					t.Errorf("viewing the seeded link with another secret = %d, want 410", status)
+				}
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the engine never issued the seeded invitation %s; it holds %+v", founder.InvitationID, page.Invitations)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+// testFounderOther is a link secret of the admitted shape that is not
+// testFounder's.
+const testFounderOther = "CBECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+
+// viewInvite views an invitation's link as the dashboard does, without
+// spending it (Crewlet's authapi.ViewInvite): the id in the path, the secret
+// in the X-Crewlet-Invite-Secret header. It returns the status and the
+// address the invitation is for.
+func viewInvite(t *testing.T, base, id, secret string) (int, string) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, base+"/auth/invite/"+id, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("X-Crewlet-Invite-Secret", secret)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var view struct {
+		Email string `json:"email"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&view)
+	return resp.StatusCode, view.Email
+}
+
+// seededInvitations reads the ids and states of every invitation the engine
+// holds, with the operator's token.
+func seededInvitations(t *testing.T, e *enginetest.Engine) map[string]string {
+	t.Helper()
+	invitations, err := e.Client().Invitations(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, inv := range invitations {
+		out[inv.ID] = inv.State
+	}
+	return out
+}
+
+// TestContractFounderSeedLifecycle holds the operator's account of a founder
+// seed to what the engine does with one: it issues nothing once somebody has
+// joined, however the seat arrives, and a seed rotated to a new id withdraws
+// the earlier one's invitation at the next start and issues the new one.
+func TestContractFounderSeedLifecycle(t *testing.T) {
+	newSeed := func() FounderInvitation {
+		id, err := uuid.NewV7()
+		if err != nil {
+			t.Fatal(err)
+		}
+		seed := testFounder
+		seed.InvitationID = id.String()
+		return seed
+	}
+	// apply activates a company and waits until the node has applied it,
+	// which is when it publishes the company and decides the seed.
+	apply := func(e *enginetest.Engine, company string) {
+		t.Helper()
+		applied, err := e.Client().ApplyConfig(t.Context(), engine.ApplyRequest{
+			Document: []byte(company), Summary: "a company for the founder seed",
+		})
+		if err != nil {
+			t.Fatalf("applying the company document: %v", err)
+		}
+		deadline := time.Now().Add(30 * time.Second)
+		for {
+			health, err := e.Client().Health(t.Context())
+			if err == nil && health.AppliedEpoch >= applied.Epoch {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("the node has not applied epoch %d after 30s (health %+v, %v)", applied.Epoch, health, err)
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+	}
+	const (
+		withAna     = "name: Acme\nroles:\n  - name: Ana\n    handle: ana\n    kind: human\n"
+		withFounder = withAna + "  - name: Founder\n    handle: founder\n    kind: human\n"
+	)
+	eventuallyHolds := func(e *enginetest.Engine, id, state string) {
+		t.Helper()
+		deadline := time.Now().Add(30 * time.Second)
+		for seededInvitations(t, e)[id] != state {
+			if time.Now().After(deadline) {
+				t.Fatalf("invitation %s is not %q after 30s; the engine holds %v", id, state, seededInvitations(t, e))
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+	}
+
+	t.Run("not issued once somebody has joined", func(t *testing.T) {
+		seed := newSeed()
+		c := bootstrapCases()[0]
+		c.founder = &seed
+		e, _ := startDataPod(t, c.input(t))
+		apply(e, withAna)
+		e.AddPerson(t, "ana@acme.example", "ana")
+		// The publish of the company with the seat is where the seed would
+		// be issued, and the node has run it once it applied the epoch.
+		apply(e, withFounder)
+		if state, issued := seededInvitations(t, e)[seed.InvitationID]; issued {
+			t.Errorf("the engine issued the seed's invitation (%s) after somebody joined", state)
+		}
+	})
+
+	t.Run("withdrawn when its id rotates", func(t *testing.T) {
+		first := newSeed()
+		c := bootstrapCases()[0]
+		c.founder = &first
+		e, _ := startDataPod(t, c.input(t))
+		apply(e, withFounder)
+		eventuallyHolds(e, first.InvitationID, engine.InvitationOpen)
+
+		second := newSeed()
+		second.Secret = testFounderOther
+		file := filepath.Join(e.Dir, "crewlet.yaml")
+		raw, err := os.ReadFile(filepath.Clean(file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var tierA map[string]any
+		if err := yaml.Unmarshal(raw, &tierA); err != nil {
+			t.Fatal(err)
+		}
+		seeded := tierA["api"].(map[string]any)["auth"].(map[string]any)["founder"].(map[string]any)
+		seeded[founderInvitationID], seeded["invitation_sha256"] = second.InvitationID, digest(second.Secret)
+		out, err := yaml.Marshal(tierA)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, out, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.Restart(t); err != nil {
+			t.Fatal(err)
+		}
+		eventuallyHolds(e, second.InvitationID, engine.InvitationOpen)
+		eventuallyHolds(e, first.InvitationID, "")
+	})
+}
+
+// TestContractNoAccessTokenOpensNothing runs a data pod whose class publishes
+// no access token, as the operator renders it: the engine admits the
+// operator's token and refuses the access token it was handed, which the
+// crewlet.yaml does not hold.
+func TestContractNoAccessTokenOpensNothing(t *testing.T) {
+	c := bootstrapCases()[0]
+	c.accessToken = v1alpha1.AccessTokenNone
+	e, doc := startDataPod(t, c.input(t))
+	if bytes.Contains(doc.YAML, []byte(testTokens.Access)) {
+		t.Fatalf("the data pod's crewlet.yaml holds the access token:\n%s", doc.YAML)
+	}
+	// An engine with no company yet answers its read of the document so to
+	// a credential it admits.
+	if _, err := e.Client().ActiveConfig(t.Context()); !errors.Is(err, engine.ErrNoActiveRevision) {
+		t.Fatalf("ActiveConfig() with the operator's token = %v, want ErrNoActiveRevision", err)
+	}
+	if _, err := engine.New(e.URL, e.AccessToken).ActiveConfig(t.Context()); !errors.Is(err, engine.ErrUnauthorized) {
+		t.Errorf("ActiveConfig() with the access token = %v, want ErrUnauthorized", err)
 	}
 }
 
@@ -836,6 +1387,53 @@ func TestContractSignInLimitsReachTheEngine(t *testing.T) {
 				t.Errorf("the engine holds a company within %+v for the crewlet.yaml\n%s\nwant second_factor %q and %d seconds", policy.Limits, tierA.YAML, c.limit, c.lifetime)
 			}
 		})
+	}
+}
+
+// TestContractIssuerSignInReachesTheEngine starts the engine on a data pod's
+// crewlet.yaml naming an issuer and the Company's client: Crewlet accepts the
+// block, says it signs people in through an issuer (/auth/config), and holds
+// every session to the week an issuer allows (sign_in_policy) with no limit
+// written. The issuer is never read at start, so none needs to answer here.
+func TestContractIssuerSignInReachesTheEngine(t *testing.T) {
+	in := bootstrapCases()[0].input(t)
+	in.ExternalURL = nimbusAPI
+	in.Class.Spec.SignIn.OIDCIssuer = "https://id.example.com"
+	in.Company.Spec.SignIn.OIDCClientID = "acme-crewlet"
+	e, tierA := startDataPod(t, in)
+	get := func(path, token string, into any) {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, e.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		if err := json.NewDecoder(resp.Body).Decode(into); err != nil || resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s: %d, %v", path, resp.StatusCode, err)
+		}
+	}
+	var posture struct {
+		IssuerSignIn bool `json:"issuer_sign_in"`
+	}
+	get("/auth/config", "", &posture)
+	if !posture.IssuerSignIn {
+		t.Errorf("the engine does not sign people in through the issuer of the crewlet.yaml\n%s", tierA.YAML)
+	}
+	var policy struct {
+		Limits struct {
+			MaxSessionLifetimeSeconds int64 `json:"max_session_lifetime_seconds"`
+		} `json:"limits"`
+	}
+	get("/query/sign_in_policy", in.Tokens.Operator, &policy)
+	if policy.Limits.MaxSessionLifetimeSeconds != 604800 {
+		t.Errorf("the engine holds sessions to %d seconds with an issuer, want 604800", policy.Limits.MaxSessionLifetimeSeconds)
 	}
 }
 

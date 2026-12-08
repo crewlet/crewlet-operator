@@ -106,6 +106,16 @@ var (
 	// is draining for a shutdown, has no company yet, or its posture is shed
 	// or stuck. The *NotReadyError behind it names which.
 	ErrNotReady = errors.New("the engine is not ready")
+
+	// ErrNoRoute is a 404 no_route: the engine serves nothing at the path.
+	// It is how the operate routes answer a caller outside the grant's
+	// allowed sources, and every caller of an engine that grants none.
+	ErrNoRoute = errors.New("the engine serves no route at this path")
+
+	// ErrUsageTotalsMalformed is an answer to GET /operate/v1/usage/totals
+	// outside its contract: the operator records none of it rather than a
+	// part it would have to guess at.
+	ErrUsageTotalsMalformed = errors.New("the engine's usage totals are outside their contract")
 )
 
 // The engine's error codes this package maps onto a sentinel. Every refusal the
@@ -120,6 +130,7 @@ const (
 	codeConfigManaged     = "config_managed"
 	codeSeatHeld          = "seat_held"
 	codeBodyTooLarge      = "body_too_large"
+	codeNoRoute           = "no_route"
 )
 
 // codesForbidden are the refusals of a credential the engine accepted: the
@@ -160,7 +171,7 @@ var codesWithProblems = map[string]struct{}{
 //
 // It matches ErrUnauthorized, ErrForbidden, ErrRevisionAdvanced,
 // ErrAlreadyConfigured, ErrNoActiveRevision, ErrConfigManaged,
-// ErrRevisionUnreadable and ErrUnavailable with errors.Is where its status
+// ErrRevisionUnreadable, ErrUnavailable and ErrNoRoute with errors.Is where its status
 // and code say so, so a caller can branch on the sentinel and still read the
 // engine's message.
 type APIError struct {
@@ -222,6 +233,25 @@ type APIError struct {
 	Outcome string
 }
 
+// OperateReadError is a status read through the operate routes
+// (ReadingThrough) that failed: Route is the path asked, Err what came back.
+type OperateReadError struct {
+	Route string
+	Err   error
+}
+
+func (e *OperateReadError) Error() string { return "GET " + e.Route + ": " + e.Err.Error() }
+
+func (e *OperateReadError) Unwrap() error { return e.Err }
+
+// StatusCode is the HTTP status the route answered, 0 when nothing answered.
+func (e *OperateReadError) StatusCode() int {
+	if answer, ok := errors.AsType[*APIError](e.Err); ok {
+		return answer.StatusCode
+	}
+	return 0
+}
+
 func (e *APIError) Error() string {
 	var b strings.Builder
 	b.WriteString("engine answered ")
@@ -267,6 +297,10 @@ func (e *APIError) Is(target error) bool {
 		// the revision it was built on and 409 for one that named none,
 		// and either way what moved is the company's revision.
 		return e.Code == codeRevisionAdvanced
+	case ErrNoRoute:
+		// By code and status together: a proxy's 404 says nothing about
+		// what the engine serves.
+		return e.StatusCode == http.StatusNotFound && e.Code == codeNoRoute
 	case ErrAlreadyConfigured:
 		return e.Code == codeAlreadyConfigured
 	case ErrNoActiveRevision:

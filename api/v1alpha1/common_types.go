@@ -383,6 +383,24 @@ const (
 	// a company nobody has joined runs its agent seats all the same.
 	ConditionIdentityClaimed = "IdentityClaimed"
 
+	// ConditionOperateServed reports whether the engine serves its operate
+	// routes to the operator with the credential the operator minted, read
+	// through GET /operate/capabilities. A Company reports it only while its
+	// class sets spec.operate. It does not count towards Ready: the operate
+	// routes run the deployment, not the company.
+	ConditionOperateServed = "OperateServed"
+
+	// ConditionUsageTotalsReported reports whether status.usageTotals holds
+	// what the engine last answered GET /operate/v1/usage/totals, read with
+	// the operate credential every few minutes. A Company reports it only
+	// while its class sets spec.operate. It does not count towards Ready.
+	ConditionUsageTotalsReported = "UsageTotalsReported"
+
+	// ConditionCredentialsPlaced is False while a Secret the operator did not make sits where the
+	// class's other accessToken mode keeps its credentials; the operator neither reads nor deletes
+	// it. Reported only while one is there; not part of Ready.
+	ConditionCredentialsPlaced = "CredentialsPlaced"
+
 	// ConditionExposed reports whether the routes the EngineClass asks for
 	// exist and were accepted.
 	ConditionExposed = "Exposed"
@@ -491,6 +509,14 @@ const (
 	// the field.
 	ReasonInsecureSignInNotAcknowledged = "InsecureSignInNotAcknowledged"
 
+	// ReasonIssuerSignInRefused is RuntimeReady=False when the Company names
+	// its client at an OpenID Connect issuer (spec.signIn.oidcClientID) and
+	// its EngineClass names no issuer (spec.signIn.oidcIssuer), or the
+	// engine is told people reach it at an address that is not https:
+	// Crewlet refuses to start so, so the operator holds the pods back as
+	// they are. The message names the field or the address.
+	ReasonIssuerSignInRefused = "IssuerSignInRefused"
+
 	// ReasonAddressRefused is RuntimeReady=False when an address the
 	// operator would tell the engine it is reached at (api.external_url,
 	// api.public.external_url, api.artifacts.external_url or an
@@ -561,12 +587,109 @@ const (
 	// directory, or it did not say.
 	ReasonIdentityNotReported = "IdentityNotReported"
 
+	// ReasonOperateServed is OperateServed=True: the engine admits the
+	// operator's credential on its operate routes. The message names the
+	// versions and features it serves.
+	ReasonOperateServed = "OperateServed"
+
+	// ReasonOperateUnserved is OperateServed=False: the engine answers the
+	// operator's operate request as a path it does not serve. Either the
+	// address the operator calls from is outside the class's
+	// spec.operate.allowedSources, or the data pod runs a crewlet.yaml without
+	// the grant.
+	ReasonOperateUnserved = "OperateUnserved"
+
+	// ReasonOperateCredentialRefused is OperateServed=False: the engine
+	// refuses the credential in the Secret <company>-operate, which the data
+	// pod's crewlet.yaml does not hold the digest of.
+	ReasonOperateCredentialRefused = "OperateCredentialRefused"
+
+	// ReasonOperateNotReported is OperateServed=Unknown: the engine could not
+	// be asked, or answered something else.
+	ReasonOperateNotReported = "OperateNotReported"
+
+	// ReasonUsageTotalsReported is UsageTotalsReported=True: status.usageTotals
+	// is the engine's latest answer.
+	ReasonUsageTotalsReported = "UsageTotalsReported"
+
+	// ReasonUsageTotalsNotReported is UsageTotalsReported=Unknown: a read was
+	// due and could not be made (the engine does not run, is rolling out, or
+	// does not serve its operate routes to the operator), or it failed. The
+	// message says why; status.usageTotals keeps the last answer read, with
+	// its observedAt.
+	ReasonUsageTotalsNotReported = "UsageTotalsNotReported"
+
+	// ReasonUsageTotalsUnserved is UsageTotalsReported=False: the engine does
+	// not announce the operate.usage_totals feature, so it serves no totals.
+	ReasonUsageTotalsUnserved = "UsageTotalsUnserved"
+
+	// ReasonUsageTotalsWentBack is UsageTotalsReported=False: under the source
+	// and epoch status.usageTotals holds, the engine answered a total below
+	// the one held, or no longer lists a meter held, which it never does
+	// within a series. The answer is not recorded, and none is until the
+	// engine lists every meter held at least as high again or begins a new
+	// epoch; status.usageTotals keeps every total it holds.
+	ReasonUsageTotalsWentBack = "UsageTotalsWentBack"
+
+	// ReasonOperateReadFailed is EngineHealthy, IdentityClaimed,
+	// OperateServed and each Integration's Healthy at Unknown: a class that
+	// publishes no access token reads them through the operate routes, and a
+	// read failed. The message names the route and what it answered.
+	ReasonOperateReadFailed = "OperateReadFailed"
+
 	// ReasonAPITokensInvalid is RuntimeReady=False when the company's API
 	// tokens Secret, as another controller supplies it, lacks a token or
 	// holds one shorter than 43 characters (32 random bytes in base64url)
 	// or with characters outside base64, base64url and hex. The operator
 	// never rewrites the Secret; the message says what to repair.
 	ReasonAPITokensInvalid = "APITokensInvalid"
+
+	// ReasonFounderSeedInvalid is RuntimeReady=False when the Secret a
+	// Company's spec.founder.invitationSecretRef names holds an invitation
+	// the engine would refuse to start on or never admit: an address that is
+	// not a bare email address, a link id that is not a lowercase UUIDv7, or
+	// a link secret that is not 32 random bytes in unpadded base64url or is
+	// the company's operate credential. The message says which.
+	ReasonFounderSeedInvalid = "FounderSeedInvalid"
+
+	// ReasonOperateCredentialInvalid is RuntimeReady=False when the
+	// company's operate credential Secret, as another controller supplies
+	// it, lacks the credential, holds one shorter than 43 characters or with
+	// characters outside base64, base64url and hex, or holds one of the
+	// engine's API tokens. The operator never rewrites the Secret; the
+	// message says what to repair.
+	ReasonOperateCredentialInvalid = "OperateCredentialInvalid"
+
+	// ReasonAccessTokenWithdrawn is RuntimeReady=False while the data pods' template still admits a
+	// token the class withdrew (status.apiTokens) and something keeps the operator from writing one
+	// without it: the engine is stopped until it can. The message names what.
+	ReasonAccessTokenWithdrawn = "AccessTokenWithdrawn"
+
+	// ReasonAccessTokenModeUnsupported is RuntimeReady=False while the class publishes no access token
+	// and the image the data pods would run is tagged older than v1.1.0 (v1.0 reads as v1.0.0, and
+	// v1.1.0-rc.1 is older): the engine is not run. A tag that is no version (main, a digest) is taken as able.
+	ReasonAccessTokenModeUnsupported = "AccessTokenModeUnsupported"
+
+	// ReasonTokenRecordFull is RuntimeReady=False while a rollout that has not finished would leave more
+	// earlier tokens than status.apiTokens.previous holds: the engine is stopped until no data pod runs
+	// an earlier crewlet.yaml, and none is dropped from the record meanwhile.
+	ReasonTokenRecordFull = "TokenRecordFull"
+
+	// ConditionAccessTokenModeSupported, on an EngineClass whose accessToken is None, is False while
+	// its engine image is tagged older than v1.1.0 or it allows spec.runtime.version, with which a
+	// Company may name one: such a Company's engine is not run. Absent on a class that publishes one.
+	ConditionAccessTokenModeSupported = "AccessTokenModeSupported"
+
+	// ReasonEngineVersionsSupported is AccessTokenModeSupported=True.
+	ReasonEngineVersionsSupported = "EngineVersionsSupported"
+
+	// ReasonEngineVersionsUnsupported is AccessTokenModeSupported=False; the message says which.
+	ReasonEngineVersionsUnsupported = "EngineVersionsUnsupported"
+
+	// ReasonCredentialsLeftBehind is CredentialsPlaced=False: the message
+	// names the Secret the operator did not make, which it neither reads
+	// nor deletes.
+	ReasonCredentialsLeftBehind = "CredentialsLeftBehind"
 
 	// ReasonObjectCredentialsInvalid is RuntimeReady=False when a key of the
 	// Company's spec.objects.credentialsSecretRef holds a ${NAME} reference.
@@ -584,6 +707,42 @@ const (
 	// is restored from a backup, or the claims are deleted to discard the
 	// data.
 	ReasonKeyringMissing = "KeyringMissing"
+
+	// ReasonKeyringUnavailable is RuntimeReady=False when the class keeps
+	// keyrings in Vault (spec.keyring.source Vault) and the operator could
+	// not obtain a new company's wrapped keyring from it: Vault unreachable,
+	// or the login or data key refused. The pods are held back and the
+	// operator retries; the message names the role and mount.
+	ReasonKeyringUnavailable = "KeyringUnavailable"
+
+	// ReasonKeyringNamesRefused is RuntimeReady=False when the class keeps
+	// keyrings in Vault and a role or transit key name of its
+	// spec.keyring.vault, expanded for the Company, is longer than Crewlet
+	// takes. The pods are held back rather than started on a crewlet.yaml
+	// the engine refuses; the message names the field.
+	ReasonKeyringNamesRefused = "KeyringNamesRefused"
+
+	// ReasonPlatformMailKeysNotPublished is RuntimeReady=False when the
+	// operator could not write the Secret that gives the class's mail relay
+	// the company's platform mail keys (spec.platformMail.keysNamespace):
+	// the engine is given no key the relay does not know, so the data pods
+	// are held back as they are. The message says why.
+	ReasonPlatformMailKeysNotPublished = "PlatformMailKeysNotPublished"
+
+	// ReasonPlatformMailLinksNotHTTPS is RuntimeReady=False when the class
+	// hands the company's platform mail to a relay and the engine is told
+	// people reach it at an address that is not https on the default port:
+	// every link a mail carries is built on it, which the relay refuses, and
+	// Crewlet refuses to start so. The pods are held back as they are.
+	ReasonPlatformMailLinksNotHTTPS = "PlatformMailLinksNotHTTPS"
+
+	// ReasonPlatformMailLinkHostRefused is RuntimeReady=False when the class
+	// hands the company's platform mail to a relay and the host people reach
+	// the company at is one the relay may not accept links to: outside the
+	// class's spec.platformMail allowedLinkDomains, or written with a final
+	// dot. The operator publishes no key for it, and the pods are held back as
+	// they are. The message names the host and why.
+	ReasonPlatformMailLinkHostRefused = "PlatformMailLinkHostRefused"
 
 	// ReasonPreviousCompanyObjects is RuntimeReady=False while the keyring
 	// or API tokens Secret of an earlier Company of the same name, deleted
@@ -780,6 +939,23 @@ const (
 	// webhooks.mode is External and the Company does not state its address
 	// in spec.exposure.publicBaseURL.
 	ReasonPublicBaseURLMissing = "PublicBaseURLMissing"
+
+	// ReasonArtifactsBaseURLMissing is Exposed=False when the class's
+	// artifacts.mode is External and the Company does not state its address
+	// in spec.exposure.artifactsBaseURL.
+	ReasonArtifactsBaseURLMissing = "ArtifactsBaseURLMissing"
+
+	// ReasonPublicBaseURLNotRouted is Exposed=False when the class's
+	// webhooks.mode is APIHost and the Company's spec.exposure.publicBaseURL
+	// is on the host the webhooks are routed on but under a path or on a port
+	// other than 443, which the route does not send to the public listener.
+	ReasonPublicBaseURLNotRouted = "PublicBaseURLNotRouted"
+
+	// ReasonWebhooksHostInUse is Exposed=False when the class's webhooks.mode
+	// is APIHost and another Company recorded the host this Company's
+	// webhooks would be routed on first: they are routed nowhere, and the
+	// Company has no public address of the class's.
+	ReasonWebhooksHostInUse = "WebhooksHostInUse"
 
 	// ReasonNotExposed is Healthy=False on an integration that needs inbound
 	// delivery when the company has no public address
@@ -1067,6 +1243,21 @@ const (
 	// API, the same as its status.endpoints.api, in the same Secret, so a
 	// consumer that mounts the Secret needs nothing else.
 	APIAccessURLKey = "url"
+
+	// FounderEmailKey holds the founder's email address, in the Secret a
+	// Company's spec.founder.invitationSecretRef names.
+	FounderEmailKey = "email"
+	// FounderInvitationIDKey holds the founder's invitation link's id, a
+	// lowercase UUIDv7, in the same Secret.
+	FounderInvitationIDKey = "invitationID"
+	// FounderSecretKey holds the founder's invitation link's secret, 32
+	// random bytes in unpadded base64url, in the same Secret.
+	FounderSecretKey = "secret"
+
+	// OperateCredentialKey holds a company's operate credential, in the
+	// Secret <company>-operate the operator mints while the company's class
+	// sets spec.operate.
+	OperateCredentialKey = "credential"
 )
 
 // CompanyLabel is the label, with the Company's name as its value, on every

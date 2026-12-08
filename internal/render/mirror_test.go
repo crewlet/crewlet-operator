@@ -120,9 +120,11 @@ const (
 	mcpServerTypesGo = "api/v1alpha1/mcpserver_types.go"
 	unitTypesGo      = "api/v1alpha1/unit_types.go"
 	// toolServersMd and harnessesMd are the guides that state what a tool
-	// server and an executor run are started with.
+	// server and an executor run are started with, and boxPodsMd the
+	// contract of a box pod.
 	toolServersMd = "docs/guides/tool-servers.md"
 	harnessesMd   = "docs/guides/harnesses.md"
+	boxPodsMd     = "docs/reference/box-pods.md"
 	// runtimeMd is the page that states what an engine pod is made of and
 	// where its boxes live, and multiTenancyMd the guide to hosting many
 	// companies' engines on one cluster.
@@ -154,6 +156,22 @@ const (
 	bootstrapGo = "internal/render/bootstrap.go"
 	mcpbridgeGo = "internal/api/mcpbridge/build.go"
 	bootGo      = "internal/api/boot.go"
+
+	// vaultKeyringRead is crewlet's main at ed7387ce4f, where
+	// crewlet/crewlet#2390 merged: its state log start refuses a keyring still
+	// wrapped in Vault, and the ceilings it reads are unchanged.
+	vaultKeyringRead = "v1.1.1-0.20261208160933-ed7387ce4f47"
+
+	// loopbackHostRead is the engine whose shared loopback rule
+	// (httpx.LoopbackHost) an artifact origin's plain http was first read at.
+	loopbackHostRead = "v0.1.1-0.20261202154517-2e30e3153585"
+	httpxPublicGo    = "internal/httpx/public.go"
+
+	// issuerRead is the engine its rules for an OpenID Connect issuer were
+	// read at once merged, and the files they are read from.
+	issuerRead   = "v0.1.1-0.20261202154454-4d64d34ee903"
+	oidcGo       = "internal/oidc/oidc.go"
+	oidcConfigGo = "internal/config/oidc.go"
 
 	// signInRead is the engine the loopback judgement was first read at.
 	signInRead  = "v0.1.1-0.20261018171039-c28489c9c9ca"
@@ -248,6 +266,9 @@ const (
 	// topologyGo is the render's pod sizes, which several rows name.
 	topologyGo        = "internal/render/topology.go"
 	localGo           = "internal/sandbox/local.go"
+	kubeGo            = "internal/sandbox/kube.go"
+	browserGo         = "internal/config/browser.go"
+	configSandboxGo   = "internal/config/sandbox.go"
 	localBoxGo        = "internal/sandbox/local_box.go"
 	llmProviderTypes  = "api/v1alpha1/llmprovider_types.go"
 	listenersGo       = "cmd/crewlet/listeners.go"
@@ -499,52 +520,6 @@ const (
 	// address of the node's own listener, and builds no bridge given neither.
 	// So a node's bridge is built from the same values as main read it.
 	bridgeBaseRead = "v0.1.1-0.20261102031859-ec453fd43cc8"
-
-	// elevenLogsRead is crewlet/crewlet#298's engine once its branch had
-	// taken Crewlet's main in up to #590, read at that merge as it landed
-	// (crewlet/crewlet@c57e9a4146), once this branch had taken this
-	// repository's main in through #73, where all 253 rows were compared
-	// again: 247 hold there, and the six that moved, one of them renamed,
-	// are read again and recorded at this version, three of them read once
-	// more at crewlet/crewlet#298's landing (22280fcf93). The registered domains
-	// are eleven there, main's executor log the tenth and Gitlet's code log
-	// the eleventh: no digest sees that, but a data pod's window counts
-	// eleven of each loop tenLogsRead names. None of the six moves a verdict
-	// the operator copies:
-	//   - (*Engine).startStateLog checks the state logs' signer from the
-	//     package the record seal moved to (recordseal.NewSigner, where it
-	//     was statelog.NewSigner): the same check, at the same step.
-	//   - newCodingRun is newExecutorRun, main's executor rename, its body
-	//     unchanged but for the type it builds.
-	//   - (*agentLauncher).launch, last read at crewlet's main 2f52194d02,
-	//     where crewlet/crewlet#549 and #552 had the run hand its harness the
-	//     skills its seat holds, names the run's model on its bridge session
-	//     before the session opens, and hands the run the code holds of its
-	//     turn (launchHolds), the checkouts a carried round keeps
-	//     (carriedGrants) and the box's git (launchBoxGit): none of them on a
-	//     node that does not serve Gitlet, and no pod the operator runs
-	//     serves it. Its one new refusal is a pending run the store cannot read,
-	//     which is no verdict on a document. The member it picks, the cell it
-	//     places the run in, the bridge it refuses, the environment it starts
-	//     the run with and the login it refuses off the engine host are as at
-	//     executorFinalRead.
-	//   - BuildOtelReceiver reads the receiver's address for a box off its
-	//     node's loopback through the boot's grammar, refusing to boot on a
-	//     value that is set and unusable, as the boot reads the bridge's base
-	//     (bridgeBaseRead), and a node builds its receiver from the same
-	//     values as before.
-	//   - (*Coordinator).carryOnLost, last read at crewlet's main 11badf3141
-	//     after crewlet/crewlet#525 (where a lost job that had asked is parked
-	//     on the question its row holds, crewlet#447, and its record is
-	//     published by publishCollected, crewlet#513), reads a lost job's
-	//     pushes off Gitlet's record whether or not its box answered
-	//     (readPushes), and carries them in the run's outcome and its report.
-	//     A company the operator runs hosts no code, so that record holds no
-	//     push of its jobs, and a lost job is carried on, never collected, as
-	//     before.
-	//   - the boot's refusals of a box's address name the box's harness where
-	//     they named its coding agent; each states the rule it stated.
-	elevenLogsRead = "v0.1.1-0.20261103033313-c57e9a41469b"
 
 	// chatLogRead is crewlet's main at abd826b859, where crewlet#142 merged
 	// Chatlet, the engine's own chat, as a ninth state log every data node
@@ -1077,30 +1052,6 @@ const (
 	// every object, holds a Company's object store keys back on, and keeps
 	// out of crewlet.yaml copies them.
 	referenceGrammarRead = "v0.1.1-0.20261124190629-9a7d58ce1cd0"
-	// keptCaptureRead is crewlet/crewlet#1351's engine, read at the head of its
-	// branch (7675f892ae) before it merged, with crewlet/crewlet#1102 in it: a
-	// relaunch continues the newest capture its job kept. Two declarations
-	// moved, and are read again and recorded at this version:
-	//   - (*Coordinator).ContinuedCapture continues the newest capture of the
-	//     job the relaunch follows that was kept, past newer ones of that job
-	//     not kept, and past one still being kept, or whose record still
-	//     awaits its answer, once relaunchCaptureWait has run out, where it
-	//     started without any capture before. It waits only for a keep its
-	//     decision depends on, and past the wait one read of its own, held to
-	//     as long again, settles landed a capture whose taker's lease holds or
-	//     cannot be read where the turn's row names it. Only where that job kept
-	//     none does it start without one, as before. Its decides follows.
-	//   - (*Coordinator).carryOnLost logs how long a lost job ran and since
-	//     its launch was last kept (lossSpans); what becomes of a lost job did
-	//     not move.
-	// Neither moves what the operator renders: a relaunch still waits
-	// relaunchCaptureWait, which did not move, for the upload of the session
-	// it would continue, and that upload goes on beside the relaunched run, so
-	// the scratch volume's room for the spools holds. The texts that said the
-	// relaunch then starts without a kept session now say it continues the
-	// newest one its job kept. Every other row holds here as at crewlet's
-	// main (a38934e328).
-	keptCaptureRead = "v0.1.1-0.20261118151413-7675f892ae7e"
 	// runnerSeamRead is crewlet/crewlet#1823's engine, read at the head of its
 	// branch (crewlet/crewlet@c4dc02aec7) before it merged: each executor
 	// runner registers itself, and the list of them is the built-in profiles'
@@ -1159,15 +1110,6 @@ const (
 	// spools at the next start, so a restarted container's /tmp holds one room.
 	// Every other row holds here as recorded.
 	spoolRoomRead = "v0.1.1-0.20261121000327-cac24771bba8"
-	// sessionMediaRead is crewlet/crewlet#2169 at 6e8eb42bc003, which keeps a
-	// session's large payloads apart: (*Coordinator).spool seals each payload
-	// the take keeps apart into a spool of its own, every one within the room
-	// the take's sealed session holds, and stamps the size of the archive they
-	// restore to and how many it cut apart, which take no room, so the room,
-	// and every figure derived from it here, stands as recorded. Its
-	// positionsHolding gives each node's capture stamp record a small class,
-	// a key no boot lists, so no boot window moves.
-	sessionMediaRead = "v0.1.1-0.20261126101157-6e8eb42bc003"
 	// sessionKeptRead is crewlet/crewlet#2020's kept bound at f0fa78051e14: a
 	// capture keeps up to 94 MiB in all, its text within 48 MiB, and a take's
 	// scrub spool and sealed spools share the take's one room, the scrub's in
@@ -1345,6 +1287,17 @@ const (
 	// refuses. One node-file transaction each and no broker flush: every
 	// registration below still subscribes its subjects as it did.
 	signedGuardRead = "v0.1.1-0.20261127060340-4278057b5769"
+	// servedArrivalRead is crewlet's main at 58a367c136, where
+	// crewlet/crewlet#2220 merged: Serve stamps each request its subscription
+	// delivers with its arrival and hands it to the registration's gate,
+	// which never parks the delivery: it starts the answer in a free slot or
+	// holds the request for one, up to what the client's own subscription
+	// buffer held (500,000 requests, 64 MiB), and drops the rest; a
+	// withdrawal shuts the gate first. Registering is as it was: a gate built
+	// in memory, refused only below one answer at a time, then one
+	// subscription and one flush within flushBudget, so every registration
+	// the windows count is still one flush.
+	servedArrivalRead = "v0.1.1-0.20261127021234-58a367c1369e"
 	// noE2BMergedRead is crewlet's main at 36b0f20b08, where
 	// crewlet/crewlet#1999 merged: the e2b cell is gone, so every run is
 	// direct or in a container on the node that launched it, the catalogue's
@@ -1426,6 +1379,86 @@ const (
 	// store's extraction lock moved into internal/nativelib, still polled
 	// until the same deadline, and kept fresh while held.
 	nativeLibRead = "v0.1.1-0.20261126075330-8f95983a4af2"
+	// browserWatchRead is crewlet/crewlet#2238's engine, read at the head of
+	// its branch (d2fff12834) before it merged. Two declarations moved, and
+	// are read again and recorded at this version:
+	//   - (*directBox).Pause answers a stop it withheld, since whether the
+	//     job's group is still the job could not be read, or one the kernel
+	//     refused, where it answered nil, so the collection stamps no pause
+	//     that did not take; no job left to stop is still nil. The stop is the
+	//     one it was, and a box whose stop failed runs on as it did: its parked
+	//     row still names a held box, dated from the park, which the pause
+	//     reaper reclaims at its pause TTL. What a parked Direct box holds, and
+	//     until when, is as the operator sizes it.
+	//   - (*Coordinator).carryOnLost calls the loss cause's rule for a box
+	//     left where it was by its exported name, LeavesBox; nothing it
+	//     decides moves.
+	browserWatchRead = "v0.1.1-0.20261129112521-d2fff1283426"
+	// smallClassesRead is the engine at 27b66f6bb8ec, where two declarations
+	// are read again and recorded at this version:
+	//   - positionsHolding declares two more classes of the positions
+	//     register, each a small value. Every key a boot lists is still of a
+	//     small class, so no boot window the operator counts moves.
+	//   - (*GoogleOAuthClient).validate also checks the shape of a project
+	//     the client names, which is optional. The API states no project, and
+	//     client_id and client_secret are required as before.
+	smallClassesRead = "v0.1.1-0.20261201182047-27b66f6bb8ec"
+	// founderRead is the engine the founder seed's render was written
+	// against: the link secret's shape, which the engine checks only when the
+	// link is redeemed, so no contract test can show it at start.
+	founderRead = "v0.1.1-0.20261202003443-3f5565effab5"
+	// standingPullRead is crewlet/crewlet#2316's engine, read at the head of
+	// its branch (c7b61638c8), where an attachment reads its consumer and its
+	// lane through standing pulls the queue lends it: attach still looks up,
+	// creates and reads back the consumer, then looks it up and reads it back
+	// again, and the pulls only subscribe inboxes, asking the broker nothing,
+	// so every request and bound the boot window counts holds.
+	standingPullRead = "v1.1.1-0.20261203055012-c7b61638c8c2"
+	// kubernetesCellRead is crewlet's fc92fb4094 (crewlet/crewlet#2358), the
+	// kubernetes cell, where NewLocal refuses a box home kept at a fixed path
+	// outside the direct cell or at one that is not clean and absolute. The
+	// render sets no fixed home, so every direct box is still made under its
+	// box root, and no verdict the operator copies moves.
+	kubernetesCellRead = "v1.1.1-0.20261206070034-fc92fb409447"
+	// kubernetesBrowserRead is crewlet's 2a79ddab40 (crewlet/crewlet#2364),
+	// where a seat's browser may run in a kubernetes box: a launch hands
+	// browserLaunch its cell, whose chromium_sandbox it reads, and the fleet
+	// store gains a bucket for the webhook deliveries it has taken, opened
+	// with the reach every other is. The member, cell, bridge and environment
+	// a launch decides do not move, the coordination buckets stay under one
+	// window of their own, which a bucket more does not widen, and
+	// (*KubeBoxes).pod builds the same box pod.
+	kubernetesBrowserRead = "v1.1.1-0.20261206103356-2a79ddab4007"
+	// kubernetesBoxSizeRead is crewlet's 088b433090 (crewlet/crewlet#2365),
+	// where a kubernetes box requests what its seat's last boxes used, within
+	// default_size and ceiling, and its pod carries the seat's agent id as
+	// crewlet.ai/box-seat, as docs/reference/box-pods.md names both. The box
+	// pods policy reads neither. buildSandbox hands the backend the fleet store
+	// that keeps those uses, and positionsHolding declares their class, a small
+	// value no boot lists, so no boot window the operator counts moves.
+	kubernetesBoxSizeRead = "v1.1.1-0.20261206144635-088b43309050"
+	// kubernetesBoxUsageRead is crewlet's 6b0f8b49ac (crewlet/crewlet#2366),
+	// where the engine counts its kubernetes boxes from their pods' records.
+	// (*KubeBoxes).pod sets no finalizers, as the box pods policy requires, and
+	// positionsHolding declares the box meter's shards a small class, which the
+	// meter reads by key on its passes and no boot lists, so no boot window the
+	// operator counts moves.
+	kubernetesBoxUsageRead = "v1.1.1-0.20261206212503-6b0f8b49acab"
+	// founderGo is the render's founder seed, and blindGo where the engine
+	// decides an invitation secret's shape.
+	founderGo = "internal/render/founder.go"
+	blindGo   = "internal/iamdomain/blind.go"
+	// The engine's invitation link, its lifetime, and the operator files
+	// that tell a person how to build and deliver a founder's link.
+	inviteGo        = "internal/api/iamapi/invite.go"
+	authGo          = "internal/api/auth/auth.go"
+	resetGo         = "internal/iam/credential/reset.go"
+	configRunGo     = "internal/controller/config_run.go"
+	peopleMd        = "docs/guides/people.md"
+	renderBootstrap = "internal/render/bootstrap.go"
+	// engineFounderGo is where the engine issues, refuses and withdraws a
+	// founder seed, whose log lines troubleshootingMd names.
+	engineFounderGo = "internal/engine/founder.go"
 )
 
 // seatAccess is every operator file that copies a vendor's fixed set of what
@@ -1556,6 +1589,34 @@ var bridgeVerdict = []string{
 var directBox = []string{
 	renderCompanyGo, bootstrapGo, companyWorkloadGo, seatPoolsGo, companyTypesGo, engineClassGo,
 	runtimeMd, harnessesMd,
+}
+
+// boxShape is every operator file that copies what a box pod the engine makes
+// in the kubernetes cell carries: the shape the box pods policy admits, which
+// the operator writes from the class (BoxShape), the policy in the config and
+// the chart, and the test's copy of the engine's pod.
+var boxShape = []string{
+	"internal/render/boxpods.go", "config/company-namespaces/box_pods_policy.yaml",
+	"dist/chart/templates/company-namespaces/box-pods-policy.yaml", "test/chart/boxshape_test.go",
+	boxPodsMd,
+}
+
+// boxDisk is every operator file that copies how a box pod gets its disk:
+// the engine requests and limits its CPU and memory alone, so the boxes
+// LimitRange the operator applies gives it an ephemeral-storage request and
+// limit.
+var boxDisk = []string{
+	"internal/controller/company_boxpods.go", "internal/controller/company_namespaces_test.go",
+	"api/v1alpha1/namespaces_types.go", boxPodsMd,
+}
+
+// browserSeat is every operator file that copies where a seat's browser runs
+// and when a cell's chromium_sandbox is read: the Seat's browser, the class's
+// waiver, the render that writes the waiver only beside a browser seat, and
+// the guides.
+var browserSeat = []string{
+	"api/v1alpha1/seat_types.go", "api/v1alpha1/boxpods_types.go", "internal/render/boxpods.go",
+	"internal/render/boxpods_test.go", boxPodsMd, harnessesMd,
 }
 
 // runTelemetry is every operator file that states where a seat's executor run
@@ -1869,8 +1930,8 @@ var mirrored = []mirror{
 		against: artifactOriginCopies,
 		decides: "which api.artifacts.external_url Crewlet refuses to start on, its length judged first, as " +
 			"written with its {artifact} and a trailing '/'",
-		digest: "a794a6d635beecf9503b92e663816fcb8034d9682bf81d599356b0d7f6b1d6eb",
-		read:   noE2BMergedRead,
+		digest: "5708400e36a4475f4c3b63f69195da5c3ef83c0332ffd9944665b3fcaaf39e43",
+		read:   loopbackHostRead,
 	},
 	{
 		file: artifactsConfigGo, name: "checkArtifactTemplate",
@@ -1894,11 +1955,12 @@ var mirrored = []mirror{
 		read:    artifactOriginRead,
 	},
 	{
-		file: artifactsConfigGo, name: "loopbackHost",
+		file: httpxPublicGo, name: "LoopbackHost",
 		against: artifactOriginCopies,
-		decides: "where an artifact origin may be plain http",
-		digest:  "76966b0c99f8dbf36aba2e771fbd549851109be987a7884430adf043f2ac89bb",
-		read:    artifactOriginRead,
+		decides: "where an artifact origin may be plain http: localhost or a name under it with a label before " +
+			"\".localhost\", in any case, or a loopback IP",
+		digest: "ebb0e29497146dba699b66eae8f549a54b7aae3c7f5f89ef160d6badd8a550e0",
+		read:   loopbackHostRead,
 	},
 	{
 		file: artifactsConfigGo, name: "APIArtifacts.ExternalBase",
@@ -1951,8 +2013,8 @@ var mirrored = []mirror{
 			"none, its default_max_turns as every run's round cap, uncapped where it names none, its " +
 			"commit_attribution, on unless false, as whether every run's own commits credit Crewlet, and its " +
 			"setup steps as the setup every box is given; a company with no sandbox has none, and runs no executor",
-		digest: "bb5d5b57490a5c68ea6a3b628753c43a9a00c6e1395f2791f374e975da2944c6",
-		read:   homeCacheRead,
+		digest: "3345a7f3e691ca7b8128db7a9d379324ca73a9ed43fcada7ca86410e582a8757",
+		read:   kubernetesBoxSizeRead,
 	},
 	{
 		file: "internal/config/sandbox.go", name: "(*SandboxProvider).MaxTurns",
@@ -2328,8 +2390,8 @@ var mirrored = []mirror{
 			"a carried session continues only under unless its harness resumes on its launch's route, hands its " +
 			"run the verdict on a session it does not continue, and logs an integration credential withheld " +
 			"from a name the harness signs in by",
-		digest: "c99569725e1c31c6be24e1067c02cbdf05485a81c184b7654c29db332cfc73e9",
-		read:   seatBrowserRead,
+		digest: "ed9376a5eb16357cb005ae260b487fa8545af29aff83e86103056ed63e86a2e4",
+		read:   kubernetesBrowserRead,
 	},
 	{
 		file: "internal/sandbox/launch.go", name: "withTelemetry",
@@ -2384,8 +2446,76 @@ var mirrored = []mirror{
 		against: directBox,
 		decides: "a direct box is made under its box root (BoxRoot), made absolute, so the state_dir the render " +
 			"writes puts every box on the pod's sandboxes volume",
-		digest: "9f0675bd20e292938448d0768cd365e58a096c92b1446b1a618ab823bfbf71ef",
-		read:   noE2BMergedRead,
+		digest: "f0b0d53241d8c9ade18bc102fc939050955f5f1e028af2acc95185b5831b7bea",
+		read:   kubernetesCellRead,
+	},
+	{
+		file: kubeGo, name: "(*KubeBoxes).pod",
+		against: boxShape,
+		decides: "every box pod carries the class's RuntimeClass, image (in its one container), node selector " +
+			"and tolerations, no finalizers, activeDeadlineSeconds of maxRunSeconds, a grace period of 10 seconds, " +
+			"no node name, priority class or affinity, automountServiceAccountToken false under the default " +
+			"ServiceAccount, and emptyDir and Secret volumes alone, which is the shape the box pods policy admits " +
+			"and nothing more",
+		digest: "2a8e6a23a775afd863dfdbea72aa21234851df65de8414546920abc3d487d391",
+		read:   kubernetesBoxUsageRead,
+	},
+	{
+		file: kubeGo, name: "(*KubeBoxes).labels",
+		against: boxShape,
+		decides: "every box pod is labelled app.kubernetes.io/managed-by=crewlet and app.kubernetes.io/component=box, " +
+			"which the box pods policy requires and the sweep and withdrawal select by",
+		digest: "215ce5cd9b6805cbb8266c2c4460bef662a8372ad18bae1e90b3ecedf1429625",
+		read:   kubernetesCellRead,
+	},
+	{
+		file: kubeGo, name: "kubeQuantities",
+		against: boxDisk,
+		decides: "a box pod's requests and limits name CPU and memory alone, so its ephemeral-storage request and " +
+			"limit are the boxes LimitRange's",
+		digest: "3e7d765bdb1397e8d9699b9aeb9595acb50d28be935cd18b531b82a1639e3fb4",
+		read:   kubernetesBrowserRead,
+	},
+	{
+		file: browserGo, name: "(*Company).validateBrowserSeats",
+		against: browserSeat,
+		decides: "a seat's sandbox.browser is refused where a box its executor can launch in is in neither the " +
+			"container nor the kubernetes cell, as every box is outside box pods, or on an entry that denies the web",
+		digest: "08ed0b5105b95214232ef71ba6c90d7f043c5f38506ca5ea66c9259c0b3e498e",
+		read:   kubernetesBrowserRead,
+	},
+	{
+		file: browserGo, name: "(*Company).chromiumSandboxRead",
+		against: browserSeat,
+		decides: "a kubernetes.chromium_sandbox is refused unless a seat with sandbox.browser launches in the " +
+			"kubernetes cell, so the render writes it only beside a browser seat and a provider",
+		digest: "39cd9e5793ba2c8f17c533bdfa5a6d88a2c2b66dff05693715a28882bbf7113f",
+		read:   kubernetesBrowserRead,
+	},
+	{
+		file: companyGo, name: "(*Company).executorSeats",
+		against: browserSeat,
+		decides: "a seat whose executor chain names a fleet with no member is no executor seat, so it launches no " +
+			"box to read a chromium_sandbox, and the render writes the waiver beside no such seat alone",
+		digest: "13a28ac7beaa87ee5938e7823e6fe5d4e9f5fbe225cdc4000e973c4e368fa1b9",
+		read:   kubernetesBrowserRead,
+	},
+	{
+		file: "internal/config/seatboxes.go", name: "(*Company).SeatBoxes",
+		against: browserSeat,
+		decides: "an executor seat launches a box in the cell of each entry of its chain that runs an executor, and " +
+			"a chain with none is refused on its own, so a browser seat on providers or a staffed fleet reads its " +
+			"cell's chromium_sandbox",
+		digest: "86338835867e6422a7b5b0c6b5182f2fd496eb95398c6baa44ee440d7f4c77e0",
+		read:   kubernetesBrowserRead,
+	},
+	{
+		file: configSandboxGo, name: "(*SandboxProvider).ChromiumSandbox",
+		against: browserSeat,
+		decides: "Chromium's own sandbox is waived only where the cell's block writes chromium_sandbox exactly " +
+			"waived, and required otherwise, so the render never writes required",
+		digest: "882018fe7a9777da812291943880e2b6f9790900b8fc85941845e39a3cb86255",
+		read:   kubernetesBrowserRead,
 	},
 	{
 		file: localGo, name: "DefaultBoxRoot",
@@ -2443,8 +2573,8 @@ var mirrored = []mirror{
 			"of a job as it worked or as its pod drained, where it saved one, else the session the " +
 			"turn's conversation's last turn left where the turn has kept none of its own and its first launch " +
 			"was handed one, and a fresh session otherwise",
-		digest: "fd857f12302622180bb40f25dac3933202f5f8b3f56fc1524c46acb21e43bfa6",
-		read:   keptCaptureRead,
+		digest: "1296c41be44381148221160995faf5fdcd02d5ee98500f825bcea4b1a122cddf",
+		read:   browserWatchRead,
 	},
 	{
 		file: "internal/sandbox/lost.go", name: "MaxRoundLosses",
@@ -2475,8 +2605,8 @@ var mirrored = []mirror{
 		against: parkedBoxes,
 		decides: "a Direct box parked on a person's question keeps its processes, stopped, and so their memory, " +
 			"until it resumes or the pause reaper reclaims it at its pause TTL",
-		digest: "607863a3b9692b8b1085feaeb2fd0a6d82bbccdf68de3006d5fbd3f43d0be601",
-		read:   executorRead,
+		digest: "02374e9128dba12cb54c9736099c418acfb3a3d6ca611f009a52f50491565395",
+		read:   browserWatchRead,
 	},
 	{
 		file: localBoxGo, name: "TempRootEnv",
@@ -2734,6 +2864,44 @@ var mirrored = []mirror{
 		decides: "a node without the ingress role never binds api.public, so a seat pod is given no api.public block",
 		digest:  "83a3c86ffc1eed9410a71fd6d1298c907c1e444406e1dedf6170a7ab02128b8b",
 		read:    fleetBridgeRead,
+	},
+	{
+		file: oidcGo, name: "CheckIssuer",
+		against: []string{engineClassGo},
+		decides: "an issuer is an https URL with a host, at most 2048 characters of printable ASCII with no space, and " +
+			"no query, fragment or user information, which spec.signIn.oidcIssuer's rules refuse before the engine would",
+		digest: "9a05de1740576bdfda9414b86e182f1034056f14a88b732be4ee09e2745a496e",
+		read:   issuerRead,
+	},
+	{
+		file: oidcConfigGo, name: "IssuerSessionLifetimeCeiling",
+		against: []string{engineClassGo, companyTypesGo},
+		decides: "with an issuer a session lives at most a week, 604800 seconds, which the class's and the company's " +
+			"session ceilings are held to",
+		digest: "26b9259977c8fcc9331abe293f6e86edecc39f8872a0ec063312ae032017b885",
+		read:   issuerRead,
+	},
+	{
+		file: oidcConfigGo, name: "maxClientID",
+		against: []string{companyTypesGo},
+		decides: "a client id is at most 255 characters, spec.signIn.oidcClientID's MaxLength",
+		digest:  "d6c144faf11c7016d65581874f18cfc11b9b0904069b23b3cad773e9a4cfa6ff",
+		read:    issuerRead,
+	},
+	{
+		file: oidcConfigGo, name: "visibleASCII",
+		against: []string{companyTypesGo},
+		decides: "a client id is printable ASCII with no space, spec.signIn.oidcClientID's pattern",
+		digest:  "cc6d641a1ffc9203d9f972720ffe1efef8cc69b21b47fc05687cd6b3b47a1bde",
+		read:    issuerRead,
+	},
+	{
+		file: oidcConfigGo, name: "APIOIDC.validate",
+		against: []string{bootstrapGo},
+		decides: "an issuer needs api.external_url to be https and both its issuer and client id, which the render " +
+			"refuses first (ErrIssuerSignInRefused) rather than start an engine that will not boot",
+		digest: "6ab11dcd6ca98556ff023997f4a3c05f8692d31be116b4af290bfc0e1b8b720c",
+		read:   issuerRead,
 	},
 	{
 		file: apiConfigGo, name: "API.externalLoopback",
@@ -3143,8 +3311,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the state logs read their ceilings, are provisioned under one sequence ceiling, joined, and " +
 			"started under another",
-		digest: "9f8a3713ab21351a36fb77cd5d273e385b0e77cf193d956c6f741a4c44da9fe1",
-		read:   elevenLogsRead,
+		digest: "2e8be6acc0ea9509211414036f23dd25f50fb2f349a1c337b5a30cd07d36e8c2",
+		read:   vaultKeyringRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).provisionAll",
@@ -3352,8 +3520,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "attaching a durable group looks up, creates and reads back its consumer, then looks it up and " +
 			"reads it back again, and an agent's inbox its lane's consumer too",
-		digest: "5fc8a5eff0f2ccbe07d83d43d0e9b502522fcc507277e5905cb30fe95a5e7947",
-		read:   accessLogRead,
+		digest: "2de9389984e4424c78849ef6eebcec318cb8ec32623d4aa7c38a7e8d319d2021",
+		read:   standingPullRead,
 	},
 	{
 		file: "internal/queue/jetstream/budget.go", name: "(*Queue).budget",
@@ -3499,8 +3667,8 @@ var mirrored = []mirror{
 		file: scatterGo, name: "(*Queue).Serve",
 		against: bootWindows,
 		decides: "registering what a node answers subscribes to its subject, then flushes the subscription once",
-		digest:  "481c692b5f6501086f8b82c4c1e2be4a1955d1ce7fe0c3aad90338876a8075af",
-		read:    answerBudgetRead,
+		digest:  "eeb22b9a3f63b1d4b5d1d33ecf45d5c658b727d6b3b7313e04e81b304007de0e",
+		read:    servedArrivalRead,
 	},
 	{
 		file: scatterGo, name: "(*Queue).flush",
@@ -3914,8 +4082,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value",
-		digest: "d01a76c3147115f65ed2cbec0f5b28e48bfd0ff8fd98859831f51f9897f9546c",
-		read:   sessionMediaRead,
+		digest: "f2239aae664dc99145484a84729e03447c6a9ead18c3002fda762ea10d5db492",
+		read:   kubernetesBoxUsageRead,
 	},
 	{
 		file: settleGo, name: "runValue",
@@ -4134,8 +4302,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "every coordination store a node opens, the fleet's, the epochs' and the leases', is told the reach " +
 			"coordinationReach gives",
-		digest: "5889c9e46b10c317bd92e5ca78d2c1ce264fb542777f817f6d0f386cd74475ae",
-		read:   writeCrossingRead,
+		digest: "8aee6571dab54c6f04328cec9534788d188a2d7059d8ea11c689ac2253f42782",
+		read:   kubernetesBrowserRead,
 	},
 	{
 		file: backendsGo, name: "coordinationReach",
@@ -4501,9 +4669,10 @@ var mirrored = []mirror{
 		against: []string{integrationTypesGo, integrationsMd},
 		decides: "an OAuth client of an enabled AdMob or AdSense block, and google_cloud's sign_in_client wherever " +
 			"it is written, needs both client_id, in its shape, and client_secret, which the GoogleOAuthClient " +
-			"clientID and clientSecretRef fields require",
-		digest: "d423b83c88bb069ea2f383bcc360e0222013caeae84eca2286b6c48056ba43c7",
-		read:   positionsEveryClassRead,
+			"clientID and clientSecretRef fields require; a project it names is checked by the engine alone, " +
+			"since the API states none",
+		digest: "300cbd942e5307b96980207bafa238b0a94acd8ef8f4ae5d383d4aa5ec525340",
+		read:   smallClassesRead,
 	},
 	{
 		// THE CLIENT A PRODUCT SIGNS IN AS, which both blocks' validate call
@@ -5072,6 +5241,81 @@ var mirrored = []mirror{
 			"disk, then streams it into the box",
 		digest: "cec0f10f5761a4693117e094081c50724b48682b76ae737b64e5643c0c0283de",
 		read:   spoolRoomRead,
+	},
+	{
+		file: blindGo, name: "InvitationSecretShaped",
+		against: []string{founderGo},
+		decides: "an invitation link's secret is admitted only as 32 bytes in unpadded base64url, so the render " +
+			"refuses a founder seed whose secret is any other shape rather than seed a link nobody can redeem",
+		digest: "65ab9203243efc9e756258835633826efe5e0539e12ca2512777794d1b0d63d5",
+		read:   founderRead,
+	},
+	{
+		file: blindGo, name: "InvitationVerifier",
+		against: []string{founderGo, renderBootstrap},
+		decides: "an invitation link's secret is kept as its lowercase hex SHA-256, which the render writes as " +
+			"api.auth.founder.invitation_sha256 (digest)",
+		digest: "ad65fc6527195f907054213a176827ea78bde2aa53fa4fdaeae34865836df483",
+		read:   founderRead,
+	},
+	{
+		file: inviteGo, name: "(*Service).inviteURL",
+		against: []string{configRunGo, peopleMd},
+		decides: "an invitation's link is api.external_url, the dashboard's path and the invite route, then " +
+			"<id>.<secret>, which IdentityClaimed and the people guide tell a provisioner to deliver",
+		digest: "e31134fef625182b6d0e0c1a2e4ecb364c684256a5f36ea99567d54b912309a4",
+		read:   founderRead,
+	},
+	{
+		file: inviteGo, name: "inviteRoute",
+		against: []string{configRunGo, peopleMd},
+		decides: "the invite screen is the dashboard's #/invite/ fragment route",
+		digest:  "ac165e431632318e8017dc74e2dd8e19729745fc1b35de2a2a93a3bd82268258",
+		read:    founderRead,
+	},
+	{
+		file: authGo, name: "PathDashboard",
+		against: []string{configRunGo, peopleMd},
+		decides: "the dashboard is served at /dashboard",
+		digest:  "0b2c8632d224a814f747353a74c11aa1afb19daf91cfd97d2b7da2b4c9ba89b6",
+		read:    founderRead,
+	},
+	{
+		file: resetGo, name: "EnrolmentLinkLifetime",
+		against: []string{peopleMd},
+		decides: "an invitation, a seeded one included, is open for a week",
+		digest:  "6b0abae9bf3bb34eaa80c0a292f00bca89a440d92ac3575708e6cd6858c4265e",
+		read:    founderRead,
+	},
+	{
+		file: engineFounderGo, name: "(*Engine).issueFounderSeed",
+		against: []string{configRunGo, troubleshootingMd, peopleMd},
+		decides: "a seed is issued only while nobody is enrolled, and logged founder_seed_issued, _not_issued, " +
+			"_spent, _mismatch or _unconfirmed, which IdentityClaimed and the guides name",
+		digest: "44453a8ed76c7b1b127300e8f6c87b6205242d4938bd8d5d4eff6f560be64c0a",
+		read:   founderRead,
+	},
+	{
+		file: engineFounderGo, name: "(*Engine).founderIDFresh",
+		against: []string{configRunGo, troubleshootingMd, peopleMd},
+		decides: "a seed's id minted before the operation keys' horizon or ahead of the clock is refused and logged " +
+			"founder_seed_refused",
+		digest: "849703dc2388c70a5c1f6d8ab546ee8a2ab35239a53482d9b6ee77ceb4d6c3be",
+		read:   founderRead,
+	},
+	{
+		file: engineFounderGo, name: "(*Engine).withdrawFounderSeeds",
+		against: []string{troubleshootingMd, peopleMd},
+		decides: "a rotated or removed seed withdraws the earlier seed's open invitation, logged founder_seed_withdrawn",
+		digest:  "b3377e684b17637ea9ff78c0712f9093349f3ec296f5c947495d4b6c8e40a373",
+		read:    founderRead,
+	},
+	{
+		file: blindGo, name: "InvitationSecretChars",
+		against: []string{founderGo},
+		decides: "an invitation link's secret is 43 characters (invitationSecretChars)",
+		digest:  "86fefae1c887ed7c32a0d8c451e2b5017c9eb3576a99b64d225c72392d5598fc",
+		read:    founderRead,
 	},
 }
 

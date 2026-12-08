@@ -1,0 +1,44 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: crewlet-operator-company-namespaces
+  labels:
+    app.kubernetes.io/name: crewlet-operator
+    app.kubernetes.io/managed-by: kustomize
+rules:
+- apiGroups: [""]
+  resources: [namespaces]
+  verbs: [create, delete, patch]
+- apiGroups: [""]
+  resources: [resourcequotas, limitranges]
+  verbs: [create, patch]
+# An EngineClass with boxPods (ADR-0014): the manager binds
+# crewlet-box-engine to a company's engine in its boxes namespace without
+# holding the role's rights itself, and keeps the box limits ConfigMap there.
+# manager-writes holds both to the boxes namespaces it created.
+- apiGroups: [rbac.authorization.k8s.io]
+  resources: [rolebindings]
+  verbs: [get, create, patch, delete]
+- apiGroups: [rbac.authorization.k8s.io]
+  resources: [clusterroles]
+  resourceNames: [crewlet-box-engine]
+  verbs: [bind]
+- apiGroups: [""]
+  resources: [configmaps]
+  verbs: [get, create, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: crewlet-operator-company-namespaces
+  labels:
+    app.kubernetes.io/name: crewlet-operator
+    app.kubernetes.io/managed-by: kustomize
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: crewlet-operator-company-namespaces
+subjects:
+- kind: ServiceAccount
+  name: crewlet-operator-controller-manager
+  namespace: crewlet-operator-system

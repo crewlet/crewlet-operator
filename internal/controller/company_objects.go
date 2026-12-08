@@ -32,6 +32,7 @@ const (
 	componentWebhooks  = "webhooks"
 	componentArtifacts = "artifacts"
 	componentKeyring   = "keyring"
+	componentOperate   = "operate"
 )
 
 // The names of the objects the operator creates for a Company. Every one is
@@ -42,6 +43,7 @@ const (
 func keyringSecretName(c *crewletaiv1alpha1.Company) string   { return c.Name + "-keyring" }
 func apiTokensSecretName(c *crewletaiv1alpha1.Company) string { return c.Name + "-api-tokens" }
 func apiAccessSecretName(c *crewletaiv1alpha1.Company) string { return c.Name + "-api-access" }
+func operateSecretName(c *crewletaiv1alpha1.Company) string   { return c.Name + "-operate" }
 func bootstrapSecretName(c *crewletaiv1alpha1.Company) string { return c.Name + "-bootstrap" }
 func serviceAccountName(c *crewletaiv1alpha1.Company) string  { return c.Name + "-engine" }
 func engineServiceName(c *crewletaiv1alpha1.Company) string   { return c.Name + "-engine" }
@@ -132,7 +134,7 @@ func scopedName(c *crewletaiv1alpha1.Company, kind, value, salt string) string {
 // .svc name resolves from every namespace through the cluster's DNS search
 // path, without assuming the cluster's domain.
 func apiURL(c *crewletaiv1alpha1.Company) string {
-	return fmt.Sprintf("http://%s.%s.svc:%d", engineServiceName(c), c.Namespace, render.APIPort)
+	return fmt.Sprintf("http://%s.%s.svc:%d", engineServiceName(c), engineNamespace(c), render.APIPort)
 }
 
 // labelsFor are the labels of every object the operator creates for a
@@ -141,6 +143,12 @@ func labelsFor(c *crewletaiv1alpha1.Company, component string) map[string]string
 	labels := selectorFor(c, component)
 	labels["app.kubernetes.io/part-of"] = "crewlet"
 	labels[managedByLabel] = FieldOwner
+	if runsElsewhere(c) {
+		// Ties an object of the workload namespace, which carries no owner
+		// reference, back to its Company (controlledBy, companyOf).
+		labels[crewletaiv1alpha1.CompanyNamespaceLabel] = c.Namespace
+		labels[crewletaiv1alpha1.RoleLabel] = crewletaiv1alpha1.RoleEngine
+	}
 	return labels
 }
 

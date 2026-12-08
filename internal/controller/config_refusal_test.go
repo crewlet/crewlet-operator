@@ -20,6 +20,12 @@ import (
 // engine, which the document makes an agent's.
 const seatFounder = "founder"
 
+// operatorPods is the pod range a test class lets call the operate routes.
+const operatorPods = "10.244.20.0/24"
+
+// loopback is the block a test engine sees the operator call from.
+const loopback = "127.0.0.0/8"
+
 // refusalRun is a reconcile of Company acme whose Seats are founder, an agent
 // seat now, and bo.
 func refusalRun() (*configRun, *part, *part, *events.FakeRecorder) {

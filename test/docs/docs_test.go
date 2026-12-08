@@ -802,7 +802,12 @@ func TestTheGateCanFail(t *testing.T) {
 
 // siteOrigin is the documentation site, whose absolute links are held to the
 // paths it builds.
-const siteOrigin = "https://docs.crewlet.ai"
+const siteOrigin = "https://docs.crewlet.com"
+
+// retiredSiteHost is where the site was published before siteOrigin. It no
+// longer resolves and nothing redirects it. Spelled in two parts so this file
+// is not its own finding.
+const retiredSiteHost = "docs.crewlet" + ".ai"
 
 // siteVersioned is a path under a product and a version segment: the only
 // paths the site builds besides its own home. main is next/, the newest
@@ -985,7 +990,8 @@ func TestSiteLinksNameABuiltPage(t *testing.T) {
 	// The site moved every product under its own path and a version, and
 	// nothing forwards a path it no longer builds: /operator/<page>/, the
 	// shape the operator's pages had before, is a 404, and so is a page
-	// renamed under a link that still names it.
+	// renamed under a link that still names it. The site's previous host
+	// no longer resolves either, so any mention of it fails too.
 	//
 	// Every text file, not the Markdown alone: a link the chart's NOTES.txt
 	// prints after an install, a Go doc comment or a sample's annotation is
@@ -1017,6 +1023,10 @@ func TestSiteLinksNameABuiltPage(t *testing.T) {
 			t.Fatal(err)
 		}
 		for number, line := range strings.Split(string(data), "\n") {
+			if strings.Contains(line, retiredSiteHost) {
+				t.Errorf("%s:%d: names %s, which no longer serves the docs; use %s",
+					name, number+1, retiredSiteHost, siteOrigin)
+			}
 			for _, match := range siteLink.FindAllStringSubmatch(line, -1) {
 				checked++
 				if problem := siteLinkProblem(match[0], operatorDocs, engine); problem != "" {

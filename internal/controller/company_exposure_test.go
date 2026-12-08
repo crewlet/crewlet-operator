@@ -26,7 +26,7 @@ func TestEngineAddressesFollowWhereTheEngineIsReached(t *testing.T) {
 	const (
 		inCluster       = "http://nimbus-engine.tenant-nimbus.svc:8081"
 		routedAPI       = "https://nimbus.api.example.com"
-		routedArtifacts = "https://{artifact}.nimbus.crewletusercontent.example"
+		routedArtifacts = "https://{artifact}.nimbus.usercontent.example"
 	)
 	for _, c := range []struct {
 		name                string
@@ -110,11 +110,13 @@ func TestEngineAddressesFollowWhereTheEngineIsReached(t *testing.T) {
 const hostnameWord = "hostname"
 
 // routeOfNamespace is an API host name template whose last label a
-// Company's namespace fills, and statedDashboard an address a Company states
-// beside its class's route.
+// Company's namespace fills, statedDashboard an address a Company states
+// beside its class's route, and artifactsOfUID an artifacts host name
+// template.
 const (
 	routeOfNamespace = "{{name}}.{{namespace}}"
 	statedDashboard  = "https://crewlet.example.com"
+	artifactsOfUID   = "{{uid}}.usercontent.example"
 )
 
 // TestAddressRefusalNamesWhereTheAddressCameFrom pins RuntimeReady's message
@@ -168,14 +170,14 @@ func TestAddressRefusalNamesWhereTheAddressCameFrom(t *testing.T) {
 		},
 		{
 			name: "the Company's artifact origin", field: render.FieldArtifactsURL,
-			artifacts: "https://crewlet.example.com", apiHost: routeOfNamespace, artifactsHost: "{{uid}}.usercontent.example",
+			artifacts: "https://crewlet.example.com", apiHost: routeOfNamespace, artifactsHost: artifactsOfUID,
 			want: []string{"spec.exposure.artifactsBaseURL: correct it"}, wantNot: []string{hostnameWord},
 		},
 		{
 			// It is never sent to the API route, though the API route's
 			// address is the one it meets.
 			name: "the artifacts route's address", field: render.FieldArtifactsURL,
-			apiHost: routeOfNamespace, artifactsHost: "{{uid}}.usercontent.example",
+			apiHost: routeOfNamespace, artifactsHost: artifactsOfUID,
 			want:    []string{`the artifacts route of EngineClass standard, its spec.exposure.artifacts.hostname "{{uid}}.usercontent.example"`},
 			wantNot: []string{"api.hostname"},
 		},
@@ -202,5 +204,32 @@ func TestAddressRefusalNamesWhereTheAddressCameFrom(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestUnroutedOnHost pins which stated public addresses a class that takes
+// the webhooks on the API's host reports as ones its route never reaches:
+// those on the routed host under a path or on a port other than 443, and no
+// address on another host, which something in front of the routes forwards.
+func TestUnroutedOnHost(t *testing.T) {
+	const host = "nimbus.example.com"
+	for _, tc := range []struct {
+		stated string
+		want   bool
+	}{
+		{stated: "https://" + host, want: false},
+		{stated: "https://NIMBUS.example.com", want: false},
+		{stated: "https://" + host + ":443", want: false},
+		{stated: "https://" + host + "/hooks", want: true},
+		{stated: "https://" + host + ":8443", want: true},
+		{stated: "https://relay.example.com/nimbus", want: false},
+		{stated: "", want: false},
+	} {
+		if got := unroutedOnHost(tc.stated, host); got != tc.want {
+			t.Errorf("unroutedOnHost(%q, %q) = %t, want %t", tc.stated, host, got, tc.want)
+		}
+	}
+	if unroutedOnHost("https://"+host+"/hooks", "") {
+		t.Error("an address is reported against no routed host")
 	}
 }

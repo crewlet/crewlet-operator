@@ -9,7 +9,7 @@ wait to take over):
 Next, create an EngineClass, the defaults and limits your companies run with,
 and a Company:
 
-  https://docs.crewlet.ai/operator/latest/getting-started/
+  https://docs.crewlet.com/operator/latest/getting-started/
 {{- if .Values.tenantProvisioner.enabled }}
 
 The ClusterRole {{ include "crewlet-operator.resourceName" (dict "suffix" "tenant-provisioner" "context" $) }} is installed for the control plane that provisions tenants

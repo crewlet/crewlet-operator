@@ -1945,6 +1945,15 @@ spec:
                   Agent seats only. Crewlet's `sandbox`.
                 minProperties: 1
                 properties:
+                  browser:
+                    description: |-
+                      browser gives the seat's executor a headless Chromium in its box, which
+                      its harness drives through the box's own MCP server named browser.
+                      Crewlet runs it only in a box pod, so the engine's dry run refuses it,
+                      as Invalid on the Seat, unless the Company's class has boxPods, and on
+                      a model provider whose webTools is Denied. The box image needs Node.js
+                      22 or later, npm and a Chromium (boxPods.image). Crewlet's `browser`.
+                    type: boolean
                   env:
                     description: |-
                       env is the environment of the seat's executor runs, for the external

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -948,5 +949,170 @@ func TestEngineRefusesToTakeAHeldSeat(t *testing.T) {
 	}
 	if active, err := client.ActiveConfig(ctx); err != nil || active.RevisionID != seeded.RevisionID {
 		t.Fatalf("ActiveConfig() = %+v, %v; want the seeded revision %s, unchanged", active, err, seeded.RevisionID)
+	}
+}
+
+// TestEngineOperateCapabilitiesAnswerTheGrantAlone pins what the operate grant
+// opens on the real engine: GET /operate/capabilities answers its credential,
+// from an allowed source, with every version and feature the engine serves;
+// the operator's admin token is refused there; and a caller outside the
+// allowed sources meets an unserved path, as every caller of an engine that
+// grants none does.
+func TestEngineOperateCapabilitiesAnswerTheGrantAlone(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	granted := enginetest.Start(t, enginetest.WithOperate("127.0.0.0/8"))
+	got, err := granted.OperateClient().OperateCapabilities(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(got.Versions, "v1") || !slices.Contains(got.Features, "operate.health") || got.Schema < 1 {
+		t.Errorf("OperateCapabilities() = %+v, want schema 1 or later serving v1 and operate.health", got)
+	}
+	if _, err := granted.Client().OperateCapabilities(ctx); !errors.Is(err, engine.ErrUnauthorized) {
+		t.Errorf("OperateCapabilities() with the operator's admin token = %v, want ErrUnauthorized", err)
+	}
+
+	elsewhere := enginetest.Start(t, enginetest.WithOperate("10.0.0.0/8"))
+	if _, err := elsewhere.OperateClient().OperateCapabilities(ctx); !errors.Is(err, engine.ErrNoRoute) {
+		t.Errorf("OperateCapabilities() from outside the allowed sources = %v, want ErrNoRoute", err)
+	}
+	if _, err := enginetest.Start(t).Client().OperateCapabilities(ctx); !errors.Is(err, engine.ErrNoRoute) {
+		t.Errorf("OperateCapabilities() of an engine that grants none = %v, want ErrNoRoute", err)
+	}
+}
+
+// TestEngineUsageTotalsAnswerTheGrantAlone runs GET /operate/v1/usage/totals
+// against the real engine: it announces the feature, answers the operate
+// credential within the route's contract under one source and epoch, with
+// every meter at zero before any use, and refuses the operator's admin token.
+func TestEngineUsageTotalsAnswerTheGrantAlone(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := enginetest.Start(t, enginetest.WithOperate("127.0.0.0/8"))
+	capabilities, err := e.OperateClient().OperateCapabilities(ctx)
+	if err != nil || !slices.Contains(capabilities.Features, engine.FeatureUsageTotals) {
+		t.Fatalf("OperateCapabilities() = %+v, %v; want %s announced", capabilities, err, engine.FeatureUsageTotals)
+	}
+	first, err := e.OperateClient().UsageTotals(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := make([]string, 0, len(first.Meters))
+	for _, m := range first.Meters {
+		names = append(names, m.Name)
+		if m.Total != 0 {
+			t.Errorf("meter %s of an engine nobody has used is %d, want 0", m.Name, m.Total)
+		}
+	}
+	for _, want := range []string{"agent_runs", "compute_seconds", "llm_input_tokens", "llm_output_tokens", "tool_calls"} {
+		if !slices.Contains(names, want) {
+			t.Errorf("UsageTotals() lists %v, want %s among them", names, want)
+		}
+	}
+	again, err := e.OperateClient().UsageTotals(ctx)
+	if err != nil || again.Source != first.Source || again.Epoch != first.Epoch {
+		t.Errorf("a second UsageTotals() = %+v, %v; want the first's source %s and epoch %s", again, err, first.Source,
+			first.Epoch)
+	}
+	if _, err := e.Client().UsageTotals(ctx); !errors.Is(err, engine.ErrUnauthorized) {
+		t.Errorf("UsageTotals() with the operator's admin token = %v, want ErrUnauthorized", err)
+	}
+}
+
+// TestEngineStatusReadsThroughTheOperateRoutes runs ReadingThrough against the
+// real engine: the health, fleet and integrations it reads through the grant
+// are the ones the admin routes answer, and a credential the engine does not
+// hold is refused there, so the reads take no other way.
+func TestEngineStatusReadsThroughTheOperateRoutes(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := enginetest.Start(t, enginetest.WithOperate("127.0.0.0/8"))
+	admin := e.Client()
+	if _, err := admin.ApplyConfig(ctx, engine.ApplyRequest{
+		Document: []byte(enginetest.MinimalCompany), Summary: "enginetest: a company to read", CreateOnly: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "Ready() after the first apply", func() error { return admin.Ready(ctx) })
+	through := admin.ReadingThrough(e.OperateClient())
+
+	// The node applies its first revision after it answers ready, so the
+	// two reads are compared once they agree on a settled node.
+	eventually(t, "the same health through either route", func() error {
+		direct, err := admin.Health(ctx)
+		if err != nil {
+			return err
+		}
+		got, err := through.Health(ctx)
+		if err != nil {
+			return err
+		}
+		if got != direct || !got.Configured {
+			return fmt.Errorf("through operate %+v, the admin route %+v", got, direct)
+		}
+		return nil
+	})
+	fleet, err := through.Fleet(ctx)
+	if err != nil || len(fleet.Nodes) == 0 {
+		t.Errorf("Fleet() through operate = %+v, %v; want the live node", fleet, err)
+	}
+	tools, err := through.Integrations(ctx)
+	if err != nil || len(tools) == 0 {
+		t.Errorf("Integrations() through operate = %+v, %v; want every tool's state", tools, err)
+	}
+	for _, tool := range tools {
+		if tool.Key == "" || tool.State == "" {
+			t.Errorf("Integrations() through operate holds %+v, want a key and a state", tool)
+		}
+	}
+
+	wrong := admin.ReadingThrough(engine.New(e.URL, strings.Repeat("w", 43)))
+	if _, err := wrong.Health(ctx); !errors.Is(err, engine.ErrUnauthorized) {
+		t.Errorf("Health() through operate with another credential = %v, want ErrUnauthorized", err)
+	}
+}
+
+// TestEngineBackupTakesOneIntoTheOperateDirectory runs POST
+// /operate/v1/backup against the real engine: it announces the feature, takes
+// a backup with the operate credential into a directory of its own under the
+// grant's backup directory, with the manifest written, refuses the operator's
+// admin token, and refuses one more once the directory holds its limit.
+func TestEngineBackupTakesOneIntoTheOperateDirectory(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := enginetest.Start(t, enginetest.WithOperate("127.0.0.0/8"))
+	capabilities, err := e.OperateClient().OperateCapabilities(ctx)
+	if err != nil || !slices.Contains(capabilities.Features, engine.FeatureBackup) {
+		t.Fatalf("OperateCapabilities() = %+v, %v; want %s announced", capabilities, err, engine.FeatureBackup)
+	}
+	before := time.Now().Add(-time.Second)
+	taken, err := e.OperateClient().Backup(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if taken.TakenAt.Before(before) || taken.FinishedAt.Before(taken.TakenAt) {
+		t.Errorf("Backup() = %+v, want taken after %s and finished after it was taken", taken, before)
+	}
+	if verbatim, err := time.Parse(time.RFC3339Nano, taken.TakenAtRFC3339); err != nil || !verbatim.Equal(taken.TakenAt) {
+		t.Errorf("Backup() kept taken_at as %q (%v), want the engine's own text of %s", taken.TakenAtRFC3339, err, taken.TakenAt)
+	}
+	manifests, err := filepath.Glob(filepath.Join(e.Dir, "operate-backups", "*", "manifest.json"))
+	if err != nil || len(manifests) != 1 {
+		t.Errorf("the operate backup directory holds manifests %v (%v), want one", manifests, err)
+	}
+	if _, err := e.Client().Backup(ctx); !errors.Is(err, engine.ErrUnauthorized) {
+		t.Errorf("Backup() with the operator's admin token = %v, want ErrUnauthorized", err)
+	}
+	var refused error
+	for range 3 {
+		if _, refused = e.OperateClient().Backup(ctx); refused != nil {
+			break
+		}
+	}
+	var apiErr *engine.APIError
+	if !errors.As(refused, &apiErr) || apiErr.Code != engine.CodeBackupLimit {
+		t.Errorf("Backup() past the directory's limit = %v, want code %s", refused, engine.CodeBackupLimit)
 	}
 }

@@ -25,7 +25,8 @@ metadata:
   name: {{ include "crewlet-operator.resourceName" (dict "suffix" "tenant-provisioner" "context" $) }}
 rules:
 # Each tenant's namespace, created and deleted with the tenant: the operator
-# never creates one. Only namespaces with the tenant label (policy.yaml).
+# creates none for it (only, under a class's namespaces mode PerCompany, a
+# company's own). Only namespaces with the tenant label (policy.yaml).
 - apiGroups:
   - ""
   resources:

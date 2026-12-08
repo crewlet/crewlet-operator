@@ -394,6 +394,26 @@ const (
 	IntegrationNotInUse IntegrationState = "not_in_use"
 )
 
+// Invitation is one invitation the engine's identity directory holds, as GET
+// /iam/invitations?all=true lists it: never its address or link.
+type Invitation struct {
+	// ID is the invitation's id, the <id> of its link.
+	ID string
+	// Seat is the handle of the human seat it binds.
+	Seat string
+	// State is InvitationOpen, InvitationExpired or InvitationRedeemed.
+	State string
+	// ExpiresAt is when an open invitation stops being redeemable.
+	ExpiresAt time.Time
+}
+
+// The states of an invitation (Crewlet's iamapi invitationState).
+const (
+	InvitationOpen     = "open"
+	InvitationExpired  = "expired"
+	InvitationRedeemed = "redeemed"
+)
+
 // IntegrationStatus is the engine's verdict on one tool (Slack, GitHub, the
 // Atlassian suite, ...), with the surfaces of it the company document turns on.
 type IntegrationStatus struct {
@@ -449,6 +469,70 @@ type IntegrationSurface struct {
 	// Seats are the handles of the seats holding their own identity on this
 	// surface.
 	Seats []string
+}
+
+// OperateCapabilities is what an engine serves on its operate routes, as GET
+// /operate/capabilities answers it to the holder of its operate grant. A
+// caller switches a behaviour on by a feature, never by Version.
+type OperateCapabilities struct {
+	// Schema is the document's own version, which only gains fields.
+	Schema int
+	// Version is the engine's version, for a person reading it.
+	Version string
+	// Versions are the operate versions served, such as v1, oldest first.
+	Versions []string
+	// Features are the features served, such as operate.backup.
+	Features []string
+}
+
+// FeatureBackup is the operate feature an engine announces when it serves
+// POST /operate/v1/backup.
+const FeatureBackup = "operate.backup"
+
+// The codes of POST /operate/v1/backup's refusals a caller acts on.
+const (
+	// CodeBackupRunning is a backup asked for while another runs on the node.
+	CodeBackupRunning = "backup_running"
+	// CodeBackupLimit is a backup refused because the operate backup
+	// directory holds its limit of backups not yet moved away.
+	CodeBackupLimit = "backup_limit"
+)
+
+// BackupTaken is what the manifest of a backup the engine took says of it.
+type BackupTaken struct {
+	// TakenAt is when the backup started: nothing in it is older than the
+	// state at this instant.
+	TakenAt time.Time
+	// TakenAtRFC3339 is taken_at verbatim as the engine wrote it, to its
+	// fraction of a second: what names the backup to its shipper.
+	TakenAtRFC3339 string
+	// FinishedAt is when its manifest was written.
+	FinishedAt time.Time
+	// NodeID is the node that took it.
+	NodeID string
+}
+
+// FeatureUsageTotals is the operate feature an engine announces when it
+// serves GET /operate/v1/usage/totals.
+const FeatureUsageTotals = "operate.usage_totals"
+
+// UsageTotals is the company's cumulative usage as GET
+// /operate/v1/usage/totals answers it: totals that never decrease within one
+// Source and Epoch, observed on the answering node's clock at ObservedAt.
+type UsageTotals struct {
+	// Source names the company's estate; Epoch the series its totals count
+	// in, which changes only when they go back (a restore).
+	Source, Epoch string
+	// ObservedAt is when the answering node answered.
+	ObservedAt time.Time
+	// Meters are every meter the engine counts, sorted by name.
+	Meters []UsageMeter
+}
+
+// UsageMeter is one meter's total.
+type UsageMeter struct {
+	Name  string
+	Total int64
 }
 
 // Fleet is the engine's view of its fleet: the live nodes, the seat leases and

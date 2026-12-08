@@ -21,7 +21,13 @@ applied](applying.md) describes that half.
 
 Every object is in the Company's namespace, named after the Company, labelled
 `app.kubernetes.io/*` and `crewlet.ai/company: <name>`, and owned by the
-Company, so it is deleted with it. For a Company `nimbus`:
+Company, so it is deleted with it. Under a class's `namespaces.mode:
+PerCompany` they are in the Company's workload namespace instead, but for
+`nimbus-api-access`, which stays in the Company's: there they carry
+`crewlet.ai/company-namespace` and no owner reference, and deleting the
+namespace deletes them
+([Namespaces the operator creates](../guides/multi-tenancy.md#namespaces-the-operator-creates)).
+For a Company `nimbus`:
 
 ```mermaid
 flowchart LR
@@ -30,6 +36,7 @@ flowchart LR
         KR["nimbus-keyring"]
         TOK["nimbus-api-tokens"]
         ACC["nimbus-api-access"]
+        OP["nimbus-operate"]
         BS["nimbus-bootstrap"]
         SYNC["nimbus-secret-sync"]
     end
@@ -62,10 +69,11 @@ flowchart LR
 
 | Object | What it is |
 |---|---|
-| Secret `nimbus-keyring` | The keyring of the engine's encrypted secret store: one key per keyring key, named by the key's id (`key-1`), holding base64 of 32 random bytes, the form `crewlet secrets keygen` prints. The annotation `crewlet.ai/active-key-id` names the key that seals new writes. Generated once and never rewritten. |
-| Secret `nimbus-api-tokens` | Two bearer tokens for the engine's API, `operator` (the operator's own, never handed out) and `access` (for the company's consumers). Generated once and never rewritten. |
-| Secret `nimbus-api-access` | For consumers: the `access` token under `token` and the API's in-cluster URL under `url`. `status.apiAccessSecretRef` names it. |
-| Secret `nimbus-bootstrap` | The data pod's `crewlet.yaml`, rendered as [What the engine is given](company-document.md#the-data-pods-crewletyaml) describes, with the keyring, the API tokens and the object store's keys in it; and the values the EngineClass takes from the platform's own Secrets for the engine's environment (the telemetry headers, `podTemplate.spec.env` values from Secrets), under `otlpHeaders` and `env.<NAME>`. |
+| Secret `nimbus-keyring` | The keyring of the engine's encrypted secret store: one key per keyring key, named by the key's id (`key-1`), holding base64 of 32 random bytes, the form `crewlet secrets keygen` prints. The annotation `crewlet.ai/active-key-id` names the key that seals new writes. Generated once and never rewritten. Under a class keeping keyrings in Vault, each value is the key's Vault transit ciphertext instead ([A keyring kept in Vault](#a-keyring-kept-in-vault)). |
+| Secret `nimbus-api-tokens` | Bearer tokens for the engine's API: `operator` (the operator's own, never handed out) and, unless the class's `accessToken` is `None`, `access` (for the company's consumers). A token is generated once and never rewritten; the `access` token is added when the class publishes one and removed when it publishes none. Where the class's `accessToken` is `None` it is not here: see [A class that publishes no access token](#a-class-that-publishes-no-access-token). |
+| Secret `nimbus-api-access` | For consumers: the `access` token under `token` and the API's in-cluster URL under `url`. `status.apiAccessSecretRef` names it. Not written, and removed, where the class's `accessToken` is `None`. |
+| Secret `nimbus-operate` | While the class sets `operate`: the credential that opens the engine's operate routes, under `credential`, which the data pod's `crewlet.yaml` holds the SHA-256 of. Generated once and never rewritten; see [The operate grant](#the-operate-grant). Where the class's `accessToken` is `None` it is not here: see [A class that publishes no access token](#a-class-that-publishes-no-access-token). |
+| Secret `nimbus-bootstrap` | The data pod's `crewlet.yaml`, rendered as [What the engine is given](company-document.md#the-data-pods-crewletyaml) describes, with the keyring, the API tokens, the object store's keys and the platform mail key in it; and the values the EngineClass takes from the platform's own Secrets for the engine's environment (the telemetry headers, `podTemplate.spec.env` values from Secrets), under `otlpHeaders` and `env.<NAME>`. |
 | Secret `nimbus-secret-sync` | What the config reconciler last pushed into the engine's secret store: a keyed fingerprint of each value, never the value, by which it decides what to push or remove next ([Applying the document](applying.md)). |
 | ServiceAccount `nimbus-engine` | The engine's identity, carrying the class's `serviceAccount.annotations` for a workload identity. Its token is never mounted: the engine does not call the Kubernetes API. |
 | StatefulSet `nimbus-data` | The data pod. |
@@ -114,6 +122,82 @@ Two cases are refused rather than guessed at:
   `PreviousCompanyObjects`, and starts once the Secret is gone. The objects
   the operator writes whole (Services, the API access Secret, routes) are
   simply taken over from the earlier Company.
+
+### A keyring kept in Vault
+
+An EngineClass with `spec.keyring.source: Vault` keeps each company's
+keyring only as HashiCorp Vault transit ciphertext, wrapped under a Vault
+transit key per company, so no Secret, file or etcd record in the cluster
+holds a key, and only the engine's memory does
+([Keeping the keyring in Vault](https://github.com/crewlet/crewlet/blob/main/docs/concepts/secret-store.md#keeping-the-keyring-in-vault)).
+
+```yaml
+spec:
+  keyring:
+    source: Vault
+    vault:
+      address: https://vault.example.com:8200
+      caBundle: |
+        -----BEGIN CERTIFICATE-----
+        ...
+      authMount: cell-a                       # JWT or Kubernetes auth, without auth/
+      engineRole: "{{namespace}}.{{name}}-engine"
+      operatorRole: "{{namespace}}.{{name}}-operator"
+      transitKey: "{{namespace}}.{{name}}"    # transitMount defaults to transit
+```
+
+- **Names.** `engineRole` and `transitKey` must contain `{{uid}}`, or
+  `{{name}}` and `{{namespace}}` joined by a `.`, so that no two companies
+  share a role or a key. Prefer `{{namespace}}.{{name}}`: `{{uid}}` changes
+  when a Company deleted with `deletionPolicy: Retain` is created again under
+  its name, and a key or role named by it is then another one, so the
+  retained `<company>-keyring`, wrapped under the old key, no longer opens.
+  Expanded, each name is at most 255 characters, Crewlet's bound; a Company
+  whose names come to more is held with `RuntimeReady=False`, reason
+  `KeyringNamesRefused`, naming the field, and nothing is asked of Vault.
+
+- **The operator never holds a key.** For a new company it logs in as
+  `operatorRole` with its own projected service account token (audience
+  `vault`, the manager's `--vault-token-file`) and asks
+  `transit/datakey/wrapped/<transitKey>` for a 256-bit data key: Vault returns
+  ciphertext alone, which the operator writes to `<company>-keyring` as it
+  writes a generated key, with the same `crewlet.ai/active-key-id` annotation
+  and the same rule that it is generated once and never rewritten. That role
+  needs `update` on `<transitMount>/datakey/wrapped/<transitKey>` and never
+  decrypt.
+- **The engine unwraps it at start.** The bootstrap Secret carries
+  `secrets.vault` in place of the keys, and each wrapped entry and the CA
+  bundle as files beside `crewlet.yaml` (`/etc/crewlet/keyring/<id>`,
+  `/etc/crewlet/vault-ca.crt`), so a new entry rolls the pods. Every engine
+  pod gets a projected token of its service account, `<company>-engine`, with
+  audience `vault` and a 10-minute lifetime, at `/var/run/secrets/vault/token`.
+  `engineRole` binds that service account,
+  `system:serviceaccount:<engine namespace>:<company>-engine`, and needs
+  `update` on `<transitMount>/decrypt/<transitKey>` alone. The engine logs in
+  once, decrypts each entry, drops its token and never calls Vault again.
+- **What the engine's user can read.** For the pod's life the projected token
+  and the wrapped entries stay readable by the user the engine runs as, so
+  anything running as that user in the pod can log in as `engineRole` and
+  decrypt them. That is no regression: under a `Secret` keyring the same user
+  reads the keys in the clear from `crewlet.yaml`, with the same file mode. A
+  short-lived token handed over once at start (an init container's) and then
+  removed would close it, and is not built yet.
+- **Vault down.** While Vault refuses or does not answer, a new company has
+  no keyring: its pods are held with `RuntimeReady=False`, reason
+  `KeyringUnavailable`, naming the role and mount (Vault's own words cut to
+  512 characters), and the operator asks again after 5 seconds, twice as late
+  each time up to 5 minutes, for each company on its own; each call to Vault
+  is bounded at 10 seconds. A data key Vault answers with its plaintext, or
+  with anything but a transit ciphertext, is refused the same way and nothing
+  is written. A running engine is unaffected; a pod that restarts while Vault
+  is down fails closed and restarts with the kubelet's backoff.
+- **Never moved there.** A `<company>-keyring` holding keys in the clear under
+  a Vault class is refused (`KeyringInvalid`): the operator never wraps an
+  existing keyring. Rotating the transit key and rewrapping entries
+  (`transit/rewrap`) are Vault's and the platform's; neither changes a key of
+  the keyring.
+- Under `networkPolicy` mode `Isolated`, name Vault, or the relay the engine
+  reaches it through, in `networkPolicy.egress.to`.
 
 ---
 
@@ -865,7 +949,9 @@ and keeps what runs: a keyring Secret it cannot read as a keyring
 sealed data opens only with its keys), a tokens Secret the platform supplied
 that lacks a token or holds one shorter than 43 characters or outside
 base64, base64url and hex (`APITokensInvalid`), a platform Secret the
-class references that is missing (`SecretNotFound`), an object-store key of
+class references, or the Company's founder seed Secret or one of its keys,
+that is missing (`SecretNotFound`), a founder seed the engine would refuse
+or never admit (`FounderSeedInvalid`), an object-store key of
 the Company's that holds a `${NAME}` reference Crewlet would replace from the
 pod's environment (`ObjectCredentialsInvalid`), or a class that lets
 people sign in with a password alone at an address Crewlet does not read as
@@ -898,7 +984,7 @@ decides which routes are public, from one list of its own; the public
 listener answers every other path as one nothing serves, and port 8080
 answers a public route with `404` and a hint naming the public listener.
 Every data pod opens both, whatever its class routes, so which routes each
-port serves is a fact about the pod and the API's route never serves
+port serves is a fact about the pod and the API port never serves
 `/webhooks/`. The engine is told where each is reached (its `crewlet.yaml`'s
 `api.external_url` and `api.public.external_url`), which it reads only at
 start, so a class that starts or stops routing either restarts the data pod.
@@ -909,6 +995,7 @@ given the address (below).
 |---|---|---|
 | `Gateway` | HTTPRoute `<name>-webhooks` on the class's Gateways: the expanded `hostname`, every path, to the engine Service's port `public` | `spec.exposure.publicBaseURL`, else `https://<hostname>` |
 | `Ingress` | Ingress `<name>-webhooks`: the class's IngressClass, annotations and TLS Secret, the expanded `hostname`, every path, to port `public` | the same |
+| `APIHost` | Through the API's route: HTTPRoute `<name>-webhooks` on the API's Gateways, or a rule in the API's Ingress `<name>-api`, for `/webhooks/` of the first host, to port `public` | `spec.exposure.publicBaseURL`, else `https://<status.endpoints.webhooksHost>` |
 | `External` | Nothing: something outside the operator forwards to `<name>-engine:8081` | `spec.exposure.publicBaseURL`, which is required |
 | `None` | Nothing | unset |
 
@@ -918,11 +1005,21 @@ listener is reached at its address inside the cluster,
 of a listener it opens: a webhook address or an app manifest the engine builds
 on it is one no vendor can reach.
 
-The route names no path prefix. The public listener is the boundary: the
-admin API is not on its port to be reached by any path, and a route that
-repeated the engine's list of public prefixes would only be a second list,
-which a Crewlet release that serves a new public route would outgrow with
-nothing to say so ([Exposure and network policy](../guides/exposure.md)).
+A `Gateway` or `Ingress` route names no path prefix. The public listener is
+the boundary: the admin API is not on its port to be reached by any path, and
+a route that repeated the engine's list of public prefixes would only be a
+second list, which a Crewlet release that serves a new public route would
+outgrow with nothing to say so ([Exposure and network policy](../guides/exposure.md)).
+`APIHost` routes `/webhooks/` alone, since every other path of the host is
+the API's and a box calls its own routes on loopback (below). Its host is
+the API route's when the operator first reconciles the Company under it, kept in
+`status.endpoints.webhooksHost` whatever the API's host becomes. The operator
+writes that record on its own, before it renders a route on it, and never
+clears it: under another mode it is routed nowhere, and only an administrator
+clears it. It holds the host against every other Company, whose webhooks are
+then routed nowhere (`WebhooksHostInUse`)
+([On the API's host](../guides/exposure.md#on-the-apis-host),
+[ADR-0015](../../adr/0015-route-webhooks-on-the-api-host-and-keep-the-first-host.md)).
 
 A coding run never calls the engine back at the public address. Every agent
 seat's executor is its harness's run in a box on the engine pod that holds
@@ -951,6 +1048,9 @@ or, under `origins: Shared`, `<hostname>`. `status.endpoints.artifactsBaseURL`
 is the Company's `spec.exposure.artifactsBaseURL`, else the route's address
 while it serves `https`; the data pod opens the artifact listener only while
 it is set ([Serve artifacts from an origin of their own](../guides/exposure.md#serve-artifacts-from-an-origin-of-their-own)).
+`External` creates nothing: something outside the operator forwards to
+`<name>-engine:8082`, and the Company's `spec.exposure.artifactsBaseURL` is
+required.
 
 `status.endpoints.dashboardBaseURL` is where a browser reaches the engine,
 its dashboard and its people's sign-in: the Company's
@@ -972,8 +1072,13 @@ route exists and was accepted: an HTTPRoute when each Gateway it names reports
 it `Accepted`, an Ingress when its controller published an address for it.
 Until then it is `False` with `RouteNotAccepted` and what the controller
 reported. A class that routes nothing gives `Exposed=True` with `NoRoutes`.
-`External` without the Company's `publicBaseURL` is `PublicBaseURLMissing`, and
-an artifacts route with no HTTPS Gateway listener `RouteNotHTTPS`.
+`External` webhooks without the Company's `publicBaseURL` are
+`PublicBaseURLMissing`, `External` artifacts without its `artifactsBaseURL`
+`ArtifactsBaseURLMissing`,
+`APIHost` with a Company's `publicBaseURL` under a path of the routed host,
+or on a port other than 443, `PublicBaseURLNotRouted`, `APIHost` on a host
+another Company recorded first `WebhooksHostInUse`, and an artifacts route
+with no HTTPS Gateway listener `RouteNotHTTPS`.
 
 The Gateway API is optional. The operator checks for its HTTPRoute kind when
 it starts and runs without it; a class that routes through Gateways is then
@@ -998,10 +1103,13 @@ traffic to port 8080 only from:
   `ingress.controllerNamespaces`, which `Isolated` requires;
 
 and to port 8081 only from where the webhooks' route arrives from: the same
-fields of `exposure.webhooks`, or its `external.forwarders`; and to port 8082
-only from where the artifacts' route arrives from. No port admits another's
+fields of `exposure.webhooks`, or its `external.forwarders`, or under
+`APIHost` those of `exposure.api`; and to port 8082
+only from where the artifacts' route arrives from, or the artifacts'
+`external.forwarders`. No port admits another's
 sources, so a webhook's proxy reaches no admin route and an API consumer
-cannot reach the port published to the internet. Everything
+cannot reach the port published to the internet; under `APIHost` one route
+serves both ports, so its proxies reach both. Everything
 else is refused. Outward, the engine, which runs code its tenant
 supplies, may reach DNS, the pods of its own namespace, the class's
 `networkPolicy.egress.to`, and every address but the cloud metadata
@@ -1078,7 +1186,16 @@ operator:
    deletes them; `Retain` (the default) keeps them, and releases the keyring
    Secret from the Company so it is kept too, since the volumes cannot be read
    without it;
-4. removes the finalizer, after which Kubernetes deletes the rest.
+4. under a class's `namespaces.mode: PerCompany`, deletes the boxes
+   namespace it created for the Company, and the workload namespace under
+   `Delete`; under `Retain` the workload namespace stays, and a Company
+   created again with the same name and namespace reports
+   `NamespaceRetained` until an administrator deletes it or gives it to the
+   new Company
+   ([Namespaces the operator creates](../guides/multi-tenancy.md#namespaces-the-operator-creates));
+5. deletes the Company's platform mail keys from the mail relay's namespace,
+   where its class relays mail ([Platform mail](#platform-mail)); then
+6. removes the finalizer, after which Kubernetes deletes the rest.
 
 A Company created again with the same name and namespace after a `Retain`
 deletion adopts the kept keyring and finds its volume, and with it its estate.
@@ -1099,11 +1216,12 @@ other:
 
 | Field | Written by |
 |---|---|
-| `conditions` `Accepted`, `RuntimeReady`, `Exposed`, `SeatsPlaced`, `Ready` | the runtime reconciler (this page) |
-| `observedGeneration`, `engine`, `topology`, `endpoints`, `apiAccessSecretRef` | the runtime reconciler |
-| `conditions` `SecretsSynced`, `ConfigApplied`, `EngineHealthy`, `IdentityClaimed`; `config` | the config reconciler, which [applies the company document](applying.md) |
+| `conditions` `Accepted`, `NamespacesReady`, `RuntimeReady`, `Exposed`, `SeatsPlaced`, `BackupCurrent`, `Ready` | the runtime reconciler (this page) |
+| `observedGeneration`, `engine`, `topology`, `endpoints`, `apiAccessSecretRef`, `namespaces`, `backup` | the runtime reconciler |
+| `conditions` `SecretsSynced`, `ConfigApplied`, `EngineHealthy`, `IdentityClaimed`, `OperateServed`, `UsageTotalsReported`; `config`, `usageTotals` | the config reconciler, which [applies the company document](applying.md) |
 
-`Ready` is `True` when `Accepted`, `RuntimeReady`, `Exposed` and
+`Ready` is `True` when `Accepted`, `NamespacesReady` (set only under a
+class's `namespaces.mode: PerCompany`), `RuntimeReady`, `Exposed` and
 `ConfigApplied` all are. Otherwise its reason is the reason of the first of
 them that is not, in that order, or `ConfigPending` while `ConfigApplied` has
 not been reported for the Company's current generation; a suspended Company
@@ -1148,9 +1266,381 @@ include it: an engine with an alarm still runs the company.
 
 ---
 
+## The operate grant
+
+Crewlet serves an operate surface to whatever runs an engine: routes that read
+how the company runs (its health, active revision, fleet, integrations' state,
+usage, members and next schedule) and write what runs or bounds the
+deployment (a backup, a drain, a stop of every box, the company's limits), and
+never read its work, its secrets or its people's details
+([Operating an engine through its operate
+grant](https://github.com/crewlet/crewlet/blob/main/docs/guides/operate.md)).
+One credential opens them, and nothing else does. An EngineClass grants the
+operator those routes on each of its companies' engines with `spec.operate`:
+
+```yaml
+apiVersion: crewlet.ai/v1alpha1
+kind: EngineClass
+metadata:
+  name: standard
+spec:
+  operate:
+    allowedSources:
+      - 10.244.20.0/24      # the pod range of the node pool that runs only
+                            #   the operator
+```
+
+- **One credential per company.** The operator generates it into the Secret
+  `<company>-operate`, under `credential`: 32 random bytes in unpadded
+  base64url. It is never rewritten, and a platform may supply the Secret
+  from its own secret store instead, as it may the API tokens: an existing
+  Secret another object controls is used as it is. A supplied credential is
+  at least 43 characters of base64, base64url or hex, and none of the
+  engine's API tokens, which Crewlet refuses to start on; the data pod is
+  held as it is otherwise (`RuntimeReady=False OperateCredentialInvalid`).
+  When the class drops the grant, the operator deletes a Secret it generated
+  or adopted and leaves a supplied one to its supplier.
+- **Only its digest reaches the engine.** The data pod's `crewlet.yaml` holds
+  its SHA-256 ([The data pod's
+  `crewlet.yaml`](company-document.md#the-data-pods-crewletyaml)), so neither
+  that file nor a backup of it opens the routes. Changing the Secret restarts
+  the data pod onto the new digest, and the old credential stops working at
+  that restart.
+- **To rotate it**, delete `<company>-operate`: the operator generates a new
+  credential and rolls the data pod onto its digest. A platform that supplies
+  the Secret writes the new value into it instead, with the same effect.
+- **`allowedSources` are where the operator's pods call from**, as the engine
+  sees the caller. **Every address in them may call the operate routes with
+  the credential**, so list the narrowest blocks that hold only the
+  operator's pods: their own addresses where they are stable, or the pod
+  range of a node pool that runs nothing else. Never the whole pod network,
+  which holds the data pod itself, whose tool servers and sandbox runs reach
+  its API at its own address, and under `networkPolicy.mode: None` every
+  workload of the cluster. The engine answers every other caller as if it
+  served no operate route. The check needs the caller's real address: a
+  service mesh that preserves it (transparent proxy capture, for example)
+  keeps it working. Behind a mesh that rewrites the source, as sidecar
+  redirect capture does, every inbound connection arrives from the sidecar's
+  loopback address, and the check has no effect: the credential is then the
+  only gate. Never name the sidecar's address, which would admit every caller
+  the mesh admits.
+- **No route forwards them.** The class's API route keeps `/operate/` to
+  itself: its HTTPRoute answers that prefix at the Gateway and forwards
+  nothing. An Ingress cannot leave out a path, and behind either the engine
+  sees the route's proxy as the caller of every routed request unless the
+  proxy is trusted, so a class that routes the API (`exposure.api.mode`
+  `Gateway` or `Ingress`) and grants the operate routes must name its
+  proxies in `exposure.trustedProxies`; the API refuses the class otherwise
+  ([Name the proxies in front of the
+  engine](../guides/exposure.md#name-the-proxies-in-front-of-the-engine)).
+- **The data pod alone serves them.** It is the node the operator reaches a
+  company through; a seat pod's `crewlet.yaml` holds no grant. Adding,
+  changing or removing `spec.operate` restarts each company's data pod.
+- **A backup taken through them stays on the data volume**, under
+  `/var/lib/crewlet/operate-backups`, a new directory each, and each is a
+  whole copy of the company's store. The engine keeps at most three there
+  and refuses a fourth until one is moved away, and they count against the
+  volume like the store itself: move each off the volume once it is written,
+  as [Backups](#backups) says of every backup, or have the operator take
+  them on a schedule and ship each one ([Scheduled
+  backups](#scheduled-backups)).
+
+Each time the config reconciler reaches the engine, it asks
+`GET /operate/capabilities` with the credential and reports the answer as
+`OperateServed`, which a Company whose class sets no grant does not carry:
+
+| Status | Reason | When |
+|---|---|---|
+| True | `OperateServed` | The engine admits the credential. The message names the operate versions and features it serves. |
+| False | `OperateUnserved` | The engine answers the operator as a path it does not serve: the address the operator's pod calls from is outside `allowedSources`. |
+| False | `OperateCredentialRefused` | The engine refuses the credential in `<company>-operate` (under a class that publishes no access token, `<company namespace>.<company>-operate` in the operator's namespace): the data pod runs a `crewlet.yaml` holding another credential's digest, as after a hand edit of the Secret, until the pod has restarted onto it. |
+| Unknown | `OperateNotReported` | The data pods do not all run the current `crewlet.yaml` yet (`RuntimeReady` not `True`), which may not hold the grant, so the operator waits to ask; or the engine could not be asked. |
+| Unknown | `OperateReadFailed` | Under a class whose `accessToken` is `None`, a status read through the operate routes failed; the message names the route and the status it answered. |
+
+`Ready` does not include it: the operate routes run the deployment, not the
+company.
+
+### Usage totals
+
+Whatever reads the company from the cluster (a dashboard, a report) gets
+its cumulative usage from `status.usageTotals`, without calling the engine.
+Where the class sets `spec.operate` and the engine announces the
+`operate.usage_totals` feature, the config reconciler reads
+[`GET /operate/v1/usage/totals`](https://github.com/crewlet/crewlet/blob/main/docs/guides/operate.md#usage-totals)
+with the operate credential every five minutes, each read brought forward by
+up to a fifth of that at random so that companies do not read in step, and
+copies the answer whole
+([ADR-0013](../../adr/0013-copy-a-companys-usage-totals-onto-its-status.md)):
+
+```yaml
+status:
+  usageTotals:
+    source: 0f8e2c4a-6a52-4f8e-9d1b-3c7a9e5b2d10
+    epoch: 019a3f5e-7c41-7b2a-9e6d-2f4c8a1b0e93
+    observedAt: "2026-12-01T08:30:00.123456Z"
+    meters:
+    - name: agent_runs
+      total: 1840
+    - name: compute_seconds
+      total: 512330
+    - name: llm_input_tokens
+      total: 98213004
+    - name: llm_output_tokens
+      total: 4120577
+    - name: tool_calls
+      total: 22918
+```
+
+- **A series is a `source` and an `epoch`.** Within one, no total ever
+  decreases; a new epoch (after a restore of the engine) is a new series,
+  whose totals may start lower. `observedAt` is the answering engine node's
+  clock when it answered, the reading's time, kept to the microsecond.
+- **Every meter the engine lists is copied**, sorted by name, a meter a later
+  engine adds included; ignore one you do not know.
+- **Nothing is made up.** The totals are read on their interval whatever
+  became of the document: while the engine is down, rolling out or refusing
+  a document, a read that is due and cannot be made, or fails, keeps the
+  last answer, with its `observedAt`, and the condition turns Unknown and
+  says why. An answer the engine gives outside its contract (no meter, a
+  total that is not a whole number from 0 up, the zero instant) is not
+  recorded. A read never fails the reconcile.
+- **No total here ever falls.** Under the series held, an answer with a
+  total below the one held, or without a meter held, is not recorded. A
+  meter missing counts as going back: recording the answer would drop a
+  total a reader holds. Until the engine lists that meter again or begins a
+  new epoch (as after it was rolled back past the release that added the
+  meter), no answer is recorded and every meter's total stays where it is.
+- The status is patched with the config reconciler's other fields, under an
+  optimistic lock, so no other writer's fields are touched. A write that
+  meets a newer Company weighs the answer again against the totals it holds.
+
+`UsageTotalsReported`, which a Company whose class sets no grant does not
+carry (its last `usageTotals` stay). Read `status.usageTotals` as current
+only while it is True: any other status, False `UsageTotalsUnserved` and
+False `UsageTotalsWentBack` included, means the totals are the last ones
+recorded, as of their `observedAt`, and not the engine's now.
+
+| Status | Reason | When |
+|---|---|---|
+| True | `UsageTotalsReported` | `status.usageTotals` is the engine's latest answer. |
+| False | `UsageTotalsUnserved` | The engine does not announce `operate.usage_totals`: it is a version that serves no totals. It is read again on the next interval. |
+| False | `UsageTotalsWentBack` | Under the source and epoch held, the engine answered a total below the one held, or no longer lists a meter held, which it never does within a series. The answer is not recorded, and none is until the engine lists every meter held at least as high again or begins a new epoch. |
+| Unknown | `UsageTotalsNotReported` | A read was due and could not be made or failed: the engine does not run, its data pods do not all run the current crewlet.yaml (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), or its answer could not be read or broke the contract. The message says why and names the answer kept. |
+
+`Ready` does not include it.
+
+---
+
+## Platform mail
+
+An engine sends some mail on the platform's behalf, an invitation to the
+company, say. A platform that runs a mail relay of its own has each company's
+engine hand that mail to the relay instead of sending it, with the
+EngineClass's `spec.platformMail`:
+
+```yaml
+spec:
+  platformMail:
+    # The relay's Service, on the port it listens on.
+    url: http://mail-relay.mail.svc:8587/v1/mail
+    # The domains companies of the class may be reached under, which the
+    # relay then accepts links to.
+    allowedLinkDomains: [example.com]
+    keysNamespace: mail
+    keyRotationSeconds: 7776000   # 90 days; unset rotates no key on a schedule
+  networkPolicy:
+    mode: Isolated
+    egress:
+      to:
+      # The relay's pods, which the data pods post the mail to on 8587:
+      # a peer here is admitted on every port.
+      - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: mail}}
+        podSelector: {matchLabels: {app: mail-relay}}
+```
+
+The engine signs each mail with a key of its company's own, so the relay
+tells the companies apart by the key alone
+([ADR-0012](../../adr/0012-give-each-companys-engine-a-mail-key-of-its-own.md)). The operator mints each key (an
+id of 32 hex characters and 32 random bytes) and holds it in two places:
+
+- the data pod's `crewlet.yaml`, as `platform_mail` with the relay's `url`,
+  the key's id and the key, the active key alone
+  ([The data pod's `crewlet.yaml`](company-document.md#the-data-pods-crewletyaml));
+- a Secret in the relay's namespace, `keysNamespace`, named
+  `<company namespace>.<company>` (`tenant-nimbus.nimbus`), which holds
+  every key the relay accepts from the company, each under its id. It is
+  labelled `crewlet.ai/notification-keys: "true"`, which the relay lists and
+  watches Secrets by, and annotated with the Company's identity:
+  `crewlet.ai/company-uid`, `crewlet.ai/company` and
+  `crewlet.ai/company-namespace`, and `crewlet.ai/link-hosts`, the host of
+  `status.endpoints.dashboardBaseURL`, kept current, which the links in a
+  mail point at. Its `crewlet.ai/active-key-id`, `crewlet.ai/active-key-since`,
+  `crewlet.ai/active-key-running-since`, `crewlet.ai/next-key-id`,
+  `crewlet.ai/next-key-since` and `crewlet.ai/link-host-running-since` are
+  the operator's record of a rotation and of an address move.
+
+The Secret is written before the `crewlet.yaml`, so the relay knows a key
+before any engine signs with it. A rotation, every `keyRotationSeconds`,
+keeps a window in which the relay accepts both keys:
+
+1. the new key is added to the Secret beside the old one;
+2. five minutes later, the data pods are given it, which restarts them;
+3. an hour after every data pod runs with it, the old key leaves the Secret.
+
+A key whose entry leaves the Secret, or the Secret itself, is replaced at
+once by a new one and the data pods restart onto it: that is how a key that
+leaked is withdrawn. The operator deletes the Secret when the class stops
+relaying mail or moves `keysNamespace` (where it writes it again), and when
+the Company is deleted, once its data pods have stopped. A Secret of that
+name it did not make is never written over (`RuntimeReady=False
+NameConflict`), and one it cannot write, in a namespace that does not exist,
+say, holds the pods back as they are (`RuntimeReady=False
+PlatformMailKeysNotPublished`).
+
+The relay accepts links to the host the Secret names, and whoever writes a
+Company chooses that host (`spec.exposure.dashboardBaseURL`), so the class
+bounds it: the host must be one of `allowedLinkDomains` or under one, on a
+label boundary (`example.com` allows `nimbus.example.com` and not
+`nimbusexample.com`); each domain has at least two labels, and its last is
+not a number, so no address is one. For a company reached at any other host,
+or at an address written with a final dot (`https://nimbus.example.com.`),
+which every link the engine builds keeps and the relay takes as no link host,
+the operator writes no key and holds its pods back as they are
+(`RuntimeReady=False PlatformMailLinkHostRefused`), and a Secret it wrote
+before keeps the hosts it named, which the engine those pods run still uses.
+
+When the address moves to another allowed host, the Secret names the new host
+first and keeps the earlier ones for an hour after every data pod runs with
+the new address, as a key rotation keeps the old key
+(`crewlet.ai/link-host-running-since` records when they all did): mail
+queued before the move, while the relay could not be reached, say, and mail
+from a data pod not yet restarted still links to an earlier host. A move
+before that hour is over starts it again for the newest host, and the
+Secret keeps the four newest earlier hosts at most, so repeated moves cannot
+grow it. An earlier host the class no longer allows is dropped at once.
+
+Every link a mail carries is built on where people reach the company
+(`status.endpoints.dashboardBaseURL`), and the relay takes https links on the
+default port alone, so Crewlet refuses to start with `platform_mail` on any
+other address: the operator holds such a company's pods back as they are
+(`RuntimeReady=False PlatformMailLinksNotHTTPS`) until it is reached over
+https, through the class's API route or the Company's
+`spec.exposure.dashboardBaseURL`. The relay's own `url` may be plain http
+inside the cluster, with no query or fragment.
+
+The data pods must reach the relay on the port its `url` names (8587 in the
+example): under `networkPolicy.mode: Isolated`, name its pods in
+`networkPolicy.egress.to`, which admits every port of the pods it names, so
+a relay that listens on a port of its own needs nothing more there. An engine whose Tier A does not
+declare `platform_mail` refuses to start with the block, so set
+`spec.platformMail` only on a class whose engine reads it.
+
+---
+
+## Box pods
+
+Every seat's executor runs in a box. Without more, a box is a process tree of
+the engine pod that holds the seat
+([ADR-0008](../../adr/0008-run-a-seats-executor-in-the-engine-pod-that-holds-it.md)).
+A class with `spec.boxPods` has each company's engine start every box as a
+pod of its own in the company's boxes namespace instead, away from the
+engine's keyring and volume
+([ADR-0014](../../adr/0014-let-a-companys-engine-run-its-boxes-as-pods-in-its-boxes-namespace.md)):
+Crewlet's [kubernetes cell](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#kubernetes-boxes),
+driven over its
+[remote box protocol](https://github.com/crewlet/crewlet/blob/main/docs/reference/box-protocol.md)
+by a helper in the box. It needs `namespaces.mode: PerCompany`, which creates
+the boxes namespace, whose LimitRange gives every box its size:
+
+```yaml
+spec:
+  namespaces:
+    mode: PerCompany
+    perCompany:
+      boxes:
+        quota: {pods: "8", requests.cpu: "8", requests.memory: 16Gi, requests.ephemeral-storage: 16Gi}
+        containers:
+          defaultRequest: {cpu: 500m, memory: 1Gi, ephemeral-storage: 2Gi}   # every box requests this
+          max: {cpu: "2", memory: 4Gi, ephemeral-storage: 10Gi}              # and is limited at this
+  boxPods:
+    image: registry.example.com/crewlet-box@sha256:...   # by digest
+    runtimeClassName: gvisor
+    nodeSelector: {example.com/pool: boxes}
+    tolerations:
+      - {key: example.com/pool, operator: Equal, value: boxes, effect: NoSchedule}
+    maxRunSeconds: 86400                    # every box's hard time limit; unset is 86400
+    apiServer:                              # the kubernetes Service's endpoints
+      cidrs: [10.0.0.1/32]
+      port: 6443                            # unset is 443
+```
+
+The company document places every run in the `kubernetes` cell, with
+`default_run_in: kubernetes` and no `local` block, so no run lands on an
+engine pod; the operator renders it once the boxes namespace exists. Every
+engine pod is given a projected token for its ServiceAccount, bound to the
+pod and expiring within the hour, and the address a box reaches its engine
+at, the engine's Service on the public port, as `CREWLET_MCP_BRIDGE_URL` and,
+where the class sends telemetry, `CREWLET_SANDBOX_OTEL_RECEIVER_URL`. A
+harness in a box signs in with a key: Crewlet refuses a model entry placed in
+the cell that signs in with a login kept on the engine host.
+
+The operator keeps every bound the engine works within, on every reconcile:
+
+- **Rights.** It binds the ClusterRole `crewlet-box-engine` (pods, their
+  per-run Secrets and the ConfigMap `crewlet-box-limits`, read only) to the
+  engine's ServiceAccount with the RoleBinding `crewlet-box-engine` in the
+  boxes namespace alone, recorded first on the namespace as
+  `crewlet.ai/box-engine-grant`. The manager needs the company namespace
+  rights for it, which the chart's `companyNamespaces.enabled` and
+  `config/company-namespaces` install with the ClusterRole, and the
+  `manager-writes` admission policy holds every RoleBinding it writes to that
+  one grant. A binding the API server refuses holds the engine pods as they
+  are (`RuntimeReady=False` and `BoxesOpen=False`, `BoxEngineNotBound`).
+- **Shape.** It writes the class's box shape (image, RuntimeClass, node
+  selector, tolerations and `maxRunSeconds`) into the ConfigMap
+  `crewlet-box-shape`, which the admission policy `crewlet-operator-box-pods`
+  reads to refuse any pod created in the boxes namespace that does not take
+  it, whoever creates it: the engine's token, which code in an engine pod can
+  read, starts nothing else.
+- **Network.** The boxes namespace admits the engine pods to a box on TCP
+  8443, and the engine pods may reach their boxes there and the API server
+  at `apiServer`, which `networkPolicy.egress.exceptCIDRs` would otherwise
+  keep them off. A box reaches its engine's public port and nothing else of
+  the engine's, never the API server.
+- **Quota and budget.** The boxes namespace's quota bounds how many boxes
+  run at once. A Company may set `spec.boxBudget`, a limit and the rates of
+  meters on `status.usageTotals`; the operator judges it from those totals,
+  what live box pods may still cost to their time limits and what the quota
+  may have spent since the totals were read, and writes the figures to
+  `status.boxBudget`. It sizes the quota's pods to the boxes what is
+  available pays a whole run for; once that is none, or the budget cannot be
+  judged, it closes the quota to new boxes (`BoxesOpen=False`, `BudgetSpent`
+  or `BudgetUnjudged`), running ones finish, and it writes the budget into
+  `crewlet-box-limits` for the engine to say why a run waits. A Company may
+  also set `spec.boxLimit`, a number of box pods with a lease that another
+  controller judges and renews; the quota holds to it, the narrower of the
+  two, and closes once the lease lapses (`LimitReached` or `LimitExpired`).
+- **Sweep.** It deletes what an engine that was away left: the Secret of a
+  box pod that finished more than ten minutes ago, the pod a day after it
+  finished, so the engine can still count it, and a pod still pending fifteen
+  minutes after its creation.
+
+When the class stops setting `boxPods`, the operator withdraws the grant and
+deletes the box pods, their Secrets and its two ConfigMaps; when the Company
+is deleted it does the same once the engine has stopped, and keeps the Company
+and the boxes namespace until no box pod is left. Neither ever removes a
+finalizer: an object a finalizer holds stays until the finalizer's owner
+releases it
+(`BoxesOpen=False`, `BoxPodsNotWithdrawn`). Every name, label and verb the
+engine and admission rely on is in [Box pods](../reference/box-pods.md).
+
+---
+
 ## Backups
 
-The operator takes no backup, and Crewlet needs them for more than recovery:
+Unless its class sets `spec.backup` ([Scheduled
+backups](#scheduled-backups)), the operator takes no backup, and Crewlet needs
+them for more than recovery:
 it trims every one of its state logs only behind a verified backup younger
 than its `stream.tracker_retention.backup_max_age`, 24 hours by default,
 which the operator leaves as it is
@@ -1184,6 +1674,141 @@ delete old ones from the volume: they count against its size.
 Crewlet's own guide, [Backups & Restore](https://github.com/crewlet/crewlet/blob/main/docs/guides/backup.md),
 covers what a backup holds and how to restore one.
 
+### Scheduled backups
+
+A class that grants the operate routes (`spec.operate`, [The operate
+grant](#the-operate-grant)) may have the operator take each company's backups
+on a schedule and hand every one to a shipper of the platform's choosing,
+which moves it off the node:
+
+```yaml
+spec:
+  operate:
+    allowedSources: [10.244.0.0/16]
+  backup:
+    intervalSeconds: 86400   # a backup a day
+    maxAgeSeconds: 129600    # BackupCurrent turns False after 36 hours
+    shipper:
+      image: registry.example.com/backup-shipper@sha256:...
+      env:
+        - { name: BACKUP_BUCKET, value: company-backups }
+      serviceAccountAnnotations:
+        cloud.example.com/identity: backup-writer
+      egress:
+        - ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+          to: [{ namespaceSelector: {}, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+        - ports: [{ protocol: TCP, port: 443 }]
+          to: [{ ipBlock: { cidr: 0.0.0.0/0, except: [10.0.0.0/8, 169.254.169.254/32] } }]
+```
+
+Once the engine runs (`RuntimeReady=True`) and a backup is due, the operator
+checks that the engine announces the `operate.backup` feature
+(`GET /operate/capabilities`) and asks the first data pod for one,
+`POST /operate/v1/backup` with the operate credential. The engine writes it
+under `/var/lib/crewlet/operate-backups` on its data volume and answers once
+it is written and verified, which for a
+large store takes minutes, so the operator waits for the answer away from
+its reconcile. It then runs the shipper as a Job, `<company>-backup-<time>`,
+in the namespace the engine runs in:
+
+- **On the engine's node.** The data volume can be mounted by one node at a
+  time, so the Job's pod is pinned to the node of `<company>-data-0` by the
+  node's name. It takes the class's runtime class, priority class, node
+  selector and tolerations, but not its affinity or spread constraints,
+  which could keep it off that node.
+- **The backups and nothing else.** Only the volume's `operate-backups`
+  directory is mounted, at the path `CREWLET_BACKUP_DIR` names, writable
+  because the shipper removes each backup it shipped; the store beside it is
+  not in the pod. The pod runs as the engine's user and group, which own what
+  the engine wrote, with a read-only root filesystem and no capabilities.
+- **Its own identity.** It runs as the ServiceAccount `<company>-backup`,
+  with `serviceAccountAnnotations` and no Kubernetes token mounted. Grant it
+  the destination through your cloud's workload identity, never a credential
+  in `env`. Where your cloud binds an identity to a namespace and
+  ServiceAccount by a record of its own rather than an annotation, make that
+  record for each company's `<company>-backup`.
+- **Its own network.** The NetworkPolicy `<company>-backup` admits nothing to
+  the shipper's pod and lets it out only by `egress`, so list the cluster's
+  DNS, the destination and your cloud's workload identity endpoint.
+- **What it is given.** `CREWLET_BACKUP_DIR`, `CREWLET_COMPANY` (the
+  Company's name), `CREWLET_NAMESPACE` (the namespace it runs in),
+  `CREWLET_BACKUP_TAKEN_AT` (the `taken_at` of the backup the Job is for,
+  verbatim as the engine answered it, in RFC 3339 to the engine's fraction of
+  a second; unset for a Job that only drains a full directory) and the
+  class's `env`; a class may set no variable starting `CREWLET_`. Each backup
+  the engine finished is a directory there holding `manifest.json`, which
+  the engine writes last; one without it is a backup still being written or
+  one that failed.
+
+The shipper ships every finished backup and removes each once it has verified
+the copy. It exits `0` once the one `CREWLET_BACKUP_TAKEN_AT` names is
+shipped, so a Job that succeeds proves that backup was shipped; another backup
+it could not ship is its own to report, and does not fail that Job. A Job that
+only drains the directory exits `0` once every backup there is shipped. It
+exits `3` when no backup taken at that time is on the volume (shipped or
+removed before), which fails the Job at once. Any other
+exit fails the Job after one more try (a pod the cluster took away is not
+counted), and what the shipper printed last is the failure's message. While a
+Job runs, the operator asks for no other backup. Past
+`shipper.activeDeadlineSeconds`, an hour by default, the Job is stopped. The
+newest finished Job is kept for you to read, for up to a week.
+
+A running shipper holds the data volume on its node. If `<company>-data-0` is
+made again and is pending, or is placed on another node, it cannot attach the
+volume until the shipper ends, so the operator stops the Job at once and
+records a failure. Nothing is lost: the shipper removes a backup only once
+every object of it is verified, and a later Job ships it.
+
+A Company's first backup is due at an instant within the first
+`intervalSeconds` that its UID decides, recorded once as
+`status.backup.firstDueTime`, so the Companies a class turns backups on for at
+once are spread over the interval instead of all asking at the same time. A
+class that stops taking backups clears both `firstDueTime` and
+`lastAttemptTime`, so turning them on again spreads its Companies the same
+way. Each later one is due `intervalSeconds` after the last attempt, or a
+quarter of that after a failure, never sooner than 15 minutes. After a failed
+shipment the next attempt ships the same backup again with a new Job, without
+asking the engine for another: a new full backup on every failed attempt would
+fill the data volume while shipping fails. The operator asks for a new backup
+once the last one is shipped, or once its shipper exits `3`. A directory
+already holding the engine's limit of backups (three by default) refuses the
+next one; the operator then runs the shipper alone, to ship what is there and
+make room, and asks again after the shorter wait. The status says what came of
+it:
+
+| Field | What |
+|---|---|
+| `status.backup.lastAttemptTime` | When the operator last asked the engine for a backup, or ran a shipper again for one taken but not shipped; cleared once the class takes none. |
+| `status.backup.firstDueTime` | When the Company's first backup is due, recorded once its class takes backups for it, and cleared once it takes none. |
+| `status.backup.lastTakenAt` | When the engine took the newest backup it was asked for: its manifest's `taken_at`, verbatim, which a Job that ships that backup again is given. |
+| `status.backup.lastSuccessfulTime` | When the engine took the newest backup a shipper shipped: the age `BackupCurrent` measures. |
+| `status.backup.lastFailureTime`, `lastFailure` | When the last backup that could not be taken or shipped failed, and why: the engine's refusal, or the shipper's last words. |
+| `status.backup.job` | The newest backup's Job. |
+
+`BackupCurrent` compares the newest shipped backup's age with `maxAgeSeconds`:
+
+| Status | Reason | When |
+|---|---|---|
+| True | `Current` | The newest shipped backup is younger than `maxAgeSeconds`. |
+| False | `Stale` | It is older. The message names the last failure since, if any. |
+| Unknown | `NotYetShipped` | None was shipped yet, and the Company is younger than `maxAgeSeconds`. |
+| False | `NeverShipped` | None was shipped, and the Company is older than `maxAgeSeconds`. |
+| False | `Unsupported` | The engine announces no `operate.backup` feature, so it takes no backup, and no shipped backup is younger than `maxAgeSeconds`. Run an engine release that serves `POST /operate/v1/backup`. |
+
+Each message stays the same until the condition changes, so the status is not
+rewritten on every look.
+
+`Ready` does not include it: a company without a recent backup still runs,
+and the condition is what to alert on. A suspended Company takes no backup,
+so its condition turns `Stale` in time. A class that stops setting
+`spec.backup` has the operator delete the Jobs, `<company>-backup` and its
+NetworkPolicy, and drop the condition; the backups already on the volume
+stay there. Each shipper Job counts against the namespace's quota and limits
+beside the engine, so leave room for it (`shipper.resources`).
+
+Back up the `<company>-keyring` Secret too: the shipper ships what the engine
+wrote, which opens nothing without the keyring.
+
 ---
 
 ## Reaching the engine
@@ -1202,6 +1827,165 @@ only once it runs a document; a client that has to reach an engine before
 that, as the operator does to apply the first one, addresses the pod directly
 through the headless Service:
 `http://nimbus-data-0.nimbus-data.<namespace>.svc:8080`.
+
+### A class that publishes no access token
+
+An EngineClass with `spec.accessToken: None` gives its companies' engines the
+operator's own token alone: the operator mints no access token, writes no
+`<company>-api-access`, leaves `status.apiAccessSecretRef` unset, and takes
+away an access token and its Secret that an earlier setting of the class left,
+restarting the data pod onto a `crewlet.yaml` without it.
+
+The operator keeps its own token and the operate credential in its own
+namespace, as the Secrets `<company namespace>.<company>-api-tokens` and
+`<company namespace>.<company>-operate`, where the chart's tenant-access role
+reads no Secret, and deletes the copies beside the engine. The data pod's
+`crewlet.yaml` holds the SHA-256 of each and never the value (the operator's
+token as `api.auth.tokens[].token_sha256`), so neither the bootstrap Secret
+nor the engine pod, where the tenant's code runs, holds a credential to the
+API. A class switched to `None` mints both anew there, since the earlier ones
+were readable beside the engine, and one switched back to `Publish` mints
+them beside the engine again. The operator's namespace must not be one the
+platform lets a tenant read Secrets in.
+
+A token the class withdrew stops working on every return of a reconcile of a
+Company that is not being deleted (whose deletion stops the engine anyway), an
+error or a crash of the reconcile included, from the first read of the
+Company's namespaces on, whatever else keeps the operator from writing the
+data pods a new `crewlet.yaml`: a hold, an object in its way that it does not
+own, a Company that is not accepted, namespaces that are not ready, a
+suspension. It acts on what each pass finds, never on a condition an earlier
+pass stored: a suspended engine whose pods still run is stopped there and
+then, seat pods first. It stops first and cleans up after, so a failing
+cleanup never keeps a withdrawn token admitted. Each time, it removes its
+credentials and `<company>-api-access` from beside the engine and unsets
+`status.apiAccessSecretRef`, and writes that to the Company's status even when
+the rest of the reconcile failed. It records in `status.apiTokens`, which only it
+writes, the class the data pods' `crewlet.yaml` was written under and the id
+and SHA-256 of each token it admits, and decides from that record alone,
+never from the bootstrap Secret:
+
+- While the `crewlet.yaml` in the data pods' template still admits a
+  withdrawn token, the engine is stopped (`RuntimeReady=False`,
+  `AccessTokenWithdrawn`) until the operator can write one without it, and
+  the condition says so on every pass, after the pods are gone too.
+- A data pod still on an earlier template that admits one is deleted, to come
+  back on the current one. The StatefulSet is read from the API server first,
+  so a pod already on the current template is never taken.
+- The class judged is the one the Company names while it is accepted, and
+  otherwise the one the template was written under, whatever the Company
+  names then. A Company with nothing recorded (as after an upgrade) records
+  the class it is accepted under on its first pass, held or not, so its
+  template is judged by the class it is first accepted under: naming a
+  class that does not exist, or one that does not admit the namespace,
+  does not keep a token working when the class it ran under stops
+  publishing, and a change of that class reaches the Company at once.
+- Where neither is known to exist, the Company is judged as under a class
+  that publishes no token, never skipped: fail closed. That is so when no
+  class is recorded (as for a Company the operator ran before it kept this
+  record, after an upgrade) and the class it names does not exist, and when
+  the recorded class was deleted and the named one does not exist either. Its
+  engine is then stopped and its published token and Secrets beside the
+  engine removed, until a class it names exists. A class that cannot be read
+  (the API server or the cache failing) proves nothing missing: the pass acts
+  on nothing and tries again.
+- An unfinished rollout whose earlier tokens would be more than the record
+  holds (16) stops the engine (`RuntimeReady=False`, `TokenRecordFull`) until
+  no data pod runs an earlier `crewlet.yaml`, rather than forget one.
+
+What that guarantees depends on where the engine runs:
+
+- **Under the class's `namespaces.mode: PerCompany`** the engine's Secrets
+  are in its workload namespace, which a tenant neither reads nor writes.
+  Nothing a tenant can read or write opens the engine's API, and no token
+  the class withdrew keeps working. That holds while the Company stays
+  under a class that publishes none: a tenant may name any class that
+  admits its namespace (or none, for the default class), and under one that
+  publishes a token it receives a freshly minted one. The classes'
+  `allowedNamespaces` decide which a tenant may take.
+- **Under `Shared`** the engine's Secrets are beside the Company, in the
+  tenant's namespace. None of them holds a credential to the API, and no
+  `crewlet.yaml` the operator wrote keeps a withdrawn token admitted. But a
+  tenant who can write Secrets there, as the chart's tenant-access role can,
+  can rewrite `<company>-bootstrap` and have the data pods admit a token of
+  its own the next time they start, as it can rewrite every other Secret the
+  engine runs on. That is by design: such a tenant administers its engine
+  ([What a tenant can
+  read](../guides/multi-tenancy.md#what-a-tenant-can-read)).
+
+That is the API alone. The tenant's code in the engine pod still reads the
+`crewlet.yaml` and the keyring, so it can open the secret store on the data
+volume.
+
+Such a class needs an engine image of Crewlet v1.1.0 or later, the first to
+admit `token_sha256`, and the class is the authority: it never falls back to
+publishing a token. Where the image the data pods would run (after any
+`spec.runtime.version` the class allows, and after a downgrade it refuses) is
+tagged with an older version, the engine is not run: it is stopped, or not
+started (`RuntimeReady=False`, `AccessTokenModeUnsupported`, naming the
+version). One reading of versions serves this and the downgrade floor: a
+tag of two parts reads as its `.0` release (`v1.0` is `v1.0.0`), and a
+pre-release orders before its release, so `v1.1.0-rc.1` is refused. A
+version a Company names in `spec.runtime.version` must be one: `v1`,
+`V1.0.0`, `v1.0.0_1`, `v01.0` and `main` are refused there, failing closed.
+Only the class's own image may carry a tag that is no version (`main`, a
+digest), which is taken as able, and the platform answers for it.
+
+So raise the class's engine image to v1.1.0 or later, and every version its
+Companies name with `spec.runtime.version`, before switching it to `None`.
+The class reports `AccessTokenModeSupported=False`,
+`EngineVersionsUnsupported` while its image is older, or while it allows
+`spec.runtime.version`, with which a Company may name an older one.
+
+A Secret the operator did not make, left where the class's other mode keeps
+the credentials (a supplied `<company>-api-tokens` beside the engine under
+`None`, or one in the operator's namespace under `Publish`), is neither read
+nor deleted; the Company reports it as `CredentialsPlaced=False`,
+`CredentialsLeftBehind`, naming it, until it is gone.
+
+```yaml
+apiVersion: crewlet.ai/v1alpha1
+kind: EngineClass
+metadata:
+  name: standard
+spec:
+  accessToken: None
+  operate:
+    allowedSources:
+      - 10.244.20.0/24      # the pod range of the node pool that runs only
+                            #   the operator
+```
+
+Such a class must grant [the operate routes](#the-operate-grant) (the API
+refuses `accessToken: None` without `operate`), because the operator then
+reads each engine's status through them, with the credential it minted, and
+not with its own admin token:
+
+| What the operator reads | Admin route it would read | Operate route it reads instead |
+|---|---|---|
+| The node's status, posture, applied epoch and whether anybody has joined (`ConfigApplied`, `IdentityClaimed`) | `GET /health` | `GET /operate/v1/health` |
+| Every node's alarms and runs, the seats' leases and the activation (`EngineHealthy`, the seats' placement) | `GET /fleet` | `GET /operate/v1/fleet` |
+| Each integration's state (an Integration's `Healthy`) | `GET /integrations` | `GET /operate/v1/integrations` |
+
+The operate integrations read carries each tool's state and label and never
+the engine's reason, so an Integration's `Healthy` message under such a class
+says less about why a tool needs attention. When a read through the operate
+routes fails (a `401` or a `404` that does not go away), no condition keeps
+its last answer: `EngineHealthy`, `IdentityClaimed`, `OperateServed` and each
+Integration's `Healthy` turn `Unknown`, `OperateReadFailed`, the message
+naming the route and the status it answered. The operator's own token stays in
+the engine for what only it can do: writing the company document and the
+secret store, pausing seats, and reading where a founder seed's invitation
+stands, which no operate route answers.
+
+What such a platform reads about a company it reads from the Company's
+status, which the operator writes from what it reads of the engine:
+`RuntimeReady`, `ConfigApplied`, `EngineHealthy`, `IdentityClaimed` and
+`OperateServed`. A company's first person comes from its founder
+seed ([Or seeded with the
+Company](../guides/people.md#or-seeded-with-the-company)), which
+`IdentityClaimed` points at while nobody has joined. Switching the class back
+to `Publish` mints a new access token and publishes it.
 
 ---
 

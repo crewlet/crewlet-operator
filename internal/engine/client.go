@@ -36,6 +36,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -76,7 +77,23 @@ type Client struct {
 	baseURL string
 	token   string
 	http    *http.Client
+	// operate, when set, reads the engine's health, fleet and integrations
+	// through its operate routes (ReadingThrough).
+	operate *Client
 }
+
+// ReadingThrough returns a copy of c that reads the engine's health, fleet and
+// integrations through the operate routes with op, a client holding the
+// operate credential, and everything else as c does. It is how the operator
+// reads a company's status without the admin token's reads.
+func (c *Client) ReadingThrough(op *Client) *Client {
+	through := *c
+	through.operate = op
+	return &through
+}
+
+// operatePrefix is the path of version 1 of the engine's operate routes.
+const operatePrefix = "/operate/v1/"
 
 // Option configures a Client.
 type Option func(*Client)
@@ -171,15 +188,28 @@ func (c *Client) Ready(ctx context.Context) error {
 // its status and config posture, the activation epoch it has applied, and
 // whether the company has its first person. Its alarms are read off the
 // fleet ([Client.Fleet]), every node's, never one node's count.
+//
+// Read through the operate routes (ReadingThrough), it is GET
+// /operate/v1/health, whose health is the body /health answers.
 func (c *Client) Health(ctx context.Context) (Health, error) {
-	var answer struct {
+	type body struct {
 		Status       string `json:"status"`
 		Configured   bool   `json:"configured"`
 		Posture      string `json:"posture"`
 		AppliedEpoch int64  `json:"applied_epoch"`
 		Identity     string `json:"identity"`
 	}
-	if err := c.call(ctx, request{method: http.MethodGet, path: "/health"}, http.StatusOK, &answer); err != nil {
+	var answer body
+	if c.operate != nil {
+		var wrapped struct {
+			Health body `json:"health"`
+		}
+		r := request{method: http.MethodGet, path: operatePrefix + "health"}
+		if err := c.operate.call(ctx, r, http.StatusOK, &wrapped); err != nil {
+			return Health{}, &OperateReadError{Route: r.path, Err: err}
+		}
+		answer = wrapped.Health
+	} else if err := c.call(ctx, request{method: http.MethodGet, path: "/health"}, http.StatusOK, &answer); err != nil {
 		return Health{}, err
 	}
 	return Health{
@@ -199,7 +229,22 @@ func (c *Client) Health(ctx context.Context) (Health, error) {
 // lease table the engine cannot read is its 503, an *APIError, never an
 // empty Fleet: "no node is live" is a claim, and a store blip is not
 // evidence for it.
+//
+// Read through the operate routes (ReadingThrough), it is GET
+// /operate/v1/fleet, the same answer whole.
 func (c *Client) Fleet(ctx context.Context) (Fleet, error) {
+	if c.operate != nil {
+		fleet, err := c.operate.fleet(ctx, operatePrefix+"fleet")
+		if err != nil {
+			return Fleet{}, &OperateReadError{Route: operatePrefix + "fleet", Err: err}
+		}
+		return fleet, nil
+	}
+	return c.fleet(ctx, "/fleet")
+}
+
+// fleet reads the fleet at path, /fleet or its operate route.
+func (c *Client) fleet(ctx context.Context, path string) (Fleet, error) {
 	var answer struct {
 		ThisNode string `json:"this_node"`
 		Nodes    []struct {
@@ -240,7 +285,7 @@ func (c *Client) Fleet(ctx context.Context) (Fleet, error) {
 			Epoch      int64  `json:"epoch"`
 		} `json:"activation"`
 	}
-	if err := c.call(ctx, request{method: http.MethodGet, path: "/fleet"}, http.StatusOK, &answer); err != nil {
+	if err := c.call(ctx, request{method: http.MethodGet, path: path}, http.StatusOK, &answer); err != nil {
 		return Fleet{}, err
 	}
 	f := Fleet{ThisNode: answer.ThisNode, UnmannedRoles: answer.UnmannedRoles, TargetEpoch: answer.TargetEpoch}
@@ -264,7 +309,7 @@ func (c *Client) Fleet(ctx context.Context) (Fleet, error) {
 				if a.Since != "" {
 					at, err := time.Parse(time.RFC3339Nano, a.Since)
 					if err != nil {
-						return Fleet{}, fmt.Errorf("GET /fleet: node %q: alarm %q: since %q is not an RFC 3339 time: %w",
+						return Fleet{}, fmt.Errorf("GET %s: node %q: alarm %q: since %q is not an RFC 3339 time: %w", path,
 							n.ID, a.Kind, a.Since, err)
 					}
 					alarm.Since = at
@@ -279,7 +324,8 @@ func (c *Client) Fleet(ctx context.Context) (Fleet, error) {
 		if s.AcquiredAt != "" {
 			at, err := time.Parse(time.RFC3339Nano, s.AcquiredAt)
 			if err != nil {
-				return Fleet{}, fmt.Errorf("GET /fleet: seat %q: acquired_at %q is not an RFC 3339 time: %w", s.Handle, s.AcquiredAt, err)
+				return Fleet{}, fmt.Errorf("GET %s: seat %q: acquired_at %q is not an RFC 3339 time: %w",
+					path, s.Handle, s.AcquiredAt, err)
 			}
 			lease.AcquiredAt = at
 		}
@@ -698,11 +744,217 @@ func checkSecretName(name string) error {
 	return nil
 }
 
+// Invitations returns every invitation the engine's identity directory still
+// holds, open, expired and redeemed alike, GET /iam/invitations?all=true page
+// by page. It reads no address: the operator only learns where an invitation
+// stands.
+func (c *Client) Invitations(ctx context.Context) ([]Invitation, error) {
+	var out []Invitation
+	after := ""
+	for {
+		query := url.Values{"all": {strconv.FormatBool(true)}}
+		if after != "" {
+			query.Set("after", after)
+		}
+		var page struct {
+			Invitations []struct {
+				ID        string    `json:"id"`
+				Seat      string    `json:"seat"`
+				State     string    `json:"state"`
+				ExpiresAt time.Time `json:"expires_at"`
+			} `json:"invitations"`
+			Next string `json:"next"`
+		}
+		r := request{method: http.MethodGet, path: "/iam/invitations", query: query}
+		if err := c.call(ctx, r, http.StatusOK, &page); err != nil {
+			return nil, err
+		}
+		for _, row := range page.Invitations {
+			out = append(out, Invitation{ID: row.ID, Seat: row.Seat, State: row.State, ExpiresAt: row.ExpiresAt})
+		}
+		if page.Next == "" || page.Next == after {
+			return out, nil
+		}
+		after = page.Next
+	}
+}
+
+// OperateCapabilities returns what the engine serves on its operate routes,
+// GET /operate/capabilities. The client's token must be the operate
+// credential: the engine refuses every other bearer there (ErrUnauthorized),
+// and answers a caller outside the grant's allowed sources, or any caller of
+// an engine that grants none, as an unserved path (ErrNoRoute).
+func (c *Client) OperateCapabilities(ctx context.Context) (OperateCapabilities, error) {
+	var answer struct {
+		Schema   int      `json:"schema"`
+		Version  string   `json:"version"`
+		Operate  []string `json:"operate"`
+		Features []string `json:"features"`
+	}
+	if err := c.call(ctx, request{method: http.MethodGet, path: "/operate/capabilities"}, http.StatusOK, &answer); err != nil {
+		return OperateCapabilities{}, err
+	}
+	return OperateCapabilities{
+		Schema: answer.Schema, Version: answer.Version, Versions: answer.Operate, Features: answer.Features,
+	}, nil
+}
+
+// BackupTimeout bounds POST /operate/v1/backup. The engine answers it only
+// once the backup is written and verified, which for a large store takes
+// minutes, so the call is not held to DefaultTimeout; the engine finishes a
+// backup whose caller hung up all the same.
+const BackupTimeout = time.Hour
+
+// Backup has the engine take a backup into its operate backup directory,
+// POST /operate/v1/backup, and returns what its manifest says of it. The
+// client's token must be the operate credential, as for
+// OperateCapabilities. The call waits for the backup to finish, up to ctx's
+// deadline or BackupTimeout, whichever is sooner, so a caller makes it off
+// any loop that must stay responsive. A refusal is an *APIError whose Code
+// names it: backup_running while another backup runs on the node,
+// backup_limit while the directory holds its limit of backups not yet moved
+// away.
+func (c *Client) Backup(ctx context.Context) (BackupTaken, error) {
+	ctx, cancel := context.WithTimeout(ctx, BackupTimeout)
+	defer cancel()
+	long, done := c.unhurried()
+	defer done()
+	var manifest struct {
+		TakenAt    string    `json:"taken_at"`
+		FinishedAt time.Time `json:"finished_at"`
+		NodeID     string    `json:"node_id"`
+	}
+	if err := long.call(ctx, request{method: http.MethodPost, path: operatePrefix + "backup"}, http.StatusOK,
+		&manifest); err != nil {
+		return BackupTaken{}, err
+	}
+	takenAt, err := time.Parse(time.RFC3339Nano, manifest.TakenAt)
+	switch {
+	case manifest.TakenAt == "":
+		return BackupTaken{}, fmt.Errorf("POST %sbackup: the engine's manifest names no taken_at", operatePrefix)
+	case err != nil || len(manifest.TakenAt) > maxTakenAtLength:
+		return BackupTaken{}, fmt.Errorf("POST %sbackup: the engine's taken_at %.80q is not an RFC 3339 time", operatePrefix,
+			manifest.TakenAt)
+	}
+	return BackupTaken{TakenAt: takenAt, TakenAtRFC3339: manifest.TakenAt, FinishedAt: manifest.FinishedAt,
+		NodeID: manifest.NodeID}, nil
+}
+
+// maxTakenAtLength bounds a backup's taken_at: RFC 3339 to the nanosecond,
+// with an offset, is 35 characters.
+const maxTakenAtLength = 64
+
+// unhurried is c with no bound on the wait for an answer's headers but the
+// request's context: the shared transport gives up on those after
+// DefaultTimeout. Its own copy of the transport is closed by done.
+func (c *Client) unhurried() (*Client, func()) {
+	long := *c
+	transport, ok := c.http.Transport.(*http.Transport)
+	if !ok {
+		long.http = &http.Client{Transport: c.http.Transport, CheckRedirect: refuseRedirects}
+		return &long, func() {}
+	}
+	clone := transport.Clone()
+	clone.ResponseHeaderTimeout = 0
+	long.http = &http.Client{Transport: clone, CheckRedirect: refuseRedirects}
+	return &long, clone.CloseIdleConnections
+}
+
+// The grammar GET /operate/v1/usage/totals holds its answer to.
+var (
+	usageEpoch     = regexp.MustCompile(`^[A-Za-z0-9._-]{1,63}$`)
+	usageMeterName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+)
+
+// maxUsageMeters is the most meters an answer lists.
+const maxUsageMeters = 32
+
+// UsageTotals returns the company's cumulative usage, GET
+// /operate/v1/usage/totals, which an engine serves when it announces
+// FeatureUsageTotals. The client's token must be the operate credential, as
+// for OperateCapabilities. An answer outside the route's contract (a total
+// that is no whole number of at least 0 and at most the int64 range, no
+// meter, no instant) is ErrUsageTotalsMalformed, never part of one.
+func (c *Client) UsageTotals(ctx context.Context) (UsageTotals, error) {
+	var answer struct {
+		Source     string `json:"source"`
+		Epoch      string `json:"epoch"`
+		ObservedAt string `json:"observed_at"`
+		Meters     []struct {
+			Name  string          `json:"name"`
+			Total json.RawMessage `json:"total"`
+		} `json:"meters"`
+	}
+	if err := c.call(ctx, request{method: http.MethodGet, path: operatePrefix + "usage/totals"}, http.StatusOK,
+		&answer); err != nil {
+		return UsageTotals{}, err
+	}
+	malformed := func(format string, args ...any) error {
+		return fmt.Errorf("%w: %s", ErrUsageTotalsMalformed, fmt.Sprintf(format, args...))
+	}
+	observed, err := time.Parse(time.RFC3339Nano, answer.ObservedAt)
+	switch {
+	case answer.Source == "" || len(answer.Source) > 253:
+		return UsageTotals{}, malformed("source %q is not 1 to 253 characters", answer.Source)
+	case !usageEpoch.MatchString(answer.Epoch):
+		return UsageTotals{}, malformed("epoch %q is outside its grammar", answer.Epoch)
+	case err != nil:
+		return UsageTotals{}, malformed("observed_at %q is not RFC 3339", answer.ObservedAt)
+	case observed.IsZero():
+		return UsageTotals{}, malformed("observed_at %q is the zero instant", answer.ObservedAt)
+	case len(answer.Meters) == 0:
+		return UsageTotals{}, malformed("no meter is listed")
+	case len(answer.Meters) > maxUsageMeters:
+		return UsageTotals{}, malformed("%d meters, past the %d the route lists", len(answer.Meters), maxUsageMeters)
+	}
+	out := UsageTotals{Source: answer.Source, Epoch: answer.Epoch, ObservedAt: observed.UTC(),
+		Meters: make([]UsageMeter, 0, len(answer.Meters))}
+	for i, m := range answer.Meters {
+		// A WHOLE NUMBER, read from its digits: a float or one past the
+		// int64 range is refused here rather than by the decoder, whose
+		// error would not say the answer broke the contract.
+		total, parseErr := strconv.ParseInt(string(m.Total), 10, 64)
+		switch {
+		case !usageMeterName.MatchString(m.Name):
+			return UsageTotals{}, malformed("meter %q is outside its grammar", m.Name)
+		case parseErr != nil || total < 0:
+			return UsageTotals{}, malformed("meter %s has the total %s, not a whole number of at least 0", m.Name,
+				string(m.Total))
+		case i > 0 && m.Name <= answer.Meters[i-1].Name:
+			return UsageTotals{}, malformed("meter %s is listed out of order or twice", m.Name)
+		}
+		out.Meters = append(out.Meters, UsageMeter{Name: m.Name, Total: total})
+	}
+	return out, nil
+}
+
 // Integrations returns the engine's verdict on every tool it can integrate
 // with, each with the surfaces of it the company document turns on. A tool the
 // company does not use is reported as IntegrationNotInUse; an engine with no
 // company yet reports no tools at all.
+//
+// Read through the operate routes (ReadingThrough), it is GET
+// /operate/v1/integrations: each tool's key, state and label, with no reason
+// and no surfaces, which that route never answers.
 func (c *Client) Integrations(ctx context.Context) ([]IntegrationStatus, error) {
+	if c.operate != nil {
+		var answer struct {
+			Integrations []struct {
+				Key   string           `json:"key"`
+				State IntegrationState `json:"state"`
+				Label string           `json:"label"`
+			} `json:"integrations"`
+		}
+		r := request{method: http.MethodGet, path: operatePrefix + "integrations"}
+		if err := c.operate.call(ctx, r, http.StatusOK, &answer); err != nil {
+			return nil, &OperateReadError{Route: r.path, Err: err}
+		}
+		out := make([]IntegrationStatus, 0, len(answer.Integrations))
+		for _, tool := range answer.Integrations {
+			out = append(out, IntegrationStatus{Key: tool.Key, State: tool.State, Label: tool.Label})
+		}
+		return out, nil
+	}
 	var answer struct {
 		Integrations []struct {
 			Key           string   `json:"key"`

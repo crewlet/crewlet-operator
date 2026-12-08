@@ -48,6 +48,8 @@ flowchart TD
     SYM -->|"a run says its session<br/>was not continued"| NC["A run did not continue<br/>its session"]
     SYM -->|"EngineHealthy=False,<br/>log_ceiling_short on executor"| EL["The executor log is too small<br/>for a week of turns"]
     SYM -->|"EngineHealthy=False,<br/>objects_bucket_near_ceiling"| OB["The files bucket fills"]
+    SYM -->|"a deleted Company stays,<br/>BoxPodsNotWithdrawn"| BH["A deleted Company stays<br/>while a box pod is held"]
+    SYM -->|"a run fails: the API refused<br/>to create the box's pod"| BR["A box pod is refused"]
     SYM -->|"a warning, nothing broken"| AD["Read what the engine<br/>is worth telling you"]
 ```
 
@@ -66,7 +68,7 @@ with your last change yet.
 | | False | `ConfigPending` | The engine runs and is exposed; the document of the Company's current generation has not been reported applied yet. Wait a few seconds. |
 | | False | any other | The reason of the first condition below that is not True. |
 | `Accepted` | True | `Valid` | The class exists and the company is within its limits. |
-| | False | `EngineClassNotFound` | `spec.engineClassName` names no class, or it is unset and there is not exactly one class annotated `crewlet.ai/is-default-class: "true"`. Create the class or name one. |
+| | False | `EngineClassNotFound` | `spec.engineClassName` names no class, or it is unset and there is not exactly one class annotated `crewlet.ai/is-default-class: "true"`. Create the class or name one. Where the class the engine's `crewlet.yaml` was written under (`status.apiTokens.className`) does not exist either, or none is recorded, the Company is judged as under a class that publishes no access token, failing closed: its engine is stopped (`RuntimeReady=False AccessTokenWithdrawn`) and its published token removed until a class it names exists. |
 | | False | `ClassNotAllowed` | The class's `spec.allowedNamespaces` does not select the Company's namespace (or is not a valid selector; the message says which). Name another class, or have the platform label the namespace. |
 | | False | `LimitExceeded` | The company has more Seats or MCPServers than the class's `limits` allow. Remove some or move to a larger class. Nothing new is applied meanwhile. |
 | `RuntimeReady` | True | `PodsReady` | The data pod runs the current template and is ready. |
@@ -76,21 +78,36 @@ with your last change yet.
 | | False | `DowngradeRefused` | The image asked for is an older version than the data was last written by; the engine migrates forward only. The pod keeps the newer image; every other change still applies. |
 | | False | `VersionOverrideNotAllowed` | `spec.runtime.version` is set and the class's `engine.allowVersionOverride` is not. |
 | | False | `KeyringInvalid` | The `<company>-keyring` Secret is not a keyring the engine can open. The operator never rewrites it: repair it from a backup, keeping the key ids, and set `crewlet.ai/active-key-id` to the key that seals new writes. The pod is held as it is. |
+| | False | `KeyringUnavailable` | The class keeps keyrings in Vault (`spec.keyring.source: Vault`) and Vault refused or did not answer the operator's request for the company's wrapped keyring. The message names the role and mount: check that Vault is reachable from the operator, that `operatorRole` exists for the company and binds the operator's service account with audience `vault`, and that its policy allows `datakey/wrapped` on the transit key. The operator asks again after 5 seconds, twice as late each time up to 5 minutes; the pod is held as it is. |
+| | False | `KeyringNamesRefused` | The class keeps keyrings in Vault, and a role or transit key name of its `spec.keyring.vault`, expanded for this Company, is longer than the 255 characters Crewlet takes. The message names the field: shorten the template, or the Company's name or namespace. Nothing is asked of Vault; the pod is held as it is. |
 | | False | `KeyringMissing` | The `<company>-keyring` Secret is gone while the company's data StatefulSet or volume claims exist. A new keyring could not open the data, so none is generated. Restore the Secret from a backup, with its `crewlet.ai/active-key-id` annotation; or, to discard the data, delete the data volume claims, after which a new keyring is generated. The pod is held as it is. |
+| | False | `PlatformMailKeysNotPublished` | The class sets `spec.platformMail`, and the operator could not write the Secret that gives the mail relay this Company's platform mail keys, `<company namespace>.<company>` in the class's `keysNamespace`: the namespace does not exist, or the API server forbade or refused the write. The message says which. The engine is given no key the relay does not hold, so the pod is held as it is. Create the relay's namespace, or correct `keysNamespace` ([Platform mail](../concepts/runtime.md#platform-mail)). |
+| | False | `BoxEngineNotBound` | The class sets `spec.boxPods`, and the operator could not grant the engine its boxes namespace with the RoleBinding `crewlet-box-engine`: the API server refused it, since the manager was not given the right to bind the ClusterRole `crewlet-box-engine` (the chart's `companyNamespaces.enabled`, or `config/company-namespaces`), or a RoleBinding of that name there is someone else's. The message says which. An engine that could start no box would hold every run, so the pods are held as they are; `BoxesOpen` says the same ([Box pods](../reference/box-pods.md#the-engines-account-and-its-rights)). |
+| | False | `PlatformMailLinkHostRefused` | The class sets `spec.platformMail`, and the host people reach the Company at, which the message names, is one the relay may not accept links to: outside the class's `allowedLinkDomains`, or written with a final dot (`https://nimbus.example.com.`), which every link the engine builds keeps and the relay takes as no link host. The operator publishes no key for it and gives the engine no new key; a keys Secret written before keeps the hosts it named. State the address without the final dot, reach the Company under one of the class's domains (`spec.exposure.dashboardBaseURL`, or the class's API route), or have the platform add the domain ([Platform mail](../concepts/runtime.md#platform-mail)). The pod is held as it is. |
+| | False | `PlatformMailLinksNotHTTPS` | The class sets `spec.platformMail`, and the engine is told people reach the Company at an address that is not https on the default port, which the message names. Every link a mail carries is built on it, the relay refuses any other, and Crewlet refuses to start so. Reach the Company over https, through the class's API route or its `spec.exposure.dashboardBaseURL`, or name a class that relays no mail ([Platform mail](../concepts/runtime.md#platform-mail)). The pod is held as it is. |
 | | False | `PreviousCompanyObjects` | The keyring or tokens Secret of an earlier Company of the same name, deleted with `deletionPolicy: Delete`, has not been removed by the garbage collector yet. The pod starts once it is gone; nothing to do unless it stays, in which case check that the garbage collector runs. |
 | | False | `NameConflict` | An object the operator writes for the Company (a Service, Secret, ConfigMap, ServiceAccount, StatefulSet, PodDisruptionBudget or NetworkPolicy named after it) exists and is someone else's. The message names it. The operator never changes or adopts it: rename or delete it, or give the Company another name. The pod is held as it is. |
-| | False | `SecretNotFound` | A Secret the pods are given values from is missing: one the class references (telemetry headers, `podTemplate.spec.env`) in the platform's namespace, or the Company's own object-store keys (`spec.objects.credentialsSecretRef`). The pod is held as it is. |
+| | False | `SecretNotFound` | A Secret the pods are given values from is missing: one the class references (telemetry headers, `podTemplate.spec.env`) in the platform's namespace, the Company's own object-store keys (`spec.objects.credentialsSecretRef`), or its founder seed (`spec.founder.invitationSecretRef`), or that Secret holds no value under a key the seed needs. The pod is held as it is. |
 | | False | `ObjectCredentialsInvalid` | A key of the Company's `spec.objects.credentialsSecretRef` holds a `${NAME}` reference. The operator writes the object store's keys into the engine's `crewlet.yaml` as they are, and Crewlet replaces every reference there with a value of the pod's environment, so the engine would reach the bucket with another key. The message names the Secret and the key, never the value: issue a key without one. The pod is held as it is. |
-| | False | `APITokensInvalid` | `<company>-api-tokens`, as a platform supplied it, lacks a token or holds one shorter than 43 characters or outside base64, base64url and hex. Repair it, or delete it to have the operator generate it. The pod is held as it is. |
+| | False | `APITokensInvalid` | `<company>-api-tokens`, as a platform supplied it, lacks a token (`operator`, and `access` unless the class's `accessToken` is `None`) or holds one shorter than 43 characters or outside base64, base64url and hex. Repair it, or delete it to have the operator generate it. The pod is held as it is. |
+| | False | `FounderSeedInvalid` | The Secret `spec.founder.invitationSecretRef` names holds a seed the engine would refuse to start on or never admit: an address that is not a bare email address, a link id that is not a lowercase UUIDv7, or a link secret that is not 32 random bytes in unpadded base64url or is the operate credential. The message names each, and none of the values. Repair the Secret ([Or seeded with the Company](people.md#or-seeded-with-the-company)). The pod is held as it is. |
+| | False | `OperateCredentialInvalid` | `<company>-operate`, as a platform supplied it for a class that sets `spec.operate`, lacks its `credential`, holds one shorter than 43 characters or outside base64, base64url and hex, or holds one of the engine's API tokens, which Crewlet refuses to start on. Repair it, or delete it to have the operator generate it ([The operate grant](../concepts/runtime.md#the-operate-grant)). The pod is held as it is. |
+| | False | `AccessTokenWithdrawn` | The class publishes no access token, and the `crewlet.yaml` in the data pods' template still admits a token it withdrew (`status.apiTokens`), because something keeps the operator from writing one without it: a hold, an object in its way that it does not own, or a Company that is not accepted. The message names what. The engine is stopped until the operator can write it; clear what the message names. |
+| | False | `AccessTokenModeUnsupported` | The class publishes no access token, and the image the data pods would run (after `spec.runtime.version` and any downgrade refused) is tagged older than v1.1.0, which cannot admit a token by its SHA-256 (`v1.0` reads as `v1.0.0`; `v1.1.0-rc.1` is older). Or the Company names a `spec.runtime.version` that is no version (`v1`, `V1.0.0`, `main`). The engine is stopped, or not started: the class never falls back to publishing a token. Run v1.1.0 or later, named as a version. A tag that is no version on the class's own image (`main`, a digest) is not refused. |
+| | False | `TokenRecordFull` | A rollout of the data pods has not finished, and the tokens the earlier `crewlet.yaml` files admit would be more than `status.apiTokens` holds. The engine is stopped until no data pod runs an earlier one, then runs the current one; nothing is needed but to let the pods go. |
 | | False | `InsecureSignInNotAcknowledged` | The class lets its companies allow sign-in with a password alone (`spec.signIn.secondFactor: Optional`), and the Company is reached at an address Crewlet does not read as loopback, which the message names: Crewlet refuses to start so without the class's `spec.signIn.acceptInsecure: true`. The platform acknowledges it on the class or requires a second factor again ([Two-step verification](people.md#two-step-verification)). The pod is held as it is. |
+| | False | `IssuerSignInRefused` | The Company names its client at an OpenID Connect issuer (`spec.signIn.oidcClientID`), and its class names no issuer (`spec.signIn.oidcIssuer`) or the engine is told people reach it at an address that is not https, which the message names: Crewlet refuses to start so. Set the class's issuer and reach the Company over https, or remove the client id ([Signing in through an issuer](people.md#signing-in-through-an-issuer)). The pod is held as it is. |
 | | False | `AddressRefused` | An address the engine would be told it is reached at is one Crewlet refuses to start on; the message names it, its key in `crewlet.yaml`, and where it came from. In practice it is the class's API route, whose host name template's last label holds `{{namespace}}` or `{{name}}`, and the Company's namespace is a number, such as `4711` or `0x1f`, or its namespace or name makes one with the characters beside it (`0x{{name}}` for a Company named `cafe`), so the host's last label is a number, which a browser reads as an IPv4 address. The platform ends the template in a domain of its own (`{{name}}.{{namespace}}.crewlet.example.com`), or the Company runs in a namespace of another name ([Reach the API from elsewhere](exposure.md#reach-the-api-from-elsewhere)). A template that repeats `{{name}}` or `{{namespace}}` can also expand past the 2,048 characters Crewlet takes in an address: name each once. An address the Company states is refused by the API when it is written instead, unless it was admitted before the API refused it: the message then says to correct the Company's field. An artifact origin that meets the dashboard's is refused here too: give artifacts a domain of their own. The pod is held as it is. |
 | | False | `DataVolumeTooSmall` | The data volume gives the engine an event stream, three quarters of it, under what a fresh node reserves on it, its state logs at their floors and, with the files in the stream's own bucket, that bucket beside them. The class's `data.storage.size` admits no less than `16Gi` (`12Gi` with the files in S3), so this is a volume sized under an older floor, and the message names what to grow. A company that has its claim (one that kept it, or one created again over the claim a company deleted before kept) is told the volume and the claim: [grow the claim](../concepts/runtime.md#growing-a-companys-data-volume) to at least the size the message names, and the pod runs once the expansion lands. Until then it is held as it is, which keeps an engine that still starts on the volume running, though not one whose image has already moved to an engine that cannot reserve its state logs there. A new company made from a class stored before the floor rose has no claim yet and is told the class: set its `spec.data.storage.size` to at least that size, and the operator creates the company's volume at that size. |
 | `Exposed` | True | `RouteAccepted` | Every route the class asks for was accepted. When the message adds that the engine is told people reach it at `http://localhost:8080`, every link it gives a person, an invitation's included, leads there through a port-forward: set the Company's `spec.exposure.dashboardBaseURL`, or route the API ([Where people reach the dashboard](exposure.md#where-people-reach-the-dashboard)). |
-| | True | `NoRoutes` | The class routes nothing (webhooks `None` or `External`, API `ClusterInternal`, artifacts `None`). The message says the same about the dashboard's address as under `RouteAccepted`. |
+| | True | `NoRoutes` | The class routes nothing (webhooks `None` or `External`, API `ClusterInternal`, artifacts `None` or `External`). The message says the same about the dashboard's address as under `RouteAccepted`. |
 | | False | `RouteNotAccepted` | A Gateway has not attached the HTTPRoute, or the Ingress controller has not published an address. The message carries the controller's own reason; a Gateway listener's `allowedRoutes` that does not admit the tenant's namespace is the usual cause. |
 | | False | `NameConflict` | An HTTPRoute or Ingress of the route's name (`<company>-webhooks`, `<company>-api`, `<company>-artifacts`) exists and is someone else's; rename or delete it. |
 | | False | `GatewayAPINotInstalled` | The class routes through Gateways and the cluster had no Gateway API when the operator started. Install it and restart the operator. |
 | | False | `PublicBaseURLMissing` | The class's webhooks mode is `External` and the Company has no `spec.exposure.publicBaseURL`. |
+| | False | `ArtifactsBaseURLMissing` | The class's artifacts mode is `External` and the Company has no `spec.exposure.artifactsBaseURL`, so the data pod opens no artifact origin. |
+| | False | `PublicBaseURLNotRouted` | The class's webhooks mode is `APIHost` and the Company's `spec.exposure.publicBaseURL` is on the routed host under a path, or on a port other than 443, which the route does not serve: it takes `/webhooks/` of the host alone. The address cannot change once set, so the Company is created again with an address the route serves, or something in front of the route forwards that address to it ([On the API's host](exposure.md#on-the-apis-host)). |
+| | False | `WebhooksHostInUse` | The class's webhooks mode is `APIHost` and another Company recorded the host this Company's webhooks would be routed on first, in its `status.endpoints.webhooksHost`. This one's webhooks are routed nowhere and its status has no public address of the class's. `kubectl get companies -A --field-selector status.endpoints.webhooksHost=<host>` finds the holder; a record under a class of another mode still holds the host. Give the class's `api.hostname` a template that keeps the Companies apart (one with `{{uid}}`), move this Company to a class whose template does, or clear the record of whichever should not keep the host ([Two Companies on one host](exposure.md#two-companies-on-one-host)). |
 | | False | `RouteNotHTTPS` | No Gateway listener the artifacts route attaches to is HTTPS, so the data pod opens no artifact origin; add one with a certificate for the route's host. |
 | `SecretsSynced` | True | `Synced` | The engine's secret store holds every referenced value. The message counts the values a tool server or a seat's executor run may go without whose Secret or key does not exist, which the store does not hold, so the engine leaves each out ([A key that may go without its value](tool-servers.md#a-key-that-may-go-without-its-value)); names, in a sentence of its own, those the store keeps as they were for the revision the engine runs, because that revision reads them as required or is one whose reading the operator does not know (another document somebody else activated), or for the engine's active revision, where that is one stored without a seal, which nobody can read while its nodes run the revision before it, each to go once a revision that lets it go runs; names, in another, those it keeps only for a revision an engine pod runs or would start on other than the fleet's, or for a pod whose revisions the operator does not know, with the pods, each to go once no pod runs or would start on a revision that references it ([The engine did not apply a revision](#the-engine-did-not-apply-a-revision)); and, the Company having no `ResolvedRefs`, names the values of its own setup steps a run goes without, under a key a step's `optionalKeys` lists, and a value of theirs that holds nothing under a key none lists, which every executor run starts without. |
 | | False | `SecretNotFound` | A referenced Secret or key is missing; the message names each. |
@@ -108,10 +125,30 @@ with your last change yet.
 | `EngineHealthy` | True | `NoAlarms` | No pod of the engine raises an alarm. |
 | | False | `Alarms` | A pod of the engine raises alarms, a data pod or a seat pod; the message says how many on how many pods and names the one standing longest and its pod. `backup_age` and `trim_blocked` mean it has no recent verified backup and trims no log: see [Backups](../concepts/runtime.md#backups). `log_ceiling_short` on the log `executor` means the company's seats outgrow it: see [The executor log is too small for a week of turns](#the-executor-log-is-too-small-for-a-week-of-turns). |
 | | Unknown | `AlarmsNotReported` | A pod, named in the message, has not evaluated its alarms yet, or the engine's fleet could not be read. |
+| | Unknown | `OperateReadFailed` | Under a class whose `accessToken` is `None`, a read through the operate routes failed; the message names the route and the status it answered. See `OperateUnserved` below. |
 | `IdentityClaimed` | True | `PersonEnrolled` | A person has joined the company. Not part of `Ready`. |
-| | False | `Unclaimed` | Nobody has joined the company yet: the engine signs nobody in until a person is invited or added onto a Human seat. The message names the seats and the Secret holding the access token to do it with. The operator asks the engine again every 30 seconds while it reads so. |
+| | False | `Unclaimed` | Nobody has joined the company yet: the engine signs nobody in until a person is invited or added onto a Human seat. The message names the seats and the Secret holding the access token to do it with; with a founder seed (`spec.founder`), the link to deliver, or that the seed's seat is not a Human seat of the company yet; and where the class publishes no access token, that the founder seed is the way in. The operator asks the engine again every 30 seconds while it reads so. |
 | | False | `NoHumanSeat` | Nobody can join: the company the engine runs has no Human seat. Add a Seat of kind `Human` for each person who signs in. |
 | | Unknown | `IdentityNotReported` | The engine could not read its identity directory, did not say, or could not be asked. |
+| | Unknown | `OperateReadFailed` | As for `EngineHealthy`: under a class whose `accessToken` is `None`, a read through the operate routes failed. |
+| `CredentialsPlaced` | False | `CredentialsLeftBehind` | A Secret the operator did not make sits where the class's other `accessToken` mode keeps the engine's API tokens or operate credential: a supplied `<company>-api-tokens` or `<company>-operate` beside the engine under `None`, or one in the operator's namespace under `Publish`. The operator neither reads nor deletes it; remove it once nothing needs it, and the condition goes. Reported only while one is there. Not part of `Ready`. |
+| `OperateServed` | True | `OperateServed` | The engine serves its operate routes to the operator with the credential in `<company>-operate`; the message names the versions and features. Only while the class sets `spec.operate`. Not part of `Ready`. |
+| | False | `OperateUnserved` | The engine answers the operator's operate request as a path it does not serve: the address the operator's pod calls from, as the engine sees it, is outside the class's `spec.operate.allowedSources`. Name the narrowest blocks the operator's pods have addresses in. Never name a service mesh sidecar's address: it would admit every caller the mesh admits ([The operate grant](../concepts/runtime.md#the-operate-grant)). Under a class whose `accessToken` is `None` the operator reads the engine's health, fleet and integrations there too, so `ConfigApplied` waits on it and its message names the operate route, and `EngineHealthy`, `IdentityClaimed`, `OperateServed` and each Integration's `Healthy` turn `Unknown`, `OperateReadFailed`, rather than keep their last answer ([A class that publishes no access token](../concepts/runtime.md#a-class-that-publishes-no-access-token)). |
+| | False | `OperateCredentialRefused` | The engine refuses the credential in `<company>-operate` (under a class whose `accessToken` is `None`, `<company namespace>.<company>-operate` in the operator's namespace; the message names it): the data pod runs a `crewlet.yaml` holding another credential's digest, as when the Secret was edited by hand since the pod started. The operator rolls the pod onto the Secret's credential when the Secret changes, and it clears once the pod has restarted. |
+| | Unknown | `OperateNotReported` | The data pod does not run the current `crewlet.yaml` yet (`RuntimeReady` not `True`), so the operator waits to ask; or the engine could not be asked. It settles once the pod has rolled. |
+| | Unknown | `OperateReadFailed` | Under a class whose `accessToken` is `None`, a read of the engine's health, fleet or integrations through the operate routes failed; the message names the route and the status it answered (`401` as for `OperateCredentialRefused`, `404` as for `OperateUnserved`). |
+| `UsageTotalsReported` | True | `UsageTotalsReported` | `status.usageTotals` is the engine's latest answer to `GET /operate/v1/usage/totals`, read every five minutes. Only while the class sets `spec.operate`. Not part of `Ready`. Read the totals as current only while it is True. |
+| | False | `UsageTotalsUnserved` | The engine does not announce `operate.usage_totals`: it is a version that serves no usage totals. An engine that does is read once it runs. |
+| | False | `UsageTotalsWentBack` | Under the source and epoch `status.usageTotals` holds, the engine answered a total below the one held, or no longer lists a meter held. The answer is not recorded, so no total there decreases, and none is until the engine lists every meter held again or begins a new epoch ([Usage totals](../concepts/runtime.md#usage-totals)). |
+| | Unknown | `UsageTotalsNotReported` | A read was due and could not be made or failed: the engine does not run or is rolling out (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), or its answer could not be read or broke the contract. `status.usageTotals` keeps the last answer, whose `observedAt` the message names. |
+| `BoxesOpen` | True | `NoBudget` | The class sets `spec.boxPods` and the Company sets neither `spec.boxBudget` nor `spec.boxLimit`: the boxes namespace's quota alone bounds its boxes. Only while the class sets `spec.boxPods`, and after that, or once the Company is deleted, until what the engine was granted and made in the boxes namespace is gone. Not part of `Ready`. |
+| | True | `WithinBudget` | The budget pays for at least one more box: what was left, less what the boxes were charged since, what live box pods may still cost to their time limits and what the quota may have spent since the totals were read, covers one box's whole run at the ceiling. The quota's `pods` admits the running boxes and as many new ones as it pays for, so a run may still wait for room. `status.boxBudget` holds each figure. |
+| | False | `BudgetSpent` | What is available pays for no new box; the message names each figure and what one box commits. The operator holds the boxes namespace's quota at `pods: 0`, so no new box starts and the engine holds new runs, while boxes already running finish. Raise the budget's `limit` or `remaining`, shorten the class's `maxRunSeconds`, or remove the budget; the quota also opens again on its own once boxes end before their time limits ([Quota refusals and the box budget](../reference/box-pods.md#quota-refusals-and-the-box-budget)). |
+| | False | `BudgetUnjudged` | The budget cannot be judged, so the quota stays closed: `status.usageTotals` is not copied yet, it was read more than five minutes ahead of the operator's clock or more than an hour ago, it lacks a meter the budget prices, the box pods cannot be listed, a total is below the reading in `remaining` of the same series, the class's quota bounds no pods while a box meter is priced, or a figure overflows. The message says which. Check that the engine serves its usage totals and that the budget's `rates` name its meters. |
+| | True | `WithinLimit` | The Company sets no budget, and `spec.boxLimit` is current: the quota's `pods` is the limit's `pods`, never more than the class's, or the class's alone where the limit names none. A budget beside the limit keeps its own reason; the narrower of the two holds. |
+| | False | `LimitReached` | `spec.boxLimit` sets `pods: 0`: the operator holds the quota at `pods: 0` until whatever writes the limit admits boxes again or removes it. Boxes already running finish. |
+| | False | `LimitExpired` | `spec.boxLimit.expiresAt` passed without the limit being renewed, so the quota is closed: whatever writes the limit has stopped. Check that controller; the quota opens again once it renews or removes the limit. |
+| | False | `BoxPodsNotWithdrawn` | The class no longer sets `spec.boxPods`, or the Company is deleted, and what the engine was granted and made in the boxes namespace (the RoleBinding `crewlet-box-engine`, its box pods and Secrets, the ConfigMaps `crewlet-box-shape` and `crewlet-box-limits`) is not all gone yet. While a box pod stops, the message names what is still there and the operator looks again every five seconds; once everything left has been deleting for a minute past its grace period, it names what holds each, a finalizer or the node of a pod no finalizer holds, and looks every minute. A deleted Company, and its boxes namespace, are kept until no box pod is left. Where the manager may not read or remove them, a withdrawal says so here and the operator tries again every minute; a deleted Company reports `NamespacesReady=False` with `NamespacesNotDeleted` instead. See [A deleted Company stays while a box pod is held](#a-deleted-company-stays-while-a-box-pod-is-held). |
 | `ConfigApplied` | True | `Applied` | The engine runs the rendered document: it reports the epoch of the revision `status.config.revisionID` names applied. |
 | | True | `DriftCorrected` | Under `Enforce`, someone changed the document in the engine and the operator applied the rendered one over it. A `Drifted` event names what differed. |
 | | True | `InSync` | Under `Observe`, the engine runs exactly the rendered document. |
@@ -133,16 +170,20 @@ with your last change yet.
 ### EngineClass
 
 `Accepted` checks what the class's schema cannot: that the objects it names
-in other namespaces exist. It is advisory; Companies of a class that is not
+in other namespaces exist, and that the objects it applies in each company's
+namespaces can be applied there. It is advisory; Companies of a class that is not
 accepted still run, and report what the problem does to them on their own
 conditions. `kubectl get engineclasses` shows it.
 
 | Condition | Status | Reason | What it means, and what to do |
 |---|---|---|---|
-| `Accepted` | True | `Valid` | Every Secret, Secret key and Gateway the class names exists. |
+| `Accepted` | True | `Valid` | Every Secret, Secret key and Gateway the class names exists, and every object it applies in its companies' namespaces is of a namespaced kind the cluster serves. |
 | | False | `SecretNotFound` | A Secret the class references (a platform model provider's key, the telemetry headers, a pod environment value) does not exist or lacks the key; the message names each, never a value. Create it in the namespace the reference names. |
 | | False | `GatewayAPINotInstalled` | The class routes through Gateways, and the cluster had no Gateway API when the operator started. Install it and restart the operator. |
 | | False | `GatewayNotFound` | A Gateway a route names with its namespace does not exist. A `parentRef` without a namespace is in each Company's namespace and is not checked here. |
+| | False | `ObjectRefused` | An object of `namespaces.perCompany.workload.objects` or `boxes.objects` names a namespace, sets owner references, finalizers or a status, is larger than 16 KiB, repeats another's kind and name, or is of a cluster-scoped kind or one the cluster does not serve; the message names each. Its Companies report `NamespacesReady=False` with the same reason, naming the class: one whose namespaces do not exist gets none and no engine, and one whose namespaces exist keeps them guarded, with nothing pruned, and its engine runs on. A kind not served yet is checked again every minute, and its Companies every five: install its definition. See [Objects of the platform's own](multi-tenancy.md#objects-of-the-platforms-own). |
+| `AccessTokenModeSupported` | True | `EngineVersionsSupported` | The class publishes no access token, its engine image is v1.1.0 or later (or a tag that is no version), and no Company may name another. Only on a class whose `accessToken` is `None`. |
+| | False | `EngineVersionsUnsupported` | The class publishes no access token, and its engine image is older than v1.1.0, or it allows `spec.runtime.version`, with which a Company may name an older one. Such a Company's engine is not run (`RuntimeReady=False AccessTokenModeUnsupported`). Raise the image, and every version a Company names, to v1.1.0 or later. |
 
 ### Unit, Seat, LLMProvider, MCPServer, Integration, Schedule
 
@@ -189,6 +230,7 @@ conditions. `kubectl get engineclasses` shows it.
 | | Unknown | `EngineUnavailable` | The operator could not read the engine's fleet; the message says why, and the Company's `ConfigApplied` usually does too. `status.placement.node` is what the engine said last. |
 | `Healthy` (Integration) | True | `CheckPassed` | The engine reports the vendor connected. |
 | | False | `CheckFailed` | The engine's check against the vendor failed; the message carries why (a revoked token, a missing scope). |
+| | Unknown | `OperateReadFailed` | Under a class whose `accessToken` is `None`, the operator could not read the engine's status through the operate routes, so it does not say the last verdict still stands; the message names the route and the status it answered. |
 | | False | `NotExposed` | The Company has no public address, so no webhook can reach it: the class's webhooks mode is `None`. Mattermost and an Atlassian organization deliver no webhooks and never report it. |
 
 ## The data pod is not ready
@@ -482,6 +524,23 @@ add yourself on your seat, or invite yourself with `crewlet iam`
 means the company has no Human seat to put anybody on: add a `Seat` of kind
 `Human` first.
 
+With a founder seed (`spec.founder`), the message says where its invitation
+stands, read from the engine, and the data pod's log says why the engine did
+not issue or admit one, in a line of its own:
+
+| Log event | What happened, and what to do |
+|---|---|
+| `founder_seed_issued` | The engine issued the seed's invitation; deliver its link. |
+| `founder_seed_not_issued` | The company does not declare the seed's seat yet, or the engine could not write its identity directory; the next apply or restart tries again. |
+| `founder_seed_refused` | The seed's id was minted too long before the engine first issued it, or ahead of its clock: write a new id and secret into the seed's Secret. |
+| `founder_seed_mismatch` | The id was issued before with another address, seat or secret: write a new id and secret beside the changed value. |
+| `founder_seed_unconfirmed` | The engine could not confirm the invitation landed; the next apply or restart asks again. |
+| `founder_seed_spent` | The invitation was used or expired, and nobody is enrolled now: write a new id and secret. |
+| `founder_seed_withdrawn` | A rotated or removed seed withdrew the earlier seed's open invitation, as it should. |
+| `founder_seed_withdraw_failed` | The engine could not withdraw an earlier seed's invitation, whose link may still be open as an administrator's; the next apply or restart tries again. Until a later line says `founder_seed_withdrawn`, treat that earlier link as live. |
+
+([Or seeded with the Company](people.md#or-seeded-with-the-company)).
+
 A person who has joined and cannot sign in is usually at the wrong address.
 The engine accepts a sign-in only from the origin of
 `status.endpoints.dashboardBaseURL`: through a port-forward, exactly
@@ -770,10 +829,25 @@ kubectl get events -n acme --field-selector involvedObject.name=acme,reason=Appl
 
 Check `Exposed` on the Company and `Healthy` on the Integration, then that the
 vendor has the address the status gives (`Seat.status.integrations`,
-`Integration.status.webhookURL`) — they never change for a seat, and
-`publicBaseURL` changes only with the class's host name template or the
-Company's own `spec.exposure.publicBaseURL`.
+`Integration.status.webhookURL`). They never change for a seat, and
+`publicBaseURL` changes only with the class's host name template or its
+webhooks mode, since the Company's own `spec.exposure.publicBaseURL` cannot
+change once set, and under `webhooks.mode: APIHost` the API's host moving
+leaves it on the first host, which `status.endpoints.webhooksHost` records.
+The operator never clears that record, so a host changes only when an
+administrator clears it, and a Company that reports `WebhooksHostInUse` has
+no routed webhooks at all.
 [Exposure and network policy](exposure.md) covers the routes.
+
+To give a Company under `APIHost` the API's host as it is now (one with no
+hooks registered yet, or once every vendor has a new address), clear the
+record on the status subresource, and the operator records the API's host on
+its next reconcile:
+
+```bash
+kubectl patch company <name> -n <namespace> --subresource=status --type=json \
+  -p '[{"op":"remove","path":"/status/endpoints/webhooksHost"}]'
+```
 
 Webhooks reach the engine's public listener, port 8081 of the
 `<company>-engine` Service (port name `public`), never port 8080:
@@ -1159,6 +1233,73 @@ backend](https://github.com/crewlet/crewlet/blob/main/docs/concepts/object-store
   moves no file. Until it can, lower
   `turn_engine.conversation_session.max_bytes_per_seat` in the Company's
   `spec.engineConfig`, 49 MiB at the least, so each seat holds less.
+
+## A deleted Company stays while a box pod is held
+
+A deleted Company of a class with `spec.boxPods` is kept, with its boxes
+namespace, until no box pod is left there, and reports `BoxesOpen=False`
+with `BoxPodsNotWithdrawn`. Once its engine has stopped the operator deletes
+every box pod. A box pod is made with no finalizer, but another party may
+add one later, and a pod with a finalizer stays until that party removes it;
+the operator never removes a finalizer. The condition's message names the
+ones that hold:
+
+```bash
+kubectl get pods -n <boxes namespace> -l app.kubernetes.io/component=box \
+  -o jsonpath='{range .items[*]}{.metadata.name} {.metadata.deletionTimestamp} {.metadata.finalizers}{"\n"}{end}'
+```
+
+Start the finalizer's owner again, and it releases the pods once it has
+read them. A finalizer whose owner no longer runs keeps the Company until an
+administrator removes it from each pod, which gives up whatever that party
+would have recorded of the box. With `<index>` the finalizer's place in the
+list above, from 0, the `test` makes the patch fail rather than remove
+another party's:
+
+```bash
+kubectl patch pod <pod> -n <boxes namespace> --type=json -p='[
+  {"op":"test","path":"/metadata/finalizers/<index>","value":"<finalizer>"},
+  {"op":"remove","path":"/metadata/finalizers/<index>"}]'
+```
+
+A pod that no finalizer holds and that stays past its grace period waits for
+its node to say it stopped; the message names the node. Where the node is
+lost, the pod goes once its Node object is deleted, or once an administrator
+force-deletes it (`kubectl delete pod <pod> -n <boxes namespace> --force
+--grace-period=0`), which gives up waiting for the box's processes to stop.
+
+The same holds a class's withdrawal of `spec.boxPods`: the grant's record on
+the boxes namespace stays until the pods are gone.
+
+## A box pod is refused
+
+Under a class with `spec.boxPods`, a run that fails with "the Kubernetes API
+refused to create the box's pod" and names the admission policy
+`crewlet-operator-box-pods` asked for a pod outside the class's box shape
+([The box pods policy](../reference/box-pods.md#the-box-pods-policy)); the
+refusal names the rule. The usual causes:
+
+- **The RuntimeClass adds tolerations.** A RuntimeClass whose `scheduling`
+  lists tolerations adds them to every pod that names it, and the policy
+  admits only the class's own. List each one the refusal names in
+  `spec.boxPods.tolerations`:
+
+  ```bash
+  kubectl get runtimeclass <name> -o jsonpath='{.scheduling.tolerations}'
+  ```
+
+- **A mutating webhook changes the pod.** Admission runs the policy after
+  every mutating webhook, so a sidecar injector (a service mesh's, for one)
+  or another webhook that adds a container, a projected volume or a
+  toleration to pods in a boxes namespace gets every box pod refused. Exclude
+  the boxes namespaces from injection, for example by the namespace label
+  `app.kubernetes.io/component: boxes` in the webhook's `namespaceSelector`.
+- **The class's box shape just changed.** The operator rewrote the shape at
+  once, and the engine ran its previous document until it applied the new
+  one (`ConfigApplied`). Runs after that start their boxes.
+- **"no params found".** The boxes namespace holds no ConfigMap
+  `crewlet-box-shape`: the class sets no `spec.boxPods`, or the operator has
+  not reconciled the Company since it did (`NamespacesReady`).
 
 ## Read what the engine is worth telling you
 

@@ -85,8 +85,9 @@ uses is readable by the company's tenant:
 > Company's own (`spec.objects.credentialsSecretRef`) for that reason. In the
 > tenant's namespace, grant `get` on `<company>-api-access` by
 > `resourceNames`: read on every Secret there also exposes
-> `<company>-api-tokens`, `<company>-keyring`, `<company>-bootstrap` and each
-> seat pool's `<company>-bootstrap-<pool>-<hash>`, which hold the same keyring.
+> `<company>-api-tokens`, `<company>-keyring`, `<company>-bootstrap`,
+> `<company>-operate` and each seat pool's `<company>-bootstrap-<pool>-<hash>`,
+> which hold the same keyring.
 
 ---
 
@@ -176,7 +177,8 @@ harness's, take no literal value.
 
 | Crewlet position | Why it is not offered |
 |---|---|
-| `providers.sandbox.local.runtime_env.*` | Crewlet's `container` cell, the one this environment is for, is not offered: every seat's executor runs in Crewlet's `direct` cell, on the engine pod that holds the seat, and `spec.engineConfig` may not set `providers`. |
+| `providers.sandbox.local.runtime_env.*` | Crewlet's `container` cell, the one this environment is for, is not offered: every seat's executor runs in Crewlet's `direct` cell, on the engine pod that holds the seat, or in its `kubernetes` cell where the class sets `spec.boxPods`, and `spec.engineConfig` may not set `providers`. |
+| `providers.sandbox.remote.token` | Crewlet's `remote` cell, the box service this token reaches, is not offered: every seat's executor runs in Crewlet's `direct` cell, on the engine pod that holds the seat, or in its `kubernetes` cell where the class sets `spec.boxPods`, and `spec.engineConfig` may not set `providers`. |
 | `integrations.slack.app_config_token` | The operator's Slack seats are apps made outside the engine, whose credentials each Seat hands in from a Secret (`Seat.spec.integrations.slack.credentialsSecretRef`); the engine creating each agent's app, which this token is for, is not offered. |
 | `integrations.ssh.provisioning.certificate_authority`, `integrations.ssh.provisioning.next_certificate_authority` | Crewlet's SSH integration, whose certificate authority this is, is not offered: no Integration renders `integrations.ssh` and no Seat an SSH block, and `spec.engineConfig` may not set `integrations`, so no company document holds an `ssh` block. |
 | `code.checks.env.*`, `code.repos[].mirror_from.credential`, `code.repos[].mirror_to.credential`, `code.repos[].import.credential` | Gitlet, the engine's own git host, is not offered: no pod the operator runs has the `gitlet` role or the cache that serves a company's repositories, and `spec.engineConfig` may not set `code`, so no company document holds a `code` block. |
@@ -262,7 +264,8 @@ its own:
 
 | Crewlet position | Filled from |
 |---|---|
-| `api.auth.tokens[].token` | Secret `<company>-api-tokens`, which the operator generates once (or a platform supplies): key `operator` for the operator's own token, `access` for the one published in `status.apiAccessSecretRef` |
+| `api.auth.tokens[].token` | Secret `<company>-api-tokens`, which the operator generates once (or a platform supplies): key `operator` for the operator's own token, `access` for the one published in `status.apiAccessSecretRef`, where the class's `accessToken` is `Publish`. Where it is `None`, the operator's token is kept in the operator's own namespace and given as `api.auth.tokens[].token_sha256`, its SHA-256 alone |
+| `platform_mail.key` | Secret `<company namespace>.<company>` in the class's `spec.platformMail.keysNamespace`, whose keys the operator mints and rotates for the company, each under its id: the active one |
 | `secrets.keys[].material` | Secret `<company>-keyring`, which the operator generates once (or a platform supplies): one key per keyring key, the annotation `crewlet.ai/active-key-id` naming the one that seals |
 | `store.objects.s3.secret_access_key` | `Company.spec.objects.credentialsSecretRef`: `SecretReference`, key `secretAccessKey` (`S3SecretAccessKeyKey`); unset, the pod's own identity |
 | `stream.token` | Not offered. The data pod runs Crewlet's embedded broker, which needs no token; an external NATS cluster (`stream.type: nats`), where Crewlet reads one, is not offered. |
@@ -292,7 +295,26 @@ document. The operator handles them without a field:
   namespace. A token for consumers of the engine's API (a control plane, a
   dashboard) is published in the Secret named by
   `Company.status.apiAccessSecretRef`; the operator uses a token of its own,
-  so revoking the consumers' token never locks the operator out.
+  so revoking the consumers' token never locks the operator out. A class whose
+  `accessToken` is `None` has no consumers' token minted or published at all:
+  the engine knows the operator's token alone, as its SHA-256, the operator
+  keeps that token and the operate credential in its own namespace, out of
+  every tenant's reach, and reads the engine's status with the operate
+  credential
+  ([A class that publishes no access token](runtime.md#a-class-that-publishes-no-access-token)).
+- **The founder's invitation link** (`Company.spec.founder`) is a reference
+  too: the Secret `invitationSecretRef` names holds the link's secret, which
+  whoever provisions the company minted and delivers. The engine's
+  `crewlet.yaml` holds its SHA-256 alone (`api.auth.founder.invitation_sha256`),
+  so it is no position of the table above
+  ([Or seeded with the Company](../guides/people.md#or-seeded-with-the-company)).
+
+- **The operate credential**, while the company's class sets `spec.operate`,
+  is generated once per company into the Secret `<company>-operate` (or a
+  platform supplies it). The engine's `crewlet.yaml` holds its SHA-256,
+  never the credential, which is why it is no position of the table above;
+  the operator presents it on the engine's operate routes alone
+  ([The operate grant](runtime.md#the-operate-grant)).
 - **Object-store keys** are each company's own:
   `Company.spec.objects.credentialsSecretRef`, keys `accessKeyID` and
   `secretAccessKey`, in the company's namespace, for the class's S3 bucket.

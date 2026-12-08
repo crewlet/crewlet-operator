@@ -1880,3 +1880,308 @@ func TestADeferredWriteAsksTheEngineToActivateNothing(t *testing.T) {
 		})
 	}
 }
+
+// TestInvitationsReadsEveryPage pins GET /iam/invitations?all=true: every
+// page, followed by its next, open, expired and redeemed invitations alike,
+// and no address read.
+func TestInvitationsReadsEveryPage(t *testing.T) {
+	f := newFakeEngine(t)
+	f.handle("GET /iam/invitations", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("all") != "true" {
+			t.Errorf("the read asked for %q, want every invitation", r.URL.RawQuery)
+		}
+		switch r.URL.Query().Get("after") {
+		case "":
+			answer(http.StatusOK, `{"invitations":[{"id":"a","seat":"founder","state":"open",`+
+				`"expires_at":"2026-12-09T08:00:00Z","email":"x@acme.example"}],"next":"a"}`)(w, r)
+		case "a":
+			answer(http.StatusOK, `{"invitations":[{"id":"b","seat":"bea","state":"expired"}]}`)(w, r)
+		default:
+			t.Errorf("the read asked after %q", r.URL.Query().Get("after"))
+		}
+	})
+	got, err := f.client().Invitations(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []engine.Invitation{
+		{ID: "a", Seat: "founder", State: engine.InvitationOpen, ExpiresAt: time.Date(2026, 12, 9, 8, 0, 0, 0, time.UTC)},
+		{ID: "b", Seat: "bea", State: engine.InvitationExpired},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Invitations() = %+v, want %+v", got, want)
+	}
+}
+
+// TestOperateCapabilitiesReadsTheDocument pins GET /operate/capabilities: the
+// versions and features the engine serves, under the client's credential.
+func TestOperateCapabilitiesReadsTheDocument(t *testing.T) {
+	f := newFakeEngine(t)
+	f.handle("GET /operate/capabilities", answer(http.StatusOK,
+		`{"schema":1,"version":"v0.2.0","operate":["v1"],"features":["operate.health","operate.backup"]}`))
+	got, err := f.client().OperateCapabilities(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := engine.OperateCapabilities{
+		Schema: 1, Version: "v0.2.0", Versions: []string{"v1"}, Features: []string{"operate.health", "operate.backup"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("OperateCapabilities() = %+v, want %+v", got, want)
+	}
+	if auth := f.only().header.Get("Authorization"); auth != "Bearer "+testAuth {
+		t.Errorf("Authorization = %q, want the client's credential", auth)
+	}
+}
+
+// TestOperateCapabilitiesTellsTheRefusalsApart holds the two refusals of the
+// operate routes apart: an unserved path (a caller outside the allowed
+// sources, or an engine that grants none) and a credential the engine does
+// not admit. A proxy's 404, which carries no code, is neither.
+func TestOperateCapabilitiesTellsTheRefusalsApart(t *testing.T) {
+	for _, c := range []struct {
+		name         string
+		status       int
+		body         string
+		noRoute, bad bool
+	}{
+		{"unserved", http.StatusNotFound, `{"error":"no_route"}`, true, false},
+		{"credential refused", http.StatusUnauthorized, `{"error":"invalid_token"}`, false, true},
+		{"a proxy's 404", http.StatusNotFound, `not found`, false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFakeEngine(t)
+			f.handle("GET /operate/capabilities", answer(c.status, c.body))
+			_, err := f.client().OperateCapabilities(context.Background())
+			if err == nil {
+				t.Fatal("OperateCapabilities() succeeded on a refusal")
+			}
+			if errors.Is(err, engine.ErrNoRoute) != c.noRoute || errors.Is(err, engine.ErrUnauthorized) != c.bad {
+				t.Errorf("OperateCapabilities() = %v: ErrNoRoute %v, ErrUnauthorized %v; want %v, %v",
+					err, errors.Is(err, engine.ErrNoRoute), errors.Is(err, engine.ErrUnauthorized), c.noRoute, c.bad)
+			}
+		})
+	}
+}
+
+// TestReadingThroughSendsTheStatusReadsToTheOperateRoutes pins what a client
+// ReadingThrough an operate client reads: the health, the fleet and the
+// integrations at their operate routes, with the operate credential, and
+// nothing at the admin routes.
+func TestReadingThroughSendsTheStatusReadsToTheOperateRoutes(t *testing.T) {
+	const credential = "operate-credential-0123456789abcdefghijklmn"
+	f := newFakeEngine(t)
+	f.handle("GET /operate/v1/health", answer(http.StatusOK,
+		`{"health":{"status":"ok","configured":true,"applied_epoch":7,"identity":"unclaimed"},"readiness":{}}`))
+	f.handle("GET /operate/v1/fleet", answer(http.StatusOK, `{"this_node":"n1","nodes":[{"id":"n1"}]}`))
+	f.handle("GET /operate/v1/integrations", answer(http.StatusOK,
+		`{"integrations":[{"key":"github","state":"attention","label":"needs attention"}]}`))
+	ctx := context.Background()
+	c := f.client().ReadingThrough(engine.New(f.server.URL, credential))
+
+	health, err := c.Health(ctx)
+	if err != nil || health.AppliedEpoch != 7 || health.Identity != engine.IdentityUnclaimed || !health.Configured {
+		t.Errorf("Health() = %+v, %v; want epoch 7, configured, unclaimed", health, err)
+	}
+	fleet, err := c.Fleet(ctx)
+	if err != nil || len(fleet.Nodes) != 1 || fleet.Nodes[0].ID != "n1" {
+		t.Errorf("Fleet() = %+v, %v; want node n1", fleet, err)
+	}
+	tools, err := c.Integrations(ctx)
+	want := []engine.IntegrationStatus{{Key: "github", State: engine.IntegrationState("attention"), Label: "needs attention"}}
+	if err != nil || !reflect.DeepEqual(tools, want) {
+		t.Errorf("Integrations() = %+v, %v; want %+v", tools, err, want)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.seen {
+		if !strings.HasPrefix(r.path, "/operate/v1/") || r.header.Get("Authorization") != "Bearer "+credential {
+			t.Errorf("%s %s carried %q, want an operate route with the operate credential",
+				r.method, r.path, r.header.Get("Authorization"))
+		}
+	}
+}
+
+// TestAFailedReadThroughTheOperateRoutesNamesItsRoute pins that a status read
+// through the operate routes fails as an OperateReadError naming the route and
+// the status it answered, still matching the refusal it wraps.
+func TestAFailedReadThroughTheOperateRoutesNamesItsRoute(t *testing.T) {
+	f := newFakeEngine(t)
+	routes := []string{"/operate/v1/health", "/operate/v1/fleet", "/operate/v1/integrations"}
+	for _, route := range routes {
+		f.handle("GET "+route, answer(http.StatusUnauthorized, `{"error":"invalid_token"}`))
+	}
+	ctx := context.Background()
+	c := f.client().ReadingThrough(engine.New(f.server.URL, "operate-credential-0123456789abcdefghijklmn"))
+	_, healthErr := c.Health(ctx)
+	_, fleetErr := c.Fleet(ctx)
+	_, toolsErr := c.Integrations(ctx)
+	for i, err := range []error{healthErr, fleetErr, toolsErr} {
+		route := routes[i]
+		failed, ok := errors.AsType[*engine.OperateReadError](err)
+		if !ok || failed.Route != route || failed.StatusCode() != http.StatusUnauthorized {
+			t.Errorf("reading %s answered %v, want an OperateReadError naming it with 401", route, err)
+			continue
+		}
+		if !errors.Is(err, engine.ErrUnauthorized) {
+			t.Errorf("reading %s answered %v, which no longer matches ErrUnauthorized", route, err)
+		}
+	}
+}
+
+// TestUsageTotalsReadsTheContract pins GET /operate/v1/usage/totals: the
+// answer is read whole with the client's credential, and one outside the
+// route's contract is ErrUsageTotalsMalformed rather than part of an answer.
+func TestUsageTotalsReadsTheContract(t *testing.T) {
+	const good = `{"source":"0f8e2c4a","epoch":"019a3f5e-7c41","observed_at":"2026-12-01T08:30:00.5Z",` +
+		`"meters":[{"name":"agent_runs","total":4},{"name":"compute_seconds","total":0},` +
+		`{"name":"llm_input_tokens","total":900}],"unknown":true}`
+	f := newFakeEngine(t)
+	f.handle("GET /operate/v1/usage/totals", answer(http.StatusOK, good))
+	got, err := f.client().UsageTotals(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := engine.UsageTotals{Source: "0f8e2c4a", Epoch: "019a3f5e-7c41",
+		ObservedAt: time.Date(2026, 12, 1, 8, 30, 0, 500_000_000, time.UTC),
+		Meters: []engine.UsageMeter{{Name: "agent_runs", Total: 4}, {Name: "compute_seconds"},
+			{Name: "llm_input_tokens", Total: 900}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("UsageTotals() = %+v, want %+v", got, want)
+	}
+	if auth := f.only().header.Get("Authorization"); auth != "Bearer "+testAuth {
+		t.Errorf("Authorization = %q, want the client's credential", auth)
+	}
+
+	for name, body := range map[string]string{
+		"no source":        `{"source":"","epoch":"e","observed_at":"2026-12-01T08:30:00Z","meters":[]}`,
+		"an epoch's space": `{"source":"s","epoch":"e 1","observed_at":"2026-12-01T08:30:00Z","meters":[]}`,
+		"no observed_at":   `{"source":"s","epoch":"e","meters":[]}`,
+		"a meter's case":   `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z","meters":[{"name":"Runs","total":1}]}`,
+		"no total":         `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z","meters":[{"name":"runs"}]}`,
+		"a negative total": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z","meters":[{"name":"runs","total":-1}]}`,
+		"a meter twice": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z",` +
+			`"meters":[{"name":"runs","total":1},{"name":"runs","total":2}]}`,
+		"meters out of order": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z",` +
+			`"meters":[{"name":"runs","total":1},{"name":"calls","total":2}]}`,
+		"no meter":         `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z","meters":[]}`,
+		"meters absent":    `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z"}`,
+		"the zero instant": `{"source":"s","epoch":"e","observed_at":"0001-01-01T00:00:00Z","meters":[{"name":"runs","total":1}]}`,
+		"an instant not RFC 3339": `{"source":"s","epoch":"e","observed_at":"2026-12-01 08:30:00",` +
+			`"meters":[{"name":"runs","total":1}]}`,
+		"a source of 254 characters": `{"source":"` + strings.Repeat("s", 254) + `","epoch":"e",` +
+			`"observed_at":"2026-12-01T08:30:00Z","meters":[{"name":"runs","total":1}]}`,
+		"a total past int64": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z",` +
+			`"meters":[{"name":"runs","total":9223372036854775808}]}`,
+		"a fractional total": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z",` +
+			`"meters":[{"name":"runs","total":1.5}]}`,
+		"an exponent":    `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z","meters":[{"name":"runs","total":1e3}]}`,
+		"a quoted total": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z","meters":[{"name":"runs","total":"3"}]}`,
+		"33 meters":      thirtyThreeMeters(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFakeEngine(t)
+			f.handle("GET /operate/v1/usage/totals", answer(http.StatusOK, body))
+			if _, err := f.client().UsageTotals(context.Background()); !errors.Is(err, engine.ErrUsageTotalsMalformed) {
+				t.Errorf("UsageTotals() = %v, want ErrUsageTotalsMalformed", err)
+			}
+		})
+	}
+
+	unserved := newFakeEngine(t)
+	if _, err := unserved.client().UsageTotals(context.Background()); !errors.Is(err, engine.ErrNoRoute) {
+		t.Errorf("UsageTotals() of an engine without the route = %v, want ErrNoRoute", err)
+	}
+}
+
+// thirtyThreeMeters is an answer listing one meter past the route's 32.
+func thirtyThreeMeters() string {
+	meters := make([]string, 0, 33)
+	for i := range 33 {
+		meters = append(meters, fmt.Sprintf(`{"name":"m%02d","total":%d}`, i, i))
+	}
+	return `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z","meters":[` + strings.Join(meters, ",") + `]}`
+}
+
+// TestBackupReadsTheManifest pins POST /operate/v1/backup: the operate
+// credential on a POST to the route, and the manifest's taken_at, finished_at
+// and node_id read back, whatever else it lists.
+func TestBackupReadsTheManifest(t *testing.T) {
+	f := newFakeEngine(t)
+	f.handle("POST /operate/v1/backup", answer(http.StatusOK,
+		`{"taken_at":"2026-12-04T03:00:00.250000000Z","finished_at":"2026-12-04T03:00:02Z","node_id":"node-0",`+
+			`"engine_version":"v0.9.0","stores":[{"file":"store.db"}]}`))
+	got, err := f.client().Backup(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := engine.BackupTaken{
+		TakenAt:        time.Date(2026, 12, 4, 3, 0, 0, 250_000_000, time.UTC),
+		TakenAtRFC3339: "2026-12-04T03:00:00.250000000Z",
+		FinishedAt:     time.Date(2026, 12, 4, 3, 0, 2, 0, time.UTC),
+		NodeID:         "node-0",
+	}
+	if !got.TakenAt.Equal(want.TakenAt) || !got.FinishedAt.Equal(want.FinishedAt) || got.NodeID != want.NodeID {
+		t.Errorf("Backup() = %+v, want %+v", got, want)
+	}
+	if got.TakenAtRFC3339 != want.TakenAtRFC3339 {
+		t.Errorf("Backup() kept taken_at as %q, want the engine's %q verbatim", got.TakenAtRFC3339, want.TakenAtRFC3339)
+	}
+	if seen := f.only(); seen.header.Get("Authorization") != "Bearer "+testAuth || len(seen.body) != 0 {
+		t.Errorf("Backup() sent Authorization %q and body %q, want the client's credential and no body",
+			seen.header.Get("Authorization"), seen.body)
+	}
+}
+
+// TestBackupWaitsPastTheSharedHeaderTimeout holds Backup to waiting for a
+// backup that takes longer than the transport of the client it was built
+// with allows for an answer's headers: the engine answers only once the
+// backup is written, and a large store takes minutes.
+func TestBackupWaitsPastTheSharedHeaderTimeout(t *testing.T) {
+	f := newFakeEngine(t)
+	f.handle("POST /operate/v1/backup", func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(300 * time.Millisecond)
+		answer(http.StatusOK, `{"taken_at":"2026-12-04T03:00:00Z","finished_at":"2026-12-04T03:00:09Z"}`)(w, r)
+	})
+	hurried := engine.NewHTTPClient()
+	hurried.Timeout = 100 * time.Millisecond
+	hurried.Transport.(*http.Transport).ResponseHeaderTimeout = 100 * time.Millisecond
+	c := engine.New(f.server.URL, testAuth, engine.WithHTTPClient(hurried))
+	if _, err := c.Backup(context.Background()); err != nil {
+		t.Fatalf("Backup() = %v, want the slow backup's manifest", err)
+	}
+	if _, err := c.OperateCapabilities(context.Background()); err == nil {
+		t.Fatal("the hurried client's other calls kept no bound; the test proves nothing")
+	}
+}
+
+// TestBackupRefusalsCarryTheirCode keeps the two refusals a scheduler acts on
+// apart, by the engine's code, and refuses a manifest without taken_at.
+func TestBackupRefusalsCarryTheirCode(t *testing.T) {
+	for _, c := range []struct {
+		name, body, code string
+		status           int
+	}{
+		{"another backup runs", `{"error":"backup_running","hint":"a backup is already running on this node"}`, engine.CodeBackupRunning, http.StatusConflict},
+		{"the directory is full", `{"error":"backup_limit","hint":"move a backup out of operate.backup_dir"}`, engine.CodeBackupLimit, http.StatusConflict},
+		{"no taken_at", `{"finished_at":"2026-12-04T03:00:09Z"}`, "", http.StatusOK},
+		{"taken_at not a time", `{"taken_at":"yesterday","finished_at":"2026-12-04T03:00:09Z"}`, "", http.StatusOK},
+		{"taken_at too long", `{"taken_at":"2026-12-04T03:00:00.` + strings.Repeat("0", 60) + `Z"}`, "", http.StatusOK},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFakeEngine(t)
+			f.handle("POST /operate/v1/backup", answer(c.status, c.body))
+			_, err := f.client().Backup(context.Background())
+			if err == nil {
+				t.Fatal("Backup() succeeded on a refusal")
+			}
+			if apiErr, ok := errors.AsType[*engine.APIError](err); ok {
+				if apiErr.Code != c.code {
+					t.Errorf("Backup() = %v with code %q, want %q", err, apiErr.Code, c.code)
+				}
+			} else if c.code != "" {
+				t.Errorf("Backup() = %v, want an *APIError with code %q", err, c.code)
+			}
+		})
+	}
+}

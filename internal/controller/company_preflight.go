@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -107,7 +108,7 @@ func (r *CompanyReconciler) preflight(
 	}
 
 	job := &batchv1.Job{}
-	err := r.Get(ctx, types.NamespacedName{Namespace: c.Namespace, Name: name}, job)
+	err := r.Get(ctx, types.NamespacedName{Namespace: engineNamespace(c), Name: name}, job)
 	switch {
 	case apierrors.IsNotFound(err):
 		if err := r.startPreflight(ctx, c, class, name, image, config); err != nil {
@@ -115,7 +116,7 @@ func (r *CompanyReconciler) preflight(
 		}
 		return preflightRunning(image, ""), nil
 	case err != nil:
-		return nil, fmt.Errorf("reading Job %s/%s: %w", c.Namespace, name, err)
+		return nil, fmt.Errorf("reading Job %s/%s: %w", engineNamespace(c), name, err)
 	}
 	if !job.DeletionTimestamp.IsZero() {
 		// A retry waits for the Job it replaces to go.
@@ -134,7 +135,7 @@ func (r *CompanyReconciler) preflight(
 		}
 		return preflightRunning(image, fmt.Sprintf(" Its last attempt ended without a verdict (%s), and it runs again.", failed.Reason)), nil
 	}
-	said, err := r.preflightSaid(ctx, c, name)
+	said, err := r.jobSaid(ctx, c, name)
 	if err != nil {
 		return nil, err
 	}
@@ -175,12 +176,16 @@ func preflightRunning(image, more string) *imageRefusal {
 // that cannot be reached, or one that runs no document yet. The preflight
 // then validates crewlet.yaml alone, since holding an upgrade on an engine
 // that cannot answer would keep a broken engine from the image that fixes it.
-func (r *CompanyReconciler) activeDocument(ctx context.Context, c *crewletaiv1alpha1.Company) string {
+func (r *CompanyReconciler) activeDocument(
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+) string {
 	if r.Engines == nil {
 		return ""
 	}
 	log := logf.FromContext(ctx)
-	e, err := r.Engines.Engine(ctx, c)
+	// The operator's own token under every class: no operate route serves the
+	// document (GET /operate/v1/revision answers only its digest).
+	e, err := r.Engines.Engine(ctx, c, class)
 	if err != nil {
 		log.Info("Preflight validates crewlet.yaml alone: the engine cannot be reached", "reason", err.Error())
 		return ""
@@ -208,13 +213,13 @@ func (r *CompanyReconciler) startPreflight(
 	}
 	data := map[string][]byte{configFile: config}
 	args := []string{"validate", configFlag, preflightDir + "/" + configFile}
-	if document := r.activeDocument(ctx, c); document != "" {
+	if document := r.activeDocument(ctx, c, class); document != "" {
 		data[preflightDocument] = []byte(document)
 		args = append(args, "-company", preflightDir+"/"+preflightDocument)
 	}
-	secret := corev1ac.Secret(preflightSecretName(c), c.Namespace).
+	secret := corev1ac.Secret(preflightSecretName(c), engineNamespace(c)).
 		WithLabels(labelsFor(c, componentPreflight)).
-		WithOwnerReferences(ownerReference(c)).
+		WithOwnerReferences(ownerReferences(c)...).
 		WithType(corev1.SecretTypeOpaque).
 		WithData(data)
 	if err := r.apply(ctx, c, secretGVK, preflightSecretName(c), secret); err != nil {
@@ -238,9 +243,9 @@ func (r *CompanyReconciler) startPreflight(
 	container.Args = args
 	spec.WithContainers(container)
 
-	job := batchv1ac.Job(name, c.Namespace).
+	job := batchv1ac.Job(name, engineNamespace(c)).
 		WithLabels(labelsFor(c, componentPreflight)).
-		WithOwnerReferences(ownerReference(c)).
+		WithOwnerReferences(ownerReferences(c)...).
 		WithSpec(batchv1ac.JobSpec().
 			WithBackoffLimit(preflightBackoffLimit).
 			WithActiveDeadlineSeconds(preflightDeadlineSeconds).
@@ -268,9 +273,9 @@ func (r *CompanyReconciler) startPreflight(
 // from the Company's preflight pods: validate dials nothing, and the new
 // image has not yet earned the engine's network.
 func (r *CompanyReconciler) applyPreflightPolicy(ctx context.Context, c *crewletaiv1alpha1.Company) error {
-	policy := networkingv1ac.NetworkPolicy(preflightPolicyName(c), c.Namespace).
+	policy := networkingv1ac.NetworkPolicy(preflightPolicyName(c), engineNamespace(c)).
 		WithLabels(labelsFor(c, componentPreflight)).
-		WithOwnerReferences(ownerReference(c)).
+		WithOwnerReferences(ownerReferences(c)...).
 		WithSpec(networkingv1ac.NetworkPolicySpec().
 			WithPodSelector(metav1ac.LabelSelector().WithMatchLabels(selectorFor(c, componentPreflight))).
 			WithPolicyTypes(networkingv1.PolicyTypeIngress, networkingv1.PolicyTypeEgress))
@@ -289,29 +294,43 @@ func (r *CompanyReconciler) clearPreflights(ctx context.Context, c *crewletaiv1a
 	return r.deleteControlled(ctx, c, networkPolicyGVK, preflightPolicyName(c))
 }
 
-// preflightSaid is what the failed preflight's container said: its
-// termination message, which is the end of its log when it wrote none.
-func (r *CompanyReconciler) preflightSaid(ctx context.Context, c *crewletaiv1alpha1.Company, job string) (string, error) {
+// jobSaid is what the failed container of one of the Company's Jobs (a
+// preflight, a backup's shipper) said: its termination message, which is the
+// end of its log when it wrote none.
+func (r *CompanyReconciler) jobSaid(ctx context.Context, c *crewletaiv1alpha1.Company, job string) (string, error) {
+	said, _, err := r.jobFailure(ctx, c, job)
+	return said, err
+}
+
+// jobFailure is what jobSaid says, and the exit code of the container that
+// said it, or of the first one that exited on its own where none said
+// anything: zero where none did.
+func (r *CompanyReconciler) jobFailure(ctx context.Context, c *crewletaiv1alpha1.Company, job string) (string, int32, error) {
 	pods := &corev1.PodList{}
-	if err := r.APIReader.List(ctx, pods, client.InNamespace(c.Namespace),
+	if err := r.APIReader.List(ctx, pods, client.InNamespace(engineNamespace(c)),
 		client.MatchingLabels{batchv1.JobNameLabel: job}); err != nil {
-		return "", fmt.Errorf("listing the pods of Job %s/%s: %w", c.Namespace, job, err)
+		return "", 0, fmt.Errorf("listing the pods of Job %s/%s: %w", engineNamespace(c), job, err)
 	}
+	var code int32
 	for i := range pods.Items {
 		statuses := pods.Items[i].Status.ContainerStatuses
 		for j := range statuses {
-			// The refusing pod: pods the cluster took away end without
-			// an exit of validate's own.
-			if t := statuses[j].State.Terminated; t != nil && t.ExitCode != 0 && strings.TrimSpace(t.Message) != "" {
-				said := strings.TrimSpace(t.Message)
+			// The failing pod: pods the cluster took away end without
+			// an exit of the container's own.
+			t := statuses[j].State.Terminated
+			if t == nil || t.ExitCode == 0 {
+				continue
+			}
+			code = cmp.Or(code, t.ExitCode)
+			if said := strings.TrimSpace(t.Message); said != "" {
 				if len(said) > preflightMessageLimit {
 					said = "..." + said[len(said)-preflightMessageLimit:]
 				}
-				return said, nil
+				return said, t.ExitCode, nil
 			}
 		}
 	}
-	return "it ended without saying why (its pod is gone, or it ran out of time).", nil
+	return "it ended without saying why (its pod is gone, or it ran out of time).", code, nil
 }
 
 // deletePreflights deletes the Company's preflight Jobs but the one named
@@ -319,7 +338,7 @@ func (r *CompanyReconciler) preflightSaid(ctx context.Context, c *crewletaiv1alp
 func (r *CompanyReconciler) deletePreflights(ctx context.Context, c *crewletaiv1alpha1.Company, keep string) error {
 	jobs := &metav1.PartialObjectMetadataList{}
 	jobs.SetGroupVersionKind(batchv1.SchemeGroupVersion.WithKind("JobList"))
-	if err := r.List(ctx, jobs, client.InNamespace(c.Namespace), client.MatchingLabels(selectorFor(c, componentPreflight))); err != nil {
+	if err := r.List(ctx, jobs, client.InNamespace(engineNamespace(c)), client.MatchingLabels(selectorFor(c, componentPreflight))); err != nil {
 		return fmt.Errorf("listing the preflight Jobs of Company %s/%s: %w", c.Namespace, c.Name, err)
 	}
 	for i := range jobs.Items {

@@ -58,9 +58,20 @@ func allowed(
 	t *testing.T, c client.Client, namespace, verb string, resource schema.GroupResource, subresource string,
 ) bool {
 	t.Helper()
+	return allowedNamed(t, c, namespace, verb, resource, subresource, "")
+}
+
+// allowedNamed asks the API server, as c, whether c may verb the object
+// named name of the resource (and subresource) in namespace; an empty name
+// asks about every object of it.
+func allowedNamed(
+	t *testing.T, c client.Client, namespace, verb string, resource schema.GroupResource, subresource, name string,
+) bool {
+	t.Helper()
 	review := &authorizationv1.SelfSubjectAccessReview{Spec: authorizationv1.SelfSubjectAccessReviewSpec{
 		ResourceAttributes: &authorizationv1.ResourceAttributes{
 			Namespace: namespace, Verb: verb, Group: resource.Group, Resource: resource.Resource, Subresource: subresource,
+			Name: name,
 		},
 	}}
 	if err := c.Create(ctx, review); err != nil {
@@ -97,11 +108,11 @@ func TestEveryKindIsGranted(t *testing.T) {
 			c                    client.Client
 			namespace, verb, sub string
 		}{
-			{editRole, editor, tenant.Name, "create", ""},
+			{editRole, editor, tenant.Name, verbCreate, ""},
 			{editRole, editor, tenant.Name, "delete", ""},
 			{viewRole, viewer, tenant.Name, "list", ""},
 			{viewRole, viewer, tenant.Name, verbGet, subStatus},
-			{tenantAccessRole + " in a tenant's namespace", provisioner, tenant.Name, "create", ""},
+			{tenantAccessRole + " in a tenant's namespace", provisioner, tenant.Name, verbCreate, ""},
 			{tenantAccessRole + " in a tenant's namespace", provisioner, tenant.Name, verbGet, subStatus},
 			{"the tenant provisioner, across tenants", provisioner, "", "list", ""},
 			{"the tenant provisioner, across tenants", provisioner, "", verbGet, subStatus},

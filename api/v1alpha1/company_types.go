@@ -116,10 +116,39 @@ type InboxSettings struct {
 	RetentionSeconds int32 `json:"retentionSeconds,omitempty"`
 }
 
+// FounderSeed is a company's first person, seeded as an invitation to admin on
+// a Human seat (Crewlet's api.auth.founder). The invitation's address, its
+// link's id and the link's secret are in a Secret; only the secret's SHA-256
+// reaches the engine. Delivering the link,
+// <dashboardBaseURL>/dashboard#/invite/<invitationID>.<secret>, is the
+// provisioner's.
+type FounderSeed struct {
+	// seat is the handle of the Human seat the first person holds. The engine
+	// issues the invitation once the company it runs declares the seat.
+	// Crewlet's api.auth.founder.seat.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=63
+	// +kubebuilder:validation:Pattern=`^[a-z0-9][a-z0-9-]*$`
+	Seat string `json:"seat,omitempty"`
+
+	// invitationSecretRef names the Secret, in the Company's namespace, that
+	// holds the invitation: the first person's email address under email
+	// (FounderEmailKey), the link's id, a lowercase UUIDv7 minted when the
+	// seed is set, under invitationID (FounderInvitationIDKey), and the
+	// link's secret, 32 random bytes in unpadded base64url, under secret
+	// (FounderSecretKey). Crewlet's api.auth.founder email, invitation_id and
+	// invitation_sha256.
+	// +required
+	InvitationSecretRef SecretReference `json:"invitationSecretRef,omitzero"`
+}
+
 // CompanySignInSettings is the company's sign-in policy, Crewlet's sign_in,
 // held within its EngineClass's spec.signIn: a value past a limit is refused
 // by the engine (Applied=False). Every value left out is Crewlet's default.
+// Beside it, oidcClientID is the company's client at its class's issuer.
 // +kubebuilder:validation:MinProperties=1
+// +kubebuilder:validation:XValidation:rule="!has(self.oidcClientID) || !has(self.sessionLifetimeSeconds) || self.sessionLifetimeSeconds <= 604800",message="with oidcClientID, sessionLifetimeSeconds may be at most 604800 (7 days): no sign-in through an issuer outlives a week without the person returning to it"
 type CompanySignInSettings struct {
 	// requireSecondFactor is whether a person signing in with a password
 	// must also give a code from an authenticator app. Unset is true. false
@@ -161,6 +190,19 @@ type CompanySignInSettings struct {
 	// +kubebuilder:validation:Minimum=300
 	// +kubebuilder:validation:Maximum=86400
 	StepUpSeconds int32 `json:"stepUpSeconds,omitempty"`
+
+	// oidcClientID is this company's client at the OpenID Connect issuer its
+	// class names (EngineClass spec.signIn.oidcIssuer): a public client with
+	// no secret, whose one redirect URI is the company's
+	// status.endpoints.dashboardBaseURL followed by /auth/oidc/callback. Set,
+	// people the company links to the issuer sign in through it; unset, nobody
+	// does. Not the company document's: Crewlet's api.auth.oidc.client_id in
+	// the data pod's crewlet.yaml, so a change restarts the data pod.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=255
+	// +kubebuilder:validation:Pattern=`^[!-~]+$`
+	OIDCClientID string `json:"oidcClientID,omitempty"`
 }
 
 // AtlasSettings is the company's policy over its atlas, the map and catalogue
@@ -1096,15 +1138,21 @@ type CompanyTopology struct {
 // +kubebuilder:validation:MinProperties=1
 type CompanyExposure struct {
 	// publicBaseURL is the HTTPS address vendors deliver webhooks to,
-	// overriding the one the class's webhooks.hostname derives. A seat's
+	// overriding the one the class's routes derive: https://<hostname> of
+	// webhooks.hostname, or under webhooks.mode APIHost
+	// https://<status.endpoints.webhooksHost>. A seat's
 	// executor run never dials it: its box, on a data pod or a seat pod,
 	// calls the seat's tools and exports its traces on its own pod's
 	// listener, on loopback. Required when the class's webhooks.mode is
 	// External, where something outside the operator (a relay, an API
 	// gateway) forwards it to the engine's public listener. A trailing '/'
 	// is dropped, as Crewlet drops it. Crewlet's api.public.external_url, in
-	// the data pod's crewlet.yaml, which the engine reads only at start:
-	// changing it restarts the data pod.
+	// the data pod's crewlet.yaml, which the engine reads only at start.
+	//
+	// It is immutable once set, and cannot be removed: every vendor keeps
+	// the webhook addresses the engine built on it, so a new address would
+	// need every hook registered again. Set it when the Company is created,
+	// or leave it unset for the class's routes to derive it.
 	// Its host is a name, an IPv4
 	// address or an IPv6 address in brackets, followed by at most one port,
 	// 1 to 65535: Crewlet refuses to start on any other, but for an IPv6
@@ -1123,6 +1171,7 @@ type CompanyExposure struct {
 	// +kubebuilder:validation:XValidation:rule="!self.matches('^[^:/?#]+://[^/?#]*@')",message="publicBaseURL may not hold a user name or password: a credential is named through a Secret, never written into an address"
 	// +kubebuilder:validation:XValidation:rule="!self.contains('?') && !self.contains('#')",message="publicBaseURL may not have a query or a fragment: Crewlet builds every webhook address by appending a path to it"
 	// +kubebuilder:validation:XValidation:rule="!self.matches('[$][{][A-Za-z_][A-Za-z0-9_]*[}]')",message="publicBaseURL may not hold a ${NAME} reference: the operator refuses every one it did not write, since in many fields the engine resolves one from its own secret store and environment, which hold credentials that are not this object's to name"
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="publicBaseURL is immutable once set: vendors keep every webhook address the engine built on it"
 	PublicBaseURL string `json:"publicBaseURL,omitempty"`
 
 	// dashboardBaseURL is where a browser reaches the engine: its dashboard,
@@ -1178,7 +1227,7 @@ type CompanyExposure struct {
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=2048
 	// +kubebuilder:validation:XValidation:rule="self.matches('^https?://([{]artifact[}][a-z0-9-]*[.])?[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*(:[0-9]+)?/?$')",message="artifactsBaseURL must be a scheme and a lowercase host name, with at most a port and a '/' after it, and {artifact} only at the start of its first label, such as https://{artifact}.artifacts.example.net or https://artifacts.example.com: Crewlet serves artifacts from the root of their host"
-	// +kubebuilder:validation:XValidation:rule="!self.startsWith('http://') || self.matches('^http://([^/:]*[.])?localhost(:[0-9]+)?/?$') || self.matches('^http://127([.][0-9]{1,3}){3}(:[0-9]+)?/?$')",message="artifactsBaseURL may use plain http only on localhost, a name under it or a 127.x.x.x address: Crewlet refuses an artifact origin reached over plain http on a routable host, since every byte a page loads would travel in the clear"
+	// +kubebuilder:validation:XValidation:rule="!self.startsWith('http://') || self.matches('^http://([^/:]+[.])?localhost(:[0-9]+)?/?$') || self.matches('^http://127([.][0-9]{1,3}){3}(:[0-9]+)?/?$')",message="artifactsBaseURL may use plain http only on localhost, a name under it or a 127.x.x.x address: Crewlet refuses an artifact origin reached over plain http on a routable host, since every byte a page loads would travel in the clear"
 	// +kubebuilder:validation:XValidation:rule="!self.matches('^https?://[^/]*:(0+|0*([1-9][0-9]{5,}|[7-9][0-9]{4}|6[6-9][0-9]{3}|65[6-9][0-9]{2}|655[4-9][0-9]|6553[6-9]))(/|$)')",message="artifactsBaseURL's port must be 1 to 65535: Crewlet refuses to start on any other; leave the port out for the scheme's own"
 	// +kubebuilder:validation:XValidation:rule="!self.matches('^https?://[{]artifact[}][a-z0-9-]{38,}[.]')",message="artifactsBaseURL may follow {artifact} with at most 37 characters of its label: every artifact's label is 26 characters and that suffix, and a DNS label holds 63"
 	// +kubebuilder:validation:XValidation:rule="!self.matches('^https?://([^/:]*[.])?([0-9]+|0x[0-9a-f]*)(:[0-9]+)?/?$') || self.matches('^https?://((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])[.]){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(:[0-9]+)?/?$')",message="artifactsBaseURL's host ends in a number, which a browser reads as an IPv4 address and rewrites before it sends it: write an IPv4 address as four decimal octets, such as 127.0.0.1, and a host name whose last label is not a number"
@@ -1325,6 +1374,7 @@ type CompanyObjects struct {
 // integrations are objects of their own that name the Company in their
 // spec.companyRef.
 // +kubebuilder:validation:XValidation:rule="!has(self.knowledge) || !has(self.knowledge.vectors) || !self.knowledge.vectors || has(self.embeddings)",message="knowledge.vectors needs spec.embeddings: there is nothing to compute an embedding with"
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.exposure) || !has(oldSelf.exposure.publicBaseURL) || (has(self.exposure) && has(self.exposure.publicBaseURL))",message="exposure.publicBaseURL cannot be removed once set: vendors keep every webhook address the engine built on it",fieldPath=".exposure.publicBaseURL"
 type CompanySpec struct {
 	// engineClassName is the EngineClass the company runs with. Unset uses
 	// the class annotated crewlet.ai/is-default-class=true.
@@ -1438,6 +1488,13 @@ type CompanySpec struct {
 	// +optional
 	SignIn CompanySignInSettings `json:"signIn,omitzero"`
 
+	// founder seeds the company's first person: an invitation to admin on a
+	// Human seat, whose link whoever provisions the company mints and
+	// delivers, issued while nobody has joined. Crewlet's api.auth.founder,
+	// which the engine reads at start, so a change restarts the data pod.
+	// +optional
+	Founder FounderSeed `json:"founder,omitzero"`
+
 	// atlas is the company's policy over its atlas, the map of what it runs
 	// on: its history's horizon, how often its vendors are read for it, and
 	// whether its agents record in it. Crewlet's `atlas`.
@@ -1549,6 +1606,24 @@ type CompanySpec struct {
 	// objects is the company's own access to its class's object store.
 	// +optional
 	Objects CompanyObjects `json:"objects,omitzero"`
+
+	// boxBudget limits what the company's box pods may cost, where the class
+	// sets spec.boxPods: the operator sizes the boxes quota to the new box
+	// pods what is left can pay a whole run for, and once that is none lets
+	// no new box pod start, while boxes already running finish (BoxesOpen).
+	// It narrows what the class's boxes quota allows and can never widen it.
+	// Unset, only the quota bounds the boxes.
+	// +optional
+	BoxBudget BoxBudget `json:"boxBudget,omitzero"`
+
+	// boxLimit caps the company's box pods for as long as whoever sets it
+	// renews it, where the class sets spec.boxPods: a number of box pods
+	// the boxes quota admits at once, and a lease past which the quota
+	// admits no new box pod (BoxesOpen). It narrows what the class's boxes
+	// quota allows and can never widen it. Unset, the class's quota alone
+	// bounds the boxes.
+	// +optional
+	BoxLimit BoxLimit `json:"boxLimit,omitzero"`
 
 	// suspend stops the engine and keeps its data volumes; setting it back
 	// to false starts it again. It takes effect whatever else is wrong with
@@ -1934,7 +2009,9 @@ type CompanyEndpoints struct {
 
 	// publicBaseURL is the address vendors deliver webhooks to, when the
 	// company has one: spec.exposure.publicBaseURL, or https://<hostname>
-	// from the class's webhooks.hostname. It reaches the engine's public
+	// from the class's webhooks.hostname, or under webhooks.mode APIHost
+	// https://<webhooksHost>, which stays when the API's host moves. It
+	// reaches the engine's public
 	// listener, and every vendor route is a path under it, such as
 	// /webhooks/forge for an Atlassian Forge relay. Unset while the class's
 	// webhooks.mode is None, which exposes nothing, and under External
@@ -1945,6 +2022,24 @@ type CompanyEndpoints struct {
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=2048
 	PublicBaseURL string `json:"publicBaseURL,omitempty"`
+
+	// webhooksHost is the host a class whose webhooks.mode is APIHost takes
+	// the vendors' webhooks on for this Company: the host of the API's route
+	// when the operator first reconciled the Company under that mode, before
+	// any route is accepted. It is kept when the API's host moves, as a
+	// change of the class's api.hostname or of the Company's class moves it,
+	// so the address vendors were given goes on reaching the engine for as
+	// long as the Company exists. It is the operator's record, which the
+	// routes are rebuilt from, and the operator never clears it: under
+	// another mode it is kept and routed nowhere, and taken up again when the
+	// Company returns to APIHost. Only an administrator clears it, with a
+	// write to the status subresource. The operator records a host only while
+	// no other Company's record holds it, whatever that Company's class, and
+	// a field selector finds the Company that holds one.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	WebhooksHost string `json:"webhooksHost,omitempty"`
 
 	// dashboardBaseURL is where a browser reaches the engine, its dashboard
 	// and its people's sign-in: spec.exposure.dashboardBaseURL, else the
@@ -1975,7 +2070,8 @@ type CompanyEndpoints struct {
 type CompanyStatus struct {
 	// conditions are Ready (the summary), Accepted, RuntimeReady,
 	// SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and
-	// EngineHealthy, IdentityClaimed and SeatsPlaced, which it does not.
+	// EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported,
+	// BackupCurrent and BoxesOpen, which it does not.
 	// +optional
 	// +listType=map
 	// +listMapKey=type
@@ -2003,12 +2099,18 @@ type CompanyStatus struct {
 	// +optional
 	Endpoints CompanyEndpoints `json:"endpoints,omitzero"`
 
+	// namespaces are the namespaces the operator created for the company,
+	// under its class's namespaces mode PerCompany (ADR-0009).
+	// +optional
+	Namespaces CompanyNamespacesStatus `json:"namespaces,omitzero"`
+
 	// apiAccessSecretRef names the Secret, in the Company's namespace, that
 	// holds a bearer token for the engine's API under the key token
 	// (APIAccessTokenKey) and the API's in-cluster base URL under the key
 	// url (APIAccessURLKey). It is for the company's consumers (a control
 	// plane, a dashboard); the operator uses a token of its own, so revoking
-	// this one never locks the operator out.
+	// this one never locks the operator out. Unset where the class's
+	// spec.accessToken is None, which publishes no token.
 	//
 	// The token holds Crewlet's admin grant, which takes in every app, so
 	// whoever holds it can rewrite the company document where the operator
@@ -2021,6 +2123,131 @@ type CompanyStatus struct {
 	// <company>-bootstrap.
 	// +optional
 	APIAccessSecretRef SecretReference `json:"apiAccessSecretRef,omitzero"`
+
+	// apiTokens are the API tokens the engine's data pods admit, by id and SHA-256, never the value.
+	// Only the operator writes it, and it decides from it whether a withdrawn token still opens the
+	// engine (RuntimeReady=False, AccessTokenWithdrawn).
+	// +optional
+	APITokens APITokensStatus `json:"apiTokens,omitzero"`
+
+	// usageTotals is the company's cumulative usage, as the engine last
+	// answered GET /operate/v1/usage/totals to the operator, so that a reader
+	// gets it from the Company rather than from the engine. The operator asks
+	// every few minutes, only where the class sets spec.operate and the engine
+	// announces the operate.usage_totals feature, and copies the answer
+	// whole; an answer it could not read leaves the last one here
+	// (UsageTotalsReported says why). Within one source and epoch no total
+	// here ever decreases.
+	// +optional
+	UsageTotals UsageTotalsStatus `json:"usageTotals,omitzero"`
+
+	// backup is what became of the company's scheduled backups, where its
+	// class sets spec.backup: when the operator last asked for one, when
+	// the newest one taken and the newest one shipped were taken, and the
+	// last failure.
+	// +optional
+	Backup BackupStatus `json:"backup,omitzero"`
+
+	// boxBudget is how spec.boxBudget stood when the operator last judged
+	// it, unset while there is no budget or it cannot be judged. Only the
+	// operator writes it.
+	// +optional
+	BoxBudget BoxBudgetStatus `json:"boxBudget,omitzero"`
+}
+
+// UsageTotalsStatus is one answer of the engine's GET /operate/v1/usage/totals.
+// A reader keys a series by source and epoch: a new epoch is a new series,
+// whose totals may start lower.
+// +kubebuilder:validation:MinProperties=1
+type UsageTotalsStatus struct {
+	// source names the company's estate, minted by the engine and kept
+	// across restarts, upgrades and changes of nodes: the engine's source.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	Source string `json:"source,omitempty"`
+
+	// epoch is the series the totals count in: the engine's epoch, which
+	// changes only when the totals go back, as after a restore.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=63
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9._-]+$`
+	Epoch string `json:"epoch,omitempty"`
+
+	// observedAt is when the engine answered, on the answering node's clock,
+	// to the microsecond: the engine's observed_at.
+	// +required
+	ObservedAt *metav1.MicroTime `json:"observedAt,omitempty"`
+
+	// meters are every meter the engine counts, by name (the engine's
+	// meters): agent_runs, compute_seconds, llm_input_tokens,
+	// llm_output_tokens and tool_calls, and any a later engine adds.
+	// +required
+	// +listType=map
+	// +listMapKey=name
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=32
+	Meters []UsageMeter `json:"meters,omitempty"`
+}
+
+// UsageMeter is one meter's total.
+type UsageMeter struct {
+	// name is the meter: the engine's meters[].name.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=63
+	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9_]*$`
+	Name string `json:"name,omitempty"`
+
+	// total is the meter's cumulative total since the epoch began: the
+	// engine's meters[].total.
+	// +required
+	// +kubebuilder:validation:Minimum=0
+	Total *int64 `json:"total,omitempty"`
+}
+
+// APITokensStatus is which API tokens the engine's data pods admit.
+// +kubebuilder:validation:MinProperties=1
+type APITokensStatus struct {
+	// className is the EngineClass the template's crewlet.yaml was written
+	// under. Withdrawal is judged by its mode while the Company is not
+	// accepted, whatever spec.engineClassName names then.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	ClassName string `json:"className,omitempty"`
+
+	// template are the tokens of the crewlet.yaml the operator last wrote
+	// into the data pods' template.
+	// +optional
+	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=8
+	Template []TokenDigest `json:"template,omitempty"`
+
+	// previous are the tokens of an earlier crewlet.yaml that a data pod not
+	// yet rolled onto the template may still admit. Empty once every data
+	// pod runs the template; never cut short (RuntimeReady=False, TokenRecordFull).
+	// +optional
+	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=16
+	Previous []TokenDigest `json:"previous,omitempty"`
+}
+
+// TokenDigest names an API token by its id and the SHA-256 of its value.
+type TokenDigest struct {
+	// id is the token's id in api.auth.tokens, such as operator or access.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=58
+	ID string `json:"id,omitempty"`
+
+	// sha256 is the lowercase hex SHA-256 of the token's value.
+	// +required
+	// +kubebuilder:validation:MinLength=64
+	// +kubebuilder:validation:MaxLength=64
+	// +kubebuilder:validation:Pattern=`^[0-9a-f]{64}$`
+	SHA256 string `json:"sha256,omitempty"`
 }
 
 // Company is one Crewlet company: the operator runs an engine for it and keeps
@@ -2041,6 +2268,7 @@ type CompanyStatus struct {
 // +kubebuilder:printcolumn:name="Seats",type=integer,JSONPath=`.status.config.objects.seats`
 // +kubebuilder:printcolumn:name="Revision",type=string,JSONPath=`.status.config.revisionID`
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`
+// +kubebuilder:selectablefield:JSONPath=`.status.endpoints.webhooksHost`
 // +kubebuilder:validation:XValidation:rule="self.metadata.name.matches('^[a-z]([-a-z0-9]*[a-z0-9])?$') && size(self.metadata.name) <= 47",message="a Company's name must be a DNS label of at most 47 characters that starts with a letter, because it names the company's StatefulSet and Service"
 type Company struct {
 	metav1.TypeMeta `json:",inline"`

@@ -794,8 +794,13 @@ var operatorLogin = engine.TokenLogin(render.TokenOperator)
 // fixedEngine resolves every Company to one engine.
 type fixedEngine struct{ client *engine.Client }
 
-func (f fixedEngine) Engine(context.Context, *crewletaiv1alpha1.Company) (*engine.Client, error) {
+func (f fixedEngine) Engine(context.Context, *crewletaiv1alpha1.Company, *crewletaiv1alpha1.EngineClass) (*engine.Client, error) {
 	return f.client, nil
+}
+
+// Operate refuses: the classes of these runs grant no operate route.
+func (f fixedEngine) Operate(context.Context, *crewletaiv1alpha1.Company, *crewletaiv1alpha1.EngineClass) (*engine.Client, error) {
+	return nil, errors.New("this engine grants no operate route")
 }
 
 // withdrawal is a reconcile under Enforce of optionalRun's Company, whose

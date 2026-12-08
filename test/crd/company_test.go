@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -118,6 +120,9 @@ func fullCompany(c *v1.Company) {
 	c.Spec.Suspend = new(true)
 	c.Spec.DeletionPolicy = v1.DeletionPolicyDelete
 }
+
+// oidcClient is a Company's client at its class's OpenID Connect issuer.
+const oidcClient = "acme-crewlet"
 
 func TestCompanyValidation(t *testing.T) {
 	env := func(e v1.EnvVar) func(*v1.Company) {
@@ -243,6 +248,34 @@ func TestCompanyValidation(t *testing.T) {
 			mutate: func(c *v1.Company) { c.Spec.SignIn.StepUpSeconds = secondsPerDay + 1 },
 			want:   "spec.signIn.stepUpSeconds in body should be less than or equal to 86400",
 		},
+		{
+			name:   "a client at the issuer is accepted",
+			mutate: func(c *v1.Company) { c.Spec.SignIn.OIDCClientID = oidcClient },
+		},
+		{
+			name: "a client at the issuer with a week's sessions is accepted",
+			mutate: func(c *v1.Company) {
+				c.Spec.SignIn = v1.CompanySignInSettings{OIDCClientID: oidcClient, SessionLifetimeSeconds: 604800}
+			},
+		},
+		{
+			name: "a client at the issuer with sessions past a week is refused",
+			mutate: func(c *v1.Company) {
+				c.Spec.SignIn = v1.CompanySignInSettings{OIDCClientID: oidcClient, SessionLifetimeSeconds: 604801}
+			},
+			want: "with oidcClientID, sessionLifetimeSeconds may be at most 604800",
+		},
+		{
+			// RFC 6749's client id is printable ASCII, and no issuer mints one with a space.
+			name:   "a client id with a space is refused",
+			mutate: func(c *v1.Company) { c.Spec.SignIn.OIDCClientID = "acme crewlet" },
+			want:   "spec.signIn.oidcClientID in body should match",
+		},
+		{
+			name:   "a client id past 255 characters is refused",
+			mutate: func(c *v1.Company) { c.Spec.SignIn.OIDCClientID = strings.Repeat("c", 256) },
+			want:   "spec.signIn.oidcClientID: Too long",
+		},
 		{name: "an inbox horizon of a month is accepted", mutate: inbox(30 * secondsPerDay)},
 		{name: "an inbox horizon of ten years is accepted", mutate: inbox(3650 * secondsPerDay)},
 		{
@@ -305,7 +338,7 @@ func TestCompanyValidation(t *testing.T) {
 		{
 			name:   "a message horizon below 0 is refused",
 			mutate: chatRetention(-1),
-			want:   "should be greater than or equal to 0",
+			want:   msgBelowZero,
 		},
 		{
 			name: "a typing status the engine does not have is refused",
@@ -409,7 +442,7 @@ func TestCompanyValidation(t *testing.T) {
 		{
 			name:   "a negative threshold is refused",
 			mutate: fleets(v1.LLMFleet{Name: fleetName, ThresholdPoints: -1}),
-			want:   "should be greater than or equal to 1",
+			want:   msgBelowOne,
 		},
 		{
 			name: "a member listed twice is refused",
@@ -821,10 +854,39 @@ func TestCompanyValidation(t *testing.T) {
 	})
 }
 
-// TestCompanyEngineConfigReservedKeys checks that engineConfig cannot set a
-// block another field or object owns. Those blocks are the only ones that hold
-// credentials, so the API server refusing them is what keeps a literal
-// credential from ever being stored in a Company.
+// TestCompanyFounder covers spec.founder: a seat handle as Crewlet takes one,
+// and the Secret that holds the invitation, both required.
+func TestCompanyFounder(t *testing.T) {
+	founder := func(seat, secret string) func(*v1.Company) {
+		return func(c *v1.Company) {
+			c.Spec.Founder = v1.FounderSeed{Seat: seat, InvitationSecretRef: v1.SecretReference{Name: secret}}
+		}
+	}
+	runCreateCases(t, company, []createCase[*v1.Company]{
+		{name: "a seat and its invitation's Secret are accepted", mutate: founder("founder", "acme-founder")},
+		{
+			name:   "a seat handle with capitals is refused",
+			mutate: founder("Founder", "acme-founder"),
+			want:   "spec.founder.seat in body should match",
+		},
+		{
+			name:   "a seat handle longer than 63 characters is refused",
+			mutate: founder(strings.Repeat("a", 64), "acme-founder"),
+			want:   "spec.founder.seat: Too long",
+		},
+		{
+			name:   "a seed without a seat is refused",
+			mutate: founder("", "acme-founder"),
+			want:   "spec.founder.seat: Required value",
+		},
+		{
+			name:   "a seed without its invitation's Secret is refused",
+			mutate: founder("founder", ""),
+			want:   "spec.founder.invitationSecretRef: Required value",
+		},
+	})
+}
+
 // TestCompanySeatPoolDefaults: a pool that says nothing else is a Shared
 // pool of one pod.
 func TestCompanySeatPoolDefaults(t *testing.T) {
@@ -1082,6 +1144,10 @@ func TestCompanyMCPRegistryValidation(t *testing.T) {
 	expect(t, k8sClient.Create(ctx, empty), "spec.mcpRegistry")
 }
 
+// TestCompanyEngineConfigReservedKeys checks that engineConfig cannot set a
+// block another field or object owns. Those blocks are the only ones that hold
+// credentials, so the API server refusing them is what keeps a literal
+// credential from ever being stored in a Company.
 func TestCompanyEngineConfigReservedKeys(t *testing.T) {
 	reserved := []string{
 		"name", "mission", "vision", "policies", "timezone", "tracker", "knowledge", "inbox", "diagnostics", "chat",
@@ -1200,6 +1266,12 @@ func TestCompanyEngineConfigRoundTrips(t *testing.T) {
 }
 
 func TestCompanyImmutability(t *testing.T) {
+	const (
+		hooksURL                  = "https://hooks.nimbus.example"
+		dashboardURL              = "https://nimbus.example"
+		msgPublicBaseURLImmutable = "publicBaseURL is immutable once set"
+		msgPublicBaseURLKept      = "exposure.publicBaseURL cannot be removed once set"
+	)
 	runUpdateCases(t, company, []updateCase[*v1.Company]{
 		{
 			name: "the company's other fields can change",
@@ -1217,6 +1289,49 @@ func TestCompanyImmutability(t *testing.T) {
 			name:   "topology.data.replicas cannot become 3",
 			mutate: func(c *v1.Company) { c.Spec.Topology.Data.Replicas = 3 },
 			want:   msgThreeReplicas,
+		},
+
+		// Vendors keep every webhook address built on the public address.
+		{
+			name:   "publicBaseURL can be set where it was unset",
+			mutate: func(c *v1.Company) { c.Spec.Exposure.PublicBaseURL = hooksURL },
+		},
+		{
+			name:   "publicBaseURL cannot change",
+			before: func(c *v1.Company) { c.Spec.Exposure.PublicBaseURL = hooksURL },
+			mutate: func(c *v1.Company) { c.Spec.Exposure.PublicBaseURL = "https://hooks.nimbus-labs.example" },
+			want:   msgPublicBaseURLImmutable,
+		},
+		{
+			name:   "publicBaseURL cannot gain a trailing '/'",
+			before: func(c *v1.Company) { c.Spec.Exposure.PublicBaseURL = hooksURL },
+			mutate: func(c *v1.Company) { c.Spec.Exposure.PublicBaseURL = hooksURL + "/" },
+			want:   msgPublicBaseURLImmutable,
+		},
+		{
+			name: "publicBaseURL cannot be removed",
+			before: func(c *v1.Company) {
+				c.Spec.Exposure.PublicBaseURL = hooksURL
+				c.Spec.Exposure.DashboardBaseURL = dashboardURL
+			},
+			mutate: func(c *v1.Company) { c.Spec.Exposure.PublicBaseURL = "" },
+			want:   msgPublicBaseURLKept,
+		},
+		{
+			name:   "exposure cannot be dropped while it holds publicBaseURL",
+			before: func(c *v1.Company) { c.Spec.Exposure.PublicBaseURL = hooksURL },
+			mutate: func(c *v1.Company) { c.Spec.Exposure = v1.CompanyExposure{} },
+			want:   msgPublicBaseURLKept,
+		},
+		{
+			name:   "exposure's other addresses can change beside publicBaseURL",
+			before: func(c *v1.Company) { c.Spec.Exposure.PublicBaseURL = hooksURL },
+			mutate: func(c *v1.Company) { c.Spec.Exposure.DashboardBaseURL = dashboardURL },
+		},
+		{
+			name:   "exposure without publicBaseURL can still be dropped",
+			before: func(c *v1.Company) { c.Spec.Exposure.DashboardBaseURL = dashboardURL },
+			mutate: func(c *v1.Company) { c.Spec.Exposure = v1.CompanyExposure{} },
 		},
 	})
 }
@@ -1356,4 +1471,49 @@ func TestSandboxSetupStepValidation(t *testing.T) {
 			want:   msgSetupStepEmpty,
 		},
 	})
+}
+
+// TestCompanyUsageTotalsStatus holds status.usageTotals to the engine's
+// contract for GET /operate/v1/usage/totals, which the operator copies there:
+// a whole answer is stored, and one a reader could not key or trust is
+// refused.
+func TestCompanyUsageTotalsStatus(t *testing.T) {
+	namespace := newNamespace(t)
+	observed := metav1.NewMicroTime(time.Date(2026, 12, 1, 8, 30, 0, 123456000, time.UTC))
+	valid := func() v1.UsageTotalsStatus {
+		return v1.UsageTotalsStatus{Source: "0f8e2c4a-6a52", Epoch: "019a3f5e-7c41.b_c", ObservedAt: &observed,
+			Meters: []v1.UsageMeter{{Name: "agent_runs", Total: new(int64(0))},
+				{Name: "llm_input_tokens", Total: new(int64(42))}}}
+	}
+	for i, c := range []struct {
+		name   string
+		mutate func(*v1.UsageTotalsStatus)
+		want   string
+	}{
+		{name: "a whole answer is stored"},
+		{name: "an epoch with a space is refused", mutate: func(u *v1.UsageTotalsStatus) { u.Epoch = "e 1" },
+			want: "status.usageTotals.epoch"},
+		{name: "an epoch of 64 characters is refused",
+			mutate: func(u *v1.UsageTotalsStatus) { u.Epoch = strings.Repeat("e", 64) }, want: "status.usageTotals.epoch"},
+		{name: "no source is refused", mutate: func(u *v1.UsageTotalsStatus) { u.Source = "" },
+			want: "status.usageTotals.source"},
+		{name: "a meter name in capitals is refused",
+			mutate: func(u *v1.UsageTotalsStatus) { u.Meters[0].Name = "AgentRuns" }, want: "status.usageTotals.meters[0].name"},
+		{name: "a negative total is refused", mutate: func(u *v1.UsageTotalsStatus) { u.Meters[1].Total = new(int64(-1)) },
+			want: "status.usageTotals.meters[1].total"},
+		{name: "a meter listed twice is refused", mutate: func(u *v1.UsageTotalsStatus) { u.Meters[1].Name = "agent_runs" },
+			want: "Duplicate value"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			obj := company(namespace, fmt.Sprintf("%s-s%02d", strings.ToLower(namespacePrefix(namespace)), i))
+			if err := k8sClient.Create(ctx, obj); err != nil {
+				t.Fatalf("creating the Company: %v", err)
+			}
+			obj.Status.UsageTotals = valid()
+			if c.mutate != nil {
+				c.mutate(&obj.Status.UsageTotals)
+			}
+			expect(t, k8sClient.Status().Update(ctx, obj), c.want)
+		})
+	}
 }

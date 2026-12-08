@@ -74,6 +74,28 @@ func TestManagerWrites(t *testing.T) {
 		}), "the operator writes only Secrets of type Opaque")
 	})
 
+	t.Run("writes, rotates and deletes a company's platform mail keys in a relay's namespace", func(t *testing.T) {
+		// A class's spec.platformMail has the operator keep a Secret of each
+		// company's keys in the relay's namespace, which is neither the
+		// Company's nor one the operator created.
+		relay := namespace(t, "mail-relay", nil).Name
+		labels := map[string]string{"crewlet.ai/notification-keys": "true", companyLabel: tenantName,
+			"crewlet.ai/company-namespace": ns}
+		maps.Copy(labels, managedBy)
+		keys := &corev1.Secret{
+			Namespace: relay, Name: ns + "." + tenantName, Labels: labels,
+			Annotations: map[string]string{"crewlet.ai/link-hosts": "acme.example.com"},
+			Data:        map[string][]byte{"6f1c0a9e2b7d4c3a8e5f1b2c3d4e5f60": make([]byte, 32)},
+		}
+		expect(t, m.Create(ctx, keys), "")
+		rotated := keys.DeepCopy()
+		rotated.Data["0a1b2c3d4e5f60718293a4b5c6d7e8f9"] = make([]byte, 32)
+		expect(t, m.Patch(ctx, rotated, client.MergeFrom(keys)), "")
+		expect(t, m.Delete(ctx, rotated), "")
+		expect(t, m.Create(ctx, &corev1.Secret{Namespace: relay, Name: ns + ".unlabelled"}),
+			"the operator writes only objects labelled app.kubernetes.io/managed-by=crewlet-operator")
+	})
+
 	t.Run("changes someone else's Secret only to adopt it, and deletes none", func(t *testing.T) {
 		theirs := &corev1.Secret{Namespace: ns, Name: "theirs", Data: map[string][]byte{"k": []byte("v")}}
 		if err := admin.Create(ctx, theirs); err != nil {
@@ -147,7 +169,7 @@ func TestManagerWrites(t *testing.T) {
 	})
 
 	t.Run("writes NetworkPolicies that select a company's engine pods alone", func(t *testing.T) {
-		const msg = "the operator's NetworkPolicies select only a company's engine pods"
+		const msg = "the operator's NetworkPolicies select only a company's engine or backup pods"
 		policy := func(name string, selector metav1.LabelSelector) *networkingv1.NetworkPolicy {
 			return &networkingv1.NetworkPolicy{
 				Namespace: ns, Name: name, Labels: managedBy,
@@ -160,6 +182,7 @@ func TestManagerWrites(t *testing.T) {
 		expect(t, m.Create(ctx, policy("acme-engine", metav1.LabelSelector{MatchLabels: enginePods("data")})), "")
 		expect(t, m.Create(ctx, policy("acme-seats", metav1.LabelSelector{MatchLabels: seatPods()})), "")
 		expect(t, m.Create(ctx, policy("acme-preflight", metav1.LabelSelector{MatchLabels: enginePods("preflight")})), "")
+		expect(t, m.Create(ctx, policy("acme-backup", metav1.LabelSelector{MatchLabels: enginePods("backup")})), "")
 		for name, selector := range map[string]metav1.LabelSelector{
 			"every pod of the namespace": {},
 			"the cluster's DNS":          {MatchLabels: map[string]string{"k8s-app": "kube-dns"}},
@@ -212,5 +235,31 @@ func TestManagerWrites(t *testing.T) {
 		}
 		expect(t, m.Create(ctx, job("acme-preflight", "acme-engine")), "")
 		expect(t, m.Create(ctx, job("other-preflight", defaultSA)), "the operator runs only engine pods")
+	})
+
+	t.Run("runs a backup's Job only as its company's backup ServiceAccount", func(t *testing.T) {
+		const msg = "the operator runs only engine pods"
+		backup := func(name, serviceAccount string, component string) *batchv1.Job {
+			set := engineSet(ns)
+			pod := set.Spec.Template
+			pod.Labels = maps.Clone(pod.Labels)
+			maps.Copy(pod.Labels, enginePods(component))
+			pod.Spec.ServiceAccountName = serviceAccount
+			pod.Spec.RestartPolicy = corev1.RestartPolicyNever
+			return &batchv1.Job{
+				Namespace: ns, Name: name, Labels: set.Labels,
+				Spec: batchv1.JobSpec{Template: pod},
+			}
+		}
+		expect(t, m.Create(ctx, backup("acme-backup-1", "acme-backup", "backup")), "")
+		expect(t, m.Create(ctx, backup("acme-backup-2", "other-backup", "backup")), msg)
+		expect(t, m.Create(ctx, backup("acme-backup-3", "acme-backup", "data")), msg)
+		expect(t, m.Create(ctx, backup("acme-backup-4", defaultSA, "backup")), msg)
+		expect(t, m.Create(ctx, engineSet(ns, func(s *appsv1.StatefulSet) {
+			s.Name = "acme-backup"
+			s.Spec.Template.Labels = maps.Clone(s.Spec.Template.Labels)
+			maps.Copy(s.Spec.Template.Labels, enginePods("backup"))
+			s.Spec.Template.Spec.ServiceAccountName = "acme-backup"
+		})), msg)
 	})
 }

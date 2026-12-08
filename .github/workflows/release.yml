@@ -4,8 +4,9 @@ name: release
 # and attested; the engine image the release was tested against, tagged and
 # signed; the Helm chart as an OCI artifact; and a GitHub Release with
 # generated notes, the engine it runs and the kustomize-rendered install.yaml.
-# Nothing is published unless the tagged commit is on main and passes `make
-# check`. See RELEASING.md.
+# Nothing is pushed, not even an untagged image, unless the tagged commit is
+# on main; nothing is published unless it passes `make check` and every image
+# passes the image scan by the digest it is published at. See RELEASING.md.
 #
 # API module tags (`api/v*`) do not match `v*` and release nothing here: a Go
 # module tag is published by pushing it.
@@ -30,6 +31,29 @@ env:
   CHART_REPOSITORY: oci://ghcr.io/crewlet/charts
 
 jobs:
+  # A tag is a claim that its commit is fit to ship, and nothing else checks
+  # that claim: the tag protection in RELEASING.md decides who may push one,
+  # not which commit it may point at. Every job that pushes, even an untagged
+  # image, waits for this check that the commit is on main (it went through
+  # review and CI there).
+  on-main:
+    name: on main (the tagged commit)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Every branch and tag, so origin/main is there to compare with.
+          fetch-depth: 0
+      - name: the tagged commit is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME points at $GITHUB_SHA, which is not on main; tag a commit of main."
+            exit 1
+          fi
+
   # The engine this release is tested against, kept. Every suite runs
   # crewlet's main image (ADR-0002), a tag that moves with every build of
   # crewlet's main, and GHCR deletes the image it named once main has moved
@@ -43,6 +67,7 @@ jobs:
   # this workflow's signature once the gate has passed.
   engine:
     name: engine (keep crewlet's main image)
+    needs: on-main
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -61,7 +86,7 @@ jobs:
           cache-dependency-path: |
             go.sum
             api/go.sum
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           # crewlet signs its main image in cosign 3's bundle format.
           cosign-release: v3.1.3
@@ -98,15 +123,12 @@ jobs:
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
           echo "commit=${commit}" >> "$GITHUB_OUTPUT"
 
-  # A tag is a claim that its commit is fit to ship, and nothing else checks
-  # that claim: the tag protection in RELEASING.md decides who may push one,
-  # not which commit it may point at. So the release first proves both halves
-  # itself, before anything is published: the commit is on main (it went
-  # through review and CI there), and it passes every gate CI runs, on this
-  # very checkout, with the pinned tools, against the engine the engine job
-  # kept.
+  # The other half of the tag's claim, before anything is published: the
+  # commit on main (the engine job waited for that) passes every gate CI
+  # runs, on this very checkout, with the pinned tools, against the engine
+  # the engine job kept.
   gate:
-    name: gate (on main, make check)
+    name: gate (make check)
     needs: engine
     runs-on: ubuntu-latest
     permissions:
@@ -115,14 +137,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # Every branch and tag, so origin/main is there to compare with.
+          # Every branch and tag: make check's sign-off check compares with
+          # origin/main.
           fetch-depth: 0
-      - name: the tagged commit is on main
-        run: |
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::$GITHUB_REF_NAME points at $GITHUB_SHA, which is not on main; tag a commit of main."
-            exit 1
-          fi
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -136,24 +153,21 @@ jobs:
           CREWLET_VERSION: ${{ needs.engine.outputs.commit }}
         run: make check
 
+  # The manager image, built once and pushed by digest with no tag, so
+  # nothing names it until the scan job has passed that digest and the
+  # publish job has signed it. Like the engine copy, an untagged image left
+  # by a release whose gate or scan fails claims nothing.
   image:
-    name: image
-    needs: [engine, gate]
+    name: image (build, push by digest)
+    needs: on-main
     runs-on: ubuntu-latest
     permissions:
       contents: read
       # Push to GHCR with the run's own token.
       packages: write
-      # Keyless cosign signing and the provenance attestation both take an
-      # OIDC token that names this workflow run.
-      id-token: write
-      attestations: write
-      # actions/attest pushes the attestation next to the image and records
-      # the image as an artifact of this repository (its storage record);
-      # without this permission that record fails on every release.
-      artifact-metadata: write
     outputs:
       digest: ${{ steps.build.outputs.digest }}
+      tags: ${{ steps.meta.outputs.tags }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -171,7 +185,8 @@ jobs:
       # of the pattern because, for a pre-release tag, metadata-action
       # replaces every pattern but {{raw}} with {{version}} and keeps only the
       # prefix: v0.2.0-rc.1 is then published as v0.2.0-rc.1 (by both lines),
-      # which is the tag the chart's appVersion names.
+      # which is the tag the chart's appVersion names. The publish job applies
+      # the tags once the scan has passed.
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
@@ -191,21 +206,114 @@ jobs:
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.meta.outputs.labels }}
           sbom: true
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+
+  # Every image the release publishes, each platform, held to the image scan
+  # by the digest it is published at (RELEASING.md, "The image scan"): the
+  # manager image its job pushed, and the engine copy, with
+  # the findings Crewlet accepts for it, read at the commit it was built from.
+  # The scanner and its database are third-party code fetched at run time, so
+  # this job holds no token that can push or sign: it reads the packages, and
+  # logs in to read them, since a package GHCR creates on its first push may
+  # be private.
+  scan:
+    name: scan (${{ matrix.platform }})
+    needs: [engine, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      matrix:
+        platform: [linux/amd64, linux/arm64]
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The image scan's settings, the same in ci.yml's scan job.
+      - name: scan the manager image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_PLATFORM: ${{ matrix.platform }}
+        with:
+          image-ref: ${{ env.IMAGE }}@${{ needs.image.outputs.digest }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          cache: false
+      - name: scan the engine
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_PLATFORM: ${{ matrix.platform }}
+        with:
+          image-ref: ${{ env.ENGINE_IMAGE }}@${{ needs.engine.outputs.digest }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          cache: false
+
+  # Signs, tags and attests the digests the scan passed, once the gate has.
+  publish:
+    name: publish (sign, tag, attest)
+    needs: [engine, gate, image, scan]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Tag in GHCR with the run's own token.
+      packages: write
+      # Keyless cosign signing and the provenance attestation both take an
+      # OIDC token that names this workflow run.
+      id-token: write
+      attestations: write
+      # actions/attest pushes the attestation next to the image and records
+      # the image as an artifact of this repository (its storage record);
+      # without this permission that record fails on every release.
+      artifact-metadata: write
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           # The installer's own default lags cosign's releases; the binary
           # that signs is pinned here, to the newest.
           cosign-release: v3.1.3
-      # Signs the manifest list by digest, so every tag that points at it
-      # carries the signature and no tag can be moved under it.
-      - name: sign the image
+      # The image's manifest list is signed by digest before any tag names
+      # it, so every tag that points at it carries the signature and no tag
+      # can be moved under it. `imagetools create` from one index pushes that
+      # index unchanged, so each tag names the digest scanned and signed; the
+      # check holds that.
+      - name: sign and tag the image
         env:
-          DIGEST: ${{ steps.build.outputs.digest }}
-        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+          MANAGER_DIGEST: ${{ needs.image.outputs.digest }}
+          MANAGER_TAGS: ${{ needs.image.outputs.tags }}
+        run: |
+          set -euo pipefail
+          publish() {
+            local repository="$1" digest="$2" tag tagged tags args=()
+            mapfile -t tags < <(grep . <<<"$3")
+            test "${#tags[@]}" -gt 0
+            cosign sign --yes "${repository}@${digest}"
+            for tag in "${tags[@]}"; do args+=(--tag "$tag"); done
+            docker buildx imagetools create "${args[@]}" "${repository}@${digest}"
+            for tag in "${tags[@]}"; do
+              tagged="$(docker buildx imagetools inspect "$tag" --format '{{.Manifest.Digest}}')"
+              if [ "$tagged" != "$digest" ]; then
+                echo "::error::$tag names $tagged, not the image scanned and signed, $digest"
+                exit 1
+              fi
+            done
+          }
+          publish "$IMAGE" "$MANAGER_DIGEST" "$MANAGER_TAGS"
       # The engine the gate tested, under this release's tag and with this
       # workflow's signature, as the image above: an installer runs the
       # engine the release was tested against, verifies it the same way, and
@@ -225,12 +333,12 @@ jobs:
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ env.IMAGE }}
-          subject-digest: ${{ steps.build.outputs.digest }}
+          subject-digest: ${{ needs.image.outputs.digest }}
           push-to-registry: true
 
   chart:
     name: chart
-    needs: image
+    needs: publish
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -246,7 +354,7 @@ jobs:
           cache-dependency-path: |
             go.sum
             api/go.sum
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: v3.1.3
       # cosign reads registry credentials from Docker's configuration only;
@@ -279,7 +387,7 @@ jobs:
 
   github-release:
     name: GitHub Release
-    needs: [engine, image, chart]
+    needs: [engine, image, publish, chart]
     runs-on: ubuntu-latest
     permissions:
       # Creating the release and uploading its asset.

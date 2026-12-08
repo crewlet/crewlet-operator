@@ -79,6 +79,25 @@ _Appears in:_
 | `Ingress` | APIExposureIngress does the same with an Ingress.<br /> |
 
 
+#### APITokensStatus
+
+
+
+APITokensStatus is which API tokens the engine's data pods admit.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [CompanyStatus](#companystatus)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `className` _string_ | className is the EngineClass the template's crewlet.yaml was written<br />under. Withdrawal is judged by its mode while the Company is not<br />accepted, whatever spec.engineClassName names then. |  | MaxLength: 253 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `template` _[TokenDigest](#tokendigest) array_ | template are the tokens of the crewlet.yaml the operator last wrote<br />into the data pods' template. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
+| `previous` _[TokenDigest](#tokendigest) array_ | previous are the tokens of an earlier crewlet.yaml that a data pod not<br />yet rolled onto the template may still admit. Empty once every data<br />pod runs the template; never cut short (RuntimeReady=False, TokenRecordFull). |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+
+
 #### AWSIntegration
 
 
@@ -153,6 +172,25 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `enabled` _boolean_ | enabled is whether the seat has its own IAM role. False attaches AWS's<br />AWSDenyAll policy and detaches its levels; the role and its CloudTrail<br />history stay. Crewlet's `enabled`. |  | Required: \{\} <br /> |
 | `level` _[AWSLevel](#awslevel)_ | level is what the role may do. Unset is Read. Crewlet's `level`. |  | Enum: [Read Operate Administer] <br />Optional: \{\} <br /> |
+
+
+#### AccessTokenPolicy
+
+_Underlying type:_ _string_
+
+AccessTokenPolicy is whether a class's companies get an access token for
+their consumers.
+
+_Validation:_
+- Enum: [Publish None]
+
+_Appears in:_
+- [EngineClassSpec](#engineclassspec)
+
+| Field | Description |
+| --- | --- |
+| `Publish` | AccessTokenPublish mints an access token per company, which holds<br />Crewlet's admin grant, and publishes it in the Secret the Company's<br />status.apiAccessSecretRef names.<br /> |
+| `None` | AccessTokenNone mints no access token and publishes none: the engine<br />knows the operator's own token alone.<br /> |
 
 
 #### AdMobIntegration
@@ -596,9 +634,10 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `mode` _[ArtifactExposureMode](#artifactexposuremode)_ | mode is how the artifact origin is reached. | None | Enum: [None Gateway Ingress] <br />Optional: \{\} <br /> |
+| `mode` _[ArtifactExposureMode](#artifactexposuremode)_ | mode is how the artifact origin is reached. | None | Enum: [None Gateway Ingress External] <br />Optional: \{\} <br /> |
 | `gateway` _[GatewayExposure](#gatewayexposure)_ | gateway is the Gateways to attach to, for mode Gateway; a listener the<br />route attaches to must be HTTPS. |  | Optional: \{\} <br /> |
 | `ingress` _[IngressExposure](#ingressexposure)_ | ingress is the Ingress settings, for mode Ingress; tls is required. |  | Optional: \{\} <br /> |
+| `external` _[ExternalExposure](#externalexposure)_ | external is where the forwarder runs, for mode External. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `hostname` _string_ | hostname is the artifact origin's host name, a template with the<br />variables and rules of api.hostname. Use a registrable domain of its<br />own: on the dashboard's site Crewlet serves every artifact opaque. |  | MaxLength: 200 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `origins` _[ArtifactOrigins](#artifactorigins)_ | origins is PerArtifact (unset), where the route takes *.<hostname>, or<br />Shared, where it takes <hostname>. |  | Enum: [PerArtifact Shared] <br />Optional: \{\} <br /> |
 
@@ -610,7 +649,7 @@ _Underlying type:_ _string_
 ArtifactExposureMode is how browsers reach a company's artifact origin.
 
 _Validation:_
-- Enum: [None Gateway Ingress]
+- Enum: [None Gateway Ingress External]
 
 _Appears in:_
 - [ArtifactExposure](#artifactexposure)
@@ -620,6 +659,7 @@ _Appears in:_
 | `None` | ArtifactExposureNone routes nothing; the Company may state an address<br />(spec.exposure.artifactsBaseURL).<br /> |
 | `Gateway` | ArtifactExposureGateway routes the artifact hosts with an HTTPRoute.<br /> |
 | `Ingress` | ArtifactExposureIngress does the same with an Ingress.<br /> |
+| `External` | ArtifactExposureExternal creates no route: something outside the<br />operator (a tunnel, a router of your own) forwards browsers to the<br />artifacts port of the engine's Service, and each Company states the<br />address it is reached on in spec.exposure.artifactsBaseURL.<br /> |
 
 
 #### ArtifactOrigins
@@ -708,6 +748,384 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `orgID` _string_ | orgID is the organization's id, from admin.atlassian.com. Crewlet's<br />`org_id`. |  | MaxLength: 64 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9-]+$` <br />Required: \{\} <br /> |
 | `apiKeySecretRef` _[SecretKeyReference](#secretkeyreference)_ | apiKeySecretRef is the Secret key holding an organization API key<br />created without scopes: Atlassian refuses a scoped key the call that<br />creates an account. Crewlet's `api_key`, a credential position. |  | Required: \{\} <br /> |
+
+
+#### BackupSettings
+
+
+
+BackupSettings has the operator take each company's backups on a schedule
+and hand every one to a shipper of the platform's choosing. Through the
+operate grant (spec.operate) the operator asks the company's first data pod
+for a backup, POST /operate/v1/backup, which the engine writes on its own
+data volume under Crewlet's operate.backup_dir; it then runs the shipper as
+a Job on that pod's node, with that volume's backup directory mounted, to
+move the backup off the node. The shipper's exit says whether it did. Before
+asking, the operator checks that the engine announces the operate.backup
+feature; BackupCurrent says Unsupported where it does not.
+
+
+
+_Appears in:_
+- [EngineClassSpec](#engineclassspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `intervalSeconds` _integer_ | intervalSeconds is how long after the operator last asked for a backup<br />it asks again: at least 15 minutes, at most a week. A backup that could<br />not be taken or shipped is tried again after a quarter of the<br />interval, and never sooner than 15 minutes: one taken but not shipped<br />is shipped again by a new Job, and a new one is asked for only once it<br />is shipped (or its shipper finds it gone). A Company's first backup is<br />due at an instant of the interval its UID decides (status.backup's<br />firstDueTime), so the Companies a class turns backups on for at once<br />are spread over the interval. |  | Maximum: 604800 <br />Minimum: 900 <br />Required: \{\} <br /> |
+| `maxAgeSeconds` _integer_ | maxAgeSeconds is how old the newest backup the shipper shipped may be,<br />counted from when the engine took it, before the Company's<br />BackupCurrent condition turns False (Stale, or NeverShipped while none<br />was): longer than intervalSeconds, at most 30 days. |  | Maximum: 2.592e+06 <br />Minimum: 1800 <br />Required: \{\} <br /> |
+| `shipper` _[BackupShipper](#backupshipper)_ | shipper is what each backup's Job runs. |  | Required: \{\} <br /> |
+
+
+#### BackupShipper
+
+
+
+BackupShipper is the container that moves one company's backups off its
+node. The operator runs it in the namespace the engine runs in, on the
+node of the engine's first data pod, as the engine's user and group, with
+the data volume's backup directory, and nothing else of the volume,
+mounted at the path CREWLET_BACKUP_DIR names. Every backup the engine
+finished there is a directory holding manifest.json, which the engine
+writes last. The shipper ships each one and removes it once shipped. A
+Job started for a backup, which CREWLET_BACKUP_TAKEN_AT names by its
+manifest's taken_at verbatim as the engine answered it (RFC 3339), exits 0
+once that one is shipped; a Job that only drains a full directory, with no
+CREWLET_BACKUP_TAKEN_AT, exits 0 once every one is. Any other exit is a
+failed backup, and 3 says no backup taken then is on the volume, so the
+operator asks the engine for a new one instead of shipping that one again. A
+shipper Job is stopped where the data pod is pending or placed on another
+node, which could not attach the volume the shipper holds. It
+runs as the ServiceAccount <company>-backup, which the operator creates
+with serviceAccountAnnotations and no token mounted: a platform grants it
+the shipper's destination through its cloud's workload identity, never
+a credential in env. Besides env it gets CREWLET_COMPANY, the Company's
+name, and CREWLET_NAMESPACE, the namespace it runs in.
+
+
+
+_Appears in:_
+- [BackupSettings](#backupsettings)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `image` _string_ | image is the shipper's image, by tag or, better, by digest. |  | MaxLength: 512 <br />MinLength: 1 <br />Required: \{\} <br /> |
+| `env` _[BackupShipperEnvVar](#backupshipperenvvar) array_ | env is the shipper's own configuration, such as where it ships to:<br />values only, never a credential, and no name starting CREWLET_, which<br />are the operator's. |  | MaxItems: 32 <br />Optional: \{\} <br /> |
+| `serviceAccountAnnotations` _object (keys:string, values:string)_ | serviceAccountAnnotations are the annotations of the <company>-backup<br />ServiceAccount the shipper runs as, such as the one that binds it to a<br />cloud identity. Where a cloud binds an identity to a namespace and<br />ServiceAccount by its own record instead, the platform makes that<br />record for each Company's account. |  | MaxProperties: 16 <br />Optional: \{\} <br /> |
+| `resources` _[ResourceRequirements](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#resourcerequirements-v1-core)_ | resources are the shipper container's requests and limits, which count<br />towards the namespace's quota beside the engine's. Unset, the<br />namespace's defaults apply. |  | Optional: \{\} <br /> |
+| `egress` _[NetworkPolicyEgressRule](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#networkpolicyegressrule-v1-networking) array_ | egress is where the shipper's pod may connect to: the NetworkPolicy<br />the operator writes for it admits nothing in and these rules out.<br />List the cluster's DNS, the destination (an object store's addresses<br />on 443, say) and the cloud's workload identity endpoint. Unset, the<br />pod may connect nowhere. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+| `activeDeadlineSeconds` _integer_ | activeDeadlineSeconds bounds one Job: a shipper still running after it<br />is stopped, and its backup is tried again later. Unset, one hour. |  | Maximum: 86400 <br />Minimum: 300 <br />Optional: \{\} <br /> |
+
+
+#### BackupShipperEnvVar
+
+
+
+BackupShipperEnvVar is one environment variable of the shipper, by value.
+
+
+
+_Appears in:_
+- [BackupShipper](#backupshipper)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `name` _string_ | name is the variable's name. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^[A-Za-z_][A-Za-z0-9_]*$` <br />Required: \{\} <br /> |
+| `value` _string_ | value is the variable's value. |  | MaxLength: 1024 <br />MinLength: 1 <br />Required: \{\} <br /> |
+
+
+#### BackupStatus
+
+
+
+BackupStatus is what became of a company's scheduled backups.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [CompanyStatus](#companystatus)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `firstDueTime` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | firstDueTime is when the Company's first backup is due: the instant of<br />the interval its UID decides, recorded once its class takes backups<br />for it and cleared once the class takes none. |  | Optional: \{\} <br /> |
+| `lastAttemptTime` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | lastAttemptTime is when the operator last asked the engine for a<br />backup, or ran a shipper again for one taken but not shipped,<br />whatever came of it. Cleared with firstDueTime once the class takes<br />no backups, so a class that takes them again spreads its Companies<br />over the interval rather than finding each due at once. |  | Optional: \{\} <br /> |
+| `lastTakenAt` _string_ | lastTakenAt is when the engine took the newest backup the operator<br />asked for: its manifest's taken_at, verbatim as the engine answered<br />it (RFC 3339, to the engine's fraction of a second), which a Job that<br />ships that backup again is given to find it by. |  | MaxLength: 64 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `lastSuccessfulTime` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | lastSuccessfulTime is when the engine took the newest backup the<br />shipper shipped: the age BackupCurrent measures. |  | Optional: \{\} <br /> |
+| `lastFailureTime` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | lastFailureTime is when the last backup that could not be taken or<br />shipped failed; lastFailure says why. |  | Optional: \{\} <br /> |
+| `lastFailure` _string_ | lastFailure says why the last backup that failed did. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `job` _string_ | job is the shipper Job of the newest backup. |  | MaxLength: 63 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+
+
+#### BoxBudget
+
+
+
+BoxBudget is a limit on what the company's box pods may cost, priced from
+the engine's usage totals (status.usageTotals) at the budget's rates. The
+operator closes the boxes namespace's quota to new box pods once the
+cost reaches the limit, counting what running box pods can still cost
+and what the quota could have let start since the totals were read; boxes
+already running finish. A budget narrows what the class's quota allows
+and can never widen it. Whatever writes it keeps limit, rates and
+remaining in step: the operator reads them as one.
+
+
+
+_Appears in:_
+- [CompanySpec](#companyspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `limit` _integer_ | limit is the most the box pods may cost, in the unit the rates price<br />in. A limit of 0 closes the boxes. |  | Minimum: 0 <br />Required: \{\} <br /> |
+| `rates` _[BoxBudgetRate](#boxbudgetrate) array_ | rates price the engine's usage totals, one rate per meter. A meter<br />with no rate costs nothing. |  | MaxItems: 16 <br />MinItems: 1 <br />Required: \{\} <br /> |
+| `remaining` _[BoxBudgetRemaining](#boxbudgetremaining)_ | remaining is what was left of limit at a reading of the engine's<br />usage totals, from which the operator counts what the totals add<br />since. Unset, every total of the current series counts against<br />limit from zero. A reading of another source or epoch counts the<br />current series from zero too, so whatever writes the budget rewrites<br />remaining from status.usageTotals whenever its source or epoch moves. |  | Optional: \{\} <br /> |
+
+
+#### BoxBudgetRate
+
+
+
+BoxBudgetRate is what one meter of the engine's usage totals costs: amount
+for every per units of the meter, rounded up.
+
+
+
+_Appears in:_
+- [BoxBudget](#boxbudget)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `meter` _string_ | meter is the meter priced: a name of status.usageTotals.meters. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9_]*$` <br />Required: \{\} <br /> |
+| `amount` _integer_ | amount is the cost of per units of the meter, in the unit limit is in. |  | Minimum: 0 <br />Required: \{\} <br /> |
+| `per` _integer_ | per is how many units of the meter amount prices. Unset, 1. | 1 | Minimum: 1 <br />Optional: \{\} <br /> |
+
+
+#### BoxBudgetRemaining
+
+
+
+BoxBudgetRemaining is what was left of a budget's limit at one reading of
+the engine's usage totals. A reading of another source or epoch than the
+current totals' counts nothing: the current series then counts from zero.
+
+
+
+_Appears in:_
+- [BoxBudget](#boxbudget)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `amount` _integer_ | amount is what was left of limit after the totals below were priced.<br />Zero or less closes the boxes. |  | Required: \{\} <br /> |
+| `source` _string_ | source is the totals' source, as status.usageTotals.source gave it. |  | MaxLength: 253 <br />MinLength: 1 <br />Required: \{\} <br /> |
+| `epoch` _string_ | epoch is the totals' epoch, as status.usageTotals.epoch gave it. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9._-]+$` <br />Required: \{\} <br /> |
+| `totals` _[UsageMeter](#usagemeter) array_ | totals are the meters' totals amount was left at. A priced meter<br />missing here counts from zero. |  | MaxItems: 32 <br />Optional: \{\} <br /> |
+
+
+#### BoxBudgetStatus
+
+
+
+BoxBudgetStatus is how a Company's box budget stood when the operator last
+judged it. Each figure is in the unit the budget's limit is in.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [CompanyStatus](#companystatus)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `judgedAt` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | judgedAt is when the operator judged the budget. |  | Required: \{\} <br /> |
+| `charged` _integer_ | charged is what the engine's usage totals add, at the rates, since<br />spec.boxBudget.remaining (from zero in a new series). |  | Required: \{\} <br /> |
+| `committed` _integer_ | committed is the most the box pods not yet ended can still cost, each<br />at its limits to its hard time limit and grace period. |  | Required: \{\} <br /> |
+| `unread` _integer_ | unread is the most the quota could have let box pods cost since the<br />engine's totals were read. |  | Required: \{\} <br /> |
+| `available` _integer_ | available is remaining less charged, committed and unread: the<br />boxes quota admits as many new box pods as it pays a whole run at the<br />ceiling for, and none while that is less than one. |  | Required: \{\} <br /> |
+
+
+#### BoxChromiumSandbox
+
+_Underlying type:_ _string_
+
+BoxChromiumSandbox is whether Chromium runs with its own sandbox in a
+seat's box.
+
+_Validation:_
+- Enum: [Required Waived]
+
+_Appears in:_
+- [BoxPodsSettings](#boxpodssettings)
+
+| Field | Description |
+| --- | --- |
+| `Required` | BoxChromiumSandboxRequired runs Chromium with its own sandbox.<br /> |
+| `Waived` | BoxChromiumSandboxWaived runs Chromium with --no-sandbox.<br /> |
+
+
+#### BoxLimit
+
+
+
+BoxLimit is a cap on a company's box pods that another controller sets
+and renews, for whatever it counts: the operator holds the boxes quota to
+it and passes its ceilings to the engine, and judges nothing itself. A
+limit holds only until expiresAt, so a writer that stops renewing it
+closes the boxes rather than leaving them open. Boxes already running
+finish.
+
+
+
+_Appears in:_
+- [CompanySpec](#companyspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `pods` _integer_ | pods is the most box pods the boxes namespace's quota admits at once,<br />those not yet ended included. 0 closes the boxes. Unset, the class's<br />quota alone bounds how many run until the limit expires. |  | Minimum: 0 <br />Optional: \{\} <br /> |
+| `expiresAt` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | expiresAt is when the limit lapses: from then the quota admits no new<br />box pod until whoever set the limit renews it. It is read on the<br />operator's clock, within a minute. |  | Required: \{\} <br /> |
+| `ceilings` _[BoxLimitCeiling](#boxlimitceiling) array_ | ceilings say why the limit stands, for the engine to name when it<br />holds a run: the operator writes them into limits.json as they are,<br />and enforces nothing from them. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
+| `observedAt` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | observedAt is when the figures in ceilings were read, on the clock of<br />whatever read them. |  | Optional: \{\} <br /> |
+
+
+#### BoxLimitCeiling
+
+
+
+BoxLimitCeiling is one ceiling a box limit reports to the engine, in
+whatever unit its writer counts in. Amounts are base-10 integers. Crewlet's
+limits.json ceilings.
+
+
+
+_Appears in:_
+- [BoxLimit](#boxlimit)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `name` _string_ | name names the ceiling in the engine's message. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9_-]*$` <br />Required: \{\} <br /> |
+| `limit` _string_ | limit is the ceiling. |  | MaxLength: 20 <br />MinLength: 1 <br />Pattern: `^-?[0-9]\{1,19\}$` <br />Required: \{\} <br /> |
+| `spent` _string_ | spent is what has been counted against it. |  | MaxLength: 20 <br />MinLength: 1 <br />Pattern: `^-?[0-9]\{1,19\}$` <br />Optional: \{\} <br /> |
+| `committed` _string_ | committed is what is held against it but not yet counted. |  | MaxLength: 20 <br />MinLength: 1 <br />Pattern: `^-?[0-9]\{1,19\}$` <br />Optional: \{\} <br /> |
+| `reached` _boolean_ | reached is whether the ceiling lets no new box start. Unset, false. |  | Optional: \{\} <br /> |
+
+
+#### BoxNamespaceGuards
+
+
+
+BoxNamespaceGuards is the guards of a company's boxes namespace: those of
+every namespace the operator creates, and where its boxes may connect to.
+
+
+
+_Appears in:_
+- [PerCompanyNamespaces](#percompanynamespaces)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `containers` _[ContainerLimits](#containerlimits)_ | containers is the namespace's LimitRange for each container. Under<br />boxPods, where it names no ephemeral-storage, every box requests 2Gi of<br />it and is limited at 10Gi (docs/reference/box-pods.md). |  | MinProperties: 1 <br />Required: \{\} <br /> |
+| `egress` _[NetworkPolicyEgress](#networkpolicyegress)_ | egress narrows where a box may connect to besides the cluster's DNS<br />and its engine's public port. A box may reach addresses outside the<br />cluster except the cloud metadata endpoints,<br />networkPolicy.egress.exceptCIDRs and these exceptCIDRs, in each<br />address family those lists name a block of, and the pods of<br />egress.to; never another box or the class's networkPolicy.egress.to. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `dns` _[NetworkPolicyPeer](#networkpolicypeer) array_ | dns is where the cluster's DNS resolver pods run, which a box may<br />reach on port 53 and no other DNS server. Unset, the pods labelled<br />k8s-app=kube-dns in kube-system. |  | MaxItems: 4 <br />MinItems: 1 <br />Optional: \{\} <br /> |
+| `objects` _[NamespaceObject](#namespaceobject) array_ | objects are applied in the namespace beside its quota, limits and network<br />rules, for what the cluster needs in every tenant namespace and the<br />operator does not know about, such as a network or pod security policy of<br />a custom kind. Each manifest is a whole namespaced object without<br />metadata.namespace: the operator applies it into the namespace with<br />server-side apply and its own labels (the Company's name and namespace<br />among them) over the object's, again whenever it reconciles the Company,<br />and deletes one the class no longer lists. The schema refuses a kind that<br />runs pods, grants rights or that the operator keeps in the namespace<br />itself; the operator refuses an object that names a namespace, repeats<br />another's kind and name, or is of a cluster-scoped kind or one the cluster<br />does not serve, on the class's Accepted condition and its Companies'<br />NamespacesReady (ObjectRefused). The manager needs rights to each kind<br />named. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+
+
+#### BoxPodTaintEffect
+
+_Underlying type:_ _string_
+
+BoxPodTaintEffect is the effect of a taint a toleration matches.
+
+_Validation:_
+- Enum: [NoSchedule PreferNoSchedule NoExecute]
+
+_Appears in:_
+- [BoxPodToleration](#boxpodtoleration)
+
+
+
+#### BoxPodToleration
+
+
+
+BoxPodToleration is one taint every box pod tolerates, as Kubernetes
+spells it.
+
+
+
+_Appears in:_
+- [BoxPodsSettings](#boxpodssettings)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `key` _string_ | key is the taint's key. Unset with operator Exists tolerates every<br />taint. |  | MaxLength: 317 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `operator` _[BoxPodTolerationOperator](#boxpodtolerationoperator)_ | operator is Equal, which tolerates the taint of key and value, or<br />Exists, which tolerates any value of key. |  | Enum: [Equal Exists] <br />Required: \{\} <br /> |
+| `value` _string_ | value is the taint's value, for operator Equal. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$` <br />Optional: \{\} <br /> |
+| `effect` _[BoxPodTaintEffect](#boxpodtainteffect)_ | effect is the taint's effect. Unset tolerates every effect. |  | Enum: [NoSchedule PreferNoSchedule NoExecute] <br />Optional: \{\} <br /> |
+
+
+#### BoxPodTolerationOperator
+
+_Underlying type:_ _string_
+
+BoxPodTolerationOperator is how a toleration matches a taint.
+
+_Validation:_
+- Enum: [Equal Exists]
+
+_Appears in:_
+- [BoxPodToleration](#boxpodtoleration)
+
+| Field | Description |
+| --- | --- |
+| `Equal` |  |
+| `Exists` |  |
+
+
+#### BoxPodsAPIServer
+
+
+
+BoxPodsAPIServer is the Kubernetes API server's endpoints as the engine
+pods' packets reach them, after the kubernetes Service's address is
+translated: the addresses its EndpointSlice in the default namespace lists
+(kubectl get endpointslices -n default -l
+kubernetes.io/service-name=kubernetes), and their port.
+
+
+
+_Appears in:_
+- [BoxPodsSettings](#boxpodssettings)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `cidrs` _string array_ | cidrs are the blocks that hold the API server's endpoints, a /32 or<br />/128 for each address, which the engine pods may reach on port alone.<br />A NetworkPolicy names them by address because they are host-network<br />pods or lie outside the cluster, which no pod selector matches, and<br />networkPolicy.egress.exceptCIDRs otherwise keeps the engine off them.<br />Each is a canonical IPv4 or IPv6 CIDR, narrower than the whole<br />address space. |  | MaxItems: 8 <br />MinItems: 1 <br />items:MaxLength: 43 <br />Required: \{\} <br /> |
+| `port` _integer_ | port is the endpoints' port: 6443 on a kubeadm or kind cluster, 443 on<br />many managed ones. It is the endpoints' port and not the Service's,<br />which a NetworkPolicy never sees. | 443 | Maximum: 65535 <br />Minimum: 1 <br />Optional: \{\} <br /> |
+
+
+#### BoxPodsSettings
+
+
+
+BoxPodsSettings has each company's engine start its executor boxes as pods
+in the company's boxes namespace, Crewlet's kubernetes cell, inside guards
+the operator owns (ADR-0014, docs/reference/box-pods.md). Each field maps
+onto one field of the engine's providers.sandbox.kubernetes, named in its
+comment; the boxes namespace's LimitRange gives the default size and the
+ceiling.
+
+
+
+_Appears in:_
+- [EngineClassSpec](#engineclassspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `image` _string_ | image is every box pod's image, pinned by digest (name@sha256:<64 hex<br />digits>), so every box runs exactly the image that was reviewed. It<br />holds crewlet on its PATH, sh and the harnesses the seats run, and runs<br />as user 10001: an image built from the engine image is one. For a seat<br />with a browser (a Seat's spec.sandbox.browser) it also holds Node.js 22<br />or later, npm and a Chromium, and each box's npm installs Playwright MCP<br />into its empty home, from a registry or mirror the boxes reach unless the<br />image carries the whole locked npm cache. Crewlet's<br />providers.sandbox.kubernetes.image. |  | MaxLength: 512 <br />MinLength: 1 <br />Required: \{\} <br /> |
+| `runtimeClassName` _string_ | runtimeClassName is the RuntimeClass every box pod runs under: a<br />sandboxed runtime such as gVisor, since a box runs code the company's<br />people and agents supply. The RuntimeClass and its nodes are the<br />platform's; the operator only names it. Crewlet's<br />providers.sandbox.kubernetes.runtime_class. |  | MaxLength: 253 <br />MinLength: 1 <br />Required: \{\} <br /> |
+| `nodeSelector` _object (keys:string, values:string)_ | nodeSelector places every box pod on the nodes with these labels. The<br />engine refuses a key or value that is not a label's, and with it the<br />company's document (ConfigApplied). Crewlet's<br />providers.sandbox.kubernetes.node_selector. |  | MaxProperties: 16 <br />Optional: \{\} <br /> |
+| `tolerations` _[BoxPodToleration](#boxpodtoleration) array_ | tolerations are the taints of the box nodes every box pod tolerates.<br />Crewlet's providers.sandbox.kubernetes.tolerations. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+| `maxRunSeconds` _integer_ | maxRunSeconds is every box pod's hard time limit, its<br />activeDeadlineSeconds, paused or not: the most one box can use is<br />known when it starts. Crewlet's<br />providers.sandbox.kubernetes.max_run_seconds. | 86400 | Minimum: 600 <br />Optional: \{\} <br /> |
+| `chromiumSandbox` _[BoxChromiumSandbox](#boxchromiumsandbox)_ | chromiumSandbox is Chromium's own sandbox in the box of a seat with a<br />browser: Required, the default, or Waived, which runs Chromium with<br />--no-sandbox, for a RuntimeClass under which Chromium's own sandbox<br />cannot start. Waived, a page that exploits Chromium's renderer runs as<br />the box's user, beside the run's credentials and workspace, and the<br />RuntimeClass only keeps it off the node. Waive it only where<br />runtimeClassName names a sandboxed runtime: boxPods always names a<br />RuntimeClass, but the operator cannot tell what it isolates. Required,<br />where the runtime's default seccomp profile refuses Chromium's sandbox,<br />Crewlet withholds the browser from each run and the run goes on without<br />it. Written into a company's document only while one of its seats has a<br />browser and launches a box (a seat on a fleet with no member launches<br />none), since Crewlet refuses it otherwise. Crewlet's<br />providers.sandbox.kubernetes.chromium_sandbox. |  | Enum: [Required Waived] <br />Optional: \{\} <br /> |
+| `apiServer` _[BoxPodsAPIServer](#boxpodsapiserver)_ | apiServer is where the engine pods reach the Kubernetes API server,<br />which their NetworkPolicy admits: the engine starts its boxes through<br />it. Unlike the engine's other addresses this is not in the engine's<br />document: the engine finds the API server through the<br />KUBERNETES_SERVICE_HOST the kubelet gives every pod. |  | Required: \{\} <br /> |
 
 
 #### ChatBackend
@@ -939,7 +1357,8 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `api` _string_ | api is the in-cluster base URL of the engine's API: the company's<br />Service, for callers inside the cluster. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `exposedAPI` _string_ | exposedAPI is the base URL of the engine's API through the class's<br />exposure.api, for callers outside the cluster: https://<hostname><br />when the route terminates TLS (the Ingress has tls, or the Gateway<br />listener the route attaches to is HTTPS), http://<hostname> otherwise,<br />with the hostname template expanded. Set only while exposure.api.mode<br />is Gateway or Ingress and the route has been accepted. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
-| `publicBaseURL` _string_ | publicBaseURL is the address vendors deliver webhooks to, when the<br />company has one: spec.exposure.publicBaseURL, or https://<hostname><br />from the class's webhooks.hostname. It reaches the engine's public<br />listener, and every vendor route is a path under it, such as<br />/webhooks/forge for an Atlassian Forge relay. Unset while the class's<br />webhooks.mode is None, which exposes nothing, and under External<br />before the Company states its address: the engine is then told the<br />listener's address inside the cluster, http://<company>-engine.<br /><namespace>.svc:8081, which no vendor can reach. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `publicBaseURL` _string_ | publicBaseURL is the address vendors deliver webhooks to, when the<br />company has one: spec.exposure.publicBaseURL, or https://<hostname><br />from the class's webhooks.hostname, or under webhooks.mode APIHost<br />https://<webhooksHost>, which stays when the API's host moves. It<br />reaches the engine's public<br />listener, and every vendor route is a path under it, such as<br />/webhooks/forge for an Atlassian Forge relay. Unset while the class's<br />webhooks.mode is None, which exposes nothing, and under External<br />before the Company states its address: the engine is then told the<br />listener's address inside the cluster, http://<company>-engine.<br /><namespace>.svc:8081, which no vendor can reach. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `webhooksHost` _string_ | webhooksHost is the host a class whose webhooks.mode is APIHost takes<br />the vendors' webhooks on for this Company: the host of the API's route<br />when the operator first reconciled the Company under that mode, before<br />any route is accepted. It is kept when the API's host moves, as a<br />change of the class's api.hostname or of the Company's class moves it,<br />so the address vendors were given goes on reaching the engine for as<br />long as the Company exists. It is the operator's record, which the<br />routes are rebuilt from, and the operator never clears it: under<br />another mode it is kept and routed nowhere, and taken up again when the<br />Company returns to APIHost. Only an administrator clears it, with a<br />write to the status subresource. The operator records a host only while<br />no other Company's record holds it, whatever that Company's class, and<br />a field selector finds the Company that holds one. |  | MaxLength: 253 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `dashboardBaseURL` _string_ | dashboardBaseURL is where a browser reaches the engine, its dashboard<br />and its people's sign-in: spec.exposure.dashboardBaseURL, else the<br />address of the class's API route, on the scheme exposedAPI takes, else<br />http://localhost:8080, the address kubectl port-forward serves the<br />engine Service's API port at. It does not wait for the route to be<br />accepted, as exposedAPI does: it is the engine's api.external_url,<br />which the engine reads only at start, and a flip of acceptance would<br />otherwise restart the data pod. The engine builds every link a person<br />follows on it, an invitation's included, so with the third these lead<br />to a localhost only a port-forwarding browser reaches. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `artifactsBaseURL` _string_ | artifactsBaseURL is where a browser reaches the artifact origin:<br />spec.exposure.artifactsBaseURL, else the class's artifacts route while it<br />serves https. Unset, the data pod opens no artifact listener. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
@@ -958,7 +1377,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `publicBaseURL` _string_ | publicBaseURL is the HTTPS address vendors deliver webhooks to,<br />overriding the one the class's webhooks.hostname derives. A seat's<br />executor run never dials it: its box, on a data pod or a seat pod,<br />calls the seat's tools and exports its traces on its own pod's<br />listener, on loopback. Required when the class's webhooks.mode is<br />External, where something outside the operator (a relay, an API<br />gateway) forwards it to the engine's public listener. A trailing '/'<br />is dropped, as Crewlet drops it. Crewlet's api.public.external_url, in<br />the data pod's crewlet.yaml, which the engine reads only at start:<br />changing it restarts the data pod.<br />Its host is a name, an IPv4<br />address or an IPv6 address in brackets, followed by at most one port,<br />1 to 65535: Crewlet refuses to start on any other, but for an IPv6<br />address whose zone holds a ']' (https://[fe80::1%25eth0]]/), which it<br />starts on and no vendor reaches. The API judges the host and the port<br />itself rather than leaving them to the API server's URL parser, which<br />is Go's net/url as the API server was built and is run: it takes such<br />a zone, and under Go's GODEBUG setting urlstrictcolons=0<br />https://h.example:80:80 too. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `publicBaseURL` _string_ | publicBaseURL is the HTTPS address vendors deliver webhooks to,<br />overriding the one the class's routes derive: https://<hostname> of<br />webhooks.hostname, or under webhooks.mode APIHost<br />https://<status.endpoints.webhooksHost>. A seat's<br />executor run never dials it: its box, on a data pod or a seat pod,<br />calls the seat's tools and exports its traces on its own pod's<br />listener, on loopback. Required when the class's webhooks.mode is<br />External, where something outside the operator (a relay, an API<br />gateway) forwards it to the engine's public listener. A trailing '/'<br />is dropped, as Crewlet drops it. Crewlet's api.public.external_url, in<br />the data pod's crewlet.yaml, which the engine reads only at start.<br />It is immutable once set, and cannot be removed: every vendor keeps<br />the webhook addresses the engine built on it, so a new address would<br />need every hook registered again. Set it when the Company is created,<br />or leave it unset for the class's routes to derive it.<br />Its host is a name, an IPv4<br />address or an IPv6 address in brackets, followed by at most one port,<br />1 to 65535: Crewlet refuses to start on any other, but for an IPv6<br />address whose zone holds a ']' (https://[fe80::1%25eth0]]/), which it<br />starts on and no vendor reaches. The API judges the host and the port<br />itself rather than leaving them to the API server's URL parser, which<br />is Go's net/url as the API server was built and is run: it takes such<br />a zone, and under Go's GODEBUG setting urlstrictcolons=0<br />https://h.example:80:80 too. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `dashboardBaseURL` _string_ | dashboardBaseURL is where a browser reaches the engine: its dashboard,<br />and the sign-in of the company's people. It overrides the address of<br />the class's API route: set it when the class routes no API, or people<br />reach it through something in front of the route (a single sign-on<br />proxy, say). Crewlet's api.external_url, in the data pod's<br />crewlet.yaml, which the engine reads only at start: changing it<br />restarts the data pod. The engine takes from it the origin a person's<br />write must come from, whether the session cookie is Secure (https)<br />and its scope, and the base of every link a person follows: a link an<br />agent composes, an invitation (/dashboard#/invite/...), a password<br />link. An address other than the route's must serve the engine, its<br />/dashboard and its /auth routes included. The route, when the class<br />has one, stays an origin the engine accepts. It is never the public<br />address: the public listener serves no dashboard. A trailing '/' is<br />dropped.<br />Crewlet compares the origin of a person's write with this address as a<br />browser spells it, and refuses to start on an address whose host a<br />browser rewrites before it sends it, so the API refuses it too: a host<br />outside ASCII, as it is or percent-encoded (write its xn-- form,<br />https://xn--bcher-kva.example for https://bücher.example), a host<br />whose last label is a number and that is not an IPv4 address of four<br />decimal octets (127.1, 2130706433, 0x7f.0.0.1, 192.168.010.1,<br />crewlet.123: write 127.0.0.1, or a name that ends in a word), and an<br />IPv6 address with a zone ([fe80::1%25eth0]). Its host is a name, an<br />IPv4 address or an IPv6 address in brackets, followed by at most one<br />port, 1 to 65535 (http://[::1]:8080, not http://::1:8080), which the<br />API judges itself, as for publicBaseURL. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `artifactsBaseURL` _string_ | artifactsBaseURL is where a browser reaches the artifact origin,<br />ahead of the class's artifacts route: a tunnel, or http://localhost:8082<br />for a browser that port-forwards it. Crewlet's api.artifacts.external_url;<br />changing it restarts the data pod. https, or http on localhost or<br />127.x.x.x; \{artifact\} at the start of the host gives each artifact a host<br />of its own. It may not be the dashboard's or the public listener's<br />origin, nor a parent of either's host (RuntimeReady=False AddressRefused). |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
@@ -1017,6 +1436,65 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `url` _string_ | url is the address of a registry that speaks the MCP Registry v0.1 API;<br />Crewlet appends /v0.1/servers to it. An https address with no<br />credentials, query or fragment, a private host included: what the<br />registry answers is drafted into launch lines, so a plain http answer<br />would be one any network peer could rewrite. A result is only ever a<br />draft in Crewlet's add flow, marked as not reviewed, and Crewlet dials<br />nothing a listing names. Crewlet's `url`. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+
+
+#### CompanyNamespaces
+
+
+
+CompanyNamespaces is whether the operator creates and guards two
+namespaces for each company of a class (ADR-0009).
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [EngineClassSpec](#engineclassspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `mode` _[CompanyNamespacesMode](#companynamespacesmode)_ | mode is whether the operator creates and guards each company's<br />namespaces. It cannot change once the class exists. | Shared | Enum: [Shared PerCompany] <br />Optional: \{\} <br /> |
+| `perCompany` _[PerCompanyNamespaces](#percompanynamespaces)_ | perCompany is the namespaces the operator creates for each company<br />under mode PerCompany, and the guards it keeps on them. |  | Optional: \{\} <br /> |
+
+
+#### CompanyNamespacesMode
+
+_Underlying type:_ _string_
+
+CompanyNamespacesMode is whether the operator creates and guards each
+company's namespaces.
+
+_Validation:_
+- Enum: [Shared PerCompany]
+
+_Appears in:_
+- [CompanyNamespaces](#companynamespaces)
+
+| Field | Description |
+| --- | --- |
+| `Shared` | CompanyNamespacesShared creates no namespace: a company's engine runs<br />in the namespace of its Company, which whoever writes the Company<br />created.<br /> |
+| `PerCompany` | CompanyNamespacesPerCompany makes the operator create a workload and a<br />boxes namespace for each company and keep Pod Security, a quota,<br />limits and network rules on both. The operator runs the engine, and<br />keeps everything it makes for it, in the workload namespace; the<br />Company and what a person writes for it stay in the Company's<br />namespace. Boxes run in the engine pod unless the class's boxPods<br />starts them in the boxes namespace (ADR-0014).<br /> |
+
+
+#### CompanyNamespacesStatus
+
+
+
+CompanyNamespacesStatus is the namespaces the operator created for a
+company under its class's namespaces mode PerCompany, read from the
+namespaces that carry the Company's UID and never cleared while they exist;
+NamespacesReady says whether they are guarded.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [CompanyStatus](#companystatus)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `workload` _string_ | workload is the namespace the engine runs in, with its Secrets,<br />volumes, Services, routes and network policies. |  | MaxLength: 63 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `boxes` _string_ | boxes is the namespace for the company's boxes. The engine starts its<br />boxes as pods there when the class sets boxPods; otherwise they run in<br />the engine pod. |  | MaxLength: 63 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
 
 #### CompanyObjects
@@ -1085,6 +1563,7 @@ _Appears in:_
 CompanySignInSettings is the company's sign-in policy, Crewlet's sign_in,
 held within its EngineClass's spec.signIn: a value past a limit is refused
 by the engine (Applied=False). Every value left out is Crewlet's default.
+Beside it, oidcClientID is the company's client at its class's issuer.
 
 _Validation:_
 - MinProperties: 1
@@ -1099,6 +1578,7 @@ _Appears in:_
 | `sessionLifetimeSeconds` _integer_ | sessionLifetimeSeconds is the longest a session lives from sign-in,<br />however it is used, from an hour (3600) to 30 days (2592000). Unset is<br />7 days. A shorter value ends a live session at its next request; a<br />longer one reaches only sessions signed in after it. Crewlet's<br />`sign_in.session_lifetime_seconds`. |  | Maximum: 2.592e+06 <br />Minimum: 3600 <br />Optional: \{\} <br /> |
 | `idleTimeoutSeconds` _integer_ | idleTimeoutSeconds is how long a session lives unused before its<br />person signs in again, from 15 minutes (900) to 30 days (2592000).<br />Unset is 12 hours. Crewlet's `sign_in.idle_timeout_seconds`. |  | Maximum: 2.592e+06 <br />Minimum: 900 <br />Optional: \{\} <br /> |
 | `stepUpSeconds` _integer_ | stepUpSeconds is how long one proof of identity authorises sensitive<br />changes before it is asked for again, from 5 minutes (300) to a day<br />(86400). Unset is an hour. Crewlet's `sign_in.step_up_seconds`. |  | Maximum: 86400 <br />Minimum: 300 <br />Optional: \{\} <br /> |
+| `oidcClientID` _string_ | oidcClientID is this company's client at the OpenID Connect issuer its<br />class names (EngineClass spec.signIn.oidcIssuer): a public client with<br />no secret, whose one redirect URI is the company's<br />status.endpoints.dashboardBaseURL followed by /auth/oidc/callback. Set,<br />people the company links to the issuer sign in through it; unset, nobody<br />does. Not the company document's: Crewlet's api.auth.oidc.client_id in<br />the data pod's crewlet.yaml, so a change restarts the data pod. |  | MaxLength: 255 <br />MinLength: 1 <br />Pattern: `^[!-~]+$` <br />Optional: \{\} <br /> |
 
 
 #### CompanySpec
@@ -1127,6 +1607,7 @@ _Appears in:_
 | `knowledge` _[KnowledgeSettings](#knowledgesettings)_ | knowledge is which knowledge base the company runs. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `inbox` _[InboxSettings](#inboxsettings)_ | inbox is the company's policy over a person's inbox. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `signIn` _[CompanySignInSettings](#companysigninsettings)_ | signIn is how the company's people sign in: whether a second factor is<br />required, the shortest password, and how long a session and a proof of<br />identity last. Crewlet's `sign_in`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `founder` _[FounderSeed](#founderseed)_ | founder seeds the company's first person: an invitation to admin on a<br />Human seat, whose link whoever provisions the company mints and<br />delivers, issued while nobody has joined. Crewlet's api.auth.founder,<br />which the engine reads at start, so a change restarts the data pod. |  | Optional: \{\} <br /> |
 | `atlas` _[AtlasSettings](#atlassettings)_ | atlas is the company's policy over its atlas, the map of what it runs<br />on: its history's horizon, how often its vendors are read for it, and<br />whether its agents record in it. Crewlet's `atlas`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `diagnostics` _[DiagnosticsSettings](#diagnosticssettings)_ | diagnostics is what the engine may say about its own defects outside<br />the company. Crewlet's `diagnostics`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `chat` _[ChatSettings](#chatsettings)_ | chat is which chat surface the company runs: Chatlet, Crewlet's own,<br />unless it is connected to Slack or Mattermost. Crewlet's `chat`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -1143,6 +1624,8 @@ _Appears in:_
 | `exposure` _[CompanyExposure](#companyexposure)_ | exposure overrides how the company is reached. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `runtime` _[CompanyRuntime](#companyruntime)_ | runtime is the company's bounded overrides of its class. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `objects` _[CompanyObjects](#companyobjects)_ | objects is the company's own access to its class's object store. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `boxBudget` _[BoxBudget](#boxbudget)_ | boxBudget limits what the company's box pods may cost, where the class<br />sets spec.boxPods: the operator sizes the boxes quota to the new box<br />pods what is left can pay a whole run for, and once that is none lets<br />no new box pod start, while boxes already running finish (BoxesOpen).<br />It narrows what the class's boxes quota allows and can never widen it.<br />Unset, only the quota bounds the boxes. |  | Optional: \{\} <br /> |
+| `boxLimit` _[BoxLimit](#boxlimit)_ | boxLimit caps the company's box pods for as long as whoever sets it<br />renews it, where the class sets spec.boxPods: a number of box pods<br />the boxes quota admits at once, and a lease past which the quota<br />admits no new box pod (BoxesOpen). It narrows what the class's boxes<br />quota allows and can never widen it. Unset, the class's quota alone<br />bounds the boxes. |  | Optional: \{\} <br /> |
 | `suspend` _boolean_ | suspend stops the engine and keeps its data volumes; setting it back<br />to false starts it again. It takes effect whatever else is wrong with<br />the Company, even while it is not Accepted. Meanwhile the Company<br />reports Ready=False with the reason Suspended, and vendors keep<br />delivering webhooks, some disabling a subscription after a long run of<br />failed deliveries. |  | Optional: \{\} <br /> |
 | `deletionPolicy` _[DeletionPolicy](#deletionpolicy)_ | deletionPolicy is what happens to the data volumes when the Company is<br />deleted. With Retain the keyring Secret is kept as well, since the<br />volumes cannot be read without it. | Retain | Enum: [Retain Delete] <br />Optional: \{\} <br /> |
 
@@ -1161,13 +1644,18 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Ready (the summary), Accepted, RuntimeReady,<br />SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and<br />EngineHealthy, IdentityClaimed and SeatsPlaced, which it does not. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Ready (the summary), Accepted, RuntimeReady,<br />SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and<br />EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported,<br />BackupCurrent and BoxesOpen, which it does not. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 | `observedGeneration` _integer_ | observedGeneration is the metadata.generation this status describes. |  | Minimum: 1 <br />Optional: \{\} <br /> |
 | `engine` _[EngineStatus](#enginestatus)_ | engine is what runs the company. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `topology` _[TopologyStatus](#topologystatus)_ | topology is the state of the company's pods. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `config` _[ConfigStatus](#configstatus)_ | config is the revision the engine runs. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `endpoints` _[CompanyEndpoints](#companyendpoints)_ | endpoints is where the company is reached. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-| `apiAccessSecretRef` _[SecretReference](#secretreference)_ | apiAccessSecretRef names the Secret, in the Company's namespace, that<br />holds a bearer token for the engine's API under the key token<br />(APIAccessTokenKey) and the API's in-cluster base URL under the key<br />url (APIAccessURLKey). It is for the company's consumers (a control<br />plane, a dashboard); the operator uses a token of its own, so revoking<br />this one never locks the operator out.<br />The token holds Crewlet's admin grant, which takes in every app, so<br />whoever holds it can rewrite the company document where the operator<br />does not manage it, reveal every value in the engine's secret store<br />(the class's platform model keys included: it is a deployment's own<br />token, not a person's machine token, which Crewlet refuses a reveal),<br />and invite or create the company's people. Grant read on this Secret<br />only to whoever may do that, by resourceNames: read on every Secret of<br />the namespace also exposes <company>-api-tokens, <company>-keyring and<br /><company>-bootstrap. |  | Optional: \{\} <br /> |
+| `namespaces` _[CompanyNamespacesStatus](#companynamespacesstatus)_ | namespaces are the namespaces the operator created for the company,<br />under its class's namespaces mode PerCompany (ADR-0009). |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `apiAccessSecretRef` _[SecretReference](#secretreference)_ | apiAccessSecretRef names the Secret, in the Company's namespace, that<br />holds a bearer token for the engine's API under the key token<br />(APIAccessTokenKey) and the API's in-cluster base URL under the key<br />url (APIAccessURLKey). It is for the company's consumers (a control<br />plane, a dashboard); the operator uses a token of its own, so revoking<br />this one never locks the operator out. Unset where the class's<br />spec.accessToken is None, which publishes no token.<br />The token holds Crewlet's admin grant, which takes in every app, so<br />whoever holds it can rewrite the company document where the operator<br />does not manage it, reveal every value in the engine's secret store<br />(the class's platform model keys included: it is a deployment's own<br />token, not a person's machine token, which Crewlet refuses a reveal),<br />and invite or create the company's people. Grant read on this Secret<br />only to whoever may do that, by resourceNames: read on every Secret of<br />the namespace also exposes <company>-api-tokens, <company>-keyring and<br /><company>-bootstrap. |  | Optional: \{\} <br /> |
+| `apiTokens` _[APITokensStatus](#apitokensstatus)_ | apiTokens are the API tokens the engine's data pods admit, by id and SHA-256, never the value.<br />Only the operator writes it, and it decides from it whether a withdrawn token still opens the<br />engine (RuntimeReady=False, AccessTokenWithdrawn). |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `usageTotals` _[UsageTotalsStatus](#usagetotalsstatus)_ | usageTotals is the company's cumulative usage, as the engine last<br />answered GET /operate/v1/usage/totals to the operator, so that a reader<br />gets it from the Company rather than from the engine. The operator asks<br />every few minutes, only where the class sets spec.operate and the engine<br />announces the operate.usage_totals feature, and copies the answer<br />whole; an answer it could not read leaves the last one here<br />(UsageTotalsReported says why). Within one source and epoch no total<br />here ever decreases. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `backup` _[BackupStatus](#backupstatus)_ | backup is what became of the company's scheduled backups, where its<br />class sets spec.backup: when the operator last asked for one, when<br />the newest one taken and the newest one shipped were taken, and the<br />last failure. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `boxBudget` _[BoxBudgetStatus](#boxbudgetstatus)_ | boxBudget is how spec.boxBudget stood when the operator last judged<br />it, unset while there is no budget or it cannot be judged. Only the<br />operator writes it. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 
 
 #### CompanyTopology
@@ -1284,6 +1772,21 @@ _Appears in:_
 | `spaceRole` _string_ | spaceRole is the space role the seat holds in each of spaces, by its<br />id on the site (Confluence's role-based access): Viewer, Collaborator,<br />Manager, Admin, or a custom role. The engine checks it against the<br />site's roles on every pass, and reports one that no longer exists<br />rather than falling back to another. It or operations is required<br />while the seat is on in spaces; with neither and no spaces, the seat<br />holds Confluence product access only. Crewlet's `space_role`. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9][A-Za-z0-9_:-]*$` <br />Optional: \{\} <br /> |
 | `operations` _string array_ | operations are Confluence's space permissions, as<br /><operation>:<target> under Confluence's own names, such as read:space<br />or create:page, the seat holds in each of spaces, for a site whose<br />role-based access is off. Crewlet's `operations`. |  | MaxItems: 64 <br />items:MaxLength: 64 <br />items:MinLength: 3 <br />items:Pattern: `^[a-z_]+:[a-z_]+$` <br />Optional: \{\} <br /> |
 | `spaces` _string array_ | spaces are the spaces, by key, the seat holds spaceRole or<br />operations in. Each must be a space the company's document names, as<br />a Unit's or a Seat's spec.space: Crewlet refuses another, which the<br />engine's dry run reports as Invalid on the Seat. Crewlet's `spaces`. |  | MaxItems: 128 <br />items:MaxLength: 255 <br />items:MinLength: 1 <br />items:Pattern: `^~?[A-Za-z0-9]+$` <br />Optional: \{\} <br /> |
+
+
+#### ContainerLimits
+
+
+
+ContainerLimits is a LimitRange item of type Container.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [BoxNamespaceGuards](#boxnamespaceguards)
+- [NamespaceGuards](#namespaceguards)
+
 
 
 #### ContainerWebhookMode
@@ -1712,15 +2215,22 @@ _Appears in:_
 | `objects` _[ObjectSettings](#objectsettings)_ | objects is where each company's files are kept. | \{ backend:NATS \} | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `exposure` _[ExposureSettings](#exposuresettings)_ | exposure is how each company is reached from outside its namespace. | \{ api:map[mode:ClusterInternal] artifacts:map[mode:None] webhooks:map[mode:None] \} | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `networkPolicy` _[NetworkPolicySettings](#networkpolicysettings)_ | networkPolicy is the NetworkPolicy the operator puts around each<br />company's engine pods. | \{ mode:Isolated \} | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `namespaces` _[CompanyNamespaces](#companynamespaces)_ | namespaces is whether the operator creates and guards two namespaces<br />for each company, one its engine runs in and one meant for its boxes<br />(ADR-0009). Boxes run in the engine pod unless boxPods starts them in<br />the boxes namespace. | \{ mode:Shared \} | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `boxPods` _[BoxPodsSettings](#boxpodssettings)_ | boxPods has each company's engine start its executor boxes as pods in<br />the company's boxes namespace, which needs namespaces mode PerCompany,<br />instead of on the engine pods: the operator grants the engine pods and<br />Secrets in that namespace alone and keeps the guards around them<br />(ADR-0014, docs/reference/box-pods.md). The boxes namespace's<br />containers limits give every box its size: it requests defaultRequest<br />and is limited at max. Unset, boxes run in the engine pod. |  | Optional: \{\} <br /> |
 | `podTemplate` _[EnginePodTemplate](#enginepodtemplate)_ | podTemplate is what is added to every engine pod. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `serviceAccount` _[EngineServiceAccount](#engineserviceaccount)_ | serviceAccount is what is added to each company's engine<br />ServiceAccount. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `service` _[EngineService](#engineservice)_ | service is what is added to each company's engine Service, which the<br />class's routes send to. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `platformLLMProviders` _[PlatformLLMProvider](#platformllmprovider) array_ | platformLLMProviders are model providers the platform offers to<br />companies that opt in. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 | `limits` _[EngineLimits](#enginelimits)_ | limits caps what a company may declare. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `telemetry` _[TelemetrySettings](#telemetrysettings)_ | telemetry sends the engine's traces to a collector. Unset exports<br />nothing. |  | Optional: \{\} <br /> |
+| `platformMail` _[PlatformMailSettings](#platformmailsettings)_ | platformMail hands each company's platform mail to a relay the<br />platform runs. Unset, the engine is given no relay and the operator<br />mints no key. |  | Optional: \{\} <br /> |
 | `retention` _[RetentionSettings](#retentionsettings)_ | retention is who answers for backups. |  | Optional: \{\} <br /> |
 | `signIn` _[SignInSettings](#signinsettings)_ | signIn are the limits each company's own sign-in policy is held<br />within. Unset, every company requires a second factor, as Crewlet does<br />by default, and may set its other values anywhere in Crewlet's ranges. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `dictation` _[DictationSettings](#dictationsettings)_ | dictation is how each company's data pod serves voice dictation.<br />Unset, it serves it on Crewlet's defaults. The engine reads it only at<br />start, so a change restarts each company's data pod. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `operate` _[OperateSettings](#operatesettings)_ | operate grants the operator each company engine's operate routes:<br />Crewlet's Tier A operate block. Unset, the engine serves no operate<br />route. The engine reads it only at start, so a change restarts each<br />company's data pod. |  | Optional: \{\} <br /> |
+| `accessToken` _[AccessTokenPolicy](#accesstokenpolicy)_ | accessToken is whether each company's engine gets a token for its<br />consumers beside the operator's own: Publish, the default, mints one<br />and publishes it with the API's address in the Secret the Company's<br />status.apiAccessSecretRef names; None mints and publishes none, so no<br />bearer token but the operator's opens the engine's API, and the<br />company's first person comes from its founder seed (spec.founder).<br />The operator then reads each engine's health, fleet and integrations<br />through the operate routes, so None needs spec.operate. Crewlet's<br />api.auth.tokens. A change restarts each company's data pod. | Publish | Enum: [Publish None] <br />Optional: \{\} <br /> |
+| `keyring` _[KeyringSettings](#keyringsettings)_ | keyring is where each company's engine keyring is kept. Unset, or<br />source Secret, it is the Secret <company>-keyring holding the keys,<br />which the operator renders into the engine's crewlet.yaml (Crewlet's<br />secrets.keys). Source Vault keeps each key only as Vault transit<br />ciphertext, which the engine unwraps at start (Crewlet's<br />secrets.vault). The engine reads it only at start, so a change<br />restarts each company's pods. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `backup` _[BackupSettings](#backupsettings)_ | backup has the operator take each company's backups on a schedule<br />through the operate routes, so it needs spec.operate, and hand each one<br />to the shipper it names, which moves it off the engine's node. Each<br />Company reports how old its newest shipped backup is (status.backup,<br />BackupCurrent). Unset, the operator takes none. |  | Optional: \{\} <br /> |
 
 
 #### EngineClassStatus
@@ -1737,7 +2247,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions has Accepted: whether the objects the class names in other<br />namespaces exist, which its schema cannot check. It is False with<br />SecretNotFound when a Secret or key the class references does not<br />exist, GatewayAPINotInstalled when it routes through Gateways on a<br />cluster without the Gateway API, and GatewayNotFound when a Gateway<br />a route names with its namespace does not exist. Companies of a class<br />that is not accepted still run, and report what the problem does to<br />them on their own conditions. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
+| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions has Accepted: whether the objects the class names in other<br />namespaces exist, which its schema cannot check. It is False with<br />SecretNotFound when a Secret or key the class references does not<br />exist, GatewayAPINotInstalled when it routes through Gateways on a<br />cluster without the Gateway API, GatewayNotFound when a Gateway a route<br />names with its namespace does not exist, and ObjectRefused when an<br />object it applies in each company's namespaces names a namespace,<br />repeats another, or is of a kind the cluster does not serve or that is<br />not namespaced. Companies of a class that is not accepted still run,<br />and report what the problem does to them on their own conditions. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `observedGeneration` _integer_ | observedGeneration is the metadata.generation this status describes. |  | Minimum: 1 <br />Optional: \{\} <br /> |
 
 
@@ -1909,7 +2419,7 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `image` _string_ | image is the Crewlet engine image, by tag or by digest, for example<br />registry.example.com/crewlet:v1.2.3. There is no default: the platform<br />decides which build its tenants run. A Company's spec.runtime.version<br />replaces the tag, so an image pinned by digest cannot be combined with<br />allowVersionOverride. |  | MaxLength: 512 <br />MinLength: 1 <br />Required: \{\} <br /> |
 | `imagePullPolicy` _[PullPolicy](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#pullpolicy-v1-core)_ | imagePullPolicy is the pull policy of the engine container. Unset<br />takes the Kubernetes default for the image reference. |  | Enum: [Always IfNotPresent Never] <br />Optional: \{\} <br /> |
-| `imagePullSecrets` _[LocalObjectReference](#localobjectreference) array_ | imagePullSecrets name Secrets in each Company's namespace that pull<br />the image. They are referenced, not copied: the platform puts them<br />into the tenant namespaces it creates. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
+| `imagePullSecrets` _[LocalObjectReference](#localobjectreference) array_ | imagePullSecrets name Secrets in each Company's namespace that pull<br />the image. They are referenced, not copied: the platform puts them<br />into the tenant namespaces it creates. Not with namespaces mode<br />PerCompany, whose namespaces the operator creates. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `allowVersionOverride` _boolean_ | allowVersionOverride lets a Company of this class choose its own engine<br />version with spec.runtime.version. Off by default: the platform<br />usually decides which version a class's tenants run. |  | Optional: \{\} <br /> |
 | `preflight` _[PreflightMode](#preflightmode)_ | preflight is whether a Company's data pods move to another engine<br />image only once that image has accepted their configuration. Under<br />Required the operator first runs the new image as a Job that runs<br />crewlet validate on the pods' crewlet.yaml and the company document<br />the engine runs, reaching nothing; until it passes the pods keep the<br />image they run and RuntimeReady says why. A newer engine that would<br />refuse the configuration at boot is so stopped before any pod is<br />replaced. A Company's first start has no running image and is not<br />held. Off by default. | Disabled | Enum: [Required Disabled] <br />Optional: \{\} <br /> |
 
@@ -2045,18 +2555,41 @@ _Appears in:_
 
 
 
-ExternalExposure is where the forwarder of a class's webhooks runs, when
-something outside the operator forwards them (webhooks.mode External).
+ExternalExposure is where the forwarder of a class's webhooks or artifacts
+runs, when something outside the operator forwards them (mode External).
 
 _Validation:_
 - MinProperties: 1
 
 _Appears in:_
+- [ArtifactExposure](#artifactexposure)
 - [WebhookExposure](#webhookexposure)
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `forwarders` _[NetworkPolicyPeer](#networkpolicypeer) array_ | forwarders are the pods that forward webhooks to the engine's public<br />port: a tunnel's or a relay's pods in the cluster. They are required<br />under networkPolicy Isolated, which admits them to that port and to<br />nothing else of the engine, and refused under any other mode, which<br />has no policy to admit them to. A forwarder outside the pod network (a<br />load balancer of your own that sends traffic from the nodes or from<br />outside the cluster) cannot be admitted by namespace: isolate those<br />engines with your CNI's own policy and networkPolicy.mode None. |  | MaxItems: 16 <br />MinItems: 1 <br />Optional: \{\} <br /> |
+| `forwarders` _[NetworkPolicyPeer](#networkpolicypeer) array_ | forwarders are the pods that forward to the engine's port: the public<br />port for webhooks, the artifact port for artifacts. They are a<br />tunnel's, a relay's or a router's pods in the cluster. They are<br />required under networkPolicy Isolated, which admits them to that port<br />and to nothing else of the engine, and refused under any other mode,<br />which has no policy to admit them to. A forwarder outside the pod network (a<br />load balancer of your own that sends traffic from the nodes or from<br />outside the cluster) cannot be admitted by namespace: isolate those<br />engines with your CNI's own policy and networkPolicy.mode None. |  | MaxItems: 16 <br />MinItems: 1 <br />Optional: \{\} <br /> |
+
+
+#### FounderSeed
+
+
+
+FounderSeed is a company's first person, seeded as an invitation to admin on
+a Human seat (Crewlet's api.auth.founder). The invitation's address, its
+link's id and the link's secret are in a Secret; only the secret's SHA-256
+reaches the engine. Delivering the link,
+<dashboardBaseURL>/dashboard#/invite/<invitationID>.<secret>, is the
+provisioner's.
+
+
+
+_Appears in:_
+- [CompanySpec](#companyspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `seat` _string_ | seat is the handle of the Human seat the first person holds. The engine<br />issues the invitation once the company it runs declares the seat.<br />Crewlet's api.auth.founder.seat. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[a-z0-9][a-z0-9-]*$` <br />Required: \{\} <br /> |
+| `invitationSecretRef` _[SecretReference](#secretreference)_ | invitationSecretRef names the Secret, in the Company's namespace, that<br />holds the invitation: the first person's email address under email<br />(FounderEmailKey), the link's id, a lowercase UUIDv7 minted when the<br />seed is set, under invitationID (FounderInvitationIDKey), and the<br />link's secret, 32 random bytes in unpadded base64url, under secret<br />(FounderSecretKey). Crewlet's api.auth.founder email, invitation_id and<br />invitation_sha256. |  | Required: \{\} <br /> |
 
 
 #### GatewayExposure
@@ -3251,6 +3784,42 @@ _Appears in:_
 | `projects` _string array_ | projects are the projects, by key, the seat holds projectRole in.<br />Each must be a project the company's document names, as a Unit's or<br />a Seat's spec.project, so a seat cannot widen the company's reach:<br />Crewlet refuses another, which the engine's dry run reports as<br />Invalid on the Seat. Crewlet's `projects`. |  | MaxItems: 128 <br />items:MaxLength: 255 <br />items:MinLength: 1 <br />items:Pattern: `^[A-Z][A-Z0-9_]*$` <br />Optional: \{\} <br /> |
 
 
+#### KeyringSettings
+
+
+
+KeyringSettings is where a class's companies keep their engine keyring.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [EngineClassSpec](#engineclassspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `source` _[KeyringSource](#keyringsource)_ | source is Secret, the default, or Vault. | Secret | Enum: [Secret Vault] <br />Optional: \{\} <br /> |
+| `vault` _[VaultKeyring](#vaultkeyring)_ | vault is the Vault each company's keyring is wrapped in, with source<br />Vault. |  | Optional: \{\} <br /> |
+
+
+#### KeyringSource
+
+_Underlying type:_ _string_
+
+KeyringSource is where a company's engine keyring is kept.
+
+_Validation:_
+- Enum: [Secret Vault]
+
+_Appears in:_
+- [KeyringSettings](#keyringsettings)
+
+| Field | Description |
+| --- | --- |
+| `Secret` | KeyringSourceSecret keeps the keys in the Secret <company>-keyring,<br />which the operator generates once and renders into the engine's<br />crewlet.yaml.<br /> |
+| `Vault` | KeyringSourceVault keeps each key only as Vault transit ciphertext in<br />the Secret <company>-keyring: the operator asks Vault for wrapped data<br />keys and never sees a key, and the engine unwraps them at start.<br /> |
+
+
 #### KnowledgeBackend
 
 _Underlying type:_ _string_
@@ -3845,9 +4414,8 @@ own container's tools, and has the results of their calls cleared from a
 long session as its built-in tools' own, so a run continuing the session
 would lose them. So is the name browser: Crewlet gives a seat's own browser
 that name in the seat's box, where a server called the same would be
-replaced by it, and refuses such a server in every company document,
-though no Seat of v1alpha1 has a browser, which runs only in Crewlet's
-container cell.
+replaced by it, and refuses such a server in every company document
+(a Seat's spec.sandbox.browser).
 
 
 
@@ -4334,6 +4902,42 @@ _Appears in:_
 | `identity` _[MetaAdsIdentity](#metaadsidentity)_ | identity is whose identity the seat's calls go as: Own, its own system<br />user, or Company, the company's system user. Unset is Company.<br />Crewlet's `identity`. |  | Enum: [Own Company] <br />Optional: \{\} <br /> |
 
 
+#### NamespaceGuards
+
+
+
+NamespaceGuards is the ResourceQuota and the LimitRange the operator keeps
+in a namespace it created. A quota on CPU or memory refuses every pod that
+does not state them, so the limits give each container defaults.
+
+
+
+_Appears in:_
+- [PerCompanyNamespaces](#percompanynamespaces)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `containers` _[ContainerLimits](#containerlimits)_ | containers is the namespace's LimitRange for each container. |  | MinProperties: 1 <br />Required: \{\} <br /> |
+| `objects` _[NamespaceObject](#namespaceobject) array_ | objects are applied in the namespace beside its quota and limits, for what<br />the cluster needs in every tenant namespace and the operator does not know<br />about, such as a network or pod security policy of a custom kind. Each<br />manifest is a whole namespaced object without metadata.namespace: the<br />operator applies it into the namespace with server-side apply and its own<br />labels (the Company's name and namespace among them) over the object's,<br />again whenever it reconciles the Company, and deletes one the class no<br />longer lists. The schema refuses a kind that runs pods, grants rights or<br />that the operator keeps in the namespace itself; the operator refuses an<br />object that names a namespace, repeats another's kind and name, or is of a<br />cluster-scoped kind or one the cluster does not serve, on the class's<br />Accepted condition and its Companies' NamespacesReady (ObjectRefused). The<br />manager needs rights to each kind named. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+
+
+#### NamespaceObject
+
+
+
+NamespaceObject is one object a class applies in each company's namespace.
+
+
+
+_Appears in:_
+- [BoxNamespaceGuards](#boxnamespaceguards)
+- [NamespaceGuards](#namespaceguards)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `manifest` _[RawExtension](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#rawextension-runtime-pkg)_ | manifest is the whole object, as it would be applied with kubectl and<br />kept as it was written. The API server checks its apiVersion, kind and<br />metadata as an embedded resource's. |  | EmbeddedResource: \{\} <br />MinProperties: 1 <br />Type: object <br />Required: \{\} <br /> |
+
+
 #### NamespacedSecretEnvVar
 
 
@@ -4412,6 +5016,7 @@ _Validation:_
 - MinProperties: 1
 
 _Appears in:_
+- [BoxNamespaceGuards](#boxnamespaceguards)
 - [NetworkPolicySettings](#networkpolicysettings)
 
 | Field | Description | Default | Validation |
@@ -4448,6 +5053,7 @@ its namespaceSelector selects, as a NetworkPolicy peer that sets both.
 
 
 _Appears in:_
+- [BoxNamespaceGuards](#boxnamespaceguards)
 - [ExternalExposure](#externalexposure)
 - [NetworkPolicyEgress](#networkpolicyegress)
 - [NetworkPolicySettings](#networkpolicysettings)
@@ -4513,6 +5119,53 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `backend` _[ObjectBackend](#objectbackend)_ | backend is where files are kept. Changing it does not move existing<br />files. | NATS | Enum: [NATS S3] <br />Optional: \{\} <br /> |
 | `s3` _[S3ObjectSettings](#s3objectsettings)_ | s3 is the bucket, for backend S3. |  | Optional: \{\} <br /> |
+
+
+#### OperateSettings
+
+
+
+OperateSettings grants the operator a company engine's operate routes, which
+read how the company runs and write its backups, drain and limits, and never
+read its work: Crewlet's operate block
+(https://github.com/crewlet/crewlet/blob/main/docs/guides/operate.md). The
+operator mints one credential per company, in the Secret <company>-operate
+beside the engine, or, where the class's accessToken is None, in the Secret
+<company namespace>.<company>-operate in the operator's own namespace, under
+the key credential (OperateCredentialKey), and writes only its SHA-256 into
+the data pods' crewlet.yaml, so that file opens nothing. A seat pod serves no
+operate route.
+
+
+
+_Appears in:_
+- [EngineClassSpec](#engineclassspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `allowedSources` _string array_ | allowedSources are the address blocks the operator's pods call the<br />engine from, as the engine sees the caller. List the narrowest blocks<br />that hold only the operator's pods (their node pool's pod range, say),<br />never the whole pod network, which holds the data pod itself, whose tool<br />servers and sandbox runs reach its API at its own address, and under<br />networkPolicy mode None every workload of the cluster. The engine<br />answers every other caller as if the routes were not served. Crewlet's<br />operate.allowed_sources. |  | MaxItems: 16 <br />MinItems: 1 <br />items:MaxLength: 43 <br />Required: \{\} <br /> |
+
+
+#### PerCompanyNamespaces
+
+
+
+PerCompanyNamespaces is the two namespaces the operator creates for each
+company of a class, a workload namespace the engine runs in and a boxes
+namespace meant for its boxes alone, and their guards. Everything here is
+the class's: a Company cannot name its namespaces or widen their guards.
+
+
+
+_Appears in:_
+- [CompanyNamespaces](#companynamespaces)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `namePrefix` _string_ | namePrefix starts the name of both namespaces the operator creates for<br />a company of the class: the workload namespace <namePrefix><company>,<br />the boxes namespace <namePrefix><company>-box, both within 63<br />characters since a Company's name is at most 47. A Company that moves<br />to the class from another with namespaces mode PerCompany keeps the<br />namespaces it has, named with that class's prefix. So that no two<br />Companies share a namespace, a Company whose name ends in -box is<br />refused (NameReserved), one name in several namespaces of the class<br />stays with the Company holding its namespaces, or goes to the oldest<br />Company the class admits that holds none (the others report<br />NamespaceTaken), and a class whose prefix starts, or is started by, an<br />older PerCompany class's is refused (PrefixConflict). It cannot change<br />once the class exists. |  | MaxLength: 12 <br />MinLength: 1 <br />Pattern: `^[a-z]([-a-z0-9]*)?$` <br />Required: \{\} <br /> |
+| `labels` _object (keys:string, values:string)_ | labels are added to both namespaces, for a Gateway's allowedRoutes, a<br />class's allowedNamespaces or the platform's own policies to select<br />them. The operator sets the Pod Security labels and its own; those<br />prefixes are refused here. |  | MaxProperties: 16 <br />Optional: \{\} <br /> |
+| `workload` _[NamespaceGuards](#namespaceguards)_ | workload is the guards of the namespace the engine runs in. |  | Required: \{\} <br /> |
+| `boxes` _[BoxNamespaceGuards](#boxnamespaceguards)_ | boxes is the guards of the namespace meant for the company's boxes. |  | Required: \{\} <br /> |
 
 
 #### PlatformLLMProvider
@@ -4593,6 +5246,30 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `mode` _[HarnessAuthMode](#harnessauthmode)_ | mode is how the harness signs in: APIKey, with apiKeySecretRef; Env, which<br />signs the harness in with env alone, as an LLMProvider's auth mode Env<br />does; or Subscription, which signs Hermes, Pi or OpenCode in with its<br />model provider's key in env. Unset is Subscription. Crewlet's `mode`. |  | Enum: [Subscription APIKey Env] <br />Optional: \{\} <br /> |
 | `apiKeySecretRef` _[NamespacedSecretKeyReference](#namespacedsecretkeyreference)_ | apiKeySecretRef is the Secret key holding the API key auth mode<br />APIKey hands the harness, in the key variable Crewlet's profile for it<br />names. Crewlet's `api_key`, a credential position. |  | Optional: \{\} <br /> |
+
+
+#### PlatformMailSettings
+
+
+
+PlatformMailSettings has each company's engine hand the mail it sends on
+the platform's behalf (an invitation, say) to a relay the platform runs,
+rather than send it itself. The operator mints a key for each company,
+gives it to the engine (Crewlet's platform_mail) and publishes it to the
+relay in a Secret of the relay's namespace, so the relay can tell which
+company each mail is from.
+
+
+
+_Appears in:_
+- [EngineClassSpec](#engineclassspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `url` _string_ | url is where each company's engine posts its platform mail, signed<br />with its company's key: Crewlet's platform_mail.url. The data pods<br />must reach it: under networkPolicy mode Isolated, name the relay's<br />pods in networkPolicy.egress.to. Every link a mail carries is built on<br />where people reach the company, so each company must be reached over<br />https on the default port, or its pods are held back. |  | MaxLength: 2048 <br />MinLength: 1 <br />Required: \{\} <br /> |
+| `allowedLinkDomains` _string array_ | allowedLinkDomains are the domains each company of the class may be<br />reached under: the host of its status.endpoints.dashboardBaseURL, which<br />every link a mail carries is built on and the relay accepts links to,<br />must be one of them or end in a dot and one of them. Whoever writes a<br />Company chooses that address, so the class bounds it: a company outside<br />them gets no key, and its pods are held back as they are. Each is a<br />domain of at least two labels whose last is not a number. |  | MaxItems: 16 <br />MinItems: 1 <br />items:MaxLength: 253 <br />items:Pattern: `^([a-z0-9]([-a-z0-9]*[a-z0-9])?\.)+[a-z0-9]([-a-z0-9]*[a-z0-9])?$` <br />Required: \{\} <br /> |
+| `keysNamespace` _string_ | keysNamespace is the relay's namespace. The operator keeps a Secret<br />there for each company, named <company namespace>.<company name> and<br />labelled crewlet.ai/notification-keys=true, that holds the keys the<br />relay accepts from the company, and deletes it with the Company. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$` <br />Required: \{\} <br /> |
+| `keyRotationSeconds` _integer_ | keyRotationSeconds is how long a company's engine signs with one key<br />before the operator rotates it. A rotation adds the new key to the<br />relay's Secret, gives it to the engine five minutes later, which<br />restarts the company's data pods, and removes the old key an hour<br />after every data pod runs with the new one. Unset, a key is replaced<br />only when its entry leaves the relay's Secret. |  | Minimum: 86400 <br />Optional: \{\} <br /> |
 
 
 #### PreflightMode
@@ -5666,6 +6343,7 @@ _Appears in:_
 | `env` _[SeatEnvVar](#seatenvvar) array_ | env is the environment of the seat's executor runs, for the external<br />tokens its work needs: from Secrets, or provisioned by the engine,<br />such as the GitLab token a provisioning Integration mints for the<br />seat's account, which the engine gives its gitlab tool server too, so<br />both are one token. A run gets<br />its provider's whole env beneath this, so a variable named here wins<br />over the provider's of that name. A ClaudeCode sign-in here<br />(CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or a<br />CLAUDE_CODE_USE_* toggle) keeps the provider's own sign-in out of the<br />box, its token or key and every sign-in in its env, a gateway's<br />bearer token or a cloud switch, while the rest of its env, such as a<br />gateway's address, still reaches the run: a seat meant to bypass the<br />gateway names ANTHROPIC_BASE_URL here itself. So does a Copilot<br />sign-in here (COPILOT_GITHUB_TOKEN, GH_TOKEN or GITHUB_TOKEN). The<br />seat's own credential for a tool, provisioned or a Secret key its<br />tool server is given too, is refused under a name its executor's<br />harness signs in by. A run that goes without<br />the value is given the provider's sign-in as one with no sign-in here<br />is. It may not set a variable Crewlet sets in a box itself, which<br />Crewlet refuses in every company document, and nor may a setup step's<br />env: CREWLET_GIT_ACCESS_FILE and CREWLET_GIT_URL, the file holding a<br />box's credential on Gitlet, the engine's own git host, and the base its<br />clones and pushes reach; and CREWLET_CHECK_REPO, CREWLET_CHECK_SHA, CREWLET_CHECK_BASE,<br />CREWLET_CHECK_NAME, CREWLET_CHECK_ATTEMPT, CREWLET_CHECK_API and<br />CREWLET_CHECK_SUMMARY, what a check's box is told of the check it runs<br />(Crewlet's ReservedSandboxEnv). No box of a company the operator runs<br />is given them, since the operator does not offer Gitlet, but the names<br />are the engine's all the same. Crewlet's `env`, a credential position. |  | MaxItems: 32 <br />Optional: \{\} <br /> |
 | `optionalKeys` _string array_ | optionalKeys names variables of env whose value may go missing. An<br />executor run starts without a value that does not resolve, a Secret<br />that does not exist, holds no such key or holds an empty value, or a<br />provisioned value nothing has minted yet, whether or not it is listed<br />here: the run is the seat's turn itself, and refusing it would fail<br />every message the seat could answer meanwhile. Unlisted, the engine<br />logs each such value as a gap of the run (sandbox_env_unresolved), and<br />the operator reports an empty one on the Seat; listed, the variable is<br />left out quietly, as an absence that is expected, but for a value an<br />Integration mints for the seat, which is logged as awaited whatever<br />this says. A missing Secret or key under a listed variable is then no<br />failure of the Seat's references and holds nothing back. Under the<br />Enforce policy the operator also takes the value it pushed for it out<br />of the engine's secret store, and has the engine read the store again<br />whether or not the document can be applied, so no run starts with a<br />deleted Secret's value, but in a revision the engine runs that reads<br />the key as required (one from before the key was listed) or whose<br />reading the operator does not know (another document somebody else<br />activated), which keeps the value until the next document runs, and<br />that one is activated once with it and at once again without it; a<br />Secret key that is also read where it is required holds the document<br />while it is missing, and keeps the value it had in a revision the<br />engine runs that requires it too until the document applies. env wins<br />over a setup step's variable of the same name, and so does this list<br />over the step's optionalKeys for it. Crewlet's `optional_keys`. |  | MaxItems: 32 <br />items:MaxLength: 128 <br />items:MinLength: 1 <br />items:Pattern: `^[A-Za-z_][A-Za-z0-9_]*$` <br />Optional: \{\} <br /> |
 | `setup` _[SandboxSetupStep](#sandboxsetupstep) array_ | setup is the seat's own provisioning of its executor box, applied<br />after the Company's. Crewlet's `setup`. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+| `browser` _boolean_ | browser gives the seat's executor a headless Chromium in its box, which<br />its harness drives through the box's own MCP server named browser.<br />Crewlet runs it only in a box pod, so the engine's dry run refuses it,<br />as Invalid on the Seat, unless the Company's class has boxPods, and on<br />a model provider whose webTools is Denied. The box image needs Node.js<br />22 or later, npm and a Chromium (boxPods.image). Crewlet's `browser`. |  | Optional: \{\} <br /> |
 
 
 #### SeatSpec
@@ -5829,6 +6507,7 @@ field that holds the reference documents the keys the Secret must carry.
 _Appears in:_
 - [CompanyObjects](#companyobjects)
 - [CompanyStatus](#companystatus)
+- [FounderSeed](#founderseed)
 - [GitHubApp](#githubapp)
 - [SlackSeatIntegration](#slackseatintegration)
 
@@ -5868,8 +6547,9 @@ _Appears in:_
 
 
 SignInSettings are the limits a class holds its companies' own sign-in policy
-(Company spec.signIn) within: Crewlet's api.auth.limits. They are the
-platform's, since they bound how far a tenant may weaken how people sign in.
+(Company spec.signIn) within, Crewlet's api.auth.limits, and the issuer its
+companies may sign people in through. They are the platform's, since they
+bound how far a tenant may weaken how people sign in.
 
 _Validation:_
 - MinProperties: 1
@@ -5885,6 +6565,7 @@ _Appears in:_
 | `maxSessionLifetimeSeconds` _integer_ | maxSessionLifetimeSeconds is the longest a company of the class may<br />let a session live from sign-in, from an hour (3600) to 30 days<br />(2592000). Unset is 30 days. Crewlet's<br />api.auth.limits.max_session_lifetime. |  | Maximum: 2.592e+06 <br />Minimum: 3600 <br />Optional: \{\} <br /> |
 | `maxIdleTimeoutSeconds` _integer_ | maxIdleTimeoutSeconds is the longest a company of the class may let a<br />session sit unused, from 15 minutes (900) to 30 days (2592000). Unset<br />is 30 days. Crewlet's api.auth.limits.max_idle_timeout. |  | Maximum: 2.592e+06 <br />Minimum: 900 <br />Optional: \{\} <br /> |
 | `maxStepUpSeconds` _integer_ | maxStepUpSeconds is the longest a company of the class may let one<br />proof of identity authorise sensitive changes, from 5 minutes (300) to<br />a day (86400). Unset is a day. Crewlet's api.auth.limits.max_step_up. |  | Maximum: 86400 <br />Minimum: 300 <br />Optional: \{\} <br /> |
+| `oidcIssuer` _string_ | oidcIssuer is the OpenID Connect issuer a company of the class may sign<br />people in through, exactly as its ID tokens name it: an https URL with<br />no query, fragment or user information, in printable ASCII (an<br />internationalized host in its ASCII form). A company signs in through it<br />once its own spec.signIn.oidcClientID names its client there, and is<br />trusted for which person is at the keyboard and nothing else: the<br />company's people, seats and permissions stay its own. With it, a session<br />lives at most 7 days (maxSessionLifetimeSeconds 604800 at most, and the<br />engine's default). Crewlet's api.auth.oidc.issuer. |  | MaxLength: 2048 <br />MinLength: 9 <br />Pattern: `^[!-~]+$` <br />Optional: \{\} <br /> |
 
 
 #### SlackIntegration
@@ -6047,6 +6728,23 @@ _Appears in:_
 | `day` _integer_ | day is the most tokens one local day, midnight to midnight, may spend. |  | Minimum: 1 <br />Optional: \{\} <br /> |
 | `week` _integer_ | week is the most tokens one ISO week, starting on Monday, may spend. |  | Minimum: 1 <br />Optional: \{\} <br /> |
 | `month` _integer_ | month is the most tokens one calendar month may spend. |  | Minimum: 1 <br />Optional: \{\} <br /> |
+
+
+#### TokenDigest
+
+
+
+TokenDigest names an API token by its id and the SHA-256 of its value.
+
+
+
+_Appears in:_
+- [APITokensStatus](#apitokensstatus)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `id` _string_ | id is the token's id in api.auth.tokens, such as operator or access. |  | MaxLength: 58 <br />MinLength: 1 <br />Required: \{\} <br /> |
+| `sha256` _string_ | sha256 is the lowercase hex SHA-256 of the token's value. |  | MaxLength: 64 <br />MinLength: 64 <br />Pattern: `^[0-9a-f]\{64\}$` <br />Required: \{\} <br /> |
 
 
 #### TopologyStatus
@@ -6230,6 +6928,85 @@ _Appears in:_
 | `Unit` |  |
 
 
+#### UsageMeter
+
+
+
+UsageMeter is one meter's total.
+
+
+
+_Appears in:_
+- [BoxBudgetRemaining](#boxbudgetremaining)
+- [UsageTotalsStatus](#usagetotalsstatus)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `name` _string_ | name is the meter: the engine's meters[].name. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9_]*$` <br />Required: \{\} <br /> |
+| `total` _integer_ | total is the meter's cumulative total since the epoch began: the<br />engine's meters[].total. |  | Minimum: 0 <br />Required: \{\} <br /> |
+
+
+#### UsageTotalsStatus
+
+
+
+UsageTotalsStatus is one answer of the engine's GET /operate/v1/usage/totals.
+A reader keys a series by source and epoch: a new epoch is a new series,
+whose totals may start lower.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [CompanyStatus](#companystatus)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `source` _string_ | source names the company's estate, minted by the engine and kept<br />across restarts, upgrades and changes of nodes: the engine's source. |  | MaxLength: 253 <br />MinLength: 1 <br />Required: \{\} <br /> |
+| `epoch` _string_ | epoch is the series the totals count in: the engine's epoch, which<br />changes only when the totals go back, as after a restore. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9._-]+$` <br />Required: \{\} <br /> |
+| `observedAt` _[MicroTime](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#microtime-v1-meta)_ | observedAt is when the engine answered, on the answering node's clock,<br />to the microsecond: the engine's observed_at. |  | Required: \{\} <br /> |
+| `meters` _[UsageMeter](#usagemeter) array_ | meters are every meter the engine counts, by name (the engine's<br />meters): agent_runs, compute_seconds, llm_input_tokens,<br />llm_output_tokens and tool_calls, and any a later engine adds. |  | MaxItems: 32 <br />MinItems: 1 <br />Required: \{\} <br /> |
+
+
+#### VaultKeyring
+
+
+
+VaultKeyring is how the operator and each company's engine reach Vault,
+and the names of each company's roles and transit key there. Each name may
+use {{namespace}}, {{name}} and {{uid}}, replaced by the Company's; once
+replaced, each is at most 255 characters, Crewlet's bound, or the Company's
+pods are held with KeyringNamesRefused.
+
+{{uid}} changes when a Company is deleted with deletionPolicy Retain and
+created again under its name: a transit key or engine role named by it is
+then another one, and the retained keyring Secret, wrapped under the old
+key, no longer opens. {{namespace}}.{{name}} names the same company again.
+
+The operator logs in as operatorRole with its own projected service
+account token (audience vault) and asks transit/datakey/wrapped/<key>
+(bits 256) for each keyring entry: Vault returns ciphertext only. The
+engine logs in as engineRole with a projected token of its pod's service
+account, <company>-engine, also audience vault, and decrypts each entry at
+start. Under networkPolicy mode Isolated, name Vault (or the relay in front
+of it) in networkPolicy.egress.to.
+
+
+
+_Appears in:_
+- [KeyringSettings](#keyringsettings)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `address` _string_ | address is Vault's base URL, which the operator and the engine both<br />reach: Crewlet's secrets.vault.address. Vault's answers carry key<br />material only to the engine, but every call carries a token, so it is<br />https. |  | MaxLength: 2048 <br />MinLength: 1 <br />Required: \{\} <br /> |
+| `caBundle` _string_ | caBundle is the PEM bundle Vault's certificate is verified against,<br />for the operator and the engine. Unset, both trust the system's roots. |  | MaxLength: 65536 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `authMount` _string_ | authMount is the JWT or Kubernetes auth mount both log in at, without<br />auth/: Crewlet's secrets.vault.auth_mount. |  | MaxLength: 255 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$` <br />Required: \{\} <br /> |
+| `engineRole` _string_ | engineRole is the role each company's engine logs in as: Crewlet's<br />secrets.vault.role. It binds the service account<br />system:serviceaccount:<engine namespace>:<company>-engine, audience<br />vault, and its policy needs update on <transitMount>/decrypt/<transitKey><br />and nothing else. One role per company, so it names the company. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^([A-Za-z0-9._-]\|\\{\\{(namespace\|name\|uid)\\}\\})+$` <br />Required: \{\} <br /> |
+| `operatorRole` _string_ | operatorRole is the role the operator logs in as for each company. Its<br />policy needs update on <transitMount>/datakey/wrapped/<transitKey>,<br />and never decrypt. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^([A-Za-z0-9._-]\|\\{\\{(namespace\|name\|uid)\\}\\})+$` <br />Required: \{\} <br /> |
+| `transitMount` _string_ | transitMount is the transit secrets engine's mount path: Crewlet's<br />secrets.vault.transit_mount. Unset, it is transit. |  | MaxLength: 255 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$` <br />Optional: \{\} <br /> |
+| `transitKey` _string_ | transitKey is the transit key each company's entries are wrapped<br />under: Crewlet's secrets.vault.transit_key. One key per company, so it<br />names the company. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^([A-Za-z0-9._-]\|\\{\\{(namespace\|name\|uid)\\}\\})+$` <br />Required: \{\} <br /> |
+
+
 #### WebhookExposure
 
 
@@ -6241,7 +7018,9 @@ operator credential (/webhooks/ and the sandbox routes) and answers every
 other path as one nothing serves; the admin API, the dashboard and the
 probes are on the API port, which this never reaches. A seat's executor run
 never comes this way: its box calls the seat's tools and sends its traces
-to its own engine pod's listener, on loopback.
+to its own engine pod's listener, on loopback. So under mode APIHost, where
+the webhooks share the API route's host, only /webhooks/ of it reaches the
+public listener, and the box's routes are not routed at all.
 
 _Validation:_
 - MinProperties: 1
@@ -6251,7 +7030,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `mode` _[WebhookExposureMode](#webhookexposuremode)_ | mode is how webhooks reach the engine. | None | Enum: [Gateway Ingress External None] <br />Optional: \{\} <br /> |
+| `mode` _[WebhookExposureMode](#webhookexposuremode)_ | mode is how webhooks reach the engine. | None | Enum: [Gateway Ingress APIHost External None] <br />Optional: \{\} <br /> |
 | `gateway` _[GatewayExposure](#gatewayexposure)_ | gateway is the Gateways to attach to, for mode Gateway. |  | Optional: \{\} <br /> |
 | `ingress` _[IngressExposure](#ingressexposure)_ | ingress is the Ingress settings, for mode Ingress. |  | Optional: \{\} <br /> |
 | `external` _[ExternalExposure](#externalexposure)_ | external is where the forwarder runs, for mode External. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -6265,7 +7044,7 @@ _Underlying type:_ _string_
 WebhookExposureMode is how vendors' webhooks reach a company's engine.
 
 _Validation:_
-- Enum: [Gateway Ingress External None]
+- Enum: [Gateway Ingress APIHost External None]
 
 _Appears in:_
 - [WebhookExposure](#webhookexposure)
@@ -6274,6 +7053,7 @@ _Appears in:_
 | --- | --- |
 | `Gateway` | WebhookExposureGateway routes the public hostname to the engine's<br />public listener with an HTTPRoute.<br /> |
 | `Ingress` | WebhookExposureIngress does the same with an Ingress.<br /> |
+| `APIHost` | WebhookExposureAPIHost routes the one path prefix /webhooks/ on the<br />host of the class's API route to the public listener, through the<br />API's Gateways or Ingress, and leaves every other path of that host<br />to the API, which vendors must then be able to reach. The API's host<br />when the operator first reconciles a company under this mode keeps<br />its webhooks for as long as the Company exists, should the API's host<br />move, unless an administrator clears the Company's<br />status.endpoints.webhooksHost (ADR-0015).<br /> |
 | `External` | WebhookExposureExternal creates nothing public: something outside the<br />operator (a relay, an API gateway) forwards to the public port of the<br />engine's Service, and each Company states the address it is reached<br />on in spec.exposure.publicBaseURL.<br /> |
 | `None` | WebhookExposureNone exposes nothing; integrations that need inbound<br />delivery report that they are not exposed.<br /> |
 

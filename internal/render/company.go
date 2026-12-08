@@ -480,6 +480,7 @@ func (r *renderer) company() companyDoc {
 	}
 	doc.MCPServers = r.mcpServers()
 	doc.Roles, doc.Units = r.org()
+	r.waiveChromiumSandbox(&doc)
 	doc.SeatAccessMigrated = seatAccessKinds
 	return doc
 }
@@ -654,6 +655,9 @@ func (r *renderer) providersDoc() providersDoc {
 		DefaultMaxTurns:        s.DefaultMaxTurns,
 		CommitAttribution:      s.CommitAttribution,
 		Setup:                  r.setup(r.owner, s.Setup),
+	}
+	if UsesBoxPods(r.in.Class) {
+		r.placeInBoxPods(doc.Sandbox)
 	}
 	r.source(Path{keyProviders, "sandbox"}, r.owner)
 	return doc

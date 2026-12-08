@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -21,6 +23,7 @@ import (
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
+	"github.com/crewlet/crewlet-operator/internal/render"
 	"github.com/crewlet/crewlet-operator/internal/secretref"
 )
 
@@ -39,7 +42,10 @@ import (
 //     GatewayAPINotInstalled;
 //   - a Gateway a route attaches to, named with its namespace, does not
 //     exist: GatewayNotFound. A parentRef without a namespace is in each
-//     Company's own namespace, which has no one answer for the class.
+//     Company's own namespace, which has no one answer for the class;
+//   - an object the class applies in each company's namespaces names a
+//     namespace, repeats another's kind and name, or is of a kind the
+//     cluster does not serve or that is not namespaced: ObjectRefused.
 //
 // The engine image is not checked: its grammar is the schema's, and whether
 // a registry serves it to the data pods only the kubelet that pulls it can
@@ -73,13 +79,14 @@ func (r *EngineClassReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
 
-	reason, findings, err := r.check(ctx, class)
+	reason, findings, unserved, err := r.check(ctx, class)
 	if err != nil {
 		return ctrl.Result{}, err
 	}
 	accepted := metav1.Condition{
 		Type: crewletaiv1alpha1.ConditionAccepted, Status: metav1.ConditionTrue, Reason: crewletaiv1alpha1.ReasonValid,
-		Message: "Every Secret and Gateway the class names exists.", ObservedGeneration: class.Generation,
+		Message: "Every Secret and Gateway the class names exists, and every object it applies in its companies' " +
+			"namespaces is of a namespaced kind the cluster serves.", ObservedGeneration: class.Generation,
 	}
 	if len(findings) > 0 {
 		accepted.Status, accepted.Reason, accepted.Message = metav1.ConditionFalse, reason, bounded(sentences(findings))
@@ -87,16 +94,60 @@ func (r *EngineClassReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 
 	base := class.DeepCopy()
 	meta.SetStatusCondition(&class.Status.Conditions, accepted)
+	if supported := accessTokenModeSupported(class); supported != nil {
+		meta.SetStatusCondition(&class.Status.Conditions, *supported)
+	} else {
+		meta.RemoveStatusCondition(&class.Status.Conditions, crewletaiv1alpha1.ConditionAccessTokenModeSupported)
+	}
 	class.Status.ObservedGeneration = class.Generation
 	if err := r.Status().Patch(ctx, class, client.MergeFrom(base)); err != nil {
 		return ctrl.Result{}, fmt.Errorf("updating the status of EngineClass %s: %w", class.Name, err)
 	}
+	if unserved {
+		// Nothing the operator watches announces a kind's definition being
+		// installed, which is what accepts the class.
+		return ctrl.Result{RequeueAfter: unservedKindRetry}, nil
+	}
 	return ctrl.Result{}, nil
 }
 
+// unservedKindRetry is how soon a class that applies an object of a kind the
+// cluster does not serve is checked again.
+const unservedKindRetry = time.Minute
+
+// accessTokenModeSupported is the AccessTokenModeSupported condition of a class that publishes no
+// access token, nil for one that does: False while its image, or a version a Company may name with
+// spec.runtime.version, can be older than the first engine release that admits a token by its digest.
+func accessTokenModeSupported(class *crewletaiv1alpha1.EngineClass) *metav1.Condition {
+	if render.PublishesAccessToken(class) {
+		return nil
+	}
+	var findings []string
+	if digestTokensRefusal(class, class.Spec.Engine.Image) != nil {
+		findings = append(findings, fmt.Sprintf("its engine image %s is older than %s", class.Spec.Engine.Image, minDigestTokenRelease))
+	}
+	if a := class.Spec.Engine.AllowVersionOverride; a != nil && *a {
+		findings = append(findings, "it allows spec.runtime.version, with which a Company may name an older one")
+	}
+	condition := &metav1.Condition{
+		Type: crewletaiv1alpha1.ConditionAccessTokenModeSupported, Status: metav1.ConditionTrue,
+		Reason: crewletaiv1alpha1.ReasonEngineVersionsSupported, ObservedGeneration: class.Generation,
+		Message: fmt.Sprintf("The class's engine image is %s or later, or a tag that is no version, and no Company may name "+
+			"another: its engines admit the operator's token by its SHA-256.", minDigestTokenRelease),
+	}
+	if len(findings) > 0 {
+		condition.Status, condition.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonEngineVersionsUnsupported
+		condition.Message = fmt.Sprintf("The class publishes no access token, and %s: a Company whose data pods would run an "+
+			"engine older than %s is not run. Raise the image, and every version a Company names, to %s or later.",
+			strings.Join(findings, ", and "), minDigestTokenRelease, minDigestTokenRelease)
+	}
+	return condition
+}
+
 // check returns what is wrong with a class: the reason of the first finding,
-// and every finding as a sentence. An error is the API server's.
-func (r *EngineClassReconciler) check(ctx context.Context, class *crewletaiv1alpha1.EngineClass) (string, []string, error) {
+// every finding as a sentence, and whether one is an object of a kind the
+// cluster does not serve yet. An error is the API server's.
+func (r *EngineClassReconciler) check(ctx context.Context, class *crewletaiv1alpha1.EngineClass) (string, []string, bool, error) {
 	var reason string
 	var findings []string
 	found := func(why, finding string) {
@@ -120,7 +171,7 @@ func (r *EngineClassReconciler) check(ctx context.Context, class *crewletaiv1alp
 				secret = nil
 				found(crewletaiv1alpha1.ReasonSecretNotFound, fmt.Sprintf("Secret %s does not exist", name))
 			case err != nil:
-				return "", nil, fmt.Errorf("reading Secret %s: %w", name, err)
+				return "", nil, false, fmt.Errorf("reading Secret %s: %w", name, err)
 			}
 			read[name] = secret
 		}
@@ -132,11 +183,28 @@ func (r *EngineClassReconciler) check(ctx context.Context, class *crewletaiv1alp
 		}
 	}
 
+	conflict, err := prefixConflict(ctx, r.APIReader, class)
+	if err != nil {
+		return "", nil, false, err
+	}
+	if conflict {
+		found(crewletaiv1alpha1.ReasonPrefixConflict, "namespaces.perCompany.namePrefix starts, or is started by, the prefix of an "+
+			"older class with namespaces mode PerCompany, so its companies get no namespaces until one of the classes is deleted")
+	}
+
+	_, refusal, err := classObjects(r.RESTMapper(), class)
+	if err != nil {
+		return "", nil, false, err
+	}
+	for _, finding := range refusal.findings {
+		found(crewletaiv1alpha1.ReasonObjectRefused, finding)
+	}
+
 	parents := gatewayParents(class)
 	if len(parents) > 0 && !r.GatewayAPI {
 		found(crewletaiv1alpha1.ReasonGatewayAPINotInstalled,
 			"The class routes through Gateways, and the cluster had no Gateway API when the operator started")
-		return reason, findings, nil
+		return reason, findings, refusal.unserved, nil
 	}
 	for _, p := range parents {
 		if p.Namespace == "" {
@@ -150,10 +218,10 @@ func (r *EngineClassReconciler) check(ctx context.Context, class *crewletaiv1alp
 		case apierrors.IsNotFound(err):
 			found(crewletaiv1alpha1.ReasonGatewayNotFound, fmt.Sprintf("Gateway %s does not exist", key))
 		case err != nil:
-			return "", nil, fmt.Errorf("reading Gateway %s: %w", key, err)
+			return "", nil, false, fmt.Errorf("reading Gateway %s: %w", key, err)
 		}
 	}
-	return reason, findings, nil
+	return reason, findings, refusal.unserved, nil
 }
 
 // gatewayGVK is the kind the class's routes attach to, read as metadata.
@@ -185,6 +253,10 @@ func gatewayParents(class *crewletaiv1alpha1.EngineClass) []crewletaiv1alpha1.Ga
 func (r *EngineClassReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	b := ctrl.NewControllerManagedBy(mgr).
 		For(&crewletaiv1alpha1.EngineClass{}, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
+		// Whether a PerCompany class's prefix conflicts depends on the
+		// other classes there are (prefixConflict).
+		Watches(&crewletaiv1alpha1.EngineClass{}, handler.EnqueueRequestsFromMapFunc(r.perCompanyClasses),
+			builder.WithPredicates(createdOrDeleted())).
 		WatchesMetadata(&corev1.Secret{}, handler.EnqueueRequestsFromMapFunc(r.classesOf(func(class *crewletaiv1alpha1.EngineClass, obj client.Object) bool {
 			return slices.ContainsFunc(secretRefsOf(class), func(k secretref.Key) bool {
 				return k.Namespace == obj.GetNamespace() && k.Name == obj.GetName()
@@ -226,4 +298,22 @@ func (r *EngineClassReconciler) classesOf(
 		}
 		return requests
 	}
+}
+
+// perCompanyClasses maps a class's creation or deletion to every class with
+// namespaces mode PerCompany, whose prefix may conflict with it now, or no
+// longer.
+func (r *EngineClassReconciler) perCompanyClasses(ctx context.Context, _ client.Object) []reconcile.Request {
+	classes := &crewletaiv1alpha1.EngineClassList{}
+	if err := r.List(ctx, classes); err != nil {
+		logf.FromContext(ctx).Error(err, "Failed to list the EngineClasses a class change affects")
+		return nil
+	}
+	var requests []reconcile.Request
+	for i := range classes.Items {
+		if classes.Items[i].Spec.Namespaces.Mode == crewletaiv1alpha1.CompanyNamespacesPerCompany {
+			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&classes.Items[i])})
+		}
+	}
+	return requests
 }

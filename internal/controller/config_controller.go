@@ -43,7 +43,9 @@ const engineRetryInterval = 10 * time.Second
 // into the engine's secret store, has the engine dry-run it, and applies it
 // as one revision, or reports on the object at fault why it cannot. It owns
 // the Company's SecretsSynced and ConfigApplied conditions and status.config,
-// and the whole status of every part; the Company's other status fields are
+// the conditions read from the engine (EngineHealthy, IdentityClaimed,
+// OperateServed, UsageTotalsReported) and status.usageTotals, and the whole
+// status of every part; the Company's other status fields are
 // the CompanyReconciler's. Both write the Company's status with a merge patch
 // under an optimistic lock, re-reading it on a conflict, so neither
 // overwrites what the other wrote.
@@ -59,6 +61,11 @@ type CompanyConfigReconciler struct {
 	// Engines finds each Company's engine.
 	Engines EngineResolver
 
+	// OperatorNamespace is the namespace the operator runs in, where it
+	// keeps the credentials of a Company whose class publishes no access
+	// token (credentialsKey); conditions name the Secrets there.
+	OperatorNamespace string
+
 	// Recorder records the events the reconciler emits on Companies.
 	Recorder events.EventRecorder
 
@@ -66,9 +73,14 @@ type CompanyConfigReconciler struct {
 	// at again with nothing having changed. Zero is driftCheckInterval.
 	ResyncInterval time.Duration
 
-	changes  changeClock
-	pending  pendingApplies
-	settling placementSettling
+	// UsageTotalsInterval is how often a Company's usage totals are read from
+	// its engine. Zero is usageTotalsInterval.
+	UsageTotalsInterval time.Duration
+
+	changes    changeClock
+	pending    pendingApplies
+	settling   placementSettling
+	usagePolls usageSchedule
 	// now is the clock the apply deadline is measured with; nil is the
 	// wall clock.
 	now func() time.Time
@@ -100,6 +112,7 @@ func (r *CompanyConfigReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 			r.changes.forget(req.NamespacedName)
 			r.pending.forget(req.NamespacedName)
 			r.settling.forget(req.NamespacedName)
+			r.usagePolls.forget(req.NamespacedName)
 			return ctrl.Result{}, r.orphan(ctx, req.NamespacedName)
 		}
 		return ctrl.Result{}, fmt.Errorf("reading Company %s: %w", req.NamespacedName, err)
@@ -110,6 +123,7 @@ func (r *CompanyConfigReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		r.changes.forget(req.NamespacedName)
 		r.pending.forget(req.NamespacedName)
 		r.settling.forget(req.NamespacedName)
+		r.usagePolls.forget(req.NamespacedName)
 		return ctrl.Result{}, nil
 	}
 	// Before anything is rendered: a burst is often an object and what it

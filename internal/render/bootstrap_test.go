@@ -1,7 +1,9 @@
 package render
 
 import (
+	"bytes"
 	"cmp"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"maps"
@@ -63,6 +65,17 @@ type bootstrapCase struct {
 	// dictation is the class's dictation, which a case rendered from
 	// another's input gives that input's class.
 	dictation v1alpha1.DictationSettings
+	// founder is the Company's founder seed.
+	founder *FounderInvitation
+	// accessToken is the class's spec.accessToken, which a case rendered
+	// from another's input gives that input's class.
+	accessToken v1alpha1.AccessTokenPolicy
+	// operate is the class's operate grant, which a case rendered from
+	// another's input gives that input's class, with testOperateCredential.
+	operate []string
+	// platformMail is whether the data pod hands its platform mail to a
+	// relay, with testPlatformMail's key.
+	platformMail bool
 	// advisories are the advisories Crewlet's validator gives the Tier A,
 	// about a choice of the platform's that the render carries through.
 	advisories []advisory
@@ -84,7 +97,7 @@ var advisoryArtifactsSameSite = advisory{path: "api.artifacts.external_url", say
 const (
 	nimbusAPI       = "https://nimbus.api.example.com"
 	nimbusHooks     = "https://nimbus.hooks.example.com"
-	nimbusArtifacts = "https://{artifact}.nimbus.crewletusercontent.example"
+	nimbusArtifacts = "https://{artifact}.nimbus.usercontent.example"
 )
 
 // caseNATS is the bootstrap case of the defaults: a class whose object store
@@ -127,7 +140,7 @@ func bootstrapCases() []bootstrapCase {
 		{
 			name: "route-origin", from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
 			external: "https://crewlet.sso.example.com/nimbus", origins: []string{nimbusAPI},
-			artifacts:  "https://artifacts.crewletusercontent.example",
+			artifacts:  "https://artifacts.usercontent.example",
 			advisories: []advisory{advisoryNoTrustedProxy},
 		},
 		// The https route of a class that names the proxies in front of
@@ -157,8 +170,64 @@ func bootstrapCases() []bootstrapCase {
 			name: "dictation", from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
 			dictation: testDictation,
 		},
+		// A Company that seeds its first person.
+		{
+			name: caseFounder, from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
+			founder: &testFounder,
+		},
+		// A class that publishes no access token, whose company seeds its
+		// first person: the engine knows the operator's token alone.
+		{
+			name: caseNoAccessToken, from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
+			founder: &testFounder, accessToken: v1alpha1.AccessTokenNone,
+		},
+		// A class that grants the operator the operate routes.
+		{
+			name: caseOperate, from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
+			operate: testOperateSources,
+		},
+		// A class that hands its companies' platform mail to a relay, which
+		// needs a company reached over https.
+		{
+			name: "platform-mail", from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
+			external: nimbusAPI, public: nimbusHooks, platformMail: true,
+			advisories: []advisory{advisoryNoTrustedProxy},
+		},
 	}
 }
+
+// caseFounder is the bootstrap case whose Company seeds its first person, and
+// the seat that person holds.
+const caseFounder = "founder"
+
+// The keys of api.auth.founder that a test reads or sets as written.
+const (
+	founderEmail        = "email"
+	founderInvitationID = "invitation_id"
+)
+
+// testFounder is the founder seed of that case: a link secret of 32 bytes in
+// unpadded base64url, as the engine admits one.
+//
+//nolint:gosec // G101: a fixed test link of no company, whose secret is bytes 0 to 31.
+var testFounder = FounderInvitation{
+	Seat: caseFounder, Email: "founder@acme.example", InvitationID: "01937b6a-2f4c-7d8e-9a1b-2c3d4e5f6a7b",
+	Secret: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+}
+
+// caseNoAccessToken is the bootstrap case whose class publishes no access
+// token.
+const caseNoAccessToken = "no-access-token"
+
+// caseOperate is the bootstrap case whose class grants the operate routes.
+const caseOperate = "operate"
+
+// testOperateCredential is the operate credential of the cases whose class
+// grants the operate routes: 43 characters, as the operator mints one.
+const testOperateCredential = "test-operate-credential-0123456789abcdefghi"
+
+// testOperateSources are the operate grant's allowed sources in those cases.
+var testOperateSources = []string{"10.244.0.0/16", "fd00:10:244::/56"}
 
 // testDictation is a class's dictation with every limit set, inside Crewlet's
 // ranges, and a recognizer prepared on the data volume.
@@ -201,6 +270,20 @@ func (c *bootstrapCase) input(t *testing.T) *BootstrapInput {
 	}
 	if c.dictation != (v1alpha1.DictationSettings{}) {
 		in.Class.Spec.Dictation = c.dictation
+	}
+	if c.founder != nil {
+		founder := *c.founder
+		in.Founder = &founder
+	}
+	if c.operate != nil {
+		in.Class.Spec.Operate.AllowedSources = c.operate
+		in.OperateCredential = testOperateCredential
+	}
+	if c.accessToken != "" {
+		in.Class.Spec.AccessToken = c.accessToken
+	}
+	if c.platformMail {
+		in.PlatformMail = testPlatformMail()
 	}
 	return in
 }
@@ -458,8 +541,12 @@ func TestBootstrapServesAdminToBothTokens(t *testing.T) {
 					t.Errorf("token %s holds %v, want [admin]", token.ID, token.Grants)
 				}
 			}
-			if !slices.Equal(ids, []string{TokenOperator, TokenAccess}) {
-				t.Errorf("api.auth.tokens are %v, want [%s %s]", ids, TokenOperator, TokenAccess)
+			want := []string{TokenOperator, TokenAccess}
+			if !PublishesAccessToken(c.input(t).Class) {
+				want = want[:1]
+			}
+			if !slices.Equal(ids, want) {
+				t.Errorf("api.auth.tokens are %v, want %v", ids, want)
 			}
 		})
 	}
@@ -621,6 +708,53 @@ func TestBootstrapSignInFollowsTheClass(t *testing.T) {
 	}
 }
 
+// TestBootstrapSignsInThroughTheIssuerTheClassNames writes api.auth.oidc from
+// the class's issuer and the Company's own client id, and only for a Company
+// that names one: a class's issuer alone signs nobody in. A client id with no
+// issuer on the class, or at an address that is not https, is refused
+// (ErrIssuerSignInRefused): Crewlet refuses to start on either.
+func TestBootstrapSignsInThroughTheIssuerTheClassNames(t *testing.T) {
+	const issuer, client = "https://id.example.com", "acme-crewlet"
+	for _, c := range []struct {
+		name, issuer, client, external string
+		rendered, refused              bool
+	}{
+		{name: "neither"},
+		{name: "the class's issuer alone", issuer: issuer},
+		{name: "both, over https", issuer: issuer, client: client, external: nimbusAPI, rendered: true},
+		{name: "a client with no issuer on the class", client: client, external: nimbusAPI, refused: true},
+		{name: "both, over plain http", issuer: issuer, client: client, refused: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			in := bootstrapCases()[0].input(t)
+			in.Class.Spec.SignIn.OIDCIssuer = c.issuer
+			in.Company.Spec.SignIn.OIDCClientID = c.client
+			in.ExternalURL = cmp.Or(c.external, in.ExternalURL)
+			doc, err := Bootstrap(in)
+			if c.refused {
+				if !errors.Is(err, ErrIssuerSignInRefused) || !strings.Contains(err.Error(), in.Company.Name) {
+					t.Fatalf("Bootstrap() = %v, want ErrIssuerSignInRefused naming the Company", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			leaves := flatten(t, doc.YAML)
+			wantIssuer, wantClient := any(nil), any(nil)
+			if c.rendered {
+				wantIssuer, wantClient = issuer, client
+			}
+			if got := leaves["api.auth.oidc.issuer"]; got != wantIssuer {
+				t.Errorf("api.auth.oidc.issuer = %v, want %v", got, wantIssuer)
+			}
+			if got := leaves["api.auth.oidc.client_id"]; got != wantClient {
+				t.Errorf("api.auth.oidc.client_id = %v, want %v", got, wantClient)
+			}
+		})
+	}
+}
+
 // TestBootstrapLeavesAnUnsetSignInAsItWas holds a class that requires a second
 // factor, by saying nothing or saying Required, to the crewlet.yaml the
 // operator rendered before spec.signIn existed: the bootstrap Secret's hash
@@ -775,6 +909,123 @@ func TestSeatPodsCarryNoDictation(t *testing.T) {
 			}
 			if after.Hash != before.Hash {
 				t.Errorf("a seat pod's crewlet.yaml follows the class's dictation:\n%s", after.YAML)
+			}
+		})
+	}
+}
+
+// caseHTTPSRoute is the bootstrap case reached over the class's https route,
+// as a company whose mail a relay sends must be.
+const caseHTTPSRoute = "https-route"
+
+// httpsCase is the bootstrap case named caseHTTPSRoute.
+func httpsCase(t *testing.T) *bootstrapCase {
+	t.Helper()
+	cases := bootstrapCases()
+	for i := range cases {
+		if cases[i].name == caseHTTPSRoute {
+			return &cases[i]
+		}
+	}
+	t.Fatalf("no bootstrap case is named %s", caseHTTPSRoute)
+	return nil
+}
+
+// testPlatformMail is a relay and a key as the operator mints one: 32 hex
+// characters of id and 32 bytes of key.
+func testPlatformMail() *PlatformMail {
+	return &PlatformMail{
+		URL:   "http://mail-relay.mail.svc:8587/v1/mail",
+		KeyID: "6f1c0a9e2b7d4c3a8e5f1b2c3d4e5f60",
+		Key:   bytes.Repeat([]byte{0x5a}, 32),
+	}
+}
+
+// TestBootstrapGivesTheEngineItsPlatformMailKey holds the platform_mail block
+// to what the relay verifies: its address, the key's id and the key in
+// standard base64; and a class that relays nothing to a crewlet.yaml without
+// the block, so turning it on restarts no company of another class.
+func TestBootstrapGivesTheEngineItsPlatformMailKey(t *testing.T) {
+	in := httpsCase(t).input(t)
+	without, err := Bootstrap(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key := range flatten(t, without.YAML) {
+		if strings.HasPrefix(key, "platform_mail") {
+			t.Errorf("a data pod with no relay renders %s", key)
+		}
+	}
+
+	in.PlatformMail = testPlatformMail()
+	doc, err := Bootstrap(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]any{}
+	for key, value := range flatten(t, doc.YAML) {
+		if strings.HasPrefix(key, "platform_mail.") {
+			got[key] = value
+		}
+	}
+	want := map[string]any{
+		"platform_mail.url":    "http://mail-relay.mail.svc:8587/v1/mail",
+		"platform_mail.key_id": "6f1c0a9e2b7d4c3a8e5f1b2c3d4e5f60",
+		"platform_mail.key":    base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{0x5a}, 32)),
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("platform_mail renders %v, want %v", got, want)
+	}
+	if doc.Hash == without.Hash {
+		t.Error("a new key does not change the hash that rolls the data pod")
+	}
+}
+
+// TestBootstrapRefusesAPlatformMailKeyTheRelayWould holds the render to the
+// relay's bounds on a key, at each edge, and to an engine reached over https
+// on the default port, which every link a mail carries is built on.
+func TestBootstrapRefusesAPlatformMailKeyTheRelayWould(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		mail     func(*PlatformMail)
+		external string
+		valid    bool
+		refusal  error
+	}{
+		{name: "https on its default port named", mail: func(*PlatformMail) {}, external: "https://nimbus.example:443", valid: true},
+		{
+			name: "plain http", mail: func(*PlatformMail) {}, external: "http://nimbus.example",
+			refusal: ErrPlatformMailNotHTTPS,
+		},
+		{
+			name: "https on another port", mail: func(*PlatformMail) {}, external: "https://nimbus.example:8443",
+			refusal: ErrPlatformMailNotHTTPS,
+		},
+		{name: "the shortest id", mail: func(m *PlatformMail) { m.KeyID = strings.Repeat("a", 16) }, valid: true},
+		{name: "the longest id", mail: func(m *PlatformMail) { m.KeyID = strings.Repeat("9", 64) }, valid: true},
+		{name: "the longest key", mail: func(m *PlatformMail) { m.Key = make([]byte, 64) }, valid: true},
+		{name: "a short id", mail: func(m *PlatformMail) { m.KeyID = strings.Repeat("a", 15) }},
+		{name: "a long id", mail: func(m *PlatformMail) { m.KeyID = strings.Repeat("a", 65) }},
+		{name: "an id in capitals", mail: func(m *PlatformMail) { m.KeyID = strings.Repeat("A", 32) }},
+		{name: "an id with a dash", mail: func(m *PlatformMail) { m.KeyID = "6f1c0a9e-2b7d4c3a8e5f1b2c3d4e5f6" }},
+		{name: "a short key", mail: func(m *PlatformMail) { m.Key = make([]byte, 31) }},
+		{name: "a long key", mail: func(m *PlatformMail) { m.Key = make([]byte, 65) }},
+		{name: "no relay", mail: func(m *PlatformMail) { m.URL = "" }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			in := httpsCase(t).input(t)
+			in.PlatformMail = testPlatformMail()
+			c.mail(in.PlatformMail)
+			if c.external != "" {
+				in.ExternalURL = c.external
+			}
+			_, err := Bootstrap(in)
+			refusal := cmp.Or(c.refusal, ErrPlatformMailKeyInvalid)
+			if c.valid && err != nil {
+				t.Errorf("refused: %v", err)
+			}
+			if !c.valid && !errors.Is(err, refusal) {
+				t.Errorf("rendered, or refused for another reason than %v: %v", refusal, err)
 			}
 		})
 	}

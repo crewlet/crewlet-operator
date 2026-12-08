@@ -531,10 +531,35 @@ The operator generates two Secrets for every company and never rewrites them:
   `crewlet.ai/active-key-id` names the key that seals new writes.
 - `<company>-api-tokens`: the operator's own token and the one for the
   company's consumers, which is also published, with the API's address, in
-  the Secret `status.apiAccessSecretRef` names. A platform may supply this
+  the Secret `status.apiAccessSecretRef` names; a class whose `accessToken`
+  is `None` has the operator's alone, and no access Secret, and keeps it in
+  the operator's own namespace as `<company namespace>.<company>-api-tokens`
+  (so is the operate credential, as `<company namespace>.<company>-operate`),
+  out of every tenant's reach. A platform may supply this
   one too; each token must be at least 43 characters of base64, base64url
   or hex (32 random bytes: `openssl rand -base64 32`), or the pod is held
   back with `RuntimeReady=False APITokensInvalid`.
+
+And a third while the company's class sets `spec.operate`:
+
+- `<company>-operate`: the credential that opens the engine's operate routes
+  to the operator, under `credential`, whose SHA-256 alone the engine's
+  `crewlet.yaml` holds. A platform may supply it, derived from a key in its
+  own secret store, say; it must be at least 43 characters of base64,
+  base64url or hex and none of the API tokens, or the pod is held back with
+  `RuntimeReady=False OperateCredentialInvalid`
+  ([The operate grant](../concepts/runtime.md#the-operate-grant)).
+
+And, while the company's class sets `spec.platformMail`, one outside the
+company's namespaces:
+
+- `<company namespace>.<company>` in the mail relay's namespace (the class's
+  `keysNamespace`): the keys the relay accepts from the company's engine,
+  each under its id, of which the engine's `crewlet.yaml` holds the active
+  one. The operator mints, rotates and deletes them; deleting the Secret, or
+  a key's entry, has it mint a new key and roll the data pod, which is how a
+  key that leaked is replaced at once
+  ([Platform mail](../concepts/runtime.md#platform-mail)).
 
 Deleting the tokens Secret makes the operator generate new tokens and roll
 the data pod; consumers then read the new one from the access Secret. The
@@ -584,9 +609,11 @@ onto the new keyring
 | `SecretTooLarge` | The value is over the 64 KiB the engine's secret store accepts. |
 | `SecretsSynced=False EngineUnavailable` | The values could not be written to the engine; the message says why. The operator retries. |
 | `SecretsSynced=Unknown NotManaged` | The management policy keeps the operator out of the engine's secret store (`Observe`, and `Seed` once seeded). |
-| `RuntimeReady=False SecretNotFound` | A Secret the EngineClass references for the pods is missing in the platform's namespace, or the Company's `spec.objects.credentialsSecretRef` is. |
+| `RuntimeReady=False SecretNotFound` | A Secret the EngineClass references for the pods is missing in the platform's namespace, or the Company's `spec.objects.credentialsSecretRef` or `spec.founder.invitationSecretRef` is, or holds no value under a key the pods need. |
+| `RuntimeReady=False FounderSeedInvalid` | The Secret `spec.founder.invitationSecretRef` names holds an address, a link id or a link secret the engine would refuse or never admit; the message says which, and none of the values. |
 | `RuntimeReady=False ObjectCredentialsInvalid` | A key of the Company's `spec.objects.credentialsSecretRef` holds a `${NAME}` reference, which Crewlet would replace from the pod's environment; the message names the Secret and the key. |
 | `RuntimeReady=False APITokensInvalid` | A supplied `<company>-api-tokens` lacks a token or holds one the engine should not be guarded by; the message says which. |
+| `RuntimeReady=False OperateCredentialInvalid` | A supplied `<company>-operate` lacks its credential, holds one the operate routes should not be guarded by, or holds an API token; the message says which. |
 | `Integration` `Healthy=False CheckFailed` | The engine reached the vendor and the credential did not work; the message carries the vendor's answer. |
 | `ResolvedRefs=False SecretValueEmpty` | A Secret key the object gives a tool server or a seat's executor run holds an empty value, under a key no `optionalKeys` lists: the object is applied, and the engine does not start the server, or starts each run without the value, until the key holds a value. The message names the Secret, the key, the variable, and the `optionalKeys` that could list it where Crewlet offers one: never for a Seat's or a Unit's value for a tool server, the identity the seat's instance acts as. The Company's own setup steps say it in `SecretsSynced`. |
 | `Seat` `ResolvedRefs=False NoProvisioner` | The Seat names a provisioned credential, and no Integration of its company has `provisioning: Engine` to create it. The seat is applied; until one does, the engine starts none of its tool servers that take the value, unless the MCPServer's `optionalKeys` lets them go without it, and its executor runs and its chat app run without it. |

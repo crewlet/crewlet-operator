@@ -124,6 +124,16 @@ test-e2e: setup-test-e2e manifests generate fmt vet kubectl ## Run the e2e suite
 		go test -tags=e2e ./test/e2e/ -v -ginkgo.v -timeout 60m
 	$(MAKE) cleanup-test-e2e
 
+# test/e2e/box-pods.sh, on the e2e suite's cluster: a company's engine starts
+# its boxes as pods, and the run checks what admits, refuses and counts them.
+# BOX_ADMISSION optionally names a kustomization of a platform's own admission
+# for box pods, applied before the company (the script lists the rest).
+.PHONY: test-e2e-box-pods
+test-e2e-box-pods: setup-test-e2e kubectl kustomize ## Run a company's box pods on a kind cluster and check what admits, refuses and counts them, then delete the cluster (left in place when a check fails).
+	PATH="$(LOCALBIN):$$PATH" KIND="$(KIND)" KUBECTL="$(KUBECTL)" KUSTOMIZE="$(KUSTOMIZE)" KIND_CLUSTER=$(KIND_CLUSTER) \
+		CREWLET_IMG="$(CREWLET_IMG)" test/e2e/box-pods.sh
+	$(MAKE) cleanup-test-e2e
+
 .PHONY: cleanup-test-e2e
 cleanup-test-e2e: kind ## Delete the kind cluster used by the e2e suite.
 	@"$(KIND)" delete cluster --name $(KIND_CLUSTER)
@@ -211,9 +221,13 @@ signoff-test: ## Run the sign-off gate's own test suite.
 
 ##@ Build
 
+# Contributors build on macOS too: code that compiles on Linux alone (a
+# syscall only Linux has, with no build constraint) fails here, not on their
+# machines.
 .PHONY: build
-build: manifests generate fmt vet ## Build the manager binary into bin/manager.
+build: manifests generate fmt vet ## Build the manager binary into bin/manager, and every package of both modules for macOS.
 	go build -o bin/manager ./cmd
+	@for m in $(GO_MODULES); do (cd $$m && GOOS=darwin go build ./...); done
 
 .PHONY: run
 run: manifests generate fmt vet ## Run the manager from your host against the current kubeconfig.

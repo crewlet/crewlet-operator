@@ -57,9 +57,8 @@ spec:
           long session as its built-in tools' own, so a run continuing the session
           would lose them. So is the name browser: Crewlet gives a seat's own browser
           that name in the seat's box, where a server called the same would be
-          replaced by it, and refuses such a server in every company document,
-          though no Seat of v1alpha1 has a browser, which runs only in Crewlet's
-          container cell.
+          replaced by it, and refuses such a server in every company document
+          (a Seat's spec.sandbox.browser).
         properties:
           apiVersion:
             description: |-

@@ -57,7 +57,9 @@ func TestEngineClassDefaults(t *testing.T) {
 		{"exposure.api.mode", s.Exposure.API.Mode, v1.APIExposureClusterInternal},
 		{"exposure.artifacts.mode", s.Exposure.Artifacts.Mode, v1.ArtifactExposureNone},
 		{"networkPolicy.mode", s.NetworkPolicy.Mode, v1.NetworkPolicyIsolated},
+		{"namespaces.mode", s.Namespaces.Mode, v1.CompanyNamespacesShared},
 		{"seatPools", s.SeatPools, v1.SeatPoolSettings{Policy: v1.SeatPoolsForbidden}},
+		{"accessToken", s.AccessToken, v1.AccessTokenPublish},
 	} {
 		if !equal(c.got, c.want) {
 			t.Errorf("%s defaulted to %v, want %v", c.field, c.got, c.want)
@@ -581,10 +583,11 @@ func TestEngineClassExposure(t *testing.T) {
 		})
 	}
 	const (
-		apiHost           = "{{uid}}.api.internal.example.com"
-		artifactsHost     = "{{uid}}.crewletusercontent.example"
-		msgTrustedProxies = "trustedProxies must be canonical CIDRs"
-		msgArtifactsHost  = "artifacts.hostname must differ from api.hostname and webhooks.hostname, " +
+		apiHost              = "{{uid}}.api.internal.example.com"
+		artifactsHost        = "{{uid}}.usercontent.example"
+		msgAPIHostNeedsRoute = "webhooks.mode APIHost needs api.mode Gateway or Ingress"
+		msgTrustedProxies    = "trustedProxies must be canonical CIDRs"
+		msgArtifactsHost     = "artifacts.hostname must differ from api.hostname and webhooks.hostname, " +
 			"and neither may be under it"
 	)
 
@@ -736,6 +739,59 @@ func TestEngineClassExposure(t *testing.T) {
 				apiGatewayHost(webhookHost)(c)
 			},
 			want: "webhooks.hostname and api.hostname must differ",
+		},
+		// Webhooks on the API's host: the one host takes both, so the
+		// webhooks name no host or route of their own.
+		{
+			name: "webhooks on the host of an API Gateway route are accepted",
+			mutate: func(c *v1.EngineClass) {
+				webhooks(v1.WebhookExposure{Mode: v1.WebhookExposureAPIHost})(c)
+				apiGatewayHost(apiHost)(c)
+			},
+		},
+		{
+			name: "webhooks on the host of an API Ingress are accepted",
+			mutate: func(c *v1.EngineClass) {
+				webhooks(v1.WebhookExposure{Mode: v1.WebhookExposureAPIHost})(c)
+				api(v1.APIExposure{Mode: v1.APIExposureIngress, Ingress: ingressWithTLS("{{name}}-api-tls"), Hostname: apiHost})(c)
+			},
+		},
+		{
+			name:   "webhooks on the API's host with no API route are refused",
+			mutate: webhooks(v1.WebhookExposure{Mode: v1.WebhookExposureAPIHost}),
+			want:   msgAPIHostNeedsRoute,
+		},
+		{
+			name: "webhooks on the API's host under an explicit ClusterInternal API are refused",
+			mutate: func(c *v1.EngineClass) {
+				webhooks(v1.WebhookExposure{Mode: v1.WebhookExposureAPIHost})(c)
+				api(v1.APIExposure{Mode: v1.APIExposureClusterInternal})(c)
+			},
+			want: msgAPIHostNeedsRoute,
+		},
+		{
+			name: "webhooks on the API's host with a hostname of their own are refused",
+			mutate: func(c *v1.EngineClass) {
+				webhooks(v1.WebhookExposure{Mode: v1.WebhookExposureAPIHost, Hostname: webhookHost})(c)
+				apiGatewayHost(apiHost)(c)
+			},
+			want: msgHostnameMode,
+		},
+		{
+			name: "webhooks on the API's host with Gateways of their own are refused",
+			mutate: func(c *v1.EngineClass) {
+				webhooks(v1.WebhookExposure{Mode: v1.WebhookExposureAPIHost, Gateway: gatewayExposure()})(c)
+				apiGatewayHost(apiHost)(c)
+			},
+			want: msgGatewayMode,
+		},
+		{
+			name: "webhooks on the API's host with an Ingress of their own are refused",
+			mutate: func(c *v1.EngineClass) {
+				webhooks(v1.WebhookExposure{Mode: v1.WebhookExposureAPIHost, Ingress: ingressWithTLS("{{name}}-tls")})(c)
+				apiGatewayHost(apiHost)(c)
+			},
+			want: msgIngressMode,
 		},
 		{
 			name:   "an API Gateway without gateway is refused",
@@ -902,13 +958,58 @@ func TestEngineClassExposure(t *testing.T) {
 			want:   "origins is allowed with modes Gateway and Ingress only",
 		},
 		{
+			name: "External artifacts without forwarders and no network policy are accepted",
+			mutate: func(c *v1.EngineClass) {
+				c.Spec.NetworkPolicy = v1.NetworkPolicySettings{Mode: v1.NetworkPolicyNone}
+				c.Spec.Exposure.Artifacts = v1.ArtifactExposure{Mode: v1.ArtifactExposureExternal}
+			},
+		},
+		{
+			// Under Isolated the artifact port admits only where artifacts
+			// arrive from; with no forwarder named it admits nobody.
+			name:   "Isolated External artifacts without forwarders are refused",
+			mutate: artifacts(v1.ArtifactExposure{Mode: v1.ArtifactExposureExternal}),
+			want:   "networkPolicy Isolated with External artifacts needs artifacts.external.forwarders",
+		},
+		{
+			name: "artifact forwarders with no network policy are refused",
+			mutate: func(c *v1.EngineClass) {
+				c.Spec.NetworkPolicy = v1.NetworkPolicySettings{Mode: v1.NetworkPolicyNone}
+				c.Spec.Exposure.Artifacts = v1.ArtifactExposure{Mode: v1.ArtifactExposureExternal, External: v1.ExternalExposure{
+					Forwarders: []v1.NetworkPolicyPeer{{NamespaceSelector: &metav1.LabelSelector{}}},
+				}}
+			},
+			want: "artifacts.external.forwarders apply to networkPolicy mode Isolated only",
+		},
+		{
+			name: "External artifacts with their forwarders are accepted",
+			mutate: artifacts(v1.ArtifactExposure{Mode: v1.ArtifactExposureExternal, External: v1.ExternalExposure{
+				Forwarders: []v1.NetworkPolicyPeer{{NamespaceSelector: &metav1.LabelSelector{
+					MatchLabels: map[string]string{corev1.LabelMetadataName: "edge"},
+				}}},
+			}}),
+		},
+		{
+			name: "artifacts external with mode Gateway is refused",
+			mutate: artifacts(v1.ArtifactExposure{
+				Mode: v1.ArtifactExposureGateway, Gateway: gatewayExposure(), Hostname: artifactsHost,
+				External: v1.ExternalExposure{Forwarders: []v1.NetworkPolicyPeer{{NamespaceSelector: &metav1.LabelSelector{}}}},
+			}),
+			want: "external is allowed with mode External only",
+		},
+		{
+			name:   "an artifacts hostname with mode External is refused",
+			mutate: artifacts(v1.ArtifactExposure{Mode: v1.ArtifactExposureExternal, Hostname: artifactsHost}),
+			want:   msgHostnameMode,
+		},
+		{
 			name:   "an artifacts hostname ending in a number is refused",
 			mutate: artifactsGatewayHost("{{uid}}.123"),
 			want:   "hostname may not end in a label that is a number",
 		},
 		{
 			name:   "an artifacts hostname shared by two companies is refused",
-			mutate: artifactsGatewayHost("{{name}}-{{namespace}}.crewletusercontent.example"),
+			mutate: artifactsGatewayHost("{{name}}-{{namespace}}.usercontent.example"),
 			want:   "hostname must contain {{uid}}",
 		},
 		{
@@ -1152,7 +1253,7 @@ func TestEngineClassSeatPools(t *testing.T) {
 		{
 			name:   "a negative maxPods is refused",
 			mutate: pools(v1.SeatPoolSettings{Policy: v1.SeatPoolsAllowed, MaxPods: -1}),
-			want:   "should be greater than or equal to 1",
+			want:   msgBelowOne,
 		},
 		{
 			name:   "Allowed without maxPods is refused",
@@ -1608,6 +1709,7 @@ func TestEngineClassSignIn(t *testing.T) {
 		return func(c *v1.EngineClass) { c.Spec.SignIn = s }
 	}
 	const msgAcceptInsecure = "acceptInsecure applies to secondFactor Optional only"
+	const msgIssuer = "oidcIssuer must be an https URL with a host and no query, fragment or user information"
 	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
 		{name: "a class that says nothing about sign-in is accepted"},
 		{name: "Required is accepted", mutate: signIn(v1.SignInSettings{SecondFactor: v1.SecondFactorRequired})},
@@ -1667,6 +1769,44 @@ func TestEngineClassSignIn(t *testing.T) {
 			mutate: signIn(v1.SignInSettings{SecondFactor: "optional"}),
 			want:   `spec.signIn.secondFactor: Unsupported value: "optional"`,
 		},
+		{
+			name:   "an https issuer is accepted",
+			mutate: signIn(v1.SignInSettings{OIDCIssuer: "https://id.example.com/tenant/"}),
+		},
+		{
+			name:   "an issuer with a week's sessions is accepted",
+			mutate: signIn(v1.SignInSettings{OIDCIssuer: "https://id.example.com", MaxSessionLifetimeSeconds: 604800}),
+		},
+		{
+			name:   "a plain http issuer is refused",
+			mutate: signIn(v1.SignInSettings{OIDCIssuer: "http://id.example.com"}),
+			want:   msgIssuer,
+		},
+		{
+			name:   "an issuer with a query is refused",
+			mutate: signIn(v1.SignInSettings{OIDCIssuer: "https://id.example.com/?tenant=acme"}),
+			want:   msgIssuer,
+		},
+		{
+			name:   "an issuer with user information is refused",
+			mutate: signIn(v1.SignInSettings{OIDCIssuer: "https://ops@id.example.com"}),
+			want:   msgIssuer,
+		},
+		{
+			name:   "an internationalized issuer not in its ASCII form is refused",
+			mutate: signIn(v1.SignInSettings{OIDCIssuer: "https://émetteur.example.com"}),
+			want:   "spec.signIn.oidcIssuer in body should match",
+		},
+		{
+			name:   "an issuer with a space is refused",
+			mutate: signIn(v1.SignInSettings{OIDCIssuer: "https://id.example.com/a b"}),
+			want:   "spec.signIn.oidcIssuer in body should match",
+		},
+		{
+			name:   "an issuer with sessions past a week is refused",
+			mutate: signIn(v1.SignInSettings{OIDCIssuer: "https://id.example.com", MaxSessionLifetimeSeconds: 604801}),
+			want:   "with oidcIssuer, maxSessionLifetimeSeconds may be at most 604800",
+		},
 	})
 }
 
@@ -1694,6 +1834,146 @@ const msgDictationIdle = "idleSeconds (15 unset) may be no longer than sessionSe
 // msgRecognizerDirBytes is the start of the rule holding recognizerDir to the
 // 4096 bytes Crewlet counts it in, once trimmed.
 const msgRecognizerDirBytes = "recognizerDir may be at most 4096 bytes once trimmed"
+
+// msgNumericLinkDomain is the rule that keeps an address out of a class's
+// allowedLinkDomains.
+const msgNumericLinkDomain = "allowedLinkDomains may not end in a numeric label"
+
+// exampleDomain is a link domain a class allows, and msgLinkDomainShape the
+// start of the refusal of one that is no domain of two labels or more.
+const (
+	exampleDomain      = "example.com"
+	msgLinkDomainShape = "spec.platformMail.allowedLinkDomains[0] in body should match"
+)
+
+// relayNamespace is where the platform mail relay of the cases runs.
+const relayNamespace = "mail"
+
+// TestEngineClassPlatformMail holds spec.platformMail to an address the engine
+// can post to and a relay's namespace, and a rotation no shorter than a day,
+// since each one restarts the class's data pods.
+func TestEngineClassPlatformMail(t *testing.T) {
+	const (
+		relay         = "http://mail-relay.mail.svc:8587/v1/mail"
+		msgRelayURL   = "url must be an absolute http or https URL"
+		msgRelayQuery = "url may not carry a query or a fragment"
+	)
+	linkDomains := []string{exampleDomain}
+	mail := func(m v1.PlatformMailSettings) func(*v1.EngineClass) {
+		return func(c *v1.EngineClass) { c.Spec.PlatformMail = m }
+	}
+	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
+		{
+			name: "a relay with a daily rotation is accepted",
+			mutate: mail(v1.PlatformMailSettings{
+				URL: relay, KeysNamespace: relayNamespace, AllowedLinkDomains: linkDomains, KeyRotationSeconds: 86400,
+			}),
+		},
+		{
+			name: "a relay over https is accepted",
+			mutate: mail(v1.PlatformMailSettings{
+				URL: "https://mail.example/v1/mail", KeysNamespace: relayNamespace, AllowedLinkDomains: linkDomains,
+			}),
+		},
+		{
+			name: "an address that is no URL is refused",
+			mutate: mail(v1.PlatformMailSettings{
+				URL: "mail-relay.mail.svc", KeysNamespace: relayNamespace, AllowedLinkDomains: linkDomains,
+			}),
+			want: msgRelayURL,
+		},
+		{
+			name: "an address of another scheme is refused",
+			mutate: mail(v1.PlatformMailSettings{
+				URL: "smtp://mail.example", KeysNamespace: relayNamespace, AllowedLinkDomains: linkDomains,
+			}),
+			want: msgRelayURL,
+		},
+		{
+			name:   "no relay namespace is refused",
+			mutate: mail(v1.PlatformMailSettings{URL: relay, AllowedLinkDomains: linkDomains}),
+			want:   "spec.platformMail.keysNamespace: Required value",
+		},
+		{
+			name:   "a relay namespace that is no namespace's name is refused",
+			mutate: mail(v1.PlatformMailSettings{URL: relay, KeysNamespace: "Mail"}),
+			want:   "spec.platformMail.keysNamespace in body should match",
+		},
+		{
+			name:   "no address is refused",
+			mutate: mail(v1.PlatformMailSettings{KeysNamespace: relayNamespace, AllowedLinkDomains: linkDomains}),
+			want:   "spec.platformMail.url: Required value",
+		},
+		{
+			name: "an address with a query is refused",
+			mutate: mail(v1.PlatformMailSettings{
+				URL: relay + "?company=acme", KeysNamespace: relayNamespace, AllowedLinkDomains: linkDomains,
+			}),
+			want: msgRelayQuery,
+		},
+		{
+			name: "an address with a fragment is refused",
+			mutate: mail(v1.PlatformMailSettings{
+				URL: relay + "#mail", KeysNamespace: relayNamespace, AllowedLinkDomains: linkDomains,
+			}),
+			want: msgRelayQuery,
+		},
+		{
+			name:   "no allowed link domain is refused",
+			mutate: mail(v1.PlatformMailSettings{URL: relay, KeysNamespace: relayNamespace}),
+			want:   "spec.platformMail.allowedLinkDomains: Required value",
+		},
+		{
+			name: "a link domain that is no domain is refused",
+			mutate: mail(v1.PlatformMailSettings{
+				URL: relay, KeysNamespace: relayNamespace, AllowedLinkDomains: []string{"*.example.com"},
+			}),
+			want: msgLinkDomainShape,
+		},
+		{
+			name: "a link domain in capitals is refused",
+			mutate: mail(v1.PlatformMailSettings{
+				URL: relay, KeysNamespace: relayNamespace, AllowedLinkDomains: []string{"Example.com"},
+			}),
+			want: msgLinkDomainShape,
+		},
+		{
+			name: "a single-label link domain is refused",
+			mutate: mail(v1.PlatformMailSettings{
+				URL: relay, KeysNamespace: relayNamespace, AllowedLinkDomains: []string{"com"},
+			}),
+			want: msgLinkDomainShape,
+		},
+		{
+			name: "an address as a link domain is refused",
+			mutate: mail(v1.PlatformMailSettings{
+				URL: relay, KeysNamespace: relayNamespace, AllowedLinkDomains: []string{"10.0.0.1"},
+			}),
+			want: msgNumericLinkDomain,
+		},
+		{
+			name: "a link domain ending in a numeric label is refused",
+			mutate: mail(v1.PlatformMailSettings{
+				URL: relay, KeysNamespace: relayNamespace, AllowedLinkDomains: []string{exampleDomain, "123.456"},
+			}),
+			want: msgNumericLinkDomain,
+		},
+		{
+			name: "link domains of several labels, with digits before the last, are accepted",
+			mutate: mail(v1.PlatformMailSettings{
+				URL: relay, KeysNamespace: relayNamespace,
+				AllowedLinkDomains: []string{exampleDomain, "a.b.example.org", "1password.com"},
+			}),
+		},
+		{
+			name: "a rotation shorter than a day is refused",
+			mutate: mail(v1.PlatformMailSettings{
+				URL: relay, KeysNamespace: relayNamespace, AllowedLinkDomains: linkDomains, KeyRotationSeconds: 86399,
+			}),
+			want: "spec.platformMail.keyRotationSeconds in body should be greater than or equal to 86400",
+		},
+	})
+}
 
 // TestEngineClassDictation covers each rule of spec.dictation at its bounds:
 // the ranges, the idle cut within the length (each unset read at Crewlet's
@@ -1810,6 +2090,91 @@ func TestEngineClassDictation(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect(t, k8sClient.Create(ctx, empty), "spec.dictation in body should have at least 1 properties")
+}
+
+// TestEngineClassOperate covers spec.operate: the blocks the operator's pods
+// call from, each a canonical CIDR narrower than /0, as Crewlet takes
+// operate.allowed_sources (TestContractOperateAllowedSources); and an empty
+// block, which would grant the routes to nobody, is refused.
+func TestEngineClassOperate(t *testing.T) {
+	const msgSources = "allowedSources must be canonical CIDRs"
+	operate := func(sources ...string) func(*v1.EngineClass) {
+		return func(c *v1.EngineClass) { c.Spec.Operate = v1.OperateSettings{AllowedSources: sources} }
+	}
+	const (
+		apiHost   = "{{uid}}.api.internal.example.com"
+		msgRouted = "operate with an API route (exposure.api mode Gateway or Ingress) needs exposure.trustedProxies"
+	)
+	gatewayAPI := v1.APIExposure{Mode: v1.APIExposureGateway, Gateway: gatewayExposure(), Hostname: apiHost}
+	ingressAPI := v1.APIExposure{
+		Mode: v1.APIExposureIngress, Ingress: ingressWithTLS("{{name}}-api-tls"), Hostname: apiHost,
+	}
+	proxies := []string{"10.244.12.0/24"}
+	// routed grants the operate routes to the operator's node pool beside an
+	// API route, with the trusted proxies given.
+	routed := func(api v1.APIExposure, trusted []string) func(*v1.EngineClass) {
+		return func(c *v1.EngineClass) {
+			c.Spec.Operate = v1.OperateSettings{AllowedSources: []string{"10.244.20.0/24"}}
+			c.Spec.Exposure.API = api
+			c.Spec.Exposure.TrustedProxies = trusted
+		}
+	}
+	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
+		{name: "IPv4 and IPv6 pod networks are accepted", mutate: operate("10.244.0.0/16", "fd00:10:244::/56")},
+		{name: "an address without a prefix is refused", mutate: operate("10.0.0.7"), want: msgSources},
+		{name: "a block with host bits set is refused", mutate: operate("10.0.0.7/8"), want: msgSources},
+		{name: "every IPv4 address is refused", mutate: operate("0.0.0.0/0"), want: msgSources},
+		{name: "every IPv6 address is refused", mutate: operate("::/0"), want: msgSources},
+		{name: "a repeated block is refused", mutate: operate("10.244.0.0/16", "10.244.0.0/16"), want: "Duplicate value"},
+		{
+			name:   "a grant beside a Gateway API route without trusted proxies is refused",
+			mutate: routed(gatewayAPI, nil),
+			want:   msgRouted,
+		},
+		{
+			name:   "a grant beside an Ingress API route without trusted proxies is refused",
+			mutate: routed(ingressAPI, nil),
+			want:   msgRouted,
+		},
+		{name: "a grant beside a Gateway API route with trusted proxies is accepted", mutate: routed(gatewayAPI, proxies)},
+		{name: "a grant beside an Ingress API route with trusted proxies is accepted", mutate: routed(ingressAPI, proxies)},
+	})
+
+	content, err := runtime.DefaultUnstructuredConverter.ToUnstructured(
+		engineClass("", namespacePrefix(newNamespace(t))+"-empty-operate"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty := &unstructured.Unstructured{Object: content}
+	empty.SetGroupVersionKind(v1.GroupVersion.WithKind("EngineClass"))
+	if err := unstructured.SetNestedMap(empty.Object, map[string]any{}, "spec", "operate"); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, k8sClient.Create(ctx, empty), "spec.operate.allowedSources: Required value")
+}
+
+// TestEngineClassAccessToken covers spec.accessToken: Publish and None, and
+// nothing else.
+func TestEngineClassAccessToken(t *testing.T) {
+	policy := func(p v1.AccessTokenPolicy) func(*v1.EngineClass) {
+		return func(c *v1.EngineClass) { c.Spec.AccessToken = p }
+	}
+	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
+		{name: "Publish is accepted", mutate: policy(v1.AccessTokenPublish)},
+		{
+			name: "None with the operate grant is accepted",
+			mutate: func(c *v1.EngineClass) {
+				policy(v1.AccessTokenNone)(c)
+				c.Spec.Operate = v1.OperateSettings{AllowedSources: []string{"10.244.20.0/24"}}
+			},
+		},
+		{
+			name:   "None without the operate grant is refused",
+			mutate: policy(v1.AccessTokenNone),
+			want:   "accessToken None needs operate",
+		},
+		{name: "another value is refused", mutate: policy("Hidden"), want: "spec.accessToken: Unsupported value"},
+	})
 }
 
 // TestEngineClassFloorFollowsTheObjects covers the floor on a class's data
@@ -2050,4 +2415,171 @@ func awaitAdmission(t *testing.T, class *v1.EngineClass, admitted bool) {
 		}
 		time.Sleep(250 * time.Millisecond)
 	}
+}
+
+// TestEngineClassBackup covers spec.backup: it needs the operate grant, a
+// maximum age longer than the interval, both within their bounds, a shipper
+// image, and no shipper variable the operator sets.
+func TestEngineClassBackup(t *testing.T) {
+	backup := func(mutate ...func(*v1.BackupSettings)) func(*v1.EngineClass) {
+		return func(c *v1.EngineClass) {
+			c.Spec.Operate = v1.OperateSettings{AllowedSources: []string{"10.244.30.0/24"}}
+			c.Spec.Backup = v1.BackupSettings{IntervalSeconds: 86400, MaxAgeSeconds: 129600,
+				Shipper: v1.BackupShipper{Image: "registry.example.com/shipper:v1",
+					Env: []v1.BackupShipperEnvVar{{Name: "BACKUP_BUCKET", Value: "backups"}}}}
+			for _, m := range mutate {
+				m(&c.Spec.Backup)
+			}
+		}
+	}
+	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
+		{name: "a daily backup through the operate grant is accepted", mutate: backup()},
+		{
+			name:   "a backup without the operate grant is refused",
+			mutate: func(c *v1.EngineClass) { backup()(c); c.Spec.Operate = v1.OperateSettings{} },
+			want:   "backup needs operate",
+		},
+		{
+			name:   "a maximum age no longer than the interval is refused",
+			mutate: backup(func(b *v1.BackupSettings) { b.MaxAgeSeconds = b.IntervalSeconds }),
+			want:   "maxAgeSeconds must be longer than intervalSeconds",
+		},
+		{
+			name:   "an interval under 15 minutes is refused",
+			mutate: backup(func(b *v1.BackupSettings) { b.IntervalSeconds = 60 }),
+			want:   "spec.backup.intervalSeconds: Invalid value",
+		},
+		{
+			name:   "a maximum age over 30 days is refused",
+			mutate: backup(func(b *v1.BackupSettings) { b.MaxAgeSeconds = 31 * 86400 }),
+			want:   "spec.backup.maxAgeSeconds: Invalid value",
+		},
+		{
+			name:   "a shipper without an image is refused",
+			mutate: backup(func(b *v1.BackupSettings) { b.Shipper.Image = "" }),
+			want:   "spec.backup.shipper.image",
+		},
+		{
+			name: "a shipper variable the operator sets is refused",
+			mutate: backup(func(b *v1.BackupSettings) {
+				b.Shipper.Env = append(b.Shipper.Env, v1.BackupShipperEnvVar{Name: "CREWLET_BACKUP_DIR", Value: "/"})
+			}),
+			want: "a shipper's env may not name a variable starting CREWLET_",
+		},
+		{
+			name: "a shipper variable that is no name is refused",
+			mutate: backup(func(b *v1.BackupSettings) {
+				b.Shipper.Env = append(b.Shipper.Env, v1.BackupShipperEnvVar{Name: "1BAD", Value: "x"})
+			}),
+			want: "spec.backup.shipper.env[1].name",
+		},
+		{
+			name:   "a deadline under five minutes is refused",
+			mutate: backup(func(b *v1.BackupSettings) { b.Shipper.ActiveDeadlineSeconds = 60 }),
+			want:   "spec.backup.shipper.activeDeadlineSeconds: Invalid value",
+		},
+	})
+}
+
+// TestEngineClassKeyring holds spec.keyring to a source and, for Vault, an
+// https address and names that each say which company they are for.
+func TestEngineClassKeyring(t *testing.T) {
+	const (
+		msgUnion      = "vault is set exactly when source is Vault"
+		msgAddress    = "address must be an absolute https URL"
+		msgAddressRaw = "address may not hold a user name, a password, a query or a fragment"
+		msgTransitKey = "transitKey must contain {{uid}}, or {{name}} and {{namespace}} joined by a '.'"
+		msgEngineRole = "engineRole must contain {{uid}}, or {{name}} and {{namespace}} joined by a '.'"
+		msgCABundle   = "caBundle must hold PEM certificates"
+	)
+	valid := func() v1.VaultKeyring {
+		return v1.VaultKeyring{
+			Address: "https://vault.example.com:8200", AuthMount: "cell-a",
+			EngineRole: "{{namespace}}.{{name}}-engine", OperatorRole: "company-{{name}}-operator",
+			TransitKey: "company-{{namespace}}.{{name}}",
+		}
+	}
+	keyring := func(source v1.KeyringSource, edit func(*v1.VaultKeyring)) func(*v1.EngineClass) {
+		return func(c *v1.EngineClass) {
+			c.Spec.Keyring.Source = source
+			if edit != nil {
+				v := valid()
+				edit(&v)
+				c.Spec.Keyring.Vault = v
+			}
+		}
+	}
+	same := func(*v1.VaultKeyring) {}
+	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
+		{name: "a keyring in a Secret is accepted", mutate: keyring(v1.KeyringSourceSecret, nil)},
+		{name: "a keyring in Vault is accepted", mutate: keyring(v1.KeyringSourceVault, same)},
+		{
+			name: "a keyring in Vault with its own CA and transit mount is accepted",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) {
+				v.CABundle, v.TransitMount = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n", "keyrings/transit"
+				v.TransitKey = "{{namespace}}-{{uid}}"
+			}),
+		},
+		{name: "Vault without its settings is refused", mutate: keyring(v1.KeyringSourceVault, nil), want: msgUnion},
+		{
+			name:   "Vault settings under a Secret source are refused",
+			mutate: keyring(v1.KeyringSourceSecret, same), want: msgUnion,
+		},
+		{
+			name:   "plain http is refused",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) { v.Address = "http://vault.example.com" }),
+			want:   msgAddress,
+		},
+		{
+			name:   "credentials in the address are refused",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) { v.Address = "https://u:p@vault.example.com" }),
+			want:   msgAddressRaw,
+		},
+		{
+			name:   "a CA bundle that is no PEM is refused",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) { v.CABundle = "not a certificate" }),
+			want:   msgCABundle,
+		},
+		{
+			name:   "one transit key for every company is refused",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) { v.TransitKey = "crewlet" }),
+			want:   msgTransitKey,
+		},
+		{
+			name:   "a transit key named by the Company's name alone is refused",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) { v.TransitKey = "company-{{name}}" }),
+			want:   msgTransitKey,
+		},
+		{
+			name: "a transit key joining namespace and name with '-' is refused",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) {
+				v.TransitKey = "{{namespace}}-{{name}}"
+			}),
+			want: msgTransitKey,
+		},
+		{
+			name:   "an engine role named by the Company's name alone is refused",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) { v.EngineRole = "company-{{name}}-engine" }),
+			want:   msgEngineRole,
+		},
+		{
+			name:   "an engine role named by the Company's UID is accepted",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) { v.EngineRole = "{{uid}}-engine" }),
+		},
+		{
+			name:   "a variable the operator does not replace is refused",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) { v.EngineRole = "{{company}}-engine" }),
+			want:   "spec.keyring.vault.engineRole in body should match",
+		},
+		{
+			name:   "an auth mount starting with a dot is refused",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) { v.AuthMount = "../sys" }),
+			want:   "spec.keyring.vault.authMount in body should match",
+		},
+		{
+			name:   "no operator role is refused",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) { v.OperatorRole = "" }),
+			want:   "spec.keyring.vault.operatorRole: Required value",
+		},
+	})
 }

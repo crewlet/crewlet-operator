@@ -443,6 +443,15 @@ func TestSeatValidation(t *testing.T) {
 			want:   "spec.sandbox.maxTurns in body should be less than or equal to 1000",
 		},
 		{
+			name:   "a sandbox with a browser is accepted",
+			mutate: func(s *v1.Seat) { s.Spec.Sandbox = v1.SeatSandbox{Browser: new(true)} },
+		},
+		{
+			name:   "a browser on a human seat is refused",
+			mutate: asHuman(func(s *v1.Seat) { s.Spec.Sandbox = v1.SeatSandbox{Browser: new(true)} }),
+			want:   msgHumanForbidden,
+		},
+		{
 			name:   "a sandbox holding fewer than one run at once is refused",
 			mutate: func(s *v1.Seat) { s.Spec.Sandbox = v1.SeatSandbox{MaxConcurrentRuns: -1} },
 			want:   "spec.sandbox.maxConcurrentRuns in body should be greater than or equal to 1",

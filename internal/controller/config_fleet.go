@@ -116,7 +116,7 @@ func (run *configRun) lookAtFleet(ctx context.Context) {
 	if suspended(c) || meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady) == nil {
 		return
 	}
-	eng, err := run.Engines.Engine(ctx, c)
+	eng, err := run.engine(ctx)
 	if err != nil {
 		run.fleetErr = err
 		return
@@ -282,14 +282,14 @@ func (run *configRun) placementResync(ctx context.Context, result ctrl.Result) (
 // next resync.
 func (run *configRun) settlingSeats(ctx context.Context) ([]string, error) {
 	list := &appsv1.StatefulSetList{}
-	if err := run.List(ctx, list, client.InNamespace(run.company.Namespace),
+	if err := run.List(ctx, list, client.InNamespace(engineNamespace(run.company)),
 		client.MatchingLabels{crewletaiv1alpha1.CompanyLabel: run.company.Name}); err != nil {
 		return nil, fmt.Errorf("listing the StatefulSets of Company %s/%s: %w", run.company.Namespace, run.company.Name, err)
 	}
 	// The company's StatefulSets that have a ready pod.
 	ready := map[string]bool{}
 	for i := range list.Items {
-		if sts := &list.Items[i]; metav1.IsControlledBy(sts, run.company) && sts.Status.ReadyReplicas > 0 {
+		if sts := &list.Items[i]; controlledBy(sts, run.company) && sts.Status.ReadyReplicas > 0 {
 			ready[sts.Name] = true
 		}
 	}

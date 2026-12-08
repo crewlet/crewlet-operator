@@ -15,11 +15,15 @@ nothing for a tag to disagree with: **the tag is the version.**
 
 ```mermaid
 flowchart TD
-    T["git push origin v0.2.0"] --> E
+    T["git push origin v0.2.0"] --> M
+    M["on main<br/>the tagged commit is on main, before anything is pushed"] --> E
+    M --> I
     E["engine<br/>ghcr.io/crewlet/crewlet:main resolved to a digest<br/>Crewlet's signature checked<br/>copied to ghcr.io/crewlet/crewlet-operator/engine<br/>tagged with its Crewlet commit"] --> G
-    G["gate<br/>the tagged commit is on main<br/>make check passes on it, against that Crewlet commit"] --> I
-    I["image<br/>buildx: linux/amd64 + linux/arm64<br/>ghcr.io/crewlet/crewlet-operator:v0.2.0, :v0.2, :latest"] --> S
-    S["sign + attest<br/>cosign keyless signature<br/>GitHub build-provenance attestation<br/>the engine tagged v0.2.0 and signed"] --> C
+    E --> V
+    I["image<br/>buildx: linux/amd64 + linux/arm64<br/>the manager image pushed by digest, no tag"] --> V
+    G["gate<br/>make check passes on the tagged commit, against that Crewlet commit"] --> S
+    V["scan<br/>the manager image and the engine copy, each platform, by digest<br/>no fixable HIGH or CRITICAL vulnerability"] --> S
+    S["publish<br/>cosign keyless signature on the scanned digest<br/>then tagged :v0.2.0, :v0.2, :latest<br/>GitHub build-provenance attestation<br/>the engine tagged v0.2.0 and signed"] --> C
     C["chart<br/>helm package --version 0.2.0 --app-version v0.2.0<br/>push to oci://ghcr.io/crewlet/charts, sign"] --> R
     R["GitHub Release<br/>notes: the engine and the Kubernetes minor, then the merged pull requests<br/>install.yaml with the image pinned by digest"]
 ```
@@ -56,7 +60,13 @@ What a release publishes:
 A tag with a pre-release suffix (`v0.2.0-rc.1`) is published as a GitHub
 pre-release and does not move `latest`.
 
-The first job, `engine`, keeps the engine the release is tested against.
+The first job, `on-main`, publishes nothing and holds no write permission:
+it fails the release unless the tagged commit is an ancestor of `main`, and
+every job that pushes anything, even an untagged image, waits for it. A tag
+on an unmerged branch pushes nothing, so a mistaken tag costs only its
+deletion.
+
+The `engine` job keeps the engine the release is tested against.
 Every suite runs Crewlet's `main` image (ADR-0002), a tag that moves with
 every build of Crewlet's `main`, and GHCR deletes the image it named once
 `main` has moved and that image is an hour old, often minutes after the
@@ -68,23 +78,57 @@ for the commit its label names, and copies it by that digest into
 anything is tested. The copy names a Crewlet commit and nothing about the
 release, so one a failed release leaves behind claims nothing.
 
-The second job, `gate`, publishes nothing: it fails the release unless the
-tagged commit is an ancestor of `main` and `make check` passes on it, against
-the Crewlet commit the `engine` job kept (`CREWLET_VERSION`). A tag on an
-unmerged branch, or on a commit that broke since it merged, releases nothing,
-so a mistaken tag costs only its deletion. A tag pushed while Crewlet's
+The `gate` job publishes nothing: it fails the release unless `make check`
+passes on the tagged commit, against the Crewlet commit the `engine` job kept
+(`CREWLET_VERSION`). A tag on a commit that broke since it merged releases
+nothing, so a mistaken tag costs only its deletion. A tag pushed while Crewlet's
 `main` breaks the operator releases nothing either. Once Crewlet's `main` is
 fixed, re-run all of the release's jobs, so that the `engine` job reads
 `main` again (re-running the failed `gate` alone tests the same engine); if
 the operator needed the fix instead, delete the tag and tag the commit that
 carries it ([If a release goes wrong](#if-a-release-goes-wrong)).
-Once the gate passes, the `image` job tags the kept engine with the
+Once the gate passes, the `publish` job tags the kept engine with the
 release's version and signs it, and the Release's notes name it.
+
+The `image` job, beside them once `on-main` has passed, builds the manager
+image for both platforms and pushes it by digest with no tag, so it names
+nothing either, and one a failed release leaves behind claims nothing. The
+`scan` job publishes nothing: it holds every image to
+[the image scan](#the-image-scan). The `publish` job waits for the gate and
+the scan, then signs the image's digest, tags it and attests it.
+
+### The image scan
+
+Every image a release publishes is scanned with [Trivy](https://trivy.dev)
+first, on both platforms, by the digest it is published at: the manager
+image its job pushed with no tag, and the engine copy.
+Only then does the `publish` job sign and tag them. The scan
+covers the OS packages and the Go binaries, and fails on a HIGH or CRITICAL
+finding that has a fixed version (`--ignore-unfixed`). The job holds no token
+that can push or sign, since the scanner and its database are fetched as it
+runs; it reads the packages and logs in to the registry to pull them, so it
+scans a private package as it does a public one (GHCR creates a package
+private on its first push). `ci.yml`'s `image scan` job runs the same scan on its own platform's
+manager image, so a finding shows on the pull request or push to `main` that
+meets it rather than first on a tag. It is a job of its own that restores and
+saves no Actions cache, so nothing the scanner runs can reach a cache that
+jobs holding more restore, `release.yml`'s `engine` job among them.
+
+The engine's findings are Crewlet's: its own image workflows hold every image
+they publish to the same scan (its RELEASING.md, "The image scan").
+A finding in the engine that a fix has reached since its image was built is
+cleared by a new image of Crewlet's `main`, whose build takes every Debian
+fix; then re-run all of the release's jobs, as for a failed `gate`. A finding
+in the manager image is cleared on `main` here: an indirect Go
+module is raised to the fixed release
+([CONTRIBUTING.md](CONTRIBUTING.md#latest-versions)). Neither has accepted
+findings, so there is no ignore file of this repository's own; one would be a
+`.trivyignore.yaml` here, which the scan steps would name.
 
 ### Cutting a release
 
-1. Make sure `main` is green (the `gate` job refuses a commit that is not
-   on `main` or does not pass `make check`, but finding out from a failed
+1. Make sure `main` is green (the `on-main` and `gate` jobs refuse a commit
+   that is not on `main` or does not pass `make check`, but finding out from a failed
    release is slower), and that the pull request titles since the last
    tag read as release notes (`gh pr list --state merged --base main`); fix a
    title before tagging, because the notes are generated from them. The
@@ -160,8 +204,9 @@ to install the released image and chart.
 A tag that produced broken artifacts is not moved or reused: the image and
 chart may already have been pulled, and their signatures name the tag. Fix
 the problem on `main` and release the next patch version. If the workflow
-failed before publishing anything (a failed `gate` publishes nothing), delete
-the tag (`git push --delete origin vX.Y.Z`), fix, and tag again.
+failed before publishing anything (a failed `on-main`, `gate` or `scan` publishes nothing; an
+untagged image the `image` job pushed claims nothing), delete the tag
+(`git push --delete origin vX.Y.Z`), fix, and tag again.
 
 ## The API module: `api/v*` tags
 

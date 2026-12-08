@@ -19,6 +19,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+	"sigs.k8s.io/yaml"
 
 	"github.com/crewlet/crewlet-operator/api/v1alpha1"
 )
@@ -87,7 +88,7 @@ const (
 	//
 	// Every data pod opens it, whether or not its class routes anything to
 	// it: which routes the engine serves where is then a fact about the pod
-	// that the class's exposure cannot change, so the API's route never
+	// that the class's exposure cannot change, so the API port never
 	// serves /webhooks/, and a pod nothing routes to serves its public
 	// routes to nobody, which is what the class's NetworkPolicy and the
 	// absence of a route already make of them. Crewlet requires the
@@ -175,6 +176,16 @@ type BootstrapInput struct {
 	// ArtifactsURL is Crewlet's api.artifacts.external_url, the Company's
 	// status.endpoints.artifactsBaseURL. Empty opens no artifact listener.
 	ArtifactsURL string
+	// OperateCredential is the company's operate credential, read from its
+	// operate Secret while the class sets spec.operate. Only its SHA-256 is
+	// written.
+	OperateCredential string
+	// Founder is the Company's founder seed, nil for none.
+	Founder *FounderInvitation
+	// PlatformMail is the relay the class hands the company's platform mail
+	// to and the key the engine signs it with, nil for none. Only the data
+	// pods send it.
+	PlatformMail *PlatformMail
 }
 
 // ErrNoAddress is a data pod's Tier A asked for without an address the engine
@@ -191,6 +202,12 @@ var ErrNoAddress = errors.New("a data pod's crewlet.yaml needs the addresses the
 // (config.APIAuth.validatePasswords), so the render refuses it first, and the
 // caller holds the pods back on it rather than start one that crash-loops.
 var ErrSignInNotAcknowledged = errors.New("password-only sign-in off loopback needs the class's acknowledgement")
+
+// ErrIssuerSignInRefused is a data pod's Tier A asked for with a Company that
+// names its client at an OpenID Connect issuer (spec.signIn.oidcClientID) its
+// class does not name, or at an address that is not https: Crewlet signs
+// people in through an issuer only over https, and refuses to start without.
+var ErrIssuerSignInRefused = errors.New("sign-in through an issuer needs the class's issuer and an https address")
 
 // ErrVolumeTooSmall is a data pod's Tier A asked for with a data volume whose
 // share, the stream, is under what a fresh node of Crewlet reserves on it
@@ -236,6 +253,10 @@ func (e *VolumeError) Sizes() (volume, least string) {
 // Unwrap makes a VolumeError ErrVolumeTooSmall for errors.Is.
 func (e *VolumeError) Unwrap() error { return ErrVolumeTooSmall }
 
+// ErrNoOperateCredential is a data pod's Tier A asked for with a class that
+// grants the operate routes and no credential to grant them with.
+var ErrNoOperateCredential = errors.New("a class that sets spec.operate needs the company's operate credential")
+
 // ErrKeyringInvalid is a Tier A asked for with a keyring the engine could not
 // use: no key, an active key it does not hold, an id that is not a valid key
 // id, or material that is not base64 of 32 bytes. The keyring is a Secret's,
@@ -252,13 +273,126 @@ var ErrKeyringInvalid = errors.New("the keyring is not one the engine can use")
 type Keyring struct {
 	ActiveKeyID string
 	// Keys maps each key's id to its material: base64 of 32 random bytes,
-	// as `crewlet secrets keygen` prints it.
+	// as `crewlet secrets keygen` prints it. With Vault set, each is the
+	// key's Vault transit ciphertext instead.
 	Keys map[string]string
+	// Vault, set, keeps the keys wrapped in Vault: the document names where
+	// the engine unwraps them (Crewlet's secrets.vault), and the wrapped
+	// entries reach the pod as files beside crewlet.yaml.
+	Vault *VaultKeyring
+}
+
+// VaultKeyring is a class's spec.keyring.vault for one Company, its names
+// expanded (VaultKeyringOf).
+type VaultKeyring struct {
+	Address, CABundle, AuthMount, EngineRole, OperatorRole, TransitMount, TransitKey string
+}
+
+// The paths a pod of a class keeping keyrings in Vault reads them from.
+const (
+	// ConfigDir is where an engine pod's bootstrap Secret is mounted.
+	ConfigDir = "/etc/crewlet"
+	// VaultTokenDir holds the engine's projected service account token for
+	// Vault, VaultTokenFile, with audience VaultAudience.
+	//nolint:gosec // G101: a directory's path, which holds no credential.
+	VaultTokenDir  = "/var/run/secrets/vault"
+	VaultTokenName = "token"
+	VaultTokenFile = VaultTokenDir + "/" + VaultTokenName
+	// VaultAudience is the audience of every token presented to Vault, the
+	// engine's and the operator's: a role binds it, so no token minted for
+	// the Kubernetes API logs in.
+	VaultAudience = "vault"
+	// vaultWrappedDir and vaultCAPath are relative to ConfigDir.
+	vaultWrappedDir = "keyring"
+	vaultCAPath     = "vault-ca.crt"
+)
+
+// MaxVaultNameBytes is the longest role or transit key name Crewlet takes
+// (config.MaxVaultNameBytes): a name expanded past it is held back here rather
+// than rendered into a crewlet.yaml the engine refuses at start.
+const MaxVaultNameBytes = 255
+
+// ErrVaultNamesRefused is a class's Vault keyring whose names, expanded for a
+// Company, are longer than Crewlet takes.
+var ErrVaultNamesRefused = errors.New("a Vault name expands past what Crewlet takes")
+
+// VaultKeyringOf is the class's Vault keyring for c, nil where the class
+// keeps its companies' keyrings in a Secret. It fails with
+// ErrVaultNamesRefused when an expanded name is past MaxVaultNameBytes.
+func VaultKeyringOf(c *v1alpha1.Company, class *v1alpha1.EngineClass) (*VaultKeyring, error) {
+	if class.Spec.Keyring.Source != v1alpha1.KeyringSourceVault {
+		return nil, nil
+	}
+	v := class.Spec.Keyring.Vault
+	out := &VaultKeyring{
+		Address:      v.Address,
+		CABundle:     v.CABundle,
+		AuthMount:    v.AuthMount,
+		EngineRole:   ExpandTemplate(v.EngineRole, c),
+		OperatorRole: ExpandTemplate(v.OperatorRole, c),
+		TransitMount: cmp.Or(v.TransitMount, "transit"),
+		TransitKey:   ExpandTemplate(v.TransitKey, c),
+	}
+	for _, f := range []struct{ field, value string }{
+		{"engineRole", out.EngineRole}, {"operatorRole", out.OperatorRole}, {"transitKey", out.TransitKey},
+	} {
+		if len(f.value) > MaxVaultNameBytes {
+			return nil, fmt.Errorf("%w: spec.keyring.vault.%s comes to %d characters for this Company, and Crewlet takes at "+
+				"most %d", ErrVaultNamesRefused, f.field, len(f.value), MaxVaultNameBytes)
+		}
+	}
+	return out, nil
 }
 
 // APITokens are the engine's two bearer tokens (TokenOperator, TokenAccess).
+// Access is empty where the class publishes no access token.
 type APITokens struct {
 	Operator, Access string
+}
+
+// TokenDigestsOf reads api.auth.tokens from a rendered crewlet.yaml: each
+// token's id and the SHA-256 of its value, or the digest it holds instead.
+func TokenDigestsOf(document []byte) ([]v1alpha1.TokenDigest, error) {
+	var doc struct {
+		API struct {
+			Auth struct {
+				Tokens []apiTokenDoc `json:"tokens"`
+			} `json:"auth"`
+		} `json:"api"`
+	}
+	if err := yaml.Unmarshal(document, &doc); err != nil {
+		return nil, fmt.Errorf("reading api.auth.tokens: %w", err)
+	}
+	out := make([]v1alpha1.TokenDigest, 0, len(doc.API.Auth.Tokens))
+	for _, t := range doc.API.Auth.Tokens {
+		digest := t.TokenSHA256
+		if digest == "" {
+			sum := sha256.Sum256([]byte(t.Token))
+			digest = hex.EncodeToString(sum[:])
+		}
+		out = append(out, v1alpha1.TokenDigest{ID: t.ID, SHA256: digest})
+	}
+	return out, nil
+}
+
+// PublishesAccessToken reports whether a class's companies get an access token
+// for their consumers (spec.accessToken), Publish unless it says None.
+func PublishesAccessToken(class *v1alpha1.EngineClass) bool {
+	return class.Spec.AccessToken != v1alpha1.AccessTokenNone
+}
+
+// apiTokensOf is api.auth.tokens: the operator's own, and the access token where
+// the class publishes one. A class that publishes none gets the operator's
+// token as its digest alone, so nothing in the data pods opens the API.
+func apiTokensOf(class *v1alpha1.EngineClass, tokens APITokens) []apiTokenDoc {
+	if !PublishesAccessToken(class) {
+		sum := sha256.Sum256([]byte(tokens.Operator))
+		return []apiTokenDoc{{ID: TokenOperator, TokenSHA256: hex.EncodeToString(sum[:]), Grants: []string{grantAdmin}}}
+	}
+	return []apiTokenDoc{
+		{ID: TokenOperator, Token: tokens.Operator, Grants: []string{grantAdmin}},
+		{ID: TokenAccess, Token: tokens.Access, Grants: []string{grantAdmin}},
+	}
 }
 
 // S3Credentials are the keys the engine reaches an S3 bucket with.
@@ -278,17 +412,77 @@ type BootstrapDocument struct {
 	// data pod's engine container must be given for the references to
 	// resolve. It carries no credential; it is the pod's own name.
 	Env []corev1.EnvVar
+	// Files are what the engine reads beside YAML, from the same Secret: a
+	// Vault keyring's wrapped entries and CA bundle. Hash covers them.
+	Files []BootstrapFile
+}
+
+// BootstrapFile is one file of a bootstrap Secret beside crewlet.yaml.
+type BootstrapFile struct {
+	// Key is its key in the Secret, Path where it is mounted under
+	// ConfigDir: a Secret's key holds no '/'.
+	Key, Path string
+	Data      []byte
 }
 
 type bootstrapDoc struct {
-	Node         nodeDoc         `json:"node"`
-	API          *apiDoc         `json:"api,omitempty"`
-	Store        storeDoc        `json:"store"`
-	Stream       streamDoc       `json:"stream"`
-	Coordination coordinationDoc `json:"coordination"`
-	Secrets      keyringDoc      `json:"secrets"`
-	Retention    retentionDoc    `json:"retention,omitzero"`
-	Dictation    dictationDoc    `json:"dictation,omitzero"`
+	Node         nodeDoc          `json:"node"`
+	API          *apiDoc          `json:"api,omitempty"`
+	Store        storeDoc         `json:"store"`
+	Stream       streamDoc        `json:"stream"`
+	Coordination coordinationDoc  `json:"coordination"`
+	Secrets      keyringDoc       `json:"secrets"`
+	Retention    retentionDoc     `json:"retention,omitzero"`
+	Dictation    dictationDoc     `json:"dictation,omitzero"`
+	Operate      *operateDoc      `json:"operate,omitempty"`
+	PlatformMail *platformMailDoc `json:"platform_mail,omitempty"`
+}
+
+// operateDoc is the operate block: the credential's digest, never the
+// credential, so the rendered file opens nothing.
+type operateDoc struct {
+	CredentialSHA256 string   `json:"credential_sha256"`
+	AllowedSources   []string `json:"allowed_sources"`
+	BackupDir        string   `json:"backup_dir"`
+}
+
+// OperatePrefix is the path prefix of the engine's operate routes
+// (Crewlet's auth.OperatePrefix), which no route of the operator forwards.
+const OperatePrefix = "/operate/"
+
+// WebhookPrefix is the path prefix of the vendors' webhooks on the public
+// listener (Crewlet's auth.WebhookPrefix): the one prefix a class whose
+// webhooks share the API's host routes there.
+const WebhookPrefix = "/webhooks/"
+
+// OperateBackupDir is where an operate backup is written: on the data volume,
+// beside the store it copies, a new directory per backup.
+const OperateBackupDir = DataDir + "/operate-backups"
+
+// operateOf is the operate block a class grants with credential, or nil where
+// it grants none.
+func operateOf(class *v1alpha1.EngineClass, credential string) (*operateDoc, error) {
+	sources := class.Spec.Operate.AllowedSources
+	if len(sources) == 0 {
+		return nil, nil
+	}
+	if credential == "" {
+		return nil, fmt.Errorf("%w: EngineClass %s", ErrNoOperateCredential, class.Name)
+	}
+	return &operateDoc{CredentialSHA256: digest(credential), AllowedSources: sources, BackupDir: OperateBackupDir}, nil
+}
+
+// OperateGranted reports whether a class grants the operator its companies'
+// operate routes.
+func OperateGranted(class *v1alpha1.EngineClass) bool {
+	return len(class.Spec.Operate.AllowedSources) > 0
+}
+
+// digest is the lowercase hex SHA-256 of a value, the one form Crewlet's Tier A
+// takes a digest in.
+func digest(value string) string {
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:])
 }
 
 type nodeDoc struct {
@@ -341,6 +535,15 @@ type apiAuthDoc struct {
 	AllowedOrigins []string      `json:"allowed_origins,omitempty"`
 	Limits         *apiLimitsDoc `json:"limits,omitempty"`
 	AcceptInsecure bool          `json:"accept_insecure,omitempty"`
+	Founder        *founderDoc   `json:"founder,omitempty"`
+	OIDC           *apiOIDCDoc   `json:"oidc,omitempty"`
+}
+
+// apiOIDCDoc is api.auth.oidc: the OpenID Connect issuer the class names and
+// the company's own client at it.
+type apiOIDCDoc struct {
+	Issuer   string `json:"issuer"`
+	ClientID string `json:"client_id"`
 }
 
 // apiLimitsDoc is api.auth.limits, the class's bounds on its companies'
@@ -354,9 +557,10 @@ type apiLimitsDoc struct {
 }
 
 type apiTokenDoc struct {
-	ID     string   `json:"id"`
-	Token  string   `json:"token"`
-	Grants []string `json:"grants"`
+	ID          string   `json:"id"`
+	Token       string   `json:"token,omitempty"`
+	TokenSHA256 string   `json:"token_sha256,omitempty"`
+	Grants      []string `json:"grants"`
 }
 
 // adminServe is api.auth.admin on a data pod: the node grants admin to those
@@ -370,10 +574,10 @@ const adminServe = "serve"
 // least the operator's own can: every route the operator calls is admin's in
 // Crewlet's authority table (the company document, the secret store, the
 // fleet, the integrations, and the pause tools for a token bound to no
-// seat), and admin cannot be split. The token the Company publishes holds it
-// so that a platform can do with it what the operator does, and put a
-// company's first person on their seat, which a person's own machine token
-// never can.
+// seat), and admin cannot be split. The token the Company publishes, where its
+// class publishes one, holds it so that a platform can do with it what the
+// operator does, and put a company's first person on their seat, which a
+// person's own machine token never can.
 const grantAdmin = "admin"
 
 type storeDoc struct {
@@ -495,7 +699,20 @@ type coordinationDoc struct {
 
 type keyringDoc struct {
 	ActiveKeyID string         `json:"active_key_id"`
-	Keys        []secretKeyDoc `json:"keys"`
+	Keys        []secretKeyDoc `json:"keys,omitempty"`
+	Vault       *vaultDoc      `json:"vault,omitempty"`
+}
+
+// vaultDoc is Crewlet's secrets.vault.
+type vaultDoc struct {
+	Address      string `json:"address"`
+	CAFile       string `json:"ca_file,omitempty"`
+	AuthMount    string `json:"auth_mount"`
+	Role         string `json:"role"`
+	TokenFile    string `json:"token_file"`
+	TransitMount string `json:"transit_mount"`
+	TransitKey   string `json:"transit_key"`
+	WrappedDir   string `json:"wrapped_dir"`
 }
 
 type secretKeyDoc struct {
@@ -554,8 +771,9 @@ const keyringKeyBytes = 32
 // workers and runs the seats placed in the pool data. It serves the API on
 // APIPort, the routes outside parties call on PublicPort alone, and artifacts
 // on ArtifactsPort where the Company has an artifact origin. It serves
-// admin, and both API tokens hold admin (see grantAdmin); every other
-// credential is a person's, which Crewlet's own identity directory holds.
+// admin, and its API tokens hold admin (see grantAdmin): the operator's, and
+// the access token where the class publishes one (PublishesAccessToken); every
+// other credential is a person's, which Crewlet's own identity directory holds.
 //
 // The document is shaped for a fleet from the first start, so that seat pods
 // can join without migrating anything: coordination is the replicated
@@ -574,15 +792,25 @@ const keyringKeyBytes = 32
 // can have the engine send anywhere. A file is read once, at start.
 //
 // The limits of the companies' sign-in policy are the class's (spec.signIn):
-// api.auth.limits and api.auth.accept_insecure. So is dictation
-// (spec.dictation), which only a node serving the API serves.
+// api.auth.limits and api.auth.accept_insecure, and so is the issuer of
+// api.auth.oidc, whose client is each Company's own. So is dictation
+// (spec.dictation), which only a node serving the API serves. The Company's
+// founder seed is api.auth.founder, its link's digest alone. Where the class
+// sets spec.operate, the data pods serve the operate routes to its
+// allowedSources with OperateCredential, whose digest alone is written.
 //
-// It fails when an address is missing (ErrNoAddress); when an address is one
+// It fails when an address is missing (ErrNoAddress); when the class grants
+// the operate routes and no credential is given (ErrNoOperateCredential), the
+// operator's own fault; when the founder seed is one the engine refuses or
+// would never admit (a *FounderSeedError, ErrFounderSeedInvalid); when an
+// address is one
 // Crewlet refuses to start on (an *AddressError, ErrAddressRefused); when the
 // data volume gives a stream under what a fresh node reserves on it (a
 // *VolumeError, ErrVolumeTooSmall); when the
 // class lets people sign in with a password alone at an ExternalURL that is
-// not on loopback without acknowledging it (ErrSignInNotAcknowledged); and
+// not on loopback without acknowledging it (ErrSignInNotAcknowledged); when
+// the Company names a client at an issuer its class does not name, or at an
+// address that is not https (ErrIssuerSignInRefused); and
 // when the keyring cannot be used (ErrKeyringInvalid): no keys, an active key
 // it does not hold, an id that is not a valid key id, or material that is not
 // base64 of 32 bytes.
@@ -602,7 +830,23 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 		return nil, fmt.Errorf("%w: EngineClass %s sets spec.signIn.secondFactor Optional, and api.external_url is %s",
 			ErrSignInNotAcknowledged, in.Class.Name, in.ExternalURL)
 	}
-	keyring, err := keyringOf(in.Keyring)
+	oidc, err := issuerOf(in)
+	if err != nil {
+		return nil, err
+	}
+	keyring, files, err := keyringOf(in.Keyring)
+	if err != nil {
+		return nil, err
+	}
+	operate, err := operateOf(in.Class, in.OperateCredential)
+	if err != nil {
+		return nil, err
+	}
+	founder, err := founderOf(in.Founder, in.OperateCredential)
+	if err != nil {
+		return nil, err
+	}
+	mail, err := platformMailOf(in.PlatformMail, in.ExternalURL)
 	if err != nil {
 		return nil, err
 	}
@@ -624,15 +868,14 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 			Public:         &apiPublicDoc{Port: PublicPort, ExternalURL: in.PublicURL},
 			Artifacts:      artifactsOf(in.ArtifactsURL),
 			Auth: &apiAuthDoc{
-				Admin: adminServe,
-				Tokens: []apiTokenDoc{
-					{ID: TokenOperator, Token: in.Tokens.Operator, Grants: []string{grantAdmin}},
-					{ID: TokenAccess, Token: in.Tokens.Access, Grants: []string{grantAdmin}},
-				},
+				Admin:          adminServe,
+				Tokens:         apiTokensOf(in.Class, in.Tokens),
 				CompanyWriters: companyWriters(ManagementPolicyOf(in.Company)),
 				AllowedOrigins: in.AllowedOrigins,
 				Limits:         signInLimits(signIn),
 				AcceptInsecure: acknowledged,
+				Founder:        founder,
+				OIDC:           oidc,
 			},
 		},
 		Store: storeDoc{
@@ -662,11 +905,13 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 		Secrets:      keyring,
 		Retention:    retentionDoc{BackupOwner: in.Class.Spec.Retention.BackupOwner},
 		Dictation:    dictationOf(in.Class.Spec.Dictation),
+		Operate:      operate,
+		PlatformMail: mail,
 	}
 	if LeafOpen(in.Company, in.Class) {
 		doc.Stream.Leaf = &leafDoc{Port: LeafPort}
 	}
-	return encodeBootstrap(&doc, []corev1.EnvVar{nodeIDEnv()})
+	return encodeBootstrap(&doc, []corev1.EnvVar{nodeIDEnv()}, files)
 }
 
 // LeafOpen reports whether a company's data pods open the leaf listener its
@@ -754,7 +999,7 @@ type SeatPodInput struct {
 // It fails when the keyring cannot be used, as Bootstrap does, when no data
 // member is given, and when Seat does not match the pool's mode.
 func SeatPodBootstrap(in *SeatPodInput) (*BootstrapDocument, error) {
-	keyring, err := keyringOf(in.Keyring)
+	keyring, files, err := keyringOf(in.Keyring)
 	if err != nil {
 		return nil, err
 	}
@@ -804,7 +1049,7 @@ func SeatPodBootstrap(in *SeatPodInput) (*BootstrapDocument, error) {
 		Secrets:      keyring,
 		Retention:    retentionDoc{BackupOwner: in.Class.Spec.Retention.BackupOwner},
 	}
-	return encodeBootstrap(&doc, env)
+	return encodeBootstrap(&doc, env, files)
 }
 
 // nodeIDEnv gives an engine container its pod's name, its node id.
@@ -839,8 +1084,9 @@ func objectsOf(c *v1alpha1.Company, class *v1alpha1.EngineClass, creds *S3Creden
 	return doc
 }
 
-// encodeBootstrap encodes a Tier A, with the environment it refers to.
-func encodeBootstrap(doc *bootstrapDoc, env []corev1.EnvVar) (*BootstrapDocument, error) {
+// encodeBootstrap encodes a Tier A, with the environment and files it refers
+// to. The hash covers the files too, so a new wrapped entry rolls the pods.
+func encodeBootstrap(doc *bootstrapDoc, env []corev1.EnvVar, files []BootstrapFile) (*BootstrapDocument, error) {
 	encoded, err := json.Marshal(doc)
 	if err != nil {
 		return nil, fmt.Errorf("encoding the bootstrap document: %w", err)
@@ -849,8 +1095,14 @@ func encodeBootstrap(doc *bootstrapDoc, env []corev1.EnvVar) (*BootstrapDocument
 	if err != nil {
 		return nil, fmt.Errorf("converting the bootstrap document to YAML: %w", err)
 	}
-	sum := sha256.Sum256(out)
-	return &BootstrapDocument{YAML: out, Hash: hex.EncodeToString(sum[:]), Env: env}, nil
+	h := sha256.New()
+	h.Write(out)
+	for _, f := range files {
+		// Lengths first, so that no two different sets hash alike.
+		_, _ = fmt.Fprintf(h, "\n%d:%s%d:%s%d:", len(f.Key), f.Key, len(f.Path), f.Path, len(f.Data))
+		h.Write(f.Data)
+	}
+	return &BootstrapDocument{YAML: out, Hash: hex.EncodeToString(h.Sum(nil)), Env: env, Files: files}, nil
 }
 
 // companyWriters is api.auth.company_writers for a management policy: the
@@ -917,31 +1169,74 @@ func ManagementPolicyOf(c *v1alpha1.Company) v1alpha1.ManagementPolicy {
 	return v1alpha1.ManagementPolicyEnforce
 }
 
-// keyringOf renders the keyring block. The keys come from a Secret, which
-// anyone allowed to edit it can change, or a platform supplies, so they are
-// checked here rather than trusted: a key the engine could not use would be
-// found only when the engine refuses to start, or, for a short key, never.
-func keyringOf(k Keyring) (keyringDoc, error) {
+// keyringOf renders the keyring block, and the files a Vault keyring reaches
+// the pod as. The keys come from a Secret, which anyone allowed to edit it
+// can change, or a platform supplies, so they are checked here rather than
+// trusted: a key the engine could not use would be found only when the engine
+// refuses to start, or, for a short key, never.
+func keyringOf(k Keyring) (keyringDoc, []BootstrapFile, error) {
 	if len(k.Keys) == 0 {
-		return keyringDoc{}, fmt.Errorf("%w: it holds no key, and the engine needs one to seal its secret store", ErrKeyringInvalid)
+		return keyringDoc{}, nil, fmt.Errorf("%w: it holds no key, and the engine needs one to seal its secret store", ErrKeyringInvalid)
 	}
 	if _, ok := k.Keys[k.ActiveKeyID]; !ok {
-		return keyringDoc{}, fmt.Errorf("%w: it holds no key %q, which is the active one", ErrKeyringInvalid, k.ActiveKeyID)
+		return keyringDoc{}, nil, fmt.Errorf("%w: it holds no key %q, which is the active one", ErrKeyringInvalid, k.ActiveKeyID)
 	}
-	doc := keyringDoc{ActiveKeyID: k.ActiveKeyID}
-	for _, id := range slices.Sorted(maps.Keys(k.Keys)) {
+	ids := slices.Sorted(maps.Keys(k.Keys))
+	for _, id := range ids {
+		// A wrapped entry is also a file named by its id, and a mounted
+		// Secret's bookkeeping starts with a dot.
 		if !keyIDPattern.MatchString(id) {
-			return keyringDoc{}, fmt.Errorf("%w: it holds a key %q, and a key id holds only letters, digits, '.', '_' and '-'",
+			return keyringDoc{}, nil, fmt.Errorf("%w: it holds a key %q, and a key id holds only letters, digits, '.', '_' and '-'",
 				ErrKeyringInvalid, id)
 		}
+		if k.Vault != nil && strings.HasPrefix(id, ".") {
+			return keyringDoc{}, nil, fmt.Errorf("%w: it holds a key %q, and the id of a key kept in Vault does not start with '.'",
+				ErrKeyringInvalid, id)
+		}
+	}
+	if k.Vault != nil {
+		return vaultKeyringOf(k, ids)
+	}
+	doc := keyringDoc{ActiveKeyID: k.ActiveKeyID}
+	for _, id := range ids {
 		material := strings.TrimSpace(k.Keys[id])
 		if key, err := base64.StdEncoding.DecodeString(material); err != nil || len(key) != keyringKeyBytes {
-			return keyringDoc{}, fmt.Errorf("%w: its key %q is not base64 of %d bytes, the form `crewlet secrets keygen` prints",
+			return keyringDoc{}, nil, fmt.Errorf("%w: its key %q is not base64 of %d bytes, the form `crewlet secrets keygen` prints",
 				ErrKeyringInvalid, id, keyringKeyBytes)
 		}
 		doc.Keys = append(doc.Keys, secretKeyDoc{ID: id, Material: material})
 	}
-	return doc, nil
+	return doc, nil, nil
+}
+
+// vaultKeyringOf renders a keyring kept in Vault: secrets.vault in the
+// document, and each wrapped entry and the CA bundle as files beside it. A key
+// that is not a transit ciphertext is plaintext the class does not keep.
+func vaultKeyringOf(k Keyring, ids []string) (keyringDoc, []BootstrapFile, error) {
+	v := k.Vault
+	doc := keyringDoc{ActiveKeyID: k.ActiveKeyID, Vault: &vaultDoc{
+		Address:      v.Address,
+		AuthMount:    v.AuthMount,
+		Role:         v.EngineRole,
+		TokenFile:    VaultTokenFile,
+		TransitMount: v.TransitMount,
+		TransitKey:   v.TransitKey,
+		WrappedDir:   ConfigDir + "/" + vaultWrappedDir,
+	}}
+	files := make([]BootstrapFile, 0, len(ids)+1)
+	for _, id := range ids {
+		wrapped := strings.TrimSpace(k.Keys[id])
+		if !strings.HasPrefix(wrapped, "vault:") {
+			return keyringDoc{}, nil, fmt.Errorf("%w: its key %q is not a Vault transit ciphertext (vault:v<n>:...), and the "+
+				"class keeps keyrings in Vault: a key held in the clear is never moved there by the operator", ErrKeyringInvalid, id)
+		}
+		files = append(files, BootstrapFile{Key: vaultWrappedDir + "." + id, Path: vaultWrappedDir + "/" + id, Data: []byte(wrapped)})
+	}
+	if v.CABundle != "" {
+		doc.Vault.CAFile = ConfigDir + "/" + vaultCAPath
+		files = append(files, BootstrapFile{Key: vaultCAPath, Path: vaultCAPath, Data: []byte(v.CABundle)})
+	}
+	return doc, files, nil
 }
 
 // ExpandTemplate replaces the variables of an EngineClass template (an S3
@@ -959,6 +1254,26 @@ func ExpandTemplate(template string, c *v1alpha1.Company) string {
 // signInLimits is api.auth.limits from the class's spec.signIn, nil where it
 // sets no limit Crewlet would not apply anyway. Each duration is written in
 // the seconds the API states it in, which Crewlet's duration reader takes.
+// issuerOf is api.auth.oidc for a Company whose spec.signIn.oidcClientID names
+// its client at the issuer its class names, or nil for one that signs nobody
+// in through an issuer. A client named with no issuer on the class, or at an
+// address that is not https, is ErrIssuerSignInRefused.
+func issuerOf(in *BootstrapInput) (*apiOIDCDoc, error) {
+	issuer, client := in.Class.Spec.SignIn.OIDCIssuer, in.Company.Spec.SignIn.OIDCClientID
+	switch {
+	case client == "":
+		return nil, nil
+	case issuer == "":
+		return nil, fmt.Errorf("%w: Company %s sets spec.signIn.oidcClientID, and EngineClass %s names no spec.signIn.oidcIssuer",
+			ErrIssuerSignInRefused, in.Company.Name, in.Class.Name)
+	}
+	if u, err := url.Parse(strings.TrimSpace(in.ExternalURL)); err != nil || u.Scheme != "https" {
+		return nil, fmt.Errorf("%w: Company %s sets spec.signIn.oidcClientID, and api.external_url is %s",
+			ErrIssuerSignInRefused, in.Company.Name, in.ExternalURL)
+	}
+	return &apiOIDCDoc{Issuer: issuer, ClientID: client}, nil
+}
+
 func signInLimits(s v1alpha1.SignInSettings) *apiLimitsDoc {
 	seconds := func(v int32) string {
 		if v == 0 {

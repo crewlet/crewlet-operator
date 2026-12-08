@@ -2,9 +2,11 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -18,15 +20,18 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+	"sigs.k8s.io/controller-runtime/pkg/source"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
@@ -72,10 +77,32 @@ type CompanyReconciler struct {
 	// which other workloads may share.
 	OperatorPodLabels map[string]string
 
+	// Recorder records the events the reconciler emits on Companies.
+	Recorder events.EventRecorder
+
 	// Engines reaches a Company's engine, for the company document a
-	// preflight validates beside crewlet.yaml. Unset, a preflight validates
-	// crewlet.yaml alone.
+	// preflight validates beside crewlet.yaml and, through the operate
+	// routes, for its scheduled backups. Unset, a preflight validates
+	// crewlet.yaml alone and no backup is taken.
 	Engines EngineResolver
+
+	// Clock is the time the backup schedule and the box budget keep; unset,
+	// the system's.
+	Clock func() time.Time
+
+	// VaultTokenFile holds the operator's own projected service account
+	// token for Vault, read at each login, for a class that keeps its
+	// companies' keyrings there (spec.keyring.source Vault).
+	VaultTokenFile string
+
+	// backupCalls are the backups engines are taking (backups()).
+	backupCalls *backupCalls
+	backupsOnce sync.Once
+
+	// retries are the companies waiting on Vault for a keyring
+	// (vaultBackoff()).
+	retries     *vaultRetries
+	retriesOnce sync.Once
 }
 
 // Writes use server-side apply or patch, never update, so no rule grants
@@ -90,6 +117,7 @@ type CompanyReconciler struct {
 // +kubebuilder:rbac:groups="",resources=secrets;services;serviceaccounts,verbs=get;list;watch;create;patch;delete
 // +kubebuilder:rbac:groups="",resources=pods,verbs=list;delete
 // +kubebuilder:rbac:groups="",resources=namespaces,verbs=get;list;watch
+// +kubebuilder:rbac:groups="",resources=resourcequotas;limitranges,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=persistentvolumeclaims,verbs=get;list;watch;patch;delete
 // +kubebuilder:rbac:groups=apps,resources=statefulsets,verbs=get;list;watch;create;patch;delete
 // +kubebuilder:rbac:groups=batch,resources=jobs,verbs=get;list;watch;create;patch;delete
@@ -109,51 +137,100 @@ func (r *CompanyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
 	if !company.DeletionTimestamp.IsZero() {
-		return r.finalize(ctx, company)
-	}
-	if !controllerutil.ContainsFinalizer(company, crewletaiv1alpha1.CompanyFinalizer) {
-		base := company.DeepCopy()
-		controllerutil.AddFinalizer(company, crewletaiv1alpha1.CompanyFinalizer)
-		if err := r.Patch(ctx, company, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {
-			return ctrl.Result{}, fmt.Errorf("adding the finalizer to Company %s: %w", req.NamespacedName, err)
+		// Where the engine runs is read from the namespaces that carry the
+		// Company's UID, never from status alone, which a refusal may have
+		// written over: a deletion that cannot find them waits (ADR-0009).
+		owned, err := r.ownedNamespaces(ctx, company)
+		if err != nil {
+			return ctrl.Result{}, err
 		}
+		company.Status.Namespaces = owned
+		return r.finalize(ctx, company)
 	}
 
 	base := company.DeepCopy()
-	class, accepted, err := r.accept(ctx, company)
-	if err != nil {
-		return ctrl.Result{}, err
+	var (
+		class                 *crewletaiv1alpha1.EngineClass
+		isAccepted, finished  bool
+		runErr, namespacesErr error
+		// again is how soon the Company is looked at again unasked: a step the
+		// runtime waits on, or the next look at a class's objects.
+		again time.Duration
+	)
+	// WHATEVER STOPS THE RECONCILE BELOW, an error or a panic included, a class that publishes no
+	// access token keeps its guarantee: finish runs on every return, and a panic goes on after it.
+	defer func() {
+		if finished {
+			return
+		}
+		p := recover()
+		_, _ = r.finish(ctx, company, base, class, isAccepted, fmt.Errorf("the reconcile panicked: %v", p), nil, 0)
+		panic(p)
+	}()
+	run := func() error {
+		owned, err := r.ownedNamespaces(ctx, company)
+		if err != nil {
+			return err
+		}
+		if !controllerutil.ContainsFinalizer(company, crewletaiv1alpha1.CompanyFinalizer) {
+			patched := company.DeepCopy()
+			controllerutil.AddFinalizer(patched, crewletaiv1alpha1.CompanyFinalizer)
+			if err := r.Patch(ctx, patched, client.MergeFromWithOptions(company, client.MergeFromWithOptimisticLock{})); err != nil {
+				return fmt.Errorf("adding the finalizer to Company %s: %w", req.NamespacedName, err)
+			}
+			company, base = patched, patched.DeepCopy()
+		}
+		company.Status.Namespaces = owned
+		// Decided, and kept for the guarantee, before the runtime runs: a panic in it must still
+		// see the class the Company names and whether it is accepted.
+		class, isAccepted, err = r.decideAccepted(ctx, company)
+		// THE BOX BUDGET FIRST, whatever fails after: its error is returned
+		// once the rest has run.
+		held, holdErr := r.holdBoxBudget(ctx, company, class, isAccepted)
+		if err != nil {
+			return errors.Join(err, holdErr)
+		}
+		if isAccepted && class != nil && company.Status.APITokens.ClassName == "" {
+			// NOTHING RECORDED YET (as after an upgrade), and held, the template may stay unwritten:
+			// the class it runs under is the one accepted now, so a later refusal cannot change it.
+			company.Status.APITokens.ClassName = class.Name
+		}
+		namespacesErr, again, err = r.reconcileAllowed(ctx, company, class, isAccepted, held)
+		return errors.Join(holdErr, err)
 	}
-	accepted.Type = crewletaiv1alpha1.ConditionAccepted
-	accepted.ObservedGeneration = company.Generation
-	meta.SetStatusCondition(&company.Status.Conditions, accepted)
+	runErr = run()
+	finished = true
+	return r.finish(ctx, company, base, class, isAccepted, runErr, namespacesErr, again)
+}
 
-	// A Company that is no longer accepted (its class was deleted, say)
-	// keeps the engine it has: the runtime conditions keep the generation
-	// they describe, and Ready says why nothing changes. Suspending is the
-	// exception. It is how a platform stops a tenant's engine and keeps its
-	// data, and it needs nothing a refusal could be about, so it takes effect
-	// whatever else is wrong: otherwise a tenant could keep a suspended
-	// engine running by declaring one Seat more than its class allows.
-	switch {
-	case accepted.Status == metav1.ConditionTrue:
-		if err := r.reconcileRuntime(ctx, company, class); err != nil {
-			return ctrl.Result{}, err
-		}
-	case suspended(company):
-		if err := r.stop(ctx, company); err != nil {
-			return ctrl.Result{}, err
-		}
-	}
+// finish holds the Company to its governing class's token guarantee whatever the reconcile met
+// (keepWithdrawn, stopAsDecided), and writes its status, on an error path too, so that what the
+// guarantee changed (apiAccessSecretRef unset, its conditions) is kept; runErr is returned after.
+func (r *CompanyReconciler) finish(
+	ctx context.Context, company, base *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+	isAccepted bool, runErr, namespacesErr error, again time.Duration,
+) (ctrl.Result, error) {
+	withdrawal, withdrawErr := r.keepWithdrawn(ctx, company, class, isAccepted)
+	stopping, stopErr := r.stopAsDecided(ctx, company)
+	failed := errors.Join(runErr, withdrawErr, stopErr)
 	ready := summarize(company)
 	ready.ObservedGeneration = company.Generation
 	meta.SetStatusCondition(&company.Status.Conditions, ready)
-	company.Status.ObservedGeneration = company.Generation
+	if failed == nil {
+		company.Status.ObservedGeneration = company.Generation
+	}
 
 	// The optimistic lock makes a status write fail, and the reconcile
 	// retry, rather than drop a condition the config reconciler wrote since
 	// the Company was read: a merge patch replaces the whole list.
+	// The webhooks host has a write of its own (recordWebhooksHost), which
+	// this one leaves alone.
+	company.Status.Endpoints.WebhooksHost = base.Status.Endpoints.WebhooksHost
+	key := client.ObjectKeyFromObject(company)
 	if err := r.Status().Patch(ctx, company, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {
+		if failed != nil {
+			return ctrl.Result{}, errors.Join(failed, fmt.Errorf("updating the status of Company %s: %w", key, err))
+		}
 		if apierrors.IsConflict(err) {
 			// Routine, with two reconcilers writing one status: the
 			// Company changed since the cache served it. Not an error,
@@ -161,7 +238,13 @@ func (r *CompanyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 			logf.FromContext(ctx).V(1).Info("The Company changed while it was reconciled; reconciling it again")
 			return ctrl.Result{RequeueAfter: statusConflictRetry}, nil
 		}
-		return ctrl.Result{}, fmt.Errorf("updating the status of Company %s: %w", req.NamespacedName, err)
+		return ctrl.Result{}, fmt.Errorf("updating the status of Company %s: %w", key, err)
+	}
+	if failed != nil {
+		return ctrl.Result{}, failed
+	}
+	if namespacesErr != nil {
+		return ctrl.Result{}, namespacesErr
 	}
 	logf.FromContext(ctx).V(1).Info("Reconciled the Company", "ready", ready.Status, "reason", ready.Reason)
 	if runtime := meta.FindStatusCondition(company.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady); runtime != nil &&
@@ -170,7 +253,94 @@ func (r *CompanyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		// the operator watches announces reliably: it does not watch Pods.
 		return ctrl.Result{RequeueAfter: drainPollInterval}, nil
 	}
-	return ctrl.Result{}, nil
+	return soonest(withdrawal, stopping, ctrl.Result{RequeueAfter: again}), nil
+}
+
+// soonest is the result that looks again first.
+func soonest(results ...ctrl.Result) ctrl.Result {
+	var out ctrl.Result
+	for _, r := range results {
+		if r.RequeueAfter > 0 && (out.RequeueAfter == 0 || r.RequeueAfter < out.RequeueAfter) {
+			out.RequeueAfter = r.RequeueAfter
+		}
+	}
+	return out
+}
+
+// decideAccepted decides whether the Company is accepted, records it as Accepted, and returns the
+// class it named (nil where none resolves) and whether it was accepted.
+func (r *CompanyReconciler) decideAccepted(
+	ctx context.Context, company *crewletaiv1alpha1.Company,
+) (*crewletaiv1alpha1.EngineClass, bool, error) {
+	class, accepted, err := r.accept(ctx, company)
+	if err != nil {
+		return nil, false, err
+	}
+	accepted.Type = crewletaiv1alpha1.ConditionAccepted
+	accepted.ObservedGeneration = company.Generation
+	meta.SetStatusCondition(&company.Status.Conditions, accepted)
+	return class, accepted.Status == metav1.ConditionTrue, nil
+}
+
+// reconcileAllowed reconciles what acceptance allows: the namespaces and runtime of an accepted
+// Company, or, refused, only a suspension. It returns an error from the namespaces, reported after
+// the status is written, how soon to look at the Company again unasked, and an error to retry.
+//
+// A Company that is no longer accepted (its class was deleted, say) keeps the engine it has, unless
+// no class governs it (governingClass): the runtime conditions keep the generation they describe,
+// and Ready says why nothing changes. Suspending is the exception. It is how a platform stops a
+// tenant's engine and keeps its data, and it needs nothing a refusal could be about, so it takes
+// effect whatever else is wrong: otherwise a tenant could keep a suspended engine running by
+// declaring one Seat more than its class allows. A box budget holds for the same reason
+// (keepBoxBudget).
+func (r *CompanyReconciler) reconcileAllowed(
+	ctx context.Context, company *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, isAccepted bool,
+	held *boxBudgetJudgement,
+) (error, time.Duration, error) {
+	if isAccepted {
+		// A namespace error is on NamespacesReady already: the status is
+		// written before the reconcile is retried for it.
+		namespacesErr := r.reconcileNamespaces(ctx, company, class, held)
+		var again time.Duration
+		if listsObjects(class) {
+			again = objectsResync
+		}
+		allowed, err := r.namespacesAllowRuntime(ctx, company, class)
+		if err != nil {
+			return namespacesErr, again, err
+		}
+		if !allowed {
+			if suspended(company) {
+				return namespacesErr, again, r.stop(ctx, company)
+			}
+			return namespacesErr, again, nil
+		}
+		// The soonest of the objects' next look, a step the runtime waits on
+		// and the next step of the scheduled backups.
+		due, err := r.reconcileRuntime(ctx, company, class)
+		if err != nil {
+			return namespacesErr, again, err
+		}
+		backups, err := r.reconcileBackups(ctx, company, class)
+		return namespacesErr, soonest(ctrl.Result{RequeueAfter: again}, ctrl.Result{RequeueAfter: due},
+			ctrl.Result{RequeueAfter: backups}).RequeueAfter, err
+	}
+	var stopErr error
+	if suspended(company) {
+		stopErr = r.stop(ctx, company)
+	}
+	// The engine keeps what it runs and the grant it was given, so its box
+	// budget still closes its boxes' quota.
+	keep, err := r.keepBoxBudget(ctx, company, class, held)
+	return nil, keep, errors.Join(stopErr, err)
+}
+
+// listsObjects reports whether a class applies objects of its own in each
+// company's namespaces, which no watch of the operator's follows.
+func listsObjects(class *crewletaiv1alpha1.EngineClass) bool {
+	settings := &class.Spec.Namespaces.PerCompany
+	return class.Spec.Namespaces.Mode == crewletaiv1alpha1.CompanyNamespacesPerCompany &&
+		len(settings.Workload.Objects)+len(settings.Boxes.Objects) > 0
 }
 
 // accept returns the EngineClass of a Company and its Accepted condition,
@@ -188,6 +358,13 @@ func (r *CompanyReconciler) accept(
 		return nil, *refused, nil
 	}
 	refused, err = r.namespaceAllowed(ctx, company, class)
+	if err != nil {
+		return nil, metav1.Condition{}, err
+	}
+	if refused != nil {
+		return class, *refused, nil
+	}
+	refused, err = r.placeUnchanged(ctx, company, class)
 	if err != nil {
 		return nil, metav1.Condition{}, err
 	}
@@ -358,17 +535,34 @@ func countOf[T any](items []T, company string, companyOf func(T) string) int32 {
 // change, or become the default), the labels of its namespace, which the
 // class may admit by, the Seats and MCPServers its limits count,
 // the platform's Secrets its class copies into its namespace, and a keyring
-// or tokens Secret another controller supplies. Each of those enqueues the
-// Companies it can affect.
+// or tokens Secret another controller supplies, and another Company's record
+// of a webhooks host (webhooksHostOf). Each of those enqueues the Companies
+// it can affect.
 //
 // Everything owned except the StatefulSet is watched as metadata only: the
 // reconciler writes those objects whole with server-side apply and reads the
 // status it needs from the apply's answer, so a full cache of every Secret,
-// ConfigMap and Service in the cluster would buy nothing.
+// ConfigMap and Service in the cluster would buy nothing. The quotas the
+// operator keeps are watched whole, so that a change of their status alone
+// can be told from one of their spec (quotaChanged).
+//
+// companyWorkers Companies are reconciled at once, never one Company twice:
+// what one Company's reconcile writes that another's could is created, never
+// applied, or written at the version read, as it already is for the other
+// controllers writing beside this one.
 func (r *CompanyReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	if err := mgr.GetFieldIndexer().IndexField(context.Background(), &crewletaiv1alpha1.Company{},
+		webhooksHostIndex, indexWebhooksHost); err != nil {
+		return fmt.Errorf("indexing Companies by %s: %w", webhooksHostIndex, err)
+	}
+	ticks := make(chan event.GenericEvent, companyWorkers)
+	if err := mgr.Add(r.boxBudgetClock(boxPodsResync, ticks)); err != nil {
+		return fmt.Errorf("adding the box budget clock: %w", err)
+	}
 	b := ctrl.NewControllerManagedBy(mgr).
+		WithOptions(controller.Options{MaxConcurrentReconciles: companyWorkers}).
 		For(&crewletaiv1alpha1.Company{}, builder.WithPredicates(predicate.Or[client.Object](
-			predicate.GenerationChangedPredicate{}, configReported()))).
+			predicate.GenerationChangedPredicate{}, configReported(), boxBudgetMoved()))).
 		Owns(&appsv1.StatefulSet{}).
 		Owns(&batchv1.Job{}).
 		// A budget's status moves with every readiness flip of a seat pod,
@@ -381,11 +575,42 @@ func (r *CompanyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Owns(&networkingv1.NetworkPolicy{}, builder.OnlyMetadata).
 		WatchesMetadata(&corev1.Secret{}, handler.EnqueueRequestsFromMapFunc(r.companiesOfSecret)).
 		Watches(&crewletaiv1alpha1.EngineClass{}, handler.EnqueueRequestsFromMapFunc(r.companiesOfClass)).
+		// An older Company of the same name holds the names of the
+		// namespaces its class gives it until it is gone (ADR-0009).
+		Watches(&crewletaiv1alpha1.Company{}, handler.EnqueueRequestsFromMapFunc(
+			func(ctx context.Context, obj client.Object) []reconcile.Request {
+				return r.companiesNamed(ctx, obj.GetName())
+			}),
+			builder.WithPredicates(deletedOnly())).
+		// A host one Company records or lets go is decided again for the
+		// others on it (webhooksHostOf).
+		Watches(&crewletaiv1alpha1.Company{}, handler.EnqueueRequestsFromMapFunc(r.companiesOnWebhooksHost),
+			builder.WithPredicates(webhooksHostChanged())).
 		// A namespace's labels decide whether its Companies' classes admit
 		// them (spec.allowedNamespaces), and its mesh port lists are merged
 		// into their engine pods' (namespaceMeshPorts).
 		WatchesMetadata(&corev1.Namespace{}, handler.EnqueueRequestsFromMapFunc(r.companiesInNamespace),
 			builder.WithPredicates(namespaceChanged())).
+		// What the operator keeps in the namespaces it creates for a Company
+		// carries no owner reference, which cannot cross namespaces: its
+		// labels name the Company (ADR-0009).
+		// A boxes namespace's quota has its status rewritten at every box
+		// pod's start and end, which changes nothing the operator applied.
+		// A LimitRange has no status: every update of one is a change.
+		Watches(&corev1.ResourceQuota{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels),
+			builder.WithPredicates(quotaChanged())).
+		WatchesMetadata(&corev1.LimitRange{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels)).
+		WatchesMetadata(&networkingv1.NetworkPolicy{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels)).
+		WatchesMetadata(&corev1.ServiceAccount{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels)).
+		// The engine's own objects in a workload namespace, which Owns
+		// cannot see for want of an owner reference; Secrets go through
+		// companiesOfSecret, which maps by these labels too.
+		Watches(&appsv1.StatefulSet{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels)).
+		Watches(&batchv1.Job{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels)).
+		WatchesMetadata(&policyv1.PodDisruptionBudget{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels),
+			builder.WithPredicates(predicate.GenerationChangedPredicate{})).
+		WatchesMetadata(&corev1.Service{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels)).
+		WatchesMetadata(&networkingv1.Ingress{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels)).
 		// How many there are matters to the limits, and where each agent
 		// seat is placed to the seat pools; companyRef is immutable, so no
 		// other update (the config reconciler writing a part's status, an
@@ -396,11 +621,16 @@ func (r *CompanyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		// stream once the expansion lands (dataVolumeSize); no other change
 		// of a claim moves what the Company runs.
 		Watches(&corev1.PersistentVolumeClaim{}, handler.EnqueueRequestsFromMapFunc(companyOfDataClaim),
-			builder.WithPredicates(claimResized()))
+			builder.WithPredicates(claimResized())).
+		// A backup an engine finished taking for the operator (backupCalls).
+		WatchesRawSource(source.Channel(r.backups().done, &handler.EnqueueRequestForObject{})).
+		// The box budget's look each minute, which no error's backoff delays.
+		WatchesRawSource(source.Channel(ticks, &handler.EnqueueRequestForObject{}))
 	// Without the Gateway API's CRDs a watch on HTTPRoutes would fail the
 	// manager's start; GatewayAPI is false there, and nothing reads them.
 	if r.GatewayAPI {
-		b = b.Owns(&gatewayv1.HTTPRoute{}, builder.OnlyMetadata)
+		b = b.Owns(&gatewayv1.HTTPRoute{}, builder.OnlyMetadata).
+			WatchesMetadata(&gatewayv1.HTTPRoute{}, handler.EnqueueRequestsFromMapFunc(companyOfLabels))
 	}
 	return b.Named("company").Complete(r)
 }
@@ -467,6 +697,32 @@ func seatPlacementChanged() predicate.Funcs {
 	}
 }
 
+// companyWorkers is how many Companies the Company controller reconciles at
+// once.
+const companyWorkers = 4
+
+// quotaChanged passes every event of a ResourceQuota but an update of its
+// status alone, which the API server's quota controller makes whenever what
+// the namespace holds changes.
+func quotaChanged() predicate.Funcs {
+	return predicate.Funcs{
+		UpdateFunc: func(e event.UpdateEvent) bool {
+			old, okOld := e.ObjectOld.(*corev1.ResourceQuota)
+			updated, okNew := e.ObjectNew.(*corev1.ResourceQuota)
+			if !okOld || !okNew {
+				return true
+			}
+			return !equality.Semantic.DeepEqual(old.Spec, updated.Spec) ||
+				old.GetGeneration() != updated.GetGeneration() ||
+				!equality.Semantic.DeepEqual(old.GetDeletionTimestamp(), updated.GetDeletionTimestamp()) ||
+				!equality.Semantic.DeepEqual(old.GetLabels(), updated.GetLabels()) ||
+				!equality.Semantic.DeepEqual(old.GetAnnotations(), updated.GetAnnotations()) ||
+				!slices.Equal(old.GetFinalizers(), updated.GetFinalizers()) ||
+				!equality.Semantic.DeepEqual(old.GetOwnerReferences(), updated.GetOwnerReferences())
+		},
+	}
+}
+
 // createdOrDeleted passes the creation and the deletion of an object, and
 // nothing else.
 func createdOrDeleted() predicate.Funcs {
@@ -484,17 +740,20 @@ func createdOrDeleted() predicate.Funcs {
 //   - the Companies whose class copies a value from it into their namespace
 //     (platformValues), so that rotating a platform credential reaches every
 //     engine that uses it;
-//   - the Company whose keyring or API tokens it is by name, which matters
-//     when the Secret is supplied by another controller and so not owned;
+//   - the Company whose keyring, API tokens or operate credential it is by
+//     name, which matters when the Secret is supplied by another controller
+//     and so not owned;
 //   - the Companies of its namespace whose spec.objects.credentialsSecretRef
-//     names it.
+//     spec.founder.invitationSecretRef or a runtime.env value names it.
 func (r *CompanyReconciler) companiesOfSecret(ctx context.Context, obj client.Object) []reconcile.Request {
 	var requests []reconcile.Request
-	for _, suffix := range []string{"-keyring", "-api-tokens"} {
+	for _, suffix := range []string{"-keyring", "-api-tokens", "-operate"} {
 		if company, ok := strings.CutSuffix(obj.GetName(), suffix); ok && company != "" {
-			requests = append(requests, reconcile.Request{Namespace: obj.GetNamespace(), Name: company})
+			requests = append(requests, reconcile.Request{NamespacedName: companyOf(obj, company)})
 		}
 	}
+	// One of a workload namespace, whose labels name its Company.
+	requests = append(requests, companyOfLabels(ctx, obj)...)
 	companies := &crewletaiv1alpha1.CompanyList{}
 	if err := r.List(ctx, companies, client.InNamespace(obj.GetNamespace())); err != nil {
 		// See companiesOfClass.
@@ -502,8 +761,14 @@ func (r *CompanyReconciler) companiesOfSecret(ctx context.Context, obj client.Ob
 		return requests
 	}
 	for i := range companies.Items {
-		if companies.Items[i].Spec.Objects.CredentialsSecretRef.Name == obj.GetName() {
-			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&companies.Items[i])})
+		c := &companies.Items[i]
+		// A runtime.env value an engine in the workload namespace is given
+		// is copied from the Secret (readCompanyEnv).
+		envRef := slices.ContainsFunc(c.Spec.Runtime.Env, func(e crewletaiv1alpha1.EnvVar) bool {
+			return e.ValueFrom.SecretKeyRef.Name == obj.GetName()
+		})
+		if c.Spec.Objects.CredentialsSecretRef.Name == obj.GetName() || c.Spec.Founder.InvitationSecretRef.Name == obj.GetName() || envRef {
+			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
 		}
 	}
 	classes := &crewletaiv1alpha1.EngineClassList{}
@@ -535,9 +800,9 @@ func referencesPlatformSecret(class *crewletaiv1alpha1.EngineClass, namespace, n
 	})
 }
 
-// companiesOfClass maps an EngineClass to every Company that names it, and to
-// every Company that names no class, since a change of the default annotation
-// can change the class those run with.
+// companiesOfClass maps an EngineClass to every Company that names it, to every
+// Company that names no class, since a change of the default annotation can
+// change the class those run with, and to every Company it governs (governingClass).
 func (r *CompanyReconciler) companiesOfClass(ctx context.Context, obj client.Object) []reconcile.Request {
 	companies := &crewletaiv1alpha1.CompanyList{}
 	if err := r.List(ctx, companies); err != nil {
@@ -551,14 +816,17 @@ func (r *CompanyReconciler) companiesOfClass(ctx context.Context, obj client.Obj
 	var requests []reconcile.Request
 	for i := range companies.Items {
 		c := &companies.Items[i]
-		if c.Spec.EngineClassName == "" || c.Spec.EngineClassName == obj.GetName() {
+		// AND THE COMPANIES WHOSE TEMPLATE WAS WRITTEN UNDER IT, whatever they name now: its switch to
+		// None withdraws their token (governingClass). The list already reads every Company from the cache.
+		if c.Spec.EngineClassName == "" || c.Spec.EngineClassName == obj.GetName() || c.Status.APITokens.ClassName == obj.GetName() {
 			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
 		}
 	}
 	return requests
 }
 
-// companiesInNamespace maps a Namespace to the Companies in it.
+// companiesInNamespace maps a Namespace to the Companies in it, and to the
+// Company it was created for, if any.
 func (r *CompanyReconciler) companiesInNamespace(ctx context.Context, obj client.Object) []reconcile.Request {
 	companies := &crewletaiv1alpha1.CompanyList{}
 	if err := r.List(ctx, companies, client.InNamespace(obj.GetName())); err != nil {
@@ -566,7 +834,10 @@ func (r *CompanyReconciler) companiesInNamespace(ctx context.Context, obj client
 		logf.FromContext(ctx).Error(err, "Failed to list the Companies of a Namespace", "namespace", obj.GetName())
 		return nil
 	}
-	requests := make([]reconcile.Request, 0, len(companies.Items))
+	// A namespace the operator created for a Company is that Company's too,
+	// and one of the name a Company's class would give it is that Company's
+	// to retry for.
+	requests := append(companyOfLabels(ctx, obj), r.companiesOfNamespaceName(ctx, obj.GetName())...)
 	for i := range companies.Items {
 		requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&companies.Items[i])})
 	}
@@ -595,7 +866,7 @@ func companyOfDataClaim(_ context.Context, obj client.Object) []reconcile.Reques
 	if company == "" || claimLabels["app.kubernetes.io/component"] != componentData {
 		return nil
 	}
-	return []reconcile.Request{{Namespace: obj.GetNamespace(), Name: company}}
+	return []reconcile.Request{{NamespacedName: companyOf(obj, company)}}
 }
 
 // claimResized passes a data volume claim update that changes the storage it
@@ -619,4 +890,67 @@ func claimResized() predicate.Funcs {
 		},
 		GenericFunc: func(event.GenericEvent) bool { return false },
 	}
+}
+
+// webhooksHostChanged passes a Company's deletion and a change of its
+// status.endpoints.webhooksHost.
+func webhooksHostChanged() predicate.Funcs {
+	return predicate.Funcs{
+		CreateFunc: func(event.CreateEvent) bool { return false },
+		DeleteFunc: func(event.DeleteEvent) bool { return true },
+		UpdateFunc: func(e event.UpdateEvent) bool {
+			old, ok := e.ObjectOld.(*crewletaiv1alpha1.Company)
+			updated, ok2 := e.ObjectNew.(*crewletaiv1alpha1.Company)
+			return ok && ok2 && old.Status.Endpoints.WebhooksHost != updated.Status.Endpoints.WebhooksHost
+		},
+		GenericFunc: func(event.GenericEvent) bool { return false },
+	}
+}
+
+// companiesOnWebhooksHost maps a Company to the Companies whose webhooks
+// host it may decide: itself, since an administrator's clear of its record
+// changes no generation, which its own watch passes; those that record its
+// host; and those held back by one (WebhooksHostInUse). The map is called for
+// the old and the new object of an update, so a host let go is decided again
+// too.
+func (r *CompanyReconciler) companiesOnWebhooksHost(ctx context.Context, obj client.Object) []reconcile.Request {
+	c, ok := obj.(*crewletaiv1alpha1.Company)
+	if !ok {
+		return nil
+	}
+	requests := []reconcile.Request{{NamespacedName: client.ObjectKeyFromObject(c)}}
+	companies := &crewletaiv1alpha1.CompanyList{}
+	if err := r.List(ctx, companies); err != nil {
+		logf.FromContext(ctx).Error(err, "Failed to list the Companies a webhooks host change affects", "company", client.ObjectKeyFromObject(c))
+		return requests
+	}
+	for i := range companies.Items {
+		other := &companies.Items[i]
+		if other.UID == c.UID {
+			continue
+		}
+		exposed := meta.FindStatusCondition(other.Status.Conditions, crewletaiv1alpha1.ConditionExposed)
+		held := exposed != nil && exposed.Reason == crewletaiv1alpha1.ReasonWebhooksHostInUse
+		if held || (c.Status.Endpoints.WebhooksHost != "" && other.Status.Endpoints.WebhooksHost == c.Status.Endpoints.WebhooksHost) {
+			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(other)})
+		}
+	}
+	return requests
+}
+
+// deletedOnly passes the deletion of an object, and nothing else.
+func deletedOnly() predicate.Funcs {
+	return predicate.Funcs{
+		CreateFunc:  func(event.CreateEvent) bool { return false },
+		DeleteFunc:  func(event.DeleteEvent) bool { return true },
+		UpdateFunc:  func(event.UpdateEvent) bool { return false },
+		GenericFunc: func(event.GenericEvent) bool { return false },
+	}
+}
+
+// vaultBackoff is the reconciler's record of the companies waiting on Vault,
+// made on first use so a reconciler built as a literal has one.
+func (r *CompanyReconciler) vaultBackoff() *vaultRetries {
+	r.retriesOnce.Do(func() { r.retries = &vaultRetries{delay: map[types.UID]time.Duration{}} })
+	return r.retries
 }

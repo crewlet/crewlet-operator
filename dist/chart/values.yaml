@@ -88,6 +88,25 @@ manager:
       cpu: 50m
       memory: 128Mi
 
+  ## The manager's own projected token for Vault (--vault-token-file),
+  ## presented only for an EngineClass that keeps its companies' keyrings
+  ## there (spec.keyring.source Vault). A values file that sets either list
+  ## replaces it: keep the vault-token entries in both. A Vault role binds the
+  ## audience vault, so the token logs in nowhere else.
+  ##
+  extraVolumeMounts:
+    - name: vault-token
+      mountPath: /var/run/secrets/vault
+      readOnly: true
+  extraVolumes:
+    - name: vault-token
+      projected:
+        sources:
+          - serviceAccountToken:
+              audience: vault
+              expirationSeconds: 600
+              path: token
+
   ## Manager pod's affinity.
   ## The replicas prefer separate nodes, so that losing one node never takes
   ## both. The selector names the chart's default labels; change it with
@@ -166,7 +185,8 @@ rbac:
     enabled: false
 
 ## The ClusterRole of a control plane that provisions tenants: it creates
-## each tenant's namespace (the operator never creates namespaces), the
+## each tenant's namespace (the operator creates none, unless a class has
+## namespaces mode PerCompany: see companyNamespaces), the
 ## crewlet.ai objects in it and the Secrets they reference, and reads the
 ## Secret each Company publishes for its API. Secrets in every namespace are
 ## a lot to hold: bind it only to the control plane's own identity.
@@ -195,8 +215,44 @@ tenantProvisioner:
     tenant: crewlet.ai/tenant
     required:
       pod-security.kubernetes.io/enforce: restricted
+    ## crewlet.ai/ and app.kubernetes.io/ hold the labels by which the
+    ## operator tells the namespaces it created for a company; the tenant
+    ## label itself stays the provisioner's to set.
     protectedPrefixes:
       - pod-security.kubernetes.io/
+      - crewlet.ai/
+      - app.kubernetes.io/
+
+## Lets the manager create and delete namespaces and write ResourceQuotas
+## and LimitRanges, which an EngineClass with namespaces mode PerCompany
+## needs: the operator then creates and guards a workload and a boxes
+## namespace for each of the class's companies, and runs each engine in its
+## workload namespace; boxes still run in the engine pod. Without it, such a
+## class's Companies report NamespacesReady=False (GuardsNotApplied).
+##
+companyNamespaces:
+  enabled: false
+  ## The kinds of the objects such a class applies in each company's
+  ## namespaces (namespaces.perCompany.workload.objects and boxes.objects),
+  ## which the manager may then get, list, create, patch and delete. Name each
+  ## resource the classes use, and nothing wider: no wildcard is accepted.
+  ## Without its rule, a class's object is refused by the API server and its
+  ## Companies report GuardsNotApplied.
+  ## These rules, not the class's schema, are what bound the manager: the
+  ## schema refuses only the kinds that run, scale or reroute pods, grant
+  ## rights or that the operator keeps itself, and the chart's company-namespace-objects policy
+  ## holds these writes to the company namespaces and the objects the operator
+  ## labels as a class's. Name no kind that runs workloads through a
+  ## controller of its own (a serverless, pipeline or delivery tool's custom
+  ## resources), a network plugin's policy that can open what crewlet-default-deny
+  ## closes, a route kind, a kind that copies Secrets in, or
+  ## crewlet.ai kinds; the schema below refuses the groups and resources the
+  ## class's schema refuses, and the crewlet.ai and admissionregistration.k8s.io
+  ## groups.
+  ##
+  objectRules: []
+  # - apiGroups: [example.com]
+  #   resources: [podpolicies]
 
 ## ServiceAccount configuration
 ##

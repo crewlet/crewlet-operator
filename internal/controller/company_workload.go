@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -35,7 +36,7 @@ const (
 	engineContainer = "engine"
 	// configDir is where the bootstrap Secret's crewlet.yaml is mounted,
 	// from the volume configVolumeName.
-	configDir = "/etc/crewlet"
+	configDir = render.ConfigDir
 	// configFlag names crewlet.yaml to every crewlet command the pods run.
 	configFlag       = "-config"
 	configVolumeName = "config"
@@ -45,6 +46,12 @@ const (
 	// configFileMode lets the engine user read crewlet.yaml through the
 	// pod's fsGroup and nobody else, since it holds credentials.
 	configFileMode int32 = 0o440
+	// vaultTokenVolume holds the engine's projected token for Vault
+	// (withVaultToken), at render.VaultTokenFile.
+	vaultTokenVolume = "vault-token"
+	// vaultTokenSeconds is the token's lifetime, the least the API server
+	// issues: the engine presents it once, at start.
+	vaultTokenSeconds int64 = 600
 	// homeDir is the engine user's home in Crewlet's image, where the harness
 	// agents and the git the sandbox recipes drive keep their state.
 	homeDir = "/home/crewlet"
@@ -364,17 +371,30 @@ type workload struct {
 func (r *CompanyReconciler) applyBootstrap(
 	ctx context.Context, c *crewletaiv1alpha1.Company, doc *render.BootstrapDocument, platform map[string][]byte,
 ) (string, error) {
-	data := maps.Clone(platform)
-	data[configFile] = doc.YAML
-	secret := corev1ac.Secret(bootstrapSecretName(c), c.Namespace).
+	data := bootstrapData(platform, doc)
+	secret := corev1ac.Secret(bootstrapSecretName(c), engineNamespace(c)).
 		WithLabels(labelsFor(c, componentData)).
-		WithOwnerReferences(ownerReference(c)).
+		WithOwnerReferences(ownerReferences(c)...).
 		WithType(corev1.SecretTypeOpaque).
 		WithData(data)
 	if err := r.apply(ctx, c, secretGVK, bootstrapSecretName(c), secret); err != nil {
 		return "", err
 	}
 	return hashOf(data), nil
+}
+
+// bootstrapData is a bootstrap Secret's data: the class's values, the
+// document, and the files the engine reads beside it.
+func bootstrapData(platform map[string][]byte, doc *render.BootstrapDocument) map[string][]byte {
+	data := maps.Clone(platform)
+	if data == nil {
+		data = map[string][]byte{}
+	}
+	data[configFile] = doc.YAML
+	for _, f := range doc.Files {
+		data[f.Key] = f.Data
+	}
+	return data
 }
 
 // hashOf is the hex-encoded SHA-256 of a Secret's data, its keys in order.
@@ -394,9 +414,9 @@ func hashOf(data map[string][]byte) string {
 func (r *CompanyReconciler) applyServiceAccount(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 ) error {
-	sa := corev1ac.ServiceAccount(serviceAccountName(c), c.Namespace).
+	sa := corev1ac.ServiceAccount(serviceAccountName(c), engineNamespace(c)).
 		WithLabels(labelsFor(c, componentData)).
-		WithOwnerReferences(ownerReference(c)).
+		WithOwnerReferences(ownerReferences(c)...).
 		WithAutomountServiceAccountToken(false)
 	if a := class.Spec.ServiceAccount.Annotations; len(a) > 0 {
 		sa.WithAnnotations(a)
@@ -424,9 +444,9 @@ func (r *CompanyReconciler) applyServices(ctx context.Context, c *crewletaiv1alp
 		WithProtocol(corev1.ProtocolTCP).
 		WithPort(render.APIPort).
 		WithTargetPort(intstr.FromString(portName))
-	engine := corev1ac.Service(engineServiceName(c), c.Namespace).
+	engine := corev1ac.Service(engineServiceName(c), engineNamespace(c)).
 		WithLabels(labelsFor(c, componentData)).
-		WithOwnerReferences(ownerReference(c)).
+		WithOwnerReferences(ownerReferences(c)...).
 		WithSpec(corev1ac.ServiceSpec().
 			WithType(corev1.ServiceTypeClusterIP).
 			WithSelector(selectorFor(c, componentData)).
@@ -454,9 +474,9 @@ func (r *CompanyReconciler) applyServices(ctx context.Context, c *crewletaiv1alp
 			WithPort(render.LeafPort).
 			WithTargetPort(intstr.FromString(leafPortName)))
 	}
-	data := corev1ac.Service(dataServiceName(c), c.Namespace).
+	data := corev1ac.Service(dataServiceName(c), engineNamespace(c)).
 		WithLabels(labelsFor(c, componentData)).
-		WithOwnerReferences(ownerReference(c)).
+		WithOwnerReferences(ownerReferences(c)...).
 		WithSpec(corev1ac.ServiceSpec().
 			WithClusterIP(corev1.ClusterIPNone).
 			WithPublishNotReadyAddresses(true).
@@ -513,9 +533,9 @@ func (r *CompanyReconciler) applyStatefulSet(
 		spec.WithVolumeClaimTemplates(dataClaim(c, class))
 	}
 
-	sts := appsv1ac.StatefulSet(dataStatefulSetName(c), c.Namespace).
+	sts := appsv1ac.StatefulSet(dataStatefulSetName(c), engineNamespace(c)).
 		WithLabels(labelsFor(c, componentData)).
-		WithOwnerReferences(ownerReference(c)).
+		WithOwnerReferences(ownerReferences(c)...).
 		WithSpec(spec)
 	if err := r.apply(ctx, c, statefulSetGVK, dataStatefulSetName(c), sts); err != nil {
 		return nil, err
@@ -565,9 +585,11 @@ func podTemplate(
 	if err != nil {
 		return nil, err
 	}
+	withBoxEngineToken(class, spec, container)
+	withVaultToken(class, spec, container)
 	spec.WithContainers(container).
 		WithVolumes(
-			configVolume(bootstrapSecretName(c)),
+			configVolume(bootstrapSecretName(c), w.bootstrap.Files),
 			// The root filesystem is read-only; the engine and what it
 			// spawns (git, stdio MCP servers, harnesses) write their
 			// scratch files under /tmp and their state under HOME, both on
@@ -644,13 +666,37 @@ func sandboxesMount() *corev1ac.VolumeMountApplyConfiguration {
 	return corev1ac.VolumeMount().WithName(sandboxesVolume).WithMountPath(render.SandboxDir)
 }
 
-// configVolume mounts a bootstrap Secret's crewlet.yaml, readable by the
-// engine user alone, since it holds credentials.
-func configVolume(secret string) *corev1ac.VolumeApplyConfiguration {
+// configVolume mounts a bootstrap Secret's crewlet.yaml and the files beside
+// it, readable by the engine user alone, since it holds credentials.
+func configVolume(secret string, files []render.BootstrapFile) *corev1ac.VolumeApplyConfiguration {
+	items := make([]*corev1ac.KeyToPathApplyConfiguration, 0, 1+len(files))
+	items = append(items, corev1ac.KeyToPath().WithKey(configFile).WithPath(configFile))
+	for _, f := range files {
+		items = append(items, corev1ac.KeyToPath().WithKey(f.Key).WithPath(f.Path))
+	}
 	return corev1ac.Volume().WithName(configVolumeName).WithSecret(corev1ac.SecretVolumeSource().
 		WithSecretName(secret).
-		WithItems(corev1ac.KeyToPath().WithKey(configFile).WithPath(configFile)).
+		WithItems(items...).
 		WithDefaultMode(configFileMode))
+}
+
+// withVaultToken gives an engine pod of a class keeping keyrings in Vault the
+// token it logs in with: projected for audience vault, bound to the pod and
+// renewed by the kubelet. The automounted token stays off (enginePodSpec).
+func withVaultToken(
+	class *crewletaiv1alpha1.EngineClass, spec *corev1ac.PodSpecApplyConfiguration,
+	container *corev1ac.ContainerApplyConfiguration,
+) {
+	if class.Spec.Keyring.Source != crewletaiv1alpha1.KeyringSourceVault {
+		return
+	}
+	spec.WithVolumes(corev1ac.Volume().WithName(vaultTokenVolume).WithProjected(corev1ac.ProjectedVolumeSource().
+		WithSources(corev1ac.VolumeProjection().WithServiceAccountToken(corev1ac.ServiceAccountTokenProjection().
+			WithAudience(render.VaultAudience).WithPath(render.VaultTokenName).
+			WithExpirationSeconds(vaultTokenSeconds))).
+		WithDefaultMode(configFileMode)))
+	container.WithVolumeMounts(corev1ac.VolumeMount().WithName(vaultTokenVolume).
+		WithMountPath(render.VaultTokenDir).WithReadOnly(true))
 }
 
 // enginePodSpec is what every engine pod, data or seat, has in common: the
@@ -887,27 +933,37 @@ func engineEnv(
 		literal(envTursoCache, e.tursoCache),
 	)
 
-	// No variable hands the engine's sandboxes an address of it: every box
-	// an engine pod makes is in Crewlet's direct cell, on the pod's own
-	// host, and dials that pod's own listener on loopback for the seat's
-	// tools and its traces, the engine deriving it from the listener itself,
-	// a data pod's public one and a seat pod's api.port alike (Crewlet's
-	// boxHostURL, which TestMirroredEngineDeclarationsAreUnchanged holds).
-	// ADR-0008 records why.
+	// Under a class without box pods no variable hands the engine's boxes an
+	// address of it: every box an engine pod makes is in Crewlet's direct
+	// cell, on the pod's own host, and dials that pod's own listener on
+	// loopback for the seat's tools and its traces, the engine deriving it
+	// from the listener itself, a data pod's public one and a seat pod's
+	// api.port alike (Crewlet's boxHostURL, which
+	// TestMirroredEngineDeclarationsAreUnchanged holds). ADR-0008 records
+	// why. A box pod is on no engine pod: it dials the engine's Service,
+	// which any data pod behind it serves (ADR-0014).
+	boxPods := render.UsesBoxPods(class)
+	if boxPods {
+		env = append(env, literal(envBridgeURL, boxEngineURL(c)))
+	}
 
 	if t := class.Spec.Telemetry; t.OTLPEndpoint != "" {
 		env = append(env,
 			literal(envOTLPEndpoint, t.OTLPEndpoint),
 			literal(envOTLPProtocol, "http/protobuf"),
 			literal(envOTELResourceAtt, fmt.Sprintf("k8s.namespace.name=%s,k8s.statefulset.name=%s,k8s.pod.name=$(%s)",
-				c.Namespace, e.statefulSet, render.EnvNodeID)))
+				engineNamespace(c), e.statefulSet, render.EnvNodeID)))
 		if t.HeadersSecretRef.Name != "" {
 			env = append(env, fromSecret(envOTLPHeaders, e.secret, platformKeyOTLPHeaders))
 		}
 		// A box exports its traces to its own pod's listener on loopback,
 		// which every pod given the collector above serves its own boxes,
 		// forwarding to the collector with its headers, which never enter
-		// the box (Crewlet's boxHostURL and withTelemetry).
+		// the box (Crewlet's boxHostURL and withTelemetry); a box pod to the
+		// engine's Service.
+		if boxPods {
+			env = append(env, literal(envBoxOTLPReceiverURL, boxEngineURL(c)))
+		}
 	}
 
 	for _, v := range class.Spec.PodTemplate.Spec.Env {
@@ -922,6 +978,10 @@ func engineEnv(
 	for _, v := range c.Spec.Runtime.Env {
 		if v.Value != nil {
 			env = append(env, literal(v.Name, *v.Value))
+			continue
+		}
+		if runsElsewhere(c) {
+			env = append(env, fromSecret(v.Name, e.secret, companyKeyEnvPrefix+v.Name))
 			continue
 		}
 		ref := v.ValueFrom.SecretKeyRef
@@ -988,7 +1048,7 @@ func liveClaim(claims []corev1.PersistentVolumeClaim) bool {
 // so when it has none the API server is asked: a StatefulSet of that name
 // someone else created must be found, to be left alone.
 func (r *CompanyReconciler) existingStatefulSet(ctx context.Context, c *crewletaiv1alpha1.Company) (*appsv1.StatefulSet, error) {
-	return r.statefulSetNamed(ctx, c.Namespace, dataStatefulSetName(c))
+	return r.statefulSetNamed(ctx, engineNamespace(c), dataStatefulSetName(c))
 }
 
 // statefulSetNamed returns the StatefulSet of that name, or nil when there is
@@ -1091,7 +1151,7 @@ func (r *CompanyReconciler) cachedDataClaims(
 	ctx context.Context, c *crewletaiv1alpha1.Company,
 ) ([]corev1.PersistentVolumeClaim, error) {
 	claims := &corev1.PersistentVolumeClaimList{}
-	if err := r.List(ctx, claims, client.InNamespace(c.Namespace), client.MatchingLabels(selectorFor(c, componentData))); err != nil {
+	if err := r.List(ctx, claims, client.InNamespace(engineNamespace(c)), client.MatchingLabels(selectorFor(c, componentData))); err != nil {
 		return nil, fmt.Errorf("listing the data volume claims of Company %s/%s: %w", c.Namespace, c.Name, err)
 	}
 	return claims.Items, nil
@@ -1133,14 +1193,10 @@ func engineImage(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineCl
 	if floor == "" {
 		return image, nil
 	}
-	want, err := utilversion.ParseSemantic(tagOf(image))
-	if err != nil {
+	want, ran := semver(tagOf(image)), semver(floor)
+	if want == nil || ran == nil {
 		// A tag that is no version (latest, a branch) cannot be ordered;
 		// whoever names one has taken the ordering on themselves.
-		return image, nil
-	}
-	ran, err := utilversion.ParseSemantic(floor)
-	if err != nil {
 		return image, nil
 	}
 	if want.LessThan(ran) {
@@ -1178,13 +1234,22 @@ func versionFloor(c *crewletaiv1alpha1.Company, claims []corev1.PersistentVolume
 	return floor
 }
 
-// semver parses a semantic version, or returns nil for anything else.
+// twoPartVersion is a tag of two numeric parts, such as v1.0 or 1.0.
+var twoPartVersion = regexp.MustCompile(`^v?(\d+)\.(\d+)$`)
+
+// semver parses a version: a semantic version, with or without its v, or two numeric parts read
+// as X.Y.0; nil for anything else (main, V1.0.0, v1, v01.0, v1.0.0_1). The one version parser:
+// the downgrade floor and the token-digest gate both read versions with it.
 func semver(s string) *utilversion.Version {
-	v, err := utilversion.ParseSemantic(s)
-	if err != nil {
-		return nil
+	if v, err := utilversion.ParseSemantic(s); err == nil {
+		return v
 	}
-	return v
+	if m := twoPartVersion.FindStringSubmatch(s); m != nil {
+		if v, err := utilversion.ParseSemantic(m[1] + "." + m[2] + ".0"); err == nil {
+			return v
+		}
+	}
+	return nil
 }
 
 // recordVersionOnClaims sets EngineVersionAnnotation on every data volume

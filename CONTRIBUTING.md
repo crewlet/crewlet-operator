@@ -21,7 +21,7 @@ Crewlet's `main` ([The engine suite](#the-engine-suite)).
 git clone https://github.com/crewlet/crewlet-operator.git
 cd crewlet-operator
 make help     # every target, grouped
-make build    # bin/manager
+make build    # bin/manager, and every package built for macOS
 ```
 
 To run the operator against a cluster, see
@@ -96,7 +96,7 @@ change?* It runs, in order:
 files, and a step that rewrites the tree before the comparison would hide the
 drift it exists to catch.
 
-Two more suites are not part of `make check`:
+Three more suites are not part of `make check`:
 
 - `make test-e2e` creates a kind cluster, builds the manager image, pulls the
   Crewlet engine image, loads both, deploys the manager with kustomize, and
@@ -129,7 +129,27 @@ Two more suites are not part of `make check`:
   and fails, on Docker's containerd image store, on the platforms that were
   never pulled. On a host that cannot run kind's default cluster,
   `KIND_CONFIG` names a kind cluster configuration to create it with.
-- `make docker-build` builds the image; CI's `build` job runs it too.
+- `make test-e2e-box-pods` runs `test/e2e/box-pods.sh` on the same cluster: a
+  company whose class sets `boxPods`, with a Schedule that gives its agent
+  seat a turn every minute, so its engine starts each turn's box as a pod
+  through its Kubernetes executor, as its own ServiceAccount. It checks that
+  a box inside the quota and the admission rules runs and ends; that past
+  `spec.boxLimit`, and past the limit's `expiresAt`, the quota closes, the
+  engine holds the run and names the reason, and a box starts again once the
+  limit goes; that admission refuses the engine's own box pod with a
+  privileged or host setting added (each a server dry run as the engine's
+  account); that `status.usageTotals` counts the boxes' time; and that
+  deleting the Company removes its boxes namespace. It prints every refusal
+  and figure it judges. The engine image runs by its registry digest, which
+  `boxPods.image` requires, so `CREWLET_IMG` must be an image a registry
+  serves. The engine image carries no harness, so each run ends at once in
+  its box and no model is called. `BOX_ADMISSION` names a kustomization of a
+  platform's own admission for box pods, applied before the company, and
+  `BOX_ADMISSION_CASES` more box pods it must refuse; the script's header
+  lists the rest. CI runs it on every pull request and every push to `main`.
+- `make docker-build` builds the image; CI's `build` job runs it, and its
+  `image scan` job builds it again to scan it (RELEASING.md, "The image
+  scan").
 
 The [`ci.yml`](.github/workflows/ci.yml) jobs call these same targets, so a
 local run and CI run the same commands with the same pinned tools.
@@ -616,6 +636,11 @@ Two cases are settled once, here:
   `sigs.k8s.io/structured-merge-diff`) are released in lockstep, and a blanket
   `go get -u ./...` mixes generations that do not build together. The
   `k8s.io/*` staging modules themselves all sit on the same patch release.
+  The one exception is a fix [the image scan](RELEASING.md#the-image-scan)
+  asks for: the module is raised, in both modules where both require it, to
+  its newest release, or to the oldest release with the fix where the newest
+  would move a family the direct ones keep in step (OpenTelemetry's modules,
+  say), in a `build(deps)` commit that names the advisory.
 - **The API module's `go` line** is the floor of its own dependencies, as
   described [above](#two-go-modules).
 
@@ -758,7 +783,7 @@ is wrong; the diff already shows what the code does. Diagrams are Mermaid.
 
 `docs/` is published twice: as it reads on GitHub, and on the documentation
 site at
-[docs.crewlet.ai/operator/latest/](https://docs.crewlet.ai/operator/latest/),
+[docs.crewlet.com/operator/latest/](https://docs.crewlet.com/operator/latest/),
 beside the engine's documentation. The site renders the files as they are —
 write plain Markdown that reads correctly on GitHub, with relative links — and
 a few things follow from that:
@@ -835,7 +860,7 @@ names a file that exists, every `#anchor` names a heading its target renders
 the engine's repository names a file and heading of Crewlet's `main`, the
 engine every suite runs, so a Crewlet change that renames a page fails the
 next run. An
-absolute `https://docs.crewlet.ai` link, in any text file of the module (the
+absolute `https://docs.crewlet.com` link, in any text file of the module (the
 chart's `NOTES.txt` and the Go included, not the Markdown alone), must name
 what the site builds: under a product and a version, a page with its trailing
 slash, and for `latest/` or `next/` a page this tree has, or under `/engine/`

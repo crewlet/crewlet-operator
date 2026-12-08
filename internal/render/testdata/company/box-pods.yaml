@@ -1,0 +1,66 @@
+mission: Answer every support email within a day.
+name: Solo
+providers:
+  llm:
+    claude:
+      auth:
+        api_key: ${K8S_ANTHROPIC_API_KEY_NP33B5LRRKLS}
+        mode: api-key
+      harness: claude-code
+      model: claude-sonnet-5
+      state_dir: /var/lib/crewlet/llm-harness/claude
+  llm_order:
+  - claude
+  sandbox:
+    default_run_in: kubernetes
+    kubernetes:
+      ceiling:
+        cpu_millicores: 2000
+        memory_mib: 4096
+      default_size:
+        cpu_millicores: 500
+        memory_mib: 1525
+      image: registry.example.com/crewlet-box@sha256:3f1c9e2a4b5d6c7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e
+      max_run_seconds: 7200
+      namespace: co-solo-box
+      node_selector:
+        example.com/pool: boxes
+      runtime_class: gvisor
+      tolerations:
+      - effect: NoSchedule
+        key: example.com/boxes
+        operator: Equal
+        value: "true"
+      - effect: NoExecute
+        operator: Exists
+roles:
+- goal: Answer support email.
+  handle: support
+  kind: agent
+  name: support
+  placement:
+    labels:
+      crewlet.ai/pool: data
+seat_access_migrated:
+- admob
+- adsense
+- app_store_connect
+- apple_ads
+- atlassian
+- aws
+- cloudflare
+- datadog
+- digitalocean
+- expo
+- github
+- gitlab
+- google_ads
+- google_analytics
+- google_cloud
+- google_play
+- mattermost
+- meta_ads
+- scaleway
+- search_console
+- slack
+- ssh

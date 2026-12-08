@@ -1,0 +1,80 @@
+# The smallest company that does any work, under a class whose companies'
+# engines start their boxes as pods: every run is placed in Crewlet's
+# kubernetes cell, in the boxes namespace the class's namespaces mode creates,
+# sized by that namespace's containers limits.
+apiVersion: crewlet.ai/v1alpha1
+kind: EngineClass
+metadata:
+  name: boxed
+spec:
+  engine:
+    image: ghcr.io/crewlet/crewlet:v0.1.0
+  data:
+    storage:
+      size: 16Gi
+  namespaces:
+    mode: PerCompany
+    perCompany:
+      namePrefix: co-
+      boxes:
+        containers:
+          defaultRequest:
+            cpu: 500m
+            memory: 1600M
+          max:
+            cpu: "2"
+            memory: 4Gi
+  boxPods:
+    image: registry.example.com/crewlet-box@sha256:3f1c9e2a4b5d6c7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e
+    runtimeClassName: gvisor
+    nodeSelector:
+      example.com/pool: boxes
+    tolerations:
+    - key: example.com/boxes
+      operator: Equal
+      value: "true"
+      effect: NoSchedule
+    - operator: Exists
+      effect: NoExecute
+    maxRunSeconds: 7200
+    apiServer:
+      cidrs:
+      - 10.96.0.1/32
+      port: 6443
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Company
+metadata:
+  name: solo
+spec:
+  engineClassName: boxed
+  companyName: Solo
+  mission: Answer every support email within a day.
+status:
+  namespaces:
+    workload: co-solo
+    boxes: co-solo-box
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: LLMProvider
+metadata:
+  name: claude
+spec:
+  companyRef:
+    name: solo
+  harness: ClaudeCode
+  model: claude-sonnet-5
+  auth:
+    mode: APIKey
+    apiKeySecretRef:
+      name: anthropic
+      key: apiKey
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Seat
+metadata:
+  name: support
+spec:
+  companyRef:
+    name: solo
+  goal: Answer support email.

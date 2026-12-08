@@ -46,7 +46,7 @@ spec:
           - namespace: gateway-system
             name: usercontent
       # A domain of its own, so no artifact shares the dashboard's site.
-      hostname: "{{uid}}.crewletusercontent.example"
+      hostname: "{{uid}}.usercontent.example"
   networkPolicy:
     mode: Isolated
     egress:

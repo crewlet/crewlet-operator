@@ -1,0 +1,53 @@
+api:
+  auth:
+    admin: serve
+    company_writers:
+    - operator
+    tokens:
+    - grants:
+      - admin
+      id: operator
+      token: test-operator-token-0123456789abcdefghijklm
+    - grants:
+      - admin
+      id: access
+      token: test-access-token-0123456789abcdefghijklmno
+  external_url: http://localhost:8080
+  host: 0.0.0.0
+  port: 8080
+  public:
+    external_url: http://nimbus-engine.tenant-nimbus.svc:8081
+    port: 8081
+coordination:
+  type: embedded-kv
+node:
+  id: ${CREWLET_NODE_ID}
+  labels:
+    crewlet.ai/pool: data
+  roles:
+  - data
+  - ingress
+  - seats
+  - workers
+operate:
+  allowed_sources:
+  - 10.244.0.0/16
+  - fd00:10:244::/56
+  backup_dir: /var/lib/crewlet/operate-backups
+  credential_sha256: dd8466bbe17a90c45f5f763e6e481a504ef87b8c30e0a3c9a60ab82951e2f0dc
+retention:
+  backup_owner: platform-oncall
+secrets:
+  active_key_id: k1
+  keys:
+  - id: k1
+    material: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+store:
+  objects:
+    backend: nats
+  path: /var/lib/crewlet/store/crewlet.db
+stream:
+  replicas: 1
+  store_dir: /var/lib/crewlet/stream
+  store_max_bytes: 12884901888
+  type: embedded

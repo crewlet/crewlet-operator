@@ -1,0 +1,97 @@
+{{- /*
+Written by hand, as rbac.yaml beside it is (ADR-0009). The operator tells a
+namespace it created for a company by crewlet.ai/company,
+crewlet.ai/company-namespace, crewlet.ai/company-uid and
+app.kubernetes.io/managed-by=crewlet-operator, and which of the company's
+namespaces it is by app.kubernetes.io/component. This policy keeps everyone
+else from setting, changing or removing them, so no one can hand the
+operator a namespace by labelling it as a company's, or turn a company's
+workload namespace into its boxes namespace; the component of any other
+namespace stays anyone's to set. It also keeps the record of the kinds of a
+class's objects the operator applied there (crewlet.ai/applied-kinds), and of
+the engine it granted a boxes namespace (crewlet.ai/box-engine-grant), the
+operator's alone to write. The manager is exempt
+by its exact user name, this release's namespace and ServiceAccount, never
+by a pattern another ServiceAccount could match; manager-writes holds it
+instead. The cluster's administrators (system:masters) may relabel a
+namespace a deleted company kept, to give it to the company created again.
+*/ -}}
+{{- if .Values.companyNamespaces.enabled }}
+{{- $manager := printf "system:serviceaccount:%s:%s" .Release.Namespace (include "crewlet-operator.serviceAccountName" .) }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    app.kubernetes.io/name: {{ include "crewlet-operator.name" . }}
+    helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version | replace "+" "_" }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  name: {{ include "crewlet-operator.resourceName" (dict "suffix" "company-namespace-labels" "context" $) }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [""]
+      apiVersions: ["*"]
+      resources: [namespaces]
+      operations: [CREATE, UPDATE]
+  matchConditions:
+  - name: not-the-manager
+    expression: request.userInfo.username != {{ $manager | squote }}
+  - name: not-an-administrator
+    expression: >-
+      !request.userInfo.?groups.orValue([]).exists(g, g == 'system:masters')
+  variables:
+  - name: labels
+    expression: object.?metadata.?labels.orValue({})
+  - name: oldLabels
+    expression: oldObject.?metadata.?labels.orValue({})
+  - name: operators
+    expression: "['crewlet.ai/company', 'crewlet.ai/company-namespace', 'crewlet.ai/company-uid']"
+  validations:
+  - expression: >-
+      variables.operators.all(k, variables.labels[?k] == variables.oldLabels[?k]) &&
+      ((variables.labels[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet-operator') ==
+      (variables.oldLabels[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet-operator'))
+    message: >-
+      only the operator sets, changes or removes a namespace's crewlet.ai/company,
+      crewlet.ai/company-namespace, crewlet.ai/company-uid and
+      app.kubernetes.io/managed-by=crewlet-operator
+  - expression: >-
+      variables.oldLabels[?'app.kubernetes.io/managed-by'].orValue('') != 'crewlet-operator' ||
+      variables.labels[?'app.kubernetes.io/component'] == variables.oldLabels[?'app.kubernetes.io/component']
+    message: >-
+      only the operator changes or removes the app.kubernetes.io/component of a
+      namespace it created for a company
+  # The kinds of its class's objects the operator applied there, which it
+  # prunes by (ADR-0011).
+  - expression: >-
+      variables.oldLabels[?'app.kubernetes.io/managed-by'].orValue('') != 'crewlet-operator' ||
+      object.?metadata.?annotations.orValue({})[?'crewlet.ai/applied-kinds'] ==
+      oldObject.?metadata.?annotations.orValue({})[?'crewlet.ai/applied-kinds']
+    message: >-
+      only the operator sets, changes or removes the crewlet.ai/applied-kinds of a
+      namespace it created for a company
+  # The engine the operator granted crewlet-box-engine there, by which it
+  # withdraws the grant once the class drops boxPods (ADR-0014).
+  - expression: >-
+      variables.oldLabels[?'app.kubernetes.io/managed-by'].orValue('') != 'crewlet-operator' ||
+      object.?metadata.?annotations.orValue({})[?'crewlet.ai/box-engine-grant'] ==
+      oldObject.?metadata.?annotations.orValue({})[?'crewlet.ai/box-engine-grant']
+    message: >-
+      only the operator sets, changes or removes the crewlet.ai/box-engine-grant of a
+      namespace it created for a company
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    app.kubernetes.io/name: {{ include "crewlet-operator.name" . }}
+    helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version | replace "+" "_" }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  name: {{ include "crewlet-operator.resourceName" (dict "suffix" "company-namespace-labels" "context" $) }}
+spec:
+  policyName: {{ include "crewlet-operator.resourceName" (dict "suffix" "company-namespace-labels" "context" $) }}
+  validationActions: [Deny]
+{{- end }}
