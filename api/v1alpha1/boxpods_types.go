@@ -262,6 +262,78 @@ type BoxBudgetRemaining struct {
 	Totals []UsageMeter `json:"totals,omitempty"`
 }
 
+// BoxLimit is a cap on a company's box pods that another controller sets
+// and renews, for whatever it counts: the operator holds the boxes quota to
+// it and passes its ceilings to the engine, and judges nothing itself. A
+// limit holds only until expiresAt, so a writer that stops renewing it
+// closes the boxes rather than leaving them open. Boxes already running
+// finish.
+type BoxLimit struct {
+	// pods is the most box pods the boxes namespace's quota admits at once,
+	// those not yet ended included. 0 closes the boxes. Unset, the class's
+	// quota alone bounds how many run until the limit expires.
+	// +optional
+	// +kubebuilder:validation:Minimum=0
+	Pods *int64 `json:"pods,omitempty"`
+
+	// expiresAt is when the limit lapses: from then the quota admits no new
+	// box pod until whoever set the limit renews it. It is read on the
+	// operator's clock, within a minute.
+	// +required
+	ExpiresAt *metav1.Time `json:"expiresAt,omitempty"`
+
+	// ceilings say why the limit stands, for the engine to name when it
+	// holds a run: the operator writes them into limits.json as they are,
+	// and enforces nothing from them.
+	// +optional
+	// +listType=map
+	// +listMapKey=name
+	// +kubebuilder:validation:MaxItems=8
+	Ceilings []BoxLimitCeiling `json:"ceilings,omitempty"`
+
+	// observedAt is when the figures in ceilings were read, on the clock of
+	// whatever read them.
+	// +optional
+	ObservedAt *metav1.Time `json:"observedAt,omitempty"`
+}
+
+// BoxLimitCeiling is one ceiling a box limit reports to the engine, in
+// whatever unit its writer counts in. Amounts are base-10 integers. Crewlet's
+// limits.json ceilings.
+type BoxLimitCeiling struct {
+	// name names the ceiling in the engine's message.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=63
+	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9_-]*$`
+	Name string `json:"name,omitempty"`
+
+	// limit is the ceiling.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=20
+	// +kubebuilder:validation:Pattern=`^-?[0-9]{1,19}$`
+	Limit string `json:"limit,omitempty"`
+
+	// spent is what has been counted against it.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=20
+	// +kubebuilder:validation:Pattern=`^-?[0-9]{1,19}$`
+	Spent string `json:"spent,omitempty"`
+
+	// committed is what is held against it but not yet counted.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=20
+	// +kubebuilder:validation:Pattern=`^-?[0-9]{1,19}$`
+	Committed string `json:"committed,omitempty"`
+
+	// reached is whether the ceiling lets no new box start. Unset, false.
+	// +optional
+	Reached *bool `json:"reached,omitempty"`
+}
+
 // BoxBudgetStatus is how a Company's box budget stood when the operator last
 // judged it. Each figure is in the unit the budget's limit is in.
 // +kubebuilder:validation:MinProperties=1
@@ -293,9 +365,10 @@ type BoxBudgetStatus struct {
 }
 
 // ConditionBoxesOpen reports whether the company's engine may start new box
-// pods: True while spec.boxBudget, if set, has some left, False while it has
-// none or cannot be judged, when the operator closes the boxes namespace's
-// quota, or while the operator cannot grant the engine its boxes namespace.
+// pods: True while spec.boxBudget, if set, has some left and spec.boxLimit,
+// if set, is current and admits box pods, False while either does not, when
+// the operator closes the boxes namespace's quota, or while the operator
+// cannot grant the engine its boxes namespace.
 // A Company reports it only while its class sets spec.boxPods, and after
 // that, or once it is deleted, until what the engine was granted and made in
 // the boxes namespace is gone. It does not count towards Ready.
@@ -303,7 +376,8 @@ const ConditionBoxesOpen = "BoxesOpen"
 
 // The reasons of BoxesOpen.
 const (
-	// ReasonNoBudget is BoxesOpen=True: the Company sets no box budget.
+	// ReasonNoBudget is BoxesOpen=True: the Company sets neither a box
+	// budget nor a box limit.
 	ReasonNoBudget = "NoBudget"
 	// ReasonWithinBudget is BoxesOpen=True: the budget pays for at least
 	// one more box pod, and the quota admits as many as it pays for; where
@@ -319,6 +393,16 @@ const (
 	// pods cannot be listed, the boxes quota bounds no number of box pods,
 	// or a cost overflows. The quota stays closed until it can be.
 	ReasonBudgetUnjudged = "BudgetUnjudged"
+	// ReasonWithinLimit is BoxesOpen=True: spec.boxLimit is current and
+	// admits box pods, and the quota admits no more than it does.
+	ReasonWithinLimit = "WithinLimit"
+	// ReasonLimitReached is BoxesOpen=False: spec.boxLimit admits no box
+	// pod (pods 0), and the quota lets no new one start until it does.
+	ReasonLimitReached = "LimitReached"
+	// ReasonLimitExpired is BoxesOpen=False: spec.boxLimit was not renewed
+	// before its expiresAt, and the quota lets no new box pod start until it
+	// is renewed or removed.
+	ReasonLimitExpired = "LimitExpired"
 	// ReasonBoxPodsNotWithdrawn is BoxesOpen=False once the class sets no
 	// boxPods, or the Company is deleted: the engine's grant in the boxes
 	// namespace, or the box pods and Secrets it made there, are not all gone

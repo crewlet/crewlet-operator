@@ -1616,6 +1616,15 @@ type CompanySpec struct {
 	// +optional
 	BoxBudget BoxBudget `json:"boxBudget,omitzero"`
 
+	// boxLimit caps the company's box pods for as long as whoever sets it
+	// renews it, where the class sets spec.boxPods: a number of box pods
+	// the boxes quota admits at once, and a lease past which the quota
+	// admits no new box pod (BoxesOpen). It narrows what the class's boxes
+	// quota allows and can never widen it. Unset, the class's quota alone
+	// bounds the boxes.
+	// +optional
+	BoxLimit BoxLimit `json:"boxLimit,omitzero"`
+
 	// suspend stops the engine and keeps its data volumes; setting it back
 	// to false starts it again. It takes effect whatever else is wrong with
 	// the Company, even while it is not Accepted. Meanwhile the Company

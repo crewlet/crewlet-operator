@@ -354,6 +354,88 @@ spec:
                 - limit
                 - rates
                 type: object
+              boxLimit:
+                description: |-
+                  boxLimit caps the company's box pods for as long as whoever sets it
+                  renews it, where the class sets spec.boxPods: a number of box pods
+                  the boxes quota admits at once, and a lease past which the quota
+                  admits no new box pod (BoxesOpen). It narrows what the class's boxes
+                  quota allows and can never widen it. Unset, the class's quota alone
+                  bounds the boxes.
+                properties:
+                  ceilings:
+                    description: |-
+                      ceilings say why the limit stands, for the engine to name when it
+                      holds a run: the operator writes them into limits.json as they are,
+                      and enforces nothing from them.
+                    items:
+                      description: |-
+                        BoxLimitCeiling is one ceiling a box limit reports to the engine, in
+                        whatever unit its writer counts in. Amounts are base-10 integers. Crewlet's
+                        limits.json ceilings.
+                      properties:
+                        committed:
+                          description: committed is what is held against it but not
+                            yet counted.
+                          maxLength: 20
+                          minLength: 1
+                          pattern: ^-?[0-9]{1,19}$
+                          type: string
+                        limit:
+                          description: limit is the ceiling.
+                          maxLength: 20
+                          minLength: 1
+                          pattern: ^-?[0-9]{1,19}$
+                          type: string
+                        name:
+                          description: name names the ceiling in the engine's message.
+                          maxLength: 63
+                          minLength: 1
+                          pattern: ^[a-z][a-z0-9_-]*$
+                          type: string
+                        reached:
+                          description: reached is whether the ceiling lets no new
+                            box start. Unset, false.
+                          type: boolean
+                        spent:
+                          description: spent is what has been counted against it.
+                          maxLength: 20
+                          minLength: 1
+                          pattern: ^-?[0-9]{1,19}$
+                          type: string
+                      required:
+                      - limit
+                      - name
+                      type: object
+                    maxItems: 8
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - name
+                    x-kubernetes-list-type: map
+                  expiresAt:
+                    description: |-
+                      expiresAt is when the limit lapses: from then the quota admits no new
+                      box pod until whoever set the limit renews it. It is read on the
+                      operator's clock, within a minute.
+                    format: date-time
+                    type: string
+                  observedAt:
+                    description: |-
+                      observedAt is when the figures in ceilings were read, on the clock of
+                      whatever read them.
+                    format: date-time
+                    type: string
+                  pods:
+                    description: |-
+                      pods is the most box pods the boxes namespace's quota admits at once,
+                      those not yet ended included. 0 closes the boxes. Unset, the class's
+                      quota alone bounds how many run until the limit expires.
+                    format: int64
+                    minimum: 0
+                    type: integer
+                required:
+                - expiresAt
+                type: object
               chat:
                 description: |-
                   chat is which chat surface the company runs: Chatlet, Crewlet's own,

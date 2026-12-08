@@ -196,9 +196,11 @@ type boxLimitCeiling struct {
 	Reached   bool   `json:"reached"`
 }
 
-// boxLimitsJSON is limits.json for c's budget as j judged it: the budget as a
-// ceiling where it was judged, none where it could not be. observed_at is when
-// the engine read the totals, never when the operator wrote them.
+// boxLimitsJSON is limits.json for c's budget and limit as j judged them: the
+// budget as a ceiling where it was judged, none where it could not be, then
+// the limit's ceilings as they are. observed_at is when the engine read the
+// totals, or else when the limit's figures were read, never when the operator
+// wrote them.
 func boxLimitsJSON(c *crewletaiv1alpha1.Company, j *boxBudgetJudgement) ([]byte, error) {
 	limits := boxLimits{Closed: j.closed, Ceilings: []boxLimitCeiling{}}
 	if j.judged {
@@ -209,8 +211,11 @@ func boxLimitsJSON(c *crewletaiv1alpha1.Company, j *boxBudgetJudgement) ([]byte,
 			Reached:   j.closed,
 		})
 	}
+	limits.Ceilings = append(limits.Ceilings, j.ceilings...)
 	if at := c.Status.UsageTotals.ObservedAt; j.set && at != nil {
 		limits.ObservedAt = at.UTC().Format(time.RFC3339)
+	} else if j.observedAt != nil {
+		limits.ObservedAt = j.observedAt.UTC().Format(time.RFC3339)
 	}
 	out, err := json.Marshal(limits)
 	if err != nil {

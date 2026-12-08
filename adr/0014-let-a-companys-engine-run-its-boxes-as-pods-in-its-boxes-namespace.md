@@ -10,12 +10,15 @@
   - `test/crd.TestEngineClassBoxPods`
   - `test/crd.TestCompanyBoxBudget`
   - `test/crd.TestCompanyBoxBudgetStatus`
+  - `test/crd.TestCompanyBoxLimit`
   - `internal/render.TestBoxPodsPlaceEveryRunInTheKubernetesCell`
   - `internal/render.TestContractKubernetesCell`
   - `internal/controller.TestTheBoxEngineRoleGrantsTheContractAlone`
   - `internal/controller.TestABudgetClosesTheQuotaOnceItsCostReachesItsLimit`
   - `internal/controller.TestABudgetThatCannotBeJudgedClosesTheQuota`
   - `internal/controller.TestLimitsJSONIsWhatTheEngineParses`
+  - `internal/controller.TestABoxLimitBoundsTheQuotaUntilItExpires`
+  - `internal/controller.TestABoxLimitsCeilingsReachTheEngine`
   - `internal/controller.TestTheBudgetsJudgementIsWrittenOnlyWhenItMoves`
   - `internal/controller.TestBoxBudgetMovedPassesAMoveOfTheTotals`
   - `internal/controller.TestABoxPodThatFinishedOrNeverStartedIsSwept`
@@ -105,6 +108,13 @@ copied grow what is unread until it closes. It writes
 the state into the ConfigMap `crewlet-box-limits` so the engine can say why a
 run is refused, and onto `status.boxBudget`. A budget only narrows the
 class's quota.
+
+A Company may instead, or as well, set a box limit that another controller
+judges and renews: a number of box pods, a lease and the ceilings the
+engine names. The operator prices nothing for it: it holds the quota's pods
+to the limit, closes the quota once the lease lapses so a writer that stops
+fails closed, and passes the ceilings to the engine as they are. With both,
+the narrower holds.
 
 **Every pod created in a boxes namespace takes the class's shape, whoever
 creates it.** The engine pod's token can be read by anything that runs

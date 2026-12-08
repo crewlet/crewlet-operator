@@ -962,6 +962,52 @@ _Appears in:_
 | `Waived` | BoxChromiumSandboxWaived runs Chromium with --no-sandbox.<br /> |
 
 
+#### BoxLimit
+
+
+
+BoxLimit is a cap on a company's box pods that another controller sets
+and renews, for whatever it counts: the operator holds the boxes quota to
+it and passes its ceilings to the engine, and judges nothing itself. A
+limit holds only until expiresAt, so a writer that stops renewing it
+closes the boxes rather than leaving them open. Boxes already running
+finish.
+
+
+
+_Appears in:_
+- [CompanySpec](#companyspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `pods` _integer_ | pods is the most box pods the boxes namespace's quota admits at once,<br />those not yet ended included. 0 closes the boxes. Unset, the class's<br />quota alone bounds how many run until the limit expires. |  | Minimum: 0 <br />Optional: \{\} <br /> |
+| `expiresAt` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | expiresAt is when the limit lapses: from then the quota admits no new<br />box pod until whoever set the limit renews it. It is read on the<br />operator's clock, within a minute. |  | Required: \{\} <br /> |
+| `ceilings` _[BoxLimitCeiling](#boxlimitceiling) array_ | ceilings say why the limit stands, for the engine to name when it<br />holds a run: the operator writes them into limits.json as they are,<br />and enforces nothing from them. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
+| `observedAt` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | observedAt is when the figures in ceilings were read, on the clock of<br />whatever read them. |  | Optional: \{\} <br /> |
+
+
+#### BoxLimitCeiling
+
+
+
+BoxLimitCeiling is one ceiling a box limit reports to the engine, in
+whatever unit its writer counts in. Amounts are base-10 integers. Crewlet's
+limits.json ceilings.
+
+
+
+_Appears in:_
+- [BoxLimit](#boxlimit)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `name` _string_ | name names the ceiling in the engine's message. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9_-]*$` <br />Required: \{\} <br /> |
+| `limit` _string_ | limit is the ceiling. |  | MaxLength: 20 <br />MinLength: 1 <br />Pattern: `^-?[0-9]\{1,19\}$` <br />Required: \{\} <br /> |
+| `spent` _string_ | spent is what has been counted against it. |  | MaxLength: 20 <br />MinLength: 1 <br />Pattern: `^-?[0-9]\{1,19\}$` <br />Optional: \{\} <br /> |
+| `committed` _string_ | committed is what is held against it but not yet counted. |  | MaxLength: 20 <br />MinLength: 1 <br />Pattern: `^-?[0-9]\{1,19\}$` <br />Optional: \{\} <br /> |
+| `reached` _boolean_ | reached is whether the ceiling lets no new box start. Unset, false. |  | Optional: \{\} <br /> |
+
+
 #### BoxNamespaceGuards
 
 
@@ -1579,6 +1625,7 @@ _Appears in:_
 | `runtime` _[CompanyRuntime](#companyruntime)_ | runtime is the company's bounded overrides of its class. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `objects` _[CompanyObjects](#companyobjects)_ | objects is the company's own access to its class's object store. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `boxBudget` _[BoxBudget](#boxbudget)_ | boxBudget limits what the company's box pods may cost, where the class<br />sets spec.boxPods: the operator sizes the boxes quota to the new box<br />pods what is left can pay a whole run for, and once that is none lets<br />no new box pod start, while boxes already running finish (BoxesOpen).<br />It narrows what the class's boxes quota allows and can never widen it.<br />Unset, only the quota bounds the boxes. |  | Optional: \{\} <br /> |
+| `boxLimit` _[BoxLimit](#boxlimit)_ | boxLimit caps the company's box pods for as long as whoever sets it<br />renews it, where the class sets spec.boxPods: a number of box pods<br />the boxes quota admits at once, and a lease past which the quota<br />admits no new box pod (BoxesOpen). It narrows what the class's boxes<br />quota allows and can never widen it. Unset, the class's quota alone<br />bounds the boxes. |  | Optional: \{\} <br /> |
 | `suspend` _boolean_ | suspend stops the engine and keeps its data volumes; setting it back<br />to false starts it again. It takes effect whatever else is wrong with<br />the Company, even while it is not Accepted. Meanwhile the Company<br />reports Ready=False with the reason Suspended, and vendors keep<br />delivering webhooks, some disabling a subscription after a long run of<br />failed deliveries. |  | Optional: \{\} <br /> |
 | `deletionPolicy` _[DeletionPolicy](#deletionpolicy)_ | deletionPolicy is what happens to the data volumes when the Company is<br />deleted. With Retain the keyring Secret is kept as well, since the<br />volumes cannot be read without it. | Retain | Enum: [Retain Delete] <br />Optional: \{\} <br /> |
 
