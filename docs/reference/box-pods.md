@@ -345,6 +345,13 @@ accepts that certificate and no other. Commands, files and output travel
 between the engine and the helper alone; the box calls its engine for tools,
 telemetry and git, as every box does.
 
+The helper is the box image's own `crewlet`, so it is the engine's build only
+where the image was built from that engine. The protocol moves with the
+engine, which refuses a helper older than itself: a box whose helper cannot
+say whether a file changed while it was read fails each run with a
+configuration error. Rebuild the box image, and move `boxPods.image` to its
+new digest, with every engine version the class runs.
+
 ## The box pods policy
 
 The ValidatingAdmissionPolicy `crewlet-operator-box-pods` and its binding,
