@@ -223,9 +223,10 @@ func TestReadyUnreachableIsNotNotReady(t *testing.T) {
 	}
 }
 
+// TestActiveConfig reads the fleet's document and its revision with one
+// request, GET /config alone.
 func TestActiveConfig(t *testing.T) {
 	f := newFakeEngine(t)
-	f.handle("GET /health", answer(http.StatusOK, `{"status":"ok","applied_epoch":7}`))
 	document := "name: Acme\nproviders:\n  llm: {}\n"
 	f.handle("GET /config", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("format") != "yaml" {
@@ -239,35 +240,16 @@ func TestActiveConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.RevisionID != "rev-7" || got.Epoch != 7 || string(got.Document) != document {
-		t.Fatalf("ActiveConfig() = {%q, %d, %q}, want {rev-7, 7, the document}", got.RevisionID, got.Epoch, got.Document)
+	if got.RevisionID != "rev-7" || string(got.Document) != document {
+		t.Fatalf("ActiveConfig() = {%q, %q}, want {rev-7, the document}", got.RevisionID, got.Document)
 	}
-}
-
-// TestActiveConfigReadsTheEpochBeforeTheDocument pins the order that makes
-// ActiveConfig.Epoch err only towards "not applied yet".
-func TestActiveConfigReadsTheEpochBeforeTheDocument(t *testing.T) {
-	f := newFakeEngine(t)
-	var order []string
-	f.handle("GET /health", func(w http.ResponseWriter, r *http.Request) {
-		order = append(order, "health")
-		answer(http.StatusOK, `{"applied_epoch":1}`)(w, r)
-	})
-	f.handle("GET /config", func(w http.ResponseWriter, _ *http.Request) {
-		order = append(order, "config")
-		w.Header().Set("ETag", `"r"`)
-	})
-	if _, err := f.client().ActiveConfig(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(order, []string{"health", "config"}) {
-		t.Fatalf("requests in order %v, want health before config", order)
+	if seen := f.only(); seen.method != http.MethodGet || seen.path != "/config" {
+		t.Fatalf("ActiveConfig() sent %s %s, want GET /config alone", seen.method, seen.path)
 	}
 }
 
 func TestActiveConfigBeforeTheFirstApply(t *testing.T) {
 	f := newFakeEngine(t)
-	f.handle("GET /health", answer(http.StatusOK, `{"applied_epoch":0}`))
 	f.handle("GET /config", answer(http.StatusNotFound, `{"error":"no_active_revision"}`))
 	_, err := f.client().ActiveConfig(context.Background())
 	if !errors.Is(err, engine.ErrNoActiveRevision) {
@@ -277,7 +259,6 @@ func TestActiveConfigBeforeTheFirstApply(t *testing.T) {
 
 func TestActiveConfigWithoutAnETagIsAnError(t *testing.T) {
 	f := newFakeEngine(t)
-	f.handle("GET /health", answer(http.StatusOK, `{"applied_epoch":1}`))
 	f.handle("GET /config", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "name: x\n") })
 	if _, err := f.client().ActiveConfig(context.Background()); err == nil || !strings.Contains(err.Error(), "ETag") {
 		t.Fatalf("ActiveConfig() = %v, want an error naming the missing ETag", err)
@@ -752,7 +733,6 @@ func TestAnUnreadableRevisionNamesItAndItsRemedy(t *testing.T) {
 	for _, body := range []string{unreadableRevision, unsealedRevision, unreadableFleetRevision, unsealedFleetRevision,
 		unknownSealRevision, unknownSealFleetRevision} {
 		f := newFakeEngine(t)
-		f.handle("GET /health", answer(http.StatusOK, `{"status":"ok","applied_epoch":4}`))
 		f.handle("GET /config", answer(http.StatusConflict, body))
 		_, err := f.client().ActiveConfig(context.Background())
 		var apiErr *engine.APIError
@@ -796,7 +776,6 @@ func TestUnsealedIsTheOneRevisionAWriteReplaces(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFakeEngine(t)
-			f.handle("GET /health", answer(http.StatusOK, `{"status":"ok","applied_epoch":4}`))
 			f.handle("GET /config", answer(http.StatusConflict, c.body))
 			_, err := f.client().ActiveConfig(context.Background())
 			if !errors.Is(err, engine.ErrRevisionUnreadable) {
@@ -1694,7 +1673,6 @@ func TestRevisionReadsTheStoredDocument(t *testing.T) {
 func TestActiveConfigWhileTheFleetCannotBeRead(t *testing.T) {
 	const said = "This node couldn't reach the rest of the fleet. Try again in a moment."
 	f := newFakeEngine(t)
-	f.handle("GET /health", answer(http.StatusOK, `{"status":"ok","applied_epoch":3}`))
 	f.handle("GET /config", answerAfter(http.StatusServiceUnavailable, "5", `{"error":"unavailable",`+
 		`"message":"Can't answer right now. Try again in a moment, or ask another node.","detail":"`+said+`"}`))
 	_, err := f.client().ActiveConfig(context.Background())
