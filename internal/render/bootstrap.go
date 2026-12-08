@@ -273,8 +273,56 @@ var ErrKeyringInvalid = errors.New("the keyring is not one the engine can use")
 type Keyring struct {
 	ActiveKeyID string
 	// Keys maps each key's id to its material: base64 of 32 random bytes,
-	// as `crewlet secrets keygen` prints it.
+	// as `crewlet secrets keygen` prints it. With Vault set, each is the
+	// key's Vault transit ciphertext instead.
 	Keys map[string]string
+	// Vault, set, keeps the keys wrapped in Vault: the document names where
+	// the engine unwraps them (Crewlet's secrets.vault), and the wrapped
+	// entries reach the pod as files beside crewlet.yaml.
+	Vault *VaultKeyring
+}
+
+// VaultKeyring is a class's spec.keyring.vault for one Company, its names
+// expanded (VaultKeyringOf).
+type VaultKeyring struct {
+	Address, CABundle, AuthMount, EngineRole, OperatorRole, TransitMount, TransitKey string
+}
+
+// The paths a pod of a class keeping keyrings in Vault reads them from.
+const (
+	// ConfigDir is where an engine pod's bootstrap Secret is mounted.
+	ConfigDir = "/etc/crewlet"
+	// VaultTokenDir holds the engine's projected service account token for
+	// Vault, VaultTokenFile, with audience VaultAudience.
+	//nolint:gosec // G101: a directory's path, which holds no credential.
+	VaultTokenDir  = "/var/run/secrets/vault"
+	VaultTokenName = "token"
+	VaultTokenFile = VaultTokenDir + "/" + VaultTokenName
+	// VaultAudience is the audience of every token presented to Vault, the
+	// engine's and the operator's: a role binds it, so no token minted for
+	// the Kubernetes API logs in.
+	VaultAudience = "vault"
+	// vaultWrappedDir and vaultCAPath are relative to ConfigDir.
+	vaultWrappedDir = "keyring"
+	vaultCAPath     = "vault-ca.crt"
+)
+
+// VaultKeyringOf is the class's Vault keyring for c, nil where the class
+// keeps its companies' keyrings in a Secret.
+func VaultKeyringOf(c *v1alpha1.Company, class *v1alpha1.EngineClass) *VaultKeyring {
+	if class.Spec.Keyring.Source != v1alpha1.KeyringSourceVault {
+		return nil
+	}
+	v := class.Spec.Keyring.Vault
+	return &VaultKeyring{
+		Address:      v.Address,
+		CABundle:     v.CABundle,
+		AuthMount:    v.AuthMount,
+		EngineRole:   ExpandTemplate(v.EngineRole, c),
+		OperatorRole: ExpandTemplate(v.OperatorRole, c),
+		TransitMount: cmp.Or(v.TransitMount, "transit"),
+		TransitKey:   ExpandTemplate(v.TransitKey, c),
+	}
 }
 
 // APITokens are the engine's two bearer tokens (TokenOperator, TokenAccess).
@@ -345,6 +393,17 @@ type BootstrapDocument struct {
 	// data pod's engine container must be given for the references to
 	// resolve. It carries no credential; it is the pod's own name.
 	Env []corev1.EnvVar
+	// Files are what the engine reads beside YAML, from the same Secret: a
+	// Vault keyring's wrapped entries and CA bundle. Hash covers them.
+	Files []BootstrapFile
+}
+
+// BootstrapFile is one file of a bootstrap Secret beside crewlet.yaml.
+type BootstrapFile struct {
+	// Key is its key in the Secret, Path where it is mounted under
+	// ConfigDir: a Secret's key holds no '/'.
+	Key, Path string
+	Data      []byte
 }
 
 type bootstrapDoc struct {
@@ -621,7 +680,20 @@ type coordinationDoc struct {
 
 type keyringDoc struct {
 	ActiveKeyID string         `json:"active_key_id"`
-	Keys        []secretKeyDoc `json:"keys"`
+	Keys        []secretKeyDoc `json:"keys,omitempty"`
+	Vault       *vaultDoc      `json:"vault,omitempty"`
+}
+
+// vaultDoc is Crewlet's secrets.vault.
+type vaultDoc struct {
+	Address      string `json:"address"`
+	CAFile       string `json:"ca_file,omitempty"`
+	AuthMount    string `json:"auth_mount"`
+	Role         string `json:"role"`
+	TokenFile    string `json:"token_file"`
+	TransitMount string `json:"transit_mount"`
+	TransitKey   string `json:"transit_key"`
+	WrappedDir   string `json:"wrapped_dir"`
 }
 
 type secretKeyDoc struct {
@@ -743,7 +815,7 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 	if err != nil {
 		return nil, err
 	}
-	keyring, err := keyringOf(in.Keyring)
+	keyring, files, err := keyringOf(in.Keyring)
 	if err != nil {
 		return nil, err
 	}
@@ -820,7 +892,7 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 	if LeafOpen(in.Company, in.Class) {
 		doc.Stream.Leaf = &leafDoc{Port: LeafPort}
 	}
-	return encodeBootstrap(&doc, []corev1.EnvVar{nodeIDEnv()})
+	return encodeBootstrap(&doc, []corev1.EnvVar{nodeIDEnv()}, files)
 }
 
 // LeafOpen reports whether a company's data pods open the leaf listener its
@@ -908,7 +980,7 @@ type SeatPodInput struct {
 // It fails when the keyring cannot be used, as Bootstrap does, when no data
 // member is given, and when Seat does not match the pool's mode.
 func SeatPodBootstrap(in *SeatPodInput) (*BootstrapDocument, error) {
-	keyring, err := keyringOf(in.Keyring)
+	keyring, files, err := keyringOf(in.Keyring)
 	if err != nil {
 		return nil, err
 	}
@@ -958,7 +1030,7 @@ func SeatPodBootstrap(in *SeatPodInput) (*BootstrapDocument, error) {
 		Secrets:      keyring,
 		Retention:    retentionDoc{BackupOwner: in.Class.Spec.Retention.BackupOwner},
 	}
-	return encodeBootstrap(&doc, env)
+	return encodeBootstrap(&doc, env, files)
 }
 
 // nodeIDEnv gives an engine container its pod's name, its node id.
@@ -993,8 +1065,9 @@ func objectsOf(c *v1alpha1.Company, class *v1alpha1.EngineClass, creds *S3Creden
 	return doc
 }
 
-// encodeBootstrap encodes a Tier A, with the environment it refers to.
-func encodeBootstrap(doc *bootstrapDoc, env []corev1.EnvVar) (*BootstrapDocument, error) {
+// encodeBootstrap encodes a Tier A, with the environment and files it refers
+// to. The hash covers the files too, so a new wrapped entry rolls the pods.
+func encodeBootstrap(doc *bootstrapDoc, env []corev1.EnvVar, files []BootstrapFile) (*BootstrapDocument, error) {
 	encoded, err := json.Marshal(doc)
 	if err != nil {
 		return nil, fmt.Errorf("encoding the bootstrap document: %w", err)
@@ -1003,8 +1076,14 @@ func encodeBootstrap(doc *bootstrapDoc, env []corev1.EnvVar) (*BootstrapDocument
 	if err != nil {
 		return nil, fmt.Errorf("converting the bootstrap document to YAML: %w", err)
 	}
-	sum := sha256.Sum256(out)
-	return &BootstrapDocument{YAML: out, Hash: hex.EncodeToString(sum[:]), Env: env}, nil
+	h := sha256.New()
+	h.Write(out)
+	for _, f := range files {
+		// Lengths first, so that no two different sets hash alike.
+		_, _ = fmt.Fprintf(h, "\n%d:%s%d:%s%d:", len(f.Key), f.Key, len(f.Path), f.Path, len(f.Data))
+		h.Write(f.Data)
+	}
+	return &BootstrapDocument{YAML: out, Hash: hex.EncodeToString(h.Sum(nil)), Env: env, Files: files}, nil
 }
 
 // companyWriters is api.auth.company_writers for a management policy: the
@@ -1071,31 +1150,74 @@ func ManagementPolicyOf(c *v1alpha1.Company) v1alpha1.ManagementPolicy {
 	return v1alpha1.ManagementPolicyEnforce
 }
 
-// keyringOf renders the keyring block. The keys come from a Secret, which
-// anyone allowed to edit it can change, or a platform supplies, so they are
-// checked here rather than trusted: a key the engine could not use would be
-// found only when the engine refuses to start, or, for a short key, never.
-func keyringOf(k Keyring) (keyringDoc, error) {
+// keyringOf renders the keyring block, and the files a Vault keyring reaches
+// the pod as. The keys come from a Secret, which anyone allowed to edit it
+// can change, or a platform supplies, so they are checked here rather than
+// trusted: a key the engine could not use would be found only when the engine
+// refuses to start, or, for a short key, never.
+func keyringOf(k Keyring) (keyringDoc, []BootstrapFile, error) {
 	if len(k.Keys) == 0 {
-		return keyringDoc{}, fmt.Errorf("%w: it holds no key, and the engine needs one to seal its secret store", ErrKeyringInvalid)
+		return keyringDoc{}, nil, fmt.Errorf("%w: it holds no key, and the engine needs one to seal its secret store", ErrKeyringInvalid)
 	}
 	if _, ok := k.Keys[k.ActiveKeyID]; !ok {
-		return keyringDoc{}, fmt.Errorf("%w: it holds no key %q, which is the active one", ErrKeyringInvalid, k.ActiveKeyID)
+		return keyringDoc{}, nil, fmt.Errorf("%w: it holds no key %q, which is the active one", ErrKeyringInvalid, k.ActiveKeyID)
 	}
-	doc := keyringDoc{ActiveKeyID: k.ActiveKeyID}
-	for _, id := range slices.Sorted(maps.Keys(k.Keys)) {
+	ids := slices.Sorted(maps.Keys(k.Keys))
+	for _, id := range ids {
+		// A wrapped entry is also a file named by its id, and a mounted
+		// Secret's bookkeeping starts with a dot.
 		if !keyIDPattern.MatchString(id) {
-			return keyringDoc{}, fmt.Errorf("%w: it holds a key %q, and a key id holds only letters, digits, '.', '_' and '-'",
+			return keyringDoc{}, nil, fmt.Errorf("%w: it holds a key %q, and a key id holds only letters, digits, '.', '_' and '-'",
 				ErrKeyringInvalid, id)
 		}
+		if k.Vault != nil && strings.HasPrefix(id, ".") {
+			return keyringDoc{}, nil, fmt.Errorf("%w: it holds a key %q, and the id of a key kept in Vault does not start with '.'",
+				ErrKeyringInvalid, id)
+		}
+	}
+	if k.Vault != nil {
+		return vaultKeyringOf(k, ids)
+	}
+	doc := keyringDoc{ActiveKeyID: k.ActiveKeyID}
+	for _, id := range ids {
 		material := strings.TrimSpace(k.Keys[id])
 		if key, err := base64.StdEncoding.DecodeString(material); err != nil || len(key) != keyringKeyBytes {
-			return keyringDoc{}, fmt.Errorf("%w: its key %q is not base64 of %d bytes, the form `crewlet secrets keygen` prints",
+			return keyringDoc{}, nil, fmt.Errorf("%w: its key %q is not base64 of %d bytes, the form `crewlet secrets keygen` prints",
 				ErrKeyringInvalid, id, keyringKeyBytes)
 		}
 		doc.Keys = append(doc.Keys, secretKeyDoc{ID: id, Material: material})
 	}
-	return doc, nil
+	return doc, nil, nil
+}
+
+// vaultKeyringOf renders a keyring kept in Vault: secrets.vault in the
+// document, and each wrapped entry and the CA bundle as files beside it. A key
+// that is not a transit ciphertext is plaintext the class does not keep.
+func vaultKeyringOf(k Keyring, ids []string) (keyringDoc, []BootstrapFile, error) {
+	v := k.Vault
+	doc := keyringDoc{ActiveKeyID: k.ActiveKeyID, Vault: &vaultDoc{
+		Address:      v.Address,
+		AuthMount:    v.AuthMount,
+		Role:         v.EngineRole,
+		TokenFile:    VaultTokenFile,
+		TransitMount: v.TransitMount,
+		TransitKey:   v.TransitKey,
+		WrappedDir:   ConfigDir + "/" + vaultWrappedDir,
+	}}
+	files := make([]BootstrapFile, 0, len(ids)+1)
+	for _, id := range ids {
+		wrapped := strings.TrimSpace(k.Keys[id])
+		if !strings.HasPrefix(wrapped, "vault:") {
+			return keyringDoc{}, nil, fmt.Errorf("%w: its key %q is not a Vault transit ciphertext (vault:v<n>:...), and the "+
+				"class keeps keyrings in Vault: a key held in the clear is never moved there by the operator", ErrKeyringInvalid, id)
+		}
+		files = append(files, BootstrapFile{Key: vaultWrappedDir + "." + id, Path: vaultWrappedDir + "/" + id, Data: []byte(wrapped)})
+	}
+	if v.CABundle != "" {
+		doc.Vault.CAFile = ConfigDir + "/" + vaultCAPath
+		files = append(files, BootstrapFile{Key: vaultCAPath, Path: vaultCAPath, Data: []byte(v.CABundle)})
+	}
+	return doc, files, nil
 }
 
 // ExpandTemplate replaces the variables of an EngineClass template (an S3
