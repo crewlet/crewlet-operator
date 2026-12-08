@@ -2020,6 +2020,14 @@ spec:
                         has joined the company's fleet and may claim seats, and a rollout replaces
                         the next pod only then.
                       properties:
+                        maxBoxRuns:
+                          description: |-
+                            maxBoxRuns is how many Direct executor runs one of the pool's pods
+                            keeps its container's memory for: Crewlet's node.max_box_runs. Unset
+                            takes the class's seatPools.defaults.
+                          format: int32
+                          minimum: 1
+                          type: integer
                         maxConcurrentTurns:
                           description: |-
                             maxConcurrentTurns is how many turn segments one of the pool's pods
