@@ -88,6 +88,25 @@ manager:
       cpu: 50m
       memory: 128Mi
 
+  ## The manager's own projected token for Vault (--vault-token-file),
+  ## presented only for an EngineClass that keeps its companies' keyrings
+  ## there (spec.keyring.source Vault). A values file that sets either list
+  ## replaces it: keep the vault-token entries in both. A Vault role binds the
+  ## audience vault, so the token logs in nowhere else.
+  ##
+  extraVolumeMounts:
+    - name: vault-token
+      mountPath: /var/run/secrets/vault
+      readOnly: true
+  extraVolumes:
+    - name: vault-token
+      projected:
+        sources:
+          - serviceAccountToken:
+              audience: vault
+              expirationSeconds: 600
+              path: token
+
   ## Manager pod's affinity.
   ## The replicas prefer separate nodes, so that losing one node never takes
   ## both. The selector names the chart's default labels; change it with

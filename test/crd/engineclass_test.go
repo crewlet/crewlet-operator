@@ -2480,3 +2480,106 @@ func TestEngineClassBackup(t *testing.T) {
 		},
 	})
 }
+
+// TestEngineClassKeyring holds spec.keyring to a source and, for Vault, an
+// https address and names that each say which company they are for.
+func TestEngineClassKeyring(t *testing.T) {
+	const (
+		msgUnion      = "vault is set exactly when source is Vault"
+		msgAddress    = "address must be an absolute https URL"
+		msgAddressRaw = "address may not hold a user name, a password, a query or a fragment"
+		msgTransitKey = "transitKey must contain {{uid}}, or {{name}} and {{namespace}} joined by a '.'"
+		msgEngineRole = "engineRole must contain {{uid}}, or {{name}} and {{namespace}} joined by a '.'"
+		msgCABundle   = "caBundle must hold PEM certificates"
+	)
+	valid := func() v1.VaultKeyring {
+		return v1.VaultKeyring{
+			Address: "https://vault.example.com:8200", AuthMount: "cell-a",
+			EngineRole: "{{namespace}}.{{name}}-engine", OperatorRole: "company-{{name}}-operator",
+			TransitKey: "company-{{namespace}}.{{name}}",
+		}
+	}
+	keyring := func(source v1.KeyringSource, edit func(*v1.VaultKeyring)) func(*v1.EngineClass) {
+		return func(c *v1.EngineClass) {
+			c.Spec.Keyring.Source = source
+			if edit != nil {
+				v := valid()
+				edit(&v)
+				c.Spec.Keyring.Vault = v
+			}
+		}
+	}
+	same := func(*v1.VaultKeyring) {}
+	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
+		{name: "a keyring in a Secret is accepted", mutate: keyring(v1.KeyringSourceSecret, nil)},
+		{name: "a keyring in Vault is accepted", mutate: keyring(v1.KeyringSourceVault, same)},
+		{
+			name: "a keyring in Vault with its own CA and transit mount is accepted",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) {
+				v.CABundle, v.TransitMount = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n", "keyrings/transit"
+				v.TransitKey = "{{namespace}}-{{uid}}"
+			}),
+		},
+		{name: "Vault without its settings is refused", mutate: keyring(v1.KeyringSourceVault, nil), want: msgUnion},
+		{
+			name:   "Vault settings under a Secret source are refused",
+			mutate: keyring(v1.KeyringSourceSecret, same), want: msgUnion,
+		},
+		{
+			name:   "plain http is refused",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) { v.Address = "http://vault.example.com" }),
+			want:   msgAddress,
+		},
+		{
+			name:   "credentials in the address are refused",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) { v.Address = "https://u:p@vault.example.com" }),
+			want:   msgAddressRaw,
+		},
+		{
+			name:   "a CA bundle that is no PEM is refused",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) { v.CABundle = "not a certificate" }),
+			want:   msgCABundle,
+		},
+		{
+			name:   "one transit key for every company is refused",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) { v.TransitKey = "crewlet" }),
+			want:   msgTransitKey,
+		},
+		{
+			name:   "a transit key named by the Company's name alone is refused",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) { v.TransitKey = "company-{{name}}" }),
+			want:   msgTransitKey,
+		},
+		{
+			name: "a transit key joining namespace and name with '-' is refused",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) {
+				v.TransitKey = "{{namespace}}-{{name}}"
+			}),
+			want: msgTransitKey,
+		},
+		{
+			name:   "an engine role named by the Company's name alone is refused",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) { v.EngineRole = "company-{{name}}-engine" }),
+			want:   msgEngineRole,
+		},
+		{
+			name:   "an engine role named by the Company's UID is accepted",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) { v.EngineRole = "{{uid}}-engine" }),
+		},
+		{
+			name:   "a variable the operator does not replace is refused",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) { v.EngineRole = "{{company}}-engine" }),
+			want:   "spec.keyring.vault.engineRole in body should match",
+		},
+		{
+			name:   "an auth mount starting with a dot is refused",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) { v.AuthMount = "../sys" }),
+			want:   "spec.keyring.vault.authMount in body should match",
+		},
+		{
+			name:   "no operator role is refused",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) { v.OperatorRole = "" }),
+			want:   "spec.keyring.vault.operatorRole: Required value",
+		},
+	})
+}

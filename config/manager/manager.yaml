@@ -84,7 +84,19 @@ spec:
           requests:
             cpu: 50m
             memory: 128Mi
-        volumeMounts: []
-      volumes: []
+        # The operator's own token for Vault (--vault-token-file), presented
+        # only for a class that keeps its companies' keyrings there.
+        volumeMounts:
+        - name: vault-token
+          mountPath: /var/run/secrets/vault
+          readOnly: true
+      volumes:
+      - name: vault-token
+        projected:
+          sources:
+          - serviceAccountToken:
+              audience: vault
+              expirationSeconds: 600
+              path: token
       serviceAccountName: controller-manager
       terminationGracePeriodSeconds: 10

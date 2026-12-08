@@ -2,6 +2,7 @@ package controller
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -10,6 +11,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -18,10 +21,12 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
 	"github.com/crewlet/crewlet-operator/internal/render"
+	"github.com/crewlet/crewlet-operator/internal/vault"
 )
 
 // The keyring Secret holds one key per keyring key, named by the key's id,
@@ -89,10 +94,19 @@ type held struct {
 // not is never generated again: the pods would roll onto keys that cannot
 // open what is on the volumes. The pods are held back instead, until the
 // Secret is restored or the data discarded.
-func (r *CompanyReconciler) ensureKeyring(ctx context.Context, c *crewletaiv1alpha1.Company) (*corev1.Secret, *held, error) {
+//
+// A class keeping keyrings in Vault gets each key from Vault already wrapped
+// (wrappedKeyring), so the Secret holds ciphertext alone and the operator
+// never sees a key.
+func (r *CompanyReconciler) ensureKeyring(
+	ctx context.Context, c *crewletaiv1alpha1.Company, inVault *render.VaultKeyring,
+) (*corev1.Secret, *held, error) {
 	return r.ensureGenerated(ctx, c, keyringSecretName(c), componentKeyring, func() (*corev1.Secret, *held, error) {
 		if h, err := r.dataExists(ctx, c); h != nil || err != nil {
 			return nil, h, err
+		}
+		if inVault != nil {
+			return r.wrappedKeyring(ctx, c, inVault)
 		}
 		key := make([]byte, keyringKeyBytes)
 		if _, err := rand.Read(key); err != nil {
@@ -103,6 +117,72 @@ func (r *CompanyReconciler) ensureKeyring(ctx context.Context, c *crewletaiv1alp
 			Data:        map[string][]byte{keyringKeyID: []byte(base64.StdEncoding.EncodeToString(key))},
 		}, nil, nil
 	})
+}
+
+// wrappedKeyring is a new keyring Secret of one key, a data key Vault wraps
+// under the company's transit key, asked as the operator's own role. A Vault
+// that refuses or does not answer holds the pods with KeyringUnavailable, and
+// the company is asked about again after its backoff (vaultBackoff).
+func (r *CompanyReconciler) wrappedKeyring(
+	ctx context.Context, c *crewletaiv1alpha1.Company, v *render.VaultKeyring,
+) (*corev1.Secret, *held, error) {
+	wrapped, err := vault.WrappedKeys(ctx, &vault.Target{
+		Address: v.Address, CABundle: v.CABundle, AuthMount: v.AuthMount, Role: v.OperatorRole,
+		TokenFile: r.VaultTokenFile, TransitMount: v.TransitMount, TransitKey: v.TransitKey,
+	}, []string{keyringKeyID})
+	if err != nil {
+		return nil, &held{
+			reason: crewletaiv1alpha1.ReasonKeyringUnavailable,
+			message: fmt.Sprintf("The company's keyring could not be obtained from Vault: %v. The operator retries; the engine is not "+
+				"started without it.", err),
+		}, nil
+	}
+	r.vaultBackoff().forget(c.UID)
+	return &corev1.Secret{
+		Annotations: map[string]string{KeyringActiveKeyAnnotation: keyringKeyID},
+		Data:        map[string][]byte{keyringKeyID: []byte(wrapped[keyringKeyID])},
+	}, nil, nil
+}
+
+// keyringRetry is when a company held for its keyring asks Vault again:
+// nothing the operator watches says Vault answers again, so the reconcile
+// requeues itself, each time twice as late (vaultBackoff).
+func (r *CompanyReconciler) keyringRetry(c *crewletaiv1alpha1.Company, h *held) ctrl.Result {
+	if h == nil || h.reason != crewletaiv1alpha1.ReasonKeyringUnavailable {
+		return ctrl.Result{}
+	}
+	return ctrl.Result{RequeueAfter: r.vaultBackoff().next(c.UID)}
+}
+
+// A company waiting on Vault asks again after vaultRetryFirst, doubling to
+// vaultRetryMost: a blip clears within seconds, and an outage costs each
+// waiting company one login every five minutes.
+const (
+	vaultRetryFirst = 5 * time.Second
+	vaultRetryMost  = 5 * time.Minute
+)
+
+// vaultRetries is each waiting company's next delay, by UID. It lives in the
+// manager's memory: a restart starts every company at vaultRetryFirst again.
+type vaultRetries struct {
+	mu    sync.Mutex
+	delay map[types.UID]time.Duration
+}
+
+// next is how long company waits now, doubling the wait after it.
+func (v *vaultRetries) next(company types.UID) time.Duration {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	d := cmp.Or(v.delay[company], vaultRetryFirst)
+	v.delay[company] = min(2*d, vaultRetryMost)
+	return d
+}
+
+// forget ends company's wait: Vault answered.
+func (v *vaultRetries) forget(company types.UID) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	delete(v.delay, company)
 }
 
 // dataExists reports, as the hold it puts on the pods, that the company has
@@ -395,12 +475,12 @@ func checkTokens(tokens *corev1.Secret, class *crewletaiv1alpha1.EngineClass) *h
 // keyringOf reads the keys a keyring Secret holds. render.Bootstrap refuses
 // a keyring the engine could not use (render.ErrKeyringInvalid), which is
 // reported as KeyringInvalid.
-func keyringOf(secret *corev1.Secret) render.Keyring {
+func keyringOf(secret *corev1.Secret, inVault *render.VaultKeyring) render.Keyring {
 	keys := make(map[string]string, len(secret.Data))
 	for id, material := range secret.Data {
 		keys[id] = string(material)
 	}
-	return render.Keyring{ActiveKeyID: secret.Annotations[KeyringActiveKeyAnnotation], Keys: keys}
+	return render.Keyring{ActiveKeyID: secret.Annotations[KeyringActiveKeyAnnotation], Keys: keys, Vault: inVault}
 }
 
 // tokensOf reads the API tokens a tokens Secret holds. render.Bootstrap gives

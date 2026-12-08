@@ -380,7 +380,7 @@ var _ = Describe("Company seat pools", func() {
 		plan, err := render.PlanTopology(company, class, nil)
 		Expect(err).NotTo(HaveOccurred())
 		want, err := render.SeatPodBootstrap(&render.SeatPodInput{
-			Company: company, Class: class, Pool: plan.Pool(poolGeneral), Keyring: keyringOf(keyring),
+			Company: company, Class: class, Pool: plan.Pool(poolGeneral), Keyring: keyringOf(keyring, nil),
 			DataMembers: []string{"nimbus-data-0.nimbus-data." + namespace + ".svc"},
 		})
 		Expect(err).NotTo(HaveOccurred())
@@ -584,6 +584,54 @@ var _ = Describe("Company seat pools", func() {
 		Expect(*statefulSet(dataName).Spec.Template.Spec.RuntimeClassName).To(Equal("runc-hardened"))
 		for _, name := range []string{generalSet, cySet} {
 			Expect(*statefulSet(name).Spec.Template.Spec.RuntimeClassName).To(Equal("gvisor"), "%s's pods run the tenant's code", name)
+		}
+	})
+
+	It("gives the seat pods the data pods' Vault keyring: the wrapped entries and a token for Vault", func() {
+		class := newClass(func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.Keyring = crewletaiv1alpha1.KeyringSettings{
+				Source: crewletaiv1alpha1.KeyringSourceVault,
+				Vault: crewletaiv1alpha1.VaultKeyring{
+					Address: "https://vault.example.com:8200", AuthMount: "cell-a",
+					EngineRole: "{{namespace}}.{{name}}-engine", OperatorRole: "{{namespace}}.{{name}}-operator",
+					TransitKey: "{{namespace}}.{{name}}",
+				},
+			}
+		})
+		// A keyring already wrapped: the operator asks Vault for none.
+		const wrapped = "vault:v1:c2VhdC1wb29scy1rZXlyaW5n"
+		Expect(k8sClient.Create(ctx, &corev1.Secret{
+			Namespace: namespace, Name: poolsCompany + "-keyring",
+			Annotations: map[string]string{KeyringActiveKeyAnnotation: keyringKeyID},
+			Data:        map[string][]byte{keyringKeyID: []byte(wrapped)},
+		})).To(Succeed())
+		running(class.Name)
+
+		for _, bootstrap := range []string{generalBootstrap, isolatedBootstrap} {
+			secret := &corev1.Secret{}
+			get(secret, bootstrap)
+			Expect(string(secret.Data["keyring."+keyringKeyID])).To(Equal(wrapped), "Secret %s", bootstrap)
+			Expect(string(secret.Data[configFile])).To(ContainSubstring("role: " + namespace + ".nimbus-engine"))
+			Expect(string(secret.Data[configFile])).NotTo(ContainSubstring("material:"))
+		}
+		for _, name := range []string{generalSet, cySet} {
+			pod := statefulSet(name).Spec.Template.Spec
+			var token *corev1.ServiceAccountTokenProjection
+			var items []corev1.KeyToPath
+			for _, v := range pod.Volumes {
+				switch v.Name {
+				case vaultTokenVolume:
+					token = v.Projected.Sources[0].ServiceAccountToken
+				case configVolumeName:
+					items = v.Secret.Items
+				}
+			}
+			Expect(token).NotTo(BeNil(), "%s's pods have no token for Vault", name)
+			Expect(token.Audience).To(Equal("vault"))
+			Expect(items).To(ContainElement(corev1.KeyToPath{Key: "keyring." + keyringKeyID, Path: "keyring/" + keyringKeyID}))
+			Expect(pod.Containers[0].VolumeMounts).To(ContainElement(corev1.VolumeMount{
+				Name: vaultTokenVolume, MountPath: render.VaultTokenDir, ReadOnly: true,
+			}))
 		}
 	})
 

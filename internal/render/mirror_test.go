@@ -157,6 +157,11 @@ const (
 	mcpbridgeGo = "internal/api/mcpbridge/build.go"
 	bootGo      = "internal/api/boot.go"
 
+	// vaultKeyringRead is crewlet's main at ed7387ce4f, where
+	// crewlet/crewlet#2390 merged: its state log start refuses a keyring still
+	// wrapped in Vault, and the ceilings it reads are unchanged.
+	vaultKeyringRead = "v1.1.1-0.20261208160933-ed7387ce4f47"
+
 	// loopbackHostRead is the engine whose shared loopback rule
 	// (httpx.LoopbackHost) an artifact origin's plain http was first read at.
 	loopbackHostRead = "v0.1.1-0.20261202154517-2e30e3153585"
@@ -515,52 +520,6 @@ const (
 	// address of the node's own listener, and builds no bridge given neither.
 	// So a node's bridge is built from the same values as main read it.
 	bridgeBaseRead = "v0.1.1-0.20261102031859-ec453fd43cc8"
-
-	// elevenLogsRead is crewlet/crewlet#298's engine once its branch had
-	// taken Crewlet's main in up to #590, read at that merge as it landed
-	// (crewlet/crewlet@c57e9a4146), once this branch had taken this
-	// repository's main in through #73, where all 253 rows were compared
-	// again: 247 hold there, and the six that moved, one of them renamed,
-	// are read again and recorded at this version, three of them read once
-	// more at crewlet/crewlet#298's landing (22280fcf93). The registered domains
-	// are eleven there, main's executor log the tenth and Gitlet's code log
-	// the eleventh: no digest sees that, but a data pod's window counts
-	// eleven of each loop tenLogsRead names. None of the six moves a verdict
-	// the operator copies:
-	//   - (*Engine).startStateLog checks the state logs' signer from the
-	//     package the record seal moved to (recordseal.NewSigner, where it
-	//     was statelog.NewSigner): the same check, at the same step.
-	//   - newCodingRun is newExecutorRun, main's executor rename, its body
-	//     unchanged but for the type it builds.
-	//   - (*agentLauncher).launch, last read at crewlet's main 2f52194d02,
-	//     where crewlet/crewlet#549 and #552 had the run hand its harness the
-	//     skills its seat holds, names the run's model on its bridge session
-	//     before the session opens, and hands the run the code holds of its
-	//     turn (launchHolds), the checkouts a carried round keeps
-	//     (carriedGrants) and the box's git (launchBoxGit): none of them on a
-	//     node that does not serve Gitlet, and no pod the operator runs
-	//     serves it. Its one new refusal is a pending run the store cannot read,
-	//     which is no verdict on a document. The member it picks, the cell it
-	//     places the run in, the bridge it refuses, the environment it starts
-	//     the run with and the login it refuses off the engine host are as at
-	//     executorFinalRead.
-	//   - BuildOtelReceiver reads the receiver's address for a box off its
-	//     node's loopback through the boot's grammar, refusing to boot on a
-	//     value that is set and unusable, as the boot reads the bridge's base
-	//     (bridgeBaseRead), and a node builds its receiver from the same
-	//     values as before.
-	//   - (*Coordinator).carryOnLost, last read at crewlet's main 11badf3141
-	//     after crewlet/crewlet#525 (where a lost job that had asked is parked
-	//     on the question its row holds, crewlet#447, and its record is
-	//     published by publishCollected, crewlet#513), reads a lost job's
-	//     pushes off Gitlet's record whether or not its box answered
-	//     (readPushes), and carries them in the run's outcome and its report.
-	//     A company the operator runs hosts no code, so that record holds no
-	//     push of its jobs, and a lost job is carried on, never collected, as
-	//     before.
-	//   - the boot's refusals of a box's address name the box's harness where
-	//     they named its coding agent; each states the rule it stated.
-	elevenLogsRead = "v0.1.1-0.20261103033313-c57e9a41469b"
 
 	// chatLogRead is crewlet's main at abd826b859, where crewlet#142 merged
 	// Chatlet, the engine's own chat, as a ninth state log every data node
@@ -3345,8 +3304,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the state logs read their ceilings, are provisioned under one sequence ceiling, joined, and " +
 			"started under another",
-		digest: "9f8a3713ab21351a36fb77cd5d273e385b0e77cf193d956c6f741a4c44da9fe1",
-		read:   elevenLogsRead,
+		digest: "2e8be6acc0ea9509211414036f23dd25f50fb2f349a1c337b5a30cd07d36e8c2",
+		read:   vaultKeyringRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).provisionAll",

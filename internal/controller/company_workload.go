@@ -36,7 +36,7 @@ const (
 	engineContainer = "engine"
 	// configDir is where the bootstrap Secret's crewlet.yaml is mounted,
 	// from the volume configVolumeName.
-	configDir = "/etc/crewlet"
+	configDir = render.ConfigDir
 	// configFlag names crewlet.yaml to every crewlet command the pods run.
 	configFlag       = "-config"
 	configVolumeName = "config"
@@ -46,6 +46,12 @@ const (
 	// configFileMode lets the engine user read crewlet.yaml through the
 	// pod's fsGroup and nobody else, since it holds credentials.
 	configFileMode int32 = 0o440
+	// vaultTokenVolume holds the engine's projected token for Vault
+	// (withVaultToken), at render.VaultTokenFile.
+	vaultTokenVolume = "vault-token"
+	// vaultTokenSeconds is the token's lifetime, the least the API server
+	// issues: the engine presents it once, at start.
+	vaultTokenSeconds int64 = 600
 	// homeDir is the engine user's home in Crewlet's image, where the harness
 	// agents and the git the sandbox recipes drive keep their state.
 	homeDir = "/home/crewlet"
@@ -365,8 +371,7 @@ type workload struct {
 func (r *CompanyReconciler) applyBootstrap(
 	ctx context.Context, c *crewletaiv1alpha1.Company, doc *render.BootstrapDocument, platform map[string][]byte,
 ) (string, error) {
-	data := maps.Clone(platform)
-	data[configFile] = doc.YAML
+	data := bootstrapData(platform, doc)
 	secret := corev1ac.Secret(bootstrapSecretName(c), engineNamespace(c)).
 		WithLabels(labelsFor(c, componentData)).
 		WithOwnerReferences(ownerReferences(c)...).
@@ -376,6 +381,20 @@ func (r *CompanyReconciler) applyBootstrap(
 		return "", err
 	}
 	return hashOf(data), nil
+}
+
+// bootstrapData is a bootstrap Secret's data: the class's values, the
+// document, and the files the engine reads beside it.
+func bootstrapData(platform map[string][]byte, doc *render.BootstrapDocument) map[string][]byte {
+	data := maps.Clone(platform)
+	if data == nil {
+		data = map[string][]byte{}
+	}
+	data[configFile] = doc.YAML
+	for _, f := range doc.Files {
+		data[f.Key] = f.Data
+	}
+	return data
 }
 
 // hashOf is the hex-encoded SHA-256 of a Secret's data, its keys in order.
@@ -567,9 +586,10 @@ func podTemplate(
 		return nil, err
 	}
 	withBoxEngineToken(class, spec, container)
+	withVaultToken(class, spec, container)
 	spec.WithContainers(container).
 		WithVolumes(
-			configVolume(bootstrapSecretName(c)),
+			configVolume(bootstrapSecretName(c), w.bootstrap.Files),
 			// The root filesystem is read-only; the engine and what it
 			// spawns (git, stdio MCP servers, harnesses) write their
 			// scratch files under /tmp and their state under HOME, both on
@@ -646,13 +666,37 @@ func sandboxesMount() *corev1ac.VolumeMountApplyConfiguration {
 	return corev1ac.VolumeMount().WithName(sandboxesVolume).WithMountPath(render.SandboxDir)
 }
 
-// configVolume mounts a bootstrap Secret's crewlet.yaml, readable by the
-// engine user alone, since it holds credentials.
-func configVolume(secret string) *corev1ac.VolumeApplyConfiguration {
+// configVolume mounts a bootstrap Secret's crewlet.yaml and the files beside
+// it, readable by the engine user alone, since it holds credentials.
+func configVolume(secret string, files []render.BootstrapFile) *corev1ac.VolumeApplyConfiguration {
+	items := make([]*corev1ac.KeyToPathApplyConfiguration, 0, 1+len(files))
+	items = append(items, corev1ac.KeyToPath().WithKey(configFile).WithPath(configFile))
+	for _, f := range files {
+		items = append(items, corev1ac.KeyToPath().WithKey(f.Key).WithPath(f.Path))
+	}
 	return corev1ac.Volume().WithName(configVolumeName).WithSecret(corev1ac.SecretVolumeSource().
 		WithSecretName(secret).
-		WithItems(corev1ac.KeyToPath().WithKey(configFile).WithPath(configFile)).
+		WithItems(items...).
 		WithDefaultMode(configFileMode))
+}
+
+// withVaultToken gives an engine pod of a class keeping keyrings in Vault the
+// token it logs in with: projected for audience vault, bound to the pod and
+// renewed by the kubelet. The automounted token stays off (enginePodSpec).
+func withVaultToken(
+	class *crewletaiv1alpha1.EngineClass, spec *corev1ac.PodSpecApplyConfiguration,
+	container *corev1ac.ContainerApplyConfiguration,
+) {
+	if class.Spec.Keyring.Source != crewletaiv1alpha1.KeyringSourceVault {
+		return
+	}
+	spec.WithVolumes(corev1ac.Volume().WithName(vaultTokenVolume).WithProjected(corev1ac.ProjectedVolumeSource().
+		WithSources(corev1ac.VolumeProjection().WithServiceAccountToken(corev1ac.ServiceAccountTokenProjection().
+			WithAudience(render.VaultAudience).WithPath(render.VaultTokenName).
+			WithExpirationSeconds(vaultTokenSeconds))).
+		WithDefaultMode(configFileMode)))
+	container.WithVolumeMounts(corev1ac.VolumeMount().WithName(vaultTokenVolume).
+		WithMountPath(render.VaultTokenDir).WithReadOnly(true))
 }
 
 // enginePodSpec is what every engine pod, data or seat, has in common: the

@@ -26,6 +26,7 @@ import (
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
 	"github.com/crewlet/crewlet-operator/internal/controller"
 	"github.com/crewlet/crewlet-operator/internal/engine"
+	"github.com/crewlet/crewlet-operator/internal/render"
 	// +kubebuilder:scaffold:imports
 )
 
@@ -52,9 +53,13 @@ func main() {
 	var secureMetrics bool
 	var enableHTTP2 bool
 	var tlsOpts []func(*tls.Config)
+	var vaultTokenFile string
 	flag.StringVar(&metricsAddr, "metrics-bind-address", "0", "The address the metrics endpoint binds to. "+
 		"Use :8443 for HTTPS or :8080 for HTTP, or leave as 0 to disable the metrics service.")
 	flag.StringVar(&probeAddr, "health-probe-bind-address", ":8081", "The address the probe endpoint binds to.")
+	flag.StringVar(&vaultTokenFile, "vault-token-file", render.VaultTokenFile,
+		"The operator's own service account token for Vault (audience vault), read at each login for a class "+
+			"that keeps its companies' keyrings in Vault.")
 	// On by default, so that no deployment runs two active managers by
 	// leaving the flag out: two would write engine revisions and the secret
 	// store at once. Only a manager run outside the cluster (make run),
@@ -185,6 +190,7 @@ func main() {
 		OperatorPodLabels: podLabels,
 		Engines:           engines,
 		Recorder:          mgr.GetEventRecorder("crewlet-operator"),
+		VaultTokenFile:    vaultTokenFile,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "company")
 		os.Exit(1)

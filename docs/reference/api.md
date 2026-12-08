@@ -2229,6 +2229,7 @@ _Appears in:_
 | `dictation` _[DictationSettings](#dictationsettings)_ | dictation is how each company's data pod serves voice dictation.<br />Unset, it serves it on Crewlet's defaults. The engine reads it only at<br />start, so a change restarts each company's data pod. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `operate` _[OperateSettings](#operatesettings)_ | operate grants the operator each company engine's operate routes:<br />Crewlet's Tier A operate block. Unset, the engine serves no operate<br />route. The engine reads it only at start, so a change restarts each<br />company's data pod. |  | Optional: \{\} <br /> |
 | `accessToken` _[AccessTokenPolicy](#accesstokenpolicy)_ | accessToken is whether each company's engine gets a token for its<br />consumers beside the operator's own: Publish, the default, mints one<br />and publishes it with the API's address in the Secret the Company's<br />status.apiAccessSecretRef names; None mints and publishes none, so no<br />bearer token but the operator's opens the engine's API, and the<br />company's first person comes from its founder seed (spec.founder).<br />The operator then reads each engine's health, fleet and integrations<br />through the operate routes, so None needs spec.operate. Crewlet's<br />api.auth.tokens. A change restarts each company's data pod. | Publish | Enum: [Publish None] <br />Optional: \{\} <br /> |
+| `keyring` _[KeyringSettings](#keyringsettings)_ | keyring is where each company's engine keyring is kept. Unset, or<br />source Secret, it is the Secret <company>-keyring holding the keys,<br />which the operator renders into the engine's crewlet.yaml (Crewlet's<br />secrets.keys). Source Vault keeps each key only as Vault transit<br />ciphertext, which the engine unwraps at start (Crewlet's<br />secrets.vault). The engine reads it only at start, so a change<br />restarts each company's pods. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `backup` _[BackupSettings](#backupsettings)_ | backup has the operator take each company's backups on a schedule<br />through the operate routes, so it needs spec.operate, and hand each one<br />to the shipper it names, which moves it off the engine's node. Each<br />Company reports how old its newest shipped backup is (status.backup,<br />BackupCurrent). Unset, the operator takes none. |  | Optional: \{\} <br /> |
 
 
@@ -3781,6 +3782,42 @@ _Appears in:_
 | `enabled` _boolean_ | enabled is whether the seat is on Jira. False takes the account out of<br />its project roles and narrows its token, and keeps the account and its<br />Jira product access. Crewlet's `enabled`. |  | Required: \{\} <br /> |
 | `projectRole` _string_ | projectRole is the project role the seat holds in each of projects,<br />by its id on the site (GET /rest/api/3/role), such as 10101. What a<br />role may do is each project's permission scheme. The engine checks it<br />against the site's roles on every pass, and reports one that no<br />longer exists rather than falling back to another. Required while<br />the seat is on in projects; with neither, the seat holds Jira product<br />access only. Crewlet's `project_role`. |  | MaxLength: 32 <br />MinLength: 1 <br />Pattern: `^[0-9]+$` <br />Optional: \{\} <br /> |
 | `projects` _string array_ | projects are the projects, by key, the seat holds projectRole in.<br />Each must be a project the company's document names, as a Unit's or<br />a Seat's spec.project, so a seat cannot widen the company's reach:<br />Crewlet refuses another, which the engine's dry run reports as<br />Invalid on the Seat. Crewlet's `projects`. |  | MaxItems: 128 <br />items:MaxLength: 255 <br />items:MinLength: 1 <br />items:Pattern: `^[A-Z][A-Z0-9_]*$` <br />Optional: \{\} <br /> |
+
+
+#### KeyringSettings
+
+
+
+KeyringSettings is where a class's companies keep their engine keyring.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [EngineClassSpec](#engineclassspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `source` _[KeyringSource](#keyringsource)_ | source is Secret, the default, or Vault. | Secret | Enum: [Secret Vault] <br />Optional: \{\} <br /> |
+| `vault` _[VaultKeyring](#vaultkeyring)_ | vault is the Vault each company's keyring is wrapped in, with source<br />Vault. |  | Optional: \{\} <br /> |
+
+
+#### KeyringSource
+
+_Underlying type:_ _string_
+
+KeyringSource is where a company's engine keyring is kept.
+
+_Validation:_
+- Enum: [Secret Vault]
+
+_Appears in:_
+- [KeyringSettings](#keyringsettings)
+
+| Field | Description |
+| --- | --- |
+| `Secret` | KeyringSourceSecret keeps the keys in the Secret <company>-keyring,<br />which the operator generates once and renders into the engine's<br />crewlet.yaml.<br /> |
+| `Vault` | KeyringSourceVault keeps each key only as Vault transit ciphertext in<br />the Secret <company>-keyring: the operator asks Vault for wrapped data<br />keys and never sees a key, and the engine unwraps them at start.<br /> |
 
 
 #### KnowledgeBackend
@@ -6929,6 +6966,45 @@ _Appears in:_
 | `epoch` _string_ | epoch is the series the totals count in: the engine's epoch, which<br />changes only when the totals go back, as after a restore. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9._-]+$` <br />Required: \{\} <br /> |
 | `observedAt` _[MicroTime](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#microtime-v1-meta)_ | observedAt is when the engine answered, on the answering node's clock,<br />to the microsecond: the engine's observed_at. |  | Required: \{\} <br /> |
 | `meters` _[UsageMeter](#usagemeter) array_ | meters are every meter the engine counts, by name (the engine's<br />meters): agent_runs, compute_seconds, llm_input_tokens,<br />llm_output_tokens and tool_calls, and any a later engine adds. |  | MaxItems: 32 <br />MinItems: 1 <br />Required: \{\} <br /> |
+
+
+#### VaultKeyring
+
+
+
+VaultKeyring is how the operator and each company's engine reach Vault,
+and the names of each company's roles and transit key there. Each name may
+use {{namespace}}, {{name}} and {{uid}}, replaced by the Company's; once
+replaced, each is at most 255 characters, Crewlet's bound, or the Company's
+pods are held with KeyringNamesRefused.
+
+{{uid}} changes when a Company is deleted with deletionPolicy Retain and
+created again under its name: a transit key or engine role named by it is
+then another one, and the retained keyring Secret, wrapped under the old
+key, no longer opens. {{namespace}}.{{name}} names the same company again.
+
+The operator logs in as operatorRole with its own projected service
+account token (audience vault) and asks transit/datakey/wrapped/<key>
+(bits 256) for each keyring entry: Vault returns ciphertext only. The
+engine logs in as engineRole with a projected token of its pod's service
+account, <company>-engine, also audience vault, and decrypts each entry at
+start. Under networkPolicy mode Isolated, name Vault (or the relay in front
+of it) in networkPolicy.egress.to.
+
+
+
+_Appears in:_
+- [KeyringSettings](#keyringsettings)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `address` _string_ | address is Vault's base URL, which the operator and the engine both<br />reach: Crewlet's secrets.vault.address. Vault's answers carry key<br />material only to the engine, but every call carries a token, so it is<br />https. |  | MaxLength: 2048 <br />MinLength: 1 <br />Required: \{\} <br /> |
+| `caBundle` _string_ | caBundle is the PEM bundle Vault's certificate is verified against,<br />for the operator and the engine. Unset, both trust the system's roots. |  | MaxLength: 65536 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `authMount` _string_ | authMount is the JWT or Kubernetes auth mount both log in at, without<br />auth/: Crewlet's secrets.vault.auth_mount. |  | MaxLength: 255 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$` <br />Required: \{\} <br /> |
+| `engineRole` _string_ | engineRole is the role each company's engine logs in as: Crewlet's<br />secrets.vault.role. It binds the service account<br />system:serviceaccount:<engine namespace>:<company>-engine, audience<br />vault, and its policy needs update on <transitMount>/decrypt/<transitKey><br />and nothing else. One role per company, so it names the company. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^([A-Za-z0-9._-]\|\\{\\{(namespace\|name\|uid)\\}\\})+$` <br />Required: \{\} <br /> |
+| `operatorRole` _string_ | operatorRole is the role the operator logs in as for each company. Its<br />policy needs update on <transitMount>/datakey/wrapped/<transitKey>,<br />and never decrypt. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^([A-Za-z0-9._-]\|\\{\\{(namespace\|name\|uid)\\}\\})+$` <br />Required: \{\} <br /> |
+| `transitMount` _string_ | transitMount is the transit secrets engine's mount path: Crewlet's<br />secrets.vault.transit_mount. Unset, it is transit. |  | MaxLength: 255 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$` <br />Optional: \{\} <br /> |
+| `transitKey` _string_ | transitKey is the transit key each company's entries are wrapped<br />under: Crewlet's secrets.vault.transit_key. One key per company, so it<br />names the company. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^([A-Za-z0-9._-]\|\\{\\{(namespace\|name\|uid)\\}\\})+$` <br />Required: \{\} <br /> |
 
 
 #### WebhookExposure

@@ -329,7 +329,7 @@ var _ = Describe("Company runtime", func() {
 			Founder:           founder,
 			Company:           company,
 			Class:             class,
-			Keyring:           keyringOf(keyring),
+			Keyring:           keyringOf(keyring, nil),
 			Tokens:            tokensOf(tokens),
 			OperateCredential: operateCredentialOf(operate),
 			// Every data StatefulSet here is created from newClass's

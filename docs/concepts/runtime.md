@@ -69,7 +69,7 @@ flowchart LR
 
 | Object | What it is |
 |---|---|
-| Secret `nimbus-keyring` | The keyring of the engine's encrypted secret store: one key per keyring key, named by the key's id (`key-1`), holding base64 of 32 random bytes, the form `crewlet secrets keygen` prints. The annotation `crewlet.ai/active-key-id` names the key that seals new writes. Generated once and never rewritten. |
+| Secret `nimbus-keyring` | The keyring of the engine's encrypted secret store: one key per keyring key, named by the key's id (`key-1`), holding base64 of 32 random bytes, the form `crewlet secrets keygen` prints. The annotation `crewlet.ai/active-key-id` names the key that seals new writes. Generated once and never rewritten. Under a class keeping keyrings in Vault, each value is the key's Vault transit ciphertext instead ([A keyring kept in Vault](#a-keyring-kept-in-vault)). |
 | Secret `nimbus-api-tokens` | Bearer tokens for the engine's API: `operator` (the operator's own, never handed out) and, unless the class's `accessToken` is `None`, `access` (for the company's consumers). A token is generated once and never rewritten; the `access` token is added when the class publishes one and removed when it publishes none. Where the class's `accessToken` is `None` it is not here: see [A class that publishes no access token](#a-class-that-publishes-no-access-token). |
 | Secret `nimbus-api-access` | For consumers: the `access` token under `token` and the API's in-cluster URL under `url`. `status.apiAccessSecretRef` names it. Not written, and removed, where the class's `accessToken` is `None`. |
 | Secret `nimbus-operate` | While the class sets `operate`: the credential that opens the engine's operate routes, under `credential`, which the data pod's `crewlet.yaml` holds the SHA-256 of. Generated once and never rewritten; see [The operate grant](#the-operate-grant). Where the class's `accessToken` is `None` it is not here: see [A class that publishes no access token](#a-class-that-publishes-no-access-token). |
@@ -122,6 +122,82 @@ Two cases are refused rather than guessed at:
   `PreviousCompanyObjects`, and starts once the Secret is gone. The objects
   the operator writes whole (Services, the API access Secret, routes) are
   simply taken over from the earlier Company.
+
+### A keyring kept in Vault
+
+An EngineClass with `spec.keyring.source: Vault` keeps each company's
+keyring only as HashiCorp Vault transit ciphertext, wrapped under a Vault
+transit key per company, so no Secret, file or etcd record in the cluster
+holds a key, and only the engine's memory does
+([Keeping the keyring in Vault](https://github.com/crewlet/crewlet/blob/main/docs/concepts/secret-store.md#keeping-the-keyring-in-vault)).
+
+```yaml
+spec:
+  keyring:
+    source: Vault
+    vault:
+      address: https://vault.example.com:8200
+      caBundle: |
+        -----BEGIN CERTIFICATE-----
+        ...
+      authMount: cell-a                       # JWT or Kubernetes auth, without auth/
+      engineRole: "{{namespace}}.{{name}}-engine"
+      operatorRole: "{{namespace}}.{{name}}-operator"
+      transitKey: "{{namespace}}.{{name}}"    # transitMount defaults to transit
+```
+
+- **Names.** `engineRole` and `transitKey` must contain `{{uid}}`, or
+  `{{name}}` and `{{namespace}}` joined by a `.`, so that no two companies
+  share a role or a key. Prefer `{{namespace}}.{{name}}`: `{{uid}}` changes
+  when a Company deleted with `deletionPolicy: Retain` is created again under
+  its name, and a key or role named by it is then another one, so the
+  retained `<company>-keyring`, wrapped under the old key, no longer opens.
+  Expanded, each name is at most 255 characters, Crewlet's bound; a Company
+  whose names come to more is held with `RuntimeReady=False`, reason
+  `KeyringNamesRefused`, naming the field, and nothing is asked of Vault.
+
+- **The operator never holds a key.** For a new company it logs in as
+  `operatorRole` with its own projected service account token (audience
+  `vault`, the manager's `--vault-token-file`) and asks
+  `transit/datakey/wrapped/<transitKey>` for a 256-bit data key: Vault returns
+  ciphertext alone, which the operator writes to `<company>-keyring` as it
+  writes a generated key, with the same `crewlet.ai/active-key-id` annotation
+  and the same rule that it is generated once and never rewritten. That role
+  needs `update` on `<transitMount>/datakey/wrapped/<transitKey>` and never
+  decrypt.
+- **The engine unwraps it at start.** The bootstrap Secret carries
+  `secrets.vault` in place of the keys, and each wrapped entry and the CA
+  bundle as files beside `crewlet.yaml` (`/etc/crewlet/keyring/<id>`,
+  `/etc/crewlet/vault-ca.crt`), so a new entry rolls the pods. Every engine
+  pod gets a projected token of its service account, `<company>-engine`, with
+  audience `vault` and a 10-minute lifetime, at `/var/run/secrets/vault/token`.
+  `engineRole` binds that service account,
+  `system:serviceaccount:<engine namespace>:<company>-engine`, and needs
+  `update` on `<transitMount>/decrypt/<transitKey>` alone. The engine logs in
+  once, decrypts each entry, drops its token and never calls Vault again.
+- **What the engine's user can read.** For the pod's life the projected token
+  and the wrapped entries stay readable by the user the engine runs as, so
+  anything running as that user in the pod can log in as `engineRole` and
+  decrypt them. That is no regression: under a `Secret` keyring the same user
+  reads the keys in the clear from `crewlet.yaml`, with the same file mode. A
+  short-lived token handed over once at start (an init container's) and then
+  removed would close it, and is not built yet.
+- **Vault down.** While Vault refuses or does not answer, a new company has
+  no keyring: its pods are held with `RuntimeReady=False`, reason
+  `KeyringUnavailable`, naming the role and mount (Vault's own words cut to
+  512 characters), and the operator asks again after 5 seconds, twice as late
+  each time up to 5 minutes, for each company on its own; each call to Vault
+  is bounded at 10 seconds. A data key Vault answers with its plaintext, or
+  with anything but a transit ciphertext, is refused the same way and nothing
+  is written. A running engine is unaffected; a pod that restarts while Vault
+  is down fails closed and restarts with the kubelet's backoff.
+- **Never moved there.** A `<company>-keyring` holding keys in the clear under
+  a Vault class is refused (`KeyringInvalid`): the operator never wraps an
+  existing keyring. Rotating the transit key and rewrapping entries
+  (`transit/rewrap`) are Vault's and the platform's; neither changes a key of
+  the keyring.
+- Under `networkPolicy` mode `Isolated`, name Vault, or the relay the engine
+  reaches it through, in `networkPolicy.egress.to`.
 
 ---
 

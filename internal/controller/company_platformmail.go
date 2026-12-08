@@ -16,6 +16,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
@@ -93,6 +94,15 @@ type platformMail struct {
 	awaitingHostRun bool
 	// again is how soon the next step of a rotation is due, or 0.
 	again time.Duration
+}
+
+// requeue is when the mail key's rotation takes its next step: never for a
+// company whose class hands no mail to a relay.
+func (m *platformMail) requeue() ctrl.Result {
+	if m == nil {
+		return ctrl.Result{}
+	}
+	return ctrl.Result{RequeueAfter: m.again}
 }
 
 // engine is what the data pods' crewlet.yaml is given: nil for none.

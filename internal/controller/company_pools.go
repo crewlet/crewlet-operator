@@ -467,7 +467,9 @@ func (r *CompanyReconciler) seatPodsLeft(ctx context.Context, c *crewletaiv1alph
 // seatInputs is what the seat pods are started from: the data pods' own
 // inputs, and how the data pods stand after this reconcile.
 type seatInputs struct {
-	keyring  *corev1.Secret
+	keyring *corev1.Secret
+	// inVault is the class's Vault keyring for the Company, nil for none.
+	inVault  *render.VaultKeyring
 	objects  *render.S3Credentials
 	platform map[string][]byte
 	// image is the engine image of the data pods' template.
@@ -579,7 +581,7 @@ func (r *CompanyReconciler) writeSeatPool(
 	for _, w := range workloads {
 		doc, err := render.SeatPodBootstrap(&render.SeatPodInput{
 			Company: c, Class: class, Pool: pool, Seat: w.seat,
-			Keyring: keyringOf(in.keyring), Objects: in.objects, DataMembers: members,
+			Keyring: keyringOf(in.keyring, in.inVault), Objects: in.objects, DataMembers: members,
 		})
 		if err != nil {
 			// The data pods were started from the same keyring, which
@@ -589,8 +591,7 @@ func (r *CompanyReconciler) writeSeatPool(
 		if data == nil {
 			// One document serves the Secret: a PerSeat pool's seats
 			// differ only in the environment.
-			data = maps.Clone(in.platform)
-			data[configFile] = doc.YAML
+			data = bootstrapData(in.platform, doc)
 			hash = hashOf(data)
 		}
 		pod, err := seatPodTemplate(c, class, w, secret, in.image, doc, hash, in.meshPorts)
@@ -854,12 +855,13 @@ func seatPodTemplate(
 		return nil, err
 	}
 	withBoxEngineToken(class, spec, container)
+	withVaultToken(class, spec, container)
 	if rc := class.Spec.SeatPools.RuntimeClassName; rc != "" {
 		spec.WithRuntimeClassName(rc)
 	}
 	spec.WithContainers(container).
 		WithVolumes(
-			configVolume(secret),
+			configVolume(secret, doc.Files),
 			scratchVolumeOf(w.plan.ScratchSizeLimit),
 			sandboxesVolumeOf(w.plan.SandboxSizeLimit),
 		)
