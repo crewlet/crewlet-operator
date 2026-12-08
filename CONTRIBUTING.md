@@ -118,12 +118,10 @@ Three more suites are not part of `make check`:
   Crewlet's `main` image unless you name another, which `make crewlet-image`
   pulls for this machine's platform, printing the Crewlet commit it was
   built from; another image Docker already has is run as it is. So an
-  engine built from a Crewlet checkout runs too: in it, `make image-context
-  VERSION=main-dev`, then `docker buildx build --platform linux/$(go env
-  GOARCH) --load --label org.opencontainers.image.revision="$(git rev-parse
-  HEAD)" -t crewlet:dev -f Dockerfile build/image`, and here `make test-e2e
-  CREWLET_IMG=crewlet:dev`. The suite loads the engine image, and the
-  manager image, into kind as an archive of this platform alone
+  engine built from a Crewlet checkout runs too: in it, `make image` (it
+  needs goreleaser and Docker, and labels the image `crewlet:dev` with its
+  commit), and here `make test-e2e CREWLET_IMG=crewlet:dev`. The suite loads
+  the engine image, and the manager image, into kind as an archive of this platform alone
   (`test/utils`, with `docker save --platform`, which is Docker 28's),
   because `kind load docker-image` imports every platform of a pulled image
   and fails, on Docker's containerd image store, on the platforms that were
