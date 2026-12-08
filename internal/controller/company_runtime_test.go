@@ -1539,30 +1539,6 @@ var _ = Describe("Company runtime", func() {
 				"a read error deleted a data pod whose template admits only the operator's token")
 		})
 
-		It("withdraws the token when the Company's namespaces cannot be read", func() {
-			class := newClass(granted)
-			company := reconciled(newCompany(class.Name))
-			rollOut()
-			reconciled(company)
-			updateClass(class, none)
-
-			watching, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
-			Expect(err).NotTo(HaveOccurred())
-			failing := newReconciler()
-			failing.APIReader = interceptor.NewClient(watching, interceptor.Funcs{
-				List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
-					if _, ok := list.(*corev1.NamespaceList); ok {
-						return errors.New("the API server is unavailable")
-					}
-					return c.List(ctx, list, opts...)
-				},
-			})
-			_, err = failing.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(company)})
-			Expect(err).To(MatchError(ContainSubstring("the API server is unavailable")))
-			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)), "the template still admits the withdrawn token")
-			absent(&corev1.Secret{}, accessName)
-		})
-
 		It("stops a suspended engine whose runtime is blocked, whatever an earlier pass stored", func() {
 			class := newClass(granted)
 			company := reconciled(newCompany(class.Name))

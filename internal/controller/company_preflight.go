@@ -108,7 +108,7 @@ func (r *CompanyReconciler) preflight(
 	}
 
 	job := &batchv1.Job{}
-	err := r.Get(ctx, types.NamespacedName{Namespace: engineNamespace(c), Name: name}, job)
+	err := r.Get(ctx, types.NamespacedName{Namespace: c.Namespace, Name: name}, job)
 	switch {
 	case apierrors.IsNotFound(err):
 		if err := r.startPreflight(ctx, c, class, name, image, config); err != nil {
@@ -116,7 +116,7 @@ func (r *CompanyReconciler) preflight(
 		}
 		return preflightRunning(image, ""), nil
 	case err != nil:
-		return nil, fmt.Errorf("reading Job %s/%s: %w", engineNamespace(c), name, err)
+		return nil, fmt.Errorf("reading Job %s/%s: %w", c.Namespace, name, err)
 	}
 	if !job.DeletionTimestamp.IsZero() {
 		// A retry waits for the Job it replaces to go.
@@ -217,9 +217,9 @@ func (r *CompanyReconciler) startPreflight(
 		data[preflightDocument] = []byte(document)
 		args = append(args, "-company", preflightDir+"/"+preflightDocument)
 	}
-	secret := corev1ac.Secret(preflightSecretName(c), engineNamespace(c)).
+	secret := corev1ac.Secret(preflightSecretName(c), c.Namespace).
 		WithLabels(labelsFor(c, componentPreflight)).
-		WithOwnerReferences(ownerReferences(c)...).
+		WithOwnerReferences(ownerReference(c)).
 		WithType(corev1.SecretTypeOpaque).
 		WithData(data)
 	if err := r.apply(ctx, c, secretGVK, preflightSecretName(c), secret); err != nil {
@@ -243,9 +243,9 @@ func (r *CompanyReconciler) startPreflight(
 	container.Args = args
 	spec.WithContainers(container)
 
-	job := batchv1ac.Job(name, engineNamespace(c)).
+	job := batchv1ac.Job(name, c.Namespace).
 		WithLabels(labelsFor(c, componentPreflight)).
-		WithOwnerReferences(ownerReferences(c)...).
+		WithOwnerReferences(ownerReference(c)).
 		WithSpec(batchv1ac.JobSpec().
 			WithBackoffLimit(preflightBackoffLimit).
 			WithActiveDeadlineSeconds(preflightDeadlineSeconds).
@@ -273,9 +273,9 @@ func (r *CompanyReconciler) startPreflight(
 // from the Company's preflight pods: validate dials nothing, and the new
 // image has not yet earned the engine's network.
 func (r *CompanyReconciler) applyPreflightPolicy(ctx context.Context, c *crewletaiv1alpha1.Company) error {
-	policy := networkingv1ac.NetworkPolicy(preflightPolicyName(c), engineNamespace(c)).
+	policy := networkingv1ac.NetworkPolicy(preflightPolicyName(c), c.Namespace).
 		WithLabels(labelsFor(c, componentPreflight)).
-		WithOwnerReferences(ownerReferences(c)...).
+		WithOwnerReferences(ownerReference(c)).
 		WithSpec(networkingv1ac.NetworkPolicySpec().
 			WithPodSelector(metav1ac.LabelSelector().WithMatchLabels(selectorFor(c, componentPreflight))).
 			WithPolicyTypes(networkingv1.PolicyTypeIngress, networkingv1.PolicyTypeEgress))
@@ -307,9 +307,9 @@ func (r *CompanyReconciler) jobSaid(ctx context.Context, c *crewletaiv1alpha1.Co
 // anything: zero where none did.
 func (r *CompanyReconciler) jobFailure(ctx context.Context, c *crewletaiv1alpha1.Company, job string) (string, int32, error) {
 	pods := &corev1.PodList{}
-	if err := r.APIReader.List(ctx, pods, client.InNamespace(engineNamespace(c)),
+	if err := r.APIReader.List(ctx, pods, client.InNamespace(c.Namespace),
 		client.MatchingLabels{batchv1.JobNameLabel: job}); err != nil {
-		return "", 0, fmt.Errorf("listing the pods of Job %s/%s: %w", engineNamespace(c), job, err)
+		return "", 0, fmt.Errorf("listing the pods of Job %s/%s: %w", c.Namespace, job, err)
 	}
 	var code int32
 	for i := range pods.Items {
@@ -338,7 +338,7 @@ func (r *CompanyReconciler) jobFailure(ctx context.Context, c *crewletaiv1alpha1
 func (r *CompanyReconciler) deletePreflights(ctx context.Context, c *crewletaiv1alpha1.Company, keep string) error {
 	jobs := &metav1.PartialObjectMetadataList{}
 	jobs.SetGroupVersionKind(batchv1.SchemeGroupVersion.WithKind("JobList"))
-	if err := r.List(ctx, jobs, client.InNamespace(engineNamespace(c)), client.MatchingLabels(selectorFor(c, componentPreflight))); err != nil {
+	if err := r.List(ctx, jobs, client.InNamespace(c.Namespace), client.MatchingLabels(selectorFor(c, componentPreflight))); err != nil {
 		return fmt.Errorf("listing the preflight Jobs of Company %s/%s: %w", c.Namespace, c.Name, err)
 	}
 	for i := range jobs.Items {

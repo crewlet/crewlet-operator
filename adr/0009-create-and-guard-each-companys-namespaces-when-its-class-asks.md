@@ -1,11 +1,12 @@
 # ADR-0009: Create and guard each company's namespaces when its class asks
 
-- **Status:** accepted; that a Company whose class changes to another
-  PerCompany class with another `namePrefix` is refused
-  (`NamespacesClassChanged`) is superseded by ADR-0010, which keeps its
-  namespaces; that boxes still run in the engine pod is superseded, for a
-  class that sets `spec.boxPods`, by ADR-0014, under which the engine starts
-  them as pods in the boxes namespace
+- **Status:** superseded by ADR-0016, under which the operator creates no
+  namespaces and a Company runs in its own; before that, that a Company
+  whose class changes to another PerCompany class with another `namePrefix`
+  is refused (`NamespacesClassChanged`) was superseded by ADR-0010, which
+  kept its namespaces, and that boxes still run in the engine pod was
+  superseded, for a class that sets `spec.boxPods`, by ADR-0014, under which
+  the engine started them as pods in the boxes namespace
 - **Authority:** `internal/controller` (`company_namespaces.go`, `company_place.go`), with the
   API in `api/v1alpha1/namespaces_types.go` and the admission policies in
   `config/admission/manager_policy.yaml` and

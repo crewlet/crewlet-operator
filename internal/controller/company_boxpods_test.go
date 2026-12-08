@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -14,6 +15,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -21,6 +23,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/yaml"
 
@@ -28,34 +31,30 @@ import (
 	"github.com/crewlet/crewlet-operator/internal/engine"
 )
 
-// The namespaces of the box pods tests.
+// The namespace of the box pods tests' Company, its box pods and their
+// Secrets, and the Company's name.
 const (
-	boxPodsTestBoxes  = "co-orbit-box"
-	boxPodsTestEngine = "co-orbit"
+	boxPodsTestNamespace = "co-orbit"
+	boxPodsTestCompany   = "orbit"
 )
 
-// boxPodsClass is a class with box pods whose boxes quota allows 8 pods and
-// 4 CPUs, whose boxes default to 500m and 1Gi under a ceiling of 2 CPUs and
+// boxPodsClass is a class with box pods whose quota allows 8 pods and 4
+// CPUs, whose boxes default to 500m and 1Gi under a ceiling of 2 CPUs and
 // 4Gi, and whose box pods run for an hour at most.
 func boxPodsClass() *crewletaiv1alpha1.EngineClass {
 	return &crewletaiv1alpha1.EngineClass{Spec: crewletaiv1alpha1.EngineClassSpec{
 		BoxPods: crewletaiv1alpha1.BoxPodsSettings{
 			Image: "registry.example.com/box@sha256:" + strings.Repeat("a", 64), MaxRunSeconds: 3600,
-		},
-		Namespaces: crewletaiv1alpha1.CompanyNamespaces{
-			Mode: crewletaiv1alpha1.CompanyNamespacesPerCompany,
-			PerCompany: crewletaiv1alpha1.PerCompanyNamespaces{Boxes: crewletaiv1alpha1.BoxNamespaceGuards{
-				Quota: corev1.ResourceList{
-					corev1.ResourcePods:        resource.MustParse("8"),
-					corev1.ResourceRequestsCPU: resource.MustParse("4"),
-				},
-				Containers: crewletaiv1alpha1.ContainerLimits{
-					DefaultRequest: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("500m"),
-						corev1.ResourceMemory: resource.MustParse("1Gi")},
-					Max: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("2"),
-						corev1.ResourceMemory: resource.MustParse("4Gi")},
-				},
-			}},
+			Size: crewletaiv1alpha1.BoxPodSize{
+				Default: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("500m"),
+					corev1.ResourceMemory: resource.MustParse("1Gi")},
+				Ceiling: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("2"),
+					corev1.ResourceMemory: resource.MustParse("4Gi")},
+			},
+			Quota: corev1.ResourceList{
+				corev1.ResourcePods:        resource.MustParse("8"),
+				corev1.ResourceRequestsCPU: resource.MustParse("4"),
+			},
 		},
 	}}
 }
@@ -69,7 +68,7 @@ var boxPodsTestNow = time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 // above the default, and whose engine's totals, read at boxPodsTestNow in
 // series s1/e1, hold 7 agent runs and boxSeconds box seconds.
 func budgetedCompany(limit, boxSeconds int64) *crewletaiv1alpha1.Company {
-	c := &crewletaiv1alpha1.Company{Namespace: recordsNS, Name: nsCompany}
+	c := &crewletaiv1alpha1.Company{Namespace: boxPodsTestNamespace, Name: boxPodsTestCompany}
 	c.Spec.BoxBudget = crewletaiv1alpha1.BoxBudget{Limit: new(limit), Rates: []crewletaiv1alpha1.BoxBudgetRate{
 		{Meter: meterBoxSeconds, Amount: new(int64(2)), Per: 1},
 		{Meter: meterBoxCPUAboveDefault, Amount: new(int64(1)), Per: 1000},
@@ -97,71 +96,6 @@ func runningBoxPod(ran time.Duration) corev1.Pod {
 		Limits: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1"), corev1.ResourceMemory: resource.MustParse("2Gi")},
 	}}}
 	return *pod
-}
-
-// TestABoxIsGivenItsDiskWhereTheClassNamesNone: under box pods, a boxes
-// LimitRange that names ephemeral-storage nowhere gives every box a request
-// of 2Gi and a max of 10Gi beside the class's CPU and memory; one that names
-// it anywhere, and every class without box pods, is the class's own. The
-// class is never changed.
-//
-// Mutation: fill the disk without box pods, over a class's own value, or
-// into the class's ResourceList in place, and this fails.
-func TestABoxIsGivenItsDiskWhereTheClassNamesNone(t *testing.T) {
-	t.Parallel()
-	storage := corev1.ResourceEphemeralStorage
-	sized := func(mutate func(*crewletaiv1alpha1.ContainerLimits)) *crewletaiv1alpha1.EngineClass {
-		class := boxPodsClass()
-		class.Spec.Namespaces.PerCompany.Boxes.Containers = crewletaiv1alpha1.ContainerLimits{
-			DefaultRequest: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("125m")},
-			Max:            corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("8")},
-		}
-		if mutate != nil {
-			mutate(&class.Spec.Namespaces.PerCompany.Boxes.Containers)
-		}
-		return class
-	}
-	quantity := func(list corev1.ResourceList, name corev1.ResourceName) string {
-		if q, ok := list[name]; ok {
-			return q.String()
-		}
-		return "unset"
-	}
-
-	class := sized(nil)
-	got := boxesLimits(class)
-	if quantity(got.DefaultRequest, storage) != "2Gi" || quantity(got.Max, storage) != "10Gi" ||
-		quantity(got.DefaultRequest, corev1.ResourceCPU) != "125m" || quantity(got.Max, corev1.ResourceCPU) != "8" {
-		t.Errorf("a box with no disk named is given defaultRequest %v and max %v", got.DefaultRequest, got.Max)
-	}
-	if got.Default != nil {
-		t.Errorf("the disk was written into default too: %v", got.Default)
-	}
-	if _, written := class.Spec.Namespaces.PerCompany.Boxes.Containers.Max[storage]; written {
-		t.Error("the disk was written into the class's own LimitRange")
-	}
-
-	for name, mutate := range map[string]func(*crewletaiv1alpha1.ContainerLimits){
-		"in defaultRequest and max": func(l *crewletaiv1alpha1.ContainerLimits) {
-			l.DefaultRequest[storage] = resource.MustParse("1Gi")
-			l.Max[storage] = resource.MustParse("4Gi")
-		},
-		"in default alone": func(l *crewletaiv1alpha1.ContainerLimits) {
-			l.Default = corev1.ResourceList{storage: resource.MustParse("4Gi")}
-		},
-	} {
-		class := sized(mutate)
-		want := class.Spec.Namespaces.PerCompany.Boxes.Containers
-		if got := boxesLimits(class); !equality.Semantic.DeepEqual(*got, want) {
-			t.Errorf("a class naming its disk %s gets %+v, not its own %+v", name, *got, want)
-		}
-	}
-
-	direct := sized(nil)
-	direct.Spec.BoxPods = crewletaiv1alpha1.BoxPodsSettings{}
-	if got := boxesLimits(direct); !equality.Semantic.DeepEqual(*got, direct.Spec.Namespaces.PerCompany.Boxes.Containers) {
-		t.Errorf("a class without box pods gets %+v, not its own LimitRange", *got)
-	}
 }
 
 // TestABudgetSizesTheQuotaToTheBoxesItCanPayFor: the budget's cost is what
@@ -230,7 +164,7 @@ func TestABudgetSizesTheQuotaToTheBoxesItCanPayFor(t *testing.T) {
 		Committed: new(int64(10605)), Unread: new(int64(3120)), Available: new(int64(70000 - fixed))}); !equality.Semantic.DeepEqual(j.status, got) {
 		t.Errorf("status.boxBudget = %+v, want %+v", j.status, got)
 	}
-	if !strings.Contains(j.message, "One box commits 23595, so the boxes namespace's quota admits 3 box pods, 1 of them running.") {
+	if !strings.Contains(j.message, "One box commits 23595, so the box pods' quota admits 3 box pods, 1 of them running.") {
 		t.Errorf("a sized quota says %q", j.message)
 	}
 	short := judgeBoxBudget(budgetedCompany(fixed+oneBox-1, 1000), class, running, boxPodsTestNow)
@@ -244,13 +178,8 @@ func TestABudgetSizesTheQuotaToTheBoxesItCanPayFor(t *testing.T) {
 	if q := boxesQuota(class, &boxBudgetJudgement{})[corev1.ResourcePods]; q.String() != "8" {
 		t.Errorf("a quota the budget does not bound has %s pods, not the class's 8", q.String())
 	}
-	if q := class.Spec.Namespaces.PerCompany.Boxes.Quota[corev1.ResourcePods]; q.String() != "8" {
+	if q := class.Spec.BoxPods.Quota[corev1.ResourcePods]; q.String() != "8" {
 		t.Errorf("sizing the quota wrote the class's pods to %s", q.String())
-	}
-	direct := boxPodsClass()
-	direct.Spec.BoxPods = crewletaiv1alpha1.BoxPodsSettings{}
-	if q := boxesQuota(direct, closed)[corev1.ResourcePods]; q.String() != "8" {
-		t.Errorf("a class without box pods closes the quota to %s", q.String())
 	}
 }
 
@@ -274,7 +203,7 @@ func TestABudgetThatCannotBeJudgedClosesTheQuota(t *testing.T) {
 	t.Parallel()
 	class := boxPodsClass()
 	unbounded := boxPodsClass()
-	delete(unbounded.Spec.Namespaces.PerCompany.Boxes.Quota, corev1.ResourcePods)
+	delete(unbounded.Spec.BoxPods.Quota, corev1.ResourcePods)
 	for _, tc := range []struct {
 		name    string
 		company *crewletaiv1alpha1.Company
@@ -426,14 +355,14 @@ func TestBoxBudgetMovedPassesAMoveOfTheTotals(t *testing.T) {
 // boxPod is a box pod of the engine's labels created at created, in phase.
 func boxPod(name string, created time.Time, phase corev1.PodPhase) *corev1.Pod {
 	return &corev1.Pod{
-		Namespace: boxPodsTestBoxes, Name: name, UID: types.UID("uid-" + name),
+		Namespace: boxPodsTestNamespace, Name: name, UID: types.UID("uid-" + name),
 		CreationTimestamp: metav1.Time{Time: created},
 		Labels:            map[string]string{managedByLabel: boxManagedBy, componentLabel: boxComponent},
 		Status:            corev1.PodStatus{Phase: phase},
 	}
 }
 
-// TestABoxPodThatFinishedOrNeverStartedIsSwept: in the boxes namespace, a box
+// TestABoxPodThatFinishedOrNeverStartedIsSwept: in the Company's namespace, a box
 // pod that finished more than a day ago (25 hours, not 23), or is still
 // Pending fifteen minutes after its creation, is deleted by its UID, and so is
 // the Secret of every box pod that finished more than ten minutes ago (11
@@ -484,7 +413,7 @@ func TestABoxPodThatFinishedOrNeverStartedIsSwept(t *testing.T) {
 			t.Errorf("box pod %s expired = %v", pod.Name, boxPodExpired(pod, now))
 		}
 		secret := &corev1.Secret{
-			Namespace: boxPodsTestBoxes, Name: pod.Name, UID: types.UID("secret-" + pod.Name), Labels: pod.Labels,
+			Namespace: boxPodsTestNamespace, Name: pod.Name, UID: types.UID("secret-" + pod.Name), Labels: pod.Labels,
 			OwnerReferences: []metav1.OwnerReference{{APIVersion: "v1", Kind: "Pod", Name: pod.Name, UID: pod.UID}},
 		}
 		objects = append(objects, pod, secret)
@@ -493,17 +422,17 @@ func TestABoxPodThatFinishedOrNeverStartedIsSwept(t *testing.T) {
 	// engine's box Secret.
 	const notABoxSecret = "not-a-box-secret"
 	objects = append(objects, &corev1.Secret{
-		Namespace: boxPodsTestBoxes, Name: notABoxSecret, UID: "secret-" + notABoxSecret,
+		Namespace: boxPodsTestNamespace, Name: notABoxSecret, UID: "secret-" + notABoxSecret,
 		OwnerReferences: []metav1.OwnerReference{{APIVersion: "v1", Kind: "Pod", Name: finishedLately.Name,
 			UID: finishedLately.UID}},
 	})
 	cluster := fakeClient().WithObjects(objects...).Build()
 	r := &CompanyReconciler{Client: cluster, APIReader: cluster, Clock: func() time.Time { return now }}
-	if err := r.sweepBoxPods(context.Background(), boxPodsTestBoxes); err != nil {
+	if err := r.sweepBoxPods(context.Background(), boxPodsTestNamespace); err != nil {
 		t.Fatal(err)
 	}
 	left := &corev1.PodList{}
-	if err := cluster.List(context.Background(), left, client.InNamespace(boxPodsTestBoxes)); err != nil {
+	if err := cluster.List(context.Background(), left, client.InNamespace(boxPodsTestNamespace)); err != nil {
 		t.Fatal(err)
 	}
 	names := make([]string, 0, len(left.Items))
@@ -516,10 +445,10 @@ func TestABoxPodThatFinishedOrNeverStartedIsSwept(t *testing.T) {
 	slices.Sort(names)
 	if want := []string{"deleting", "finished-just-now", "finished-lately", "finished-yesterday", foreign,
 		"pending-lately", "running"}; !slices.Equal(names, want) {
-		t.Errorf("after the sweep the boxes namespace holds the pods %v, want %v", names, want)
+		t.Errorf("after the sweep the namespace holds the pods %v, want %v", names, want)
 	}
 	secrets := &corev1.SecretList{}
-	if err := cluster.List(context.Background(), secrets, client.InNamespace(boxPodsTestBoxes)); err != nil {
+	if err := cluster.List(context.Background(), secrets, client.InNamespace(boxPodsTestNamespace)); err != nil {
 		t.Fatal(err)
 	}
 	names = names[:0]
@@ -531,20 +460,21 @@ func TestABoxPodThatFinishedOrNeverStartedIsSwept(t *testing.T) {
 	// sweep deleted goes with its pod in a cluster.
 	if want := []string{"finished-just-now", foreign, notABoxSecret, "pending-lately", "pending-long",
 		"running"}; !slices.Equal(names, want) {
-		t.Errorf("after the sweep the boxes namespace holds the Secrets %v, want %v", names, want)
+		t.Errorf("after the sweep the namespace holds the Secrets %v, want %v", names, want)
 	}
 }
 
-// TestTheBoxEngineRoleGrantsTheContractAlone holds the ClusterRole the
-// operator binds to the contract's table (docs/reference/box-pods.md), and
-// the RoleBinding to one subject: the company's engine ServiceAccount, in
-// its workload namespace, bound in its boxes namespace alone.
+// TestTheBoxEngineRoleGrantsTheContractAlone holds the engine's ClusterRole
+// to the contract (Crewlet's kubernetes cell: pods, its per-run Secrets, the
+// budget's ConfigMap by name and the pods' metrics), and the RoleBinding to
+// one subject: the company's engine ServiceAccount, bound in the Company's
+// own namespace alone, owned by the Company.
 //
 // Mutation: add a verb, a resource or a subresource to the role, or bind
 // another subject or namespace, and this fails.
 func TestTheBoxEngineRoleGrantsTheContractAlone(t *testing.T) {
 	t.Parallel()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "config", "company-namespaces", "box_engine_role.yaml"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "config", "box-pods", "box_engine_role.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -563,42 +493,59 @@ func TestTheBoxEngineRoleGrantsTheContractAlone(t *testing.T) {
 		t.Errorf("ClusterRole %s grants %+v (aggregation %v), want exactly %+v", role.Name, role.Rules, role.AggregationRule, want)
 	}
 
-	c := &crewletaiv1alpha1.Company{Namespace: recordsNS, Name: nsCompany}
-	c.Status.Namespaces = crewletaiv1alpha1.CompanyNamespacesStatus{Workload: boxPodsTestEngine, Boxes: boxPodsTestBoxes}
-	binding := boxEngineBinding(c, boxPodsTestBoxes)
-	if *binding.Namespace != boxPodsTestBoxes || *binding.Name != BoxEngineRole ||
+	c := &crewletaiv1alpha1.Company{Namespace: boxPodsTestNamespace, Name: boxPodsTestCompany, UID: "uid-company"}
+	binding := boxEngineBinding(c)
+	if *binding.Namespace != boxPodsTestNamespace || *binding.Name != BoxEngineRole ||
 		*binding.RoleRef.Kind != "ClusterRole" || *binding.RoleRef.Name != BoxEngineRole ||
 		*binding.RoleRef.APIGroup != rbacv1.GroupName {
 		t.Errorf("the RoleBinding is %s/%s to %s %s", *binding.Namespace, *binding.Name, *binding.RoleRef.Kind, *binding.RoleRef.Name)
 	}
 	if len(binding.Subjects) != 1 || *binding.Subjects[0].Kind != rbacv1.ServiceAccountKind ||
-		*binding.Subjects[0].Name != serviceAccountName(c) || *binding.Subjects[0].Namespace != boxPodsTestEngine {
-		t.Errorf("the RoleBinding binds %+v, want ServiceAccount %s/%s alone", binding.Subjects, boxPodsTestEngine, serviceAccountName(c))
+		*binding.Subjects[0].Name != serviceAccountName(c) || *binding.Subjects[0].Namespace != boxPodsTestNamespace {
+		t.Errorf("the RoleBinding binds %+v, want ServiceAccount %s/%s alone", binding.Subjects, boxPodsTestNamespace, serviceAccountName(c))
+	}
+	if len(binding.OwnerReferences) != 1 || *binding.OwnerReferences[0].UID != c.UID {
+		t.Errorf("the RoleBinding is owned by %+v, want the Company alone", binding.OwnerReferences)
 	}
 }
 
-// TestTheDocumentWaitsForTheBoxesNamespace holds the config reconciler to
-// rendering no document for a Company whose class starts boxes as pods until
-// status.namespaces names its boxes namespace, which the document's
-// kubernetes block names: rendered before, it would name none.
-func TestTheDocumentWaitsForTheBoxesNamespace(t *testing.T) {
-	class := boxPodsClass()
-	class.Name = "boxed"
-	c := &crewletaiv1alpha1.Company{Namespace: recordsNS, Name: nsCompany}
-	c.Spec.EngineClassName = class.Name
-	meta.SetStatusCondition(&c.Status.Conditions, metav1.Condition{
-		Type: crewletaiv1alpha1.ConditionAccepted, Status: metav1.ConditionTrue, Reason: crewletaiv1alpha1.ReasonValid,
-	})
-	run := &configRun{
-		CompanyConfigReconciler: &CompanyConfigReconciler{Client: fakeClient().WithObjects(class, c).Build()},
-		company:                 c,
-	}
-	result, err := run.reconcileDocument(context.Background())
-	if err != nil || !result.IsZero() {
-		t.Fatalf("the reconcile returned %v, %v", result, err)
-	}
-	if run.objectsChecked || run.doc != nil {
-		t.Error("the document was rendered before status.namespaces named the boxes namespace")
+// TestADeletedCompanyNeverGrantedBoxPodsIsReleasedWithoutTheirRights: a
+// manager installed without the box pods rights may not read the box shape;
+// a deleted Company the operator never wrote box pods' guards for (no
+// BoxesOpen) is released all the same, and one it did is kept until the
+// rights let it remove what its engine made.
+//
+// Mutation: keep a Company on any refusal to read the shape, and every
+// deleted Company of such an install is kept forever, which this fails.
+func TestADeletedCompanyNeverGrantedBoxPodsIsReleasedWithoutTheirRights(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name    string
+		granted bool
+	}{{"never granted", false}, {"granted", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			c := &crewletaiv1alpha1.Company{Namespace: boxPodsTestNamespace, Name: boxPodsTestCompany, UID: testCompanyUID}
+			if tc.granted {
+				meta.SetStatusCondition(&c.Status.Conditions, metav1.Condition{Type: crewletaiv1alpha1.ConditionBoxesOpen,
+					Status: metav1.ConditionTrue, Reason: crewletaiv1alpha1.ReasonNoBudget})
+			}
+			cluster := fakeClient().WithObjects(c).WithStatusSubresource(c).WithInterceptorFuncs(interceptor.Funcs{
+				Get: func(ctx context.Context, cl client.WithWatch, key client.ObjectKey, obj client.Object,
+					opts ...client.GetOption) error {
+					if key.Name == boxShapeName {
+						return apierrors.NewForbidden(corev1.Resource("configmaps"), key.Name, errors.New("no box pods rights"))
+					}
+					return cl.Get(ctx, key, obj, opts...)
+				},
+			}).Build()
+			r := &CompanyReconciler{Client: cluster, APIReader: cluster, Clock: func() time.Time { return boxPodsTestNow }}
+			kept, _, err := r.releaseBoxes(ctx, c)
+			if err != nil || kept != tc.granted {
+				t.Errorf("releaseBoxes kept the Company %t (%v), want %t", kept, err, tc.granted)
+			}
+		})
 	}
 }
 
@@ -735,8 +682,7 @@ func TestABoxPodCommitsWhatItCanStillRun(t *testing.T) {
 // TestTheUnreadStretchIsBounded: the totals' age counts from 0 however far
 // ahead the engine's clock is, within five minutes, and the meters' lag is
 // always added; totals further ahead, or more than an hour old, judge nothing.
-// The stretch covers the live pods where more run than the quota now allows,
-// and a quota that bounds only count/pods bounds it too.
+// The stretch covers the live pods where more run than the quota now allows.
 //
 // Mutation: let a clock ahead cancel the lag, judge ancient or future totals,
 // or cover only the class's pods, and this fails.
@@ -782,7 +728,7 @@ func TestTheUnreadStretchIsBounded(t *testing.T) {
 	}
 
 	lowered := boxPodsClass()
-	lowered.Spec.Namespaces.PerCompany.Boxes.Quota[corev1.ResourcePods] = resource.MustParse("1")
+	lowered.Spec.BoxPods.Quota[corev1.ResourcePods] = resource.MustParse("1")
 	eight := make([]corev1.Pod, 8)
 	for i := range eight {
 		eight[i] = runningBoxPod(10 * time.Minute)
@@ -795,48 +741,41 @@ func TestTheUnreadStretchIsBounded(t *testing.T) {
 	if q := boxesQuota(lowered, &j)[corev1.ResourcePods]; q.String() != "1" {
 		t.Errorf("8 pods running under a quota of 1: the quota admits %s, want 1", q.String())
 	}
-
-	counted := boxPodsClass()
-	delete(counted.Spec.Namespaces.PerCompany.Boxes.Quota, corev1.ResourcePods)
-	counted.Spec.Namespaces.PerCompany.Boxes.Quota["count/pods"] = resource.MustParse("4")
-	j = judgeBoxBudget(budgetedCompany(math.MaxInt32, 0), counted, nil, boxPodsTestNow)
-	if j.status.JudgedAt == nil || deref(j.status.Unread) != 480+360+720 {
-		t.Errorf("a quota of 4 count/pods: %d unread (%s), want 1560", deref(j.status.Unread), j.message)
-	}
-	if q := boxesQuota(counted, &j)[corev1.ResourcePods]; q.String() != "4" {
-		t.Errorf("a quota of 4 count/pods admits %s pods, want 4", q.String())
-	}
 }
 
 // TestTheBoxBudgetClockLooksAtEveryBudgetedCompany: each tick enqueues every
-// Company that sets a box budget over a boxes namespace and is not being
-// deleted, and none other.
+// Company that sets a box budget or a box limit, was granted box pods
+// (BoxesOpen) and is not being deleted, and none other.
 //
-// Mutation: enqueue a Company without a budget, without a boxes namespace or
+// Mutation: enqueue a Company without a budget, never granted box pods or
 // being deleted, or stop after a tick, and this fails.
 func TestTheBoxBudgetClockLooksAtEveryBudgetedCompany(t *testing.T) {
 	t.Parallel()
-	company := func(name string, budget bool, boxes string) *crewletaiv1alpha1.Company {
-		c := &crewletaiv1alpha1.Company{Namespace: recordsNS, Name: name}
+	company := func(name string, budget, granted bool) *crewletaiv1alpha1.Company {
+		c := &crewletaiv1alpha1.Company{Namespace: boxPodsTestNamespace, Name: name}
 		if budget {
 			c.Spec.BoxBudget.Limit = new(int64(100))
 		}
-		c.Status.Namespaces.Boxes = boxes
+		if granted {
+			meta.SetStatusCondition(&c.Status.Conditions, metav1.Condition{
+				Type: crewletaiv1alpha1.ConditionBoxesOpen, Status: metav1.ConditionTrue, Reason: crewletaiv1alpha1.ReasonNoBudget,
+			})
+		}
 		return c
 	}
-	deleting := company("deleting", true, "co-deleting-box")
+	deleting := company("deleting", true, true)
 	deleting.Finalizers = []string{"example.com/clock-test"}
 	deleting.DeletionTimestamp = &metav1.Time{Time: boxPodsTestNow}
-	limited := company("limited", false, "co-limited-box")
+	limited := company("limited", false, true)
 	limited.Spec.BoxLimit.ExpiresAt = &metav1.Time{Time: boxPodsTestNow}
 	scheme := runtime.NewScheme()
 	if err := crewletaiv1alpha1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
 	reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(
-		company("budgeted", true, boxPodsTestBoxes),
-		company("unbudgeted", false, "co-unbudgeted-box"),
-		company("no-boxes", true, ""),
+		company("budgeted", true, true),
+		company("unbudgeted", false, true),
+		company("no-boxes", true, false),
 		deleting,
 		limited,
 	).Build()
@@ -918,7 +857,7 @@ func TestABoxLimitBoundsTheQuotaUntilItExpires(t *testing.T) {
 			t.Errorf("%s: the quota's pods are %s, want %s (%s)", tc.name, q.String(), tc.quota, j.message)
 		}
 	}
-	if pods := class.Spec.Namespaces.PerCompany.Boxes.Quota[corev1.ResourcePods]; pods.String() != "8" {
+	if pods := class.Spec.BoxPods.Quota[corev1.ResourcePods]; pods.String() != "8" {
 		t.Errorf("the class's pods became %s", pods.String())
 	}
 }

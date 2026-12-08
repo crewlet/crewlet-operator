@@ -13,7 +13,6 @@ rules:
 - apiGroups:
   - ""
   resources:
-  - limitranges
   - namespaces
   - resourcequotas
   verbs:

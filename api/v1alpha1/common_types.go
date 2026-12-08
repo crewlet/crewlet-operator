@@ -1266,6 +1266,18 @@ const (
 // rather than on the namespace.
 const CompanyLabel = "crewlet.ai/company"
 
+// CompanyNamespaceLabel is the label, with the namespace of the Company as
+// its value, beside CompanyLabel on what the operator keeps outside that
+// namespace for a Company (in its own namespace, say), which no owner
+// reference can tie to the Company.
+const CompanyNamespaceLabel = "crewlet.ai/company-namespace"
+
+// CompanyUIDLabel is the label, with the Company's UID as its value, on what
+// the operator keeps for a Company where an earlier Company of the same name
+// may have left one of its own: a Company created again under the name never
+// inherits it.
+const CompanyUIDLabel = "crewlet.ai/company-uid"
+
 // CompanyFinalizer is the finalizer the operator puts on every Company. It
 // holds the Company's deletion until the engine has drained and stopped and
 // the data volumes have been kept or deleted as spec.deletionPolicy says.

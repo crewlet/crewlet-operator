@@ -424,7 +424,7 @@ spec:
                     type: string
                   pods:
                     description: |-
-                      pods is the most box pods the boxes namespace's quota admits at once,
+                      pods is the most box pods the box pods' quota admits at once,
                       those not yet ended included. 0 closes the boxes. Unset, the class's
                       quota alone bounds how many run until the limit expires.
                     format: int64
@@ -2924,28 +2924,6 @@ spec:
                       when this status is lost. A version that never became ready is never
                       recorded, so a rollout that failed can still be taken back.
                     maxLength: 128
-                    minLength: 1
-                    type: string
-                type: object
-              namespaces:
-                description: |-
-                  namespaces are the namespaces the operator created for the company,
-                  under its class's namespaces mode PerCompany (ADR-0009).
-                minProperties: 1
-                properties:
-                  boxes:
-                    description: |-
-                      boxes is the namespace for the company's boxes. The engine starts its
-                      boxes as pods there when the class sets boxPods; otherwise they run in
-                      the engine pod.
-                    maxLength: 63
-                    minLength: 1
-                    type: string
-                  workload:
-                    description: |-
-                      workload is the namespace the engine runs in, with its Secrets,
-                      volumes, Services, routes and network policies.
-                    maxLength: 63
                     minLength: 1
                     type: string
                 type: object

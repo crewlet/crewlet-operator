@@ -9,6 +9,7 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -21,7 +22,7 @@ import (
 	"github.com/crewlet/crewlet-operator/internal/render"
 )
 
-// THE BOX BUDGET (ADR-0014). The operator sizes a company's boxes quota to
+// THE BOX BUDGET (ADR-0014, ADR-0016). The operator sizes a company's box pods' quota to
 // what is left of spec.boxBudget: the engine's usage totals priced at the
 // budget's rates since remaining was read, plus what the live box pods can
 // still cost to their hard time limits, plus the most the quota could have let
@@ -90,7 +91,7 @@ func (u boxUnits) add(meter string, n *big.Int) {
 }
 
 // judgeBoxBudget judges c's box budget and box limit at now, with pods the
-// box pods in its boxes namespace and class its governing class: the
+// box pods in its namespace and class its governing class: the
 // narrower of the two holds.
 func judgeBoxBudget(
 	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, pods []corev1.Pod, now time.Time,
@@ -122,13 +123,13 @@ func narrowByBoxLimit(
 	switch {
 	case !now.Before(limit.ExpiresAt.Time):
 		j.closed, j.reason, j.admit = true, crewletaiv1alpha1.ReasonLimitExpired, new(int64(0))
-		j.message = fmt.Sprintf("spec.boxLimit expired at %s and was not renewed. The boxes namespace's quota "+
+		j.message = fmt.Sprintf("spec.boxLimit expired at %s and was not renewed. The box pods' quota "+
 			"lets no new box pod start until it is renewed or removed; boxes already running finish.", expires)
 		return
 	case limit.Pods == nil:
 	case *limit.Pods == 0:
 		j.closed, j.reason, j.admit = true, crewletaiv1alpha1.ReasonLimitReached, new(int64(0))
-		j.message = "spec.boxLimit admits no box pod. The boxes namespace's quota lets no new box pod start " +
+		j.message = "spec.boxLimit admits no box pod. The box pods' quota lets no new box pod start " +
 			"until it admits some or is removed; boxes already running finish."
 		return
 	default:
@@ -144,7 +145,7 @@ func narrowByBoxLimit(
 		j.reason = crewletaiv1alpha1.ReasonWithinLimit
 		j.message = fmt.Sprintf("spec.boxLimit holds until %s", expires)
 		if j.admit != nil {
-			j.message += fmt.Sprintf(": the boxes namespace's quota admits %d box pods", *j.admit)
+			j.message += fmt.Sprintf(": the box pods' quota admits %d box pods", *j.admit)
 		}
 		j.message += "."
 		return
@@ -157,14 +158,14 @@ func narrowByBoxLimit(
 }
 
 // judgeBudget judges c's box budget at now, with pods the box pods in its
-// boxes namespace and class its governing class.
+// namespace and class its governing class.
 func judgeBudget(
 	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, pods []corev1.Pod, now time.Time,
 ) boxBudgetJudgement {
 	budget := &c.Spec.BoxBudget
 	if budget.Limit == nil {
 		return boxBudgetJudgement{reason: crewletaiv1alpha1.ReasonNoBudget,
-			message: "The Company sets no box budget: the boxes namespace's quota alone bounds its boxes."}
+			message: "The Company sets no box budget: the box pods' quota alone bounds its boxes."}
 	}
 	unjudged := unjudgedBoxBudget
 	totals := &c.Status.UsageTotals
@@ -211,7 +212,7 @@ func judgeBudget(
 	bound, bounded := boxesPodBound(class)
 	if pricesBoxes(prices) {
 		if !bounded {
-			return unjudged("The boxes namespace's quota bounds no number of pods, so what box pods could cost " +
+			return unjudged("The box pods' quota bounds no number of pods, so what box pods could cost " +
 				"since the engine's totals were read has no bound.")
 		}
 		committed = priceUnits(boxPodsCommitted(class, pods, now), prices)
@@ -248,8 +249,8 @@ func judgeBudget(
 				admit = live + afford.Int64()
 			}
 			j.admit, j.reason = &admit, crewletaiv1alpha1.ReasonWithinBudget
-			j.message = fmt.Sprintf("The box budget has %d available of %d: %s. One box commits %d, so the boxes "+
-				"namespace's quota admits %d box pods, %d of them running.", available, left, figures, oneBox,
+			j.message = fmt.Sprintf("The box budget has %d available of %d: %s. One box commits %d, so the box "+
+				"pods' quota admits %d box pods, %d of them running.", available, left, figures, oneBox,
 				admit, live)
 			return j
 		}
@@ -257,7 +258,7 @@ func judgeBudget(
 			available, left, oneBox, figures))
 	}
 	j.closed, j.reason, j.admit = true, crewletaiv1alpha1.ReasonBudgetSpent, new(int64(0))
-	j.message += " The boxes namespace's quota lets no new box pod start until running boxes end, the budget " +
+	j.message += " The box pods' quota lets no new box pod start until running boxes end, the budget " +
 		"moves or it is removed; boxes already running finish."
 	return j
 }
@@ -266,7 +267,7 @@ func judgeBudget(
 // closes.
 func unjudgedBoxBudget(why string) boxBudgetJudgement {
 	return boxBudgetJudgement{closed: true, reason: crewletaiv1alpha1.ReasonBudgetUnjudged,
-		message: why + " The boxes namespace's quota lets no new box pod start until the budget can be " +
+		message: why + " The box pods' quota lets no new box pod start until the budget can be " +
 			"judged; boxes already running finish."}
 }
 
@@ -344,16 +345,11 @@ func pricesBoxes(prices map[string]crewletaiv1alpha1.BoxBudgetRate) bool {
 	return false
 }
 
-// boxesPodBound is how many pods the class's boxes quota lets run at once,
-// false where it bounds none.
+// boxesPodBound is how many pods the class's box pods' quota lets run at
+// once, false where it bounds none.
 func boxesPodBound(class *crewletaiv1alpha1.EngineClass) (int64, bool) {
-	hard := class.Spec.Namespaces.PerCompany.Boxes.Quota
-	for _, name := range []corev1.ResourceName{corev1.ResourcePods, "count/pods"} {
-		if q, ok := hard[name]; ok {
-			return q.Value(), true
-		}
-	}
-	return 0, false
+	q, ok := class.Spec.BoxPods.Quota[corev1.ResourcePods]
+	return q.Value(), ok
 }
 
 // boxPodUnits is what pods box pods of cpu millicores and mib MiB add to the
@@ -439,16 +435,16 @@ func ceilSeconds(d time.Duration) int64 {
 }
 
 // judgeBoxBudget judges c's box budget under class, reading the box pods in
-// its boxes namespace where it sets a budget. A list that fails judges nothing,
+// its namespace where it sets a budget. A list that fails judges nothing,
 // which closes the quota, and is returned.
 func (r *CompanyReconciler) judgeBoxBudget(
-	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, boxes string,
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 ) (boxBudgetJudgement, error) {
 	var pods []corev1.Pod
-	if c.Spec.BoxBudget.Limit != nil && boxes != "" {
+	if c.Spec.BoxBudget.Limit != nil {
 		list := &corev1.PodList{}
-		if err := r.APIReader.List(ctx, list, client.InNamespace(boxes), boxSelector); err != nil {
-			err = fmt.Errorf("listing the box pods in %s: %w", boxes, err)
+		if err := r.APIReader.List(ctx, list, client.InNamespace(c.Namespace), boxSelector); err != nil {
+			err = fmt.Errorf("listing the box pods in %s: %w", c.Namespace, err)
 			return unjudgedBoxBudget(ended(err.Error())), err
 		}
 		pods = list.Items
@@ -456,38 +452,40 @@ func (r *CompanyReconciler) judgeBoxBudget(
 	return judgeBoxBudget(c, class, pods, r.now()), nil
 }
 
-// holdBoxBudget judges c's box budget and applies its boxes quota before
-// anything else the reconcile does can fail, wherever its boxes namespace
-// exists under a governing class with box pods, and returns the judgement for
-// the rest of the reconcile; nil where there is none to hold. A namespace
-// gone or being deleted is the namespaces' step to report.
+// holdBoxBudget judges c's box budget and applies its box pods' quota before
+// anything else the reconcile does can fail, under a governing class with box
+// pods, and returns the judgement for the rest of the reconcile; nil where
+// there is none to hold. A Company its class does not accept holds one only
+// where it was granted box pods (BoxesOpen), and none holds one in a
+// namespace whose box pods are another's (boxesTaken), which the grant
+// reports.
 func (r *CompanyReconciler) holdBoxBudget(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, accepted bool,
 ) (*boxBudgetJudgement, error) {
-	boxes := c.Status.Namespaces.Boxes
-	if boxes == "" {
+	if !accepted && meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionBoxesOpen) == nil {
 		return nil, nil
 	}
-	ns := &corev1.Namespace{}
-	if err := r.Get(ctx, client.ObjectKey{Name: boxes}, ns); err != nil || !ns.DeletionTimestamp.IsZero() {
-		return nil, client.IgnoreNotFound(err)
-	}
 	governing, err := r.governingClass(ctx, c, class, accepted)
-	if err != nil || governing == nil || !render.UsesBoxPods(governing) ||
-		governing.Spec.Namespaces.Mode != crewletaiv1alpha1.CompanyNamespacesPerCompany {
+	if err != nil || governing == nil || !render.UsesBoxPods(governing) {
 		return nil, err
 	}
-	judged, listErr := r.judgeBoxBudget(ctx, c, governing, boxes)
-	quota := guardQuota(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes, boxesQuota(governing, &judged))
-	if err := r.Apply(ctx, quota, client.FieldOwner(FieldOwner), client.ForceOwnership); err != nil {
-		return nil, errors.Join(listErr, fmt.Errorf("applying the quota of the Company's boxes namespace: %w", err))
+	if taken, err := r.boxesTaken(ctx, c); err != nil || taken != "" {
+		return nil, err
+	}
+	judged, listErr := r.judgeBoxBudget(ctx, c, governing)
+	quota := boxesQuotaObject(c, boxesQuota(governing, &judged))
+	if err := r.Apply(ctx, quota, client.FieldOwner(FieldOwner), client.ForceOwnership); err != nil &&
+		!apierrors.IsForbidden(err) {
+		// Forbidden: the grant that follows is refused too, and says which
+		// rights to install.
+		return nil, errors.Join(listErr, fmt.Errorf("applying the quota of the Company's box pods: %w", err))
 	}
 	r.recordBoxes(ctx, c, governing, &judged)
 	return &judged, listErr
 }
 
 // boxBudgetClock enqueues every Company that sets a box budget or a box
-// limit over a boxes namespace, each interval, whatever its last reconcile
+// limit and was granted box pods, each interval, whatever its last reconcile
 // met: an error's backoff never stretches how long its quota stays as last
 // judged, nor keeps an expired limit open.
 func (r *CompanyReconciler) boxBudgetClock(interval time.Duration, events chan<- event.GenericEvent) manager.RunnableFunc {
@@ -508,7 +506,8 @@ func (r *CompanyReconciler) boxBudgetClock(interval time.Duration, events chan<-
 			for i := range companies.Items {
 				c := &companies.Items[i]
 				if (c.Spec.BoxBudget.Limit == nil && c.Spec.BoxLimit.ExpiresAt == nil) ||
-					c.Status.Namespaces.Boxes == "" || !c.DeletionTimestamp.IsZero() {
+					meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionBoxesOpen) == nil ||
+					!c.DeletionTimestamp.IsZero() {
 					continue
 				}
 				select {

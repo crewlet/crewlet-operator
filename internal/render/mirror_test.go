@@ -125,6 +125,10 @@ const (
 	toolServersMd = "docs/guides/tool-servers.md"
 	harnessesMd   = "docs/guides/harnesses.md"
 	boxPodsMd     = "docs/reference/box-pods.md"
+	// renderBoxPodsGo writes the box shape and disk the admission policies
+	// read, and boxShapeTestGo holds the policies to the engine's box pod.
+	renderBoxPodsGo = "internal/render/boxpods.go"
+	boxShapeTestGo  = "test/chart/boxshape_test.go"
 	// runtimeMd is the page that states what an engine pod is made of and
 	// where its boxes live, and multiTenancyMd the guide to hosting many
 	// companies' engines on one cluster.
@@ -1451,6 +1455,11 @@ const (
 	// kubeQuantities builds the same CPU and memory with apimachinery's
 	// quantities.
 	kubernetesExecRead = "v0.1.1-0.20261209013132-3c69d0d00a9b"
+	// boxSecretRead is crewlet's 10adb8555a, read when the box pods moved
+	// into the Company's namespace (ADR-0016): (*KubeBoxes).start creates a
+	// box's Secret after its pod, holding its run environment, and nothing
+	// of the engine reads it back.
+	boxSecretRead = "v0.1.1-0.20261209064243-10adb8555a05"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -1603,18 +1612,29 @@ var directBox = []string{
 // the operator writes from the class (BoxShape), the policy in the config and
 // the chart, and the test's copy of the engine's pod.
 var boxShape = []string{
-	"internal/render/boxpods.go", "config/company-namespaces/box_pods_policy.yaml",
-	"dist/chart/templates/company-namespaces/box-pods-policy.yaml", "test/chart/boxshape_test.go",
+	renderBoxPodsGo, "config/box-pods/box_pods_policy.yaml",
+	"dist/chart/templates/box-pods/box-pods-policy.yaml", boxShapeTestGo,
 	boxPodsMd,
 }
 
+// boxSecret is every operator file that copies what the engine does with a
+// box's Secret: the box engine role's rights over Secrets, the box pods
+// policy's rule for the Secrets the engine creates, the test's copy of one,
+// and the pages and decision that say the engine creates Secrets and reads
+// none.
+var boxSecret = []string{
+	"config/box-pods/box_engine_role.yaml", "config/box-pods/box_pods_policy.yaml",
+	"dist/chart/templates/box-pods/rbac.yaml", "dist/chart/templates/box-pods/box-pods-policy.yaml",
+	boxShapeTestGo, "adr/0016-run-box-pods-in-the-companys-own-namespace.md", boxPodsMd,
+}
+
 // boxDisk is every operator file that copies how a box pod gets its disk:
-// the engine requests and limits its CPU and memory alone, so the boxes
-// LimitRange the operator applies gives it an ephemeral-storage request and
-// limit.
+// the engine requests and limits its CPU and memory alone, so the box disk
+// policy gives it an ephemeral-storage request and limit from the shape the
+// operator writes, and the box pods policy checks the limit.
 var boxDisk = []string{
-	"internal/controller/company_boxpods.go", "internal/controller/company_namespaces_test.go",
-	"api/v1alpha1/namespaces_types.go", boxPodsMd,
+	renderBoxPodsGo, "config/box-pods/box_disk_policy.yaml",
+	"dist/chart/templates/box-pods/box-disk-policy.yaml", boxShapeTestGo, boxPodsMd,
 }
 
 // browserSeat is every operator file that copies where a seat's browser runs
@@ -1622,7 +1642,7 @@ var boxDisk = []string{
 // waiver, the render that writes the waiver only beside a browser seat, and
 // the guides.
 var browserSeat = []string{
-	"api/v1alpha1/seat_types.go", "api/v1alpha1/boxpods_types.go", "internal/render/boxpods.go",
+	"api/v1alpha1/seat_types.go", "api/v1alpha1/boxpods_types.go", renderBoxPodsGo,
 	"internal/render/boxpods_test.go", boxPodsMd, harnessesMd,
 }
 
@@ -2476,10 +2496,19 @@ var mirrored = []mirror{
 		read:   kubernetesCellRead,
 	},
 	{
+		file: kubeGo, name: "(*KubeBoxes).start",
+		against: boxSecret,
+		decides: "the engine creates a box's pod and then its Secret, named as the pod, labelled as it, Opaque, " +
+			"immutable and owned by the pod alone, which the box pods policy holds every Secret the engine " +
+			"creates to",
+		digest: "a3c533fd9f48aca7c1e6d72d212ac90c692c183d80fe56f5ff8b20f97b983670",
+		read:   boxSecretRead,
+	},
+	{
 		file: kubeGo, name: "kubeQuantities",
 		against: boxDisk,
 		decides: "a box pod's requests and limits name CPU and memory alone, so its ephemeral-storage request and " +
-			"limit are the boxes LimitRange's",
+			"limit are the box disk policy's",
 		digest: "a57444895d042d7696f614355fd50dfe1839fb1181023fc58a9b85c25b3d6797",
 		read:   kubernetesExecRead,
 	},

@@ -13,13 +13,16 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/events"
 	"k8s.io/client-go/util/retry"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -267,13 +270,6 @@ func (run *configRun) reconcileDocument(ctx context.Context) (ctrl.Result, error
 	// Before any early return, so a class that drops the grant drops the
 	// condition whatever else the reconcile meets.
 	run.operateUngranted = !render.OperateGranted(class)
-	if render.UsesBoxPods(class) && c.Status.Namespaces.Boxes == "" {
-		// The document names the boxes namespace the engine starts its boxes
-		// in, which the runtime reconciler records once it has created it; no
-		// engine runs before then, and its status write brings the Company
-		// back here.
-		return ctrl.Result{}, nil
-	}
 
 	doc, err := render.Company(run.input())
 	// render reports every reference that does not resolve at once, so
@@ -1540,7 +1536,7 @@ func (run *configRun) announce(p *part) {
 	}
 	if len(p.unresolved) == 0 {
 		if c := turned(crewletaiv1alpha1.ConditionResolvedRefs, p.reportedReason); c != nil {
-			run.Recorder.Eventf(p.obj, nil, corev1.EventTypeWarning, c.Reason, "CheckReferences", "%s", sentences(p.reported))
+			recordEvent(run.Recorder, p.obj, corev1.EventTypeWarning, c.Reason, "CheckReferences", "%s", sentences(p.reported))
 		}
 	}
 }
@@ -2292,7 +2288,7 @@ func (run *configRun) operateSecret() string {
 	if !ok {
 		return operateSecretName(run.company)
 	}
-	if key.Namespace == engineNamespace(run.company) {
+	if key.Namespace == run.company.Namespace {
 		return key.Name
 	}
 	return fmt.Sprintf("%s in the operator's namespace %s", key.Name, key.Namespace)
@@ -2612,7 +2608,33 @@ const (
 // value: every caller passes names, revisions and the engine's own words,
 // which never repeat a value.
 func (run *configRun) event(eventType, reason, action, note string, args ...any) {
-	run.Recorder.Eventf(run.company, nil, eventType, reason, action, note, args...)
+	recordEvent(run.Recorder, run.company, eventType, reason, action, note, args...)
+}
+
+// maxEventNote is the most bytes an Event's note may hold: the API server
+// refuses a longer one, and the recorder drops a refused Event without retry.
+const maxEventNote = 1024
+
+// recordEvent records an event on obj, its note formatted from note and args
+// and cut to maxEventNote. A message names objects and quotes the engine's
+// words, so one about many of them, or about a long refusal, outgrows the
+// limit, and the whole Event would be lost to say none of it.
+func recordEvent(recorder events.EventRecorder, obj runtime.Object, eventType, reason, action, note string, args ...any) {
+	recorder.Eventf(obj, nil, eventType, reason, action, "%s", eventNote(fmt.Sprintf(note, args...)))
+}
+
+// eventNote is note cut to maxEventNote bytes on a rune boundary, ending in
+// an ellipsis where it was cut.
+func eventNote(note string) string {
+	if len(note) <= maxEventNote {
+		return note
+	}
+	const cut = "…"
+	end := maxEventNote - len(cut)
+	for end > 0 && !utf8.RuneStart(note[end]) {
+		end--
+	}
+	return note[:end] + cut
 }
 
 // The most pins status.config.placement holds of each kind: the MaxItems of

@@ -165,7 +165,7 @@ func TestTenantProvisioner(t *testing.T) {
 
 		awaitGrant(t, func() error { return p.Create(ctx, secret(tenant.Name, corev1.SecretTypeOpaque)) })
 		token := secret(tenant.Name, corev1.SecretTypeServiceAccountToken)
-		token.Name = "token"
+		token.Name = serviceAccountToken
 		token.Annotations = map[string]string{corev1.ServiceAccountNameKey: defaultSA}
 		expect(t, p.Create(ctx, token), "may not write a service-account-token Secret")
 		expect(t, p.Create(ctx, secret(other.Name, corev1.SecretTypeOpaque)), "forbidden")

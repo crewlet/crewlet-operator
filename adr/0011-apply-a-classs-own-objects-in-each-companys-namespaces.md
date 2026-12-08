@@ -1,6 +1,7 @@
 # ADR-0011: Apply a class's own objects in each company's namespaces
 
-- **Status:** accepted
+- **Status:** superseded by ADR-0016, under which the operator creates no
+  namespaces and a Company runs in its own
 - **Authority:** `internal/controller` (`company_namespace_objects.go`), with
   the API in `api/v1alpha1/namespaces_types.go` and the rights in the chart's
   `dist/chart/templates/company-namespaces/rbac.yaml`
