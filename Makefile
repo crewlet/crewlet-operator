@@ -242,8 +242,7 @@ docker-build: ## Build the manager image for the local platform.
 # one a pull needs. crewlet's main image is pulled every time, since the tag
 # moves with every build of crewlet's main. Another image the container tool
 # already has is used as it is: a copy named by digest never changes, and an
-# image built here (crewlet's `make image-context` and `docker buildx build
-# --load`) is in no registry to pull from. The crewlet commit it was built
+# image built here (crewlet's `make image`) is in no registry to pull from. The crewlet commit it was built
 # from is printed from the image's own label, so the log names the engine the
 # suite ran.
 .PHONY: crewlet-image
