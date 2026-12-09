@@ -156,14 +156,23 @@ func install() error {
 // request from that ServiceAccount.
 func as(t *testing.T, user string) client.Client {
 	t.Helper()
-	impersonated := rest.CopyConfig(cfg)
-	impersonated.Impersonate = rest.ImpersonationConfig{
-		UserName: user,
-		Groups:   []string{"system:serviceaccounts", "system:authenticated"},
-	}
-	c, err := client.New(impersonated, client.Options{Scheme: scheme})
+	c, err := client.New(impersonating(user), client.Options{Scheme: scheme})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return c
+}
+
+// authenticated is the group every user the API server authenticates is in.
+const authenticated = "system:authenticated"
+
+// impersonating is the suite's configuration acting as the user named, a
+// ServiceAccount as the API server would see one.
+func impersonating(user string) *rest.Config {
+	impersonated := rest.CopyConfig(cfg)
+	impersonated.Impersonate = rest.ImpersonationConfig{
+		UserName: user,
+		Groups:   []string{"system:serviceaccounts", authenticated},
+	}
+	return impersonated
 }

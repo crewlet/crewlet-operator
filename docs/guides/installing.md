@@ -112,7 +112,9 @@ It writes no LimitRange and no other quota, RoleBinding or ConfigMap.
 Each engine pod then holds an API token that may create, delete and exec
 into pods and create Secrets in the Company's namespace, and read no Secret
 there, and anything that runs in the engine pod can read it, a tenant's
-`Stdio` MCP server included.
+`Stdio` MCP server included. `crewlet-operator-box-pods` lets it exec only
+into a pod named as a box, `box-` and 12 lowercase hexadecimal digits,
+which only a box pod may be, so it runs no command in the engine's own pods.
 `crewlet-operator-box-pods` holds every pod the engine creates, and every
 pod with the box labels whoever creates it, a cluster administrator
 included, to the class's box shape: its RuntimeClass, image, nodes,

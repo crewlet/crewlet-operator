@@ -26,6 +26,10 @@
   - `test/chart.TestManagerSweepsTheEnginesBoxesAlone`
   - `test/chart.TestBoxPodsTakeTheClassShape`
   - `test/chart.TestTheEnginesPodsAndSecretsAreBoxes`
+  - `test/chart.TestTheEngineExecsIntoItsBoxesAlone`, and
+    `internal/render.TestMirroredEngineDeclarationsAreUnchanged`'s
+    `kubeBoxName` entry, which fails when the engine names its box pods
+    otherwise
   - `test/chart.TestTheClassSizesTheBoxDisk`
   - `test/chart.TestConfigBoxPodsPoliciesAreTheCharts`
   - `test/chart.TestBoxPodsRightsAreOptIn`
@@ -94,7 +98,20 @@ Security checks, since the namespace holds the engine and cannot enforce
 that level for it alone; and limits within the class's ceiling and box
 disk. The engine may delete only box pods, and every Secret it creates is a
 box's: named as its pod, labelled as a box, `Opaque`, immutable and owned by
-that pod alone. A namespace without the shape is not the policy's
+that pod alone.
+
+**The engine's exec is held to its box pods by their name.** The engine
+runs every command in a box over `pods/exec` (ADR-0014), and RBAC grants
+exec into every pod of a namespace or none. Box pods share the Company's
+namespace with the engine's own data and seat pods, whose processes hold
+the keyring and the engine's credentials, so the same policy matches
+`CONNECT` on `pods/exec` and lets the engine's ServiceAccount exec only into
+a pod named `box-` and 12 lowercase hexadecimal digits, as the engine names
+every box (`kubeBoxName`). An exec reaches admission as a `CONNECT` that
+names the pod and carries none of it, so its labels cannot be read there;
+the name stands for them because the policy holds every pod that takes a
+box's name, whoever creates it, to a box. Anyone else's exec is not the
+policy's. A namespace without the shape is not the policy's
 (`parameterNotFoundAction: Allow`): the operator writes the shape before it
 binds the engine and removes it after the binding, so no engine there may
 create a pod while the shape is missing.

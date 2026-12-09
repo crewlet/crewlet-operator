@@ -75,11 +75,12 @@ engine's box meter read of a pod is what the engine created.
 
 Anything that runs in an engine pod can read this token: a `Stdio` MCP
 server's command, a harness, and whatever an agent's tool calls have them
-do. RBAC lets it create any pod and any Secret of the namespace, so the
-[box pods policy](#the-box-pods-policy) is what holds it: every pod the
-engine's ServiceAccount creates must be a box pod of the class's shape,
-mounting no Secret but its own and no token, every Secret it creates must be
-a box's, and every pod it deletes a box pod.
+do. RBAC lets it create any pod and any Secret of the namespace and exec
+into any pod of it, so the [box pods policy](#the-box-pods-policy) is what
+holds it: every pod the engine's ServiceAccount creates must be a box pod of
+the class's shape, mounting no Secret but its own and no token, every
+Secret it creates must be a box's, every pod it deletes a box pod, and every
+pod it execs into one named as a box, which only a box pod may be.
 
 The manager may bind `crewlet-box-engine` and no other role, and the
 `crewlet-operator-manager-writes` admission policy holds every RoleBinding it
@@ -411,8 +412,9 @@ records the choice.
 
 Where the shape is, the policy holds every pod created with the labels
 `app.kubernetes.io/managed-by: crewlet` and `app.kubernetes.io/component:
-box`, whoever creates it, a cluster administrator included, and every pod
-the engine's ServiceAccount creates, whatever its labels. Such a pod is
+box` or a box's name, `box-` and 12 lowercase hexadecimal digits, whoever
+creates it, a cluster administrator included, and every pod the engine's
+ServiceAccount creates, whatever its labels and name. Such a pod is
 admitted only where:
 
 - it carries those two labels, by which the operator sweeps and withdraws
@@ -462,12 +464,19 @@ admitted only where:
 Of the engine's other requests:
 
 - a pod it deletes is a box pod, by the two labels;
+- a pod it execs into is named `box-` and 12 lowercase hexadecimal digits.
+  An exec reaches admission as a `CONNECT` of `pods/exec` that names the pod
+  and carries nothing of it, so the policy judges it by that name, and holds
+  every pod that takes such a name to a box (above): the engine runs no
+  command in its data or seat pods, or in any other pod of the namespace.
+  Anyone else's exec is not the policy's;
 - a Secret it creates is a box's: named as its box pod, `box-` and 12
   hexadecimal digits, with the two labels, `Opaque` (another type, a
   ServiceAccount token's say, would be filled in by Kubernetes),
   `immutable`, and owned by that pod alone, so it goes with it.
 
-Only creation and deletion are checked. The engine may not update, patch,
+Only creation, deletion and the engine's exec are checked. The engine may
+not update, patch,
 bind or add ephemeral containers to a pod, or update a Secret, so a box pod
 keeps the shape it was admitted with, and the parties that change a pod
 afterwards (the cluster's own controllers) are never refused. Priority

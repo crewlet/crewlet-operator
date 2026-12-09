@@ -1587,8 +1587,10 @@ are fixed, so one Company of a namespace may run box pods; a second reports
   ServiceAccount) into the ConfigMap `crewlet-box-shape`, first, which the
   admission policy `crewlet-operator-box-pods` reads to refuse any pod the
   engine creates, or any pod with the box labels, that does not take it,
-  and any Secret the engine creates that is not a box's: the engine's
-  token, which code in an engine pod can read, starts nothing else. The
+  and any Secret the engine creates that is not a box's, and any exec of
+  the engine's into a pod not named as a box: the engine's token, which code
+  in an engine pod can read, starts nothing else and runs no command in the
+  engine's own pods. The
   policy `crewlet-operator-box-disk` gives every box pod its disk from it.
 - **Rights.** Once the other guards are in place it binds the ClusterRole
   `crewlet-box-engine` (pods, exec into them and the creation of their

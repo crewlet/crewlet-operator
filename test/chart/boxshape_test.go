@@ -33,7 +33,7 @@ import (
 const (
 	boxPodsPolicy    = release + "-box-pods"
 	boxDiskPolicy    = release + "-box-disk"
-	ruleBoxLabels    = "a pod a company's engine creates is a box pod"
+	ruleBoxLabels    = "a pod a company's engine creates, or one with a box's name, is a box pod"
 	ruleBoxName      = "a box pod is named box- and 12 hexadecimal digits"
 	ruleRuntimeClass = "a box pod runs under the class's RuntimeClass"
 	ruleNodeName     = "so it names no node (spec.nodeName)"

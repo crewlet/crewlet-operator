@@ -315,6 +315,15 @@ if [ "$rights" = "yes no yes no no no" ]; then
 else
   bad "the engine's rights (create here, create elsewhere, exec here, exec elsewhere, patch, read a Secret): $rights"
 fi
+# RBAC grants exec into every pod of the namespace; the box pods policy holds
+# the engine's to the pods named as boxes, so it runs nothing in its own.
+if out="$(k "${as_engine[@]}" -n "$tenants" exec "$company-data-0" -c engine -- true 2>&1)"; then
+  bad "the engine ran a command in its own data pod"
+elif grep -q "execs into its box pods alone" <<<"$out"; then
+  ok "the engine may not exec into its own data pod"
+else
+  bad "the engine's exec into its data pod: $out"
+fi
 # The box pods' quota counts the pods with a deadline alone, so the engine's
 # own pods are outside it.
 scope="$(k -n "$tenants" get resourcequota crewlet-boxes -o jsonpath='{.spec.scopes}')"

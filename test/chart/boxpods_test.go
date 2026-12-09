@@ -221,7 +221,7 @@ func TestManagerBindsTheBoxEngineRoleToItsCompanysEngineAlone(t *testing.T) {
 			b.Subjects[0].Namespace = other
 		},
 		"to a group": func(b *rbacv1.RoleBinding) {
-			b.Subjects = []rbacv1.Subject{{Kind: rbacv1.GroupKind, APIGroup: rbacv1.GroupName, Name: "system:authenticated"}}
+			b.Subjects = []rbacv1.Subject{{Kind: rbacv1.GroupKind, APIGroup: rbacv1.GroupName, Name: authenticated}}
 		},
 	} {
 		t.Run("refuses a binding "+name, func(t *testing.T) {

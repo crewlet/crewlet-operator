@@ -1,7 +1,8 @@
 {{- /*
 Written by hand, as rbac.yaml beside it is (ADR-0016), and the same as
 config/box-pods/box_pods_policy.yaml, which says what it holds: every pod and
-Secret a company's engine creates, and every pod it deletes, in a namespace
+Secret a company's engine creates, every pod it deletes and every pod it
+execs into, in a namespace
 whose Company's class sets boxPods, held to the shape read from the
 ConfigMap crewlet-box-shape the operator writes there.
 */ -}}
@@ -30,6 +31,12 @@ spec:
       apiVersions: ["*"]
       resources: [secrets]
       operations: [CREATE]
+    # An exec reaches admission as a CONNECT of pods/exec, whatever its
+    # transport.
+    - apiGroups: [""]
+      apiVersions: ["*"]
+      resources: [pods/exec]
+      operations: [CONNECT]
   variables:
   # The shape, as the operator writes it (crewlet-box-shape): a list is one
   # item per line.
@@ -51,10 +58,12 @@ spec:
   - name: boxName
     expression: variables.written.metadata.?name.orValue('').matches('^box-[0-9a-f]{12}$')
   # A pod this policy holds to the box shape, and a Secret it holds to a
-  # box's.
+  # box's. A pod with a box's name is one: the engine may exec into a pod by
+  # its name alone (below), so no other pod may take such a name.
   - name: boxPod
     expression: >-
-      request.resource.resource == 'pods' && request.operation == 'CREATE' && (variables.labelled || variables.engine)
+      request.resource.resource == 'pods' && request.operation == 'CREATE' &&
+      (variables.labelled || variables.engine || variables.boxName)
   - name: boxSecret
     expression: request.resource.resource == 'secrets' && variables.engine
   - name: nodeSelector
@@ -85,8 +94,9 @@ spec:
   validations:
   - expression: "!variables.boxPod || variables.labelled"
     message: >-
-      a pod a company's engine creates is a box pod: it carries app.kubernetes.io/managed-by=crewlet
-      and app.kubernetes.io/component=box, by which the operator sweeps and withdraws it
+      a pod a company's engine creates, or one with a box's name, is a box pod: it carries
+      app.kubernetes.io/managed-by=crewlet and app.kubernetes.io/component=box, by which the operator sweeps
+      and withdraws it
   - expression: "!variables.boxPod || variables.boxName"
     message: >-
       a box pod is named box- and 12 hexadecimal digits, as the engine names one, which is the name of the one
@@ -207,6 +217,11 @@ spec:
       !(request.resource.resource == 'pods' && request.operation == 'DELETE' && variables.engine) ||
       variables.labelled
     message: a company's engine deletes box pods alone
+  # An exec carries the pod's name and no pod: a box's name is what marks a
+  # box, since only a box pod may take one (boxPod).
+  - expression: >-
+      !(request.operation == 'CONNECT' && variables.engine) || request.name.matches('^box-[0-9a-f]{12}$')
+    message: a company's engine execs into its box pods alone, each named box- and 12 hexadecimal digits
   # A box's Secret is mounted by its pod alone, and goes with it. Another
   # type, a ServiceAccount token's say, would be filled in by Kubernetes.
   - expression: >-

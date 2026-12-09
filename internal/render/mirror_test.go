@@ -129,6 +129,11 @@ const (
 	// read, and boxShapeTestGo holds the policies to the engine's box pod.
 	renderBoxPodsGo = "internal/render/boxpods.go"
 	boxShapeTestGo  = "test/chart/boxshape_test.go"
+	// The box pods policy, in the config and the chart, and the decision
+	// that places the box pods beside the engine.
+	boxPodsPolicyYAML      = "config/box-pods/box_pods_policy.yaml"
+	chartBoxPodsPolicyYAML = "dist/chart/templates/box-pods/box-pods-policy.yaml"
+	adr0016Md              = "adr/0016-run-box-pods-in-the-companys-own-namespace.md"
 	// runtimeMd is the page that states what an engine pod is made of and
 	// where its boxes live, and multiTenancyMd the guide to hosting many
 	// companies' engines on one cluster.
@@ -1460,6 +1465,10 @@ const (
 	// box's Secret after its pod, holding its run environment, and nothing
 	// of the engine reads it back.
 	boxSecretRead = "v0.1.1-0.20261209064243-10adb8555a05"
+	// boxExecRead is the same crewlet, read for where the engine execs:
+	// kubeBoxName names every box pod box- and 12 lowercase hexadecimal
+	// digits, and the engine execs into a pod it reached by such a name alone.
+	boxExecRead = "v0.1.1-0.20261209064243-10adb8555a05"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -1612,8 +1621,7 @@ var directBox = []string{
 // the operator writes from the class (BoxShape), the policy in the config and
 // the chart, and the test's copy of the engine's pod.
 var boxShape = []string{
-	renderBoxPodsGo, "config/box-pods/box_pods_policy.yaml",
-	"dist/chart/templates/box-pods/box-pods-policy.yaml", boxShapeTestGo,
+	renderBoxPodsGo, boxPodsPolicyYAML, chartBoxPodsPolicyYAML, boxShapeTestGo,
 	boxPodsMd,
 }
 
@@ -1623,9 +1631,18 @@ var boxShape = []string{
 // and the pages and decision that say the engine creates Secrets and reads
 // none.
 var boxSecret = []string{
-	"config/box-pods/box_engine_role.yaml", "config/box-pods/box_pods_policy.yaml",
-	"dist/chart/templates/box-pods/rbac.yaml", "dist/chart/templates/box-pods/box-pods-policy.yaml",
-	boxShapeTestGo, "adr/0016-run-box-pods-in-the-companys-own-namespace.md", boxPodsMd,
+	"config/box-pods/box_engine_role.yaml", boxPodsPolicyYAML,
+	"dist/chart/templates/box-pods/rbac.yaml", chartBoxPodsPolicyYAML,
+	boxShapeTestGo, adr0016Md, boxPodsMd,
+}
+
+// boxExec is every operator file that copies the name the engine gives a box
+// pod: the box pods policy, which lets the engine exec into a pod by that name
+// alone and holds every pod that takes one to a box, its test, and the pages
+// and decision that say so.
+var boxExec = []string{
+	boxPodsPolicyYAML, chartBoxPodsPolicyYAML,
+	"test/chart/boxexec_test.go", adr0016Md, boxPodsMd,
 }
 
 // boxDisk is every operator file that copies how a box pod gets its disk:
@@ -2503,6 +2520,14 @@ var mirrored = []mirror{
 			"creates to",
 		digest: "a3c533fd9f48aca7c1e6d72d212ac90c692c183d80fe56f5ff8b20f97b983670",
 		read:   boxSecretRead,
+	},
+	{
+		file: kubeGo, name: "kubeBoxName",
+		against: boxExec,
+		decides: "every box pod is named box- and 12 lowercase hexadecimal digits, the one name the box pods " +
+			"policy lets the engine exec into a pod by, and holds every pod that takes one to a box",
+		digest: "b8f7a3f2cac3453eef0026c179a3933d03a40883c5a1cae11f3213844486d390",
+		read:   boxExecRead,
 	},
 	{
 		file: kubeGo, name: "kubeQuantities",
