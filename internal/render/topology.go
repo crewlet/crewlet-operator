@@ -240,6 +240,9 @@ type PoolPlan struct {
 	// MaxConcurrentTurns is Crewlet's node.max_concurrent for each of the
 	// pool's pods; 0 leaves the engine's default.
 	MaxConcurrentTurns int32
+	// MaxBoxRuns is Crewlet's node.max_box_runs for each of the pool's pods;
+	// 0 leaves the engine its line by the pod's memory.
+	MaxBoxRuns int32
 	// Resources are the engine container's, or nil for none: the class's,
 	// which alone sizes a seat pod. It is the object the class holds; treat
 	// it as read-only.
@@ -506,6 +509,7 @@ func PoolPlanOf(p *v1alpha1.SeatPool, defaults v1alpha1.SeatPoolDefaults) PoolPl
 		// defaulted it takes the same.
 		Replicas:                      1,
 		MaxConcurrentTurns:            cmp.Or(p.MaxConcurrentTurns, defaults.MaxConcurrentTurns),
+		MaxBoxRuns:                    cmp.Or(p.MaxBoxRuns, defaults.MaxBoxRuns),
 		Resources:                     defaults.Resources,
 		TerminationGracePeriodSeconds: cmp.Or(p.TerminationGracePeriodSeconds, defaults.TerminationGracePeriodSeconds, DefaultSeatPodTerminationGracePeriodSeconds),
 		ScratchSizeLimit:              ScratchSizeLimitOf(defaults.ScratchSizeLimit),

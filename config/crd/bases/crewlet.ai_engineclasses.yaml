@@ -713,7 +713,7 @@ spec:
                     description: |-
                       resources are the compute resources of the engine container. Its
                       memory holds the engine, the harness processes its providers run in its
-                      process (each provider's maxConcurrent of them, 200 to 450 MB each),
+                      process (each provider's maxConcurrent of them, 120 to 630 MiB each),
                       a seat's Direct executor run, one harness and the tools it starts, for
                       each agent seat the pod holds that runs Direct, the stopped processes
                       of each Direct run parked on a person's question, which keep their
@@ -721,7 +721,11 @@ spec:
                       time, the export of a Direct OpenCode run's session Crewlet saves or
                       packs, up to about ten times the session at its peak; a save waits
                       while the container lacks the room. A run that takes the container
-                      past its limit can take the engine with it.
+                      past its limit can take the engine with it. Crewlet keeps a line of the
+                      container's memory for its Direct runs, each at least its harness's
+                      one-turn peak, out of its own memory limit, and does not start where
+                      the container cannot hold one beside its own lines (Crewlet's
+                      deployment guide, "The boxes' line").
                     properties:
                       claims:
                         description: |-
@@ -3555,7 +3559,7 @@ spec:
                     maxConcurrent:
                       description: |-
                         maxConcurrent is how many of the provider's harness processes run at once
-                        in each engine pod; each takes 200 to 450 MB of the pod's memory,
+                        in each engine pod; each takes 120 to 630 MiB of the pod's memory,
                         OpenCode's at the top of that range (docs/guides/harnesses.md). One
                         process lives for a whole run of the harness, many model requests and
                         tool calls long, and holds its place for all of it, so this is also
@@ -3565,8 +3569,8 @@ spec:
                         the run's place rather than wait for another, which the runs holding
                         every place could leave it waiting for forever. Unset takes
                         Crewlet's default of 4. A seat's executor run takes none: it is a
-                        process of its own box, and a seat runs one at a time. Crewlet's
-                        `max_concurrent`.
+                        process of its own box, whose memory Crewlet keeps a line for
+                        (maxBoxRuns). Crewlet's `max_concurrent`.
                       format: int32
                       maximum: 64
                       minimum: 1
@@ -5268,6 +5272,17 @@ spec:
                       its own.
                     minProperties: 1
                     properties:
+                      maxBoxRuns:
+                        description: |-
+                          maxBoxRuns is how many Direct executor runs one seat pod keeps its
+                          container's memory for, each at the largest one-turn peak among the
+                          harnesses its seats run Direct: Crewlet's node.max_box_runs. Unset
+                          keeps what the container's memory leaves past the engine's own lines
+                          instead. A pod whose container cannot hold the runs beside the engine
+                          does not start, and says how short it is.
+                        format: int32
+                        minimum: 1
+                        type: integer
                       maxConcurrentTurns:
                         description: |-
                           maxConcurrentTurns is how many turn segments one seat pod runs at once
@@ -5291,7 +5306,8 @@ spec:
                           Direct run parked on a person's question, and, one at a time, the
                           export of a Direct OpenCode run's session Crewlet saves or packs, up
                           to about ten times the session at its peak; a save waits while the
-                          container lacks the room. Unset sets none.
+                          container lacks the room. Crewlet keeps a line of it for the Direct runs
+                          (maxBoxRuns). Unset sets none.
                         properties:
                           claims:
                             description: |-
