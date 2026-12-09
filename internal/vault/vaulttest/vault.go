@@ -1,6 +1,7 @@
 // Package vaulttest is a recorded fake of the Vault calls the operator makes
-// for a keyring: a JWT or Kubernetes login, transit/datakey/wrapped, a read
-// of the transit key and transit/rewrap, answered over TLS in the shapes
+// for a keyring: a JWT or Kubernetes login, transit/datakey/wrapped,
+// transit/encrypt, a read of the transit key and transit/rewrap, and the
+// engine's transit/decrypt for a contract test that runs it, answered over TLS in the shapes
 // Vault answers them.
 package vaulttest
 
@@ -31,6 +32,9 @@ type Vault struct {
 	// Rewrap, set, answers every authorised rewrap in place of the transit
 	// engine: a test's refusal or malformed answer.
 	Rewrap http.HandlerFunc
+	// Encrypt, set, answers every authorised encrypt in place of the
+	// transit engine: a test's refusal or malformed answer.
+	Encrypt http.HandlerFunc
 	// BeforeRewrap, set, runs before each rewrap is answered, outside the
 	// fake's lock: a test rotates the key there, mid-flight.
 	BeforeRewrap func()
@@ -41,6 +45,7 @@ type Vault struct {
 	logins   int
 	dataKeys int
 	rewraps  int
+	encrypts int
 	requests []string
 	// latest and floor are the transit key's newest version and its
 	// min_decryption_version; issued maps each ciphertext the fake made to
@@ -91,6 +96,13 @@ func (v *Vault) Rewraps() int {
 	return v.rewraps
 }
 
+// Encrypts reports how many encrypts were asked for.
+func (v *Vault) Encrypts() int {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.encrypts
+}
+
 // Rotate adds a version to the transit key, as transit/keys/<key>/rotate
 // does, and returns it.
 func (v *Vault) Rotate() int {
@@ -120,71 +132,129 @@ func (v *Vault) Opens(ciphertext string) (string, bool) {
 func (v *Vault) serve(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
 	_ = json.NewDecoder(r.Body).Decode(&body)
-	if hook := v.BeforeRewrap; hook != nil && r.URL.Path == "/v1/transit/rewrap/"+v.TransitKey {
+	transit := "/v1/transit/"
+	if hook := v.BeforeRewrap; hook != nil && r.URL.Path == transit+"rewrap/"+v.TransitKey {
 		hook()
 	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	v.requests = append(v.requests, r.Method+" "+r.URL.Path)
+	if r.Method == http.MethodPost && r.URL.Path == "/v1/auth/"+v.Mount+"/login" {
+		v.login(w, r, body)
+		return
+	}
+	handlers := map[string]func(http.ResponseWriter, *http.Request, map[string]any){
+		http.MethodPost + " " + transit + "datakey/wrapped/" + v.TransitKey: v.dataKey,
+		http.MethodGet + " " + transit + "keys/" + v.TransitKey:             v.readKey,
+		http.MethodPost + " " + transit + "decrypt/" + v.TransitKey:         v.decrypt,
+		http.MethodPost + " " + transit + "encrypt/" + v.TransitKey:         v.encrypt,
+		http.MethodPost + " " + transit + "rewrap/" + v.TransitKey:          v.rewrap,
+	}
+	handle, ok := handlers[r.Method+" "+r.URL.Path]
 	switch {
-	case r.Method == http.MethodPost && r.URL.Path == "/v1/auth/"+v.Mount+"/login":
-		v.logins++
-		if body["role"] != v.Role || body["jwt"] != v.jwt {
-			v.refuse(w, http.StatusForbidden, "permission denied", body)
-			return
-		}
-		token := "hvb." + strings.TrimRight(base64.URLEncoding.EncodeToString([]byte(r.RemoteAddr+"/token")), "=")
-		v.tokens[token] = true
-		answer(w, map[string]any{"auth": map[string]any{"client_token": token, "lease_duration": 300, "renewable": false}})
-	case r.Method == http.MethodPost && r.URL.Path == "/v1/transit/datakey/wrapped/"+v.TransitKey:
-		v.dataKeys++
-		if !v.tokens[r.Header.Get("X-Vault-Token")] {
-			v.refuse(w, http.StatusForbidden, "permission denied", body)
-			return
-		}
-		if bits, _ := body["bits"].(float64); bits != 256 {
-			v.refuse(w, http.StatusBadRequest, "invalid bits", body)
-			return
-		}
-		if v.DataKey != nil {
-			v.DataKey(w, r)
-			return
-		}
-		ciphertext := v.seal(ciphertextBody())
-		answerData(w, map[string]any{"ciphertext": ciphertext, "key_version": v.latest})
-	case r.Method == http.MethodGet && r.URL.Path == "/v1/transit/keys/"+v.TransitKey:
-		if !v.tokens[r.Header.Get("X-Vault-Token")] {
-			v.refuse(w, http.StatusForbidden, "permission denied", body)
-			return
-		}
-		answerData(w, map[string]any{
-			"name": v.TransitKey, "type": "aes256-gcm96", "exportable": false,
-			"latest_version": v.latest, "min_decryption_version": v.floor,
-		})
-	case r.Method == http.MethodPost && r.URL.Path == "/v1/transit/rewrap/"+v.TransitKey:
-		v.rewraps++
-		if !v.tokens[r.Header.Get("X-Vault-Token")] {
-			v.refuse(w, http.StatusForbidden, "permission denied", body)
-			return
-		}
-		if v.Rewrap != nil {
-			v.Rewrap(w, r)
-			return
-		}
-		old, _ := body["ciphertext"].(string)
-		key, ok := v.issued[old]
-		switch {
-		case !ok:
-			v.refuse(w, http.StatusBadRequest, "invalid ciphertext: unable to decrypt", body)
-		case versionOf(old) < v.floor:
-			v.refuse(w, http.StatusBadRequest, "ciphertext or signature version is disallowed by policy (too old)", body)
-		default:
-			answerData(w, map[string]any{"ciphertext": v.seal(key), "key_version": v.latest})
-		}
-	default:
+	case !ok:
 		v.refuse(w, http.StatusNotFound, "unsupported path", body)
+	case !v.tokens[r.Header.Get("X-Vault-Token")]:
+		v.count(r.URL.Path)
+		v.refuse(w, http.StatusForbidden, "permission denied", body)
+	default:
+		v.count(r.URL.Path)
+		handle(w, r, body)
 	}
 }
+
+// count counts a transit request by what it asks; v.mu is held.
+func (v *Vault) count(path string) {
+	switch {
+	case strings.Contains(path, "/datakey/"):
+		v.dataKeys++
+	case strings.Contains(path, "/encrypt/"):
+		v.encrypts++
+	case strings.Contains(path, "/rewrap/"):
+		v.rewraps++
+	}
+}
+
+// The handlers run with v.mu held, for a request with a token v issued.
+
+func (v *Vault) login(w http.ResponseWriter, r *http.Request, body map[string]any) {
+	v.logins++
+	if body["role"] != v.Role || body["jwt"] != v.jwt {
+		v.refuse(w, http.StatusForbidden, "permission denied", body)
+		return
+	}
+	token := "hvb." + strings.TrimRight(base64.URLEncoding.EncodeToString([]byte(r.RemoteAddr+"/token")), "=")
+	v.tokens[token] = true
+	answer(w, map[string]any{"auth": map[string]any{"client_token": token, "lease_duration": 300, "renewable": false}})
+}
+
+func (v *Vault) dataKey(w http.ResponseWriter, r *http.Request, body map[string]any) {
+	if bits, _ := body["bits"].(float64); bits != 256 {
+		v.refuse(w, http.StatusBadRequest, "invalid bits", body)
+		return
+	}
+	if v.DataKey != nil {
+		v.DataKey(w, r)
+		return
+	}
+	answerData(w, map[string]any{fieldCiphertext: v.seal(ciphertextBody()), fieldKeyVersion: v.latest})
+}
+
+func (v *Vault) readKey(w http.ResponseWriter, _ *http.Request, _ map[string]any) {
+	answerData(w, map[string]any{
+		"name": v.TransitKey, "type": "aes256-gcm96", "exportable": false,
+		"latest_version": v.latest, "min_decryption_version": v.floor,
+	})
+}
+
+// decrypt is the engine's call, for a contract test that runs the engine
+// against this fake; the operator never makes it.
+func (v *Vault) decrypt(w http.ResponseWriter, _ *http.Request, body map[string]any) {
+	ciphertext, _ := body[fieldCiphertext].(string)
+	key, ok := v.issued[ciphertext]
+	if !ok || versionOf(ciphertext) < v.floor {
+		v.refuse(w, http.StatusBadRequest, "invalid ciphertext: unable to decrypt", body)
+		return
+	}
+	answerData(w, map[string]any{"plaintext": key})
+}
+
+func (v *Vault) encrypt(w http.ResponseWriter, r *http.Request, body map[string]any) {
+	if v.Encrypt != nil {
+		v.Encrypt(w, r)
+		return
+	}
+	plaintext, _ := body["plaintext"].(string)
+	if _, err := base64.StdEncoding.DecodeString(plaintext); err != nil || plaintext == "" {
+		v.refuse(w, http.StatusBadRequest, "failed to base64-decode plaintext", body)
+		return
+	}
+	answerData(w, map[string]any{fieldCiphertext: v.seal(plaintext), fieldKeyVersion: v.latest})
+}
+
+func (v *Vault) rewrap(w http.ResponseWriter, r *http.Request, body map[string]any) {
+	if v.Rewrap != nil {
+		v.Rewrap(w, r)
+		return
+	}
+	old, _ := body[fieldCiphertext].(string)
+	key, ok := v.issued[old]
+	switch {
+	case !ok:
+		v.refuse(w, http.StatusBadRequest, "invalid ciphertext: unable to decrypt", body)
+	case versionOf(old) < v.floor:
+		v.refuse(w, http.StatusBadRequest, "ciphertext or signature version is disallowed by policy (too old)", body)
+	default:
+		answerData(w, map[string]any{fieldCiphertext: v.seal(key), fieldKeyVersion: v.latest})
+	}
+}
+
+// fieldCiphertext and fieldKeyVersion are transit's names for a ciphertext,
+// asked and answered, and the key version it answers one under.
+const (
+	fieldCiphertext = "ciphertext"
+	fieldKeyVersion = "key_version"
+)
 
 // seal is a new ciphertext of key under the newest version; v.mu is held.
 func (v *Vault) seal(key string) string {

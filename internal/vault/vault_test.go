@@ -288,3 +288,57 @@ func TestAnEntryVaultCannotOpenIsNamedBeforeAnyRewrap(t *testing.T) {
 		t.Errorf("Vault saw %d rewraps of entries it cannot open", v.Rewraps())
 	}
 }
+
+// A keyring held in the clear is wrapped entry by entry, as the operator's
+// role, into ciphertext that opens to the same keys.
+func TestAKeyringInTheClearIsWrappedToTheSameKeys(t *testing.T) {
+	t.Parallel()
+	v := vaulttest.New(t, "cell-a", "company-a-operator", "company-a")
+	keys := map[string]string{entry: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=", secondEntry: "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI="}
+	wrapped, err := vault.Encrypt(t.Context(), target(v), keys)
+	if err != nil {
+		t.Fatalf("wrapping: %v", err)
+	}
+	for id, key := range keys {
+		opened, ok := v.Opens(wrapped[id])
+		if !ok || opened != key || strings.Contains(wrapped[id], key) {
+			t.Errorf("entry %s wrapped to %q, which does not open to its key", id, wrapped[id])
+		}
+	}
+	if v.Encrypts() != 2 {
+		t.Errorf("Vault saw %d encrypts, want one per entry", v.Encrypts())
+	}
+}
+
+// A refused or malformed encrypt wraps nothing, and its failure names the
+// entry and role and carries no key or token.
+func TestAFailedEncryptCarriesNoKey(t *testing.T) {
+	t.Parallel()
+	const key = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+	for _, c := range []struct {
+		name   string
+		answer http.HandlerFunc
+	}{
+		{"a refusal", func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, `{"errors":["permission denied"]}`, http.StatusForbidden)
+		}},
+		{"no ciphertext", func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{"data":{"ciphertext":"` + key + `"}}`))
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			v := vaulttest.New(t, "cell-a", "company-a-operator", "company-a")
+			v.Echo = true
+			v.Encrypt = c.answer
+			wrapped, err := vault.Encrypt(t.Context(), target(v), map[string]string{entry: key})
+			if wrapped != nil || !errors.Is(err, vault.ErrVault) || !strings.Contains(err.Error(), `"key-1"`) ||
+				!strings.Contains(err.Error(), "company-a-operator") {
+				t.Fatalf("answered %v, %v; want nothing and ErrVault naming the entry and role", wrapped, err)
+			}
+			if strings.Contains(err.Error(), key) || strings.Contains(err.Error(), v.JWT()) {
+				t.Errorf("the failure carries the key or the token: %v", err)
+			}
+		})
+	}
+}

@@ -4943,6 +4943,25 @@ _Appears in:_
 | `allowedSources` _string array_ | allowedSources are the address blocks the operator's pods call the<br />engine from, as the engine sees the caller. List the narrowest blocks<br />that hold only the operator's pods (their node pool's pod range, say),<br />never the whole pod network, which holds the data pod itself, whose tool<br />servers and sandbox runs reach its API at its own address, and under<br />networkPolicy mode None every workload of the cluster. The engine<br />answers every other caller as if the routes were not served. Crewlet's<br />operate.allowed_sources. |  | MaxItems: 16 <br />MinItems: 1 <br />items:MaxLength: 43 <br />Required: \{\} <br /> |
 
 
+#### PlaintextKeyrings
+
+_Underlying type:_ _string_
+
+PlaintextKeyrings is what a Vault class does with a keyring held in the
+clear.
+
+_Validation:_
+- Enum: [Refuse Migrate]
+
+_Appears in:_
+- [VaultKeyring](#vaultkeyring)
+
+| Field | Description |
+| --- | --- |
+| `Refuse` | PlaintextKeyringsRefuse holds the pods of a company whose keyring is<br />in the clear (KeyringInvalid).<br /> |
+| `Migrate` | PlaintextKeyringsMigrate moves such a keyring into Vault.<br /> |
+
+
 #### PlatformLLMProvider
 
 
@@ -6783,6 +6802,7 @@ _Appears in:_
 | `operatorRole` _string_ | operatorRole is the role the operator logs in as for each company. Its<br />policy needs update on <transitMount>/datakey/wrapped/<transitKey> and<br /><transitMount>/rewrap/<transitKey>, read on<br /><transitMount>/keys/<transitKey>, and never decrypt. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^([A-Za-z0-9._-]\|\\{\\{(namespace\|name\|uid)\\}\\})+$` <br />Required: \{\} <br /> |
 | `transitMount` _string_ | transitMount is the transit secrets engine's mount path: Crewlet's<br />secrets.vault.transit_mount. Unset, it is transit. |  | MaxLength: 255 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$` <br />Optional: \{\} <br /> |
 | `transitKey` _string_ | transitKey is the transit key each company's entries are wrapped<br />under: Crewlet's secrets.vault.transit_key. One key per company, so it<br />names the company. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^([A-Za-z0-9._-]\|\\{\\{(namespace\|name\|uid)\\}\\})+$` <br />Required: \{\} <br /> |
+| `plaintextKeyrings` _[PlaintextKeyrings](#plaintextkeyrings)_ | plaintextKeyrings is what becomes of a <company>-keyring holding keys in<br />the clear: Refuse holds its pods (KeyringInvalid); Migrate moves it into<br />Vault, provably and resumably, which needs encrypt for operatorRole. | Refuse | Enum: [Refuse Migrate] <br />Optional: \{\} <br /> |
 
 
 #### WebhookExposure

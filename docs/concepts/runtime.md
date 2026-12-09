@@ -214,9 +214,42 @@ spec:
   an entry below it opens for neither the engine nor a rewrap, which
   `RewrapFailed` then says. A `<company>-keyring` another controller owns is
   its owner's to rewrap, and reports no `KeyringCurrent`.
-- **Never moved there.** A `<company>-keyring` holding keys in the clear under
-  a Vault class is refused (`KeyringInvalid`): the operator never wraps an
-  existing keyring.
+- **Moving a keyring held in the clear.** A `<company>-keyring` holding keys
+  in the clear, made before its class kept keyrings in Vault, is refused
+  under `plaintextKeyrings: Refuse`, the default (`KeyringInvalid`, the pods
+  held as they are). Under `plaintextKeyrings: Migrate` the operator moves it,
+  one step at a time, each recorded in the cluster, so an operator restarted
+  at any step takes the move up where it stood:
+  1. **Wrap.** It wraps each key, keeping its id, with
+     `<transitMount>/encrypt/<transitKey>` as `operatorRole` (which then needs
+     `update` there too) into the Secret `<company>-keyring-vault`, which
+     records which keyring it wraps. A keyring that changes meanwhile is
+     wrapped again.
+  2. **Prove.** A Job, `<company>-keyring-check-<hash>`, runs the data pods'
+     image under the engine's service account, with its projected token for
+     Vault and, under `networkPolicy` mode `Isolated`, the engine's egress:
+     `crewlet secrets vault-check` logs in as `engineRole`, decrypts each
+     wrapped entry and requires the same ids, active key and keys as the
+     keyring in the clear (Crewlet's own steps for moving a keyring are in
+     [Keeping the keyring in Vault](https://github.com/crewlet/crewlet/blob/main/docs/concepts/secret-store.md#keeping-the-keyring-in-vault)).
+     Its Secret, `<company>-keyring-check`, holds the keyring and nothing
+     else. A check that ended without a verdict (Vault refused or did not
+     answer) runs again after a backoff; one that found other keys holds the
+     pods for good, with `RuntimeReady=False`, reason
+     `KeyringMigrationRefused`, until `<company>-keyring-vault` is deleted to
+     wrap the keyring again.
+  3. **Move.** The pods are rendered from the proved copy and roll.
+  4. **Finish.** Only once every data pod runs, ready, on the bootstrap
+     Secret that carries the copy does `<company>-keyring` take the wrapped
+     entries in place of its keys; `<company>-keyring-vault` and the check's
+     objects go. That changes nothing the pods read, so they do not roll
+     again.
+
+  Until step 3 the pods are held as they are, on the keys in the clear
+  (`RuntimeReady=False`, reason `KeyringMigrating`, naming the step), and
+  until step 4 those keys stay in `<company>-keyring`, so a move whose engine
+  never starts loses nothing. `KeyringCurrent` is False, reason
+  `KeyringMigrating`, throughout. The operator moves only a keyring it made.
 - Under `networkPolicy` mode `Isolated`, name Vault, or the relay the engine
   reaches it through, in `networkPolicy.egress.to`.
 
@@ -240,6 +273,9 @@ expand to:
   path "<transitMount>/keys/<transitKey>"            { capabilities = ["read"] }
   ```
 
+  and, while keyrings held in the clear move there (`plaintextKeyrings:
+  Migrate`), `update` on `<transitMount>/encrypt/<transitKey>`.
+
 - **An engine role** on `authMount`, `engineRole`, bound to
   `system:serviceaccount:<engine namespace>:<company>-engine` with audience
   `vault`, issuing batch tokens (`token_type` `batch`) with a `token_ttl` of
@@ -252,7 +288,8 @@ expand to:
 Neither role is granted `decrypt` and `datakey` together, and nothing in the
 cluster holds both. A relay in front of Vault forwards only `POST
 /v1/auth/<authMount>/login`, `POST /v1/<transitMount>/datakey/wrapped/<key>`,
-`POST /v1/<transitMount>/rewrap/<key>`, `GET /v1/<transitMount>/keys/<key>`
+`POST /v1/<transitMount>/rewrap/<key>`, `POST /v1/<transitMount>/encrypt/<key>`
+while keyrings move there, `GET /v1/<transitMount>/keys/<key>`
 and `POST /v1/<transitMount>/decrypt/<key>`, and answers without redirects.
 
 ---

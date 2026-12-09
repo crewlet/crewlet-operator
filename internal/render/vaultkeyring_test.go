@@ -237,15 +237,22 @@ func startWithSpentHandoff(t *testing.T, doc *BootstrapDocument) {
 // with this tag, read from the module source the suites run.
 func engineDeclares(t *testing.T, tag string) bool {
 	t.Helper()
+	return engineSourceHas(t, "internal/config/secretsvault.go", tag)
+}
+
+// engineSourceHas reports whether a file of the engine's module source the
+// suites run holds text.
+func engineSourceHas(t *testing.T, file, text string) bool {
+	t.Helper()
 	source := openSource(t, enginetest.Source(t))
-	src, err := source.ReadFile("internal/config/secretsvault.go")
+	src, err := source.ReadFile(file)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false
 	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	return bytes.Contains(src, []byte(tag))
+	return bytes.Contains(src, []byte(text))
 }
 
 func mustYAML(t *testing.T, v any) []byte {

@@ -724,11 +724,7 @@ func withVaultLogin(
 	}
 	spec.WithInitContainers(login).
 		WithVolumes(
-			corev1ac.Volume().WithName(vaultTokenVolume).WithProjected(corev1ac.ProjectedVolumeSource().
-				WithSources(corev1ac.VolumeProjection().WithServiceAccountToken(corev1ac.ServiceAccountTokenProjection().
-					WithAudience(render.VaultAudience).WithPath(render.VaultTokenName).
-					WithExpirationSeconds(vaultTokenSeconds))).
-				WithDefaultMode(configFileMode)),
+			vaultTokenVolumeOf(),
 			// In memory, so the token never reaches the node's disk; a token
 			// is a few hundred bytes.
 			corev1ac.Volume().WithName(vaultHandoffVolume).WithEmptyDir(corev1ac.EmptyDirVolumeSource().
@@ -743,6 +739,17 @@ func withVaultLogin(
 				WithOperator(corev1.ContainerRestartRuleOnExitCodesOpIn).
 				WithValues(render.VaultHandoffSpent)))
 	return nil
+}
+
+// vaultTokenVolumeOf is an engine pod's projected token for Vault: its
+// service account's, for audience vault, bound to the pod and renewed by the
+// kubelet.
+func vaultTokenVolumeOf() *corev1ac.VolumeApplyConfiguration {
+	return corev1ac.Volume().WithName(vaultTokenVolume).WithProjected(corev1ac.ProjectedVolumeSource().
+		WithSources(corev1ac.VolumeProjection().WithServiceAccountToken(corev1ac.ServiceAccountTokenProjection().
+			WithAudience(render.VaultAudience).WithPath(render.VaultTokenName).
+			WithExpirationSeconds(vaultTokenSeconds))).
+		WithDefaultMode(configFileMode))
 }
 
 // enginePodSpec is what every engine pod, data or seat, has in common: the

@@ -1266,9 +1266,10 @@ func vaultKeyringOf(k Keyring, ids []string) (keyringDoc, []BootstrapFile, error
 		wrapped := strings.TrimSpace(k.Keys[id])
 		if !strings.HasPrefix(wrapped, "vault:") {
 			return keyringDoc{}, nil, fmt.Errorf("%w: its key %q is not a Vault transit ciphertext (vault:v<n>:...), and the "+
-				"class keeps keyrings in Vault: a key held in the clear is never moved there by the operator", ErrKeyringInvalid, id)
+				"class keeps keyrings in Vault: a keyring held in the clear moves there only under its "+
+				"spec.keyring.vault.plaintextKeyrings Migrate", ErrKeyringInvalid, id)
 		}
-		files = append(files, BootstrapFile{Key: vaultWrappedDir + "." + id, Path: vaultWrappedDir + "/" + id, Data: []byte(wrapped)})
+		files = append(files, BootstrapFile{Key: WrappedEntryKey(id), Path: vaultWrappedDir + "/" + id, Data: []byte(wrapped)})
 	}
 	if v.CABundle != "" {
 		doc.Vault.CAFile = ConfigDir + "/" + vaultCAPath

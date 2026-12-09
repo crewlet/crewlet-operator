@@ -2044,7 +2044,27 @@ type VaultKeyring struct {
 	// +kubebuilder:validation:Pattern=`^([A-Za-z0-9._-]|\{\{(namespace|name|uid)\}\})+$`
 	// +kubebuilder:validation:XValidation:rule="self.contains('{{uid}}') || self.contains('{{name}}.{{namespace}}') || self.contains('{{namespace}}.{{name}}')",message="transitKey must contain {{uid}}, or {{name}} and {{namespace}} joined by a '.', so that no two companies share it: names and namespaces hold '-', so {{namespace}}-{{name}} is team-a-b-web for both team-a/b-web and team-a-b/web"
 	TransitKey string `json:"transitKey,omitempty"`
+
+	// plaintextKeyrings is what becomes of a <company>-keyring holding keys in
+	// the clear: Refuse holds its pods (KeyringInvalid); Migrate moves it into
+	// Vault, provably and resumably, which needs encrypt for operatorRole.
+	// +optional
+	// +default="Refuse"
+	PlaintextKeyrings PlaintextKeyrings `json:"plaintextKeyrings,omitempty"`
 }
+
+// PlaintextKeyrings is what a Vault class does with a keyring held in the
+// clear.
+// +kubebuilder:validation:Enum=Refuse;Migrate
+type PlaintextKeyrings string
+
+const (
+	// PlaintextKeyringsRefuse holds the pods of a company whose keyring is
+	// in the clear (KeyringInvalid).
+	PlaintextKeyringsRefuse PlaintextKeyrings = "Refuse"
+	// PlaintextKeyringsMigrate moves such a keyring into Vault.
+	PlaintextKeyringsMigrate PlaintextKeyrings = "Migrate"
+)
 
 // EngineClassStatus is what the operator observed about an EngineClass.
 // +kubebuilder:validation:MinProperties=1

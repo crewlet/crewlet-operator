@@ -2580,5 +2580,18 @@ func TestEngineClassKeyring(t *testing.T) {
 			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) { v.OperatorRole = "" }),
 			want:   "spec.keyring.vault.operatorRole: Required value",
 		},
+		{
+			name: "moving keyrings held in the clear is accepted",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) {
+				v.PlaintextKeyrings = v1.PlaintextKeyringsMigrate
+			}),
+		},
+		{
+			name: "another way with keyrings held in the clear is refused",
+			mutate: keyring(v1.KeyringSourceVault, func(v *v1.VaultKeyring) {
+				v.PlaintextKeyrings = "Wrap"
+			}),
+			want: `spec.keyring.vault.plaintextKeyrings: Unsupported value: "Wrap"`,
+		},
 	})
 }

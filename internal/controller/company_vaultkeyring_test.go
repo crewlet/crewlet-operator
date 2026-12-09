@@ -26,6 +26,14 @@ import (
 	"github.com/crewlet/crewlet-operator/internal/vault/vaulttest"
 )
 
+// The Vault names a test class gives each company: one role and transit key
+// per company, as the API requires.
+const (
+	engineRoleTemplate   = "{{namespace}}.{{name}}-engine"
+	operatorRoleTemplate = "{{namespace}}.{{name}}-operator"
+	transitKeyTemplate   = "{{namespace}}.{{name}}"
+)
+
 // expectVaultLogin holds an engine pod of a Vault class to its login: an init
 // container alone mounts the token and hands the engine a Vault token, and the
 // engine restarts the whole pod when it finds the handed-over one spent.
@@ -103,8 +111,8 @@ var _ = Describe("Company keyring kept in Vault", func() {
 					Source: crewletaiv1alpha1.KeyringSourceVault,
 					Vault: crewletaiv1alpha1.VaultKeyring{
 						Address: fake.URL, CABundle: fake.CABundle, AuthMount: "cell-a",
-						EngineRole: "{{namespace}}.{{name}}-engine", OperatorRole: "{{namespace}}.{{name}}-operator",
-						TransitKey: "{{namespace}}.{{name}}",
+						EngineRole: engineRoleTemplate, OperatorRole: operatorRoleTemplate,
+						TransitKey: transitKeyTemplate,
 					},
 				},
 			},

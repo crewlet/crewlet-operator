@@ -593,8 +593,8 @@ var _ = Describe("Company seat pools", func() {
 				Source: crewletaiv1alpha1.KeyringSourceVault,
 				Vault: crewletaiv1alpha1.VaultKeyring{
 					Address: "https://vault.example.com:8200", AuthMount: "cell-a",
-					EngineRole: "{{namespace}}.{{name}}-engine", OperatorRole: "{{namespace}}.{{name}}-operator",
-					TransitKey: "{{namespace}}.{{name}}",
+					EngineRole: engineRoleTemplate, OperatorRole: operatorRoleTemplate,
+					TransitKey: transitKeyTemplate,
 				},
 			}
 		})

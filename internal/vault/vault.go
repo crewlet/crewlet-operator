@@ -100,6 +100,38 @@ func WrappedKeys(ctx context.Context, t *Target, ids []string) (map[string]strin
 	return wrapped, nil
 }
 
+// Encrypt wraps each key (a keyring entry's base64, as transit takes it) with
+// <transit mount>/encrypt/<key> as the operator's role, for a keyring held in
+// the clear that the operator already holds and moves into Vault.
+func Encrypt(ctx context.Context, t *Target, keys map[string]string) (map[string]string, error) {
+	c, token, err := login(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	for _, key := range keys {
+		c.secrets = append(c.secrets, key)
+	}
+	path := t.TransitMount + "/encrypt/" + t.TransitKey
+	wrapped := make(map[string]string, len(keys))
+	for _, id := range slices.Sorted(maps.Keys(keys)) {
+		var answer struct {
+			Data struct {
+				Ciphertext string `json:"ciphertext"`
+			} `json:"data"`
+		}
+		if err := c.post(ctx, path, token, map[string]any{"plaintext": keys[id]}, &answer); err != nil {
+			return nil, fmt.Errorf("%w: wrapping entry %q at %s as role %q: %w", ErrVault, id, path, t.Role, err)
+		}
+		if _, ok := KeyVersion(answer.Data.Ciphertext); !ok {
+			return nil, fmt.Errorf("%w: %s answered role %q for entry %q with something other than a transit ciphertext",
+				ErrVault, path, t.Role, id)
+		}
+		c.secrets = append(c.secrets, answer.Data.Ciphertext)
+		wrapped[id] = answer.Data.Ciphertext
+	}
+	return wrapped, nil
+}
+
 // Rewrapped is what Rewrap found and did.
 type Rewrapped struct {
 	// Entries are the entries it rewrapped, by id, each now under Latest
