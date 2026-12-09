@@ -2,12 +2,17 @@ package render
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"sigs.k8s.io/yaml"
 
@@ -56,7 +61,7 @@ func TestBootstrapKeepsAVaultKeyringAsCiphertextBesideTheDocument(t *testing.T) 
 	want := map[string]any{"active_key_id": testActiveEntry, "vault": map[string]any{
 		"address": "https://vault.example.com:8200", "ca_file": ConfigDir + "/vault-ca.crt", "auth_mount": testAuthMount,
 		"role": "company-nimbus-engine", "token_file": VaultTokenFile, "transit_mount": testTransitPath,
-		"transit_key": testTransitKey, "wrapped_dir": ConfigDir + "/keyring",
+		"transit_key": testTransitKey, "wrapped_dir": ConfigDir + "/keyring", "handoff_file": VaultHandoffFile,
 	}}
 	if got, _ := yaml.Marshal(tierA.Secrets); !bytes.Equal(got, mustYAML(t, want)) {
 		t.Errorf("secrets renders as\n%s\nwant\n%s", got, mustYAML(t, want))
@@ -167,19 +172,70 @@ func TestContractVaultKeyring(t *testing.T) {
 		t.Fatal(err)
 	}
 	file := write(t, "crewlet.yaml", doc.YAML)
-	if engineDeclaresVaultKeyring(t) {
+	switch {
+	case engineDeclares(t, `yaml:"handoff_file`):
 		validate(t, bootstrapEnv(doc), c.advisories, "-tier", "bootstrap", file)
-		return
-	}
-	got, stdout, stderr, _ := verdict(t, bootstrapEnv(doc), "-tier", "bootstrap", file)
-	if got.Valid || !strings.Contains(stdout+stderr, "vault") {
-		t.Errorf("an engine whose Tier A declares no secrets.vault does not refuse the block:\n%s\n%s", stdout, stderr)
+		startWithSpentHandoff(t, doc)
+	case engineDeclares(t, `yaml:"wrapped_dir"`):
+		// An engine that keeps keyrings in Vault and takes no handed-over
+		// token refuses the field the init container's login needs.
+		got, stdout, stderr, _ := verdict(t, bootstrapEnv(doc), "-tier", "bootstrap", file)
+		if got.Valid || !strings.Contains(stdout+stderr, "handoff_file") {
+			t.Errorf("an engine that takes no handed-over token does not refuse handoff_file:\n%s\n%s", stdout, stderr)
+		}
+	default:
+		got, stdout, stderr, _ := verdict(t, bootstrapEnv(doc), "-tier", "bootstrap", file)
+		if got.Valid || !strings.Contains(stdout+stderr, "vault") {
+			t.Errorf("an engine whose Tier A declares no secrets.vault does not refuse the block:\n%s\n%s", stdout, stderr)
+		}
 	}
 }
 
-// engineDeclaresVaultKeyring reports whether the engine's configuration
-// package declares secrets.vault, read from the module source the suites run.
-func engineDeclaresVaultKeyring(t *testing.T) bool {
+// startWithSpentHandoff starts the engine on doc, its paths moved into the
+// test's directory, with no token handed over: it must exit VaultHandoffSpent,
+// the status the engine container's restart rule restarts the pod on.
+func startWithSpentHandoff(t *testing.T, doc *BootstrapDocument) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "keyring"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range doc.Files {
+		if err := os.WriteFile(filepath.Join(dir, f.Path), f.Data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var tierA map[string]any
+	if err := yaml.Unmarshal(doc.YAML, &tierA); err != nil {
+		t.Fatal(err)
+	}
+	v := tierA["secrets"].(map[string]any)["vault"].(map[string]any)
+	v["wrapped_dir"], v["ca_file"] = filepath.Join(dir, "keyring"), filepath.Join(dir, "vault-ca.crt")
+	v["handoff_file"], v["token_file"] = filepath.Join(dir, "handoff", "token"), filepath.Join(dir, "absent")
+	moved, err := yaml.Marshal(tierA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	//nolint:gosec // G204: the binary is the engine under test, chosen by whoever runs the tests.
+	cmd := exec.CommandContext(ctx, enginetest.Binary(t), "run", "-config", write(t, "crewlet.yaml", moved))
+	cmd.Dir = dir
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir}
+	for name, value := range bootstrapEnv(doc) {
+		cmd.Env = append(cmd.Env, name+"="+value)
+	}
+	out, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != int(VaultHandoffSpent) || !strings.Contains(string(out), "vault-login") {
+		t.Errorf("an engine with no handed-over token ended with %v, want status %d naming vault-login:\n%s",
+			err, VaultHandoffSpent, out)
+	}
+}
+
+// engineDeclares reports whether the engine's secrets.vault declares a field
+// with this tag, read from the module source the suites run.
+func engineDeclares(t *testing.T, tag string) bool {
 	t.Helper()
 	source := openSource(t, enginetest.Source(t))
 	src, err := source.ReadFile("internal/config/secretsvault.go")
@@ -189,7 +245,7 @@ func engineDeclaresVaultKeyring(t *testing.T) bool {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return bytes.Contains(src, []byte(`yaml:"wrapped_dir"`))
+	return bytes.Contains(src, []byte(tag))
 }
 
 func mustYAML(t *testing.T, v any) []byte {

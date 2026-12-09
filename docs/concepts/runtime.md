@@ -161,23 +161,33 @@ spec:
   writes a generated key, with the same `crewlet.ai/active-key-id` annotation
   and the same rule that it is generated once and never rewritten, but for
   the rewrap below. That role never decrypts.
-- **The engine unwraps it at start.** The bootstrap Secret carries
-  `secrets.vault` in place of the keys, and each wrapped entry and the CA
-  bundle as files beside `crewlet.yaml` (`/etc/crewlet/keyring/<id>`,
-  `/etc/crewlet/vault-ca.crt`), so a new entry rolls the pods. Every engine
-  pod gets a projected token of its service account, `<company>-engine`, with
-  audience `vault` and a 10-minute lifetime, at `/var/run/secrets/vault/token`.
-  `engineRole` binds that service account,
-  `system:serviceaccount:<engine namespace>:<company>-engine`, and needs
-  `update` on `<transitMount>/decrypt/<transitKey>` alone. The engine logs in
-  once, decrypts each entry, drops its token and never calls Vault again.
-- **What the engine's user can read.** For the pod's life the projected token
-  and the wrapped entries stay readable by the user the engine runs as, so
-  anything running as that user in the pod can log in as `engineRole` and
-  decrypt them. That is no regression: under a `Secret` keyring the same user
-  reads the keys in the clear from `crewlet.yaml`, with the same file mode. A
-  short-lived token handed over once at start (an init container's) and then
-  removed would close it, and is not built yet.
+- **The engine unwraps it at start, with a token handed over once.** The
+  bootstrap Secret carries `secrets.vault` in place of the keys, and each
+  wrapped entry and the CA bundle as files beside `crewlet.yaml`
+  (`/etc/crewlet/keyring/<id>`, `/etc/crewlet/vault-ca.crt`), so a new entry
+  rolls the pods. Every engine pod starts with an init container,
+  `vault-login`, of the engine's image and the engine container's resources:
+  it alone mounts a projected token of the pod's service account,
+  `<company>-engine`, with audience `vault` and a 10-minute lifetime, at
+  `/var/run/secrets/vault/token`, logs in as `engineRole` with it
+  (`crewlet secrets vault-login`) and leaves the Vault token in a memory
+  volume at `/var/run/crewlet/vault/token` (Crewlet's
+  `secrets.vault.handoff_file`). The engine takes that token, removes it
+  before asking Vault anything, decrypts each entry and never calls Vault
+  again. `engineRole` binds
+  `system:serviceaccount:<engine namespace>:<company>-engine` and needs
+  `update` on `<transitMount>/decrypt/<transitKey>` alone; it must issue
+  batch tokens living 10 minutes or less, or the login refuses the token and
+  the pod does not start.
+- **An engine that restarts logs in again.** The init container runs once per
+  pod start, so an engine container that restarts alone finds no token and
+  exits with status 75. The engine container's restart rule
+  (`restartPolicyRules`, action `RestartAllContainers`) then restarts the
+  whole pod in place, and `vault-login` runs again.
+- **What the engine's user can read.** Once the engine has started, nothing
+  in its container logs in to Vault: it never mounts the service account
+  token, and the Vault token is gone. The wrapped entries stay readable, as
+  ciphertext only `engineRole` decrypts.
 - **Vault down.** While Vault refuses or does not answer, a new company has
   no keyring: its pods are held with `RuntimeReady=False`, reason
   `KeyringUnavailable`, naming the role and mount (Vault's own words cut to
@@ -232,7 +242,8 @@ expand to:
 
 - **An engine role** on `authMount`, `engineRole`, bound to
   `system:serviceaccount:<engine namespace>:<company>-engine` with audience
-  `vault`, issuing short-lived batch tokens, whose policy allows only:
+  `vault`, issuing batch tokens (`token_type` `batch`) with a `token_ttl` of
+  10 minutes or less, which `vault-login` requires, whose policy allows only:
 
   ```hcl
   path "<transitMount>/decrypt/<transitKey>" { capabilities = ["update"] }

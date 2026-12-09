@@ -296,8 +296,9 @@ type VaultKeyring struct {
 const (
 	// ConfigDir is where an engine pod's bootstrap Secret is mounted.
 	ConfigDir = "/etc/crewlet"
-	// VaultTokenDir holds the engine's projected service account token for
-	// Vault, VaultTokenFile, with audience VaultAudience.
+	// VaultTokenDir holds the engine pod's projected service account token
+	// for Vault, VaultTokenFile, with audience VaultAudience, which only the
+	// pod's init container mounts and logs in with.
 	//nolint:gosec // G101: a directory's path, which holds no credential.
 	VaultTokenDir  = "/var/run/secrets/vault"
 	VaultTokenName = "token"
@@ -306,10 +307,20 @@ const (
 	// engine's and the operator's: a role binds it, so no token minted for
 	// the Kubernetes API logs in.
 	VaultAudience = "vault"
+	// VaultHandoffDir holds the Vault token the pod's init container logs in
+	// for, at VaultHandoffFile (Crewlet's secrets.vault.handoff_file), which
+	// the engine takes and removes at start.
+	VaultHandoffDir  = "/var/run/crewlet/vault"
+	VaultHandoffFile = VaultHandoffDir + "/token"
 	// vaultWrappedDir and vaultCAPath are relative to ConfigDir.
 	vaultWrappedDir = "keyring"
 	vaultCAPath     = "vault-ca.crt"
 )
+
+// VaultHandoffSpent is the status `crewlet run` exits with when it finds no
+// handed-over Vault token (Crewlet's exitHandoffSpent): only the pod's init
+// container logs in for another, so the pod restarts whole on it.
+const VaultHandoffSpent int32 = 75
 
 // MaxVaultNameBytes is the longest role or transit key name Crewlet takes
 // (config.MaxVaultNameBytes): a name expanded past it is held back here rather
@@ -735,6 +746,7 @@ type vaultDoc struct {
 	TransitMount string `json:"transit_mount"`
 	TransitKey   string `json:"transit_key"`
 	WrappedDir   string `json:"wrapped_dir"`
+	HandoffFile  string `json:"handoff_file"`
 }
 
 type secretKeyDoc struct {
@@ -1247,6 +1259,7 @@ func vaultKeyringOf(k Keyring, ids []string) (keyringDoc, []BootstrapFile, error
 		TransitMount: v.TransitMount,
 		TransitKey:   v.TransitKey,
 		WrappedDir:   ConfigDir + "/" + vaultWrappedDir,
+		HandoffFile:  VaultHandoffFile,
 	}}
 	files := make([]BootstrapFile, 0, len(ids)+1)
 	for _, id := range ids {

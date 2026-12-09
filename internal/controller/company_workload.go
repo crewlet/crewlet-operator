@@ -44,12 +44,20 @@ const (
 	// configFileMode lets the engine user read crewlet.yaml through the
 	// pod's fsGroup and nobody else, since it holds credentials.
 	configFileMode int32 = 0o440
-	// vaultTokenVolume holds the engine's projected token for Vault
-	// (withVaultToken), at render.VaultTokenFile.
+	// vaultTokenVolume holds the engine pod's projected token for Vault
+	// (withVaultLogin), at render.VaultTokenFile.
 	vaultTokenVolume = "vault-token"
 	// vaultTokenSeconds is the token's lifetime, the least the API server
-	// issues: the engine presents it once, at start.
+	// issues: the init container presents it once, at the pod's start.
 	vaultTokenSeconds int64 = 600
+	// vaultHandoffVolume is the memory volume the init container hands the
+	// engine its Vault token in, at render.VaultHandoffDir.
+	vaultHandoffVolume = "vault-handoff"
+	// vaultLoginContainer is the init container that logs in to Vault.
+	vaultLoginContainer = "vault-login"
+	// secretsCommand is crewlet's command for the keyring and the secret
+	// store, under which vault-login is.
+	secretsCommand = "secrets"
 	// homeDir is the engine user's home in Crewlet's image, where the harness
 	// agents and the git the sandbox recipes drive keep their state.
 	homeDir = "/home/crewlet"
@@ -584,7 +592,9 @@ func podTemplate(
 		return nil, err
 	}
 	withBoxEngineToken(class, spec, container)
-	withVaultToken(class, spec, container)
+	if err := withVaultLogin(class, spec, container, w.image, w.bootstrap.Env); err != nil {
+		return nil, err
+	}
 	spec.WithContainers(container).
 		WithVolumes(
 			configVolume(bootstrapSecretName(c), w.bootstrap.Files),
@@ -678,23 +688,61 @@ func configVolume(secret string, files []render.BootstrapFile) *corev1ac.VolumeA
 		WithDefaultMode(configFileMode))
 }
 
-// withVaultToken gives an engine pod of a class keeping keyrings in Vault the
-// token it logs in with: projected for audience vault, bound to the pod and
-// renewed by the kubelet. The automounted token stays off (enginePodSpec).
-func withVaultToken(
+// withVaultLogin hands a Vault class's engine pod its Vault token once: an init
+// container alone mounts the projected token, logs in (crewlet secrets
+// vault-login) and leaves the token in a memory volume the engine empties.
+//
+// An engine restarting alone finds none and exits render.VaultHandoffSpent, on
+// which the pod restarts in place (RestartAllContainers) and logs in again.
+func withVaultLogin(
 	class *crewletaiv1alpha1.EngineClass, spec *corev1ac.PodSpecApplyConfiguration,
-	container *corev1ac.ContainerApplyConfiguration,
-) {
+	container *corev1ac.ContainerApplyConfiguration, image string, bootstrapEnv []corev1.EnvVar,
+) error {
 	if class.Spec.Keyring.Source != crewletaiv1alpha1.KeyringSourceVault {
-		return
+		return nil
 	}
-	spec.WithVolumes(corev1ac.Volume().WithName(vaultTokenVolume).WithProjected(corev1ac.ProjectedVolumeSource().
-		WithSources(corev1ac.VolumeProjection().WithServiceAccountToken(corev1ac.ServiceAccountTokenProjection().
-			WithAudience(render.VaultAudience).WithPath(render.VaultTokenName).
-			WithExpirationSeconds(vaultTokenSeconds))).
-		WithDefaultMode(configFileMode)))
-	container.WithVolumeMounts(corev1ac.VolumeMount().WithName(vaultTokenVolume).
-		WithMountPath(render.VaultTokenDir).WithReadOnly(true))
+	env := make([]*corev1ac.EnvVarApplyConfiguration, 0, len(bootstrapEnv))
+	for i := range bootstrapEnv {
+		v, err := applyConfigOf[corev1ac.EnvVarApplyConfiguration](&bootstrapEnv[i])
+		if err != nil {
+			return err
+		}
+		env = append(env, v)
+	}
+	handoff := corev1ac.VolumeMount().WithName(vaultHandoffVolume).WithMountPath(render.VaultHandoffDir)
+	login := engineContainerBase(class, image, env).
+		WithName(vaultLoginContainer).
+		WithVolumeMounts(
+			corev1ac.VolumeMount().WithName(configVolumeName).WithMountPath(configDir).WithReadOnly(true),
+			corev1ac.VolumeMount().WithName(vaultTokenVolume).WithMountPath(render.VaultTokenDir).WithReadOnly(true),
+			handoff,
+		)
+	// Replaced, not appended to: the base's arguments start the engine.
+	login.Args = []string{secretsCommand, "vault-login", configFlag, configDir + "/" + configFile}
+	if container.Resources != nil {
+		login.WithResources(container.Resources)
+	}
+	spec.WithInitContainers(login).
+		WithVolumes(
+			corev1ac.Volume().WithName(vaultTokenVolume).WithProjected(corev1ac.ProjectedVolumeSource().
+				WithSources(corev1ac.VolumeProjection().WithServiceAccountToken(corev1ac.ServiceAccountTokenProjection().
+					WithAudience(render.VaultAudience).WithPath(render.VaultTokenName).
+					WithExpirationSeconds(vaultTokenSeconds))).
+				WithDefaultMode(configFileMode)),
+			// In memory, so the token never reaches the node's disk; a token
+			// is a few hundred bytes.
+			corev1ac.Volume().WithName(vaultHandoffVolume).WithEmptyDir(corev1ac.EmptyDirVolumeSource().
+				WithMedium(corev1.StorageMediumMemory).WithSizeLimit(resource.MustParse("1Mi"))),
+		)
+	container.WithVolumeMounts(handoff).
+		// A rule needs the container's own policy stated, the pod's.
+		WithRestartPolicy(corev1.ContainerRestartPolicyAlways).
+		WithRestartPolicyRules(corev1ac.ContainerRestartRule().
+			WithAction(corev1.ContainerRestartRuleActionRestartAllContainers).
+			WithExitCodes(corev1ac.ContainerRestartRuleOnExitCodes().
+				WithOperator(corev1.ContainerRestartRuleOnExitCodesOpIn).
+				WithValues(render.VaultHandoffSpent)))
+	return nil
 }
 
 // enginePodSpec is what every engine pod, data or seat, has in common: the

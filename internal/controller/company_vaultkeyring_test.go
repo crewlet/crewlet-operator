@@ -26,6 +26,56 @@ import (
 	"github.com/crewlet/crewlet-operator/internal/vault/vaulttest"
 )
 
+// expectVaultLogin holds an engine pod of a Vault class to its login: an init
+// container alone mounts the token and hands the engine a Vault token, and the
+// engine restarts the whole pod when it finds the handed-over one spent.
+func expectVaultLogin(pod *corev1.PodSpec) {
+	GinkgoHelper()
+	Expect(pod.AutomountServiceAccountToken).To(HaveValue(BeFalse()))
+	var token *corev1.ServiceAccountTokenProjection
+	var handoff *corev1.EmptyDirVolumeSource
+	for i := range pod.Volumes {
+		switch v := &pod.Volumes[i]; v.Name {
+		case vaultTokenVolume:
+			token = v.Projected.Sources[0].ServiceAccountToken
+		case vaultHandoffVolume:
+			handoff = v.EmptyDir
+		}
+	}
+	Expect(token).NotTo(BeNil(), "the pod has no token for Vault")
+	Expect(token.Audience).To(Equal("vault"))
+	Expect(token.ExpirationSeconds).To(HaveValue(Equal(vaultTokenSeconds)))
+	Expect(handoff).NotTo(BeNil(), "the pod has no volume to hand the token over in")
+	Expect(handoff.Medium).To(Equal(corev1.StorageMediumMemory))
+
+	engine := pod.Containers[0]
+	handoffMount := corev1.VolumeMount{Name: vaultHandoffVolume, MountPath: render.VaultHandoffDir}
+	Expect(pod.InitContainers).To(HaveLen(1))
+	login := pod.InitContainers[0]
+	Expect(login.Name).To(Equal(vaultLoginContainer))
+	Expect(login.Image).To(Equal(engine.Image))
+	Expect(login.Args).To(Equal([]string{secretsCommand, "vault-login", configFlag, configDir + "/" + configFile}))
+	Expect(login.VolumeMounts).To(ConsistOf(
+		corev1.VolumeMount{Name: configVolumeName, MountPath: configDir, ReadOnly: true},
+		corev1.VolumeMount{Name: vaultTokenVolume, MountPath: render.VaultTokenDir, ReadOnly: true},
+		handoffMount,
+	))
+	Expect(login.SecurityContext.ReadOnlyRootFilesystem).To(HaveValue(BeTrue()))
+	Expect(login.Resources).To(Equal(engine.Resources))
+
+	Expect(engine.VolumeMounts).To(ContainElement(handoffMount))
+	for _, m := range engine.VolumeMounts {
+		Expect(m.Name).NotTo(Equal(vaultTokenVolume), "the engine container can log in to Vault for the pod's life")
+	}
+	Expect(engine.RestartPolicy).To(HaveValue(Equal(corev1.ContainerRestartPolicyAlways)))
+	Expect(engine.RestartPolicyRules).To(Equal([]corev1.ContainerRestartRule{{
+		Action: corev1.ContainerRestartRuleActionRestartAllContainers,
+		ExitCodes: &corev1.ContainerRestartRuleOnExitCodes{
+			Operator: corev1.ContainerRestartRuleOnExitCodesOpIn, Values: []int32{render.VaultHandoffSpent},
+		},
+	}}))
+}
+
 var _ = Describe("Company keyring kept in Vault", func() {
 	var (
 		namespace string
@@ -113,6 +163,7 @@ var _ = Describe("Company keyring kept in Vault", func() {
 		for _, want := range []string{
 			"address: " + fake.URL, "auth_mount: cell-a", "role: " + namespace + ".nimbus-engine",
 			"transit_key: " + namespace + ".nimbus", "token_file: " + render.VaultTokenFile,
+			"handoff_file: " + render.VaultHandoffFile,
 			"wrapped_dir: " + render.ConfigDir + "/keyring", "ca_file: " + render.ConfigDir + "/vault-ca.crt",
 		} {
 			Expect(tierA).To(ContainSubstring(want))
@@ -124,27 +175,17 @@ var _ = Describe("Company keyring kept in Vault", func() {
 		sts := &appsv1.StatefulSet{}
 		get(sts, dataName)
 		pod := sts.Spec.Template.Spec
-		Expect(pod.AutomountServiceAccountToken).To(HaveValue(BeFalse()))
-		var token *corev1.ServiceAccountTokenProjection
+		expectVaultLogin(&pod)
 		var items []corev1.KeyToPath
 		for _, v := range pod.Volumes {
-			if v.Name == vaultTokenVolume {
-				token = v.Projected.Sources[0].ServiceAccountToken
-			}
 			if v.Name == configVolumeName {
 				items = v.Secret.Items
 			}
 		}
-		Expect(token).NotTo(BeNil(), "the data pod has no token for Vault")
-		Expect(token.Audience).To(Equal("vault"))
-		Expect(token.ExpirationSeconds).To(HaveValue(Equal(vaultTokenSeconds)))
 		Expect(items).To(ContainElements(
 			corev1.KeyToPath{Key: "keyring.key-1", Path: "keyring/key-1"},
 			corev1.KeyToPath{Key: "vault-ca.crt", Path: "vault-ca.crt"},
 		))
-		Expect(pod.Containers[0].VolumeMounts).To(ContainElement(corev1.VolumeMount{
-			Name: vaultTokenVolume, MountPath: render.VaultTokenDir, ReadOnly: true,
-		}))
 
 		current := meta.FindStatusCondition(company.Status.Conditions, crewletaiv1alpha1.ConditionKeyringCurrent)
 		Expect(current).NotTo(BeNil())

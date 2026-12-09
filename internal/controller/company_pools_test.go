@@ -616,22 +616,14 @@ var _ = Describe("Company seat pools", func() {
 		}
 		for _, name := range []string{generalSet, cySet} {
 			pod := statefulSet(name).Spec.Template.Spec
-			var token *corev1.ServiceAccountTokenProjection
+			expectVaultLogin(&pod)
 			var items []corev1.KeyToPath
 			for _, v := range pod.Volumes {
-				switch v.Name {
-				case vaultTokenVolume:
-					token = v.Projected.Sources[0].ServiceAccountToken
-				case configVolumeName:
+				if v.Name == configVolumeName {
 					items = v.Secret.Items
 				}
 			}
-			Expect(token).NotTo(BeNil(), "%s's pods have no token for Vault", name)
-			Expect(token.Audience).To(Equal("vault"))
 			Expect(items).To(ContainElement(corev1.KeyToPath{Key: "keyring." + keyringKeyID, Path: "keyring/" + keyringKeyID}))
-			Expect(pod.Containers[0].VolumeMounts).To(ContainElement(corev1.VolumeMount{
-				Name: vaultTokenVolume, MountPath: render.VaultTokenDir, ReadOnly: true,
-			}))
 		}
 	})
 

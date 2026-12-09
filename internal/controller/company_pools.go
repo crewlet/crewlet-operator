@@ -855,7 +855,9 @@ func seatPodTemplate(
 		return nil, err
 	}
 	withBoxEngineToken(class, spec, container)
-	withVaultToken(class, spec, container)
+	if err := withVaultLogin(class, spec, container, image, doc.Env); err != nil {
+		return nil, err
+	}
 	if rc := class.Spec.SeatPools.RuntimeClassName; rc != "" {
 		spec.WithRuntimeClassName(rc)
 	}
