@@ -70,7 +70,7 @@ func companyNamespacePair(t *testing.T, prefix string) (workload, boxes string) 
 
 // TestTheEngineMayManageOnlyItsOwnBoxes binds the box engine role as the
 // operator does and asks the API server what the company's engine may then
-// do: start, watch, exec into and remove pods, and create Secrets, in its
+// do: start, watch, exec into (a create alone) and remove pods, and create Secrets, in its
 // boxes namespace; and nothing more there or anywhere else, no attach,
 // port-forward, logs or change of a running pod (no update, patch, binding to
 // a node or ephemeral container, so a box pod keeps the shape the box pods
@@ -106,7 +106,7 @@ func TestTheEngineMayManageOnlyItsOwnBoxes(t *testing.T) {
 	for _, a := range []ask{
 		{boxes, verbGet, pods, "", ""}, {boxes, verbList, pods, "", ""}, {boxes, verbWatch, pods, "", ""},
 		{boxes, verbCreate, pods, "", ""}, {boxes, verbDelete, pods, "", ""},
-		{boxes, verbCreate, pods, subresourceExec, ""}, {boxes, verbGet, pods, subresourceExec, ""},
+		{boxes, verbCreate, pods, subresourceExec, ""},
 		{boxes, verbCreate, secrets, "", ""},
 	} {
 		if !allowedNamed(t, engine, a.namespace, a.verb, a.resource, a.subresource, a.name) {
@@ -115,7 +115,7 @@ func TestTheEngineMayManageOnlyItsOwnBoxes(t *testing.T) {
 	}
 	for _, a := range []ask{
 		{boxes, verbUpdate, pods, "", ""}, {boxes, verbPatch, pods, "", ""},
-		{boxes, verbCreate, pods, "attach", ""},
+		{boxes, verbGet, pods, subresourceExec, ""}, {boxes, verbCreate, pods, "attach", ""},
 		{boxes, verbCreate, pods, "portforward", ""}, {boxes, verbPatch, pods, "ephemeralcontainers", ""},
 		{boxes, verbUpdate, pods, "ephemeralcontainers", ""}, {boxes, verbCreate, pods, "binding", ""},
 		{boxes, verbPatch, pods, "status", ""},
