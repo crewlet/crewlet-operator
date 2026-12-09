@@ -25,24 +25,25 @@ const (
 	boxTaintSet = "yes"
 )
 
-// boxPods gives a class per-company namespaces whose boxes namespace sizes a
-// box, and box pods with the fields the API requires, then mutate's changes.
+// boxPods gives a class an Isolated network policy that keeps the cluster's
+// networks from the boxes, and box pods with the fields the API requires,
+// then mutate's changes.
 func boxPods(mutate ...func(*v1.EngineClass)) func(*v1.EngineClass) {
 	return func(c *v1.EngineClass) {
-		perCompany(func(s *v1.PerCompanyNamespaces) {
-			s.Boxes.Containers = v1.ContainerLimits{
-				DefaultRequest: corev1.ResourceList{
-					corev1.ResourceCPU: resource.MustParse("125m"), corev1.ResourceMemory: resource.MustParse("1Gi"),
-				},
-				Max: corev1.ResourceList{
-					corev1.ResourceCPU: resource.MustParse("8"), corev1.ResourceMemory: resource.MustParse("16Gi"),
-				},
-			}
-		})(c)
+		c.Spec.NetworkPolicy.Egress.ExceptCIDRs = []string{"10.0.0.0/8"}
 		c.Spec.BoxPods = v1.BoxPodsSettings{
 			Image:            boxPodsImage,
 			RuntimeClassName: boxRuntime,
 			APIServer:        v1.BoxPodsAPIServer{CIDRs: []string{"10.96.0.1/32"}},
+			Size: v1.BoxPodSize{
+				Default: corev1.ResourceList{
+					corev1.ResourceCPU: resource.MustParse("125m"), corev1.ResourceMemory: resource.MustParse("1Gi"),
+				},
+				Ceiling: corev1.ResourceList{
+					corev1.ResourceCPU: resource.MustParse("8"), corev1.ResourceMemory: resource.MustParse("16Gi"),
+				},
+			},
+			Quota: corev1.ResourceList{corev1.ResourcePods: resource.MustParse("10")},
 		}
 		for _, m := range mutate {
 			m(c)
@@ -51,48 +52,51 @@ func boxPods(mutate ...func(*v1.EngineClass)) func(*v1.EngineClass) {
 }
 
 // TestEngineClassBoxPods holds spec.boxPods to what the engine's kubernetes
-// cell accepts and to the namespaces it needs, each rule refusing what it
-// names and nothing the engine takes.
+// cell accepts and to the guards the operator keeps around the box pods in
+// the Company's namespace, each rule refusing what it names and nothing the
+// engine takes.
 func TestEngineClassBoxPods(t *testing.T) {
 	const (
-		msgImage   = "image must be pinned by digest"
-		msgRuntime = "runtimeClassName must be a RuntimeClass's name"
-		msgEqual   = "a toleration with operator Equal tolerates one taint, named by its key"
-		msgExists  = "a toleration with operator Exists tolerates any value, so it takes none"
-		msgCIDRs   = "apiServer.cidrs must be canonical CIDRs"
-		msgMode    = "boxPods needs namespaces mode PerCompany"
-		msgSize    = "boxPods needs namespaces.perCompany.boxes.containers.defaultRequest and max to each give " +
-			"cpu and memory"
-		msgCPU    = "boxPods needs namespaces.perCompany.boxes.containers.defaultRequest.cpu above 0"
-		msgMemory = "boxPods needs namespaces.perCompany.boxes.containers.defaultRequest.memory of at least 512Mi"
-		msgDisk   = "boxPods needs ephemeral-storage in both namespaces.perCompany.boxes.containers.defaultRequest " +
-			"and max, or in none of default, defaultRequest and max"
+		msgImage     = "image must be pinned by digest"
+		msgRuntime   = "runtimeClassName must be a RuntimeClass's name"
+		msgEqual     = "a toleration with operator Equal tolerates one taint, named by its key"
+		msgExists    = "a toleration with operator Exists tolerates any value, so it takes none"
+		msgCIDRs     = "apiServer.cidrs must be canonical CIDRs"
+		msgIsolated  = "boxPods needs networkPolicy mode Isolated"
+		msgExcept    = "boxPods needs networkPolicy.egress.exceptCIDRs"
+		msgDefault   = "size.default gives cpu and memory"
+		msgCeiling   = "size.ceiling gives cpu and memory"
+		msgDefaultOf = "size.default may name cpu, memory and ephemeral-storage alone"
+		msgCeilingOf = "size.ceiling may name cpu, memory and ephemeral-storage alone"
+		msgCPU       = "size.default.cpu is above 0"
+		msgMemory    = "size.default.memory is at least 512Mi"
+		msgBelow     = "size.ceiling is at least size.default for each resource"
+		msgDisk      = "size names ephemeral-storage in both default and ceiling, or in neither"
+		msgQuota     = "quota may name pods, cpu, memory, requests.cpu, requests.memory, limits.cpu and limits.memory alone"
 	)
 	box := func(mutate func(*v1.BoxPodsSettings)) func(*v1.EngineClass) {
 		return boxPods(func(c *v1.EngineClass) { mutate(&c.Spec.BoxPods) })
 	}
-	request := func(name corev1.ResourceName, quantity string) func(*v1.EngineClass) {
-		return boxPods(func(c *v1.EngineClass) {
-			c.Spec.Namespaces.PerCompany.Boxes.Containers.DefaultRequest[name] = resource.MustParse(quantity)
-		})
+	size := func(list func(*v1.BoxPodSize) corev1.ResourceList, name corev1.ResourceName, quantity string,
+	) func(*v1.EngineClass) {
+		return box(func(b *v1.BoxPodsSettings) { list(&b.Size)[name] = resource.MustParse(quantity) })
 	}
-	// disk names ephemeral-storage in the boxes LimitRange's default,
-	// defaultRequest and max, each where its quantity is not empty.
-	disk := func(byDefault, request, ceiling string) func(*v1.EngineClass) {
-		return boxPods(func(c *v1.EngineClass) {
-			limits := &c.Spec.Namespaces.PerCompany.Boxes.Containers
-			for list, quantity := range map[*corev1.ResourceList]string{
-				&limits.Default: byDefault, &limits.DefaultRequest: request, &limits.Max: ceiling,
-			} {
-				if quantity == "" {
-					continue
-				}
-				if *list == nil {
-					*list = corev1.ResourceList{}
-				}
-				(*list)[corev1.ResourceEphemeralStorage] = resource.MustParse(quantity)
+	byDefault := func(s *v1.BoxPodSize) corev1.ResourceList { return s.Default }
+	ceiling := func(s *v1.BoxPodSize) corev1.ResourceList { return s.Ceiling }
+	// disk names ephemeral-storage in the default size and the ceiling, each
+	// where its quantity is not empty.
+	disk := func(request, limit string) func(*v1.EngineClass) {
+		return box(func(b *v1.BoxPodsSettings) {
+			if request != "" {
+				b.Size.Default[corev1.ResourceEphemeralStorage] = resource.MustParse(request)
+			}
+			if limit != "" {
+				b.Size.Ceiling[corev1.ResourceEphemeralStorage] = resource.MustParse(limit)
 			}
 		})
+	}
+	quota := func(name corev1.ResourceName) func(*v1.EngineClass) {
+		return box(func(b *v1.BoxPodsSettings) { b.Quota[name] = resource.MustParse("1") })
 	}
 	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
 		{name: "box pods are accepted", mutate: boxPods()},
@@ -191,104 +195,62 @@ func TestEngineClassBoxPods(t *testing.T) {
 			mutate: box(func(b *v1.BoxPodsSettings) { b.APIServer.CIDRs = []string{"10.96.0.1"} }),
 			want:   msgCIDRs,
 		},
+		// Mutation: drop either rule of the class's, and box pods run where
+		// no policy keeps them from the cluster's networks.
 		{
-			name: "box pods without per-company namespaces are refused",
-			mutate: func(c *v1.EngineClass) {
-				c.Spec.BoxPods = v1.BoxPodsSettings{
-					Image: boxPodsImage, RuntimeClassName: boxRuntime,
-					APIServer: v1.BoxPodsAPIServer{CIDRs: []string{"10.96.0.1/32"}},
-				}
-			},
-			want: msgMode,
-		},
-		{
-			name: "a boxes namespace without a default request is refused",
+			name: "box pods without a network policy are refused",
 			mutate: boxPods(func(c *v1.EngineClass) {
-				c.Spec.Namespaces.PerCompany.Boxes.Containers.DefaultRequest = nil
+				c.Spec.NetworkPolicy = v1.NetworkPolicySettings{Mode: v1.NetworkPolicyNone}
 			}),
-			want: msgSize,
+			want: msgIsolated,
 		},
 		{
-			name: "a ceiling without memory is refused",
+			name: "box pods without the cluster's networks excepted are refused",
 			mutate: boxPods(func(c *v1.EngineClass) {
-				delete(c.Spec.Namespaces.PerCompany.Boxes.Containers.Max, corev1.ResourceMemory)
+				c.Spec.NetworkPolicy.Egress.ExceptCIDRs = nil
 			}),
-			want: msgSize,
+			want: msgExcept,
 		},
-		{name: "a default request of no CPU is refused", mutate: request(corev1.ResourceCPU, "0"), want: msgCPU},
-		{name: "a default request of 1m CPU is accepted", mutate: request(corev1.ResourceCPU, "1m")},
 		{
-			name: "a default request under 512Mi of memory is refused", mutate: request(corev1.ResourceMemory, "511Mi"),
+			name:   "no size is refused",
+			mutate: box(func(b *v1.BoxPodsSettings) { b.Size = v1.BoxPodSize{} }),
+			want:   "spec.boxPods.size",
+		},
+		{
+			name:   "a default size without memory is refused",
+			mutate: box(func(b *v1.BoxPodsSettings) { delete(b.Size.Default, corev1.ResourceMemory) }),
+			want:   msgDefault,
+		},
+		{
+			name:   "a ceiling without CPU is refused",
+			mutate: box(func(b *v1.BoxPodsSettings) { delete(b.Size.Ceiling, corev1.ResourceCPU) }),
+			want:   msgCeiling,
+		},
+		{name: "a default size of GPUs is refused", mutate: size(byDefault, "nvidia.com/gpu", "1"), want: msgDefaultOf},
+		{name: "a ceiling of pods is refused", mutate: size(ceiling, corev1.ResourcePods, "1"), want: msgCeilingOf},
+		{name: "a default size of no CPU is refused", mutate: size(byDefault, corev1.ResourceCPU, "0"), want: msgCPU},
+		{name: "a default size of 1m CPU is accepted", mutate: size(byDefault, corev1.ResourceCPU, "1m")},
+		{
+			name: "a default size under 512Mi of memory is refused", mutate: size(byDefault, corev1.ResourceMemory, "511Mi"),
 			want: msgMemory,
 		},
-		{name: "a default request of 512Mi of memory is accepted", mutate: request(corev1.ResourceMemory, "512Mi")},
+		{name: "a default size of 512Mi of memory is accepted", mutate: size(byDefault, corev1.ResourceMemory, "512Mi")},
+		{
+			name: "a ceiling below the default CPU is refused", mutate: size(ceiling, corev1.ResourceCPU, "100m"),
+			want: msgBelow,
+		},
+		{name: "a ceiling at the default memory is accepted", mutate: size(ceiling, corev1.ResourceMemory, "1Gi")},
 		// Mutation: drop the disk rule, or let either side name it alone, and
 		// a refused case is accepted.
-		{name: "a disk in the default request and the ceiling is accepted", mutate: disk("", "1Gi", "4Gi")},
-		{name: "a disk in all three is accepted", mutate: disk("4Gi", "1Gi", "4Gi")},
-		{name: "a disk in the default request alone is refused", mutate: disk("", "1Gi", ""), want: msgDisk},
-		{name: "a disk in the ceiling alone is refused", mutate: disk("", "", "4Gi"), want: msgDisk},
-		{name: "a disk in the default limit alone is refused", mutate: disk("4Gi", "", ""), want: msgDisk},
-		{name: "a disk in the default limit and request alone is refused", mutate: disk("4Gi", "1Gi", ""), want: msgDisk},
-		{name: "a disk in the default limit and the ceiling alone is refused", mutate: disk("4Gi", "", "4Gi"), want: msgDisk},
-	})
-}
-
-// meterBoxSeconds is a meter of the engine's usage totals a budget prices.
-const meterBoxSeconds = "box_seconds"
-
-// TestCompanyBoxBudget holds spec.boxBudget to a limit, rates of the usage
-// totals' meters and a reading of what was left, each as the operator reads
-// them.
-func TestCompanyBoxBudget(t *testing.T) {
-	budget := func(mutate func(*v1.BoxBudget)) func(*v1.Company) {
-		return func(c *v1.Company) {
-			c.Spec.BoxBudget = v1.BoxBudget{
-				Limit: new(int64(100000)),
-				Rates: []v1.BoxBudgetRate{
-					{Meter: meterBoxSeconds, Amount: new(int64(2)), Per: 1},
-					{Meter: "box_memory_above_default_mib_seconds", Amount: new(int64(1)), Per: 1024},
-				},
-				Remaining: v1.BoxBudgetRemaining{Amount: new(int64(-5)), Source: "s1", Epoch: "019a3f5e-7c41",
-					Totals: []v1.UsageMeter{{Name: meterBoxSeconds, Total: new(int64(1 << 40))}}},
-			}
-			if mutate != nil {
-				mutate(&c.Spec.BoxBudget)
-			}
-		}
-	}
-	runCreateCases(t, company, []createCase[*v1.Company]{
-		{name: "no budget is accepted"},
-		{name: "a budget is accepted", mutate: budget(nil)},
-		{name: "a budget without a reading is accepted", mutate: budget(func(b *v1.BoxBudget) {
-			b.Remaining = v1.BoxBudgetRemaining{}
-		})},
-		{name: "a rate with no per prices one unit", mutate: budget(func(b *v1.BoxBudget) { b.Rates[0].Per = 0 })},
-		{name: "a budget without a limit is refused", mutate: budget(func(b *v1.BoxBudget) { b.Limit = nil }),
-			want: "spec.boxBudget.limit: Required value"},
-		{name: "a negative limit is refused", mutate: budget(func(b *v1.BoxBudget) { b.Limit = new(int64(-1)) }),
-			want: msgBelowZero},
-		{name: "a budget without rates is refused", mutate: budget(func(b *v1.BoxBudget) { b.Rates = nil }),
-			want: "spec.boxBudget.rates"},
-		{name: "a meter priced twice is refused",
-			mutate: budget(func(b *v1.BoxBudget) { b.Rates[1].Meter = meterBoxSeconds }), want: msgDuplicate},
-		{name: "a meter in capitals is refused", mutate: budget(func(b *v1.BoxBudget) { b.Rates[0].Meter = "Box_seconds" }),
-			want: "spec.boxBudget.rates[0].meter"},
-		{name: "a negative amount is refused", mutate: budget(func(b *v1.BoxBudget) { b.Rates[0].Amount = new(int64(-1)) }),
-			want: msgBelowZero},
-		{name: "a negative per is refused", mutate: budget(func(b *v1.BoxBudget) { b.Rates[0].Per = -1 }),
-			want: msgBelowOne},
-		{name: "seventeen rates are refused", mutate: budget(func(b *v1.BoxBudget) {
-			b.Rates = nil
-			for i := range 17 {
-				b.Rates = append(b.Rates, v1.BoxBudgetRate{Meter: fmt.Sprintf("meter_%d", i), Amount: new(int64(1))})
-			}
-		}), want: msgPastSixteen},
-		{name: "a reading without a source is refused", mutate: budget(func(b *v1.BoxBudget) { b.Remaining.Source = "" }),
-			want: "spec.boxBudget.remaining.source"},
-		{name: "a reading of an epoch with a space is refused", mutate: budget(func(b *v1.BoxBudget) {
-			b.Remaining.Epoch = "epoch 1"
-		}), want: "spec.boxBudget.remaining.epoch"},
+		{name: "a disk in the default size and the ceiling is accepted", mutate: disk("1Gi", "4Gi")},
+		{name: "a disk in the default size alone is refused", mutate: disk("1Gi", ""), want: msgDisk},
+		{name: "a disk in the ceiling alone is refused", mutate: disk("", "4Gi"), want: msgDisk},
+		{name: "a disk ceiling below its default is refused", mutate: disk("4Gi", "1Gi"), want: msgBelow},
+		{name: "a quota of CPU and memory is accepted", mutate: quota(corev1.ResourceLimitsMemory)},
+		{name: "no quota is refused", mutate: box(func(b *v1.BoxPodsSettings) { b.Quota = nil }),
+			want: "spec.boxPods.quota"},
+		{name: "a quota of disk is refused", mutate: quota(corev1.ResourceRequestsEphemeralStorage), want: msgQuota},
+		{name: "a quota of Services is refused", mutate: quota(corev1.ResourceServices), want: msgQuota},
 	})
 }
 
@@ -331,30 +293,4 @@ func TestCompanyBoxLimit(t *testing.T) {
 			}
 		}), want: "spec.boxLimit.ceilings: Too many"},
 	})
-}
-
-// TestCompanyBoxBudgetStatus holds status.boxBudget to a judgement with the
-// instant it was made.
-func TestCompanyBoxBudgetStatus(t *testing.T) {
-	namespace := newNamespace(t)
-	judged := metav1.NewTime(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
-	for i, c := range []struct {
-		name   string
-		status v1.BoxBudgetStatus
-		want   string
-	}{
-		{name: "a judgement is stored", status: v1.BoxBudgetStatus{JudgedAt: &judged, Charged: new(int64(10)),
-			Committed: new(int64(20)), Unread: new(int64(30)), Available: new(int64(-60))}},
-		{name: "a judgement without its instant is refused", status: v1.BoxBudgetStatus{Charged: new(int64(10))},
-			want: "status.boxBudget.judgedAt"},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			obj := company(namespace, fmt.Sprintf("%s-b%02d", strings.ToLower(namespacePrefix(namespace)), i))
-			if err := k8sClient.Create(ctx, obj); err != nil {
-				t.Fatalf("creating the Company: %v", err)
-			}
-			obj.Status.BoxBudget = c.status
-			expect(t, k8sClient.Status().Update(ctx, obj), c.want)
-		})
-	}
 }

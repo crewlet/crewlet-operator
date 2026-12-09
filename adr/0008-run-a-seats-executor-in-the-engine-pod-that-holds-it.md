@@ -2,7 +2,7 @@
 
 - **Status:** accepted; for a class that sets `spec.boxPods`, where every
   run is placed is superseded by ADR-0014, under which the company's engine
-  starts each run as a box pod in the company's boxes namespace
+  starts each run as a box pod, in the Company's own namespace (ADR-0016)
 - **Authority:** `internal/render` — `ExecutorOf` and the comment on where an
   agent seat's executor runs, in `executor.go`;
   `docs/guides/harnesses.md`, "Where a seat's executor runs"

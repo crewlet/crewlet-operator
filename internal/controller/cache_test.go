@@ -84,19 +84,17 @@ func TestCacheHoldsTheQuotasTheOperatorManages(t *testing.T) {
 	}
 	c := &crewletaiv1alpha1.Company{}
 	c.Name = companyName
-	for _, component := range []string{crewletaiv1alpha1.NamespaceComponentWorkload, crewletaiv1alpha1.NamespaceComponentBoxes} {
-		if !selector.Matches(labels.Set(guardLabels(c, component))) {
-			t.Errorf("the cache's selector %s does not match the %s quota's labels", selector, component)
-		}
+	if quota := boxesQuotaObject(c, nil); !selector.Matches(labels.Set(quota.Labels)) {
+		t.Errorf("the cache's selector %s does not match the box pods' quota's labels", selector)
 	}
 }
 
 // TestAQuotaStatusAloneReconcilesNothing: the quota controller rewrites a
-// boxes namespace's quota status at every box pod's start and end.
+// box pods' quota status at every box pod's start and end.
 func TestAQuotaStatusAloneReconcilesNothing(t *testing.T) {
 	quota := func(mutate func(*corev1.ResourceQuota)) *corev1.ResourceQuota {
 		q := &corev1.ResourceQuota{
-			Name: namespaceGuardName, Namespace: "acme-box", ResourceVersion: "7",
+			Name: boxesQuotaName, Namespace: "tenant-acme", ResourceVersion: "7",
 			Labels: map[string]string{managedByLabel: FieldOwner},
 			Spec:   corev1.ResourceQuotaSpec{Hard: corev1.ResourceList{corev1.ResourcePods: resource.MustParse("10")}},
 			Status: corev1.ResourceQuotaStatus{

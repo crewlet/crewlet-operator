@@ -135,9 +135,11 @@ Three more suites are not part of `make check`:
   `spec.boxLimit`, and past the limit's `expiresAt`, the quota closes, the
   engine holds the run and names the reason, and a box starts again once the
   limit goes; that admission refuses the engine's own box pod with a
-  privileged or host setting added (each a server dry run as the engine's
-  account); that `status.usageTotals` counts the boxes' time; and that
-  deleting the Company removes its boxes namespace. It prints every refusal
+  privileged or host setting, another Secret or a Secret's environment
+  added, and a Secret that is not a box's (each a server dry run as the
+  engine's account); that `status.usageTotals` counts the boxes' time; and
+  that deleting the Company removes its boxes and their guards and leaves
+  its namespace. It prints every refusal
   and figure it judges. The engine image runs by its registry digest, which
   `boxPods.image` requires, so `CREWLET_IMG` must be an image a registry
   serves. The engine image carries no harness, so each run ends at once in

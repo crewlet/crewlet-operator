@@ -116,5 +116,5 @@ func (e *InClusterEngines) Operate(
 
 // dataPodURL is the base URL of the API of a Company's first data pod.
 func dataPodURL(c *crewletaiv1alpha1.Company) string {
-	return fmt.Sprintf("http://%s-0.%s.%s.svc:%d", dataStatefulSetName(c), dataServiceName(c), engineNamespace(c), render.APIPort)
+	return fmt.Sprintf("http://%s-0.%s.%s.svc:%d", dataStatefulSetName(c), dataServiceName(c), c.Namespace, render.APIPort)
 }

@@ -1,0 +1,65 @@
+# Gives every box pod its disk (ADR-0016, docs/reference/box-pods.md). The
+# engine requests and limits a box's CPU and memory alone, and a LimitRange,
+# which would give it a default, would bind the engine's own pods in the
+# Company's namespace too. So every container of a pod with the box labels,
+# in a namespace whose Company's class sets boxPods, is given the
+# ephemeral-storage request and limit the operator writes into the shape
+# (crewlet-box-shape: diskRequest, diskLimit), from the class's
+# boxPods.size or 2Gi and 10Gi: the scheduler reserves the request on the
+# box's node, and the kubelet evicts a box that writes more than the limit,
+# so one box cannot fill its node's disk. crewlet-operator-box-pods then
+# refuses a box pod past the limit.
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicy
+metadata:
+  name: crewlet-operator-box-disk
+  labels:
+    app.kubernetes.io/name: crewlet-operator
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  failurePolicy: Fail
+  paramKind:
+    apiVersion: v1
+    kind: ConfigMap
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [""]
+      apiVersions: ["*"]
+      resources: [pods]
+      operations: [CREATE]
+  matchConditions:
+  - name: box-pod
+    expression: >-
+      object.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet' &&
+      object.metadata.?labels.orValue({})[?'app.kubernetes.io/component'].orValue('') == 'box'
+  reinvocationPolicy: Never
+  mutations:
+  - patchType: ApplyConfiguration
+    applyConfiguration:
+      expression: >-
+        Object{
+          spec: Object.spec{
+            containers: object.spec.containers.map(c, Object.spec.containers{
+              name: c.name,
+              resources: Object.spec.containers.resources{
+                requests: {'ephemeral-storage': params.data.diskRequest},
+                limits: {'ephemeral-storage': params.data.diskLimit}
+              }
+            })
+          }
+        }
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicyBinding
+metadata:
+  name: crewlet-operator-box-disk
+  labels:
+    app.kubernetes.io/name: crewlet-operator
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  policyName: crewlet-operator-box-disk
+  # The shape in the request's own namespace; a namespace without one runs
+  # no box pods.
+  paramRef:
+    name: crewlet-box-shape
+    parameterNotFoundAction: Allow

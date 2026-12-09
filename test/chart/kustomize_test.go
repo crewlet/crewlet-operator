@@ -7,10 +7,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
-	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	utilyaml "k8s.io/apimachinery/pkg/util/yaml"
@@ -75,13 +73,13 @@ func eachDocument(t *testing.T, source string, data []byte, decode func(kind str
 	}
 }
 
-// TestCompanyNamespacesNameTheKustomizeManager holds config/company-namespaces,
-// which sits outside config/default and so is not renamed by it, to the
-// manager config/default installs: the labels policy exempts that exact user,
-// and the role binding grants that ServiceAccount. An overlay that changes
-// config/default's namespace, namePrefix or the ServiceAccount's name has to
-// change both, as the install guide says; this test fails until it does here.
-func TestCompanyNamespacesNameTheKustomizeManager(t *testing.T) {
+// TestBoxPodsNameTheKustomizeManager holds config/box-pods, which sits
+// outside config/default and so is not renamed by it, to the manager
+// config/default installs: its role binding grants that ServiceAccount. An
+// overlay that changes config/default's namespace, namePrefix or the
+// ServiceAccount's name has to change it too, as the install guide says; this
+// test fails until it does here.
+func TestBoxPodsNameTheKustomizeManager(t *testing.T) {
 	var defaults struct {
 		Namespace  string `json:"namespace"`
 		NamePrefix string `json:"namePrefix"`
@@ -92,30 +90,9 @@ func TestCompanyNamespacesNameTheKustomizeManager(t *testing.T) {
 	if defaults.Namespace == "" || sa.Name == "" {
 		t.Fatalf("config/default names namespace %q and the ServiceAccount %q", defaults.Namespace, sa.Name)
 	}
-	account := defaults.NamePrefix + sa.Name
-	user := "system:serviceaccount:" + defaults.Namespace + ":" + account
-
-	var exempts []string
-	readDocuments(t, filepath.Join("company-namespaces", "labels_policy.yaml"), func(kind string, raw []byte) {
-		if kind != "ValidatingAdmissionPolicy" {
-			return
-		}
-		var policy admissionregistrationv1.ValidatingAdmissionPolicy
-		if err := yaml.Unmarshal(raw, &policy); err != nil {
-			t.Fatal(err)
-		}
-		for _, c := range policy.Spec.MatchConditions {
-			if c.Name == "not-the-manager" {
-				exempts = append(exempts, c.Expression)
-			}
-		}
-	})
-	if len(exempts) != 1 || !strings.Contains(exempts[0], "'"+user+"'") {
-		t.Errorf("the labels policy's not-the-manager condition is %q, want it to exempt exactly %s", exempts, user)
-	}
 
 	var subjects []rbacv1.Subject
-	readDocuments(t, filepath.Join("company-namespaces", "role.yaml"), func(kind string, raw []byte) {
+	readDocuments(t, filepath.Join("box-pods", "role.yaml"), func(kind string, raw []byte) {
 		if kind != "ClusterRoleBinding" {
 			return
 		}
@@ -125,8 +102,10 @@ func TestCompanyNamespacesNameTheKustomizeManager(t *testing.T) {
 		}
 		subjects = append(subjects, binding.Subjects...)
 	})
-	want := rbacv1.Subject{Kind: rbacv1.ServiceAccountKind, Name: account, Namespace: defaults.Namespace}
+	want := rbacv1.Subject{
+		Kind: rbacv1.ServiceAccountKind, Name: defaults.NamePrefix + sa.Name, Namespace: defaults.Namespace,
+	}
 	if len(subjects) != 1 || subjects[0] != want {
-		t.Errorf("the company namespaces' role binding names %v, want only %v", subjects, want)
+		t.Errorf("the box pods' role binding names %v, want only %v", subjects, want)
 	}
 }

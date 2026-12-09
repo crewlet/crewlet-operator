@@ -1,9 +1,12 @@
-# What a company's engine may do in its boxes namespace under a class with
-# spec.boxPods (ADR-0014, docs/reference/box-pods.md). It grants nothing until
-# the operator binds it there, with the RoleBinding crewlet-box-engine whose
-# one subject is the company's engine ServiceAccount. Nothing beyond this:
-# no attach, port-forward, ephemeral containers or logs, no patch or update of
-# a pod, no read, list, update or delete of a Secret, and no ConfigMap.
+# What a company's engine may do in the Company's namespace under a class
+# with spec.boxPods (ADR-0016, docs/reference/box-pods.md). It grants nothing
+# until the operator binds it there, with the RoleBinding crewlet-box-engine
+# whose one subject is the company's engine ServiceAccount. Nothing beyond
+# this: no attach, port-forward, ephemeral containers or logs, no patch or
+# update of a pod, no read, list, update or delete of a Secret, and no
+# ConfigMap. RBAC cannot narrow these to the box pods: the admission policy
+# crewlet-operator-box-pods holds every pod and Secret the engine creates to
+# a box's shape, and every pod it deletes to a box.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:

@@ -22,7 +22,7 @@ providers:
         memory_mib: 1525
       image: registry.example.com/crewlet-box@sha256:3f1c9e2a4b5d6c7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e
       max_run_seconds: 7200
-      namespace: co-solo-box
+      namespace: tenant-nimbus
       node_selector:
         example.com/pool: boxes
       runtime_class: gvisor

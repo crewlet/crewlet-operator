@@ -33,8 +33,7 @@ type EngineSettings struct {
 
 	// imagePullSecrets name Secrets in each Company's namespace that pull
 	// the image. They are referenced, not copied: the platform puts them
-	// into the tenant namespaces it creates. Not with namespaces mode
-	// PerCompany, whose namespaces the operator creates.
+	// into the tenant namespaces it creates.
 	// +optional
 	// +listType=map
 	// +listMapKey=name
@@ -1768,17 +1767,11 @@ type DictationSettings struct {
 // +kubebuilder:validation:XValidation:rule="!has(self.exposure) || !has(self.exposure.webhooks) || !has(self.exposure.webhooks.external) || (has(self.networkPolicy) && has(self.networkPolicy.mode) && self.networkPolicy.mode == 'Isolated')",message="webhooks.external.forwarders apply to networkPolicy mode Isolated only: no other mode has a policy to admit them to"
 // +kubebuilder:validation:XValidation:rule="!has(self.networkPolicy) || !has(self.networkPolicy.mode) || self.networkPolicy.mode != 'Isolated' || !has(self.exposure) || !has(self.exposure.artifacts) || !has(self.exposure.artifacts.mode) || self.exposure.artifacts.mode != 'External' || has(self.exposure.artifacts.external)",message="networkPolicy Isolated with External artifacts needs artifacts.external.forwarders: without them the policy refuses everything forwarded to the artifact port"
 // +kubebuilder:validation:XValidation:rule="!has(self.exposure) || !has(self.exposure.artifacts) || !has(self.exposure.artifacts.external) || (has(self.networkPolicy) && has(self.networkPolicy.mode) && self.networkPolicy.mode == 'Isolated')",message="artifacts.external.forwarders apply to networkPolicy mode Isolated only: no other mode has a policy to admit them to"
-// +kubebuilder:validation:XValidation:rule="self.namespaces.mode != 'PerCompany' || self.networkPolicy.mode == 'Isolated'",message="namespaces mode PerCompany needs networkPolicy mode Isolated: the operator denies every connection in a company's namespaces that a policy does not admit, and only Isolated admits the engine's own"
-// +kubebuilder:validation:XValidation:rule="self.namespaces.mode != 'PerCompany' || (has(self.networkPolicy.egress) && has(self.networkPolicy.egress.exceptCIDRs))",message="namespaces mode PerCompany needs networkPolicy.egress.exceptCIDRs: the cluster's pod, Service and node networks, which a box may never reach"
+// +kubebuilder:validation:XValidation:rule="!has(self.boxPods) || self.networkPolicy.mode == 'Isolated'",message="boxPods needs networkPolicy mode Isolated: the box pods' policy admits only the engine's own pods to a box, and only Isolated gives the engine pods a policy that lets them reach their boxes and the boxes reach them"
+// +kubebuilder:validation:XValidation:rule="!has(self.boxPods) || (has(self.networkPolicy.egress) && has(self.networkPolicy.egress.exceptCIDRs))",message="boxPods needs networkPolicy.egress.exceptCIDRs: the cluster's pod, Service and node networks, which a box may never reach"
 // +kubebuilder:validation:XValidation:rule="!has(self.accessToken) || self.accessToken != 'None' || has(self.operate)",message="accessToken None needs operate: with no access token published, the operator reads each engine's health, fleet and integrations through the operate routes alone"
 // +kubebuilder:validation:XValidation:rule="!has(self.operate) || !has(self.exposure) || !has(self.exposure.api) || !has(self.exposure.api.mode) || self.exposure.api.mode == 'ClusterInternal' || has(self.exposure.trustedProxies)",message="operate with an API route (exposure.api mode Gateway or Ingress) needs exposure.trustedProxies: without them the engine reads the route's proxy as the caller of every routed request, which allowedSources may hold, and an Ingress cannot keep the operate routes off the route"
 // +kubebuilder:validation:XValidation:rule="!has(self.backup) || has(self.operate)",message="backup needs operate: the operator asks each engine for a backup through its operate routes"
-// +kubebuilder:validation:XValidation:rule="!has(self.boxPods) || self.namespaces.mode == 'PerCompany'",message="boxPods needs namespaces mode PerCompany: the engine starts its boxes in each company's boxes namespace, which only PerCompany creates and guards"
-// +kubebuilder:validation:XValidation:rule="!has(self.boxPods) || !has(self.namespaces.perCompany) || (has(self.namespaces.perCompany.boxes.containers.defaultRequest) && has(self.namespaces.perCompany.boxes.containers.max) && ['cpu', 'memory'].all(r, r in self.namespaces.perCompany.boxes.containers.defaultRequest && r in self.namespaces.perCompany.boxes.containers.max))",message="boxPods needs namespaces.perCompany.boxes.containers.defaultRequest and max to each give cpu and memory: every box requests the default size and is limited at the ceiling, which the engine is given from them"
-// +kubebuilder:validation:XValidation:rule="!has(self.boxPods) || !has(self.namespaces.perCompany) || ((has(self.namespaces.perCompany.boxes.containers.defaultRequest) && 'ephemeral-storage' in self.namespaces.perCompany.boxes.containers.defaultRequest) == (has(self.namespaces.perCompany.boxes.containers.max) && 'ephemeral-storage' in self.namespaces.perCompany.boxes.containers.max) && (!has(self.namespaces.perCompany.boxes.containers.default) || !('ephemeral-storage' in self.namespaces.perCompany.boxes.containers.default) || (has(self.namespaces.perCompany.boxes.containers.max) && 'ephemeral-storage' in self.namespaces.perCompany.boxes.containers.max)))",message="boxPods needs ephemeral-storage in both namespaces.perCompany.boxes.containers.defaultRequest and max, or in none of default, defaultRequest and max, where every box requests 2Gi and is limited at 10Gi"
-// +kubebuilder:validation:XValidation:rule="!has(self.boxPods) || !has(self.namespaces.perCompany) || !has(self.namespaces.perCompany.boxes.containers.defaultRequest) || !('cpu' in self.namespaces.perCompany.boxes.containers.defaultRequest) || quantity(string(self.namespaces.perCompany.boxes.containers.defaultRequest['cpu'])).isGreaterThan(quantity('0'))",message="boxPods needs namespaces.perCompany.boxes.containers.defaultRequest.cpu above 0: the engine refuses a box with no CPU"
-// +kubebuilder:validation:XValidation:rule="!has(self.boxPods) || !has(self.namespaces.perCompany) || !has(self.namespaces.perCompany.boxes.containers.defaultRequest) || !('memory' in self.namespaces.perCompany.boxes.containers.defaultRequest) || !quantity(string(self.namespaces.perCompany.boxes.containers.defaultRequest['memory'])).isLessThan(quantity('512Mi'))",message="boxPods needs namespaces.perCompany.boxes.containers.defaultRequest.memory of at least 512Mi: the engine refuses a smaller box, since a harness's runtime and a git checkout do not fit in less"
-// +kubebuilder:validation:XValidation:rule="self.namespaces.mode != 'PerCompany' || !has(self.engine.imagePullSecrets)",message="engine.imagePullSecrets cannot be used with namespaces mode PerCompany: they name Secrets in the namespace the engine runs in, which the operator creates, and it copies no pull Secret there; pull through a registry the nodes are credentialed for"
 type EngineClassSpec struct {
 	// allowedNamespaces selects, by their labels, the namespaces whose
 	// Companies may run with this class, as a Gateway's
@@ -1833,21 +1826,12 @@ type EngineClassSpec struct {
 	// +default={"mode": "Isolated"}
 	NetworkPolicy NetworkPolicySettings `json:"networkPolicy,omitzero"`
 
-	// namespaces is whether the operator creates and guards two namespaces
-	// for each company, one its engine runs in and one meant for its boxes
-	// (ADR-0009). Boxes run in the engine pod unless boxPods starts them in
-	// the boxes namespace.
-	// +optional
-	// +default={"mode": "Shared"}
-	Namespaces CompanyNamespaces `json:"namespaces,omitzero"`
-
 	// boxPods has each company's engine start its executor boxes as pods in
-	// the company's boxes namespace, which needs namespaces mode PerCompany,
-	// instead of on the engine pods: the operator grants the engine pods and
-	// Secrets in that namespace alone and keeps the guards around them
-	// (ADR-0014, docs/reference/box-pods.md). The boxes namespace's
-	// containers limits give every box its size: it requests defaultRequest
-	// and is limited at max. Unset, boxes run in the engine pod.
+	// the Company's own namespace, instead of on the engine pods: the
+	// operator grants the engine the box pods and their per-run Secrets
+	// there, and an admission policy holds every box pod to the class's
+	// shape (ADR-0016, docs/reference/box-pods.md). One Company of a
+	// namespace may run box pods. Unset, boxes run in the engine pod.
 	// +optional
 	BoxPods BoxPodsSettings `json:"boxPods,omitzero"`
 
@@ -2066,11 +2050,9 @@ type EngineClassStatus struct {
 	// namespaces exist, which its schema cannot check. It is False with
 	// SecretNotFound when a Secret or key the class references does not
 	// exist, GatewayAPINotInstalled when it routes through Gateways on a
-	// cluster without the Gateway API, GatewayNotFound when a Gateway a route
-	// names with its namespace does not exist, and ObjectRefused when an
-	// object it applies in each company's namespaces names a namespace,
-	// repeats another, or is of a kind the cluster does not serve or that is
-	// not namespaced. Companies of a class that is not accepted still run,
+	// cluster without the Gateway API, and GatewayNotFound when a Gateway a
+	// route names with its namespace does not exist. Companies of a class
+	// that is not accepted still run,
 	// and report what the problem does to them on their own conditions.
 	// +optional
 	// +listType=map

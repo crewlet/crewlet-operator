@@ -1,7 +1,7 @@
 # The smallest company that does any work, under a class whose companies'
 # engines start their boxes as pods: every run is placed in Crewlet's
-# kubernetes cell, in the boxes namespace the class's namespaces mode creates,
-# sized by that namespace's containers limits.
+# kubernetes cell, in the Company's own namespace, sized by the class's
+# boxPods.size.
 apiVersion: crewlet.ai/v1alpha1
 kind: EngineClass
 metadata:
@@ -12,18 +12,11 @@ spec:
   data:
     storage:
       size: 16Gi
-  namespaces:
-    mode: PerCompany
-    perCompany:
-      namePrefix: co-
-      boxes:
-        containers:
-          defaultRequest:
-            cpu: 500m
-            memory: 1600M
-          max:
-            cpu: "2"
-            memory: 4Gi
+  networkPolicy:
+    mode: Isolated
+    egress:
+      exceptCIDRs:
+      - 10.0.0.0/8
   boxPods:
     image: registry.example.com/crewlet-box@sha256:3f1c9e2a4b5d6c7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e
     runtimeClassName: gvisor
@@ -41,19 +34,25 @@ spec:
       cidrs:
       - 10.96.0.1/32
       port: 6443
+    size:
+      default:
+        cpu: 500m
+        memory: 1600M
+      ceiling:
+        cpu: "2"
+        memory: 4Gi
+    quota:
+      pods: "8"
 ---
 apiVersion: crewlet.ai/v1alpha1
 kind: Company
 metadata:
   name: solo
+  namespace: tenant-nimbus
 spec:
   engineClassName: boxed
   companyName: Solo
   mission: Answer every support email within a day.
-status:
-  namespaces:
-    workload: co-solo
-    boxes: co-solo-box
 ---
 apiVersion: crewlet.ai/v1alpha1
 kind: LLMProvider

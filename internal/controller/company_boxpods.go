@@ -1,16 +1,16 @@
 package controller
 
 import (
-	"cmp"
 	"context"
-	"encoding/json"
 	"fmt"
 	"maps"
+	"net/netip"
 	"slices"
 	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -20,6 +20,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
+	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
 	networkingv1ac "k8s.io/client-go/applyconfigurations/networking/v1"
 	rbacv1ac "k8s.io/client-go/applyconfigurations/rbac/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -30,30 +31,38 @@ import (
 )
 
 // A class's spec.boxPods has each company's engine start its boxes as pods
-// in the company's boxes namespace (ADR-0014, docs/reference/box-pods.md).
-// The operator grants the engine's ServiceAccount the ClusterRole
-// BoxEngineRole there alone, closes the namespace's quota while the Company's
-// box budget has none left (company_boxbudget.go), tells the company's members
-// why (company_boxnotice.go), and removes box pods whose engine is gone. Every
-// name below is part of the contract with the engine, admission and a meter.
+// in the Company's own namespace (ADR-0016, docs/reference/box-pods.md). The
+// operator keeps the guards around them there, each owned by the Company:
+// the shape the admission policy crewlet-operator-box-pods holds every box
+// pod to, written first and removed last, so that it records the grant; the
+// box pods' quota, which counts them alone and holds to the box limit
+// (company_boxlimit.go); the box pods' NetworkPolicy; and,
+// once those are in place, the RoleBinding that grants the engine's
+// ServiceAccount the ClusterRole BoxEngineRole. It tells the company's members
+// why the boxes are closed (company_boxnotice.go) and removes box pods whose
+// engine is gone. Every name below
+// is part of the contract with the engine, admission and a meter, and fixed,
+// which is why one Company of a namespace may run box pods.
 const (
-	// BoxEngineRole is the ClusterRole that holds what an engine may do in
-	// its boxes namespace, granting nothing until bound there; it is also
-	// the name of the RoleBinding the operator binds it with.
-	// config/company-namespaces and the chart install it.
+	// BoxEngineRole is the ClusterRole that holds what an engine may do with
+	// its box pods, granting nothing until bound; it is also the name of the
+	// RoleBinding the operator binds it with in the Company's namespace.
+	// config/box-pods and the chart's boxPods.enabled install it.
 	BoxEngineRole = "crewlet-box-engine"
 
-	// boxEngineGrantAnnotation records, on a boxes namespace, the
-	// ServiceAccount granted BoxEngineRole there, as <namespace>/<name>. It
-	// is written before the grant and removed once the grant and the boxes
-	// are gone, so a grant is withdrawn whatever stopped the reconciles
-	// that made it.
-	boxEngineGrantAnnotation = "crewlet.ai/box-engine-grant"
-
 	// boxShapeName is the ConfigMap the operator writes the shape every box
-	// pod must have into, which the admission policy crewlet-operator-box-pods
-	// reads as its parameters (render.BoxShape).
+	// pod must have into, which the admission policies read as their
+	// parameters (render.BoxShape).
 	boxShapeName = render.BoxShapeName
+
+	// boxesQuotaName is the box pods' ResourceQuota, and boxesPolicyName
+	// their NetworkPolicy.
+	boxesQuotaName  = "crewlet-boxes"
+	boxesPolicyName = "crewlet-boxes"
+
+	// componentBoxes labels the operator's guards of the box pods.
+	componentBoxes = "boxes"
+	componentLabel = "app.kubernetes.io/component"
 
 	// The labels the engine sets on every box pod and Secret it creates.
 	boxManagedBy = "crewlet"
@@ -61,11 +70,16 @@ const (
 
 	// boxPodsResync is how soon a Company of a class with box pods is
 	// looked at again: its finished pods are swept on time and its box
-	// budget is judged again.
+	// limit is judged again.
 	boxPodsResync = time.Minute
 	// boxPodsWithdrawPoll is how soon a withdrawal is looked at again while
 	// what it removes is still there: a box pod has ten seconds to stop.
 	boxPodsWithdrawPoll = 5 * time.Second
+
+	// forbiddenRetry is how soon a removal the API server forbade is tried
+	// again: only an administrator restoring the manager's rights ends the
+	// wait, which no watch announces.
+	forbiddenRetry = time.Minute
 
 	// A finished box pod is removed this long after it finished, so an
 	// engine that was away can still count it from its record, and its
@@ -97,147 +111,202 @@ const (
 	envBoxOTLPReceiverURL = "CREWLET_SANDBOX_OTEL_RECEIVER_URL"
 )
 
+var (
+	roleBindingGVK = rbacv1.SchemeGroupVersion.WithKind("RoleBinding")
+	configMapGVK   = corev1.SchemeGroupVersion.WithKind("ConfigMap")
+	quotaGVK       = corev1.SchemeGroupVersion.WithKind("ResourceQuota")
+)
+
+// defaultDNSPeer is where a box reaches DNS when its class names no dns
+// peers: the cluster resolver's pods, which CoreDNS and kube-dns both label
+// k8s-app=kube-dns in kube-system.
+var defaultDNSPeer = crewletaiv1alpha1.NetworkPolicyPeer{
+	NamespaceSelector: &metav1.LabelSelector{MatchLabels: map[string]string{corev1.LabelMetadataName: "kube-system"}},
+	PodSelector:       &metav1.LabelSelector{MatchLabels: map[string]string{"k8s-app": "kube-dns"}},
+}
+
 // boxEngineURL is where a box pod reaches its engine: the engine's Service
 // on the data pods' public listener, which serves the tool bridge and the
 // telemetry receiver and relays a call to whichever node holds the seat, and
-// which the boxes namespace's policy lets a box reach (ADR-0009). Plain http
-// inside the cluster, as every caller of the public port reaches it.
+// which the box pods' policy lets a box reach. Plain http inside the
+// cluster, as every caller of the public port reaches it.
 func boxEngineURL(c *crewletaiv1alpha1.Company) string {
-	return fmt.Sprintf("http://%s.%s.svc:%d", engineServiceName(c), engineNamespace(c), render.PublicPort)
+	return fmt.Sprintf("http://%s.%s.svc:%d", engineServiceName(c), c.Namespace, render.PublicPort)
 }
 
-// boxSelector selects the box pods and Secrets the engine made.
-var boxSelector = client.MatchingLabels{managedByLabel: boxManagedBy, componentLabel: boxComponent}
+// boxLabels are the labels the engine sets on every box pod and Secret it
+// makes, and boxSelector selects them by.
+var (
+	boxLabels   = map[string]string{managedByLabel: boxManagedBy, componentLabel: boxComponent}
+	boxSelector = client.MatchingLabels(boxLabels)
+)
 
-// boxesQuota is the boxes namespace's ResourceQuota spec.hard: the class's,
-// with pods at what the box budget admits under box pods, 0 while it is closed,
-// so Kubernetes refuses every new box past it and lets running ones finish. A
-// copy: the class is never changed.
-func boxesQuota(class *crewletaiv1alpha1.EngineClass, j *boxBudgetJudgement) corev1.ResourceList {
-	hard := maps.Clone(class.Spec.Namespaces.PerCompany.Boxes.Quota)
-	if !render.UsesBoxPods(class) {
-		return hard
+// boxesQuota is the box pods' ResourceQuota spec.hard: the class's, with
+// pods at what the box limit admits, 0 while it is closed, so Kubernetes
+// refuses every new box past it and lets running ones finish. A copy: the
+// class is never changed.
+func boxesQuota(class *crewletaiv1alpha1.EngineClass, j *boxLimitJudgement) corev1.ResourceList {
+	hard := maps.Clone(class.Spec.BoxPods.Quota)
+	if hard == nil {
+		hard = corev1.ResourceList{}
 	}
 	pods := j.admit
 	if j.closed {
 		pods = new(int64(0))
 	}
 	if pods != nil {
-		if hard == nil {
-			hard = corev1.ResourceList{}
-		}
 		hard[corev1.ResourcePods] = *resource.NewQuantity(*pods, resource.DecimalSI)
 	}
 	return hard
 }
 
-// The ephemeral storage every box pod is given under box pods where its class
-// names none. The engine sets a box's CPU and memory alone, so the boxes
-// LimitRange gives each box its disk: the scheduler reserves boxDiskRequest on
-// the box's node, room for a clone, a build and a browser's shared memory,
-// which Chromium keeps in /tmp (--disable-dev-shm-usage); the kubelet evicts a
-// box whose home, /tmp and state write more than boxDiskLimit, so one box
-// cannot fill its node's disk.
-var (
-	boxDiskRequest = resource.MustParse("2Gi")
-	boxDiskLimit   = resource.MustParse("10Gi")
-)
-
-// boxesLimits is the boxes namespace's LimitRange item: the class's, with an
-// ephemeral-storage request of boxDiskRequest and a max of boxDiskLimit under
-// box pods where the class names ephemeral-storage nowhere in it. The API
-// server makes a max the default limit of a container that states none, so
-// every box is limited at it. A copy: the class is never changed.
-func boxesLimits(class *crewletaiv1alpha1.EngineClass) *crewletaiv1alpha1.ContainerLimits {
-	limits := class.Spec.Namespaces.PerCompany.Boxes.Containers.DeepCopy()
-	if !render.UsesBoxPods(class) {
-		return limits
-	}
-	for _, list := range []corev1.ResourceList{limits.Default, limits.DefaultRequest, limits.Max} {
-		if _, named := list[corev1.ResourceEphemeralStorage]; named {
-			return limits
-		}
-	}
-	limits.DefaultRequest = withQuantity(limits.DefaultRequest, corev1.ResourceEphemeralStorage, boxDiskRequest)
-	limits.Max = withQuantity(limits.Max, corev1.ResourceEphemeralStorage, boxDiskLimit)
-	return limits
+// boxesQuotaObject is the box pods' ResourceQuota with hard as its spec.hard,
+// scoped to Terminating: pods with spec.activeDeadlineSeconds, which every
+// box pod has (the admission policy refuses one without) and no pod the
+// operator makes does, so the engine's own pods never count against it nor
+// are refused by it. A namespace-wide quota would hold the engine to the
+// boxes' bound, and a closed limit would keep the engine from restarting.
+func boxesQuotaObject(c *crewletaiv1alpha1.Company, hard corev1.ResourceList) *corev1ac.ResourceQuotaApplyConfiguration {
+	return corev1ac.ResourceQuota(boxesQuotaName, c.Namespace).
+		WithLabels(labelsFor(c, componentBoxes)).
+		WithOwnerReferences(ownerReference(c)).
+		WithSpec(corev1ac.ResourceQuotaSpec().WithHard(hard).WithScopes(corev1.ResourceQuotaScopeTerminating))
 }
 
-// withQuantity is list with name set to q, list itself when it is not nil.
-func withQuantity(list corev1.ResourceList, name corev1.ResourceName, q resource.Quantity) corev1.ResourceList {
-	if list == nil {
-		list = corev1.ResourceList{}
-	}
-	list[name] = q.DeepCopy()
-	return list
-}
-
-// boxGuards are the guards of the Company's boxes namespace that follow its
-// class's box pods and its budget as j judged it: the quota, and under box
-// pods the shape the admission policy holds every box pod to
-// (boxShapeName), written before the engine is granted the namespace.
+// boxGuards are the guards of the Company's box pods, in the order they are
+// applied: the shape the admission policies hold every box pod to, first, so
+// that no grant exists without it; the quota as j judged the limit; and the
+// box pods' policy.
 func boxGuards(
-	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, boxes string, j *boxBudgetJudgement,
+	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, j *boxLimitJudgement,
 ) []runtime.ApplyConfiguration {
-	guards := make([]runtime.ApplyConfiguration, 0, 2)
-	guards = append(guards, guardQuota(c, boxes, crewletaiv1alpha1.NamespaceComponentBoxes, boxesQuota(class, j)))
-	if !render.UsesBoxPods(class) {
-		return guards
+	return []runtime.ApplyConfiguration{
+		corev1ac.ConfigMap(boxShapeName, c.Namespace).WithLabels(labelsFor(c, componentBoxes)).
+			WithOwnerReferences(ownerReference(c)).WithData(render.BoxShape(class, serviceAccountName(c))),
+		boxesQuotaObject(c, boxesQuota(class, j)),
+		boxesPolicy(c, class),
 	}
-	return append(guards, corev1ac.ConfigMap(boxShapeName, boxes).
-		WithLabels(guardLabels(c, crewletaiv1alpha1.NamespaceComponentBoxes)).WithData(render.BoxShape(class)))
 }
 
-// keepBoxBudget holds a Company its class does not accept to its box budget:
+// boxGuardsSettle is how long the box shape must have existed before the
+// engine is first bound BoxEngineRole. The admission policies read the shape
+// through the API server's parameter informer, and the binding takes effect
+// through the RBAC authorizer's own: two separate watches, so an API server
+// could see the binding before the shape, and with parameterNotFoundAction
+// Allow (a namespace without a shape holds no box pods) admit a pod that no
+// shape holds. Ten seconds is far beyond a watch's usual lag, but it is no
+// guarantee (ADR-0016). The age is the API server's creationTimestamp against
+// the operator's clock: a clock behind the API server's waits longer, one
+// ahead of it less.
+const boxGuardsSettle = 10 * time.Second
+
+// boxPodsRights is what a refusal of the manager's rights over the box pods'
+// guards tells an administrator to do.
+const boxPodsRights = "Install the operator's box pod rights (the chart's boxPods.enabled, or config/box-pods), " +
+	"which hold the ClusterRole " + BoxEngineRole + ", the right to bind it, and the rights over the box pods' guards."
+
+// applyBoxGuard applies one of the box pods' guards, or the engine's grant.
+// A refusal of the manager's rights is returned as why the engine cannot be
+// granted its box pods.
+func (r *CompanyReconciler) applyBoxGuard(ctx context.Context, obj runtime.ApplyConfiguration) (string, error) {
+	err := r.Apply(ctx, obj, client.FieldOwner(FieldOwner), client.ForceOwnership)
+	if apierrors.IsForbidden(err) || apierrors.IsInvalid(err) {
+		return fmt.Sprintf("The operator could not write the guards of the Company's box pods, so its engine "+
+			"could start no box: %s %s", ended(err.Error()), boxPodsRights), nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("applying a guard of the Company's box pods: %w", err)
+	}
+	return "", nil
+}
+
+// boxesTaken returns why the Company may not run box pods in its namespace,
+// "" where it may: the shape or the RoleBinding, whose names are fixed, is
+// there and not the Company's, because another Company of the namespace
+// runs box pods, an earlier Company of the name left it for the garbage
+// collector, or someone else made it. Both are read from the API server: the
+// manager watches neither kind.
+func (r *CompanyReconciler) boxesTaken(ctx context.Context, c *crewletaiv1alpha1.Company) (string, error) {
+	for _, held := range []struct {
+		gvk  schema.GroupVersionKind
+		name string
+	}{{configMapGVK, boxShapeName}, {roleBindingGVK, BoxEngineRole}} {
+		obj := &metav1.PartialObjectMetadata{}
+		obj.SetGroupVersionKind(held.gvk)
+		err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: c.Namespace, Name: held.name}, obj)
+		switch {
+		case apierrors.IsNotFound(err), apierrors.IsForbidden(err):
+			// Forbidden: the apply that follows is refused too, and says
+			// which rights to install.
+			continue
+		case err != nil:
+			return "", fmt.Errorf("reading %s %s/%s: %w", held.gvk.Kind, c.Namespace, held.name, err)
+		case metav1.IsControlledBy(obj, c):
+			continue
+		}
+		whose := "is not the operator's"
+		if owner := metav1.GetControllerOf(obj); owner != nil && isPreviousCompany(owner, c) {
+			return fmt.Sprintf("%s %s/%s belongs to an earlier Company %s, which was deleted; the garbage collector "+
+				"deletes it, and the engine is granted its box pods once it has.", held.gvk.Kind, c.Namespace, held.name, c.Name), nil
+		} else if company := obj.Labels[crewletaiv1alpha1.CompanyLabel]; obj.Labels[managedByLabel] == FieldOwner && company != "" {
+			whose = "is Company " + company + "'s, which runs box pods in this namespace"
+		}
+		return fmt.Sprintf("%s %s/%s %s. One Company of a namespace may run box pods, since their guards have fixed "+
+			"names: give this Company a namespace of its own, or remove what holds the name.",
+			held.gvk.Kind, c.Namespace, held.name, whose), nil
+	}
+	return "", nil
+}
+
+// keepBoxLimit holds a Company its class does not accept to its box limit:
 // the engine keeps running what it runs, and its grant with it, so the quota
-// still closes once the budget has none left, and finished box pods are still
-// swept. The governing class decides, as for the access token
+// still closes once the limit admits none or lapses, and finished box pods
+// are still swept. The governing class decides, as for the access token
 // (governingClass). It returns how soon to look again, 0 for never.
-func (r *CompanyReconciler) keepBoxBudget(
-	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, held *boxBudgetJudgement,
+func (r *CompanyReconciler) keepBoxLimit(
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, held *boxLimitJudgement,
 ) (time.Duration, error) {
-	boxes := c.Status.Namespaces.Boxes
-	if boxes == "" {
+	if meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionBoxesOpen) == nil {
+		// Never granted box pods: BoxesOpen is set with the first grant.
 		return 0, nil
 	}
 	governing, err := r.governingClass(ctx, c, class, false)
-	if err != nil || !render.UsesBoxPods(governing) ||
-		governing.Spec.Namespaces.Mode != crewletaiv1alpha1.CompanyNamespacesPerCompany {
+	if err != nil || !render.UsesBoxPods(governing) {
 		return 0, err
 	}
-	// Judged at the reconcile's start (holdBoxBudget).
+	if taken, err := r.boxesTaken(ctx, c); err != nil || taken != "" {
+		return 0, err
+	}
+	// Judged at the reconcile's start (holdBoxLimit).
 	judged := held
 	if judged == nil {
-		fresh, err := r.judgeBoxBudget(ctx, c, governing, boxes)
-		if err != nil {
-			return 0, err
-		}
+		fresh := judgeBoxLimit(c, governing, r.now())
 		judged = &fresh
 	}
-	for _, obj := range boxGuards(c, governing, boxes, judged) {
+	for _, obj := range boxGuards(c, governing, judged) {
 		if err := r.Apply(ctx, obj, client.FieldOwner(FieldOwner), client.ForceOwnership); err != nil {
-			return 0, fmt.Errorf("applying a guard of the Company's boxes namespace: %w", err)
+			return 0, fmt.Errorf("applying a guard of the Company's box pods: %w", err)
 		}
 	}
 	r.recordBoxes(ctx, c, governing, judged)
-	return boxPodsResync, r.sweepBoxPods(ctx, boxes)
+	return boxPodsResync, r.sweepBoxPods(ctx, c.Namespace)
 }
 
-// reconcileBoxEngine grants the Company's engine its boxes namespace under a
-// class with box pods and sweeps the box pods its engine left, or withdraws
-// the grant and everything made under it where the class has none. A grant
-// the API server refuses holds the pods as they are: an engine that cannot
-// start a box would hold every run. It returns that hold and how soon to
-// look again.
+// reconcileBoxEngine keeps the guards of the Company's box pods and grants
+// its engine BoxEngineRole under a class with box pods, and sweeps the box
+// pods its engine left, or withdraws the grant and everything made under it
+// where the class has none. limit is the box limit as the reconcile's start
+// judged it, nil where it was not. A guard or a grant that cannot be made
+// holds the pods as they are: an engine that cannot start a box would hold
+// every run. It returns that hold and how soon to look again.
 func (r *CompanyReconciler) reconcileBoxEngine(
-	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, limit *boxLimitJudgement,
 ) (*held, time.Duration, error) {
 	if !render.UsesBoxPods(class) {
 		left, err := r.withdrawBoxEngine(ctx, c, class)
 		if err != nil {
 			return nil, 0, err
 		}
-		c.Status.BoxBudget = crewletaiv1alpha1.BoxBudgetStatus{}
 		if left.message == "" {
 			meta.RemoveStatusCondition(&c.Status.Conditions, crewletaiv1alpha1.ConditionBoxesOpen)
 		} else {
@@ -248,20 +317,32 @@ func (r *CompanyReconciler) reconcileBoxEngine(
 		}
 		return nil, left.again, nil
 	}
-	boxes := c.Status.Namespaces.Boxes
-	if boxes == "" {
-		// boxPods requires namespaces mode PerCompany, which runs no engine
-		// before both namespaces are guarded.
-		return nil, 0, fmt.Errorf("company %s/%s has no boxes namespace in its status", c.Namespace, c.Name)
-	}
-	notBound, err := r.grantBoxEngine(ctx, c, boxes)
+	notBound, err := r.boxesTaken(ctx, c)
 	if err != nil {
 		return nil, 0, err
 	}
-	if err := r.sweepBoxPods(ctx, boxes); err != nil {
-		return nil, 0, err
+	if notBound == "" {
+		var settling time.Duration
+		notBound, settling, err = r.grantBoxEngine(ctx, c, class, limit)
+		if err != nil {
+			return nil, 0, err
+		}
+		if settling > 0 {
+			message := fmt.Sprintf("The operator wrote the box pods' guards and binds the engine %s once the box "+
+				"shape %s has existed for %s, so that the API server's admission policies read it first; %s to go.",
+				BoxEngineRole, boxShapeName, boxGuardsSettle, settling.Round(time.Second))
+			meta.SetStatusCondition(&c.Status.Conditions, metav1.Condition{
+				Type: crewletaiv1alpha1.ConditionBoxesOpen, Status: metav1.ConditionFalse,
+				Reason: crewletaiv1alpha1.ReasonBoxGuardsSettling, Message: message, ObservedGeneration: c.Generation,
+			})
+			return &held{reason: crewletaiv1alpha1.ReasonBoxGuardsSettling, message: message + " The pods are held as they are."},
+				settling, nil
+		}
 	}
 	if notBound == "" {
+		if err := r.sweepBoxPods(ctx, c.Namespace); err != nil {
+			return nil, 0, err
+		}
 		return nil, boxPodsResync, nil
 	}
 	meta.SetStatusCondition(&c.Status.Conditions, metav1.Condition{
@@ -272,97 +353,70 @@ func (r *CompanyReconciler) reconcileBoxEngine(
 		boxPodsResync, nil
 }
 
-// grantBoxEngine binds BoxEngineRole to the Company's engine ServiceAccount
-// in its boxes namespace, and nowhere else, having recorded the grant on the
-// namespace first. It returns why the engine is not granted it, "" once it
-// is: a RoleBinding of the name that is not the operator's, or one the API
-// server refuses (the manager was given no right to bind the role).
-func (r *CompanyReconciler) grantBoxEngine(ctx context.Context, c *crewletaiv1alpha1.Company, boxes string) (string, error) {
-	workload := engineNamespace(c)
-	account := serviceAccountName(c)
-	existing := &metav1.PartialObjectMetadata{}
-	existing.SetGroupVersionKind(rbacv1.SchemeGroupVersion.WithKind("RoleBinding"))
-	err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: boxes, Name: BoxEngineRole}, existing)
+// grantBoxEngine applies the guards of the Company's box pods (boxGuards),
+// records its box limit and keeps the notice of it (recordBoxes), and then,
+// once the shape has settled (boxGuardsSettle), binds BoxEngineRole to the
+// Company's engine ServiceAccount in its namespace. It returns why the engine
+// is not granted its box pods, "" once it is, and how long the grant still
+// waits for the shape to settle.
+func (r *CompanyReconciler) grantBoxEngine(
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, held *boxLimitJudgement,
+) (string, time.Duration, error) {
+	judged := held
+	if judged == nil {
+		fresh := judgeBoxLimit(c, class, r.now())
+		judged = &fresh
+	}
+	for _, obj := range boxGuards(c, class, judged) {
+		if refused, err := r.applyBoxGuard(ctx, obj); refused != "" || err != nil {
+			return refused, 0, err
+		}
+	}
+	if settling, err := r.boxGuardsSettling(ctx, c); err != nil || settling > 0 {
+		return "", settling, err
+	}
+	if refused, err := r.applyBoxGuard(ctx, boxEngineBinding(c)); refused != "" || err != nil {
+		return refused, 0, err
+	}
+	r.recordBoxes(ctx, c, class, judged)
+	return "", 0, nil
+}
+
+// boxGuardsSettling is how long the engine's first grant still waits for the
+// box shape to settle (boxGuardsSettle): zero once the shape has existed that
+// long, or where the Company's RoleBinding already exists, so that a grant
+// once made never waits again. Both are read from the API server: the
+// manager watches neither kind.
+func (r *CompanyReconciler) boxGuardsSettling(ctx context.Context, c *crewletaiv1alpha1.Company) (time.Duration, error) {
+	binding := &metav1.PartialObjectMetadata{}
+	binding.SetGroupVersionKind(roleBindingGVK)
+	err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: c.Namespace, Name: BoxEngineRole}, binding)
 	switch {
-	case err == nil && existing.Labels[managedByLabel] != FieldOwner:
-		return fmt.Sprintf("RoleBinding %s/%s exists and is not the operator's, so the Company's engine is granted "+
-			"nothing in its boxes namespace; remove it to have the operator grant ServiceAccount %s/%s the namespace.",
-			boxes, BoxEngineRole, workload, account), nil
-	case err != nil && !apierrors.IsNotFound(err) && !apierrors.IsForbidden(err):
-		return "", fmt.Errorf("reading RoleBinding %s/%s: %w", boxes, BoxEngineRole, err)
+	case err == nil && metav1.IsControlledBy(binding, c):
+		return 0, nil
+	case err != nil && !apierrors.IsNotFound(err):
+		return 0, fmt.Errorf("reading RoleBinding %s/%s: %w", c.Namespace, BoxEngineRole, err)
 	}
-	recorded, err := r.boxEngineGrant(ctx, r.APIReader, boxes)
-	if err != nil {
-		return "", err
+	shape := &metav1.PartialObjectMetadata{}
+	shape.SetGroupVersionKind(configMapGVK)
+	if err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: c.Namespace, Name: boxShapeName}, shape); err != nil {
+		return 0, fmt.Errorf("reading ConfigMap %s/%s: %w", c.Namespace, boxShapeName, err)
 	}
-	if err := r.recordBoxEngineGrant(ctx, boxes, recorded, workload+"/"+account); err != nil {
-		return "", err
-	}
-	err = r.Apply(ctx, boxEngineBinding(c, boxes), client.FieldOwner(FieldOwner), client.ForceOwnership)
-	if apierrors.IsForbidden(err) || apierrors.IsInvalid(err) {
-		return fmt.Sprintf("The operator could not grant the Company's engine (ServiceAccount %s/%s) its boxes "+
-			"namespace %s (RoleBinding %s to ClusterRole %s), so the engine could start no box: %s Install the "+
-			"operator's company namespace rights (the chart's companyNamespaces.enabled, or config/company-namespaces), "+
-			"which hold the ClusterRole and the right to bind it.",
-			workload, account, boxes, BoxEngineRole, BoxEngineRole, ended(err.Error())), nil
-	}
-	return "", err
+	// Capped at boxGuardsSettle, so that a shape stamped ahead of the
+	// operator's clock is looked at again no later than a fresh one.
+	return min(max(boxGuardsSettle-r.now().Sub(shape.CreationTimestamp.Time), 0), boxGuardsSettle), nil
 }
 
 // boxEngineBinding is the RoleBinding that grants the Company's engine
-// ServiceAccount BoxEngineRole in its boxes namespace: one subject, the
-// engine's own account in its workload namespace.
-func boxEngineBinding(c *crewletaiv1alpha1.Company, boxes string) *rbacv1ac.RoleBindingApplyConfiguration {
-	return rbacv1ac.RoleBinding(BoxEngineRole, boxes).
-		WithLabels(guardLabels(c, crewletaiv1alpha1.NamespaceComponentBoxes)).
+// ServiceAccount BoxEngineRole in the Company's namespace: one subject, the
+// engine's own account.
+func boxEngineBinding(c *crewletaiv1alpha1.Company) *rbacv1ac.RoleBindingApplyConfiguration {
+	return rbacv1ac.RoleBinding(BoxEngineRole, c.Namespace).
+		WithLabels(labelsFor(c, componentBoxes)).
+		WithOwnerReferences(ownerReference(c)).
 		WithRoleRef(rbacv1ac.RoleRef().WithAPIGroup(rbacv1.GroupName).WithKind("ClusterRole").WithName(BoxEngineRole)).
 		WithSubjects(rbacv1ac.Subject().WithKind(rbacv1.ServiceAccountKind).
-			WithName(serviceAccountName(c)).WithNamespace(engineNamespace(c)))
-}
-
-// boxEngineGrant reads the annotations of the boxes namespace through
-// reader: nil where the namespace is gone, and every grant in it with it.
-func (r *CompanyReconciler) boxEngineGrant(ctx context.Context, reader client.Reader, boxes string) (map[string]string, error) {
-	ns := &metav1.PartialObjectMetadata{}
-	ns.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("Namespace"))
-	err := reader.Get(ctx, types.NamespacedName{Name: boxes}, ns)
-	switch {
-	case apierrors.IsNotFound(err):
-		return nil, nil
-	case err != nil:
-		return nil, fmt.Errorf("reading Namespace %s: %w", boxes, err)
-	}
-	if ns.Annotations == nil {
-		return map[string]string{}, nil
-	}
-	return ns.Annotations, nil
-}
-
-// recordBoxEngineGrant records grantee as granted in the boxes namespace, or
-// no grant for "", where its annotations as read say otherwise; nothing
-// where the namespace is gone.
-func (r *CompanyReconciler) recordBoxEngineGrant(
-	ctx context.Context, boxes string, annotations map[string]string, grantee string,
-) error {
-	if annotations == nil || annotations[boxEngineGrantAnnotation] == grantee {
-		return nil
-	}
-	value := any(grantee)
-	if grantee == "" {
-		value = nil
-	}
-	patch, err := json.Marshal(map[string]any{"metadata": map[string]any{
-		"annotations": map[string]any{boxEngineGrantAnnotation: value}}})
-	if err != nil {
-		return err
-	}
-	ns := &metav1.PartialObjectMetadata{}
-	ns.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("Namespace"))
-	ns.SetName(boxes)
-	if err := r.Patch(ctx, ns, client.RawPatch(types.MergePatchType, patch), client.FieldOwner(FieldOwner)); err != nil {
-		return fmt.Errorf("recording the box engine grant %q on Namespace %s: %w", grantee, boxes, err)
-	}
-	return nil
+			WithName(serviceAccountName(c)).WithNamespace(c.Namespace))
 }
 
 // grantLeft is what is left of an engine's grant and boxes the operator is
@@ -373,76 +427,82 @@ type grantLeft struct {
 	again   time.Duration
 }
 
-// withdrawBoxEngine withdraws the engine's grant from the Company's boxes
-// namespace once its class has no box pods, with the box pods and Secrets the
-// engine made there and the operator's ConfigMap (removeBoxEngine), then the
-// operator's notice on the engine's limits record under class, and the
-// grant's record once a fresh look finds none of it left. The record and
-// BoxesOpen are kept until then: without either there is no grant to look
-// for.
+// withdrawBoxEngine withdraws the engine's grant once its class has no box
+// pods, with the box pods and Secrets the engine made (removeBoxEngine), then
+// the operator's notice on the engine's limits record under class, and then
+// the other guards, the shape last. BoxesOpen and the shape are kept until a
+// fresh look finds nothing made under the grant left: without either there
+// is no grant to look for.
 func (r *CompanyReconciler) withdrawBoxEngine(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 ) (grantLeft, error) {
-	boxes := c.Status.Namespaces.Boxes
-	if boxes == "" {
+	if meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionBoxesOpen) == nil {
 		return grantLeft{}, nil
 	}
-	if meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionBoxesOpen) == nil {
-		// A class that never had box pods is the common case, and the
-		// cache answers it. A record the cache holds no copy of yet is read
-		// on the reconcile its arrival brings (namespaceChanged).
-		cached, err := r.boxEngineGrant(ctx, r.Client, boxes)
-		if err != nil || cached[boxEngineGrantAnnotation] == "" {
-			return grantLeft{}, err
+	lead := fmt.Sprintf("The class has no box pods, so the operator removes what the Company's engine was granted "+
+		"and made in namespace %s (RoleBinding %s, its box pods and Secrets, and the box pods' guards) and its "+
+		"notice %s on the engine's limits record", c.Namespace, BoxEngineRole, boxesNoticeID)
+	left, err := r.removeBoxEngine(ctx, c, lead)
+	if err == nil && left.message == "" {
+		if notice := r.keepBoxesNotice(ctx, c, class, nil); !notice.done {
+			return grantLeft{again: boxPodsResync, message: fmt.Sprintf("%s. Notice %s may still be on the record: %s",
+				lead, boxesNoticeID, ended(notice.why))}, nil
+		}
+		for _, guard := range []struct {
+			gvk  schema.GroupVersionKind
+			name string
+		}{{quotaGVK, boxesQuotaName}, {networkPolicyGVK, boxesPolicyName}, {configMapGVK, boxShapeName}} {
+			if err = r.dropControlled(ctx, c, guard.gvk, guard.name, r.deleteBoxObject(ctx, nil, true)); err != nil {
+				break
+			}
 		}
 	}
-	recorded, err := r.boxEngineGrant(ctx, r.APIReader, boxes)
-	if err != nil || recorded == nil {
-		return grantLeft{}, err
-	}
-	grantee := cmp.Or(recorded[boxEngineGrantAnnotation], "the Company's engine")
-	lead := fmt.Sprintf("The class has no box pods, so the operator removes what %s was granted and made in the "+
-		"Company's boxes namespace %s (RoleBinding %s, its box pods and Secrets, and ConfigMap %s) and its notice %s "+
-		"on the engine's limits record, and keeps the grant's record until all of it is gone", grantee, boxes,
-		BoxEngineRole, boxShapeName, boxesNoticeID)
-	left, err := r.removeBoxEngine(ctx, boxes, lead)
-	switch {
-	case apierrors.IsForbidden(err):
+	if apierrors.IsForbidden(err) {
 		return grantLeft{again: forbiddenRetry, message: fmt.Sprintf("%s, but it may not remove them: %s It tries "+
-			"again every minute: give the manager its company namespace rights again (the chart's "+
-			"companyNamespaces.enabled, or config/company-namespaces).", lead, ended(err.Error()))}, nil
-	case err != nil || left.message != "":
-		return left, err
+			"again every minute. %s", lead, ended(err.Error()), boxPodsRights)}, nil
 	}
-	if notice := r.keepBoxesNotice(ctx, c, class, nil); !notice.done {
-		return grantLeft{again: boxPodsResync, message: fmt.Sprintf("%s. Notice %s may still be on the record: %s",
-			lead, boxesNoticeID, ended(notice.why))}, nil
-	}
-	return grantLeft{}, r.recordBoxEngineGrant(ctx, boxes, recorded, "")
+	return left, err
 }
 
-// releaseBoxes keeps a deleted Company, and its boxes namespace, until what
-// its engine was granted and made there is gone, having removed it once the
-// engine has stopped: a box pod a finalizer holds would otherwise outlive the
-// Company in a namespace that never finishes terminating. It reports what is
-// left on BoxesOpen, rights it lacks as for namespaces it may not delete,
-// and whether it keeps the Company. A namespace no engine was granted holds
-// none of it: the grant is recorded before it is made, and the record goes
-// only once nothing made under it is left.
+// releaseBoxes keeps a deleted Company until what its engine was granted and
+// made is gone, having removed it once the engine has stopped: a box pod
+// carries no owner reference to the Company, so the garbage collector would
+// leave it, and its Secret, running past the Company. It reports what is
+// left on BoxesOpen, and whether it keeps the Company. A Company whose
+// namespace holds no shape of its own was never granted box pods: the shape
+// is written before the grant and removed only once nothing made under it
+// is left. The guards themselves go with the Company, by owner reference.
+//
+// A manager without the box pods rights may not read the shape at all, and
+// such a manager never wrote one: a refusal keeps the Company only where
+// BoxesOpen says the operator once wrote the box pods' guards. Without that
+// test every deleted Company of an install with no box pods rights would be
+// kept forever, waiting for rights it never needs.
 func (r *CompanyReconciler) releaseBoxes(ctx context.Context, c *crewletaiv1alpha1.Company) (bool, ctrl.Result, error) {
-	boxes := c.Status.Namespaces.Boxes
-	if boxes == "" {
+	shape := &metav1.PartialObjectMetadata{}
+	shape.SetGroupVersionKind(configMapGVK)
+	err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: c.Namespace, Name: boxShapeName}, shape)
+	switch {
+	case apierrors.IsNotFound(err):
+		return false, ctrl.Result{}, nil
+	case apierrors.IsForbidden(err) &&
+		meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionBoxesOpen) == nil:
+		return false, ctrl.Result{}, nil
+	case err != nil && !apierrors.IsForbidden(err):
+		return false, ctrl.Result{}, fmt.Errorf("reading ConfigMap %s/%s: %w", c.Namespace, boxShapeName, err)
+	case err == nil && !metav1.IsControlledBy(shape, c):
 		return false, ctrl.Result{}, nil
 	}
-	if recorded, err := r.boxEngineGrant(ctx, r.APIReader, boxes); err != nil || recorded[boxEngineGrantAnnotation] == "" {
-		return false, ctrl.Result{}, err
+	lead := fmt.Sprintf("The Company is being deleted, so the operator removes the box pods and what its engine was "+
+		"granted in namespace %s, and keeps the Company until all of it is gone", c.Namespace)
+	left := grantLeft{}
+	if err == nil {
+		left, err = r.removeBoxEngine(ctx, c, lead)
 	}
-	left, err := r.removeBoxEngine(ctx, boxes, fmt.Sprintf("The Company is being deleted, so the operator removes "+
-		"the box pods and what its engine was granted in the boxes namespace %s, and keeps the Company and that "+
-		"namespace until all of it is gone", boxes))
 	if apierrors.IsForbidden(err) {
-		result, err := r.namespacesNotDeleted(ctx, c, err)
-		return true, result, err
+		left = grantLeft{again: forbiddenRetry, message: fmt.Sprintf("%s, but it may not: %s It tries again every "+
+			"minute. %s", lead, ended(err.Error()), boxPodsRights)}
+		err = nil
 	}
 	if err != nil || left.message == "" {
 		return false, ctrl.Result{}, err
@@ -454,14 +514,31 @@ func (r *CompanyReconciler) releaseBoxes(ctx context.Context, c *crewletaiv1alph
 	return true, result, err
 }
 
-// removeBoxEngine deletes the engine's grant in the boxes namespace, the box
-// pods and Secrets it made there and the operator's ConfigMap, and says what
-// a fresh look still finds, after lead, which says why: zero once all is
-// gone. A refusal of the manager's rights is the caller's to report.
-func (r *CompanyReconciler) removeBoxEngine(ctx context.Context, boxes, lead string) (grantLeft, error) {
-	left, err := r.boxPodsLeft(ctx, boxes, true)
+// keepDeleted keeps a deleted Company, saying why on condition, and looks at
+// it again after again. A condition that says nothing new is not written
+// again.
+func (r *CompanyReconciler) keepDeleted(
+	ctx context.Context, c *crewletaiv1alpha1.Company, condition *metav1.Condition, again time.Duration,
+) (ctrl.Result, error) {
+	base := c.DeepCopy()
+	condition.ObservedGeneration = c.Generation
+	if !meta.SetStatusCondition(&c.Status.Conditions, *condition) {
+		return ctrl.Result{RequeueAfter: again}, nil
+	}
+	if err := r.Status().Patch(ctx, c, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {
+		return ctrl.Result{}, fmt.Errorf("updating the status of Company %s/%s: %w", c.Namespace, c.Name, err)
+	}
+	return ctrl.Result{RequeueAfter: again}, nil
+}
+
+// removeBoxEngine deletes the engine's grant and the box pods and Secrets it
+// made, and says what a fresh look still finds,
+// after lead, which says why: zero once all is gone. A refusal of the
+// manager's rights is the caller's to report.
+func (r *CompanyReconciler) removeBoxEngine(ctx context.Context, c *crewletaiv1alpha1.Company, lead string) (grantLeft, error) {
+	left, err := r.boxPodsLeft(ctx, c, true)
 	if err == nil {
-		left, err = r.boxPodsLeft(ctx, boxes, false)
+		left, err = r.boxPodsLeft(ctx, c, false)
 	}
 	if err != nil || len(left) == 0 {
 		return grantLeft{}, err
@@ -520,34 +597,45 @@ func removing(lead string, left []boxLeft, now time.Time) grantLeft {
 	return out
 }
 
-// boxPodsLeft reads, from the API server, the operator's grant in the boxes
-// namespace, every box pod and Secret the engine made there and the
-// operator's ConfigMap, deleting each where remove is set (the grant first,
-// so the engine makes nothing more there), and names them. An object of the
-// grant's or the ConfigMap's name that is not the operator's is not its to
-// remove. A pod already being deleted is not deleted again.
-func (r *CompanyReconciler) boxPodsLeft(ctx context.Context, boxes string, remove bool) ([]boxLeft, error) {
-	var left []boxLeft
-	drop := func(kind string, obj client.Object, node string) error {
-		left = append(left, boxLeft{
-			name: kind + " " + obj.GetName(), node: node, deletedAt: obj.GetDeletionTimestamp(), finalizers: obj.GetFinalizers(),
-		})
+// deleteBoxObject is a drop for boxPodsLeft and dropControlled: it notes
+// what it is handed into left, where left is not nil, and, where remove is
+// set and it is not already being deleted, deletes it by its UID.
+func (r *CompanyReconciler) deleteBoxObject(
+	ctx context.Context, left *[]boxLeft, remove bool,
+) func(kind string, obj client.Object, node string) error {
+	return func(kind string, obj client.Object, node string) error {
+		if left != nil {
+			*left = append(*left, boxLeft{
+				name: kind + " " + obj.GetName(), node: node, deletedAt: obj.GetDeletionTimestamp(), finalizers: obj.GetFinalizers(),
+			})
+		}
 		if !remove || obj.GetDeletionTimestamp() != nil {
 			return nil
 		}
 		uid := obj.GetUID()
 		if err := client.IgnoreNotFound(r.Delete(ctx, obj, client.Preconditions{UID: &uid})); err != nil {
-			return fmt.Errorf("deleting %s %s/%s: %w", kind, boxes, obj.GetName(), err)
+			return fmt.Errorf("deleting %s %s/%s: %w", kind, obj.GetNamespace(), obj.GetName(), err)
 		}
 		return nil
 	}
-	if err := r.dropOperatorObject(ctx, boxes, rbacv1.SchemeGroupVersion.WithKind("RoleBinding"), BoxEngineRole, drop); err != nil {
+}
+
+// boxPodsLeft reads, from the API server, the Company's grant and every box
+// pod and Secret the engine made, deleting each where remove is set (the
+// grant first, so the engine makes nothing more), and names them. A
+// RoleBinding of the grant's name that is not the Company's is not its to
+// remove. A pod already being deleted is not deleted
+// again.
+func (r *CompanyReconciler) boxPodsLeft(ctx context.Context, c *crewletaiv1alpha1.Company, remove bool) ([]boxLeft, error) {
+	var left []boxLeft
+	drop := r.deleteBoxObject(ctx, &left, remove)
+	if err := r.dropControlled(ctx, c, roleBindingGVK, BoxEngineRole, drop); err != nil {
 		return nil, err
 	}
 	// Whole pods, for the node each was placed on.
 	pods := &corev1.PodList{}
-	if err := r.APIReader.List(ctx, pods, client.InNamespace(boxes), boxSelector); err != nil {
-		return nil, fmt.Errorf("listing the box Pods in %s: %w", boxes, err)
+	if err := r.APIReader.List(ctx, pods, client.InNamespace(c.Namespace), boxSelector); err != nil {
+		return nil, fmt.Errorf("listing the box Pods in %s: %w", c.Namespace, err)
 	}
 	for i := range pods.Items {
 		if err := drop("Pod", &pods.Items[i], pods.Items[i].Spec.NodeName); err != nil {
@@ -556,8 +644,8 @@ func (r *CompanyReconciler) boxPodsLeft(ctx context.Context, boxes string, remov
 	}
 	secrets := &metav1.PartialObjectMetadataList{}
 	secrets.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("SecretList"))
-	if err := r.APIReader.List(ctx, secrets, client.InNamespace(boxes), boxSelector); err != nil {
-		return nil, fmt.Errorf("listing the box Secrets in %s: %w", boxes, err)
+	if err := r.APIReader.List(ctx, secrets, client.InNamespace(c.Namespace), boxSelector); err != nil {
+		return nil, fmt.Errorf("listing the box Secrets in %s: %w", c.Namespace, err)
 	}
 	for i := range secrets.Items {
 		obj := &secrets.Items[i]
@@ -566,41 +654,37 @@ func (r *CompanyReconciler) boxPodsLeft(ctx context.Context, boxes string, remov
 			return nil, err
 		}
 	}
-	if err := r.dropOperatorObject(ctx, boxes, corev1.SchemeGroupVersion.WithKind("ConfigMap"), boxShapeName,
-		drop); err != nil {
-		return nil, err
-	}
 	return left, nil
 }
 
-// dropOperatorObject hands drop the object of gvk and name in the boxes
-// namespace, read from the API server, where it is the operator's.
-func (r *CompanyReconciler) dropOperatorObject(
-	ctx context.Context, boxes string, gvk schema.GroupVersionKind, name string,
+// dropControlled hands drop the object of gvk and name in the Company's
+// namespace, read from the API server, where the Company controls it.
+func (r *CompanyReconciler) dropControlled(
+	ctx context.Context, c *crewletaiv1alpha1.Company, gvk schema.GroupVersionKind, name string,
 	drop func(kind string, obj client.Object, node string) error,
 ) error {
 	obj := &metav1.PartialObjectMetadata{}
 	obj.SetGroupVersionKind(gvk)
-	err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: boxes, Name: name}, obj)
+	err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: c.Namespace, Name: name}, obj)
 	switch {
 	case apierrors.IsNotFound(err):
 		return nil
 	case err != nil:
-		return fmt.Errorf("reading %s %s/%s: %w", gvk.Kind, boxes, name, err)
-	case obj.Labels[managedByLabel] != FieldOwner:
+		return fmt.Errorf("reading %s %s/%s: %w", gvk.Kind, c.Namespace, name, err)
+	case !metav1.IsControlledBy(obj, c):
 		return nil
 	}
 	return drop(gvk.Kind, obj, "")
 }
 
-// sweepBoxPods deletes, in the boxes namespace, the box pods whose engine
-// left them (boxPodExpired) and the Secrets of box pods that finished
+// sweepBoxPods deletes, in the namespace, the box pods whose engine left them
+// (boxPodExpired) and the Secrets of box pods that finished
 // boxFinishedSecretTTL ago, each by its UID. A deleted pod's Secret goes with
 // it, through its owner reference.
-func (r *CompanyReconciler) sweepBoxPods(ctx context.Context, boxes string) error {
+func (r *CompanyReconciler) sweepBoxPods(ctx context.Context, namespace string) error {
 	pods := &corev1.PodList{}
-	if err := r.APIReader.List(ctx, pods, client.InNamespace(boxes), boxSelector); err != nil {
-		return fmt.Errorf("listing the box pods in %s: %w", boxes, err)
+	if err := r.APIReader.List(ctx, pods, client.InNamespace(namespace), boxSelector); err != nil {
+		return fmt.Errorf("listing the box pods in %s: %w", namespace, err)
 	}
 	now := r.now()
 	finished := map[types.UID]bool{}
@@ -614,7 +698,7 @@ func (r *CompanyReconciler) sweepBoxPods(ctx context.Context, boxes string) erro
 		}
 		uid := pod.UID
 		if err := client.IgnoreNotFound(r.Delete(ctx, pod, client.Preconditions{UID: &uid})); err != nil {
-			return fmt.Errorf("deleting box pod %s/%s: %w", boxes, pod.Name, err)
+			return fmt.Errorf("deleting box pod %s/%s: %w", namespace, pod.Name, err)
 		}
 	}
 	if len(finished) == 0 {
@@ -623,8 +707,8 @@ func (r *CompanyReconciler) sweepBoxPods(ctx context.Context, boxes string) erro
 	// Metadata alone: the sweep never reads a run's environment.
 	secrets := &metav1.PartialObjectMetadataList{}
 	secrets.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("SecretList"))
-	if err := r.APIReader.List(ctx, secrets, client.InNamespace(boxes), boxSelector); err != nil {
-		return fmt.Errorf("listing the box Secrets in %s: %w", boxes, err)
+	if err := r.APIReader.List(ctx, secrets, client.InNamespace(namespace), boxSelector); err != nil {
+		return fmt.Errorf("listing the box Secrets in %s: %w", namespace, err)
 	}
 	for i := range secrets.Items {
 		secret := &secrets.Items[i]
@@ -636,7 +720,7 @@ func (r *CompanyReconciler) sweepBoxPods(ctx context.Context, boxes string) erro
 		secret.SetGroupVersionKind(secretGVK)
 		uid := secret.UID
 		if err := client.IgnoreNotFound(r.Delete(ctx, secret, client.Preconditions{UID: &uid})); err != nil {
-			return fmt.Errorf("deleting box Secret %s/%s: %w", boxes, secret.Name, err)
+			return fmt.Errorf("deleting box Secret %s/%s: %w", namespace, secret.Name, err)
 		}
 	}
 	return nil
@@ -716,14 +800,18 @@ func withBoxEngineToken(
 		WithMountPath(kubeAPIAccessDir).WithReadOnly(true))
 }
 
+// boxPodsPeer is every box pod of the namespace, by the labels the engine
+// gives each.
+func boxPodsPeer() *networkingv1ac.NetworkPolicyPeerApplyConfiguration {
+	return networkingv1ac.NetworkPolicyPeer().WithPodSelector(metav1ac.LabelSelector().WithMatchLabels(boxLabels))
+}
+
 // boxPodsEgress admits an engine pod of a class with box pods to the API
 // server's endpoints, through which it starts its boxes and runs every command
 // in them (pods/exec), so it never connects to a box itself; nothing for a
 // class without box pods.
-func boxPodsEgress(
-	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
-) []*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration {
-	if !render.UsesBoxPods(class) || c.Status.Namespaces.Boxes == "" {
+func boxPodsEgress(class *crewletaiv1alpha1.EngineClass) []*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration {
+	if !render.UsesBoxPods(class) {
 		return nil
 	}
 	api := &class.Spec.BoxPods.APIServer
@@ -731,12 +819,95 @@ func boxPodsEgress(
 	for _, block := range api.CIDRs {
 		endpoints = append(endpoints, networkingv1ac.NetworkPolicyPeer().WithIPBlock(networkingv1ac.IPBlock().WithCIDR(block)))
 	}
+	port := api.Port
+	if port == 0 {
+		port = defaultAPIServerPort
+	}
 	return []*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration{
-		networkingv1ac.NetworkPolicyEgressRule().WithPorts(tcpPort(cmp.Or(api.Port, defaultAPIServerPort))).
-			WithTo(endpoints...),
+		networkingv1ac.NetworkPolicyEgressRule().WithPorts(tcpPort(port)).WithTo(endpoints...),
 	}
 }
 
 // defaultAPIServerPort is the API server endpoints' port where a class
 // leaves it unset, as the API defaults it.
 const defaultAPIServerPort int32 = 443
+
+// boxesPolicy holds the box pods, selected by the labels the engine gives
+// each, to the cluster's DNS, their engine's public port and boxEgress alone,
+// never one another, the engine's other ports or the rest of the cluster, and
+// admits nothing to them: the engine drives each box through the API
+// server's pods/exec, never by connecting to it. The class's networkPolicy
+// Isolated, which box pods require, keeps every engine policy from selecting
+// a box.
+func boxesPolicy(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) *networkingv1ac.NetworkPolicyApplyConfiguration {
+	settings := &class.Spec.BoxPods
+	dns := settings.DNS
+	if len(dns) == 0 {
+		dns = []crewletaiv1alpha1.NetworkPolicyPeer{defaultDNSPeer}
+	}
+	resolvers := make([]*networkingv1ac.NetworkPolicyPeerApplyConfiguration, 0, len(dns))
+	for i := range dns {
+		resolvers = append(resolvers, peerOf(&dns[i]))
+	}
+	outside := boxEgress(&class.Spec.NetworkPolicy.Egress, &settings.Egress, settings.APIServer.CIDRs)
+	egress := make([]*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration, 0, 2+len(outside))
+	egress = append(egress,
+		dnsEgress().WithTo(resolvers...),
+		networkingv1ac.NetworkPolicyEgressRule().
+			WithPorts(tcpPort(render.PublicPort)).
+			WithTo(networkingv1ac.NetworkPolicyPeer().
+				WithPodSelector(metav1ac.LabelSelector().WithMatchLabels(selectorFor(c, componentData)))))
+	return networkingv1ac.NetworkPolicy(boxesPolicyName, c.Namespace).
+		WithLabels(labelsFor(c, componentBoxes)).
+		WithOwnerReferences(ownerReference(c)).
+		WithSpec(networkingv1ac.NetworkPolicySpec().
+			WithPodSelector(metav1ac.LabelSelector().WithMatchLabels(boxLabels)).
+			WithPolicyTypes(networkingv1.PolicyTypeIngress, networkingv1.PolicyTypeEgress).
+			WithEgress(append(egress, outside...)...))
+}
+
+// boxEgress is where a box may connect outside the cluster: every address of
+// a family the class's and the boxes' exceptCIDRs name a block of, but those
+// blocks, the cloud metadata endpoint and the API server's endpoints
+// (apiServer), so a box never reaches the API server its engine starts it
+// through; and the boxes' egress.to. A family neither list names is closed:
+// its "everything" would include the cluster's own networks of that family,
+// which no list keeps out; the API server's endpoints open no family of their
+// own.
+func boxEgress(
+	class, boxes *crewletaiv1alpha1.NetworkPolicyEgress, apiServer []string,
+) []*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration {
+	except := slices.Concat(class.ExceptCIDRs, boxes.ExceptCIDRs)
+	kept := slices.Clone(except)
+	for _, block := range apiServer {
+		if !slices.Contains(kept, block) {
+			kept = append(kept, block)
+		}
+	}
+	var peers []*networkingv1ac.NetworkPolicyPeerApplyConfiguration
+	for _, family := range []struct {
+		ipv6 bool
+		any  string
+	}{{false, anyIPv4}, {true, anyIPv6}} {
+		named := slices.ContainsFunc(except, func(block string) bool {
+			prefix, err := netip.ParsePrefix(block)
+			return err == nil && prefix.Addr().Is6() == family.ipv6
+		})
+		if named {
+			peers = append(peers, networkingv1ac.NetworkPolicyPeer().WithIPBlock(networkingv1ac.IPBlock().
+				WithCIDR(family.any).WithExcept(exceptCIDRs(kept, family.ipv6)...)))
+		}
+	}
+	var rules []*networkingv1ac.NetworkPolicyEgressRuleApplyConfiguration
+	if len(peers) > 0 {
+		rules = append(rules, networkingv1ac.NetworkPolicyEgressRule().WithTo(peers...))
+	}
+	if len(boxes.To) > 0 {
+		to := make([]*networkingv1ac.NetworkPolicyPeerApplyConfiguration, 0, len(boxes.To))
+		for i := range boxes.To {
+			to = append(to, peerOf(&boxes.To[i]))
+		}
+		rules = append(rules, networkingv1ac.NetworkPolicyEgressRule().WithTo(to...))
+	}
+	return rules
+}

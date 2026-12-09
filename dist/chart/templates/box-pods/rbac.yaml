@@ -1,0 +1,84 @@
+{{- /*
+Written by hand, as tenant-provisioner/ is: kustomize has no opt-in switch
+for the chart generator to turn into one. The same as config/box-pods's
+role.yaml and box_engine_role.yaml (ADR-0016): the manager's rights to keep
+the box pods' quota and box shape in a company's namespace and to bind
+crewlet-box-engine there, which only an EngineClass with boxPods needs, and
+that role. The manager-writes admission policy holds those writes to the one
+object of each name.
+
+crewlet-box-engine keeps its name whatever the release is called: the
+operator binds it by that name, and the box pods contract names it.
+*/ -}}
+{{- if .Values.boxPods.enabled }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    app.kubernetes.io/name: {{ include "crewlet-operator.name" . }}
+    helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version | replace "+" "_" }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  name: {{ include "crewlet-operator.resourceName" (dict "suffix" "box-pods" "context" $) }}
+rules:
+- apiGroups: [""]
+  resources: [resourcequotas]
+  verbs: [create, patch, delete]
+- apiGroups: [rbac.authorization.k8s.io]
+  resources: [rolebindings]
+  verbs: [get, create, patch, delete]
+- apiGroups: [rbac.authorization.k8s.io]
+  resources: [clusterroles]
+  resourceNames: [crewlet-box-engine]
+  verbs: [bind]
+- apiGroups: [""]
+  resources: [configmaps]
+  verbs: [get, create, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    app.kubernetes.io/name: {{ include "crewlet-operator.name" . }}
+    helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version | replace "+" "_" }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  name: {{ include "crewlet-operator.resourceName" (dict "suffix" "box-pods" "context" $) }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "crewlet-operator.resourceName" (dict "suffix" "box-pods" "context" $) }}
+subjects:
+- kind: ServiceAccount
+  name: {{ include "crewlet-operator.serviceAccountName" . }}
+  namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    app.kubernetes.io/name: {{ include "crewlet-operator.name" . }}
+    helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version | replace "+" "_" }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  name: crewlet-box-engine
+rules:
+- apiGroups: [""]
+  resources: [pods]
+  verbs: [get, list, watch, create, delete]
+# The engine runs every command, read and write in a box over exec, which an
+# API server authorises as a create over WebSocket and SPDY alike.
+- apiGroups: [""]
+  resources: [pods/exec]
+  verbs: [create]
+# Each box's run environment, which goes with its pod: the engine writes it
+# and never reads it back.
+- apiGroups: [""]
+  resources: [secrets]
+  verbs: [create]
+# The box pods' resource metrics, which the engine lists to count each box's
+# CPU and memory.
+- apiGroups: [metrics.k8s.io]
+  resources: [pods]
+  verbs: [list]
+{{- end }}

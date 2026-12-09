@@ -19,7 +19,7 @@ import (
 	"github.com/crewlet/crewlet-operator/internal/render"
 )
 
-// THE BOXES NOTICE (ADR-0014). While the box budget or the box limit closes a
+// THE BOXES NOTICE (ADR-0014). While the box limit closes a
 // company's boxes quota, the engine holds a run that needs a box as it holds
 // one the quota has no room for, and says nothing of why. So the operator
 // tells the company's members, with one notice of its own on the engine's
@@ -53,22 +53,16 @@ const boxesNoticeHeld = " No new box starts until boxes open again: runs already
 
 // boxesNotice is the notice the operator shows c's members while j closes
 // its boxes quota, nil while j leaves it open. Its words name only what moves
-// with the judgement itself (the reason, the budget, the limit and its
+// with the judgement itself (the reason, the limit and its
 // ceilings), never the charges that move each minute, so it is written when
-// the quota closes or the budget or the limit moves, not on every look.
-func boxesNotice(c *crewletaiv1alpha1.Company, j *boxBudgetJudgement) *engine.Notice {
+// the quota closes or the limit moves, not on every look.
+func boxesNotice(c *crewletaiv1alpha1.Company, j *boxLimitJudgement) *engine.Notice {
 	if !j.closed {
 		return nil
 	}
 	const paused = "Agent work that needs a box is paused"
 	var title, why string
 	switch j.reason {
-	case crewletaiv1alpha1.ReasonBudgetSpent:
-		title = paused + ": the box budget is spent"
-		why = fmt.Sprintf("The company's box budget, %d when last read, has no room left for another box.", j.left)
-	case crewletaiv1alpha1.ReasonBudgetUnjudged:
-		title = paused + ": the box budget cannot be checked"
-		why = "What is left of the company's box budget cannot be checked now."
 	case crewletaiv1alpha1.ReasonLimitReached:
 		title = paused + ": the box limit admits no box"
 		why = "The company's box limit admits no box."
@@ -92,7 +86,7 @@ func boxesNotice(c *crewletaiv1alpha1.Company, j *boxBudgetJudgement) *engine.No
 // as fit, then how many more there are, and when their figures were read.
 // Every byte is one the engine stores as one: names are a-z, 0-9, `_` and
 // `-`, figures digits.
-func ceilingsSaid(j *boxBudgetJudgement, room int) string {
+func ceilingsSaid(j *boxLimitJudgement, room int) string {
 	if len(j.ceilings) == 0 {
 		return ""
 	}
@@ -201,13 +195,13 @@ func sameNotice(a, b *engine.Notice) bool {
 	return a.Same(b)
 }
 
-// recordBoxes writes j onto c's status (recordBoxBudget) and keeps the
+// recordBoxes writes j onto c's status (recordBoxLimit) and keeps the
 // operator's notice to it under class, c's governing class; while j closes
 // the quota, BoxesOpen also says whether the members are told why.
 func (r *CompanyReconciler) recordBoxes(
-	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, j *boxBudgetJudgement,
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, j *boxLimitJudgement,
 ) {
-	recordBoxBudget(c, j)
+	recordBoxLimit(c, j)
 	want := boxesNotice(c, j)
 	state := r.keepBoxesNotice(ctx, c, class, want)
 	condition := meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionBoxesOpen)

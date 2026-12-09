@@ -35,7 +35,7 @@ func sandboxOf(t *testing.T, doc *Document) map[string]any {
 
 // TestBoxPodsPlaceEveryRunInTheKubernetesCell holds the document of a
 // company whose class sets boxPods to placing every run in the kubernetes
-// cell: the cell as the default, the Company's boxes namespace, the class's
+// cell: the cell as the default, the Company's own namespace, the class's
 // pod shape, a size in the units the engine reads with memory rounded down,
 // and no local block, so no run can land on the engine pod. The executor
 // statement says where the box runs, and a class without boxPods keeps the
@@ -55,7 +55,7 @@ func TestBoxPodsPlaceEveryRunInTheKubernetesCell(t *testing.T) {
 	if err := yaml.Unmarshal([]byte(`
 default_run_in: kubernetes
 kubernetes:
-  namespace: co-solo-box
+  namespace: `+testNamespace+`
   image: registry.example.com/crewlet-box@sha256:3f1c9e2a4b5d6c7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e
   runtime_class: gvisor
   node_selector: {example.com/pool: boxes}
@@ -73,7 +73,7 @@ kubernetes:
 	}
 
 	for seat, e := range ExecutorOf(in) {
-		const says = "in a box pod the engine starts in Company solo's boxes namespace co-solo-box"
+		const says = "in a box pod the engine starts in Company solo's namespace " + testNamespace
 		if !strings.Contains(e.Message, says) {
 			t.Errorf("the executor statement on %s does not say %q: %s", seat, says, e.Message)
 		}
