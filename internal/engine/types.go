@@ -26,14 +26,6 @@ type ActiveConfig struct {
 	// names to make the next write conditional on it.
 	RevisionID string
 
-	// Epoch is the activation epoch the answering engine has applied, read
-	// from its /health. The engine serves no epoch beside the document, so
-	// this is read first, before the document: a write that lands between
-	// the two reads leaves Epoch behind RevisionID's activation, never ahead
-	// of it. A caller comparing it with an ApplyResult.Epoch therefore never
-	// concludes that a revision is running before it is.
-	Epoch int64
-
 	// Document is the fleet's company document as YAML, REDACTED: every
 	// credential the engine holds is "__redacted__", except one written as a
 	// whole ${VAR} reference, which names a credential without carrying it.

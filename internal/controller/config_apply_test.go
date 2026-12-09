@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
 	"github.com/crewlet/crewlet-operator/internal/engine"
+	"github.com/crewlet/crewlet-operator/internal/render"
 )
 
 // These tests drive verifyApplied with a fake engine that answers /health and
@@ -332,5 +334,55 @@ func TestConfigAppliedNeedsTheEnginesHealth(t *testing.T) {
 	}
 	if meta.IsStatusConditionTrue([]metav1.Condition{*run.configApplied}, crewletaiv1alpha1.ConditionConfigApplied) {
 		t.Error("ConfigApplied is True")
+	}
+}
+
+// TestTheToolsAreReadOnlyForAnIntegration: a company with no Integration has
+// no Healthy condition to decide, so the reconcile does not ask its engine
+// for the tools; one with an Integration does, and keeps the verdict.
+func TestTheToolsAreReadOnlyForAnIntegration(t *testing.T) {
+	var asked atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case healthPath:
+			_, _ = w.Write([]byte(health("ok", "serve", 1)))
+		case fleetRoute:
+			_, _ = w.Write([]byte(fleet(1, "r1", "ok", "")))
+		case "/integrations":
+			asked.Add(1)
+			_, _ = w.Write([]byte(`{"integrations":[],"tools":[{"key":"github","state":"connected","label":"connected"}]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+	eng := engine.New(server.URL, "token")
+	runOf := func(parts ...*part) *configRun {
+		return &configRun{
+			CompanyConfigReconciler: &CompanyConfigReconciler{},
+			company:                 &crewletaiv1alpha1.Company{Namespace: "ns", Name: fleetCompany},
+			class:                   &crewletaiv1alpha1.EngineClass{},
+			doc:                     &render.Document{YAML: []byte("name: Acme\n")},
+			parts:                   parts,
+		}
+	}
+
+	bare := runOf(&part{obj: &crewletaiv1alpha1.Seat{}})
+	if _, err := bare.readHealth(context.Background(), eng); err != nil {
+		t.Fatal(err)
+	}
+	if n := asked.Load(); n != 0 || bare.health != nil || bare.toolsErr != nil {
+		t.Errorf("a company without an Integration asked for the tools %d times (verdicts %v, error %v), want never",
+			n, bare.health, bare.toolsErr)
+	}
+
+	integrated := runOf(&part{obj: &crewletaiv1alpha1.Integration{}})
+	if _, err := integrated.readHealth(context.Background(), eng); err != nil {
+		t.Fatal(err)
+	}
+	if n := asked.Load(); n != 1 || integrated.health["github"].State != engine.IntegrationConnected {
+		t.Errorf("a company with an Integration asked for the tools %d times (verdicts %v), want once, read",
+			n, integrated.health)
 	}
 }
