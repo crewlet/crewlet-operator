@@ -85,61 +85,11 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	} else if keyring, keyringHeld, err = r.ensureKeyring(ctx, c, inVault); err != nil {
 		return 0, err
 	}
-	var tokens *corev1.Secret
-	var tokensHeld *held
-	if render.AdminTokensForbidden(class) {
-		// The template that still admits the operator's token is stopped
-		// on its record (keepWithdrawn), not on this Secret.
-		if err := r.deleteAdminTokens(ctx, c); err != nil {
-			return 0, err
-		}
-	} else if tokens, tokensHeld, err = r.ensureAPITokens(ctx, c, class); err != nil {
+	tokens, operate, credentialsHeld, err := r.reconcileCredentials(ctx, c, class)
+	if err != nil {
 		return 0, err
 	}
-	if !render.AdminTokensForbidden(class) {
-		if err := r.deleteControlled(ctx, c, secretGVK, companySeedSecretName(c)); err != nil {
-			return 0, err
-		}
-	}
-	publishes := render.PublishesAccessToken(class)
-	if tokens != nil && tokensHeld == nil {
-		tokensHeld = checkTokens(tokens, class)
-		if tokensHeld == nil && publishes {
-			if err := r.applyAPIAccess(ctx, c, tokens); err != nil {
-				return 0, err
-			}
-		}
-	}
-	hold := cmp.Or(keyringHeld, tokensHeld)
-	var operate *corev1.Secret
-	if render.OperateGranted(class) {
-		var operateHeld *held
-		operate, operateHeld, err = r.ensureOperateCredential(ctx, c, class)
-		if err != nil {
-			return 0, err
-		}
-		if operate != nil && operateHeld == nil && tokens != nil {
-			operateHeld = checkOperateCredential(operate, tokens)
-		}
-		hold = cmp.Or(hold, operateHeld)
-	} else {
-		// A credential the engine no longer holds the digest of opens
-		// nothing; one a platform supplies is its to keep.
-		if err := r.deleteControlled(ctx, c, secretGVK, operateSecretName(c)); err != nil {
-			return 0, err
-		}
-		if err := r.deleteOperatorSecret(ctx, c, operateSecretName(c)); err != nil {
-			return 0, err
-		}
-	}
-	c.Status.APIAccessSecretRef = crewletaiv1alpha1.SecretReference{}
-	if publishes {
-		c.Status.APIAccessSecretRef.Name = apiAccessSecretName(c)
-	} else if err := r.deleteControlledIn(ctx, c, secretGVK, c.Namespace, apiAccessSecretName(c)); err != nil {
-		// The token it holds no longer opens the engine once the data pods
-		// run without it (keepWithdrawn).
-		return 0, err
-	}
+	hold := cmp.Or(keyringHeld, credentialsHeld)
 	c.Status.Endpoints.API = apiURL(c)
 
 	platform, platformMissing, err := r.readPlatformValues(ctx, c, class)
@@ -195,6 +145,82 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	runtimeReady.ObservedGeneration = c.Generation
 	meta.SetStatusCondition(&c.Status.Conditions, runtimeReady)
 	return soonest(mail.requeue(), ctrl.Result{RequeueAfter: boxesAgain}, r.keyringRetry(c, keyringHeld)).RequeueAfter, nil
+}
+
+// reconcileCredentials writes the engine's API credentials as its class has them, and
+// status.apiAccessSecretRef: the API tokens, none under a class that forbids admin tokens, the
+// access token where the class publishes one, and the operate credential where it grants the
+// routes. tokens and operate are nil where there are none; hold is why the pods are held.
+func (r *CompanyReconciler) reconcileCredentials(
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+) (tokens, operate *corev1.Secret, hold *held, err error) {
+	tokens, tokensHeld, err := r.reconcileAPITokens(ctx, c, class)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	operate, operateHeld, err := r.reconcileOperateCredential(ctx, c, class, tokens)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	c.Status.APIAccessSecretRef = crewletaiv1alpha1.SecretReference{}
+	if render.PublishesAccessToken(class) {
+		c.Status.APIAccessSecretRef.Name = apiAccessSecretName(c)
+	} else if err := r.deleteControlledIn(ctx, c, secretGVK, c.Namespace, apiAccessSecretName(c)); err != nil {
+		// The token it holds no longer opens the engine once the data pods
+		// run without it (keepWithdrawn).
+		return nil, nil, nil, err
+	}
+	return tokens, operate, cmp.Or(tokensHeld, operateHeld), nil
+}
+
+// reconcileAPITokens returns the engine's API tokens Secret, checked, and publishes the access
+// token where the class does. Under a class that forbids admin tokens there is none: the one the
+// operator made is deleted, and the company seed the data pods boot from is kept, which is
+// deleted under any other class.
+func (r *CompanyReconciler) reconcileAPITokens(
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+) (*corev1.Secret, *held, error) {
+	if render.AdminTokensForbidden(class) {
+		// The template that still admits the operator's token is stopped
+		// on its record (keepWithdrawn), not on this Secret.
+		return nil, nil, r.deleteAdminTokens(ctx, c)
+	}
+	if err := r.deleteControlled(ctx, c, secretGVK, companySeedSecretName(c)); err != nil {
+		return nil, nil, err
+	}
+	tokens, hold, err := r.ensureAPITokens(ctx, c, class)
+	if err != nil || tokens == nil || hold != nil {
+		return tokens, hold, err
+	}
+	if hold := checkTokens(tokens, class); hold != nil {
+		return tokens, hold, nil
+	}
+	if render.PublishesAccessToken(class) {
+		if err := r.applyAPIAccess(ctx, c, tokens); err != nil {
+			return nil, nil, err
+		}
+	}
+	return tokens, nil, nil
+}
+
+// reconcileOperateCredential returns the engine's operate credential Secret, checked against
+// tokens (nil for none), where the class grants the operate routes, and deletes the one the
+// operator made where it grants none: a credential the engine no longer holds the digest of
+// opens nothing, and one a platform supplies is its to keep.
+func (r *CompanyReconciler) reconcileOperateCredential(
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, tokens *corev1.Secret,
+) (*corev1.Secret, *held, error) {
+	if !render.OperateGranted(class) {
+		if err := r.deleteControlled(ctx, c, secretGVK, operateSecretName(c)); err != nil {
+			return nil, nil, err
+		}
+		return nil, nil, r.deleteOperatorSecret(ctx, c, operateSecretName(c))
+	}
+	operate, hold, err := r.ensureOperateCredential(ctx, c, class)
+	if err != nil || operate == nil || hold != nil || tokens == nil {
+		return operate, hold, err
+	}
+	return operate, checkOperateCredential(operate, tokens), nil
 }
 
 // workloadInputs is what the data pods are started from, as
