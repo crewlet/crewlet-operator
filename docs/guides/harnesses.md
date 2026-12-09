@@ -616,6 +616,8 @@ Grok runner runs exactly 2.0.15: a box with an older release is refused by
 name before the run starts, and a newer one runs but never continues a
 session, so pin 2.0.15
 ([Crewlet's Grok Build runner](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#grok-build)).
+It runs Cursor's agent harness underneath: to run Cursor's agent, set
+`harness: Grok`.
 xAI serves each release by its version with its SHA-256 beside it; the
 SHA-256s below are the ones xAI publishes for 2.0.15, pinned so a changed file
 is refused. On its first run in a home the binary unpacks a 387 MB runtime
@@ -961,62 +963,6 @@ spec:
     image: <your registry>/crewlet-pi@sha256:<digest>   # crewlet <commit>
 ```
 
-### Cursor Agent
-
-Cursor Agent ships as one package per platform, with its own `node` and
-`rg`, and Crewlet's Cursor Agent runner runs exactly 2026.11.22-e9042b2: a box
-with an older release is refused, and a newer one runs but never continues a
-session, so pin that release. It is never installed from npm. Cursor's install
-script names each release's package but no checksum, so the recipe pins the
-SHA-256 of each platform's package as downloaded; Dependabot cannot bump it,
-and a new release is measured before its pin moves:
-
-```dockerfile
-# The engine image you run, by digest, and Cursor Agent 2026.11.22-e9042b2,
-# the release the runner runs, with its package's SHA-256 per architecture.
-ARG ENGINE_IMAGE
-ARG CURSOR_VERSION=2026.11.22-e9042b2
-
-# The fetch needs curl, which the engine image does not ship.
-FROM ${ENGINE_IMAGE} AS cursor-agent
-ARG CURSOR_VERSION
-USER root
-RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates
-RUN set -eu; \
-    case "$(dpkg --print-architecture)" in \
-      amd64) a=x64; s=7663b1c5d1b56e095ef8e23bef38d66df6cfd665c4873470214e0e411f0f97b3 ;; \
-      arm64) a=arm64; s=7b7dd0020fb9a2a9e1e7e3f39e2f9f512d1dd9577174ecda8aa82ac31dbc9565 ;; \
-    esac; \
-    curl -fsSL --retry 5 --retry-all-errors -o /cursor.tgz \
-      "https://downloads.cursor.com/lab/${CURSOR_VERSION}/linux/${a}/agent-cli-package.tar.gz"; \
-    echo "$s  /cursor.tgz" | sha256sum -c -; \
-    mkdir -p /opt/cursor-agent && tar -xzf /cursor.tgz -C /opt/cursor-agent --strip-components=1
-
-# The package stays whole: its launcher runs the node beside it, which the
-# runner's helper runs on too, and PATH reaches it by a symlink.
-FROM ${ENGINE_IMAGE}
-COPY --from=cursor-agent /opt/cursor-agent /opt/cursor-agent
-USER root
-RUN ln -s /opt/cursor-agent/cursor-agent /usr/local/bin/cursor-agent
-USER crewlet
-```
-
-The package is about 540 MB unpacked. Build it from the engine image, and name
-it in the class:
-
-```yaml
-# EngineClass with-cursor-agent, excerpt
-spec:
-  engine:
-    image: <your registry>/crewlet-cursor-agent@sha256:<digest>   # crewlet <commit>
-```
-
-A `CursorAgent` provider signs in with its Cursor login or a Cursor account's
-key (`auth.mode: APIKey`, `CURSOR_API_KEY`). `webTools: Denied` is refused:
-Cursor has no setting that turns its web tools off (Crewlet's [Cursor
-Agent](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#cursor-agent)
-runner).
-
 ## Signing in
 
 A subscription login is made at a terminal, by `crewlet llm login` or the
@@ -1045,7 +991,6 @@ can fall behind it):
 | `Codex` | no | `CODEX_API_KEY` | no | no | yes | yes, on any sign-in |
 | `GeminiCLI` | no | `GEMINI_API_KEY` | no | `GOOGLE_GENAI_USE_VERTEXAI` in `env`, for Vertex AI | yes | yes, on any sign-in |
 | `QwenCode` | no | `OPENAI_API_KEY`, with `--auth-type openai`: DashScope's key by default, or another OpenAI-compatible service's with its `OPENAI_BASE_URL` in `env` | no | no | yes: its Qwen subscription login, `.qwen/subscription_credentials.json`, run with `--auth-type qwen-subscription`, **not measured against Qwen's service** | yes, on any sign-in |
-| `CursorAgent` | no | `CURSOR_API_KEY`, a Cursor account's API key | no | no | yes | yes, on any sign-in |
 | `Copilot` | no | `COPILOT_GITHUB_TOKEN`, the first of the three variables it reads, ahead of `GH_TOKEN` and `GITHUB_TOKEN` | no | `GH_TOKEN` or `GITHUB_TOKEN` in `env` | yes | yes, on any sign-in |
 | `Grok` | no | `XAI_API_KEY` | no | no | yes | yes, on any sign-in |
 | `MuseCode` | no | `META_API_KEY`, a metered Model API key | no | no | yes | yes, on any sign-in |
@@ -1081,8 +1026,8 @@ Subscription provider that names neither is refused, with one exception:
   `Subscription` without a bundle.
 
 `env` may never set the harness's own token or key variable, the ones the table
-names (`ANTHROPIC_API_KEY` for `ClaudeCode`, `CURSOR_API_KEY` for
-`CursorAgent`, and so on), in any auth mode: `auth` owns them, and whether a
+names (`ANTHROPIC_API_KEY` for `ClaudeCode`, `CODEX_API_KEY` for `Codex`,
+and so on), in any auth mode: `auth` owns them, and whether a
 value in `env` reached the harness would turn on the mode and on what else holds
 a credential, so the engine refuses the document and the API server refuses
 the provider first. Another harness's variable is no such conflict:
@@ -1115,7 +1060,6 @@ its message and this table to the engine's lists:
 | `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_DISABLE_CLAUDE_MDS`, `CLAUDE_CODE_DISABLE_AUTO_MEMORY` | `ClaudeCode` |
 | `CODEX_HOME`, `CODEX_SQLITE_HOME` | `Codex` |
 | `OPENCODE_CONFIG_DIR`, `OPENCODE_CONFIG_PROJECT_DISABLE` | `OpenCode` |
-| `CURSOR_CONFIG_DIR` | `CursorAgent` |
 | `KIMI_CODE_HOME` | `KimiCode` |
 | `HERMES_HOME` | `Hermes` |
 | `PI_CODING_AGENT_DIR` | `Pi` |
@@ -1280,12 +1224,9 @@ seat pod too.
 `auth.mode: APIKey` gives the harness the key of `auth.apiKeySecretRef` instead,
 billing the metered account: Claude Code on an Anthropic API key, Codex on an
 OpenAI one. Crewlet hands the key over in the variable the harness's profile
-names, and in Crewlet's `main` nine name one (the table above); for the
-others the key would reach nothing, so the engine refuses the mode for them
-and the API server refuses it first. Hermes, Pi and OpenCode take their
-model provider's key in `env` instead.
-`CursorAgent`'s key is a Cursor account's API key, from the Cursor
-dashboard, not a model provider's.
+names (the table above); where it names none the key would reach nothing, so
+the engine refuses the mode and the API server refuses it first. Hermes, Pi
+and OpenCode take their model provider's key in `env` instead.
 
 ```yaml
 apiVersion: crewlet.ai/v1alpha1
@@ -1598,8 +1539,8 @@ The API admits each harness's own levels: `low`, `medium`, `high`, `xhigh` or
 `max`, `ultra` or `persistent` on `Codex`; `none`, `minimal`, `low`, `medium`,
 `high`, `xhigh` or `max` on `OpenCode`, `Copilot` and `Grok`; those and `ultra`
 on `Hermes`; `minimal` to `max` on `MuseCode`; `low` to `max` on `KimiCode`; and `off`, `minimal`, `low`,
-`medium`, `high`, `xhigh` or `max` on `Pi`. `GeminiCLI`, `QwenCode` and
-`CursorAgent` have no setting Crewlet passes, and refuse it. Crewlet also
+`medium`, `high`, `xhigh` or `max` on `Pi`. `GeminiCLI` and `QwenCode` have no
+setting Crewlet passes, and refuse it. Crewlet also
 refuses a level a Claude model runs without, such as any level on
 `claude-haiku-4-5`, and reports it on the provider. Crewlet's
 [models guide](https://github.com/crewlet/crewlet/blob/main/docs/concepts/llm-backends.md#reasoning-effort)

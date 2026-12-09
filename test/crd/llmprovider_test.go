@@ -154,7 +154,6 @@ func TestLLMProviderEffortValidation(t *testing.T) {
 		{name: "ultra on OpenCode is refused", mutate: openCode("ultra"), want: msgEffort},
 		{name: "persistent on OpenCode is refused", mutate: openCode("persistent"), want: msgEffort},
 		{name: "any level on Gemini CLI is refused", mutate: effort(v1.HarnessGeminiCLI, "high"), want: msgEffort},
-		{name: "any level on Cursor is refused", mutate: effort(v1.HarnessCursorAgent, "high"), want: msgEffort},
 	})
 }
 
@@ -389,16 +388,6 @@ func TestLLMProviderSignInValidation(t *testing.T) {
 			want: msgHarnessToken,
 		},
 		{
-			// Crewlet's cursor-agent profile names CURSOR_API_KEY, a
-			// Cursor account's key.
-			name: "CursorAgent on a metered key is accepted",
-			mutate: func(p *v1.LLMProvider) {
-				p.Spec.Model = "auto"
-				p.Spec.Harness = v1.HarnessCursorAgent
-				p.Spec.Auth = metered
-			},
-		},
-		{
 			name: "auth mode APIKey for a harness with no key variable is refused",
 			mutate: func(p *v1.LLMProvider) {
 				p.Spec.Harness = v1.HarnessHermes
@@ -492,6 +481,13 @@ func TestLLMProviderSignInValidation(t *testing.T) {
 			name:   "Crewlet's custom profile is not offered",
 			mutate: func(p *v1.LLMProvider) { p.Spec.Harness = "Custom" },
 			want:   `Unsupported value: "Custom"`,
+		},
+		{
+			// Grok runs Cursor's agent harness underneath, so a harness of
+			// Cursor's own is not offered.
+			name:   "Cursor Agent is not offered",
+			mutate: func(p *v1.LLMProvider) { p.Spec.Harness = "CursorAgent" },
+			want:   `Unsupported value: "CursorAgent"`,
 		},
 	}
 	// The exception is the env sign-in harnesses' alone, so every other harness the

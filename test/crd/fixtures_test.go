@@ -76,15 +76,14 @@ type harnessVariable struct{ headless, key string }
 // TestHarnessSignInFollowsTheEngine reads them from the engine and fails
 // while this copy, which the rule's cases are built from, differs.
 var harnessVariables = map[v1.Harness]harnessVariable{
-	v1.HarnessClaudeCode:  {headless: "CLAUDE_CODE_OAUTH_TOKEN", key: envAnthropicKey},
-	v1.HarnessCodex:       {key: "CODEX_API_KEY"},
-	v1.HarnessGeminiCLI:   {key: "GEMINI_API_KEY"},
-	v1.HarnessQwenCode:    {key: envOpenAIKey},
-	v1.HarnessCursorAgent: {key: "CURSOR_API_KEY"},
-	v1.HarnessCopilot:     {key: "COPILOT_GITHUB_TOKEN"},
-	v1.HarnessGrok:        {key: "XAI_API_KEY"},
-	v1.HarnessMuseCode:    {key: "META_API_KEY"},
-	v1.HarnessKimiCode:    {key: "KIMI_MODEL_API_KEY"},
+	v1.HarnessClaudeCode: {headless: "CLAUDE_CODE_OAUTH_TOKEN", key: envAnthropicKey},
+	v1.HarnessCodex:      {key: "CODEX_API_KEY"},
+	v1.HarnessGeminiCLI:  {key: "GEMINI_API_KEY"},
+	v1.HarnessQwenCode:   {key: envOpenAIKey},
+	v1.HarnessCopilot:    {key: "COPILOT_GITHUB_TOKEN"},
+	v1.HarnessGrok:       {key: "XAI_API_KEY"},
+	v1.HarnessMuseCode:   {key: "META_API_KEY"},
+	v1.HarnessKimiCode:   {key: "KIMI_MODEL_API_KEY"},
 }
 
 // modelEnv are the variables each harness's profile reads its model from beside
@@ -113,13 +112,12 @@ var envSignIn = []v1.Harness{v1.HarnessHermes, v1.HarnessPi, v1.HarnessOpenCode}
 var (
 	homeIsolation    = []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "TMPDIR"}
 	harnessIsolation = map[v1.Harness][]string{
-		v1.HarnessClaudeCode:  {"CLAUDE_CONFIG_DIR", "CLAUDE_CODE_DISABLE_CLAUDE_MDS", "CLAUDE_CODE_DISABLE_AUTO_MEMORY"},
-		v1.HarnessCodex:       {"CODEX_HOME", "CODEX_SQLITE_HOME"},
-		v1.HarnessOpenCode:    {"OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_PROJECT_DISABLE"},
-		v1.HarnessCursorAgent: {"CURSOR_CONFIG_DIR"},
-		v1.HarnessKimiCode:    {"KIMI_CODE_HOME"},
-		v1.HarnessHermes:      {"HERMES_HOME"},
-		v1.HarnessPi:          {"PI_CODING_AGENT_DIR"},
+		v1.HarnessClaudeCode: {"CLAUDE_CONFIG_DIR", "CLAUDE_CODE_DISABLE_CLAUDE_MDS", "CLAUDE_CODE_DISABLE_AUTO_MEMORY"},
+		v1.HarnessCodex:      {"CODEX_HOME", "CODEX_SQLITE_HOME"},
+		v1.HarnessOpenCode:   {"OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_PROJECT_DISABLE"},
+		v1.HarnessKimiCode:   {"KIMI_CODE_HOME"},
+		v1.HarnessHermes:     {"HERMES_HOME"},
+		v1.HarnessPi:         {"PI_CODING_AGENT_DIR"},
 	}
 )
 
