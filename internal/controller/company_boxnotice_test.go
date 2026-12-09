@@ -175,17 +175,17 @@ func withEngineRunning(c *crewletaiv1alpha1.Company) *crewletaiv1alpha1.Company 
 	return c
 }
 
-// spentBudget and openBudget are judgements of c's box budget, short of one
-// box and with room for several.
-func spentBudget(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) *boxBudgetJudgement {
-	c.Spec.BoxBudget.Limit = new(int64(20000))
-	j := judgeBoxBudget(c, class, []corev1.Pod{runningBoxPod(10 * time.Minute)}, boxPodsTestNow)
+// closedLimit and openLimit are judgements of c's box limit, admitting no
+// box and admitting several.
+func closedLimit(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) *boxLimitJudgement {
+	c.Spec.BoxLimit = crewletaiv1alpha1.BoxLimit{Pods: new(int64(0)), ExpiresAt: &metav1.Time{Time: boxPodsTestNow.Add(time.Hour)}}
+	j := judgeBoxLimit(c, class, boxPodsTestNow)
 	return &j
 }
 
-func openBudget(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) *boxBudgetJudgement {
-	c.Spec.BoxBudget.Limit = new(int64(70000))
-	j := judgeBoxBudget(c, class, []corev1.Pod{runningBoxPod(10 * time.Minute)}, boxPodsTestNow)
+func openLimit(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) *boxLimitJudgement {
+	c.Spec.BoxLimit = crewletaiv1alpha1.BoxLimit{Pods: new(int64(3)), ExpiresAt: &metav1.Time{Time: boxPodsTestNow.Add(time.Hour)}}
+	j := judgeBoxLimit(c, class, boxPodsTestNow)
 	return &j
 }
 
@@ -214,9 +214,9 @@ func TestTheBoxesNoticeIsWrittenWhenTheQuotaClosesAndRemovedWhenItOpens(t *testi
 	clock := boxPodsTestNow
 	r := &CompanyReconciler{Engines: engines, Clock: func() time.Time { return clock }}
 	class := noticeClass()
-	c := withEngineRunning(budgetedCompany(0, 1000))
+	c := withEngineRunning(&crewletaiv1alpha1.Company{Namespace: boxPodsTestNamespace, Name: boxPodsTestCompany})
 
-	j := spentBudget(c, class)
+	j := closedLimit(c, class)
 	r.recordBoxes(ctx, c, class, j)
 	if !strings.Contains(boxesOpenMessage(c), "The company's members are shown why on the dashboard (notice "+
 		boxesNoticeID+").") {
@@ -248,7 +248,7 @@ func TestTheBoxesNoticeIsWrittenWhenTheQuotaClosesAndRemovedWhenItOpens(t *testi
 		t.Errorf("a look past the recheck read the record %d times and wrote it %d, want 2 and 1", reads, writes)
 	}
 
-	r.recordBoxes(ctx, c, class, openBudget(c, class))
+	r.recordBoxes(ctx, c, class, openLimit(c, class))
 	notices, people, _ = e.held()
 	if _, held := notices[boxesNoticeID]; held || notices["maint-2026-12-09"] != othersNotice || people != "25" {
 		t.Errorf("once the quota opens the record holds %v and max_people %s; want the other writer's notice alone",
@@ -274,8 +274,8 @@ func TestTheBoxesNoticeIsWrittenAgainFromAFreshReadWhenAnotherWriteLandsFirst(t 
 	e, engines := newLimitsEngine(t)
 	e.race = 1
 	r := &CompanyReconciler{Engines: engines, Clock: func() time.Time { return boxPodsTestNow }}
-	c := withEngineRunning(budgetedCompany(0, 1000))
-	r.recordBoxes(ctx, c, class, spentBudget(c, class))
+	c := withEngineRunning(&crewletaiv1alpha1.Company{Namespace: boxPodsTestNamespace, Name: boxPodsTestCompany})
+	r.recordBoxes(ctx, c, class, closedLimit(c, class))
 	notices, _, _ := e.held()
 	if _, _, refused := e.counts(); refused != 1 || notices[boxesNoticeID] == "" || notices["raced-5"] == "" {
 		t.Errorf("after %d refusals the record holds %v; want the operator's notice beside the one that raced it",
@@ -285,8 +285,8 @@ func TestTheBoxesNoticeIsWrittenAgainFromAFreshReadWhenAnotherWriteLandsFirst(t 
 	hammered, engines := newLimitsEngine(t)
 	hammered.race = boxesNoticeWrites
 	r = &CompanyReconciler{Engines: engines, Clock: func() time.Time { return boxPodsTestNow }}
-	c = withEngineRunning(budgetedCompany(0, 1000))
-	r.recordBoxes(ctx, c, class, spentBudget(c, class))
+	c = withEngineRunning(&crewletaiv1alpha1.Company{Namespace: boxPodsTestNamespace, Name: boxPodsTestCompany})
+	r.recordBoxes(ctx, c, class, closedLimit(c, class))
 	notices, _, _ = hammered.held()
 	if _, _, refused := hammered.counts(); refused != boxesNoticeWrites || notices[boxesNoticeID] != "" {
 		t.Errorf("a record another writer changed before each of %d writes was refused %d times and holds %v",
@@ -331,10 +331,10 @@ func TestBoxesOpenSaysWhyTheMembersAreNotTold(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			e, engines := newLimitsEngine(t)
 			class := noticeClass()
-			c := withEngineRunning(budgetedCompany(0, 1000))
+			c := withEngineRunning(&crewletaiv1alpha1.Company{Namespace: boxPodsTestNamespace, Name: boxPodsTestCompany})
 			tc.mutate(e, class, c)
 			r := &CompanyReconciler{Engines: engines, Clock: func() time.Time { return boxPodsTestNow }}
-			r.recordBoxes(ctx, c, class, spentBudget(c, class))
+			r.recordBoxes(ctx, c, class, closedLimit(c, class))
 			if !strings.Contains(boxesOpenMessage(c), "The company's members are "+tc.says) {
 				t.Errorf("BoxesOpen says %q, want it to say the members are %s", boxesOpenMessage(c), tc.says)
 			}
@@ -369,7 +369,7 @@ func TestAWithdrawalRemovesTheBoxesNotice(t *testing.T) {
 	class := noticeClass()
 	class.Spec.BoxPods = crewletaiv1alpha1.BoxPodsSettings{}
 	meta.SetStatusCondition(&c.Status.Conditions, metav1.Condition{Type: crewletaiv1alpha1.ConditionBoxesOpen,
-		Status: metav1.ConditionFalse, Reason: crewletaiv1alpha1.ReasonBudgetSpent})
+		Status: metav1.ConditionFalse, Reason: crewletaiv1alpha1.ReasonLimitReached})
 	shapeKept := func() bool {
 		t.Helper()
 		err := cluster.Get(ctx, client.ObjectKeyFromObject(shape), &corev1.ConfigMap{})

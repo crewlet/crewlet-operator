@@ -2,7 +2,7 @@
 
 - **Status:** accepted
 - **Authority:** `docs/reference/box-pods.md`, the contract with the engine;
-  `internal/controller`, `company_boxpods.go` and `company_boxbudget.go`;
+  `internal/controller`, `company_boxpods.go` and `company_boxlimit.go`;
   `internal/render`, `boxpods.go`; the API in
   `api/v1alpha1/boxpods_types.go`; the admission policies in
   `config/admission/manager_policy.yaml`,
@@ -149,7 +149,7 @@ to the boxes' bounds. The ResourceQuota `crewlet-boxes` is scoped
 `Terminating`: it counts only pods with `activeDeadlineSeconds`, which every
 box pod has and no engine pod does. Its `hard` is the class's
 `boxPods.quota` (pods, CPU and memory alone, which a scoped quota bounds),
-with its pods narrowed by a box budget or a box limit as ADR-0014 decides.
+with its pods narrowed by a box limit as ADR-0014 decides.
 The `manager-writes` policy holds every quota the manager writes to that
 name and scope. A box's size is the class's `boxPods.size`, written into the
 engine's document as its default and ceiling; the engine requests and limits
@@ -189,5 +189,5 @@ for a box. Scoping the quota by a priority class would need the platform to
 own a class for boxes; the `Terminating` scope needs nothing.
 
 This record does not decide how the platform isolates tenants beyond one
-namespace each, and leaves ADR-0014's budget, limit, notice, sweep, withdrawal
+namespace each, and leaves ADR-0014's limit, notice, sweep, withdrawal
 and finalizer decisions as they are.

@@ -1611,20 +1611,15 @@ are fixed, so one Company of a namespace may run box pods; a second reports
   admits nothing to a box. A box reaches the cluster's DNS, its engine's
   public port and addresses outside the cluster, and nothing else of the
   engine's, never another box or the API server.
-- **Quota and budget.** The ResourceQuota `crewlet-boxes`, `boxPods.quota`
+- **Quota and limit.** The ResourceQuota `crewlet-boxes`, `boxPods.quota`
   scoped to pods with a hard time limit (`Terminating`), which every box pod
   has and no engine pod does, bounds the boxes together and never the
-  engine. A Company may set `spec.boxBudget`, a limit and the rates of
-  meters on `status.usageTotals`; the operator judges it from those totals,
-  what live box pods may still cost to their time limits and what the quota
-  may have spent since the totals were read, and writes the figures to
-  `status.boxBudget`. It sizes the quota's pods to the boxes what is
-  available pays a whole run for; once that is none, or the budget cannot be
-  judged, it closes the quota to new boxes (`BoxesOpen=False`, `BudgetSpent`
-  or `BudgetUnjudged`), and running ones finish. A Company may
-  also set `spec.boxLimit`, a number of box pods with a lease that another
-  controller judges and renews; the quota holds to it, the narrower of the
-  two, and closes once the lease lapses (`LimitReached` or `LimitExpired`).
+  engine. A Company may set `spec.boxLimit`, a number of box pods with a
+  lease that another controller judges, from `status.usageTotals` or
+  anything else it counts, and renews. The quota holds to it, never past the
+  class's; a limit of no pods, or one whose lease lapsed, closes the quota to
+  new boxes (`BoxesOpen=False`, `LimitReached` or `LimitExpired`), and
+  running ones finish.
 - **Notice.** The engine holds a run a closed quota refuses as it holds one
   a full quota has no room for, and says nothing of why. So while the quota
   is closed the operator tells the company's members, with one

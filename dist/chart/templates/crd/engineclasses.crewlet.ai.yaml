@@ -893,7 +893,7 @@ spec:
                       ResourceQuota the operator keeps in the Company's namespace, scoped
                       to pods with activeDeadlineSeconds (Terminating), which every box pod
                       has and no engine pod does, so it counts the box pods and nothing the
-                      engine runs. A box budget or a box limit narrows its pods. A scoped
+                      engine runs. A box limit narrows its pods. A scoped
                       quota bounds pods, CPU and memory alone.
                     type: object
                     x-kubernetes-validations:

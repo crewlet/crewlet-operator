@@ -100,7 +100,7 @@ type BoxPodsSettings struct {
 	// ResourceQuota the operator keeps in the Company's namespace, scoped
 	// to pods with activeDeadlineSeconds (Terminating), which every box pod
 	// has and no engine pod does, so it counts the box pods and nothing the
-	// engine runs. A box budget or a box limit narrows its pods. A scoped
+	// engine runs. A box limit narrows its pods. A scoped
 	// quota bounds pods, CPU and memory alone.
 	// +required
 	// +kubebuilder:validation:XValidation:rule="self.all(k, k in ['pods', 'cpu', 'memory', 'requests.cpu', 'requests.memory', 'limits.cpu', 'limits.memory'])",message="quota may name pods, cpu, memory, requests.cpu, requests.memory, limits.cpu and limits.memory alone: a quota scoped to the box pods bounds nothing else"
@@ -241,93 +241,6 @@ type BoxPodsAPIServer struct {
 	Port int32 `json:"port,omitempty"`
 }
 
-// BoxBudget is a limit on what the company's box pods may cost, priced from
-// the engine's usage totals (status.usageTotals) at the budget's rates. The
-// operator closes the box pods' quota to new box pods once the
-// cost reaches the limit, counting what running box pods can still cost
-// and what the quota could have let start since the totals were read; boxes
-// already running finish. A budget narrows what the class's quota allows
-// and can never widen it. Whatever writes it keeps limit, rates and
-// remaining in step: the operator reads them as one.
-type BoxBudget struct {
-	// limit is the most the box pods may cost, in the unit the rates price
-	// in. A limit of 0 closes the boxes.
-	// +required
-	// +kubebuilder:validation:Minimum=0
-	Limit *int64 `json:"limit,omitempty"`
-
-	// rates price the engine's usage totals, one rate per meter. A meter
-	// with no rate costs nothing.
-	// +required
-	// +listType=map
-	// +listMapKey=meter
-	// +kubebuilder:validation:MinItems=1
-	// +kubebuilder:validation:MaxItems=16
-	Rates []BoxBudgetRate `json:"rates,omitempty"`
-
-	// remaining is what was left of limit at a reading of the engine's
-	// usage totals, from which the operator counts what the totals add
-	// since. Unset, every total of the current series counts against
-	// limit from zero. A reading of another source or epoch counts the
-	// current series from zero too, so whatever writes the budget rewrites
-	// remaining from status.usageTotals whenever its source or epoch moves.
-	// +optional
-	Remaining BoxBudgetRemaining `json:"remaining,omitzero"`
-}
-
-// BoxBudgetRate is what one meter of the engine's usage totals costs: amount
-// for every per units of the meter, rounded up.
-type BoxBudgetRate struct {
-	// meter is the meter priced: a name of status.usageTotals.meters.
-	// +required
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=63
-	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9_]*$`
-	Meter string `json:"meter,omitempty"`
-
-	// amount is the cost of per units of the meter, in the unit limit is in.
-	// +required
-	// +kubebuilder:validation:Minimum=0
-	Amount *int64 `json:"amount,omitempty"`
-
-	// per is how many units of the meter amount prices. Unset, 1.
-	// +optional
-	// +default=1
-	// +kubebuilder:validation:Minimum=1
-	Per int64 `json:"per,omitempty"`
-}
-
-// BoxBudgetRemaining is what was left of a budget's limit at one reading of
-// the engine's usage totals. A reading of another source or epoch than the
-// current totals' counts nothing: the current series then counts from zero.
-type BoxBudgetRemaining struct {
-	// amount is what was left of limit after the totals below were priced.
-	// Zero or less closes the boxes.
-	// +required
-	Amount *int64 `json:"amount,omitempty"`
-
-	// source is the totals' source, as status.usageTotals.source gave it.
-	// +required
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=253
-	Source string `json:"source,omitempty"`
-
-	// epoch is the totals' epoch, as status.usageTotals.epoch gave it.
-	// +required
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=63
-	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9._-]+$`
-	Epoch string `json:"epoch,omitempty"`
-
-	// totals are the meters' totals amount was left at. A priced meter
-	// missing here counts from zero.
-	// +optional
-	// +listType=map
-	// +listMapKey=name
-	// +kubebuilder:validation:MaxItems=32
-	Totals []UsageMeter `json:"totals,omitempty"`
-}
-
 // BoxLimit is a cap on a company's box pods that another controller sets
 // and renews, for whatever it counts: the operator holds the boxes quota to
 // it and names its ceilings to the company's members, and judges nothing
@@ -400,41 +313,10 @@ type BoxLimitCeiling struct {
 	Reached *bool `json:"reached,omitempty"`
 }
 
-// BoxBudgetStatus is how a Company's box budget stood when the operator last
-// judged it. Each figure is in the unit the budget's limit is in.
-// +kubebuilder:validation:MinProperties=1
-type BoxBudgetStatus struct {
-	// judgedAt is when the operator judged the budget.
-	// +required
-	JudgedAt *metav1.Time `json:"judgedAt,omitempty"`
-
-	// charged is what the engine's usage totals add, at the rates, since
-	// spec.boxBudget.remaining (from zero in a new series).
-	// +required
-	Charged *int64 `json:"charged,omitempty"`
-
-	// committed is the most the box pods not yet ended can still cost, each
-	// at its limits to its hard time limit and grace period.
-	// +required
-	Committed *int64 `json:"committed,omitempty"`
-
-	// unread is the most the quota could have let box pods cost since the
-	// engine's totals were read.
-	// +required
-	Unread *int64 `json:"unread,omitempty"`
-
-	// available is remaining less charged, committed and unread: the
-	// boxes quota admits as many new box pods as it pays a whole run at the
-	// ceiling for, and none while that is less than one.
-	// +required
-	Available *int64 `json:"available,omitempty"`
-}
-
 // ConditionBoxesOpen reports whether the company's engine may start new box
-// pods: True while spec.boxBudget, if set, has some left and spec.boxLimit,
-// if set, is current and admits box pods, False while either does not, when
-// the operator closes the box pods' quota, or while the operator cannot
-// grant the engine its box pods.
+// pods: True while spec.boxLimit, if set, is current and admits box pods,
+// False while it does not, when the operator closes the box pods' quota, or
+// while the operator cannot grant the engine its box pods.
 // A Company reports it only while its class sets spec.boxPods, and after
 // that, or once it is deleted, until what the engine was granted and made for
 // its boxes is gone. It does not count towards Ready.
@@ -442,23 +324,9 @@ const ConditionBoxesOpen = "BoxesOpen"
 
 // The reasons of BoxesOpen.
 const (
-	// ReasonNoBudget is BoxesOpen=True: the Company sets neither a box
-	// budget nor a box limit.
-	ReasonNoBudget = "NoBudget"
-	// ReasonWithinBudget is BoxesOpen=True: the budget pays for at least
-	// one more box pod, and the quota admits as many as it pays for; where
-	// it prices no box meter, some of it is left.
-	ReasonWithinBudget = "WithinBudget"
-	// ReasonBudgetSpent is BoxesOpen=False: the budget cannot pay for one
-	// more box pod, and the quota lets no new one start until running boxes
-	// end, the budget moves or it is removed. Boxes already running finish.
-	ReasonBudgetSpent = "BudgetSpent"
-	// ReasonBudgetUnjudged is BoxesOpen=False: the budget cannot be judged,
-	// since status.usageTotals holds no totals or totals read on a clock
-	// far ahead or long ago, a priced meter is missing from them, the box
-	// pods cannot be listed, the boxes quota bounds no number of box pods,
-	// or a cost overflows. The quota stays closed until it can be.
-	ReasonBudgetUnjudged = "BudgetUnjudged"
+	// ReasonNoLimit is BoxesOpen=True: the Company sets no box limit, and
+	// the class's quota alone bounds its box pods.
+	ReasonNoLimit = "NoLimit"
 	// ReasonWithinLimit is BoxesOpen=True: spec.boxLimit is current and
 	// admits box pods, and the quota admits no more than it does.
 	ReasonWithinLimit = "WithinLimit"

@@ -23,7 +23,6 @@ import (
 	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
 	rbacv1ac "k8s.io/client-go/applyconfigurations/rbac/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
@@ -133,28 +132,13 @@ var _ = Describe("A Company's box pods", func() {
 		GinkgoHelper()
 		return reconciledBy(newReconciler(), c)
 	}
-	// withBudget gives a Company a box budget of limit at one per box second.
-	withBudget := func(limit int64) func(*crewletaiv1alpha1.Company) {
+	// withLimit gives a Company a box limit of pods that expires at expires,
+	// with one ceiling for its members.
+	withLimit := func(pods int64, expires metav1.Time) func(*crewletaiv1alpha1.Company) {
 		return func(c *crewletaiv1alpha1.Company) {
-			c.Spec.BoxBudget = crewletaiv1alpha1.BoxBudget{Limit: new(limit), Rates: []crewletaiv1alpha1.BoxBudgetRate{
-				{Meter: meterBoxSeconds, Amount: new(int64(1)), Per: 1},
-			}}
+			c.Spec.BoxLimit = crewletaiv1alpha1.BoxLimit{Pods: new(pods), ExpiresAt: &expires,
+				Ceilings: []crewletaiv1alpha1.BoxLimitCeiling{{Name: "compute", Limit: "900", Spent: "300"}}}
 		}
-	}
-	// report writes the engine's totals onto the Company as the config
-	// reconciler copies them: boxSeconds box seconds, read now, to the
-	// second. It returns when.
-	report := func(c *crewletaiv1alpha1.Company, boxSeconds int64) time.Time {
-		GinkgoHelper()
-		read := time.Now().UTC().Truncate(time.Second)
-		live := &crewletaiv1alpha1.Company{}
-		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), live)).To(Succeed())
-		live.Status.UsageTotals = crewletaiv1alpha1.UsageTotalsStatus{
-			Source: "s1", Epoch: "e1", ObservedAt: &metav1.MicroTime{Time: read},
-			Meters: []crewletaiv1alpha1.UsageMeter{{Name: meterBoxSeconds, Total: new(boxSeconds)}},
-		}
-		Expect(k8sClient.Status().Update(ctx, live)).To(Succeed())
-		return read
 	}
 	// at is a reconciler whose clock is t.
 	at := func(t time.Time) *CompanyReconciler {
@@ -206,7 +190,7 @@ var _ = Describe("A Company's box pods", func() {
 	It("keeps the box pods' guards in the Company's namespace, grants the engine there, and gives its pods the token and addresses to start boxes with", func() {
 		class := boxedClass()
 		got := reconciled(company(class.Name))
-		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonNoBudget))
+		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonNoLimit))
 
 		binding := &rbacv1.RoleBinding{}
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: BoxEngineRole}, binding)).To(Succeed())
@@ -311,12 +295,12 @@ var _ = Describe("A Company's box pods", func() {
 		By("a look once the shape has existed for the settle")
 		got, bound = look(at(created.Add(boxGuardsSettle)))
 		Expect(bound).To(BeTrue(), "the engine was not bound once the shape settled")
-		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonNoBudget))
+		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonNoLimit))
 
 		By("a look on a clock before the settle, once the engine is bound")
 		got, bound = look(at(created))
 		Expect(bound).To(BeTrue())
-		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonNoBudget), "a bound engine waited again")
+		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonNoLimit), "a bound engine waited again")
 	})
 
 	It("narrows the class's egress for boxes with their own, in each family named, and their own DNS", func() {
@@ -342,101 +326,28 @@ var _ = Describe("A Company's box pods", func() {
 		Expect(rules[len(rules)-1]).To(Equal("to pods {any} in namespaces {" + corev1.LabelMetadataName + "=dns}"))
 	})
 
-	It("judges a box budget from the engine's totals, sizes the quota to the boxes it can pay for, and opens it when the budget moves", func() {
-		// One box runs at most 600 s and its 30 s grace: it commits 630.
-		class := boxedClass(func(class *crewletaiv1alpha1.EngineClass) { class.Spec.BoxPods.MaxRunSeconds = 600 })
-		c := company(class.Name, withBudget(5000))
-		got := reconciled(c)
-		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonBudgetUnjudged))
-		Expect(quotaPods()).To(Equal("0"), "a budget without totals left the quota open")
-
-		By("the engine's totals, read just now: 100 charged, the quota's 8 pods for the meters' lag unread, and 7 boxes paid for")
-		read := report(c, 100)
-		got = reconciledBy(at(read), c)
-		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonWithinBudget))
-		Expect(quotaPods()).To(Equal("7"))
-		Expect(got.Status.BoxBudget.Charged).To(HaveValue(Equal(int64(100))))
-		Expect(got.Status.BoxBudget.Unread).To(HaveValue(Equal(int64(8 * 60))))
-		Expect(got.Status.BoxBudget.Available).To(HaveValue(Equal(int64(5000 - 100 - 8*60))))
-
-		By("a Company with box pods is looked at again within a minute, so the budget is judged on time")
-		res, resErr := at(read).Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
-		Expect(resErr).NotTo(HaveOccurred())
-		Expect(res.RequeueAfter).To(And(BeNumerically(">", 0), BeNumerically("<=", boxPodsResync)))
-
-		By("box pods that cannot be listed")
-		watching, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
-		Expect(err).NotTo(HaveOccurred())
-		failing := at(read)
-		failing.APIReader = interceptor.NewClient(watching, interceptor.Funcs{
-			List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
-				if _, pods := list.(*corev1.PodList); pods {
-					return errors.New("the API server is unavailable")
-				}
-				return c.List(ctx, list, opts...)
-			},
-		})
-		_, err = failing.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
-		Expect(err).To(MatchError(ContainSubstring("the API server is unavailable")))
-		Expect(quotaPods()).To(Equal("0"), "a failed list left the quota open")
-		live := &crewletaiv1alpha1.Company{}
-		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(c), live)).To(Succeed())
-		Expect(boxesOpenOf(live).Reason).To(Equal(crewletaiv1alpha1.ReasonBudgetUnjudged))
-
-		By("totals that leave less than one box")
-		read = report(c, 4000)
-		got = reconciledBy(at(read), c)
-		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonBudgetSpent))
-		Expect(boxesOpenOf(got).Message).To(ContainSubstring("less than the 630 one box commits"))
-		Expect(quotaPods()).To(Equal("0"))
-
-		By("totals not read again for an hour")
-		late := report(c, 100)
-		got = reconciledBy(at(late.Add(time.Hour)), c)
-		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonBudgetSpent))
-		Expect(quotaPods()).To(Equal("0"), "totals an hour old left the quota open")
-
-		By("totals read more than an hour ago")
-		got = reconciledBy(at(late.Add(2*time.Hour)), c)
-		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonBudgetUnjudged))
-		Expect(quotaPods()).To(Equal("0"))
-
-		By("a budget that moves")
-		updateLive(c, func(c *crewletaiv1alpha1.Company) { withBudget(50000)(c) })
-		got = reconciledBy(at(late), c)
-		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonWithinBudget))
-		Expect(quotaPods()).To(Equal("8"))
-
-		By("a quota the API server refuses, which is retried")
-		refusing := at(late)
-		refusing.Client = refusedQuotas{k8sClient}
-		_, err = refusing.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
-		Expect(err).To(MatchError(ContainSubstring("quota refused")))
-	})
-
 	It("holds the quota to a box limit while it is renewed, and closes it once it lapses", func() {
 		class := boxedClass()
 		now := time.Now().UTC().Truncate(time.Second)
 		expires := metav1.NewTime(now.Add(5 * time.Minute))
-		withLimit := func(pods int64) func(*crewletaiv1alpha1.Company) {
-			return func(c *crewletaiv1alpha1.Company) {
-				c.Spec.BoxLimit = crewletaiv1alpha1.BoxLimit{Pods: new(pods), ExpiresAt: &expires,
-					Ceilings: []crewletaiv1alpha1.BoxLimitCeiling{{Name: "compute", Limit: "900", Spent: "300"}}}
-			}
-		}
-		c := company(class.Name, withLimit(3))
+		c := company(class.Name, withLimit(3, expires))
 		got := reconciledBy(at(now), c)
 		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonWithinLimit))
 		Expect(quotaPods()).To(Equal("3"))
 
+		By("a Company with box pods is looked at again within a minute, so the limit's lapse is seen on time")
+		res, err := at(now).Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(res.RequeueAfter).To(And(BeNumerically(">", 0), BeNumerically("<=", boxPodsResync)))
+
 		By("a limit of no pods")
-		updateLive(c, withLimit(0))
+		updateLive(c, withLimit(0, expires))
 		got = reconciledBy(at(now), c)
 		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonLimitReached))
 		Expect(quotaPods()).To(Equal("0"))
 
 		By("a limit not renewed before it expires")
-		updateLive(c, withLimit(3))
+		updateLive(c, withLimit(3, expires))
 		got = reconciledBy(at(expires.Time), c)
 		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonLimitExpired))
 		Expect(quotaPods()).To(Equal("0"), "an expired limit left the quota open")
@@ -444,23 +355,31 @@ var _ = Describe("A Company's box pods", func() {
 		By("a limit removed")
 		updateLive(c, func(c *crewletaiv1alpha1.Company) { c.Spec.BoxLimit = crewletaiv1alpha1.BoxLimit{} })
 		got = reconciledBy(at(expires.Time), c)
-		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonNoBudget))
+		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonNoLimit))
 		Expect(quotaPods()).To(Equal("8"))
+
+		By("a quota the API server refuses, which is retried")
+		refusing := at(now)
+		refusing.Client = refusedQuotas{k8sClient}
+		_, err = refusing.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(c)})
+		Expect(err).To(MatchError(ContainSubstring("quota refused")))
 	})
 
 	It("keeps closing the quota of a Company its class no longer accepts, whose engine runs on", func() {
 		class := boxedClass()
-		c := company(class.Name, withBudget(100))
-		got := reconciled(c)
+		now := time.Now().UTC().Truncate(time.Second)
+		expires := metav1.NewTime(now.Add(5 * time.Minute))
+		c := company(class.Name, withLimit(3, expires))
+		got := reconciledBy(at(now), c)
 		Expect(dataStatefulSetsOf(got)).To(HaveLen(1))
+		Expect(quotaPods()).To(Equal("3"))
 
 		updateLive(class, func(class *crewletaiv1alpha1.EngineClass) {
 			class.Spec.AllowedNamespaces = &metav1.LabelSelector{MatchLabels: map[string]string{"example.com/admits": "nobody"}}
 		})
-		read := report(c, 90)
-		got = reconciledBy(at(read), c)
+		got = reconciledBy(at(expires.Time), c)
 		Expect(meta.IsStatusConditionFalse(got.Status.Conditions, crewletaiv1alpha1.ConditionAccepted)).To(BeTrue())
-		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonBudgetSpent))
+		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonLimitExpired))
 		Expect(quotaPods()).To(Equal("0"))
 	})
 
@@ -503,7 +422,7 @@ var _ = Describe("A Company's box pods", func() {
 		updateLive(first, func(c *crewletaiv1alpha1.Company) { c.Spec.EngineClassName = other.Name })
 		reconciled(first)
 		got = reconciled(second)
-		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonNoBudget))
+		Expect(boxesOpenOf(got).Reason).To(Equal(crewletaiv1alpha1.ReasonNoLimit))
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: BoxEngineRole}, binding)).To(Succeed())
 		Expect(binding.Subjects[0].Name).To(Equal(serviceAccountName(got)))
 	})

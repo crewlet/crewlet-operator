@@ -1611,15 +1611,6 @@ type CompanySpec struct {
 	// +optional
 	Objects CompanyObjects `json:"objects,omitzero"`
 
-	// boxBudget limits what the company's box pods may cost, where the class
-	// sets spec.boxPods: the operator sizes the boxes quota to the new box
-	// pods what is left can pay a whole run for, and once that is none lets
-	// no new box pod start, while boxes already running finish (BoxesOpen).
-	// It narrows what the class's boxes quota allows and can never widen it.
-	// Unset, only the quota bounds the boxes.
-	// +optional
-	BoxBudget BoxBudget `json:"boxBudget,omitzero"`
-
 	// boxLimit caps the company's box pods for as long as whoever sets it
 	// renews it, where the class sets spec.boxPods: a number of box pods
 	// the boxes quota admits at once, and a lease past which the quota
@@ -2146,12 +2137,6 @@ type CompanyStatus struct {
 	// last failure.
 	// +optional
 	Backup BackupStatus `json:"backup,omitzero"`
-
-	// boxBudget is how spec.boxBudget stood when the operator last judged
-	// it, unset while there is no budget or it cannot be judged. Only the
-	// operator writes it.
-	// +optional
-	BoxBudget BoxBudgetStatus `json:"boxBudget,omitzero"`
 }
 
 // UsageTotalsStatus is one answer of the engine's GET /operate/v1/usage/totals.
