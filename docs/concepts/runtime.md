@@ -21,12 +21,9 @@ applied](applying.md) describes that half.
 
 Every object is in the Company's namespace, named after the Company, labelled
 `app.kubernetes.io/*` and `crewlet.ai/company: <name>`, and owned by the
-Company, so it is deleted with it. Under a class's `namespaces.mode:
-PerCompany` they are in the Company's workload namespace instead, but for
-`nimbus-api-access`, which stays in the Company's: there they carry
-`crewlet.ai/company-namespace` and no owner reference, and deleting the
-namespace deletes them
-([Namespaces the operator creates](../guides/multi-tenancy.md#namespaces-the-operator-creates)).
+Company, so it is deleted with it. The operator creates no namespace: the
+engine runs where the Company is, in a namespace the platform made for it
+([One namespace per tenant](../guides/multi-tenancy.md#one-namespace-per-tenant)).
 For a Company `nimbus`:
 
 ```mermaid
@@ -1186,13 +1183,9 @@ operator:
    deletes them; `Retain` (the default) keeps them, and releases the keyring
    Secret from the Company so it is kept too, since the volumes cannot be read
    without it;
-4. under a class's `namespaces.mode: PerCompany`, deletes the boxes
-   namespace it created for the Company, and the workload namespace under
-   `Delete`; under `Retain` the workload namespace stays, and a Company
-   created again with the same name and namespace reports
-   `NamespaceRetained` until an administrator deletes it or gives it to the
-   new Company
-   ([Namespaces the operator creates](../guides/multi-tenancy.md#namespaces-the-operator-creates));
+4. under a class's `spec.boxPods`, removes the engine's grant and every box
+   pod and Secret it made, and keeps the Company until none is left
+   ([Withdrawal and deletion](../reference/box-pods.md#withdrawal-and-deletion));
 5. deletes the Company's platform mail keys from the mail relay's namespace,
    where its class relays mail ([Platform mail](#platform-mail)); then
 6. removes the finalizer, after which Kubernetes deletes the rest.
@@ -1216,12 +1209,11 @@ other:
 
 | Field | Written by |
 |---|---|
-| `conditions` `Accepted`, `NamespacesReady`, `RuntimeReady`, `Exposed`, `SeatsPlaced`, `BackupCurrent`, `Ready` | the runtime reconciler (this page) |
-| `observedGeneration`, `engine`, `topology`, `endpoints`, `apiAccessSecretRef`, `namespaces`, `backup` | the runtime reconciler |
+| `conditions` `Accepted`, `RuntimeReady`, `Exposed`, `SeatsPlaced`, `BackupCurrent`, `Ready` | the runtime reconciler (this page) |
+| `observedGeneration`, `engine`, `topology`, `endpoints`, `apiAccessSecretRef`, `backup` | the runtime reconciler |
 | `conditions` `SecretsSynced`, `ConfigApplied`, `EngineHealthy`, `IdentityClaimed`, `OperateServed`, `UsageTotalsReported`; `config`, `usageTotals` | the config reconciler, which [applies the company document](applying.md) |
 
-`Ready` is `True` when `Accepted`, `NamespacesReady` (set only under a
-class's `namespaces.mode: PerCompany`), `RuntimeReady`, `Exposed` and
+`Ready` is `True` when `Accepted`, `RuntimeReady`, `Exposed` and
 `ConfigApplied` all are. Otherwise its reason is the reason of the first of
 them that is not, in that order, or `ConfigPending` while `ConfigApplied` has
 not been reported for the Company's current generation; a suspended Company
@@ -1543,24 +1535,22 @@ Every seat's executor runs in a box. Without more, a box is a process tree of
 the engine pod that holds the seat
 ([ADR-0008](../../adr/0008-run-a-seats-executor-in-the-engine-pod-that-holds-it.md)).
 A class with `spec.boxPods` has each company's engine start every box as a
-pod of its own in the company's boxes namespace instead, away from the
-engine's keyring and volume
-([ADR-0014](../../adr/0014-let-a-companys-engine-run-its-boxes-as-pods-in-its-boxes-namespace.md)):
+pod of its own in the Company's namespace instead, away from the engine's
+keyring and volume
+([ADR-0014](../../adr/0014-let-a-companys-engine-run-its-boxes-as-pods-in-its-boxes-namespace.md),
+[ADR-0016](../../adr/0016-run-box-pods-in-the-companys-own-namespace.md)):
 Crewlet's [kubernetes cell](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#kubernetes-boxes),
 whose every command runs over the API server's `pods/exec`, so the box image
-needs nothing of Crewlet. It needs `namespaces.mode: PerCompany`, which creates
-the boxes namespace, whose LimitRange gives every box its size:
+needs nothing of Crewlet. It needs the class's `networkPolicy` `Isolated` with
+the cluster's networks in `networkPolicy.egress.exceptCIDRs`, which a box
+never reaches:
 
 ```yaml
 spec:
-  namespaces:
-    mode: PerCompany
-    perCompany:
-      boxes:
-        quota: {pods: "8", requests.cpu: "8", requests.memory: 16Gi, requests.ephemeral-storage: 16Gi}
-        containers:
-          defaultRequest: {cpu: 500m, memory: 1Gi, ephemeral-storage: 2Gi}   # every box requests this
-          max: {cpu: "2", memory: 4Gi, ephemeral-storage: 10Gi}              # and is limited at this
+  networkPolicy:
+    mode: Isolated
+    egress:
+      exceptCIDRs: [10.0.0.0/8]             # the cluster's pod, Service and node networks
   boxPods:
     image: registry.example.com/crewlet-box@sha256:...   # by digest
     runtimeClassName: gvisor
@@ -1568,6 +1558,10 @@ spec:
     tolerations:
       - {key: example.com/pool, operator: Equal, value: boxes, effect: NoSchedule}
     maxRunSeconds: 86400                    # every box's hard time limit; unset is 86400
+    size:
+      default: {cpu: 500m, memory: 1Gi, ephemeral-storage: 2Gi}   # every box requests at least this
+      ceiling: {cpu: "2", memory: 4Gi, ephemeral-storage: 10Gi}   # and is limited at this
+    quota: {pods: "8", requests.cpu: "8", requests.memory: 16Gi}  # the box pods together
     apiServer:                              # the kubernetes Service's endpoints
       cidrs: [10.0.0.1/32]
       port: 6443                            # unset is 443
@@ -1575,39 +1569,52 @@ spec:
 
 The company document places every run in the `kubernetes` cell, with
 `default_run_in: kubernetes` and no `local` block, so no run lands on an
-engine pod; the operator renders it once the boxes namespace exists. Every
-engine pod is given a projected token for its ServiceAccount, bound to the
-pod and expiring within the hour, and the address a box reaches its engine
-at, the engine's Service on the public port, as `CREWLET_MCP_BRIDGE_URL` and,
-where the class sends telemetry, `CREWLET_SANDBOX_OTEL_RECEIVER_URL`. A
-harness in a box signs in with a key: Crewlet refuses a model entry placed in
-the cell that signs in with a login kept on the engine host.
+engine pod. Every engine pod is given a projected token for its
+ServiceAccount, bound to the pod and expiring within the hour, and the
+address a box reaches its engine at, the engine's Service on the public
+port, as `CREWLET_MCP_BRIDGE_URL` and, where the class sends telemetry,
+`CREWLET_SANDBOX_OTEL_RECEIVER_URL`. A harness in a box signs in with a key:
+Crewlet refuses a model entry placed in the cell that signs in with a login
+kept on the engine host.
 
-The operator keeps every bound the engine works within, on every reconcile:
+The operator keeps every bound the engine works within, on every reconcile,
+each an object of the Company's namespace that the Company owns. Their names
+are fixed, so one Company of a namespace may run box pods; a second reports
+`RuntimeReady=False` and `BoxesOpen=False` with `BoxEngineNotBound`:
 
-- **Rights.** It binds the ClusterRole `crewlet-box-engine` (pods, exec into
-  them and the creation of their per-run Secrets) to the
-  engine's ServiceAccount with the RoleBinding `crewlet-box-engine` in the
-  boxes namespace alone, recorded first on the namespace as
-  `crewlet.ai/box-engine-grant`. The manager needs the company namespace
-  rights for it, which the chart's `companyNamespaces.enabled` and
-  `config/company-namespaces` install with the ClusterRole, and the
-  `manager-writes` admission policy holds every RoleBinding it writes to that
-  one grant. A binding the API server refuses holds the engine pods as they
-  are (`RuntimeReady=False` and `BoxesOpen=False`, `BoxEngineNotBound`).
 - **Shape.** It writes the class's box shape (image, RuntimeClass, node
-  selector, tolerations and `maxRunSeconds`) into the ConfigMap
-  `crewlet-box-shape`, which the admission policy `crewlet-operator-box-pods`
-  reads to refuse any pod created in the boxes namespace that does not take
-  it, whoever creates it: the engine's token, which code in an engine pod can
-  read, starts nothing else.
+  selector, tolerations, `maxRunSeconds`, ceiling, disk and the engine's
+  ServiceAccount) into the ConfigMap `crewlet-box-shape`, first, which the
+  admission policy `crewlet-operator-box-pods` reads to refuse any pod the
+  engine creates, or any pod with the box labels, that does not take it,
+  and any Secret the engine creates that is not a box's, and any exec of
+  the engine's into a pod not named as a box: the engine's token, which code
+  in an engine pod can read, starts nothing else and runs no command in the
+  engine's own pods. The
+  policy `crewlet-operator-box-disk` gives every box pod its disk from it.
+- **Rights.** Once the other guards are in place it binds the ClusterRole
+  `crewlet-box-engine` (pods, exec into them and the creation of their
+  per-run Secrets) to the engine's
+  ServiceAccount with the
+  RoleBinding `crewlet-box-engine`. The manager needs the box pods rights
+  for it, which the chart's `boxPods.enabled` and `config/box-pods` install
+  with the ClusterRole and the policies, and the `manager-writes` admission
+  policy holds every RoleBinding it writes to that one grant. A guard or a
+  binding the API server refuses holds the engine pods as they are
+  (`RuntimeReady=False` and `BoxesOpen=False`, `BoxEngineNotBound`). The
+  first binding waits until the box shape has existed for ten seconds, so
+  that the box pods policy has read it, and holds the engine pods until then
+  (`BoxGuardsSettling`).
 - **Network.** The engine pods may reach the API server at `apiServer`,
   which `networkPolicy.egress.exceptCIDRs` would otherwise keep them off, and
-  drive their boxes through it alone: the boxes namespace admits nothing to a
-  box. A box reaches its engine's public port and nothing else of the
-  engine's, never the API server.
-- **Quota and budget.** The boxes namespace's quota bounds how many boxes
-  run at once. A Company may set `spec.boxBudget`, a limit and the rates of
+  drive their boxes through it alone: the NetworkPolicy `crewlet-boxes`
+  admits nothing to a box. A box reaches the cluster's DNS, its engine's
+  public port and addresses outside the cluster, and nothing else of the
+  engine's, never another box or the API server.
+- **Quota and budget.** The ResourceQuota `crewlet-boxes`, `boxPods.quota`
+  scoped to pods with a hard time limit (`Terminating`), which every box pod
+  has and no engine pod does, bounds the boxes together and never the
+  engine. A Company may set `spec.boxBudget`, a limit and the rates of
   meters on `status.usageTotals`; the operator judges it from those totals,
   what live box pods may still cost to their time limits and what the quota
   may have spent since the totals were read, and writes the figures to
@@ -1629,12 +1636,16 @@ The operator keeps every bound the engine works within, on every reconcile:
   finished, so the engine can still count it, and a pod still pending fifteen
   minutes after its creation.
 
+The engine's token creates and deletes pods in the Company's namespace, and
+reads no Secret there: give each Company that runs box pods a namespace of
+its own with nothing else in it
+([The engine's account and its rights](../reference/box-pods.md#the-engines-account-and-its-rights)).
+
 When the class stops setting `boxPods`, the operator withdraws the grant and
-deletes the box pods, their Secrets, its ConfigMap and its notice; when the Company
-is deleted it does the same once the engine has stopped, and keeps the Company
-and the boxes namespace until no box pod is left. Neither ever removes a
-finalizer: an object a finalizer holds stays until the finalizer's owner
-releases it
+deletes the box pods, their Secrets, its notice and its guards, the shape
+last; when the Company is deleted it deletes the box pods and their Secrets
+once the engine has stopped, and keeps the Company until no box pod is left. Neither ever removes a finalizer: an
+object a finalizer holds stays until the finalizer's owner releases it
 (`BoxesOpen=False`, `BoxPodsNotWithdrawn`). Every name, label and verb the
 engine and admission rely on is in [Box pods](../reference/box-pods.md).
 
@@ -1855,10 +1866,9 @@ platform lets a tenant read Secrets in.
 A token the class withdrew stops working on every return of a reconcile of a
 Company that is not being deleted (whose deletion stops the engine anyway), an
 error or a crash of the reconcile included, from the first read of the
-Company's namespaces on, whatever else keeps the operator from writing the
+Company's namespace on, whatever else keeps the operator from writing the
 data pods a new `crewlet.yaml`: a hold, an object in its way that it does not
-own, a Company that is not accepted, namespaces that are not ready, a
-suspension. It acts on what each pass finds, never on a condition an earlier
+own, a Company that is not accepted, a suspension. It acts on what each pass finds, never on a condition an earlier
 pass stored: a suspended engine whose pods still run is stopped there and
 then, seat pods first. It stops first and cleans up after, so a failing
 cleanup never keeps a withdrawn token admitted. Each time, it removes its
@@ -1897,25 +1907,21 @@ never from the bootstrap Secret:
   holds (16) stops the engine (`RuntimeReady=False`, `TokenRecordFull`) until
   no data pod runs an earlier `crewlet.yaml`, rather than forget one.
 
-What that guarantees depends on where the engine runs:
-
-- **Under the class's `namespaces.mode: PerCompany`** the engine's Secrets
-  are in its workload namespace, which a tenant neither reads nor writes.
-  Nothing a tenant can read or write opens the engine's API, and no token
-  the class withdrew keeps working. That holds while the Company stays
-  under a class that publishes none: a tenant may name any class that
-  admits its namespace (or none, for the default class), and under one that
-  publishes a token it receives a freshly minted one. The classes'
-  `allowedNamespaces` decide which a tenant may take.
-- **Under `Shared`** the engine's Secrets are beside the Company, in the
-  tenant's namespace. None of them holds a credential to the API, and no
-  `crewlet.yaml` the operator wrote keeps a withdrawn token admitted. But a
-  tenant who can write Secrets there, as the chart's tenant-access role can,
-  can rewrite `<company>-bootstrap` and have the data pods admit a token of
-  its own the next time they start, as it can rewrite every other Secret the
-  engine runs on. That is by design: such a tenant administers its engine
-  ([What a tenant can
-  read](../guides/multi-tenancy.md#what-a-tenant-can-read)).
+The engine's Secrets are beside the Company, in the tenant's namespace. None
+of them holds a credential to the API, and no `crewlet.yaml` the operator
+wrote keeps a withdrawn token admitted. But a tenant who can write Secrets
+there, as the chart's tenant-access role can, can rewrite
+`<company>-bootstrap` and have the data pods admit a token of its own the
+next time they start, as it can rewrite every other Secret the engine runs
+on. That is by design: such a tenant administers its engine
+([What a tenant can
+read](../guides/multi-tenancy.md#what-a-tenant-can-read)). Where nobody but
+the company's own people may reach the API, give the tenant no right to
+write Secrets in its namespace, and keep the Company under a class that
+publishes no token: a tenant may name any class that admits its namespace
+(or none, for the default class), and under one that publishes a token it
+receives a freshly minted one. The classes' `allowedNamespaces` decide which
+a tenant may take.
 
 That is the API alone. The tenant's code in the engine pod still reads the
 `crewlet.yaml` and the keyring, so it can open the secret store on the data

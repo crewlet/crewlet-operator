@@ -1,0 +1,254 @@
+{{- /*
+Written by hand, as rbac.yaml beside it is (ADR-0016), and the same as
+config/box-pods/box_pods_policy.yaml, which says what it holds: every pod and
+Secret a company's engine creates, every pod it deletes and every pod it
+execs into, in a namespace
+whose Company's class sets boxPods, held to the shape read from the
+ConfigMap crewlet-box-shape the operator writes there.
+*/ -}}
+{{- if .Values.boxPods.enabled }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    app.kubernetes.io/name: {{ include "crewlet-operator.name" . }}
+    helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version | replace "+" "_" }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  name: {{ include "crewlet-operator.resourceName" (dict "suffix" "box-pods" "context" $) }}
+spec:
+  failurePolicy: Fail
+  paramKind:
+    apiVersion: v1
+    kind: ConfigMap
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [""]
+      apiVersions: ["*"]
+      resources: [pods]
+      operations: [CREATE, DELETE]
+    - apiGroups: [""]
+      apiVersions: ["*"]
+      resources: [secrets]
+      operations: [CREATE]
+    # An exec reaches admission as a CONNECT of pods/exec, whatever its
+    # transport.
+    - apiGroups: [""]
+      apiVersions: ["*"]
+      resources: [pods/exec]
+      operations: [CONNECT]
+  variables:
+  # The shape, as the operator writes it (crewlet-box-shape): a list is one
+  # item per line.
+  - name: shape
+    expression: params.?data.orValue({})
+  # Whether the request is the namespace's engine's.
+  - name: engine
+    expression: >-
+      variables.shape[?'engineServiceAccount'].orValue('') != '' &&
+      request.userInfo.username == 'system:serviceaccount:' + request.namespace + ':' +
+      variables.shape['engineServiceAccount']
+  # The object as it is written, or as it was for a delete.
+  - name: written
+    expression: "request.operation == 'DELETE' ? oldObject : object"
+  - name: labelled
+    expression: >-
+      variables.written.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet' &&
+      variables.written.metadata.?labels.orValue({})[?'app.kubernetes.io/component'].orValue('') == 'box'
+  - name: boxName
+    expression: variables.written.metadata.?name.orValue('').matches('^box-[0-9a-f]{12}$')
+  # A pod this policy holds to the box shape, and a Secret it holds to a
+  # box's. A pod with a box's name is one: the engine may exec into a pod by
+  # its name alone (below), so no other pod may take such a name.
+  - name: boxPod
+    expression: >-
+      request.resource.resource == 'pods' && request.operation == 'CREATE' &&
+      (variables.labelled || variables.engine || variables.boxName)
+  - name: boxSecret
+    expression: request.resource.resource == 'secrets' && variables.engine
+  - name: nodeSelector
+    expression: >-
+      variables.shape[?'nodeSelector'].orValue('') == '' ? [] : variables.shape['nodeSelector'].split('\n')
+  - name: tolerations
+    expression: >-
+      variables.shape[?'tolerations'].orValue('') == '' ? [] : variables.shape['tolerations'].split('\n')
+  # The pod's node selector, spelled as the shape spells the class's.
+  - name: podNodeSelector
+    expression: >-
+      object.spec.?nodeSelector.orValue({}).map(k, k + '=' + object.spec.nodeSelector[k])
+  # The pod's tolerations, spelled as the shape spells the class's, that are
+  # neither one of the class's nor one of the two the cluster gives every pod
+  # for a node that is not ready or unreachable (DefaultTolerationSeconds).
+  - name: strayTolerations
+    expression: >-
+      object.spec.?tolerations.orValue([]).filter(t,
+      !(!has(t.tolerationSeconds) &&
+      (t.?key.orValue('') + '|' + t.?operator.orValue('Equal') + '|' + t.?value.orValue('') + '|' +
+      t.?effect.orValue('')) in variables.tolerations) &&
+      !(t.?key.orValue('') in ['node.kubernetes.io/not-ready', 'node.kubernetes.io/unreachable'] &&
+      t.?operator.orValue('') == 'Exists' && t.?effect.orValue('') == 'NoExecute' && has(t.tolerationSeconds))
+      ).map(t, t.?key.orValue('') + '|' + t.?operator.orValue('Equal') + '|' + t.?value.orValue('') + '|' +
+      t.?effect.orValue(''))
+  - name: containers
+    expression: object.spec.containers + object.spec.?initContainers.orValue([])
+  validations:
+  - expression: "!variables.boxPod || variables.labelled"
+    message: >-
+      a pod a company's engine creates, or one with a box's name, is a box pod: it carries
+      app.kubernetes.io/managed-by=crewlet and app.kubernetes.io/component=box, by which the operator sweeps
+      and withdraws it
+  - expression: "!variables.boxPod || variables.boxName"
+    message: >-
+      a box pod is named box- and 12 hexadecimal digits, as the engine names one, which is the name of the one
+      Secret it may mount
+  - expression: >-
+      !variables.boxPod || object.spec.?runtimeClassName.orValue('') == variables.shape[?'runtimeClassName'].orValue('-')
+    messageExpression: >-
+      "a box pod runs under the class's RuntimeClass " + variables.shape[?'runtimeClassName'].orValue('')
+  - expression: "!variables.boxPod || object.spec.?nodeName.orValue('') == ''"
+    message: a box pod is placed by the scheduler on the class's nodes, so it names no node (spec.nodeName)
+  - expression: "!variables.boxPod || variables.nodeSelector.all(l, l in variables.podNodeSelector)"
+    messageExpression: >-
+      "a box pod's nodeSelector holds the class's: " + variables.nodeSelector.join(', ')
+  - expression: "!variables.boxPod || variables.strayTolerations.size() == 0"
+    messageExpression: >-
+      "a box pod tolerates only the taints the class's tolerations name, and the not-ready and unreachable
+      ones the cluster gives every pod; a RuntimeClass's own tolerations are listed in the class too. Not the
+      class's (key|operator|value|effect): " + variables.strayTolerations.join(', ')
+  - expression: >-
+      !variables.boxPod ||
+      (has(object.spec.activeDeadlineSeconds) && object.spec.activeDeadlineSeconds > 0 &&
+      object.spec.activeDeadlineSeconds <= int(variables.shape[?'maxRunSeconds'].orValue('0')))
+    messageExpression: >-
+      "a box pod's activeDeadlineSeconds is set, and at most the class's maxRunSeconds, " +
+      variables.shape[?'maxRunSeconds'].orValue('')
+  # The kubelet stops a pod past its deadline with the pod's own grace period.
+  - expression: "!variables.boxPod || object.spec.?terminationGracePeriodSeconds.orValue(30) <= 30"
+    message: a box pod's terminationGracePeriodSeconds is at most 30, so it stops soon after its hard limit
+  - expression: "!variables.boxPod || object.metadata.?finalizers.orValue([]).size() == 0"
+    message: a box pod carries no finalizers, so a deleted one goes at once and frees its room in the quota
+  - expression: >-
+      !variables.boxPod || variables.containers.all(c, c.?image.orValue('') == variables.shape[?'image'].orValue('-'))
+    messageExpression: >-
+      "every container of a box pod, init containers included, runs the class's image " +
+      variables.shape[?'image'].orValue('')
+  - expression: >-
+      !variables.boxPod ||
+      (object.spec.?serviceAccountName.orValue('') in ['', 'default'] &&
+      !object.spec.?automountServiceAccountToken.orValue(true))
+    message: a box pod runs as its namespace's default ServiceAccount, with automountServiceAccountToken false
+  # The engine mounts each box's own Secret; any other would hand the box
+  # another Secret of the namespace, and a projected volume a token.
+  - expression: >-
+      !variables.boxPod ||
+      object.spec.?volumes.orValue([]).all(v, has(v.emptyDir) ||
+      (has(v.secret) && v.secret.?secretName.orValue('') == object.metadata.name))
+    message: a box pod's volumes are emptyDir volumes and the Secret of its own name alone
+  - expression: >-
+      !variables.boxPod ||
+      variables.containers.all(c, !has(c.envFrom) &&
+      c.?env.orValue([]).all(e, !has(e.valueFrom) || has(e.valueFrom.fieldRef) || has(e.valueFrom.resourceFieldRef)))
+    message: >-
+      a box pod takes no environment from a Secret, a ConfigMap or a file (envFrom, or a valueFrom other
+      than fieldRef and resourceFieldRef)
+  - expression: >-
+      !variables.boxPod ||
+      (!object.spec.?hostNetwork.orValue(false) && !object.spec.?hostPID.orValue(false) &&
+      !object.spec.?hostIPC.orValue(false))
+    message: a box pod shares none of the node's namespaces (hostNetwork, hostPID, hostIPC)
+  # The restricted Pod Security level, which a namespace that holds the
+  # engine may not enforce for its own pods.
+  - expression: >-
+      !variables.boxPod ||
+      variables.containers.all(c, !c.?securityContext.?privileged.orValue(false) &&
+      c.?securityContext.?allowPrivilegeEscalation.orValue(true) == false)
+    message: >-
+      a box pod's containers are not privileged and may not escalate (securityContext.privileged unset or
+      false, allowPrivilegeEscalation false)
+  - expression: >-
+      !variables.boxPod ||
+      variables.containers.all(c, 'ALL' in c.?securityContext.?capabilities.?drop.orValue([]) &&
+      c.?securityContext.?capabilities.?add.orValue([]).all(a, a == 'NET_BIND_SERVICE'))
+    message: a box pod's containers drop ALL capabilities, and add none but NET_BIND_SERVICE
+  - expression: >-
+      !variables.boxPod ||
+      (object.spec.?securityContext.?runAsUser.orValue(1) != 0 &&
+      variables.containers.all(c,
+      c.?securityContext.?runAsNonRoot.orValue(object.spec.?securityContext.?runAsNonRoot.orValue(false)) &&
+      c.?securityContext.?runAsUser.orValue(1) != 0))
+    message: a box pod runs as a user that is not root (runAsNonRoot true, and no runAsUser 0)
+  - expression: >-
+      !variables.boxPod ||
+      variables.containers.all(c,
+      c.?securityContext.?seccompProfile.?type.orValue(object.spec.?securityContext.?seccompProfile.?type.orValue(''))
+      in ['RuntimeDefault', 'Localhost'])
+    message: a box pod's containers run under a seccomp profile, RuntimeDefault or Localhost
+  - expression: >-
+      !variables.boxPod ||
+      (object.spec.?securityContext.?sysctls.orValue([]).size() == 0 &&
+      object.spec.?securityContext.?appArmorProfile.?type.orValue('') != 'Unconfined' &&
+      variables.containers.all(c, c.?ports.orValue([]).all(p, p.?hostPort.orValue(0) == 0) &&
+      c.?securityContext.?procMount.orValue('Default') == 'Default' &&
+      c.?securityContext.?appArmorProfile.?type.orValue('') != 'Unconfined'))
+    message: >-
+      a box pod opens no host port, sets no sysctls, unmasks no /proc and runs nothing unconfined by AppArmor
+  - expression: >-
+      !variables.boxPod ||
+      !(object.spec.?priorityClassName.orValue('') in ['system-node-critical', 'system-cluster-critical'])
+    message: a box pod takes neither system priority class (system-node-critical, system-cluster-critical)
+  - expression: >-
+      !variables.boxPod ||
+      (!object.spec.?affinity.?podAffinity.hasValue() && !object.spec.?affinity.?podAntiAffinity.hasValue())
+    message: a box pod sets no pod affinity or anti-affinity, which would place it by other namespaces' pods
+  # The quota counts what a box asks for; the limits are what it may use.
+  - expression: >-
+      !variables.boxPod ||
+      variables.containers.all(c,
+      ['cpu', 'memory', 'ephemeral-storage'].all(r, r in c.?resources.?limits.orValue({})) &&
+      !quantity(string(c.resources.limits['cpu'])).isGreaterThan(quantity(variables.shape[?'cpu'].orValue('0'))) &&
+      !quantity(string(c.resources.limits['memory'])).isGreaterThan(quantity(variables.shape[?'memory'].orValue('0'))) &&
+      !quantity(string(c.resources.limits['ephemeral-storage'])).isGreaterThan(
+      quantity(variables.shape[?'diskLimit'].orValue('0'))))
+    messageExpression: >-
+      "every container of a box pod is limited within the class's ceiling: cpu at most " +
+      variables.shape[?'cpu'].orValue('') + ", memory at most " + variables.shape[?'memory'].orValue('') +
+      " and ephemeral-storage at most " + variables.shape[?'diskLimit'].orValue('') + ", each set"
+  - expression: >-
+      !(request.resource.resource == 'pods' && request.operation == 'DELETE' && variables.engine) ||
+      variables.labelled
+    message: a company's engine deletes box pods alone
+  # An exec carries the pod's name and no pod: a box's name is what marks a
+  # box, since only a box pod may take one (boxPod).
+  - expression: >-
+      !(request.operation == 'CONNECT' && variables.engine) || request.name.matches('^box-[0-9a-f]{12}$')
+    message: a company's engine execs into its box pods alone, each named box- and 12 hexadecimal digits
+  # A box's Secret is mounted by its pod alone, and goes with it. Another
+  # type, a ServiceAccount token's say, would be filled in by Kubernetes.
+  - expression: >-
+      !variables.boxSecret ||
+      (variables.boxName && variables.labelled && object.?type.orValue('Opaque') == 'Opaque' &&
+      object.?immutable.orValue(false) && object.metadata.?ownerReferences.orValue([]).size() == 1 &&
+      object.metadata.ownerReferences[0].apiVersion == 'v1' && object.metadata.ownerReferences[0].kind == 'Pod' &&
+      object.metadata.ownerReferences[0].name == object.metadata.name)
+    message: >-
+      a Secret a company's engine creates is a box's: named as its box pod, labelled as a box, Opaque,
+      immutable, and owned by that pod alone
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    app.kubernetes.io/name: {{ include "crewlet-operator.name" . }}
+    helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version | replace "+" "_" }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  name: {{ include "crewlet-operator.resourceName" (dict "suffix" "box-pods" "context" $) }}
+spec:
+  policyName: {{ include "crewlet-operator.resourceName" (dict "suffix" "box-pods" "context" $) }}
+  validationActions: [Deny]
+  # The shape in the request's own namespace. Without it no engine there may
+  # create pods: the operator writes it before it binds crewlet-box-engine.
+  paramRef:
+    name: crewlet-box-shape
+    parameterNotFoundAction: Allow
+{{- end }}

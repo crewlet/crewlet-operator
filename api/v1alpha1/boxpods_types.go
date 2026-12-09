@@ -1,15 +1,16 @@
 package v1alpha1
 
 import (
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // BoxPodsSettings has each company's engine start its executor boxes as pods
-// in the company's boxes namespace, Crewlet's kubernetes cell, inside guards
-// the operator owns (ADR-0014, docs/reference/box-pods.md). Each field maps
+// in the Company's own namespace, Crewlet's kubernetes cell, inside guards
+// the operator owns (ADR-0016, docs/reference/box-pods.md). Each field maps
 // onto one field of the engine's providers.sandbox.kubernetes, named in its
-// comment; the boxes namespace's LimitRange gives the default size and the
-// ceiling.
+// comment, or onto a guard the operator keeps around the box pods: their
+// quota, their network policy and the shape admission holds them to.
 type BoxPodsSettings struct {
 	// image is every box pod's image, pinned by digest (name@sha256:<64 hex
 	// digits>), so every box runs exactly the image that was reviewed. It
@@ -86,6 +87,70 @@ type BoxPodsSettings struct {
 	// KUBERNETES_SERVICE_HOST the kubelet gives every pod.
 	// +required
 	APIServer BoxPodsAPIServer `json:"apiServer,omitzero"`
+
+	// size is every box pod's size: the default size it requests at least
+	// and the ceiling it is limited at, for CPU, memory and disk. Crewlet's
+	// providers.sandbox.kubernetes.default_size and ceiling, for CPU and
+	// memory; the disk is the operator's, set on each box pod as it is
+	// admitted.
+	// +required
+	Size BoxPodSize `json:"size,omitzero"`
+
+	// quota bounds the company's box pods together: the spec.hard of a
+	// ResourceQuota the operator keeps in the Company's namespace, scoped
+	// to pods with activeDeadlineSeconds (Terminating), which every box pod
+	// has and no engine pod does, so it counts the box pods and nothing the
+	// engine runs. A box budget or a box limit narrows its pods. A scoped
+	// quota bounds pods, CPU and memory alone.
+	// +required
+	// +kubebuilder:validation:XValidation:rule="self.all(k, k in ['pods', 'cpu', 'memory', 'requests.cpu', 'requests.memory', 'limits.cpu', 'limits.memory'])",message="quota may name pods, cpu, memory, requests.cpu, requests.memory, limits.cpu and limits.memory alone: a quota scoped to the box pods bounds nothing else"
+	Quota corev1.ResourceList `json:"quota,omitempty"`
+
+	// egress narrows where a box may connect to besides the cluster's DNS
+	// and its engine's public port. A box may reach addresses outside the
+	// cluster except the cloud metadata endpoints,
+	// networkPolicy.egress.exceptCIDRs, apiServer.cidrs and these
+	// exceptCIDRs, in each address family those lists name a block of, and
+	// the pods of egress.to; never another box, an engine pod or the
+	// class's networkPolicy.egress.to.
+	// +optional
+	Egress NetworkPolicyEgress `json:"egress,omitzero"`
+
+	// dns is where the cluster's DNS resolver pods run, which a box may
+	// reach on port 53 and no other DNS server. Unset, the pods labelled
+	// k8s-app=kube-dns in kube-system.
+	// +optional
+	// +listType=atomic
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=4
+	DNS []NetworkPolicyPeer `json:"dns,omitempty"`
+}
+
+// BoxPodSize is a box pod's size. Each list names cpu and memory, and may
+// name ephemeral-storage, the box's disk: its home, /tmp and state, which it
+// writes on its node since its root filesystem is read-only. Named in
+// neither, every box requests 2Gi of disk and is limited at 10Gi.
+// +kubebuilder:validation:XValidation:rule="('ephemeral-storage' in self.default) == ('ephemeral-storage' in self.ceiling)",message="size names ephemeral-storage in both default and ceiling, or in neither, where every box requests 2Gi of disk and is limited at 10Gi"
+// +kubebuilder:validation:XValidation:rule="['cpu', 'memory', 'ephemeral-storage'].all(r, !(r in self.default) || !(r in self.ceiling) || !quantity(string(self.ceiling[r])).isLessThan(quantity(string(self.default[r]))))",message="size.ceiling is at least size.default for each resource: every box is limited at the ceiling and requests at least the default"
+type BoxPodSize struct {
+	// default is the least every box requests: a seat's first box asks for
+	// this, a later one what the seat's last boxes used, up to the ceiling.
+	// Crewlet's providers.sandbox.kubernetes.default_size, CPU in millicores
+	// and memory in whole MiB, rounded down.
+	// +required
+	// +kubebuilder:validation:XValidation:rule="['cpu', 'memory'].all(r, r in self)",message="size.default gives cpu and memory: every box requests at least them"
+	// +kubebuilder:validation:XValidation:rule="self.all(k, k in ['cpu', 'memory', 'ephemeral-storage'])",message="size.default may name cpu, memory and ephemeral-storage alone"
+	// +kubebuilder:validation:XValidation:rule="!('cpu' in self) || quantity(string(self['cpu'])).isGreaterThan(quantity('0'))",message="size.default.cpu is above 0: the engine refuses a box with no CPU"
+	// +kubebuilder:validation:XValidation:rule="!('memory' in self) || !quantity(string(self['memory'])).isLessThan(quantity('512Mi'))",message="size.default.memory is at least 512Mi: the engine refuses a smaller box, since a harness's runtime and a checkout do not fit in less"
+	Default corev1.ResourceList `json:"default,omitempty"`
+
+	// ceiling is what every box is limited at, and the most any box asks
+	// for. Crewlet's providers.sandbox.kubernetes.ceiling, CPU in millicores
+	// and memory in whole MiB, rounded down.
+	// +required
+	// +kubebuilder:validation:XValidation:rule="['cpu', 'memory'].all(r, r in self)",message="size.ceiling gives cpu and memory: every box is limited at them"
+	// +kubebuilder:validation:XValidation:rule="self.all(k, k in ['cpu', 'memory', 'ephemeral-storage'])",message="size.ceiling may name cpu, memory and ephemeral-storage alone"
+	Ceiling corev1.ResourceList `json:"ceiling,omitempty"`
 }
 
 // BoxChromiumSandbox is whether Chromium runs with its own sandbox in a
@@ -178,7 +243,7 @@ type BoxPodsAPIServer struct {
 
 // BoxBudget is a limit on what the company's box pods may cost, priced from
 // the engine's usage totals (status.usageTotals) at the budget's rates. The
-// operator closes the boxes namespace's quota to new box pods once the
+// operator closes the box pods' quota to new box pods once the
 // cost reaches the limit, counting what running box pods can still cost
 // and what the quota could have let start since the totals were read; boxes
 // already running finish. A budget narrows what the class's quota allows
@@ -270,7 +335,7 @@ type BoxBudgetRemaining struct {
 // renewing it closes the boxes rather than leaving them open. Boxes already
 // running finish.
 type BoxLimit struct {
-	// pods is the most box pods the boxes namespace's quota admits at once,
+	// pods is the most box pods the box pods' quota admits at once,
 	// those not yet ended included. 0 closes the boxes. Unset, the class's
 	// quota alone bounds how many run until the limit expires.
 	// +optional
@@ -368,11 +433,11 @@ type BoxBudgetStatus struct {
 // ConditionBoxesOpen reports whether the company's engine may start new box
 // pods: True while spec.boxBudget, if set, has some left and spec.boxLimit,
 // if set, is current and admits box pods, False while either does not, when
-// the operator closes the boxes namespace's quota, or while the operator
-// cannot grant the engine its boxes namespace.
+// the operator closes the box pods' quota, or while the operator cannot
+// grant the engine its box pods.
 // A Company reports it only while its class sets spec.boxPods, and after
-// that, or once it is deleted, until what the engine was granted and made in
-// the boxes namespace is gone. It does not count towards Ready.
+// that, or once it is deleted, until what the engine was granted and made for
+// its boxes is gone. It does not count towards Ready.
 const ConditionBoxesOpen = "BoxesOpen"
 
 // The reasons of BoxesOpen.
@@ -405,17 +470,25 @@ const (
 	// is renewed or removed.
 	ReasonLimitExpired = "LimitExpired"
 	// ReasonBoxPodsNotWithdrawn is BoxesOpen=False once the class sets no
-	// boxPods, or the Company is deleted: the engine's grant in the boxes
-	// namespace, the box pods and Secrets it made there, or the operator's
-	// notice on the engine's limits record, are not all gone yet, or, once
-	// the class sets no boxPods, the operator may not remove them. A deleted Company, and its boxes namespace, are kept until they
-	// are gone; one whose boxes the operator may not remove reports
-	// NamespacesNotDeleted.
+	// boxPods, or the Company is deleted: the engine's grant, the box pods
+	// and Secrets it made, or the operator's notice on the engine's limits
+	// record, are not all gone yet, or the operator may not remove them. A
+	// deleted Company is kept until they are gone.
 	ReasonBoxPodsNotWithdrawn = "BoxPodsNotWithdrawn"
 )
 
 // ReasonBoxEngineNotBound is BoxesOpen=False, and RuntimeReady=False, when
-// the API server refused the RoleBinding that grants the company's engine
-// its boxes namespace: an engine that cannot start a box would hold every
-// run, so the pods are held as they are until the binding is made.
+// the company's engine cannot be granted its box pods: the API server
+// refused the RoleBinding that grants them, or another Company of the
+// namespace runs box pods there, since one Company of a namespace may. An
+// engine that cannot start a box would hold every run, so the pods are held
+// as they are until it can be granted them.
 const ReasonBoxEngineNotBound = "BoxEngineNotBound"
+
+// ReasonBoxGuardsSettling is BoxesOpen=False, and RuntimeReady=False, while
+// the company's engine waits for its first grant of box pods: the operator
+// wrote the box shape less than ten seconds ago, and binds the engine only
+// once the API server's admission policies have had that long to read it.
+// The pods are held as they are until then; a grant already made never
+// waits again.
+const ReasonBoxGuardsSettling = "BoxGuardsSettling"

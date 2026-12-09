@@ -13,6 +13,7 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -345,51 +346,52 @@ func TestBoxesOpenSaysWhyTheMembersAreNotTold(t *testing.T) {
 }
 
 // TestAWithdrawalRemovesTheBoxesNotice: once the class drops box pods, the
-// grant's record stays until the operator's notice is off the engine's
-// limits record, which an engine that does not run cannot be asked; then the
-// notice goes, alone, and the record with it.
+// shape, which records the grant, stays until the operator's notice is off
+// the engine's limits record, which an engine that does not run cannot be
+// asked; then the notice goes, alone, and the shape with it.
 //
-// Mutation: clear the grant's record before the notice is removed, or leave
-// the notice, and this fails.
+// Mutation: remove the shape before the notice is removed, or leave the
+// notice, and this fails.
 func TestAWithdrawalRemovesTheBoxesNotice(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	e, engines := newLimitsEngine(t)
 	e.notices = append(e.notices, json.RawMessage(`{"id":"`+boxesNoticeID+`","kind":"limit","severity":"warning",`+
 		`"title":"Agent work that needs a box is paused"}`))
-	grantee := boxPodsTestEngine + "/" + nsCompany + "-engine"
-	cluster := fakeClient().WithObjects(&corev1.Namespace{Name: boxPodsTestBoxes,
-		Annotations: map[string]string{boxEngineGrantAnnotation: grantee}}).Build()
+	c := &crewletaiv1alpha1.Company{Namespace: boxPodsTestNamespace, Name: boxPodsTestCompany, UID: testCompanyUID}
+	shape := &corev1.ConfigMap{Namespace: c.Namespace, Name: boxShapeName}
+	owner := ownerReference(c)
+	shape.OwnerReferences = []metav1.OwnerReference{{APIVersion: *owner.APIVersion, Kind: *owner.Kind,
+		Name: *owner.Name, UID: *owner.UID, Controller: owner.Controller}}
+	cluster := fakeClient().WithObjects(shape).Build()
 	r := &CompanyReconciler{Client: cluster, APIReader: cluster, Engines: engines,
 		Clock: func() time.Time { return boxPodsTestNow }}
 	class := noticeClass()
 	class.Spec.BoxPods = crewletaiv1alpha1.BoxPodsSettings{}
-	c := &crewletaiv1alpha1.Company{Namespace: recordsNS, Name: nsCompany, UID: testCompanyUID}
-	c.Status.Namespaces = crewletaiv1alpha1.CompanyNamespacesStatus{Workload: boxPodsTestEngine, Boxes: boxPodsTestBoxes}
 	meta.SetStatusCondition(&c.Status.Conditions, metav1.Condition{Type: crewletaiv1alpha1.ConditionBoxesOpen,
 		Status: metav1.ConditionFalse, Reason: crewletaiv1alpha1.ReasonBudgetSpent})
-	grantOf := func() string {
+	shapeKept := func() bool {
 		t.Helper()
-		ns := &corev1.Namespace{}
-		if err := cluster.Get(ctx, client.ObjectKey{Name: boxPodsTestBoxes}, ns); err != nil {
+		err := cluster.Get(ctx, client.ObjectKeyFromObject(shape), &corev1.ConfigMap{})
+		if err != nil && !apierrors.IsNotFound(err) {
 			t.Fatal(err)
 		}
-		return ns.Annotations[boxEngineGrantAnnotation]
+		return err == nil
 	}
 
 	left, err := r.withdrawBoxEngine(ctx, c, class)
 	if err != nil || !strings.Contains(left.message, "Notice "+boxesNoticeID+" may still be on the record") ||
-		grantOf() != grantee {
-		t.Errorf("a withdrawal from an engine not running left %+v, %v and the grant's record %q; want it to wait "+
-			"for the notice, keeping the record", left, err, grantOf())
+		!shapeKept() {
+		t.Errorf("a withdrawal from an engine not running left %+v and %v, the shape kept %t; want it to wait "+
+			"for the notice, keeping the shape", left, err, shapeKept())
 	}
 
 	withEngineRunning(c)
 	left, err = r.withdrawBoxEngine(ctx, c, class)
 	notices, _, _ := e.held()
-	if _, held := notices[boxesNoticeID]; err != nil || left.message != "" || held || grantOf() != "" ||
+	if _, held := notices[boxesNoticeID]; err != nil || left.message != "" || held || shapeKept() ||
 		notices["maint-2026-12-09"] != othersNotice {
-		t.Errorf("a withdrawal from a running engine left %+v, %v, the notices %v and the grant's record %q; want "+
-			"the operator's notice gone, the other writer's kept, and the record cleared", left, err, notices, grantOf())
+		t.Errorf("a withdrawal from a running engine left %+v, %v and the notices %v, the shape kept %t; want "+
+			"the operator's notice gone, the other writer's kept, and the shape removed", left, err, notices, shapeKept())
 	}
 }

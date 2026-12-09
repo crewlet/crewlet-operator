@@ -410,12 +410,12 @@ func restoredReplicas(sts *appsv1.StatefulSet) int32 {
 // name. The cache holds every StatefulSet the operator manages.
 func (r *CompanyReconciler) seatStatefulSets(ctx context.Context, c *crewletaiv1alpha1.Company) (map[string]*appsv1.StatefulSet, error) {
 	list := &appsv1.StatefulSetList{}
-	if err := r.List(ctx, list, client.InNamespace(engineNamespace(c)), client.MatchingLabels(selectorFor(c, componentSeats))); err != nil {
+	if err := r.List(ctx, list, client.InNamespace(c.Namespace), client.MatchingLabels(selectorFor(c, componentSeats))); err != nil {
 		return nil, fmt.Errorf("listing the seat StatefulSets of Company %s/%s: %w", c.Namespace, c.Name, err)
 	}
 	out := map[string]*appsv1.StatefulSet{}
 	for i := range list.Items {
-		if sts := &list.Items[i]; controlledBy(sts, c) {
+		if sts := &list.Items[i]; metav1.IsControlledBy(sts, c) {
 			out[sts.Name] = sts
 		}
 	}
@@ -457,7 +457,7 @@ func (r *CompanyReconciler) stopSeatPods(ctx context.Context, c *crewletaiv1alph
 func (r *CompanyReconciler) seatPodsLeft(ctx context.Context, c *crewletaiv1alpha1.Company) (bool, error) {
 	pods := &metav1.PartialObjectMetadataList{}
 	pods.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("PodList"))
-	if err := r.APIReader.List(ctx, pods, client.InNamespace(engineNamespace(c)), client.MatchingLabels(selectorFor(c, componentSeats)),
+	if err := r.APIReader.List(ctx, pods, client.InNamespace(c.Namespace), client.MatchingLabels(selectorFor(c, componentSeats)),
 		client.Limit(1)); err != nil {
 		return false, fmt.Errorf("listing the seat pods of Company %s/%s: %w", c.Namespace, c.Name, err)
 	}
@@ -573,7 +573,7 @@ func (r *CompanyReconciler) writeSeatPool(
 	pool := workloads[0].plan
 	members := make([]string, c.Spec.Topology.Data.Replicas)
 	for i := range members {
-		members[i] = fmt.Sprintf("%s-%d.%s.%s.svc", dataStatefulSetName(c), i, dataServiceName(c), engineNamespace(c))
+		members[i] = fmt.Sprintf("%s-%d.%s.%s.svc", dataStatefulSetName(c), i, dataServiceName(c), c.Namespace)
 	}
 	var data map[string][]byte
 	var hash string
@@ -697,9 +697,9 @@ func (r *CompanyReconciler) holdSeatWorkload(ctx context.Context, w *seatWorkloa
 func (r *CompanyReconciler) applySeatSecret(ctx context.Context, c *crewletaiv1alpha1.Company, name, pool string, data map[string][]byte) error {
 	labels := labelsFor(c, componentSeats)
 	labels[render.PoolLabel] = pool
-	secret := corev1ac.Secret(name, engineNamespace(c)).
+	secret := corev1ac.Secret(name, c.Namespace).
 		WithLabels(labels).
-		WithOwnerReferences(ownerReferences(c)...).
+		WithOwnerReferences(ownerReference(c)).
 		WithType(corev1.SecretTypeOpaque).
 		WithData(data)
 	return r.apply(ctx, c, secretGVK, name, secret)
@@ -710,7 +710,7 @@ func (r *CompanyReconciler) applySeatSecret(ctx context.Context, c *crewletaiv1a
 func (r *CompanyReconciler) deleteSeatSecrets(ctx context.Context, c *crewletaiv1alpha1.Company, keep map[string]bool) error {
 	secrets := &metav1.PartialObjectMetadataList{}
 	secrets.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("SecretList"))
-	if err := r.List(ctx, secrets, client.InNamespace(engineNamespace(c)), client.MatchingLabels(selectorFor(c, componentSeats))); err != nil {
+	if err := r.List(ctx, secrets, client.InNamespace(c.Namespace), client.MatchingLabels(selectorFor(c, componentSeats))); err != nil {
 		return fmt.Errorf("listing the seat pools' Secrets of Company %s/%s: %w", c.Namespace, c.Name, err)
 	}
 	for i := range secrets.Items {
@@ -729,9 +729,9 @@ func (r *CompanyReconciler) deleteSeatSecrets(ctx context.Context, c *crewletaiv
 // StatefulSet. A StatefulSet needs one; nothing connects to a seat pod, so
 // it has no port.
 func (r *CompanyReconciler) applySeatsService(ctx context.Context, c *crewletaiv1alpha1.Company) error {
-	svc := corev1ac.Service(seatsServiceName(c), engineNamespace(c)).
+	svc := corev1ac.Service(seatsServiceName(c), c.Namespace).
 		WithLabels(labelsFor(c, componentSeats)).
-		WithOwnerReferences(ownerReferences(c)...).
+		WithOwnerReferences(ownerReference(c)).
 		WithSpec(corev1ac.ServiceSpec().
 			WithClusterIP(corev1.ClusterIPNone).
 			WithSelector(selectorFor(c, componentSeats)))
@@ -771,10 +771,10 @@ func (r *CompanyReconciler) applySeatStatefulSet(
 	ctx context.Context, c *crewletaiv1alpha1.Company, w *seatWorkload, replicas int32,
 	pod *corev1ac.PodTemplateSpecApplyConfiguration, annotations map[string]string,
 ) (*appsv1ac.StatefulSetApplyConfiguration, error) {
-	sts := appsv1ac.StatefulSet(w.name, engineNamespace(c)).
+	sts := appsv1ac.StatefulSet(w.name, c.Namespace).
 		WithLabels(seatWorkloadLabels(c, w)).
 		WithAnnotations(annotations).
-		WithOwnerReferences(ownerReferences(c)...).
+		WithOwnerReferences(ownerReference(c)).
 		WithSpec(appsv1ac.StatefulSetSpec().
 			WithReplicas(replicas).
 			WithServiceName(seatsServiceName(c)).
@@ -894,9 +894,9 @@ func (r *CompanyReconciler) reconcilePodDisruptionBudget(
 	if w.plan.Mode == crewletaiv1alpha1.SeatPoolPerSeat && replicas < 2 {
 		return r.deleteControlled(ctx, c, podDisruptionBudgetGVK, w.name)
 	}
-	pdb := policyv1ac.PodDisruptionBudget(w.name, engineNamespace(c)).
+	pdb := policyv1ac.PodDisruptionBudget(w.name, c.Namespace).
 		WithLabels(seatWorkloadLabels(c, w)).
-		WithOwnerReferences(ownerReferences(c)...).
+		WithOwnerReferences(ownerReference(c)).
 		WithSpec(policyv1ac.PodDisruptionBudgetSpec().
 			WithMaxUnavailable(intstr.FromInt32(1)).
 			WithSelector(seatWorkloadSelector(c, w)).

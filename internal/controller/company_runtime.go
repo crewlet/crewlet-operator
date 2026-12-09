@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -41,9 +40,9 @@ const drainPollInterval = 5 * time.Second
 // An error is one to retry (the API server did not answer, a write
 // conflicted); everything about the Company or its class is a condition.
 func (r *CompanyReconciler) reconcileRuntime(
-	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, budget *boxBudgetJudgement,
 ) (time.Duration, error) {
-	again, err := r.reconcileRuntimeObjects(ctx, c, class)
+	again, err := r.reconcileRuntimeObjects(ctx, c, class, budget)
 	conflict, ok := errors.AsType[*nameConflictError](err)
 	if !ok {
 		return again, err
@@ -66,9 +65,10 @@ func (r *CompanyReconciler) reconcileRuntime(
 
 // reconcileRuntimeObjects writes the objects of an accepted Company's
 // runtime, in order; see reconcileRuntime. It returns how soon a platform
-// mail key's rotation or the box pods take their next step, or 0.
+// mail key's rotation or the box pods take their next step, or 0. budget is
+// the box budget as the reconcile's start judged it (holdBoxBudget).
 func (r *CompanyReconciler) reconcileRuntimeObjects(
-	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, budget *boxBudgetJudgement,
 ) (time.Duration, error) {
 	if err := r.clearUnusedCredentials(ctx, c, class); err != nil {
 		return 0, err
@@ -135,12 +135,6 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 		return 0, err
 	}
 	missing := platformMissing
-	companyEnv, envMissing, err := r.readCompanyEnv(ctx, c)
-	if err != nil {
-		return 0, err
-	}
-	maps.Copy(platform, companyEnv)
-	missing = append(missing, envMissing...)
 	objects, objectsMissing, objectsHeld, err := r.readObjectCredentials(ctx, c, class)
 	if err != nil {
 		return 0, err
@@ -175,7 +169,7 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	}
 	hold = cmp.Or(hold, mailHeld)
 	// Granted before the engine is given a document that starts box pods.
-	boxHeld, boxesAgain, err := r.reconcileBoxEngine(ctx, c, class)
+	boxHeld, boxesAgain, err := r.reconcileBoxEngine(ctx, c, class, budget)
 	if err != nil {
 		return 0, err
 	}
@@ -507,7 +501,7 @@ func (r *CompanyReconciler) stopEngine(ctx context.Context, c *crewletaiv1alpha1
 // zero, with a patch of that one field: it needs nothing rendered, so it works
 // whatever else about the Company is wrong.
 func (r *CompanyReconciler) scaleToZero(ctx context.Context, c *crewletaiv1alpha1.Company, sts *appsv1.StatefulSet) error {
-	if sts == nil || !controlledBy(sts, c) || (sts.Spec.Replicas != nil && *sts.Spec.Replicas == 0) {
+	if sts == nil || !metav1.IsControlledBy(sts, c) || (sts.Spec.Replicas != nil && *sts.Spec.Replicas == 0) {
 		return nil
 	}
 	base := sts.DeepCopy()
@@ -565,7 +559,7 @@ func (r *CompanyReconciler) apply(
 ) error {
 	// The object's own namespace: the engine's for what runs the engine,
 	// the Company's for what a consumer of the Company reads there.
-	namespace := engineNamespace(c)
+	namespace := c.Namespace
 	if named, ok := obj.(interface{ GetNamespace() *string }); ok && named.GetNamespace() != nil {
 		namespace = *named.GetNamespace()
 	}
@@ -606,7 +600,7 @@ func (r *CompanyReconciler) mayWrite(
 		}
 		obj = m
 	}
-	if controlledBy(obj, c) {
+	if metav1.IsControlledBy(obj, c) {
 		return nil
 	}
 	owner := metav1.GetControllerOf(obj)
@@ -658,8 +652,8 @@ func (e *nameConflictError) message() string {
 //     every data pod are gone. Each pod drains on SIGTERM: running turns
 //     finish, waiting ones are handed back. The Company's other objects stay
 //     until then, so a draining engine keeps its Services, Secrets and routes.
-//  2. In a boxes namespace, the engine's grant and every box pod are deleted,
-//     and the operator waits until every box pod is gone, a finalizer's hold
+//  2. Under box pods, the engine's grant and every box pod are deleted, and
+//     the operator waits until every box pod is gone, a finalizer's hold
 //     included (releaseBoxes).
 //  3. With deletionPolicy Delete the data volume claims are deleted. With
 //     Retain they are left, and so is the keyring Secret, which is released
@@ -705,7 +699,7 @@ func (r *CompanyReconciler) finalize(ctx context.Context, c *crewletaiv1alpha1.C
 	if err != nil {
 		return ctrl.Result{}, err
 	}
-	if sts != nil && controlledBy(sts, c) {
+	if sts != nil && metav1.IsControlledBy(sts, c) {
 		propagation := metav1.DeletePropagationBackground
 		if retain {
 			propagation = metav1.DeletePropagationOrphan
@@ -717,7 +711,7 @@ func (r *CompanyReconciler) finalize(ctx context.Context, c *crewletaiv1alpha1.C
 		return ctrl.Result{RequeueAfter: drainPollInterval}, nil
 	}
 	pods := &corev1.PodList{}
-	if err := r.APIReader.List(ctx, pods, client.InNamespace(engineNamespace(c)), client.MatchingLabels(selectorFor(c, componentData))); err != nil {
+	if err := r.APIReader.List(ctx, pods, client.InNamespace(c.Namespace), client.MatchingLabels(selectorFor(c, componentData))); err != nil {
 		return ctrl.Result{}, fmt.Errorf("listing the data pods of Company %s/%s: %w", c.Namespace, c.Name, err)
 	}
 	if len(pods.Items) > 0 {
@@ -747,19 +741,9 @@ func (r *CompanyReconciler) finalize(ctx context.Context, c *crewletaiv1alpha1.C
 		if err := r.orphanKeyring(ctx, c); err != nil {
 			return ctrl.Result{}, err
 		}
-		if err := r.deleteEngineObjectsButData(ctx, c); err != nil {
-			return ctrl.Result{}, err
-		}
 	}
 
-	if err := r.deleteCompanyNamespaces(ctx, c); err != nil {
-		if apierrors.IsForbidden(err) {
-			return r.namespacesNotDeleted(ctx, c, err)
-		}
-		return ctrl.Result{}, err
-	}
-
-	// The objects of the Company outside its namespaces, with no owner
+	// The objects of the Company outside its namespace, with no owner
 	// reference to collect them. The relay stops taking its mail once the
 	// engine has stopped.
 	if err := r.deleteOperatorSecrets(ctx, c); err != nil {

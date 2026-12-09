@@ -68,7 +68,7 @@ func credentialsKey(
 	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, operatorNamespace, name string,
 ) (types.NamespacedName, bool) {
 	if render.PublishesAccessToken(class) {
-		return types.NamespacedName{Namespace: engineNamespace(c), Name: name}, true
+		return types.NamespacedName{Namespace: c.Namespace, Name: name}, true
 	}
 	if operatorNamespace == "" {
 		return types.NamespacedName{}, false
@@ -136,8 +136,8 @@ func (r *CompanyReconciler) clearUnusedCredentials(
 		} else if err != nil {
 			return fmt.Errorf("reading Secret %s: %w", key, err)
 		}
-		ours := controlledBy(secret, c)
-		if key.Namespace != engineNamespace(c) {
+		ours := metav1.IsControlledBy(secret, c)
+		if key.Namespace != c.Namespace {
 			ours = madeForCompany(secret, c)
 		}
 		if !ours {
@@ -440,10 +440,10 @@ func (r *CompanyReconciler) stopWithdrawn(
 // whyNotWritten says what kept this reconcile from writing the data pods a
 // crewlet.yaml, from the conditions it decided.
 func whyNotWritten(c *crewletaiv1alpha1.Company) string {
-	for _, t := range []string{crewletaiv1alpha1.ConditionAccepted, crewletaiv1alpha1.ConditionNamespacesReady} {
-		if got := meta.FindStatusCondition(c.Status.Conditions, t); got != nil && got.Status == metav1.ConditionFalse {
-			return fmt.Sprintf("%s is False (%s: %s)", t, got.Reason, strings.TrimSuffix(got.Message, "."))
-		}
+	if got := meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionAccepted); got != nil &&
+		got.Status == metav1.ConditionFalse {
+		return fmt.Sprintf("%s is False (%s: %s)", crewletaiv1alpha1.ConditionAccepted, got.Reason,
+			strings.TrimSuffix(got.Message, "."))
 	}
 	if got := meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady); got != nil &&
 		got.Reason != crewletaiv1alpha1.ReasonAccessTokenWithdrawn {

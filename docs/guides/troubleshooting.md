@@ -82,7 +82,8 @@ with your last change yet.
 | | False | `KeyringNamesRefused` | The class keeps keyrings in Vault, and a role or transit key name of its `spec.keyring.vault`, expanded for this Company, is longer than the 255 characters Crewlet takes. The message names the field: shorten the template, or the Company's name or namespace. Nothing is asked of Vault; the pod is held as it is. |
 | | False | `KeyringMissing` | The `<company>-keyring` Secret is gone while the company's data StatefulSet or volume claims exist. A new keyring could not open the data, so none is generated. Restore the Secret from a backup, with its `crewlet.ai/active-key-id` annotation; or, to discard the data, delete the data volume claims, after which a new keyring is generated. The pod is held as it is. |
 | | False | `PlatformMailKeysNotPublished` | The class sets `spec.platformMail`, and the operator could not write the Secret that gives the mail relay this Company's platform mail keys, `<company namespace>.<company>` in the class's `keysNamespace`: the namespace does not exist, or the API server forbade or refused the write. The message says which. The engine is given no key the relay does not hold, so the pod is held as it is. Create the relay's namespace, or correct `keysNamespace` ([Platform mail](../concepts/runtime.md#platform-mail)). |
-| | False | `BoxEngineNotBound` | The class sets `spec.boxPods`, and the operator could not grant the engine its boxes namespace with the RoleBinding `crewlet-box-engine`: the API server refused it, since the manager was not given the right to bind the ClusterRole `crewlet-box-engine` (the chart's `companyNamespaces.enabled`, or `config/company-namespaces`), or a RoleBinding of that name there is someone else's. The message says which. An engine that could start no box would hold every run, so the pods are held as they are; `BoxesOpen` says the same ([Box pods](../reference/box-pods.md#the-engines-account-and-its-rights)). |
+| | False | `BoxEngineNotBound` | The class sets `spec.boxPods`, and the operator could not write the guards of the Company's box pods or grant the engine its box pods with the RoleBinding `crewlet-box-engine`: the API server refused one, since the manager was not given the box pods rights (the chart's `boxPods.enabled`, or `config/box-pods`), or the ConfigMap `crewlet-box-shape` or the RoleBinding `crewlet-box-engine` in the Company's namespace is not this Company's: another Company of the namespace runs box pods (one Company of a namespace may; give this one a namespace of its own), an earlier Company of the name left it for the garbage collector, or someone else made it. The message says which. An engine that could start no box would hold every run, so the pods are held as they are; `BoxesOpen` says the same ([Box pods](../reference/box-pods.md#the-engines-account-and-its-rights)). |
+| | False | `BoxGuardsSettling` | The class sets `spec.boxPods`, and the operator wrote the box shape `crewlet-box-shape` less than ten seconds ago: it binds the engine its box pods for the first time only once the shape has existed that long, so that the API server's box pods policy reads it before the engine may create a pod, and holds the engine pods as they are until then. It clears on its own within ten seconds; a clock on the operator's node far behind the API server's makes it last longer ([The box pods policy](../reference/box-pods.md#the-box-pods-policy)). |
 | | False | `PlatformMailLinkHostRefused` | The class sets `spec.platformMail`, and the host people reach the Company at, which the message names, is one the relay may not accept links to: outside the class's `allowedLinkDomains`, or written with a final dot (`https://nimbus.example.com.`), which every link the engine builds keeps and the relay takes as no link host. The operator publishes no key for it and gives the engine no new key; a keys Secret written before keeps the hosts it named. State the address without the final dot, reach the Company under one of the class's domains (`spec.exposure.dashboardBaseURL`, or the class's API route), or have the platform add the domain ([Platform mail](../concepts/runtime.md#platform-mail)). The pod is held as it is. |
 | | False | `PlatformMailLinksNotHTTPS` | The class sets `spec.platformMail`, and the engine is told people reach the Company at an address that is not https on the default port, which the message names. Every link a mail carries is built on it, the relay refuses any other, and Crewlet refuses to start so. Reach the Company over https, through the class's API route or its `spec.exposure.dashboardBaseURL`, or name a class that relays no mail ([Platform mail](../concepts/runtime.md#platform-mail)). The pod is held as it is. |
 | | False | `PreviousCompanyObjects` | The keyring or tokens Secret of an earlier Company of the same name, deleted with `deletionPolicy: Delete`, has not been removed by the garbage collector yet. The pod starts once it is gone; nothing to do unless it stays, in which case check that the garbage collector runs. |
@@ -141,14 +142,14 @@ with your last change yet.
 | | False | `UsageTotalsUnserved` | The engine does not announce `operate.usage_totals`: it is a version that serves no usage totals. An engine that does is read once it runs. |
 | | False | `UsageTotalsWentBack` | Under the source and epoch `status.usageTotals` holds, the engine answered a total below the one held, or no longer lists a meter held. The answer is not recorded, so no total there decreases, and none is until the engine lists every meter held again or begins a new epoch ([Usage totals](../concepts/runtime.md#usage-totals)). |
 | | Unknown | `UsageTotalsNotReported` | A read was due and could not be made or failed: the engine does not run or is rolling out (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), or its answer could not be read or broke the contract. `status.usageTotals` keeps the last answer, whose `observedAt` the message names. |
-| `BoxesOpen` | True | `NoBudget` | The class sets `spec.boxPods` and the Company sets neither `spec.boxBudget` nor `spec.boxLimit`: the boxes namespace's quota alone bounds its boxes. Only while the class sets `spec.boxPods`, and after that, or once the Company is deleted, until what the engine was granted and made in the boxes namespace is gone. Not part of `Ready`. |
+| `BoxesOpen` | True | `NoBudget` | The class sets `spec.boxPods` and the Company sets neither `spec.boxBudget` nor `spec.boxLimit`: the class's `boxPods.quota` alone bounds its boxes. Only while the class sets `spec.boxPods`, and after that, or once the Company is deleted, until what the engine was granted and made in the Company's namespace is gone. Not part of `Ready`. |
 | | True | `WithinBudget` | The budget pays for at least one more box: what was left, less what the boxes were charged since, what live box pods may still cost to their time limits and what the quota may have spent since the totals were read, covers one box's whole run at the ceiling. The quota's `pods` admits the running boxes and as many new ones as it pays for, so a run may still wait for room. `status.boxBudget` holds each figure. |
-| | False | `BudgetSpent` | What is available pays for no new box; the message names each figure and what one box commits. The operator holds the boxes namespace's quota at `pods: 0`, so no new box starts and the engine holds new runs, while boxes already running finish. Raise the budget's `limit` or `remaining`, shorten the class's `maxRunSeconds`, or remove the budget; the quota also opens again on its own once boxes end before their time limits ([Quota refusals and the box budget](../reference/box-pods.md#quota-refusals-and-the-box-budget)). The message also says whether the company's members are shown why on the dashboard. |
+| | False | `BudgetSpent` | What is available pays for no new box; the message names each figure and what one box commits. The operator holds the box pods' quota, `crewlet-boxes`, at `pods: 0`, so no new box starts and the engine holds new runs, while boxes already running finish. Raise the budget's `limit` or `remaining`, shorten the class's `maxRunSeconds`, or remove the budget; the quota also opens again on its own once boxes end before their time limits ([Quota refusals and the box budget](../reference/box-pods.md#quota-refusals-and-the-box-budget)). The message also says whether the company's members are shown why on the dashboard. |
 | | False | `BudgetUnjudged` | The budget cannot be judged, so the quota stays closed: `status.usageTotals` is not copied yet, it was read more than five minutes ahead of the operator's clock or more than an hour ago, it lacks a meter the budget prices, the box pods cannot be listed, a total is below the reading in `remaining` of the same series, the class's quota bounds no pods while a box meter is priced, or a figure overflows. The message says which. Check that the engine serves its usage totals and that the budget's `rates` name its meters. |
 | | True | `WithinLimit` | The Company sets no budget, and `spec.boxLimit` is current: the quota's `pods` is the limit's `pods`, never more than the class's, or the class's alone where the limit names none. A budget beside the limit keeps its own reason; the narrower of the two holds. |
 | | False | `LimitReached` | `spec.boxLimit` sets `pods: 0`: the operator holds the quota at `pods: 0` until whatever writes the limit admits boxes again or removes it. Boxes already running finish. |
 | | False | `LimitExpired` | `spec.boxLimit.expiresAt` passed without the limit being renewed, so the quota is closed: whatever writes the limit has stopped. Check that controller; the quota opens again once it renews or removes the limit. |
-| | False | `BoxPodsNotWithdrawn` | The class no longer sets `spec.boxPods`, or the Company is deleted, and what the engine was granted and made in the boxes namespace (the RoleBinding `crewlet-box-engine`, its box pods and Secrets, the ConfigMap `crewlet-box-shape`, and the operator's notice on the engine's limits record, which waits for the engine to run) is not all gone yet. While a box pod stops, the message names what is still there and the operator looks again every five seconds; once everything left has been deleting for a minute past its grace period, it names what holds each, a finalizer or the node of a pod no finalizer holds, and looks every minute. A deleted Company, and its boxes namespace, are kept until no box pod is left. Where the manager may not read or remove them, a withdrawal says so here and the operator tries again every minute; a deleted Company reports `NamespacesReady=False` with `NamespacesNotDeleted` instead. See [A deleted Company stays while a box pod is held](#a-deleted-company-stays-while-a-box-pod-is-held). |
+| | False | `BoxPodsNotWithdrawn` | The class no longer sets `spec.boxPods`, or the Company is deleted, and what the engine was granted and made in the Company's namespace (the RoleBinding `crewlet-box-engine`, its box pods and Secrets, and, on a withdrawal, the operator's notice on the engine's limits record, which waits for the engine to run, and the box pods' guards, `crewlet-box-shape` last) is not all gone yet. While a box pod stops, the message names what is still there and the operator looks again every five seconds; once everything left has been deleting for a minute past its grace period, it names what holds each, a finalizer or the node of a pod no finalizer holds, and looks every minute. A deleted Company is kept until no box pod is left. Where the manager may not read or remove them, the message says so and the operator tries again every minute. See [A deleted Company stays while a box pod is held](#a-deleted-company-stays-while-a-box-pod-is-held). |
 | `ConfigApplied` | True | `Applied` | The engine runs the rendered document: it reports the epoch of the revision `status.config.revisionID` names applied. |
 | | True | `DriftCorrected` | Under `Enforce`, someone changed the document in the engine and the operator applied the rendered one over it. A `Drifted` event names what differed. |
 | | True | `InSync` | Under `Observe`, the engine runs exactly the rendered document. |
@@ -170,18 +171,16 @@ with your last change yet.
 ### EngineClass
 
 `Accepted` checks what the class's schema cannot: that the objects it names
-in other namespaces exist, and that the objects it applies in each company's
-namespaces can be applied there. It is advisory; Companies of a class that is not
+in other namespaces exist. It is advisory; Companies of a class that is not
 accepted still run, and report what the problem does to them on their own
 conditions. `kubectl get engineclasses` shows it.
 
 | Condition | Status | Reason | What it means, and what to do |
 |---|---|---|---|
-| `Accepted` | True | `Valid` | Every Secret, Secret key and Gateway the class names exists, and every object it applies in its companies' namespaces is of a namespaced kind the cluster serves. |
+| `Accepted` | True | `Valid` | Every Secret, Secret key and Gateway the class names exists. |
 | | False | `SecretNotFound` | A Secret the class references (a platform model provider's key, the telemetry headers, a pod environment value) does not exist or lacks the key; the message names each, never a value. Create it in the namespace the reference names. |
 | | False | `GatewayAPINotInstalled` | The class routes through Gateways, and the cluster had no Gateway API when the operator started. Install it and restart the operator. |
 | | False | `GatewayNotFound` | A Gateway a route names with its namespace does not exist. A `parentRef` without a namespace is in each Company's namespace and is not checked here. |
-| | False | `ObjectRefused` | An object of `namespaces.perCompany.workload.objects` or `boxes.objects` names a namespace, sets owner references, finalizers or a status, is larger than 16 KiB, repeats another's kind and name, or is of a cluster-scoped kind or one the cluster does not serve; the message names each. Its Companies report `NamespacesReady=False` with the same reason, naming the class: one whose namespaces do not exist gets none and no engine, and one whose namespaces exist keeps them guarded, with nothing pruned, and its engine runs on. A kind not served yet is checked again every minute, and its Companies every five: install its definition. See [Objects of the platform's own](multi-tenancy.md#objects-of-the-platforms-own). |
 | `AccessTokenModeSupported` | True | `EngineVersionsSupported` | The class publishes no access token, its engine image is v1.1.0 or later (or a tag that is no version), and no Company may name another. Only on a class whose `accessToken` is `None`. |
 | | False | `EngineVersionsUnsupported` | The class publishes no access token, and its engine image is older than v1.1.0, or it allows `spec.runtime.version`, with which a Company may name an older one. Such a Company's engine is not run (`RuntimeReady=False AccessTokenModeUnsupported`). Raise the image, and every version a Company names, to v1.1.0 or later. |
 
@@ -1236,8 +1235,8 @@ backend](https://github.com/crewlet/crewlet/blob/main/docs/concepts/object-store
 
 ## A deleted Company stays while a box pod is held
 
-A deleted Company of a class with `spec.boxPods` is kept, with its boxes
-namespace, until no box pod is left there, and reports `BoxesOpen=False`
+A deleted Company of a class with `spec.boxPods` is kept until no box pod is
+left in its namespace, and reports `BoxesOpen=False`
 with `BoxPodsNotWithdrawn`. Once its engine has stopped the operator deletes
 every box pod. A box pod is made with no finalizer, but another party may
 add one later, and a pod with a finalizer stays until that party removes it;
@@ -1245,7 +1244,7 @@ the operator never removes a finalizer. The condition's message names the
 ones that hold:
 
 ```bash
-kubectl get pods -n <boxes namespace> -l app.kubernetes.io/component=box \
+kubectl get pods -n <namespace> -l app.kubernetes.io/component=box \
   -o jsonpath='{range .items[*]}{.metadata.name} {.metadata.deletionTimestamp} {.metadata.finalizers}{"\n"}{end}'
 ```
 
@@ -1257,7 +1256,7 @@ list above, from 0, the `test` makes the patch fail rather than remove
 another party's:
 
 ```bash
-kubectl patch pod <pod> -n <boxes namespace> --type=json -p='[
+kubectl patch pod <pod> -n <namespace> --type=json -p='[
   {"op":"test","path":"/metadata/finalizers/<index>","value":"<finalizer>"},
   {"op":"remove","path":"/metadata/finalizers/<index>"}]'
 ```
@@ -1265,17 +1264,19 @@ kubectl patch pod <pod> -n <boxes namespace> --type=json -p='[
 A pod that no finalizer holds and that stays past its grace period waits for
 its node to say it stopped; the message names the node. Where the node is
 lost, the pod goes once its Node object is deleted, or once an administrator
-force-deletes it (`kubectl delete pod <pod> -n <boxes namespace> --force
+force-deletes it (`kubectl delete pod <pod> -n <namespace> --force
 --grace-period=0`), which gives up waiting for the box's processes to stop.
 
-The same holds a class's withdrawal of `spec.boxPods`: the grant's record on
-the boxes namespace stays until the pods are gone.
+The same holds a class's withdrawal of `spec.boxPods`: the ConfigMap
+`crewlet-box-shape`, which records the grant, stays until the pods are
+gone.
 
 ## A box pod is refused
 
 Under a class with `spec.boxPods`, a run that fails with "the Kubernetes API
 refused to create the box's pod" and names the admission policy
-`crewlet-operator-box-pods` asked for a pod outside the class's box shape
+`crewlet-operator-box-pods` asked for a pod, or a Secret for it, outside the
+class's box shape
 ([The box pods policy](../reference/box-pods.md#the-box-pods-policy)); the
 refusal names the rule. The usual causes:
 
@@ -1290,16 +1291,18 @@ refusal names the rule. The usual causes:
 
 - **A mutating webhook changes the pod.** Admission runs the policy after
   every mutating webhook, so a sidecar injector (a service mesh's, for one)
-  or another webhook that adds a container, a projected volume or a
-  toleration to pods in a boxes namespace gets every box pod refused. Exclude
-  the boxes namespaces from injection, for example by the namespace label
-  `app.kubernetes.io/component: boxes` in the webhook's `namespaceSelector`.
+  or another webhook that adds a container, a volume, an environment from a
+  Secret or a toleration to pods in the Company's namespace gets every box
+  pod refused. Exclude the box pods from injection by their labels, for
+  example `app.kubernetes.io/component: box` in the webhook's
+  `objectSelector` as a `NotIn` expression.
 - **The class's box shape just changed.** The operator rewrote the shape at
   once, and the engine ran its previous document until it applied the new
   one (`ConfigApplied`). Runs after that start their boxes.
-- **"no params found".** The boxes namespace holds no ConfigMap
-  `crewlet-box-shape`: the class sets no `spec.boxPods`, or the operator has
-  not reconciled the Company since it did (`NamespacesReady`).
+- **A ceiling or a disk past the class's.** Every container is limited
+  within the class's `boxPods.size.ceiling`, and the disk policy
+  `crewlet-operator-box-disk` gives it the class's disk: an engine still on
+  the previous document asks for the old size until it applies the new one.
 
 ## Read what the engine is worth telling you
 

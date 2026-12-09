@@ -69,7 +69,7 @@ func TestManagerWrites(t *testing.T) {
 		expect(t, m.Create(ctx, &corev1.Secret{Namespace: ns, Name: "unlabelled"}),
 			"the operator writes only objects labelled app.kubernetes.io/managed-by=crewlet-operator")
 		expect(t, m.Create(ctx, &corev1.Secret{
-			Namespace: ns, Name: "token", Labels: managedBy, Type: corev1.SecretTypeServiceAccountToken,
+			Namespace: ns, Name: serviceAccountToken, Labels: managedBy, Type: corev1.SecretTypeServiceAccountToken,
 			Annotations: map[string]string{corev1.ServiceAccountNameKey: defaultSA},
 		}), "the operator writes only Secrets of type Opaque")
 	})

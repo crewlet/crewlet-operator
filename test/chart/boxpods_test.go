@@ -2,16 +2,19 @@ package chart_test
 
 import (
 	"bytes"
+	"errors"
 	"maps"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/yaml"
@@ -19,12 +22,15 @@ import (
 	"github.com/crewlet/crewlet-operator/internal/render"
 )
 
-// The role the operator binds a company's engine in its boxes namespace, and
-// what manager-writes says of a binding, a ConfigMap and a delete it refuses.
+// The role the operator binds a company's engine in the Company's namespace,
+// the quota of its box pods there, and what manager-writes says of a binding,
+// a ConfigMap, a quota and a delete it refuses.
 const (
 	boxEngineRole  = "crewlet-box-engine"
+	boxesQuota     = "crewlet-boxes"
 	bindingRule    = "the operator binds only ClusterRole crewlet-box-engine"
 	configMapRule  = "the operator writes only the ConfigMap crewlet-box-shape"
+	quotaRule      = "the operator writes only the ResourceQuota crewlet-boxes, scoped to Terminating pods alone"
 	changesOwnOnly = "the operator changes or deletes only objects labelled app.kubernetes.io/managed-by=crewlet-operator"
 )
 
@@ -32,26 +38,51 @@ const (
 var boxLabels = map[string]string{labelManagedBy: boxManagedBy, labelComponent: boxComponent}
 
 // The labels the engine and the operator mark what they make with, the
-// engine's values of them, the component of a company's boxes namespace, and
+// engine's values of them, the verbs the suite asks the authorizer of, and
 // the pod subresource the engine drives its boxes through.
 const (
 	labelManagedBy  = "app.kubernetes.io/managed-by"
 	labelComponent  = "app.kubernetes.io/component"
 	boxManagedBy    = "crewlet"
 	boxComponent    = "box"
-	componentBoxes  = "boxes"
+	verbCreate      = "create"
+	verbList        = "list"
+	verbPatch       = "patch"
+	verbUpdate      = "update"
+	verbDelete      = "delete"
 	verbWatch       = "watch"
 	subresourceExec = "exec"
 )
 
+// engineAccount is company acme's engine ServiceAccount, and engineUser the
+// user it is in namespace ns.
+const engineAccount = tenantName + "-engine"
+
+// serviceAccountToken names a ServiceAccount's token: the subresource that
+// mints one, and the Secrets the suite tries to write one as.
+const serviceAccountToken = "token"
+
+func engineUser(ns string) string { return "system:serviceaccount:" + ns + ":" + engineAccount }
+
+// errForbidden stands for RBAC's answer while the authorizer has yet to
+// learn of a grant.
+var errForbidden = errors.New("forbidden")
+
+// companyLabels are what the operator labels an object of company acme with.
+func companyLabels() map[string]string {
+	labels := maps.Clone(managedBy)
+	labels[companyLabel] = tenantName
+	return labels
+}
+
 // boxEngineBinding is the RoleBinding the operator writes in a company's
-// boxes namespace, granting the company's engine in workload the box engine
-// role; mutate makes it what a subverted manager would write instead.
-func boxEngineBinding(boxes, workload string, mutate ...func(*rbacv1.RoleBinding)) *rbacv1.RoleBinding {
+// namespace, granting the company's engine the box engine role; mutate makes
+// it what a subverted manager would write instead.
+func boxEngineBinding(ns string, mutate ...func(*rbacv1.RoleBinding)) *rbacv1.RoleBinding {
 	b := &rbacv1.RoleBinding{
-		Namespace: boxes, Name: boxEngineRole, Labels: managedBy,
+		Namespace: ns, Name: boxEngineRole, Labels: companyLabels(),
 		RoleRef:  rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: clusterRoleKind, Name: boxEngineRole},
-		Subjects: []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: tenantName + "-engine", Namespace: workload}},
+		Subjects: []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: engineAccount, Namespace: ns}},
 	}
 	for _, m := range mutate {
 		m(b)
@@ -59,43 +90,44 @@ func boxEngineBinding(boxes, workload string, mutate ...func(*rbacv1.RoleBinding
 	return b
 }
 
-// companyNamespacePair creates, as the manager would, the workload and boxes
-// namespaces of company acme under prefix.
-func companyNamespacePair(t *testing.T, prefix string) (workload, boxes string) {
+// bindBoxEngine binds, as the manager, the box engine role to company acme's
+// engine in ns, and waits until the authorizer lets the engine create pods
+// there.
+func bindBoxEngine(t *testing.T, ns string) client.Client {
 	t.Helper()
-	workload = namespace(t, prefix+tenantName, companyNamespaceLabels("workload")).Name
-	boxes = namespace(t, prefix+tenantName+"-box", companyNamespaceLabels(componentBoxes)).Name
-	return workload, boxes
+	if err := as(t, managerUser).Create(ctx, boxEngineBinding(ns)); err != nil {
+		t.Fatal(err)
+	}
+	engine := as(t, engineUser(ns))
+	awaitGrant(t, func() error {
+		if allowed(t, engine, ns, verbCreate, schema.GroupResource{Resource: "pods"}, "") {
+			return nil
+		}
+		return errForbidden
+	})
+	return engine
 }
 
 // TestTheEngineMayManageOnlyItsOwnBoxes binds the box engine role as the
 // operator does and asks the API server what the company's engine may then
-// do: start, watch, exec into (a create alone) and remove pods, and create Secrets, in its
-// boxes namespace; and nothing more there or anywhere else, no attach,
-// port-forward, logs or change of a running pod (no update, patch, binding to
-// a node or ephemeral container, so a box pod keeps the shape the box pods
-// policy admitted), no read, list or delete of a Secret, no ConfigMap, the box
-// shape the policy reads included, and no grant of its own.
+// do: start, watch, exec into (a create alone) and remove pods, and create
+// Secrets, in the Company's namespace; and nothing more there or anywhere
+// else, no attach, port-forward, logs or change of a running pod (no update,
+// patch, binding to a node or ephemeral container, so a box pod keeps the
+// shape the box pods policy admitted), no read, list, watch, update or
+// delete of a Secret, no ConfigMap, the box shape the policy reads included,
+// and no grant of its own. RBAC cannot narrow exec to the box pods: the box
+// pods policy does (TestTheEngineExecsIntoItsBoxesAlone).
 //
-// Mutation: grant the role secrets get, or bind it in the workload
-// namespace, and the engine may read a Secret it did not write.
+// Mutation: grant the role secrets get, and the engine may read every
+// Secret of the namespace.
 func TestTheEngineMayManageOnlyItsOwnBoxes(t *testing.T) {
-	workload, boxes := companyNamespacePair(t, "be-")
-	if err := as(t, managerUser).Create(ctx, boxEngineBinding(boxes, workload)); err != nil {
-		t.Fatal(err)
-	}
-	engine := as(t, "system:serviceaccount:"+workload+":"+tenantName+"-engine")
+	ns := namespace(t, "be-"+tenantName, nil).Name
+	other := namespace(t, "be-other", nil).Name
+	engine := bindBoxEngine(t, ns)
 	pods := schema.GroupResource{Resource: "pods"}
 	secrets := schema.GroupResource{Resource: "secrets"}
 	configMaps := schema.GroupResource{Resource: "configmaps"}
-	// The authorizer learns of the binding from a watch.
-	deadline := time.Now().Add(30 * time.Second)
-	for !allowed(t, engine, boxes, verbCreate, pods, "") {
-		if time.Now().After(deadline) {
-			t.Fatal("the engine may not create pods in its boxes namespace once bound")
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
 
 	type ask struct {
 		namespace, verb string
@@ -104,35 +136,36 @@ func TestTheEngineMayManageOnlyItsOwnBoxes(t *testing.T) {
 		name            string
 	}
 	for _, a := range []ask{
-		{boxes, verbGet, pods, "", ""}, {boxes, verbList, pods, "", ""}, {boxes, verbWatch, pods, "", ""},
-		{boxes, verbCreate, pods, "", ""}, {boxes, verbDelete, pods, "", ""},
-		{boxes, verbCreate, pods, subresourceExec, ""},
-		{boxes, verbCreate, secrets, "", ""},
+		{ns, verbGet, pods, "", ""}, {ns, verbList, pods, "", ""}, {ns, verbWatch, pods, "", ""},
+		{ns, verbCreate, pods, "", ""}, {ns, verbDelete, pods, "", ""},
+		{ns, verbCreate, pods, subresourceExec, ""},
+		{ns, verbCreate, secrets, "", ""},
 	} {
 		if !allowedNamed(t, engine, a.namespace, a.verb, a.resource, a.subresource, a.name) {
 			t.Errorf("the engine may not %s %s %s/%s %s", a.verb, a.resource.Resource, a.subresource, a.name, a.namespace)
 		}
 	}
 	for _, a := range []ask{
-		{boxes, verbUpdate, pods, "", ""}, {boxes, verbPatch, pods, "", ""},
-		{boxes, verbGet, pods, subresourceExec, ""}, {boxes, verbCreate, pods, "attach", ""},
-		{boxes, verbCreate, pods, "portforward", ""}, {boxes, verbPatch, pods, "ephemeralcontainers", ""},
-		{boxes, verbUpdate, pods, "ephemeralcontainers", ""}, {boxes, verbCreate, pods, "binding", ""},
-		{boxes, verbPatch, pods, "status", ""},
-		{boxes, verbGet, pods, "log", ""}, {boxes, verbCreate, pods, "eviction", ""},
-		{boxes, verbGet, secrets, "", "box-0123456789ab"},
-		{boxes, verbList, secrets, "", ""}, {boxes, verbWatch, secrets, "", ""},
-		{boxes, verbDelete, secrets, "", ""}, {boxes, verbUpdate, secrets, "", ""},
-		{boxes, verbGet, configMaps, "", "kube-root-ca.crt"}, {boxes, verbList, configMaps, "", ""},
-		{boxes, verbGet, configMaps, "", render.BoxShapeName}, {boxes, verbPatch, configMaps, "", render.BoxShapeName},
-		{boxes, verbUpdate, configMaps, "", render.BoxShapeName}, {boxes, verbDelete, configMaps, "", render.BoxShapeName},
-		{boxes, verbCreate, configMaps, "", ""}, {boxes, verbWatch, configMaps, "", ""},
-		{boxes, verbCreate, schema.GroupResource{Group: rbacv1.GroupName, Resource: "rolebindings"}, "", ""},
-		{boxes, verbPatch, schema.GroupResource{Resource: "resourcequotas"}, "", ""},
-		{boxes, verbDelete, schema.GroupResource{Group: "networking.k8s.io", Resource: "networkpolicies"}, "", ""},
-		{workload, verbCreate, pods, "", ""}, {workload, verbCreate, pods, subresourceExec, ""},
-		{workload, verbGet, secrets, "", "box-0123456789ab"},
-		{defaultSA, verbCreate, pods, "", ""},
+		{ns, verbUpdate, pods, "", ""}, {ns, verbPatch, pods, "", ""},
+		{ns, verbGet, pods, subresourceExec, ""}, {ns, verbCreate, pods, "attach", ""},
+		{ns, verbCreate, pods, "portforward", ""}, {ns, verbPatch, pods, "ephemeralcontainers", ""},
+		{ns, verbUpdate, pods, "ephemeralcontainers", ""}, {ns, verbCreate, pods, "binding", ""},
+		{ns, verbPatch, pods, "status", ""},
+		{ns, verbGet, pods, "log", ""}, {ns, verbCreate, pods, "eviction", ""},
+		{ns, verbGet, secrets, "", "box-0123456789ab"},
+		{ns, verbList, secrets, "", ""}, {ns, verbWatch, secrets, "", ""},
+		{ns, verbDelete, secrets, "", ""}, {ns, verbUpdate, secrets, "", ""}, {ns, verbPatch, secrets, "", ""},
+		{ns, verbGet, configMaps, "", "kube-root-ca.crt"}, {ns, verbList, configMaps, "", ""},
+		{ns, verbGet, configMaps, "", render.BoxShapeName}, {ns, verbPatch, configMaps, "", render.BoxShapeName},
+		{ns, verbUpdate, configMaps, "", render.BoxShapeName}, {ns, verbDelete, configMaps, "", render.BoxShapeName},
+		{ns, verbCreate, configMaps, "", ""}, {ns, verbWatch, configMaps, "", ""},
+		{ns, verbCreate, schema.GroupResource{Group: rbacv1.GroupName, Resource: "rolebindings"}, "", ""},
+		{ns, verbPatch, schema.GroupResource{Resource: "resourcequotas"}, "", boxesQuota},
+		{ns, verbDelete, schema.GroupResource{Resource: "resourcequotas"}, "", boxesQuota},
+		{ns, verbDelete, schema.GroupResource{Group: "networking.k8s.io", Resource: "networkpolicies"}, "", ""},
+		{ns, verbCreate, schema.GroupResource{Resource: "serviceaccounts"}, serviceAccountToken, engineAccount},
+		{other, verbCreate, pods, "", ""}, {other, verbCreate, pods, subresourceExec, ""},
+		{other, verbGet, secrets, "", "box-0123456789ab"},
 	} {
 		if allowedNamed(t, engine, a.namespace, a.verb, a.resource, a.subresource, a.name) {
 			t.Errorf("the engine may %s %s %s/%s %s", a.verb, a.resource.Resource, a.subresource, a.name, a.namespace)
@@ -142,20 +175,22 @@ func TestTheEngineMayManageOnlyItsOwnBoxes(t *testing.T) {
 
 // TestManagerBindsTheBoxEngineRoleToItsCompanysEngineAlone holds the
 // manager's grant to the one the operator makes: crewlet-box-engine, by the
-// RoleBinding of that name in a boxes namespace it created for a company, to
-// that company's engine ServiceAccount in its workload namespace. It may bind
-// the role without holding its rights, and binds no other, nowhere else, to
-// no one else, a role whose rights it holds included.
+// RoleBinding of that name, to the engine ServiceAccount of the company it
+// labels the binding for, in the binding's namespace. It may bind the role
+// without holding its rights, and binds no other, to no one else, a role
+// whose rights it holds included.
 //
 // Mutation: hold the subject to its kind alone, and the manager grants the
 // role to any ServiceAccount of the cluster.
 func TestManagerBindsTheBoxEngineRoleToItsCompanysEngineAlone(t *testing.T) {
 	m := as(t, managerUser)
-	workload, boxes := companyNamespacePair(t, "bb-")
-	other := namespace(t, "bb-not-a-company", nil).Name
+	ns := namespace(t, "bb-"+tenantName, nil).Name
+	other := namespace(t, "bb-other", nil).Name
 	awaitPolicy(t,
-		func() error { return m.Create(ctx, boxEngineBinding(other, workload)) },
-		func() { _ = admin.Delete(ctx, boxEngineBinding(other, workload)) })
+		func() error {
+			return m.Create(ctx, boxEngineBinding(ns, func(b *rbacv1.RoleBinding) { b.Name = "probe" }))
+		},
+		func() { _ = admin.Delete(ctx, boxEngineBinding(ns, func(b *rbacv1.RoleBinding) { b.Name = "probe" })) })
 	// A role whose every right the manager holds, which RBAC lets it bind.
 	reader := &rbacv1.ClusterRole{Name: "bb-secret-reader", Rules: []rbacv1.PolicyRule{{
 		APIGroups: []string{""}, Resources: []string{"secrets"}, Verbs: []string{verbGet},
@@ -165,42 +200,40 @@ func TestManagerBindsTheBoxEngineRoleToItsCompanysEngineAlone(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = admin.Delete(ctx, reader) })
 
-	for name, c := range map[string]struct {
-		namespace string
-		mutate    func(*rbacv1.RoleBinding)
-		want      string
-	}{
-		"in a workload namespace":   {workload, func(*rbacv1.RoleBinding) {}, bindingRule},
-		"in no company's namespace": {other, func(*rbacv1.RoleBinding) {}, bindingRule},
-		"of another name":           {boxes, func(b *rbacv1.RoleBinding) { b.Name = "engine-grant" }, bindingRule},
-		"of a ClusterRole whose rights it lacks": {boxes, func(b *rbacv1.RoleBinding) {
-			b.RoleRef.Name = "admin"
-		}, "forbidden"},
-		"of a ClusterRole whose rights it holds": {boxes, func(b *rbacv1.RoleBinding) {
+	for name, mutate := range map[string]func(*rbacv1.RoleBinding){
+		caseAnotherName: func(b *rbacv1.RoleBinding) { b.Name = "engine-grant" },
+		"of a ClusterRole whose rights it holds": func(b *rbacv1.RoleBinding) {
 			b.RoleRef.Name = reader.Name
-		}, bindingRule},
-		"to two subjects": {boxes, func(b *rbacv1.RoleBinding) {
+		},
+		"to two subjects": func(b *rbacv1.RoleBinding) {
 			b.Subjects = append(b.Subjects, b.Subjects[0])
-		}, bindingRule},
-		"to another ServiceAccount of the workload namespace": {boxes, func(b *rbacv1.RoleBinding) {
+		},
+		"to another ServiceAccount of the namespace": func(b *rbacv1.RoleBinding) {
 			b.Subjects[0].Name = defaultSA
-		}, bindingRule},
-		"to another company's engine": {boxes, func(b *rbacv1.RoleBinding) {
+		},
+		"to another company's engine": func(b *rbacv1.RoleBinding) {
 			b.Subjects[0].Name = "other-engine"
-		}, bindingRule},
-		"to the engine's name in another namespace": {boxes, func(b *rbacv1.RoleBinding) {
+		},
+		"for no company": func(b *rbacv1.RoleBinding) {
+			b.Labels = maps.Clone(managedBy)
+		},
+		"to the engine's name in another namespace": func(b *rbacv1.RoleBinding) {
 			b.Subjects[0].Namespace = other
-		}, bindingRule},
-		"to a group": {boxes, func(b *rbacv1.RoleBinding) {
-			b.Subjects = []rbacv1.Subject{{Kind: rbacv1.GroupKind, APIGroup: rbacv1.GroupName, Name: "system:authenticated"}}
-		}, bindingRule},
+		},
+		"to a group": func(b *rbacv1.RoleBinding) {
+			b.Subjects = []rbacv1.Subject{{Kind: rbacv1.GroupKind, APIGroup: rbacv1.GroupName, Name: authenticated}}
+		},
 	} {
 		t.Run("refuses a binding "+name, func(t *testing.T) {
-			expect(t, m.Create(ctx, boxEngineBinding(c.namespace, workload, c.mutate)), c.want)
+			expect(t, m.Create(ctx, boxEngineBinding(ns, mutate)), bindingRule)
 		})
 	}
-	granted := boxEngineBinding(boxes, workload)
-	t.Run("grants the company's engine crewlet-box-engine in its boxes namespace", func(t *testing.T) {
+	t.Run("refuses a binding of a ClusterRole whose rights it lacks", func(t *testing.T) {
+		expect(t, m.Create(ctx, boxEngineBinding(ns, func(b *rbacv1.RoleBinding) { b.RoleRef.Name = "admin" })),
+			"forbidden")
+	})
+	granted := boxEngineBinding(ns)
+	t.Run("grants the company's engine crewlet-box-engine in its namespace", func(t *testing.T) {
 		expect(t, m.Create(ctx, granted), "")
 	})
 	t.Run("refuses moving the grant to another ServiceAccount", func(t *testing.T) {
@@ -213,65 +246,140 @@ func TestManagerBindsTheBoxEngineRoleToItsCompanysEngineAlone(t *testing.T) {
 	})
 }
 
-// TestManagerKeepsTheBoxShapeInABoxesNamespaceAlone holds the manager's
-// ConfigMaps to the box shape it keeps in a boxes namespace it created for a
-// company and to a class's objects in a company's namespaces: no other
-// ConfigMap, and none in any other namespace.
-func TestManagerKeepsTheBoxShapeInABoxesNamespaceAlone(t *testing.T) {
+// TestManagerKeepsTheBoxGuardsAlone holds the manager's ConfigMaps to the box
+// shape, and its ResourceQuotas to the box pods' quota,
+// scoped to the pods with a deadline so that it binds none of the engine's
+// own: no other ConfigMap or quota, and no LimitRange or Namespace at all.
+//
+// Mutation: drop the quota's scope from manager-writes, and the manager may
+// write a quota that holds the engine's pods.
+func TestManagerKeepsTheBoxGuardsAlone(t *testing.T) {
 	m := as(t, managerUser)
-	workload, boxes := companyNamespacePair(t, "bl-")
-	other := namespace(t, "bl-not-a-company", nil).Name
-	configMap := func(ns, name string, labels map[string]string) *corev1.ConfigMap {
+	ns := namespace(t, "bl-"+tenantName, nil).Name
+	configMap := func(name string, labels map[string]string) *corev1.ConfigMap {
 		return &corev1.ConfigMap{Namespace: ns, Name: name, Labels: labels,
 			Data: map[string]string{"runtimeClassName": "gvisor"}}
 	}
 	awaitPolicy(t,
-		func() error { return m.Create(ctx, configMap(other, render.BoxShapeName, managedBy)) },
-		func() { _ = admin.Delete(ctx, configMap(other, render.BoxShapeName, managedBy)) })
-	classObject := maps.Clone(managedBy)
-	classObject["crewlet.ai/role"] = "object"
+		func() error { return m.Create(ctx, configMap("probe", managedBy)) },
+		func() { _ = admin.Delete(ctx, configMap("probe", managedBy)) })
 
-	t.Run("keeps the box shape in a boxes namespace", func(t *testing.T) {
-		shape := configMap(boxes, render.BoxShapeName, managedBy)
+	t.Run("keeps the box shape", func(t *testing.T) {
+		shape := configMap(render.BoxShapeName, managedBy)
 		expect(t, m.Create(ctx, shape), "")
 		changed := shape.DeepCopy()
 		changed.Data["runtimeClassName"] = "kata"
 		expect(t, m.Patch(ctx, changed, client.MergeFrom(shape)), "")
 		expect(t, m.Delete(ctx, changed), "")
 	})
-	t.Run("writes a class's ConfigMap in a company's namespace", func(t *testing.T) {
-		expect(t, m.Create(ctx, configMap(workload, "settings", classObject)), "")
+	t.Run("refuses another ConfigMap", func(t *testing.T) {
+		expect(t, m.Create(ctx, configMap("settings", managedBy)), configMapRule)
 	})
-	for name, c := range map[string]struct {
-		configMap *corev1.ConfigMap
-		want      string
-	}{
-		"the box shape in a workload namespace":   {configMap(workload, render.BoxShapeName, managedBy), configMapRule},
-		"the box shape in no company's namespace": {configMap(other, render.BoxShapeName, managedBy), configMapRule},
-		"another ConfigMap in a boxes namespace":  {configMap(boxes, "settings", managedBy), configMapRule},
-		"a class's ConfigMap in no company's namespace": {
-			configMap(other, "settings", classObject), configMapRule,
-		},
-		"an unlabelled ConfigMap": {
-			configMap(boxes, render.BoxShapeName, nil), "the operator writes only objects labelled",
-		},
+	t.Run("refuses an unlabelled ConfigMap", func(t *testing.T) {
+		expect(t, m.Create(ctx, configMap(render.BoxShapeName, nil)), "the operator writes only objects labelled")
+	})
+
+	quota := func(name string, mutate ...func(*corev1.ResourceQuota)) *corev1.ResourceQuota {
+		q := &corev1.ResourceQuota{Namespace: ns, Name: name, Labels: managedBy, Spec: corev1.ResourceQuotaSpec{
+			Hard:   corev1.ResourceList{corev1.ResourcePods: resource.MustParse("8")},
+			Scopes: []corev1.ResourceQuotaScope{corev1.ResourceQuotaScopeTerminating},
+		}}
+		for _, mutate := range mutate {
+			mutate(q)
+		}
+		return q
+	}
+	t.Run("keeps the box pods' quota", func(t *testing.T) {
+		kept := quota(boxesQuota)
+		expect(t, m.Create(ctx, kept), "")
+		narrowed := kept.DeepCopy()
+		narrowed.Spec.Hard[corev1.ResourcePods] = resource.MustParse("2")
+		expect(t, m.Patch(ctx, narrowed, client.MergeFrom(kept)), "")
+		expect(t, m.Delete(ctx, narrowed), "")
+	})
+	for name, q := range map[string]*corev1.ResourceQuota{
+		"a quota of another name": quota("engine"),
+		"a quota over every pod": quota(boxesQuota, func(q *corev1.ResourceQuota) {
+			q.Spec.Scopes = nil
+		}),
+		"a quota over the engine's pods": quota(boxesQuota, func(q *corev1.ResourceQuota) {
+			q.Spec.Scopes = []corev1.ResourceQuotaScope{corev1.ResourceQuotaScopeNotTerminating}
+		}),
+		"a quota over pods of a priority": quota(boxesQuota, func(q *corev1.ResourceQuota) {
+			q.Spec.Scopes = nil
+			q.Spec.ScopeSelector = &corev1.ScopeSelector{MatchExpressions: []corev1.ScopedResourceSelectorRequirement{{
+				ScopeName: corev1.ResourceQuotaScopePriorityClass, Operator: corev1.ScopeSelectorOpIn,
+				Values: []string{"high"},
+			}}}
+		}),
 	} {
 		t.Run("refuses "+name, func(t *testing.T) {
-			expect(t, m.Create(ctx, c.configMap), c.want)
+			expect(t, m.Create(ctx, q), quotaRule)
+		})
+	}
+	t.Run("may not write a LimitRange", func(t *testing.T) {
+		expect(t, m.Create(ctx, &corev1.LimitRange{Namespace: ns, Name: "defaults", Labels: managedBy,
+			Spec: corev1.LimitRangeSpec{Limits: []corev1.LimitRangeItem{{
+				Type: corev1.LimitTypeContainer, Default: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1")},
+			}}},
+		}), "forbidden")
+	})
+	t.Run("may not create a Namespace", func(t *testing.T) {
+		expect(t, m.Create(ctx, &corev1.Namespace{Name: "co-" + tenantName, Labels: managedBy}), "forbidden")
+	})
+}
+
+// TestManagerIsolatesTheBoxPodsAlone lets the manager's NetworkPolicies
+// select the box pods by the engine's labels, exactly, beside a company's
+// engine and backup pods: a selector of more pods, by an expression or a
+// label of its own, is refused.
+func TestManagerIsolatesTheBoxPodsAlone(t *testing.T) {
+	const msg = "the operator's NetworkPolicies select only a company's engine or backup pods"
+	m := as(t, managerUser)
+	ns := namespace(t, "bn-"+tenantName, nil).Name
+	policy := func(name string, selector metav1.LabelSelector) *networkingv1.NetworkPolicy {
+		return &networkingv1.NetworkPolicy{
+			Namespace: ns, Name: name, Labels: managedBy,
+			Spec: networkingv1.NetworkPolicySpec{
+				PodSelector: selector,
+				PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress, networkingv1.PolicyTypeEgress},
+			},
+		}
+	}
+	awaitPolicy(t,
+		func() error { return m.Create(ctx, policy("probe", metav1.LabelSelector{})) },
+		func() { _ = admin.Delete(ctx, policy("probe", metav1.LabelSelector{})) })
+	expect(t, m.Create(ctx, policy("crewlet-boxes", metav1.LabelSelector{MatchLabels: boxLabels})), "")
+	withEngine := maps.Clone(boxLabels)
+	withEngine[companyLabel] = tenantName
+	for name, selector := range map[string]metav1.LabelSelector{
+		"the box component of every manager": {MatchLabels: map[string]string{labelComponent: boxComponent}},
+		"the engine's pods by a box label": {MatchLabels: map[string]string{labelManagedBy: boxManagedBy,
+			labelComponent: "data"}},
+		"the box pods and more": {MatchLabels: map[string]string{labelManagedBy: boxManagedBy}},
+		"the box pods by an expression": {
+			MatchLabels: boxLabels,
+			MatchExpressions: []metav1.LabelSelectorRequirement{
+				{Key: companyLabel, Operator: metav1.LabelSelectorOpDoesNotExist},
+			},
+		},
+		"the box pods with another label": {MatchLabels: withEngine},
+	} {
+		t.Run("refuses "+name, func(t *testing.T) {
+			expect(t, m.Create(ctx, policy("isolate", selector)), msg)
 		})
 	}
 }
 
-// TestManagerSweepsTheEnginesBoxesFromABoxesNamespaceAlone holds the manager,
-// beside its own objects, to deleting only the engine's box pods and Secrets
-// (managed-by crewlet, component box) in a boxes namespace it created for a
-// company, which it sweeps once they are done and removes when the class
-// drops boxPods.
-func TestManagerSweepsTheEnginesBoxesFromABoxesNamespaceAlone(t *testing.T) {
+// TestManagerSweepsTheEnginesBoxesAlone holds the manager, beside its own
+// objects, to deleting only the engine's box pods and Secrets (managed-by
+// crewlet, component box), which it sweeps once they are done and removes
+// when the class drops boxPods.
+func TestManagerSweepsTheEnginesBoxesAlone(t *testing.T) {
 	m := as(t, managerUser)
-	workload, boxes := companyNamespacePair(t, "bs-")
-	other := namespace(t, "bs-not-a-company", nil).Name
-	secret := func(ns, name string, labels map[string]string) *corev1.Secret {
+	// No shape here: the box pods policy holds no pod of the namespace.
+	ns := namespace(t, "bs-"+tenantName, nil).Name
+	secret := func(name string, labels map[string]string) *corev1.Secret {
 		t.Helper()
 		s := &corev1.Secret{Namespace: ns, Name: name, Labels: labels}
 		if err := admin.Create(ctx, s); err != nil {
@@ -279,54 +387,27 @@ func TestManagerSweepsTheEnginesBoxesFromABoxesNamespaceAlone(t *testing.T) {
 		}
 		return s
 	}
-	// The engine's box pods, which the box pods policy admits in the boxes
-	// namespace.
 	runtimeClass(t, "bs-gvisor")
-	class := boxClass("bs-gvisor")
-	boxShapeIn(t, admin, boxes, class)
-	pod := func(ns, name string, labels map[string]string) *corev1.Pod {
+	pod := func(name string, labels map[string]string) *corev1.Pod {
 		t.Helper()
-		p := enginePod(ns, name, class)
-		if ns != boxes {
-			p.Labels = labels
-		}
-		deadline := time.Now().Add(30 * time.Second)
-		for {
-			err := admin.Create(ctx, p)
-			if err == nil {
-				break
-			}
-			if !strings.Contains(err.Error(), noShape) || time.Now().After(deadline) {
-				t.Fatal(err)
-			}
-			time.Sleep(200 * time.Millisecond)
-		}
-		if !maps.Equal(p.Labels, labels) {
-			// Only a pod's creation is the policy's: an administrator may
-			// relabel one afterwards.
-			relabelled := p.DeepCopy()
-			relabelled.Labels = labels
-			if err := admin.Update(ctx, relabelled); err != nil {
-				t.Fatal(err)
-			}
-			p = relabelled
+		p := enginePod(ns, name, boxClass("bs-gvisor"), func(p *corev1.Pod) { p.Labels = labels })
+		if err := admin.Create(ctx, p); err != nil {
+			t.Fatal(err)
 		}
 		return p
 	}
-	probe := secret(other, "probe", boxLabels)
-	awaitPolicy(t, func() error { return m.Delete(ctx, probe) }, func() { probe = secret(other, "probe", boxLabels) })
+	probe := secret("probe", nil)
+	awaitPolicy(t, func() error { return m.Delete(ctx, probe) }, func() { probe = secret("probe", nil) })
 
-	t.Run("deletes the engine's box pod and Secret in a boxes namespace", func(t *testing.T) {
-		expect(t, m.Delete(ctx, pod(boxes, "box-0123456789ab", boxLabels)), "")
-		expect(t, m.Delete(ctx, secret(boxes, "box-0123456789ab", boxLabels)), "")
+	t.Run("deletes the engine's box pod and Secret", func(t *testing.T) {
+		expect(t, m.Delete(ctx, pod("box-0123456789ab", boxLabels)), "")
+		expect(t, m.Delete(ctx, secret("box-0123456789ab", boxLabels)), "")
 	})
 	notABox := map[string]string{labelManagedBy: boxManagedBy, labelComponent: "data"}
 	for name, obj := range map[string]client.Object{
-		"a box Secret in a workload namespace":           secret(workload, "box-0123456789ac", boxLabels),
-		"a box pod in a workload namespace":              pod(workload, "box-0123456789ac", boxLabels),
-		"a box Secret in no company's namespace":         secret(other, "box-0123456789ad", boxLabels),
-		"the engine's other Secret in a boxes namespace": secret(boxes, "engine-data", notABox),
-		"an unlabelled pod in a boxes namespace":         pod(boxes, "unlabelled", nil),
+		"the engine's other Secret": secret("engine-data", notABox),
+		"an unlabelled Secret":      secret("box-0123456789ac", nil),
+		"an unlabelled pod":         pod("unlabelled", nil),
 	} {
 		t.Run("refuses to delete "+name, func(t *testing.T) {
 			expect(t, m.Delete(ctx, obj), changesOwnOnly)
@@ -334,17 +415,35 @@ func TestManagerSweepsTheEnginesBoxesFromABoxesNamespaceAlone(t *testing.T) {
 	}
 }
 
-// TestConfigCompanyNamespacesGrantWhatTheChartDoes holds
-// config/company-namespaces to the chart's company namespace rights: the same
-// crewlet-box-engine and the same rights of the manager's, so that a
-// kustomize install grants the engine and the manager no more and no less.
-//
-// Mutation: add secrets list to config/company-namespaces/box_engine_role.yaml,
-// and the kustomize install grants the engine more than the chart.
-func TestConfigCompanyNamespacesGrantWhatTheChartDoes(t *testing.T) {
+// TestBoxPodsRightsAreOptIn renders the chart with its defaults: without
+// boxPods.enabled the manager may not bind the box engine role, the role is
+// not installed, and no pod is held to a box shape or given a disk.
+func TestBoxPodsRightsAreOptIn(t *testing.T) {
 	cmd := exec.CommandContext(ctx, helmBinary(), "template", release, filepath.Join("..", "..", "dist", "chart"),
-		"--namespace", releaseNamespace, "--set", "companyNamespaces.enabled=true",
-		"--show-only", "templates/company-namespaces/rbac.yaml")
+		"--namespace", releaseNamespace)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("helm template: %v\n%s", err, stderr.String())
+	}
+	for _, name := range []string{boxPodsPolicy, boxDiskPolicy, boxEngineRole} {
+		if strings.Contains(stdout.String(), "name: "+name) {
+			t.Errorf("the chart's defaults install %s", name)
+		}
+	}
+}
+
+// TestConfigBoxPodsGrantWhatTheChartDoes holds config/box-pods to the
+// chart's box pods rights: the same crewlet-box-engine and the same rights of
+// the manager's, so that a kustomize install grants the engine and the
+// manager no more and no less.
+//
+// Mutation: add secrets list to config/box-pods/box_engine_role.yaml, and the
+// kustomize install grants the engine more than the chart.
+func TestConfigBoxPodsGrantWhatTheChartDoes(t *testing.T) {
+	cmd := exec.CommandContext(ctx, helmBinary(), "template", release, filepath.Join("..", "..", "dist", "chart"),
+		"--namespace", releaseNamespace, "--set", "boxPods.enabled=true",
+		"--show-only", "templates/box-pods/rbac.yaml")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
@@ -371,12 +470,12 @@ func TestConfigCompanyNamespacesGrantWhatTheChartDoes(t *testing.T) {
 	chart := roles("the chart", stdout.Bytes())
 	config := map[string][]rbacv1.PolicyRule{}
 	for _, file := range []string{"role.yaml", "box_engine_role.yaml"} {
-		path := filepath.Join("company-namespaces", file)
+		path := filepath.Join("box-pods", file)
 		maps.Copy(config, roles(path, readConfig(t, path)))
 	}
 	for _, name := range []string{boxEngineRole, "manager"} {
 		if chart[name] == nil || !reflect.DeepEqual(config[name], chart[name]) {
-			t.Errorf("config/company-namespaces grants %s %+v, the chart %+v", name, config[name], chart[name])
+			t.Errorf("config/box-pods grants %s %+v, the chart %+v", name, config[name], chart[name])
 		}
 	}
 }

@@ -1,0 +1,66 @@
+{{- /*
+Written by hand, as rbac.yaml beside it is (ADR-0016), and the same as
+config/box-pods/box_disk_policy.yaml, which says what it does: every box
+pod's containers are given the ephemeral-storage request and limit of the
+ConfigMap crewlet-box-shape the operator writes in its namespace.
+*/ -}}
+{{- if .Values.boxPods.enabled }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicy
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    app.kubernetes.io/name: {{ include "crewlet-operator.name" . }}
+    helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version | replace "+" "_" }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  name: {{ include "crewlet-operator.resourceName" (dict "suffix" "box-disk" "context" $) }}
+spec:
+  failurePolicy: Fail
+  paramKind:
+    apiVersion: v1
+    kind: ConfigMap
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [""]
+      apiVersions: ["*"]
+      resources: [pods]
+      operations: [CREATE]
+  matchConditions:
+  - name: box-pod
+    expression: >-
+      object.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet' &&
+      object.metadata.?labels.orValue({})[?'app.kubernetes.io/component'].orValue('') == 'box'
+  reinvocationPolicy: Never
+  mutations:
+  - patchType: ApplyConfiguration
+    applyConfiguration:
+      expression: >-
+        Object{
+          spec: Object.spec{
+            containers: object.spec.containers.map(c, Object.spec.containers{
+              name: c.name,
+              resources: Object.spec.containers.resources{
+                requests: {'ephemeral-storage': params.data.diskRequest},
+                limits: {'ephemeral-storage': params.data.diskLimit}
+              }
+            })
+          }
+        }
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicyBinding
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    app.kubernetes.io/name: {{ include "crewlet-operator.name" . }}
+    helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version | replace "+" "_" }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  name: {{ include "crewlet-operator.resourceName" (dict "suffix" "box-disk" "context" $) }}
+spec:
+  policyName: {{ include "crewlet-operator.resourceName" (dict "suffix" "box-disk" "context" $) }}
+  # The shape in the request's own namespace; a namespace without one runs
+  # no box pods.
+  paramRef:
+    name: crewlet-box-shape
+    parameterNotFoundAction: Allow
+{{- end }}

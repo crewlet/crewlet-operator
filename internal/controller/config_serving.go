@@ -10,6 +10,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -296,14 +297,14 @@ func fleetUnread(err error) string {
 // has yet to start, are among them.
 func (run *configRun) enginePods(ctx context.Context) (map[string]enginePod, error) {
 	list := &appsv1.StatefulSetList{}
-	if err := run.List(ctx, list, client.InNamespace(engineNamespace(run.company)),
+	if err := run.List(ctx, list, client.InNamespace(run.company.Namespace),
 		client.MatchingLabels{crewletaiv1alpha1.CompanyLabel: run.company.Name}); err != nil {
 		return nil, fmt.Errorf("listing the StatefulSets of Company %s/%s: %w", run.company.Namespace, run.company.Name, err)
 	}
 	pods := map[string]enginePod{}
 	for i := range list.Items {
 		sts := &list.Items[i]
-		if !controlledBy(sts, run.company) {
+		if !metav1.IsControlledBy(sts, run.company) {
 			continue
 		}
 		// A seat pool's StatefulSet is the one labelled as the seats'
@@ -337,7 +338,7 @@ func (run *configRun) enginePods(ctx context.Context) (map[string]enginePod, err
 // running, until it is removed.
 func (run *configRun) runningPods(ctx context.Context) (map[string]bool, error) {
 	list := &corev1.PodList{}
-	if err := run.APIReader.List(ctx, list, client.InNamespace(engineNamespace(run.company)),
+	if err := run.APIReader.List(ctx, list, client.InNamespace(run.company.Namespace),
 		client.MatchingLabels{crewletaiv1alpha1.CompanyLabel: run.company.Name}); err != nil {
 		return nil, fmt.Errorf("listing the pods of Company %s/%s: %w", run.company.Namespace, run.company.Name, err)
 	}

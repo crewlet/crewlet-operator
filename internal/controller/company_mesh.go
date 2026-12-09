@@ -62,8 +62,8 @@ var namespacedMeshPorts = []string{linkerdSkipInboundPorts, linkerdSkipOutboundP
 func (r *CompanyReconciler) namespaceMeshPorts(ctx context.Context, c *crewletaiv1alpha1.Company) (map[string]string, error) {
 	ns := &metav1.PartialObjectMetadata{}
 	ns.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("Namespace"))
-	if err := r.Get(ctx, types.NamespacedName{Name: engineNamespace(c)}, ns); err != nil {
-		return nil, fmt.Errorf("reading Namespace %s: %w", engineNamespace(c), err)
+	if err := r.Get(ctx, types.NamespacedName{Name: c.Namespace}, ns); err != nil {
+		return nil, fmt.Errorf("reading Namespace %s: %w", c.Namespace, err)
 	}
 	ports := map[string]string{}
 	for _, key := range namespacedMeshPorts {
@@ -76,12 +76,9 @@ func (r *CompanyReconciler) namespaceMeshPorts(ctx context.Context, c *crewletai
 
 // namespaceChanged passes a namespace update its Companies follow: one that
 // changes its labels, which decide whether its Companies' classes admit them
-// (spec.allowedNamespaces), its mesh port lists (meshPortsChanged), or the
-// record of an engine's grant in a boxes namespace, which a Company whose
-// class has no box pods reads from the cache (withdrawBoxEngine).
+// (spec.allowedNamespaces), or its mesh port lists (meshPortsChanged).
 func namespaceChanged() predicate.Predicate {
-	return predicate.Or[client.Object](predicate.LabelChangedPredicate{}, meshPortsChanged(),
-		annotationsChanged(boxEngineGrantAnnotation))
+	return predicate.Or[client.Object](predicate.LabelChangedPredicate{}, meshPortsChanged())
 }
 
 // meshPortsChanged passes a namespace update that changes one of

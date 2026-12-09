@@ -10,6 +10,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
@@ -115,14 +116,14 @@ func (run *configRun) workloadReady(ctx context.Context, name string) (bool, err
 		return false, nil
 	}
 	sts := &appsv1.StatefulSet{}
-	err := run.Get(ctx, client.ObjectKey{Namespace: engineNamespace(run.company), Name: name}, sts)
+	err := run.Get(ctx, client.ObjectKey{Namespace: run.company.Namespace, Name: name}, sts)
 	switch {
 	case apierrors.IsNotFound(err):
 		return false, nil
 	case err != nil:
-		return false, fmt.Errorf("reading StatefulSet %s/%s: %w", engineNamespace(run.company), name, err)
+		return false, fmt.Errorf("reading StatefulSet %s/%s: %w", run.company.Namespace, name, err)
 	}
-	return controlledBy(sts, run.company) && sts.Status.ReadyReplicas > 0, nil
+	return metav1.IsControlledBy(sts, run.company) && sts.Status.ReadyReplicas > 0, nil
 }
 
 // labelsText is a pin's labels, for a message.

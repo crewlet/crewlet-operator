@@ -1,6 +1,10 @@
 # ADR-0014: Let a company's engine run its boxes as pods in its boxes namespace, inside guards the operator owns
 
-- **Status:** accepted
+- **Status:** accepted; that the box pods run in a boxes namespace, need
+  `namespaces.mode: PerCompany` and are guarded by that namespace's quota,
+  limit range and network policies is superseded by ADR-0016, under which
+  they run in the Company's own namespace, counted by a quota scoped to
+  them and held by admission policies that read the class's shape there
 - **Authority:** `docs/reference/box-pods.md`, the contract with the engine;
   `internal/controller`, `company_boxpods.go` and `company_boxnotice.go`;
   `internal/render`,

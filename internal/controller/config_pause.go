@@ -205,12 +205,12 @@ func (run *configRun) recordPause(seat *crewletaiv1alpha1.Seat, before, after en
 		if before.By != "" {
 			somebody = before.By
 		}
-		run.Recorder.Eventf(seat, nil, corev1.EventTypeWarning, crewletaiv1alpha1.ReasonDrifted, "SyncPause",
+		recordEvent(run.Recorder, seat, corev1.EventTypeWarning, crewletaiv1alpha1.ReasonDrifted, "SyncPause",
 			"%s changed the seat's pause in the engine, and spec.paused asks for it to be %s: under the Company's Enforce "+
 				"policy the operator %s it again.", somebody, pausedWord(paused, after.StopRunning), strings.ToLower(action))
 		return
 	}
-	run.Recorder.Eventf(seat, nil, corev1.EventTypeNormal, "Seat"+action, "SyncPause", "%s the seat in the engine, as spec.paused asks.", action)
+	recordEvent(run.Recorder, seat, corev1.EventTypeNormal, "Seat"+action, "SyncPause", "%s the seat in the engine, as spec.paused asks.", action)
 }
 
 // reported is the verdict of a seat whose pause is what the engine holds.

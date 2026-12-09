@@ -1,6 +1,7 @@
 # ADR-0010: Keep a company's namespaces when it changes class
 
-- **Status:** accepted
+- **Status:** superseded by ADR-0016, under which the operator creates no
+  namespaces and a Company runs in its own
 - **Authority:** `internal/controller` (`company_place.go`, `company_namespaces.go`),
   with the admission policy in `config/company-namespaces/labels_policy.yaml`
 - **Enforced-by:** the controller suite's "A class's per-company namespaces"
