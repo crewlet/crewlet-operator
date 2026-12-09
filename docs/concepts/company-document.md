@@ -393,7 +393,10 @@ restarts it ([Switching policies](../guides/management-policies.md#switching-pol
 The limits a company's sign-in policy is held within are the class's
 (`spec.signIn`), rendered as `api.auth.limits`: `secondFactor: Optional` is
 `second_factor: optional`, each `max…Seconds` a duration in seconds
-(`max_session_lifetime: 604800s`), and `minPasswordLength` the same number.
+(`max_session_lifetime: 604800s`), `minPasswordLength` the same number, and
+`issuerSecondFactor` and `passwordSignIn`, the limits on sign-in through the
+class's issuer, Crewlet's lowercase spelling of their values
+(`issuer_second_factor: admins`, `password_sign_in: "off"`).
 `Required`, the default, and every limit left unset are left out: an absent
 limit is Crewlet's own, and written out it would change, and so restart, every
 data pod whose class says nothing about sign-in. Its `acceptInsecure: true` is
@@ -402,7 +405,11 @@ with a password alone at an address Crewlet does not read as loopback, without
 the acknowledgement, renders no new `crewlet.yaml`: Crewlet refuses to start
 on one, so the pod is held as it is, on the one it runs ([Two-step
 verification](../guides/people.md#two-step-verification)). The policy itself is
-the Company's `spec.signIn`, rendered into the company document as `sign_in`.
+the Company's `spec.signIn`, rendered into the company document as `sign_in`,
+its `issuerSecondFactor` and `passwordSignIn` in the same lowercase spelling;
+its `oidcClientID` alone goes to `crewlet.yaml`, with the class's `oidcIssuer`,
+as `api.auth.oidc`
+([Signing in through an issuer](../guides/people.md#signing-in-through-an-issuer)).
 
 Voice dictation is the class's too (`spec.dictation`), rendered as
 `dictation`: `recognizerDir`, `maxConcurrent`, `sessionSeconds` and
@@ -483,6 +490,14 @@ the first engine release that reads it:
 | Key | First engine release | Older engines |
 |---|---|---|
 | `api.auth.tokens[].token_sha256` | v1.1.0 | Given the tokens themselves, under `api.auth.tokens[].token`. A class whose `accessToken` is `None` never falls back: its engine is not run ([A class that publishes no access token](runtime.md#a-class-that-publishes-no-access-token)). |
+| `api.auth.oidc` | v1.1.0 | Never given it: a Company that names its client at an issuer (`spec.signIn.oidcClientID`) has its pods held as they are and reports `RuntimeReady=False IssuerSignInRefused`, naming the image ([Signing in through an issuer](../guides/people.md#signing-in-through-an-issuer)). |
+| `api.auth.limits.issuer_second_factor`, `api.auth.limits.password_sign_in` | v1.1.0 | Never given them, nor left without them, which would let a company sign people in more loosely than its class allows: every company of a class that sets the limit (`spec.signIn.issuerSecondFactor`, `spec.signIn.passwordSignIn`) has its pods held as they are and reports `RuntimeReady=False IssuerSignInRefused`. |
+
+The company document's `sign_in.issuer_second_factor` and
+`sign_in.password_sign_in` have no row: an engine that does not read them
+refuses the document when it is written, which the Company reports as
+`ConfigApplied=False Invalid` while the engine runs on, and they need the
+client at the issuer, which such an engine is not given.
 
 A data pod's file is rendered for the image its StatefulSet runs: the class's
 image, or the version a Company names in `spec.runtime.version`, and while a

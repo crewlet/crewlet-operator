@@ -1605,6 +1605,47 @@ const (
 	SecondFactorOptional SecondFactor = "Optional"
 )
 
+// IssuerSecondFactor is who must also give the engine's own second factor, a
+// code from an authenticator app or one of their recovery codes, after
+// signing in through an OpenID Connect issuer: the issuer's word about its
+// own factors is never read. It maps onto Crewlet's
+// sign_in.issuer_second_factor and api.auth.limits.issuer_second_factor
+// (None is `none`, Admins is `admins`, Everyone is `everyone`).
+// +kubebuilder:validation:Enum=None;Admins;Everyone
+type IssuerSecondFactor string
+
+// Who gives the engine's own second factor after an issuer's sign-in, each
+// value asking it of everyone the one before asks.
+const (
+	// IssuerSecondFactorNone asks nobody: the issuer's sign-in alone opens a
+	// session.
+	IssuerSecondFactorNone IssuerSecondFactor = "None"
+	// IssuerSecondFactorAdmins asks it of every person holding admin.
+	IssuerSecondFactorAdmins IssuerSecondFactor = "Admins"
+	// IssuerSecondFactorEveryone asks it of every person.
+	IssuerSecondFactorEveryone IssuerSecondFactor = "Everyone"
+)
+
+// PasswordSignIn is who may still sign in with a password where a company
+// signs people in through an OpenID Connect issuer. It maps onto Crewlet's
+// sign_in.password_sign_in and api.auth.limits.password_sign_in (Everyone is
+// `everyone`, Admins is `admins`, Off is `off`).
+// +kubebuilder:validation:Enum=Everyone;Admins;Off
+type PasswordSignIn string
+
+// Who may sign in with a password beside the issuer, each value letting in
+// fewer people than the one before.
+const (
+	// PasswordSignInEveryone lets every person who holds a password use it.
+	PasswordSignInEveryone PasswordSignIn = "Everyone"
+	// PasswordSignInAdmins lets only the people holding admin use one: the
+	// way in while the issuer is down.
+	PasswordSignInAdmins PasswordSignIn = "Admins"
+	// PasswordSignInOff signs everybody in through the issuer alone (single
+	// sign-on only).
+	PasswordSignInOff PasswordSignIn = "Off"
+)
+
 // SignInSettings are the limits a class holds its companies' own sign-in policy
 // (Company spec.signIn) within, Crewlet's api.auth.limits, and the issuer its
 // companies may sign people in through. They are the platform's, since they
@@ -1612,6 +1653,8 @@ const (
 // +kubebuilder:validation:MinProperties=1
 // +kubebuilder:validation:XValidation:rule="!has(self.acceptInsecure) || !self.acceptInsecure || (has(self.secondFactor) && self.secondFactor == 'Optional')",message="acceptInsecure applies to secondFactor Optional only: it acknowledges password-only sign-in and lifts nothing else, and set alone it has the engine warn of an insecure posture at every start about nothing"
 // +kubebuilder:validation:XValidation:rule="!has(self.oidcIssuer) || !has(self.maxSessionLifetimeSeconds) || self.maxSessionLifetimeSeconds <= 604800",message="with oidcIssuer, maxSessionLifetimeSeconds may be at most 604800 (7 days): no sign-in through an issuer outlives a week without the person returning to it"
+// +kubebuilder:validation:XValidation:rule="!has(self.issuerSecondFactor) || has(self.oidcIssuer)",message="issuerSecondFactor needs oidcIssuer: it bounds who gives a second factor after signing in through the class's issuer, and a class with none signs nobody in through one"
+// +kubebuilder:validation:XValidation:rule="!has(self.passwordSignIn) || has(self.oidcIssuer)",message="passwordSignIn needs oidcIssuer: it bounds who may sign in with a password beside the class's issuer, and a class with none lets everyone sign in with one"
 type SignInSettings struct {
 	// secondFactor is whether every company of the class must require a
 	// code from an authenticator app at a password sign-in (Required), or
@@ -1693,6 +1736,29 @@ type SignInSettings struct {
 	// +kubebuilder:validation:Pattern=`^[!-~]+$`
 	// +kubebuilder:validation:XValidation:rule="isURL(self) && url(self).getScheme() == 'https' && url(self).getHostname() != '' && !self.contains('?') && !self.contains('#') && !self.contains('@')",message="oidcIssuer must be an https URL with a host and no query, fragment or user information, as OpenID Connect requires of an issuer"
 	OIDCIssuer string `json:"oidcIssuer,omitempty"`
+
+	// issuerSecondFactor is the least a company of the class asks of the
+	// people who sign in through oidcIssuer: who must also give the engine's
+	// own second factor, nobody (None), every person holding admin (Admins)
+	// or everyone (Everyone). Unset is Crewlet's None. Each company asks at
+	// least this, whatever its own spec.signIn.issuerSecondFactor says, and a
+	// company value below it is refused by the engine (the Company's
+	// ConfigApplied=False Invalid). Needs oidcIssuer. Crewlet's
+	// api.auth.limits.issuer_second_factor; the engine reads it only at
+	// start, so a change restarts each company's data pod.
+	// +optional
+	IssuerSecondFactor IssuerSecondFactor `json:"issuerSecondFactor,omitempty"`
+
+	// passwordSignIn is the most a company of the class lets sign in with a
+	// password beside oidcIssuer: everyone (Everyone), only the people
+	// holding admin (Admins), or nobody, single sign-on only (Off). Unset is
+	// Crewlet's Everyone. Each company allows at most this, whatever its own
+	// spec.signIn.passwordSignIn says, and a company value past it is refused
+	// by the engine (the Company's ConfigApplied=False Invalid). Needs
+	// oidcIssuer. Crewlet's api.auth.limits.password_sign_in; the engine
+	// reads it only at start, so a change restarts each company's data pod.
+	// +optional
+	PasswordSignIn PasswordSignIn `json:"passwordSignIn,omitempty"`
 }
 
 // DictationSettings is how each company's data pod serves voice dictation from

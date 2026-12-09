@@ -5318,6 +5318,22 @@ spec:
                       its address, for as long as the class sets it. Crewlet's
                       api.auth.accept_insecure.
                     type: boolean
+                  issuerSecondFactor:
+                    description: |-
+                      issuerSecondFactor is the least a company of the class asks of the
+                      people who sign in through oidcIssuer: who must also give the engine's
+                      own second factor, nobody (None), every person holding admin (Admins)
+                      or everyone (Everyone). Unset is Crewlet's None. Each company asks at
+                      least this, whatever its own spec.signIn.issuerSecondFactor says, and a
+                      company value below it is refused by the engine (the Company's
+                      ConfigApplied=False Invalid). Needs oidcIssuer. Crewlet's
+                      api.auth.limits.issuer_second_factor; the engine reads it only at
+                      start, so a change restarts each company's data pod.
+                    enum:
+                    - None
+                    - Admins
+                    - Everyone
+                    type: string
                   maxIdleTimeoutSeconds:
                     description: |-
                       maxIdleTimeoutSeconds is the longest a company of the class may let a
@@ -5376,6 +5392,21 @@ spec:
                         of an issuer
                       rule: isURL(self) && url(self).getScheme() == 'https' && url(self).getHostname()
                         != '' && !self.contains('?') && !self.contains('#') && !self.contains('@')
+                  passwordSignIn:
+                    description: |-
+                      passwordSignIn is the most a company of the class lets sign in with a
+                      password beside oidcIssuer: everyone (Everyone), only the people
+                      holding admin (Admins), or nobody, single sign-on only (Off). Unset is
+                      Crewlet's Everyone. Each company allows at most this, whatever its own
+                      spec.signIn.passwordSignIn says, and a company value past it is refused
+                      by the engine (the Company's ConfigApplied=False Invalid). Needs
+                      oidcIssuer. Crewlet's api.auth.limits.password_sign_in; the engine
+                      reads it only at start, so a change restarts each company's data pod.
+                    enum:
+                    - Everyone
+                    - Admins
+                    - "Off"
+                    type: string
                   secondFactor:
                     default: Required
                     description: |-
@@ -5412,6 +5443,14 @@ spec:
                     without the person returning to it'
                   rule: '!has(self.oidcIssuer) || !has(self.maxSessionLifetimeSeconds)
                     || self.maxSessionLifetimeSeconds <= 604800'
+                - message: 'issuerSecondFactor needs oidcIssuer: it bounds who gives
+                    a second factor after signing in through the class''s issuer,
+                    and a class with none signs nobody in through one'
+                  rule: '!has(self.issuerSecondFactor) || has(self.oidcIssuer)'
+                - message: 'passwordSignIn needs oidcIssuer: it bounds who may sign
+                    in with a password beside the class''s issuer, and a class with
+                    none lets everyone sign in with one'
+                  rule: '!has(self.passwordSignIn) || has(self.oidcIssuer)'
               stream:
                 default:
                   mode: Embedded

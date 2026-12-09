@@ -18,7 +18,18 @@ const (
 	//
 	//nolint:gosec // G101: the path of a key in crewlet.yaml, not a credential.
 	KeyTokenSHA256 EngineKey = "api.auth.tokens[].token_sha256"
+	// KeyOIDC is api.auth.oidc: the issuer a data pod signs people in
+	// through, and the Company's client there.
+	KeyOIDC EngineKey = "api.auth.oidc"
+	// KeyIssuerFactorLimit and KeyPasswordSignInLimit are the class's limits
+	// on sign-in through the issuer, under api.auth.limits.
+	KeyIssuerFactorLimit EngineKey = "api.auth.limits.issuer_second_factor"
+	//nolint:gosec // G101: the path of a key in crewlet.yaml, not a credential.
+	KeyPasswordSignInLimit EngineKey = "api.auth.limits.password_sign_in"
 )
+
+// releaseV110 is engine release v1.1.0, which every row below names.
+const releaseV110 = "v1.1.0"
 
 // engineKeys is the version table: for each key the operator renders that not
 // every engine it runs reads, the first engine release that reads it. Crewlet
@@ -27,7 +38,10 @@ const (
 // that reads it. A key every engine the operator runs reads has no row, and a
 // row whose release is older than every engine the operator runs goes.
 var engineKeys = map[EngineKey]string{
-	KeyTokenSHA256: "v1.1.0",
+	KeyTokenSHA256:         releaseV110,
+	KeyOIDC:                releaseV110,
+	KeyIssuerFactorLimit:   releaseV110,
+	KeyPasswordSignInLimit: releaseV110,
 }
 
 // ReadSince is the first engine release that reads key.

@@ -44,9 +44,17 @@ func unitType(t v1alpha1.UnitType) string {
 	return ""
 }
 
-// crewletNone is how Crewlet spells the absence of a backend, and a Datadog
-// route_to that wakes nobody.
+// crewletNone is how Crewlet spells the absence of a backend, a Datadog
+// route_to that wakes nobody, and an issuer's sign-in that asks nobody for a
+// second factor.
 const crewletNone = "none"
+
+// How Crewlet spells whom a setting of sign-in through an issuer reaches.
+const (
+	crewletAdmins   = "admins"
+	crewletEveryone = "everyone"
+	crewletOff      = "off"
+)
 
 func trackerBackend(b v1alpha1.TrackerBackend) string {
 	switch b {
@@ -352,6 +360,37 @@ func secondFactor(f v1alpha1.SecondFactor) string {
 		return "optional"
 	case v1alpha1.SecondFactorRequired, "":
 		return ""
+	}
+	return ""
+}
+
+// issuerSecondFactor maps onto Crewlet's sign_in.issuer_second_factor and
+// api.auth.limits.issuer_second_factor. The API defaults neither, so only an
+// unset value is left out, and a class or company that says nothing renders
+// what it rendered before the field existed.
+func issuerSecondFactor(f v1alpha1.IssuerSecondFactor) string {
+	switch f {
+	case v1alpha1.IssuerSecondFactorNone:
+		return crewletNone
+	case v1alpha1.IssuerSecondFactorAdmins:
+		return crewletAdmins
+	case v1alpha1.IssuerSecondFactorEveryone:
+		return crewletEveryone
+	}
+	return ""
+}
+
+// passwordSignIn maps onto Crewlet's sign_in.password_sign_in and
+// api.auth.limits.password_sign_in; unset is left out, as for
+// issuerSecondFactor.
+func passwordSignIn(p v1alpha1.PasswordSignIn) string {
+	switch p {
+	case v1alpha1.PasswordSignInEveryone:
+		return crewletEveryone
+	case v1alpha1.PasswordSignInAdmins:
+		return crewletAdmins
+	case v1alpha1.PasswordSignInOff:
+		return crewletOff
 	}
 	return ""
 }

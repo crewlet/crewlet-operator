@@ -1701,11 +1701,22 @@ func TestEngineClassStartupWindowFollowsTheObjects(t *testing.T) {
 // password alone, and acknowledge it, and bounds the rest of their policy
 // within Crewlet's ranges; but the acknowledgement applies to an optional second
 // factor only: it lifts nothing else, and set alone it has the engine warn of
-// an insecure posture at every start about nothing. secondFactor takes the
-// API's PascalCase values, never Crewlet's own spelling.
+// an insecure posture at every start about nothing. A limit on the issuer's
+// sign-in needs the issuer it bounds. secondFactor, issuerSecondFactor and
+// passwordSignIn take the API's PascalCase values, never Crewlet's own
+// spelling.
 func TestEngineClassSignIn(t *testing.T) {
+	const testOIDCIssuer = "https://id.example.com"
 	signIn := func(s v1.SignInSettings) func(*v1.EngineClass) {
 		return func(c *v1.EngineClass) { c.Spec.SignIn = s }
+	}
+	// issuerFactor and passwordSignIn set a limit on the issuer's sign-in
+	// beside the issuer, without which the API refuses either.
+	issuerFactor := func(f v1.IssuerSecondFactor) func(*v1.EngineClass) {
+		return signIn(v1.SignInSettings{OIDCIssuer: testOIDCIssuer, IssuerSecondFactor: f})
+	}
+	passwordSignIn := func(p v1.PasswordSignIn) func(*v1.EngineClass) {
+		return signIn(v1.SignInSettings{OIDCIssuer: testOIDCIssuer, PasswordSignIn: p})
 	}
 	const msgAcceptInsecure = "acceptInsecure applies to secondFactor Optional only"
 	const msgIssuer = "oidcIssuer must be an https URL with a host and no query, fragment or user information"
@@ -1774,7 +1785,7 @@ func TestEngineClassSignIn(t *testing.T) {
 		},
 		{
 			name:   "an issuer with a week's sessions is accepted",
-			mutate: signIn(v1.SignInSettings{OIDCIssuer: "https://id.example.com", MaxSessionLifetimeSeconds: 604800}),
+			mutate: signIn(v1.SignInSettings{OIDCIssuer: testOIDCIssuer, MaxSessionLifetimeSeconds: 604800}),
 		},
 		{
 			name:   "a plain http issuer is refused",
@@ -1803,8 +1814,36 @@ func TestEngineClassSignIn(t *testing.T) {
 		},
 		{
 			name:   "an issuer with sessions past a week is refused",
-			mutate: signIn(v1.SignInSettings{OIDCIssuer: "https://id.example.com", MaxSessionLifetimeSeconds: 604801}),
+			mutate: signIn(v1.SignInSettings{OIDCIssuer: testOIDCIssuer, MaxSessionLifetimeSeconds: 604801}),
 			want:   "with oidcIssuer, maxSessionLifetimeSeconds may be at most 604800",
+		},
+		{name: "an issuerSecondFactor floor of None is accepted", mutate: issuerFactor(v1.IssuerSecondFactorNone)},
+		{name: "an issuerSecondFactor floor of Admins is accepted", mutate: issuerFactor(v1.IssuerSecondFactorAdmins)},
+		{name: "an issuerSecondFactor floor of Everyone is accepted", mutate: issuerFactor(v1.IssuerSecondFactorEveryone)},
+		{
+			name:   "a floor on the issuer's second factor in Crewlet's spelling is refused",
+			mutate: issuerFactor("everyone"),
+			want:   `spec.signIn.issuerSecondFactor: Unsupported value: "everyone"`,
+		},
+		{
+			// Inert without an issuer: nobody signs in through one to be asked.
+			name:   "a floor on the issuer's second factor with no issuer is refused",
+			mutate: signIn(v1.SignInSettings{IssuerSecondFactor: v1.IssuerSecondFactorEveryone}),
+			want:   "issuerSecondFactor needs oidcIssuer",
+		},
+		{name: "a passwordSignIn ceiling of Everyone is accepted", mutate: passwordSignIn(v1.PasswordSignInEveryone)},
+		{name: "a passwordSignIn ceiling of Admins is accepted", mutate: passwordSignIn(v1.PasswordSignInAdmins)},
+		{name: "a passwordSignIn ceiling of Off is accepted", mutate: passwordSignIn(v1.PasswordSignInOff)},
+		{
+			name:   "a ceiling on password sign-in in Crewlet's spelling is refused",
+			mutate: passwordSignIn("admins"),
+			want:   `spec.signIn.passwordSignIn: Unsupported value: "admins"`,
+		},
+		{
+			// Inert without an issuer: a company with none has no other way in.
+			name:   "a ceiling on password sign-in with no issuer is refused",
+			mutate: signIn(v1.SignInSettings{PasswordSignIn: v1.PasswordSignInOff}),
+			want:   "passwordSignIn needs oidcIssuer",
 		},
 	})
 }
