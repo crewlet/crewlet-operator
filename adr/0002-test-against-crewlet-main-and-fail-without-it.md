@@ -79,8 +79,8 @@ old, usually minutes after the next push
 ([Images from main](https://github.com/crewlet/crewlet/blob/main/RELEASING.md#images-from-main)).
 So an e2e run of an older commit is repeated from a copy somebody made of
 its image while it was `main`, from a release's engine image, or from an
-image built from Crewlet's source at the commit (Crewlet's `make
-image-context`, then `docker buildx build --load`), named as `CREWLET_IMG`.
+image built from Crewlet's source at the commit (Crewlet's `make image`),
+named as `CREWLET_IMG`.
 The test and e2e jobs each read `main` when they start, so a run in which
 `main` moved between them tests two commits, each named in its own job's
 log. A release reads it once, and its gate tests the commit it kept.

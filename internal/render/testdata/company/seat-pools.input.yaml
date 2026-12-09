@@ -17,6 +17,7 @@ spec:
     maxPods: 6
     defaults:
       maxConcurrentTurns: 4
+      maxBoxRuns: 3
       terminationGracePeriodSeconds: 600
       scratchSizeLimit: 4Gi
       sandboxSizeLimit: 8Gi
@@ -43,6 +44,7 @@ spec:
         mode: Shared
         replicas: 0
         maxConcurrentTurns: 8
+        maxBoxRuns: 2
         terminationGracePeriodSeconds: 120
 ---
 apiVersion: crewlet.ai/v1alpha1

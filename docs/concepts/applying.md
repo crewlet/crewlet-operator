@@ -97,7 +97,7 @@ flowchart TD
    key nothing lists (`SecretValueEmpty`), which holds nothing.
 3. **Push the values.** The operator reads the fleet's document, the
    revision the engine's activation pointer names, which every engine pod
-   answers alike (`GET /health`, then `GET /config`), reads which revisions
+   answers alike (`GET /config`), reads which revisions
    each engine pod runs and would start on (`GET /fleet`), and lists the
    engine's encrypted secret store. A revision the engine cannot open ends the
    reconcile here (`RevisionUnreadable`), but for one it stores without a
@@ -384,7 +384,7 @@ flowchart TD
 sequenceDiagram
     participant O as Crewlet Operator
     participant E as Engine API
-    O->>E: GET /health, then GET /config, the fleet's document
+    O->>E: GET /config, the fleet's document
     O->>E: GET /fleet, the revisions each pod runs and would start on, and GET /config/revisions/ID of each other one
     O->>E: GET /secrets, then PUT /secrets/NAME for each value that changed
     O->>E: DELETE /secrets/NAME that no document references, or of a deleted Secret every revision a pod runs or would start on goes without
@@ -393,12 +393,12 @@ sequenceDiagram
     O->>E: PUT /config, If-Match the revision it read
     E-->>O: the new revision and its activation epoch
     Note over O: records the new revision and the keys it lets go without
-    O->>E: GET /health, then GET /config, the fleet's document now
+    O->>E: GET /config, the fleet's document now
     O->>E: GET /fleet, the revisions each pod runs and would start on now, and GET /config/revisions/ID of each other one
     O->>E: GET /secrets, then DELETE /secrets/NAME only the replaced document used, once no pod runs it or would start on it
     opt a deleted Secret's value only the replaced revision kept
         O->>E: POST /config/reload, the new revision again without it
-        O->>E: GET /health, then GET /config, that it is the document
+        O->>E: GET /config, that it is the document
     end
     loop every two seconds, until the epoch is applied
         O->>E: GET /health

@@ -52,8 +52,9 @@ const (
 	backupTTLSeconds = 7 * 86400
 	// backupRetryFloor is the soonest a failed backup is tried again.
 	backupRetryFloor = 15 * time.Minute
-	// backupCallPoll is how soon a Company is looked at again while its
-	// engine takes a backup: its completion is also sent as an event.
+	// backupCallPoll is how soon a Company is looked at again while a shipper
+	// Job runs, or just after a backup call ended. A call under way is not
+	// polled: its end is sent as an event (backupCalls.done).
 	backupCallPoll = time.Minute
 	// backupMessageLimit keeps a shipper's words readable in status.
 	backupMessageLimit = 1024
@@ -100,7 +101,8 @@ func backupJobName(c *crewletaiv1alpha1.Company, startedAt time.Time) string {
 type backupCalls struct {
 	mu    sync.Mutex
 	calls map[types.UID]*backupCall
-	// done hears of each call that ended, so its Company is reconciled.
+	// done hears of each call that ended, so its Company is reconciled: the
+	// one thing that brings it back for the call, which nothing polls.
 	done chan event.GenericEvent
 }
 
@@ -132,11 +134,10 @@ func (b *backupCalls) start(c *crewletaiv1alpha1.Company, op *engine.Client) {
 		b.mu.Lock()
 		call.ended, call.taken, call.err = true, taken, err
 		b.mu.Unlock()
-		select {
-		case b.done <- event.GenericEvent{Object: notify}:
-		default:
-			// The reconcile polls a call that is under way (backupCallPoll).
-		}
+		// WAITED FOR, never dropped on a full channel: no reconcile polls a
+		// call under way, so an event lost here would leave the backup's
+		// shipper unstarted until something else touched the Company.
+		b.done <- event.GenericEvent{Object: notify}
 	}()
 }
 
@@ -223,7 +224,9 @@ func (r *CompanyReconciler) advanceBackups(
 ) (time.Duration, error) {
 	if call, ok := r.backups().outcome(c); ok {
 		if !call.ended {
-			return backupCallPoll, nil
+			// Its end is sent (backupCalls.done): a poll would reconcile the
+			// whole Company every minute of a backup that takes many.
+			return 0, nil
 		}
 		if err := r.backupTaken(ctx, c, class, settings, &call, now); err != nil {
 			return 0, err
@@ -273,7 +276,8 @@ func (r *CompanyReconciler) advanceBackups(
 	}
 	r.backups().start(c, op)
 	logf.FromContext(ctx).V(1).Info("Asked the engine for a backup")
-	return backupCallPoll, nil
+	// The call's end is sent (backupCalls.done), as above.
+	return 0, nil
 }
 
 // backupTaken acts on a call that ended: a backup taken is handed to its

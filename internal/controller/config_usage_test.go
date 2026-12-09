@@ -35,6 +35,8 @@ type usageEngine struct {
 	features string
 	reads    atomic.Int32
 	asked    atomic.Int32
+	// resolved counts the reconcile's asks for the operate client.
+	resolved atomic.Int32
 	// down answers every operate request 503.
 	down bool
 	// noAdmin answers a request for the admin routes with an error, as an
@@ -75,6 +77,7 @@ func (u *usageEngine) Engine(context.Context, *crewletaiv1alpha1.Company, *crewl
 }
 
 func (u *usageEngine) Operate(context.Context, *crewletaiv1alpha1.Company, *crewletaiv1alpha1.EngineClass) (*engine.Client, error) {
+	u.resolved.Add(1)
 	return engine.New(u.url, "operate-credential"), nil
 }
 
@@ -187,8 +190,9 @@ func TestUsageTotalsFollowTheEngine(t *testing.T) {
 // TestUsageTotalsAreReadWhateverBecameOfTheDocument: a reconcile whose document
 // never reached the engine (unreachable, refused, a Secret missing) still
 // reads a due total through the operate routes, asking their capabilities
-// itself; where those fail, or the engine does not run, the last answer stays
-// and UsageTotalsReported says it is not current, never True.
+// itself, with the operate credential read once for both requests; where
+// those fail, or the engine does not run, the last answer stays and
+// UsageTotalsReported says it is not current, never True.
 func TestUsageTotalsAreReadWhateverBecameOfTheDocument(t *testing.T) {
 	held := crewletaiv1alpha1.UsageTotalsStatus{Source: usageSource, Epoch: "e1",
 		ObservedAt: &metav1.MicroTime{Time: time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)},
@@ -204,6 +208,9 @@ func TestUsageTotalsAreReadWhateverBecameOfTheDocument(t *testing.T) {
 	run.readUsageTotals(context.Background())
 	if got, c := recorded(t, run); c.Status != metav1.ConditionTrue || *got.Meters[0].Total != 2 {
 		t.Errorf("an engine whose document did not apply: %+v, %+v; want its totals read", c, got)
+	}
+	if n := up.resolved.Load(); n != 1 {
+		t.Errorf("the reconcile read the operate credential %d times for its capabilities and totals, want once", n)
 	}
 
 	down := newUsageEngine(t, http.StatusOK, totalsBody(2, 20))

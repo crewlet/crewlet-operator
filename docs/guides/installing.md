@@ -243,9 +243,9 @@ cluster provides:
   class's;
 - a box image, by digest, that holds `sh`, `cat`, `dd`, `wc`, `mv`,
   `mkdir`, `rm`, `sleep`, `stat` (GNU coreutils' or BusyBox's) and the
-  seats' harnesses and runs as user 10001:
-  the engine runs every command in it over `pods/exec`, so nothing of
-  Crewlet goes in it;
+  seats' harnesses and runs as user 10001, as one built from the engine
+  image does: the engine runs every command in it over `pods/exec`, so
+  nothing of Crewlet goes in it;
 - the API server's endpoints, for `boxPods.apiServer`:
 
 ```bash

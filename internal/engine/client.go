@@ -355,12 +355,12 @@ func (c *Client) fleet(ctx context.Context, path string) (Fleet, error) {
 // store answers 503 with a Retry-After, which is ErrUnavailable: "the fleet
 // has no company" would send the next write to replace the one it runs, so
 // the engine does not guess, and neither does a caller. Ask again.
+//
+// It is one request, GET /config alone: the epoch a node has applied is
+// Health's AppliedEpoch, which a caller reads where it compares it, after its
+// own write, so a read of the document does not pay for a /health read
+// nothing compares.
 func (c *Client) ActiveConfig(ctx context.Context) (ActiveConfig, error) {
-	// THE EPOCH FIRST: see ActiveConfig.Epoch for why the order matters.
-	health, err := c.Health(ctx)
-	if err != nil {
-		return ActiveConfig{}, err
-	}
 	resp, err := c.roundTrip(ctx, request{
 		method: http.MethodGet, path: "/config",
 		// YAML, the form ApplyRequest.Document takes, so a caller can
@@ -380,7 +380,7 @@ func (c *Client) ActiveConfig(ctx context.Context) (ActiveConfig, error) {
 		return ActiveConfig{}, fmt.Errorf("GET /config: the engine answered without an ETag naming the active revision; "+
 			"is %s a Crewlet engine, and not a proxy that strips headers?", c.baseURL)
 	}
-	return ActiveConfig{RevisionID: revision, Epoch: health.AppliedEpoch, Document: resp.body}, nil
+	return ActiveConfig{RevisionID: revision, Document: resp.body}, nil
 }
 
 // Revision returns one revision of the company document,

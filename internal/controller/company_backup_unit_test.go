@@ -1,7 +1,10 @@
 package controller
 
 import (
+	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"path"
 	"strings"
 	"testing"
@@ -11,8 +14,10 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
+	"github.com/crewlet/crewlet-operator/internal/engine"
 	"github.com/crewlet/crewlet-operator/internal/render"
 )
 
@@ -219,6 +224,47 @@ func TestNoBackupWithoutTheOperateGrant(t *testing.T) {
 	}
 	if backupSettings(nil) != nil {
 		t.Error("a Company without a class takes backups")
+	}
+}
+
+// TestABackupCallUnderWayIsNotPolled: while an engine takes a backup the
+// reconcile asks to be brought back by nothing of its own, and the call's end
+// is sent as an event even when nobody is reading the channel at that moment:
+// that event is the one thing that brings the Company back for it.
+func TestABackupCallUnderWayIsNotPolled(t *testing.T) {
+	engineAt := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"taken_at":"2026-12-04T12:00:00Z","node_id":"node-0"}`))
+	}))
+	t.Cleanup(engineAt.Close)
+	// Unbuffered, and read only once the call has ended: an event offered
+	// and dropped while nobody read would never arrive.
+	calls := &backupCalls{calls: map[types.UID]*backupCall{}, done: make(chan event.GenericEvent)}
+	r := &CompanyReconciler{backupCalls: calls}
+	company := &crewletaiv1alpha1.Company{Namespace: "ns", Name: fleetCompany, UID: "uid-1"}
+	calls.calls[company.UID] = &backupCall{}
+
+	again, err := r.advanceBackups(context.Background(), company, nil, backupTestSettings(), backupJobs{}, time.Now())
+	if err != nil || again != 0 {
+		t.Fatalf("advanceBackups() with a call under way = %s, %v; want no requeue of its own", again, err)
+	}
+
+	delete(calls.calls, company.UID)
+	calls.start(company, engine.New(engineAt.URL, "operate-credential"))
+	deadline := time.Now().Add(10 * time.Second)
+	for call, _ := calls.outcome(company); !call.ended; call, _ = calls.outcome(company) {
+		if time.Now().After(deadline) {
+			t.Fatal("the engine's answer never reached the operator")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	select {
+	case e := <-calls.done:
+		if e.Object.GetName() != company.Name || e.Object.GetNamespace() != company.Namespace {
+			t.Errorf("the event names %s/%s, want the Company", e.Object.GetNamespace(), e.Object.GetName())
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the end of the call was never sent")
 	}
 }
 

@@ -260,7 +260,7 @@ type LLMProviderSettings struct {
 	TimeoutSeconds int32 `json:"timeoutSeconds,omitempty"`
 
 	// maxConcurrent is how many of the provider's harness processes run at once
-	// in each engine pod; each takes 200 to 450 MB of the pod's memory,
+	// in each engine pod; each takes 120 to 630 MiB of the pod's memory,
 	// OpenCode's at the top of that range (docs/guides/harnesses.md). One
 	// process lives for a whole run of the harness, many model requests and
 	// tool calls long, and holds its place for all of it, so this is also
@@ -270,8 +270,8 @@ type LLMProviderSettings struct {
 	// the run's place rather than wait for another, which the runs holding
 	// every place could leave it waiting for forever. Unset takes
 	// Crewlet's default of 4. A seat's executor run takes none: it is a
-	// process of its own box, and a seat runs one at a time. Crewlet's
-	// `max_concurrent`.
+	// process of its own box, whose memory Crewlet keeps a line for
+	// (maxBoxRuns). Crewlet's `max_concurrent`.
 	// +optional
 	// +kubebuilder:validation:Minimum=1
 	// +kubebuilder:validation:Maximum=64

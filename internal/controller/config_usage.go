@@ -109,7 +109,7 @@ func (run *configRun) readUsageTotals(ctx context.Context) {
 	default:
 		// The document did not reach the engine this reconcile, so its
 		// operate routes were not asked: they are, apart from it.
-		op, err := run.Engines.Operate(ctx, run.company, run.class)
+		op, err := run.operate(ctx)
 		if err == nil {
 			capabilities, err = op.OperateCapabilities(ctx)
 		}
@@ -128,7 +128,7 @@ func (run *configRun) readUsageTotals(ctx context.Context) {
 				strings.Join(capabilities.Features, ", ")) + keptUsage(run.company.Status.UsageTotals)}
 		return
 	}
-	eng, err := run.Engines.Operate(ctx, run.company, run.class)
+	eng, err := run.operate(ctx)
 	var totals engine.UsageTotals
 	if err == nil {
 		totals, err = eng.UsageTotals(ctx)
