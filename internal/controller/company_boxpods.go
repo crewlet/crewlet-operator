@@ -35,8 +35,8 @@ import (
 // operator keeps the guards around them there, each owned by the Company:
 // the shape the admission policy crewlet-operator-box-pods holds every box
 // pod to, written first and removed last, so that it records the grant; the
-// box pods' quota, which counts them alone and closes while the box budget
-// has none left (company_boxbudget.go); the box pods' NetworkPolicy; and,
+// box pods' quota, which counts them alone and holds to the box limit
+// (company_boxlimit.go); the box pods' NetworkPolicy; and,
 // once those are in place, the RoleBinding that grants the engine's
 // ServiceAccount the ClusterRole BoxEngineRole. It tells the company's members
 // why the boxes are closed (company_boxnotice.go) and removes box pods whose
@@ -70,7 +70,7 @@ const (
 
 	// boxPodsResync is how soon a Company of a class with box pods is
 	// looked at again: its finished pods are swept on time and its box
-	// budget is judged again.
+	// limit is judged again.
 	boxPodsResync = time.Minute
 	// boxPodsWithdrawPoll is how soon a withdrawal is looked at again while
 	// what it removes is still there: a box pod has ten seconds to stop.
@@ -142,10 +142,10 @@ var (
 )
 
 // boxesQuota is the box pods' ResourceQuota spec.hard: the class's, with
-// pods at what the box budget admits, 0 while it is closed, so Kubernetes
+// pods at what the box limit admits, 0 while it is closed, so Kubernetes
 // refuses every new box past it and lets running ones finish. A copy: the
 // class is never changed.
-func boxesQuota(class *crewletaiv1alpha1.EngineClass, j *boxBudgetJudgement) corev1.ResourceList {
+func boxesQuota(class *crewletaiv1alpha1.EngineClass, j *boxLimitJudgement) corev1.ResourceList {
 	hard := maps.Clone(class.Spec.BoxPods.Quota)
 	if hard == nil {
 		hard = corev1.ResourceList{}
@@ -165,7 +165,7 @@ func boxesQuota(class *crewletaiv1alpha1.EngineClass, j *boxBudgetJudgement) cor
 // box pod has (the admission policy refuses one without) and no pod the
 // operator makes does, so the engine's own pods never count against it nor
 // are refused by it. A namespace-wide quota would hold the engine to the
-// boxes' bound, and a closed budget would keep the engine from restarting.
+// boxes' bound, and a closed limit would keep the engine from restarting.
 func boxesQuotaObject(c *crewletaiv1alpha1.Company, hard corev1.ResourceList) *corev1ac.ResourceQuotaApplyConfiguration {
 	return corev1ac.ResourceQuota(boxesQuotaName, c.Namespace).
 		WithLabels(labelsFor(c, componentBoxes)).
@@ -175,10 +175,10 @@ func boxesQuotaObject(c *crewletaiv1alpha1.Company, hard corev1.ResourceList) *c
 
 // boxGuards are the guards of the Company's box pods, in the order they are
 // applied: the shape the admission policies hold every box pod to, first, so
-// that no grant exists without it; the quota as j judged the budget; and the
+// that no grant exists without it; the quota as j judged the limit; and the
 // box pods' policy.
 func boxGuards(
-	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, j *boxBudgetJudgement,
+	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, j *boxLimitJudgement,
 ) []runtime.ApplyConfiguration {
 	return []runtime.ApplyConfiguration{
 		corev1ac.ConfigMap(boxShapeName, c.Namespace).WithLabels(labelsFor(c, componentBoxes)).
@@ -258,13 +258,13 @@ func (r *CompanyReconciler) boxesTaken(ctx context.Context, c *crewletaiv1alpha1
 	return "", nil
 }
 
-// keepBoxBudget holds a Company its class does not accept to its box budget:
+// keepBoxLimit holds a Company its class does not accept to its box limit:
 // the engine keeps running what it runs, and its grant with it, so the quota
-// still closes once the budget has none left, and finished box pods are still
-// swept. The governing class decides, as for the access token
+// still closes once the limit admits none or lapses, and finished box pods
+// are still swept. The governing class decides, as for the access token
 // (governingClass). It returns how soon to look again, 0 for never.
-func (r *CompanyReconciler) keepBoxBudget(
-	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, held *boxBudgetJudgement,
+func (r *CompanyReconciler) keepBoxLimit(
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, held *boxLimitJudgement,
 ) (time.Duration, error) {
 	if meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionBoxesOpen) == nil {
 		// Never granted box pods: BoxesOpen is set with the first grant.
@@ -277,13 +277,10 @@ func (r *CompanyReconciler) keepBoxBudget(
 	if taken, err := r.boxesTaken(ctx, c); err != nil || taken != "" {
 		return 0, err
 	}
-	// Judged at the reconcile's start (holdBoxBudget).
+	// Judged at the reconcile's start (holdBoxLimit).
 	judged := held
 	if judged == nil {
-		fresh, err := r.judgeBoxBudget(ctx, c, governing)
-		if err != nil {
-			return 0, err
-		}
+		fresh := judgeBoxLimit(c, governing, r.now())
 		judged = &fresh
 	}
 	for _, obj := range boxGuards(c, governing, judged) {
@@ -298,12 +295,12 @@ func (r *CompanyReconciler) keepBoxBudget(
 // reconcileBoxEngine keeps the guards of the Company's box pods and grants
 // its engine BoxEngineRole under a class with box pods, and sweeps the box
 // pods its engine left, or withdraws the grant and everything made under it
-// where the class has none. budget is the box budget as the reconcile's start
+// where the class has none. limit is the box limit as the reconcile's start
 // judged it, nil where it was not. A guard or a grant that cannot be made
 // holds the pods as they are: an engine that cannot start a box would hold
 // every run. It returns that hold and how soon to look again.
 func (r *CompanyReconciler) reconcileBoxEngine(
-	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, budget *boxBudgetJudgement,
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, limit *boxLimitJudgement,
 ) (*held, time.Duration, error) {
 	if !render.UsesBoxPods(class) {
 		left, err := r.withdrawBoxEngine(ctx, c, class)
@@ -311,7 +308,6 @@ func (r *CompanyReconciler) reconcileBoxEngine(
 			return nil, 0, err
 		}
 		if left.message == "" {
-			c.Status.BoxBudget = crewletaiv1alpha1.BoxBudgetStatus{}
 			meta.RemoveStatusCondition(&c.Status.Conditions, crewletaiv1alpha1.ConditionBoxesOpen)
 		} else {
 			meta.SetStatusCondition(&c.Status.Conditions, metav1.Condition{
@@ -327,7 +323,7 @@ func (r *CompanyReconciler) reconcileBoxEngine(
 	}
 	if notBound == "" {
 		var settling time.Duration
-		notBound, settling, err = r.grantBoxEngine(ctx, c, class, budget)
+		notBound, settling, err = r.grantBoxEngine(ctx, c, class, limit)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -358,20 +354,17 @@ func (r *CompanyReconciler) reconcileBoxEngine(
 }
 
 // grantBoxEngine applies the guards of the Company's box pods (boxGuards),
-// records its box budget and keeps the notice of it (recordBoxes), and then,
+// records its box limit and keeps the notice of it (recordBoxes), and then,
 // once the shape has settled (boxGuardsSettle), binds BoxEngineRole to the
 // Company's engine ServiceAccount in its namespace. It returns why the engine
 // is not granted its box pods, "" once it is, and how long the grant still
 // waits for the shape to settle.
 func (r *CompanyReconciler) grantBoxEngine(
-	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, held *boxBudgetJudgement,
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, held *boxLimitJudgement,
 ) (string, time.Duration, error) {
 	judged := held
 	if judged == nil {
-		fresh, err := r.judgeBoxBudget(ctx, c, class)
-		if err != nil {
-			return "", 0, err
-		}
+		fresh := judgeBoxLimit(c, class, r.now())
 		judged = &fresh
 	}
 	for _, obj := range boxGuards(c, class, judged) {

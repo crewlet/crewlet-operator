@@ -40,9 +40,9 @@ const drainPollInterval = 5 * time.Second
 // An error is one to retry (the API server did not answer, a write
 // conflicted); everything about the Company or its class is a condition.
 func (r *CompanyReconciler) reconcileRuntime(
-	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, budget *boxBudgetJudgement,
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, limit *boxLimitJudgement,
 ) (time.Duration, error) {
-	again, err := r.reconcileRuntimeObjects(ctx, c, class, budget)
+	again, err := r.reconcileRuntimeObjects(ctx, c, class, limit)
 	conflict, ok := errors.AsType[*nameConflictError](err)
 	if !ok {
 		return again, err
@@ -65,10 +65,10 @@ func (r *CompanyReconciler) reconcileRuntime(
 
 // reconcileRuntimeObjects writes the objects of an accepted Company's
 // runtime, in order; see reconcileRuntime. It returns how soon a platform
-// mail key's rotation or the box pods take their next step, or 0. budget is
-// the box budget as the reconcile's start judged it (holdBoxBudget).
+// mail key's rotation or the box pods take their next step, or 0. limit is
+// the box limit as the reconcile's start judged it (holdBoxLimit).
 func (r *CompanyReconciler) reconcileRuntimeObjects(
-	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, budget *boxBudgetJudgement,
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, limit *boxLimitJudgement,
 ) (time.Duration, error) {
 	if err := r.clearUnusedCredentials(ctx, c, class); err != nil {
 		return 0, err
@@ -169,7 +169,7 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	}
 	hold = cmp.Or(hold, mailHeld)
 	// Granted before the engine is given a document that starts box pods.
-	boxHeld, boxesAgain, err := r.reconcileBoxEngine(ctx, c, class, budget)
+	boxHeld, boxesAgain, err := r.reconcileBoxEngine(ctx, c, class, limit)
 	if err != nil {
 		return 0, err
 	}
