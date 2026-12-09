@@ -97,6 +97,15 @@ test: manifests generate fmt vet setup-envtest crewlet helm ## Run the unit, env
 		go test -race -timeout 20m $$(go list ./... | grep -v /test/e2e) -coverprofile cover.out
 	cd api && go test -race ./... -coverprofile cover.out
 
+# The suites whose outcome is the API server's own, the CRDs' rules and the
+# chart's RBAC and admission policies, on the previous Kubernetes minor
+# (ADR-0016). Every other suite runs on ENVTEST_K8S_VERSION alone.
+.PHONY: test-k8s-previous
+test-k8s-previous: setup-envtest crewlet helm ## Run the CRD and chart suites on the previous Kubernetes minor.
+	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_PREVIOUS_VERSION) --bin-dir "$(LOCALBIN)" -p path)" \
+		CREWLET_BIN="$(CREWLET)" HELM="$(HELM)" \
+		go test -timeout 20m ./test/crd/... ./test/chart/...
+
 KIND_CLUSTER ?= crewlet-operator-test-e2e
 # KIND_CONFIG optionally names a kind cluster configuration file, for a host
 # that cannot run kind's default cluster (one whose kubelet needs settings of
@@ -170,6 +179,7 @@ check: ## Run every gate CI runs except e2e and the image: formatting, tidiness,
 	$(MAKE) helm-lint
 	$(MAKE) build
 	$(MAKE) test
+	$(MAKE) test-k8s-previous
 	$(MAKE) signoff-check
 	$(MAKE) signoff-test
 
@@ -384,6 +394,11 @@ ENVTEST_VERSION ?= $(shell v='$(call gomodver,sigs.k8s.io/controller-runtime)'; 
 # the patch rather than derived from k8s.io/api's minor so a test run never
 # changes under a fixed tree, and a GitHub Release names its minor.
 ENVTEST_K8S_VERSION ?= 1.37.0
+# ENVTEST_K8S_PREVIOUS_VERSION is the newest release setup-envtest offers of
+# the minor before ENVTEST_K8S_VERSION's: the older of the two minors a
+# release supports (ADR-0016), which make test-k8s-previous runs the API
+# server's own suites on. It moves with ENVTEST_K8S_VERSION.
+ENVTEST_K8S_PREVIOUS_VERSION ?= 1.36.2
 
 .PHONY: kubectl
 kubectl: $(LOCALBIN) ## Download kubectl locally if necessary.
