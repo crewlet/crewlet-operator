@@ -99,7 +99,7 @@ test: manifests generate fmt vet setup-envtest crewlet helm ## Run the unit, env
 
 # The suites whose outcome is the API server's own, the CRDs' rules and the
 # chart's RBAC and admission policies, on the previous Kubernetes minor
-# (ADR-0016). Every other suite runs on ENVTEST_K8S_VERSION alone.
+# (ADR-0017). Every other suite runs on ENVTEST_K8S_VERSION alone.
 .PHONY: test-k8s-previous
 test-k8s-previous: setup-envtest crewlet helm ## Run the CRD and chart suites on the previous Kubernetes minor.
 	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_PREVIOUS_VERSION) --bin-dir "$(LOCALBIN)" -p path)" \
@@ -396,7 +396,7 @@ ENVTEST_VERSION ?= $(shell v='$(call gomodver,sigs.k8s.io/controller-runtime)'; 
 ENVTEST_K8S_VERSION ?= 1.37.0
 # ENVTEST_K8S_PREVIOUS_VERSION is the newest release setup-envtest offers of
 # the minor before ENVTEST_K8S_VERSION's: the older of the two minors a
-# release supports (ADR-0016), which make test-k8s-previous runs the API
+# release supports (ADR-0017), which make test-k8s-previous runs the API
 # server's own suites on. It moves with ENVTEST_K8S_VERSION.
 ENVTEST_K8S_PREVIOUS_VERSION ?= 1.36.2
 

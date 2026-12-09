@@ -85,7 +85,7 @@ jobs:
       - run: make test
 
   # The CRD and chart suites on the previous Kubernetes minor, the older of
-  # the two a release supports (ADR-0016): the API server's own rules and
+  # the two a release supports (ADR-0017): the API server's own rules and
   # policies. The controller and kind suites run on the newest minor alone.
   test-k8s-previous:
     name: test (envtest, previous Kubernetes)

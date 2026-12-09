@@ -10,11 +10,12 @@ page installs it on a cluster you run companies on. The
 
 ## Before you install
 
-- Kubernetes 1.37. The operator supports one minor release of Kubernetes,
-  the one it is tested against: a release supports the minor its tests ran
-  on, which its release notes name, and the operator moves to each new minor
-  once kind and envtest, which the tests run on, ship it. A cluster on any
-  other minor is not supported. The chart's admission policies are
+- Kubernetes 1.37 or 1.36. A release supports two minors of Kubernetes,
+  which its release notes name: the newest that kind and envtest, which the
+  tests run on, both ship, and the one before, so a cluster can be upgraded
+  from one to the other under the same release. A cluster on any other minor
+  is not supported. Upgrade one minor at a time, the operator first
+  ([Upgrading](#upgrading)). The chart's admission policies are
   ValidatingAdmissionPolicies, and for box pods a MutatingAdmissionPolicy,
   built into the API server.
 - A CNI that enforces NetworkPolicy, for the isolation around each engine
@@ -213,8 +214,10 @@ spec:
     image: ghcr.io/crewlet/crewlet-operator/engine:v0.2.0
 ```
 
-Move the engine when you move the operator, to the engine of the release
-you move to. Its tag is a semantic version, so the operator orders it: once a
+Move the engine after you move the operator, to the engine of the release
+you moved to, class by class if you like: a release also runs the engine of
+the release before it ([Upgrading](#upgrading)). Its tag is a semantic
+version, so the operator orders it: once a
 company has run one release's engine, a class that names an older release's
 is refused with `DowngradeRefused`, since the engine migrates its data
 forward only ([Changes, versions and
@@ -380,6 +383,30 @@ The operator is cluster-scoped: it reads the cluster-scoped EngineClasses and
 runs companies in every namespace, so it cannot run with a namespaced Role.
 The chart refuses `rbac.namespaced`. To keep tenants apart, give each its own
 namespace and isolate the engines with the class's network policy.
+
+## Upgrading
+
+A release supports two minors of Kubernetes and two of the engine: its own
+engine and the previous release's
+([ADR-0017](../../adr/0017-support-two-minors-of-kubernetes-and-the-engine-and-upgrade-one-at-a-time.md)).
+Upgrade one minor at a time, in this order, and skip none:
+
+1. **The operator**, to the next release. It runs the engines already
+   deployed, now one minor older than its own, and the cluster's Kubernetes
+   minor, now the older of the two it supports.
+2. **The engines**, class by class: set each EngineClass's
+   `spec.engine.image` to the new release's engine (or a Company's
+   `spec.runtime.version`, where its class allows it). Each data pod restarts
+   on the new image with a `crewlet.yaml` rendered for it ([The data pod's
+   `crewlet.yaml`](../concepts/company-document.md#the-data-pods-crewletyaml)).
+   Once a pod runs ready on it, an older engine is refused for that company
+   (`DowngradeRefused`): to go back, restore the data volume from a backup.
+3. **The cluster**, to the next Kubernetes minor, while the operator
+   supports both.
+
+An engine two releases older than the operator, or a cluster outside the two
+minors a release names, is not supported: finish moving every class before
+the next operator upgrade.
 
 ## See also
 

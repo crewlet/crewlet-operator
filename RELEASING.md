@@ -52,9 +52,10 @@ What a release publishes:
   pull requests merged since the previous tag (sorted by
   [`.github/release.yml`](.github/release.yml)) after a line naming the
   engine image by tag and digest and the Crewlet commit it was built from,
-  and one naming the Kubernetes minor the release was tested against, the
-  only one it supports (`ENVTEST_K8S_VERSION`'s, which the `gate` job's
-  `make check` runs on); and `install.yaml`: the kustomize-rendered CRDs and
+  and one naming the two Kubernetes minors the release supports
+  (`ENVTEST_K8S_VERSION`'s, which every suite of the `gate` job's `make
+  check` runs on, and `ENVTEST_K8S_PREVIOUS_VERSION`'s, which its CRD and
+  chart suites run on as well; ADR-0017); and `install.yaml`: the kustomize-rendered CRDs and
   manager, with the image pinned by digest.
 
 A tag with a pre-release suffix (`v0.2.0-rc.1`) is published as a GitHub

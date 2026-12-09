@@ -191,11 +191,15 @@ A newer Kubebuilder release arrives as an issue and a branch from
 `.github/workflows/auto_update.yml` (CONTRIBUTING.md, "A newer Kubebuilder
 scaffold is proposed").
 
-Kubernetes is supported and tested at one minor alone, 1.37: the newest
-that both the pinned kind (its default node image) and setup-envtest offer.
-The operator moves to the next minor once both do, and code, tests and docs
-that exist only for an older release go with the move. CONTRIBUTING.md,
-"Latest versions", lists every place the minor is written.
+Kubernetes is supported at two minors, 1.37 and 1.36 (ADR-0017): the newest
+that both the pinned kind (its default node image) and setup-envtest offer,
+which every suite runs on, and the one before, which the CRD and chart suites
+run on as well (`make test-k8s-previous`). Both move to the next minor once
+kind and setup-envtest offer it, and code, tests and docs that exist only for
+the minor that drops out go with the move. CONTRIBUTING.md, "Latest
+versions", lists every place the minors are written. A release also runs the
+engine of the release before it: the render follows each engine's version
+(`internal/render`'s version table).
 
 The Crewlet engine is the one deliberate exception: never pinned. Every
 suite runs Crewlet's `main` as `ghcr.io/crewlet/crewlet:main` publishes it

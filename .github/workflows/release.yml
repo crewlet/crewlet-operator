@@ -412,7 +412,7 @@ jobs:
       # previous tag, sorted by .github/release.yml, after a line naming the
       # engine the release was tested against and one naming the two
       # Kubernetes minors it supports, ENVTEST_K8S_VERSION's and
-      # ENVTEST_K8S_PREVIOUS_VERSION's (ADR-0016). A
+      # ENVTEST_K8S_PREVIOUS_VERSION's (ADR-0017). A
       # tag with a pre-release suffix (v1.2.0-rc.1) is published as a
       # pre-release.
       - name: create the release
