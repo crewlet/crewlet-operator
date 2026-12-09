@@ -3157,7 +3157,7 @@ spec:
                     volume under /var/lib/crewlet/llm-harness-platform/<name>, apart from every
                     tenant's loginName.
 
-                    A ClaudeCode, Codex, GeminiCLI, QwenCode, OpenCode, CursorAgent, Copilot,
+                    A ClaudeCode, Codex, GeminiCLI, QwenCode, OpenCode, Copilot,
                     Grok, MuseCode, KimiCode, Hermes or Pi platform provider may also be the member a seat's
                     executor launches on, its harness's own run, on the tenant's engine pod
                     that holds the seat: its key is then in that pod, where the tenant reads it already.
@@ -3304,7 +3304,7 @@ spec:
                         that runs the model. The model is written as this harness reads it, and a seat's executor
                         run on the provider is handed it unchanged: OpenCode reads
                         `<provider>/<model>`, such as `anthropic/claude-sonnet-5`. Only
-                        ClaudeCode, Codex, GeminiCLI, QwenCode, OpenCode, CursorAgent, Copilot,
+                        ClaudeCode, Codex, GeminiCLI, QwenCode, OpenCode, Copilot,
                         Grok, MuseCode, KimiCode, Hermes and Pi run a seat's executor; every harness serves a seat's
                         other phases. Crewlet's `harness`
                         (providers.llm.<name>.harness).
@@ -3314,7 +3314,6 @@ spec:
                       - GeminiCLI
                       - QwenCode
                       - OpenCode
-                      - CursorAgent
                       - Copilot
                       - Grok
                       - MuseCode
@@ -3491,29 +3490,28 @@ spec:
                       && e.name == 'GOOGLE_GENAI_USE_VERTEXAI') || (self.harness ==
                       'Copilot' && e.name in ['GH_TOKEN', 'GITHUB_TOKEN']))
                   - message: 'auth mode APIKey takes a harness Crewlet hands a key
-                      to: ClaudeCode, Codex, GeminiCLI, QwenCode, CursorAgent, Copilot,
-                      Grok, MuseCode or KimiCode. Crewlet''s profiles for OpenCode,
-                      Hermes and Pi name no key variable: give them their model provider''s
-                      key in env under mode Subscription'
+                      to: ClaudeCode, Codex, GeminiCLI, QwenCode, Copilot, Grok, MuseCode
+                      or KimiCode. Crewlet''s profiles for OpenCode, Hermes and Pi
+                      name no key variable: give them their model provider''s key
+                      in env under mode Subscription'
                     rule: '!has(self.auth) || !has(self.auth.mode) || self.auth.mode
                       != ''APIKey'' || self.harness in [''ClaudeCode'', ''Codex'',
-                      ''GeminiCLI'', ''QwenCode'', ''CursorAgent'', ''Copilot'', ''Grok'',
-                      ''MuseCode'', ''KimiCode'']'
+                      ''GeminiCLI'', ''QwenCode'', ''Copilot'', ''Grok'', ''MuseCode'',
+                      ''KimiCode'']'
                   - fieldPath: .env
                     message: 'env may not set the harness''s own token or key variable
                       (ClaudeCode''s CLAUDE_CODE_OAUTH_TOKEN and ANTHROPIC_API_KEY,
                       Codex''s CODEX_API_KEY, GeminiCLI''s GEMINI_API_KEY, QwenCode''s
-                      OPENAI_API_KEY, CursorAgent''s CURSOR_API_KEY, Copilot''s COPILOT_GITHUB_TOKEN,
-                      Grok''s XAI_API_KEY, MuseCode''s META_API_KEY, KimiCode''s KIMI_MODEL_API_KEY):
-                      Crewlet''s auth owns it, and whether a value in env reaches
-                      the harness would turn on the auth mode. Give the key as auth.apiKeySecretRef
+                      OPENAI_API_KEY, Copilot''s COPILOT_GITHUB_TOKEN, Grok''s XAI_API_KEY,
+                      MuseCode''s META_API_KEY, KimiCode''s KIMI_MODEL_API_KEY): Crewlet''s
+                      auth owns it, and whether a value in env reaches the harness
+                      would turn on the auth mode. Give the key as auth.apiKeySecretRef
                       with auth mode APIKey'
                     rule: '!has(self.env) || !self.env.exists(e, (self.harness ==
                       ''ClaudeCode'' && e.name in [''CLAUDE_CODE_OAUTH_TOKEN'', ''ANTHROPIC_API_KEY''])
                       || (self.harness == ''Codex'' && e.name == ''CODEX_API_KEY'')
                       || (self.harness == ''GeminiCLI'' && e.name == ''GEMINI_API_KEY'')
                       || (self.harness == ''QwenCode'' && e.name == ''OPENAI_API_KEY'')
-                      || (self.harness == ''CursorAgent'' && e.name == ''CURSOR_API_KEY'')
                       || (self.harness == ''Copilot'' && e.name == ''COPILOT_GITHUB_TOKEN'')
                       || (self.harness == ''Grok'' && e.name == ''XAI_API_KEY'') ||
                       (self.harness == ''MuseCode'' && e.name == ''META_API_KEY'')
@@ -3536,10 +3534,9 @@ spec:
                       ClaudeCode''s CLAUDE_CONFIG_DIR, CLAUDE_CODE_DISABLE_CLAUDE_MDS
                       and CLAUDE_CODE_DISABLE_AUTO_MEMORY, Codex''s CODEX_HOME and
                       CODEX_SQLITE_HOME, OpenCode''s OPENCODE_CONFIG_DIR and OPENCODE_CONFIG_PROJECT_DISABLE,
-                      CursorAgent''s CURSOR_CONFIG_DIR, KimiCode''s KIMI_CODE_HOME,
-                      Hermes''s HERMES_HOME or Pi''s PI_CODING_AGENT_DIR. A value
-                      there would replace that isolation for every seat on the provider,
-                      so Crewlet refuses the document: drop it'
+                      KimiCode''s KIMI_CODE_HOME, Hermes''s HERMES_HOME or Pi''s PI_CODING_AGENT_DIR.
+                      A value there would replace that isolation for every seat on
+                      the provider, so Crewlet refuses the document: drop it'
                     rule: '!has(self.env) || !self.env.exists(e, e.name in [''HOME'',
                       ''XDG_CONFIG_HOME'', ''XDG_DATA_HOME'', ''XDG_STATE_HOME'',
                       ''XDG_CACHE_HOME'', ''TMPDIR''] || (self.harness == ''ClaudeCode''
@@ -3547,7 +3544,6 @@ spec:
                       ''CLAUDE_CODE_DISABLE_AUTO_MEMORY'']) || (self.harness == ''Codex''
                       && e.name in [''CODEX_HOME'', ''CODEX_SQLITE_HOME'']) || (self.harness
                       == ''OpenCode'' && e.name in [''OPENCODE_CONFIG_DIR'', ''OPENCODE_CONFIG_PROJECT_DISABLE''])
-                      || (self.harness == ''CursorAgent'' && e.name == ''CURSOR_CONFIG_DIR'')
                       || (self.harness == ''KimiCode'' && e.name == ''KIMI_CODE_HOME'')
                       || (self.harness == ''Hermes'' && e.name == ''HERMES_HOME'')
                       || (self.harness == ''Pi'' && e.name == ''PI_CODING_AGENT_DIR''))'
@@ -3581,8 +3577,8 @@ spec:
                       none, minimal, low, medium, high, xhigh, max or ultra on Hermes;
                       minimal, low, medium, high, xhigh or max on MuseCode; low, medium,
                       high, xhigh or max on KimiCode; off, minimal, low, medium, high,
-                      xhigh or max on Pi. GeminiCLI, QwenCode and CursorAgent have
-                      no setting Crewlet passes, and Crewlet refuses it'
+                      xhigh or max on Pi. GeminiCLI and QwenCode have no setting Crewlet
+                      passes, and Crewlet refuses it'
                     rule: '!has(self.effort) || (self.harness == ''ClaudeCode'' &&
                       self.effort in [''low'', ''medium'', ''high'', ''xhigh'', ''max''])
                       || (self.harness == ''Codex'' && self.effort in [''none'', ''minimal'',

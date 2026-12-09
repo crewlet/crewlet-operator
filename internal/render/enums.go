@@ -235,8 +235,6 @@ func harnessName(a v1alpha1.Harness) string {
 		return "qwen-code"
 	case v1alpha1.HarnessOpenCode:
 		return "opencode"
-	case v1alpha1.HarnessCursorAgent:
-		return "cursor-agent"
 	case v1alpha1.HarnessCopilot:
 		return "copilot"
 	case v1alpha1.HarnessGrok:

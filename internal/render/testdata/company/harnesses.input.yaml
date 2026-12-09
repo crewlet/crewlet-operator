@@ -5,9 +5,8 @@
 # reviewer, in the engine's pod, and Hermes, signed in with no login of its
 # own (its model provider's key in env, a ${NAME} Crewlet passes to the
 # Hermes process untouched), the delegated workers'. Pi signs in the same
-# way, and Cursor on a Cursor account's metered key in CURSOR_API_KEY. Claude
-# Code through a gateway, last in the seat's chain, signs in with its env
-# alone (auth mode Env): the gateway's address and the token it issued.
+# way. Claude Code through a gateway, last in the seat's chain, signs in with
+# its env alone (auth mode Env): the gateway's address and the token it issued.
 apiVersion: crewlet.ai/v1alpha1
 kind: Company
 metadata:
@@ -85,21 +84,6 @@ spec:
         secretKeyRef:
           name: openrouter
           key: apiKey
----
-apiVersion: crewlet.ai/v1alpha1
-kind: LLMProvider
-metadata:
-  name: cursor
-spec:
-  companyRef:
-    name: forge
-  harness: CursorAgent
-  model: auto
-  auth:
-    mode: APIKey
-    apiKeySecretRef:
-      name: cursor
-      key: apiKey
 ---
 apiVersion: crewlet.ai/v1alpha1
 kind: LLMProvider

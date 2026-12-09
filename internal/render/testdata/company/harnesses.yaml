@@ -25,13 +25,6 @@ providers:
       harness: codex
       model: gpt-5-codex
       state_dir: /var/lib/crewlet/llm-harness/codex
-    cursor:
-      auth:
-        api_key: ${K8S_CURSOR_API_KEY_UAPO7C3S3GGL}
-        mode: api-key
-      harness: cursor-agent
-      model: auto
-      state_dir: /var/lib/crewlet/llm-harness/cursor
     hermes:
       auth:
         mode: subscription
@@ -60,7 +53,6 @@ providers:
   - claude-cli
   - claude-gateway
   - codex
-  - cursor
   - hermes
   - opencode
   - pi

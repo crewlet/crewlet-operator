@@ -1453,6 +1453,13 @@ const (
 	// meter reads by key on its passes and no boot lists, so no boot window the
 	// operator counts moves.
 	kubernetesBoxUsageRead = "v1.1.1-0.20261206212503-6b0f8b49acab"
+	// boxMemoryRead is crewlet's 3113825d04 (crewlet/crewlet#2418), where a
+	// launch into a cell sharing its node's memory is weighed against the
+	// node's box line and does not continue a session heavier than the whole
+	// line. A kubernetes box holds none of an engine pod's memory, so it weighs
+	// nothing, and the member, cell, bridge, environment and login a launch
+	// decides do not move.
+	boxMemoryRead = "v0.1.1-0.20261209013453-3113825d0489"
 	// kubernetesExecRead is crewlet's 3c69d0d00a, crewlet/crewlet#2397's
 	// second piece, where the engine drives a kubernetes box over pods/exec
 	// with client-go: (*KubeBoxes).pod runs the box image's sleep for
@@ -2434,8 +2441,8 @@ var mirrored = []mirror{
 			"a carried session continues only under unless its harness resumes on its launch's route, hands its " +
 			"run the verdict on a session it does not continue, and logs an integration credential withheld " +
 			"from a name the harness signs in by",
-		digest: "ed9376a5eb16357cb005ae260b487fa8545af29aff83e86103056ed63e86a2e4",
-		read:   kubernetesBrowserRead,
+		digest: "f6d3519c967bd79da75415060058ddcd6690b0cbc525446b84362ba3e7b20e64",
+		read:   boxMemoryRead,
 	},
 	{
 		file: "internal/sandbox/launch.go", name: "withTelemetry",
