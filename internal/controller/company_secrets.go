@@ -485,9 +485,13 @@ func keyringOf(secret *corev1.Secret, inVault *render.VaultKeyring) render.Keyri
 	return render.Keyring{ActiveKeyID: secret.Annotations[KeyringActiveKeyAnnotation], Keys: keys, Vault: inVault}
 }
 
-// tokensOf reads the API tokens a tokens Secret holds. render.Bootstrap gives
-// the engine the access token only where the class publishes one.
+// tokensOf reads the API tokens a tokens Secret holds, none from nil (a class
+// that forbids admin tokens). render.Bootstrap gives the engine the access
+// token only where the class publishes one.
 func tokensOf(secret *corev1.Secret) render.APITokens {
+	if secret == nil {
+		return render.APITokens{}
+	}
 	return render.APITokens{
 		Operator: string(secret.Data[render.TokenOperator]),
 		Access:   string(secret.Data[render.TokenAccess]),
@@ -742,6 +746,16 @@ func (r *CompanyReconciler) deleteOperatorSecret(ctx context.Context, c *crewlet
 		return fmt.Errorf("deleting Secret %s: %w", key, err)
 	}
 	return nil
+}
+
+// deleteAdminTokens deletes the API tokens Secret the operator made for the
+// Company, wherever an earlier class kept it, once its class forbids admin
+// tokens. One the operator did not make is neither read nor deleted.
+func (r *CompanyReconciler) deleteAdminTokens(ctx context.Context, c *crewletaiv1alpha1.Company) error {
+	if err := r.deleteControlled(ctx, c, secretGVK, apiTokensSecretName(c)); err != nil {
+		return err
+	}
+	return r.deleteOperatorSecret(ctx, c, apiTokensSecretName(c))
 }
 
 // deleteOperatorSecrets deletes every Secret the operator keeps in its own

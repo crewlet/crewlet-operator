@@ -227,6 +227,11 @@ func (run *configRun) reconcile(ctx context.Context) (ctrl.Result, error) {
 		return result, nil
 	}
 	result = run.usageResync(result)
+	if render.AdminTokensForbidden(run.class) {
+		// Pauses are taken through the admin catalogue, which such a class
+		// gives the operator no token for: the company's people own them.
+		return result, nil
+	}
 	// Whatever became of the document: a pause is not in it (see
 	// syncPauses).
 	eng := run.eng
@@ -286,7 +291,7 @@ func (run *configRun) reconcileDocument(ctx context.Context) (ctrl.Result, error
 		run.refused(refusals)
 		run.lookAtFleet(ctx)
 		run.operateUnread(run.fleetErr)
-		if run.policy() != crewletaiv1alpha1.ManagementPolicyEnforce {
+		if run.policy() != crewletaiv1alpha1.ManagementPolicyEnforce || render.AdminTokensForbidden(class) {
 			return ctrl.Result{}, nil
 		}
 		read, err := run.readOptional(ctx)
@@ -301,6 +306,9 @@ func (run *configRun) reconcileDocument(ctx context.Context) (ctrl.Result, error
 		return ctrl.Result{}, err
 	}
 	run.rendered = &rendered
+	if render.AdminTokensForbidden(class) {
+		return run.reconcileSeed(ctx)
+	}
 
 	// Read before the engine is reached, so that a missing Secret is
 	// reported while the engine is still starting. Under Seed the values
@@ -2170,16 +2178,22 @@ func (run *configRun) readHealth(ctx context.Context, eng *engine.Client) (engin
 		logf.FromContext(ctx).V(1).Info("Failed to read the engine's health", "error", healthErr.Error())
 	}
 	run.engineHealthy = engineHealthy(run.fleetOf(ctx, eng))
-	var seed *founderSeedState
-	if run.company.Spec.Founder.Seat != "" && healthErr == nil && health.Identity == engine.IdentityUnclaimed {
-		seed = run.founderSeed(ctx, eng)
+	if render.AdminTokensForbidden(run.class) {
+		// Neither the document the engine runs nor its invitations has an
+		// operate route: only the health's identity verdict is read.
+		run.identityClaimed = adminlessIdentityClaimed(health, healthErr, run.company, run.class)
+	} else {
+		var seed *founderSeedState
+		if run.company.Spec.Founder.Seat != "" && healthErr == nil && health.Identity == engine.IdentityUnclaimed {
+			seed = run.founderSeed(ctx, eng)
+		}
+		access := ""
+		if render.PublishesAccessToken(run.class) {
+			access = apiAccessSecretName(run.company)
+		}
+		run.identityClaimed = identityClaimed(health, healthErr, run.humanSeats(ctx), access,
+			dataStatefulSetName(run.company)+"-0", run.company, seed)
 	}
-	access := ""
-	if render.PublishesAccessToken(run.class) {
-		access = apiAccessSecretName(run.company)
-	}
-	run.identityClaimed = identityClaimed(health, healthErr, run.humanSeats(ctx), access,
-		dataStatefulSetName(run.company)+"-0", run.company, seed)
 
 	if len(run.vendors()) == 0 {
 		return health, healthErr
@@ -2199,8 +2213,16 @@ func (run *configRun) readHealth(ctx context.Context, eng *engine.Client) (engin
 
 // engine is the Company's engine as the operator reaches it. A class that
 // publishes no access token has its status read (health, fleet, integrations)
-// through the operate routes, with the credential the operator minted.
+// through the operate routes, with the credential the operator minted, and one
+// that forbids admin tokens is reached through them alone.
 func (run *configRun) engine(ctx context.Context) (*engine.Client, error) {
+	if run.class != nil && render.AdminTokensForbidden(run.class) {
+		op, err := run.operate(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return engine.OperateOnly(op), nil
+	}
 	eng, err := run.Engines.Engine(ctx, run.company, run.class)
 	if err != nil || run.class == nil || render.PublishesAccessToken(run.class) {
 		return eng, err

@@ -59,6 +59,7 @@ func TestEngineClassDefaults(t *testing.T) {
 		{"networkPolicy.mode", s.NetworkPolicy.Mode, v1.NetworkPolicyIsolated},
 		{"seatPools", s.SeatPools, v1.SeatPoolSettings{Policy: v1.SeatPoolsForbidden}},
 		{"accessToken", s.AccessToken, v1.AccessTokenPublish},
+		{"adminTokens", s.AdminTokens, v1.AdminTokensAllowed},
 	} {
 		if !equal(c.got, c.want) {
 			t.Errorf("%s defaulted to %v, want %v", c.field, c.got, c.want)
@@ -2173,6 +2174,42 @@ func TestEngineClassAccessToken(t *testing.T) {
 			want:   "accessToken None needs operate",
 		},
 		{name: "another value is refused", mutate: policy("Hidden"), want: "spec.accessToken: Unsupported value"},
+	})
+}
+
+// TestEngineClassAdminTokens covers spec.adminTokens: Allowed and Forbidden,
+// which needs accessToken None (and so operate), and nothing else.
+func TestEngineClassAdminTokens(t *testing.T) {
+	forbidden := func(c *v1.EngineClass) { c.Spec.AdminTokens = v1.AdminTokensForbidden }
+	granted := func(c *v1.EngineClass) {
+		c.Spec.Operate = v1.OperateSettings{AllowedSources: []string{"10.244.20.0/24"}}
+	}
+	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
+		{name: "Allowed is accepted", mutate: func(c *v1.EngineClass) { c.Spec.AdminTokens = v1.AdminTokensAllowed }},
+		{
+			name: "Forbidden with accessToken None is accepted",
+			mutate: func(c *v1.EngineClass) {
+				forbidden(c)
+				granted(c)
+				c.Spec.AccessToken = v1.AccessTokenNone
+			},
+		},
+		{
+			name:   "Forbidden beside the default accessToken is refused",
+			mutate: func(c *v1.EngineClass) { forbidden(c); granted(c) },
+			want:   "adminTokens Forbidden needs accessToken None",
+		},
+		{
+			name: "Forbidden beside accessToken Publish is refused",
+			mutate: func(c *v1.EngineClass) {
+				forbidden(c)
+				granted(c)
+				c.Spec.AccessToken = v1.AccessTokenPublish
+			},
+			want: "adminTokens Forbidden needs accessToken None",
+		},
+		{name: "another value is refused", mutate: func(c *v1.EngineClass) { c.Spec.AdminTokens = "Never" },
+			want: "spec.adminTokens: Unsupported value"},
 	})
 }
 

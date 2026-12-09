@@ -1,7 +1,9 @@
 package render
 
 import (
+	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"sigs.k8s.io/yaml"
@@ -51,4 +53,54 @@ func TestBootstrapGivesTheAccessTokenOnlyWhereTheClassPublishesOne(t *testing.T)
 			}
 		})
 	}
+}
+
+// TestBootstrapUnderForbiddenAdminTokensNamesNoToken holds a class that
+// forbids admin tokens to an api.auth with no token and no company writer,
+// even for a Company under Enforce, whatever tokens the operator was handed.
+func TestBootstrapUnderForbiddenAdminTokensNamesNoToken(t *testing.T) {
+	in := forbiddenInput(t)
+	in.Company.Spec.Config.ManagementPolicy = v1alpha1.ManagementPolicyEnforce
+	doc, err := Bootstrap(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leaves := flatten(t, doc.YAML)
+	for path := range leaves {
+		if strings.HasPrefix(path, "api.auth.tokens") || strings.HasPrefix(path, "api.auth.company_writers") {
+			t.Errorf("%s = %v, want no API token and no company writer", path, leaves[path])
+		}
+	}
+	for _, token := range []string{testTokens.Operator, testTokens.Access, digest(testTokens.Operator)} {
+		if strings.Contains(string(doc.YAML), token) {
+			t.Errorf("crewlet.yaml holds an API token or its digest: %q", token)
+		}
+	}
+	if leaves["api.auth.founder.seat"] != testFounder.Seat {
+		t.Errorf("api.auth.founder.seat = %v, want %s", leaves["api.auth.founder.seat"], testFounder.Seat)
+	}
+}
+
+// TestBootstrapUnderForbiddenAdminTokensNeedsAFounder pins that a class that
+// forbids admin tokens renders nothing for a Company with no founder seed,
+// which Crewlet would refuse to start.
+func TestBootstrapUnderForbiddenAdminTokensNeedsAFounder(t *testing.T) {
+	in := forbiddenInput(t)
+	in.Founder = nil
+	if _, err := Bootstrap(in); !errors.Is(err, ErrFounderSeedRequired) {
+		t.Errorf("Bootstrap() = %v, want ErrFounderSeedRequired", err)
+	}
+}
+
+// forbiddenInput is the input of the bootstrap case whose class forbids admin
+// tokens.
+func forbiddenInput(t *testing.T) *BootstrapInput {
+	t.Helper()
+	for _, c := range bootstrapCases() {
+		if c.name == caseNoAdminTokens {
+			return c.input(t)
+		}
+	}
+	t.Fatalf("no bootstrap case %s", caseNoAdminTokens)
+	return nil
 }

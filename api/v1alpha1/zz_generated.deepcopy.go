@@ -40,6 +40,11 @@ func (in *APITokensStatus) DeepCopyInto(out *APITokensStatus) {
 		*out = make([]TokenDigest, len(*in))
 		copy(*out, *in)
 	}
+	if in.TemplateWritten != nil {
+		in, out := &in.TemplateWritten, &out.TemplateWritten
+		*out = new(bool)
+		**out = **in
+	}
 	if in.Previous != nil {
 		in, out := &in.Previous, &out.Previous
 		*out = make([]TokenDigest, len(*in))

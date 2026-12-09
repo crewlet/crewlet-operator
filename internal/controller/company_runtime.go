@@ -85,9 +85,21 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	} else if keyring, keyringHeld, err = r.ensureKeyring(ctx, c, inVault); err != nil {
 		return 0, err
 	}
-	tokens, tokensHeld, err := r.ensureAPITokens(ctx, c, class)
-	if err != nil {
+	var tokens *corev1.Secret
+	var tokensHeld *held
+	if render.AdminTokensForbidden(class) {
+		// The template that still admits the operator's token is stopped
+		// on its record (keepWithdrawn), not on this Secret.
+		if err := r.deleteAdminTokens(ctx, c); err != nil {
+			return 0, err
+		}
+	} else if tokens, tokensHeld, err = r.ensureAPITokens(ctx, c, class); err != nil {
 		return 0, err
+	}
+	if !render.AdminTokensForbidden(class) {
+		if err := r.deleteControlled(ctx, c, secretGVK, companySeedSecretName(c)); err != nil {
+			return 0, err
+		}
 	}
 	publishes := render.PublishesAccessToken(class)
 	if tokens != nil && tokensHeld == nil {
@@ -852,6 +864,14 @@ func bootstrapRefusal(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.Eng
 				"API route, or the Company's spec.exposure.dashboardBaseURL), or name a class that relays no mail. The "+
 				"pods are held as they are.",
 			class.Name, in.addresses.external), true
+	}
+	if errors.Is(err, render.ErrFounderSeedRequired) {
+		// Crewlet refuses to start so, and nobody could join an engine that
+		// did, so the pods keep the crewlet.yaml they run.
+		return crewletaiv1alpha1.ReasonFounderSeedRequired, fmt.Sprintf(
+			"EngineClass %s forbids admin tokens (spec.adminTokens Forbidden), so the engine admits no API token and "+
+				"its first person comes only from the Company's founder seed: set spec.founder. The pods are held as "+
+				"they are.", class.Name), true
 	}
 	if invalid, ok := errors.AsType[*render.FounderSeedError](err); ok {
 		// The engine would refuse it at every start, or never admit its

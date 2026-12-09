@@ -652,6 +652,12 @@ const (
 	// the company's operate credential. The message says which.
 	ReasonFounderSeedInvalid = "FounderSeedInvalid"
 
+	// ReasonFounderSeedRequired is RuntimeReady=False while the class forbids
+	// admin tokens (spec.adminTokens Forbidden) and the Company sets no
+	// spec.founder: Crewlet refuses to start an engine that admits no token
+	// and seeds nobody, since nobody could ever join it.
+	ReasonFounderSeedRequired = "FounderSeedRequired"
+
 	// ReasonOperateCredentialInvalid is RuntimeReady=False when the
 	// company's operate credential Secret, as another controller supplies
 	// it, lacks the credential, holds one shorter than 43 characters or with
@@ -807,6 +813,13 @@ const (
 	// engine has a document, whether the operator wrote it or found one
 	// there: the engine owns the document from then on.
 	ReasonSeeded = "Seeded"
+
+	// ReasonSeedRefused is ConfigApplied=False while the class forbids admin
+	// tokens and the rendered document cannot be the seed of the engine's
+	// first boot: it references a Secret, whose value the operator cannot
+	// write into the engine's secret store without an admin token. The
+	// message names the references.
+	ReasonSeedRefused = "SeedRefused"
 
 	// ReasonNotManaged is Applied=False on every child of a Company whose
 	// document the engine owns (the Seed policy, once the engine has a

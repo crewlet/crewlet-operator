@@ -1584,6 +1584,22 @@ const (
 	AccessTokenNone AccessTokenPolicy = "None"
 )
 
+// AdminTokensPolicy is whether a class's companies' engines may hold an API
+// token with Crewlet's admin grant at all.
+// +kubebuilder:validation:Enum=Allowed;Forbidden
+type AdminTokensPolicy string
+
+// The admin token policies.
+const (
+	// AdminTokensAllowed gives each engine the operator's own admin token, and
+	// the access token where spec.accessToken publishes one.
+	AdminTokensAllowed AdminTokensPolicy = "Allowed"
+	// AdminTokensForbidden mints, stores and mounts no admin token: the engine
+	// admits no API token, and the operator reaches it through the operate
+	// routes alone.
+	AdminTokensForbidden AdminTokensPolicy = "Forbidden"
+)
+
 // SecondFactor is whether the companies of a class must require a second factor
 // of a person signing in with a password, or may let them sign in with the
 // password alone. It maps onto Crewlet's api.auth.limits.second_factor
@@ -1771,6 +1787,7 @@ type DictationSettings struct {
 // +kubebuilder:validation:XValidation:rule="!has(self.boxPods) || (has(self.networkPolicy.egress) && has(self.networkPolicy.egress.exceptCIDRs))",message="boxPods needs networkPolicy.egress.exceptCIDRs: the cluster's pod, Service and node networks, which a box may never reach"
 // +kubebuilder:validation:XValidation:rule="!has(self.accessToken) || self.accessToken != 'None' || has(self.operate)",message="accessToken None needs operate: with no access token published, the operator reads each engine's health, fleet and integrations through the operate routes alone"
 // +kubebuilder:validation:XValidation:rule="!has(self.operate) || !has(self.exposure) || !has(self.exposure.api) || !has(self.exposure.api.mode) || self.exposure.api.mode == 'ClusterInternal' || has(self.exposure.trustedProxies)",message="operate with an API route (exposure.api mode Gateway or Ingress) needs exposure.trustedProxies: without them the engine reads the route's proxy as the caller of every routed request, which allowedSources may hold, and an Ingress cannot keep the operate routes off the route"
+// +kubebuilder:validation:XValidation:rule="!has(self.adminTokens) || self.adminTokens != 'Forbidden' || (has(self.accessToken) && self.accessToken == 'None')",message="adminTokens Forbidden needs accessToken None: the access token holds Crewlet's admin grant"
 // +kubebuilder:validation:XValidation:rule="!has(self.backup) || has(self.operate)",message="backup needs operate: the operator asks each engine for a backup through its operate routes"
 type EngineClassSpec struct {
 	// allowedNamespaces selects, by their labels, the namespaces whose
@@ -1907,6 +1924,23 @@ type EngineClassSpec struct {
 	// +optional
 	// +default="Publish"
 	AccessToken AccessTokenPolicy `json:"accessToken,omitempty"`
+
+	// adminTokens is whether each company's engine may hold an admin token.
+	// Allowed, the default, gives it the operator's own. Forbidden mints,
+	// stores and mounts none, so no credential the operator holds opens the
+	// company's document, secret store or people: Crewlet's api.auth.tokens
+	// is empty and the company's first person comes from its founder seed
+	// (spec.founder), which a Company under such a class must set. The
+	// operator reads status and health and runs backups and limits through
+	// the operate routes alone, and hands the engine the rendered document
+	// only as the seed its first boot imports (Crewlet's run -company);
+	// from then on the company's people own the document and its secret
+	// store, whatever the Company's managementPolicy says, and the operator
+	// pauses no seat. Forbidden needs accessToken None. A change restarts
+	// each company's data pod.
+	// +optional
+	// +default="Allowed"
+	AdminTokens AdminTokensPolicy `json:"adminTokens,omitempty"`
 
 	// keyring is where each company's engine keyring is kept. Unset, or
 	// source Secret, it is the Secret <company>-keyring holding the keys,

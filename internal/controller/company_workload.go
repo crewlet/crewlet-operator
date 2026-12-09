@@ -585,6 +585,7 @@ func podTemplate(
 	}
 	withBoxEngineToken(class, spec, container)
 	withVaultToken(class, spec, container)
+	withCompanySeed(c, class, spec, container)
 	spec.WithContainers(container).
 		WithVolumes(
 			configVolume(bootstrapSecretName(c), w.bootstrap.Files),

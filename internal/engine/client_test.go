@@ -1980,6 +1980,32 @@ func TestReadingThroughSendsTheStatusReadsToTheOperateRoutes(t *testing.T) {
 	}
 }
 
+// TestAnOperateOnlyClientSendsNothingButTheOperateReads pins that a client
+// holding no admin token reads status through the operate routes and refuses
+// every other call before it reaches the engine.
+func TestAnOperateOnlyClientSendsNothingButTheOperateReads(t *testing.T) {
+	const credential = "operate-credential-0123456789abcdefghijklmn"
+	f := newFakeEngine(t)
+	f.handle("GET /operate/v1/health", answer(http.StatusOK, `{"health":{"status":"ok","identity":"ready"},"readiness":{}}`))
+	ctx := context.Background()
+	c := engine.OperateOnly(engine.New(f.server.URL, credential))
+
+	if health, err := c.Health(ctx); err != nil || health.Identity != engine.IdentityReady {
+		t.Errorf("Health() = %+v, %v; want identity ready", health, err)
+	}
+	if _, err := c.ActiveConfig(ctx); !errors.Is(err, engine.ErrNoAdminToken) {
+		t.Errorf("ActiveConfig() = %v, want ErrNoAdminToken", err)
+	}
+	if _, err := c.ListSecrets(ctx); !errors.Is(err, engine.ErrNoAdminToken) {
+		t.Errorf("ListSecrets() = %v, want ErrNoAdminToken", err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.seen) != 1 || f.seen[0].path != "/operate/v1/health" {
+		t.Errorf("the engine saw %d requests (%+v), want the operate health read alone", len(f.seen), f.seen)
+	}
+}
+
 // TestAFailedReadThroughTheOperateRoutesNamesItsRoute pins that a status read
 // through the operate routes fails as an OperateReadError naming the route and
 // the status it answered, still matching the refusal it wraps.
