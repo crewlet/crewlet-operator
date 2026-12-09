@@ -731,6 +731,16 @@ const (
 	// wrapped under the transit key's newest version, or a newer one.
 	ReasonKeyringAtNewestVersion = "AtNewestVersion"
 
+	// ReasonKeyringMigrating is KeyringCurrent=False, and RuntimeReady=False
+	// while the pods are held, as a keyring held in the clear moves into Vault
+	// (plaintextKeyrings Migrate); the message names the step.
+	ReasonKeyringMigrating = "KeyringMigrating"
+
+	// ReasonKeyringMigrationRefused is RuntimeReady=False and KeyringCurrent=False
+	// when the copy of a keyring moving into Vault opens to other keys: the pods
+	// stay on the keys in the clear, and the message says what the check found.
+	ReasonKeyringMigrationRefused = "KeyringMigrationRefused"
+
 	// ReasonKeyringRewrapFailed is KeyringCurrent=False when Vault refused
 	// or did not answer a check or a rewrap, or holds an entry it can no
 	// longer open. Nothing was written; the message says why.

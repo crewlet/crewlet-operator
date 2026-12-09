@@ -2521,6 +2521,16 @@ spec:
                         minLength: 1
                         pattern: ^([A-Za-z0-9._-]|\{\{(namespace|name|uid)\}\})+$
                         type: string
+                      plaintextKeyrings:
+                        default: Refuse
+                        description: |-
+                          plaintextKeyrings is what becomes of a <company>-keyring holding keys in
+                          the clear: Refuse holds its pods (KeyringInvalid); Migrate moves it into
+                          Vault, provably and resumably, which needs encrypt for operatorRole.
+                        enum:
+                        - Refuse
+                        - Migrate
+                        type: string
                       transitKey:
                         description: |-
                           transitKey is the transit key each company's entries are wrapped

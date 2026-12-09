@@ -192,8 +192,8 @@ type runtimeKeyring struct {
 }
 
 // companyKeyring ensures the Company's keyring, wrapped in Vault where the
-// class keeps it there, and rewraps it when due (rewrapKeyring). The Vault
-// names are checked before anything is asked of Vault or rendered with them.
+// class keeps it there, moves one held in the clear there (migrateKeyring), and
+// rewraps it when due (rewrapKeyring). Vault names are checked first.
 func (r *CompanyReconciler) companyKeyring(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 ) (*runtimeKeyring, error) {
@@ -206,6 +206,12 @@ func (r *CompanyReconciler) companyKeyring(
 	ring := &runtimeKeyring{inVault: inVault}
 	if ring.secret, ring.held, err = r.ensureKeyring(ctx, c, inVault); err != nil || ring.held != nil {
 		return ring, err
+	}
+	if migrates(class) && heldInTheClear(ring.secret) {
+		return r.migrateKeyring(ctx, c, class, ring.secret, inVault)
+	}
+	if err := r.clearKeyringMove(ctx, c); err != nil {
+		return nil, err
 	}
 	ring.secret, ring.again, err = r.rewrapKeyring(ctx, c, ring.secret, inVault)
 	return ring, err
