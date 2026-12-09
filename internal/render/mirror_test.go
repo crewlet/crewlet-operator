@@ -1437,13 +1437,13 @@ const (
 	// meter reads by key on its passes and no boot lists, so no boot window the
 	// operator counts moves.
 	kubernetesBoxUsageRead = "v1.1.1-0.20261206212503-6b0f8b49acab"
-	// kubernetesExecRead is crewlet's 063a26d15d, crewlet/crewlet#2397's
+	// kubernetesExecRead is crewlet's 3c69d0d00a, crewlet/crewlet#2397's
 	// second piece, where the engine drives a kubernetes box over pods/exec
 	// with client-go: (*KubeBoxes).pod runs the box image's sleep for
 	// max_run_seconds, with HOME set and no port or readiness probe, and
 	// kubeQuantities builds the same CPU and memory with apimachinery's
 	// quantities.
-	kubernetesExecRead = "v0.1.1-0.20261208224238-063a26d15de7"
+	kubernetesExecRead = "v0.1.1-0.20261209013132-3c69d0d00a9b"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
