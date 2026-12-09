@@ -337,15 +337,16 @@ if within 240 ready_box; then
     "limits \(.spec.containers[0].resources.limits | tostring)",
     "activeDeadlineSeconds \(.spec.activeDeadlineSeconds), runAsUser \(.spec.securityContext.runAsUser), readOnlyRootFilesystem \(.spec.containers[0].securityContext.readOnlyRootFilesystem), capabilities dropped \(.spec.containers[0].securityContext.capabilities.drop | join(","))",
     "labels \(.metadata.labels | tostring)"' "$work/box.json" | show
-  # The engine logs the launch once its harness has started in the box.
+  # The engine logs the launch once its harness has started in the box, one
+  # JSON object a line, as the operator tells every engine to.
   launched_in() {
     launched="$(engine_log_since "$(jq -r .metadata.creationTimestamp "$work/box.json")" \
-      "executor_launched .*sandbox_id=$box placement=kubernetes")"
-    [ -n "$launched" ]
+      "\"msg\":\"executor_launched\".*\"sandbox_id\":\"$box\"")"
+    [ -n "$launched" ] && [ "$(jq -r .placement <<<"$launched")" = kubernetes ]
   }
   if within 90 launched_in; then
     ok "the engine launched the seat's run in it"
-    grep -oE 'executor_launched|agent=[^ ]+|sandbox_id=[^ ]+|placement=[^ ]+|harness=[^ ]+' <<<"$launched" | paste -sd' ' | show
+    jq -r '"executor_launched agent=\(.agent) sandbox_id=\(.sandbox_id) placement=\(.placement) harness=\(.harness)"' <<<"$launched" | show
   else
     bad "the engine logged no executor_launched for $box"
   fi
