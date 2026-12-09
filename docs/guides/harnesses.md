@@ -610,21 +610,24 @@ spec:
 
 ### Grok Build
 
-Grok Build is xAI's own harness, one static binary per platform, not the
-same-named community package on npm. Crewlet's Grok runner runs exactly
-1.0.92: a box with an older release is refused by name before the run
-starts, and a newer one runs but never continues a session, so pin 1.0.92
+Grok Build is xAI's own harness, one static binary per platform from xAI's
+`unified` channel, not the same-named community package on npm. Crewlet's
+Grok runner runs exactly 2.0.15: a box with an older release is refused by
+name before the run starts, and a newer one runs but never continues a
+session, so pin 2.0.15
 ([Crewlet's Grok Build runner](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#grok-build)).
-xAI serves each release by its version and publishes no checksum, so the
-SHA-256s below are the ones Crewlet pins for 1.0.92; a build stage fetches the
-binary and checks it, and only the binary leaves that stage:
+xAI serves each release by its version with its SHA-256 beside it; the
+SHA-256s below are the ones xAI publishes for 2.0.15, pinned so a changed file
+is refused. On its first run in a home the binary unpacks a 387 MB runtime
+into `~/.grok/runtime`; `GROK_AGENT_HOST_RUNTIME_DIR` names one unpacked
+ahead instead, which runs read-only. So the build stage fetches and checks the
+binary, unpacks the runtime once, and only those two leave it:
 
 ```dockerfile
-# The engine image you run, by digest, and Grok Build 1.0.92, the release the
-# runner runs, with its SHA-256 per architecture, as Crewlet's recipe pins them
-# (xAI publishes none).
+# The engine image you run, by digest, and Grok Build 2.0.15, the release the
+# runner runs, with the SHA-256 per architecture xAI publishes for it.
 ARG ENGINE_IMAGE
-ARG GROK_VERSION=1.0.92
+ARG GROK_VERSION=2.0.15
 
 # The fetch needs curl, which the engine image does not ship.
 FROM ${ENGINE_IMAGE} AS grok
@@ -633,18 +636,28 @@ USER root
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates
 RUN set -eu; \
     case "$(dpkg --print-architecture)" in \
-      amd64) a=x86_64; s=add4d201dbf2c0bd6077a36feb55a76939de30bae48dbb06f16b2307d38ceacb ;; \
-      arm64) a=aarch64; s=8c74f1dc6cdc1befff6b9faada06bec4cf6759d04f2a60cdc28ece5ff696b44f ;; \
+      amd64) a=x86_64; s=20ffe0ce67642d8e24092ec0e63d7ae0c3108c8aaf804f929066a63f583cf7cf ;; \
+      arm64) a=aarch64; s=97ab22d444ff3a30ec7ac54dd51b52eb6af8bc86679122c4d670be498efd8eb7 ;; \
     esac; \
-    curl -fsSL --retry 5 --retry-all-errors -o /grok "https://x.ai/cli/grok-${GROK_VERSION}-linux-${a}"; \
+    curl -fsSL --retry 5 --retry-all-errors -o /grok "https://x.ai/cli/unified/agent-host-${GROK_VERSION}-linux-${a}"; \
     echo "$s  /grok" | sha256sum -c -; chmod 0755 /grok
+# The runtime, unpacked once: a headless run against an API nothing answers
+# unpacks it in its first seconds, then retries until the timeout ends it.
+# `.unpacked` marks it whole.
+RUN set -eu; h=$(mktemp -d); \
+    HOME=$h XAI_API_KEY=unused GROK_XAI_API_BASE_URL=http://127.0.0.1:9/v1 timeout 60 \
+      /grok --output-format streaming-json --no-auto-update -p ok > /dev/null 2>&1 || true; \
+    ls "$h"/.grok/runtime/*/.unpacked > /dev/null; \
+    mv "$h/.grok/runtime" /grok-runtime; chmod -R a-w /grok-runtime
 
 FROM ${ENGINE_IMAGE}
 COPY --from=grok /grok /usr/local/bin/grok
+COPY --from=grok /grok-runtime /opt/grok-runtime
+ENV GROK_AGENT_HOST_RUNTIME_DIR=/opt/grok-runtime
 ```
 
-The binary is about 200 MB. Build it from the engine image, and name it in
-the class:
+The binary is about 325 MB and the runtime 387 MB. Build it from the engine
+image, and name it in the class:
 
 ```yaml
 # EngineClass with-grok, excerpt
@@ -1477,7 +1490,7 @@ A Hermes run needs Hermes Agent 0.23.3, the one release Crewlet supports, in
 the engine image: Crewlet's runner refuses an older release by name before
 the run starts, and a newer one runs in sessions of its own alone
 ([Crewlet's Hermes Agent runner](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#hermes-agent)).
-A Grok run needs Grok Build 1.0.92, xAI's own binary, in the engine image:
+A Grok run needs Grok Build 2.0.15, xAI's own binary, in the engine image:
 Crewlet's runner refuses an older release by name before the run starts, and
 a newer one runs in sessions of its own alone
 ([Crewlet's Grok Build runner](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#grok-build)).

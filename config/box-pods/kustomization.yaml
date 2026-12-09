@@ -1,0 +1,13 @@
+# What an EngineClass with spec.boxPods needs (ADR-0014, ADR-0016): the
+# manager's rights to keep the box pods' guards in a company's namespace and
+# to bind crewlet-box-engine there, the ClusterRole it binds, the admission
+# policy that holds every pod and Secret a company's engine creates to the
+# class's box shape, and the one that gives each box pod its disk. Kept out
+# of config/default so that an install that uses no such class never holds
+# them. Apply it beside dist/install.yaml with kubectl apply -k
+# config/box-pods, or set the chart's boxPods.enabled.
+resources:
+- role.yaml
+- box_engine_role.yaml
+- box_pods_policy.yaml
+- box_disk_policy.yaml

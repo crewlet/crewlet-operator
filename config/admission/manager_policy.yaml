@@ -10,14 +10,11 @@
 # StatefulSet or a Job runs its pods as a company's engine ServiceAccount (a
 # backup's Job as the company's backup ServiceAccount), without the node's
 # namespaces, host paths or privileged containers, and a budget or a
-# NetworkPolicy selects a company's engine or backup pods and nothing else. A namespace
-# it creates carries its labels and the restricted Pod Security level, and a
-# ResourceQuota, a LimitRange or a policy over a whole namespace goes only into
-# a namespace it created for a company (ADR-0009). In a company's boxes
-# namespace it binds crewlet-box-engine to that company's engine alone, keeps
-# the box shape ConfigMap, and deletes the engine's box pods
-# and Secrets (ADR-0014); any other ConfigMap it writes is a class's object in a company's
-# namespace (ADR-0011). It is in-tree admission (no webhook) and matches the manager's
+# NetworkPolicy selects a company's engine, backup or box pods and nothing else.
+# For a company's box pods (ADR-0016) it binds crewlet-box-engine to that
+# company's engine alone, keeps the box pods' quota, scoped to them, and the
+# box shape ConfigMap, and deletes the engine's box pods and Secrets; it writes no other RoleBinding, ResourceQuota or ConfigMap. It
+# never writes a Namespace. It is in-tree admission (no webhook) and matches the manager's
 # ServiceAccount only. Reading every Secret stays possible: see
 # docs/guides/installing.md, "What the operator may do".
 apiVersion: admissionregistration.k8s.io/v1
@@ -33,11 +30,7 @@ spec:
     resourceRules:
     - apiGroups: [""]
       apiVersions: ["*"]
-      resources: [secrets, serviceaccounts, services, persistentvolumeclaims, configmaps]
-      operations: [CREATE, UPDATE, DELETE]
-    - apiGroups: [""]
-      apiVersions: ["*"]
-      resources: [namespaces, resourcequotas, limitranges]
+      resources: [secrets, serviceaccounts, services, persistentvolumeclaims, configmaps, resourcequotas]
       operations: [CREATE, UPDATE, DELETE]
     - apiGroups: [""]
       apiVersions: ["*"]
@@ -90,29 +83,15 @@ spec:
     expression: object.?spec.?selector.?matchLabels.orValue({})
   - name: podSelector
     expression: object.?spec.?podSelector.?matchLabels.orValue({})
-  # Whether the request's namespace is one the manager created for a company.
-  - name: companyNamespace
-    expression: >-
-      namespaceObject != null &&
-      namespaceObject.?metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet-operator' &&
-      namespaceObject.?metadata.?labels.orValue({})[?'crewlet.ai/company-uid'].orValue('') != ''
-  # Whether it is the boxes namespace of one.
-  - name: boxesNamespace
-    expression: >-
-      variables.companyNamespace &&
-      namespaceObject.metadata.labels[?'app.kubernetes.io/component'].orValue('') == 'boxes'
   # The labels of the object as it is written, or as it was for a delete.
   - name: labels
     expression: >-
       request.operation == 'DELETE' ? oldObject.?metadata.?labels.orValue({}) : object.?metadata.?labels.orValue({})
-  # The labels that say which company a namespace is, and its part.
-  - name: identity
-    expression: "['crewlet.ai/company', 'crewlet.ai/company-namespace', 'crewlet.ai/company-uid', 'app.kubernetes.io/component']"
-  - name: podSecurity
+  # Whether it carries the labels the engine gives a box pod and its Secret.
+  - name: box
     expression: >-
-      {'pod-security.kubernetes.io/enforce': 'restricted', 'pod-security.kubernetes.io/enforce-version': 'latest',
-      'pod-security.kubernetes.io/audit': 'restricted', 'pod-security.kubernetes.io/audit-version': 'latest',
-      'pod-security.kubernetes.io/warn': 'restricted', 'pod-security.kubernetes.io/warn-version': 'latest'}
+      variables.labels[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet' &&
+      variables.labels[?'app.kubernetes.io/component'].orValue('') == 'box'
   validations:
   - expression: request.operation == 'DELETE' || variables.managed
     messageExpression: >-
@@ -120,19 +99,13 @@ spec:
       ': the operator writes only objects labelled app.kubernetes.io/managed-by=crewlet-operator'
   # Adopting a Secret nobody controls (a keyring kept by an earlier Company)
   # labels it without touching its data.
-  # The default ServiceAccount of a namespace it created for a company is
-  # labelled when it is kept from mounting a token.
-  # The pods and Secrets a company's engine made in its boxes namespace are
-  # swept once they are done, and removed when the class drops boxPods.
+  # The pods and Secrets a company's engine made for its boxes are swept
+  # once they are done, and removed when the class drops boxPods.
   - expression: >-
       request.operation == 'CREATE' || variables.wasManaged ||
       (request.resource.resource == 'secrets' && request.operation == 'UPDATE' &&
       object.?data.orValue({}) == oldObject.?data.orValue({}) && object.?type == oldObject.?type) ||
-      (request.resource.resource == 'serviceaccounts' && request.operation == 'UPDATE' &&
-      request.name == 'default' && variables.companyNamespace) ||
-      (request.operation == 'DELETE' && request.resource.resource in ['pods', 'secrets'] &&
-      variables.boxesNamespace && variables.labels[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet' &&
-      variables.labels[?'app.kubernetes.io/component'].orValue('') == 'box')
+      (request.operation == 'DELETE' && request.resource.resource in ['pods', 'secrets'] && variables.box)
     messageExpression: >-
       request.resource.resource + ' ' + request.namespace + '/' + request.name +
       ': the operator changes or deletes only objects labelled app.kubernetes.io/managed-by=crewlet-operator'
@@ -170,71 +143,50 @@ spec:
       the operator budgets disruptions only of a company's seat pods: a selector of
       app.kubernetes.io/name=crewlet, app.kubernetes.io/component=seats and crewlet.ai/company
   # A policy selects a company's data pods, its seat pods, its preflight
-  # pods or its backup pods, by labels alone.
+  # pods or its backup pods, or the box pods, by labels alone.
   - expression: >-
       request.resource.resource != 'networkpolicies' || request.operation == 'DELETE' ||
-      variables.companyNamespace ||
-      (variables.podSelector[?'app.kubernetes.io/name'].orValue('') == 'crewlet' &&
+      (object.spec.podSelector.?matchExpressions.orValue([]).size() == 0 &&
+      ((variables.podSelector[?'app.kubernetes.io/name'].orValue('') == 'crewlet' &&
       variables.podSelector[?'app.kubernetes.io/component'].orValue('') in ['data', 'seats', 'preflight', 'backup'] &&
-      variables.podSelector[?'crewlet.ai/company'].orValue('') != '' &&
-      object.spec.podSelector.?matchExpressions.orValue([]).size() == 0)
+      variables.podSelector[?'crewlet.ai/company'].orValue('') != '') ||
+      variables.podSelector == {'app.kubernetes.io/managed-by': 'crewlet', 'app.kubernetes.io/component': 'box'}))
     message: >-
       the operator's NetworkPolicies select only a company's engine or backup pods: a podSelector of
-      app.kubernetes.io/name=crewlet, app.kubernetes.io/component data, seats, preflight or backup and crewlet.ai/company,
-      except in a namespace it created for a company
-  # A namespace is a company's, named as the operator names one and held to
-  # the restricted Pod Security level.
+      app.kubernetes.io/name=crewlet, app.kubernetes.io/component data, seats, preflight or backup and crewlet.ai/company;
+      or the box pods: app.kubernetes.io/managed-by=crewlet and app.kubernetes.io/component=box
+  # The box pods' quota counts the pods with a deadline alone, which every
+  # box pod has and no engine pod does, so it binds nothing else of the
+  # namespace (ADR-0016).
   - expression: >-
-      request.resource.resource != 'namespaces' || request.operation == 'DELETE' ||
-      (variables.identity.all(k, object.metadata.labels[?k].orValue('') != '') &&
-      object.metadata.labels['app.kubernetes.io/component'] in ['workload', 'boxes'] &&
-      object.metadata.name.endsWith(object.metadata.labels[?'crewlet.ai/company'].orValue('') +
-        (object.metadata.labels[?'app.kubernetes.io/component'].orValue('') == 'boxes' ? '-box' : '')) &&
-      size(object.metadata.name) - size(object.metadata.labels[?'crewlet.ai/company'].orValue('')) -
-        (object.metadata.labels[?'app.kubernetes.io/component'].orValue('') == 'boxes' ? 4 : 0) in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] &&
-      variables.podSecurity.all(k, object.metadata.labels[?k].orValue('') == variables.podSecurity[k]))
-    message: >-
-      the operator creates only a company's namespaces: named <prefix><company>, with -box for the boxes,
-      labelled crewlet.ai/company, crewlet.ai/company-namespace, crewlet.ai/company-uid and
-      app.kubernetes.io/component workload or boxes, at the restricted Pod Security level and version latest
-  # Which company a namespace is never changes.
-  - expression: >-
-      request.resource.resource != 'namespaces' || request.operation != 'UPDATE' ||
-      variables.identity.all(k, object.metadata.labels[?k] == oldObject.metadata.labels[?k])
-    message: >-
-      the operator never changes a namespace's crewlet.ai/company, crewlet.ai/company-namespace,
-      crewlet.ai/company-uid or app.kubernetes.io/component
-  # A quota or limits bind a whole namespace: only one it created for a company.
-  - expression: >-
-      !(request.resource.resource in ['resourcequotas', 'limitranges']) || variables.companyNamespace
+      request.resource.resource != 'resourcequotas' ||
+      (request.name == 'crewlet-boxes' &&
+      (request.operation == 'DELETE' ||
+      (object.spec.?scopes.orValue([]) == ['Terminating'] && !has(object.spec.scopeSelector))))
     messageExpression: >-
-      request.resource.resource + ' ' + request.namespace + '/' + request.name +
-      ': the operator writes quotas and limits only in a namespace it created for a company'
-  # The one RoleBinding: crewlet-box-engine, in a company's boxes namespace,
-  # to that company's engine ServiceAccount alone (ADR-0014).
+      'resourcequotas ' + request.namespace + '/' + request.name +
+      ": the operator writes only the ResourceQuota crewlet-boxes, scoped to Terminating pods alone"
+  # The one RoleBinding: crewlet-box-engine, to the engine ServiceAccount of
+  # the company it is labelled for, in the same namespace.
   - expression: >-
       request.resource.resource != 'rolebindings' ||
-      (variables.boxesNamespace && request.name == 'crewlet-box-engine' &&
+      (request.name == 'crewlet-box-engine' &&
       (request.operation == 'DELETE' ||
       (object.roleRef.apiGroup == 'rbac.authorization.k8s.io' && object.roleRef.kind == 'ClusterRole' &&
       object.roleRef.name == 'crewlet-box-engine' && object.?subjects.orValue([]).size() == 1 &&
       object.subjects[0].kind == 'ServiceAccount' &&
-      object.subjects[0].name == namespaceObject.metadata.labels['crewlet.ai/company'] + '-engine' &&
-      object.subjects[0].?namespace.orValue('') + '-box' == request.namespace)))
+      object.subjects[0].name == variables.labels[?'crewlet.ai/company'].orValue('') + '-engine' &&
+      object.subjects[0].?namespace.orValue('') == request.namespace)))
     messageExpression: >-
       'rolebindings ' + request.namespace + '/' + request.name +
-      ": the operator binds only ClusterRole crewlet-box-engine, as RoleBinding crewlet-box-engine in a company's boxes " +
-      "namespace, to that company's engine ServiceAccount in its workload namespace"
-  # A ConfigMap is a company's box shape, in its boxes namespace, or a
-  # class's object, in one of its namespaces.
+      ": the operator binds only ClusterRole crewlet-box-engine, as RoleBinding crewlet-box-engine, to the engine " +
+      "ServiceAccount of the company it is labelled for (crewlet.ai/company), in the same namespace"
+  # A ConfigMap is a company's box shape.
   - expression: >-
-      request.resource.resource != 'configmaps' ||
-      (variables.boxesNamespace && request.name == 'crewlet-box-shape') ||
-      (variables.companyNamespace && variables.labels[?'crewlet.ai/role'].orValue('') == 'object')
+      request.resource.resource != 'configmaps' || request.name == 'crewlet-box-shape'
     messageExpression: >-
       'configmaps ' + request.namespace + '/' + request.name +
-      ": the operator writes only the ConfigMap crewlet-box-shape in a company's boxes " +
-      "namespace, and a class's objects in a namespace it created for a company"
+      ": the operator writes only the ConfigMap crewlet-box-shape"
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding

@@ -33,9 +33,8 @@ const (
 // The suite runs the controllers' tests against a real kube-apiserver and
 // etcd started by envtest, with the CRDs from config/crd/bases installed, so
 // the schemas and CEL rules the API server enforces are the ones under test,
-// with the Gateway API's standard CRDs from testdata/gateway-api, so the
-// HTTPRoutes the controller writes are validated as a cluster would, and with
-// a kind of its own from testdata/objects for a class's namespace objects.
+// and with the Gateway API's standard CRDs from testdata/gateway-api, so the
+// HTTPRoutes the controller writes are validated as a cluster would.
 //
 // envtest runs no controllers: no StatefulSet controller, no garbage
 // collector, no kubelet. A test that needs what they would do (a StatefulSet
@@ -73,7 +72,6 @@ var _ = BeforeSuite(func() {
 		CRDDirectoryPaths: []string{
 			filepath.Join("..", "..", "config", "crd", "bases"),
 			gatewayAPICRDs,
-			filepath.Join("testdata", "objects"),
 		},
 		ErrorIfCRDPathMissing: true,
 	}

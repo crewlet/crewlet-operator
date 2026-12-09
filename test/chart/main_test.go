@@ -58,12 +58,7 @@ func TestMain(m *testing.M) {
 // and stops the API server again.
 func run(m *testing.M) int {
 	testEnv := &envtest.Environment{
-		// The controller suite's own namespaced kind, which the chart's
-		// objectRules grant and its company-namespace-objects policy holds.
-		CRDDirectoryPaths: []string{
-			filepath.Join("..", "..", "config", "crd", "bases"),
-			filepath.Join("..", "..", "internal", "controller", "testdata", "objects"),
-		},
+		CRDDirectoryPaths:     []string{filepath.Join("..", "..", "config", "crd", "bases")},
 		ErrorIfCRDPathMissing: true,
 	}
 	if os.Getenv("KUBEBUILDER_ASSETS") == "" {
@@ -111,10 +106,9 @@ func helmBinary() string {
 	return filepath.Join("..", "..", "bin", "helm")
 }
 
-// install renders the chart, with the tenant provisioner and the company
-// namespaces' rights on, the latter with one kind of a class's objects, and
-// creates the
-// cluster-scoped RBAC and admission objects it holds.
+// install renders the chart, with the tenant provisioner and what box pods
+// need on, and creates the cluster-scoped RBAC and admission objects it
+// holds.
 func install() error {
 	helm := helmBinary()
 	cmd := exec.CommandContext(ctx, helm, "template", release, filepath.Join("..", "..", "dist", "chart"),
@@ -123,9 +117,7 @@ func install() error {
 		"--set", "tenantProvisioner.subjects[0].kind=ServiceAccount",
 		"--set", "tenantProvisioner.subjects[0].name="+provisionerName,
 		"--set", "tenantProvisioner.subjects[0].namespace="+provisionerNS,
-		"--set", "companyNamespaces.enabled=true",
-		"--set", ruleGroup+objectGroup,
-		"--set", ruleResource+objectResource,
+		"--set", "boxPods.enabled=true",
 	)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -140,6 +132,7 @@ func install() error {
 	wanted := map[string]bool{
 		"ClusterRole": true, "ClusterRoleBinding": true,
 		"ValidatingAdmissionPolicy": true, "ValidatingAdmissionPolicyBinding": true,
+		"MutatingAdmissionPolicy": true, "MutatingAdmissionPolicyBinding": true,
 	}
 	decoder := utilyaml.NewYAMLOrJSONDecoder(&stdout, 4096)
 	for {
@@ -163,14 +156,23 @@ func install() error {
 // request from that ServiceAccount.
 func as(t *testing.T, user string) client.Client {
 	t.Helper()
-	impersonated := rest.CopyConfig(cfg)
-	impersonated.Impersonate = rest.ImpersonationConfig{
-		UserName: user,
-		Groups:   []string{"system:serviceaccounts", "system:authenticated"},
-	}
-	c, err := client.New(impersonated, client.Options{Scheme: scheme})
+	c, err := client.New(impersonating(user), client.Options{Scheme: scheme})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return c
+}
+
+// authenticated is the group every user the API server authenticates is in.
+const authenticated = "system:authenticated"
+
+// impersonating is the suite's configuration acting as the user named, a
+// ServiceAccount as the API server would see one.
+func impersonating(user string) *rest.Config {
+	impersonated := rest.CopyConfig(cfg)
+	impersonated.Impersonate = rest.ImpersonationConfig{
+		UserName: user,
+		Groups:   []string{"system:serviceaccounts", authenticated},
+	}
+	return impersonated
 }

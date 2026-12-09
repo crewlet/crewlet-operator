@@ -125,6 +125,15 @@ const (
 	toolServersMd = "docs/guides/tool-servers.md"
 	harnessesMd   = "docs/guides/harnesses.md"
 	boxPodsMd     = "docs/reference/box-pods.md"
+	// renderBoxPodsGo writes the box shape and disk the admission policies
+	// read, and boxShapeTestGo holds the policies to the engine's box pod.
+	renderBoxPodsGo = "internal/render/boxpods.go"
+	boxShapeTestGo  = "test/chart/boxshape_test.go"
+	// The box pods policy, in the config and the chart, and the decision
+	// that places the box pods beside the engine.
+	boxPodsPolicyYAML      = "config/box-pods/box_pods_policy.yaml"
+	chartBoxPodsPolicyYAML = "dist/chart/templates/box-pods/box-pods-policy.yaml"
+	adr0016Md              = "adr/0016-run-box-pods-in-the-companys-own-namespace.md"
 	// runtimeMd is the page that states what an engine pod is made of and
 	// where its boxes live, and multiTenancyMd the guide to hosting many
 	// companies' engines on one cluster.
@@ -1280,6 +1289,13 @@ const (
 	// acquires inside the answer it registers, and every registration below
 	// still subscribes its subjects and flushes them as it did.
 	answerBudgetRead = "v0.1.1-0.20261122034607-293cfc997858"
+	// signedGuardRead is crewlet's 4278057b57, the head of crewlet/crewlet#1406's
+	// piece 3b before it merged: a signed write's id is kept in the node's own
+	// file, so the estate service and the fleet broker's answerer each clear
+	// their channel's expired ids at start and refuse to serve where the file
+	// refuses. One node-file transaction each and no broker flush: every
+	// registration below still subscribes its subjects as it did.
+	signedGuardRead = "v0.1.1-0.20261127060340-4278057b5769"
 	// servedArrivalRead is crewlet's main at 58a367c136, where
 	// crewlet/crewlet#2220 merged: Serve stamps each request its subscription
 	// delivers with its arrival and hands it to the registration's gate,
@@ -1444,6 +1460,22 @@ const (
 	// nothing, and the member, cell, bridge, environment and login a launch
 	// decides do not move.
 	boxMemoryRead = "v0.1.1-0.20261209013453-3113825d0489"
+	// kubernetesExecRead is crewlet's 3c69d0d00a, crewlet/crewlet#2397's
+	// second piece, where the engine drives a kubernetes box over pods/exec
+	// with client-go: (*KubeBoxes).pod runs the box image's sleep for
+	// max_run_seconds, with HOME set and no port or readiness probe, and
+	// kubeQuantities builds the same CPU and memory with apimachinery's
+	// quantities.
+	kubernetesExecRead = "v0.1.1-0.20261209013132-3c69d0d00a9b"
+	// boxSecretRead is crewlet's 10adb8555a, read when the box pods moved
+	// into the Company's namespace (ADR-0016): (*KubeBoxes).start creates a
+	// box's Secret after its pod, holding its run environment, and nothing
+	// of the engine reads it back.
+	boxSecretRead = "v0.1.1-0.20261209064243-10adb8555a05"
+	// boxExecRead is the same crewlet, read for where the engine execs:
+	// kubeBoxName names every box pod box- and 12 lowercase hexadecimal
+	// digits, and the engine execs into a pod it reached by such a name alone.
+	boxExecRead = "v0.1.1-0.20261209064243-10adb8555a05"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -1596,18 +1628,37 @@ var directBox = []string{
 // the operator writes from the class (BoxShape), the policy in the config and
 // the chart, and the test's copy of the engine's pod.
 var boxShape = []string{
-	"internal/render/boxpods.go", "config/company-namespaces/box_pods_policy.yaml",
-	"dist/chart/templates/company-namespaces/box-pods-policy.yaml", "test/chart/boxshape_test.go",
+	renderBoxPodsGo, boxPodsPolicyYAML, chartBoxPodsPolicyYAML, boxShapeTestGo,
 	boxPodsMd,
 }
 
+// boxSecret is every operator file that copies what the engine does with a
+// box's Secret: the box engine role's rights over Secrets, the box pods
+// policy's rule for the Secrets the engine creates, the test's copy of one,
+// and the pages and decision that say the engine creates Secrets and reads
+// none.
+var boxSecret = []string{
+	"config/box-pods/box_engine_role.yaml", boxPodsPolicyYAML,
+	"dist/chart/templates/box-pods/rbac.yaml", chartBoxPodsPolicyYAML,
+	boxShapeTestGo, adr0016Md, boxPodsMd,
+}
+
+// boxExec is every operator file that copies the name the engine gives a box
+// pod: the box pods policy, which lets the engine exec into a pod by that name
+// alone and holds every pod that takes one to a box, its test, and the pages
+// and decision that say so.
+var boxExec = []string{
+	boxPodsPolicyYAML, chartBoxPodsPolicyYAML,
+	"test/chart/boxexec_test.go", adr0016Md, boxPodsMd,
+}
+
 // boxDisk is every operator file that copies how a box pod gets its disk:
-// the engine requests and limits its CPU and memory alone, so the boxes
-// LimitRange the operator applies gives it an ephemeral-storage request and
-// limit.
+// the engine requests and limits its CPU and memory alone, so the box disk
+// policy gives it an ephemeral-storage request and limit from the shape the
+// operator writes, and the box pods policy checks the limit.
 var boxDisk = []string{
-	"internal/controller/company_boxpods.go", "internal/controller/company_namespaces_test.go",
-	"api/v1alpha1/namespaces_types.go", boxPodsMd,
+	renderBoxPodsGo, "config/box-pods/box_disk_policy.yaml",
+	"dist/chart/templates/box-pods/box-disk-policy.yaml", boxShapeTestGo, boxPodsMd,
 }
 
 // browserSeat is every operator file that copies where a seat's browser runs
@@ -1615,7 +1666,7 @@ var boxDisk = []string{
 // waiver, the render that writes the waiver only beside a browser seat, and
 // the guides.
 var browserSeat = []string{
-	"api/v1alpha1/seat_types.go", "api/v1alpha1/boxpods_types.go", "internal/render/boxpods.go",
+	"api/v1alpha1/seat_types.go", "api/v1alpha1/boxpods_types.go", renderBoxPodsGo,
 	"internal/render/boxpods_test.go", boxPodsMd, harnessesMd,
 }
 
@@ -2452,13 +2503,13 @@ var mirrored = []mirror{
 	{
 		file: kubeGo, name: "(*KubeBoxes).pod",
 		against: boxShape,
-		decides: "every box pod carries the class's RuntimeClass, image (in its one container), node selector " +
-			"and tolerations, no finalizers, activeDeadlineSeconds of maxRunSeconds, a grace period of 10 seconds, " +
-			"no node name, priority class or affinity, automountServiceAccountToken false under the default " +
-			"ServiceAccount, and emptyDir and Secret volumes alone, which is the shape the box pods policy admits " +
-			"and nothing more",
-		digest: "2a8e6a23a775afd863dfdbea72aa21234851df65de8414546920abc3d487d391",
-		read:   kubernetesBoxUsageRead,
+		decides: "every box pod carries the class's RuntimeClass, image (in its one container, which sleeps for " +
+			"maxRunSeconds with HOME=/home/user, no port and no readiness probe), node selector and tolerations, " +
+			"no finalizers, activeDeadlineSeconds of maxRunSeconds, a grace period of 10 seconds, no node name, " +
+			"priority class or affinity, automountServiceAccountToken false under the default ServiceAccount, and " +
+			"emptyDir and Secret volumes alone, which is the shape the box pods policy admits and nothing more",
+		digest: "c28d41ce005d963c57af7e84f53ff3c10fbe6bb6ea641ec16c1b7b3386e62549",
+		read:   kubernetesExecRead,
 	},
 	{
 		file: kubeGo, name: "(*KubeBoxes).labels",
@@ -2469,12 +2520,29 @@ var mirrored = []mirror{
 		read:   kubernetesCellRead,
 	},
 	{
+		file: kubeGo, name: "(*KubeBoxes).start",
+		against: boxSecret,
+		decides: "the engine creates a box's pod and then its Secret, named as the pod, labelled as it, Opaque, " +
+			"immutable and owned by the pod alone, which the box pods policy holds every Secret the engine " +
+			"creates to",
+		digest: "a3c533fd9f48aca7c1e6d72d212ac90c692c183d80fe56f5ff8b20f97b983670",
+		read:   boxSecretRead,
+	},
+	{
+		file: kubeGo, name: "kubeBoxName",
+		against: boxExec,
+		decides: "every box pod is named box- and 12 lowercase hexadecimal digits, the one name the box pods " +
+			"policy lets the engine exec into a pod by, and holds every pod that takes one to a box",
+		digest: "b8f7a3f2cac3453eef0026c179a3933d03a40883c5a1cae11f3213844486d390",
+		read:   boxExecRead,
+	},
+	{
 		file: kubeGo, name: "kubeQuantities",
 		against: boxDisk,
 		decides: "a box pod's requests and limits name CPU and memory alone, so its ephemeral-storage request and " +
-			"limit are the boxes LimitRange's",
-		digest: "3e7d765bdb1397e8d9699b9aeb9595acb50d28be935cd18b531b82a1639e3fb4",
-		read:   kubernetesBrowserRead,
+			"limit are the box disk policy's",
+		digest: "a57444895d042d7696f614355fd50dfe1839fb1181023fc58a9b85c25b3d6797",
+		read:   kubernetesExecRead,
 	},
 	{
 		file: browserGo, name: "(*Company).validateBrowserSeats",
@@ -3229,8 +3297,8 @@ var mirrored = []mirror{
 		file: "internal/engine/fleetbroker.go", name: "(*Engine).serveFleetBroker",
 		against: bootWindows,
 		decides: "a broker member registers its fleet broker answerer, one flush",
-		digest:  "f77b2a24359ede0f1fbc0ab79168871ce395401314d9863c388ce53a61a5a5c5",
-		read:    gitletRead,
+		digest:  "ed9f42332748caada3612a2bae3656e62698ef94bc32ad2d902e382663dc1b45",
+		read:    signedGuardRead,
 	},
 	{
 		file: "internal/engine/history.go", name: "(*Engine).armHistory",
@@ -3281,8 +3349,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a data node registers its estate service, and hands it a git half only where the node has the " +
 			"gitlet role, which no pod the operator runs has",
-		digest: "dbd018e7a41f7dccc187a05302b5d5876b18ee67c8d97c30ab43068f942b30e7",
-		read:   answerBudgetRead,
+		digest: "b97868e5d373dfacd79e3a725b65a849b6d1d84ce7190b54f2ca89e6d6078ade",
+		read:   signedGuardRead,
 	},
 	{
 		file: "internal/engine/remote.go", name: "(*Engine).takeCustody",
@@ -3383,8 +3451,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the estate service registers its lanes one after the other, each through the queue's Serve, and " +
 			"the git lanes beside them only when it is handed a git half",
-		digest: "794666c152d50bb9d154d77e99432e5a370ef623c0cbc83b91ee7ae47ada454f",
-		read:   answerBudgetRead,
+		digest: "46d6743b06e3c94d3266086275c101402430788078f469a8f5141080ae90e6e1",
+		read:   signedGuardRead,
 	},
 	{
 		file: "internal/estate/wire.go", name: "lanes",

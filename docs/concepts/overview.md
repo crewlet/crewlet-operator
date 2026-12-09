@@ -20,7 +20,7 @@ the [API reference](../reference/api.md).
 - **Credentials by reference, never by value** — no field takes a secret: every credential is a reference to a Kubernetes `Secret`, and the company document names an entry of the engine's encrypted store rather than holding the value ([below](#credentials-by-reference-never-by-value))
 - **Applied whole, or not at all** — every object of a company renders into one document, applied as one revision; an object that cannot be applied safely holds the next revision and says why, while the last good one keeps running
 - **References stay in the namespace** — an object names only objects of its own namespace; only the cluster-scoped `EngineClass` reaches into another, for the platform's own Secrets and Gateways
-- **The operator creates no namespaces unless a class asks**: where a company runs is yours to decide, and a platform's provisioner makes a namespace per tenant; a class with `namespaces.mode: PerCompany` has the operator create and guard each company's namespaces instead ([Namespaces the operator creates](../guides/multi-tenancy.md#namespaces-the-operator-creates))
+- **The operator creates no namespaces**: where a company runs is yours to decide, and a platform's provisioner makes a namespace per tenant; the engine, and its box pods where its class starts them, run in the Company's own namespace ([One namespace per tenant](../guides/multi-tenancy.md#one-namespace-per-tenant))
 - **No admission webhooks** — every rule is OpenAPI and CEL, enforced by the API server itself, so installing the operator needs no cert-manager
 - **Identities never change** — a company's name and a seat's handle derive the seat's identity and memory in the engine, so the API makes both immutable
 

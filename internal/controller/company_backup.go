@@ -339,7 +339,7 @@ func (r *CompanyReconciler) startShipper(
 func (r *CompanyReconciler) firstDataPod(ctx context.Context, c *crewletaiv1alpha1.Company) (*corev1.Pod, error) {
 	pods := &corev1.PodList{}
 	name := dataStatefulSetName(c) + "-0"
-	if err := r.APIReader.List(ctx, pods, client.InNamespace(engineNamespace(c)),
+	if err := r.APIReader.List(ctx, pods, client.InNamespace(c.Namespace),
 		client.MatchingLabels(selectorFor(c, componentData))); err != nil {
 		return nil, fmt.Errorf("listing the data pods of Company %s/%s: %w", c.Namespace, c.Name, err)
 	}
@@ -476,9 +476,9 @@ func backupJob(
 		spec.WithTolerations(toleration)
 	}
 
-	job := batchv1ac.Job(name, engineNamespace(c)).
+	job := batchv1ac.Job(name, c.Namespace).
 		WithLabels(labelsFor(c, componentBackup)).
-		WithOwnerReferences(ownerReferences(c)...).
+		WithOwnerReferences(ownerReference(c)).
 		WithSpec(batchv1ac.JobSpec().
 			WithBackoffLimit(backupBackoffLimit).
 			WithActiveDeadlineSeconds(int64(backupDeadline(settings))).
@@ -516,9 +516,9 @@ func backupDeadline(settings *crewletaiv1alpha1.BackupSettings) int32 {
 func (r *CompanyReconciler) applyBackupIdentity(
 	ctx context.Context, c *crewletaiv1alpha1.Company, settings *crewletaiv1alpha1.BackupSettings,
 ) error {
-	account := corev1ac.ServiceAccount(backupServiceAccountName(c), engineNamespace(c)).
+	account := corev1ac.ServiceAccount(backupServiceAccountName(c), c.Namespace).
 		WithLabels(labelsFor(c, componentBackup)).
-		WithOwnerReferences(ownerReferences(c)...).
+		WithOwnerReferences(ownerReference(c)).
 		WithAutomountServiceAccountToken(false)
 	if annotations := settings.Shipper.ServiceAccountAnnotations; len(annotations) > 0 {
 		account.WithAnnotations(annotations)
@@ -537,9 +537,9 @@ func (r *CompanyReconciler) applyBackupIdentity(
 		policy.WithEgress(rule)
 	}
 	return r.apply(ctx, c, networkPolicyGVK, backupPolicyName(c),
-		networkingv1ac.NetworkPolicy(backupPolicyName(c), engineNamespace(c)).
+		networkingv1ac.NetworkPolicy(backupPolicyName(c), c.Namespace).
 			WithLabels(labelsFor(c, componentBackup)).
-			WithOwnerReferences(ownerReferences(c)...).
+			WithOwnerReferences(ownerReference(c)).
 			WithSpec(policy))
 }
 
@@ -564,7 +564,7 @@ func (r *CompanyReconciler) collectBackupJobs(
 ) (backupJobs, error) {
 	var out backupJobs
 	jobs := &batchv1.JobList{}
-	if err := r.List(ctx, jobs, client.InNamespace(engineNamespace(c)), client.MatchingLabels(selectorFor(c, componentBackup))); err != nil {
+	if err := r.List(ctx, jobs, client.InNamespace(c.Namespace), client.MatchingLabels(selectorFor(c, componentBackup))); err != nil {
 		return out, fmt.Errorf("listing the backup Jobs of Company %s/%s: %w", c.Namespace, c.Name, err)
 	}
 	finished := make([]*batchv1.Job, 0, len(jobs.Items))
@@ -573,7 +573,7 @@ func (r *CompanyReconciler) collectBackupJobs(
 	dataPodRead := false
 	for i := range jobs.Items {
 		job := &jobs.Items[i]
-		if !controlledBy(job, c) || !job.DeletionTimestamp.IsZero() {
+		if !metav1.IsControlledBy(job, c) || !job.DeletionTimestamp.IsZero() {
 			continue
 		}
 		complete, failed := jobCondition(job, batchv1.JobComplete), jobCondition(job, batchv1.JobFailed)
@@ -820,7 +820,7 @@ func (r *CompanyReconciler) clearBackups(ctx context.Context, c *crewletaiv1alph
 func (r *CompanyReconciler) deleteBackupJobs(ctx context.Context, c *crewletaiv1alpha1.Company) error {
 	jobs := &metav1.PartialObjectMetadataList{}
 	jobs.SetGroupVersionKind(batchv1.SchemeGroupVersion.WithKind("JobList"))
-	if err := r.List(ctx, jobs, client.InNamespace(engineNamespace(c)), client.MatchingLabels(selectorFor(c, componentBackup))); err != nil {
+	if err := r.List(ctx, jobs, client.InNamespace(c.Namespace), client.MatchingLabels(selectorFor(c, componentBackup))); err != nil {
 		return fmt.Errorf("listing the backup Jobs of Company %s/%s: %w", c.Namespace, c.Name, err)
 	}
 	for i := range jobs.Items {

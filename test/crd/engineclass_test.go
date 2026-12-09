@@ -57,7 +57,6 @@ func TestEngineClassDefaults(t *testing.T) {
 		{"exposure.api.mode", s.Exposure.API.Mode, v1.APIExposureClusterInternal},
 		{"exposure.artifacts.mode", s.Exposure.Artifacts.Mode, v1.ArtifactExposureNone},
 		{"networkPolicy.mode", s.NetworkPolicy.Mode, v1.NetworkPolicyIsolated},
-		{"namespaces.mode", s.Namespaces.Mode, v1.CompanyNamespacesShared},
 		{"seatPools", s.SeatPools, v1.SeatPoolSettings{Policy: v1.SeatPoolsForbidden}},
 		{"accessToken", s.AccessToken, v1.AccessTokenPublish},
 	} {

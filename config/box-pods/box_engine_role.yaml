@@ -1,0 +1,35 @@
+# What a company's engine may do in the Company's namespace under a class
+# with spec.boxPods (ADR-0016, docs/reference/box-pods.md). It grants nothing
+# until the operator binds it there, with the RoleBinding crewlet-box-engine
+# whose one subject is the company's engine ServiceAccount. Nothing beyond
+# this: no attach, port-forward, ephemeral containers or logs, no patch or
+# update of a pod, no read, list, update or delete of a Secret, and no
+# ConfigMap. RBAC cannot narrow these to the box pods: the admission policy
+# crewlet-operator-box-pods holds every pod and Secret the engine creates to
+# a box's shape, and every pod it deletes to a box.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: crewlet-box-engine
+  labels:
+    app.kubernetes.io/name: crewlet-operator
+    app.kubernetes.io/managed-by: kustomize
+rules:
+- apiGroups: [""]
+  resources: [pods]
+  verbs: [get, list, watch, create, delete]
+# The engine runs every command, read and write in a box over exec, which an
+# API server authorises as a create over WebSocket and SPDY alike.
+- apiGroups: [""]
+  resources: [pods/exec]
+  verbs: [create]
+# Each box's run environment, which goes with its pod: the engine writes it
+# and never reads it back.
+- apiGroups: [""]
+  resources: [secrets]
+  verbs: [create]
+# The box pods' resource metrics, which the engine lists to count each box's
+# CPU and memory.
+- apiGroups: [metrics.k8s.io]
+  resources: [pods]
+  verbs: [list]
