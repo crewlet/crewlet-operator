@@ -2204,7 +2204,7 @@ spec:
                   conditions are Ready (the summary), Accepted, RuntimeReady,
                   SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and
                   EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported,
-                  BackupCurrent and BoxesOpen, which it does not.
+                  BackupCurrent, BoxesOpen and KeyringCurrent, which it does not.
                 items:
                   description: Condition contains details for one aspect of the current
                     state of this API Resource.

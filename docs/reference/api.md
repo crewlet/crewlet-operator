@@ -1496,7 +1496,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Ready (the summary), Accepted, RuntimeReady,<br />SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and<br />EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported,<br />BackupCurrent and BoxesOpen, which it does not. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Ready (the summary), Accepted, RuntimeReady,<br />SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and<br />EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported,<br />BackupCurrent, BoxesOpen and KeyringCurrent, which it does not. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 | `observedGeneration` _integer_ | observedGeneration is the metadata.generation this status describes. |  | Minimum: 1 <br />Optional: \{\} <br /> |
 | `engine` _[EngineStatus](#enginestatus)_ | engine is what runs the company. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `topology` _[TopologyStatus](#topologystatus)_ | topology is the state of the company's pods. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -6761,7 +6761,9 @@ key, no longer opens. {{namespace}}.{{name}} names the same company again.
 
 The operator logs in as operatorRole with its own projected service
 account token (audience vault) and asks transit/datakey/wrapped/<key>
-(bits 256) for each keyring entry: Vault returns ciphertext only. The
+(bits 256) for each keyring entry: Vault returns ciphertext only. Hourly it
+reads the key's newest version and moves older entries to it with
+transit/rewrap, which also answers ciphertext only. The
 engine logs in as engineRole with a projected token of its pod's service
 account, <company>-engine, also audience vault, and decrypts each entry at
 start. Under networkPolicy mode Isolated, name Vault (or the relay in front
@@ -6778,7 +6780,7 @@ _Appears in:_
 | `caBundle` _string_ | caBundle is the PEM bundle Vault's certificate is verified against,<br />for the operator and the engine. Unset, both trust the system's roots. |  | MaxLength: 65536 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `authMount` _string_ | authMount is the JWT or Kubernetes auth mount both log in at, without<br />auth/: Crewlet's secrets.vault.auth_mount. |  | MaxLength: 255 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$` <br />Required: \{\} <br /> |
 | `engineRole` _string_ | engineRole is the role each company's engine logs in as: Crewlet's<br />secrets.vault.role. It binds the service account<br />system:serviceaccount:<engine namespace>:<company>-engine, audience<br />vault, and its policy needs update on <transitMount>/decrypt/<transitKey><br />and nothing else. One role per company, so it names the company. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^([A-Za-z0-9._-]\|\\{\\{(namespace\|name\|uid)\\}\\})+$` <br />Required: \{\} <br /> |
-| `operatorRole` _string_ | operatorRole is the role the operator logs in as for each company. Its<br />policy needs update on <transitMount>/datakey/wrapped/<transitKey>,<br />and never decrypt. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^([A-Za-z0-9._-]\|\\{\\{(namespace\|name\|uid)\\}\\})+$` <br />Required: \{\} <br /> |
+| `operatorRole` _string_ | operatorRole is the role the operator logs in as for each company. Its<br />policy needs update on <transitMount>/datakey/wrapped/<transitKey> and<br /><transitMount>/rewrap/<transitKey>, read on<br /><transitMount>/keys/<transitKey>, and never decrypt. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^([A-Za-z0-9._-]\|\\{\\{(namespace\|name\|uid)\\}\\})+$` <br />Required: \{\} <br /> |
 | `transitMount` _string_ | transitMount is the transit secrets engine's mount path: Crewlet's<br />secrets.vault.transit_mount. Unset, it is transit. |  | MaxLength: 255 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$` <br />Optional: \{\} <br /> |
 | `transitKey` _string_ | transitKey is the transit key each company's entries are wrapped<br />under: Crewlet's secrets.vault.transit_key. One key per company, so it<br />names the company. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^([A-Za-z0-9._-]\|\\{\\{(namespace\|name\|uid)\\}\\})+$` <br />Required: \{\} <br /> |
 

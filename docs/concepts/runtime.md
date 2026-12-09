@@ -66,7 +66,7 @@ flowchart LR
 
 | Object | What it is |
 |---|---|
-| Secret `nimbus-keyring` | The keyring of the engine's encrypted secret store: one key per keyring key, named by the key's id (`key-1`), holding base64 of 32 random bytes, the form `crewlet secrets keygen` prints. The annotation `crewlet.ai/active-key-id` names the key that seals new writes. Generated once and never rewritten. Under a class keeping keyrings in Vault, each value is the key's Vault transit ciphertext instead ([A keyring kept in Vault](#a-keyring-kept-in-vault)). |
+| Secret `nimbus-keyring` | The keyring of the engine's encrypted secret store: one key per keyring key, named by the key's id (`key-1`), holding base64 of 32 random bytes, the form `crewlet secrets keygen` prints. The annotation `crewlet.ai/active-key-id` names the key that seals new writes. Generated once and never rewritten. Under a class keeping keyrings in Vault, each value is the key's Vault transit ciphertext instead, rewrapped when the transit key rotates, which changes the ciphertext and never the key ([A keyring kept in Vault](#a-keyring-kept-in-vault)). |
 | Secret `nimbus-api-tokens` | Bearer tokens for the engine's API: `operator` (the operator's own, never handed out) and, unless the class's `accessToken` is `None`, `access` (for the company's consumers). A token is generated once and never rewritten; the `access` token is added when the class publishes one and removed when it publishes none. Where the class's `accessToken` is `None` it is not here: see [A class that publishes no access token](#a-class-that-publishes-no-access-token). |
 | Secret `nimbus-api-access` | For consumers: the `access` token under `token` and the API's in-cluster URL under `url`. `status.apiAccessSecretRef` names it. Not written, and removed, where the class's `accessToken` is `None`. |
 | Secret `nimbus-operate` | While the class sets `operate`: the credential that opens the engine's operate routes, under `credential`, which the data pod's `crewlet.yaml` holds the SHA-256 of. Generated once and never rewritten; see [The operate grant](#the-operate-grant). Where the class's `accessToken` is `None` it is not here: see [A class that publishes no access token](#a-class-that-publishes-no-access-token). |
@@ -159,9 +159,8 @@ spec:
   `transit/datakey/wrapped/<transitKey>` for a 256-bit data key: Vault returns
   ciphertext alone, which the operator writes to `<company>-keyring` as it
   writes a generated key, with the same `crewlet.ai/active-key-id` annotation
-  and the same rule that it is generated once and never rewritten. That role
-  needs `update` on `<transitMount>/datakey/wrapped/<transitKey>` and never
-  decrypt.
+  and the same rule that it is generated once and never rewritten, but for
+  the rewrap below. That role never decrypts.
 - **The engine unwraps it at start.** The bootstrap Secret carries
   `secrets.vault` in place of the keys, and each wrapped entry and the CA
   bundle as files beside `crewlet.yaml` (`/etc/crewlet/keyring/<id>`,
@@ -188,13 +187,62 @@ spec:
   with anything but a transit ciphertext, is refused the same way and nothing
   is written. A running engine is unaffected; a pod that restarts while Vault
   is down fails closed and restarts with the kubelet's backoff.
+- **Rotating the transit key.** Rotation is the platform's
+  (`<transitMount>/keys/<transitKey>/rotate`); rewrapping is the operator's.
+  After each manager start and then hourly, it reads the key's newest version
+  (`<transitMount>/keys/<transitKey>`) and moves every entry under an older
+  one to it with `<transitMount>/rewrap/<transitKey>`, which takes and returns
+  ciphertext: the key an entry wraps never passes through the operator, and
+  does not change. All moved entries are written to `<company>-keyring` in one
+  patch, which rolls the pods onto the new ciphertext. A Company reports
+  `KeyringCurrent`: True, reason `AtNewestVersion`, naming the version; False,
+  reason `RewrapFailed`, naming the role and Vault's words, when Vault refused
+  or did not answer. A failed check writes nothing and is tried again after
+  5 minutes; the entries it left stay under a version Vault still decrypts,
+  so the engine keeps starting. Raise the key's `min_decryption_version` only
+  once `KeyringCurrent` names the newest version and `RuntimeReady` is True:
+  an entry below it opens for neither the engine nor a rewrap, which
+  `RewrapFailed` then says. A `<company>-keyring` another controller owns is
+  its owner's to rewrap, and reports no `KeyringCurrent`.
 - **Never moved there.** A `<company>-keyring` holding keys in the clear under
   a Vault class is refused (`KeyringInvalid`): the operator never wraps an
-  existing keyring. Rotating the transit key and rewrapping entries
-  (`transit/rewrap`) are Vault's and the platform's; neither changes a key of
-  the keyring.
+  existing keyring.
 - Under `networkPolicy` mode `Isolated`, name Vault, or the relay the engine
   reaches it through, in `networkPolicy.egress.to`.
+
+#### What Vault provides for each company
+
+The operator provisions nothing in Vault. Before a Company of a Vault class
+is reconciled, the platform makes, with the names the class's templates
+expand to:
+
+- **A transit key**, `<transitMount>/keys/<transitKey>`, of type
+  `aes256-gcm96`, not exportable, with `deletion_allowed` false. Back Vault
+  up after creating one and before the first keyring is wrapped under it:
+  a key lost with Vault loses every company keyring wrapped under it.
+- **An operator role** on `authMount`, `operatorRole`, bound to the
+  operator's service account with audience `vault`, issuing short-lived batch
+  tokens, whose policy allows only:
+
+  ```hcl
+  path "<transitMount>/datakey/wrapped/<transitKey>" { capabilities = ["update"] }
+  path "<transitMount>/rewrap/<transitKey>"          { capabilities = ["update"] }
+  path "<transitMount>/keys/<transitKey>"            { capabilities = ["read"] }
+  ```
+
+- **An engine role** on `authMount`, `engineRole`, bound to
+  `system:serviceaccount:<engine namespace>:<company>-engine` with audience
+  `vault`, issuing short-lived batch tokens, whose policy allows only:
+
+  ```hcl
+  path "<transitMount>/decrypt/<transitKey>" { capabilities = ["update"] }
+  ```
+
+Neither role is granted `decrypt` and `datakey` together, and nothing in the
+cluster holds both. A relay in front of Vault forwards only `POST
+/v1/auth/<authMount>/login`, `POST /v1/<transitMount>/datakey/wrapped/<key>`,
+`POST /v1/<transitMount>/rewrap/<key>`, `GET /v1/<transitMount>/keys/<key>`
+and `POST /v1/<transitMount>/decrypt/<key>`, and answers without redirects.
 
 ---
 
@@ -1214,7 +1262,7 @@ other:
 
 | Field | Written by |
 |---|---|
-| `conditions` `Accepted`, `RuntimeReady`, `Exposed`, `SeatsPlaced`, `BackupCurrent`, `Ready` | the runtime reconciler (this page) |
+| `conditions` `Accepted`, `RuntimeReady`, `Exposed`, `SeatsPlaced`, `BackupCurrent`, `KeyringCurrent`, `Ready` | the runtime reconciler (this page) |
 | `observedGeneration`, `engine`, `topology`, `endpoints`, `apiAccessSecretRef`, `backup` | the runtime reconciler |
 | `conditions` `SecretsSynced`, `ConfigApplied`, `EngineHealthy`, `IdentityClaimed`, `OperateServed`, `UsageTotalsReported`; `config`, `usageTotals` | the config reconciler, which [applies the company document](applying.md) |
 

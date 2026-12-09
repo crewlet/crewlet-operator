@@ -135,6 +135,13 @@ func (r *CompanyReconciler) wrappedKeyring(
 		}, nil
 	}
 	r.vaultBackoff().forget(c.UID)
+	// A data key comes wrapped under the key's newest version, so the
+	// first rewrap check is an interval away.
+	version, _ := vault.KeyVersion(wrapped[keyringKeyID])
+	r.rewrapChecks().after(c.UID, r.now(), vaultRewrapInterval)
+	setKeyringCurrent(c, metav1.ConditionTrue, crewletaiv1alpha1.ReasonKeyringAtNewestVersion, fmt.Sprintf(
+		"The keyring was made under version %d of transit key %s, the version Vault wraps new data keys under.",
+		version, v.TransitKey))
 	return &corev1.Secret{
 		Annotations: map[string]string{KeyringActiveKeyAnnotation: keyringKeyID},
 		Data:        map[string][]byte{keyringKeyID: []byte(wrapped[keyringKeyID])},

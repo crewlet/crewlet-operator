@@ -441,6 +441,11 @@ const (
 	// for. It does not count towards Ready: a Shared pool scaled to zero
 	// parks its seats on purpose.
 	ConditionSeatsPlaced = "SeatsPlaced"
+
+	// ConditionKeyringCurrent reports, under a Vault class, whether every
+	// keyring entry is wrapped under its transit key's newest version, checked
+	// hourly. Not part of Ready: an older version opens until retired.
+	ConditionKeyringCurrent = "KeyringCurrent"
 )
 
 // Condition reasons. A reason is a CamelCase word or phrase that a program can
@@ -721,6 +726,15 @@ const (
 	// takes. The pods are held back rather than started on a crewlet.yaml
 	// the engine refuses; the message names the field.
 	ReasonKeyringNamesRefused = "KeyringNamesRefused"
+
+	// ReasonKeyringAtNewestVersion is KeyringCurrent=True: every entry is
+	// wrapped under the transit key's newest version, or a newer one.
+	ReasonKeyringAtNewestVersion = "AtNewestVersion"
+
+	// ReasonKeyringRewrapFailed is KeyringCurrent=False when Vault refused
+	// or did not answer a check or a rewrap, or holds an entry it can no
+	// longer open. Nothing was written; the message says why.
+	ReasonKeyringRewrapFailed = "RewrapFailed"
 
 	// ReasonPlatformMailKeysNotPublished is RuntimeReady=False when the
 	// operator could not write the Secret that gives the class's mail relay

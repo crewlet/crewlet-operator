@@ -105,6 +105,11 @@ type CompanyReconciler struct {
 	retries     *vaultRetries
 	retriesOnce sync.Once
 
+	// rewraps are when each Vault keyring is next checked against its
+	// transit key's newest version (rewrapChecks()).
+	rewraps     *rewrapSchedule
+	rewrapsOnce sync.Once
+
 	// noticeLooks are the last looks at each Company's boxes notice
 	// (boxesNotices()).
 	noticeLooks *boxesNotices
@@ -875,6 +880,13 @@ func (r *CompanyReconciler) companiesOnWebhooksHost(ctx context.Context, obj cli
 		}
 	}
 	return requests
+}
+
+// rewrapChecks is the reconciler's schedule of keyring rewrap checks, made
+// on first use so a reconciler built as a literal has one.
+func (r *CompanyReconciler) rewrapChecks() *rewrapSchedule {
+	r.rewrapsOnce.Do(func() { r.rewraps = &rewrapSchedule{next: map[types.UID]time.Time{}} })
+	return r.rewraps
 }
 
 // vaultBackoff is the reconciler's record of the companies waiting on Vault,

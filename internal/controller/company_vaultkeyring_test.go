@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -13,12 +15,14 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
 	"github.com/crewlet/crewlet-operator/internal/render"
+	"github.com/crewlet/crewlet-operator/internal/vault"
 	"github.com/crewlet/crewlet-operator/internal/vault/vaulttest"
 )
 
@@ -93,7 +97,8 @@ var _ = Describe("Company keyring kept in Vault", func() {
 	It("wraps a new company's keyring in Vault and hands the engine ciphertext alone", func() {
 		class := newVaultClass()
 		company := newCompany(class.Name)
-		_, company = reconcileWith(reconciler(fake.TokenFile), company)
+		r := reconciler(fake.TokenFile)
+		_, company = reconcileWith(r, company)
 
 		keyring := &corev1.Secret{}
 		get(keyring, keyringName)
@@ -141,8 +146,14 @@ var _ = Describe("Company keyring kept in Vault", func() {
 			Name: vaultTokenVolume, MountPath: render.VaultTokenDir, ReadOnly: true,
 		}))
 
-		// Generated once: a second reconcile asks Vault nothing.
-		reconcileWith(reconciler(fake.TokenFile), company)
+		current := meta.FindStatusCondition(company.Status.Conditions, crewletaiv1alpha1.ConditionKeyringCurrent)
+		Expect(current).NotTo(BeNil())
+		Expect(current.Status).To(Equal(metav1.ConditionTrue))
+		Expect(current.Message).To(ContainSubstring("version 1"))
+
+		// Generated once: a second reconcile asks Vault nothing, its keyring
+		// already under the newest version.
+		reconcileWith(r, company)
 		logins, dataKeys, requests := fake.Calls()
 		Expect(logins).To(Equal(1))
 		Expect(dataKeys).To(Equal(1))
@@ -235,5 +246,157 @@ var _ = Describe("Company keyring kept in Vault", func() {
 		Expect(logins).To(BeZero())
 		err := k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: dataName}, &appsv1.StatefulSet{})
 		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the data pods started on names the engine refuses")
+	})
+
+	// rewrapping is a reconciler whose clock a test moves past the next
+	// rewrap check, and the company it made with a keyring under version 1.
+	rewrapping := func() (*CompanyReconciler, *crewletaiv1alpha1.Company, *time.Time) {
+		GinkgoHelper()
+		class := newVaultClass()
+		company := newCompany(class.Name)
+		now := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+		r := reconciler(fake.TokenFile)
+		r.Clock = func() time.Time { return now }
+		_, company = reconcileWith(r, company)
+		return r, company, &now
+	}
+	keyringCurrent := func(c *crewletaiv1alpha1.Company) *metav1.Condition {
+		GinkgoHelper()
+		cond := meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionKeyringCurrent)
+		Expect(cond).NotTo(BeNil(), "no KeyringCurrent condition")
+		return cond
+	}
+	bootstrapHash := func() string {
+		GinkgoHelper()
+		sts := &appsv1.StatefulSet{}
+		get(sts, dataName)
+		return sts.Spec.Template.Annotations[BootstrapHashAnnotation]
+	}
+
+	It("moves the keyring to the transit key's newest version after a rotation, rolling the pods and never decrypting", func() {
+		r, company, now := rewrapping()
+		before := &corev1.Secret{}
+		get(before, keyringName)
+		key, opens := fake.Opens(string(before.Data[keyringKeyID]))
+		Expect(opens).To(BeTrue())
+		hash := bootstrapHash()
+
+		// Not due yet: the rotation waits for the hourly check.
+		fake.Rotate()
+		reconcileWith(r, company)
+		Expect(fake.Rewraps()).To(BeZero())
+
+		*now = now.Add(vaultRewrapInterval)
+		result, company := reconcileWith(r, company)
+		after := &corev1.Secret{}
+		get(after, keyringName)
+		rewrapped := string(after.Data[keyringKeyID])
+		Expect(rewrapped).To(HavePrefix("vault:v2:"))
+		opened, opens := fake.Opens(rewrapped)
+		Expect(opens).To(BeTrue())
+		Expect(opened).To(Equal(key), "the rewrapped entry wraps another key")
+		Expect(after.Annotations).To(HaveKeyWithValue(KeyringActiveKeyAnnotation, keyringKeyID))
+		bootstrap := &corev1.Secret{}
+		get(bootstrap, bootstrapName)
+		Expect(string(bootstrap.Data["keyring.key-1"])).To(Equal(rewrapped))
+		Expect(bootstrapHash()).NotTo(Equal(hash), "the pods keep the ciphertext they started from")
+		current := keyringCurrent(company)
+		Expect(current.Status).To(Equal(metav1.ConditionTrue))
+		Expect(current.Reason).To(Equal(crewletaiv1alpha1.ReasonKeyringAtNewestVersion))
+		Expect(current.Message).To(ContainSubstring("version 2"))
+		Expect(result.RequeueAfter).To(BeNumerically("<=", vaultRewrapInterval))
+		_, _, requests := fake.Calls()
+		for _, req := range requests {
+			Expect(req).NotTo(ContainSubstring("decrypt"), "the operator asked Vault to decrypt")
+		}
+
+		// The next check finds the keyring at the newest version and writes
+		// nothing.
+		*now = now.Add(vaultRewrapInterval)
+		reconcileWith(r, company)
+		again := &corev1.Secret{}
+		get(again, keyringName)
+		Expect(again.ResourceVersion).To(Equal(after.ResourceVersion))
+		Expect(fake.Rewraps()).To(Equal(1))
+	})
+
+	It("keeps the keyring and the pods as they are when a rewrap fails, and tries again", func() {
+		r, company, now := rewrapping()
+		before := &corev1.Secret{}
+		get(before, keyringName)
+		hash := bootstrapHash()
+		fake.Rotate()
+		fake.Echo = true
+		fake.Rewrap = func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, `{"errors":["1 error occurred: permission denied"]}`, http.StatusForbidden)
+		}
+		*now = now.Add(vaultRewrapInterval)
+		result, company := reconcileWith(r, company)
+
+		after := &corev1.Secret{}
+		get(after, keyringName)
+		Expect(after.Data).To(Equal(before.Data), "a failed rewrap wrote the keyring")
+		_, opens := fake.Opens(string(after.Data[keyringKeyID]))
+		Expect(opens).To(BeTrue(), "the engine could not start from the keyring left in place")
+		Expect(bootstrapHash()).To(Equal(hash), "a failed rewrap rolled the pods")
+		current := keyringCurrent(company)
+		Expect(current.Status).To(Equal(metav1.ConditionFalse))
+		Expect(current.Reason).To(Equal(crewletaiv1alpha1.ReasonKeyringRewrapFailed))
+		Expect(current.Message).To(ContainSubstring(namespace + ".nimbus-operator"))
+		Expect(current.Message).To(ContainSubstring("keeps starting"))
+		Expect(current.Message).NotTo(ContainSubstring(fake.JWT()))
+		Expect(current.Message).NotTo(ContainSubstring(string(before.Data[keyringKeyID])))
+		ready := meta.FindStatusCondition(company.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady)
+		Expect(ready.Reason).NotTo(BeElementOf(crewletaiv1alpha1.ReasonKeyringUnavailable, crewletaiv1alpha1.ReasonKeyringInvalid),
+			"a failed rewrap held the pods")
+		Expect(result.RequeueAfter).To(Equal(vaultRetryMost))
+
+		// Once Vault rewraps again, the next attempt moves the keyring.
+		fake.Rewrap = nil
+		*now = now.Add(vaultRetryMost)
+		_, company = reconcileWith(r, company)
+		get(after, keyringName)
+		Expect(string(after.Data[keyringKeyID])).To(HavePrefix("vault:v2:"))
+		Expect(keyringCurrent(company).Status).To(Equal(metav1.ConditionTrue))
+	})
+
+	It("rewraps through a rotation mid-flight, and the next check moves what is still behind", func() {
+		r, company, now := rewrapping()
+		// A second entry, as a keyring rotation adds one.
+		second, err := vault.WrappedKeys(ctx, &vault.Target{
+			Address: fake.URL, CABundle: fake.CABundle, AuthMount: fake.Mount, Role: fake.Role,
+			TokenFile: fake.TokenFile, TransitMount: "transit", TransitKey: fake.TransitKey,
+		}, []string{"key-2"})
+		Expect(err).NotTo(HaveOccurred())
+		keyring := &corev1.Secret{}
+		get(keyring, keyringName)
+		base := keyring.DeepCopy()
+		keyring.Data["key-2"] = []byte(second["key-2"])
+		Expect(k8sClient.Patch(ctx, keyring, client.MergeFrom(base))).To(Succeed())
+
+		fake.Rotate()
+		var rewraps atomic.Int32
+		fake.BeforeRewrap = func() {
+			if rewraps.Add(1) == 2 {
+				fake.Rotate()
+			}
+		}
+		*now = now.Add(vaultRewrapInterval)
+		_, company = reconcileWith(r, company)
+		get(keyring, keyringName)
+		Expect(string(keyring.Data[keyringKeyID])).To(HavePrefix("vault:v2:"))
+		Expect(string(keyring.Data["key-2"])).To(HavePrefix("vault:v3:"))
+		for id := range keyring.Data {
+			_, opens := fake.Opens(string(keyring.Data[id]))
+			Expect(opens).To(BeTrue(), "entry %s does not open", id)
+		}
+		Expect(keyringCurrent(company).Message).To(ContainSubstring("version 2"))
+
+		*now = now.Add(vaultRewrapInterval)
+		_, company = reconcileWith(r, company)
+		get(keyring, keyringName)
+		Expect(string(keyring.Data[keyringKeyID])).To(HavePrefix("vault:v3:"))
+		Expect(string(keyring.Data["key-2"])).To(HavePrefix("vault:v3:"))
+		Expect(keyringCurrent(company).Message).To(ContainSubstring("version 3"))
 	})
 })

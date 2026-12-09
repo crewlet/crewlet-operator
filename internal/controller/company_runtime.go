@@ -73,18 +73,11 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	if err := r.clearUnusedCredentials(ctx, c, class); err != nil {
 		return 0, err
 	}
-	// The class's Vault names for this Company, checked before anything is
-	// asked of Vault or rendered with them.
-	inVault, err := render.VaultKeyringOf(c, class)
-	var keyring *corev1.Secret
-	var keyringHeld *held
+	ring, err := r.companyKeyring(ctx, c, class)
 	if err != nil {
-		keyringHeld = &held{reason: crewletaiv1alpha1.ReasonKeyringNamesRefused,
-			message: fmt.Sprintf("EngineClass %s keeps keyrings in Vault, and %v. Shorten the template or the Company's "+
-				"name or namespace; the pods are held as they are.", class.Name, err)}
-	} else if keyring, keyringHeld, err = r.ensureKeyring(ctx, c, inVault); err != nil {
 		return 0, err
 	}
+	keyring, inVault, keyringHeld := ring.secret, ring.inVault, ring.held
 	tokens, tokensHeld, err := r.ensureAPITokens(ctx, c, class)
 	if err != nil {
 		return 0, err
@@ -182,7 +175,40 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	}
 	runtimeReady.ObservedGeneration = c.Generation
 	meta.SetStatusCondition(&c.Status.Conditions, runtimeReady)
-	return soonest(mail.requeue(), ctrl.Result{RequeueAfter: boxesAgain}, r.keyringRetry(c, keyringHeld)).RequeueAfter, nil
+	return soonest(mail.requeue(), ctrl.Result{RequeueAfter: boxesAgain}, r.keyringRetry(c, keyringHeld),
+		ctrl.Result{RequeueAfter: ring.again}).RequeueAfter, nil
+}
+
+// runtimeKeyring is a Company's keyring as reconcileRuntimeObjects reads it.
+type runtimeKeyring struct {
+	// secret is the keyring Secret, nil while held is set.
+	secret *corev1.Secret
+	// inVault is the class's Vault keyring for the Company, nil for none.
+	inVault *render.VaultKeyring
+	// held is why the pods wait for the keyring, nil for none.
+	held *held
+	// again is when the keyring's rewrap is next checked, 0 for never.
+	again time.Duration
+}
+
+// companyKeyring ensures the Company's keyring, wrapped in Vault where the
+// class keeps it there, and rewraps it when due (rewrapKeyring). The Vault
+// names are checked before anything is asked of Vault or rendered with them.
+func (r *CompanyReconciler) companyKeyring(
+	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+) (*runtimeKeyring, error) {
+	inVault, err := render.VaultKeyringOf(c, class)
+	if err != nil {
+		return &runtimeKeyring{held: &held{reason: crewletaiv1alpha1.ReasonKeyringNamesRefused,
+			message: fmt.Sprintf("EngineClass %s keeps keyrings in Vault, and %v. Shorten the template or the Company's "+
+				"name or namespace; the pods are held as they are.", class.Name, err)}}, nil
+	}
+	ring := &runtimeKeyring{inVault: inVault}
+	if ring.secret, ring.held, err = r.ensureKeyring(ctx, c, inVault); err != nil || ring.held != nil {
+		return ring, err
+	}
+	ring.secret, ring.again, err = r.rewrapKeyring(ctx, c, ring.secret, inVault)
+	return ring, err
 }
 
 // workloadInputs is what the data pods are started from, as

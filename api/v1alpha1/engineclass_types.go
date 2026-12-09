@@ -1970,7 +1970,9 @@ type KeyringSettings struct {
 //
 // The operator logs in as operatorRole with its own projected service
 // account token (audience vault) and asks transit/datakey/wrapped/<key>
-// (bits 256) for each keyring entry: Vault returns ciphertext only. The
+// (bits 256) for each keyring entry: Vault returns ciphertext only. Hourly it
+// reads the key's newest version and moves older entries to it with
+// transit/rewrap, which also answers ciphertext only. The
 // engine logs in as engineRole with a projected token of its pod's service
 // account, <company>-engine, also audience vault, and decrypts each entry at
 // start. Under networkPolicy mode Isolated, name Vault (or the relay in front
@@ -2016,8 +2018,9 @@ type VaultKeyring struct {
 	EngineRole string `json:"engineRole,omitempty"`
 
 	// operatorRole is the role the operator logs in as for each company. Its
-	// policy needs update on <transitMount>/datakey/wrapped/<transitKey>,
-	// and never decrypt.
+	// policy needs update on <transitMount>/datakey/wrapped/<transitKey> and
+	// <transitMount>/rewrap/<transitKey>, read on
+	// <transitMount>/keys/<transitKey>, and never decrypt.
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=128

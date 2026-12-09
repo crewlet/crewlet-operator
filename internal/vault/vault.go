@@ -4,6 +4,10 @@
 // entry. Vault returns ciphertext only, so the operator never holds a key;
 // the engine unwraps them at start (Crewlet's secrets.vault).
 //
+// After the transit key rotates, Rewrap moves each entry to its newest version
+// with <transit mount>/rewrap/<key>, which takes and returns ciphertext alone,
+// so the key an entry wraps never passes through the operator.
+//
 // Each call logs in afresh with the token file's current content (the
 // kubelet renews a projected token in place) and drops the Vault token on
 // return. No error carries the service account token, the Vault token or a
@@ -20,10 +24,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -65,31 +73,10 @@ const dataKeyBits = 256
 
 // WrappedKeys returns one new wrapped data key for each id, by id.
 func WrappedKeys(ctx context.Context, t *Target, ids []string) (map[string]string, error) {
-	raw, err := readLimited(t.TokenFile)
-	if err != nil {
-		return nil, fmt.Errorf("%w: reading the operator's service account token: %w", ErrVault, err)
-	}
-	jwt := strings.TrimSpace(string(raw))
-	if jwt == "" {
-		return nil, fmt.Errorf("%w: the operator's service account token file %s is empty", ErrVault, t.TokenFile)
-	}
-	c, err := newClient(t, jwt)
+	c, token, err := login(ctx, t)
 	if err != nil {
 		return nil, err
 	}
-	var login struct {
-		Auth struct {
-			ClientToken string `json:"client_token"`
-		} `json:"auth"`
-	}
-	if err := c.post(ctx, "auth/"+t.AuthMount+"/login", "", map[string]any{"role": t.Role, "jwt": jwt}, &login); err != nil {
-		return nil, fmt.Errorf("%w: logging in at auth/%s as role %q: %w", ErrVault, t.AuthMount, t.Role, err)
-	}
-	token := login.Auth.ClientToken
-	if token == "" {
-		return nil, fmt.Errorf("%w: logging in at auth/%s as role %q: no token in the answer", ErrVault, t.AuthMount, t.Role)
-	}
-	c.secrets = append(c.secrets, token)
 	path := t.TransitMount + "/datakey/wrapped/" + t.TransitKey
 	wrapped := make(map[string]string, len(ids))
 	for _, id := range ids {
@@ -111,6 +98,130 @@ func WrappedKeys(ctx context.Context, t *Target, ids []string) (map[string]strin
 		wrapped[id] = out.Data.Ciphertext
 	}
 	return wrapped, nil
+}
+
+// Rewrapped is what Rewrap found and did.
+type Rewrapped struct {
+	// Entries are the entries it rewrapped, by id, each now under Latest
+	// or a version newer still; an entry already under Latest is not one.
+	Entries map[string]string
+	// Latest is the transit key's newest version when Rewrap read it.
+	Latest int
+}
+
+// Rewrap moves every entry under an older version of the transit key to its
+// newest, as the operator's role. It returns nothing to write when an entry is
+// one Vault cannot open or Vault answers with anything but newer ciphertext.
+func Rewrap(ctx context.Context, t *Target, wrapped map[string]string) (*Rewrapped, error) {
+	versions := make(map[string]int, len(wrapped))
+	for id, ciphertext := range wrapped {
+		v, ok := KeyVersion(ciphertext)
+		if !ok {
+			return nil, fmt.Errorf("%w: entry %q is not a Vault transit ciphertext (vault:v<n>:...)", ErrVault, id)
+		}
+		versions[id] = v
+	}
+	c, token, err := login(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	for _, ciphertext := range wrapped {
+		c.secrets = append(c.secrets, ciphertext)
+	}
+	keyPath := t.TransitMount + "/keys/" + t.TransitKey
+	var key struct {
+		Data struct {
+			LatestVersion        int `json:"latest_version"`
+			MinDecryptionVersion int `json:"min_decryption_version"`
+		} `json:"data"`
+	}
+	if err := c.call(ctx, http.MethodGet, keyPath, token, nil, &key); err != nil {
+		return nil, fmt.Errorf("%w: reading %s as role %q: %w", ErrVault, keyPath, t.Role, err)
+	}
+	latest, floor := key.Data.LatestVersion, key.Data.MinDecryptionVersion
+	if latest < 1 {
+		return nil, fmt.Errorf("%w: %s answered with no latest_version", ErrVault, keyPath)
+	}
+	out := &Rewrapped{Entries: map[string]string{}, Latest: latest}
+	path := t.TransitMount + "/rewrap/" + t.TransitKey
+	for _, id := range slices.Sorted(maps.Keys(versions)) {
+		v := versions[id]
+		switch {
+		case v > latest:
+			return nil, fmt.Errorf("%w: entry %q is wrapped under version %d of %s, whose newest is %d: the key was replaced, "+
+				"and no version of it opens the entry", ErrVault, id, v, t.TransitKey, latest)
+		case v < floor:
+			return nil, fmt.Errorf("%w: entry %q is wrapped under version %d of %s, below its min_decryption_version %d, so "+
+				"neither the engine nor a rewrap opens it: lower min_decryption_version to %d", ErrVault, id, v, t.TransitKey, floor, v)
+		case v == latest:
+			continue
+		}
+		var answer struct {
+			Data struct {
+				Ciphertext string `json:"ciphertext"`
+				Plaintext  string `json:"plaintext"`
+			} `json:"data"`
+		}
+		if err := c.post(ctx, path, token, map[string]any{"ciphertext": wrapped[id]}, &answer); err != nil {
+			return nil, fmt.Errorf("%w: rewrapping entry %q at %s as role %q: %w", ErrVault, id, path, t.Role, err)
+		}
+		// A rewrap answers ciphertext alone; anything else, or a version
+		// no newer than the entry's, is refused and written nowhere.
+		moved, ok := KeyVersion(answer.Data.Ciphertext)
+		if answer.Data.Plaintext != "" || !ok || moved <= v {
+			return nil, fmt.Errorf("%w: %s answered for entry %q with something other than a ciphertext under a newer version",
+				ErrVault, path, id)
+		}
+		c.secrets = append(c.secrets, answer.Data.Ciphertext)
+		out.Entries[id] = answer.Data.Ciphertext
+	}
+	return out, nil
+}
+
+// keyVersionPattern is a transit ciphertext's prefix, which names the key
+// version it was made under.
+var keyVersionPattern = regexp.MustCompile(`^vault:v([1-9][0-9]{0,8}):`)
+
+// KeyVersion is the transit key version a ciphertext was made under, and
+// whether it is a transit ciphertext at all.
+func KeyVersion(ciphertext string) (int, bool) {
+	m := keyVersionPattern.FindStringSubmatch(ciphertext)
+	if m == nil {
+		return 0, false
+	}
+	v, err := strconv.Atoi(m[1])
+	return v, err == nil
+}
+
+// login logs in as t.Role with the token file's current content and returns
+// the conversation and the Vault token.
+func login(ctx context.Context, t *Target) (*client, string, error) {
+	raw, err := readLimited(t.TokenFile)
+	if err != nil {
+		return nil, "", fmt.Errorf("%w: reading the operator's service account token: %w", ErrVault, err)
+	}
+	jwt := strings.TrimSpace(string(raw))
+	if jwt == "" {
+		return nil, "", fmt.Errorf("%w: the operator's service account token file %s is empty", ErrVault, t.TokenFile)
+	}
+	c, err := newClient(t, jwt)
+	if err != nil {
+		return nil, "", err
+	}
+	var answer struct {
+		Auth struct {
+			ClientToken string `json:"client_token"`
+		} `json:"auth"`
+	}
+	if err := c.post(ctx, "auth/"+t.AuthMount+"/login", "", map[string]any{"role": t.Role, "jwt": jwt}, &answer); err != nil {
+		return nil, "", fmt.Errorf("%w: logging in at auth/%s as role %q: %w", ErrVault, t.AuthMount, t.Role, err)
+	}
+	token := answer.Auth.ClientToken
+	if token == "" {
+		return nil, "", fmt.Errorf("%w: logging in at auth/%s as role %q: no token in the answer", ErrVault, t.AuthMount, t.Role)
+	}
+	c.secrets = append(c.secrets, token)
+	return c, token, nil
 }
 
 type client struct {
@@ -152,15 +263,27 @@ func newClient(t *Target, jwt string) (*client, error) {
 }
 
 func (c *client) post(ctx context.Context, path, token string, body, out any) error {
-	encoded, err := json.Marshal(body)
+	return c.call(ctx, http.MethodPost, path, token, body, out)
+}
+
+// call sends method to path under /v1, with body as JSON unless it is nil,
+// and decodes a 2xx answer into out.
+func (c *client) call(ctx context.Context, method, path, token string, body, out any) error {
+	var payload io.Reader
+	if body != nil {
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		payload = bytes.NewReader(encoded)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.base.JoinPath("v1", path).String(), payload)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base.JoinPath("v1", path).String(), bytes.NewReader(encoded))
-	if err != nil {
-		return err
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
-	req.Header.Set("Content-Type", "application/json")
 	if token != "" {
 		req.Header.Set("X-Vault-Token", token)
 	}
