@@ -15,7 +15,7 @@ live configuration equal to what the resources say.
 [![CI](https://github.com/crewlet/crewlet-operator/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/crewlet/crewlet-operator/actions/workflows/ci.yml)
 [![License: Elastic License 2.0](https://img.shields.io/badge/license-Elastic%20License%202.0-7c56ff?style=flat-square)](LICENSE)
 [![Go 1.27+](https://img.shields.io/badge/go-1.27%2B-7c56ff?style=flat-square)](go.mod)
-[![Kubernetes 1.37](https://img.shields.io/badge/kubernetes-1.37-7c56ff?style=flat-square)](docs/guides/installing.md#before-you-install)
+[![Kubernetes 1.36 and 1.37](https://img.shields.io/badge/kubernetes-1.36%20%7C%201.37-7c56ff?style=flat-square)](docs/guides/installing.md#before-you-install)
 [![API: crewlet.ai/v1alpha1](https://img.shields.io/badge/api-crewlet.ai%2Fv1alpha1-7c56ff?style=flat-square)](docs/reference/api.md)
 [![Docs](https://img.shields.io/badge/docs-read-7c56ff?style=flat-square)](https://docs.crewlet.com/operator/latest/)
 
@@ -226,11 +226,12 @@ again.
 
 ## Requirements
 
-- A Kubernetes cluster on 1.37. The operator supports one minor release of
-  Kubernetes, the one it is tested against: a release supports the minor its
-  tests ran on, and the operator moves to each new minor once kind and
-  envtest, which the tests run on, ship it. The e2e suite runs on kind's
-  default node image, Kubernetes 1.37.
+- A Kubernetes cluster on 1.37 or 1.36. A release supports two minors of
+  Kubernetes, so a cluster can be upgraded under it: the newest that kind
+  and envtest, which the tests run on, both ship, and the one before
+  ([ADR-0017](adr/0017-support-two-minors-of-kubernetes-and-the-engine-and-upgrade-one-at-a-time.md)).
+  Every suite runs on 1.37, the e2e suite on kind's default node image; the
+  CRD and chart suites run on 1.36 as well.
 - A CNI that enforces NetworkPolicy, for the isolation the operator sets up
   around each engine.
 - To build and run from source: Go (the version in [`go.mod`](go.mod)),

@@ -84,6 +84,32 @@ jobs:
       # first (make crewlet), and prints it.
       - run: make test
 
+  # The CRD and chart suites on the previous Kubernetes minor, the older of
+  # the two a release supports (ADR-0017): the API server's own rules and
+  # policies. The controller and kind suites run on the newest minor alone.
+  test-k8s-previous:
+    name: test (envtest, previous Kubernetes)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            api/go.sum
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            bin
+            !bin/crewlet*
+          key: bin-test-k8s-previous-${{ runner.os }}-${{ hashFiles('Makefile', 'go.mod') }}
+      - run: make test-k8s-previous
+
   verify:
     name: verify (generated files, go.mod)
     runs-on: ubuntu-latest
