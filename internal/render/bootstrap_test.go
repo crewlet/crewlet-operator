@@ -367,15 +367,20 @@ func TestBootstrapEnvIsExactlyTheReferences(t *testing.T) {
 // a ${NAME} in its company document from its environment, so a credential
 // in the environment is one a writer of that document can have the engine
 // send anywhere. Every credential is in the document, which the operator
-// keeps in a Secret, and the environment holds the pod's name alone.
+// keeps in a Secret, the API tokens as their digests for an engine that reads
+// them so, and the environment holds the pod's name alone.
 func TestBootstrapKeepsEveryCredentialOutOfTheEnvironment(t *testing.T) {
 	c := bootstrapCases()[1]
-	doc, err := Bootstrap(c.input(t))
+	in := c.input(t)
+	doc, err := Bootstrap(in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	credentials := slices.Concat(
-		[]string{testTokens.Operator, testTokens.Access, testObjects.AccessKeyID, testObjects.SecretAccessKey},
+	tokens := []string{testTokens.Operator, testTokens.Access}
+	if EngineReads(in.Engine, KeyTokenSHA256) {
+		tokens = []string{digest(testTokens.Operator), digest(testTokens.Access)}
+	}
+	credentials := slices.Concat(tokens, []string{testObjects.AccessKeyID, testObjects.SecretAccessKey},
 		slices.Collect(maps.Values(c.keyring.Keys)))
 	for _, credential := range credentials {
 		if !strings.Contains(string(doc.YAML), credential) {
