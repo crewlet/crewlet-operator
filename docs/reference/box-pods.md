@@ -313,10 +313,11 @@ ceiling. Kubernetes adds the box's `ephemeral-storage` request and limit
 from the LimitRange as it admits the pod, before the box pods policy, which
 holds no resources.
 
-The image holds `sh`, `cat`, `dd`, `wc`, `mv`, `mkdir`, `rm` and `sleep`,
-which the engine works in the box with over exec, beside the container's
-`/proc`, and the harnesses its seats run, and runs as user 10001. Nothing of
-Crewlet goes in it.
+The image holds `sh`, `cat`, `dd`, `wc`, `mv`, `mkdir`, `rm`, `sleep` and
+`stat` (GNU coreutils' or BusyBox's, which name a file's inode with its
+times), which the engine works in the box with over exec, beside the
+container's `/proc`, and the harnesses its seats run, and runs as user
+10001. Nothing of Crewlet goes in it.
 
 ### The per-run Secret
 
