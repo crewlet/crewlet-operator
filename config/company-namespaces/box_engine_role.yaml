@@ -2,8 +2,8 @@
 # spec.boxPods (ADR-0014, docs/reference/box-pods.md). It grants nothing until
 # the operator binds it there, with the RoleBinding crewlet-box-engine whose
 # one subject is the company's engine ServiceAccount. Nothing beyond this:
-# no exec, attach, port-forward, ephemeral containers or logs, no patch or
-# update of a pod, no list, update or delete of a Secret, and no ConfigMap.
+# no attach, port-forward, ephemeral containers or logs, no patch or update of
+# a pod, no read, list, update or delete of a Secret, and no ConfigMap.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -15,9 +15,16 @@ rules:
 - apiGroups: [""]
   resources: [pods]
   verbs: [get, list, watch, create, delete]
+# The engine runs every command, read and write in a box over exec, which an
+# API server authorises as a create over WebSocket and SPDY alike.
+- apiGroups: [""]
+  resources: [pods/exec]
+  verbs: [create]
+# Each box's run environment, which goes with its pod: the engine writes it
+# and never reads it back.
 - apiGroups: [""]
   resources: [secrets]
-  verbs: [get, create]
+  verbs: [create]
 # The box pods' resource metrics, which the engine lists to count each box's
 # CPU and memory.
 - apiGroups: [metrics.k8s.io]

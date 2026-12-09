@@ -1444,6 +1444,13 @@ const (
 	// meter reads by key on its passes and no boot lists, so no boot window the
 	// operator counts moves.
 	kubernetesBoxUsageRead = "v1.1.1-0.20261206212503-6b0f8b49acab"
+	// kubernetesExecRead is crewlet's 3c69d0d00a, crewlet/crewlet#2397's
+	// second piece, where the engine drives a kubernetes box over pods/exec
+	// with client-go: (*KubeBoxes).pod runs the box image's sleep for
+	// max_run_seconds, with HOME set and no port or readiness probe, and
+	// kubeQuantities builds the same CPU and memory with apimachinery's
+	// quantities.
+	kubernetesExecRead = "v0.1.1-0.20261209013132-3c69d0d00a9b"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2452,13 +2459,13 @@ var mirrored = []mirror{
 	{
 		file: kubeGo, name: "(*KubeBoxes).pod",
 		against: boxShape,
-		decides: "every box pod carries the class's RuntimeClass, image (in its one container), node selector " +
-			"and tolerations, no finalizers, activeDeadlineSeconds of maxRunSeconds, a grace period of 10 seconds, " +
-			"no node name, priority class or affinity, automountServiceAccountToken false under the default " +
-			"ServiceAccount, and emptyDir and Secret volumes alone, which is the shape the box pods policy admits " +
-			"and nothing more",
-		digest: "2a8e6a23a775afd863dfdbea72aa21234851df65de8414546920abc3d487d391",
-		read:   kubernetesBoxUsageRead,
+		decides: "every box pod carries the class's RuntimeClass, image (in its one container, which sleeps for " +
+			"maxRunSeconds with HOME=/home/user, no port and no readiness probe), node selector and tolerations, " +
+			"no finalizers, activeDeadlineSeconds of maxRunSeconds, a grace period of 10 seconds, no node name, " +
+			"priority class or affinity, automountServiceAccountToken false under the default ServiceAccount, and " +
+			"emptyDir and Secret volumes alone, which is the shape the box pods policy admits and nothing more",
+		digest: "c28d41ce005d963c57af7e84f53ff3c10fbe6bb6ea641ec16c1b7b3386e62549",
+		read:   kubernetesExecRead,
 	},
 	{
 		file: kubeGo, name: "(*KubeBoxes).labels",
@@ -2473,8 +2480,8 @@ var mirrored = []mirror{
 		against: boxDisk,
 		decides: "a box pod's requests and limits name CPU and memory alone, so its ephemeral-storage request and " +
 			"limit are the boxes LimitRange's",
-		digest: "3e7d765bdb1397e8d9699b9aeb9595acb50d28be935cd18b531b82a1639e3fb4",
-		read:   kubernetesBrowserRead,
+		digest: "a57444895d042d7696f614355fd50dfe1839fb1181023fc58a9b85c25b3d6797",
+		read:   kubernetesExecRead,
 	},
 	{
 		file: browserGo, name: "(*Company).validateBrowserSeats",

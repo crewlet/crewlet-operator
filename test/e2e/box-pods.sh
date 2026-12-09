@@ -312,11 +312,11 @@ else
   bad "the engine's account and token: $token_volume"
 fi
 can() { k auth can-i "${as_engine[@]}" "$@" 2>/dev/null; }
-rights="$(can create pods -n "$boxes") $(can create pods -n "$workload") $(can create pods --subresource=exec -n "$boxes") $(can patch pods -n "$boxes")"
-if [ "$rights" = "yes no no no" ]; then
-  ok "the engine may create pods in $boxes alone, and may not exec into or patch them"
+rights="$(can create pods -n "$boxes") $(can create pods -n "$workload") $(can create pods --subresource=exec -n "$boxes") $(can create pods --subresource=exec -n "$workload") $(can patch pods -n "$boxes") $(can get secrets -n "$boxes")"
+if [ "$rights" = "yes no yes no no no" ]; then
+  ok "the engine may create and exec into pods in $boxes alone, and may not patch them or read a Secret there"
 else
-  bad "the engine's rights (create in boxes, create in workload, exec, patch): $rights"
+  bad "the engine's rights (create in boxes, create in workload, exec in boxes, exec in workload, patch, read a Secret): $rights"
 fi
 
 # --- (a) A box inside the quota and the admission rules runs --------------------------------
@@ -356,6 +356,14 @@ if within 240 ready_box; then
     ok "it asks for the default size, is limited at the ceiling, has the hard time limit and no token or finalizer"
   else
     bad "its shape differs from the class's"
+  fi
+  # The engine drives the box over exec: its container only sleeps out the
+  # deadline, and serves nothing.
+  if jq -e '.spec.containers[0] | .command == ["sleep", "600"] and .env == [{"name": "HOME", "value": "/home/user"}] and
+    (.ports // []) == [] and .readinessProbe == null' "$work/box.json" >/dev/null; then
+    ok "its container sleeps out the hard time limit with HOME=/home/user, and has no port or readiness probe"
+  else
+    bad "its container: $(jq -c '.spec.containers[0] | {command, env, ports, readinessProbe}' "$work/box.json")"
   fi
   box_gone() { ! k -n "$boxes" get pod "$box" >/dev/null 2>&1; }
   if within 180 box_gone; then

@@ -1847,22 +1847,13 @@ var _ = Describe("A class's per-company namespaces", func() {
 
 		engine := &networkingv1.NetworkPolicy{}
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: workload, Name: networkPolicyName(got)}, engine)).To(Succeed())
-		Expect(egressRules(engine)).To(ContainElements(
-			fmt.Sprintf("ports TCP/%d", render.BoxPort), toNamespaces(boxes),
-			"ports TCP/6443", "to "+apiServerCIDR+" except []",
-		))
+		By("the engine drives its boxes through the API server alone, so nothing reaches a box")
+		Expect(egressRules(engine)).To(ContainElements("ports TCP/6443", "to "+apiServerCIDR+" except []"))
+		Expect(egressRules(engine)).NotTo(ContainElement(toNamespaces(boxes)))
 		admit := &networkingv1.NetworkPolicy{}
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: boxes, Name: boxesPolicyName}, admit)).To(Succeed())
-		Expect(admit.Spec.PolicyTypes).To(ConsistOf(networkingv1.PolicyTypeEgress, networkingv1.PolicyTypeIngress))
-		workloadNS := selectorText(&metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{{
-			Key: corev1.LabelMetadataName, Operator: metav1.LabelSelectorOpIn, Values: []string{workload},
-		}}})
-		Expect(ingressRules(admit)).To(Equal([]string{
-			fmt.Sprintf("TCP/%d from pods {%s} in namespaces {%s}", render.BoxPort,
-				selectorText(&metav1.LabelSelector{MatchLabels: selectorFor(got, componentData)}), workloadNS),
-			fmt.Sprintf("TCP/%d from pods {%s} in namespaces {%s}", render.BoxPort,
-				selectorText(&metav1.LabelSelector{MatchLabels: selectorFor(got, componentSeats)}), workloadNS),
-		}))
+		Expect(admit.Spec.PolicyTypes).To(ConsistOf(networkingv1.PolicyTypeEgress))
+		Expect(admit.Spec.Ingress).To(BeEmpty())
 	})
 
 	It("judges a box budget from the engine's totals, sizes the quota to the boxes it can pay for, and opens it when the budget moves", func() {

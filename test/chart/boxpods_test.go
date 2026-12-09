@@ -32,14 +32,16 @@ const (
 var boxLabels = map[string]string{labelManagedBy: boxManagedBy, labelComponent: boxComponent}
 
 // The labels the engine and the operator mark what they make with, the
-// engine's values of them, and the component of a company's boxes namespace.
+// engine's values of them, the component of a company's boxes namespace, and
+// the pod subresource the engine drives its boxes through.
 const (
-	labelManagedBy = "app.kubernetes.io/managed-by"
-	labelComponent = "app.kubernetes.io/component"
-	boxManagedBy   = "crewlet"
-	boxComponent   = "box"
-	componentBoxes = "boxes"
-	verbWatch      = "watch"
+	labelManagedBy  = "app.kubernetes.io/managed-by"
+	labelComponent  = "app.kubernetes.io/component"
+	boxManagedBy    = "crewlet"
+	boxComponent    = "box"
+	componentBoxes  = "boxes"
+	verbWatch       = "watch"
+	subresourceExec = "exec"
 )
 
 // boxEngineBinding is the RoleBinding the operator writes in a company's
@@ -68,15 +70,15 @@ func companyNamespacePair(t *testing.T, prefix string) (workload, boxes string) 
 
 // TestTheEngineMayManageOnlyItsOwnBoxes binds the box engine role as the
 // operator does and asks the API server what the company's engine may then
-// do: start, watch and remove pods, and create and read Secrets, in its
-// boxes namespace; and nothing more there or anywhere else, no exec, attach,
+// do: start, watch, exec into (a create alone) and remove pods, and create Secrets, in its
+// boxes namespace; and nothing more there or anywhere else, no attach,
 // port-forward, logs or change of a running pod (no update, patch, binding to
 // a node or ephemeral container, so a box pod keeps the shape the box pods
-// policy admitted), no list or delete of a Secret, no ConfigMap, the box
+// policy admitted), no read, list or delete of a Secret, no ConfigMap, the box
 // shape the policy reads included, and no grant of its own.
 //
-// Mutation: grant the role secrets list, or bind it in the workload
-// namespace, and the engine may read every Secret of a namespace.
+// Mutation: grant the role secrets get, or bind it in the workload
+// namespace, and the engine may read a Secret it did not write.
 func TestTheEngineMayManageOnlyItsOwnBoxes(t *testing.T) {
 	workload, boxes := companyNamespacePair(t, "be-")
 	if err := as(t, managerUser).Create(ctx, boxEngineBinding(boxes, workload)); err != nil {
@@ -104,7 +106,8 @@ func TestTheEngineMayManageOnlyItsOwnBoxes(t *testing.T) {
 	for _, a := range []ask{
 		{boxes, verbGet, pods, "", ""}, {boxes, verbList, pods, "", ""}, {boxes, verbWatch, pods, "", ""},
 		{boxes, verbCreate, pods, "", ""}, {boxes, verbDelete, pods, "", ""},
-		{boxes, verbGet, secrets, "", "box-0123456789ab"}, {boxes, verbCreate, secrets, "", ""},
+		{boxes, verbCreate, pods, subresourceExec, ""},
+		{boxes, verbCreate, secrets, "", ""},
 	} {
 		if !allowedNamed(t, engine, a.namespace, a.verb, a.resource, a.subresource, a.name) {
 			t.Errorf("the engine may not %s %s %s/%s %s", a.verb, a.resource.Resource, a.subresource, a.name, a.namespace)
@@ -112,11 +115,12 @@ func TestTheEngineMayManageOnlyItsOwnBoxes(t *testing.T) {
 	}
 	for _, a := range []ask{
 		{boxes, verbUpdate, pods, "", ""}, {boxes, verbPatch, pods, "", ""},
-		{boxes, verbCreate, pods, "exec", ""}, {boxes, verbCreate, pods, "attach", ""},
+		{boxes, verbGet, pods, subresourceExec, ""}, {boxes, verbCreate, pods, "attach", ""},
 		{boxes, verbCreate, pods, "portforward", ""}, {boxes, verbPatch, pods, "ephemeralcontainers", ""},
 		{boxes, verbUpdate, pods, "ephemeralcontainers", ""}, {boxes, verbCreate, pods, "binding", ""},
 		{boxes, verbPatch, pods, "status", ""},
 		{boxes, verbGet, pods, "log", ""}, {boxes, verbCreate, pods, "eviction", ""},
+		{boxes, verbGet, secrets, "", "box-0123456789ab"},
 		{boxes, verbList, secrets, "", ""}, {boxes, verbWatch, secrets, "", ""},
 		{boxes, verbDelete, secrets, "", ""}, {boxes, verbUpdate, secrets, "", ""},
 		{boxes, verbGet, configMaps, "", "kube-root-ca.crt"}, {boxes, verbList, configMaps, "", ""},
@@ -126,7 +130,8 @@ func TestTheEngineMayManageOnlyItsOwnBoxes(t *testing.T) {
 		{boxes, verbCreate, schema.GroupResource{Group: rbacv1.GroupName, Resource: "rolebindings"}, "", ""},
 		{boxes, verbPatch, schema.GroupResource{Resource: "resourcequotas"}, "", ""},
 		{boxes, verbDelete, schema.GroupResource{Group: "networking.k8s.io", Resource: "networkpolicies"}, "", ""},
-		{workload, verbCreate, pods, "", ""}, {workload, verbGet, secrets, "", "box-0123456789ab"},
+		{workload, verbCreate, pods, "", ""}, {workload, verbCreate, pods, subresourceExec, ""},
+		{workload, verbGet, secrets, "", "box-0123456789ab"},
 		{defaultSA, verbCreate, pods, "", ""},
 	} {
 		if allowedNamed(t, engine, a.namespace, a.verb, a.resource, a.subresource, a.name) {

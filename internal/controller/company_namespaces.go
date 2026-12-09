@@ -503,9 +503,9 @@ func boxesToEngine(c *crewletaiv1alpha1.Company, workload, boxes string) *networ
 
 // boxesPolicy lets the pods of the boxes namespace reach the cluster's DNS,
 // their engine's public port in the workload namespace and boxEgress alone,
-// never one another or the rest of the cluster. Under the class's box pods it
-// admits the engine pods to them on the box port (boxesIngress); defaultDeny
-// there admits nothing else to them.
+// never one another or the rest of the cluster. defaultDeny there admits
+// nothing to them: under the class's box pods the engine drives each box
+// through the API server's pods/exec, never by connecting to it.
 func boxesPolicy(
 	c *crewletaiv1alpha1.Company, workload, boxes string,
 	engineClass *crewletaiv1alpha1.EngineClass, settings *crewletaiv1alpha1.BoxNamespaceGuards,
@@ -531,16 +531,12 @@ func boxesPolicy(
 			WithPorts(tcpPort(render.PublicPort)).
 			WithTo(namespacesNamed(workload).
 				WithPodSelector(metav1ac.LabelSelector().WithMatchLabels(selectorFor(c, componentData)))))
-	spec := networkingv1ac.NetworkPolicySpec().
-		WithPodSelector(metav1ac.LabelSelector()).
-		WithPolicyTypes(networkingv1.PolicyTypeEgress).
-		WithEgress(append(egress, outside...)...)
-	if render.UsesBoxPods(engineClass) {
-		spec.WithPolicyTypes(networkingv1.PolicyTypeIngress).WithIngress(boxesIngress(c, workload))
-	}
 	return networkingv1ac.NetworkPolicy(boxesPolicyName, boxes).
 		WithLabels(guardLabels(c, crewletaiv1alpha1.NamespaceComponentBoxes)).
-		WithSpec(spec)
+		WithSpec(networkingv1ac.NetworkPolicySpec().
+			WithPodSelector(metav1ac.LabelSelector()).
+			WithPolicyTypes(networkingv1.PolicyTypeEgress).
+			WithEgress(append(egress, outside...)...))
 }
 
 // boxEgress is where a box may connect outside the cluster: every address of
