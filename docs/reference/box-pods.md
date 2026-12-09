@@ -155,8 +155,8 @@ Company. The engine reads some of them and changes none.
 ## The cell the engine is given
 
 The operator renders the class into the company document's
-`providers.sandbox`, with `default_run_in: kubernetes` and no `local` or
-`remote` block, so no run lands on an engine pod:
+`providers.sandbox`, with `default_run_in: kubernetes` and no `local` block,
+so no run lands on an engine pod:
 
 ```yaml
 providers:
