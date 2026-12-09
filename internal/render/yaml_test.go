@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
+	sigsyaml "sigs.k8s.io/yaml"
 )
 
 // yamlSpecials are the runes a YAML encoder treats apart: every line break
@@ -104,6 +105,37 @@ func TestYAMLWritesEveryStringAsGiven(t *testing.T) {
 		}
 		if got.Value != s || !reflect.DeepEqual(got.List, []string{s, s}) || !reflect.DeepEqual(got.Keys, map[string]string{s: "v"}) {
 			t.Errorf("%q reads back as value %q, list %q and keys %q from\n%s", s, got.Value, got.List, got.Keys, out)
+		}
+	}
+}
+
+// TestYAMLWritesAYAML11BooleanAsAString holds yamlOf to writing every string
+// YAML 1.1 reads as a boolean so that a YAML 1.1 reader, Diff's, reads it as
+// the string it is, as a value, a list's item and a key: the engine writes
+// them quoted, and Diff would otherwise read the operator's off as false
+// beside the engine's "off" and find a difference that never goes away.
+//
+// Mutation: drop the quoting of yaml11Bools from yamlString, and this fails.
+func TestYAMLWritesAYAML11BooleanAsAString(t *testing.T) {
+	for _, s := range yaml11Bools {
+		encoded, err := json.Marshal(map[string]any{keyValue: s, "seq": []string{s}, "keys": map[string]string{s: "v"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := yamlOf(encoded)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got struct {
+			Value any            `json:"value"`
+			List  []any          `json:"seq"`
+			Keys  map[string]any `json:"keys"`
+		}
+		if err := sigsyaml.Unmarshal(out, &got); err != nil {
+			t.Fatalf("the YAML written for %q does not parse as YAML 1.1 (%v):\n%s", s, err, out)
+		}
+		if got.Value != s || !reflect.DeepEqual(got.List, []any{s}) || !reflect.DeepEqual(got.Keys, map[string]any{s: "v"}) {
+			t.Errorf("YAML 1.1 reads %q back as value %#v, list %#v and keys %#v from\n%s", s, got.Value, got.List, got.Keys, out)
 		}
 	}
 }
