@@ -73,7 +73,7 @@ flowchart LR
 | Secret `nimbus-api-tokens` | Bearer tokens for the engine's API: `operator` (the operator's own, never handed out) and, unless the class's `accessToken` is `None`, `access` (for the company's consumers). A token is generated once and never rewritten; the `access` token is added when the class publishes one and removed when it publishes none. Where the class's `accessToken` is `None` it is not here: see [A class that publishes no access token](#a-class-that-publishes-no-access-token). |
 | Secret `nimbus-api-access` | For consumers: the `access` token under `token` and the API's in-cluster URL under `url`. `status.apiAccessSecretRef` names it. Not written, and removed, where the class's `accessToken` is `None`. |
 | Secret `nimbus-operate` | While the class sets `operate`: the credential that opens the engine's operate routes, under `credential`, which the data pod's `crewlet.yaml` holds the SHA-256 of. Generated once and never rewritten; see [The operate grant](#the-operate-grant). Where the class's `accessToken` is `None` it is not here: see [A class that publishes no access token](#a-class-that-publishes-no-access-token). |
-| Secret `nimbus-bootstrap` | The data pod's `crewlet.yaml`, rendered as [What the engine is given](company-document.md#the-data-pods-crewletyaml) describes, with the keyring, the API tokens, the object store's keys and the platform mail key in it; and the values the EngineClass takes from the platform's own Secrets for the engine's environment (the telemetry headers, `podTemplate.spec.env` values from Secrets), under `otlpHeaders` and `env.<NAME>`. |
+| Secret `nimbus-bootstrap` | The data pod's `crewlet.yaml`, rendered as [What the engine is given](company-document.md#the-data-pods-crewletyaml) describes, rendered for the engine image the pods run, with the keyring, the API tokens (their SHA-256 alone on every engine that reads it), the object store's keys and the platform mail key in it; and the values the EngineClass takes from the platform's own Secrets for the engine's environment (the telemetry headers, `podTemplate.spec.env` values from Secrets), under `otlpHeaders` and `env.<NAME>`. |
 | Secret `nimbus-secret-sync` | What the config reconciler last pushed into the engine's secret store: a keyed fingerprint of each value, never the value, by which it decides what to push or remove next ([Applying the document](applying.md)). |
 | ServiceAccount `nimbus-engine` | The engine's identity, carrying the class's `serviceAccount.annotations` for a workload identity. Its token is never mounted: the engine does not call the Kubernetes API. |
 | StatefulSet `nimbus-data` | The data pod. |
@@ -839,6 +839,11 @@ resources, a toleration, the bootstrap document) rolls the data pod. The data
 volume is the exception: a StatefulSet's volume claims cannot change, so a
 class's `data.storage` applies to companies created after it changes, and an
 existing company keeps its volume until its owner grows it.
+
+The pods' `crewlet.yaml` is rendered for the engine image they run, so a
+change of image that the engine reads more keys at changes the file in the
+same roll ([Rendered for the engine it
+runs](company-document.md#rendered-for-the-engine-it-runs)).
 
 ### Growing a company's data volume
 

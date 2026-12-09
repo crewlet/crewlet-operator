@@ -79,6 +79,9 @@ type bootstrapCase struct {
 	// advisories are the advisories Crewlet's validator gives the Tier A,
 	// about a choice of the platform's that the render carries through.
 	advisories []advisory
+	// engine is the engine image the document is rendered for; empty is
+	// the newest engine.
+	engine string
 }
 
 // advisoryNoTrustedProxy is Crewlet's advisory on an https api.external_url
@@ -193,8 +196,21 @@ func bootstrapCases() []bootstrapCase {
 			external: nimbusAPI, public: nimbusHooks, platformMail: true,
 			advisories: []advisory{advisoryNoTrustedProxy},
 		},
+		// The defaults for an engine a minor older than the version
+		// table's newest keys: the tokens are written as themselves.
+		{
+			name: casePreviousMinor, from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
+			engine: previousMinorEngine,
+		},
 	}
 }
+
+// casePreviousMinor is the bootstrap case rendered for previousMinorEngine.
+const casePreviousMinor = "previous-minor"
+
+// previousMinorEngine is an engine image of the minor before the first that
+// reads every key of the version table.
+const previousMinorEngine = "ghcr.io/crewlet/crewlet-operator/engine:v1.0.4"
 
 // caseFounder is the bootstrap case whose Company seeds its first person, and
 // the seat that person holds.
@@ -285,6 +301,7 @@ func (c *bootstrapCase) input(t *testing.T) *BootstrapInput {
 	if c.platformMail {
 		in.PlatformMail = testPlatformMail()
 	}
+	in.Engine = c.engine
 	return in
 }
 

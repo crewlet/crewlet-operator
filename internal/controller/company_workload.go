@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"maps"
 	"math"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -19,7 +18,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/intstr"
-	utilversion "k8s.io/apimachinery/pkg/util/version"
 	appsv1ac "k8s.io/client-go/applyconfigurations/apps/v1"
 	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
 	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
@@ -1193,7 +1191,7 @@ func engineImage(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineCl
 	if floor == "" {
 		return image, nil
 	}
-	want, ran := semver(tagOf(image)), semver(floor)
+	want, ran := render.ParseVersion(render.ImageTag(image)), render.ParseVersion(floor)
 	if want == nil || ran == nil {
 		// A tag that is no version (latest, a branch) cannot be ordered;
 		// whoever names one has taken the ordering on themselves.
@@ -1224,32 +1222,14 @@ const EngineVersionAnnotation = "crewlet.ai/engine-version"
 // ignored, as engineImage ignores them.
 func versionFloor(c *crewletaiv1alpha1.Company, claims []corev1.PersistentVolumeClaim) string {
 	floor := c.Status.Engine.Version
-	newest := semver(floor)
+	newest := render.ParseVersion(floor)
 	for i := range claims {
 		v := claims[i].Annotations[EngineVersionAnnotation]
-		if parsed := semver(v); parsed != nil && (newest == nil || newest.LessThan(parsed)) {
+		if parsed := render.ParseVersion(v); parsed != nil && (newest == nil || newest.LessThan(parsed)) {
 			floor, newest = v, parsed
 		}
 	}
 	return floor
-}
-
-// twoPartVersion is a tag of two numeric parts, such as v1.0 or 1.0.
-var twoPartVersion = regexp.MustCompile(`^v?(\d+)\.(\d+)$`)
-
-// semver parses a version: a semantic version, with or without its v, or two numeric parts read
-// as X.Y.0; nil for anything else (main, V1.0.0, v1, v01.0, v1.0.0_1). The one version parser:
-// the downgrade floor and the token-digest gate both read versions with it.
-func semver(s string) *utilversion.Version {
-	if v, err := utilversion.ParseSemantic(s); err == nil {
-		return v
-	}
-	if m := twoPartVersion.FindStringSubmatch(s); m != nil {
-		if v, err := utilversion.ParseSemantic(m[1] + "." + m[2] + ".0"); err == nil {
-			return v
-		}
-	}
-	return nil
 }
 
 // recordVersionOnClaims sets EngineVersionAnnotation on every data volume
@@ -1260,13 +1240,13 @@ func (r *CompanyReconciler) recordVersionOnClaims(
 ) error {
 	// A tag that is no version cannot be ordered (see engineImage), so it
 	// sets no floor.
-	recorded := semver(c.Status.Engine.Version)
+	recorded := render.ParseVersion(c.Status.Engine.Version)
 	if recorded == nil {
 		return nil
 	}
 	for i := range claims {
 		claim := &claims[i]
-		if on := semver(claim.Annotations[EngineVersionAnnotation]); on != nil && !on.LessThan(recorded) {
+		if on := render.ParseVersion(claim.Annotations[EngineVersionAnnotation]); on != nil && !on.LessThan(recorded) {
 			continue
 		}
 		base := claim.DeepCopy()
@@ -1289,18 +1269,6 @@ func withTag(image, tag string) string {
 		image = image[:colon]
 	}
 	return image + ":" + tag
-}
-
-// tagOf is the tag of an image reference, or "" for an image by digest only.
-func tagOf(image string) string {
-	if at := strings.Index(image, "@"); at >= 0 {
-		image = image[:at]
-	}
-	slash := strings.LastIndex(image, "/")
-	if colon := strings.LastIndex(image, ":"); colon > slash {
-		return image[colon+1:]
-	}
-	return ""
 }
 
 // rollout is what a data StatefulSet's status says about its pods.
@@ -1353,7 +1321,7 @@ func recordRollout(c *crewletaiv1alpha1.Company, sts *appsv1ac.StatefulSetApplyC
 		return
 	}
 	image := *sts.Spec.Template.Spec.Containers[0].Image
-	c.Status.Engine = crewletaiv1alpha1.EngineStatus{Image: image, Version: tagOf(image)}
+	c.Status.Engine = crewletaiv1alpha1.EngineStatus{Image: image, Version: render.ImageTag(image)}
 }
 
 // recordDataStatus records the data StatefulSet's pods in

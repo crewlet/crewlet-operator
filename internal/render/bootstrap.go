@@ -145,6 +145,10 @@ const (
 type BootstrapInput struct {
 	Company *v1alpha1.Company
 	Class   *v1alpha1.EngineClass
+	// Engine is the engine image the data pods run, whose tag is the
+	// version the document is rendered for (engineKeys). Empty, or a tag
+	// that is no version, is the newest engine.
+	Engine string
 	// Keyring is the company's keyring, read from its keyring Secret.
 	Keyring Keyring
 	// Tokens are the engine's API tokens, read from the company's API
@@ -381,18 +385,24 @@ func PublishesAccessToken(class *v1alpha1.EngineClass) bool {
 	return class.Spec.AccessToken != v1alpha1.AccessTokenNone
 }
 
-// apiTokensOf is api.auth.tokens: the operator's own, and the access token where
-// the class publishes one. A class that publishes none gets the operator's
-// token as its digest alone, so nothing in the data pods opens the API.
-func apiTokensOf(class *v1alpha1.EngineClass, tokens APITokens) []apiTokenDoc {
+// apiTokensOf is api.auth.tokens for the engine image given: the operator's own,
+// and the access token where the class publishes one. Each is written as its
+// SHA-256 alone wherever the engine reads that (KeyTokenSHA256), so the file
+// opens nothing, and as the token itself only for an older engine. A class
+// that publishes none never falls back: its engine is refused before then
+// (the controller's digestTokensRefusal).
+func apiTokensOf(class *v1alpha1.EngineClass, tokens APITokens, image string) []apiTokenDoc {
+	byDigest := EngineReads(image, KeyTokenSHA256)
+	token := func(id, value string) apiTokenDoc {
+		if byDigest {
+			return apiTokenDoc{ID: id, TokenSHA256: digest(value), Grants: []string{grantAdmin}}
+		}
+		return apiTokenDoc{ID: id, Token: value, Grants: []string{grantAdmin}}
+	}
 	if !PublishesAccessToken(class) {
-		sum := sha256.Sum256([]byte(tokens.Operator))
-		return []apiTokenDoc{{ID: TokenOperator, TokenSHA256: hex.EncodeToString(sum[:]), Grants: []string{grantAdmin}}}
+		return []apiTokenDoc{{ID: TokenOperator, TokenSHA256: digest(tokens.Operator), Grants: []string{grantAdmin}}}
 	}
-	return []apiTokenDoc{
-		{ID: TokenOperator, Token: tokens.Operator, Grants: []string{grantAdmin}},
-		{ID: TokenAccess, Token: tokens.Access, Grants: []string{grantAdmin}},
-	}
+	return []apiTokenDoc{token(TokenOperator, tokens.Operator), token(TokenAccess, tokens.Access)}
 }
 
 // S3Credentials are the keys the engine reaches an S3 bucket with.
@@ -436,7 +446,18 @@ type bootstrapDoc struct {
 	Dictation    dictationDoc     `json:"dictation,omitzero"`
 	Operate      *operateDoc      `json:"operate,omitempty"`
 	PlatformMail *platformMailDoc `json:"platform_mail,omitempty"`
+	Logging      loggingDoc       `json:"logging"`
 }
+
+// loggingDoc is the logging block. Every engine pod logs JSON, one object a
+// line, which a cluster's log collector parses as it parses the operator's,
+// where the engine's default shape is columns and colour for a person.
+type loggingDoc struct {
+	Format string `json:"format"`
+}
+
+// jsonLogs is the logging block of every engine pod.
+var jsonLogs = loggingDoc{Format: "json"}
 
 // operateDoc is the operate block: the credential's digest, never the
 // credential, so the rendered file opens nothing.
@@ -870,7 +891,7 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 			Artifacts:      artifactsOf(in.ArtifactsURL),
 			Auth: &apiAuthDoc{
 				Admin:          adminServe,
-				Tokens:         apiTokensOf(in.Class, in.Tokens),
+				Tokens:         apiTokensOf(in.Class, in.Tokens, in.Engine),
 				CompanyWriters: companyWriters(ManagementPolicyOf(in.Company)),
 				AllowedOrigins: in.AllowedOrigins,
 				Limits:         signInLimits(signIn),
@@ -908,6 +929,7 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 		Dictation:    dictationOf(in.Class.Spec.Dictation),
 		Operate:      operate,
 		PlatformMail: mail,
+		Logging:      jsonLogs,
 	}
 	if LeafOpen(in.Company, in.Class) {
 		doc.Stream.Leaf = &leafDoc{Port: LeafPort}
@@ -1050,6 +1072,7 @@ func SeatPodBootstrap(in *SeatPodInput) (*BootstrapDocument, error) {
 		Coordination: coordinationDoc{Type: "embedded-kv"},
 		Secrets:      keyring,
 		Retention:    retentionDoc{BackupOwner: in.Class.Spec.Retention.BackupOwner},
+		Logging:      jsonLogs,
 	}
 	return encodeBootstrap(&doc, env, files)
 }

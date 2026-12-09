@@ -122,25 +122,9 @@ func TestAWebhooksHostChangeQueuesTheCompaniesItDecides(t *testing.T) {
 	}
 }
 
-// TestOneParserReadsEveryVersion: the downgrade floor and the token-digest
-// gate read versions with semver alone, which takes two parts as X.Y.0 and
-// refuses what is no version.
-func TestOneParserReadsEveryVersion(t *testing.T) {
-	for tag, want := range map[string]string{
-		"v1.2.3": "1.2.3", "2.0.1": "2.0.1", "v1.0": "1.0.0", "1.0": "1.0.0", "v1.1.0-rc.1": "1.1.0-rc.1",
-		"v1": "", "V1.0.0": "", "v1.0.0_1": "", "v01.0": "", "main": "", "": "",
-	} {
-		got := semver(tag)
-		switch {
-		case want == "" && got != nil:
-			t.Errorf("semver(%q) = %s, want no version", tag, got)
-		case want != "" && (got == nil || got.String() != want):
-			t.Errorf("semver(%q) = %v, want %s", tag, got, want)
-		}
-	}
-	if !semver("v1.1.0-rc.1").LessThan(minDigestTokenVersion) {
-		t.Error("v1.1.0-rc.1 does not order before v1.1.0")
-	}
+// TestTwoPartTagsOrderAgainstTheFloor: the downgrade floor reads a two-part
+// tag as its .0 release, with the parser the version table uses.
+func TestTwoPartTagsOrderAgainstTheFloor(t *testing.T) {
 	class := &crewletaiv1alpha1.EngineClass{Name: "tier-a"}
 	class.Spec.Engine.Image = "ghcr.io/crewlet/crewlet:v1.0"
 	if _, refusal := engineImage(&crewletaiv1alpha1.Company{}, class, "v1.2.0"); refusal == nil ||

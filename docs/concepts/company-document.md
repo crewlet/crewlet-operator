@@ -336,9 +336,7 @@ than 64 TiB, a guard against a unit mistake rather than a limit on the
 volume, so a volume larger than about 85 TiB gives the stream 64 TiB and
 leaves the rest to the store and its snapshots.
 
-It holds the node's credentials as values: the API tokens (the operator's
-own, and the one published for consumers in `status.apiAccessSecretRef`,
-unless the class's `accessToken` is `None`), every key of the secret store's
+It holds the node's credentials as values: every key of the secret store's
 keyring, and
 the object store's keys when the class keeps files in S3 and the Company
 names its own (`spec.objects.credentialsSecretRef`), and the key it signs its
@@ -346,7 +344,17 @@ platform mail with when the class relays it (`spec.platformMail`). That is why i
 `<company>-bootstrap`, and why the pod mounts that one key of it, readable
 by the engine's user alone. Its one reference is `${CREWLET_NODE_ID}`, the
 pod's name and the node's stable identity, which the pod's environment
-carries.
+carries. The API tokens (the operator's own, and the one published for
+consumers in `status.apiAccessSecretRef`, unless the class's `accessToken` is
+`None`) are written as their SHA-256 alone (`api.auth.tokens[].token_sha256`),
+which opens nothing, on every engine that reads that; an engine older than
+the first that does is given the tokens themselves ([Rendered for the engine
+it runs](#rendered-for-the-engine-it-runs)).
+
+It tells every engine to log JSON (`logging.format: json`), one object a line,
+which a cluster's log collector parses as it parses the operator's own lines;
+the engine's default is columns and colour for a person at a terminal. A seat
+pod's `crewlet.yaml` says the same.
 
 > **None of these credentials is an environment variable, on purpose.** Crewlet
 > resolves a `${NAME}` in the company document from its secret store and then
@@ -458,6 +466,30 @@ dictates on it, so nothing of the class's `spec.signIn` or `spec.dictation`
 reaches it either. Without the port the
 engine would bind nothing, and nothing could tell a seat pod that has joined
 the fleet from one still starting ([Seat pools](runtime.md#seat-pools)).
+
+### Rendered for the engine it runs
+
+One operator release runs engines of two minors at once, its own engine's
+and the one before, so a platform moves its classes from one engine to the
+next while the operator stays put. Crewlet refuses a `crewlet.yaml` that holds
+a key it does not know, so the operator renders each pod's file for the
+engine image the pod runs: the image's tag is the engine's version. A tag that
+is no version (`main`, a commit, an image named by digest alone) is the
+newest engine, the one the operator is built and tested against.
+
+One table in the operator names every key not every engine it runs reads, with
+the first engine release that reads it:
+
+| Key | First engine release | Older engines |
+|---|---|---|
+| `api.auth.tokens[].token_sha256` | v1.1.0 | Given the tokens themselves, under `api.auth.tokens[].token`. A class whose `accessToken` is `None` never falls back: its engine is not run ([A class that publishes no access token](runtime.md#a-class-that-publishes-no-access-token)). |
+
+A data pod's file is rendered for the image its StatefulSet runs: the class's
+image, or the version a Company names in `spec.runtime.version`, and while a
+change of image is refused (a downgrade, an override the class does not
+allow), the image the pods keep running. A seat pod follows the data pods'
+image. Moving to an engine that reads more of the table changes the file, so
+the data pod rolls onto it with the new image, once.
 
 ---
 

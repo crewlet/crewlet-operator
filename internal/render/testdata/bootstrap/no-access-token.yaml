@@ -21,6 +21,8 @@ api:
     port: 8081
 coordination:
   type: embedded-kv
+logging:
+  format: json
 node:
   id: ${CREWLET_NODE_ID}
   labels:

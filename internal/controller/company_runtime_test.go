@@ -329,6 +329,7 @@ var _ = Describe("Company runtime", func() {
 			Founder:           founder,
 			Company:           company,
 			Class:             class,
+			Engine:            engine(statefulSet()).Image,
 			Keyring:           keyringOf(keyring, nil),
 			Tokens:            tokensOf(tokens),
 			OperateCredential: operateCredentialOf(operate),
@@ -2703,6 +2704,42 @@ var _ = Describe("Company runtime", func() {
 			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonDowngradeRefused))
 			Expect(runtimeReady.Message).To(ContainSubstring("v0.3.0"))
 			Expect(engine(statefulSet()).Image).To(Equal("ghcr.io/crewlet/crewlet:v0.3.0"))
+		})
+
+		It("renders the data pods' crewlet.yaml for the image they run, a refused one aside", func() {
+			const previousMinor = "ghcr.io/crewlet/crewlet:v1.0.4"
+			class := newClass(overridable, func(c *crewletaiv1alpha1.EngineClass) { c.Spec.Engine.Image = previousMinor })
+			company := reconciled(newCompany(class.Name))
+			tokens := &corev1.Secret{}
+			get(tokens, tokensName)
+			operator := string(tokens.Data[render.TokenOperator])
+			sum := sha256.Sum256([]byte(operator))
+			bootstrap := &corev1.Secret{}
+			get(bootstrap, bootstrapName)
+			Expect(string(bootstrap.Data[configFile])).To(ContainSubstring("token: "+operator),
+				"an engine before %s reads a token alone", render.ReadSince(render.KeyTokenSHA256))
+			Expect(string(bootstrap.Data[configFile])).NotTo(ContainSubstring("token_sha256"))
+			Expect(string(bootstrap.Data[configFile])).To(ContainSubstring("format: json"))
+
+			By("moving the class to the next minor")
+			updateClass(class, func(c *crewletaiv1alpha1.EngineClass) { c.Spec.Engine.Image = engineImageV110 })
+			company = reconciled(company)
+			rollOut()
+			company = reconciled(company)
+			Expect(company.Status.Engine.Version).To(Equal("v1.1.0"))
+			get(bootstrap, bootstrapName)
+			Expect(string(bootstrap.Data[configFile])).To(ContainSubstring("token_sha256: " + hex.EncodeToString(sum[:])))
+			Expect(string(bootstrap.Data[configFile])).NotTo(ContainSubstring(operator))
+			Expect(string(bootstrap.Data[configFile])).To(ContainSubstring("format: json"))
+
+			By("asking for the earlier minor, which the data has moved past")
+			updateCompany(company, version("v1.0.4"))
+			company = reconciled(company)
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonDowngradeRefused))
+			Expect(engine(statefulSet()).Image).To(Equal(engineImageV110))
+			get(bootstrap, bootstrapName)
+			Expect(string(bootstrap.Data[configFile])).NotTo(ContainSubstring(operator),
+				"the pods keep running v1.1.0 and were given a crewlet.yaml for v1.0.4")
 		})
 
 		It("lets a version that never became ready be taken back", func() {
