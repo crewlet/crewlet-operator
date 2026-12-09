@@ -280,9 +280,11 @@ func (r *CompanyReconciler) runWorkload(
 		return metav1.Condition{}, err
 	}
 	volume := dataVolumeSize(existing, class, claims)
+	image, refusal := dataImage(c, class, existing, claims)
 	bootstrap, err := render.Bootstrap(&render.BootstrapInput{
 		Company:           c,
 		Class:             class,
+		Engine:            image,
 		Keyring:           keyringOf(keyring, in.inVault),
 		Tokens:            tokensOf(tokens),
 		Objects:           in.objects,
@@ -311,19 +313,15 @@ func (r *CompanyReconciler) runWorkload(
 		return metav1.Condition{}, fmt.Errorf("rendering the data pods' crewlet.yaml: %w", err)
 	}
 
-	image, refusal := engineImage(c, class, versionFloor(c, claims))
-	if refusal != nil {
-		if existing == nil {
-			recordDataStatus(c, existing)
-			if err := r.reconcileSeatPools(ctx, c, class, pools, nil); err != nil {
-				return metav1.Condition{}, err
-			}
-			if suspended(c) {
-				return suspendedCondition("Once it resumes, its pods are held back: " + refusal.message), nil
-			}
-			return runtimeCondition(metav1.ConditionFalse, refusal.reason, refusal.message), nil
+	if refusal != nil && existing == nil {
+		recordDataStatus(c, existing)
+		if err := r.reconcileSeatPools(ctx, c, class, pools, nil); err != nil {
+			return metav1.Condition{}, err
 		}
-		image = runningImage(existing)
+		if suspended(c) {
+			return suspendedCondition("Once it resumes, its pods are held back: " + refusal.message), nil
+		}
+		return runtimeCondition(metav1.ConditionFalse, refusal.reason, refusal.message), nil
 	}
 	admitted, gated, err := r.gateTokens(ctx, c, class, existing, pools, image, bootstrap.YAML)
 	if err != nil || gated != nil {
@@ -397,6 +395,20 @@ func (r *CompanyReconciler) runWorkload(
 	default:
 		return runtimeCondition(metav1.ConditionFalse, crewletaiv1alpha1.ReasonPodsNotReady, progress.message), nil
 	}
+}
+
+// dataImage is the image the data pods are to run, and why the one the Company asks for is refused, if
+// it is: while a change of image is refused, the pods keep the image they run, and their crewlet.yaml
+// is rendered for it. With no pods yet, a refused image is "" and nothing is written.
+func dataImage(
+	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, existing *appsv1.StatefulSet,
+	claims []corev1.PersistentVolumeClaim,
+) (string, *imageRefusal) {
+	image, refusal := engineImage(c, class, versionFloor(c, claims))
+	if refusal != nil && existing != nil {
+		image = runningImage(existing)
+	}
+	return image, refusal
 }
 
 // gateTokens is what the class's token mode and status.apiTokens allow before the data pods get the

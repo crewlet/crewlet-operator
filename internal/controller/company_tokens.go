@@ -15,7 +15,6 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
-	utilversion "k8s.io/apimachinery/pkg/util/version"
 	appsv1ac "k8s.io/client-go/applyconfigurations/apps/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -25,21 +24,18 @@ import (
 )
 
 // minDigestTokenRelease is the first engine release that admits an API token
-// by its SHA-256 (api.auth.tokens[].token_sha256), which a class that
-// publishes no access token gives the engine in place of the operator's token.
-const minDigestTokenRelease = "v1.1.0"
-
-// minDigestTokenVersion is minDigestTokenRelease, parsed.
-var minDigestTokenVersion = utilversion.MustParseSemantic(minDigestTokenRelease)
+// by its SHA-256, from the version table: a class that publishes no access
+// token gives the engine the operator's token so and never falls back.
+var minDigestTokenRelease = render.ReadSince(render.KeyTokenSHA256)
 
 // digestTokensRefusal is why the data pods of a class that publishes no access token cannot run
-// image, or nil: one older than minDigestTokenVersion cannot admit the operator's token by its SHA-256,
+// image, or nil: one older than minDigestTokenRelease cannot admit the operator's token by its SHA-256,
 // and only the class's own image may carry a tag that is no version, never one a Company named. Fails closed.
 func digestTokensRefusal(class *crewletaiv1alpha1.EngineClass, image string) *imageRefusal {
 	if render.PublishesAccessToken(class) {
 		return nil
 	}
-	version := semver(tagOf(image))
+	version := render.ParseVersion(render.ImageTag(image))
 	switch {
 	case version == nil && image == class.Spec.Engine.Image:
 		return nil
@@ -50,7 +46,7 @@ func digestTokensRefusal(class *crewletaiv1alpha1.EngineClass, image string) *im
 				"whose tag is no version (such as v1.2.3): only the class's own image may carry such a tag, and a version a "+
 				"Company names must be one, %s or later. The engine is not run until it is.", class.Name, image, minDigestTokenRelease),
 		}
-	case !version.LessThan(minDigestTokenVersion):
+	case render.EngineReads(image, render.KeyTokenSHA256):
 		return nil
 	}
 	return &imageRefusal{

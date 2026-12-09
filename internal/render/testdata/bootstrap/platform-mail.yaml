@@ -7,11 +7,11 @@ api:
     - grants:
       - admin
       id: operator
-      token: test-operator-token-0123456789abcdefghijklm
+      token_sha256: 6a692ca388c9cb1fa572857ae3906f16e50e534cca06bae0077fbbcc774f3e36
     - grants:
       - admin
       id: access
-      token: test-access-token-0123456789abcdefghijklmno
+      token_sha256: 2623f5543fc257332aee2eee755403df780ad79c49ff89f99ac17e8f00d32831
   external_url: https://nimbus.api.example.com
   host: 0.0.0.0
   port: 8080
@@ -20,6 +20,8 @@ api:
     port: 8081
 coordination:
   type: embedded-kv
+logging:
+  format: json
 node:
   id: ${CREWLET_NODE_ID}
   labels:
