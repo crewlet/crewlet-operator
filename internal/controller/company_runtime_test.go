@@ -50,6 +50,9 @@ const supplierKind = "ConfigMap"
 // operatorNamespace stands for the namespace the operator runs in.
 const operatorNamespace = "crewlet-system"
 
+// nimbusFounder is the address of the founder seeds the runtime tests write.
+const nimbusFounder = "founder@nimbus.example"
+
 // operatorPodLabels stand for the labels of the operator's pods.
 var operatorPodLabels = map[string]string{"app.kubernetes.io/name": "crewlet-operator"}
 
@@ -298,13 +301,18 @@ var _ = Describe("Company runtime", func() {
 	expectedBootstrap := func(company *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) *render.BootstrapDocument {
 		GinkgoHelper()
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(class), class)).To(Succeed())
-		keyring, tokens := &corev1.Secret{}, &corev1.Secret{}
+		keyring := &corev1.Secret{}
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: company.Namespace, Name: keyringName}, keyring)).To(Succeed())
-		tokensKey := client.ObjectKey{Namespace: company.Namespace, Name: tokensName}
-		if !render.PublishesAccessToken(class) {
-			tokensKey = operatorSecretKey(company, operatorNamespace, tokensName)
+		// A class that forbids admin tokens has the engine given none.
+		var tokens *corev1.Secret
+		if !render.AdminTokensForbidden(class) {
+			tokens = &corev1.Secret{}
+			tokensKey := client.ObjectKey{Namespace: company.Namespace, Name: tokensName}
+			if !render.PublishesAccessToken(class) {
+				tokensKey = operatorSecretKey(company, operatorNamespace, tokensName)
+			}
+			Expect(k8sClient.Get(ctx, tokensKey, tokens)).To(Succeed())
 		}
-		Expect(k8sClient.Get(ctx, tokensKey, tokens)).To(Succeed())
 		var operate *corev1.Secret
 		if render.OperateGranted(class) {
 			operate = &corev1.Secret{}
@@ -1856,7 +1864,7 @@ var _ = Describe("Company runtime", func() {
 		const (
 			seedSecret = "nimbus-founder"
 			// A fixed test link of no company, whose secret is bytes 0 to 31.
-			seedLink = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8" //nolint:gosec // G101: see above.
+			seedLink = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
 		)
 		forbidden := func(c *crewletaiv1alpha1.EngineClass) {
 			c.Spec.AccessToken = crewletaiv1alpha1.AccessTokenNone
@@ -1872,7 +1880,7 @@ var _ = Describe("Company runtime", func() {
 		BeforeEach(func() {
 			Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, &corev1.Namespace{Name: operatorNamespace}))).To(Succeed())
 			Expect(k8sClient.Create(ctx, &corev1.Secret{Namespace: namespace, Name: seedSecret, StringData: map[string]string{
-				crewletaiv1alpha1.FounderEmailKey:        "founder@nimbus.example",
+				crewletaiv1alpha1.FounderEmailKey:        nimbusFounder,
 				crewletaiv1alpha1.FounderInvitationIDKey: "01937b6a-2f4c-7d8e-9a1b-2c3d4e5f6a7b",
 				crewletaiv1alpha1.FounderSecretKey:       seedLink,
 			}})).To(Succeed())
@@ -1928,7 +1936,7 @@ var _ = Describe("Company runtime", func() {
 			updateClass(class, forbidden)
 			company = reconciled(company)
 			noAdminToken(company, class)
-			ids := []string{}
+			ids := make([]string, 0, len(company.Status.APITokens.Previous))
 			for _, t := range company.Status.APITokens.Previous {
 				ids = append(ids, t.ID)
 			}
@@ -1991,7 +1999,7 @@ var _ = Describe("Company runtime", func() {
 			absent(&appsv1.StatefulSet{}, dataName)
 
 			Expect(k8sClient.Create(ctx, &corev1.Secret{Namespace: namespace, Name: founderSecret, StringData: map[string]string{
-				crewletaiv1alpha1.FounderEmailKey: "founder@nimbus.example", crewletaiv1alpha1.FounderInvitationIDKey: linkID,
+				crewletaiv1alpha1.FounderEmailKey: nimbusFounder, crewletaiv1alpha1.FounderInvitationIDKey: linkID,
 				crewletaiv1alpha1.FounderSecretKey: linkSecret,
 			}})).To(Succeed())
 			company = reconciled(company)
@@ -2007,7 +2015,7 @@ var _ = Describe("Company runtime", func() {
 		It("waits for an empty key, and drops api.auth.founder when the seed is removed", func() {
 			class := newClass()
 			seed := &corev1.Secret{Namespace: namespace, Name: founderSecret, StringData: map[string]string{
-				crewletaiv1alpha1.FounderEmailKey: "founder@nimbus.example", crewletaiv1alpha1.FounderInvitationIDKey: linkID,
+				crewletaiv1alpha1.FounderEmailKey: nimbusFounder, crewletaiv1alpha1.FounderInvitationIDKey: linkID,
 				crewletaiv1alpha1.FounderSecretKey: "",
 			}}
 			Expect(k8sClient.Create(ctx, seed)).To(Succeed())
@@ -2047,7 +2055,7 @@ var _ = Describe("Company runtime", func() {
 			Expect(runtimeReady.Message).To(ContainSubstring("its email is not a bare email address"))
 			Expect(runtimeReady.Message).To(ContainSubstring("its secret is not 32 random bytes"))
 			Expect(runtimeReady.Message).NotTo(ContainSubstring("too-short"))
-			Expect(runtimeReady.Message).NotTo(ContainSubstring("founder@nimbus.example"))
+			Expect(runtimeReady.Message).NotTo(ContainSubstring(nimbusFounder))
 			absent(&appsv1.StatefulSet{}, dataName)
 		})
 	})

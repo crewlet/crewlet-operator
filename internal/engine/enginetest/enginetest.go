@@ -332,9 +332,11 @@ type tierAOption struct {
 // enginetest's own: render returns it for the port Start chose and the
 // engine's working directory, and it must serve the API on 127.0.0.1 at that
 // port with operator and access as the tokens of OperatorTokenID and
-// AccessTokenID. env is the engine's environment beyond PATH and HOME,
-// exactly; none of enginetest's own variables is set. It is how a test runs
-// the engine as the operator configures a data pod.
+// AccessTokenID, or with no token at all where operator is empty, which
+// Start then waits on through the engine's probes alone. env is the
+// engine's environment beyond PATH and HOME, exactly; none of enginetest's
+// own variables is set. It is how a test runs the engine as the operator
+// configures a data pod.
 func WithTierA(operator, access string, render func(port int, dir string) []byte, env ...string) Option {
 	return func(o *options) {
 		o.tierA = &tierAOption{operator: operator, access: access, render: render, env: env}
@@ -575,6 +577,15 @@ func (e *Engine) waitUntilAnswering(exited <-chan error, seeded bool) (stillRunn
 	defer cancel()
 	client := e.Client()
 	probe := func() error {
+		if e.OperatorToken == "" {
+			// An engine that admits no token answers no authenticated
+			// route: its probes are all there is to ask.
+			if seeded {
+				return client.Ready(ctx)
+			}
+			_, err := client.Health(ctx)
+			return err
+		}
 		if _, err := client.ListSecrets(ctx); err != nil {
 			return err
 		}

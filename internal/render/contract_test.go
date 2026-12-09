@@ -1236,6 +1236,9 @@ func TestContractNoAdminTokensRunsThroughOperateAlone(t *testing.T) {
 	in := forbiddenInput(t)
 	// The test calls from loopback, which the grant must hold.
 	in.Class.Spec.Operate.AllowedSources = []string{"127.0.0.0/8"}
+	// The operator holds no token for such an engine, and the harness
+	// waits on its probes alone.
+	in.Tokens = APITokens{}
 	seed := []byte("name: Acme\nroles:\n  - name: Founder\n    handle: " + testFounder.Seat + "\n    kind: human\n")
 	e, doc := startDataPodOn(t, in, 0, seed)
 	for _, token := range []string{testTokens.Operator, testTokens.Access} {

@@ -22,6 +22,12 @@ import (
 	"github.com/crewlet/crewlet-operator/internal/secretsync"
 )
 
+// The Company and class of the seed tests: a class that forbids admin tokens.
+const (
+	seedNamespace = "seeded"
+	seedClass     = "no-admin-tokens"
+)
+
 // seedRun is a config run of Company acme under a class that forbids admin
 // tokens, rendering document, against a fake API server holding objs.
 func seedRun(t *testing.T, document string, objs ...client.Object) *configRun {
@@ -34,14 +40,19 @@ func seedRun(t *testing.T, document string, objs ...client.Object) *configRun {
 		t.Fatal(err)
 	}
 	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objs...).Build()
-	company := &crewletaiv1alpha1.Company{ObjectMeta: metav1.ObjectMeta{Namespace: "tenant", Name: "acme", UID: "acme-uid"}}
-	class := &crewletaiv1alpha1.EngineClass{ObjectMeta: metav1.ObjectMeta{Name: "platform"}}
+	company := &crewletaiv1alpha1.Company{Namespace: seedNamespace, Name: fleetCompany, UID: "acme-uid"}
+	class := &crewletaiv1alpha1.EngineClass{Name: seedClass}
 	class.Spec.AdminTokens = crewletaiv1alpha1.AdminTokensForbidden
 	return &configRun{
 		CompanyConfigReconciler: &CompanyConfigReconciler{Client: c, APIReader: c},
 		company:                 company, class: class,
 		doc: &render.Document{YAML: []byte(document)},
 	}
+}
+
+// seedKey is where a run's seed Secret is.
+func seedKey(run *configRun) types.NamespacedName {
+	return types.NamespacedName{Namespace: seedNamespace, Name: companySeedSecretName(run.company)}
 }
 
 // TestTheSeedIsTheRenderedDocument: under a class that forbids admin tokens
@@ -54,7 +65,7 @@ func TestTheSeedIsTheRenderedDocument(t *testing.T) {
 		t.Fatalf("writeSeed() = %v, %v; want the seed written", written, err)
 	}
 	seed := &corev1.Secret{}
-	if err := run.APIReader.Get(context.Background(), types.NamespacedName{Namespace: "tenant", Name: "acme-company-seed"}, seed); err != nil {
+	if err := run.APIReader.Get(context.Background(), seedKey(run), seed); err != nil {
 		t.Fatal(err)
 	}
 	if got := string(seed.Data[companySeedFile]); got != document {
@@ -69,7 +80,7 @@ func TestTheSeedIsTheRenderedDocument(t *testing.T) {
 // value in the engine's store, so a document that references one is not
 // written, and ConfigApplied names the reference.
 func TestASeedReferencingASecretIsRefused(t *testing.T) {
-	name := secretsync.StoreName(secretref.Key{Namespace: "tenant", Name: "github", Key: "token"})
+	name := secretsync.StoreName(secretref.Key{Namespace: seedNamespace, Name: "github", Key: "app-key"})
 	run := seedRun(t, "name: Acme\nintegrations:\n  github:\n    token: ${"+name+"}\n")
 	written, err := run.writeSeed(context.Background())
 	if err != nil || written {
@@ -78,7 +89,7 @@ func TestASeedReferencingASecretIsRefused(t *testing.T) {
 	if c := run.configApplied; c == nil || c.Reason != crewletaiv1alpha1.ReasonSeedRefused || !strings.Contains(c.Message, name) {
 		t.Errorf("ConfigApplied = %+v, want SeedRefused naming %s", c, name)
 	}
-	err = run.APIReader.Get(context.Background(), types.NamespacedName{Namespace: "tenant", Name: "acme-company-seed"}, &corev1.Secret{})
+	err = run.APIReader.Get(context.Background(), seedKey(run), &corev1.Secret{})
 	if !apierrors.IsNotFound(err) {
 		t.Errorf("a seed was written (err=%v)", err)
 	}
@@ -88,8 +99,8 @@ func TestASeedReferencingASecretIsRefused(t *testing.T) {
 // not the Company's is neither overwritten nor taken over.
 func TestASeedSecretOfAnotherIsLeftAlone(t *testing.T) {
 	theirs := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "tenant", Name: "acme-company-seed"},
-		Data:       map[string][]byte{companySeedFile: []byte("theirs")},
+		Namespace: seedNamespace, Name: fleetCompany + "-company-seed",
+		Data: map[string][]byte{companySeedFile: []byte("theirs")},
 	}
 	run := seedRun(t, "name: Acme\n", theirs)
 	written, err := run.writeSeed(context.Background())
@@ -111,8 +122,8 @@ func TestASeedSecretOfAnotherIsLeftAlone(t *testing.T) {
 // TestSeedConditionFollowsTheEngine: ConfigApplied is True once the engine
 // runs a company, and Unknown before or while that cannot be read.
 func TestSeedConditionFollowsTheEngine(t *testing.T) {
-	company := &crewletaiv1alpha1.Company{ObjectMeta: metav1.ObjectMeta{Name: "acme"}}
-	class := &crewletaiv1alpha1.EngineClass{ObjectMeta: metav1.ObjectMeta{Name: "platform"}}
+	company := &crewletaiv1alpha1.Company{Name: fleetCompany}
+	class := &crewletaiv1alpha1.EngineClass{Name: seedClass}
 	for _, c := range []struct {
 		name   string
 		health *engine.Health
@@ -126,7 +137,7 @@ func TestSeedConditionFollowsTheEngine(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got := seedCondition(company, class, c.health, c.err)
-			if got.Status != c.status || got.Reason != c.reason || !strings.Contains(got.Message, "acme-company-seed") {
+			if got.Status != c.status || got.Reason != c.reason || !strings.Contains(got.Message, companySeedSecretName(company)) {
 				t.Errorf("seedCondition() = %s %s %q, want %s %s naming the seed", got.Status, got.Reason, got.Message, c.status, c.reason)
 			}
 		})
@@ -137,7 +148,7 @@ func TestSeedConditionFollowsTheEngine(t *testing.T) {
 // the condition points at the founder seed's link and reads no seat; without
 // a seed it says nobody can join.
 func TestAdminlessIdentityClaimedNamesTheFoundersLink(t *testing.T) {
-	class := &crewletaiv1alpha1.EngineClass{ObjectMeta: metav1.ObjectMeta{Name: "platform"}}
+	class := &crewletaiv1alpha1.EngineClass{Name: seedClass}
 	company := &crewletaiv1alpha1.Company{}
 	company.Status.Endpoints.DashboardBaseURL = "https://acme.example.com"
 	unclaimed := engine.Health{Identity: engine.IdentityUnclaimed}
@@ -148,7 +159,7 @@ func TestAdminlessIdentityClaimedNamesTheFoundersLink(t *testing.T) {
 	}
 
 	company.Spec.Founder = crewletaiv1alpha1.FounderSeed{
-		Seat: "founder", InvitationSecretRef: crewletaiv1alpha1.SecretReference{Name: "acme-founder"},
+		Seat: seatFounder, InvitationSecretRef: crewletaiv1alpha1.SecretReference{Name: "acme-founder-link"},
 	}
 	got = adminlessIdentityClaimed(unclaimed, nil, company, class)
 	if got.Reason != crewletaiv1alpha1.ReasonUnclaimed || !strings.Contains(got.Message, "https://acme.example.com"+inviteLinkPath) ||

@@ -2114,7 +2114,7 @@ func TestEngineClassOperate(t *testing.T) {
 	// API route, with the trusted proxies given.
 	routed := func(api v1.APIExposure, trusted []string) func(*v1.EngineClass) {
 		return func(c *v1.EngineClass) {
-			c.Spec.Operate = v1.OperateSettings{AllowedSources: []string{"10.244.20.0/24"}}
+			c.Spec.Operate = v1.OperateSettings{AllowedSources: []string{operatorPodsCIDR}}
 			c.Spec.Exposure.API = api
 			c.Spec.Exposure.TrustedProxies = trusted
 		}
@@ -2153,6 +2153,10 @@ func TestEngineClassOperate(t *testing.T) {
 	expect(t, k8sClient.Create(ctx, empty), "spec.operate.allowedSources: Required value")
 }
 
+// operatorPodsCIDR is the block the operator's pods call the operate routes
+// from in the classes these tests grant them.
+const operatorPodsCIDR = "10.244.20.0/24"
+
 // TestEngineClassAccessToken covers spec.accessToken: Publish and None, and
 // nothing else.
 func TestEngineClassAccessToken(t *testing.T) {
@@ -2165,7 +2169,7 @@ func TestEngineClassAccessToken(t *testing.T) {
 			name: "None with the operate grant is accepted",
 			mutate: func(c *v1.EngineClass) {
 				policy(v1.AccessTokenNone)(c)
-				c.Spec.Operate = v1.OperateSettings{AllowedSources: []string{"10.244.20.0/24"}}
+				c.Spec.Operate = v1.OperateSettings{AllowedSources: []string{operatorPodsCIDR}}
 			},
 		},
 		{
@@ -2182,7 +2186,7 @@ func TestEngineClassAccessToken(t *testing.T) {
 func TestEngineClassAdminTokens(t *testing.T) {
 	forbidden := func(c *v1.EngineClass) { c.Spec.AdminTokens = v1.AdminTokensForbidden }
 	granted := func(c *v1.EngineClass) {
-		c.Spec.Operate = v1.OperateSettings{AllowedSources: []string{"10.244.20.0/24"}}
+		c.Spec.Operate = v1.OperateSettings{AllowedSources: []string{operatorPodsCIDR}}
 	}
 	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
 		{name: "Allowed is accepted", mutate: func(c *v1.EngineClass) { c.Spec.AdminTokens = v1.AdminTokensAllowed }},

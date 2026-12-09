@@ -96,9 +96,10 @@ func TestBootstrapUnderForbiddenAdminTokensNeedsAFounder(t *testing.T) {
 // tokens.
 func forbiddenInput(t *testing.T) *BootstrapInput {
 	t.Helper()
-	for _, c := range bootstrapCases() {
-		if c.name == caseNoAdminTokens {
-			return c.input(t)
+	cases := bootstrapCases()
+	for i := range cases {
+		if cases[i].name == caseNoAdminTokens {
+			return cases[i].input(t)
 		}
 	}
 	t.Fatalf("no bootstrap case %s", caseNoAdminTokens)
