@@ -1440,6 +1440,13 @@ const (
 	// against: the link secret's shape, which the engine checks only when the
 	// link is redeemed, so no contract test can show it at start.
 	founderRead = "v0.1.1-0.20261202003443-3f5565effab5"
+	// founderFollowRead is crewlet's main at 3c2f7335ef, after
+	// crewlet/crewlet#2512: a founder seed's write the state log refuses for
+	// now leaves the step pending, logged follow_step_pending and run again
+	// on the reconciler's tick, instead of founder_seed_not_issued or
+	// _withdraw_failed and a wait for the next apply. What a seed decides is
+	// unchanged.
+	founderFollowRead = "v0.1.1-0.20261210142709-3c2f7335ef13"
 	// standingPullRead is crewlet/crewlet#2316's engine, read at the head of
 	// its branch (c7b61638c8), where an attachment reads its consumer and its
 	// lane through standing pulls the queue lends it: attach still looks up,
@@ -5387,9 +5394,10 @@ var mirrored = []mirror{
 		file: engineFounderGo, name: "(*Engine).issueFounderSeed",
 		against: []string{configRunGo, troubleshootingMd, peopleMd},
 		decides: "a seed is issued only while nobody is enrolled, and logged founder_seed_issued, _not_issued, " +
-			"_spent, _mismatch or _unconfirmed, which IdentityClaimed and the guides name",
-		digest: "44453a8ed76c7b1b127300e8f6c87b6205242d4938bd8d5d4eff6f560be64c0a",
-		read:   founderRead,
+			"_spent, _mismatch or _unconfirmed, which IdentityClaimed and the guides name; a write refused for " +
+			"now is follow_step_pending, retried on the reconciler's tick",
+		digest: "42c3a3d89374b3a4a560544e74aec48626430e91c750ee750c0670a72d1badd4",
+		read:   founderFollowRead,
 	},
 	{
 		file: engineFounderGo, name: "(*Engine).founderIDFresh",
@@ -5402,9 +5410,10 @@ var mirrored = []mirror{
 	{
 		file: engineFounderGo, name: "(*Engine).withdrawFounderSeeds",
 		against: []string{troubleshootingMd, peopleMd},
-		decides: "a rotated or removed seed withdraws the earlier seed's open invitation, logged founder_seed_withdrawn",
-		digest:  "b3377e684b17637ea9ff78c0712f9093349f3ec296f5c947495d4b6c8e40a373",
-		read:    founderRead,
+		decides: "a rotated or removed seed withdraws the earlier seed's open invitation, logged founder_seed_withdrawn; " +
+			"a cancel refused for now is follow_step_pending, retried on the reconciler's tick",
+		digest: "ee4d45281476764ed1417ca16e60a3c178dcb03a1f612d76e05bd301d9103768",
+		read:   founderFollowRead,
 	},
 	{
 		file: blindGo, name: "InvitationSecretChars",
