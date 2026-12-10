@@ -28,7 +28,7 @@ import (
 // server's ratcheting keeps, gives way to them.
 func TestDataPodStartupSeconds(t *testing.T) {
 	t.Parallel()
-	const nats, s3 = 1747, 1887
+	const nats, s3 = 1852, 1992
 	classWith := func(seconds int32, backend crewletaiv1alpha1.ObjectBackend) *crewletaiv1alpha1.EngineClass {
 		class := &crewletaiv1alpha1.EngineClass{}
 		class.Spec.Data.StartupSeconds = seconds
@@ -109,7 +109,7 @@ func TestDataPodBootCountsTheEnginesStateLogs(t *testing.T) {
 // of a period more.
 func TestStartupFailureThreshold(t *testing.T) {
 	t.Parallel()
-	for _, seconds := range []int32{1259, 1316, 1647, 1648, 1650, 1651, 1742, 1743, 1787, 1882, maxStartupSeconds - 1, maxStartupSeconds} {
+	for _, seconds := range []int32{1259, 1316, 1647, 1648, 1650, 1651, 1742, 1743, 1787, 1882, 1274, 1331, 1852, 1992, maxStartupSeconds - 1, maxStartupSeconds} {
 		threshold := startupFailureThreshold(seconds)
 		if window := (threshold - 1) * probePeriodSeconds; window < seconds || window >= seconds+probePeriodSeconds {
 			t.Errorf("startupFailureThreshold(%d) = %d, a window of %ds after the first probe", seconds, threshold, window)
@@ -118,16 +118,16 @@ func TestStartupFailureThreshold(t *testing.T) {
 }
 
 // TestSeatPodStartupSeconds holds a seat pod's window to the engine's bounds
-// on a leaf's boot as read from its source, which the mirrors name: 1068
+// on a leaf's boot as read from its source, which the mirrors name: 1083
 // seconds before its object store, and the store's 191 on the event stream,
 // its record's crossings and its bucket's 190, or 248 on S3, its record's
 // crossings at the largest the API admits and the 240 of the bucket's probe.
 func TestSeatPodStartupSeconds(t *testing.T) {
 	t.Parallel()
 	for backend, want := range map[crewletaiv1alpha1.ObjectBackend]int32{
-		"":                                  1259,
-		crewletaiv1alpha1.ObjectBackendNATS: 1259,
-		crewletaiv1alpha1.ObjectBackendS3:   1316,
+		"":                                  1274,
+		crewletaiv1alpha1.ObjectBackendNATS: 1274,
+		crewletaiv1alpha1.ObjectBackendS3:   1331,
 	} {
 		class := &crewletaiv1alpha1.EngineClass{}
 		class.Spec.Objects.Backend = backend
@@ -340,7 +340,7 @@ func dataPodOf(t *testing.T, class *crewletaiv1alpha1.EngineClass) corev1.PodTem
 	t.Helper()
 	company := &crewletaiv1alpha1.Company{Namespace: testTenant, Name: companyName}
 	return decodedPod(t)(podTemplate(company, class, &workload{
-		image: engineImageV020, bootstrap: &render.BootstrapDocument{}, startupSeconds: 1747,
+		image: engineImageV020, bootstrap: &render.BootstrapDocument{}, startupSeconds: 1852,
 	}))
 }
 
