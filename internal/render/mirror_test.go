@@ -1313,6 +1313,13 @@ const (
 	// and no broker request: every registration still subscribes its
 	// subjects as it did, and no window moves.
 	keptGuardRead = "v0.1.1-0.20261210053455-aed65f968c5b"
+	// addressedBootRead is crewlet's 5e51ca19c5, the head of
+	// crewlet/crewlet#2509: the estate service is handed this node's
+	// incarnation, its id and its boot, and refuses to start without a
+	// well-formed one; it answers only a request that names that boot. It
+	// still registers its lanes on the subjects its node id names, one after
+	// the other, and asks the broker nothing more, so no window moves.
+	addressedBootRead = "v0.1.1-0.20261210102041-5e51ca19c55b"
 	// servedArrivalRead is crewlet's main at 58a367c136, where
 	// crewlet/crewlet#2220 merged: Serve stamps each request its subscription
 	// delivers with its arrival and hands it to the registration's gate,
@@ -3374,8 +3381,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a data node registers its estate service, and hands it a git half only where the node has the " +
 			"gitlet role, which no pod the operator runs has",
-		digest: "823d630797450f794cab637ce214c555523110451f77774b7460a00b0a94d623",
-		read:   keptGuardRead,
+		digest: "ba5947f5f20639bfa14f74e71a4e9066e0e18ff96a7d7849956aa2cf53193004",
+		read:   addressedBootRead,
 	},
 	{
 		file: "internal/engine/remote.go", name: "(*Engine).takeCustody",
@@ -3477,8 +3484,8 @@ var mirrored = []mirror{
 		decides: "the estate service clears the write ids it took past their window from the node's file, then " +
 			"registers its lanes one after the other, each through the queue's Serve, and the git lanes " +
 			"beside them only when it is handed a git half",
-		digest: "092880ad5eb93ac9107e74d4f573046eef72923d3545a173b7325bb8f69619bf",
-		read:   keptGuardRead,
+		digest: "ce2b7cc6e49fba43bf10551e872b1f6bcf2948e55a0025f6b502aa83b86f92bd",
+		read:   addressedBootRead,
 	},
 	{
 		file: "internal/estate/wire.go", name: "lanes",
