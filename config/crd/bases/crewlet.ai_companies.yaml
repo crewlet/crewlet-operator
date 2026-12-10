@@ -316,14 +316,14 @@ spec:
               chat:
                 description: |-
                   chat is which chat surface the company runs: Chatlet, Crewlet's own,
-                  unless it is connected to Slack or Mattermost. Crewlet's `chat`.
+                  unless it is connected to Slack. Crewlet's `chat`.
                 minProperties: 1
                 properties:
                   backend:
                     description: |-
                       backend is which chat surface the company runs. Unset derives it, as
-                      Crewlet does: Vendor for a company with a Slack or Mattermost
-                      Integration or a seat with a Slack app, Chatlet for every other. So
+                      Crewlet does: Vendor for a company with a Slack Integration or a seat
+                      with a Slack app, Chatlet for every other. So
                       there is no default here: a Chatlet written beside such an
                       Integration, or a Vendor without one, is refused by the engine's dry
                       run, reported on the Company, since a company's conversations cannot
@@ -376,7 +376,7 @@ spec:
                 type: object
                 x-kubernetes-validations:
                 - message: chatlet applies to backend Chatlet only, or to no backend,
-                    which Crewlet derives Chatlet for a company with no Slack or Mattermost
+                    which Crewlet derives Chatlet for a company with no Slack
                   rule: '!has(self.chatlet) || !has(self.backend) || self.backend
                     == ''Chatlet'''
               companyName:

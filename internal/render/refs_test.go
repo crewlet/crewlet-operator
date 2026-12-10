@@ -397,17 +397,6 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 			},
 		},
 		{
-			name: "two seats claim one Mattermost account",
-			mutate: func(in *Input) {
-				seat(in, seatJane).Spec.Contact.MattermostUsername = janeAccount
-				seat(in, seatAna).Spec.Contact.MattermostUsername = janeAccount + " "
-			},
-			want: []refusal{
-				{KindSeat, seatAna, "spec.contact.mattermostUsername", v1alpha1.ReasonConflict},
-				{KindSeat, seatJane, "spec.contact.mattermostUsername", v1alpha1.ReasonConflict},
-			},
-		},
-		{
 			name: "two seats claim one Atlassian account",
 			mutate: func(in *Input) {
 				seat(in, seatJane).Spec.Contact.AtlassianAccount = "5b10ac8d82e05b22cc7d4ef5"

@@ -1366,7 +1366,7 @@ const (
 	// shows and what each loss asks of the operator.
 	notContinuedRead = "v0.1.1-0.20261124105503-c23dca0d6c84"
 	// orgKeyRead is crewlet's main at a3092c9f35, where crewlet/crewlet#2091
-	// merged: a recognised per-seat server (Datadog's, Mattermost's) is handed
+	// merged: a recognised per-seat server (Datadog's) is handed
 	// its integration's own value beside each seat's credential, and one of
 	// those that resolves to nothing holds the server back as any value does,
 	// but is offered to no provision command (resolveServer); and
@@ -1496,6 +1496,9 @@ const (
 	// (crewlet/crewlet#2366), which the meter reads by key on its passes: no
 	// boot window the operator counts moves.
 	fleetClockRead = "v0.1.1-0.20261210053424-c45e828b8219"
+	// noMattermostRead is where Lanes, SeatCredentialKinds and seatFields
+	// lose Mattermost, with the Seat and Integration fields that copied it.
+	noMattermostRead = "v0.1.1-0.20261210102959-5b3f3788766d"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -4472,21 +4475,21 @@ var mirrored = []mirror{
 		// added to seat_access_migrated.
 		file: "internal/seataccess/seataccess.go", name: "Lanes",
 		against: []string{renderCompanyGo, seatTypesGo},
-		decides: "a seat holds per-seat access on the lanes slack, mattermost, jira, confluence, github, gitlab, " +
+		decides: "a seat holds per-seat access on the lanes slack, jira, confluence, github, gitlab, " +
 			"datadog, cloudflare, expo, digitalocean, scaleway, aws, google_cloud, ssh, meta_ads, app_store_connect, " +
 			"apple_ads, google_analytics, admob, adsense, google_ads and google_play, whose kinds (atlassian for jira " +
 			"and confluence) seat_access_migrated names, with search_console, Search Console's sibling lane; no Seat " +
 			"renders an ssh block, as v1alpha1 does not offer the SSH integration",
-		digest: "6ce60fd6559994b0a294c375cab546d090bcd881314f49f11dabb8289ee1229f",
-		read:   adSenseRead,
+		digest: "29e3ddb96ee560fd8ccde2a6e71335e2b8751c805cf5e61c17797d66000c643d",
+		read:   noMattermostRead,
 	},
 	{
 		file: toolBindingGo, name: "SeatCredentialKinds",
 		against: []string{mcpServerTypesGo, renderEnumsGo, toolServersMd},
 		decides: "a tool server reads the seat credential of atlassian, cloudflare, datadog, digitalocean, expo, " +
-			"github, gitlab, google_cloud, mattermost, scaleway or slack",
-		digest: "6394b93e9419748b6828b436e584390a9cfd5e6755e3190cb5471c908d626390",
-		read:   googleCloudRead,
+			"github, gitlab, google_cloud, scaleway or slack",
+		digest: "74c26c26bbc9d719d3350c8068a249c9615b5417b2502a5da749dfcc8de15bdf",
+		read:   noMattermostRead,
 	},
 	{
 		file: toolBindingGo, name: "SeatToolFields",
@@ -4505,8 +4508,8 @@ var mirrored = []mirror{
 		decides: "each integration's seat credential is one field, but an Atlassian account's two, TOKEN and EMAIL, " +
 			"and a Scaleway key's two, SECRET_KEY and ACCESS_KEY, so seat_credentials names a field for those two " +
 			"alone and a seat's box reads both of each as provisioned values",
-		digest: "f8c87731a01bb3b6375d200d2b2bb9c32b78ab992c74dd9e58d91596c4160146",
-		read:   googleCloudRead,
+		digest: "627190416a271ea9da6d8b277765c23a4d579d9acaf2942e9e60c0c311b220b6",
+		read:   noMattermostRead,
 	},
 	{
 		file: envrefGo, name: "NameGrammar",
@@ -4578,14 +4581,6 @@ var mirrored = []mirror{
 		decides: "a seat's GitLab role is Guest (10), Planner (15), Reporter (20), Developer (30), Maintainer (40) " +
 			"or Owner (50), by the integer GitLab's Members API takes, and neither Security Manager nor Minimal Access",
 		digest: "cf643b0d20691a83511683191dd8a37260d52748266d439cfc03ea06e8077af2",
-		read:   seatAccessRead,
-	},
-	{
-		file: roleAccessGo, name: "MattermostRoleSets",
-		against: seatAccess,
-		decides: "a seat's Mattermost bot holds system_user alone or with one of system_post_all_public, " +
-			"system_post_all and system_admin, each set written in Mattermost's own order",
-		digest: "ed925957ab3912395840a7991620f0660ca0a918fa694dc0602a318f167bec58",
 		read:   seatAccessRead,
 	},
 	{

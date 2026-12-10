@@ -515,7 +515,7 @@ func atlas(s v1alpha1.AtlasSettings) atlasDoc {
 var seatAccessKinds = []string{
 	VendorAdMob, VendorAdSense, VendorAppStoreConnect, VendorAppleAds, VendorAtlassian, VendorAWS, VendorCloudflare,
 	VendorDatadog, VendorDigitalOcean, VendorExpo, VendorGitHub, VendorGitLab, VendorGoogleAds, VendorGoogleAnalytics,
-	VendorGoogleCloud, VendorGooglePlay, VendorMattermost, VendorMetaAds, VendorScaleway, VendorSearchConsole,
+	VendorGoogleCloud, VendorGooglePlay, VendorMetaAds, VendorScaleway, VendorSearchConsole,
 	VendorSlack, kindSSH,
 }
 
@@ -885,7 +885,6 @@ const (
 	VendorSlack        = "slack"
 	VendorGitHub       = "github"
 	VendorGitLab       = "gitlab"
-	VendorMattermost   = "mattermost"
 	VendorJira         = "jira"
 	VendorConfluence   = "confluence"
 	VendorDatadog      = "datadog"
@@ -933,8 +932,6 @@ func Vendor(in *v1alpha1.Integration) string {
 		return VendorSlack
 	case spec.GitLab.URL != "":
 		return VendorGitLab
-	case spec.Mattermost.URL != "":
-		return VendorMattermost
 	case spec.Jira.TokenSecretRef.Name != "":
 		return VendorJira
 	case spec.Confluence.TokenSecretRef.Name != "":
@@ -1025,22 +1022,6 @@ func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 				UsernamePrefix: p.UsernamePrefix,
 				Projects:       p.Projects,
 				GroupWebhook:   containerWebhookMode(p.GroupWebhook),
-			}
-		}
-	case VendorMattermost:
-		m := &spec.Mattermost
-		doc.Mattermost = &mattermostDoc{
-			Enabled:      true,
-			URL:          m.URL,
-			Team:         m.Team,
-			TypingStatus: workingStatus(m.TypingStatus),
-		}
-		if p := &m.EngineProvisioning; p.AdminTokenSecretRef.Name != "" {
-			doc.Mattermost.Provisioning = &mattermostProvisioningDoc{
-				AdminToken:        ref(p.AdminTokenSecretRef),
-				UsernamePrefix:    p.UsernamePrefix,
-				Channels:          p.Channels,
-				DisplayNameSuffix: p.DisplayNameSuffix,
 			}
 		}
 	case VendorJira:

@@ -118,9 +118,6 @@ func TestAddressesInIntegrations(t *testing.T) {
 		{"GitLab url", gitlabMember, fieldURL, func(s *v1.IntegrationSpec) {
 			s.GitLab.URL = withUser + "gitlab.example.com"
 		}},
-		{"Mattermost url", mattermostMember, fieldURL, func(s *v1.IntegrationSpec) {
-			s.Mattermost.URL = withUser + "chat.example.com"
-		}},
 		{"Jira url", jiraMember, fieldURL, func(s *v1.IntegrationSpec) {
 			s.Jira.URL = withUser + "jira.example.com"
 		}},

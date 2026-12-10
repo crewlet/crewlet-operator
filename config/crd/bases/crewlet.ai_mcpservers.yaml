@@ -688,8 +688,7 @@ spec:
                   one it minted for the seat's account, or the one the Seat hands in
                   for an integration it does not provision. Unset, a server the engine
                   recognises by its command or address (glab mcp serve, slack-mcp-server,
-                  mcp-server-mattermost, mcp-atlassian, GitHub's and Datadog's remote
-                  servers) reads what the engine knows it reads; a declaration replaces
+                  mcp-atlassian, GitHub's and Datadog's remote servers) reads what the engine knows it reads; a declaration replaces
                   that. A shared server reads none. A server that reads one reaches the
                   agent seats that are on at its integration
                   (spec.integrations.<vendor>.enabled, where Jira and Confluence are
@@ -733,7 +732,6 @@ spec:
                       - GitHub
                       - GitLab
                       - GoogleCloud
-                      - Mattermost
                       - Scaleway
                       - Slack
                       type: string

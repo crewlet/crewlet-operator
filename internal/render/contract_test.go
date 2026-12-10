@@ -96,7 +96,7 @@ type advisory struct{ path, says string }
 var advisoryNoHumanSeat = advisory{path: keyRoles, says: "no `kind: human` seats"}
 
 // advisoryNoUnitChannel is Crewlet's advisory on a company on Chatlet, the
-// chat of one that declares no Mattermost or Slack, whose units name no
+// chat of one that declares no Slack, whose units name no
 // channel (config.channelAdvisories): each channel a unit names is a room
 // whose members follow the org chart, so with none no team has a room until
 // somebody opens one by hand. It is said at the first unit's channel.
@@ -1455,7 +1455,6 @@ func TestContractVendorURLsAreReadAsWritten(t *testing.T) {
 	}{
 		{VendorGitHub, "integrations.github.url", func(s *v1alpha1.IntegrationSpec) { s.GitHub.URL = "HTTPS://github.example.com" }},
 		{VendorGitLab, "integrations.gitlab.url", func(s *v1alpha1.IntegrationSpec) { s.GitLab.URL = "HTTPS://gitlab.example.com" }},
-		{VendorMattermost, "integrations.mattermost.url", func(s *v1alpha1.IntegrationSpec) { s.Mattermost.URL = "Https://chat.example.com" }},
 		{VendorJira, "integrations.jira.url", func(s *v1alpha1.IntegrationSpec) { s.Jira.URL = "HTTP://jira.example.com" }},
 		{VendorJira, "integrations.jira.site_url", func(s *v1alpha1.IntegrationSpec) { s.Jira.SiteURL = "HTTPS://jira.example.com" }},
 		{VendorConfluence, "integrations.confluence.url", func(s *v1alpha1.IntegrationSpec) { s.Confluence.URL = "HTTPS://wiki.example.com" }},

@@ -52,7 +52,7 @@ address when the class leaves that to it.
 | `Ingress` | The cluster has an Ingress controller | the same |
 | `APIHost` | Vendors deliver to the host people reach the API and the dashboard at, through the API's route ([On the API's host](#on-the-apis-host)) | `https://<the API's host, as first recorded>`, or the Company's `spec.exposure.publicBaseURL` |
 | `External` | Something outside the operator (a CDN, a tunnel, a load balancer you manage) forwards to the engine | the Company's `spec.exposure.publicBaseURL`, which is then required |
-| `None` (the default) | Nothing reaches the engine from outside: development, or companies whose integrations deliver no webhooks (Mattermost, an Atlassian organization) | none; integrations that need inbound delivery report `Healthy=False NotExposed` |
+| `None` (the default) | Nothing reaches the engine from outside: development, or companies whose integrations deliver no webhooks (such as an Atlassian organization) | none; integrations that need inbound delivery report `Healthy=False NotExposed` |
 
 Under `Gateway` and `Ingress`, the route sends every path of its host to the
 public listener (the engine Service's port `public`, 8081), and never to the

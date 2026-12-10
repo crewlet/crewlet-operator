@@ -208,9 +208,8 @@ type MCPHeader struct {
 // server can read. It maps onto Crewlet's seat_credentials[].kind (Atlassian
 // is `atlassian`, Cloudflare `cloudflare`, Datadog `datadog`, DigitalOcean
 // `digitalocean`, Expo `expo`, GitHub `github`, GitLab `gitlab`, GoogleCloud
-// `google_cloud`, Mattermost `mattermost`, Scaleway `scaleway`, Slack
-// `slack`).
-// +kubebuilder:validation:Enum=Atlassian;Cloudflare;Datadog;DigitalOcean;Expo;GitHub;GitLab;GoogleCloud;Mattermost;Scaleway;Slack
+// `google_cloud`, Scaleway `scaleway`, Slack `slack`).
+// +kubebuilder:validation:Enum=Atlassian;Cloudflare;Datadog;DigitalOcean;Expo;GitHub;GitLab;GoogleCloud;Scaleway;Slack
 type SeatCredentialKind string
 
 // The seat credential kinds.
@@ -223,7 +222,6 @@ const (
 	SeatCredentialGitHub       SeatCredentialKind = "GitHub"
 	SeatCredentialGitLab       SeatCredentialKind = "GitLab"
 	SeatCredentialGoogleCloud  SeatCredentialKind = "GoogleCloud"
-	SeatCredentialMattermost   SeatCredentialKind = "Mattermost"
 	SeatCredentialScaleway     SeatCredentialKind = "Scaleway"
 	SeatCredentialSlack        SeatCredentialKind = "Slack"
 )
@@ -678,8 +676,7 @@ type MCPServerSpec struct {
 	// one it minted for the seat's account, or the one the Seat hands in
 	// for an integration it does not provision. Unset, a server the engine
 	// recognises by its command or address (glab mcp serve, slack-mcp-server,
-	// mcp-server-mattermost, mcp-atlassian, GitHub's and Datadog's remote
-	// servers) reads what the engine knows it reads; a declaration replaces
+	// mcp-atlassian, GitHub's and Datadog's remote servers) reads what the engine knows it reads; a declaration replaces
 	// that. A shared server reads none. A server that reads one reaches the
 	// agent seats that are on at its integration
 	// (spec.integrations.<vendor>.enabled, where Jira and Confluence are

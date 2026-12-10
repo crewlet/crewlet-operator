@@ -1056,7 +1056,7 @@ _Appears in:_
 | Field | Description |
 | --- | --- |
 | `Chatlet` | ChatChatlet is Chatlet, Crewlet's own chat: rooms the engine keeps, a<br />room for each unit's channel, read on the dashboard.<br /> |
-| `Vendor` | ChatVendor is the Slack or Mattermost the company's Integrations (or<br />a seat's Slack app) connect it to.<br /> |
+| `Vendor` | ChatVendor is the Slack the company's Slack Integration (or a seat's<br />Slack app) connects it to.<br /> |
 | `None` | ChatNone is a company with no chat.<br /> |
 
 
@@ -1075,7 +1075,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `backend` _[ChatBackend](#chatbackend)_ | backend is which chat surface the company runs. Unset derives it, as<br />Crewlet does: Vendor for a company with a Slack or Mattermost<br />Integration or a seat with a Slack app, Chatlet for every other. So<br />there is no default here: a Chatlet written beside such an<br />Integration, or a Vendor without one, is refused by the engine's dry<br />run, reported on the Company, since a company's conversations cannot<br />live in two places. |  | Enum: [Chatlet Vendor None] <br />Optional: \{\} <br /> |
+| `backend` _[ChatBackend](#chatbackend)_ | backend is which chat surface the company runs. Unset derives it, as<br />Crewlet does: Vendor for a company with a Slack Integration or a seat<br />with a Slack app, Chatlet for every other. So<br />there is no default here: a Chatlet written beside such an<br />Integration, or a Vendor without one, is refused by the engine's dry<br />run, reported on the Company, since a company's conversations cannot<br />live in two places. |  | Enum: [Chatlet Vendor None] <br />Optional: \{\} <br /> |
 | `chatlet` _[ChatletSettings](#chatletsettings)_ | chatlet is the policy of Chatlet: for backend Chatlet, or for no<br />backend on a company Crewlet derives Chatlet for. On a company whose<br />chat is a vendor's nothing would read it, so the engine's dry run<br />refuses it there, reported on the Company. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 
 
@@ -1463,7 +1463,7 @@ _Appears in:_
 | `founder` _[FounderSeed](#founderseed)_ | founder seeds the company's first person: an invitation to admin on a<br />Human seat, whose link whoever provisions the company mints and<br />delivers, issued while nobody has joined. Crewlet's api.auth.founder,<br />which the engine reads at start, so a change restarts the data pod. |  | Optional: \{\} <br /> |
 | `atlas` _[AtlasSettings](#atlassettings)_ | atlas is the company's policy over its atlas, the map of what it runs<br />on: its history's horizon, how often its vendors are read for it, and<br />whether its agents record in it. Crewlet's `atlas`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `diagnostics` _[DiagnosticsSettings](#diagnosticssettings)_ | diagnostics is what the engine may say about its own defects outside<br />the company. Crewlet's `diagnostics`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-| `chat` _[ChatSettings](#chatsettings)_ | chat is which chat surface the company runs: Chatlet, Crewlet's own,<br />unless it is connected to Slack or Mattermost. Crewlet's `chat`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `chat` _[ChatSettings](#chatsettings)_ | chat is which chat surface the company runs: Chatlet, Crewlet's own,<br />unless it is connected to Slack. Crewlet's `chat`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `tokenBudget` _[TokenBudget](#tokenbudget)_ | tokenBudget caps the tokens all seats together may spend per window.<br />Each window binds every agent seat, so Crewlet refuses one below<br />turn_engine.executor_min_budget_tokens (65000 unless spec.engineConfig<br />sets turn_engine): an executor launch needs that much of every window<br />left, and a seat under a smaller ceiling would never launch one. The<br />refusal comes from the engine's dry run, Invalid on the Company.<br />Crewlet's `token_budget`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `llm` _[CompanyLLMSettings](#companyllmsettings)_ | llm is how the company chooses among its model providers. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `assistant` _[CompanyAssistant](#companyassistant)_ | assistant configures Ask Crewlet, which is off until its model is<br />set. Crewlet's `assistant`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -3428,7 +3428,7 @@ _Appears in:_
 
 
 Integration connects a company to a vendor (Slack, GitHub, GitLab,
-Mattermost, Jira, Confluence, Datadog, Cloudflare, Expo, DigitalOcean,
+Jira, Confluence, Datadog, Cloudflare, Expo, DigitalOcean,
 Scaleway, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
 vendor's webhooks, and, where the engine creates the seats' accounts,
 signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
@@ -3480,9 +3480,9 @@ comes from a Secret its Seat references; the Integration then holds no
 administrator credential. Under Engine the engine creates them, from the
 administrator credential the vendor member references, and seats name the
 credentials it mints as provisioned values. The engine can create accounts
-at GitLab, Mattermost, Datadog, Cloudflare, Scaleway, Google Cloud and
-Atlassian, holds each Expo seat's robot token and each DigitalOcean seat's
-personal access token, which a person pastes, and makes each AWS seat's IAM
+at GitLab, Datadog, Cloudflare, Scaleway, Google Cloud and Atlassian,
+holds each Expo seat's robot token and each DigitalOcean seat's personal
+access token, which a person pastes, and makes each AWS seat's IAM
 role, whose session it issues at use; Datadog, Cloudflare, Expo,
 DigitalOcean, Scaleway, AWS, Google Cloud and Atlassian are always
 provisioned by the engine, and Slack, GitHub, Jira, Confluence, Google
@@ -3506,7 +3506,6 @@ _Appears in:_
 | `slack` _[SlackIntegration](#slackintegration)_ | slack connects Slack. |  | Optional: \{\} <br /> |
 | `github` _[GitHubIntegration](#githubintegration)_ | github connects GitHub. |  | Optional: \{\} <br /> |
 | `gitlab` _[GitLabIntegration](#gitlabintegration)_ | gitlab connects GitLab. |  | Optional: \{\} <br /> |
-| `mattermost` _[MattermostIntegration](#mattermostintegration)_ | mattermost connects Mattermost. |  | Optional: \{\} <br /> |
 | `jira` _[JiraIntegration](#jiraintegration)_ | jira connects Jira. |  | Optional: \{\} <br /> |
 | `confluence` _[ConfluenceIntegration](#confluenceintegration)_ | confluence connects Confluence. |  | Optional: \{\} <br /> |
 | `datadog` _[DatadogIntegration](#datadogintegration)_ | datadog connects Datadog. |  | Optional: \{\} <br /> |
@@ -3544,7 +3543,7 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Accepted (the Company exists and has no other<br />Integration for the vendor), ResolvedRefs (every Secret key exists),<br />Applied (the integration is in the revision the engine runs) and<br />Healthy (the engine's own check of the vendor passes). |  | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `observedGeneration` _integer_ | observedGeneration is the metadata.generation this status describes. |  | Minimum: 1 <br />Optional: \{\} <br /> |
-| `webhookURL` _string_ | webhookURL is the company-wide URL the vendor delivers webhooks to,<br />when the company is exposed and the vendor has one:<br /><publicBaseURL>/webhooks/<vendor> for GitHub, GitLab, Jira,<br />Confluence (a Data Center instance's; Confluence Cloud delivers to<br /><webhookURL>/<event>, a hook the engine registers per event) and<br />Datadog. Slack, Mattermost, Cloudflare, Expo, DigitalOcean, Scaleway, AWS,<br />Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,<br />AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads and Atlassian have<br />none; Slack's and<br />GitHub's per-seat URLs are in each Seat's status. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `webhookURL` _string_ | webhookURL is the company-wide URL the vendor delivers webhooks to,<br />when the company is exposed and the vendor has one:<br /><publicBaseURL>/webhooks/<vendor> for GitHub, GitLab, Jira,<br />Confluence (a Data Center instance's; Confluence Cloud delivers to<br /><webhookURL>/<event>, a hook the engine registers per event) and<br />Datadog. Slack, Cloudflare, Expo, DigitalOcean, Scaleway, AWS,<br />Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,<br />AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads and Atlassian have<br />none; Slack's and<br />GitHub's per-seat URLs are in each Seat's status. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
 
 #### IssueReportsSettings
@@ -4221,7 +4220,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `kind` _[SeatCredentialKind](#seatcredentialkind)_ | kind is the integration whose seat credential the server reads.<br />Crewlet's `kind`. |  | Enum: [Atlassian Cloudflare Datadog DigitalOcean Expo GitHub GitLab GoogleCloud Mattermost Scaleway Slack] <br />Required: \{\} <br /> |
+| `kind` _[SeatCredentialKind](#seatcredentialkind)_ | kind is the integration whose seat credential the server reads.<br />Crewlet's `kind`. |  | Enum: [Atlassian Cloudflare Datadog DigitalOcean Expo GitHub GitLab GoogleCloud Scaleway Slack] <br />Required: \{\} <br /> |
 | `field` _[SeatCredentialField](#seatcredentialfield)_ | field is which of the account's credentials: an Atlassian account's<br />Token or Email, a Scaleway key's SecretKey or AccessKey. Unset is the<br />integration's credential itself, an Atlassian account's Token or a<br />Scaleway key's SecretKey. Crewlet's `field`. |  | Enum: [Token Email SecretKey AccessKey] <br />Optional: \{\} <br /> |
 | `key` _string_ | key is the variable (Stdio) or header (HTTP) the server reads it<br />under, which the server's transport decides. Crewlet's `key`. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9!#$%&'*+.^_\|~-]+$` <br />Required: \{\} <br /> |
 | `prefix` _string_ | prefix is text the value follows, such as "Bearer " for an<br />Authorization header. Crewlet's `prefix`. |  | MaxLength: 32 <br />MinLength: 1 <br />Optional: \{\} <br /> |
@@ -4314,7 +4313,7 @@ _Appears in:_
 | `headers` _[MCPHeader](#mcpheader) array_ | headers are sent with every request to an HTTP server, shared by every<br />instance; per-seat values belong in a Seat's or a Unit's spec.mcp.<br />Header names are case-insensitive, so names must differ in more than<br />case. Crewlet's `headers`, a credential position. |  | MaxItems: 32 <br />Optional: \{\} <br /> |
 | `oauth` _[MCPOAuth](#mcpoauth)_ | oauth signs the company in to an HTTP server with OAuth, for a server<br />that takes no static token: the engine sends the access token it is<br />granted in the Authorization header of every request, and has a new<br />one before it runs out, on every pod that runs the server. Its grant<br />says how the engine is granted access. With AuthorizationCode, the<br />default, the engine registers at the server's authorization server as<br />its client says and a person signs in once from the server's page in<br />the engine's dashboard: until somebody signs in, and again once the<br />vendor refuses to renew the grant, the engine starts no instance of<br />the server and reports it as needing a sign-in, so its tools go<br />unserved, and a grant is sent only to the address it was issued for,<br />so a changed url waits for a sign-in at the new address. With<br />ClientCredentials the engine signs in as the company's own client, a<br />service identity, whenever it needs an access token: nobody signs in,<br />the server starts at once, and a vendor that refuses the client's<br />credentials fails the server's instances, which report the refusal.<br />One grant for the whole company, so only for a server whose shared is<br />true, and never beside an Authorization header in headers, which the<br />sign-in sends itself, nor beside a header named oauth.client_secret,<br />the key the engine's dashboard stores the client's secret under. No<br />executor's box is given such a server: a Seat's<br />spec.sandbox.mcpServerRefs naming it holds the company's document,<br />since a box is handed a server's credentials once, at its launch,<br />and cannot renew the access token, so the box reaches the server's<br />tools through its tool bridge instead. Crewlet's `oauth`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `optionalKeys` _string array_ | optionalKeys names the keys whose value may go missing: variables of env<br />(Stdio) or headers (HTTP), and the values every Seat and Unit gives the<br />server in spec.mcp, which land in the same environment or the same headers.<br />Crewlet starts a server only once every value it is started with has one, so<br />a value read from a Secret that does not exist, holds no such key or holds<br />an empty value keeps the server from starting. Under a key listed here, such<br />a value is left out instead, whole: the server starts without the variable,<br />or its requests go without the header, as Kubernetes starts a container<br />without an optional secretKeyRef. A missing Secret or key under one is then<br />no failure of the references of the object that gives the value, and holds<br />nothing back. Under the Enforce policy the operator also takes the value it<br />pushed for it out of the engine's secret store, and has the engine read the<br />store again whether or not the document can be applied, so the server is not<br />started again with a deleted Secret's value, but by a revision the engine<br />runs that reads the key as required (one from before the key was listed) or<br />whose reading the operator does not know (another document somebody else<br />activated), which keeps the value until the next document runs, and that one<br />is activated once with it and at once again without it; a Secret key that is<br />also read where it is required holds the document while it is missing, and<br />keeps the value it had in a revision the engine runs that requires it too<br />until the document applies. A Seat's or a Unit's value for a key replaces<br />the server's whole, so one that goes missing leaves the key out rather than<br />handing the server's own value back; and a provisioned value an Integration<br />mints for a seat is waited for whatever this says. Every entry must name a<br />key at least one value read from a Secret, or provisioned, is written under,<br />here or in a Seat's or a Unit's spec.mcp for this server: one under which<br />every value is a literal, which is never missing, or no value at all, leaves<br />nothing out and holds the document (ResolvedRefs=False with<br />OptionalKeyUnused), as Crewlet refuses it. A Stdio server's keys are<br />compared as written, an HTTP server's without case, as headers are.<br />Crewlet's `optional_keys`. |  | MaxItems: 32 <br />items:MaxLength: 128 <br />items:MinLength: 1 <br />items:Pattern: `^[A-Za-z0-9!#$%&'*+.^_\|~-]+$` <br />Optional: \{\} <br /> |
-| `seatCredentials` _[MCPSeatCredential](#mcpseatcredential) array_ | seatCredentials declare which integration's per-seat credential the<br />server reads, and under which variable (Stdio) or header (HTTP), so<br />the engine gives each seat's instance that seat's own credential: the<br />one it minted for the seat's account, or the one the Seat hands in<br />for an integration it does not provision. Unset, a server the engine<br />recognises by its command or address (glab mcp serve, slack-mcp-server,<br />mcp-server-mattermost, mcp-atlassian, GitHub's and Datadog's remote<br />servers) reads what the engine knows it reads; a declaration replaces<br />that. A shared server reads none. A server that reads one reaches the<br />agent seats that are on at its integration<br />(spec.integrations.<vendor>.enabled, where Jira and Confluence are<br />Atlassian's) and takes no access. Crewlet's `seat_credentials`. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
+| `seatCredentials` _[MCPSeatCredential](#mcpseatcredential) array_ | seatCredentials declare which integration's per-seat credential the<br />server reads, and under which variable (Stdio) or header (HTTP), so<br />the engine gives each seat's instance that seat's own credential: the<br />one it minted for the seat's account, or the one the Seat hands in<br />for an integration it does not provision. Unset, a server the engine<br />recognises by its command or address (glab mcp serve, slack-mcp-server,<br />mcp-atlassian, GitHub's and Datadog's remote servers) reads what the engine knows it reads; a declaration replaces<br />that. A shared server reads none. A server that reads one reaches the<br />agent seats that are on at its integration<br />(spec.integrations.<vendor>.enabled, where Jira and Confluence are<br />Atlassian's) and takes no access. Crewlet's `seat_credentials`. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `toolPrefix` _string_ | toolPrefix is put in front of each of the server's tool names, to keep<br />them apart from another server's. Every harness puts a prefix of its<br />own in front of that before its model sees the tool, and a model takes<br />a tool name of at most 64 characters of letters, digits, _ and -, so<br />Crewlet offers a tool only where its prefixed name holds those alone<br />and is at most 50 characters long, what the longest such harness prefix<br />leaves; it never shortens one. A prefix of at most 49 leaves room for a<br />name. Crewlet's `tool_prefix`. |  | MaxLength: 49 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9_-]+$` <br />Optional: \{\} <br /> |
 | `toolAnnotations` _[MCPToolAnnotations](#mcptoolannotations) array_ | toolAnnotations correct the hints individual tools advertise.<br />Crewlet's `tool_annotations`. |  | MaxItems: 128 <br />Optional: \{\} <br /> |
 | `tools` _[MCPTools](#mcptools)_ | tools sets the level each of the server's tools runs at: default for<br />every tool, levels for one tool by the server's own name. A Blocked<br />tool is never offered to an agent, a call to a tool at Approve waits for<br />a person's answer, and a Seat's sandbox may list only a server whose<br />every tool runs at Allow. autoAcceptChanges accepts each change to the<br />server's tools without a review. Unset, a tool the server marks<br />read-only runs at Allow and every other tool at Approve, and each change<br />waits for a review. Crewlet's `tools`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -4529,104 +4528,6 @@ _Appears in:_
 | `Enforce` | ManagementPolicyEnforce makes the operator the document's only<br />writer. The engine refuses every other credential a change to the<br />document (403 config_managed), the published access token and a person<br />signed in at its dashboard included, and its dashboard shows the<br />document read-only; a revision made some other way all the same (the<br />engine's own writes, or one made before the data pod restarted onto the<br />policy) is reported and overwritten.<br /> |
 | `Observe` | ManagementPolicyObserve renders and compares, and never writes; a<br />difference is reported only. The engine's own users may change the<br />document.<br /> |
 | `Seed` | ManagementPolicySeed writes the document once, into an engine that<br />has none, and then leaves it to the engine and its dashboard, whose<br />users may change it. Changes to the Company's children are ignored<br />afterwards and say so in their status.<br /> |
-
-
-#### MattermostEngineProvisioning
-
-
-
-MattermostEngineProvisioning is how the engine provisions the seats'
-Mattermost bots under provisioning Engine. It maps onto Crewlet's
-integrations.mattermost.provisioning: for each agent seat whose
-spec.integrations.mattermost.botToken is provisioned, the engine creates a
-bot, adds it to the team and the channels, and mints its token into that
-value.
-
-
-
-_Appears in:_
-- [MattermostIntegration](#mattermostintegration)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `adminTokenSecretRef` _[SecretKeyReference](#secretkeyreference)_ | adminTokenSecretRef is the Secret key holding a system<br />administrator's personal access token, which creates and disables the<br />bots. Crewlet's `admin_token`, a credential position. |  | Required: \{\} <br /> |
-| `usernamePrefix` _string_ | usernamePrefix is put before each seat's handle to form its bot's<br />username, for a server shared with people. Crewlet's<br />`username_prefix`. |  | MaxLength: 32 <br />MinLength: 1 <br />Pattern: `^[a-z0-9._-]+$` <br />Optional: \{\} <br /> |
-| `channels` _string array_ | channels are channels, by name (the URL slug), every bot joins: a bot<br />hears only the channels it is in. Crewlet's `channels`. |  | MaxItems: 64 <br />items:MaxLength: 64 <br />items:MinLength: 1 <br />items:Pattern: `^[a-z0-9][a-z0-9_-]*$` <br />Optional: \{\} <br /> |
-| `displayNameSuffix` _string_ | displayNameSuffix is put after each bot's display name, such as<br />" (AI)", to tell agents from people at a glance. Crewlet's<br />`display_name_suffix`. |  | MaxLength: 64 <br />MinLength: 1 <br />Optional: \{\} <br /> |
-
-
-#### MattermostIntegration
-
-
-
-MattermostIntegration turns Mattermost on for a company. It maps onto
-Crewlet's integrations.mattermost. Mattermost delivers no webhook the engine
-can use: the engine holds a websocket per seat's bot instead, so the
-integration needs no public address. Each seat's bot is in its Seat's
-spec.integrations.mattermost.
-
-
-
-_Appears in:_
-- [IntegrationSpec](#integrationspec)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `url` _string_ | url is the address the engine reaches the server at, such as<br />https://chat.example.com: each seat's websocket, the REST calls and<br />the bots' provisioning go to it. It need not be the server's Site URL,<br />which people browse and from which Mattermost builds its links; the<br />engine builds none from url. Any route to the server serves, such as<br />its in-cluster Service: the engine's websockets carry no Origin<br />header, so Mattermost's origin check, which holds a browser to the<br />Site URL, never applies to them. The server has to answer its API at<br />url without a redirect, which neither the engine nor the seats'<br />Mattermost tool server, given the same address as its MATTERMOST_URL,<br />follows: on the scheme that address is served on, and at the Site<br />URL's path, outside which Mattermost redirects every request.<br />Crewlet's `url`. |  | MaxLength: 2048 <br />MinLength: 1 <br />Required: \{\} <br /> |
-| `team` _string_ | team is the team, by name (the URL slug), the bots belong to.<br />Crewlet's `team`. |  | MaxLength: 64 <br />MinLength: 1 <br />Pattern: `^[a-z0-9][a-z0-9_-]*$` <br />Required: \{\} <br /> |
-| `typingStatus` _[WorkingStatus](#workingstatus)_ | typingStatus is when a seat shows that it is typing. Unset takes<br />Crewlet's default, Always; each indicator costs a request every few<br />seconds while the seat works. Crewlet's `typing_status`. |  | Enum: [Always Addressed] <br />Optional: \{\} <br /> |
-| `engineProvisioning` _[MattermostEngineProvisioning](#mattermostengineprovisioning)_ | engineProvisioning is how the engine creates the seats' bots.<br />Required with provisioning Engine, and not allowed with External. |  | Optional: \{\} <br /> |
-
-
-#### MattermostRole
-
-_Underlying type:_ _string_
-
-MattermostRole is a role or permission of a Mattermost account, under the
-identifier Mattermost's API takes (SystemUser is `system_user`, the Member
-role; SystemPostAllPublic is `system_post_all_public`, post:channels;
-SystemPostAll is `system_post_all`, post:all; SystemAdmin is
-`system_admin`, System Admin).
-
-_Validation:_
-- Enum: [SystemUser SystemPostAllPublic SystemPostAll SystemAdmin]
-
-_Appears in:_
-- [MattermostSeatIntegration](#mattermostseatintegration)
-
-| Field | Description |
-| --- | --- |
-| `SystemUser` | MattermostSystemUser is Member, the role every account holds.<br /> |
-| `SystemPostAllPublic` | MattermostSystemPostAllPublic is post:channels: post in every public<br />channel, a member or not.<br /> |
-| `SystemPostAll` | MattermostSystemPostAll is post:all: post in every channel, private<br />ones and direct messages included.<br /> |
-| `SystemAdmin` | MattermostSystemAdmin is System Admin, which grants every other<br />administration privilege of the server too.<br /> |
-
-
-#### MattermostSeatIntegration
-
-
-
-MattermostSeatIntegration is a seat's own Mattermost bot. It maps onto
-Crewlet's role integrations.mattermost and needs the company's Mattermost
-Integration. One credential covers everything the bot does: the websocket
-the engine listens on, its REST calls, and the Mattermost tool server.
-Under the Integration's provisioning Engine the engine creates the bot,
-gives it the roles and the channels, and mints its token; under External
-the bot is made outside the engine, and the engine reports its access as
-managed outside Crewlet.
-
-
-
-_Appears in:_
-- [SeatIntegrations](#seatintegrations)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `enabled` _boolean_ | enabled is whether the seat is on Mattermost. False keeps the bot,<br />which the engine deactivates and whose tokens it revokes. Crewlet's<br />`enabled`. |  | Required: \{\} <br /> |
-| `roles` _[MattermostRole](#mattermostrole) array_ | roles are the bot account's roles: Member (SystemUser) alone, or<br />Member with one of post:channels, post:all and System Admin. Required<br />while the seat is on. Crewlet's `roles`. |  | Enum: [SystemUser SystemPostAllPublic SystemPostAll SystemAdmin] <br />MaxItems: 4 <br />MinItems: 1 <br />Optional: \{\} <br /> |
-| `channels` _string array_ | channels are the channels, by name (the URL slug), the bot is a<br />member of: it hears only the channels it is in. Where the Integration<br />lists engineProvisioning channels, each must be one of them: Crewlet<br />refuses another, which the engine's dry run reports as Invalid on the<br />Seat. Crewlet's `channels`. |  | MaxItems: 64 <br />items:MaxLength: 64 <br />items:MinLength: 1 <br />items:Pattern: `^[a-z0-9][a-z0-9_-]*$` <br />Optional: \{\} <br /> |
-| `botToken` _[SecretValueSource](#secretvaluesource)_ | botToken is the Secret key holding the personal access token of a bot<br />made outside the engine, under a Mattermost Integration with<br />provisioning External. Under provisioning Engine leave it unset: the<br />engine creates the bot and mints its token, which no document names,<br />and refuses one given here. The Secret key is the seat's alone:<br />Crewlet refuses one another seat or a company block names too.<br />Crewlet's `bot_token`, a credential position. |  | Optional: \{\} <br /> |
-| `username` _string_ | username is the bot's username, for a bot that exists under a name<br />other than the seat's handle (with the Integration's<br />engineProvisioning.usernamePrefix before it). Crewlet's `username`. |  | MaxLength: 64 <br />MinLength: 1 <br />Pattern: `^[a-z0-9][a-z0-9._-]*$` <br />Optional: \{\} <br /> |
 
 
 #### MetaAdsIdentity
@@ -5071,8 +4972,8 @@ _Appears in:_
 
 
 ProvisionedCredential is one of a seat's credentials the engine mints: an
-Integration with provisioning Engine (GitLab, Mattermost, Datadog,
-Cloudflare, Scaleway, Atlassian) makes the seat's account at the vendor, mints the account's
+Integration with provisioning Engine (GitLab, Datadog, Cloudflare,
+Scaleway, Atlassian) makes the seat's account at the vendor, mints the account's
 credential, and seals it in the engine's own secret store under a name the
 engine gives it for the seat, `<VENDOR>_<FIELD>_<HANDLE>`, such as
 GITLAB_TOKEN_ANA. At Expo a person makes the seat's robot and pastes its
@@ -5091,8 +4992,8 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `vendor` _[ProvisionedVendor](#provisionedvendor)_ | vendor is the vendor whose account the credential is of. |  | Enum: [GitLab Mattermost Datadog Cloudflare Expo DigitalOcean Scaleway Atlassian] <br />Required: \{\} <br /> |
-| `field` _[ProvisionedField](#provisionedfield)_ | field is which of the account's credentials. |  | Enum: [Token Email AppKey BotToken APIToken SecretKey AccessKey] <br />Required: \{\} <br /> |
+| `vendor` _[ProvisionedVendor](#provisionedvendor)_ | vendor is the vendor whose account the credential is of. |  | Enum: [GitLab Datadog Cloudflare Expo DigitalOcean Scaleway Atlassian] <br />Required: \{\} <br /> |
+| `field` _[ProvisionedField](#provisionedfield)_ | field is which of the account's credentials. |  | Enum: [Token Email AppKey APIToken SecretKey AccessKey] <br />Required: \{\} <br /> |
 
 
 #### ProvisionedField
@@ -5101,11 +5002,11 @@ _Underlying type:_ _string_
 
 ProvisionedField is one credential the engine mints for a seat's account at
 a vendor. It maps onto the field in the engine's own name for it (Token is
-`TOKEN`, Email `EMAIL`, AppKey `APP_KEY`, BotToken `BOT_TOKEN`, APIToken
-`API_TOKEN`, SecretKey `SECRET_KEY`, AccessKey `ACCESS_KEY`).
+`TOKEN`, Email `EMAIL`, AppKey `APP_KEY`, APIToken `API_TOKEN`, SecretKey
+`SECRET_KEY`, AccessKey `ACCESS_KEY`).
 
 _Validation:_
-- Enum: [Token Email AppKey BotToken APIToken SecretKey AccessKey]
+- Enum: [Token Email AppKey APIToken SecretKey AccessKey]
 
 _Appears in:_
 - [ProvisionedCredential](#provisionedcredential)
@@ -5115,7 +5016,6 @@ _Appears in:_
 | `Token` |  |
 | `Email` |  |
 | `AppKey` |  |
-| `BotToken` |  |
 | `APIToken` |  |
 | `SecretKey` | SecretKey is an API key's secret, and AccessKey the identifier that<br />names it: Scaleway's scw CLI reads both.<br /> |
 | `AccessKey` |  |
@@ -5128,11 +5028,11 @@ _Underlying type:_ _string_
 ProvisionedVendor is a vendor whose seat accounts the engine creates, under
 an Integration with provisioning Engine. It maps onto the vendor's name in
 the engine's own name for a credential it mints (GitLab is `gitlab`,
-Mattermost `mattermost`, Datadog `datadog`, Cloudflare `cloudflare`, Expo
-`expo`, DigitalOcean `digitalocean`, Scaleway `scaleway`, Atlassian `atlassian`).
+Datadog `datadog`, Cloudflare `cloudflare`, Expo `expo`, DigitalOcean
+`digitalocean`, Scaleway `scaleway`, Atlassian `atlassian`).
 
 _Validation:_
-- Enum: [GitLab Mattermost Datadog Cloudflare Expo DigitalOcean Scaleway Atlassian]
+- Enum: [GitLab Datadog Cloudflare Expo DigitalOcean Scaleway Atlassian]
 
 _Appears in:_
 - [ProvisionedCredential](#provisionedcredential)
@@ -5140,7 +5040,6 @@ _Appears in:_
 | Field | Description |
 | --- | --- |
 | `GitLab` |  |
-| `Mattermost` |  |
 | `Datadog` |  |
 | `Cloudflare` |  |
 | `Expo` |  |
@@ -5670,9 +5569,9 @@ Crewlet's role `contact`, one field for each of its keys but one (below).
 
 Crewlet refuses two seats that claim one account, so a Seat claiming an
 account another Seat of the company already claims is reported as a
-Conflict. Each field is compared as Crewlet compares it: githubLogin,
-gitlabUsername and mattermostUsername without case, as GitHub, GitLab and
-Mattermost compare them; slackUserID and atlassianAccount exactly.
+Conflict. Each field is compared as Crewlet compares it: githubLogin and
+gitlabUsername without case, as GitHub and GitLab compare them;
+slackUserID and atlassianAccount exactly.
 
 _Validation:_
 - MinProperties: 1
@@ -5683,7 +5582,6 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `slackUserID` _string_ | slackUserID is the person's Slack member id, such as U0123ABCD.<br />Crewlet's `slack_user_id`. |  | MaxLength: 64 <br />MinLength: 1 <br />Pattern: `^[A-Z0-9]+$` <br />Optional: \{\} <br /> |
-| `mattermostUsername` _string_ | mattermostUsername is the person's username on the company's<br />Mattermost, such as jane.doe, written without the @: the name an<br />agent mentions them by and opens a direct message with, and the<br />sender an inbound post is attributed by. Crewlet's<br />`mattermost_user_id`, which holds the username despite its name, and<br />never the 26-character user id. Mattermost's own rule for a username<br />holds it: lowercase letters, digits, '.', '-' and '_', at most 64<br />characters, and none of the names Mattermost reserves (all, channel,<br />matterbot, system) nor here: a mention of all, channel or here<br />notifies the whole channel rather than the person. |  | MaxLength: 64 <br />MinLength: 1 <br />Pattern: `^[a-z0-9._-]+$` <br />Optional: \{\} <br /> |
 | `atlassianAccount` _string_ | atlassianAccount is the person's identity on the company's Jira and<br />Confluence, one value for both: their account id on Atlassian Cloud,<br />such as 557058:f58131cb-b67d-43c7-b30d-6b58d40bd077 and never their<br />email address, and their username on a Data Center instance, such as<br />jane.doe. Webhooks name the person by it, so it attributes what they do<br />there to their seat, and agents assign and mention them by it.<br />Crewlet's `atlassian_account_id`, which holds the username on Data<br />Center despite its name. Any value up to 255 characters without<br />whitespace is taken, since a Data Center username may hold almost any<br />character. Where the company reaches Jira or Confluence on Atlassian<br />Cloud, a value outside the form of an account id (letters, digits,<br />'_', '\|', ':' and '-', at most 128 characters) is applied and reported<br />on the Seat as ResolvedRefs=False with the reason NotAnAccountID. |  | MaxLength: 255 <br />MinLength: 1 <br />Pattern: `^\S+$` <br />Optional: \{\} <br /> |
 | `githubLogin` _string_ | githubLogin is the person's GitHub login. Crewlet's `github_login`. |  | MaxLength: 39 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9-]+$` <br />Optional: \{\} <br /> |
 | `gitlabUsername` _string_ | gitlabUsername is the person's GitLab username, written without the<br />@: assignments, review requests, mentions, and the sender an inbound<br />webhook is attributed by. Crewlet's `gitlab_username`. GitLab's own<br />rule for a username's form holds it: letters, digits, '_', '-' and<br />'.', at most 255 characters, not starting with '-' and not ending<br />with '.'. |  | MaxLength: 255 <br />MinLength: 1 <br />Pattern: `^([A-Za-z0-9_.][A-Za-z0-9_.-]*[A-Za-z0-9_-]\|[A-Za-z0-9_])$` <br />Optional: \{\} <br /> |
@@ -5721,11 +5619,10 @@ SeatCredentialKind is an integration whose per-seat credential a tool
 server can read. It maps onto Crewlet's seat_credentials[].kind (Atlassian
 is `atlassian`, Cloudflare `cloudflare`, Datadog `datadog`, DigitalOcean
 `digitalocean`, Expo `expo`, GitHub `github`, GitLab `gitlab`, GoogleCloud
-`google_cloud`, Mattermost `mattermost`, Scaleway `scaleway`, Slack
-`slack`).
+`google_cloud`, Scaleway `scaleway`, Slack `slack`).
 
 _Validation:_
-- Enum: [Atlassian Cloudflare Datadog DigitalOcean Expo GitHub GitLab GoogleCloud Mattermost Scaleway Slack]
+- Enum: [Atlassian Cloudflare Datadog DigitalOcean Expo GitHub GitLab GoogleCloud Scaleway Slack]
 
 _Appears in:_
 - [MCPSeatCredential](#mcpseatcredential)
@@ -5740,7 +5637,6 @@ _Appears in:_
 | `GitHub` |  |
 | `GitLab` |  |
 | `GoogleCloud` |  |
-| `Mattermost` |  |
 | `Scaleway` |  |
 | `Slack` |  |
 
@@ -5807,7 +5703,6 @@ _Appears in:_
 | `slack` _[SlackSeatIntegration](#slackseatintegration)_ | slack is the seat's own Slack app. |  | Optional: \{\} <br /> |
 | `github` _[GitHubSeatIntegration](#githubseatintegration)_ | github is the seat's identity and access on GitHub. |  | Optional: \{\} <br /> |
 | `gitlab` _[GitLabSeatIntegration](#gitlabseatintegration)_ | gitlab is the seat's account and access on GitLab. |  | Optional: \{\} <br /> |
-| `mattermost` _[MattermostSeatIntegration](#mattermostseatintegration)_ | mattermost is the seat's own Mattermost bot. |  | Optional: \{\} <br /> |
 | `jira` _[JiraSeatIntegration](#jiraseatintegration)_ | jira is the seat's access on Jira. |  | Optional: \{\} <br /> |
 | `confluence` _[ConfluenceSeatIntegration](#confluenceseatintegration)_ | confluence is the seat's access on Confluence. |  | Optional: \{\} <br /> |
 | `datadog` _[DatadogSeatIntegration](#datadogseatintegration)_ | datadog is the seat's service account on Datadog. |  | Optional: \{\} <br /> |
@@ -6152,7 +6047,7 @@ _Appears in:_
 | `tokenBudget` _[TokenBudget](#tokenbudget)_ | tokenBudget caps the tokens this seat may spend per window, on top of<br />the Company's caps. Crewlet refuses a window below<br />turn_engine.executor_min_budget_tokens (65000 unless the Company's<br />spec.engineConfig sets turn_engine) on an Agent seat: an executor<br />launch needs that much of the window left, so the seat would never<br />launch one. The refusal comes from the engine's dry run, Invalid on<br />the Seat. Crewlet's `token_budget`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `llm` _[SeatLLM](#seatllm)_ | llm is the model providers the seat runs on. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `learningEnabled` _boolean_ | learningEnabled overrides the company's learning setting for this<br />seat: false stops reflection after the seat's turns. Unset inherits.<br />Crewlet's `learning_enabled`. |  | Optional: \{\} <br /> |
-| `mcp` _[MCPCredentials](#mcpcredentials) array_ | mcp are the seat's own tool-server credentials, which make it act as<br />itself on each server, and its own settings, such as the channel cache<br />of slack-mcp-server, which no other seat may share. They are merged<br />over its unit's, per variable. One entry per server, keyed by its<br />name. A credential of a vendor the engine provisions for the company<br />(GitLab or Mattermost under provisioning Engine, Datadog, Cloudflare,<br />Expo, Scaleway, Google Cloud, an Atlassian organization) is never given here: the<br />engine hands the seat's own to that vendor's server itself, and refuses<br />one given here, which the engine's dry run reports as Invalid on the<br />Seat. A credential given here is the seat's alone: Crewlet refuses a<br />Secret key another seat or an Integration names too. An entry holds<br />values for a server that reaches the seat (the MCPServer's access) and<br />grants nothing: one for a server that does not reach it is refused the<br />same way, unless the server is named github, gitlab, datadog,<br />atlassian, jira or confluence, which Crewlet reads itself. Crewlet's<br />`mcp_env`, a credential position. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+| `mcp` _[MCPCredentials](#mcpcredentials) array_ | mcp are the seat's own tool-server credentials, which make it act as<br />itself on each server, and its own settings, such as the channel cache<br />of slack-mcp-server, which no other seat may share. They are merged<br />over its unit's, per variable. One entry per server, keyed by its<br />name. A credential of a vendor the engine provisions for the company<br />(GitLab under provisioning Engine, Datadog, Cloudflare,<br />Expo, Scaleway, Google Cloud, an Atlassian organization) is never given here: the<br />engine hands the seat's own to that vendor's server itself, and refuses<br />one given here, which the engine's dry run reports as Invalid on the<br />Seat. A credential given here is the seat's alone: Crewlet refuses a<br />Secret key another seat or an Integration names too. An entry holds<br />values for a server that reaches the seat (the MCPServer's access) and<br />grants nothing: one for a server that does not reach it is refused the<br />same way, unless the server is named github, gitlab, datadog,<br />atlassian, jira or confluence, which Crewlet reads itself. Crewlet's<br />`mcp_env`, a credential position. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 | `mcpLimits` _[MCPLimit](#mcplimit) array_ | mcpLimits narrow the tool servers granted to this seat: a server<br />turned off for it, a tool held at Approve or Blocked. One entry per<br />server, keyed by its name. They never widen a grant: the seat is held<br />to the strictest of its own limits, every enclosing unit's and the<br />MCPServer's own. Agent seats only. Crewlet's `mcp_limits`, which the<br />engine lets the seat's lead narrow and only an administrator lift. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 | `sandbox` _[SeatSandbox](#seatsandbox)_ | sandbox is the seat's own settings for its executor's box, which runs<br />whether or not it is set. Unset takes the Company's spec.sandbox alone.<br />Agent seats only. Crewlet's `sandbox`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `placement` _[SeatPlacement](#seatplacement)_ | placement is where the seat runs. Unset runs it in the Company's<br />spec.topology.defaultSeatPool. |  | Optional: \{\} <br /> |
@@ -6162,7 +6057,7 @@ _Appears in:_
 | `integrations` _[SeatIntegrations](#seatintegrations)_ | integrations is the seat's own identity on the company's<br />integrations. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `project` _string_ | project is the tracker project a seat outside every unit owns, by its<br />key; a seat in a unit takes its unit's. Crewlet requires a container<br />key to be an upper-case letter followed by 1 to 9 upper-case letters or<br />digits, such as LEAD. Crewlet's `project`. |  | MaxLength: 10 <br />MinLength: 2 <br />Pattern: `^[A-Z][A-Z0-9]\{1,9\}$` <br />Optional: \{\} <br /> |
 | `space` _string_ | space is the knowledge container a seat outside every unit owns, by<br />its key, which follows the same rule as project; a seat in a unit<br />takes its unit's. Crewlet's `space`. |  | MaxLength: 10 <br />MinLength: 2 <br />Pattern: `^[A-Z][A-Z0-9]\{1,9\}$` <br />Optional: \{\} <br /> |
-| `contact` _[SeatContact](#seatcontact)_ | contact is how agents reach the person in a Human seat on a vendor's<br />chat surface or tool, and how what the person does there reaches the<br />engine as theirs. It applies to Human seats only, and is optional: a<br />person who works only through the engine's dashboard has no account to<br />name, and signs in on the seat through the engine's own identity<br />directory. On a company that talks on Slack or Mattermost (an<br />Integration of either, or a seat's Slack app) the engine warns of a<br />Human seat with no account there, a slackUserID or a<br />mattermostUsername, since nothing addressed to it there reaches<br />anybody; a GitHub, GitLab or Atlassian account does not count, and the<br />operator records the warning as an EngineWarnings event on the<br />Company. On Chatlet, which a company with neither talks on, the person<br />reads the rooms on the dashboard as their seat, and nothing is warned. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `contact` _[SeatContact](#seatcontact)_ | contact is how agents reach the person in a Human seat on a vendor's<br />chat surface or tool, and how what the person does there reaches the<br />engine as theirs. It applies to Human seats only, and is optional: a<br />person who works only through the engine's dashboard has no account to<br />name, and signs in on the seat through the engine's own identity<br />directory. On a company that talks on Slack (a Slack Integration, or a<br />seat's Slack app) the engine warns of a Human seat with no slackUserID,<br />since nothing addressed to it there reaches anybody; a GitHub, GitLab<br />or Atlassian account does not count, and the operator records the<br />warning as an EngineWarnings event on the Company. On Chatlet, which a<br />company without Slack talks on, the person reads the rooms on the<br />dashboard as their seat, and nothing is warned. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `availability` _string_ | availability tells colleagues of a Human seat when to expect an<br />answer, such as "CET business hours". Crewlet's `availability`. |  | MaxLength: 256 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
 
@@ -6258,7 +6153,6 @@ _Appears in:_
 - [GoogleOAuthClient](#googleoauthclient)
 - [HarnessAuth](#harnessauth)
 - [JiraIntegration](#jiraintegration)
-- [MattermostEngineProvisioning](#mattermostengineprovisioning)
 - [MetaAdsIntegration](#metaadsintegration)
 - [ScalewayIntegration](#scalewayintegration)
 - [SeatCredentialSource](#seatcredentialsource)
@@ -6309,7 +6203,6 @@ _Appears in:_
 - [MCPEnvVar](#mcpenvvar)
 - [MCPHeader](#mcpheader)
 - [MCPOAuth](#mcpoauth)
-- [MattermostSeatIntegration](#mattermostseatintegration)
 - [SandboxEnvVar](#sandboxenvvar)
 - [SandboxFile](#sandboxfile)
 - [SecretEnvVar](#secretenvvar)
@@ -6650,7 +6543,7 @@ _Appears in:_
 | `leadRef` _[LocalObjectReference](#localobjectreference)_ | leadRef names the Seat that leads the unit. Unset inherits the<br />parent's lead. Crewlet's `lead`. |  | Optional: \{\} <br /> |
 | `purpose` _string_ | purpose is what the unit is for. Crewlet's `purpose`. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `goals` _string array_ | goals are what the unit is working toward. Crewlet's `goals`. |  | MaxItems: 32 <br />items:MaxLength: 1024 <br />items:MinLength: 1 <br />Optional: \{\} <br /> |
-| `channel` _string_ | channel is the unit's channel on the company's chat surface, by name,<br />such as platform; child units without one inherit it. On Chatlet, the<br />engine's own chat and the surface of a company that declares no<br />Mattermost or Slack Integration, each channel a unit names is a room<br />whose members follow the org chart. Crewlet takes lowercase letters,<br />digits, - and _, starting with a letter or a digit, up to 64<br />characters: the name itself, never #platform or a vendor's channel id.<br />On Chatlet a room belongs to one unit, so Crewlet refuses a second unit<br />naming the same channel; a child unit that should share its parent's<br />room names none. Crewlet's `channel`. |  | MaxLength: 64 <br />MinLength: 1 <br />Pattern: `^[a-z0-9][a-z0-9_-]\{0,63\}$` <br />Optional: \{\} <br /> |
+| `channel` _string_ | channel is the unit's channel on the company's chat surface, by name,<br />such as platform; child units without one inherit it. On Chatlet, the<br />engine's own chat and the surface of a company that declares no Slack<br />Integration, each channel a unit names is a room<br />whose members follow the org chart. Crewlet takes lowercase letters,<br />digits, - and _, starting with a letter or a digit, up to 64<br />characters: the name itself, never #platform or a vendor's channel id.<br />On Chatlet a room belongs to one unit, so Crewlet refuses a second unit<br />naming the same channel; a child unit that should share its parent's<br />room names none. Crewlet's `channel`. |  | MaxLength: 64 <br />MinLength: 1 <br />Pattern: `^[a-z0-9][a-z0-9_-]\{0,63\}$` <br />Optional: \{\} <br /> |
 | `knowledge` _string array_ | knowledge are free-text references to knowledge the unit relies on.<br />They are not a read scope. Crewlet's `knowledge`. |  | MaxItems: 32 <br />items:MaxLength: 1024 <br />items:MinLength: 1 <br />Optional: \{\} <br /> |
 | `project` _string_ | project is the tracker project the unit files work in, by its key.<br />Crewlet requires a container key to be an upper-case letter followed<br />by 1 to 9 upper-case letters or digits, such as PLAT. Crewlet's<br />`project`. |  | MaxLength: 10 <br />MinLength: 2 <br />Pattern: `^[A-Z][A-Z0-9]\{1,9\}$` <br />Optional: \{\} <br /> |
 | `space` _string_ | space is the knowledge container the unit writes pages in, by its<br />key, which follows the same rule as project. Crewlet's `space`. |  | MaxLength: 10 <br />MinLength: 2 <br />Pattern: `^[A-Z][A-Z0-9]\{1,9\}$` <br />Optional: \{\} <br /> |
@@ -6847,12 +6740,11 @@ _Validation:_
 
 _Appears in:_
 - [ChatletSettings](#chatletsettings)
-- [MattermostIntegration](#mattermostintegration)
 - [SlackIntegration](#slackintegration)
 
 | Field | Description |
 | --- | --- |
 | `Always` | WorkingStatusAlways shows it on every turn a chat message started.<br /> |
-| `Addressed` | WorkingStatusAddressed shows it only when a person is plausibly<br />waiting on the seat: a direct message, a mention of it by name, and<br />on Slack or Mattermost a thread it is in because it was named there,<br />on Chatlet a reply in a thread it started or a person's message in a<br />unit's room that reached nobody else and so falls to it as the unit's<br />lead. Never a message it reached through a room-wide address, or only<br />by having spoken in the thread before.<br /> |
+| `Addressed` | WorkingStatusAddressed shows it only when a person is plausibly<br />waiting on the seat: a direct message, a mention of it by name, and<br />on Slack a thread it is in because it was named there,<br />on Chatlet a reply in a thread it started or a person's message in a<br />unit's room that reached nobody else and so falls to it as the unit's<br />lead. Never a message it reached through a room-wide address, or only<br />by having spoken in the thread before.<br /> |
 
 

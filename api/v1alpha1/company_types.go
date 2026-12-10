@@ -285,8 +285,8 @@ const (
 	// ChatChatlet is Chatlet, Crewlet's own chat: rooms the engine keeps, a
 	// room for each unit's channel, read on the dashboard.
 	ChatChatlet ChatBackend = "Chatlet"
-	// ChatVendor is the Slack or Mattermost the company's Integrations (or
-	// a seat's Slack app) connect it to.
+	// ChatVendor is the Slack the company's Slack Integration (or a seat's
+	// Slack app) connects it to.
 	ChatVendor ChatBackend = "Vendor"
 	// ChatNone is a company with no chat.
 	ChatNone ChatBackend = "None"
@@ -323,12 +323,12 @@ type ChatletSettings struct {
 
 // ChatSettings is which chat surface a company runs and the policy of
 // Chatlet. It maps onto Crewlet's chat block.
-// +kubebuilder:validation:XValidation:rule="!has(self.chatlet) || !has(self.backend) || self.backend == 'Chatlet'",message="chatlet applies to backend Chatlet only, or to no backend, which Crewlet derives Chatlet for a company with no Slack or Mattermost"
+// +kubebuilder:validation:XValidation:rule="!has(self.chatlet) || !has(self.backend) || self.backend == 'Chatlet'",message="chatlet applies to backend Chatlet only, or to no backend, which Crewlet derives Chatlet for a company with no Slack"
 // +kubebuilder:validation:MinProperties=1
 type ChatSettings struct {
 	// backend is which chat surface the company runs. Unset derives it, as
-	// Crewlet does: Vendor for a company with a Slack or Mattermost
-	// Integration or a seat with a Slack app, Chatlet for every other. So
+	// Crewlet does: Vendor for a company with a Slack Integration or a seat
+	// with a Slack app, Chatlet for every other. So
 	// there is no default here: a Chatlet written beside such an
 	// Integration, or a Vendor without one, is refused by the engine's dry
 	// run, reported on the Company, since a company's conversations cannot
@@ -1511,7 +1511,7 @@ type CompanySpec struct {
 	Diagnostics DiagnosticsSettings `json:"diagnostics,omitzero"`
 
 	// chat is which chat surface the company runs: Chatlet, Crewlet's own,
-	// unless it is connected to Slack or Mattermost. Crewlet's `chat`.
+	// unless it is connected to Slack. Crewlet's `chat`.
 	// +optional
 	Chat ChatSettings `json:"chat,omitzero"`
 

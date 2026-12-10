@@ -240,7 +240,7 @@ func TestSeatValidation(t *testing.T) {
 		{name: "a human seat with contact is accepted", mutate: asHuman(nothing)},
 		{
 			// A person who works only through the dashboard has no chat
-			// account to name; on Slack or Mattermost Crewlet advises
+			// account to name; on Slack Crewlet advises
 			// rather than refuses, and on Chatlet says nothing.
 			name:   "a human seat without contact is accepted",
 			mutate: func(s *v1.Seat) { s.Spec.Kind = v1.SeatKindHuman },
@@ -261,17 +261,12 @@ func TestSeatValidation(t *testing.T) {
 			name: "a human seat with every contact account is accepted",
 			mutate: asHuman(func(s *v1.Seat) {
 				s.Spec.Contact = v1.SeatContact{
-					SlackUserID:        "U0FOUNDER",
-					MattermostUsername: "jane.doe_2-x",
-					AtlassianAccount:   "557058:f58131cb-b67d-43c7-b30d-6b58d40bd077",
-					GitHubLogin:        "Jane-Founder",
-					GitLabUsername:     "Jane.Doe_2-x",
+					SlackUserID:      "U0FOUNDER",
+					AtlassianAccount: "557058:f58131cb-b67d-43c7-b30d-6b58d40bd077",
+					GitHubLogin:      "Jane-Founder",
+					GitLabUsername:   "Jane.Doe_2-x",
 				}
 			}),
-		},
-		{
-			name:   "a human seat reached on Mattermost alone is accepted",
-			mutate: asHuman(contactOnly(&v1.SeatContact{MattermostUsername: "jane"})),
 		},
 		{
 			name:   "a Slack member id in lowercase is refused",
@@ -287,43 +282,6 @@ func TestSeatValidation(t *testing.T) {
 			name:   "a GitHub login of 40 characters is refused",
 			mutate: asHuman(contactOnly(&v1.SeatContact{GitHubLogin: strings.Repeat("j", 40)})),
 			want:   "spec.contact.githubLogin: Too long",
-		},
-		{
-			// Mattermost lowercases every username, and Crewlet compares
-			// this one as written: a capital would match nobody's posts.
-			name:   "a Mattermost username with a capital is refused",
-			mutate: asHuman(contactOnly(&v1.SeatContact{MattermostUsername: "Jane"})),
-			want:   msgMattermostUsername,
-		},
-		{
-			name:   "a Mattermost username written as a mention is refused",
-			mutate: asHuman(contactOnly(&v1.SeatContact{MattermostUsername: "@jane"})),
-			want:   msgMattermostUsername,
-		},
-		{
-			name:   "a Mattermost username of 64 characters is accepted",
-			mutate: asHuman(contactOnly(&v1.SeatContact{MattermostUsername: strings.Repeat("j", 64)})),
-		},
-		{
-			name:   "a Mattermost username of 65 characters is refused",
-			mutate: asHuman(contactOnly(&v1.SeatContact{MattermostUsername: strings.Repeat("j", 65)})),
-			want:   "spec.contact.mattermostUsername: Too long",
-		},
-		{
-			name:   "a Mattermost username the platform reserves is refused",
-			mutate: asHuman(contactOnly(&v1.SeatContact{MattermostUsername: "channel"})),
-			want:   msgMattermostReserved,
-		},
-		{
-			// The server takes the name, but a mention of it is @here,
-			// which notifies everybody in the channel who is online.
-			name:   "a Mattermost username whose mention notifies the channel is refused",
-			mutate: asHuman(contactOnly(&v1.SeatContact{MattermostUsername: "here"})),
-			want:   msgMattermostReserved,
-		},
-		{
-			name:   "a Mattermost username that only contains a reserved one is accepted",
-			mutate: asHuman(contactOnly(&v1.SeatContact{MattermostUsername: "channel-ops"})),
 		},
 		{
 			name:   "an Atlassian Cloud account id of 24 hexadecimal digits is accepted",

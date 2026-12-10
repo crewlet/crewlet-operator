@@ -62,7 +62,7 @@ func companyCases() []companyCase {
 		{name: "github-minimal", advisories: agentsAlone},
 		{name: "platform-providers", advisories: with([]advisory{advisoryNoHumanSeat}, role0)},
 		{name: "platform-providers-off", advisories: agentsAlone},
-		{name: "secret-positions", advisories: with(agentsAlone, role0, role0, unitRole0)},
+		{name: "secret-positions", advisories: with(agentsAlone, unitRole0, unitRole0)},
 		{name: "harnesses", advisories: with(agentsAlone, role0, role0)},
 		{name: "opencode-executor", advisories: with(agentsAlone, role0, role0, role1)},
 		{name: "copilot-executor", advisories: with(agentsAlone, role0, role0)},
@@ -124,7 +124,7 @@ func TestEveryDocumentIsMigratedForSeatAccess(t *testing.T) {
 	want := []any{
 		VendorAdMob, VendorAdSense, VendorAppStoreConnect, VendorAppleAds, VendorAtlassian, VendorAWS, VendorCloudflare,
 		VendorDatadog, VendorDigitalOcean, VendorExpo, VendorGitHub, VendorGitLab, VendorGoogleAds, VendorGoogleAnalytics,
-		VendorGoogleCloud, VendorGooglePlay, VendorMattermost, VendorMetaAds, VendorScaleway, VendorSearchConsole,
+		VendorGoogleCloud, VendorGooglePlay, VendorMetaAds, VendorScaleway, VendorSearchConsole,
 		VendorSlack, kindSSH,
 	}
 	for _, c := range companyCases() {
@@ -207,22 +207,11 @@ func TestCompanyRefsAreExactlyThePointers(t *testing.T) {
 // TestCompanyEveryCredentialPosition names each credential position the API
 // covers and the Secret key (namespace/name[key]) the secret-positions case
 // fills it from, so a position that loses its reference, or renders
-// anything else, fails by name rather than as a golden diff. A position one
-// company cannot fill beside another is filled by the case elsewhere names.
+// anything else, fails by name rather than as a golden diff.
 func TestCompanyEveryCredentialPosition(t *testing.T) {
 	doc, err := Company(companyCaseNamed(t, "secret-positions").input(t))
 	if err != nil {
 		t.Fatal(err)
-	}
-	// A Mattermost bot's token from a Secret is a seat's under provisioning
-	// External alone, and the secret-positions case's Mattermost is the
-	// engine's, whose administrator token is a position too.
-	elsewhere := []struct {
-		company string
-		at      Path
-		key     string
-	}{
-		{caseAtlassian, Path{keyRoles, 1, "integrations", "mattermost", "bot_token"}, "tenant-nimbus/triage-mattermost[botToken]"},
 	}
 	positions := []struct{ path, key string }{
 		{"providers.llm.anthropic.auth.api_key", "tenant-nimbus/anthropic[apiKey]"},
@@ -253,7 +242,6 @@ func TestCompanyEveryCredentialPosition(t *testing.T) {
 		{"integrations.gitlab.signing_secret", "tenant-nimbus/gitlab[signingSecret]"},
 		{"integrations.gitlab.token", "tenant-nimbus/gitlab[readToken]"},
 		{"integrations.gitlab.provisioning.admin_token", "tenant-nimbus/gitlab-admin[token]"},
-		{"integrations.mattermost.provisioning.admin_token", "tenant-nimbus/mattermost-admin[token]"},
 		{"integrations.jira.token", "tenant-nimbus/jira[token]"},
 		{"integrations.jira.webhook_secret", "tenant-nimbus/jira[webhookSecret]"},
 		{"integrations.confluence.token", "tenant-nimbus/confluence[token]"},
@@ -321,8 +309,7 @@ func TestCompanyEveryCredentialPosition(t *testing.T) {
 	}
 
 	// Every position credentialPositions says the API covers is filled
-	// here, or by the case elsewhere names, and every reference the
-	// document holds is at one of them.
+	// here, and every reference the document holds is at one of them.
 	var referenced []Path
 	visitLeaves(t, doc.YAML, func(at Path, v any) {
 		if value, _ := v.(string); !pointer.MatchString(value) {
@@ -333,26 +320,6 @@ func TestCompanyEveryCredentialPosition(t *testing.T) {
 			t.Errorf("%s holds a reference, and credentialPositions lists no covered position there", at)
 		}
 	})
-	for _, e := range elsewhere {
-		other, err := Company(companyCaseNamed(t, e.company).input(t))
-		if err != nil {
-			t.Fatal(err)
-		}
-		k, ok := secretref.Key{}, false
-		for _, ref := range other.Refs {
-			if ref.String() == e.key {
-				k, ok = ref, true
-			}
-		}
-		if !ok {
-			t.Errorf("%s: %s is not among the %s case's Refs", e.at, e.key, e.company)
-			continue
-		}
-		if got, want := flatten(t, other.YAML)[e.at.String()], "${"+secretsync.StoreName(k)+"}"; got != want {
-			t.Errorf("%s in the %s case = %v, want %s", e.at, e.company, got, want)
-		}
-		referenced = append(referenced, e.at)
-	}
 	for _, position := range credentialPositions {
 		if position.Tier != tierCompany || position.Unsupported != "" {
 			continue
@@ -456,8 +423,8 @@ func TestCompanyHashIsOfTheYAML(t *testing.T) {
 	const whole = "name: Tiny\nproviders:\n  sandbox:\n    default_run_in: direct\n    local:\n" +
 		"      state_dir: /var/lib/crewlet-sandboxes\nseat_access_migrated:\n- admob\n- adsense\n- app_store_connect\n- apple_ads\n- atlassian\n" +
 		"- aws\n- cloudflare\n- datadog\n- digitalocean\n- expo\n- github\n- gitlab\n- google_ads\n- google_analytics\n" +
-		"- google_cloud\n- google_play\n- mattermost\n- meta_ads\n- scaleway\n- search_console\n- slack\n- ssh\n"
-	if want := "7feca78a80c5e67a1b216a4ce246a8f003b97070a6309ae8ff90b926c4e84aea"; doc.Hash != want || string(doc.YAML) != whole {
+		"- google_cloud\n- google_play\n- meta_ads\n- scaleway\n- search_console\n- slack\n- ssh\n"
+	if want := "361cf8826de52a624fb4eb0dfb642d482a4d16d796f4b4a7aa7a7d02a3283782"; doc.Hash != want || string(doc.YAML) != whole {
 		t.Fatalf("hash %s of %q, want %s", doc.Hash, doc.YAML, want)
 	}
 }

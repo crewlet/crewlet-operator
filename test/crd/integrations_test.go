@@ -11,13 +11,12 @@ import (
 
 // The messages of the rules over the vendors the engine can provision.
 const (
-	msgEngineVendors = "provisioning Engine applies to gitlab, mattermost, datadog, cloudflare, expo, " +
+	msgEngineVendors = "provisioning Engine applies to gitlab, datadog, cloudflare, expo, " +
 		"digitalocean, scaleway, aws, googleCloud and atlassian"
 	msgEngineRequired = "datadog, cloudflare, expo, digitalocean, scaleway, aws, googleCloud and atlassian " +
 		"need provisioning " +
 		"Engine"
 	msgGitLabEngine     = "gitlab.engineProvisioning is required with provisioning Engine and not allowed otherwise"
-	msgMattermostEng    = "mattermost.engineProvisioning is required with provisioning Engine and not allowed otherwise"
 	msgOneSite          = "url and cloudID are two ways to name one site: give one"
 	msgRouteTo          = "give exactly one of seatRef and dismiss: true"
 	msgSeatSource       = "exactly one of secretKeyRef and provisioned must be set"
@@ -252,10 +251,6 @@ func gitlabEngine(s *v1.IntegrationSpec) {
 		Group:               gitlabGroup,
 		AdminTokenSecretRef: secretKey("gitlab-admin", "token"),
 	}
-}
-
-func mattermostMember(s *v1.IntegrationSpec) {
-	s.Mattermost = v1.MattermostIntegration{URL: "https://chat.example.com", Team: companyName}
 }
 
 func jiraMember(s *v1.IntegrationSpec) {
@@ -532,62 +527,6 @@ func TestIntegrationVendors(t *testing.T) {
 						i.Spec.GitLab.EngineProvisioning.AdminTokenSecretRef = v1.SecretKeyReference{}
 					},
 					want: "adminTokenSecretRef: Required value",
-				},
-			},
-		},
-		{
-			name: "Mattermost", member: mattermostMember,
-			cases: []createCase[*v1.Integration]{
-				{
-					name:   "with a typing status",
-					mutate: func(i *v1.Integration) { i.Spec.Mattermost.TypingStatus = v1.WorkingStatusAddressed },
-				},
-				{
-					name: "provisioned by the engine",
-					mutate: func(i *v1.Integration) {
-						i.Spec.Provisioning = v1.IntegrationProvisioningEngine
-						i.Spec.Mattermost.EngineProvisioning = v1.MattermostEngineProvisioning{
-							AdminTokenSecretRef: secretKey("mattermost-admin", "token"),
-							UsernamePrefix:      "agent-",
-							Channels:            []string{"town-square", "ops"},
-							DisplayNameSuffix:   " (AI)",
-						}
-					},
-				},
-				{
-					name: "an administrator token without provisioning Engine is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.Mattermost.EngineProvisioning = v1.MattermostEngineProvisioning{
-							AdminTokenSecretRef: secretKey("mattermost-admin", "token"),
-						}
-					},
-					want: msgMattermostEng,
-				},
-				{
-					name:   "provisioning Engine without engineProvisioning is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningEngine },
-					want:   msgMattermostEng,
-				},
-				{
-					name: "a display name suffix naming a variable of the engine is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.Provisioning = v1.IntegrationProvisioningEngine
-						i.Spec.Mattermost.EngineProvisioning = v1.MattermostEngineProvisioning{
-							AdminTokenSecretRef: secretKey("mattermost-admin", "token"),
-							DisplayNameSuffix:   " (${SUFFIX})",
-						}
-					},
-					want: "displayNameSuffix" + msgReference,
-				},
-				{
-					name:   "a team that is no slug is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Mattermost.Team = "Nimbus HQ" },
-					want:   "spec.mattermost.team: Invalid value",
-				},
-				{
-					name:   nameUpperCaseURL,
-					mutate: func(i *v1.Integration) { i.Spec.Mattermost.URL = "Https://chat.example.com" },
-					want:   msgURLScheme,
 				},
 			},
 		},
@@ -2299,14 +2238,6 @@ func TestIntegrationVendorsAreImmutable(t *testing.T) {
 			want: msgVendorFrozen,
 		},
 		{
-			name: "GitLab cannot become Mattermost",
-			mutate: func(i *v1.Integration) {
-				i.Spec.GitLab = v1.GitLabIntegration{}
-				mattermostMember(&i.Spec)
-			},
-			want: msgVendorFrozen,
-		},
-		{
 			name: "GitLab cannot become Google Analytics",
 			mutate: func(i *v1.Integration) {
 				i.Spec.GitLab = v1.GitLabIntegration{}
@@ -2462,7 +2393,6 @@ func TestProvisionedCredentials(t *testing.T) {
 		return v1.SeatCredentialSource{Provisioned: v1.ProvisionedCredential{Vendor: vendor, Field: field}}
 	}
 	gitlabMinted := provisioned(v1.ProvisionedGitLab, v1.ProvisionedToken)
-	memberRole := []v1.MattermostRole{v1.MattermostSystemUser}
 	t.Run("Seat", func(t *testing.T) {
 		runCreateCases(t, seat, []createCase[*v1.Seat]{
 			{name: "a seat with no credentials is accepted"},
@@ -2473,25 +2403,6 @@ func TestProvisionedCredentials(t *testing.T) {
 						{Name: gitlabToken, ValueFrom: gitlabMinted},
 						{Name: "NPM_TOKEN", ValueFrom: seatFromSecret("ana-npm", "token")},
 					}}
-				},
-			},
-			{
-				name: "a Mattermost bot token from a Secret is accepted",
-				mutate: func(s *v1.Seat) {
-					s.Spec.Integrations.Mattermost = v1.MattermostSeatIntegration{
-						Enabled: new(true), Roles: memberRole, BotToken: fromSecret("ana-mattermost", "botToken"),
-						Username: "agent-ana", Channels: []string{"deploys"},
-					}
-				},
-			},
-			{
-				// Under provisioning Engine the engine mints the bot's token,
-				// which no document names.
-				name: "a Mattermost bot without a token is accepted",
-				mutate: func(s *v1.Seat) {
-					s.Spec.Integrations.Mattermost = v1.MattermostSeatIntegration{
-						Enabled: new(true), Roles: memberRole, Channels: []string{"deploys"},
-					}
 				},
 			},
 			{
@@ -2511,7 +2422,6 @@ func TestProvisionedCredentials(t *testing.T) {
 						{Name: envJiraToken, ValueFrom: provisioned(v1.ProvisionedAtlassian, v1.ProvisionedToken)},
 						{Name: "JIRA_USERNAME", ValueFrom: provisioned(v1.ProvisionedAtlassian, v1.ProvisionedEmail)},
 						{Name: "DD_APP_KEY", ValueFrom: provisioned(v1.ProvisionedDatadog, v1.ProvisionedAppKey)},
-						{Name: "MATTERMOST_TOKEN", ValueFrom: provisioned(v1.ProvisionedMattermost, v1.ProvisionedBotToken)},
 						{Name: "CLOUDFLARE_API_TOKEN", ValueFrom: provisioned(v1.ProvisionedCloudflare, v1.ProvisionedAPIToken)},
 						{Name: "EXPO_TOKEN", ValueFrom: provisioned(v1.ProvisionedExpo, v1.ProvisionedToken)},
 						{Name: "DIGITALOCEAN_ACCESS_TOKEN", ValueFrom: provisioned(v1.ProvisionedDigitalOcean, v1.ProvisionedToken)},
@@ -2578,19 +2488,10 @@ func TestProvisionedCredentials(t *testing.T) {
 				name: "a vendor the engine provisions no account at is refused",
 				mutate: func(s *v1.Seat) {
 					s.Spec.Sandbox = v1.SeatSandbox{Env: []v1.SeatEnvVar{
-						{Name: "SLACK_BOT_TOKEN", ValueFrom: provisioned("Slack", v1.ProvisionedBotToken)},
+						{Name: "SLACK_BOT_TOKEN", ValueFrom: provisioned("Slack", v1.ProvisionedToken)},
 					}}
 				},
 				want: `provisioned.vendor: Unsupported value: "Slack"`,
-			},
-			{
-				name: "a Mattermost username outside the server's grammar is refused",
-				mutate: func(s *v1.Seat) {
-					s.Spec.Integrations.Mattermost = v1.MattermostSeatIntegration{
-						Enabled: new(true), Roles: memberRole, Username: "Ana",
-					}
-				},
-				want: "spec.integrations.mattermost.username: Invalid value",
 			},
 		})
 	})
@@ -2627,15 +2528,11 @@ func TestSeatIntegrationAccess(t *testing.T) {
 					GitLab: v1.GitLabSeatIntegration{
 						Enabled: on, AccessLevel: v1.GitLabReporter, Projects: []string{"nimbus-hq/infra"},
 					},
-					Jira:       v1.JiraSeatIntegration{Enabled: on, ProjectRole: "10101", Projects: []string{"PLAT"}},
-					Confluence: v1.ConfluenceSeatIntegration{Enabled: on, SpaceRole: spaceRoleID, Spaces: []string{spaceENG, "~ana"}},
-					Datadog:    v1.DatadogSeatIntegration{Enabled: on, Role: datadogRoleID},
-					Mattermost: v1.MattermostSeatIntegration{
-						Enabled:  on,
-						Roles:    []v1.MattermostRole{v1.MattermostSystemPostAllPublic, v1.MattermostSystemUser},
-						Channels: []string{"town-square", "incidents"},
-						BotToken: fromSecret("ana-mattermost", "botToken"),
+					Jira: v1.JiraSeatIntegration{Enabled: on, ProjectRole: "10101", Projects: []string{"PLAT"}},
+					Confluence: v1.ConfluenceSeatIntegration{
+						Enabled: on, SpaceRole: spaceRoleID, Spaces: []string{spaceENG, "~ana"},
 					},
+					Datadog:      v1.DatadogSeatIntegration{Enabled: on, Role: datadogRoleID},
 					Cloudflare:   v1.CloudflareSeatIntegration{Enabled: on, Level: v1.CloudflareLevelOperate},
 					Expo:         v1.ExpoSeatIntegration{Enabled: on, Level: v1.ExpoLevelReleaseManager},
 					DigitalOcean: v1.DigitalOceanSeatIntegration{Enabled: on, Level: v1.DigitalOceanLevelAdminister},
@@ -2696,9 +2593,8 @@ func TestSeatIntegrationAccess(t *testing.T) {
 			name: "a seat on a vendor without the access it holds there is refused",
 			mutate: func(s *v1.Seat) {
 				s.Spec.Integrations = v1.SeatIntegrations{
-					GitLab:     v1.GitLabSeatIntegration{Enabled: on},
-					Datadog:    v1.DatadogSeatIntegration{Enabled: on},
-					Mattermost: v1.MattermostSeatIntegration{Enabled: on},
+					GitLab:  v1.GitLabSeatIntegration{Enabled: on},
+					Datadog: v1.DatadogSeatIntegration{Enabled: on},
 				}
 			},
 			want: "a seat that is on GitLab needs its role",
@@ -3464,11 +3360,6 @@ func TestSeatIntegrationAccess(t *testing.T) {
 			want: "a seat that is on Confluence in spaces needs its access there",
 		},
 		{
-			name:   "a seat on Mattermost without roles is refused",
-			mutate: func(s *v1.Seat) { s.Spec.Integrations.Mattermost = v1.MattermostSeatIntegration{Enabled: on} },
-			want:   "a seat that is on Mattermost needs the roles its bot holds",
-		},
-		{
 			name:   "a GitLab block without enabled is refused",
 			mutate: func(s *v1.Seat) { s.Spec.Integrations.GitLab = v1.GitLabSeatIntegration{AccessLevel: v1.GitLabGuest} },
 			want:   "spec.integrations.gitlab.enabled: Required value",
@@ -3548,39 +3439,6 @@ func TestSeatIntegrationAccess(t *testing.T) {
 			want: "spec.integrations.confluence.operations[0]: Invalid value",
 		},
 		{
-			name: "Mattermost post:all without Member is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.Mattermost = v1.MattermostSeatIntegration{
-					Enabled: on, Roles: []v1.MattermostRole{v1.MattermostSystemPostAll},
-					BotToken: fromSecret("ana-mattermost", "botToken"),
-				}
-			},
-			want: msgMattermostRoles,
-		},
-		{
-			name: "Mattermost roles beyond one set are refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.Mattermost = v1.MattermostSeatIntegration{
-					Enabled: on,
-					Roles: []v1.MattermostRole{
-						v1.MattermostSystemUser, v1.MattermostSystemPostAll, v1.MattermostSystemAdmin,
-					},
-					BotToken: fromSecret("ana-mattermost", "botToken"),
-				}
-			},
-			want: msgMattermostRoles,
-		},
-		{
-			name: "a Mattermost role the server does not define is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.Mattermost = v1.MattermostSeatIntegration{
-					Enabled: on, Roles: []v1.MattermostRole{v1.MattermostSystemUser, "SystemManager"},
-					BotToken: fromSecret("ana-mattermost", "botToken"),
-				}
-			},
-			want: `Unsupported value: "SystemManager"`,
-		},
-		{
 			name: "a Slack block without enabled is refused",
 			mutate: func(s *v1.Seat) {
 				s.Spec.Integrations.Slack = v1.SlackSeatIntegration{CredentialsSecretRef: v1.SecretReference{Name: "ana-slack"}}
@@ -3599,9 +3457,6 @@ const (
 	datadogRoleID = "4f0e2b3c-1a2b-11ef-9c2b-da7ad0900002"
 	// spaceRoleID is a space role id as Confluence's space roles return one.
 	spaceRoleID = "b3f1c2d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
-	// msgMattermostRoles is the refusal of roles outside Mattermost's sets
-	// for a bot.
-	msgMattermostRoles = "roles is one of Mattermost's sets for a bot"
 )
 
 // TestTrackerAndKnowledgeBackends: Jira and Confluence are a company's

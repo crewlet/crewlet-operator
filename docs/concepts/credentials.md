@@ -125,8 +125,6 @@ has a field that fills it with a reference.
 | `integrations.gitlab.signing_secret` | `Integration.spec.gitlab.signingSecretRef` | `SecretKeyReference` |
 | `integrations.gitlab.token` | `Integration.spec.gitlab.tokenSecretRef` | `SecretKeyReference` |
 | `integrations.gitlab.provisioning.admin_token` | `Integration.spec.gitlab.engineProvisioning.adminTokenSecretRef` | `SecretKeyReference` |
-| `integrations.mattermost.provisioning.admin_token` | `Integration.spec.mattermost.engineProvisioning.adminTokenSecretRef` | `SecretKeyReference` |
-| `roles[].integrations.mattermost.bot_token`, under a Mattermost Integration with provisioning External | `Seat.spec.integrations.mattermost.botToken.secretKeyRef` | `SecretKeyReference` |
 | `integrations.jira.token` | `Integration.spec.jira.tokenSecretRef` | `SecretKeyReference` |
 | `integrations.jira.webhook_secret` | `Integration.spec.jira.webhookSecretRef` | `SecretKeyReference` |
 | `integrations.confluence.token` | `Integration.spec.confluence.tokenSecretRef` | `SecretKeyReference` |
@@ -186,8 +184,8 @@ harness's, take no literal value.
 
 ## Credentials the engine provisions
 
-An `Integration` with `provisioning: Engine` (GitLab, Mattermost, Datadog,
-Cloudflare, Expo, DigitalOcean, Scaleway, Google Cloud and an Atlassian organization) has the engine create the
+An `Integration` with `provisioning: Engine` (GitLab, Datadog, Cloudflare,
+Expo, DigitalOcean, Scaleway, Google Cloud and an Atlassian organization) has the engine create the
 account of each agent seat that is on the vendor (its Seat's
 `spec.integrations`), with the administrator credential the Integration
 references, and mint the account's credential itself. At Cloudflare the
@@ -233,7 +231,7 @@ spec:
       - name: DD_APP_KEY
         valueFrom:
           provisioned:
-            vendor: Datadog     # GitLab Token, Atlassian Token or Email, Datadog AppKey, Cloudflare APIToken, Expo or DigitalOcean Token, Scaleway SecretKey or AccessKey, Mattermost BotToken
+            vendor: Datadog     # GitLab Token, Atlassian Token or Email, Datadog AppKey, Cloudflare APIToken, Expo or DigitalOcean Token, Scaleway SecretKey or AccessKey
             field: AppKey
 ```
 

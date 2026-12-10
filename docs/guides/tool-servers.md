@@ -2,8 +2,7 @@
 
 An `MCPServer` is a tool server a company's agents call: a program the engine
 starts beside itself, or a remote server it connects to. It is how an agent
-acts anywhere outside the engine, its chat replies included under Mattermost
-and Slack.
+acts anywhere outside the engine, its chat replies included under Slack.
 
 Each renders one entry of Crewlet's `mcp_servers`; Crewlet's
 [Tools & MCP](https://github.com/crewlet/crewlet/blob/main/docs/guides/tools-and-mcp.md#mcp-integration)
@@ -323,8 +322,8 @@ that is not a letter or a digit, is, in any case, `KEY`, `KEYS`, `APIKEY`,
 `ACCESSKEY`, `SECRETKEY`, `TOKEN`, `SECRET`, `PASSWORD`, `PASSWD`,
 `CREDENTIAL`, `CREDENTIALS`, `AUTH`, `OAUTH` or `PAT`, and under the
 `Authorization`, `Proxy-Authorization` and `Cookie` headers. So
-`MATTERMOST_TOKEN`, `DD_APP_KEY` and `X-Api-Key` come from Secrets, and
-`MATTERMOST_URL`, `GITLAB_HOST` or `SLACK_MCP_ADD_MESSAGE_TOOL` may be written
+`SLACK_MCP_XOXB_TOKEN`, `DD_APP_KEY` and `X-Api-Key` come from Secrets, and
+`JIRA_URL`, `GITLAB_HOST` or `SLACK_MCP_ADD_MESSAGE_TOOL` may be written
 out. The rule keeps a token from being typed where a setting goes; it cannot
 keep every secret out, and a credential under a name that says nothing, such
 as a database address with a password in it, is still yours to put in a
@@ -627,12 +626,12 @@ A `command` the image does not have never starts. The engine logs
 else is affected; the MCPServer still reports `Applied=True`, since the
 engine runs the document that names it
 ([A tool server does not start](troubleshooting.md#a-tool-server-does-not-start)).
-Under Mattermost and Slack the server is the agent's only way to post, so on
+Under Slack the server is the agent's only way to post, so on
 the plain image an agent receives every message, runs its turn and answers
 none.
 
 Crewlet's own docs and examples start these servers through a package runner:
-`uvx` for a Python server such as `mcp-server-mattermost`, and `npm exec` for
+`uvx` for a Python server such as `mcp-atlassian`, and `npm exec` for
 `slack-mcp-server`, a Go binary npm delivers. The runner downloads the server,
 and for `uvx` a Python, as it starts. In a pod that does not work: the runner
 is not in the image, and in an image that had it, everything it downloaded
@@ -648,13 +647,13 @@ build the image, pinned, and name the installed command.
 Build the image from the engine image you run, named by digest: the engine of
 the operator's release, or the copy of Crewlet's `main` image that
 [Installing](installing.md#engine-image) makes in your registry. This
-Dockerfile installs the four stdio servers Crewlet names for its
+Dockerfile installs the three stdio servers Crewlet names for its
 integrations ([below](#each-integrations-server)); delete the lines of any
 your company does not run.
 
 ```dockerfile
 # The engine image you run, by digest, and uv, which installs the Python
-# servers and is not kept.
+# server and is not kept.
 ARG ENGINE_IMAGE
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.13.1@sha256:4a1f3666816dafadd20ceb71eac9a7d56d7ef30279f7d64048519ab901ada336
 
@@ -694,18 +693,17 @@ RUN case "${TARGETARCH}" in \
     mv "${package}" slack-mcp-server
 
 FROM ${ENGINE_IMAGE}
-# Python 3.13, not 3.14 or 3.15: both servers accept any Python from 3.10,
-# but at these releases their CI tests 3.10 to 3.13 only, and
-# mcp-atlassian's own image runs 3.13.
+# Python 3.13, not 3.14 or 3.15: mcp-atlassian accepts any Python from 3.10,
+# but at this release its CI tests 3.10 to 3.13 only, and its own image runs
+# 3.13.
 ARG PYTHON_VERSION=3.13.16
-ARG MCP_SERVER_MATTERMOST_VERSION=0.6.1
 ARG MCP_ATLASSIAN_VERSION=0.23.1
-# The servers' own dependencies are resolved as PyPI had them on this date,
-# so a rebuild installs what was tested. Move it with the versions.
+# The server's own dependencies are resolved as PyPI had them on this date,
+# so a rebuild installs what was tested. Move it with the version.
 ARG RESOLVED_AT=2026-10-19T00:00:00Z
 USER root
-# The interpreter, its standard library compiled, and each server's
-# environment go under /opt/uv, the servers' commands into /usr/local/bin.
+# The interpreter, its standard library compiled, and the server's
+# environment go under /opt/uv, the server's command into /usr/local/bin.
 # Compiled now, because the root filesystem is read-only at run time: nothing
 # can write the bytecode then, so every start would compile it again.
 RUN --mount=from=uv,source=/uv,target=/bin/uv \
@@ -714,25 +712,23 @@ RUN --mount=from=uv,source=/uv,target=/bin/uv \
       UV_EXCLUDE_NEWER="${RESOLVED_AT}"; \
     uv python install --no-bin --compile-bytecode "${PYTHON_VERSION}" \
     && uv tool install --managed-python --compile-bytecode --python "${PYTHON_VERSION}" \
-      "mcp-server-mattermost==${MCP_SERVER_MATTERMOST_VERSION}" \
-    && uv tool install --managed-python --compile-bytecode --python "${PYTHON_VERSION}" \
       "mcp-atlassian==${MCP_ATLASSIAN_VERSION}"
 COPY --from=fetch /fetch/glab /fetch/slack-mcp-server /usr/local/bin/
 USER crewlet
 ```
 
-- **The Python servers** each get a virtual environment of their own from
-  `uv`, on one Python that `uv` installs under `/opt/uv`; `uv` itself is
+- **The Python server** gets a virtual environment of its own from `uv`,
+  on a Python that `uv` installs under `/opt/uv`; `uv` itself is
   mounted for that step and does not stay in the image. Python writes the
   bytecode of every module it imports beside the module, and on a read-only
   root it cannot, so without the two `--compile-bytecode` flags a server
   would compile its standard library and its dependencies again at every
   start, in every seat's process.
-- **`RESOLVED_AT`** holds the servers' own dependencies, which their pins do
+- **`RESOLVED_AT`** holds the server's own dependencies, which its pin does
   not name, to what PyPI held on that date (`uv`'s `--exclude-newer`): a
   rebuild next month installs the set that was tested, not whatever was
   released since. A version released after it cannot be resolved, so move
-  the date with the versions.
+  the date with the version.
 - **The Go servers** need no runtime: GitLab's release archive is checked
   against its published SHA-256, and Slack's binary is taken out of the npm
   package `npm exec` would have run, checked against the integrity npm's
@@ -787,8 +783,6 @@ fi
 echo "lists $tool"
 CHECK
 }
-lists post_message MATTERMOST_URL=https://chat.example.invalid \
-  MATTERMOST_TOKEN=placeholder /usr/local/bin/mcp-server-mattermost
 lists jira_add_comment JIRA_URL=https://jira.example.invalid \
   JIRA_USERNAME=check JIRA_API_TOKEN=placeholder /usr/local/bin/mcp-atlassian
 lists -q glab_mr_note GLAB_CHECK_UPDATE=false GLAB_SHOW_WHATS_NEW=false \
@@ -829,10 +823,9 @@ spec:
     image: <your registry>/crewlet-tool-servers@sha256:<digest>   # crewlet <commit>
 ```
 
-The four add about 480 MB to the image. Each running server is a process of
-the engine's container, charged to its memory: started and asked for their
-tools, `mcp-server-mattermost` held about 95 MB, `mcp-atlassian` 130 MB and
-`glab` 50 MB. A server with `shared: false` runs once for every agent seat
+The three add a few hundred MB to the image. Each running server is a
+process of the engine's container, charged to its memory: started and asked
+for their tools, `mcp-atlassian` held about 130 MB and `glab` 50 MB. A server with `shared: false` runs once for every agent seat
 it reaches, on the pod that holds the seat, so size the class's
 `data.resources` (and `seatPools.defaults.resources`) for those processes.
 
@@ -866,7 +859,6 @@ Crewlet looks for it.
 
 | Integration | Tool server | Runtime | In the image |
 |---|---|---|---|
-| Mattermost | [`mcp-server-mattermost`](https://pypi.org/project/mcp-server-mattermost/), from PyPI | Python | `/usr/local/bin/mcp-server-mattermost` |
 | Jira, Confluence, an Atlassian organization | [`mcp-atlassian`](https://pypi.org/project/mcp-atlassian/), from PyPI, one server for both products | Python | `/usr/local/bin/mcp-atlassian` |
 | Slack | [`slack-mcp-server`](https://www.npmjs.com/package/slack-mcp-server), from npm | none: a Go binary | `/usr/local/bin/slack-mcp-server` |
 | GitLab | [`glab`](https://gitlab.com/gitlab-org/cli), GitLab's CLI, as `glab mcp serve` | none: a Go binary | `/usr/local/bin/glab` |
@@ -892,8 +884,8 @@ The servers below write their settings out as values
 ([Settings and credentials](#settings-and-credentials)). Each seat's own
 credential reaches its instance of a server one of two ways, as
 [Connecting Integrations](integrations.md) shows for each vendor: where the
-engine provisions the vendor (GitLab or Mattermost under `provisioning:
-Engine`, Datadog, Cloudflare, Scaleway, Google Cloud, an Atlassian
+engine provisions the vendor (GitLab under `provisioning: Engine`,
+Datadog, Cloudflare, Scaleway, Google Cloud, an Atlassian
 organization) the engine hands the server the credential it minted or issued
 for the seat, and the Seat names none; everywhere else the seat gives its own
 Secret in its `spec.mcp`. AWS's server is the exception to both: the engine
@@ -915,7 +907,7 @@ spec:                       # MCPServer atlassian
 ```
 
 Each entry names the integration (`Atlassian`, `Cloudflare`, `Datadog`,
-`DigitalOcean`, `Expo`, `GitHub`, `GitLab`, `GoogleCloud`, `Mattermost`, `Scaleway` or
+`DigitalOcean`, `Expo`, `GitHub`, `GitLab`, `GoogleCloud`, `Scaleway` or
 `Slack`), for Atlassian which of the account's two credentials (`Token` or
 `Email`) and for Scaleway which of its key's (`SecretKey` or `AccessKey`), the
 variable (Stdio) or
@@ -924,45 +916,6 @@ header (HTTP) the server reads it under, and an optional `prefix` such as
 that seat's own. A shared server acts as no seat and takes none. Such a server, declared or
 recognised, reaches the agent seats on at its integration and takes no
 `access` ([Choosing which agents get a server](#choosing-which-agents-get-a-server)).
-
-### Mattermost
-
-```yaml
-apiVersion: crewlet.ai/v1alpha1
-kind: MCPServer
-metadata:
-  name: mattermost
-spec:
-  companyRef: {name: acme}
-  shared: false                         # one per seat, on the seat's own bot token
-  command: /usr/local/bin/mcp-server-mattermost
-  env:
-    - name: MATTERMOST_URL              # the address the engine reaches Mattermost at
-      value: https://chat.acme.example
-  toolPrefix: mattermost_
-```
-
-`MATTERMOST_URL` takes the Mattermost Integration's `url`, the address the
-engine reaches the server at, which the engine hands each seat's instance
-where the server leaves the variable out, and the same rule holds for it
-([Mattermost](integrations.md#mattermost)): Mattermost has to answer its API
-there without a redirect, on the scheme the address is served on and at the
-Site URL's path. `mcp-server-mattermost` sends every call to that address
-with `httpx`, which follows no redirect unless told to, and it never tells
-it, so at an address Mattermost redirects no agent can post.
-
-The prefix makes the server's tools `mattermost_post_message`,
-`mattermost_update_message`, `mattermost_list_my_channels`,
-`mattermost_list_public_channels` and `mattermost_search_users`, the names
-Crewlet's bundled [tool skills](https://github.com/crewlet/crewlet/tree/main/examples/tool-skills)
-trigger on: its [mentions skill](https://github.com/crewlet/crewlet/blob/main/examples/tool-skills/platform-mentions.md)
-among them, which teaches a seat Mattermost's `@username` mentions and thread
-replies before its first post. Under another prefix, or a release that
-renames one of those tools, the skills go quiet without a word. Each seat
-gives it `MATTERMOST_TOKEN`, the bot token of its
-`spec.integrations.mattermost`
-([Mattermost](integrations.md#mattermost); Crewlet's
-[Mattermost](https://github.com/crewlet/crewlet/blob/main/docs/integrations/mattermost.md#configure-in-yaml)).
 
 ### Jira and Confluence
 
@@ -1022,13 +975,13 @@ spec:
   toolPrefix: slack_
 ```
 
-The prefix does here what it does on Mattermost: it makes the server's tools
-`slack_conversations_add_message`, `slack_channels_list`,
-`slack_channels_me` and `slack_users_search`, the names the same bundled
-skills trigger on, so a seat posting on Slack is taught Slack's
-`<@member-id>` mentions and thread replies before its first post. Under
-another prefix, or a release that renames one of those tools, they go quiet
-without a word (Crewlet's
+The prefix makes the server's tools `slack_conversations_add_message`,
+`slack_channels_list`, `slack_channels_me` and `slack_users_search`, the
+names Crewlet's bundled [tool skills](https://github.com/crewlet/crewlet/tree/main/examples/tool-skills)
+trigger on: its [mentions skill](https://github.com/crewlet/crewlet/blob/main/examples/tool-skills/platform-mentions.md)
+among them, which teaches a seat Slack's `<@member-id>` mentions and thread
+replies before its first post. Under another prefix, or a release that
+renames one of those tools, the skills go quiet without a word (Crewlet's
 [Slack](https://github.com/crewlet/crewlet/blob/main/docs/integrations/slack.md#configure-in-yaml)).
 
 `slack-mcp-server` registers `conversations_add_message`, its only tool that

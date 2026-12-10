@@ -1,10 +1,10 @@
 # Connecting Integrations
 
 An Integration connects a company to one vendor: Slack, GitHub, GitLab,
-Mattermost, Jira, Confluence, Datadog, Cloudflare, Expo, DigitalOcean,
-Scaleway, AWS, Google Cloud, Google Analytics, Google Ads, Search Console,
-Google Play, AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads, or an
-Atlassian Cloud organization.
+Jira, Confluence, Datadog, Cloudflare, Expo, DigitalOcean, Scaleway, AWS,
+Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,
+AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads, or an Atlassian Cloud
+organization.
 
 Each renders one block of Crewlet's `integrations`, and a company has at
 most one per vendor. Crewlet's SSH integration, through which agents reach the
@@ -22,19 +22,19 @@ Every credential is a Secret reference ([Supplying credentials](credentials.md))
 [Credential Positions](../concepts/credentials.md) lists every position and
 the field that fills it.
 
-A company with no Slack or Mattermost Integration talks on Chatlet instead,
+A company with no Slack Integration talks on Chatlet instead,
 Crewlet's own chat, which needs no Integration: the engine opens a room for
 each unit's `channel`, whose members follow the org chart, and its seats and
 people talk there, a person on the dashboard as their seat
 ([Chatlet](https://github.com/crewlet/crewlet/blob/main/docs/concepts/chatlet.md)).
-Connecting Slack or Mattermost moves the company onto that vendor's chat. The
+Connecting Slack moves the company onto Slack's chat. The
 Company's `spec.chat` names the backend instead of leaving the engine to
 derive it (`None` turns chat off), and sets the policy of Chatlet under
 `chatlet`, beside `Chatlet` or no backend at all: how long a message is
 kept (`messageRetentionDays`, 365 by default, `0` for ever), whether a room
 is private unless its creator says otherwise (`defaultChannelPrivate`), and
 when a seat shows it is working (`typingStatus`). The engine's dry run
-refuses, on the Company, `Chatlet` beside a Slack or Mattermost Integration,
+refuses, on the Company, `Chatlet` beside a Slack Integration,
 `Vendor` without one, and a `chatlet` block on a company whose chat is a
 vendor's, which nothing would read.
 
@@ -54,8 +54,8 @@ vendor's server and shows its `MCPServer`.
 | `External` (the default) | made by someone else: a person, or a platform's own flow | no administrator credential, so the engine creates, changes and removes nothing at the vendor | a Secret its Seat references, the seat's alone |
 | `Engine` | made by the engine for each seat that is on the vendor, at the access its Seat names, and healed on every reconcile pass | the administrator credential the engine makes them with | minted by the engine into its own store, under a name it gives it for the seat; the Seat names none |
 
-The engine can create accounts at GitLab, Mattermost, Datadog, Cloudflare,
-Scaleway and Google Cloud, and in an Atlassian Cloud organization, it holds
+The engine can create accounts at GitLab, Datadog, Cloudflare, Scaleway and
+Google Cloud, and in an Atlassian Cloud organization, it holds
 each Expo seat's robot token and each DigitalOcean seat's personal access
 token, and it makes each AWS seat's IAM role: `Engine` on Slack, GitHub, Jira,
 Confluence, Google Analytics, Google Ads, Search Console, Google Play, AdMob or
@@ -162,10 +162,6 @@ spec:                       # Seat sre
       enabled: true
       spaceRole: 8f3b6c1e-2d4a-4e5f-9a0b-1c2d3e4f5a6b
       spaces: [ENG]
-    mattermost:
-      enabled: true
-      roles: [SystemUser, SystemPostAllPublic]
-      channels: [town-square, incidents]
     cloudflare:
       enabled: true
       level: Operate                               # unset is Read
@@ -227,10 +223,10 @@ spec:                       # Seat sre
 - **`enabled` is a stored setting, and every block states it.** A vendor
   with no block is off for the seat, which is how a new agent starts. `false`
   turns the seat off and keeps its account at the vendor: disabled where the
-  vendor can disable one (Datadog, GitLab, Mattermost, a suspended GitHub
-  installation), and on Jira and Confluence taken out of its project roles or
-  space access with its token narrowed, its product access kept. Its history
-  keeps its author and turning it back on needs nobody (but on Slack, where a
+  vendor can disable one (Datadog, GitLab, a suspended GitHub installation),
+  and on Jira and Confluence taken out of its project roles or space access
+  with its token narrowed, its product access kept. Its history keeps its
+  author and turning it back on needs nobody (but on Slack, where a
   person approves the app's install again). Cloudflare keeps no history for
   a seat's token, so there `false` deletes it, and turning the seat back on
   mints a new one. Scaleway keeps no history for an application either, so
@@ -264,7 +260,6 @@ spec:                       # Seat sre
   | GitLab | `accessLevel`: Guest, Planner, Reporter, Developer, Maintainer or Owner; or `memberRoleID`, a custom role on Ultimate | `projects`, within the Integration's `engineProvisioning.projects` where it lists them; unset is the whole group |
   | Jira | `projectRole`: a project role id of the site; what it may do is each project's permission scheme | `projects`, by key, among those a Unit's or a Seat's `spec.project` names |
   | Confluence | `spaceRole`: a space role id, where the site has role-based access; `operations` (`read:space`, `create:page`) where it does not | `spaces`, by key, among those a Unit's or a Seat's `spec.space` names |
-  | Mattermost | `roles`: `SystemUser` (Member), alone or with one of `SystemPostAllPublic` (post:channels), `SystemPostAll` (post:all) and `SystemAdmin` | `channels`, within the Integration's `engineProvisioning.channels` where it lists them |
   | Slack | none: the bot token scopes of the app's manifest | none: the channels the bot is invited to |
   | Cloudflare | `level`: `Read` (zone, DNS, cache, transform rule, firewall, WAF rule, IP list, SSL and analytics reads), `Operate` (Read, plus purging the cache and editing cache rules), `Configure` (Operate, plus editing transform rules, compression rules and every zone setting, the SSL mode and security level included) or `Secure` (Configure, plus editing WAF rules and IP lists); unset is `Read` | none: the zones the Integration lists, or every zone in the account |
   | Expo | `level`: `Viewer`, `Runner`, `Developer` or `ReleaseManager`, least access first; unset is `Viewer` | none: the Integration's account |
@@ -282,8 +277,8 @@ spec:                       # Seat sre
   | Search Console | `level`: `Read` (search performance, sitemaps, URL inspection and verification, nothing changed), `Operate` (Read, plus submitting and removing sitemaps and Indexing API notifications) or `Administer` (Operate, plus asking an administrator to approve adding or removing a property, verifying a site and changing its owners); unset is `Read` | `sites`, each a URL prefix with its trailing slash or `sc-domain:` and a domain, within the Integration's `sites` where it lists them; at least one while the seat is on |
   | Google Play | `level`: `Read` (reviews, listings, releases, products, vitals and reports, nothing changed), `Operate` (Read, plus draft releases, halted rollouts, tester groups and draft products made at once, and asking an administrator to approve each review reply, listing change, release, price and refund) or `Administer` (Operate, plus asking an administrator to approve user, access, key, deletion and other irreversible changes); unset is `Read` | `apps`, by package name, within the Integration's `apps` where it lists them; at least one while the seat is on |
 
-  While a seat is on, its access is required: a Datadog `role`, a GitLab
-  `accessLevel` or `memberRoleID`, and Mattermost `roles`; a Jira
+  While a seat is on, its access is required: a Datadog `role`, and a GitLab
+  `accessLevel` or `memberRoleID`; a Jira
   `projectRole` where the seat lists `projects`, and a Confluence `spaceRole`
   or `operations` where it lists `spaces` (with neither, the seat holds the
   product's access alone); a Cloudflare, Expo, DigitalOcean, Scaleway, AWS,
@@ -296,7 +291,7 @@ spec:                       # Seat sre
   AdSense seat one of its `accounts`, an App Store Connect seat one of its
   `apps`, and an Apple Ads or Meta Ads seat
   one of its `adAccounts`, since an empty list is none, never every one. A
-  fixed set (GitLab's roles, Mattermost's roles, GitHub's permissions and
+  fixed set (GitLab's roles, GitHub's permissions and
   levels, Cloudflare's, Expo's, DigitalOcean's, Scaleway's, AWS's, Google
   Cloud's, Google Analytics', Google Ads', Search Console's, Google Play's, AdMob's,
   AdSense's, App Store Connect's, Apple Ads' and Meta Ads' levels) is checked
@@ -312,14 +307,14 @@ spec:                       # Seat sre
   and its "Keep the vendor's setting" and "Keep off" offers are changes to
   the Seat; "Turn back on", which acts at the vendor, still runs. Whoever may write a Seat grants any role it names, the
   administration ones included (Datadog Admin Role, GitLab Maintainer or
-  Owner, Jira Administrators, Confluence Admin, Mattermost System Admin,
+  Owner, Jira Administrators, Confluence Admin,
   GitHub Contents or Workflows at `Write`, Scaleway `Administer`, Google Cloud
   `Operator` and `Administer`, Google Analytics, Google Ads, Search Console,
   Google Play, AdMob and AdSense `Operate` and `Administer`), which the dashboard gates
   behind a fresh sign-in: hold the Seat to the same review with RBAC.
 - **A credential is the engine's where the engine provisions the vendor,
   and the seat's own Secret where it does not.** Under an Integration with
-  `provisioning: Engine` (GitLab, Mattermost, Datadog, Cloudflare, Expo,
+  `provisioning: Engine` (GitLab, Datadog, Cloudflare, Expo,
   DigitalOcean, Scaleway, Google Cloud, an Atlassian organization), the engine
   mints the seat's credential, seals it under a name it gives it for the seat
   (such as `GITLAB_TOKEN_SRE`; at Google Cloud it issues the token at use
@@ -333,7 +328,7 @@ spec:                       # Seat sre
   in as its Google growth identity, whose tokens the engine mints inside itself
   at use. At AdMob and AdSense there is none either: every seat's call goes as
   the company's sign-in, which the engine seals itself. For every other
-  vendor (Slack, GitHub, and GitLab, Mattermost, Jira and Confluence under
+  vendor (Slack, GitHub, and GitLab, Jira and Confluence under
   `External`) the seat's credential is a Secret its Seat references, in
   `spec.integrations` or `spec.mcp`, and the Secret key is the seat's alone:
   Crewlet refuses one another seat or an Integration names too. There
@@ -361,7 +356,6 @@ exact address its vendor delivers to, `<publicBaseURL>/webhooks/<vendor>`:
 | Jira | `status.webhookURL` | the engine, with the administrator token |
 | Confluence | `status.webhookURL` (Data Center), `status.webhookURL/<event>` (Cloud) | the engine, with the administrator token |
 | Datadog | `status.webhookURL` | the engine, with the organization's keys |
-| Mattermost | none: the engine holds a websocket per seat's bot | — |
 | Atlassian | none: the organization is where accounts are made | — |
 | Cloudflare | none: the engine only mints the seats' tokens | nobody |
 | Expo | none: the engine only checks the seats' robot tokens | nobody |
@@ -380,7 +374,7 @@ exact address its vendor delivers to, `<publicBaseURL>/webhooks/<vendor>`:
 | Google Play | none: agents reach it through the engine's own tools | nobody |
 
 Without a public address an Integration whose vendor delivers webhooks
-reports `Healthy=False NotExposed`; Mattermost and Atlassian need none. The
+reports `Healthy=False NotExposed`; the Atlassian organization needs none. The
 engine still registers the webhooks it registers, at the only address its
 public listener has then, `http://<company>-engine.<namespace>.svc:8081`: no
 vendor reaches it, and it names the company's Service and namespace to the
@@ -451,109 +445,6 @@ changes nothing at GitLab, and its token is a Secret the Seat gives the
 
 A person is tied to their GitLab account by their Seat's
 `contact.gitlabUsername` ([A person's accounts](#a-persons-accounts)).
-
-## Mattermost
-
-```yaml
-apiVersion: crewlet.ai/v1alpha1
-kind: Integration
-metadata:
-  name: mattermost
-spec:
-  companyRef: {name: acme}
-  provisioning: Engine
-  mattermost:
-    url: https://chat.acme.example
-    team: acme
-    typingStatus: Addressed
-    engineProvisioning:
-      adminTokenSecretRef: {name: acme-mattermost-admin, key: token}
-      usernamePrefix: agent-
-      channels: [town-square]
-      displayNameSuffix: " (AI)"
-```
-
-`url` is the address the engine reaches the server at: each seat's
-websocket and the engine's REST calls, those that create the bots under
-`Engine` included, go to it, and each seat's Mattermost tool server is given
-the same address ([Mattermost's server](tool-servers.md#mattermost)). It
-need not be where people go. They browse the server's Site URL
-(`ServiceSettings.SiteURL`), from which Mattermost builds every link it hands
-out; the engine builds no Mattermost link from `url`. Any route to the
-server serves, the Site URL or the server's in-cluster Service while people
-browse a public name: the engine's websockets carry no `Origin` header, so
-Mattermost's origin check, which holds a browser's `Origin` to the Site
-URL's scheme and host, never applies to them.
-
-The server has to answer its API at `url` itself, without a redirect. The
-engine follows none, and fails each call the server redirects with an error
-naming where the server sent it; nor does the tool server, which is how an
-agent posts. So `url` has:
-
-- **the Site URL's path.** Mattermost serves its API at that path, whatever
-  host a request arrives at, and redirects a request outside the path into
-  it. A longer path is not redirected but reaches its web app, which answers
-  a read with its page and a write with `405 Method Not Allowed`. A Site URL
-  of `https://example.com/chat` takes a `url` ending in `/chat`, and a Site
-  URL with no path a `url` with none.
-- **the scheme its address is served on.** The other scheme is redirected
-  or refused: Mattermost's own `Forward80To443` redirects a read from
-  `http://` to `https://` and answers a write `400 Use HTTPS`, and a proxy
-  that moves `http://` to `https://` does so with a redirect.
-
-A connection that stays in the cluster has to pass the class's network
-policy too ([Network policy](exposure.md#network-policy)). Under
-`networkPolicy.mode: Isolated` the engine reaches every pod of the
-Company's own namespace already, so a server running there needs nothing
-more at its Service's address. Where `networkPolicy.egress.exceptCIDRs`
-covers the addresses a connection to `url` reaches, `egress.to` has to
-admit the pods it lands on: the server's pods for its Service, and, for a
-Site URL served by an Ingress controller or a Gateway in the cluster, that
-proxy's pods, wherever the server runs, because kube-proxy delivers a pod's
-connection to a load balancer's address in the cluster straight to the pods
-behind it.
-
-Each agent seat speaks as its own bot, whose one token covers the websocket,
-the REST calls and the Mattermost tool server. Under `Engine` the engine
-creates the bot for each seat that is on Mattermost and mints its token, so
-the Seat names none:
-
-```yaml
-spec:                       # Seat lead
-  integrations:
-    mattermost:
-      enabled: true
-      roles: [SystemUser]                 # Member; see An agent's access
-      channels: [town-square, leads]      # within engineProvisioning.channels
-```
-
-Under `External` a bot made by hand, or by a platform, is a Secret key the
-Seat names twice, for the seat's bot and for its `mattermost` tool server,
-and `username` names the bot when it is not the seat's handle:
-
-```yaml
-spec:                       # Seat lead
-  integrations:
-    mattermost:
-      enabled: true
-      roles: [SystemUser]
-      botToken:
-        secretKeyRef: {name: lead-mattermost, key: botToken}
-  mcp:
-    - name: mattermost
-      env:
-        - name: MATTERMOST_TOKEN
-          valueFrom:
-            secretKeyRef: {name: lead-mattermost, key: botToken}   # the same token
-```
-
-The seat's websocket only listens: the agent posts through the `mattermost`
-tool server, `mcp-server-mattermost`, which has to be in the engine image.
-Without it the agent receives every message and answers none
-([Mattermost's server](tool-servers.md#mattermost)).
-
-A person is tied to their Mattermost account by their Seat's
-`contact.mattermostUsername` ([A person's accounts](#a-persons-accounts)).
 
 ## Jira and Confluence
 
@@ -1972,17 +1863,16 @@ review, reaches the engine as theirs. A Human seat takes one field for each
 chat surface or tool it is reached on, and needs none: a person who works
 only through the engine's dashboard has no account to name, and signs in on
 their seat through the engine's identity directory
-([Bringing people in](people.md)). A company with a Mattermost or Slack
-Integration talks there, and the engine warns of a Human seat with no account
-on it, since a message addressed to it there reaches nobody; the operator
-records the warning as an `EngineWarnings` event on the Company. A company
-with neither talks on Chatlet, the engine's own chat in its dashboard, where
+([Bringing people in](people.md)). A company with a Slack Integration talks
+there, and the engine warns of a Human seat with no `slackUserID`, since a
+message addressed to it there reaches nobody; the operator records the
+warning as an `EngineWarnings` event on the Company. A company without one
+talks on Chatlet, the engine's own chat in its dashboard, where
 every Human seat is reached without a contact. The fields:
 
 | Field | Surface | The value | Where to find it |
 |---|---|---|---|
 | `slackUserID` | Slack | the member id, such as `U0123ABCD` | the person's Slack profile: *More*, then *Copy member ID* |
-| `mattermostUsername` | Mattermost | the username, such as `jane.doe`, without the `@`; never the 26-character user id | the person's Mattermost profile, under *Username* |
 | `atlassianAccount` | Jira and Confluence | on Atlassian Cloud, the account id, such as `557058:f58131cb-b67d-43c7-b30d-6b58d40bd077` or `5b10ac8d82e05b22cc7d4ef5`, never the email address; on Data Center, the username, such as `jane.doe` | on Cloud, the `accountId` of Jira's `GET /rest/api/3/myself` called as the person, or of `GET /rest/api/3/user/search?query=<email address>`; on Data Center, the `name` of Jira's `GET /rest/api/2/myself`, or the `username` of Confluence's `GET /rest/api/user/current` |
 | `githubLogin` | GitHub | the login, such as `jane-founder` | the person's profile address, `https://github.com/<login>` |
 | `gitlabUsername` | GitLab | the username, without the `@` | the person's GitLab profile, after the `@` |
@@ -1997,15 +1887,13 @@ spec:
   kind: Human
   displayName: Jane Founder
   contact:
-    mattermostUsername: jane.doe
     atlassianAccount: 557058:f58131cb-b67d-43c7-b30d-6b58d40bd077
     gitlabUsername: jane-doe
 ```
 
 Each value is checked in its platform's own form when the Seat is written: a
-Mattermost username in capitals, with an `@`, one Mattermost reserves
-(`all`, `channel`, `matterbot`, `system`), and `here`, whose mention, like
-`all` and `channel`, notifies the whole channel rather than the person, are
+Slack member id in lowercase, a GitHub login with an `_` or longer than 39
+characters, and a GitLab username that starts with `-` or ends with `.` are
 refused.
 
 An Atlassian account takes any value of up to 255 characters without
@@ -2050,8 +1938,8 @@ instance. For such a site:
 One account belongs to one person: a Seat claiming an account another Seat
 of the company claims reports `Accepted=False` with the reason `Conflict`,
 naming the other, and holds the company's document until one of them gives
-it up. GitHub logins, GitLab usernames and Mattermost usernames are compared
-without case, as those platforms compare them; Slack member ids and
+it up. GitHub logins and GitLab usernames are compared without case, as
+those platforms compare them; Slack member ids and
 Atlassian accounts exactly.
 
 [Humans in the Org Chart](https://github.com/crewlet/crewlet/blob/main/docs/concepts/humans-in-the-org.md)

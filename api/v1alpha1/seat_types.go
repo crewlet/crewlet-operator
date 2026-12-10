@@ -491,88 +491,6 @@ type GitLabSeatIntegration struct {
 	Projects []string `json:"projects,omitempty"`
 }
 
-// MattermostRole is a role or permission of a Mattermost account, under the
-// identifier Mattermost's API takes (SystemUser is `system_user`, the Member
-// role; SystemPostAllPublic is `system_post_all_public`, post:channels;
-// SystemPostAll is `system_post_all`, post:all; SystemAdmin is
-// `system_admin`, System Admin).
-// +kubebuilder:validation:Enum=SystemUser;SystemPostAllPublic;SystemPostAll;SystemAdmin
-type MattermostRole string
-
-// The Mattermost roles.
-const (
-	// MattermostSystemUser is Member, the role every account holds.
-	MattermostSystemUser MattermostRole = "SystemUser"
-	// MattermostSystemPostAllPublic is post:channels: post in every public
-	// channel, a member or not.
-	MattermostSystemPostAllPublic MattermostRole = "SystemPostAllPublic"
-	// MattermostSystemPostAll is post:all: post in every channel, private
-	// ones and direct messages included.
-	MattermostSystemPostAll MattermostRole = "SystemPostAll"
-	// MattermostSystemAdmin is System Admin, which grants every other
-	// administration privilege of the server too.
-	MattermostSystemAdmin MattermostRole = "SystemAdmin"
-)
-
-// MattermostSeatIntegration is a seat's own Mattermost bot. It maps onto
-// Crewlet's role integrations.mattermost and needs the company's Mattermost
-// Integration. One credential covers everything the bot does: the websocket
-// the engine listens on, its REST calls, and the Mattermost tool server.
-// Under the Integration's provisioning Engine the engine creates the bot,
-// gives it the roles and the channels, and mints its token; under External
-// the bot is made outside the engine, and the engine reports its access as
-// managed outside Crewlet.
-// +kubebuilder:validation:XValidation:rule="!has(self.roles) || ('SystemUser' in self.roles && size(self.roles) <= 2)",message="roles is one of Mattermost's sets for a bot: SystemUser alone, or SystemUser with one of SystemPostAllPublic, SystemPostAll and SystemAdmin",fieldPath=".roles"
-// +kubebuilder:validation:XValidation:rule="!self.enabled || has(self.roles)",message="a seat that is on Mattermost needs the roles its bot holds: give roles, such as [SystemUser]",fieldPath=".roles"
-type MattermostSeatIntegration struct {
-	// enabled is whether the seat is on Mattermost. False keeps the bot,
-	// which the engine deactivates and whose tokens it revokes. Crewlet's
-	// `enabled`.
-	// +required
-	Enabled *bool `json:"enabled,omitempty"`
-
-	// roles are the bot account's roles: Member (SystemUser) alone, or
-	// Member with one of post:channels, post:all and System Admin. Required
-	// while the seat is on. Crewlet's `roles`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MinItems=1
-	// +kubebuilder:validation:MaxItems=4
-	Roles []MattermostRole `json:"roles,omitempty"`
-
-	// channels are the channels, by name (the URL slug), the bot is a
-	// member of: it hears only the channels it is in. Where the Integration
-	// lists engineProvisioning channels, each must be one of them: Crewlet
-	// refuses another, which the engine's dry run reports as Invalid on the
-	// Seat. Crewlet's `channels`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=64
-	// +kubebuilder:validation:items:MinLength=1
-	// +kubebuilder:validation:items:MaxLength=64
-	// +kubebuilder:validation:items:Pattern=`^[a-z0-9][a-z0-9_-]*$`
-	Channels []string `json:"channels,omitempty"`
-
-	// botToken is the Secret key holding the personal access token of a bot
-	// made outside the engine, under a Mattermost Integration with
-	// provisioning External. Under provisioning Engine leave it unset: the
-	// engine creates the bot and mints its token, which no document names,
-	// and refuses one given here. The Secret key is the seat's alone:
-	// Crewlet refuses one another seat or a company block names too.
-	// Crewlet's `bot_token`, a credential position.
-	// +optional
-	BotToken SecretValueSource `json:"botToken,omitzero"`
-
-	// username is the bot's username, for a bot that exists under a name
-	// other than the seat's handle (with the Integration's
-	// engineProvisioning.usernamePrefix before it). Crewlet's `username`.
-	// +optional
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=64
-	// +kubebuilder:validation:Pattern=`^[a-z0-9][a-z0-9._-]*$`
-	Username string `json:"username,omitempty"`
-}
-
 // JiraSeatIntegration is a seat's access on Jira. It maps onto Crewlet's role
 // integrations.jira and needs the company's Jira Integration. With the
 // company's Atlassian Integration the engine creates the seat's account,
@@ -1492,10 +1410,6 @@ type SeatIntegrations struct {
 	// +optional
 	GitLab GitLabSeatIntegration `json:"gitlab,omitzero"`
 
-	// mattermost is the seat's own Mattermost bot.
-	// +optional
-	Mattermost MattermostSeatIntegration `json:"mattermost,omitzero"`
-
 	// jira is the seat's access on Jira.
 	// +optional
 	Jira JiraSeatIntegration `json:"jira,omitzero"`
@@ -1577,9 +1491,9 @@ type SeatIntegrations struct {
 //
 // Crewlet refuses two seats that claim one account, so a Seat claiming an
 // account another Seat of the company already claims is reported as a
-// Conflict. Each field is compared as Crewlet compares it: githubLogin,
-// gitlabUsername and mattermostUsername without case, as GitHub, GitLab and
-// Mattermost compare them; slackUserID and atlassianAccount exactly.
+// Conflict. Each field is compared as Crewlet compares it: githubLogin and
+// gitlabUsername without case, as GitHub and GitLab compare them;
+// slackUserID and atlassianAccount exactly.
 // +kubebuilder:validation:MinProperties=1
 type SeatContact struct {
 	// slackUserID is the person's Slack member id, such as U0123ABCD.
@@ -1589,23 +1503,6 @@ type SeatContact struct {
 	// +kubebuilder:validation:MaxLength=64
 	// +kubebuilder:validation:Pattern=`^[A-Z0-9]+$`
 	SlackUserID string `json:"slackUserID,omitempty"`
-
-	// mattermostUsername is the person's username on the company's
-	// Mattermost, such as jane.doe, written without the @: the name an
-	// agent mentions them by and opens a direct message with, and the
-	// sender an inbound post is attributed by. Crewlet's
-	// `mattermost_user_id`, which holds the username despite its name, and
-	// never the 26-character user id. Mattermost's own rule for a username
-	// holds it: lowercase letters, digits, '.', '-' and '_', at most 64
-	// characters, and none of the names Mattermost reserves (all, channel,
-	// matterbot, system) nor here: a mention of all, channel or here
-	// notifies the whole channel rather than the person.
-	// +optional
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=64
-	// +kubebuilder:validation:Pattern=`^[a-z0-9._-]+$`
-	// +kubebuilder:validation:XValidation:rule="!(self in ['all', 'channel', 'here', 'matterbot', 'system'])",message="mattermostUsername may not be all, channel, here, matterbot or system: Mattermost reserves all, channel, matterbot and system, and a mention of all, channel or here notifies the whole channel rather than the person"
-	MattermostUsername string `json:"mattermostUsername,omitempty"`
 
 	// atlassianAccount is the person's identity on the company's Jira and
 	// Confluence, one value for both: their account id on Atlassian Cloud,
@@ -1779,7 +1676,7 @@ type SeatSpec struct {
 	// of slack-mcp-server, which no other seat may share. They are merged
 	// over its unit's, per variable. One entry per server, keyed by its
 	// name. A credential of a vendor the engine provisions for the company
-	// (GitLab or Mattermost under provisioning Engine, Datadog, Cloudflare,
+	// (GitLab under provisioning Engine, Datadog, Cloudflare,
 	// Expo, Scaleway, Google Cloud, an Atlassian organization) is never given here: the
 	// engine hands the seat's own to that vendor's server itself, and refuses
 	// one given here, which the engine's dry run reports as Invalid on the
@@ -1886,14 +1783,13 @@ type SeatSpec struct {
 	// engine as theirs. It applies to Human seats only, and is optional: a
 	// person who works only through the engine's dashboard has no account to
 	// name, and signs in on the seat through the engine's own identity
-	// directory. On a company that talks on Slack or Mattermost (an
-	// Integration of either, or a seat's Slack app) the engine warns of a
-	// Human seat with no account there, a slackUserID or a
-	// mattermostUsername, since nothing addressed to it there reaches
-	// anybody; a GitHub, GitLab or Atlassian account does not count, and the
-	// operator records the warning as an EngineWarnings event on the
-	// Company. On Chatlet, which a company with neither talks on, the person
-	// reads the rooms on the dashboard as their seat, and nothing is warned.
+	// directory. On a company that talks on Slack (a Slack Integration, or a
+	// seat's Slack app) the engine warns of a Human seat with no slackUserID,
+	// since nothing addressed to it there reaches anybody; a GitHub, GitLab
+	// or Atlassian account does not count, and the operator records the
+	// warning as an EngineWarnings event on the Company. On Chatlet, which a
+	// company without Slack talks on, the person reads the rooms on the
+	// dashboard as their seat, and nothing is warned.
 	// +optional
 	Contact SeatContact `json:"contact,omitzero"`
 

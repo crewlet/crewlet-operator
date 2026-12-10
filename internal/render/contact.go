@@ -46,9 +46,6 @@ const contactAtlassian = "atlassianAccount"
 // claim one account, so neither can miss a field the other has.
 var contactAccounts = []contactAccount{
 	{field: "slackUserID", key: "slack_user_id", value: func(c *v1alpha1.SeatContact) string { return c.SlackUserID }},
-	{field: "mattermostUsername", key: "mattermost_user_id", fold: true, value: func(c *v1alpha1.SeatContact) string {
-		return c.MattermostUsername
-	}},
 	{field: contactAtlassian, key: "atlassian_account_id", value: func(c *v1alpha1.SeatContact) string {
 		return c.AtlassianAccount
 	}},

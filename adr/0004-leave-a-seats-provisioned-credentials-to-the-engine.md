@@ -13,8 +13,8 @@
 ## Context
 
 Under its own provisioning, Crewlet creates the account of each agent seat
-that is on a vendor (a GitLab service account, a Mattermost bot, a Datadog
-service account, an Atlassian Cloud account) and mints the account's
+that is on a vendor (a GitLab service account, a Datadog service account,
+an Atlassian Cloud account) and mints the account's
 credential into its secret store. It seals that credential under a name it
 derives for the seat, `<VENDOR>_<FIELD>_<HANDLE>`, and under no other: a
 document that pointed the credential at a variable of its own choosing let
@@ -32,9 +32,8 @@ git uses in the seat's box.
 
 A seat names a credential the engine mints, in its `spec.sandbox.env`, as
 `provisioned: {vendor, field}` (`v1alpha1.ProvisionedCredential`): GitLab's
-Token, Atlassian's Token and Email, Datadog's AppKey and Mattermost's
-BotToken. The renderer writes it as `${secretsync.ProvisionedName(vendor,
-field, handle)}`, a copy of the engine's own derivation (envref's
+Token, Atlassian's Token and Email, and Datadog's AppKey. The renderer
+writes it as `${secretsync.ProvisionedName(vendor, field, handle)}`, a copy of the engine's own derivation (envref's
 `SealedName`), which the mirror table fingerprints, so a change to the
 engine's naming fails the operator's next run rather than pointing seats at
 entries nothing fills. The operator never writes, rewrites or deletes such an
