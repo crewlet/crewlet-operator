@@ -1498,7 +1498,7 @@ const (
 	fleetClockRead = "v0.1.1-0.20261210053424-c45e828b8219"
 	// noMattermostRead is where Lanes, SeatCredentialKinds and seatFields
 	// lose Mattermost, with the Seat and Integration fields that copied it.
-	noMattermostRead = "v0.1.1-0.20261210102959-5b3f3788766d"
+	noMattermostRead = "v0.1.1-0.20261210113559-06853338d459"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
