@@ -1289,13 +1289,28 @@ const (
 	// acquires inside the answer it registers, and every registration below
 	// still subscribes its subjects and flushes them as it did.
 	answerBudgetRead = "v0.1.1-0.20261122034607-293cfc997858"
-	// signedGuardRead is crewlet's 4278057b57, the head of crewlet/crewlet#1406's
-	// piece 3b before it merged: a signed write's id is kept in the node's own
-	// file, so the estate service and the fleet broker's answerer each clear
-	// their channel's expired ids at start and refuse to serve where the file
-	// refuses. One node-file transaction each and no broker flush: every
-	// registration below still subscribes its subjects as it did.
-	signedGuardRead = "v0.1.1-0.20261127060340-4278057b5769"
+	// metadataTermRead is crewlet's main at aed65f968c, after
+	// crewlet/crewlet#2485, #2490, #2491 and #2493 gave metadata requests a
+	// write's or a read's term. A settled bucket's watch creates its consumer
+	// at the bucket's ask term (30 s on a lone member, 15 s on a leaf), unless
+	// its caller's deadline is sooner, and its stop deletes the consumer at
+	// that term, which no deadline ends. So a listing of the positions
+	// register costs 75 s, and the boot's floor of the seat epochs, and a
+	// listing in a donor's offer window, can each outlast their window by a
+	// delete. The queue's re-termed consumer creates, natsobj's update and
+	// the backup's requests sit inside windows already counted, or off the
+	// boot. The data pod's floors go to 1852 and 1992 s, a seat pod's to 1274
+	// and 1331 s.
+	metadataTermRead = "v0.1.1-0.20261210053455-aed65f968c5b"
+	// keptGuardRead is crewlet's main at aed65f968c, where crewlet/crewlet#2232
+	// (first read at its branch's head, 4278057b57) and #2484 have merged: a
+	// signed write's id is kept in the node's own file, so the estate service
+	// and the fleet broker's answerer each clear their channel's expired ids
+	// at start and refuse to serve where the file refuses, and the live
+	// relay's guard counts the ids it holds. One node-file transaction each
+	// and no broker request: every registration still subscribes its
+	// subjects as it did, and no window moves.
+	keptGuardRead = "v0.1.1-0.20261210053455-aed65f968c5b"
 	// servedArrivalRead is crewlet's main at 58a367c136, where
 	// crewlet/crewlet#2220 merged: Serve stamps each request its subscription
 	// delivers with its arrival and hands it to the registration's gate,
@@ -3224,17 +3239,18 @@ var mirrored = []mirror{
 		decides: "a watch of a settled bucket is the bucket's own watcher (settledBucket.watch), beating at the " +
 			"bucket's quiet for its keys (settledBucket.quiet), and one handed an option is refused before anything " +
 			"is sent",
-		digest: "6065e7e780d81571311c476da318a54f248fc2f20c40db87684b994db692fb1d",
-		read:   runStandingRead,
+		digest: "59bcbcbf8bc1d88a8fc50a45ea0c03f9a46e26ff039f6dafcec4c83056f95a94",
+		read:   metadataTermRead,
 	},
 	{
 		file: bucketWatchGo, name: "settledBucket.watch",
 		against: bootWindows,
 		decides: "a watch is one ordered push consumer subscribed through its bucket's API (API.Push), created at " +
-			"the request term, its heartbeat the beat it is handed: the bucket's quiet for its keys " +
-			"(settledBucket.quiet) for a watch, the pass's quiet (passQuiet) for a pass of headers alone",
-		digest: "c209677f9c59dce3d22f9eb74294a21391ec94beb9c1839b03ca08fac8c7eb8f",
-		read:   runStandingRead,
+			"the bucket's ask term or its caller's sooner deadline and deleted at that term when it stops, its " +
+			"heartbeat the beat it is handed: the bucket's quiet for its keys (settledBucket.quiet) for a watch, " +
+			"the pass's quiet (passQuiet) for a pass of headers alone",
+		digest: "efbcb425f2a1e25de0dc5c0578e3ee4e0865573fce4aa62594465b5b53d3125c",
+		read:   metadataTermRead,
 	},
 	{
 		file: bucketWatchGo, name: "(*bucketWatcher).Stop",
@@ -3296,9 +3312,10 @@ var mirrored = []mirror{
 	{
 		file: "internal/engine/fleetbroker.go", name: "(*Engine).serveFleetBroker",
 		against: bootWindows,
-		decides: "a broker member registers its fleet broker answerer, one flush",
-		digest:  "ed9f42332748caada3612a2bae3656e62698ef94bc32ad2d902e382663dc1b45",
-		read:    signedGuardRead,
+		decides: "a broker member clears the request ids it took past their window from its own file, then " +
+			"registers its fleet broker answerer, one flush",
+		digest: "fc3090d42fc0cddb0cd1138ae503676f2b74aec82e224d33766063c700964815",
+		read:   keptGuardRead,
 	},
 	{
 		file: "internal/engine/history.go", name: "(*Engine).armHistory",
@@ -3311,8 +3328,8 @@ var mirrored = []mirror{
 		file: "internal/engine/liverelay.go", name: "(*Engine).armLiveRelay",
 		against: bootWindows,
 		decides: "a data node registers its live relay, one flush",
-		digest:  "5ecd5a1e9e6958287028ba1371eb009741f5ff4d3d60c6f13376564fc8949137",
-		read:    answerBudgetRead,
+		digest:  "b086e007ad3ec81f5b6f07658426edc55f5772a78e0eba1d99a63a29aa6ad870",
+		read:    keptGuardRead,
 	},
 	{
 		file: "internal/engine/liverelay.go", name: "(*liveRelay).serve",
@@ -3349,8 +3366,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a data node registers its estate service, and hands it a git half only where the node has the " +
 			"gitlet role, which no pod the operator runs has",
-		digest: "b97868e5d373dfacd79e3a725b65a849b6d1d84ce7190b54f2ca89e6d6078ade",
-		read:   signedGuardRead,
+		digest: "823d630797450f794cab637ce214c555523110451f77774b7460a00b0a94d623",
+		read:   keptGuardRead,
 	},
 	{
 		file: "internal/engine/remote.go", name: "(*Engine).takeCustody",
@@ -3449,10 +3466,11 @@ var mirrored = []mirror{
 	{
 		file: "internal/estate/server.go", name: "Serve",
 		against: bootWindows,
-		decides: "the estate service registers its lanes one after the other, each through the queue's Serve, and " +
-			"the git lanes beside them only when it is handed a git half",
-		digest: "46d6743b06e3c94d3266086275c101402430788078f469a8f5141080ae90e6e1",
-		read:   signedGuardRead,
+		decides: "the estate service clears the write ids it took past their window from the node's file, then " +
+			"registers its lanes one after the other, each through the queue's Serve, and the git lanes " +
+			"beside them only when it is handed a git half",
+		digest: "092880ad5eb93ac9107e74d4f573046eef72923d3545a173b7325bb8f69619bf",
+		read:   keptGuardRead,
 	},
 	{
 		file: "internal/estate/wire.go", name: "lanes",
@@ -3963,8 +3981,8 @@ var mirrored = []mirror{
 			"no deadline, before it is asked, and every such read to its timing's Lookup, each of which runs " +
 			"only while a link its timing follows is still, held past it while that link moves, by Beyond at " +
 			"most, with nothing more asked past it",
-		digest: "b6b829d44c8e076baf8ac8b6f2bb7264d56fde33672fd6b8658edfe229f124b6",
-		read:   linkMeterRead,
+		digest: "f70f3f1cdae8fe25efa86dfc67d8df59acd16f1eabd83ec4ebe27294f3d232e5",
+		read:   metadataTermRead,
 	},
 	{
 		file: hedgeGo, name: "hedge",
@@ -4092,10 +4110,11 @@ var mirrored = []mirror{
 		file: settleGo, name: "settled",
 		against: bootWindows,
 		decides: "a settled bucket's writes are paced by the reach its bucket was opened with (Reach.pace), beside " +
-			"its client's request term, and held, and its reads, passes and watches timed, by the key classes " +
+			"its client's request term, its metadata writes (a watch's create and stop) at its topology's ask term, " +
+			"and held, and its reads, passes and watches timed, by the key classes " +
 			"declared where it is opened; one settled with none, or again with others, is refused",
-		digest: "de22e953578332a06cae44d7c369a3e673d6563f4672288436235e4a41e88a88",
-		read:   keyClassRead,
+		digest: "9c7c1a23ac7353fa648c88636e650bcf224db07d2ebbd71fa158c5ba4b12bdd2",
+		read:   metadataTermRead,
 	},
 	{
 		file: settleGo, name: "settledBucket.quiet",
@@ -4311,9 +4330,10 @@ var mirrored = []mirror{
 		file: jsapiGo, name: "API.Push",
 		against: bootWindows,
 		decides: "the push consumer context a settled bucket's watch subscribes through holds every request to " +
-			"RequestTerm where its caller set no deadline, on its own domain or another",
-		digest: "f06f9af11c670cdaa04292c1a8367a99dd9a01b6d4472a24459b5a2ed6c0aff5",
-		read:   keyClassRead,
+			"the wait it is handed, the bucket's ask term, where its caller set no deadline, on its own domain " +
+			"or another, and refuses a wait of none",
+		digest: "864afad7306519610531043df736ce12523dada86a94b5889522ee4caeabcfbc",
+		read:   metadataTermRead,
 	},
 	{
 		file: jsapiWriteGo, name: "WriteBound",
@@ -4428,9 +4448,10 @@ var mirrored = []mirror{
 	{
 		file: natsObjGo, name: "boundBucket",
 		against: bootWindows,
-		decides: "a bucket with no ceiling is given one only when the ceiling is named explicitly",
-		digest:  "07f0675b5fe636195f957377fe60140f3158d85b2fdabfe55a2a4bdc2f6cb79c",
-		read:    bootBoundsRead,
+		decides: "a bucket with no ceiling is given one only when the ceiling is named explicitly, one " +
+			"metadata write under the write budget (Timing.Write)",
+		digest: "7bb2790c7a387b91dc079d3fdb42e4a6a8052cecada2adea92a766cef7001cc8",
+		read:   metadataTermRead,
 	},
 	{
 		file: "internal/seataccess/seataccess.go", name: "Kinds",

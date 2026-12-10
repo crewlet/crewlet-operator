@@ -82,11 +82,13 @@ const (
 	//   - 61: its lease link to a data pod and the fleet's JetStream
 	//     answering across it (awaitLeaseLink: clusterReadyTimeout, 60 s,
 	//     and an ask of a second);
-	//   - 300: the coordination buckets, and the floor of each seat's fencing
-	//     epoch above its sandbox runs, a window of their own
+	//   - 315: the coordination buckets, and the floor of each seat's fencing
+	//     epoch above its sandbox runs, a window of their own, 300 s
 	//     (clusterSequenceBudget), which every write among them and every
 	//     read of a run's record ends by, however long its bytes take to
-	//     cross the link;
+	//     cross the link, and the 15 s delete of the consumer the floor's
+	//     listing of the runs leaves past it (a leaf's ask term, which no
+	//     window ends);
 	//   - 85: the fleet's record of its object store (AgreeObjectBackend):
 	//     one attempt, a create of at most eight rounds of a settled update
 	//     and a leader read (createKey), each at the request term, 5 s
@@ -114,7 +116,7 @@ const (
 	// probe (s3ProbeSeconds). Nothing on a seat pod's boot waits on what
 	// the company configures or grows with what it holds: the engine lists
 	// the company's secrets after /health answers 200.
-	seatPodBootSeconds = 60 + 61 + 300 + 60 + 60 + 61 + 300 + 85 + 61 + 20
+	seatPodBootSeconds = 60 + 61 + 300 + 60 + 60 + 61 + 315 + 85 + 61 + 20
 	// seatPodNATSRecordSeconds and seatPodS3RecordSeconds are what the
 	// leaf's link adds to the agreement of the object store's record (85 s
 	// above), by the record the class's backend writes. Each of createKey's

@@ -191,13 +191,15 @@ const (
 	// in): the write crosses no link (dataPodBootSeconds).
 	dataPodAdmissionSeconds = 5 + 5*dataPodStateLogs
 	// dataPodJoinSeconds is the join's reads of where the fleet stands: a
-	// listing of the nodes' positions (25 s: 20 for a listing, whose key
+	// listing of the nodes' positions (75 s: 70 for a listing, whose key
 	// index is one page of the bucket's subjects at 5 s, read before its
-	// watch's creation at 5 s, then a 5 s idle pass and the 5 s stop of the
-	// watch's consumer; and 5 to read back its one row), every log's trim
-	// floor, each the one read of its key and all of them at once (5 s,
+	// watch's consumer is created, a metadata write at its ask term, 30 s on
+	// a lone member (jsprovision.AskTerm, the push context's wait), then a
+	// 5 s idle pass and the stop of the watch's consumer, its delete at the
+	// same term; and 5 to read back its one row), every log's trim floor,
+	// each the one read of its key and all of them at once (5 s,
 	// readFloors), and each log's stats at 30 s.
-	dataPodJoinSeconds = 25 + 5 + 30*dataPodStateLogs
+	dataPodJoinSeconds = 75 + 5 + 30*dataPodStateLogs
 	// dataPodBootSeconds is every bound the engine puts on a data pod's
 	// boot but its object store's, each step waiting after the one before
 	// it on the boot's one goroutine, read from Crewlet's source (the
@@ -218,9 +220,11 @@ const (
 	//   - 120: the event stream's own streams (soloSequenceBudget);
 	//   - 60: a second connection, for coordination;
 	//   - 60: a third connection, for the leases, which crosses no link;
-	//   - 120: the coordination buckets, and the floor of each seat's fencing
-	//     epoch above its sandbox runs, a window of their own, which every
-	//     read of a run's record ends by;
+	//   - 150: the coordination buckets, and the floor of each seat's fencing
+	//     epoch above its sandbox runs, a window of their own, 120 s, which
+	//     every read of a run's record ends by, and the 30 s delete of the
+	//     consumer the floor's listing of the runs leaves past it (its ask
+	//     term, which no window ends);
 	//   - 85: the fleet's record of its object store, as on a seat pod
 	//     (seatPodBootSeconds), but with nothing for its record's crossings,
 	//     since its writes cross no link;
@@ -237,9 +241,10 @@ const (
 	//   - 35: the state logs' ceilings, read together under LookupBudget,
 	//     then the broker's limit at 5 s;
 	//   - 120: the state logs' streams (soloSequenceBudget);
-	//   - the join (dataPodJoinSeconds, 450 s);
-	//   - 10: the window for a donor's offer, when the node is behind, and
-	//     the 5 s delete of the consumer a listing in it leaves;
+	//   - the join (dataPodJoinSeconds, 500 s);
+	//   - 35: the window for a donor's offer, when the node is behind, and
+	//     the 30 s delete of the consumer a listing in it leaves (its ask
+	//     term);
 	//   - 191: each state log's consumer (soloSequenceBudget, 120 s) and the
 	//     two reads that verify the last one's checkpoint past that window,
 	//     of the log's state (30 s) and of its record (41 s);
@@ -269,8 +274,8 @@ const (
 	// store stopped answering. What the company configures waits for none of
 	// it: the engine takes the snapshot of the company's secrets, builds the
 	// company and restores its harnesses' logins after /health answers 200.
-	dataPodBootSeconds = 60 + 30 + 60 + 120 + 60 + 60 + 120 + 85 + 40 + dataPodAdmissionSeconds + 20 + 100 + 10 + 35 +
-		120 + dataPodJoinSeconds + 10 + 191 + 1
+	dataPodBootSeconds = 60 + 30 + 60 + 120 + 60 + 60 + 150 + 85 + 40 + dataPodAdmissionSeconds + 20 + 100 + 10 + 35 +
+		120 + dataPodJoinSeconds + 35 + 191 + 1
 	// dataPodNATSObjectsSeconds is the object store's step on the default
 	// backend: the broker's limit read (LookupBudget, 30 s), then the bucket
 	// looked up (30 s), created (30 s, soloBudget), read back and bound
