@@ -1308,6 +1308,12 @@ const (
 	// still registers its lanes on the subjects its node id names, one after
 	// the other, and asks the broker nothing more, so no window moves.
 	addressedBootRead = "v0.1.1-0.20261210102041-5e51ca19c55b"
+	// incarnationPackageRead is crewlet's main at 21eb3fc2c4, where
+	// crewlet/crewlet#2521 merged: the incarnation helpers moved from config
+	// to their own package (incarnation.New, Node and Split), so the estate
+	// service cuts and names its incarnation through them. What it refuses,
+	// clears and registers is unchanged, and no window moves.
+	incarnationPackageRead = "v0.1.1-0.20261210224653-21eb3fc2c431"
 	// servedArrivalRead is crewlet's main at 58a367c136, where
 	// crewlet/crewlet#2220 merged: Serve stamps each request its subscription
 	// delivers with its arrival and hands it to the registration's gate,
@@ -3484,8 +3490,8 @@ var mirrored = []mirror{
 		decides: "the estate service clears the write ids it took past their window from the node's file, then " +
 			"registers its lanes one after the other, each through the queue's Serve, and the git lanes " +
 			"beside them only when it is handed a git half",
-		digest: "ce2b7cc6e49fba43bf10551e872b1f6bcf2948e55a0025f6b502aa83b86f92bd",
-		read:   addressedBootRead,
+		digest: "002fcbee7b6130e6b981b6bbc1f6d22e00d07d7e914a3a19250db0dadf77edc0",
+		read:   incarnationPackageRead,
 	},
 	{
 		file: "internal/estate/wire.go", name: "lanes",
