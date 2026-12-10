@@ -132,7 +132,7 @@ func TestMCPServerValidation(t *testing.T) {
 				s.Spec.Env = secretEnv
 				s.Spec.ToolPrefix = "jira_"
 				s.Spec.ToolAnnotations = []v1.MCPToolAnnotations{
-					{Tool: "create_issue", ReadOnly: new(false), OpenWorld: new(true)},
+					{Tool: "add_comment", ReadOnly: new(false), OpenWorld: new(true)},
 				}
 				s.Spec.StartupTimeoutSeconds = 120
 				s.Spec.RequestTimeoutSeconds = 60
