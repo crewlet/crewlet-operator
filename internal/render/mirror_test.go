@@ -513,18 +513,6 @@ const (
 	//     did not answer from one it refused (crewlet/crewlet@387ed35c9).
 	tenLogsRead = "v0.1.1-0.20261102031859-ec453fd43cc8"
 
-	// bridgeBaseRead is crewlet/crewlet#298's engine at the same head as
-	// tenLogsRead, once this branch had taken this repository's main in
-	// through #52, where every row outside the boot's windows was compared
-	// again: each holds there as main read it but the tool bridge's Build.
-	// The branch's boot reads every address a box off its node's loopback
-	// dials back to the engine first, refusing to start on a value that is set
-	// and unusable, and hands Build the base it read, where Build read that
-	// variable itself and trimmed it; beside it Build still takes the loopback
-	// address of the node's own listener, and builds no bridge given neither.
-	// So a node's bridge is built from the same values as main read it.
-	bridgeBaseRead = "v0.1.1-0.20261102031859-ec453fd43cc8"
-
 	// chatLogRead is crewlet's main at abd826b859, where crewlet#142 merged
 	// Chatlet, the engine's own chat, as a ninth state log every data node
 	// runs, and crewlet#478 merged per-seat integration access. The chat log
@@ -1513,6 +1501,11 @@ const (
 	// noMattermostRead is where Lanes, SeatCredentialKinds and seatFields
 	// lose Mattermost, with the Seat and Integration fields that copied it.
 	noMattermostRead = "v0.1.1-0.20261210113559-06853338d459"
+	// fleetStampsRead is crewlet/crewlet#2519's head, where the tool bridge's
+	// Build and BuildOtelReceiver each take the fleet's clock their tokens are
+	// minted and judged by (crewlet's internal/fleettime): it changes no
+	// address either is built from and nothing about when either is built.
+	fleetStampsRead = "v0.1.1-0.20261210180540-651a2168bd09"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2499,8 +2492,8 @@ var mirrored = []mirror{
 			"collector, so every such pod hands a direct box its own listener, and with an address its boot read " +
 			"for a box off its loopback where it was given one, which the operator gives no pod; with neither " +
 			"address it builds none",
-		digest: "ec76937219102d07afbaa43a5c7e885925e92646c782599249da4bc67e6bd338",
-		read:   noE2BMergedRead,
+		digest: "755d74dddbc351586ddb4e60bf269bd9df2a66c32f0e57502b22dab909cce931",
+		read:   fleetStampsRead,
 	},
 	{
 		file: agentRunGo, name: "(*agentLauncher).member",
@@ -2906,8 +2899,8 @@ var mirrored = []mirror{
 		decides: "a node builds its tool bridge from the loopback address of its own listener, from a base its boot " +
 			"read for a box off that loopback, or from both, and given neither builds none, so a node the operator " +
 			"runs, given no such base, builds its bridge on loopback for its direct boxes",
-		digest: "c085f28a6035c1cb5f6588bbf9c12a9108733cf38cd5f6b353e488ec28c46598",
-		read:   bridgeBaseRead,
+		digest: "217d2be134697dcd3ad94c0027358329ef8a8b00c886868abdae5b59e3e8972d",
+		read:   fleetStampsRead,
 	},
 	{
 		file: listenersGo, name: "(*nodeListeners).boxHostURL",
