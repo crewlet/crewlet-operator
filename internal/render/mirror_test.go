@@ -166,11 +166,6 @@ const (
 	mcpbridgeGo = "internal/api/mcpbridge/build.go"
 	bootGo      = "internal/api/boot.go"
 
-	// vaultKeyringRead is crewlet's main at ed7387ce4f, where
-	// crewlet/crewlet#2390 merged: its state log start refuses a keyring still
-	// wrapped in Vault, and the ceilings it reads are unchanged.
-	vaultKeyringRead = "v1.1.1-0.20261208160933-ed7387ce4f47"
-
 	// loopbackHostRead is the engine whose shared loopback rule
 	// (httpx.LoopbackHost) an artifact origin's plain http was first read at.
 	loopbackHostRead = "v0.1.1-0.20261202154517-2e30e3153585"
@@ -1461,13 +1456,6 @@ const (
 	// that keeps those uses, and positionsHolding declares their class, a small
 	// value no boot lists, so no boot window the operator counts moves.
 	kubernetesBoxSizeRead = "v1.1.1-0.20261206144635-088b43309050"
-	// kubernetesBoxUsageRead is crewlet's 6b0f8b49ac (crewlet/crewlet#2366),
-	// where the engine counts its kubernetes boxes from their pods' records.
-	// (*KubeBoxes).pod sets no finalizers, as the box pods policy requires, and
-	// positionsHolding declares the box meter's shards a small class, which the
-	// meter reads by key on its passes and no boot lists, so no boot window the
-	// operator counts moves.
-	kubernetesBoxUsageRead = "v1.1.1-0.20261206212503-6b0f8b49acab"
 	// boxMemoryRead is crewlet's 3113825d04 (crewlet/crewlet#2418), where a
 	// launch into a cell sharing its node's memory is weighed against the
 	// node's box line and does not continue a session heavier than the whole
@@ -1491,6 +1479,16 @@ const (
 	// kubeBoxName names every box pod box- and 12 lowercase hexadecimal
 	// digits, and the engine execs into a pod it reached by such a name alone.
 	boxExecRead = "v0.1.1-0.20261209064243-10adb8555a05"
+	// fleetClockRead is crewlet's c45e828b82 (crewlet/crewlet#2502), where
+	// every node's clock is measured against the fleet's. startStateLog, which
+	// since crewlet/crewlet#2390 (ed7387ce4f) refuses a keyring still wrapped
+	// in Vault, reads the same ceilings and now hands the state log the
+	// engine's fleet clock, which provisions, joins and starts nothing.
+	// positionsHolding declares the clock rows a node without data writes a
+	// small class no boot lists, as it does the box meter's shards
+	// (crewlet/crewlet#2366), which the meter reads by key on its passes: no
+	// boot window the operator counts moves.
+	fleetClockRead = "v0.1.1-0.20261210053424-c45e828b8219"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3396,8 +3394,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the state logs read their ceilings, are provisioned under one sequence ceiling, joined, and " +
 			"started under another",
-		digest: "2e8be6acc0ea9509211414036f23dd25f50fb2f349a1c337b5a30cd07d36e8c2",
-		read:   vaultKeyringRead,
+		digest: "dc1e8162cc4dd86fbad64d698de939e8c74249d376670baaa052f452c54a473b",
+		read:   fleetClockRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).provisionAll",
@@ -4169,8 +4167,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value",
-		digest: "f2239aae664dc99145484a84729e03447c6a9ead18c3002fda762ea10d5db492",
-		read:   kubernetesBoxUsageRead,
+		digest: "3bcadc84cedf580a2b0ad76af65c641bcfc64bc8e71efce82714c4a501de4728",
+		read:   fleetClockRead,
 	},
 	{
 		file: settleGo, name: "runValue",
