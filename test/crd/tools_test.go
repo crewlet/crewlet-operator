@@ -128,11 +128,11 @@ func TestMCPServerValidation(t *testing.T) {
 			name: "a Stdio server with every field is accepted",
 			mutate: func(s *v1.MCPServer) {
 				s.Spec.Shared = new(false)
-				s.Spec.Args = []string{"mcp-server-mattermost==0.6.1"}
+				s.Spec.Args = []string{"mcp-atlassian==0.23.1"}
 				s.Spec.Env = secretEnv
-				s.Spec.ToolPrefix = "mattermost_"
+				s.Spec.ToolPrefix = "jira_"
 				s.Spec.ToolAnnotations = []v1.MCPToolAnnotations{
-					{Tool: "post_message", ReadOnly: new(false), OpenWorld: new(true)},
+					{Tool: "add_comment", ReadOnly: new(false), OpenWorld: new(true)},
 				}
 				s.Spec.StartupTimeoutSeconds = 120
 				s.Spec.RequestTimeoutSeconds = 60

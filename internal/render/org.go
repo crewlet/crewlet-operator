@@ -469,15 +469,6 @@ func (r *renderer) roleIntegrations(s *v1alpha1.Seat) roleIntegrationsDoc {
 			Projects:     g.Projects,
 		}
 	}
-	if m := &in.Mattermost; m.Enabled != nil {
-		doc.Mattermost = &roleMattermostDoc{
-			Enabled:  *m.Enabled,
-			Roles:    mattermostRoles(m.Roles),
-			Channels: m.Channels,
-			BotToken: r.secretRef(m.BotToken.SecretKeyRef),
-			Username: m.Username,
-		}
-	}
 	if j := &in.Jira; j.Enabled != nil {
 		doc.Jira = &roleJiraDoc{Enabled: *j.Enabled, ProjectRole: j.ProjectRole, Projects: j.Projects}
 	}
@@ -569,27 +560,6 @@ func gitHubPermissions(p *v1alpha1.GitHubPermissions) map[string]string {
 	}
 	if len(out) == 0 {
 		return nil
-	}
-	return out
-}
-
-// mattermostRoles renders a bot's roles under Mattermost's identifiers, in
-// the order Mattermost writes the set (System Admin, then Member, then a post
-// permission), which is the order Crewlet compares a set in, so the same roles
-// always render the same list whatever order the Seat lists them in.
-func mattermostRoles(roles []v1alpha1.MattermostRole) []string {
-	if len(roles) == 0 {
-		return nil
-	}
-	order := []v1alpha1.MattermostRole{
-		v1alpha1.MattermostSystemAdmin, v1alpha1.MattermostSystemUser,
-		v1alpha1.MattermostSystemPostAllPublic, v1alpha1.MattermostSystemPostAll,
-	}
-	out := make([]string, 0, len(roles))
-	for _, role := range order {
-		if slices.Contains(roles, role) {
-			out = append(out, mattermostRole(role))
-		}
 	}
 	return out
 }

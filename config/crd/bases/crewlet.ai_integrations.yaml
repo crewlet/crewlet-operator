@@ -40,7 +40,7 @@ spec:
       openAPIV3Schema:
         description: |-
           Integration connects a company to a vendor (Slack, GitHub, GitLab,
-          Mattermost, Jira, Confluence, Datadog, Cloudflare, Expo, DigitalOcean,
+          Jira, Confluence, Datadog, Cloudflare, Expo, DigitalOcean,
           Scaleway, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
           vendor's webhooks, and, where the engine creates the seats' accounts,
           signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
@@ -1989,125 +1989,6 @@ spec:
                 x-kubernetes-validations:
                 - message: 'url and cloudID are two ways to name one site: give one'
                   rule: '!(has(self.url) && has(self.cloudID))'
-              mattermost:
-                description: mattermost connects Mattermost.
-                properties:
-                  engineProvisioning:
-                    description: |-
-                      engineProvisioning is how the engine creates the seats' bots.
-                      Required with provisioning Engine, and not allowed with External.
-                    properties:
-                      adminTokenSecretRef:
-                        description: |-
-                          adminTokenSecretRef is the Secret key holding a system
-                          administrator's personal access token, which creates and disables the
-                          bots. Crewlet's `admin_token`, a credential position.
-                        properties:
-                          key:
-                            description: key is the key within the Secret's data.
-                            maxLength: 253
-                            minLength: 1
-                            pattern: ^[-._a-zA-Z0-9]+$
-                            type: string
-                          name:
-                            description: name is the metadata.name of the Secret.
-                            maxLength: 253
-                            minLength: 1
-                            type: string
-                        required:
-                        - key
-                        - name
-                        type: object
-                      channels:
-                        description: |-
-                          channels are channels, by name (the URL slug), every bot joins: a bot
-                          hears only the channels it is in. Crewlet's `channels`.
-                        items:
-                          maxLength: 64
-                          minLength: 1
-                          pattern: ^[a-z0-9][a-z0-9_-]*$
-                          type: string
-                        maxItems: 64
-                        type: array
-                        x-kubernetes-list-type: set
-                      displayNameSuffix:
-                        description: |-
-                          displayNameSuffix is put after each bot's display name, such as
-                          " (AI)", to tell agents from people at a glance. Crewlet's
-                          `display_name_suffix`.
-                        maxLength: 64
-                        minLength: 1
-                        type: string
-                        x-kubernetes-validations:
-                        - message: 'displayNameSuffix may not hold a ${NAME} reference:
-                            the operator refuses every one it did not write, since
-                            in many fields the engine resolves one from its own secret
-                            store and environment, which hold credentials that are
-                            not this object''s to name'
-                          rule: '!self.matches(''[$][{][A-Za-z_][A-Za-z0-9_]*[}]'')'
-                      usernamePrefix:
-                        description: |-
-                          usernamePrefix is put before each seat's handle to form its bot's
-                          username, for a server shared with people. Crewlet's
-                          `username_prefix`.
-                        maxLength: 32
-                        minLength: 1
-                        pattern: ^[a-z0-9._-]+$
-                        type: string
-                    required:
-                    - adminTokenSecretRef
-                    type: object
-                  team:
-                    description: |-
-                      team is the team, by name (the URL slug), the bots belong to.
-                      Crewlet's `team`.
-                    maxLength: 64
-                    minLength: 1
-                    pattern: ^[a-z0-9][a-z0-9_-]*$
-                    type: string
-                  typingStatus:
-                    description: |-
-                      typingStatus is when a seat shows that it is typing. Unset takes
-                      Crewlet's default, Always; each indicator costs a request every few
-                      seconds while the seat works. Crewlet's `typing_status`.
-                    enum:
-                    - Always
-                    - Addressed
-                    type: string
-                  url:
-                    description: |-
-                      url is the address the engine reaches the server at, such as
-                      https://chat.example.com: each seat's websocket, the REST calls and
-                      the bots' provisioning go to it. It need not be the server's Site URL,
-                      which people browse and from which Mattermost builds its links; the
-                      engine builds none from url. Any route to the server serves, such as
-                      its in-cluster Service: the engine's websockets carry no Origin
-                      header, so Mattermost's origin check, which holds a browser to the
-                      Site URL, never applies to them. The server has to answer its API at
-                      url without a redirect, which neither the engine nor the seats'
-                      Mattermost tool server, given the same address as its MATTERMOST_URL,
-                      follows: on the scheme that address is served on, and at the Site
-                      URL's path, outside which Mattermost redirects every request.
-                      Crewlet's `url`.
-                    maxLength: 2048
-                    minLength: 1
-                    type: string
-                    x-kubernetes-validations:
-                    - message: url must be an absolute URL starting with http:// or
-                        https://
-                      rule: isURL(self) && (self.startsWith('http://') || self.startsWith('https://'))
-                    - message: 'url may not hold a user name or password: a credential
-                        is named through a Secret, never written into an address'
-                      rule: '!self.matches(''^[^:/?#]+://[^/?#]*@'')'
-                    - message: 'url may not hold a ${NAME} reference: the operator
-                        refuses every one it did not write, since in many fields the
-                        engine resolves one from its own secret store and environment,
-                        which hold credentials that are not this object''s to name'
-                      rule: '!self.matches(''[$][{][A-Za-z_][A-Za-z0-9_]*[}]'')'
-                required:
-                - team
-                - url
-                type: object
               metaAds:
                 description: metaAds connects a company's Meta ad accounts.
                 properties:
@@ -2540,22 +2421,20 @@ spec:
             - companyRef
             type: object
             x-kubernetes-validations:
-            - message: exactly one vendor (slack, github, gitlab, mattermost, jira,
-                confluence, datadog, cloudflare, expo, digitalocean, scaleway, aws,
-                googleCloud, googleAnalytics, googleAds, searchConsole, googlePlay,
-                admob, adsense, appStoreConnect, appleAds, metaAds or atlassian) must
-                be set
-              rule: '[has(self.slack), has(self.github), has(self.gitlab), has(self.mattermost),
-                has(self.jira), has(self.confluence), has(self.datadog), has(self.cloudflare),
-                has(self.expo), has(self.digitalocean), has(self.scaleway), has(self.aws),
-                has(self.googleCloud), has(self.googleAnalytics), has(self.googleAds),
-                has(self.searchConsole), has(self.googlePlay), has(self.admob), has(self.adsense),
-                has(self.appStoreConnect), has(self.appleAds), has(self.metaAds),
-                has(self.atlassian)].filter(x, x).size() == 1'
+            - message: exactly one vendor (slack, github, gitlab, jira, confluence,
+                datadog, cloudflare, expo, digitalocean, scaleway, aws, googleCloud,
+                googleAnalytics, googleAds, searchConsole, googlePlay, admob, adsense,
+                appStoreConnect, appleAds, metaAds or atlassian) must be set
+              rule: '[has(self.slack), has(self.github), has(self.gitlab), has(self.jira),
+                has(self.confluence), has(self.datadog), has(self.cloudflare), has(self.expo),
+                has(self.digitalocean), has(self.scaleway), has(self.aws), has(self.googleCloud),
+                has(self.googleAnalytics), has(self.googleAds), has(self.searchConsole),
+                has(self.googlePlay), has(self.admob), has(self.adsense), has(self.appStoreConnect),
+                has(self.appleAds), has(self.metaAds), has(self.atlassian)].filter(x,
+                x).size() == 1'
             - message: an Integration's vendor cannot change; create another Integration
               rule: has(self.slack) == has(oldSelf.slack) && has(self.github) == has(oldSelf.github)
-                && has(self.gitlab) == has(oldSelf.gitlab) && has(self.mattermost)
-                == has(oldSelf.mattermost) && has(self.jira) == has(oldSelf.jira)
+                && has(self.gitlab) == has(oldSelf.gitlab) && has(self.jira) == has(oldSelf.jira)
                 && has(self.confluence) == has(oldSelf.confluence) && has(self.datadog)
                 == has(oldSelf.datadog) && has(self.cloudflare) == has(oldSelf.cloudflare)
                 && has(self.expo) == has(oldSelf.expo) && has(self.digitalocean) ==
@@ -2568,16 +2447,16 @@ spec:
                 && has(self.appStoreConnect) == has(oldSelf.appStoreConnect) && has(self.appleAds)
                 == has(oldSelf.appleAds) && has(self.metaAds) == has(oldSelf.metaAds)
                 && has(self.atlassian) == has(oldSelf.atlassian)
-            - message: 'provisioning Engine applies to gitlab, mattermost, datadog,
-                cloudflare, expo, digitalocean, scaleway, aws, googleCloud and atlassian:
-                the engine creates no account and mints no credential at Slack, GitHub,
+            - message: 'provisioning Engine applies to gitlab, datadog, cloudflare,
+                expo, digitalocean, scaleway, aws, googleCloud and atlassian: the
+                engine creates no account and mints no credential at Slack, GitHub,
                 Jira, Confluence, Google Analytics, Google Ads, Search Console, Google
                 Play, AdMob or AdSense, and gives no seat one at App Store Connect,
                 Apple Ads or Meta Ads, where it makes every call itself'
               rule: '!has(self.provisioning) || self.provisioning != ''Engine'' ||
-                has(self.gitlab) || has(self.mattermost) || has(self.datadog) || has(self.cloudflare)
-                || has(self.expo) || has(self.digitalocean) || has(self.scaleway)
-                || has(self.aws) || has(self.googleCloud) || has(self.atlassian)'
+                has(self.gitlab) || has(self.datadog) || has(self.cloudflare) || has(self.expo)
+                || has(self.digitalocean) || has(self.scaleway) || has(self.aws) ||
+                has(self.googleCloud) || has(self.atlassian)'
             - message: 'datadog, cloudflare, expo, digitalocean, scaleway, aws, googleCloud
                 and atlassian need provisioning Engine: the engine holds each seat''s
                 credential, which it mints with the credential they reference, at
@@ -2592,11 +2471,6 @@ spec:
                 creates the seats'' accounts with'
               rule: '!has(self.gitlab) || has(self.gitlab.engineProvisioning) == (has(self.provisioning)
                 && self.provisioning == ''Engine'')'
-            - message: 'mattermost.engineProvisioning is required with provisioning
-                Engine and not allowed otherwise: it holds the administrator token
-                the engine creates the seats'' bots with'
-              rule: '!has(self.mattermost) || has(self.mattermost.engineProvisioning)
-                == (has(self.provisioning) && self.provisioning == ''Engine'')'
           status:
             description: status is the integration's observed state.
             minProperties: 1
@@ -2679,7 +2553,7 @@ spec:
                   <publicBaseURL>/webhooks/<vendor> for GitHub, GitLab, Jira,
                   Confluence (a Data Center instance's; Confluence Cloud delivers to
                   <webhookURL>/<event>, a hook the engine registers per event) and
-                  Datadog. Slack, Mattermost, Cloudflare, Expo, DigitalOcean, Scaleway, AWS,
+                  Datadog. Slack, Cloudflare, Expo, DigitalOcean, Scaleway, AWS,
                   Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,
                   AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads and Atlassian have
                   none; Slack's and

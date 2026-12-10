@@ -17,7 +17,7 @@ const (
 	WorkingStatusAlways WorkingStatus = "Always"
 	// WorkingStatusAddressed shows it only when a person is plausibly
 	// waiting on the seat: a direct message, a mention of it by name, and
-	// on Slack or Mattermost a thread it is in because it was named there,
+	// on Slack a thread it is in because it was named there,
 	// on Chatlet a reply in a thread it started or a person's message in a
 	// unit's room that reached nobody else and so falls to it as the unit's
 	// lead. Never a message it reached through a room-wide address, or only
@@ -295,95 +295,6 @@ type GitLabIntegration struct {
 	// Required with provisioning Engine, and not allowed with External.
 	// +optional
 	EngineProvisioning GitLabEngineProvisioning `json:"engineProvisioning,omitzero"`
-}
-
-// MattermostEngineProvisioning is how the engine provisions the seats'
-// Mattermost bots under provisioning Engine. It maps onto Crewlet's
-// integrations.mattermost.provisioning: for each agent seat whose
-// spec.integrations.mattermost.botToken is provisioned, the engine creates a
-// bot, adds it to the team and the channels, and mints its token into that
-// value.
-type MattermostEngineProvisioning struct {
-	// adminTokenSecretRef is the Secret key holding a system
-	// administrator's personal access token, which creates and disables the
-	// bots. Crewlet's `admin_token`, a credential position.
-	// +required
-	AdminTokenSecretRef SecretKeyReference `json:"adminTokenSecretRef,omitzero"`
-
-	// usernamePrefix is put before each seat's handle to form its bot's
-	// username, for a server shared with people. Crewlet's
-	// `username_prefix`.
-	// +optional
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=32
-	// +kubebuilder:validation:Pattern=`^[a-z0-9._-]+$`
-	UsernamePrefix string `json:"usernamePrefix,omitempty"`
-
-	// channels are channels, by name (the URL slug), every bot joins: a bot
-	// hears only the channels it is in. Crewlet's `channels`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=64
-	// +kubebuilder:validation:items:MinLength=1
-	// +kubebuilder:validation:items:MaxLength=64
-	// +kubebuilder:validation:items:Pattern=`^[a-z0-9][a-z0-9_-]*$`
-	Channels []string `json:"channels,omitempty"`
-
-	// displayNameSuffix is put after each bot's display name, such as
-	// " (AI)", to tell agents from people at a glance. Crewlet's
-	// `display_name_suffix`.
-	// +optional
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=64
-	// +kubebuilder:validation:XValidation:rule="!self.matches('[$][{][A-Za-z_][A-Za-z0-9_]*[}]')",message="displayNameSuffix may not hold a ${NAME} reference: the operator refuses every one it did not write, since in many fields the engine resolves one from its own secret store and environment, which hold credentials that are not this object's to name"
-	DisplayNameSuffix string `json:"displayNameSuffix,omitempty"`
-}
-
-// MattermostIntegration turns Mattermost on for a company. It maps onto
-// Crewlet's integrations.mattermost. Mattermost delivers no webhook the engine
-// can use: the engine holds a websocket per seat's bot instead, so the
-// integration needs no public address. Each seat's bot is in its Seat's
-// spec.integrations.mattermost.
-type MattermostIntegration struct {
-	// url is the address the engine reaches the server at, such as
-	// https://chat.example.com: each seat's websocket, the REST calls and
-	// the bots' provisioning go to it. It need not be the server's Site URL,
-	// which people browse and from which Mattermost builds its links; the
-	// engine builds none from url. Any route to the server serves, such as
-	// its in-cluster Service: the engine's websockets carry no Origin
-	// header, so Mattermost's origin check, which holds a browser to the
-	// Site URL, never applies to them. The server has to answer its API at
-	// url without a redirect, which neither the engine nor the seats'
-	// Mattermost tool server, given the same address as its MATTERMOST_URL,
-	// follows: on the scheme that address is served on, and at the Site
-	// URL's path, outside which Mattermost redirects every request.
-	// Crewlet's `url`.
-	// +required
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=2048
-	// +kubebuilder:validation:XValidation:rule="isURL(self) && (self.startsWith('http://') || self.startsWith('https://'))",message="url must be an absolute URL starting with http:// or https://"
-	// +kubebuilder:validation:XValidation:rule="!self.matches('^[^:/?#]+://[^/?#]*@')",message="url may not hold a user name or password: a credential is named through a Secret, never written into an address"
-	// +kubebuilder:validation:XValidation:rule="!self.matches('[$][{][A-Za-z_][A-Za-z0-9_]*[}]')",message="url may not hold a ${NAME} reference: the operator refuses every one it did not write, since in many fields the engine resolves one from its own secret store and environment, which hold credentials that are not this object's to name"
-	URL string `json:"url,omitempty"`
-
-	// team is the team, by name (the URL slug), the bots belong to.
-	// Crewlet's `team`.
-	// +required
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=64
-	// +kubebuilder:validation:Pattern=`^[a-z0-9][a-z0-9_-]*$`
-	Team string `json:"team,omitempty"`
-
-	// typingStatus is when a seat shows that it is typing. Unset takes
-	// Crewlet's default, Always; each indicator costs a request every few
-	// seconds while the seat works. Crewlet's `typing_status`.
-	// +optional
-	TypingStatus WorkingStatus `json:"typingStatus,omitempty"`
-
-	// engineProvisioning is how the engine creates the seats' bots.
-	// Required with provisioning Engine, and not allowed with External.
-	// +optional
-	EngineProvisioning MattermostEngineProvisioning `json:"engineProvisioning,omitzero"`
 }
 
 // JiraIntegration turns Jira on for a company: webhooks from a Jira site wake
@@ -1615,9 +1526,9 @@ type AtlassianIntegration struct {
 // administrator credential. Under Engine the engine creates them, from the
 // administrator credential the vendor member references, and seats name the
 // credentials it mints as provisioned values. The engine can create accounts
-// at GitLab, Mattermost, Datadog, Cloudflare, Scaleway, Google Cloud and
-// Atlassian, holds each Expo seat's robot token and each DigitalOcean seat's
-// personal access token, which a person pastes, and makes each AWS seat's IAM
+// at GitLab, Datadog, Cloudflare, Scaleway, Google Cloud and Atlassian,
+// holds each Expo seat's robot token and each DigitalOcean seat's personal
+// access token, which a person pastes, and makes each AWS seat's IAM
 // role, whose session it issues at use; Datadog, Cloudflare, Expo,
 // DigitalOcean, Scaleway, AWS, Google Cloud and Atlassian are always
 // provisioned by the engine, and Slack, GitHub, Jira, Confluence, Google
@@ -1628,12 +1539,11 @@ type AtlassianIntegration struct {
 // Connect, Apple Ads and Meta Ads are neither: the engine makes every call
 // itself and mints no seat credential there (an App Store Connect agent signs
 // with its own key, which a person hands in on the engine's dashboard).
-// +kubebuilder:validation:XValidation:rule="[has(self.slack), has(self.github), has(self.gitlab), has(self.mattermost), has(self.jira), has(self.confluence), has(self.datadog), has(self.cloudflare), has(self.expo), has(self.digitalocean), has(self.scaleway), has(self.aws), has(self.googleCloud), has(self.googleAnalytics), has(self.googleAds), has(self.searchConsole), has(self.googlePlay), has(self.admob), has(self.adsense), has(self.appStoreConnect), has(self.appleAds), has(self.metaAds), has(self.atlassian)].filter(x, x).size() == 1",message="exactly one vendor (slack, github, gitlab, mattermost, jira, confluence, datadog, cloudflare, expo, digitalocean, scaleway, aws, googleCloud, googleAnalytics, googleAds, searchConsole, googlePlay, admob, adsense, appStoreConnect, appleAds, metaAds or atlassian) must be set"
-// +kubebuilder:validation:XValidation:rule="has(self.slack) == has(oldSelf.slack) && has(self.github) == has(oldSelf.github) && has(self.gitlab) == has(oldSelf.gitlab) && has(self.mattermost) == has(oldSelf.mattermost) && has(self.jira) == has(oldSelf.jira) && has(self.confluence) == has(oldSelf.confluence) && has(self.datadog) == has(oldSelf.datadog) && has(self.cloudflare) == has(oldSelf.cloudflare) && has(self.expo) == has(oldSelf.expo) && has(self.digitalocean) == has(oldSelf.digitalocean) && has(self.scaleway) == has(oldSelf.scaleway) && has(self.aws) == has(oldSelf.aws) && has(self.googleCloud) == has(oldSelf.googleCloud) && has(self.googleAnalytics) == has(oldSelf.googleAnalytics) && has(self.googleAds) == has(oldSelf.googleAds) && has(self.searchConsole) == has(oldSelf.searchConsole) && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob) == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense) && has(self.appStoreConnect) == has(oldSelf.appStoreConnect) && has(self.appleAds) == has(oldSelf.appleAds) && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian)",message="an Integration's vendor cannot change; create another Integration"
-// +kubebuilder:validation:XValidation:rule="!has(self.provisioning) || self.provisioning != 'Engine' || has(self.gitlab) || has(self.mattermost) || has(self.datadog) || has(self.cloudflare) || has(self.expo) || has(self.digitalocean) || has(self.scaleway) || has(self.aws) || has(self.googleCloud) || has(self.atlassian)",message="provisioning Engine applies to gitlab, mattermost, datadog, cloudflare, expo, digitalocean, scaleway, aws, googleCloud and atlassian: the engine creates no account and mints no credential at Slack, GitHub, Jira, Confluence, Google Analytics, Google Ads, Search Console, Google Play, AdMob or AdSense, and gives no seat one at App Store Connect, Apple Ads or Meta Ads, where it makes every call itself"
+// +kubebuilder:validation:XValidation:rule="[has(self.slack), has(self.github), has(self.gitlab), has(self.jira), has(self.confluence), has(self.datadog), has(self.cloudflare), has(self.expo), has(self.digitalocean), has(self.scaleway), has(self.aws), has(self.googleCloud), has(self.googleAnalytics), has(self.googleAds), has(self.searchConsole), has(self.googlePlay), has(self.admob), has(self.adsense), has(self.appStoreConnect), has(self.appleAds), has(self.metaAds), has(self.atlassian)].filter(x, x).size() == 1",message="exactly one vendor (slack, github, gitlab, jira, confluence, datadog, cloudflare, expo, digitalocean, scaleway, aws, googleCloud, googleAnalytics, googleAds, searchConsole, googlePlay, admob, adsense, appStoreConnect, appleAds, metaAds or atlassian) must be set"
+// +kubebuilder:validation:XValidation:rule="has(self.slack) == has(oldSelf.slack) && has(self.github) == has(oldSelf.github) && has(self.gitlab) == has(oldSelf.gitlab) && has(self.jira) == has(oldSelf.jira) && has(self.confluence) == has(oldSelf.confluence) && has(self.datadog) == has(oldSelf.datadog) && has(self.cloudflare) == has(oldSelf.cloudflare) && has(self.expo) == has(oldSelf.expo) && has(self.digitalocean) == has(oldSelf.digitalocean) && has(self.scaleway) == has(oldSelf.scaleway) && has(self.aws) == has(oldSelf.aws) && has(self.googleCloud) == has(oldSelf.googleCloud) && has(self.googleAnalytics) == has(oldSelf.googleAnalytics) && has(self.googleAds) == has(oldSelf.googleAds) && has(self.searchConsole) == has(oldSelf.searchConsole) && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob) == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense) && has(self.appStoreConnect) == has(oldSelf.appStoreConnect) && has(self.appleAds) == has(oldSelf.appleAds) && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian)",message="an Integration's vendor cannot change; create another Integration"
+// +kubebuilder:validation:XValidation:rule="!has(self.provisioning) || self.provisioning != 'Engine' || has(self.gitlab) || has(self.datadog) || has(self.cloudflare) || has(self.expo) || has(self.digitalocean) || has(self.scaleway) || has(self.aws) || has(self.googleCloud) || has(self.atlassian)",message="provisioning Engine applies to gitlab, datadog, cloudflare, expo, digitalocean, scaleway, aws, googleCloud and atlassian: the engine creates no account and mints no credential at Slack, GitHub, Jira, Confluence, Google Analytics, Google Ads, Search Console, Google Play, AdMob or AdSense, and gives no seat one at App Store Connect, Apple Ads or Meta Ads, where it makes every call itself"
 // +kubebuilder:validation:XValidation:rule="!(has(self.datadog) || has(self.cloudflare) || has(self.expo) || has(self.digitalocean) || has(self.scaleway) || has(self.aws) || has(self.googleCloud) || has(self.atlassian)) || (has(self.provisioning) && self.provisioning == 'Engine')",message="datadog, cloudflare, expo, digitalocean, scaleway, aws, googleCloud and atlassian need provisioning Engine: the engine holds each seat's credential, which it mints with the credential they reference, at Expo and DigitalOcean seals from the token a person pastes, and at AWS and Google Cloud issues at use"
 // +kubebuilder:validation:XValidation:rule="!has(self.gitlab) || has(self.gitlab.engineProvisioning) == (has(self.provisioning) && self.provisioning == 'Engine')",message="gitlab.engineProvisioning is required with provisioning Engine and not allowed otherwise: it holds the administrator token the engine creates the seats' accounts with"
-// +kubebuilder:validation:XValidation:rule="!has(self.mattermost) || has(self.mattermost.engineProvisioning) == (has(self.provisioning) && self.provisioning == 'Engine')",message="mattermost.engineProvisioning is required with provisioning Engine and not allowed otherwise: it holds the administrator token the engine creates the seats' bots with"
 type IntegrationSpec struct {
 	// companyRef names the Company this integration belongs to. Immutable.
 	// +required
@@ -1656,10 +1566,6 @@ type IntegrationSpec struct {
 	// gitlab connects GitLab.
 	// +optional
 	GitLab GitLabIntegration `json:"gitlab,omitzero"`
-
-	// mattermost connects Mattermost.
-	// +optional
-	Mattermost MattermostIntegration `json:"mattermost,omitzero"`
 
 	// jira connects Jira.
 	// +optional
@@ -1771,7 +1677,7 @@ type IntegrationStatus struct {
 	// <publicBaseURL>/webhooks/<vendor> for GitHub, GitLab, Jira,
 	// Confluence (a Data Center instance's; Confluence Cloud delivers to
 	// <webhookURL>/<event>, a hook the engine registers per event) and
-	// Datadog. Slack, Mattermost, Cloudflare, Expo, DigitalOcean, Scaleway, AWS,
+	// Datadog. Slack, Cloudflare, Expo, DigitalOcean, Scaleway, AWS,
 	// Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,
 	// AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads and Atlassian have
 	// none; Slack's and
@@ -1783,7 +1689,7 @@ type IntegrationStatus struct {
 }
 
 // Integration connects a company to a vendor (Slack, GitHub, GitLab,
-// Mattermost, Jira, Confluence, Datadog, Cloudflare, Expo, DigitalOcean,
+// Jira, Confluence, Datadog, Cloudflare, Expo, DigitalOcean,
 // Scaleway, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
 // vendor's webhooks, and, where the engine creates the seats' accounts,
 // signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such

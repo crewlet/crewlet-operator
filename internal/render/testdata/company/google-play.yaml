@@ -93,7 +93,6 @@ seat_access_migrated:
 - google_analytics
 - google_cloud
 - google_play
-- mattermost
 - meta_ads
 - scaleway
 - search_console

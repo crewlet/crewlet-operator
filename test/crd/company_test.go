@@ -61,7 +61,7 @@ func TestCompanyDefaults(t *testing.T) {
 		{"knowledge.backend", s.Knowledge.Backend, v1.KnowledgeDoclet},
 		// No default: unset is a backend the engine derives from the
 		// company's Integrations, and a Chatlet written for it would be
-		// refused beside a Slack or Mattermost one.
+		// refused beside a Slack one.
 		{"chat.backend", s.Chat.Backend, v1.ChatBackend("")},
 	} {
 		if !equal(d.got, d.want) {

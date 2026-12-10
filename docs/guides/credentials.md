@@ -269,21 +269,6 @@ spec:
     tokenSecretRef: {name: acme-github, key: orgToken}
 ```
 
-### An agent's Mattermost bot
-
-Each agent seat speaks on Mattermost as its own bot, whose one token covers
-everything it does there:
-
-```yaml
-spec:                       # Seat lead
-  integrations:
-    mattermost:
-      enabled: true
-      roles: [SystemUser]
-      botToken:
-        secretKeyRef: {name: lead-mattermost, key: botToken}
-```
-
 ### The other integrations
 
 GitLab's signing token and read token, Jira's and Confluence's administrator

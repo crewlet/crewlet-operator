@@ -226,8 +226,8 @@ type UnitSpec struct {
 
 	// channel is the unit's channel on the company's chat surface, by name,
 	// such as platform; child units without one inherit it. On Chatlet, the
-	// engine's own chat and the surface of a company that declares no
-	// Mattermost or Slack Integration, each channel a unit names is a room
+	// engine's own chat and the surface of a company that declares no Slack
+	// Integration, each channel a unit names is a room
 	// whose members follow the org chart. Crewlet takes lowercase letters,
 	// digits, - and _, starting with a letter or a digit, up to 64
 	// characters: the name itself, never #platform or a vendor's channel id.

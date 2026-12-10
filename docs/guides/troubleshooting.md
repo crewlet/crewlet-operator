@@ -227,7 +227,7 @@ conditions. `kubectl get engineclasses` shows it.
 | `Healthy` (Integration) | True | `CheckPassed` | The engine reports the vendor connected. |
 | | False | `CheckFailed` | The engine's check against the vendor failed; the message carries why (a revoked token, a missing scope). |
 | | Unknown | `OperateReadFailed` | Under a class whose `accessToken` is `None`, the operator could not read the engine's status through the operate routes, so it does not say the last verdict still stands; the message names the route and the status it answered. |
-| | False | `NotExposed` | The Company has no public address, so no webhook can reach it: the class's webhooks mode is `None`. Mattermost and an Atlassian organization deliver no webhooks and never report it. |
+| | False | `NotExposed` | The Company has no public address, so no webhook can reach it: the class's webhooks mode is `None`. An Atlassian organization delivers no webhooks and never reports it. |
 
 ## The data pod is not ready
 
@@ -869,7 +869,7 @@ Webhooks reach the engine's public listener, port 8081 of the
 
 ## A tool server does not start
 
-An agent that receives its Mattermost or Slack messages, runs its turns and
+An agent that receives its Slack messages, runs its turns and
 never answers has no chat tool server, or one it cannot post through: it
 posts only through one. An `MCPServer` reports `Applied=True` once the engine
 runs the document that names it; whether its process starts is the engine's
@@ -939,15 +939,6 @@ API's [`GET /mcp-servers`](https://github.com/crewlet/crewlet/blob/main/docs/ref
 - **The server started without a tool you expected.** Some servers offer a
   tool only when a setting asks for it, such as Slack's posting tool
   ([Slack](tool-servers.md#slack)).
-- **Mattermost's server runs, and no post arrives.** Mattermost does not
-  answer its API at the server's `MATTERMOST_URL`, which is then not the
-  Integration's `url`: the engine fails at such an address too, and no seat
-  would receive a message. A path outside the Site URL's path is
-  redirected, and the server follows no redirect; a longer path reaches the
-  web app, which answers a write `405`; and the other scheme is redirected
-  or refused, as by Mattermost's own `Forward80To443`, which answers a write
-  over `http://` with `400 Use HTTPS`. Give it the Integration's `url`
-  ([Mattermost](integrations.md#mattermost)).
 
 ## A seat on a harness runs signed out
 
@@ -1091,7 +1082,7 @@ It is said:
 - **In the turn's conversation**, once per turn and in the sentence alone: on
   Chatlet, as a line of Crewlet's own in the thread, which wakes nobody; to a
   colleague who asked over A2A, beside the answer. A reply the seat posts on
-  Slack, Mattermost or an issue is its own words, and carries none of it.
+  Slack or an issue is its own words, and carries none of it.
 - **In the log of the pod that held the seat** (the Seat's
   `status.placement.node`): `executor_session_not_continued` at the launch,
   with `loss`, `instead`, the sentence (`said`) and the engine's `detail`;
@@ -1308,7 +1299,7 @@ a routable address sends passwords unencrypted. An `https` address with no
 proxy listed shows every caller as the proxy. A class may let people sign in
 with a password alone at a routable address, which it acknowledged. A company
 may have no human seat anyone can sign in to, a token ceiling another leaves
-idle, a person on Slack or Mattermost nobody can mention there, or, on
+idle, a person on Slack nobody can mention there, or, on
 Chatlet, no unit with a `channel`, and so no team with a room the chart
 keeps. It also notes a company whose agent seats hold no `health_tools`, the
 grant that wakes an agent for a node's alarm, which a Seat does not offer in

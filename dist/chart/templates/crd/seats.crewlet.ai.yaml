@@ -132,14 +132,13 @@ spec:
                   engine as theirs. It applies to Human seats only, and is optional: a
                   person who works only through the engine's dashboard has no account to
                   name, and signs in on the seat through the engine's own identity
-                  directory. On a company that talks on Slack or Mattermost (an
-                  Integration of either, or a seat's Slack app) the engine warns of a
-                  Human seat with no account there, a slackUserID or a
-                  mattermostUsername, since nothing addressed to it there reaches
-                  anybody; a GitHub, GitLab or Atlassian account does not count, and the
-                  operator records the warning as an EngineWarnings event on the
-                  Company. On Chatlet, which a company with neither talks on, the person
-                  reads the rooms on the dashboard as their seat, and nothing is warned.
+                  directory. On a company that talks on Slack (a Slack Integration, or a
+                  seat's Slack app) the engine warns of a Human seat with no slackUserID,
+                  since nothing addressed to it there reaches anybody; a GitHub, GitLab
+                  or Atlassian account does not count, and the operator records the
+                  warning as an EngineWarnings event on the Company. On Chatlet, which a
+                  company without Slack talks on, the person reads the rooms on the
+                  dashboard as their seat, and nothing is warned.
                 minProperties: 1
                 properties:
                   atlassianAccount:
@@ -186,29 +185,6 @@ spec:
                     minLength: 1
                     pattern: ^([A-Za-z0-9_.][A-Za-z0-9_.-]*[A-Za-z0-9_-]|[A-Za-z0-9_])$
                     type: string
-                  mattermostUsername:
-                    description: |-
-                      mattermostUsername is the person's username on the company's
-                      Mattermost, such as jane.doe, written without the @: the name an
-                      agent mentions them by and opens a direct message with, and the
-                      sender an inbound post is attributed by. Crewlet's
-                      `mattermost_user_id`, which holds the username despite its name, and
-                      never the 26-character user id. Mattermost's own rule for a username
-                      holds it: lowercase letters, digits, '.', '-' and '_', at most 64
-                      characters, and none of the names Mattermost reserves (all, channel,
-                      matterbot, system) nor here: a mention of all, channel or here
-                      notifies the whole channel rather than the person.
-                    maxLength: 64
-                    minLength: 1
-                    pattern: ^[a-z0-9._-]+$
-                    type: string
-                    x-kubernetes-validations:
-                    - message: 'mattermostUsername may not be all, channel, here,
-                        matterbot or system: Mattermost reserves all, channel, matterbot
-                        and system, and a mention of all, channel or here notifies
-                        the whole channel rather than the person'
-                      rule: '!(self in [''all'', ''channel'', ''here'', ''matterbot'',
-                        ''system''])'
                   slackUserID:
                     description: |-
                       slackUserID is the person's Slack member id, such as U0123ABCD.
@@ -1051,107 +1027,6 @@ spec:
                         for product access only'
                       rule: '!self.enabled || has(self.projectRole) || !has(self.projects)
                         || size(self.projects) == 0'
-                  mattermost:
-                    description: mattermost is the seat's own Mattermost bot.
-                    properties:
-                      botToken:
-                        description: |-
-                          botToken is the Secret key holding the personal access token of a bot
-                          made outside the engine, under a Mattermost Integration with
-                          provisioning External. Under provisioning Engine leave it unset: the
-                          engine creates the bot and mints its token, which no document names,
-                          and refuses one given here. The Secret key is the seat's alone:
-                          Crewlet refuses one another seat or a company block names too.
-                          Crewlet's `bot_token`, a credential position.
-                        properties:
-                          secretKeyRef:
-                            description: secretKeyRef selects the Secret key that
-                              holds the value.
-                            properties:
-                              key:
-                                description: key is the key within the Secret's data.
-                                maxLength: 253
-                                minLength: 1
-                                pattern: ^[-._a-zA-Z0-9]+$
-                                type: string
-                              name:
-                                description: name is the metadata.name of the Secret.
-                                maxLength: 253
-                                minLength: 1
-                                type: string
-                            required:
-                            - key
-                            - name
-                            type: object
-                        required:
-                        - secretKeyRef
-                        type: object
-                      channels:
-                        description: |-
-                          channels are the channels, by name (the URL slug), the bot is a
-                          member of: it hears only the channels it is in. Where the Integration
-                          lists engineProvisioning channels, each must be one of them: Crewlet
-                          refuses another, which the engine's dry run reports as Invalid on the
-                          Seat. Crewlet's `channels`.
-                        items:
-                          maxLength: 64
-                          minLength: 1
-                          pattern: ^[a-z0-9][a-z0-9_-]*$
-                          type: string
-                        maxItems: 64
-                        type: array
-                        x-kubernetes-list-type: set
-                      enabled:
-                        description: |-
-                          enabled is whether the seat is on Mattermost. False keeps the bot,
-                          which the engine deactivates and whose tokens it revokes. Crewlet's
-                          `enabled`.
-                        type: boolean
-                      roles:
-                        description: |-
-                          roles are the bot account's roles: Member (SystemUser) alone, or
-                          Member with one of post:channels, post:all and System Admin. Required
-                          while the seat is on. Crewlet's `roles`.
-                        items:
-                          description: |-
-                            MattermostRole is a role or permission of a Mattermost account, under the
-                            identifier Mattermost's API takes (SystemUser is `system_user`, the Member
-                            role; SystemPostAllPublic is `system_post_all_public`, post:channels;
-                            SystemPostAll is `system_post_all`, post:all; SystemAdmin is
-                            `system_admin`, System Admin).
-                          enum:
-                          - SystemUser
-                          - SystemPostAllPublic
-                          - SystemPostAll
-                          - SystemAdmin
-                          type: string
-                        maxItems: 4
-                        minItems: 1
-                        type: array
-                        x-kubernetes-list-type: set
-                      username:
-                        description: |-
-                          username is the bot's username, for a bot that exists under a name
-                          other than the seat's handle (with the Integration's
-                          engineProvisioning.usernamePrefix before it). Crewlet's `username`.
-                        maxLength: 64
-                        minLength: 1
-                        pattern: ^[a-z0-9][a-z0-9._-]*$
-                        type: string
-                    required:
-                    - enabled
-                    type: object
-                    x-kubernetes-validations:
-                    - fieldPath: .roles
-                      message: 'roles is one of Mattermost''s sets for a bot: SystemUser
-                        alone, or SystemUser with one of SystemPostAllPublic, SystemPostAll
-                        and SystemAdmin'
-                      rule: '!has(self.roles) || (''SystemUser'' in self.roles &&
-                        size(self.roles) <= 2)'
-                    - fieldPath: .roles
-                      message: 'a seat that is on Mattermost needs the roles its bot
-                        holds: give roles, such as [SystemUser]'
-                      rule: '!self.enabled || has(self.roles)'
                   metaAds:
                     description: metaAds is the seat's access to Meta Ads, through
                       the engine's tools.
@@ -1630,7 +1505,7 @@ spec:
                   of slack-mcp-server, which no other seat may share. They are merged
                   over its unit's, per variable. One entry per server, keyed by its
                   name. A credential of a vendor the engine provisions for the company
-                  (GitLab or Mattermost under provisioning Engine, Datadog, Cloudflare,
+                  (GitLab under provisioning Engine, Datadog, Cloudflare,
                   Expo, Scaleway, Google Cloud, an Atlassian organization) is never given here: the
                   engine hands the seat's own to that vendor's server itself, and refuses
                   one given here, which the engine's dry run reports as Invalid on the
@@ -2033,7 +1908,6 @@ spec:
                                   - Token
                                   - Email
                                   - AppKey
-                                  - BotToken
                                   - APIToken
                                   - SecretKey
                                   - AccessKey
@@ -2043,7 +1917,6 @@ spec:
                                     the credential is of.
                                   enum:
                                   - GitLab
-                                  - Mattermost
                                   - Datadog
                                   - Cloudflare
                                   - Expo
@@ -2060,15 +1933,13 @@ spec:
                                   an Atlassian account's Token and Email, a Datadog
                                   account's AppKey, a Cloudflare seat's APIToken,
                                   a Scaleway seat's SecretKey and AccessKey, an Expo
-                                  robot's Token, a DigitalOcean seat's Token and a
-                                  Mattermost bot's BotToken
+                                  robot's Token and a DigitalOcean seat's Token
                                 rule: 'self.vendor in [''GitLab'', ''Expo'', ''DigitalOcean'']
                                   ? self.field == ''Token'' : self.vendor == ''Atlassian''
                                   ? self.field in [''Token'', ''Email''] : self.vendor
                                   == ''Datadog'' ? self.field == ''AppKey'' : self.vendor
                                   == ''Cloudflare'' ? self.field == ''APIToken'' :
-                                  self.vendor == ''Scaleway'' ? self.field in [''SecretKey'',
-                                  ''AccessKey''] : self.field == ''BotToken'''
+                                  self.field in [''SecretKey'', ''AccessKey'']'
                             secretKeyRef:
                               description: secretKeyRef selects the Secret key that
                                 holds the value.

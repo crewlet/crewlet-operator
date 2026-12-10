@@ -195,9 +195,8 @@ func (run *configRun) decideApplied(p *part) {
 
 // companyWebhook reports whether a vendor delivers webhooks to one
 // company-wide route, /webhooks/<vendor>. Slack has none: each seat's app
-// delivers to its own, in the Seat's status. Mattermost delivers none (the
-// engine holds a websocket per bot), and an Atlassian organization is where
-// accounts are made, not a source of events.
+// delivers to its own, in the Seat's status. An Atlassian organization is
+// where accounts are made, not a source of events.
 func companyWebhook(vendor string) bool {
 	switch vendor {
 	case render.VendorGitHub, render.VendorGitLab, render.VendorJira, render.VendorConfluence, render.VendorDatadog:

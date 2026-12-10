@@ -128,7 +128,7 @@ EOF
 A namespace for the company, the Secret holding its model provider's API key,
 and the objects: the `Company`, a `Unit`, two agent `Seat`s in it, the
 `LLMProvider` they run on, and a Human `Seat` for you, which manages the unit.
-The company declares no Mattermost or Slack, so it talks on Chatlet, the
+The company declares no Slack, so it talks on Chatlet, the
 engine's own chat, and the unit's `channel` gives its team a room there whose
 members follow the org chart.
 The provider is Claude Code on an Anthropic API key: every model Crewlet runs

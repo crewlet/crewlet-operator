@@ -298,21 +298,6 @@ func gitLabAccessLevel(l v1alpha1.GitLabAccessLevel) int32 {
 	return 0
 }
 
-// mattermostRole maps onto the identifier Mattermost's API takes for a role.
-func mattermostRole(r v1alpha1.MattermostRole) string {
-	switch r {
-	case v1alpha1.MattermostSystemUser:
-		return "system_user"
-	case v1alpha1.MattermostSystemPostAllPublic:
-		return "system_post_all_public"
-	case v1alpha1.MattermostSystemPostAll:
-		return "system_post_all"
-	case v1alpha1.MattermostSystemAdmin:
-		return "system_admin"
-	}
-	return ""
-}
-
 func gitLabAccountOwner(o v1alpha1.GitLabAccountOwner) string {
 	switch o {
 	case v1alpha1.GitLabAccountOwnerGroup:
@@ -362,8 +347,6 @@ func provisionedVendor(v v1alpha1.ProvisionedVendor) string {
 	switch v {
 	case v1alpha1.ProvisionedGitLab:
 		return VendorGitLab
-	case v1alpha1.ProvisionedMattermost:
-		return VendorMattermost
 	case v1alpha1.ProvisionedDatadog:
 		return VendorDatadog
 	case v1alpha1.ProvisionedCloudflare:
@@ -385,7 +368,6 @@ const (
 	sealedToken    = "TOKEN"
 	sealedEmail    = "EMAIL"
 	sealedAppKey   = "APP_KEY"
-	sealedBotToken = "BOT_TOKEN"
 	sealedAPIToken = "API_TOKEN"
 	// sealedSecretKey and sealedAccessKey are a Scaleway API key's two
 	// values, its secret and the access key that names it.
@@ -403,8 +385,6 @@ func provisionedField(f v1alpha1.ProvisionedField) string {
 		return sealedEmail
 	case v1alpha1.ProvisionedAppKey:
 		return sealedAppKey
-	case v1alpha1.ProvisionedBotToken:
-		return sealedBotToken
 	case v1alpha1.ProvisionedAPIToken:
 		return sealedAPIToken
 	case v1alpha1.ProvisionedSecretKey:
@@ -435,8 +415,6 @@ func seatCredentialKind(k v1alpha1.SeatCredentialKind) string {
 		return VendorGitLab
 	case v1alpha1.SeatCredentialGoogleCloud:
 		return VendorGoogleCloud
-	case v1alpha1.SeatCredentialMattermost:
-		return VendorMattermost
 	case v1alpha1.SeatCredentialScaleway:
 		return VendorScaleway
 	case v1alpha1.SeatCredentialSlack:

@@ -193,7 +193,6 @@ type integrationsDoc struct {
 	Slack                *slackDoc           `json:"slack,omitempty"`
 	GitHub               *githubDoc          `json:"github,omitempty"`
 	GitLab               *gitlabDoc          `json:"gitlab,omitempty"`
-	Mattermost           *mattermostDoc      `json:"mattermost,omitempty"`
 	Jira                 *jiraDoc            `json:"jira,omitempty"`
 	Confluence           *confluenceDoc      `json:"confluence,omitempty"`
 	Datadog              *datadogDoc         `json:"datadog,omitempty"`
@@ -232,21 +231,6 @@ type gitlabProvisioningDoc struct {
 	UsernamePrefix string   `json:"username_prefix,omitempty"`
 	Projects       []string `json:"projects,omitempty"`
 	GroupWebhook   string   `json:"group_webhook,omitempty"`
-}
-
-type mattermostDoc struct {
-	Enabled      bool                       `json:"enabled"`
-	URL          string                     `json:"url"`
-	Team         string                     `json:"team"`
-	TypingStatus string                     `json:"typing_status,omitempty"`
-	Provisioning *mattermostProvisioningDoc `json:"provisioning,omitempty"`
-}
-
-type mattermostProvisioningDoc struct {
-	AdminToken        string   `json:"admin_token"`
-	UsernamePrefix    string   `json:"username_prefix,omitempty"`
-	Channels          []string `json:"channels,omitempty"`
-	DisplayNameSuffix string   `json:"display_name_suffix,omitempty"`
 }
 
 type jiraDoc struct {
@@ -690,7 +674,6 @@ type roleIntegrationsDoc struct {
 	Slack           *roleSlackDoc           `json:"slack,omitempty"`
 	GitHub          *roleGitHubDoc          `json:"github,omitempty"`
 	GitLab          *roleGitLabDoc          `json:"gitlab,omitempty"`
-	Mattermost      *roleMattermostDoc      `json:"mattermost,omitempty"`
 	Jira            *roleJiraDoc            `json:"jira,omitempty"`
 	Confluence      *roleConfluenceDoc      `json:"confluence,omitempty"`
 	Datadog         *roleDatadogDoc         `json:"datadog,omitempty"`
@@ -733,14 +716,6 @@ type roleGitLabDoc struct {
 	AccessLevel  int32    `json:"access_level,omitempty"`
 	MemberRoleID int64    `json:"member_role_id,omitempty"`
 	Projects     []string `json:"projects,omitempty"`
-}
-
-type roleMattermostDoc struct {
-	Enabled  bool     `json:"enabled"`
-	Roles    []string `json:"roles,omitempty"`
-	Channels []string `json:"channels,omitempty"`
-	BotToken string   `json:"bot_token,omitempty"`
-	Username string   `json:"username,omitempty"`
 }
 
 type roleJiraDoc struct {

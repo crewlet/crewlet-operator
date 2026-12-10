@@ -239,15 +239,13 @@ const (
 	msgLimitTurnsOn                = "a limit cannot turn a server on"
 	msgSlackUserID                 = "spec.contact.slackUserID in body should match"
 	msgGitHubLogin                 = "spec.contact.githubLogin in body should match"
-	msgMattermostUsername          = "spec.contact.mattermostUsername in body should match"
-	msgMattermostReserved          = "mattermostUsername may not be all, channel, here, matterbot or system"
 	msgAtlassianAccount            = "spec.contact.atlassianAccount in body should match"
 	msgAtlassianReference          = "atlassianAccount may not hold ${"
 	msgGitLabUsername              = "spec.contact.gitlabUsername in body should match"
 	msgStdioCommand                = "command is required with transport Stdio and not allowed with HTTP"
 	msgStdioOnly                   = "args and env apply to transport Stdio only"
 	msgHTTPURL                     = "url is required with transport HTTP and not allowed with Stdio"
-	msgOneVendor                   = "exactly one vendor (slack, github, gitlab, mattermost, jira, " +
+	msgOneVendor                   = "exactly one vendor (slack, github, gitlab, jira, " +
 		"confluence, datadog, cloudflare, expo, digitalocean, scaleway, aws, googleCloud, googleAnalytics, " +
 		"googleAds, searchConsole, googlePlay, admob, adsense, appStoreConnect, appleAds, metaAds or atlassian) " +
 		"must be set"

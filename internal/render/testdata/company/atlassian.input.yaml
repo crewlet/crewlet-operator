@@ -2,11 +2,10 @@
 # knowledge base, both on sites the engine discovers through the
 # organization, where it creates the account of each agent seat that is on
 # Jira or Confluence and mints the token its own tools sign in with.
-# Mattermost bots are made by hand (provisioning External), and Datadog
-# alerts that name no seat are dismissed. The triage agent holds a Jira
-# project role, a Confluence space role and a Datadog role, each by the id
-# the vendor lists it under. Its founder is a person, tied to
-# her Atlassian Cloud account id and her Mattermost username.
+# Datadog alerts that name no seat are dismissed. The triage agent holds a
+# Jira project role, a Confluence space role and a Datadog role, each by the
+# id the vendor lists it under. Its founder is a person, tied to her
+# Atlassian Cloud account id.
 apiVersion: crewlet.ai/v1alpha1
 kind: Company
 metadata:
@@ -104,18 +103,6 @@ spec:
 apiVersion: crewlet.ai/v1alpha1
 kind: Integration
 metadata:
-  name: mattermost
-spec:
-  companyRef:
-    name: helix
-  mattermost:
-    url: https://chat.helix.example
-    team: helix
-    typingStatus: Addressed
----
-apiVersion: crewlet.ai/v1alpha1
-kind: Integration
-metadata:
   name: datadog
 spec:
   companyRef:
@@ -149,15 +136,6 @@ spec:
   project: OPS
   space: OPS
   integrations:
-    mattermost:
-      enabled: true
-      roles: [SystemPostAllPublic, SystemUser]
-      channels: [ops, incidents]
-      botToken:
-        secretKeyRef:
-          name: triage-mattermost
-          key: botToken
-      username: helix-triage
     jira:
       enabled: true
       projectRole: "10101"
@@ -180,5 +158,4 @@ spec:
   kind: Human
   displayName: Lena Ortiz
   contact:
-    mattermostUsername: lena.ortiz
     atlassianAccount: 557058:0d3b7c6e-2a41-4c8f-9e1d-5b6a7c8d9e0f

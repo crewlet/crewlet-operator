@@ -173,7 +173,6 @@ const (
 	vendorGitLab    = "gitlab"
 	vendorAtlassian = "atlassian"
 	fieldToken      = "TOKEN"
-	fieldBotToken   = "BOT_TOKEN"
 	handleAB        = "a-b"
 )
 
@@ -188,7 +187,7 @@ func TestProvisionedNameIsTheEnginesAlone(t *testing.T) {
 		{vendorGitLab, fieldToken, seatAna},
 		{vendorAtlassian, "EMAIL", "sre-lead"},
 		{"datadog", "APP_KEY", "k8s"},
-		{"mattermost", fieldBotToken, strings.Repeat("a", 63)},
+		{"cloudflare", "API_TOKEN", strings.Repeat("a", 63)},
 	} {
 		got := ProvisionedName(c.vendor, c.field, c.handle)
 		if !storeGrammar.MatchString(got) {
@@ -227,7 +226,6 @@ func TestProvisionedNameIsDeterministic(t *testing.T) {
 	for _, c := range []struct{ vendor, field, handle, want string }{
 		{vendorGitLab, fieldToken, seatAna, "GITLAB_TOKEN_ANA"},
 		{"datadog", "APP_KEY", "sre-lead", "DATADOG_APP_KEY_SRE_LEAD"},
-		{"mattermost", fieldBotToken, "nova-1", "MATTERMOST_BOT_TOKEN_NOVA_1"},
 	} {
 		if got := ProvisionedName(c.vendor, c.field, c.handle); got != c.want {
 			t.Errorf("ProvisionedName(%q, %q, %q) = %q, want %q", c.vendor, c.field, c.handle, got, c.want)

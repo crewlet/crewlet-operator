@@ -206,15 +206,6 @@ var credentialPositions = []credentialPosition{
 	{Tier: tierCompany, Path: "integrations.gitlab.provisioning.admin_token", Sources: []credentialSource{
 		{Field: "Integration.spec.gitlab.engineProvisioning.adminTokenSecretRef", Reference: oneKey},
 	}},
-	{Tier: tierCompany, Path: "integrations.mattermost.provisioning.admin_token", Sources: []credentialSource{
-		{Field: "Integration.spec.mattermost.engineProvisioning.adminTokenSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "roles[].integrations.mattermost.bot_token", Sources: []credentialSource{
-		{
-			Field: "Seat.spec.integrations.mattermost.botToken.secretKeyRef", Reference: oneKey,
-			When: "under a Mattermost Integration with provisioning External",
-		},
-	}},
 	{Tier: tierCompany, Path: "integrations.jira.token", Sources: []credentialSource{
 		{Field: "Integration.spec.jira.tokenSecretRef", Reference: oneKey},
 	}},
