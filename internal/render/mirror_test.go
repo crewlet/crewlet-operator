@@ -166,11 +166,6 @@ const (
 	mcpbridgeGo = "internal/api/mcpbridge/build.go"
 	bootGo      = "internal/api/boot.go"
 
-	// vaultKeyringRead is crewlet's main at ed7387ce4f, where
-	// crewlet/crewlet#2390 merged: its state log start refuses a keyring still
-	// wrapped in Vault, and the ceilings it reads are unchanged.
-	vaultKeyringRead = "v1.1.1-0.20261208160933-ed7387ce4f47"
-
 	// loopbackHostRead is the engine whose shared loopback rule
 	// (httpx.LoopbackHost) an artifact origin's plain http was first read at.
 	loopbackHostRead = "v0.1.1-0.20261202154517-2e30e3153585"
@@ -1446,13 +1441,6 @@ const (
 	// that keeps those uses, and positionsHolding declares their class, a small
 	// value no boot lists, so no boot window the operator counts moves.
 	kubernetesBoxSizeRead = "v1.1.1-0.20261206144635-088b43309050"
-	// kubernetesBoxUsageRead is crewlet's 6b0f8b49ac (crewlet/crewlet#2366),
-	// where the engine counts its kubernetes boxes from their pods' records.
-	// (*KubeBoxes).pod sets no finalizers, as the box pods policy requires, and
-	// positionsHolding declares the box meter's shards a small class, which the
-	// meter reads by key on its passes and no boot lists, so no boot window the
-	// operator counts moves.
-	kubernetesBoxUsageRead = "v1.1.1-0.20261206212503-6b0f8b49acab"
 	// boxMemoryRead is crewlet's 3113825d04 (crewlet/crewlet#2418), where a
 	// launch into a cell sharing its node's memory is weighed against the
 	// node's box line and does not continue a session heavier than the whole
@@ -1477,11 +1465,14 @@ const (
 	// digits, and the engine execs into a pod it reached by such a name alone.
 	boxExecRead = "v0.1.1-0.20261209064243-10adb8555a05"
 	// fleetClockRead is crewlet's c45e828b82 (crewlet/crewlet#2502), where
-	// every node's clock is measured against the fleet's. positionsHolding
-	// declares the clock rows a node without data writes a small class, which
-	// no boot lists, and startStateLog hands the state log the engine's fleet
-	// clock, which provisions, joins and starts nothing: no boot window the
-	// operator counts moves.
+	// every node's clock is measured against the fleet's. startStateLog, which
+	// since crewlet/crewlet#2390 (ed7387ce4f) refuses a keyring still wrapped
+	// in Vault, reads the same ceilings and now hands the state log the
+	// engine's fleet clock, which provisions, joins and starts nothing.
+	// positionsHolding declares the clock rows a node without data writes a
+	// small class no boot lists, as it does the box meter's shards
+	// (crewlet/crewlet#2366), which the meter reads by key on its passes: no
+	// boot window the operator counts moves.
 	fleetClockRead = "v0.1.1-0.20261210053424-c45e828b8219"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
