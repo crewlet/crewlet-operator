@@ -1476,6 +1476,13 @@ const (
 	// kubeBoxName names every box pod box- and 12 lowercase hexadecimal
 	// digits, and the engine execs into a pod it reached by such a name alone.
 	boxExecRead = "v0.1.1-0.20261209064243-10adb8555a05"
+	// fleetClockRead is crewlet's c45e828b82 (crewlet/crewlet#2502), where
+	// every node's clock is measured against the fleet's. positionsHolding
+	// declares the clock rows a node without data writes a small class, which
+	// no boot lists, and startStateLog hands the state log the engine's fleet
+	// clock, which provisions, joins and starts nothing: no boot window the
+	// operator counts moves.
+	fleetClockRead = "v0.1.1-0.20261210053424-c45e828b8219"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3379,8 +3386,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the state logs read their ceilings, are provisioned under one sequence ceiling, joined, and " +
 			"started under another",
-		digest: "2e8be6acc0ea9509211414036f23dd25f50fb2f349a1c337b5a30cd07d36e8c2",
-		read:   vaultKeyringRead,
+		digest: "dc1e8162cc4dd86fbad64d698de939e8c74249d376670baaa052f452c54a473b",
+		read:   fleetClockRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).provisionAll",
@@ -4150,8 +4157,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value",
-		digest: "f2239aae664dc99145484a84729e03447c6a9ead18c3002fda762ea10d5db492",
-		read:   kubernetesBoxUsageRead,
+		digest: "3bcadc84cedf580a2b0ad76af65c641bcfc64bc8e71efce82714c4a501de4728",
+		read:   fleetClockRead,
 	},
 	{
 		file: settleGo, name: "runValue",
