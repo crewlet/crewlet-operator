@@ -1297,6 +1297,13 @@ const (
 	// boot. The data pod's floors go to 1852 and 1992 s, a seat pod's to 1274
 	// and 1331 s.
 	metadataTermRead = "v0.1.1-0.20261210053455-aed65f968c5b"
+	// multiFilterPassRead is crewlet's main at 6a3341bc59, after
+	// crewlet/crewlet#2504 let one pass read several classes of a bucket: one
+	// key-index read and one consumer for every filter. A pass over one filter,
+	// the positions register's walk the boot windows count, makes the requests
+	// it made before (the same index read, the bucket's own watch, the same
+	// quiet), so no window moves.
+	multiFilterPassRead = "v0.1.1-0.20261210074530-6a3341bc59a0"
 	// keptGuardRead is crewlet's main at aed65f968c, where crewlet/crewlet#2232
 	// (first read at its branch's head, 4278057b57) and #2484 have merged: a
 	// signed write's id is kept in the node's own file, so the estate service
@@ -3146,8 +3153,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a filtered walk addresses its certifying reads without a request, then is one certified listing " +
 			"of the keys' values",
-		digest: "e521dda98110683f1377aab47a722820dc385ace8d647ce37e63caf50e3fa387",
-		read:   runStandingRead,
+		digest: "6a0fdf42955864ac312b0bea96403c68e42a43dc14d57009597d6db3190cde8c",
+		read:   multiFilterPassRead,
 	},
 	{
 		file: walkGo, name: "newLeaderReader",
@@ -3181,16 +3188,16 @@ var mirrored = []mirror{
 		decides: "a pass reads the key index first, then creates its watcher, through the bucket's Watch or, for " +
 			"the keys' headers alone, the settled bucket's own (settledBucket.watch), and either is given the quiet " +
 			"of its keys (passQuiet)",
-		digest: "a560ca8c6db9a468cb62bbba65b1fc6d14bc189803662374614159995c0a3253",
-		read:   runStandingRead,
+		digest: "425a0335cc6a126bbe5c35bf08677a920ab5748ccfbfa269330b0f6f14993d0c",
+		read:   multiFilterPassRead,
 	},
 	{
 		file: walkGo, name: "listUnder",
 		against: bootWindows,
 		decides: "a certified listing begins a pass, walks it to its end, stops its watcher and certifies it " +
 			"against the key index the pass read first (certify), over the keys' values or their headers alone",
-		digest: "4d7035c9bde901473e39b9d60d61d43659a460064718cf75d3a415de4a699a08",
-		read:   runStandingRead,
+		digest: "6babaa80831af652dca8ac076a958829e458a8fe9bd5e9f437be68bb1281bf4d",
+		read:   multiFilterPassRead,
 	},
 	{
 		file: walkGo, name: "passIdle",
@@ -3206,8 +3213,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a pass over a settled bucket's keys may go the bucket's quiet for them without a delivery " +
 			"(settledBucket.quiet), and any other pass passIdle",
-		digest: "feac1c5aee1ac77c6ab19eec6af16fd03a721c45771623e36b1099ed032be18d",
-		read:   keyClassRead,
+		digest: "368dbc20e084f078a5b34318055db368169c39527d08a068808d169d144ad209",
+		read:   multiFilterPassRead,
 	},
 	{
 		file: walkGo, name: "passOver",
@@ -3237,8 +3244,8 @@ var mirrored = []mirror{
 		decides: "a watch of a settled bucket is the bucket's own watcher (settledBucket.watch), beating at the " +
 			"bucket's quiet for its keys (settledBucket.quiet), and one handed an option is refused before anything " +
 			"is sent",
-		digest: "59bcbcbf8bc1d88a8fc50a45ea0c03f9a46e26ff039f6dafcec4c83056f95a94",
-		read:   metadataTermRead,
+		digest: "ffa78c0c7d0a1c18fd169efb74de4c00891be0df4047f144d93a093cb6b8ed56",
+		read:   multiFilterPassRead,
 	},
 	{
 		file: bucketWatchGo, name: "settledBucket.watch",
@@ -3247,8 +3254,8 @@ var mirrored = []mirror{
 			"the bucket's ask term or its caller's sooner deadline and deleted at that term when it stops, its " +
 			"heartbeat the beat it is handed: the bucket's quiet for its keys (settledBucket.quiet) for a watch, " +
 			"the pass's quiet (passQuiet) for a pass of headers alone",
-		digest: "efbcb425f2a1e25de0dc5c0578e3ee4e0865573fce4aa62594465b5b53d3125c",
-		read:   metadataTermRead,
+		digest: "13adedffceab25d04dcd8fcd063e9b9bc4616200671dba908c19eb0457447b05",
+		read:   multiFilterPassRead,
 	},
 	{
 		file: bucketWatchGo, name: "(*bucketWatcher).Stop",
