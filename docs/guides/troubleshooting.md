@@ -534,6 +534,7 @@ not issue or admit one, in a line of its own:
 | `founder_seed_spent` | The invitation was used or expired, and nobody is enrolled now: write a new id and secret. |
 | `founder_seed_withdrawn` | A rotated or removed seed withdrew the earlier seed's open invitation, as it should. |
 | `founder_seed_withdraw_failed` | The engine could not withdraw an earlier seed's invitation, whose link may still be open as an administrator's; the next apply or restart tries again. Until a later line says `founder_seed_withdrawn`, treat that earlier link as live. |
+| `follow_step_pending` (`step=founder_seed`) | The identity directory refused the seed's write for now, as a broker stall does. The engine runs the step again on its reconcile tick, about every 15 seconds, and logs `follow_step_cleared` once it lands; nothing to do unless the stall lasts. |
 
 ([Or seeded with the Company](people.md#or-seeded-with-the-company)).
 
