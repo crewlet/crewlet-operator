@@ -2099,13 +2099,14 @@ type CompanyEndpoints struct {
 type CompanyStatus struct {
 	// conditions are Ready (the summary), Accepted, RuntimeReady,
 	// SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and
-	// EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported,
-	// GaugesReported, BackupCurrent, BoxesOpen, HoldApplied and
-	// WithheldApplied, which it does not.
+	// EngineHealthy, IdentityClaimed, OperateServed, SeatsPlaced,
+	// UsageTotalsReported, GaugesReported, BackupCurrent, BoxesOpen,
+	// CredentialsPlaced, HoldApplied and WithheldApplied, which it does not:
+	// seventeen types, each at most once, and room for a few more.
 	// +optional
 	// +listType=map
 	// +listMapKey=type
-	// +kubebuilder:validation:MaxItems=16
+	// +kubebuilder:validation:MaxItems=24
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
 
 	// observedGeneration is the metadata.generation this status describes.

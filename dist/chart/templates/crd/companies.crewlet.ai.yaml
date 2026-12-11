@@ -2295,9 +2295,10 @@ spec:
                 description: |-
                   conditions are Ready (the summary), Accepted, RuntimeReady,
                   SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and
-                  EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported,
-                  GaugesReported, BackupCurrent, BoxesOpen, HoldApplied and
-                  WithheldApplied, which it does not.
+                  EngineHealthy, IdentityClaimed, OperateServed, SeatsPlaced,
+                  UsageTotalsReported, GaugesReported, BackupCurrent, BoxesOpen,
+                  CredentialsPlaced, HoldApplied and WithheldApplied, which it does not:
+                  seventeen types, each at most once, and room for a few more.
                 items:
                   description: Condition contains details for one aspect of the current
                     state of this API Resource.
@@ -2352,7 +2353,7 @@ spec:
                   - status
                   - type
                   type: object
-                maxItems: 16
+                maxItems: 24
                 type: array
                 x-kubernetes-list-map-keys:
                 - type
