@@ -541,12 +541,36 @@ const MaxNotices = 6
 
 // Limits is the company's limits record as far as the operator reads and
 // writes it back (Client.Limits, Client.SetLimits): the people and agent
-// seat limits, nil where none is set, which a write must carry as read, and
-// every notice, whoever wrote it, at Version, 0 before any write.
+// seat limits, nil where none is set, which a write must carry as read,
+// every notice, whoever wrote it, and the company's hold, at Version, 0
+// before any write.
 type Limits struct {
 	MaxPeople, MaxAgentSeats *int64
 	Notices                  []Notice
-	Version                  uint64
+	// Hold is the company's hold as read, nil where none is set or the
+	// engine does not announce FeatureHold.
+	Hold *Hold
+	// WriteHold has SetLimits write Hold, nil lifting it. Unset, the write
+	// leaves hold out and the engine keeps the one it holds: an engine
+	// without FeatureHold refuses the member, so only a caller that read
+	// the feature sets it.
+	WriteHold bool
+	Version   uint64
+}
+
+// FeatureHold is the operate feature an engine announces when its limits
+// record carries the company's hold: while it is set, no node starts a new
+// turn, and running turns finish.
+const FeatureHold = "operate.hold"
+
+// Hold is the company's hold on the limits record. A write names only
+// Reason; Since is the engine's, when the company was first held, kept by
+// every write that keeps the hold whatever its reason becomes.
+type Hold struct {
+	// Reason is one of the notice kinds (NoticeKind): maintenance, limit,
+	// billing or general.
+	Reason NoticeKind
+	Since  time.Time
 }
 
 // NoticeKind is what a notice is about.
@@ -555,12 +579,15 @@ type NoticeKind string
 // NoticeSeverity is how strongly the dashboard draws a notice.
 type NoticeSeverity string
 
-// The kind and severity the operator writes. The engine takes the kinds
-// maintenance, limit, billing and general, and the severities info, warning
-// and critical; another writer's are kept as they are (Notice).
+// The kinds and the severity the operator writes. The engine takes the
+// kinds maintenance, limit, billing and general, and the severities info,
+// warning and critical; another writer's are kept as they are (Notice).
 const (
-	NoticeLimit     NoticeKind     = "limit"
-	SeverityWarning NoticeSeverity = "warning"
+	NoticeMaintenance NoticeKind     = "maintenance"
+	NoticeLimit       NoticeKind     = "limit"
+	NoticeBilling     NoticeKind     = "billing"
+	NoticeGeneral     NoticeKind     = "general"
+	SeverityWarning   NoticeSeverity = "warning"
 )
 
 // The bounds of a notice, in bytes as the engine stores it: JSON, where `<`,
