@@ -1506,14 +1506,14 @@ const (
 	// minted and judged by (crewlet's internal/fleettime): it changes no
 	// address either is built from and nothing about when either is built.
 	fleetStampsRead = "v0.1.1-0.20261210180540-651a2168bd09"
-	// usageTotalsRead is crewlet's main at 10d59a31c3, where
-	// crewlet/crewlet#2518 holds the usage totals series to a class of its
-	// own, usageTotalsValue (up to 256 KiB, read deciding), no longer a small
-	// value. The operate API reads and creates its two entries by key when
-	// asked for the totals; no boot lists them, and every pass a boot makes
-	// over the positions register filters one other class. So no boot window
-	// the operator counts moves.
-	usageTotalsRead = "v0.1.1-0.20261211064554-10d59a31c386"
+	// companyExportRead is crewlet's main at 3c914fdace. positionsHolding
+	// holds the usage totals series to a class of its own (up to 256 KiB, read
+	// deciding), whose two entries the operate API reads by key, and the
+	// company export records to a small class the object collector and the
+	// export's sweep read by prefix. No boot lists either, and every pass a
+	// boot makes over the positions register filters one other class, so no
+	// boot window the operator counts moves.
+	companyExportRead = "v0.1.1-0.20261211165644-3c914fdace85"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -4234,8 +4234,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value",
-		digest: "ad7346447bf3b430fe086ffa132d92f09fdfb1d4bf549011cb6d8d7beb98eead",
-		read:   usageTotalsRead,
+		digest: "0e5dbaa616075e096f80e49eebc3d64f1f5d4e6a572c202bc0b6e02004d2b613",
+		read:   companyExportRead,
 	},
 	{
 		file: settleGo, name: "runValue",
