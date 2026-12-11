@@ -51,6 +51,7 @@ const (
 	recordSeats      = "max_agent_seats"
 	recordNotices    = "notices"
 	capabilitiesPath = "/operate/capabilities"
+	limitsPath       = "/operate/v1/limits"
 )
 
 type holdOnRecord struct {
@@ -79,17 +80,17 @@ func (h *holdEngine) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == capabilitiesPath:
 		_, _ = w.Write([]byte(`{"schema":1,"version":"v1.2.0","operate":["v1"],"features":[` + h.features + `]}`))
-	case r.Method == http.MethodGet && r.URL.Path == "/operate/v1/limits":
+	case r.Method == http.MethodGet && r.URL.Path == limitsPath:
 		_, _ = w.Write(h.answer())
 		if h.raceOnce != nil {
 			race := h.raceOnce
 			h.raceOnce = nil
 			race(h)
 		}
-	case r.Method == http.MethodPut && r.URL.Path == "/operate/v1/limits" && h.failPuts:
+	case r.Method == http.MethodPut && r.URL.Path == limitsPath && h.failPuts:
 		w.WriteHeader(http.StatusServiceUnavailable)
 		_, _ = w.Write([]byte(`{"error":"unavailable","message":"not now"}`))
-	case r.Method == http.MethodPut && r.URL.Path == "/operate/v1/limits":
+	case r.Method == http.MethodPut && r.URL.Path == limitsPath:
 		body, _ := io.ReadAll(r.Body)
 		var asked map[string]json.RawMessage
 		if err := json.Unmarshal(body, &asked); err != nil {
@@ -205,7 +206,7 @@ func TestTheHoldFollowsTheSpec(t *testing.T) {
 		t.Fatalf("set: %+v, want HoldApplied True Held naming the notice", c)
 	}
 	since := e.clock
-	if status.Reason != "Billing" || status.Since == nil || !status.Since.Time.Equal(since) {
+	if status.Reason != string(crewletaiv1alpha1.HoldBilling) || status.Since == nil || !status.Since.Time.Equal(since) {
 		t.Errorf("set: status.hold = %+v, want Billing since %s", status, since)
 	}
 	if len(e.puts) != 1 || string(e.puts[0]["hold"]) != `{"reason":"billing"}` || string(e.puts[0][recordPeople]) != "7" {
@@ -314,7 +315,7 @@ func TestAHoldThatCannotBeCarriedIsNeverDropped(t *testing.T) {
 	}
 	full.record[recordNotices] = json.RawMessage("[" + strings.Join(others, ",") + "]")
 	c, status := lookAtHold(t, holdRun(full, &CompanyConfigReconciler{}, 1, billing))
-	if c.Reason != crewletaiv1alpha1.ReasonHeld || status.Reason != "Billing" ||
+	if c.Reason != crewletaiv1alpha1.ReasonHeld || status.Reason != string(crewletaiv1alpha1.HoldBilling) ||
 		!strings.Contains(c.Message, "not told why") || len(full.notices()) != engine.MaxNotices {
 		t.Errorf("a full record: %+v, status.hold %+v; want Held, the members not told, the notices as they were",
 			c, status)
@@ -442,7 +443,7 @@ func TestAHoldAnswerWithoutTheHoldIsOutsideTheContract(t *testing.T) {
 // spell, or one with no since, is refused rather than recorded.
 func TestAHoldAnswerOutsideTheContractIsRefused(t *testing.T) {
 	for _, h := range []*engine.Hold{
-		{Reason: "Billing", Since: time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)},
+		{Reason: engine.NoticeKind(crewletaiv1alpha1.HoldBilling), Since: time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)},
 		{Reason: "billing"},
 	} {
 		if got, err := holdStatusOf(h); err == nil {
@@ -467,7 +468,7 @@ func TestALiftThatFailsReportsTheHoldItRead(t *testing.T) {
 		c.Reason != crewletaiv1alpha1.ReasonHoldPending || !strings.Contains(c.Message, "has not lifted yet") {
 		t.Errorf("a failed lift of a hold never recorded: %+v, want HoldPending", c)
 	}
-	if !run.holdRecorded || run.holdStatus.Reason != "Billing" {
+	if !run.holdRecorded || run.holdStatus.Reason != string(crewletaiv1alpha1.HoldBilling) {
 		t.Errorf("status.hold recorded %t as %+v, want the hold read", run.holdRecorded, run.holdStatus)
 	}
 }

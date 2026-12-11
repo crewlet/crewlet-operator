@@ -1658,7 +1658,7 @@ func TestCompanyHoldEmptyMessage(t *testing.T) {
 	}
 	obj := &unstructured.Unstructured{Object: content}
 	obj.SetGroupVersionKind(v1.GroupVersion.WithKind("Company"))
-	if err := unstructured.SetNestedMap(obj.Object, map[string]any{"reason": "Billing", "message": ""},
+	if err := unstructured.SetNestedMap(obj.Object, map[string]any{"reason": string(v1.HoldBilling), "message": ""},
 		"spec", "hold"); err != nil {
 		t.Fatal(err)
 	}
@@ -1675,13 +1675,13 @@ func TestCompanyHoldStatus(t *testing.T) {
 		hold v1.CompanyHoldStatus
 		want string
 	}{
-		{name: "a hold is stored", hold: v1.CompanyHoldStatus{Reason: "Billing", Since: &since}},
+		{name: "a hold is stored", hold: v1.CompanyHoldStatus{Reason: string(v1.HoldBilling), Since: &since}},
 		{name: "a later engine's reason is stored", hold: v1.CompanyHoldStatus{Reason: "Quota_2", Since: &since}},
 		{name: "a reason in the engine's spelling is refused", hold: v1.CompanyHoldStatus{Reason: "billing", Since: &since},
 			want: "status.hold.reason"},
 		{name: "a reason of 64 characters is refused",
 			hold: v1.CompanyHoldStatus{Reason: "B" + strings.Repeat("a", 63), Since: &since}, want: "status.hold.reason"},
-		{name: "a hold without since is refused", hold: v1.CompanyHoldStatus{Reason: "Billing"},
+		{name: "a hold without since is refused", hold: v1.CompanyHoldStatus{Reason: string(v1.HoldBilling)},
 			want: "status.hold.since: Required value"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
