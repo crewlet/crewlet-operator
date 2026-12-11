@@ -81,6 +81,7 @@ type CompanyConfigReconciler struct {
 	pending    pendingApplies
 	settling   placementSettling
 	usagePolls readSchedule
+	holdLooks  holdLooks
 	// now is the clock the apply deadline is measured with; nil is the
 	// wall clock.
 	now func() time.Time
@@ -113,6 +114,7 @@ func (r *CompanyConfigReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 			r.pending.forget(req.NamespacedName)
 			r.settling.forget(req.NamespacedName)
 			r.usagePolls.forget(req.NamespacedName)
+			r.holdLooks.forget(req.NamespacedName)
 			return ctrl.Result{}, r.orphan(ctx, req.NamespacedName)
 		}
 		return ctrl.Result{}, fmt.Errorf("reading Company %s: %w", req.NamespacedName, err)
@@ -124,6 +126,7 @@ func (r *CompanyConfigReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		r.pending.forget(req.NamespacedName)
 		r.settling.forget(req.NamespacedName)
 		r.usagePolls.forget(req.NamespacedName)
+		r.holdLooks.forget(req.NamespacedName)
 		return ctrl.Result{}, nil
 	}
 	// Before anything is rendered: a burst is often an object and what it

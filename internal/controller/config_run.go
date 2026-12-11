@@ -113,6 +113,13 @@ type configRun struct {
 	// answer was read. Nil leaves each as it was.
 	usageAnswer   *engine.UsageTotals
 	usageReported *metav1.Condition
+	// holdApplied is HoldApplied as keepHold decided it, holdRemoved
+	// removes it, and holdStatus is status.hold where holdRecorded. Nil and
+	// unset leave each as it was.
+	holdApplied  *metav1.Condition
+	holdRemoved  bool
+	holdStatus   crewletaiv1alpha1.CompanyHoldStatus
+	holdRecorded bool
 	// operateFailed is the first status read through the operate routes that
 	// failed this reconcile: every condition read through them is Unknown.
 	operateFailed *engine.OperateReadError
@@ -223,10 +230,12 @@ func (run *configRun) reconcile(ctx context.Context) (ctrl.Result, error) {
 	// Whatever became of the document: the usage totals are the engine's,
 	// read through its operate routes apart from the document.
 	run.readUsageTotals(ctx)
+	// And the company's hold, which lives on the engine's limits record.
+	run.keepHold(ctx)
 	if !run.engineRuns() {
 		return result, nil
 	}
-	result = run.usageResync(result)
+	result = run.holdLookResync(run.usageResync(result))
 	// Whatever became of the document: a pause is not in it (see
 	// syncPauses).
 	eng := run.eng

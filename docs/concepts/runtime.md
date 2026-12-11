@@ -1237,7 +1237,7 @@ fields and writing them with an optimistic lock, so none overwrites another:
 |---|---|
 | `conditions` `Accepted`, `RuntimeReady`, `Exposed`, `SeatsPlaced`, `BackupCurrent`, `Ready` | the runtime reconciler (this page) |
 | `observedGeneration`, `engine`, `topology`, `endpoints`, `apiAccessSecretRef`, `backup` | the runtime reconciler |
-| `conditions` `SecretsSynced`, `ConfigApplied`, `EngineHealthy`, `IdentityClaimed`, `OperateServed`, `UsageTotalsReported`; `config`, `usageTotals` | the config reconciler, which [applies the company document](applying.md) |
+| `conditions` `SecretsSynced`, `ConfigApplied`, `EngineHealthy`, `IdentityClaimed`, `OperateServed`, `UsageTotalsReported`, `HoldApplied`; `config`, `usageTotals`, `hold` | the config reconciler, which [applies the company document](applying.md) |
 | `conditions` `GaugesReported`; `gauges` | the gauges reconciler ([Gauges](#gauges)) |
 
 `Ready` is `True` when `Accepted`, `RuntimeReady`, `Exposed` and
@@ -1540,6 +1540,77 @@ status:
 | Unknown | `GaugesNotReported` | A read was due and could not be made or failed: the engine does not run, its data pods do not all run the current crewlet.yaml (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), or its answer was a `503`, could not be read or broke the contract. The message says why and names the answer kept. |
 
 `Ready` does not include it.
+
+### Holding the company
+
+A host that must stop a company's new work for a while (a declined
+payment, a spending limit reached, maintenance) without stopping its engine
+sets `spec.hold`. Where the class sets `spec.operate` and the engine
+announces the `operate.hold` feature, the config reconciler writes
+[the engine's hold](https://github.com/crewlet/crewlet/blob/main/docs/guides/operate.md#holding-the-company)
+on its limits record with the operate credential, and in the same write a
+notice that every member sees on the dashboard:
+
+```yaml
+spec:
+  hold:
+    reason: Billing
+    message: A payment was declined. An owner can update the card to resume work.
+```
+
+While the company is held, no node starts a new turn: a seat's mail waits on
+its inbox, a schedule that comes due is skipped, and the Dashboard Assistant
+answers no new question. Every turn already running finishes. The engine
+stays up, people still sign in, and nothing is lost.
+
+- **`reason`** is `Maintenance`, `Limit`, `Billing` or `General`, the
+  engine's reason (`maintenance`, `limit`, `billing`, `general`), which it
+  names in its refusals. Changing it keeps when the company was first held.
+- **`message`** is the notice's body, at most 160 characters; unset, the
+  notice says that running work finishes and nothing new starts until the
+  hold is lifted. Its title follows the reason. The notice's id is
+  `crewlet-operator-hold`.
+- **Removing `spec.hold` lifts the hold** and removes the notice, in one
+  write; the work that waited starts.
+- **The Company is the record.** The operator writes the hold only when the
+  engine's differs from `spec.hold`, so a hold written on the limits record
+  by any other means is brought back to `spec.hold` at the next look: a
+  host that held companies through the operate routes itself moves each hold
+  to `spec.hold` first, or the operator's first look lifts it. It never
+  writes when the hold began: the engine keeps it.
+- **The record is shared.** Each write reads the record first and writes
+  back its limits and every other writer's notice as read, at the version
+  read; a write another writer got in before is read and made again, up to
+  three times a look. A record already holding six notices of other
+  writers, the most it takes, still takes the hold, and `HoldApplied` says
+  the members are not told why.
+- **When it is looked at:** at every new generation of the Company, and
+  every five minutes after (bringing back a hold a restore or another
+  writer changed); a look that fails is made again within 30 seconds.
+
+`status.hold` is the hold the engine last reported, unset where it holds
+nothing:
+
+```yaml
+status:
+  hold:
+    reason: Billing
+    since: "2026-12-01T08:30:00Z"
+```
+
+`HoldApplied` says whether the engine holds the company as `spec.hold`
+asks. A Company carries it while `spec.hold` or `status.hold` names a hold,
+and while its class sets `spec.operate` and the engine announces
+`operate.hold`.
+
+| Status | Reason | When |
+|---|---|---|
+| True | `Held` | The engine holds the company with `spec.hold`'s reason (`status.hold`). The message says whether the members are shown why. |
+| True | `NotHeld` | `spec.hold` is not set and the engine holds nothing. |
+| False | `HoldUnserved` | The operator cannot write `spec.hold`, or lift the hold `status.hold` reports: the class grants no operate routes (`spec.operate`), and `status.hold` keeps what the engine last reported; or the engine does not announce `operate.hold`, so the company is not held and an engine that does is held once it runs. |
+| Unknown | `HoldPending` | The hold could not be written, or the hold `status.hold` reports lifted, yet: the engine does not run or is rolling out (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), the write failed, or the engine answered a hold other than the one written. The message says why; it is tried again within 30 seconds. `status.hold` keeps what the engine last reported. |
+
+`Ready` does not include it: a held company runs, and only starts no new work.
 
 ---
 

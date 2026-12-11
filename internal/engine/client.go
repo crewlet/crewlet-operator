@@ -1016,14 +1016,35 @@ func (c *Client) Gauges(ctx context.Context) (Gauges, error) {
 // limitsAnswer is the limits record as GET and PUT /operate/v1/limits answer
 // it, as far as the operator reads it, and as a write sends it.
 type limitsAnswer struct {
-	MaxPeople     *int64   `json:"max_people"`
-	MaxAgentSeats *int64   `json:"max_agent_seats"`
-	Notices       []Notice `json:"notices"`
-	Version       uint64   `json:"version"`
+	MaxPeople     *int64      `json:"max_people"`
+	MaxAgentSeats *int64      `json:"max_agent_seats"`
+	Notices       []Notice    `json:"notices"`
+	Hold          *holdAnswer `json:"hold"`
+	Version       uint64      `json:"version"`
+}
+
+// holdAnswer is the hold as the record answers it.
+type holdAnswer struct {
+	Reason NoticeKind `json:"reason"`
+	Since  time.Time  `json:"since"`
 }
 
 func (a *limitsAnswer) limits() Limits {
-	return Limits{MaxPeople: a.MaxPeople, MaxAgentSeats: a.MaxAgentSeats, Notices: a.Notices, Version: a.Version}
+	l := Limits{MaxPeople: a.MaxPeople, MaxAgentSeats: a.MaxAgentSeats, Notices: a.Notices, Version: a.Version}
+	if a.Hold != nil {
+		l.Hold = &Hold{Reason: a.Hold.Reason, Since: a.Hold.Since}
+	}
+	return l
+}
+
+// limitsWrite is a write of the limits record: limitsAnswer's members, and
+// the hold by its reason alone, since writing when it began is refused.
+type limitsWrite struct {
+	MaxPeople     *int64          `json:"max_people"`
+	MaxAgentSeats *int64          `json:"max_agent_seats"`
+	Notices       []Notice        `json:"notices"`
+	Hold          json.RawMessage `json:"hold,omitempty"`
+	Version       uint64          `json:"version"`
 }
 
 // Limits returns the company's limits record, GET /operate/v1/limits, with
@@ -1042,16 +1063,30 @@ func (c *Client) Limits(ctx context.Context) (Limits, error) {
 // last read, PUT /operate/v1/limits, and returns the record as stored. It
 // writes MaxPeople and MaxAgentSeats as l holds them and Notices whole, none
 // clearing every notice; the storage limit is left out, which the engine
-// keeps. A record another writer changed since l was read is refused
-// ErrStaleVersion: read it again and write from what it holds.
+// keeps, and so is the hold unless l.WriteHold, which writes l.Hold's reason
+// or, for nil, lifts it. A record another writer changed since l was read is
+// refused ErrStaleVersion: read it again and write from what it holds.
 func (c *Client) SetLimits(ctx context.Context, l Limits) (Limits, error) {
 	notices := l.Notices
 	if notices == nil {
 		// Left out, the engine would keep the notices it holds.
 		notices = []Notice{}
 	}
-	body, err := json.Marshal(limitsAnswer{MaxPeople: l.MaxPeople, MaxAgentSeats: l.MaxAgentSeats,
-		Notices: notices, Version: l.Version})
+	write := limitsWrite{MaxPeople: l.MaxPeople, MaxAgentSeats: l.MaxAgentSeats, Notices: notices,
+		Version: l.Version}
+	if l.WriteHold {
+		write.Hold = json.RawMessage("null")
+		if l.Hold != nil {
+			reason, err := json.Marshal(struct {
+				Reason NoticeKind `json:"reason"`
+			}{l.Hold.Reason})
+			if err != nil {
+				return Limits{}, fmt.Errorf("PUT %slimits: encoding the hold: %w", operatePrefix, err)
+			}
+			write.Hold = reason
+		}
+	}
+	body, err := json.Marshal(write)
 	if err != nil {
 		return Limits{}, fmt.Errorf("PUT %slimits: encoding the limits: %w", operatePrefix, err)
 	}

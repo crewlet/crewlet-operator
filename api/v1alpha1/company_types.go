@@ -1620,6 +1620,15 @@ type CompanySpec struct {
 	// +optional
 	BoxLimit BoxLimit `json:"boxLimit,omitzero"`
 
+	// hold stops new work across the company while the work already running
+	// finishes, and tells its members why on the dashboard, where the class
+	// sets spec.operate and the engine announces operate.hold (HoldApplied).
+	// Removing it lifts the hold. The operator owns the engine's hold: a
+	// hold written on the engine's limits record by any other means is
+	// brought back to this field.
+	// +optional
+	Hold CompanyHold `json:"hold,omitzero"`
+
 	// suspend stops the engine and keeps its data volumes; setting it back
 	// to false starts it again. It takes effect whatever else is wrong with
 	// the Company, even while it is not Accepted. Meanwhile the Company
@@ -2066,7 +2075,7 @@ type CompanyStatus struct {
 	// conditions are Ready (the summary), Accepted, RuntimeReady,
 	// SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and
 	// EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported,
-	// GaugesReported, BackupCurrent and BoxesOpen, which it does not.
+	// GaugesReported, BackupCurrent, BoxesOpen and HoldApplied, which it does not.
 	// +optional
 	// +listType=map
 	// +listMapKey=type
@@ -2141,6 +2150,13 @@ type CompanyStatus struct {
 	// engine's latest answer; otherwise they are the last one read.
 	// +optional
 	Gauges GaugesStatus `json:"gauges,omitzero"`
+
+	// hold is the company's hold as the engine last reported it on its
+	// limits record to the operator, where it holds the company; unset where
+	// it holds nothing or the operator has not read a hold. HoldApplied says
+	// whether it is the one spec.hold asks for.
+	// +optional
+	Hold CompanyHoldStatus `json:"hold,omitzero"`
 
 	// backup is what became of the company's scheduled backups, where its
 	// class sets spec.backup: when the operator last asked for one, when

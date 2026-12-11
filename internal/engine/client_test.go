@@ -2327,3 +2327,54 @@ func TestSetLimitsWritesBackWhatItRead(t *testing.T) {
 		}
 	}
 }
+
+// TestSetLimitsWritesTheHoldOnlyWhenAsked pins the hold on GET and PUT
+// /operate/v1/limits: it is read with its reason and when it began, and a
+// write names it only with WriteHold, by its reason alone (the engine refuses
+// a write of since), null lifting it; left out, the engine keeps it, and an
+// engine without operate.hold refuses the member.
+//
+// Mutation: always send the hold, send since, or send nothing for a lift,
+// and this fails.
+func TestSetLimitsWritesTheHoldOnlyWhenAsked(t *testing.T) {
+	f := newFakeEngine(t)
+	f.handle("GET /operate/v1/limits", answer(http.StatusOK, `{"max_people":null,"max_agent_seats":null,`+
+		`"notices":[],"hold":{"reason":"billing","since":"2026-12-05T09:00:00Z"},"version":4}`))
+	f.handle("PUT /operate/v1/limits", answer(http.StatusOK, `{"max_people":null,"max_agent_seats":null,`+
+		`"notices":[],"hold":null,"version":5}`))
+	c := f.client()
+	read, err := c.Limits(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if read.Hold == nil || read.Hold.Reason != engine.NoticeBilling ||
+		!read.Hold.Since.Equal(time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)) || read.WriteHold {
+		t.Fatalf("Limits() = %+v, want the billing hold since 09:00 and no write asked", read)
+	}
+
+	kept := read
+	held := read
+	held.Hold, held.WriteHold = &engine.Hold{Reason: engine.NoticeMaintenance, Since: time.Now()}, true
+	lifted := read
+	lifted.Hold, lifted.WriteHold = nil, true
+	for i, tc := range []struct {
+		name  string
+		write engine.Limits
+		want  string
+	}{
+		{"kept", kept, `{"max_people":null,"max_agent_seats":null,"notices":[],"version":4}`},
+		{"held", held, `{"max_people":null,"max_agent_seats":null,"notices":[],"hold":{"reason":"maintenance"},"version":4}`},
+		{"lifted", lifted, `{"max_people":null,"max_agent_seats":null,"notices":[],"hold":null,"version":4}`},
+	} {
+		stored, err := c.SetLimits(context.Background(), tc.write)
+		if err != nil || stored.Hold != nil || stored.Version != 5 {
+			t.Fatalf("%s: SetLimits() = %+v, %v; want the record as stored, unheld at version 5", tc.name, stored, err)
+		}
+		f.mu.Lock()
+		sent := f.seen[i+1].body
+		f.mu.Unlock()
+		if string(sent) != tc.want {
+			t.Errorf("%s: SetLimits() sent %s, want %s", tc.name, sent, tc.want)
+		}
+	}
+}

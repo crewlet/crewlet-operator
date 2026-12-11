@@ -1203,3 +1203,61 @@ func TestEngineLimitsTakeANoticeAndRefuseAStaleWrite(t *testing.T) {
 		t.Errorf("Limits() with the operator's admin token = %v, want ErrUnauthorized", err)
 	}
 }
+
+// TestEngineLimitsHoldTheCompany runs the hold against the real engine: it
+// announces operate.hold, holds the company with a reason written at the
+// version read and answers when the hold began, keeps that time when the
+// reason changes and when a write leaves the hold out, and lifts it on null.
+func TestEngineLimitsHoldTheCompany(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := enginetest.Start(t, enginetest.WithOperate("127.0.0.0/8"))
+	op := e.OperateClient()
+	capabilities, err := op.OperateCapabilities(ctx)
+	if err != nil || !slices.Contains(capabilities.Features, engine.FeatureHold) {
+		t.Fatalf("OperateCapabilities() = %+v, %v; want %s announced", capabilities, err, engine.FeatureHold)
+	}
+	write := func(hold *engine.Hold, writeHold bool) engine.Limits {
+		t.Helper()
+		read, err := op.Limits(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		read.Hold, read.WriteHold = hold, writeHold
+		stored, err := op.SetLimits(ctx, read)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return stored
+	}
+	// The hold and its notice in one write, the notice's body the longest
+	// message a Company takes (160 characters), each stored as six bytes.
+	read, err := op.Limits(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read.Hold, read.WriteHold = &engine.Hold{Reason: engine.NoticeBilling}, true
+	read.Notices = []engine.Notice{{ID: "crewlet-operator-hold", Kind: engine.NoticeBilling,
+		Severity: engine.SeverityWarning, Title: "New work is on hold: a billing problem",
+		Body: strings.Repeat("<", 160)}}
+	held, err := op.SetLimits(ctx, read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if held.Hold == nil || held.Hold.Reason != engine.NoticeBilling || held.Hold.Since.IsZero() ||
+		len(held.Notices) != 1 {
+		t.Fatalf("SetLimits() held = %+v with %d notices, want the billing hold, when it began, and the notice",
+			held.Hold, len(held.Notices))
+	}
+	since := held.Hold.Since
+	if changed := write(&engine.Hold{Reason: engine.NoticeMaintenance}, true); changed.Hold == nil ||
+		changed.Hold.Reason != engine.NoticeMaintenance || !changed.Hold.Since.Equal(since) {
+		t.Errorf("a new reason = %+v, want maintenance since %s", changed.Hold, since)
+	}
+	if kept := write(nil, false); kept.Hold == nil || !kept.Hold.Since.Equal(since) {
+		t.Errorf("a write that leaves the hold out = %+v, want it kept since %s", kept.Hold, since)
+	}
+	if lifted := write(nil, true); lifted.Hold != nil {
+		t.Errorf("a write of no hold = %+v, want it lifted", lifted.Hold)
+	}
+}
