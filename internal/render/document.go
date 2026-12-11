@@ -52,11 +52,13 @@ type knowledgeDoc struct {
 // signInDoc is the company's sign-in policy; each zero is left out, so the
 // engine's default stands.
 type signInDoc struct {
-	RequireSecondFactor    *bool `json:"require_second_factor,omitempty"`
-	MinPasswordLength      int32 `json:"min_password_length,omitempty"`
-	SessionLifetimeSeconds int32 `json:"session_lifetime_seconds,omitempty"`
-	IdleTimeoutSeconds     int32 `json:"idle_timeout_seconds,omitempty"`
-	StepUpSeconds          int32 `json:"step_up_seconds,omitempty"`
+	RequireSecondFactor    *bool  `json:"require_second_factor,omitempty"`
+	MinPasswordLength      int32  `json:"min_password_length,omitempty"`
+	SessionLifetimeSeconds int32  `json:"session_lifetime_seconds,omitempty"`
+	IdleTimeoutSeconds     int32  `json:"idle_timeout_seconds,omitempty"`
+	StepUpSeconds          int32  `json:"step_up_seconds,omitempty"`
+	IssuerSecondFactor     string `json:"issuer_second_factor,omitempty"`
+	PasswordSignIn         string `json:"password_sign_in,omitempty"`
 }
 
 type inboxDoc struct {

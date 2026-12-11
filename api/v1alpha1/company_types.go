@@ -145,10 +145,13 @@ type FounderSeed struct {
 
 // CompanySignInSettings is the company's sign-in policy, Crewlet's sign_in,
 // held within its EngineClass's spec.signIn: a value past a limit is refused
-// by the engine (Applied=False). Every value left out is Crewlet's default.
-// Beside it, oidcClientID is the company's client at its class's issuer.
+// by the engine (ConfigApplied=False Invalid). Every value left out is
+// Crewlet's default. Beside it, oidcClientID is the company's client at its
+// class's issuer.
 // +kubebuilder:validation:MinProperties=1
 // +kubebuilder:validation:XValidation:rule="!has(self.oidcClientID) || !has(self.sessionLifetimeSeconds) || self.sessionLifetimeSeconds <= 604800",message="with oidcClientID, sessionLifetimeSeconds may be at most 604800 (7 days): no sign-in through an issuer outlives a week without the person returning to it"
+// +kubebuilder:validation:XValidation:rule="!has(self.issuerSecondFactor) || has(self.oidcClientID)",message="issuerSecondFactor needs oidcClientID: it decides who gives a second factor after signing in through the issuer, and a company with no client there signs nobody in through it"
+// +kubebuilder:validation:XValidation:rule="!has(self.passwordSignIn) || has(self.oidcClientID)",message="passwordSignIn needs oidcClientID: it decides who may sign in with a password beside the issuer, and a company with no client there lets everyone sign in with one"
 type CompanySignInSettings struct {
 	// requireSecondFactor is whether a person signing in with a password
 	// must also give a code from an authenticator app. Unset is true. false
@@ -203,6 +206,28 @@ type CompanySignInSettings struct {
 	// +kubebuilder:validation:MaxLength=255
 	// +kubebuilder:validation:Pattern=`^[!-~]+$`
 	OIDCClientID string `json:"oidcClientID,omitempty"`
+
+	// issuerSecondFactor is who must also give the engine's own second
+	// factor, a code from an authenticator app or a recovery code, after
+	// signing in through the issuer: nobody (None), every person holding
+	// admin (Admins) or everyone (Everyone). Unset is None. A person it asks
+	// who holds no second factor here is refused until an administrator's
+	// one-time link sets one up. At least the class's
+	// spec.signIn.issuerSecondFactor: a value below it is refused by the
+	// engine (ConfigApplied=False Invalid). Needs oidcClientID. Crewlet's
+	// `sign_in.issuer_second_factor`, applied without a restart.
+	// +optional
+	IssuerSecondFactor IssuerSecondFactor `json:"issuerSecondFactor,omitempty"`
+
+	// passwordSignIn is who may still sign in with a password beside the
+	// issuer: everyone (Everyone), only the people holding admin, the way in
+	// while the issuer is down (Admins), or nobody, single sign-on only
+	// (Off). Unset is Admins. At most the class's spec.signIn.passwordSignIn:
+	// a value past it is refused by the engine (ConfigApplied=False Invalid).
+	// Needs oidcClientID. Crewlet's `sign_in.password_sign_in`, applied
+	// without a restart.
+	// +optional
+	PasswordSignIn PasswordSignIn `json:"passwordSignIn,omitempty"`
 }
 
 // AtlasSettings is the company's policy over its atlas, the map and catalogue
@@ -1487,8 +1512,10 @@ type CompanySpec struct {
 	Inbox InboxSettings `json:"inbox,omitzero"`
 
 	// signIn is how the company's people sign in: whether a second factor is
-	// required, the shortest password, and how long a session and a proof of
-	// identity last. Crewlet's `sign_in`.
+	// required, the shortest password, how long a session and a proof of
+	// identity last, and with a client at its class's issuer, who also gives
+	// a second factor after it and who may still use a password. Crewlet's
+	// `sign_in`.
 	// +optional
 	SignIn CompanySignInSettings `json:"signIn,omitzero"`
 

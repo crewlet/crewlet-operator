@@ -1415,8 +1415,9 @@ _Appears in:_
 
 CompanySignInSettings is the company's sign-in policy, Crewlet's sign_in,
 held within its EngineClass's spec.signIn: a value past a limit is refused
-by the engine (Applied=False). Every value left out is Crewlet's default.
-Beside it, oidcClientID is the company's client at its class's issuer.
+by the engine (ConfigApplied=False Invalid). Every value left out is
+Crewlet's default. Beside it, oidcClientID is the company's client at its
+class's issuer.
 
 _Validation:_
 - MinProperties: 1
@@ -1432,6 +1433,8 @@ _Appears in:_
 | `idleTimeoutSeconds` _integer_ | idleTimeoutSeconds is how long a session lives unused before its<br />person signs in again, from 15 minutes (900) to 30 days (2592000).<br />Unset is 12 hours. Crewlet's `sign_in.idle_timeout_seconds`. |  | Maximum: 2.592e+06 <br />Minimum: 900 <br />Optional: \{\} <br /> |
 | `stepUpSeconds` _integer_ | stepUpSeconds is how long one proof of identity authorises sensitive<br />changes before it is asked for again, from 5 minutes (300) to a day<br />(86400). Unset is an hour. Crewlet's `sign_in.step_up_seconds`. |  | Maximum: 86400 <br />Minimum: 300 <br />Optional: \{\} <br /> |
 | `oidcClientID` _string_ | oidcClientID is this company's client at the OpenID Connect issuer its<br />class names (EngineClass spec.signIn.oidcIssuer): a public client with<br />no secret, whose one redirect URI is the company's<br />status.endpoints.dashboardBaseURL followed by /auth/oidc/callback. Set,<br />people the company links to the issuer sign in through it; unset, nobody<br />does. Not the company document's: Crewlet's api.auth.oidc.client_id in<br />the data pod's crewlet.yaml, so a change restarts the data pod. |  | MaxLength: 255 <br />MinLength: 1 <br />Pattern: `^[!-~]+$` <br />Optional: \{\} <br /> |
+| `issuerSecondFactor` _[IssuerSecondFactor](#issuersecondfactor)_ | issuerSecondFactor is who must also give the engine's own second<br />factor, a code from an authenticator app or a recovery code, after<br />signing in through the issuer: nobody (None), every person holding<br />admin (Admins) or everyone (Everyone). Unset is None. A person it asks<br />who holds no second factor here is refused until an administrator's<br />one-time link sets one up. At least the class's<br />spec.signIn.issuerSecondFactor: a value below it is refused by the<br />engine (ConfigApplied=False Invalid). Needs oidcClientID. Crewlet's<br />`sign_in.issuer_second_factor`, applied without a restart. |  | Enum: [None Admins Everyone] <br />Optional: \{\} <br /> |
+| `passwordSignIn` _[PasswordSignIn](#passwordsignin)_ | passwordSignIn is who may still sign in with a password beside the<br />issuer: everyone (Everyone), only the people holding admin, the way in<br />while the issuer is down (Admins), or nobody, single sign-on only<br />(Off). Unset is Admins. At most the class's spec.signIn.passwordSignIn:<br />a value past it is refused by the engine (ConfigApplied=False Invalid).<br />Needs oidcClientID. Crewlet's `sign_in.password_sign_in`, applied<br />without a restart. |  | Enum: [Everyone Admins Off] <br />Optional: \{\} <br /> |
 
 
 #### CompanySpec
@@ -1459,7 +1462,7 @@ _Appears in:_
 | `tracker` _[TrackerSettings](#trackersettings)_ | tracker is which work tracker the company runs. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `knowledge` _[KnowledgeSettings](#knowledgesettings)_ | knowledge is which knowledge base the company runs. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `inbox` _[InboxSettings](#inboxsettings)_ | inbox is the company's policy over a person's inbox. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-| `signIn` _[CompanySignInSettings](#companysigninsettings)_ | signIn is how the company's people sign in: whether a second factor is<br />required, the shortest password, and how long a session and a proof of<br />identity last. Crewlet's `sign_in`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `signIn` _[CompanySignInSettings](#companysigninsettings)_ | signIn is how the company's people sign in: whether a second factor is<br />required, the shortest password, how long a session and a proof of<br />identity last, and with a client at its class's issuer, who also gives<br />a second factor after it and who may still use a password. Crewlet's<br />`sign_in`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `founder` _[FounderSeed](#founderseed)_ | founder seeds the company's first person: an invitation to admin on a<br />Human seat, whose link whoever provisions the company mints and<br />delivers, issued while nobody has joined. Crewlet's api.auth.founder,<br />which the engine reads at start, so a change restarts the data pod. |  | Optional: \{\} <br /> |
 | `atlas` _[AtlasSettings](#atlassettings)_ | atlas is the company's policy over its atlas, the map of what it runs<br />on: its history's horizon, how often its vendors are read for it, and<br />whether its agents record in it. Crewlet's `atlas`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `diagnostics` _[DiagnosticsSettings](#diagnosticssettings)_ | diagnostics is what the engine may say about its own defects outside<br />the company. Crewlet's `diagnostics`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -3567,6 +3570,31 @@ _Appears in:_
 | `enabled` _boolean_ | enabled turns the reports on. Unset is off. Crewlet's<br />`diagnostics.issue_reports.enabled`. |  | Optional: \{\} <br /> |
 
 
+#### IssuerSecondFactor
+
+_Underlying type:_ _string_
+
+IssuerSecondFactor is who must also give the engine's own second factor, a
+code from an authenticator app or one of their recovery codes, after
+signing in through an OpenID Connect issuer: the issuer's word about its
+own factors is never read. It maps onto Crewlet's
+sign_in.issuer_second_factor and api.auth.limits.issuer_second_factor
+(None is `none`, Admins is `admins`, Everyone is `everyone`).
+
+_Validation:_
+- Enum: [None Admins Everyone]
+
+_Appears in:_
+- [CompanySignInSettings](#companysigninsettings)
+- [SignInSettings](#signinsettings)
+
+| Field | Description |
+| --- | --- |
+| `None` | IssuerSecondFactorNone asks nobody: the issuer's sign-in alone opens a<br />session.<br /> |
+| `Admins` | IssuerSecondFactorAdmins asks it of every person holding admin.<br /> |
+| `Everyone` | IssuerSecondFactorEveryone asks it of every person.<br /> |
+
+
 #### JiraIntegration
 
 
@@ -4842,6 +4870,29 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `allowedSources` _string array_ | allowedSources are the address blocks the operator's pods call the<br />engine from, as the engine sees the caller. List the narrowest blocks<br />that hold only the operator's pods (their node pool's pod range, say),<br />never the whole pod network, which holds the data pod itself, whose tool<br />servers and sandbox runs reach its API at its own address, and under<br />networkPolicy mode None every workload of the cluster. The engine<br />answers every other caller as if the routes were not served. Crewlet's<br />operate.allowed_sources. |  | MaxItems: 16 <br />MinItems: 1 <br />items:MaxLength: 43 <br />Required: \{\} <br /> |
+
+
+#### PasswordSignIn
+
+_Underlying type:_ _string_
+
+PasswordSignIn is who may still sign in with a password where a company
+signs people in through an OpenID Connect issuer. It maps onto Crewlet's
+sign_in.password_sign_in and api.auth.limits.password_sign_in (Everyone is
+`everyone`, Admins is `admins`, Off is `off`).
+
+_Validation:_
+- Enum: [Everyone Admins Off]
+
+_Appears in:_
+- [CompanySignInSettings](#companysigninsettings)
+- [SignInSettings](#signinsettings)
+
+| Field | Description |
+| --- | --- |
+| `Everyone` | PasswordSignInEveryone lets every person who holds a password use it.<br /> |
+| `Admins` | PasswordSignInAdmins lets only the people holding admin use one: the<br />way in while the issuer is down.<br /> |
+| `Off` | PasswordSignInOff signs everybody in through the issuer alone (single<br />sign-on only).<br /> |
 
 
 #### PlatformLLMProvider
@@ -6236,6 +6287,8 @@ _Appears in:_
 | `maxIdleTimeoutSeconds` _integer_ | maxIdleTimeoutSeconds is the longest a company of the class may let a<br />session sit unused, from 15 minutes (900) to 30 days (2592000). Unset<br />is 30 days. Crewlet's api.auth.limits.max_idle_timeout. |  | Maximum: 2.592e+06 <br />Minimum: 900 <br />Optional: \{\} <br /> |
 | `maxStepUpSeconds` _integer_ | maxStepUpSeconds is the longest a company of the class may let one<br />proof of identity authorise sensitive changes, from 5 minutes (300) to<br />a day (86400). Unset is a day. Crewlet's api.auth.limits.max_step_up. |  | Maximum: 86400 <br />Minimum: 300 <br />Optional: \{\} <br /> |
 | `oidcIssuer` _string_ | oidcIssuer is the OpenID Connect issuer a company of the class may sign<br />people in through, exactly as its ID tokens name it: an https URL with<br />no query, fragment or user information, in printable ASCII (an<br />internationalized host in its ASCII form). A company signs in through it<br />once its own spec.signIn.oidcClientID names its client there, and is<br />trusted for which person is at the keyboard and nothing else: the<br />company's people, seats and permissions stay its own. With it, a session<br />lives at most 7 days (maxSessionLifetimeSeconds 604800 at most, and the<br />engine's default). Crewlet's api.auth.oidc.issuer. |  | MaxLength: 2048 <br />MinLength: 9 <br />Pattern: `^[!-~]+$` <br />Optional: \{\} <br /> |
+| `issuerSecondFactor` _[IssuerSecondFactor](#issuersecondfactor)_ | issuerSecondFactor is the least a company of the class asks of the<br />people who sign in through oidcIssuer: who must also give the engine's<br />own second factor, nobody (None), every person holding admin (Admins)<br />or everyone (Everyone). Unset is Crewlet's None. Each company asks at<br />least this, whatever its own spec.signIn.issuerSecondFactor says, and a<br />company value below it is refused by the engine (the Company's<br />ConfigApplied=False Invalid). Needs oidcIssuer. Crewlet's<br />api.auth.limits.issuer_second_factor; the engine reads it only at<br />start, so a change restarts each company's data pod. |  | Enum: [None Admins Everyone] <br />Optional: \{\} <br /> |
+| `passwordSignIn` _[PasswordSignIn](#passwordsignin)_ | passwordSignIn is the most a company of the class lets sign in with a<br />password beside oidcIssuer: everyone (Everyone), only the people<br />holding admin (Admins), or nobody, single sign-on only (Off). Unset is<br />Crewlet's Everyone. Each company allows at most this, whatever its own<br />spec.signIn.passwordSignIn says, and a company value past it is refused<br />by the engine (the Company's ConfigApplied=False Invalid). Needs<br />oidcIssuer. Crewlet's api.auth.limits.password_sign_in; the engine<br />reads it only at start, so a change restarts each company's data pod. |  | Enum: [Everyone Admins Off] <br />Optional: \{\} <br /> |
 
 
 #### SlackIntegration

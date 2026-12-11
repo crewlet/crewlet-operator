@@ -177,6 +177,11 @@ const (
 	oidcGo       = "internal/oidc/oidc.go"
 	oidcConfigGo = "internal/config/oidc.go"
 
+	// issuerPolicyRead is the engine the values of the issuer's sign-in
+	// policy were read at, and the file that declares them.
+	issuerPolicyRead = "v0.1.1-0.20261209121311-75718580dd7f"
+	signInGo         = "internal/config/signin.go"
+
 	// signInRead is the engine the loopback judgement was first read at.
 	signInRead  = "v0.1.1-0.20261018171039-c28489c9c9ca"
 	apiConfigGo = "internal/config/api.go"
@@ -3052,6 +3057,24 @@ var mirrored = []mirror{
 			"refuses first (ErrIssuerSignInRefused) rather than start an engine that will not boot",
 		digest: "6ab11dcd6ca98556ff023997f4a3c05f8692d31be116b4af290bfc0e1b8b720c",
 		read:   issuerRead,
+	},
+	{
+		file: signInGo, name: "IssuerSecondFactors",
+		against: []string{engineClassGo, companyTypesGo, renderEnumsGo, peopleMd},
+		decides: "who gives the engine's own second factor after an issuer's sign-in is none, admins or everyone, each " +
+			"asking it of everyone the one before asks, which the API's IssuerSecondFactor offers and a class's " +
+			"spec.signIn.issuerSecondFactor is the least of",
+		digest: "6352778890f815e2123490e067a6a497cbd25c431f169ded1a06402b13042d5c",
+		read:   issuerPolicyRead,
+	},
+	{
+		file: signInGo, name: "PasswordSignIns",
+		against: []string{engineClassGo, companyTypesGo, renderEnumsGo, peopleMd},
+		decides: "who may sign in with a password beside an issuer is everyone, admins or off, each letting in fewer " +
+			"people than the one before, which the API's PasswordSignIn offers and a class's " +
+			"spec.signIn.passwordSignIn is the most of",
+		digest: "7cf4f3fc8880ed174c5e3958e8f8e7d800a702c7527cd929c665ec2a73cce6bc",
+		read:   issuerPolicyRead,
 	},
 	{
 		file: apiConfigGo, name: "API.externalLoopback",

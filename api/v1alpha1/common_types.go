@@ -510,9 +510,13 @@ const (
 	// ReasonIssuerSignInRefused is RuntimeReady=False when the Company names
 	// its client at an OpenID Connect issuer (spec.signIn.oidcClientID) and
 	// its EngineClass names no issuer (spec.signIn.oidcIssuer), or the
-	// engine is told people reach it at an address that is not https:
-	// Crewlet refuses to start so, so the operator holds the pods back as
-	// they are. The message names the field or the address.
+	// engine is told people reach it at an address that is not https, or
+	// the engine image the data pods would run is tagged older than the
+	// first release that reads that client or a limit the class sets on
+	// sign-in through its issuer (spec.signIn.issuerSecondFactor,
+	// spec.signIn.passwordSignIn): Crewlet refuses to start so, so the
+	// operator holds the pods back as they are. The message names the field,
+	// the address or the image.
 	ReasonIssuerSignInRefused = "IssuerSignInRefused"
 
 	// ReasonAddressRefused is RuntimeReady=False when an address the
