@@ -143,7 +143,7 @@ func (run *configRun) keepHold(ctx context.Context) {
 	switch {
 	case run.class == nil || !run.engineRuns():
 		run.holdLooks.forget(key)
-		run.holdPending("spec.hold is written to the engine once it runs.")
+		run.holdPending("The engine's hold is brought to spec.hold once the engine runs.")
 		return
 	case run.operateUngranted:
 		run.holdLooks.forget(key)
@@ -152,8 +152,8 @@ func (run *configRun) keepHold(ctx context.Context) {
 		return
 	case !meta.IsStatusConditionTrue(c.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady):
 		run.holdLooks.forget(key)
-		run.holdPending("spec.hold is written to the engine once every data pod runs the current crewlet.yaml " +
-			"(RuntimeReady), which grants the operate routes.")
+		run.holdPending("The engine's hold is brought to spec.hold once every data pod runs the current " +
+			"crewlet.yaml (RuntimeReady), which grants the operate routes.")
 		return
 	}
 	now := run.clock()
@@ -175,7 +175,8 @@ func (run *configRun) keepHold(ctx context.Context) {
 			return
 		}
 	} else if served := run.operateServed; served == nil || served.Status != metav1.ConditionTrue {
-		retry("spec.hold is written once the engine serves its operate routes to the operator (OperateServed).")
+		retry("The engine's hold is brought to spec.hold once the engine serves its operate routes to the operator " +
+			"(OperateServed).")
 		return
 	}
 	if !slices.Contains(capabilities.Features, engine.FeatureHold) {
@@ -187,13 +188,17 @@ func (run *configRun) keepHold(ctx context.Context) {
 	want := wantHold(c.Spec.Hold)
 	op, err := run.operate(ctx)
 	var stored engine.Limits
+	var read *engine.Limits
 	var untold string
 	if err == nil {
-		stored, untold, err = writeHold(ctx, op, c.Spec.Hold)
+		stored, read, untold, err = writeHold(ctx, op, c.Spec.Hold)
 	}
 	if err != nil {
 		logf.FromContext(ctx).V(1).Info("Failed to keep the company's hold on the engine's limits record",
 			"error", err.Error())
+		if read != nil {
+			run.reportedHold(read.Hold)
+		}
 		retry(ended("The engine's limits record could not be written: " + err.Error()))
 		return
 	}
@@ -212,13 +217,26 @@ func (run *configRun) keepHold(ctx context.Context) {
 	run.heldAs(held, untold)
 }
 
+// reportedHold records in status.hold the hold a read answered before its
+// write failed, so a lift still owed is reported; one outside the contract is
+// left as last recorded.
+func (run *configRun) reportedHold(h *engine.Hold) {
+	if held, err := holdStatusOf(h); err == nil {
+		run.holdRecorded, run.holdStatus = true, held
+	}
+}
+
 // holdPending is HoldApplied Unknown, for why, while spec.hold asks for a hold
 // or status.hold reports one not lifted yet; else HoldApplied as it was.
 func (run *configRun) holdPending(why string) {
 	run.holdRemoved = false
-	switch c := run.company; {
-	case c.Spec.Hold.Reason != "":
-	case c.Status.Hold.Reason != "":
+	reported := run.company.Status.Hold
+	if run.holdRecorded {
+		reported = run.holdStatus
+	}
+	switch {
+	case run.company.Spec.Hold.Reason != "":
+	case reported.Reason != "":
 		why = "The engine last reported a hold the operator has not lifted yet. " + why
 	default:
 		return
@@ -299,19 +317,22 @@ func holdWord(h *engine.Hold) string {
 // with both in one write, every other writer's notice and the limits as read,
 // again from a fresh read where another write landed first. It returns the
 // record as it holds them and, where the members are not told, why: a record
-// full of other writers' notices still takes the hold.
-func writeHold(ctx context.Context, op *engine.Client, want crewletaiv1alpha1.CompanyHold) (engine.Limits, string,
-	error) {
+// full of other writers' notices still takes the hold. On an error it returns
+// the record last read, nil where none was.
+func writeHold(ctx context.Context, op *engine.Client, want crewletaiv1alpha1.CompanyHold) (engine.Limits,
+	*engine.Limits, string, error) {
 	hold := wantHold(want)
 	var notice *engine.Notice
 	if hold != nil {
 		notice = holdNotice(want)
 	}
+	var read *engine.Limits
 	for range holdWrites {
 		limits, err := op.Limits(ctx)
 		if err != nil {
-			return engine.Limits{}, "", err
+			return engine.Limits{}, read, "", err
 		}
+		read = &limits
 		at := slices.IndexFunc(limits.Notices, func(n engine.Notice) bool { return n.ID == holdNoticeID })
 		var shown *engine.Notice
 		if at >= 0 {
@@ -324,25 +345,26 @@ func writeHold(ctx context.Context, op *engine.Client, want crewletaiv1alpha1.Co
 			show = nil
 		}
 		if sameHold(limits.Hold, hold) && (untold != "" || sameNotice(shown, show)) {
-			return limits, untold, nil
+			return limits, nil, untold, nil
 		}
 		next := slices.DeleteFunc(slices.Clone(limits.Notices), func(n engine.Notice) bool { return n.ID == holdNoticeID })
 		if show != nil {
 			next = append(next, *show)
 		}
-		limits.Notices, limits.Hold, limits.WriteHold = next, hold, true
-		stored, err := op.SetLimits(ctx, limits)
+		write := limits
+		write.Notices, write.Hold, write.WriteHold = next, hold, true
+		stored, err := op.SetLimits(ctx, write)
 		if errors.Is(err, engine.ErrStaleVersion) {
 			continue
 		}
 		if err != nil {
-			return engine.Limits{}, "", err
+			return engine.Limits{}, read, "", err
 		}
 		logf.FromContext(ctx).Info("Wrote the company's hold on the engine's limits record", "held", hold != nil,
 			"notice", holdNoticeID, "shown", show != nil)
-		return stored, untold, nil
+		return stored, nil, untold, nil
 	}
-	return engine.Limits{}, "", fmt.Errorf("another writer changed the engine's limits record before each of %d "+
+	return engine.Limits{}, read, "", fmt.Errorf("another writer changed the engine's limits record before each of %d "+
 		"writes", holdWrites)
 }
 

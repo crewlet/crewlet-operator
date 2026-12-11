@@ -40,7 +40,9 @@ type holdEngine struct {
 	// answersNoHold answers every read and write with no hold, outside the
 	// operate contract.
 	answersNoHold bool
-	clock         time.Time
+	// failPuts answers every write 503.
+	failPuts bool
+	clock    time.Time
 }
 
 // The limits record's members a write replaces, and the capabilities route.
@@ -84,6 +86,9 @@ func (h *holdEngine) serve(w http.ResponseWriter, r *http.Request) {
 			h.raceOnce = nil
 			race(h)
 		}
+	case r.Method == http.MethodPut && r.URL.Path == "/operate/v1/limits" && h.failPuts:
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"error":"unavailable","message":"not now"}`))
 	case r.Method == http.MethodPut && r.URL.Path == "/operate/v1/limits":
 		body, _ := io.ReadAll(r.Body)
 		var asked map[string]json.RawMessage
@@ -443,5 +448,26 @@ func TestAHoldAnswerOutsideTheContractIsRefused(t *testing.T) {
 		if got, err := holdStatusOf(h); err == nil {
 			t.Errorf("the hold %+v was recorded as %+v, want refused", h, got)
 		}
+	}
+}
+
+// TestALiftThatFailsReportsTheHoldItRead: a hold the operator never recorded
+// (written by other means, or brought back by a restore) whose lift cannot be
+// written is recorded as read and reported Pending, never left NotHeld.
+//
+// Mutation: drop the record of the hold read before a failed write, and the
+// look leaves HoldApplied as it was.
+func TestALiftThatFailsReportsTheHoldItRead(t *testing.T) {
+	e := newHoldEngine(t, engine.FeatureNotices, engine.FeatureHold)
+	e.hold = &holdOnRecord{Reason: "billing", Since: e.clock}
+	e.failPuts = true
+	run := holdRun(e, &CompanyConfigReconciler{}, 1, crewletaiv1alpha1.CompanyHold{})
+	run.keepHold(context.Background())
+	if c := run.holdApplied; c == nil || c.Status != metav1.ConditionUnknown ||
+		c.Reason != crewletaiv1alpha1.ReasonHoldPending || !strings.Contains(c.Message, "has not lifted yet") {
+		t.Errorf("a failed lift of a hold never recorded: %+v, want HoldPending", c)
+	}
+	if !run.holdRecorded || run.holdStatus.Reason != "Billing" {
+		t.Errorf("status.hold recorded %t as %+v, want the hold read", run.holdRecorded, run.holdStatus)
 	}
 }
