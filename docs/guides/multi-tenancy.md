@@ -53,7 +53,7 @@ spec:
   data:
     resources:
       requests: {cpu: 500m, memory: 1Gi}
-      limits: {memory: 4Gi}
+      limits: {memory: 5Gi}
     storage: {size: 20Gi}
   exposure:
     webhooks:
