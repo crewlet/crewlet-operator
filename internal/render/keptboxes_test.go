@@ -45,6 +45,33 @@ func TestAPodKeepsBoxesOnlyInTheRoomItsLiveBoxesLeave(t *testing.T) {
 	}
 }
 
+// TestAnUnsetSandboxesLimitKeepsWhatItsDefaultLeaves renders a company whose
+// class sets neither sandboxes limit, with one agent seat on the data pods at
+// its default runs: the pod's volume is DefaultSandboxSizeLimit, which the
+// operator mounts whatever the class leaves unset, so the budget is what that
+// default leaves beside the seat's live boxes (20Gi less two boxes' 5 GiB,
+// 10 GiB), never omitted for Crewlet's own 32 GiB default, which reads a disk
+// the volume's limit is not.
+//
+// Mutation: treat an unset limit as no limit, or leave the budget unwritten
+// when the class sets none, and the document differs.
+func TestAnUnsetSandboxesLimitKeepsWhatItsDefaultLeaves(t *testing.T) {
+	in := companyCaseNamed(t, "minimal-agent").input(t)
+	if in.Class.Spec.Data.SandboxSizeLimit != nil || in.Class.Spec.SeatPools.Defaults.SandboxSizeLimit != nil {
+		t.Fatal("the minimal-agent case's class sets a sandboxes limit; this test needs both unset")
+	}
+	doc, err := Company(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	limit := resource.MustParse(DefaultSandboxSizeLimit)
+	want := limit.Value() - defaultMaxConcurrentRuns*keptBoxRoomBytes
+	if got, ok := keptBoxesBudgetIn(t, doc); !ok || got != want {
+		t.Errorf("a class with no sandboxes limit keeps %d bytes of boxes (named: %t), want %d: %s less %d boxes of %d",
+			got, ok, want, DefaultSandboxSizeLimit, defaultMaxConcurrentRuns, keptBoxRoomBytes)
+	}
+}
+
 // keptBoxesBudgetIn is the document's providers.sandbox.local
 // kept_boxes_max_bytes, and whether it names one.
 func keptBoxesBudgetIn(t *testing.T, doc *Document) (int64, bool) {
