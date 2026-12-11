@@ -1,6 +1,7 @@
 # ADR-0013: Copy a company's usage totals onto its status, whole, on a jittered interval, and never lower one within a series
 
-- **Status:** accepted
+- **Status:** accepted; ADR-0018 changes "copies the answer whole" for the
+  agents an answer lists: one a later answer leaves out keeps its last figure
 - **Authority:** `internal/controller`, `config_usage.go`;
   `docs/concepts/runtime.md`, "Usage totals"
 - **Enforced-by:** `internal/controller.TestUsageTotalsFollowTheEngine`,

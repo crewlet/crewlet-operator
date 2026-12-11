@@ -9,7 +9,6 @@ import (
 	"io"
 	"io/fs"
 	"maps"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -218,12 +217,20 @@ func bootstrapEnv(doc *BootstrapDocument) map[string]string {
 // meanwhile may hold it, and nothing a contract test asks reaches it.
 func startDataPod(t *testing.T, in *BootstrapInput, env ...string) (*enginetest.Engine, *BootstrapDocument) {
 	t.Helper()
-	return startDataPodOn(t, in, 0, env...)
+	return startDataPodOn(t, in, false, env...)
 }
 
-// startDataPodOn is startDataPod with the public listener kept, on the
-// loopback interface at port public, unless public is 0.
-func startDataPodOn(t *testing.T, in *BootstrapInput, public int, env ...string) (*enginetest.Engine, *BootstrapDocument) {
+// startDataPodWithPublic is startDataPod with the public listener kept, on
+// the loopback interface at the port enginetest reserves for it beside the
+// API's: the engine's Ports.Extra[0].
+func startDataPodWithPublic(t *testing.T, in *BootstrapInput) (*enginetest.Engine, *BootstrapDocument) {
+	t.Helper()
+	return startDataPodOn(t, in, true)
+}
+
+// startDataPodOn is startDataPod, with the public listener kept where public
+// says so.
+func startDataPodOn(t *testing.T, in *BootstrapInput, public bool, env ...string) (*enginetest.Engine, *BootstrapDocument) {
 	t.Helper()
 	tierA, err := Bootstrap(in)
 	if err != nil {
@@ -233,16 +240,16 @@ func startDataPodOn(t *testing.T, in *BootstrapInput, public int, env ...string)
 	for name, value := range bootstrapEnv(tierA) {
 		pod = append(pod, name+"="+value)
 	}
-	e := enginetest.Start(t, enginetest.WithTierA(in.Tokens.Operator, in.Tokens.Access, func(port int, dir string) []byte {
+	opts := []enginetest.Option{enginetest.WithTierA(in.Tokens.Operator, in.Tokens.Access, func(ports enginetest.Ports, dir string) []byte {
 		var doc map[string]any
 		if err := yaml.Unmarshal(tierA.YAML, &doc); err != nil {
 			t.Fatal(err)
 		}
 		api := doc["api"].(map[string]any)
-		api["host"], api["port"] = "127.0.0.1", port
+		api["host"], api["port"] = "127.0.0.1", ports.API
 		// Fixed ports every case would share.
-		if listener, ok := api["public"].(map[string]any); ok && public != 0 {
-			listener["host"], listener["port"] = "127.0.0.1", public
+		if listener, ok := api["public"].(map[string]any); ok && public {
+			listener["host"], listener["port"] = "127.0.0.1", ports.Extra[0]
 		} else {
 			delete(api, "public")
 		}
@@ -257,8 +264,11 @@ func startDataPodOn(t *testing.T, in *BootstrapInput, public int, env ...string)
 			t.Fatal(err)
 		}
 		return out
-	}, append(pod, env...)...))
-	return e, tierA
+	}, append(pod, env...)...)}
+	if public {
+		opts = append(opts, enginetest.WithExtraPorts(1))
+	}
+	return enginetest.Start(t, opts...), tierA
 }
 
 // TestContractBootstrap validates every Tier A case on its own.
@@ -846,15 +856,7 @@ func TestContractOperateGrantOpensTheOperateRoutesAlone(t *testing.T) {
 // that moved its webhooks would leave those classes routing a prefix the
 // engine no longer serves, and fails here.
 func TestContractWebhookPrefixIsThePublicListeners(t *testing.T) {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	public := listener.Addr().(*net.TCPAddr).Port
-	if err := listener.Close(); err != nil {
-		t.Fatal(err)
-	}
-	e, _ := startDataPodOn(t, bootstrapCases()[0].input(t), public)
+	e, _ := startDataPodWithPublic(t, bootstrapCases()[0].input(t))
 	deliver := func(base string) (int, string) {
 		t.Helper()
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, base+WebhookPrefix+"gitlab", strings.NewReader("{}"))
@@ -872,7 +874,7 @@ func TestContractWebhookPrefixIsThePublicListeners(t *testing.T) {
 		}
 		return resp.StatusCode, string(body)
 	}
-	if status, body := deliver(fmt.Sprintf("http://127.0.0.1:%d", public)); status == http.StatusNotFound {
+	if status, body := deliver(fmt.Sprintf("http://127.0.0.1:%d", e.Ports.Extra[0])); status == http.StatusNotFound {
 		t.Errorf("POST %sgitlab on the public listener = %d %s, want a webhook route that judges the delivery", WebhookPrefix, status, body)
 	}
 	if status, body := deliver(e.URL); status != http.StatusNotFound {

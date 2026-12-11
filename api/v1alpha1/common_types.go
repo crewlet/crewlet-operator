@@ -394,6 +394,12 @@ const (
 	// while its class sets spec.operate. It does not count towards Ready.
 	ConditionUsageTotalsReported = "UsageTotalsReported"
 
+	// ConditionGaugesReported reports whether status.gauges holds what the
+	// engine answers GET /operate/v1/gauges, read with the operate
+	// credential every minute. A Company reports it only while its class
+	// sets spec.operate. It does not count towards Ready.
+	ConditionGaugesReported = "GaugesReported"
+
 	// ConditionCredentialsPlaced is False while a Secret the operator did not make sits where the
 	// class's other accessToken mode keeps its credentials; the operator neither reads nor deletes
 	// it. Reported only while one is there; not part of Ready.
@@ -628,6 +634,21 @@ const (
 	// engine lists every meter held at least as high again or begins a new
 	// epoch; status.usageTotals keeps every total it holds.
 	ReasonUsageTotalsWentBack = "UsageTotalsWentBack"
+
+	// ReasonGaugesReported is GaugesReported=True: status.gauges is what the
+	// engine answers.
+	ReasonGaugesReported = "GaugesReported"
+
+	// ReasonGaugesNotReported is GaugesReported=Unknown: a read was due and
+	// could not be made (the engine does not run, is rolling out, or does not
+	// serve its operate routes to the operator), or it failed, a 503 from a
+	// node that cannot read a gauge among them. The message says why;
+	// status.gauges keeps the last answer read, with its observedAt.
+	ReasonGaugesNotReported = "GaugesNotReported"
+
+	// ReasonGaugesUnserved is GaugesReported=False: the engine does not
+	// announce the operate.gauges feature, so it serves no gauges.
+	ReasonGaugesUnserved = "GaugesUnserved"
 
 	// ReasonOperateReadFailed is EngineHealthy, IdentityClaimed,
 	// OperateServed and each Integration's Healthy at Unknown: a class that

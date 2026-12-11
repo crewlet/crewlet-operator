@@ -214,7 +214,7 @@ func (e *recordEngine) Operate(context.Context, *crewletaiv1alpha1.Company, *cre
 // limitsRun is a reconcile of a running Company at generation, whose engine
 // served its operate routes this reconcile with its features.
 func limitsRun(e *recordEngine, r *CompanyConfigReconciler, generation int64) *configRun {
-	run := usageRun(e, r, crewletaiv1alpha1.UsageTotalsStatus{}, e.features...)
+	run := usageRun(e, r, &crewletaiv1alpha1.UsageTotalsStatus{}, e.features...)
 	run.company.Generation = generation
 	return run
 }

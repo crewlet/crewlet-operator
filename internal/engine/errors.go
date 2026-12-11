@@ -117,6 +117,10 @@ var (
 	// part it would have to guess at.
 	ErrUsageTotalsMalformed = errors.New("the engine's usage totals are outside their contract")
 
+	// ErrGaugesMalformed is an answer to GET /operate/v1/gauges outside its
+	// contract: the operator records none of it.
+	ErrGaugesMalformed = errors.New("the engine's gauges are outside their contract")
+
 	// ErrStaleVersion is a write of the limits record (SetLimits) at a
 	// version another writer has since replaced (409 stale_version): read the
 	// record again and write from what it holds, which keeps that writer's

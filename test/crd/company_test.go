@@ -1504,6 +1504,24 @@ func TestCompanyUsageTotalsStatus(t *testing.T) {
 			want: "status.usageTotals.meters[1].total"},
 		{name: "a meter listed twice is refused", mutate: func(u *v1.UsageTotalsStatus) { u.Meters[1].Name = "agent_runs" },
 			want: "Duplicate value"},
+		{name: "agents and an elision are stored", mutate: func(u *v1.UsageTotalsStatus) {
+			u.Agents = []v1.UsageAgent{{AgentID: "3f1c9a52-7d0e-5b8a-8f47-2a6d1e9b7c40", BusySeconds: new(int64(0))}}
+			u.AgentsElided = 3
+		}},
+		{name: "an agent id of 37 characters is refused", mutate: func(u *v1.UsageTotalsStatus) {
+			u.Agents = []v1.UsageAgent{{AgentID: strings.Repeat("a", 37), BusySeconds: new(int64(1))}}
+		}, want: "status.usageTotals.agents[0].agentID"},
+		{name: "an agent without busy seconds is refused", mutate: func(u *v1.UsageTotalsStatus) {
+			u.Agents = []v1.UsageAgent{{AgentID: "a"}}
+		}, want: "status.usageTotals.agents[0].busySeconds"},
+		{name: "an agent's negative busy seconds are refused", mutate: func(u *v1.UsageTotalsStatus) {
+			u.Agents = []v1.UsageAgent{{AgentID: "a", BusySeconds: new(int64(-1))}}
+		}, want: "status.usageTotals.agents[0].busySeconds"},
+		{name: "a negative elision is refused", mutate: func(u *v1.UsageTotalsStatus) { u.AgentsElided = -1 },
+			want: "status.usageTotals.agentsElided"},
+		{name: "4,097 agents are refused", mutate: func(u *v1.UsageTotalsStatus) {
+			u.Agents = widestAgents(maxUsageAgents + 1)
+		}, want: "status.usageTotals.agents"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			obj := company(namespace, fmt.Sprintf("%s-s%02d", strings.ToLower(namespacePrefix(namespace)), i))
@@ -1513,6 +1531,96 @@ func TestCompanyUsageTotalsStatus(t *testing.T) {
 			obj.Status.UsageTotals = valid()
 			if c.mutate != nil {
 				c.mutate(&obj.Status.UsageTotals)
+			}
+			expect(t, k8sClient.Status().Update(ctx, obj), c.want)
+		})
+	}
+}
+
+// maxUsageAgents is the most agents the engine lists, and status.usageTotals
+// holds.
+const maxUsageAgents = 4096
+
+// widestAgents is n agents at their widest: 36-character ids and the largest
+// total an int64 holds.
+func widestAgents(n int) []v1.UsageAgent {
+	agents := make([]v1.UsageAgent, 0, n)
+	for i := range n {
+		agents = append(agents, v1.UsageAgent{AgentID: fmt.Sprintf("00000000-0000-5000-8000-%012d", i),
+			BusySeconds: new(int64(math.MaxInt64))})
+	}
+	return agents
+}
+
+// TestACompanyAtTheAgentBoundStaysSmall writes status.usageTotals with the
+// most agents it holds, each at its widest, and the gauges, and holds the
+// Company as stored, managed fields included, to a third of the 1.5 MiB an
+// etcd write takes by default: the list is atomic, so the API server keeps
+// one managed field for it rather than one per agent.
+// Mutation: make the list a map keyed by agentID.
+func TestACompanyAtTheAgentBoundStaysSmall(t *testing.T) {
+	namespace := newNamespace(t)
+	obj := company(namespace, strings.ToLower(namespacePrefix(namespace))+"-wide")
+	if err := k8sClient.Create(ctx, obj); err != nil {
+		t.Fatalf("creating the Company: %v", err)
+	}
+	observed := metav1.NewMicroTime(time.Date(2026, 12, 1, 8, 30, 0, 123456000, time.UTC))
+	obj.Status.UsageTotals = v1.UsageTotalsStatus{Source: strings.Repeat("s", 253), Epoch: strings.Repeat("e", 63),
+		ObservedAt: &observed, Agents: widestAgents(maxUsageAgents), AgentsElided: math.MaxInt64}
+	for i := range 32 {
+		obj.Status.UsageTotals.Meters = append(obj.Status.UsageTotals.Meters,
+			v1.UsageMeter{Name: fmt.Sprintf("m%062d", i), Total: new(int64(math.MaxInt64))})
+	}
+	obj.Status.Gauges = v1.GaugesStatus{ObservedAt: &observed, RunningTurns: new(int64(math.MaxInt64)),
+		AgentSeats: new(int64(math.MaxInt64)), People: new(int64(math.MaxInt64))}
+	if err := k8sClient.Status().Update(ctx, obj); err != nil {
+		t.Fatalf("writing the widest status: %v", err)
+	}
+	stored := &unstructured.Unstructured{}
+	stored.SetGroupVersionKind(v1.GroupVersion.WithKind("Company"))
+	if err := k8sClient.Get(ctx, client.ObjectKeyFromObject(obj), stored); err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := stored.MarshalJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const budget = 512 << 10
+	if len(encoded) > budget {
+		t.Errorf("the Company at the agent bound is %d bytes as stored, want at most %d", len(encoded), budget)
+	}
+	t.Logf("the Company at the agent bound is %d bytes as stored", len(encoded))
+}
+
+// TestCompanyGaugesStatus holds status.gauges to the engine's gauges: whole
+// numbers of at least 0 and the instant, each required.
+func TestCompanyGaugesStatus(t *testing.T) {
+	namespace := newNamespace(t)
+	observed := metav1.NewMicroTime(time.Date(2026, 12, 1, 8, 30, 0, 123456000, time.UTC))
+	for i, c := range []struct {
+		name   string
+		mutate func(*v1.GaugesStatus)
+		want   string
+	}{
+		{name: "an answer is stored"},
+		{name: "no instant is refused", mutate: func(g *v1.GaugesStatus) { g.ObservedAt = nil },
+			want: "status.gauges.observedAt"},
+		{name: "no running turns are refused", mutate: func(g *v1.GaugesStatus) { g.RunningTurns = nil },
+			want: "status.gauges.runningTurns"},
+		{name: "negative agent seats are refused", mutate: func(g *v1.GaugesStatus) { g.AgentSeats = new(int64(-1)) },
+			want: "status.gauges.agentSeats"},
+		{name: "no people are refused", mutate: func(g *v1.GaugesStatus) { g.People = nil },
+			want: "status.gauges.people"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			obj := company(namespace, fmt.Sprintf("%s-g%02d", strings.ToLower(namespacePrefix(namespace)), i))
+			if err := k8sClient.Create(ctx, obj); err != nil {
+				t.Fatalf("creating the Company: %v", err)
+			}
+			obj.Status.Gauges = v1.GaugesStatus{ObservedAt: &observed, RunningTurns: new(int64(0)),
+				AgentSeats: new(int64(9)), People: new(int64(4))}
+			if c.mutate != nil {
+				c.mutate(&obj.Status.Gauges)
 			}
 			expect(t, k8sClient.Status().Update(ctx, obj), c.want)
 		})
@@ -1538,6 +1646,53 @@ func TestCompanyHold(t *testing.T) {
 		{name: "a message past 160 characters is refused", mutate: hold(v1.HoldLimit, strings.Repeat("é", 161)),
 			want: "spec.hold.message: Too long"},
 	})
+}
+
+// TestCompanyHoldEmptyMessage: an empty message, which only an unstructured
+// object can send, is refused rather than read as the notice's own words.
+func TestCompanyHoldEmptyMessage(t *testing.T) {
+	c := company(newNamespace(t), companyName)
+	content, err := runtime.DefaultUnstructuredConverter.ToUnstructured(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	obj := &unstructured.Unstructured{Object: content}
+	obj.SetGroupVersionKind(v1.GroupVersion.WithKind("Company"))
+	if err := unstructured.SetNestedMap(obj.Object, map[string]any{"reason": string(v1.HoldBilling), "message": ""},
+		"spec", "hold"); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, k8sClient.Create(ctx, obj), "spec.hold.message")
+}
+
+// TestCompanyHoldStatus holds status.hold to a reason this API can spell and
+// a since, as the operator writes them from the engine's answer.
+func TestCompanyHoldStatus(t *testing.T) {
+	namespace := newNamespace(t)
+	since := metav1.NewTime(time.Date(2026, 12, 1, 8, 30, 0, 0, time.UTC))
+	for i, c := range []struct {
+		name string
+		hold v1.CompanyHoldStatus
+		want string
+	}{
+		{name: "a hold is stored", hold: v1.CompanyHoldStatus{Reason: string(v1.HoldBilling), Since: &since}},
+		{name: "a later engine's reason is stored", hold: v1.CompanyHoldStatus{Reason: "Quota_2", Since: &since}},
+		{name: "a reason in the engine's spelling is refused", hold: v1.CompanyHoldStatus{Reason: "billing", Since: &since},
+			want: "status.hold.reason"},
+		{name: "a reason of 64 characters is refused",
+			hold: v1.CompanyHoldStatus{Reason: "B" + strings.Repeat("a", 63), Since: &since}, want: "status.hold.reason"},
+		{name: "a hold without since is refused", hold: v1.CompanyHoldStatus{Reason: string(v1.HoldBilling)},
+			want: "status.hold.since: Required value"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			obj := company(namespace, fmt.Sprintf("%s-h%02d", strings.ToLower(namespacePrefix(namespace)), i))
+			if err := k8sClient.Create(ctx, obj); err != nil {
+				t.Fatalf("creating the Company: %v", err)
+			}
+			obj.Status.Hold = c.hold
+			expect(t, k8sClient.Status().Update(ctx, obj), c.want)
+		})
+	}
 }
 
 // planPageStoring is an https plan page that takes exactly n bytes as the

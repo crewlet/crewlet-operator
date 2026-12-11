@@ -2012,8 +2012,10 @@ func TestAFailedReadThroughTheOperateRoutesNamesItsRoute(t *testing.T) {
 // route's contract is ErrUsageTotalsMalformed rather than part of an answer.
 func TestUsageTotalsReadsTheContract(t *testing.T) {
 	const good = `{"source":"0f8e2c4a","epoch":"019a3f5e-7c41","observed_at":"2026-12-01T08:30:00.5Z",` +
-		`"meters":[{"name":"agent_runs","total":4},{"name":"compute_seconds","total":0},` +
-		`{"name":"llm_input_tokens","total":900}],"unknown":true}`
+		`"meters":[{"name":"agent_runs","total":4},{"name":"busy_seconds","total":75},{"name":"compute_seconds","total":0},` +
+		`{"name":"llm_input_tokens","total":900}],"agents":[{"agent_id":"3f1c9a52-7d0e-5b8a-8f47-2a6d1e9b7c40",` +
+		`"busy_seconds":70,"unknown":1},{"agent_id":"8a0e4b11-2c3d-5e6f-9a1b-4c7d2e8f0a63","busy_seconds":5}],` +
+		`"agents_elided":2,"unknown":true}`
 	f := newFakeEngine(t)
 	f.handle("GET /operate/v1/usage/totals", answer(http.StatusOK, good))
 	got, err := f.client().UsageTotals(context.Background())
@@ -2022,13 +2024,23 @@ func TestUsageTotalsReadsTheContract(t *testing.T) {
 	}
 	want := engine.UsageTotals{Source: "0f8e2c4a", Epoch: "019a3f5e-7c41",
 		ObservedAt: time.Date(2026, 12, 1, 8, 30, 0, 500_000_000, time.UTC),
-		Meters: []engine.UsageMeter{{Name: "agent_runs", Total: 4}, {Name: "compute_seconds"},
-			{Name: "llm_input_tokens", Total: 900}}}
+		Meters: []engine.UsageMeter{{Name: "agent_runs", Total: 4}, {Name: "busy_seconds", Total: 75},
+			{Name: "compute_seconds"}, {Name: "llm_input_tokens", Total: 900}},
+		Agents: []engine.UsageAgent{{ID: "3f1c9a52-7d0e-5b8a-8f47-2a6d1e9b7c40", BusySeconds: 70},
+			{ID: "8a0e4b11-2c3d-5e6f-9a1b-4c7d2e8f0a63", BusySeconds: 5}},
+		AgentsElided: 2}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("UsageTotals() = %+v, want %+v", got, want)
 	}
 	if auth := f.only().header.Get("Authorization"); auth != "Bearer "+testAuth {
 		t.Errorf("Authorization = %q, want the client's credential", auth)
+	}
+
+	const perSeatless = `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z","meters":[{"name":"runs","total":1}]}`
+	f = newFakeEngine(t)
+	f.handle("GET /operate/v1/usage/totals", answer(http.StatusOK, perSeatless))
+	if got, err := f.client().UsageTotals(context.Background()); err != nil || got.Agents != nil || got.AgentsElided != 0 {
+		t.Errorf("UsageTotals() of an engine that counts no agents = %+v, %v; want no agents", got, err)
 	}
 
 	for name, body := range map[string]string{
@@ -2056,6 +2068,25 @@ func TestUsageTotalsReadsTheContract(t *testing.T) {
 		"an exponent":    `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z","meters":[{"name":"runs","total":1e3}]}`,
 		"a quoted total": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z","meters":[{"name":"runs","total":"3"}]}`,
 		"33 meters":      thirtyThreeMeters(),
+		"an agent without an id": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z",` +
+			`"meters":[{"name":"runs","total":1}],"agents":[{"agent_id":"","busy_seconds":1}]}`,
+		"an agent id of 37 bytes": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z",` +
+			`"meters":[{"name":"runs","total":1}],"agents":[{"agent_id":"` + strings.Repeat("a", 37) + `","busy_seconds":1}]}`,
+		"an agent without seconds": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z",` +
+			`"meters":[{"name":"runs","total":1}],"agents":[{"agent_id":"a"}]}`,
+		"an agent's negative seconds": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z",` +
+			`"meters":[{"name":"runs","total":1}],"agents":[{"agent_id":"a","busy_seconds":-1}]}`,
+		"an agent's fractional seconds": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z",` +
+			`"meters":[{"name":"runs","total":1}],"agents":[{"agent_id":"a","busy_seconds":0.5}]}`,
+		"an agent twice": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z",` +
+			`"meters":[{"name":"runs","total":1}],"agents":[{"agent_id":"a","busy_seconds":1},{"agent_id":"a","busy_seconds":2}]}`,
+		"agents out of order": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z",` +
+			`"meters":[{"name":"runs","total":1}],"agents":[{"agent_id":"b","busy_seconds":1},{"agent_id":"a","busy_seconds":2}]}`,
+		"a negative elision": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z",` +
+			`"meters":[{"name":"runs","total":1}],"agents":[],"agents_elided":-1}`,
+		"a null elision": `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z",` +
+			`"meters":[{"name":"runs","total":1}],"agents":[],"agents_elided":null}`,
+		"4,097 agents": agentsPastTheBound(),
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFakeEngine(t)
@@ -2069,6 +2100,71 @@ func TestUsageTotalsReadsTheContract(t *testing.T) {
 	unserved := newFakeEngine(t)
 	if _, err := unserved.client().UsageTotals(context.Background()); !errors.Is(err, engine.ErrNoRoute) {
 		t.Errorf("UsageTotals() of an engine without the route = %v, want ErrNoRoute", err)
+	}
+}
+
+// agentsPastTheBound is an answer listing one agent past the route's 4,096.
+func agentsPastTheBound() string {
+	agents := make([]string, 0, engine.MaxUsageAgents+1)
+	for i := range engine.MaxUsageAgents + 1 {
+		agents = append(agents, fmt.Sprintf(`{"agent_id":"a%05d","busy_seconds":%d}`, i, i))
+	}
+	return `{"source":"s","epoch":"e","observed_at":"2026-12-01T08:30:00Z","meters":[{"name":"runs","total":1}],` +
+		`"agents":[` + strings.Join(agents, ",") + `]}`
+}
+
+// TestGaugesReadsTheContract pins GET /operate/v1/gauges: the operate
+// credential, the three gauges and the instant read whatever else the answer
+// lists, a 503 as ErrUnavailable, and an answer outside the route's contract
+// as ErrGaugesMalformed rather than part of one.
+func TestGaugesReadsTheContract(t *testing.T) {
+	f := newFakeEngine(t)
+	f.handle("GET /operate/v1/gauges", answer(http.StatusOK,
+		`{"observed_at":"2026-12-01T08:30:00.25Z","running_turns":2,"agent_seats":9,"people":0,"unknown":[1]}`))
+	got, err := f.client().Gauges(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := engine.Gauges{ObservedAt: time.Date(2026, 12, 1, 8, 30, 0, 250_000_000, time.UTC), RunningTurns: 2,
+		AgentSeats: 9}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Gauges() = %+v, want %+v", got, want)
+	}
+	if auth := f.only().header.Get("Authorization"); auth != "Bearer "+testAuth {
+		t.Errorf("Authorization = %q, want the client's credential", auth)
+	}
+
+	for name, body := range map[string]string{
+		"no observed_at":      `{"running_turns":0,"agent_seats":0,"people":0}`,
+		"the zero instant":    `{"observed_at":"0001-01-01T00:00:00Z","running_turns":0,"agent_seats":0,"people":0}`,
+		"no running turns":    `{"observed_at":"2026-12-01T08:30:00Z","agent_seats":0,"people":0}`,
+		"no agent seats":      `{"observed_at":"2026-12-01T08:30:00Z","running_turns":0,"people":0}`,
+		"no people":           `{"observed_at":"2026-12-01T08:30:00Z","running_turns":0,"agent_seats":0}`,
+		"a negative gauge":    `{"observed_at":"2026-12-01T08:30:00Z","running_turns":-1,"agent_seats":0,"people":0}`,
+		"a fractional gauge":  `{"observed_at":"2026-12-01T08:30:00Z","running_turns":0,"agent_seats":1.5,"people":0}`,
+		"a quoted gauge":      `{"observed_at":"2026-12-01T08:30:00Z","running_turns":0,"agent_seats":0,"people":"3"}`,
+		"a null gauge":        `{"observed_at":"2026-12-01T08:30:00Z","running_turns":null,"agent_seats":0,"people":0}`,
+		"a gauge past int64":  `{"observed_at":"2026-12-01T08:30:00Z","running_turns":9223372036854775808,"agent_seats":0,"people":0}`,
+		"an instant not 3339": `{"observed_at":"2026-12-01 08:30:00","running_turns":0,"agent_seats":0,"people":0}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFakeEngine(t)
+			f.handle("GET /operate/v1/gauges", answer(http.StatusOK, body))
+			if _, err := f.client().Gauges(context.Background()); !errors.Is(err, engine.ErrGaugesMalformed) {
+				t.Errorf("Gauges() = %v, want ErrGaugesMalformed", err)
+			}
+		})
+	}
+
+	down := newFakeEngine(t)
+	down.handle("GET /operate/v1/gauges", answer(http.StatusServiceUnavailable,
+		`{"error":"unavailable","message":"The engine could not answer now."}`))
+	if _, err := down.client().Gauges(context.Background()); !errors.Is(err, engine.ErrUnavailable) {
+		t.Errorf("Gauges() of a node that cannot read a gauge = %v, want ErrUnavailable", err)
+	}
+	unserved := newFakeEngine(t)
+	if _, err := unserved.client().Gauges(context.Background()); !errors.Is(err, engine.ErrNoRoute) {
+		t.Errorf("Gauges() of an engine without the route = %v, want ErrNoRoute", err)
 	}
 }
 

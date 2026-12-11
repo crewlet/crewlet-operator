@@ -205,6 +205,14 @@ func main() {
 		setupLog.Error(err, "Failed to create controller", "controller", "companyconfig")
 		os.Exit(1)
 	}
+	if err := (&controller.CompanyGaugesReconciler{
+		Client:    mgr.GetClient(),
+		APIReader: mgr.GetAPIReader(),
+		Engines:   engines,
+	}).SetupWithManager(mgr); err != nil {
+		setupLog.Error(err, "Failed to create controller", "controller", "companygauges")
+		os.Exit(1)
+	}
 	if err := (&controller.EngineClassReconciler{
 		Client:     mgr.GetClient(),
 		APIReader:  mgr.GetAPIReader(),

@@ -300,7 +300,7 @@ func engineSendsToBucket(t *testing.T, class *v1.EngineClass, bucket *bucketServ
 		t.Fatal(err)
 	}
 	api := tierA["api"].(map[string]any)
-	api["host"], api["port"] = "127.0.0.1", freePort(t)
+	api["host"], api["port"] = "127.0.0.1", enginetest.ReservePorts(t, 1)[0]
 	// The public listener's port is fixed, which another engine may hold.
 	delete(api, "public")
 	tierA["store"].(map[string]any)["path"] = filepath.Join(dir, "store", "crewlet.db")
@@ -386,18 +386,6 @@ func yamlFlow(v any) string {
 	default:
 		return fmt.Sprint(v)
 	}
-}
-
-// freePort is a TCP port on the loopback address that nothing listened on a
-// moment ago.
-func freePort(t *testing.T) int {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = l.Close() }()
-	return l.Addr().(*net.TCPAddr).Port
 }
 
 // tail is the last lines of an engine's log.

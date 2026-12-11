@@ -2100,8 +2100,8 @@ type CompanyStatus struct {
 	// conditions are Ready (the summary), Accepted, RuntimeReady,
 	// SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and
 	// EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported,
-	// BackupCurrent, BoxesOpen, HoldApplied and WithheldApplied, which it does
-	// not.
+	// GaugesReported, BackupCurrent, BoxesOpen, HoldApplied and
+	// WithheldApplied, which it does not.
 	// +optional
 	// +listType=map
 	// +listMapKey=type
@@ -2160,11 +2160,22 @@ type CompanyStatus struct {
 	// gets it from the Company rather than from the engine. The operator asks
 	// every few minutes, only where the class sets spec.operate and the engine
 	// announces the operate.usage_totals feature, and copies the answer
-	// whole; an answer it could not read leaves the last one here
+	// whole but for an agent it leaves out, whose last figure in the series
+	// stays; an answer it could not read leaves the last one here
 	// (UsageTotalsReported says why). Within one source and epoch no total
-	// here ever decreases.
+	// here ever decreases, an agent's included.
 	// +optional
 	UsageTotals UsageTotalsStatus `json:"usageTotals,omitzero"`
+
+	// gauges is what the company holds and does now, as the engine answered
+	// GET /operate/v1/gauges to the operator. The operator asks every minute,
+	// only where the class sets spec.operate and the engine announces the
+	// operate.gauges feature, and writes an answer only when its gauges
+	// differ from the ones here or GaugesReported was not True, so an idle
+	// company costs no write. While GaugesReported is True these are the
+	// engine's latest answer; otherwise they are the last one read.
+	// +optional
+	Gauges GaugesStatus `json:"gauges,omitzero"`
 
 	// hold is the company's hold as the engine last reported it on its
 	// limits record to the operator, where it holds the company; unset where
@@ -2225,14 +2236,84 @@ type UsageTotalsStatus struct {
 	ObservedAt *metav1.MicroTime `json:"observedAt,omitempty"`
 
 	// meters are every meter the engine counts, by name (the engine's
-	// meters): agent_runs, compute_seconds, llm_input_tokens,
-	// llm_output_tokens and tool_calls, and any a later engine adds.
+	// meters): agent_runs, busy_seconds, compute_seconds, llm_input_tokens,
+	// llm_output_tokens, tool_calls and the box meters, and any a later
+	// engine adds. busy_seconds holds every agent's busy seconds, those
+	// agentsElided counts included.
 	// +required
 	// +listType=map
 	// +listMapKey=name
 	// +kubebuilder:validation:MinItems=1
 	// +kubebuilder:validation:MaxItems=32
 	Meters []UsageMeter `json:"meters,omitempty"`
+
+	// agents are each agent's busy seconds since the epoch began, sorted by
+	// agentID (the engine's agents): at most 4,096, the engine's bound, the
+	// largest kept. An agent the engine leaves out of a later answer in the
+	// same series keeps its last figure here. Atomic, so the API server
+	// tracks one field rather than one per agent, which at the bound would
+	// add about 400 KiB of managed fields to the Company.
+	// +optional
+	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=4096
+	Agents []UsageAgent `json:"agents,omitempty"`
+
+	// agentsElided is how many agents the engine counts and left out of its
+	// answer (the engine's agents_elided): unset for none. Set, agents is
+	// incomplete, and only the busy_seconds meter holds every agent's
+	// seconds.
+	// +optional
+	// +kubebuilder:validation:Minimum=1
+	AgentsElided int64 `json:"agentsElided,omitempty"`
+}
+
+// UsageAgent is one agent's busy seconds.
+type UsageAgent struct {
+	// agentID is the agent's seat's id, which the engine derives from the
+	// organisation's name and the seat's handle: never a person or a display
+	// name. The engine's agents[].agent_id.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=36
+	AgentID string `json:"agentID,omitempty"`
+
+	// busySeconds is the time the agent's turns were in progress since the
+	// epoch began, less their waits on a person, in whole seconds: the
+	// engine's agents[].busy_seconds.
+	// +required
+	// +kubebuilder:validation:Minimum=0
+	BusySeconds *int64 `json:"busySeconds,omitempty"`
+}
+
+// GaugesStatus is one answer of the engine's GET /operate/v1/gauges: counts
+// only, naming no turn, seat or person.
+// +kubebuilder:validation:MinProperties=1
+type GaugesStatus struct {
+	// observedAt is when the engine answered the gauges here, on the
+	// answering node's clock, to the microsecond: the engine's observed_at.
+	// An answer with the same gauges is not written again, so while
+	// GaugesReported is True the engine has answered these gauges at every
+	// read since.
+	// +required
+	ObservedAt *metav1.MicroTime `json:"observedAt,omitempty"`
+
+	// runningTurns is the agent turns running now, on every node, not those
+	// waiting on a person: the engine's running_turns.
+	// +required
+	// +kubebuilder:validation:Minimum=0
+	RunningTurns *int64 `json:"runningTurns,omitempty"`
+
+	// agentSeats is the agent seats the active revision declares, 0 before
+	// the first: the engine's agent_seats.
+	// +required
+	// +kubebuilder:validation:Minimum=0
+	AgentSeats *int64 `json:"agentSeats,omitempty"`
+
+	// people is every person in the company's directory but a retired one:
+	// the engine's people.
+	// +required
+	// +kubebuilder:validation:Minimum=0
+	People *int64 `json:"people,omitempty"`
 }
 
 // UsageMeter is one meter's total.

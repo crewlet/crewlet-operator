@@ -14,7 +14,7 @@ the short form.
 api/                  separate Go module github.com/crewlet/crewlet-operator/api
   v1alpha1/           the crewlet.ai types, markers, generated deepcopy
 cmd/main.go           the manager
-internal/controller/  reconcilers: two keyed by Company, the runtime one
+internal/controller/  reconcilers: three keyed by Company, the runtime one
                       (Accepted; the engine's Secrets, data StatefulSet,
                       Services, routes and NetworkPolicies, the seat
                       pools' StatefulSets, Secrets, PodDisruptionBudgets
@@ -23,7 +23,9 @@ internal/controller/  reconcilers: two keyed by Company, the runtime one
                       in the Company's namespace) and the config one
                       (the company document, the secret store, the seats'
                       pauses and where each seat runs, from GET /fleet,
-                      the parts' status); and the EngineClass one
+                      the parts' status, the usage totals) and the gauges
+                      one (what the engine runs now, every minute); and
+                      the EngineClass one
                       (its Accepted: the Secrets and Gateways it names
                       exist); the other kinds
                       are reconciled through the Company they reference
