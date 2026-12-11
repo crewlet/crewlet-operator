@@ -542,8 +542,8 @@ const MaxNotices = 6
 // Limits is the company's limits record as far as the operator reads and
 // writes it back (Client.Limits, Client.SetLimits): the people and agent
 // seat limits, nil where none is set, which a write must carry as read,
-// every notice, whoever wrote it, and the company's hold, at Version, 0
-// before any write.
+// every notice, whoever wrote it, the company's hold, and the features
+// withheld from it with its plan page, at Version, 0 before any write.
 type Limits struct {
 	MaxPeople, MaxAgentSeats *int64
 	Notices                  []Notice
@@ -555,13 +555,45 @@ type Limits struct {
 	// without FeatureHold refuses the member, so only a caller that read
 	// the feature sets it.
 	WriteHold bool
-	Version   uint64
+	// Withheld is the features withheld from the company as read, in the
+	// order the engine answers them, and PlanPage the page a refusal of one
+	// links to, empty where none is set: both empty where the engine does
+	// not announce FeatureWithheld.
+	Withheld []WithheldFeature
+	PlanPage string
+	// WriteWithheld has SetLimits write Withheld and PlanPage, empty
+	// clearing each. Unset, the write leaves both out and the engine keeps
+	// what it holds: only a caller that read FeatureWithheld sets it.
+	WriteWithheld bool
+	Version       uint64
 }
 
 // FeatureHold is the operate feature an engine announces when its limits
 // record carries the company's hold: while it is set, no node starts a new
 // turn, and running turns finish.
 const FeatureHold = "operate.hold"
+
+// FeatureWithheld is the operate feature an engine announces when its limits
+// record carries the features withheld from the company and the plan page a
+// refusal of one links to: every use of a withheld feature is refused 409
+// feature_withheld.
+const FeatureWithheld = "operate.withheld"
+
+// WithheldFeature is a feature the engine can withhold, by the name its
+// limits record and its refusals give it.
+type WithheldFeature string
+
+// MaxPlanPageBytes bounds the plan page in bytes as the engine stores it:
+// JSON, where each `&` takes six. A longer page is refused 400 invalid.
+const MaxPlanPageBytes = 1024
+
+// The features the engine names, in the order its limits record holds them.
+const (
+	WithheldApprovals   WithheldFeature = "approvals"
+	WithheldTeamBudgets WithheldFeature = "team_budgets"
+	WithheldAuditLog    WithheldFeature = "audit_log"
+	WithheldAuditExport WithheldFeature = "audit_export"
+)
 
 // Hold is the company's hold on the limits record. A write names only
 // Reason; Since is the engine's, when the company was first held, kept by

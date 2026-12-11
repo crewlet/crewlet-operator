@@ -1142,7 +1142,7 @@ func TestEngineLimitsTakeANoticeAndRefuseAStaleWrite(t *testing.T) {
 	read.MaxPeople = new(int64(25))
 	read.Notices = append(read.Notices, engine.Notice{ID: "crewlet-operator-boxes", Kind: engine.NoticeLimit,
 		Severity: engine.SeverityWarning, Title: "Agent work that needs a box is paused", Body: "Runs wait."})
-	stored, err := op.SetLimits(ctx, read)
+	stored, err := op.SetLimits(ctx, &read)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1157,7 +1157,7 @@ func TestEngineLimitsTakeANoticeAndRefuseAStaleWrite(t *testing.T) {
 		!again.Notices[0].Same(&read.Notices[len(read.Notices)-1]):
 		t.Errorf("Limits() = %+v after the write, want 25 people and the notice written", again)
 	}
-	if _, err := op.SetLimits(ctx, read); !errors.Is(err, engine.ErrStaleVersion) {
+	if _, err := op.SetLimits(ctx, &read); !errors.Is(err, engine.ErrStaleVersion) {
 		t.Errorf("SetLimits() at the version it replaced = %v, want ErrStaleVersion", err)
 	}
 	if _, err := e.Client().Limits(ctx); !errors.Is(err, engine.ErrUnauthorized) {
@@ -1185,7 +1185,7 @@ func TestEngineLimitsHoldTheCompany(t *testing.T) {
 			t.Fatal(err)
 		}
 		read.Hold, read.WriteHold = hold, writeHold
-		stored, err := op.SetLimits(ctx, read)
+		stored, err := op.SetLimits(ctx, &read)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1201,7 +1201,7 @@ func TestEngineLimitsHoldTheCompany(t *testing.T) {
 	read.Notices = []engine.Notice{{ID: "crewlet-operator-hold", Kind: engine.NoticeBilling,
 		Severity: engine.SeverityWarning, Title: "New work is on hold: a billing problem",
 		Body: strings.Repeat("<", 160)}}
-	held, err := op.SetLimits(ctx, read)
+	held, err := op.SetLimits(ctx, &read)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1220,5 +1220,75 @@ func TestEngineLimitsHoldTheCompany(t *testing.T) {
 	}
 	if lifted := write(nil, true); lifted.Hold != nil {
 		t.Errorf("a write of no hold = %+v, want it lifted", lifted.Hold)
+	}
+}
+
+// planPageStoring is an https plan page that takes exactly n bytes as the
+// engine stores it, each `&` of its query six.
+func planPageStoring(n int) string {
+	page := "https://console.example.com/plan?c=1"
+	stored := func() int { return len(page) + 5*strings.Count(page, "&") }
+	for stored()+7 <= n {
+		page += "&a"
+	}
+	for stored() < n {
+		page += "a"
+	}
+	return page
+}
+
+// TestEngineLimitsWithholdFeatures runs the withheld features against the
+// real engine: it announces operate.withheld, takes every feature this client
+// names in any order and answers them in its own, with the widest plan page a
+// Company takes, keeps both when a write leaves them out, refuses a page one
+// byte wider and every page the Company's rules refuse for its reasons, and
+// clears both on [] and null.
+func TestEngineLimitsWithholdFeatures(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := enginetest.Start(t, enginetest.WithOperate("127.0.0.0/8"))
+	op := e.OperateClient()
+	capabilities, err := op.OperateCapabilities(ctx)
+	if err != nil || !slices.Contains(capabilities.Features, engine.FeatureWithheld) {
+		t.Fatalf("OperateCapabilities() = %+v, %v; want %s announced", capabilities, err, engine.FeatureWithheld)
+	}
+	write := func(features []engine.WithheldFeature, page string, writeWithheld bool) (engine.Limits, error) {
+		t.Helper()
+		read, err := op.Limits(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		read.Withheld, read.PlanPage, read.WriteWithheld = features, page, writeWithheld
+		return op.SetLimits(ctx, &read)
+	}
+	ordered := []engine.WithheldFeature{engine.WithheldApprovals, engine.WithheldTeamBudgets,
+		engine.WithheldAuditLog, engine.WithheldAuditExport}
+	widest := planPageStoring(engine.MaxPlanPageBytes)
+	reversed := slices.Clone(ordered)
+	slices.Reverse(reversed)
+	stored, err := write(reversed, widest, true)
+	if err != nil || !slices.Equal(stored.Withheld, ordered) || stored.PlanPage != widest {
+		t.Fatalf("SetLimits() = %v and %q, %v; want every feature in the engine's order and the widest page",
+			stored.Withheld, stored.PlanPage, err)
+	}
+	if kept, err := write(nil, "", false); err != nil || !slices.Equal(kept.Withheld, ordered) ||
+		kept.PlanPage != widest {
+		t.Errorf("a write that leaves them out = %v and %q, %v; want both kept", kept.Withheld, kept.PlanPage, err)
+	}
+	// The pages test/crd's TestCompanyWithheld admits at the edges of its
+	// rules, and the ones it refuses for the engine's reasons.
+	if _, err := write(ordered, "https://console.example.com:8443/plan/%7Bc1%7D?ids[]=1;x=@y", true); err != nil {
+		t.Errorf("a plan page with a port, a path and brackets: %v, want it taken", err)
+	}
+	for _, page := range []string{planPageStoring(engine.MaxPlanPageBytes + 1), "http://console.example.com/plan",
+		"https://ops@console.example.com/plan", "https://console.example.com/plan#plans",
+		"https://console.example.com/plan?w%61nt=", "https://console.example.com/my plan"} {
+		var refused *engine.APIError
+		if _, err := write(ordered, page, true); !errors.As(err, &refused) || refused.Code != "invalid" {
+			t.Errorf("the plan page %.60q = %v, want 400 invalid", page, err)
+		}
+	}
+	if cleared, err := write(nil, "", true); err != nil || len(cleared.Withheld) != 0 || cleared.PlanPage != "" {
+		t.Errorf("a write of none = %v and %q, %v; want both cleared", cleared.Withheld, cleared.PlanPage, err)
 	}
 }

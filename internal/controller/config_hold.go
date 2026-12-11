@@ -280,7 +280,7 @@ func writeHold(ctx context.Context, op *engine.Client, want crewletaiv1alpha1.Co
 			next = append(next, *show)
 		}
 		limits.Notices, limits.Hold, limits.WriteHold = next, hold, true
-		stored, err := op.SetLimits(ctx, limits)
+		stored, err := op.SetLimits(ctx, &limits)
 		if errors.Is(err, engine.ErrStaleVersion) {
 			continue
 		}
