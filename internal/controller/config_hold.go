@@ -140,28 +140,19 @@ func holdStatusOf(h *engine.Hold) (crewletaiv1alpha1.CompanyHoldStatus, error) {
 func (run *configRun) keepHold(ctx context.Context) {
 	c := run.company
 	key := client.ObjectKeyFromObject(c)
-	asked := c.Spec.Hold.Reason != ""
-	pending := func(message string) {
-		run.holdRemoved = false
-		if asked {
-			run.holdApplied = &metav1.Condition{Type: crewletaiv1alpha1.ConditionHoldApplied,
-				Status: metav1.ConditionUnknown, Reason: crewletaiv1alpha1.ReasonHoldPending, Message: message}
-		}
-	}
 	switch {
 	case run.class == nil || !run.engineRuns():
 		run.holdLooks.forget(key)
-		pending("spec.hold is written to the engine once it runs.")
+		run.holdPending("spec.hold is written to the engine once it runs.")
 		return
 	case run.operateUngranted:
 		run.holdLooks.forget(key)
-		run.holdRecorded, run.holdStatus = true, crewletaiv1alpha1.CompanyHoldStatus{}
-		run.unserved("the class grants the operator no operate routes (spec.operate), through which the hold is " +
-			"written")
+		run.holdUnserved("the class grants the operator no operate routes (spec.operate), through which the hold "+
+			"is written", true)
 		return
 	case !meta.IsStatusConditionTrue(c.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady):
 		run.holdLooks.forget(key)
-		pending("spec.hold is written to the engine once every data pod runs the current crewlet.yaml " +
+		run.holdPending("spec.hold is written to the engine once every data pod runs the current crewlet.yaml " +
 			"(RuntimeReady), which grants the operate routes.")
 		return
 	}
@@ -171,7 +162,7 @@ func (run *configRun) keepHold(ctx context.Context) {
 	}
 	retry := func(message string) {
 		run.holdLooks.after(key, c.Generation, now.Add(holdRetry))
-		pending(message)
+		run.holdPending(message)
 	}
 	capabilities := run.capabilities
 	if !run.capabilitiesRead {
@@ -189,20 +180,16 @@ func (run *configRun) keepHold(ctx context.Context) {
 	}
 	if !slices.Contains(capabilities.Features, engine.FeatureHold) {
 		run.holdLooks.after(key, c.Generation, now.Add(run.usageInterval()))
-		run.holdRecorded, run.holdStatus = true, crewletaiv1alpha1.CompanyHoldStatus{}
-		run.unserved(fmt.Sprintf("the engine does not announce %s among its operate features (%s); an engine that "+
-			"does is held once it runs", engine.FeatureHold, strings.Join(capabilities.Features, ", ")))
+		run.holdUnserved(fmt.Sprintf("the engine does not announce %s among its operate features (%s); an engine "+
+			"that does is held once it runs", engine.FeatureHold, strings.Join(capabilities.Features, ", ")), false)
 		return
 	}
+	want := wantHold(c.Spec.Hold)
 	op, err := run.operate(ctx)
 	var stored engine.Limits
 	var untold string
 	if err == nil {
 		stored, untold, err = writeHold(ctx, op, c.Spec.Hold)
-	}
-	var held crewletaiv1alpha1.CompanyHoldStatus
-	if err == nil {
-		held, err = holdStatusOf(stored.Hold)
 	}
 	if err != nil {
 		logf.FromContext(ctx).V(1).Info("Failed to keep the company's hold on the engine's limits record",
@@ -210,12 +197,67 @@ func (run *configRun) keepHold(ctx context.Context) {
 		retry(ended("The engine's limits record could not be written: " + err.Error()))
 		return
 	}
+	held, err := holdStatusOf(stored.Hold)
+	if err == nil && !sameHold(stored.Hold, want) {
+		err = fmt.Errorf("the engine answered the hold %s for a write of %s, outside the operate contract",
+			holdWord(stored.Hold), holdWord(want))
+	}
+	if err != nil {
+		logf.FromContext(ctx).V(1).Info("The engine answered the company's hold outside the operate contract",
+			"error", err.Error())
+		retry(ended("The engine's answer to the hold's write could not be recorded: " + err.Error()))
+		return
+	}
 	run.holdLooks.after(key, c.Generation, now.Add(run.usageInterval()))
-	run.holdRecorded, run.holdStatus = true, held
+	run.heldAs(held, untold)
+}
+
+// holdPending is HoldApplied Unknown, for why, while spec.hold asks for a hold
+// or status.hold reports one not lifted yet; else HoldApplied as it was.
+func (run *configRun) holdPending(why string) {
 	run.holdRemoved = false
+	switch c := run.company; {
+	case c.Spec.Hold.Reason != "":
+	case c.Status.Hold.Reason != "":
+		why = "The engine last reported a hold the operator has not lifted yet. " + why
+	default:
+		return
+	}
+	run.holdApplied = &metav1.Condition{Type: crewletaiv1alpha1.ConditionHoldApplied,
+		Status: metav1.ConditionUnknown, Reason: crewletaiv1alpha1.ReasonHoldPending, Message: why}
+}
+
+// holdUnserved is HoldApplied False, for why, while spec.hold or status.hold
+// names a hold the operator cannot write or lift, else none. kept keeps
+// status.hold as last reported; an engine without operate.hold clears it.
+func (run *configRun) holdUnserved(why string, kept bool) {
+	if !kept {
+		run.holdRecorded, run.holdStatus = true, crewletaiv1alpha1.CompanyHoldStatus{}
+	}
+	var message string
+	switch c := run.company; {
+	case c.Spec.Hold.Reason != "" && kept:
+		message = "spec.hold is set and cannot be carried: " + ended(why)
+	case c.Spec.Hold.Reason != "":
+		message = "spec.hold is set and cannot be carried: " + ended(why) + " The company is not held."
+	case kept && c.Status.Hold.Reason != "":
+		message = "The engine last reported a hold the operator can no longer write or lift: " + ended(why)
+	default:
+		run.holdApplied, run.holdRemoved = nil, true
+		return
+	}
+	run.holdRemoved = false
+	run.holdApplied = &metav1.Condition{Type: crewletaiv1alpha1.ConditionHoldApplied,
+		Status: metav1.ConditionFalse, Reason: crewletaiv1alpha1.ReasonHoldUnserved, Message: message}
+}
+
+// heldAs is status.hold and HoldApplied once the engine holds held, as
+// spec.hold asks; untold is why the members are not told, empty if they are.
+func (run *configRun) heldAs(held crewletaiv1alpha1.CompanyHoldStatus, untold string) {
+	run.holdRecorded, run.holdStatus, run.holdRemoved = true, held, false
 	condition := &metav1.Condition{Type: crewletaiv1alpha1.ConditionHoldApplied, Status: metav1.ConditionTrue,
 		Reason: crewletaiv1alpha1.ReasonNotHeld, Message: "spec.hold is not set and the engine holds nothing."}
-	if asked {
+	if run.company.Spec.Hold.Reason != "" {
 		condition.Reason = crewletaiv1alpha1.ReasonHeld
 		condition.Message = fmt.Sprintf("The engine holds the company (%s) since %s: no new work starts, and work "+
 			"already running finishes.", held.Reason, held.Since.UTC().Format(time.RFC3339))
@@ -228,16 +270,28 @@ func (run *configRun) keepHold(ctx context.Context) {
 	run.holdApplied = condition
 }
 
-// unserved is HoldApplied where the engine cannot be held, for why: False
-// while spec.hold asks for a hold, and no condition while it does not.
-func (run *configRun) unserved(why string) {
-	if run.company.Spec.Hold.Reason == "" {
-		run.holdApplied, run.holdRemoved = nil, true
-		return
+// wantHold is the hold spec.hold asks the engine for, nil for none.
+func wantHold(h crewletaiv1alpha1.CompanyHold) *engine.Hold {
+	if h.Reason == "" {
+		return nil
 	}
-	run.holdApplied = &metav1.Condition{Type: crewletaiv1alpha1.ConditionHoldApplied,
-		Status: metav1.ConditionFalse, Reason: crewletaiv1alpha1.ReasonHoldUnserved,
-		Message: "spec.hold is set and cannot be carried: " + ended(why) + " The company is not held."}
+	return &engine.Hold{Reason: holdKind(h.Reason)}
+}
+
+// sameHold reports whether the record's hold, either nil, has want's reason.
+func sameHold(on, want *engine.Hold) bool {
+	if on == nil || want == nil {
+		return on == nil && want == nil
+	}
+	return on.Reason == want.Reason
+}
+
+// holdWord is h as a message names it.
+func holdWord(h *engine.Hold) string {
+	if h == nil {
+		return "none"
+	}
+	return string(h.Reason)
 }
 
 // writeHold reads the engine's limits record and, where its hold or the
@@ -248,10 +302,9 @@ func (run *configRun) unserved(why string) {
 // full of other writers' notices still takes the hold.
 func writeHold(ctx context.Context, op *engine.Client, want crewletaiv1alpha1.CompanyHold) (engine.Limits, string,
 	error) {
-	var hold *engine.Hold
+	hold := wantHold(want)
 	var notice *engine.Notice
-	if want.Reason != "" {
-		hold = &engine.Hold{Reason: holdKind(want.Reason)}
+	if hold != nil {
 		notice = holdNotice(want)
 	}
 	for range holdWrites {
@@ -270,9 +323,7 @@ func writeHold(ctx context.Context, op *engine.Client, want crewletaiv1alpha1.Co
 				len(limits.Notices))
 			show = nil
 		}
-		sameHold := hold == nil && limits.Hold == nil ||
-			hold != nil && limits.Hold != nil && hold.Reason == limits.Hold.Reason
-		if sameHold && (untold != "" || sameNotice(shown, show)) {
+		if sameHold(limits.Hold, hold) && (untold != "" || sameNotice(shown, show)) {
 			return limits, untold, nil
 		}
 		next := slices.DeleteFunc(slices.Clone(limits.Notices), func(n engine.Notice) bool { return n.ID == holdNoticeID })

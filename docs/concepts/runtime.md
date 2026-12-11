@@ -1481,8 +1481,10 @@ stays up, people still sign in, and nothing is lost.
   write; the work that waited starts.
 - **The Company is the record.** The operator writes the hold only when the
   engine's differs from `spec.hold`, so a hold written on the limits record
-  by any other means is brought back to `spec.hold` at the next look. It
-  never writes when the hold began: the engine keeps it.
+  by any other means is brought back to `spec.hold` at the next look: a
+  host that held companies through the operate routes itself moves each hold
+  to `spec.hold` first, or the operator's first look lifts it. It never
+  writes when the hold began: the engine keeps it.
 - **The record is shared.** Each write reads the record first and writes
   back its limits and every other writer's notice as read, at the version
   read; a write another writer got in before is read and made again, up to
@@ -1504,15 +1506,16 @@ status:
 ```
 
 `HoldApplied` says whether the engine holds the company as `spec.hold`
-asks. A Company carries it while `spec.hold` is set, and while its class
-sets `spec.operate` and the engine announces `operate.hold`.
+asks. A Company carries it while `spec.hold` or `status.hold` names a hold,
+and while its class sets `spec.operate` and the engine announces
+`operate.hold`.
 
 | Status | Reason | When |
 |---|---|---|
 | True | `Held` | The engine holds the company with `spec.hold`'s reason (`status.hold`). The message says whether the members are shown why. |
 | True | `NotHeld` | `spec.hold` is not set and the engine holds nothing. |
-| False | `HoldUnserved` | `spec.hold` is set and cannot be carried: the class grants no operate routes (`spec.operate`), or the engine does not announce `operate.hold`. The company is not held. An engine that does is held once it runs. |
-| Unknown | `HoldPending` | The hold could not be written yet: the engine does not run or is rolling out (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), or the write failed. The message says why; it is tried again within 30 seconds. `status.hold` keeps what the engine last reported. |
+| False | `HoldUnserved` | The operator cannot write `spec.hold`, or lift the hold `status.hold` reports: the class grants no operate routes (`spec.operate`), and `status.hold` keeps what the engine last reported; or the engine does not announce `operate.hold`, so the company is not held and an engine that does is held once it runs. |
+| Unknown | `HoldPending` | The hold could not be written, or the hold `status.hold` reports lifted, yet: the engine does not run or is rolling out (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), the write failed, or the engine answered a hold other than the one written. The message says why; it is tried again within 30 seconds. `status.hold` keeps what the engine last reported. |
 
 `Ready` does not include it: a held company runs, and only starts no new work.
 

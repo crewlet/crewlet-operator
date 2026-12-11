@@ -37,7 +37,10 @@ type holdEngine struct {
 	// raceOnce is a write another writer lands between the next read and
 	// write, once.
 	raceOnce func(h *holdEngine)
-	clock    time.Time
+	// answersNoHold answers every read and write with no hold, outside the
+	// operate contract.
+	answersNoHold bool
+	clock         time.Time
 }
 
 // The limits record's members a write replaces, and the capabilities route.
@@ -127,6 +130,9 @@ func (h *holdEngine) serve(w http.ResponseWriter, r *http.Request) {
 // answer is the record as the engine answers it, the hold null where none.
 func (h *holdEngine) answer() []byte {
 	out := map[string]any{"version": h.version, "hold": h.hold}
+	if h.answersNoHold {
+		out["hold"] = nil
+	}
 	for k, v := range h.record {
 		out[k] = v
 	}
@@ -289,9 +295,11 @@ func TestAHoldThatCannotBeCarriedIsNeverDropped(t *testing.T) {
 	ungranted := holdRun(old, &CompanyConfigReconciler{}, 1, billing)
 	ungranted.operateUngranted = true
 	old.asked = 0
-	if c, _ = lookAtHold(t, ungranted); c.Reason != crewletaiv1alpha1.ReasonHoldUnserved ||
-		!strings.Contains(c.Message, "spec.operate") || old.asked != 0 {
-		t.Errorf("a class without the grant: %+v after %d requests, want HoldUnserved and none", c, old.asked)
+	ungranted.keepHold(context.Background())
+	if c = ungranted.holdApplied; c == nil || c.Reason != crewletaiv1alpha1.ReasonHoldUnserved ||
+		!strings.Contains(c.Message, "spec.operate") || ungranted.holdRecorded || old.asked != 0 {
+		t.Errorf("a class without the grant: %+v after %d requests, want HoldUnserved, status kept and none",
+			c, old.asked)
 	}
 
 	full := newHoldEngine(t, engine.FeatureNotices, engine.FeatureHold)
@@ -352,4 +360,88 @@ func (resolverFailing) Engine(context.Context, *crewletaiv1alpha1.Company, *crew
 
 func (resolverFailing) Operate(context.Context, *crewletaiv1alpha1.Company, *crewletaiv1alpha1.EngineClass) (*engine.Client, error) {
 	return nil, errors.New("the operate credential cannot be read")
+}
+
+// TestAHoldTheOperatorCanNoLongerLiftIsReported: a held company whose class
+// drops the operate grant keeps status.hold, False while spec.hold or
+// status.hold names the hold; a lift that cannot be written is Unknown.
+//
+// Mutation: clear status.hold without the grant, or leave HoldApplied as it
+// was once spec.hold is removed, and this fails.
+func TestAHoldTheOperatorCanNoLongerLiftIsReported(t *testing.T) {
+	e := newHoldEngine(t, engine.FeatureNotices, engine.FeatureHold)
+	billing := crewletaiv1alpha1.CompanyHold{Reason: crewletaiv1alpha1.HoldBilling}
+	_, held := lookAtHold(t, holdRun(e, &CompanyConfigReconciler{}, 1, billing))
+
+	look := func(hold crewletaiv1alpha1.CompanyHold, ungranted, running bool) *configRun {
+		t.Helper()
+		run := holdRun(e, &CompanyConfigReconciler{}, 2, hold)
+		run.company.Status.Hold, run.operateUngranted = held, ungranted
+		if !running {
+			run.class = nil
+		}
+		run.keepHold(context.Background())
+		if run.holdRecorded {
+			t.Errorf("status.hold was recorded as %+v, want the last report kept", run.holdStatus)
+		}
+		return run
+	}
+	if c := look(billing, true, true).holdApplied; c == nil || c.Reason != crewletaiv1alpha1.ReasonHoldUnserved ||
+		strings.Contains(c.Message, "not held") {
+		t.Errorf("held, then ungranted: %+v, want HoldUnserved without saying the company is not held", c)
+	}
+	if c := look(crewletaiv1alpha1.CompanyHold{}, true, true).holdApplied; c == nil ||
+		c.Status != metav1.ConditionFalse || c.Reason != crewletaiv1alpha1.ReasonHoldUnserved ||
+		!strings.Contains(c.Message, "can no longer write or lift") {
+		t.Errorf("then spec.hold removed: %+v, want HoldUnserved naming the hold the operator cannot lift", c)
+	}
+	if c := look(crewletaiv1alpha1.CompanyHold{}, false, false).holdApplied; c == nil ||
+		c.Status != metav1.ConditionUnknown || !strings.Contains(c.Message, "has not lifted yet") {
+		t.Errorf("a lift while the engine does not run: %+v, want HoldPending", c)
+	}
+
+	failing := holdRun(e, &CompanyConfigReconciler{}, 3, crewletaiv1alpha1.CompanyHold{})
+	failing.company.Status.Hold = held
+	failing.capabilitiesRead = false
+	failing.Engines = resolverFailing{}
+	failing.keepHold(context.Background())
+	if c := failing.holdApplied; c == nil || c.Status != metav1.ConditionUnknown ||
+		c.Reason != crewletaiv1alpha1.ReasonHoldPending || failing.holdRecorded {
+		t.Errorf("a lift the engine does not answer: %+v, want HoldPending and status.hold kept", c)
+	}
+	if e.hold == nil || len(e.puts) != 1 {
+		t.Errorf("the engine holds %+v after %d writes, want the hold untouched", e.hold, len(e.puts))
+	}
+}
+
+// TestAHoldAnswerWithoutTheHoldIsOutsideTheContract: an engine that answers a
+// write of a hold with none is Pending and recorded as nothing, never Held.
+//
+// Mutation: drop the answer's check, and the look reports Held with no since.
+func TestAHoldAnswerWithoutTheHoldIsOutsideTheContract(t *testing.T) {
+	e := newHoldEngine(t, engine.FeatureNotices, engine.FeatureHold)
+	e.answersNoHold = true
+	run := holdRun(e, &CompanyConfigReconciler{}, 1, crewletaiv1alpha1.CompanyHold{Reason: crewletaiv1alpha1.HoldLimit})
+	run.keepHold(context.Background())
+	if c := run.holdApplied; c == nil || c.Status != metav1.ConditionUnknown ||
+		c.Reason != crewletaiv1alpha1.ReasonHoldPending || !strings.Contains(c.Message, "outside the operate contract") ||
+		run.holdRecorded {
+		t.Errorf("%+v, status recorded %t; want HoldPending outside the contract and status kept", c, run.holdRecorded)
+	}
+	if next := run.holdLookResync(ctrl.Result{}).RequeueAfter; next <= 0 || next > holdRetry {
+		t.Errorf("brought back after %s, want within %s", next, holdRetry)
+	}
+}
+
+// TestAHoldAnswerOutsideTheContractIsRefused: a hold reason this API cannot
+// spell, or one with no since, is refused rather than recorded.
+func TestAHoldAnswerOutsideTheContractIsRefused(t *testing.T) {
+	for _, h := range []*engine.Hold{
+		{Reason: "Billing", Since: time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)},
+		{Reason: "billing"},
+	} {
+		if got, err := holdStatusOf(h); err == nil {
+			t.Errorf("the hold %+v was recorded as %+v, want refused", h, got)
+		}
+	}
 }

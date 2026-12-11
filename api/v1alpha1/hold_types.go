@@ -70,9 +70,9 @@ type CompanyHoldStatus struct {
 
 // ConditionHoldApplied reports whether the engine holds the company as
 // spec.hold asks: held with its reason where it is set, not held where it is
-// not. A Company reports it while spec.hold is set, and while its class sets
-// spec.operate and the engine announces the operate.hold feature. It does not
-// count towards Ready: a held company runs, and only starts no new work.
+// not. A Company reports it while spec.hold or status.hold names a hold, or
+// the engine serves operate.hold. It does not count towards Ready: a held
+// company runs, and only starts no new work.
 const ConditionHoldApplied = "HoldApplied"
 
 // The reasons of HoldApplied.
@@ -83,13 +83,14 @@ const (
 	// ReasonNotHeld is HoldApplied=True: spec.hold is not set and the engine
 	// holds nothing.
 	ReasonNotHeld = "NotHeld"
-	// ReasonHoldUnserved is HoldApplied=False: spec.hold is set and cannot
-	// be carried, since the class grants the operator no operate routes or
-	// the engine does not announce operate.hold. The company is not held.
+	// ReasonHoldUnserved is HoldApplied=False: the operator cannot write
+	// spec.hold or lift the hold status.hold reports (no operate grant, or an
+	// engine without operate.hold). The message says which.
 	ReasonHoldUnserved = "HoldUnserved"
 	// ReasonHoldPending is HoldApplied=Unknown: the hold could not be
-	// written or read yet (the engine does not run, its operate routes did
-	// not answer, or other writers changed the record before every write).
-	// The message says why; the operator tries again within a minute.
+	// written or lifted yet (the engine does not run, its operate routes did
+	// not answer or answered outside the contract, or other writers changed
+	// the record before every write); status.hold keeps the last report. The
+	// message says why; the operator tries again within a minute.
 	ReasonHoldPending = "HoldPending"
 )

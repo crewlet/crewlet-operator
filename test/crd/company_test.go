@@ -1539,3 +1539,50 @@ func TestCompanyHold(t *testing.T) {
 			want: "spec.hold.message: Too long"},
 	})
 }
+
+// TestCompanyHoldEmptyMessage: an empty message, which only an unstructured
+// object can send, is refused rather than read as the notice's own words.
+func TestCompanyHoldEmptyMessage(t *testing.T) {
+	c := company(newNamespace(t), companyName)
+	content, err := runtime.DefaultUnstructuredConverter.ToUnstructured(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	obj := &unstructured.Unstructured{Object: content}
+	obj.SetGroupVersionKind(v1.GroupVersion.WithKind("Company"))
+	if err := unstructured.SetNestedMap(obj.Object, map[string]any{"reason": "Billing", "message": ""},
+		"spec", "hold"); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, k8sClient.Create(ctx, obj), "spec.hold.message")
+}
+
+// TestCompanyHoldStatus holds status.hold to a reason this API can spell and
+// a since, as the operator writes them from the engine's answer.
+func TestCompanyHoldStatus(t *testing.T) {
+	namespace := newNamespace(t)
+	since := metav1.NewTime(time.Date(2026, 12, 1, 8, 30, 0, 0, time.UTC))
+	for i, c := range []struct {
+		name string
+		hold v1.CompanyHoldStatus
+		want string
+	}{
+		{name: "a hold is stored", hold: v1.CompanyHoldStatus{Reason: "Billing", Since: &since}},
+		{name: "a later engine's reason is stored", hold: v1.CompanyHoldStatus{Reason: "Quota_2", Since: &since}},
+		{name: "a reason in the engine's spelling is refused", hold: v1.CompanyHoldStatus{Reason: "billing", Since: &since},
+			want: "status.hold.reason"},
+		{name: "a reason of 64 characters is refused",
+			hold: v1.CompanyHoldStatus{Reason: "B" + strings.Repeat("a", 63), Since: &since}, want: "status.hold.reason"},
+		{name: "a hold without since is refused", hold: v1.CompanyHoldStatus{Reason: "Billing"},
+			want: "status.hold.since: Required value"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			obj := company(namespace, fmt.Sprintf("%s-h%02d", strings.ToLower(namespacePrefix(namespace)), i))
+			if err := k8sClient.Create(ctx, obj); err != nil {
+				t.Fatalf("creating the Company: %v", err)
+			}
+			obj.Status.Hold = c.hold
+			expect(t, k8sClient.Status().Update(ctx, obj), c.want)
+		})
+	}
+}
