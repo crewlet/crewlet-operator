@@ -386,7 +386,10 @@ Crewlet keeps it for its conversation's next turn (below).
   checkout to the engine container's memory limit.
 - **Bounded, not reserved.** The class's `data.sandboxSizeLimit`, for the
   data pods, and `seatPools.defaults.sandboxSizeLimit`, for every seat pod,
-  cap it: 20Gi unless set, and at least 1Gi. A pod whose boxes write more is
+  cap it: 20Gi unless set, and at least 1Gi. The limits also set the
+  company's `providers.sandbox.local.kept_boxes_max_bytes` (below), because
+  Crewlet's free-space floor for the boxes it keeps reads the node's disk and
+  cannot see an `emptyDir`'s size limit. A pod whose boxes write more is
   evicted by the kubelet, with every run and turn on it (on a data pod, the
   company's API too), and its StatefulSet starts it again on an empty
   volume. The limit takes nothing from the node until the boxes write it:
