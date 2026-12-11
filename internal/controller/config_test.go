@@ -303,6 +303,12 @@ var _ = Describe("Company config", Ordered, func() {
 			// for the engine to be looked at again.
 			ResyncInterval: 2 * time.Second,
 		}).SetupWithManager(mgr)).To(Succeed())
+		Expect((&CompanyGaugesReconciler{
+			Client:    mgr.GetClient(),
+			APIReader: mgr.GetAPIReader(),
+			Engines:   engines,
+			Interval:  2 * time.Second,
+		}).SetupWithManager(mgr)).To(Succeed())
 
 		managerCtx, stop := context.WithCancel(ctx)
 		done := make(chan error)
@@ -1894,8 +1900,25 @@ var _ = Describe("Company config", Ordered, func() {
 			meters = append(meters, m.Name)
 			Expect(*m.Total).To(BeZero(), "meter %s", m.Name)
 		}
-		Expect(meters).To(ContainElements("agent_runs", "compute_seconds", "llm_input_tokens", "llm_output_tokens",
-			"tool_calls"))
+		Expect(meters).To(ContainElements("agent_runs", "busy_seconds", "compute_seconds", "llm_input_tokens",
+			"llm_output_tokens", "tool_calls"))
+		Expect(totals.Agents).To(BeEmpty(), "no agent has worked")
+		Expect(totals.AgentsElided).To(BeZero())
+
+		By("copying the engine's gauges onto the Company, no turn running")
+		Eventually(reasonOf(served, crewletaiv1alpha1.ConditionGaugesReported)).WithTimeout(settle).
+			Should(Equal(crewletaiv1alpha1.ReasonGaugesReported))
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(served), served)).To(Succeed())
+		gauges := served.Status.Gauges
+		Expect(gauges.ObservedAt).NotTo(BeNil())
+		Expect(gauges.RunningTurns).To(HaveValue(BeZero()))
+		Expect(gauges.AgentSeats).NotTo(BeNil())
+		Expect(gauges.People).NotTo(BeNil())
+		By("writing nothing more while the gauges hold, though they are read every two seconds")
+		Consistently(func(g Gomega) *metav1.MicroTime {
+			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(served), served)).To(Succeed())
+			return served.Status.Gauges.ObservedAt
+		}).WithTimeout(5 * time.Second).Should(Equal(gauges.ObservedAt))
 
 		By("naming the allowed sources of an engine that does not serve the operator")
 		unserved := operated("unserved", enginetest.WithOperate("10.0.0.0/8"))
@@ -1920,6 +1943,12 @@ var _ = Describe("Company config", Ordered, func() {
 		By("dropping UsageTotalsReported with it, and keeping the last totals read")
 		Expect(meta.FindStatusCondition(served.Status.Conditions, crewletaiv1alpha1.ConditionUsageTotalsReported)).To(BeNil())
 		Expect(served.Status.UsageTotals.Epoch).To(Equal(totals.Epoch))
+		By("dropping GaugesReported too, and keeping the last gauges read")
+		Eventually(func(g Gomega) *metav1.Condition {
+			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(served), served)).To(Succeed())
+			return meta.FindStatusCondition(served.Status.Conditions, crewletaiv1alpha1.ConditionGaugesReported)
+		}).WithTimeout(settle).Should(BeNil())
+		Expect(served.Status.Gauges.ObservedAt).To(Equal(gauges.ObservedAt))
 	})
 
 	It("reads the status of a company whose class publishes no access token through the operate routes", func() {
