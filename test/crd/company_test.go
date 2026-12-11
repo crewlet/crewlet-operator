@@ -1518,3 +1518,24 @@ func TestCompanyUsageTotalsStatus(t *testing.T) {
 		})
 	}
 }
+
+// TestCompanyHold holds spec.hold to one of the four reasons and to a
+// message the engine's notice can carry, however it is escaped.
+func TestCompanyHold(t *testing.T) {
+	hold := func(reason v1.CompanyHoldReason, message string) func(*v1.Company) {
+		return func(c *v1.Company) { c.Spec.Hold = v1.CompanyHold{Reason: reason, Message: message} }
+	}
+	runCreateCases(t, company, []createCase[*v1.Company]{
+		{name: "a hold is accepted", mutate: hold(v1.HoldBilling, "A payment was declined.")},
+		{name: "a hold without a message is accepted", mutate: hold(v1.HoldMaintenance, "")},
+		{name: "a message of 160 characters is accepted", mutate: hold(v1.HoldGeneral, strings.Repeat("<", 160))},
+		{name: "a message alone is refused", mutate: hold("", "Held."), want: "spec.hold.reason: Required value"},
+		{name: "an unknown reason is refused", mutate: hold("Outage", ""), want: "spec.hold.reason: Unsupported value"},
+		{name: "a reason in the engine's spelling is refused", mutate: hold("billing", ""),
+			want: "spec.hold.reason: Unsupported value"},
+		{name: "a blank message is refused", mutate: hold(v1.HoldLimit, "   "),
+			want: "message must say something"},
+		{name: "a message past 160 characters is refused", mutate: hold(v1.HoldLimit, strings.Repeat("é", 161)),
+			want: "spec.hold.message: Too long"},
+	})
+}

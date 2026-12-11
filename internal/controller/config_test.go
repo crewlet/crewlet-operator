@@ -1854,9 +1854,10 @@ var _ = Describe("Company config", Ordered, func() {
 		granted.Spec.Operate.AllowedSources = []string{loopback}
 		Expect(k8sClient.Create(ctx, granted)).To(Succeed())
 		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, granted)).To(Succeed()) })
+		started := map[string]*enginetest.Engine{}
 		operated := func(name string, opts ...enginetest.Option) *crewletaiv1alpha1.Company {
 			GinkgoHelper()
-			startEngine(name, opts...)
+			started[name] = startEngine(name, opts...)
 			secret(name+"-llm", map[string]string{llmKey: "k1"})
 			c := company(name, crewletaiv1alpha1.ManagementPolicyEnforce, "ana")
 			Eventually(func(g Gomega) {
@@ -1896,6 +1897,46 @@ var _ = Describe("Company config", Ordered, func() {
 		}
 		Expect(meters).To(ContainElements("agent_runs", "compute_seconds", "llm_input_tokens", "llm_output_tokens",
 			"tool_calls"))
+
+		By("holding the company on the engine's limits record, with the members' notice beside the hold")
+		setHold := func(hold crewletaiv1alpha1.CompanyHold) {
+			GinkgoHelper()
+			Eventually(func(g Gomega) {
+				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(served), served)).To(Succeed())
+				served.Spec.Hold = hold
+				g.Expect(k8sClient.Update(ctx, served)).To(Succeed())
+			}).WithTimeout(settle).Should(Succeed())
+		}
+		holdOf := func(g Gomega) crewletaiv1alpha1.CompanyHoldStatus {
+			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(served), served)).To(Succeed())
+			return served.Status.Hold
+		}
+		setHold(crewletaiv1alpha1.CompanyHold{Reason: crewletaiv1alpha1.HoldBilling, Message: "A payment was declined."})
+		Eventually(holdOf).WithTimeout(settle).Should(HaveField("Reason", "Billing"))
+		since := served.Status.Hold.Since
+		Expect(since).NotTo(BeNil())
+		Expect(reasonOf(served, crewletaiv1alpha1.ConditionHoldApplied)(Default)).To(Equal(crewletaiv1alpha1.ReasonHeld))
+		limits, err := started[served.Name].OperateClient().Limits(ctx)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(limits.Hold).NotTo(BeNil())
+		Expect(limits.Hold.Reason).To(Equal(engine.NoticeBilling))
+		Expect(limits.Notices).To(ContainElement(SatisfyAll(HaveField("ID", holdNoticeID),
+			HaveField("Kind", engine.NoticeBilling), HaveField("Body", "A payment was declined."))))
+
+		By("keeping when it began across a new reason")
+		setHold(crewletaiv1alpha1.CompanyHold{Reason: crewletaiv1alpha1.HoldMaintenance})
+		Eventually(holdOf).WithTimeout(settle).Should(HaveField("Reason", "Maintenance"))
+		Expect(served.Status.Hold.Since.Equal(since)).To(BeTrue())
+
+		By("lifting it, with its notice, once spec.hold is removed")
+		setHold(crewletaiv1alpha1.CompanyHold{})
+		Eventually(reasonOf(served, crewletaiv1alpha1.ConditionHoldApplied)).WithTimeout(settle).
+			Should(Equal(crewletaiv1alpha1.ReasonNotHeld))
+		Expect(holdOf(Default)).To(BeZero())
+		limits, err = started[served.Name].OperateClient().Limits(ctx)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(limits.Hold).To(BeNil())
+		Expect(limits.Notices).NotTo(ContainElement(HaveField("ID", holdNoticeID)))
 
 		By("naming the allowed sources of an engine that does not serve the operator")
 		unserved := operated("unserved", enginetest.WithOperate("10.0.0.0/8"))

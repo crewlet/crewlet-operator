@@ -860,6 +860,46 @@ spec:
                 - invitationSecretRef
                 - seat
                 type: object
+              hold:
+                description: |-
+                  hold stops new work across the company while the work already running
+                  finishes, and tells its members why on the dashboard, where the class
+                  sets spec.operate and the engine announces operate.hold (HoldApplied).
+                  Removing it lifts the hold. The operator owns the engine's hold: a
+                  hold written on the engine's limits record by any other means is
+                  brought back to this field.
+                minProperties: 1
+                properties:
+                  message:
+                    description: |-
+                      message is what the company's members read on the dashboard while
+                      the company is held: the body of the operator's notice beside the
+                      hold. Unset, the notice says that running work finishes and nothing
+                      new starts until the hold is lifted. At most 160 characters, which
+                      the engine stores within a notice's 1000 bytes however they are
+                      escaped.
+                    maxLength: 160
+                    minLength: 1
+                    type: string
+                    x-kubernetes-validations:
+                    - message: 'message must say something: leave it out for the notice''s
+                        own words'
+                      rule: self.trim() != ''
+                  reason:
+                    description: |-
+                      reason is why the company is held, which the engine names in its
+                      refusals and the notice's kind carries: the hold's reason
+                      (maintenance, limit, billing or general). Changing it keeps when the
+                      company was first held.
+                    enum:
+                    - Maintenance
+                    - Limit
+                    - Billing
+                    - General
+                    type: string
+                required:
+                - reason
+                type: object
               inbox:
                 description: inbox is the company's policy over a person's inbox.
                 minProperties: 1
@@ -2207,7 +2247,7 @@ spec:
                   conditions are Ready (the summary), Accepted, RuntimeReady,
                   SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and
                   EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported,
-                  BackupCurrent and BoxesOpen, which it does not.
+                  BackupCurrent, BoxesOpen and HoldApplied, which it does not.
                 items:
                   description: Condition contains details for one aspect of the current
                     state of this API Resource.
@@ -2766,6 +2806,33 @@ spec:
                     maxLength: 128
                     minLength: 1
                     type: string
+                type: object
+              hold:
+                description: |-
+                  hold is the company's hold as the engine last reported it on its
+                  limits record to the operator, where it holds the company; unset where
+                  it holds nothing or the operator has not read a hold. HoldApplied says
+                  whether it is the one spec.hold asks for.
+                minProperties: 1
+                properties:
+                  reason:
+                    description: |-
+                      reason is the engine's hold reason in this API's spelling: Maintenance,
+                      Limit, Billing or General, or the engine's own word, capitalized, for
+                      a reason a later engine adds.
+                    maxLength: 63
+                    minLength: 1
+                    pattern: ^[A-Z][a-z0-9_]*$
+                    type: string
+                  since:
+                    description: |-
+                      since is when the company was first held: the hold's since, which
+                      the engine keeps while a hold stays, whatever its reason becomes.
+                    format: date-time
+                    type: string
+                required:
+                - reason
+                - since
                 type: object
               observedGeneration:
                 description: observedGeneration is the metadata.generation this status

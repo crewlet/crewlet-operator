@@ -142,6 +142,10 @@ with your last change yet.
 | | False | `UsageTotalsUnserved` | The engine does not announce `operate.usage_totals`: it is a version that serves no usage totals. An engine that does is read once it runs. |
 | | False | `UsageTotalsWentBack` | Under the source and epoch `status.usageTotals` holds, the engine answered a total below the one held, or no longer lists a meter held. The answer is not recorded, so no total there decreases, and none is until the engine lists every meter held again or begins a new epoch ([Usage totals](../concepts/runtime.md#usage-totals)). |
 | | Unknown | `UsageTotalsNotReported` | A read was due and could not be made or failed: the engine does not run or is rolling out (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), or its answer could not be read or broke the contract. `status.usageTotals` keeps the last answer, whose `observedAt` the message names. |
+| `HoldApplied` | True | `Held` | The engine holds the company with `spec.hold`'s reason: no new work starts and running work finishes ([Holding the company](../concepts/runtime.md#holding-the-company)). The message says whether the members are shown why on the dashboard; a limits record already holding six notices of other writers takes the hold without the notice. Not part of `Ready`. |
+| | True | `NotHeld` | `spec.hold` is not set and the engine holds nothing. |
+| | False | `HoldUnserved` | `spec.hold` is set and cannot be carried, so the company is not held: the class sets no `spec.operate`, or the engine does not announce `operate.hold` (an earlier engine). Grant the operate routes, or run an engine that serves the hold. |
+| | Unknown | `HoldPending` | The hold could not be written yet: the engine does not run or is rolling out (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), or the limits write failed, as when other writers changed the record before each of three writes. The message says why; the operator tries again within 30 seconds. |
 | `BoxesOpen` | True | `NoLimit` | The class sets `spec.boxPods` and the Company sets no `spec.boxLimit`: the class's `boxPods.quota` alone bounds its boxes. Only while the class sets `spec.boxPods`, and after that, or once the Company is deleted, until what the engine was granted and made in the Company's namespace is gone. Not part of `Ready`. |
 | | True | `WithinLimit` | `spec.boxLimit` is current: the quota's `pods` is the limit's `pods`, never more than the class's, or the class's alone where the limit names none. A run may still wait for room ([Quota refusals and the box limit](../reference/box-pods.md#quota-refusals-and-the-box-limit)). |
 | | False | `LimitReached` | `spec.boxLimit` sets `pods: 0`: the operator holds the quota at `pods: 0` until whatever writes the limit admits boxes again or removes it. Boxes already running finish. The message also says whether the company's members are shown why on the dashboard. |
@@ -1292,6 +1296,27 @@ refusal names the rule. The usual causes:
   within the class's `boxPods.size.ceiling`, and the disk policy
   `crewlet-operator-box-disk` gives it the class's disk: an engine still on
   the previous document asks for the old size until it applies the new one.
+
+## The company starts no new work
+
+Seats take no mail, schedules are skipped and the Dashboard Assistant
+answers `409 company_held`, while turns already running finish: the
+company is held. Check whether the Company asks for it, and what the engine
+holds:
+
+```sh
+kubectl get company acme -o jsonpath='{.spec.hold}{"\n"}{.status.hold}{"\n"}'
+kubectl get company acme -o jsonpath='{.status.conditions[?(@.type=="HoldApplied")]}'
+```
+
+- **`spec.hold` is set:** whatever manages the Company holds it on purpose.
+  Remove `spec.hold` to lift it; `HoldApplied` turns `True` with `NotHeld`
+  once the engine holds nothing.
+- **`spec.hold` is not set and `status.hold` is:** the operator has not
+  looked since the hold was written by other means. It lifts it at its
+  next look, within five minutes; `HoldPending` says why a look failed.
+
+See [Holding the company](../concepts/runtime.md#holding-the-company).
 
 ## Read what the engine is worth telling you
 

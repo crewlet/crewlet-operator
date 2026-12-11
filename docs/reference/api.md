@@ -1294,6 +1294,69 @@ _Appears in:_
 | `artifactsBaseURL` _string_ | artifactsBaseURL is where a browser reaches the artifact origin,<br />ahead of the class's artifacts route: a tunnel, or http://localhost:8082<br />for a browser that port-forwards it. Crewlet's api.artifacts.external_url;<br />changing it restarts the data pod. https, or http on localhost or<br />127.x.x.x; \{artifact\} at the start of the host gives each artifact a host<br />of its own. It may not be the dashboard's or the public listener's<br />origin, nor a parent of either's host (RuntimeReady=False AddressRefused). |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
 
+#### CompanyHold
+
+
+
+CompanyHold stops new work across a company while the work already running
+finishes: Crewlet's hold on the engine's limits record (operate.hold),
+which the operator writes through the operate grant (the class's
+spec.operate), with a notice that tells every member why in the same write.
+While it is set no node starts a new turn: a seat's mail waits on its inbox,
+a scheduled run that comes due is skipped, and the Dashboard Assistant
+answers no new question. Removing it lifts the hold, and the work that
+waited starts.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [CompanySpec](#companyspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `reason` _[CompanyHoldReason](#companyholdreason)_ | reason is why the company is held, which the engine names in its<br />refusals and the notice's kind carries: the hold's reason<br />(maintenance, limit, billing or general). Changing it keeps when the<br />company was first held. |  | Enum: [Maintenance Limit Billing General] <br />Required: \{\} <br /> |
+| `message` _string_ | message is what the company's members read on the dashboard while<br />the company is held: the body of the operator's notice beside the<br />hold. Unset, the notice says that running work finishes and nothing<br />new starts until the hold is lifted. At most 160 characters, which<br />the engine stores within a notice's 1000 bytes however they are<br />escaped. |  | MaxLength: 160 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+
+
+#### CompanyHoldReason
+
+_Underlying type:_ _string_
+
+CompanyHoldReason is why a company is held.
+
+_Validation:_
+- Enum: [Maintenance Limit Billing General]
+
+_Appears in:_
+- [CompanyHold](#companyhold)
+
+| Field | Description |
+| --- | --- |
+| `Maintenance` | HoldMaintenance is maintenance of whatever runs the engine.<br /> |
+| `Limit` | HoldLimit is a limit the company reached, such as a spending limit.<br /> |
+| `Billing` | HoldBilling is a billing problem, such as a declined payment.<br /> |
+| `General` | HoldGeneral is any other reason.<br /> |
+
+
+#### CompanyHoldStatus
+
+
+
+CompanyHoldStatus is the hold the engine reports on its limits record.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [CompanyStatus](#companystatus)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `reason` _string_ | reason is the engine's hold reason in this API's spelling: Maintenance,<br />Limit, Billing or General, or the engine's own word, capitalized, for<br />a reason a later engine adds. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[A-Z][a-z0-9_]*$` <br />Required: \{\} <br /> |
+| `since` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | since is when the company was first held: the hold's since, which<br />the engine keeps while a hold stays, whatever its reason becomes. |  | Required: \{\} <br /> |
+
+
 #### CompanyIntegrationSettings
 
 
@@ -1478,6 +1541,7 @@ _Appears in:_
 | `runtime` _[CompanyRuntime](#companyruntime)_ | runtime is the company's bounded overrides of its class. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `objects` _[CompanyObjects](#companyobjects)_ | objects is the company's own access to its class's object store. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `boxLimit` _[BoxLimit](#boxlimit)_ | boxLimit caps the company's box pods for as long as whoever sets it<br />renews it, where the class sets spec.boxPods: a number of box pods<br />the boxes quota admits at once, and a lease past which the quota<br />admits no new box pod (BoxesOpen). It narrows what the class's boxes<br />quota allows and can never widen it. Unset, the class's quota alone<br />bounds the boxes. |  | Optional: \{\} <br /> |
+| `hold` _[CompanyHold](#companyhold)_ | hold stops new work across the company while the work already running<br />finishes, and tells its members why on the dashboard, where the class<br />sets spec.operate and the engine announces operate.hold (HoldApplied).<br />Removing it lifts the hold. The operator owns the engine's hold: a<br />hold written on the engine's limits record by any other means is<br />brought back to this field. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `suspend` _boolean_ | suspend stops the engine and keeps its data volumes; setting it back<br />to false starts it again. It takes effect whatever else is wrong with<br />the Company, even while it is not Accepted. Meanwhile the Company<br />reports Ready=False with the reason Suspended, and vendors keep<br />delivering webhooks, some disabling a subscription after a long run of<br />failed deliveries. |  | Optional: \{\} <br /> |
 | `deletionPolicy` _[DeletionPolicy](#deletionpolicy)_ | deletionPolicy is what happens to the data volumes when the Company is<br />deleted. With Retain the keyring Secret is kept as well, since the<br />volumes cannot be read without it. | Retain | Enum: [Retain Delete] <br />Optional: \{\} <br /> |
 
@@ -1496,7 +1560,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Ready (the summary), Accepted, RuntimeReady,<br />SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and<br />EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported,<br />BackupCurrent and BoxesOpen, which it does not. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Ready (the summary), Accepted, RuntimeReady,<br />SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and<br />EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported,<br />BackupCurrent, BoxesOpen and HoldApplied, which it does not. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 | `observedGeneration` _integer_ | observedGeneration is the metadata.generation this status describes. |  | Minimum: 1 <br />Optional: \{\} <br /> |
 | `engine` _[EngineStatus](#enginestatus)_ | engine is what runs the company. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `topology` _[TopologyStatus](#topologystatus)_ | topology is the state of the company's pods. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -1505,6 +1569,7 @@ _Appears in:_
 | `apiAccessSecretRef` _[SecretReference](#secretreference)_ | apiAccessSecretRef names the Secret, in the Company's namespace, that<br />holds a bearer token for the engine's API under the key token<br />(APIAccessTokenKey) and the API's in-cluster base URL under the key<br />url (APIAccessURLKey). It is for the company's consumers (a control<br />plane, a dashboard); the operator uses a token of its own, so revoking<br />this one never locks the operator out. Unset where the class's<br />spec.accessToken is None, which publishes no token.<br />The token holds Crewlet's admin grant, which takes in every app, so<br />whoever holds it can rewrite the company document where the operator<br />does not manage it, reveal every value in the engine's secret store<br />(the class's platform model keys included: it is a deployment's own<br />token, not a person's machine token, which Crewlet refuses a reveal),<br />and invite or create the company's people. Grant read on this Secret<br />only to whoever may do that, by resourceNames: read on every Secret of<br />the namespace also exposes <company>-api-tokens, <company>-keyring and<br /><company>-bootstrap. |  | Optional: \{\} <br /> |
 | `apiTokens` _[APITokensStatus](#apitokensstatus)_ | apiTokens are the API tokens the engine's data pods admit, by id and SHA-256, never the value.<br />Only the operator writes it, and it decides from it whether a withdrawn token still opens the<br />engine (RuntimeReady=False, AccessTokenWithdrawn). |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `usageTotals` _[UsageTotalsStatus](#usagetotalsstatus)_ | usageTotals is the company's cumulative usage, as the engine last<br />answered GET /operate/v1/usage/totals to the operator, so that a reader<br />gets it from the Company rather than from the engine. The operator asks<br />every few minutes, only where the class sets spec.operate and the engine<br />announces the operate.usage_totals feature, and copies the answer<br />whole; an answer it could not read leaves the last one here<br />(UsageTotalsReported says why). Within one source and epoch no total<br />here ever decreases. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `hold` _[CompanyHoldStatus](#companyholdstatus)_ | hold is the company's hold as the engine last reported it on its<br />limits record to the operator, where it holds the company; unset where<br />it holds nothing or the operator has not read a hold. HoldApplied says<br />whether it is the one spec.hold asks for. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `backup` _[BackupStatus](#backupstatus)_ | backup is what became of the company's scheduled backups, where its<br />class sets spec.backup: when the operator last asked for one, when<br />the newest one taken and the newest one shipped were taken, and the<br />last failure. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 
 
