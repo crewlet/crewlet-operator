@@ -60,6 +60,7 @@ providers:
     commit_attribution: false
     default_run_in: direct
     local:
+      kept_boxes_max_bytes: 10737418240
       state_dir: /var/lib/crewlet-sandboxes
 roles:
 - goal: Ship the changes the team files.

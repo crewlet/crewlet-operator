@@ -1457,14 +1457,14 @@ const (
 	// window of their own, which a bucket more does not widen, and
 	// (*KubeBoxes).pod builds the same box pod.
 	kubernetesBrowserRead = "v1.1.1-0.20261206103356-2a79ddab4007"
-	// kubernetesBoxSizeRead is crewlet's 088b433090 (crewlet/crewlet#2365),
-	// where a kubernetes box requests what its seat's last boxes used, within
-	// default_size and ceiling, and its pod carries the seat's agent id as
-	// crewlet.ai/box-seat, as docs/reference/box-pods.md names both. The box
-	// pods policy reads neither. buildSandbox hands the backend the fleet store
-	// that keeps those uses, and positionsHolding declares their class, a small
-	// value no boot lists, so no boot window the operator counts moves.
-	kubernetesBoxSizeRead = "v1.1.1-0.20261206144635-088b43309050"
+	// keptBoxesRead is crewlet#2524's engine, where a direct or container box
+	// is kept after its turn for its conversation's next turn, on state_dir's
+	// disk, within providers.sandbox.local.kept_boxes_max_bytes, and the node
+	// keeps keptFreeFloor of that disk free of kept boxes, read from statfs:
+	// on an engine pod the node's disk, not the sandboxes emptyDir's limit.
+	// buildSandbox hands the backend the budget; keptBoxesBudget renders it
+	// from the limit.
+	keptBoxesRead = "v0.1.1-0.20261211004626-1c4a75885ba4"
 	// boxMemoryRead is crewlet's 3113825d04 (crewlet/crewlet#2418), where a
 	// launch into a cell sharing its node's memory is weighed against the
 	// node's box line and does not continue a session heavier than the whole
@@ -1526,6 +1526,10 @@ const (
 // seatAccess is every operator file that copies a vendor's fixed set of what
 // a seat may hold: the Seat API, which offers and refuses it, the render,
 // which writes it in the vendor's identifiers, and the guide that lists it.
+// keptBoxesCopies are the operator files that render the kept boxes' budget
+// from an engine pod's sandboxes limit, or say how.
+var keptBoxesCopies = []string{"internal/render/keptboxes.go", engineClassGo, runtimeMd}
+
 var seatAccess = []string{seatTypesGo, "internal/render/org.go", renderEnumsGo, integrationsMd}
 
 // adr0008Md is the record of where a seat's executor runs, and
@@ -2092,10 +2096,50 @@ var mirrored = []mirror{
 			"alone, with its default_run_in as the cell of a run whose entry names none, its host_grace_seconds " +
 			"as how long a launching node may be gone before its runs are carried on, the default where it names " +
 			"none, its default_max_turns as every run's round cap, uncapped where it names none, its " +
-			"commit_attribution, on unless false, as whether every run's own commits credit Crewlet, and its " +
-			"setup steps as the setup every box is given; a company with no sandbox has none, and runs no executor",
-		digest: "3345a7f3e691ca7b8128db7a9d379324ca73a9ed43fcada7ca86410e582a8757",
-		read:   kubernetesBoxSizeRead,
+			"commit_attribution, on unless false, as whether every run's own commits credit Crewlet, its " +
+			"setup steps as the setup every box is given, and its local block's kept_boxes_max_bytes as the " +
+			"node's kept boxes' budget, 32 GiB where it names none; a company with no sandbox has none, and runs " +
+			"no executor",
+		digest: "d2ca172ab3cf2060888bbbd39f0bc6d33aec8dad1d42ff2824d217fe218d4613",
+		read:   keptBoxesRead,
+	},
+	{
+		file: "internal/sandbox/keptbox.go", name: "keptFreeFloor",
+		against: keptBoxesCopies,
+		decides: "a node keeps 5 GiB of its box disk, the largest box measured rounded up, free of kept boxes, read " +
+			"from the disk's free space, which on an emptyDir is the node's, so the render keeps it for each box " +
+			"a pod's seats may run at once",
+		digest: "737d5d19684b8b77485ff18a9a0620549e9995002847c9fb083042382d58f736",
+		read:   keptBoxesRead,
+	},
+	{
+		file: configSandboxGo, name: "MinKeptBoxesMaxBytes",
+		against: keptBoxesCopies,
+		decides: "kept_boxes_max_bytes takes 0 or at least 5 GiB, so a budget under it renders 0",
+		digest:  "b15129bd553904081f96a7a7e0cbdfeb8c0b25c9fa143cab3179491c8798cba8",
+		read:    keptBoxesRead,
+	},
+	{
+		file: configSandboxGo, name: "maxKeptBoxesMaxBytes",
+		against: keptBoxesCopies,
+		decides: "kept_boxes_max_bytes takes at most 16 TiB, so a larger limit renders 16 TiB",
+		digest:  "ac079ce73906bf09ce4a5c7d02b02e1cff7cc5e9005f28fe917607a4ebce6d37",
+		read:    keptBoxesRead,
+	},
+	{
+		file: configSandboxGo, name: "(*LocalSandbox).KeptBoxesBudget",
+		against: keptBoxesCopies,
+		decides: "kept_boxes_max_bytes is one budget every node of the company holds its kept boxes to, so the " +
+			"render writes the least of its engine pods'",
+		digest: "0fe36152d3fe1681d110f231d75516e9d0989a0b45a6f1e6f459159219accf62",
+		read:   keptBoxesRead,
+	},
+	{
+		file: "internal/org/role.go", name: "DefaultMaxConcurrentRuns",
+		against: keptBoxesCopies,
+		decides: "a seat whose maxConcurrentRuns is unset holds two runs, each in a box of its own, at once",
+		digest:  "fbe490f8a75bc52811944baeccd8450de318844ab6deb575fa3ea28934907210",
+		read:    keptBoxesRead,
 	},
 	{
 		file: "internal/config/sandbox.go", name: "(*SandboxProvider).MaxTurns",

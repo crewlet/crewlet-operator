@@ -171,10 +171,12 @@ type sandboxDoc struct {
 }
 
 // localSandboxDoc is Crewlet's local backend as the operator renders it: the
-// direct cell alone, with its boxes on the engine pod's sandboxes volume. Its
+// direct cell alone, with its boxes on the engine pod's sandboxes volume, and
+// the budget of the boxes kept there for their conversations' next turns. Its
 // other fields configure the container cell, which an engine pod cannot run.
 type localSandboxDoc struct {
-	StateDir string `json:"state_dir"`
+	StateDir          string `json:"state_dir"`
+	KeptBoxesMaxBytes *int64 `json:"kept_boxes_max_bytes,omitempty"`
 }
 
 type setupStepDoc struct {

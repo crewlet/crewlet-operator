@@ -173,34 +173,37 @@ func ScratchSizeLimitOf(class *resource.Quantity) resource.Quantity {
 // (SandboxDir) when its class does not: data.sandboxSizeLimit for a data
 // pod, seatPools.defaults.sandboxSizeLimit for a seat pod.
 //
-// The volume holds a box for each of the pod's seats' runs that has one: one
-// running for each agent seat at most, as a seat runs one at a time, and one
-// for each run parked on a person's question. A parked run does not hold its
-// seat, so the seat runs on and its next run gets a box of its own, while the
-// parked one's is kept, its processes stopped, until the run resumes on its
-// answer or its pause TTL expires (the Seat's pauseTTLSeconds, else the
-// Company's defaultPauseTTLSeconds, 1800 seconds unless set; 0 tears the box
-// down at once). A box holds the run's checkout, its harness's home and
-// temporary files, and whatever the run installs and builds there: a
-// language's module or package cache and a build tree come to a few GiB for
-// an ordinary project, and more for a large one. 20Gi lets several such boxes
-// live at once on one pod.
+// The volume holds a box for each of the pod's seats' runs that has one: up
+// to a seat's maxConcurrentRuns running for each agent seat, one for each
+// run parked on a person's question, and the boxes kept for their
+// conversations' next turns, within keptBoxesBudget. A parked run does not
+// hold its place, so the seat runs on and its next run gets a box of its
+// own, while the parked one's is kept, its processes stopped, until the run
+// resumes on its answer or its pause TTL expires (the Seat's
+// pauseTTLSeconds, else the Company's defaultPauseTTLSeconds, 1800 seconds
+// unless set; 0 tears the box down at once). A box holds the run's checkout,
+// its harness's home and temporary files, and whatever the run installs and
+// builds there: a language's module or package cache and a build tree come
+// to a few GiB for an ordinary project, and more for a large one. 20Gi lets
+// several such boxes live at once on one pod.
 //
 // It is a ceiling, not a reservation, which is why it errs high: an
 // emptyDir's limit takes nothing from the node until the boxes write it, so
 // a generous one costs nothing while they stay small, while one a run
 // reaches evicts the pod, with every run and turn on it (on a data pod, the
-// company's API too). What it guards against is a run that writes without
-// end inside its box, which it stops at its own pod rather than letting it
-// fill the node's disk under the pods beside it. It bounds the box alone: a
-// Direct run is not confined to it, and what the run writes elsewhere counts
-// against the volume it lands on, a path under /tmp named outright or the
-// engine's home against the pod's scratch volume (DefaultScratchSizeLimit),
-// and on a data pod anything under DataDir against the company's data
-// volume, which no emptyDir limit bounds. A class whose seats build large trees
-// raises it, and one that schedules by an ephemeral-storage request sizes
-// the request for it; the right figure for a tier is one measured on its
-// own workloads.
+// company's API too). Kept boxes are the exception: their budget is made
+// from the limit (keptBoxesBudget), and they fill it, so a larger limit
+// takes more of the node's disk. What it guards against is a run that writes
+// without end inside its box, which it stops at its own pod rather than
+// letting it fill the node's disk under the pods beside it. It bounds the
+// box alone: a Direct run is not confined to it, and what the run writes
+// elsewhere counts against the volume it lands on, a path under /tmp named
+// outright or the engine's home against the pod's scratch volume
+// (DefaultScratchSizeLimit), and on a data pod anything under DataDir
+// against the company's data volume, which no emptyDir limit bounds. A class
+// whose seats build large trees raises it, and one that schedules by an
+// ephemeral-storage request sizes the request for it; the right figure for a
+// tier is one measured on its own workloads.
 const DefaultSandboxSizeLimit = "20Gi"
 
 // SandboxSizeLimitOf is the limit of an engine pod's sandboxes volume: the
