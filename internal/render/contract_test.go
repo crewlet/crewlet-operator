@@ -218,12 +218,14 @@ func bootstrapEnv(doc *BootstrapDocument) map[string]string {
 // meanwhile may hold it, and nothing a contract test asks reaches it.
 func startDataPod(t *testing.T, in *BootstrapInput, env ...string) (*enginetest.Engine, *BootstrapDocument) {
 	t.Helper()
-	return startDataPodOn(t, in, 0, env...)
+	return startDataPodOn(t, in, 0, nil, env...)
 }
 
 // startDataPodOn is startDataPod with the public listener kept, on the
 // loopback interface at port public, unless public is 0.
-func startDataPodOn(t *testing.T, in *BootstrapInput, public int, env ...string) (*enginetest.Engine, *BootstrapDocument) {
+func startDataPodOn(
+	t *testing.T, in *BootstrapInput, public int, seed []byte, env ...string,
+) (*enginetest.Engine, *BootstrapDocument) {
 	t.Helper()
 	tierA, err := Bootstrap(in)
 	if err != nil {
@@ -233,7 +235,11 @@ func startDataPodOn(t *testing.T, in *BootstrapInput, public int, env ...string)
 	for name, value := range bootstrapEnv(tierA) {
 		pod = append(pod, name+"="+value)
 	}
-	e := enginetest.Start(t, enginetest.WithTierA(in.Tokens.Operator, in.Tokens.Access, func(port int, dir string) []byte {
+	var opts []enginetest.Option
+	if seed != nil {
+		opts = append(opts, enginetest.WithCompany(seed))
+	}
+	e := enginetest.Start(t, append(opts, enginetest.WithTierA(in.Tokens.Operator, in.Tokens.Access, func(port int, dir string) []byte {
 		var doc map[string]any
 		if err := yaml.Unmarshal(tierA.YAML, &doc); err != nil {
 			t.Fatal(err)
@@ -257,7 +263,7 @@ func startDataPodOn(t *testing.T, in *BootstrapInput, public int, env ...string)
 			t.Fatal(err)
 		}
 		return out
-	}, append(pod, env...)...))
+	}, append(pod, env...)...))...)
 	return e, tierA
 }
 
@@ -854,7 +860,7 @@ func TestContractWebhookPrefixIsThePublicListeners(t *testing.T) {
 	if err := listener.Close(); err != nil {
 		t.Fatal(err)
 	}
-	e, _ := startDataPodOn(t, bootstrapCases()[0].input(t), public)
+	e, _ := startDataPodOn(t, bootstrapCases()[0].input(t), public, nil)
 	deliver := func(base string) (int, string) {
 		t.Helper()
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, base+WebhookPrefix+"gitlab", strings.NewReader("{}"))
@@ -1218,6 +1224,41 @@ func TestContractNoAccessTokenOpensNothing(t *testing.T) {
 	}
 	if _, err := engine.New(e.URL, e.AccessToken).ActiveConfig(t.Context()); !errors.Is(err, engine.ErrUnauthorized) {
 		t.Errorf("ActiveConfig() with the access token = %v, want ErrUnauthorized", err)
+	}
+}
+
+// TestContractNoAdminTokensRunsThroughOperateAlone runs a data pod whose class
+// forbids admin tokens, as the operator renders it and with the company seed
+// its first boot imports: the engine starts with no API token, runs the
+// seeded company, issues the founder's invitation and answers its health
+// through the operate routes, and refuses every token it was handed.
+func TestContractNoAdminTokensRunsThroughOperateAlone(t *testing.T) {
+	in := forbiddenInput(t)
+	// The test calls from loopback, which the grant must hold.
+	in.Class.Spec.Operate.AllowedSources = []string{"127.0.0.0/8"}
+	// The operator holds no token for such an engine, and the harness
+	// waits on its probes alone.
+	in.Tokens = APITokens{}
+	seed := []byte("name: Acme\nroles:\n  - name: Founder\n    handle: " + testFounder.Seat + "\n    kind: human\n")
+	e, doc := startDataPodOn(t, in, 0, seed)
+	for _, token := range []string{testTokens.Operator, testTokens.Access} {
+		if bytes.Contains(doc.YAML, []byte(token)) {
+			t.Fatalf("the data pod's crewlet.yaml holds an API token:\n%s", doc.YAML)
+		}
+		if _, err := engine.New(e.URL, token).ActiveConfig(t.Context()); !errors.Is(err, engine.ErrUnauthorized) {
+			t.Errorf("ActiveConfig() with a token the operator holds = %v, want ErrUnauthorized", err)
+		}
+	}
+	op := engine.OperateOnly(engine.New(e.URL, testOperateCredential))
+	health, err := op.Health(t.Context())
+	if err != nil {
+		t.Fatalf("Health() through the operate routes: %v", err)
+	}
+	if !health.Configured || health.Identity != engine.IdentityUnclaimed {
+		t.Errorf("Health() = %+v, want the seeded company running with nobody joined yet", health)
+	}
+	if _, err := op.Fleet(t.Context()); err != nil {
+		t.Errorf("Fleet() through the operate routes: %v", err)
 	}
 }
 

@@ -198,6 +198,11 @@ type BootstrapInput struct {
 // api.public.external_url, so the render refuses it first.
 var ErrNoAddress = errors.New("a data pod's crewlet.yaml needs the addresses the engine is reached at")
 
+// ErrFounderSeedRequired is a data pod's Tier A asked for under a class that
+// forbids admin tokens with no founder seed: Crewlet refuses to start a node
+// that serves the API, admits no token and seeds nobody.
+var ErrFounderSeedRequired = errors.New("an engine that admits no API token needs a founder seed")
+
 // ErrSignInNotAcknowledged is a data pod's Tier A asked for with a class that
 // lets people sign in with a password alone (spec.signIn.secondFactor
 // Optional), an address the engine is reached at that is not on loopback, and
@@ -385,13 +390,23 @@ func PublishesAccessToken(class *v1alpha1.EngineClass) bool {
 	return class.Spec.AccessToken != v1alpha1.AccessTokenNone
 }
 
+// AdminTokensForbidden reports whether a class's engines may hold no admin
+// token at all (spec.adminTokens Forbidden).
+func AdminTokensForbidden(class *v1alpha1.EngineClass) bool {
+	return class.Spec.AdminTokens == v1alpha1.AdminTokensForbidden
+}
+
 // apiTokensOf is api.auth.tokens for the engine image given: the operator's own,
 // and the access token where the class publishes one. Each is written as its
 // SHA-256 alone wherever the engine reads that (KeyTokenSHA256), so the file
 // opens nothing, and as the token itself only for an older engine. A class
 // that publishes none never falls back: its engine is refused before then
-// (the controller's digestTokensRefusal).
+// (the controller's digestTokensRefusal). A class that forbids admin tokens
+// gets none.
 func apiTokensOf(class *v1alpha1.EngineClass, tokens APITokens, image string) []apiTokenDoc {
+	if AdminTokensForbidden(class) {
+		return nil
+	}
 	byDigest := EngineReads(image, KeyTokenSHA256)
 	token := func(id, value string) apiTokenDoc {
 		if byDigest {
@@ -552,7 +567,7 @@ func ArtifactsOpen(address string) bool { return artifactsOf(address) != nil }
 // a class that says nothing about sign-in restarts no data pod.
 type apiAuthDoc struct {
 	Admin          string        `json:"admin"`
-	Tokens         []apiTokenDoc `json:"tokens"`
+	Tokens         []apiTokenDoc `json:"tokens,omitempty"`
 	CompanyWriters []string      `json:"company_writers,omitempty"`
 	AllowedOrigins []string      `json:"allowed_origins,omitempty"`
 	Limits         *apiLimitsDoc `json:"limits,omitempty"`
@@ -864,6 +879,9 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 	if err != nil {
 		return nil, err
 	}
+	if AdminTokensForbidden(in.Class) && in.Founder == nil {
+		return nil, fmt.Errorf("%w: EngineClass %s", ErrFounderSeedRequired, in.Class.Name)
+	}
 	founder, err := founderOf(in.Founder, in.OperateCredential)
 	if err != nil {
 		return nil, err
@@ -892,7 +910,7 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 			Auth: &apiAuthDoc{
 				Admin:          adminServe,
 				Tokens:         apiTokensOf(in.Class, in.Tokens, in.Engine),
-				CompanyWriters: companyWriters(ManagementPolicyOf(in.Company)),
+				CompanyWriters: companyWriters(in.Class, ManagementPolicyOf(in.Company)),
 				AllowedOrigins: in.AllowedOrigins,
 				Limits:         signInLimits(signIn),
 				AcceptInsecure: acknowledged,
@@ -1151,8 +1169,10 @@ func encodeBootstrap(doc *bootstrapDoc, env []corev1.EnvVar, files []BootstrapFi
 // The engine reads Tier A only at start, so a change of policy is a change
 // of the bootstrap Secret, whose hash rolls the data pod: the new list holds
 // from the restart on.
-func companyWriters(policy v1alpha1.ManagementPolicy) []string {
-	if policy == v1alpha1.ManagementPolicyEnforce {
+func companyWriters(class *v1alpha1.EngineClass, policy v1alpha1.ManagementPolicy) []string {
+	// Without an admin token there is no writer to name: the company's
+	// people own the document.
+	if policy == v1alpha1.ManagementPolicyEnforce && !AdminTokensForbidden(class) {
 		return []string{TokenOperator}
 	}
 	return nil

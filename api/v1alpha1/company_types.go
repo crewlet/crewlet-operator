@@ -2209,6 +2209,13 @@ type APITokensStatus struct {
 	// +kubebuilder:validation:MaxItems=8
 	Template []TokenDigest `json:"template,omitempty"`
 
+	// templateWritten is true once template records a crewlet.yaml the
+	// operator wrote, which under a class that forbids admin tokens admits
+	// none. Until then an empty template is one the operator cannot vouch
+	// for, and the engine is stopped under a class that withdraws a token.
+	// +optional
+	TemplateWritten *bool `json:"templateWritten,omitempty"`
+
 	// previous are the tokens of an earlier crewlet.yaml that a data pod not
 	// yet rolled onto the template may still admit. Empty once every data
 	// pod runs the template; never cut short (RuntimeReady=False, TokenRecordFull).

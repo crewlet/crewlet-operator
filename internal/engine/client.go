@@ -81,6 +81,9 @@ type Client struct {
 	// operate, when set, reads the engine's health, fleet and integrations
 	// through its operate routes (ReadingThrough).
 	operate *Client
+	// operateOnly refuses every call this client would send itself
+	// (OperateOnly): it holds no credential but op's, for the operate routes.
+	operateOnly bool
 }
 
 // ReadingThrough returns a copy of c that reads the engine's health, fleet and
@@ -91,6 +94,13 @@ func (c *Client) ReadingThrough(op *Client) *Client {
 	through := *c
 	through.operate = op
 	return &through
+}
+
+// OperateOnly returns a client that holds no admin token: it reads the
+// engine's health, fleet and integrations through the operate routes with op,
+// and refuses every other call with ErrNoAdminToken before sending it.
+func OperateOnly(op *Client) *Client {
+	return &Client{baseURL: op.baseURL, http: op.http, operate: op, operateOnly: true}
 }
 
 // operatePrefix is the path of version 1 of the engine's operate routes.
@@ -1113,6 +1123,9 @@ func (c *Client) call(ctx context.Context, r request, want int, out any) error {
 // Every error it returns names the method and path and never the body, which
 // for WriteSecret and PutSecrets is a credential.
 func (c *Client) roundTrip(ctx context.Context, r request) (*response, error) {
+	if c.operateOnly {
+		return nil, fmt.Errorf("%s %s: %w", r.method, r.path, ErrNoAdminToken)
+	}
 	target, err := url.Parse(c.baseURL + r.path)
 	if err != nil {
 		return nil, fmt.Errorf("engine URL %q: %w", c.baseURL, err)

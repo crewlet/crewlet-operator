@@ -66,6 +66,10 @@ type InClusterEngines struct {
 func (e *InClusterEngines) Engine(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 ) (*engine.Client, error) {
+	if render.AdminTokensForbidden(class) {
+		// The one way to an admin token, closed: no reconcile can reach one.
+		return nil, fmt.Errorf("EngineClass %s forbids admin tokens: %w", class.Name, engine.ErrNoAdminToken)
+	}
 	tokens := &corev1.Secret{}
 	ref, err := e.operatorSecret(ctx, c, class, apiTokensSecretName(c), tokens)
 	if err != nil {

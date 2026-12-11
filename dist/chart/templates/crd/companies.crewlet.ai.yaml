@@ -2144,6 +2144,13 @@ spec:
                     maxItems: 8
                     type: array
                     x-kubernetes-list-type: atomic
+                  templateWritten:
+                    description: |-
+                      templateWritten is true once template records a crewlet.yaml the
+                      operator wrote, which under a class that forbids admin tokens admits
+                      none. Until then an empty template is one the operator cannot vouch
+                      for, and the engine is stopped under a class that withdraws a token.
+                    type: boolean
                 type: object
               backup:
                 description: |-

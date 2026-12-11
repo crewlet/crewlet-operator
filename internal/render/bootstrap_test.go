@@ -70,6 +70,9 @@ type bootstrapCase struct {
 	// accessToken is the class's spec.accessToken, which a case rendered
 	// from another's input gives that input's class.
 	accessToken v1alpha1.AccessTokenPolicy
+	// adminTokens is the class's spec.adminTokens, which a case rendered
+	// from another's input gives that input's class.
+	adminTokens v1alpha1.AdminTokensPolicy
 	// operate is the class's operate grant, which a case rendered from
 	// another's input gives that input's class, with testOperateCredential.
 	operate []string
@@ -184,6 +187,13 @@ func bootstrapCases() []bootstrapCase {
 			name: caseNoAccessToken, from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
 			founder: &testFounder, accessToken: v1alpha1.AccessTokenNone,
 		},
+		// A class that forbids admin tokens: the engine admits no token and
+		// its first person comes from the founder seed alone.
+		{
+			name: caseNoAdminTokens, from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
+			founder: &testFounder, accessToken: v1alpha1.AccessTokenNone, adminTokens: v1alpha1.AdminTokensForbidden,
+			operate: testOperateSources,
+		},
 		// A class that grants the operator the operate routes.
 		{
 			name: caseOperate, from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
@@ -234,6 +244,9 @@ var testFounder = FounderInvitation{
 // caseNoAccessToken is the bootstrap case whose class publishes no access
 // token.
 const caseNoAccessToken = "no-access-token"
+
+// caseNoAdminTokens is the bootstrap case whose class forbids admin tokens.
+const caseNoAdminTokens = "no-admin-tokens"
 
 // caseOperate is the bootstrap case whose class grants the operate routes.
 const caseOperate = "operate"
@@ -297,6 +310,9 @@ func (c *bootstrapCase) input(t *testing.T) *BootstrapInput {
 	}
 	if c.accessToken != "" {
 		in.Class.Spec.AccessToken = c.accessToken
+	}
+	if c.adminTokens != "" {
+		in.Class.Spec.AdminTokens = c.adminTokens
 	}
 	if c.platformMail {
 		in.PlatformMail = testPlatformMail()
@@ -564,7 +580,10 @@ func TestBootstrapServesAdminToBothTokens(t *testing.T) {
 				}
 			}
 			want := []string{TokenOperator, TokenAccess}
-			if !PublishesAccessToken(c.input(t).Class) {
+			switch class := c.input(t).Class; {
+			case AdminTokensForbidden(class):
+				want = want[:0]
+			case !PublishesAccessToken(class):
 				want = want[:1]
 			}
 			if !slices.Equal(ids, want) {

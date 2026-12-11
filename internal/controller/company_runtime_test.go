@@ -50,6 +50,9 @@ const supplierKind = "ConfigMap"
 // operatorNamespace stands for the namespace the operator runs in.
 const operatorNamespace = "crewlet-system"
 
+// nimbusFounder is the address of the founder seeds the runtime tests write.
+const nimbusFounder = "founder@nimbus.example"
+
 // operatorPodLabels stand for the labels of the operator's pods.
 var operatorPodLabels = map[string]string{"app.kubernetes.io/name": "crewlet-operator"}
 
@@ -298,13 +301,18 @@ var _ = Describe("Company runtime", func() {
 	expectedBootstrap := func(company *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) *render.BootstrapDocument {
 		GinkgoHelper()
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(class), class)).To(Succeed())
-		keyring, tokens := &corev1.Secret{}, &corev1.Secret{}
+		keyring := &corev1.Secret{}
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: company.Namespace, Name: keyringName}, keyring)).To(Succeed())
-		tokensKey := client.ObjectKey{Namespace: company.Namespace, Name: tokensName}
-		if !render.PublishesAccessToken(class) {
-			tokensKey = operatorSecretKey(company, operatorNamespace, tokensName)
+		// A class that forbids admin tokens has the engine given none.
+		var tokens *corev1.Secret
+		if !render.AdminTokensForbidden(class) {
+			tokens = &corev1.Secret{}
+			tokensKey := client.ObjectKey{Namespace: company.Namespace, Name: tokensName}
+			if !render.PublishesAccessToken(class) {
+				tokensKey = operatorSecretKey(company, operatorNamespace, tokensName)
+			}
+			Expect(k8sClient.Get(ctx, tokensKey, tokens)).To(Succeed())
 		}
-		Expect(k8sClient.Get(ctx, tokensKey, tokens)).To(Succeed())
 		var operate *corev1.Secret
 		if render.OperateGranted(class) {
 			operate = &corev1.Secret{}
@@ -1852,6 +1860,122 @@ var _ = Describe("Company runtime", func() {
 		})
 	})
 
+	Context("a class that forbids admin tokens", func() {
+		const (
+			seedSecret = "nimbus-founder"
+			// A fixed test link of no company, whose secret is bytes 0 to 31.
+			seedLink = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+		)
+		forbidden := func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.AccessToken = crewletaiv1alpha1.AccessTokenNone
+			c.Spec.AdminTokens = crewletaiv1alpha1.AdminTokensForbidden
+			c.Spec.Operate.AllowedSources = []string{operatorPods}
+			c.Spec.Engine.Image = engineImageV110
+		}
+		seeded := func(c *crewletaiv1alpha1.Company) {
+			c.Spec.Founder = crewletaiv1alpha1.FounderSeed{
+				Seat: seatFounder, InvitationSecretRef: crewletaiv1alpha1.SecretReference{Name: seedSecret},
+			}
+		}
+		BeforeEach(func() {
+			Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, &corev1.Namespace{Name: operatorNamespace}))).To(Succeed())
+			Expect(k8sClient.Create(ctx, &corev1.Secret{Namespace: namespace, Name: seedSecret, StringData: map[string]string{
+				crewletaiv1alpha1.FounderEmailKey:        nimbusFounder,
+				crewletaiv1alpha1.FounderInvitationIDKey: "01937b6a-2f4c-7d8e-9a1b-2c3d4e5f6a7b",
+				crewletaiv1alpha1.FounderSecretKey:       seedLink,
+			}})).To(Succeed())
+		})
+		// noAdminToken checks that no API tokens Secret exists, beside the
+		// engine or in the operator's namespace, and that the data pods'
+		// crewlet.yaml admits no token and boots from the company seed.
+		noAdminToken := func(company *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) {
+			GinkgoHelper()
+			absent(&corev1.Secret{}, tokensName)
+			absent(&corev1.Secret{}, accessName)
+			err := k8sClient.Get(ctx, operatorSecretKey(company, operatorNamespace, tokensName), &corev1.Secret{})
+			Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the operator keeps an API token (err=%v)", err)
+			bootstrap := &corev1.Secret{}
+			get(bootstrap, bootstrapName)
+			Expect(bootstrap.Data[configFile]).To(Equal(expectedBootstrap(company, class).YAML))
+			Expect(string(bootstrap.Data[configFile])).NotTo(ContainSubstring("tokens:"))
+			Expect(string(bootstrap.Data[configFile])).NotTo(ContainSubstring("company_writers:"))
+			pod := statefulSet().Spec.Template.Spec
+			Expect(pod.Containers[0].Args).To(ContainElements(companySeedFlag, companySeedDir+"/"+companySeedFile))
+			Expect(pod.Volumes).To(ContainElement(HaveField("VolumeSource.Secret.SecretName",
+				companySeedSecretName(company))))
+			Expect(company.Status.APITokens.Template).To(BeEmpty())
+			Expect(company.Status.APITokens.TemplateWritten).To(HaveValue(BeTrue()))
+		}
+
+		It("holds a Company with no founder seed, and mints, stores and mounts no admin token for one with it", func() {
+			class := newClass(forbidden)
+			company := reconciled(newCompany(class.Name))
+			runtimeReady := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonFounderSeedRequired))
+			Expect(runtimeReady.Message).To(ContainSubstring("set spec.founder"))
+			absent(&appsv1.StatefulSet{}, dataName)
+
+			updateCompany(company, seeded)
+			company = reconciled(company)
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonPodsNotReady))
+			noAdminToken(company, class)
+			Expect(company.Status.APIAccessSecretRef.Name).To(BeEmpty())
+		})
+
+		It("withdraws the operator's token when a running class forbids admin tokens, and mints it again when it allows them", func() {
+			class := newClass(func(c *crewletaiv1alpha1.EngineClass) {
+				c.Spec.Operate.AllowedSources = []string{operatorPods}
+				c.Spec.Engine.Image = engineImageV110
+			})
+			company := reconciled(newCompany(class.Name, seeded))
+			before := &corev1.Secret{}
+			get(before, tokensName)
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)))
+
+			By("forbidding them: the template admits none, and the earlier tokens are recorded while a pod may run them")
+			updateClass(class, forbidden)
+			company = reconciled(company)
+			noAdminToken(company, class)
+			ids := make([]string, 0, len(company.Status.APITokens.Previous))
+			for _, t := range company.Status.APITokens.Previous {
+				ids = append(ids, t.ID)
+			}
+			Expect(ids).To(ConsistOf(render.TokenOperator, render.TokenAccess))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)), "a template that admits no token runs")
+			Expect(company.Status.APIAccessSecretRef.Name).To(BeEmpty())
+
+			By("allowing them again: a fresh operator token, and no seed")
+			updateClass(class, func(c *crewletaiv1alpha1.EngineClass) {
+				c.Spec.AdminTokens = crewletaiv1alpha1.AdminTokensAllowed
+				c.Spec.AccessToken = crewletaiv1alpha1.AccessTokenPublish
+			})
+			company = reconciled(company)
+			after := &corev1.Secret{}
+			get(after, tokensName)
+			Expect(after.Data[render.TokenOperator]).NotTo(Equal(before.Data[render.TokenOperator]))
+			Expect(company.Status.APITokens.Template).To(HaveLen(2))
+			pod := statefulSet().Spec.Template.Spec
+			Expect(pod.Containers[0].Args).NotTo(ContainElement(companySeedFlag))
+			Expect(pod.Volumes).NotTo(ContainElement(HaveField("Name", companySeedVolume)))
+		})
+
+		It("stops an engine whose template it cannot vouch for, as after an upgrade", func() {
+			class := newClass(forbidden)
+			company := reconciled(newCompany(class.Name, seeded))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(1)))
+			// As after an upgrade: the class recorded, its template not.
+			company.Status.APITokens = crewletaiv1alpha1.APITokensStatus{ClassName: class.Name}
+			Expect(k8sClient.Status().Update(ctx, company)).To(Succeed())
+			updateCompany(company, func(c *crewletaiv1alpha1.Company) {
+				c.Spec.Founder.InvitationSecretRef.Name = missingSeed
+			})
+			company = reconciled(company)
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).
+				To(Equal(crewletaiv1alpha1.ReasonAccessTokenWithdrawn))
+			Expect(*statefulSet().Spec.Replicas).To(Equal(int32(0)))
+		})
+	})
+
 	Context("the founder seed", func() {
 		const (
 			founderSecret = "nimbus-founder"
@@ -1875,7 +1999,7 @@ var _ = Describe("Company runtime", func() {
 			absent(&appsv1.StatefulSet{}, dataName)
 
 			Expect(k8sClient.Create(ctx, &corev1.Secret{Namespace: namespace, Name: founderSecret, StringData: map[string]string{
-				crewletaiv1alpha1.FounderEmailKey: "founder@nimbus.example", crewletaiv1alpha1.FounderInvitationIDKey: linkID,
+				crewletaiv1alpha1.FounderEmailKey: nimbusFounder, crewletaiv1alpha1.FounderInvitationIDKey: linkID,
 				crewletaiv1alpha1.FounderSecretKey: linkSecret,
 			}})).To(Succeed())
 			company = reconciled(company)
@@ -1891,7 +2015,7 @@ var _ = Describe("Company runtime", func() {
 		It("waits for an empty key, and drops api.auth.founder when the seed is removed", func() {
 			class := newClass()
 			seed := &corev1.Secret{Namespace: namespace, Name: founderSecret, StringData: map[string]string{
-				crewletaiv1alpha1.FounderEmailKey: "founder@nimbus.example", crewletaiv1alpha1.FounderInvitationIDKey: linkID,
+				crewletaiv1alpha1.FounderEmailKey: nimbusFounder, crewletaiv1alpha1.FounderInvitationIDKey: linkID,
 				crewletaiv1alpha1.FounderSecretKey: "",
 			}}
 			Expect(k8sClient.Create(ctx, seed)).To(Succeed())
@@ -1931,7 +2055,7 @@ var _ = Describe("Company runtime", func() {
 			Expect(runtimeReady.Message).To(ContainSubstring("its email is not a bare email address"))
 			Expect(runtimeReady.Message).To(ContainSubstring("its secret is not 32 random bytes"))
 			Expect(runtimeReady.Message).NotTo(ContainSubstring("too-short"))
-			Expect(runtimeReady.Message).NotTo(ContainSubstring("founder@nimbus.example"))
+			Expect(runtimeReady.Message).NotTo(ContainSubstring(nimbusFounder))
 			absent(&appsv1.StatefulSet{}, dataName)
 		})
 	})

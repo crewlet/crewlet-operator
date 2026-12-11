@@ -95,6 +95,7 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `className` _string_ | className is the EngineClass the template's crewlet.yaml was written<br />under. Withdrawal is judged by its mode while the Company is not<br />accepted, whatever spec.engineClassName names then. |  | MaxLength: 253 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `template` _[TokenDigest](#tokendigest) array_ | template are the tokens of the crewlet.yaml the operator last wrote<br />into the data pods' template. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
+| `templateWritten` _boolean_ | templateWritten is true once template records a crewlet.yaml the<br />operator wrote, which under a class that forbids admin tokens admits<br />none. Until then an empty template is one the operator cannot vouch<br />for, and the engine is stopped under a class that withdraws a token. |  | Optional: \{\} <br /> |
 | `previous` _[TokenDigest](#tokendigest) array_ | previous are the tokens of an earlier crewlet.yaml that a data pod not<br />yet rolled onto the template may still admit. Empty once every data<br />pod runs the template; never cut short (RuntimeReady=False, TokenRecordFull). |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 
 
@@ -357,6 +358,25 @@ _Appears in:_
 | `enabled` _boolean_ | enabled is whether the seat may reach AdSense. False takes its access<br />away at once. Crewlet's `enabled`. |  | Required: \{\} <br /> |
 | `level` _[AdSenseLevel](#adsenselevel)_ | level is what the seat may do in each of its accounts. Unset is Read.<br />Crewlet's `level`. |  | Enum: [Read Operate Administer] <br />Optional: \{\} <br /> |
 | `accounts` _string array_ | accounts are the AdSense publisher IDs the seat may reach, such as<br />pub-1234567890123456, each within the AdSense Integration's accounts<br />where it lists them: Crewlet refuses another, which the engine's dry<br />run reports as Invalid on the Seat. Required while the seat is on. At<br />most 50, the Integration's own bound, held here where it lists none.<br />Crewlet's `accounts`. |  | MaxItems: 50 <br />items:MaxLength: 20 <br />items:MinLength: 20 <br />items:Pattern: `^pub-[0-9]\{16\}$` <br />Optional: \{\} <br /> |
+
+
+#### AdminTokensPolicy
+
+_Underlying type:_ _string_
+
+AdminTokensPolicy is whether a class's companies' engines may hold an API
+token with Crewlet's admin grant at all.
+
+_Validation:_
+- Enum: [Allowed Forbidden]
+
+_Appears in:_
+- [EngineClassSpec](#engineclassspec)
+
+| Field | Description |
+| --- | --- |
+| `Allowed` | AdminTokensAllowed gives each engine the operator's own admin token, and<br />the access token where spec.accessToken publishes one.<br /> |
+| `Forbidden` | AdminTokensForbidden mints, stores and mounts no admin token: the engine<br />admits no API token, and the operator reaches it through the operate<br />routes alone.<br /> |
 
 
 #### AnswerFormat
@@ -2063,6 +2083,7 @@ _Appears in:_
 | `dictation` _[DictationSettings](#dictationsettings)_ | dictation is how each company's data pod serves voice dictation.<br />Unset, it serves it on Crewlet's defaults. The engine reads it only at<br />start, so a change restarts each company's data pod. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `operate` _[OperateSettings](#operatesettings)_ | operate grants the operator each company engine's operate routes:<br />Crewlet's Tier A operate block. Unset, the engine serves no operate<br />route. The engine reads it only at start, so a change restarts each<br />company's data pod. |  | Optional: \{\} <br /> |
 | `accessToken` _[AccessTokenPolicy](#accesstokenpolicy)_ | accessToken is whether each company's engine gets a token for its<br />consumers beside the operator's own: Publish, the default, mints one<br />and publishes it with the API's address in the Secret the Company's<br />status.apiAccessSecretRef names; None mints and publishes none, so no<br />bearer token but the operator's opens the engine's API, and the<br />company's first person comes from its founder seed (spec.founder).<br />The operator then reads each engine's health, fleet and integrations<br />through the operate routes, so None needs spec.operate. Crewlet's<br />api.auth.tokens. A change restarts each company's data pod. | Publish | Enum: [Publish None] <br />Optional: \{\} <br /> |
+| `adminTokens` _[AdminTokensPolicy](#admintokenspolicy)_ | adminTokens is whether each company's engine may hold an admin token.<br />Allowed, the default, gives it the operator's own. Forbidden mints,<br />stores and mounts none, so no credential the operator holds opens the<br />company's document, secret store or people: Crewlet's api.auth.tokens<br />is empty and the company's first person comes from its founder seed<br />(spec.founder), which a Company under such a class must set. The<br />operator reads status and health and runs backups and limits through<br />the operate routes alone, and hands the engine the rendered document<br />only as the seed its first boot imports (Crewlet's run -company);<br />from then on the company's people own the document and its secret<br />store, whatever the Company's managementPolicy says, and the operator<br />pauses no seat. Forbidden needs accessToken None. A change restarts<br />each company's data pod. | Allowed | Enum: [Allowed Forbidden] <br />Optional: \{\} <br /> |
 | `keyring` _[KeyringSettings](#keyringsettings)_ | keyring is where each company's engine keyring is kept. Unset, or<br />source Secret, it is the Secret <company>-keyring holding the keys,<br />which the operator renders into the engine's crewlet.yaml (Crewlet's<br />secrets.keys). Source Vault keeps each key only as Vault transit<br />ciphertext, which the engine unwraps at start (Crewlet's<br />secrets.vault). The engine reads it only at start, so a change<br />restarts each company's pods. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `backup` _[BackupSettings](#backupsettings)_ | backup has the operator take each company's backups on a schedule<br />through the operate routes, so it needs spec.operate, and hand each one<br />to the shipper it names, which moves it off the engine's node. Each<br />Company reports how old its newest shipped backup is (status.backup,<br />BackupCurrent). Unset, the operator takes none. |  | Optional: \{\} <br /> |
 

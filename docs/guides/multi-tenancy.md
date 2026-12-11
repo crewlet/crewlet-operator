@@ -389,6 +389,15 @@ a founder seed
 ([A class that publishes no access
 token](../concepts/runtime.md#a-class-that-publishes-no-access-token)).
 
+A class can also forbid admin tokens (`spec.adminTokens: Forbidden`, beside
+`accessToken: None`): the engine then admits no API token, the operator
+reaches it through the operate routes alone, and a platform that runs many
+companies holds no credential that opens any company's work, secrets or
+people. Each Company then needs a founder seed, its document is handed to the
+engine's first boot as a seed, and the company's people own it from then on
+([A class that forbids admin
+tokens](../concepts/runtime.md#a-class-that-forbids-admin-tokens)).
+
 Or seed the first person with the Company, so that bringing them in uses no
 token at all: mint the invitation link's id and secret, write them and the
 person's address into a Secret in the tenant's namespace, and name it in the

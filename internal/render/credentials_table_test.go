@@ -297,7 +297,8 @@ var credentialPositions = []credentialPosition{
 			"where the class's `accessToken` is `Publish`, and only for an engine older than v1.1.0: a later engine is " +
 			"given each as `api.auth.tokens[].token_sha256`, its SHA-256 alone ([Rendered for the engine it " +
 			"runs](company-document.md#rendered-for-the-engine-it-runs)). Where it is `None`, the operator's token is " +
-			"kept in the operator's own namespace and given as its SHA-256 alone"},
+			"kept in the operator's own namespace and given as its SHA-256 alone. Where the class's `adminTokens` is " +
+			"`Forbidden`, none is minted and `api.auth.tokens` is empty"},
 	}},
 	{Tier: tierBootstrap, Path: "platform_mail.key", Sources: []credentialSource{
 		{Reference: "Secret `<company namespace>.<company>` in the class's `spec.platformMail.keysNamespace`, " +

@@ -2019,6 +2019,60 @@ Company](../guides/people.md#or-seeded-with-the-company)), which
 `IdentityClaimed` points at while nobody has joined. Switching the class back
 to `Publish` mints a new access token and publishes it.
 
+### A class that forbids admin tokens
+
+A class that publishes no access token still gives each engine the operator's
+own token, which holds Crewlet's admin grant: it opens the company document,
+every value in the secret store and the identity directory. An EngineClass
+with `spec.adminTokens: Forbidden` gives the engine no API token at all, so no
+credential the operator holds opens any of them. It needs `accessToken: None`,
+and so the operate grant; a CEL rule refuses the class otherwise. The default,
+`Allowed`, keeps everything above as it is.
+
+Under such a class:
+
+- **No admin token is minted, stored or mounted.** The data pod's
+  `crewlet.yaml` has no `api.auth.tokens` and no `api.auth.company_writers`,
+  and the operator deletes the `<company>-api-tokens` it made, beside the
+  engine or in its own namespace. It reaches the engine with the operate
+  credential alone: its client refuses every other route before sending it.
+- **The first person comes from the founder seed.** Crewlet refuses to start
+  an engine that admits no token and seeds nobody, so a Company with no
+  `spec.founder` is held with `RuntimeReady=False FounderSeedRequired`.
+- **The document is a seed.** The operator renders the Company's document as
+  ever and writes it to the Secret `<company>-company-seed`, which the data pod
+  mounts and passes to `crewlet run -company`. The engine imports it only
+  while it has no company, as a revision of its own, and ignores it from then
+  on, so the seed's Human seat is the one the founder's invitation is issued
+  on. The pod does not start before the seed exists. A document that
+  references a Secret is not written (`ConfigApplied=False SeedRefused`):
+  without an admin token nothing can put the value in the engine's secret
+  store. From the first boot on the company's people own the document and
+  its secret store on the dashboard, whatever the Company's
+  `managementPolicy`: `ConfigApplied` is `True Seeded` once the engine runs a
+  company, `SecretsSynced` and each child's `Applied` say `NotManaged`, and
+  the operator pauses no seat.
+- **Status, health and lifecycle go through the operate routes.** Health,
+  fleet and integrations are read there, as under `accessToken: None`;
+  backups, box limits and usage totals already are. `IdentityClaimed` reads
+  the health's identity verdict alone: no operate route serves the seats or
+  the invitations, so while nobody has joined it names the founder's link and
+  the engine's log lines that say why an invitation was not issued.
+- **The engine image's preflight** validates `crewlet.yaml` alone, since the
+  document the engine runs cannot be read.
+
+A class switched to `Forbidden` withdraws the operator's token as one switched
+to `None` withdraws the access token: the data pods restart on a
+`crewlet.yaml` that admits none, the earlier ones are recorded in
+`status.apiTokens` while a pod may still run them, and the engine is stopped
+while a template it cannot rewrite still admits one. `status.apiTokens.templateWritten`
+tells a template that admits no token from one the operator never recorded,
+as after an upgrade, which it stops. The engine keeps the company it runs.
+Switched back to `Allowed`, a fresh operator token is minted, the seed is
+deleted, and the Company's `managementPolicy` governs the document again:
+under `Enforce` the operator writes the rendered document over whatever the
+company's people changed.
+
 ---
 
 ## See also

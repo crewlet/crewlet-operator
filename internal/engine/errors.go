@@ -22,6 +22,11 @@ var (
 	// from the engine's Tier A api.auth.tokens.
 	ErrUnauthorized = errors.New("the engine refused the API token")
 
+	// ErrNoAdminToken is a call that needs an API token, refused before it
+	// is sent by a client that holds none (OperateOnly): the engine's class
+	// forbids admin tokens.
+	ErrNoAdminToken = errors.New("the engine admits no API token, and this needs one")
+
 	// ErrRevisionAdvanced is a compare-and-set the caller lost: the active
 	// revision is not the one an If-Match named, or another write activated
 	// between this write's read and its activation. The engine answers it

@@ -183,7 +183,7 @@ func earlierTokens(record crewletaiv1alpha1.APITokensStatus, template []crewleta
 func recordAPITokens(
 	c *crewletaiv1alpha1.Company, class string, sts *appsv1ac.StatefulSetApplyConfiguration, template []crewletaiv1alpha1.TokenDigest,
 ) {
-	next := crewletaiv1alpha1.APITokensStatus{ClassName: class, Template: template}
+	next := crewletaiv1alpha1.APITokensStatus{ClassName: class, Template: template, TemplateWritten: new(true)}
 	if !rolledOnto(sts) {
 		next.Previous = earlierTokens(c.Status.APITokens, template)
 	}
@@ -306,7 +306,7 @@ func (r *CompanyReconciler) stopWithdrawnTokens(
 		// This reconcile decided to stop it for another reason, which stopAsDecided acts on.
 	default:
 		inTemplate := judge(record.Template)
-		if len(record.Template) == 0 {
+		if len(record.Template) == 0 && !value(record.TemplateWritten) {
 			// A data StatefulSet with no record is one the operator cannot vouch
 			// for, as after an upgrade from a release that kept none.
 			inTemplate = []crewletaiv1alpha1.TokenDigest{{ID: "unrecorded"}}
@@ -389,6 +389,10 @@ func (r *CompanyReconciler) stopFor(
 func (r *CompanyReconciler) operatorTokenDigest(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 ) (string, error) {
+	if render.AdminTokensForbidden(class) {
+		// No token is the operator's to keep: every recorded one is withdrawn.
+		return "", nil
+	}
 	key, ok := credentialsKey(c, class, r.OperatorNamespace, apiTokensSecretName(c))
 	if !ok {
 		return "", nil
