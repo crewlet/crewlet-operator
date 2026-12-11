@@ -1684,7 +1684,7 @@ engine announces `operate.withheld`.
 | True | `Withheld` | The engine withholds the features `spec.withheld` lists (`status.withheld`) and links their refusals to `spec.planPage`, where it is set. |
 | True | `NoneWithheld` | `spec.withheld` is not set and the engine withholds nothing; its plan page is `spec.planPage`'s. |
 | False | `WithheldUnserved` | The operator cannot write `spec.withheld` or `spec.planPage`, or clear what the status reports: the class grants no operate routes (`spec.operate`), and the status keeps what the engine last reported; or the engine does not announce `operate.withheld`, so it withholds nothing, and an engine that does is told once it runs. Meanwhile the hold is still written where the engine announces `operate.hold`. |
-| Unknown | `WithheldPending` | The features could not be written, or those the status reports cleared, yet: the engine does not run or is rolling out (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), or the write failed, including the engine refusing it. The message says why; it is tried again within 30 seconds. `status.withheld` and `status.planPage` keep what the engine last reported. |
+| Unknown | `WithheldPending` | The features could not be written, or those the status reports cleared, yet: the engine does not run or is rolling out (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), the write failed, including the engine refusing it, or the engine answered features or a plan page other than those written. The message says why; it is tried again within 30 seconds. `status.withheld` and `status.planPage` keep what the engine last reported. |
 
 `Ready` does not include it: a company with features withheld runs.
 

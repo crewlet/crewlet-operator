@@ -175,13 +175,38 @@ func TestAHoldTheOperatorCanNoLongerLiftIsReported(t *testing.T) {
 		c.Status != metav1.ConditionUnknown || !strings.Contains(c.Message, "has not lifted yet") {
 		t.Errorf("a lift while the engine does not run: %+v, want HoldPending", c)
 	}
+
+	failing := holdRun(e, &CompanyConfigReconciler{}, 3, crewletaiv1alpha1.CompanyHold{})
+	failing.company.Status.Hold = held
+	failing.capabilitiesRead = false
+	failing.Engines = resolverFailing{}
+	failing.keepLimits(context.Background())
+	if c := failing.holdApplied; c == nil || c.Status != metav1.ConditionUnknown ||
+		c.Reason != crewletaiv1alpha1.ReasonHoldPending || failing.holdRecorded {
+		t.Errorf("a lift the engine does not answer: %+v, want HoldPending and status.hold kept", c)
+	}
 	if e.hold == nil || len(e.puts) != 1 {
 		t.Errorf("the engine holds %+v after %d writes, want the hold untouched", e.hold, len(e.puts))
 	}
 }
 
+// TestAHoldAnswerOutsideTheContractIsRefused: a hold reason this API cannot
+// spell, or one with no since, is refused rather than recorded.
+func TestAHoldAnswerOutsideTheContractIsRefused(t *testing.T) {
+	for _, h := range []*engine.Hold{
+		{Reason: engine.NoticeKind(crewletaiv1alpha1.HoldBilling), Since: time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)},
+		{Reason: "billing"},
+	} {
+		if got, err := holdStatusOf(h); err == nil {
+			t.Errorf("the hold %+v was recorded as %+v, want refused", h, got)
+		}
+	}
+}
+
 // TestAHoldAnswerWithoutTheHoldIsOutsideTheContract: an engine that answers a
 // write of a hold with none is Pending and recorded as nothing, never Held.
+//
+// Mutation: drop the answer's check, and the look reports Held with no since.
 func TestAHoldAnswerWithoutTheHoldIsOutsideTheContract(t *testing.T) {
 	e := newRecordEngine(t, engine.FeatureNotices, engine.FeatureHold)
 	e.answersNoHold = true

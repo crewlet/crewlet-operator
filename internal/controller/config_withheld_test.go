@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	ctrl "sigs.k8s.io/controller-runtime"
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
 	"github.com/crewlet/crewlet-operator/internal/engine"
@@ -175,7 +176,7 @@ func TestWithheldStatusSpellsTheEngine(t *testing.T) {
 // False while spec or status names them; with the engine down, Unknown.
 func TestWithheldFeaturesTheOperatorCanNoLongerClearAreReported(t *testing.T) {
 	e := newRecordEngine(t, engine.FeatureNotices, engine.FeatureHold, engine.FeatureWithheld)
-	const page = "https://console.example.com/plan"
+	const page = planPageExample
 	_, withheld, shown := lookAtWithheld(t, withheldRun(e, &CompanyConfigReconciler{}, 1, page,
 		crewletaiv1alpha1.WithheldAuditLog))
 
@@ -208,5 +209,29 @@ func TestWithheldFeaturesTheOperatorCanNoLongerClearAreReported(t *testing.T) {
 	}
 	if !slices.Equal(e.withheld, []string{"audit_log"}) || len(e.puts) != 1 {
 		t.Errorf("the engine withholds %v after %d writes, want audit_log untouched", e.withheld, len(e.puts))
+	}
+}
+
+// TestAWithheldAnswerOtherThanWrittenIsOutsideTheContract: an engine that
+// answers a write of features and a plan page with neither is Pending and
+// recorded as nothing, never Withheld.
+//
+// Mutation: drop the withheld half of the answer's check, and the look
+// reports NoneWithheld for features the Company asks to withhold.
+func TestAWithheldAnswerOtherThanWrittenIsOutsideTheContract(t *testing.T) {
+	e := newRecordEngine(t, engine.FeatureNotices, engine.FeatureWithheld)
+	e.answersNothingWithheld = true
+	run := limitsRun(e, &CompanyConfigReconciler{}, 1)
+	run.company.Spec.Withheld = []crewletaiv1alpha1.WithheldFeature{crewletaiv1alpha1.WithheldAuditLog}
+	run.company.Spec.PlanPage = planPageExample
+	run.keepLimits(context.Background())
+	if c := run.withheldApplied; c == nil || c.Status != metav1.ConditionUnknown ||
+		c.Reason != crewletaiv1alpha1.ReasonWithheldPending || !strings.Contains(c.Message, "outside the operate contract") ||
+		run.withheldRecorded {
+		t.Errorf("%+v, status recorded %t; want WithheldPending outside the contract and status kept", c,
+			run.withheldRecorded)
+	}
+	if next := run.limitsLookResync(ctrl.Result{}).RequeueAfter; next <= 0 || next > limitsRetry {
+		t.Errorf("brought back after %s, want within %s", next, limitsRetry)
 	}
 }

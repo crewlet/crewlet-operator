@@ -45,6 +45,9 @@ type recordEngine struct {
 	answersNoHold bool
 	// failPuts answers every write 503.
 	failPuts bool
+	// answersNothingWithheld answers every read and write with no feature
+	// withheld and no plan page, outside the operate contract.
+	answersNothingWithheld bool
 }
 
 // The limits record's members a write replaces, and the capabilities route.
@@ -57,6 +60,8 @@ const (
 	recordPlanPage   = "plan_page"
 	capabilitiesPath = "/operate/capabilities"
 	limitsPath       = "/operate/v1/limits"
+	// planPageExample is a plan page a test writes.
+	planPageExample = "https://console.example.com/plan"
 	// jsonNull is a member written as null.
 	jsonNull = "null"
 	// otherNotice is another writer's notice on the record.
@@ -181,6 +186,9 @@ func (e *recordEngine) answer() []byte {
 	}
 	if slices.Contains(e.features, engine.FeatureWithheld) {
 		out[recordWithheld], out[recordPlanPage] = e.withheldInOrder(), e.planPage
+		if e.answersNothingWithheld {
+			out[recordWithheld], out[recordPlanPage] = []string{}, nil
+		}
 	}
 	b, _ := json.Marshal(out)
 	return b
@@ -234,7 +242,7 @@ func TestOneWriteCarriesTheHoldAndTheWithheldFeatures(t *testing.T) {
 	run := limitsRun(e, r, 1)
 	run.company.Spec.Hold = crewletaiv1alpha1.CompanyHold{Reason: crewletaiv1alpha1.HoldLimit}
 	run.company.Spec.Withheld = []crewletaiv1alpha1.WithheldFeature{crewletaiv1alpha1.WithheldAuditLog}
-	run.company.Spec.PlanPage = "https://console.example.com/plan"
+	run.company.Spec.PlanPage = planPageExample
 	run.keepLimits(context.Background())
 	if len(e.puts) != 1 || string(e.puts[0][recordHold]) != `{"reason":"limit"}` ||
 		string(e.puts[0][recordWithheld]) != `["audit_log"]` ||
@@ -305,7 +313,7 @@ func TestALimitsWriteLostToEveryRaceIsPending(t *testing.T) {
 	e.raceOnce = race
 	run := limitsRun(e, &CompanyConfigReconciler{}, 1)
 	run.company.Spec.Hold = crewletaiv1alpha1.CompanyHold{Reason: crewletaiv1alpha1.HoldBilling}
-	run.company.Spec.PlanPage = "https://console.example.com/plan"
+	run.company.Spec.PlanPage = planPageExample
 	run.keepLimits(context.Background())
 	for _, c := range []*metav1.Condition{run.holdApplied, run.withheldApplied} {
 		if c == nil || c.Status != metav1.ConditionUnknown || !strings.Contains(c.Message, "before each of 3 writes") {

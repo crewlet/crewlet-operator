@@ -1790,6 +1790,16 @@ func TestCompanyWithheldStatus(t *testing.T) {
 			want: msgDuplicate},
 		{name: "a plan page past 1024 characters is refused", page: strings.Repeat("p", 1025),
 			want: "status.planPage: Too long"},
+		{name: "a feature of 64 characters is refused", withheld: []string{"A" + strings.Repeat("b", 63)},
+			want: "status.withheld[0]"},
+		{name: "a seventeenth feature is refused", withheld: func() []string {
+			out := make([]string, 0, 17)
+			for i := range 17 {
+				out = append(out, "Feature"+strings.Repeat("a", i+1))
+			}
+			return out
+		}(),
+			want: "status.withheld: Too many"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			obj := company(namespace, fmt.Sprintf("%s-w%02d", strings.ToLower(namespacePrefix(namespace)), i))
