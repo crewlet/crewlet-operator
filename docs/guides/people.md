@@ -170,7 +170,10 @@ issuer, trusted for which person is at the keyboard and nothing else: who is a
 member, which seat they hold and what they may do stay the company's. The
 class names the issuer, and each Company its own client there, a public
 client with no secret whose one redirect URI is the Company's
-`status.endpoints.dashboardBaseURL` followed by `/auth/oidc/callback`:
+`status.endpoints.dashboardBaseURL` followed by `/auth/oidc/callback`, and
+whose `jwks_uri` is that address followed by `/auth/oidc/jwks`, where Crewlet
+publishes the keys it signs an invitation's request to the issuer under, one
+for each key of the Company's keyring:
 
 ```yaml
 spec:                       # EngineClass
@@ -187,7 +190,8 @@ names a client its class gives no issuer, or that people reach over plain
 `http` (a port-forward's `http://localhost:8080` among them), reports
 `RuntimeReady=False IssuerSignInRefused`, naming which, and its pods keep
 running what they ran: Crewlet signs people in through an issuer only over
-https. With an issuer, a session lives at most 7 days: the class's
+https. Its keyring holds at most four keys, the most the issuer reads; a fifth
+reports `RuntimeReady=False KeyringInvalid` until a retired key is dropped. With an issuer, a session lives at most 7 days: the class's
 `maxSessionLifetimeSeconds` may be no more than `604800`, and unset it is the
 engine's 7 days. The engine reads both values only at start, so a change
 restarts the data pod. People link their accounts by joining through an

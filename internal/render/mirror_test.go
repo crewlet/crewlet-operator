@@ -177,6 +177,11 @@ const (
 	oidcGo       = "internal/oidc/oidc.go"
 	oidcConfigGo = "internal/config/oidc.go"
 
+	// issuerKeysRead is the engine the bound on an issuer's keyring was
+	// read at, and the file the issuer's bounds are read from.
+	issuerKeysRead = "v0.1.1-0.20261211073337-d29600d491e2"
+	oidcRequestGo  = "internal/oidc/request.go"
+
 	// signInRead is the engine the loopback judgement was first read at.
 	signInRead  = "v0.1.1-0.20261018171039-c28489c9c9ca"
 	apiConfigGo = "internal/config/api.go"
@@ -3044,6 +3049,21 @@ var mirrored = []mirror{
 			"refuses first (ErrIssuerSignInRefused) rather than start an engine that will not boot",
 		digest: "6ab11dcd6ca98556ff023997f4a3c05f8692d31be116b4af290bfc0e1b8b720c",
 		read:   issuerRead,
+	},
+	{
+		file: oidcConfigGo, name: "APIOIDC.validateKeyring",
+		against: []string{bootstrapGo},
+		decides: "a node with an issuer holds at most the keyring keys the issuer reads, which the render refuses " +
+			"first (ErrKeyringInvalid, issuerKeyringKeys) rather than start an engine that will not boot",
+		digest: "2590aec8c015349cfcf98d94b210b9a82b4fde7bc1824cfa18b7d97a3a68af87",
+		read:   issuerKeysRead,
+	},
+	{
+		file: oidcRequestGo, name: "MaxRequestKeys",
+		against: []string{bootstrapGo},
+		decides: "the issuer reads at most four keys of an engine's key set, one per keyring key, issuerKeyringKeys",
+		digest:  "ef641161a953637f7e1d8bdbaa38c2b466cfff04650bbc08cac8f24c2558ac6d",
+		read:    issuerKeysRead,
 	},
 	{
 		file: apiConfigGo, name: "API.externalLoopback",

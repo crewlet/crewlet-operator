@@ -860,6 +860,12 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 	if err != nil {
 		return nil, err
 	}
+	if oidc != nil && len(in.Keyring.Keys) > issuerKeyringKeys {
+		return nil, fmt.Errorf("%w: it holds %d keys, and Company %s signs people in through an issuer "+
+			"(spec.signIn.oidcClientID), which reads at most %d of the keys Crewlet publishes, one for each: drop a "+
+			"retired key, the last step of its rotation", ErrKeyringInvalid, len(in.Keyring.Keys), in.Company.Name,
+			issuerKeyringKeys)
+	}
 	operate, err := operateOf(in.Class, in.OperateCredential)
 	if err != nil {
 		return nil, err
@@ -1276,9 +1282,12 @@ func ExpandTemplate(template string, c *v1alpha1.Company) string {
 	).Replace(template)
 }
 
-// signInLimits is api.auth.limits from the class's spec.signIn, nil where it
-// sets no limit Crewlet would not apply anyway. Each duration is written in
-// the seconds the API states it in, which Crewlet's duration reader takes.
+// issuerKeyringKeys is the most keys the keyring of a Company signing people
+// in through an issuer holds: Crewlet publishes a key for each to sign an
+// invitation's request under, and the issuer reads at most four
+// (APIOIDC.validateKeyring, oidc.MaxRequestKeys).
+const issuerKeyringKeys = 4
+
 // issuerOf is api.auth.oidc for a Company whose spec.signIn.oidcClientID names
 // its client at the issuer its class names, or nil for one that signs nobody
 // in through an issuer. A client named with no issuer on the class, or at an
@@ -1299,6 +1308,9 @@ func issuerOf(in *BootstrapInput) (*apiOIDCDoc, error) {
 	return &apiOIDCDoc{Issuer: issuer, ClientID: client}, nil
 }
 
+// signInLimits is api.auth.limits from the class's spec.signIn, nil where it
+// sets no limit Crewlet would not apply anyway. Each duration is written in
+// the seconds the API states it in, which Crewlet's duration reader takes.
 func signInLimits(s v1alpha1.SignInSettings) *apiLimitsDoc {
 	seconds := func(v int32) string {
 		if v == 0 {

@@ -491,8 +491,9 @@ const (
 	ReasonVersionOverrideNotAllowed = "VersionOverrideNotAllowed"
 
 	// ReasonKeyringInvalid is RuntimeReady=False when the company's keyring
-	// Secret cannot be read as a keyring: it holds no key, or its active key
-	// is not one of them. The operator never rewrites a keyring, because
+	// Secret cannot be read as a keyring: it holds no key, its active key is
+	// not one of them, or a Company signing people in through an issuer holds
+	// more than four. The operator never rewrites a keyring, because
 	// every value the engine has sealed depends on it; the message says
 	// what to repair.
 	ReasonKeyringInvalid = "KeyringInvalid"
