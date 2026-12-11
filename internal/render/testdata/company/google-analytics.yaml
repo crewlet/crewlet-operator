@@ -27,6 +27,7 @@ providers:
   sandbox:
     default_run_in: direct
     local:
+      kept_boxes_max_bytes: 0
       state_dir: /var/lib/crewlet-sandboxes
 roles:
 - goal: Write the weekly traffic report.

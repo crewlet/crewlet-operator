@@ -645,11 +645,13 @@ func (r *renderer) providersDoc() providersDoc {
 	// boxes go on the pod's sandboxes volume, which the operator mounts on
 	// every engine pod: Crewlet would otherwise make them under its user's
 	// home, which on a seat pod is the scratch volume and on a data pod is
-	// bounded by nothing (SandboxDir).
+	// bounded by nothing (SandboxDir). The boxes kept there after their turn
+	// are held to what the volume leaves beside its live boxes
+	// (keptBoxesBudget): the engine cannot see an emptyDir's limit.
 	s := &spec.Sandbox
 	doc.Sandbox = &sandboxDoc{
 		DefaultRunIn:           sandboxDirect,
-		Local:                  &localSandboxDoc{StateDir: SandboxDir},
+		Local:                  &localSandboxDoc{StateDir: SandboxDir, KeptBoxesMaxBytes: r.keptBoxesBudget()},
 		HostGraceSeconds:       s.HostGraceSeconds,
 		DefaultPauseTTLSeconds: s.DefaultPauseTTLSeconds,
 		DefaultMaxTurns:        s.DefaultMaxTurns,
