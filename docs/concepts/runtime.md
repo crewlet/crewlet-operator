@@ -357,15 +357,16 @@ Crewlet makes on the pod itself: the seats' executor runs it places in its
 `/var/lib/crewlet-sandboxes` that holds the run's home, its checkout and
 whatever it installs and builds, and, for an OpenCode run, one at a time on
 the pod, the staging of a save of its session: the session's export and its
-gzip. A seat runs one such run at a time, but a run parked on a person's
-question does not hold its seat: the seat runs on,
-and its next run gets a box of its own. So a pod holds a box for each agent
-seat whose run is running, and one for each run parked on a question, kept
-with its processes stopped, and their memory, until the run resumes on its
-answer or its pause TTL expires: the Seat's `spec.sandbox.pauseTTLSeconds`,
-else the Company's `spec.sandbox.defaultPauseTTLSeconds` (30 minutes unless
-set), where 0 removes the box at once. A box is removed when its run is
-over.
+gzip. A seat runs up to its `spec.sandbox.maxConcurrentRuns` such runs at
+once (two unless set), and a run parked on a person's question does not hold
+its place: the seat runs on, and its next run gets a box of its own. So a pod
+holds a box for each run its agent seats have running, and one for each run
+parked on a question, kept with its processes stopped, and their memory,
+until the run resumes on its answer or its pause TTL expires: the Seat's
+`spec.sandbox.pauseTTLSeconds`, else the Company's
+`spec.sandbox.defaultPauseTTLSeconds` (30 minutes unless set), where 0
+removes the box at once. A box is removed when its run is over, unless
+Crewlet keeps it for its conversation's next turn (below).
 
 - **A volume of its own.** Not the data volume, which is the company's
   estate, three quarters of it the event stream: a run that filled it would
@@ -385,7 +386,10 @@ over.
   checkout to the engine container's memory limit.
 - **Bounded, not reserved.** The class's `data.sandboxSizeLimit`, for the
   data pods, and `seatPools.defaults.sandboxSizeLimit`, for every seat pod,
-  cap it: 20Gi unless set, and at least 1Gi. A pod whose boxes write more is
+  cap it: 20Gi unless set, and at least 1Gi. The limits also set the
+  company's `providers.sandbox.local.kept_boxes_max_bytes` (below), because
+  Crewlet's free-space floor for the boxes it keeps reads the node's disk and
+  cannot see an `emptyDir`'s size limit. A pod whose boxes write more is
   evicted by the kubelet, with every run and turn on it (on a data pod, the
   company's API too), and its StatefulSet starts it again on an empty
   volume. The limit takes nothing from the node until the boxes write it:
@@ -394,6 +398,24 @@ over.
   ephemeral-storage limit there bounds the container's own writes and every
   `emptyDir` of the pod together, so a class that sets one gives it room for
   the boxes. Changing a limit rolls the pods it sizes.
+- **And the boxes Crewlet keeps.** Crewlet keeps a settled box, stopped, for
+  its conversation's next turn to continue in ([A conversation's next turn
+  continues in the box its last turn
+  left](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#a-conversations-next-turn-continues-in-the-box-its-last-turn-left)),
+  on this volume, within `providers.sandbox.local.kept_boxes_max_bytes`.
+  Crewlet makes room for a new box by reading the node's disk, which an
+  `emptyDir`'s limit is not, so the operator renders the budget from the
+  limit: the limit less 5 GiB, the largest box Crewlet measured rounded up,
+  for each run the pod's agent seats may hold at once (their
+  `maxConcurrentRuns` together, every seat of the data pods or of a Shared
+  pool counted on each of its pods), at most 16 TiB, and 0, keeping no box,
+  below 5 GiB. Crewlet holds every node to one budget, so the document
+  carries the least of the company's engine pods that run a seat. With both
+  limits unset and every seat on the data pods, one seat keeps 10 GiB and two
+  keep none: raise the limit to keep boxes for more, and give the node's disk
+  the room, since kept boxes fill their budget. A run parked on a question
+  holds its box inside the same budget, the engine evicting kept boxes to
+  make room. A class with `boxPods` keeps no box.
 - **The box, not the run.** The volume bounds what a run writes inside its
   box. Crewlet confines a seat's `Direct` run to nothing: it points the
   run's home and temporary directories (`TMPDIR`, `TMP`, `TEMP`,

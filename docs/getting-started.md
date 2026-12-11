@@ -96,6 +96,11 @@ gives each company the smallest data volume the API admits.
 > for its event stream, and kind's provisioner puts it on the node's disk
 > without enforcing the size: the Docker host needs about 13 GiB free for each
 > company, or its pod never becomes ready.
+>
+> **And for memory.** The class sets no memory limit, so the engine sizes
+> itself from the Docker host's own memory and refuses to start on less than
+> about 3.7 GiB with Claude Code's boxes. kind's control plane and the operator
+> run beside it: give the Docker host at least 5 GiB.
 
 ```bash
 bin/kubectl apply -f - <<'EOF'

@@ -333,7 +333,13 @@ func TestContractDirectCell(t *testing.T) {
 			if err := yaml.Unmarshal(doc.YAML, &tree); err != nil {
 				t.Fatal(err)
 			}
-			want := map[string]any{"local": map[string]any{"state_dir": SandboxDir}, "default_run_in": "direct"}
+			local := map[string]any{"state_dir": SandboxDir}
+			if !c.alone {
+				// The one agent seat, on the data pods, beside the kept boxes.
+				local["kept_boxes_max_bytes"] = keptBoxesBudgetOf(
+					SandboxSizeLimitOf(in.Class.Spec.Data.SandboxSizeLimit), defaultMaxConcurrentRuns)
+			}
+			want := map[string]any{"local": local, "default_run_in": "direct"}
 			maps.Copy(want, c.want)
 			got, err := json.Marshal(tree.Providers.Sandbox)
 			if err != nil {

@@ -1148,20 +1148,34 @@ spec:
                       sandboxSizeLimit caps the emptyDir a data pod keeps its sandboxes in,
                       at /var/lib/crewlet-sandboxes: the boxes Crewlet makes on the pod
                       itself for the executor runs it places there (its direct cell, under
-                      Crewlet's providers.sandbox.local.state_dir): one for each agent seat
-                      of the pod whose run is running, a seat running one at a time, and one
-                      for each run parked on a person's question, which frees its seat for
-                      its next run and keeps its box, its processes stopped, until it
-                      resumes or its pause TTL expires (the Seat's pauseTTLSeconds, else the
-                      Company's spec.sandbox.defaultPauseTTLSeconds, 1800 seconds unless
-                      set; 0 removes the box at once). A box is removed when its run ends,
-                      and holds the run's checkout, its harness's home and temporary files,
-                      whatever the run installs and builds, and an OpenCode save's staging,
-                      the session's export and its gzip, one at a time. A pod whose boxes
-                      write more is evicted, with every run and turn on it; its data volume
-                      is untouched. Unset is 20Gi. It bounds the boxes alone: what a run
-                      writes outside its box counts against scratchSizeLimit, or, under
-                      /var/lib/crewlet, against the data volume.
+                      Crewlet's providers.sandbox.local.state_dir): one for each run of an
+                      agent seat of the pod, up to the Seat's maxConcurrentRuns (two unless
+                      set), and one for each run parked on a person's question, which frees
+                      its place for the seat's next run and keeps its box, its processes
+                      stopped, until it resumes or its pause TTL expires (the Seat's
+                      pauseTTLSeconds, else the Company's spec.sandbox.defaultPauseTTLSeconds,
+                      1800 seconds unless set; 0 removes the box at once). A box holds the
+                      run's checkout, its harness's home and temporary files, whatever the
+                      run installs and builds, and an OpenCode save's staging, the session's
+                      export and its gzip, one at a time. A pod whose boxes write more is
+                      evicted, with every run and turn on it; its data volume is untouched.
+                      Unset is 20Gi. It bounds the boxes alone: what a run writes outside its
+                      box counts against scratchSizeLimit, or, under /var/lib/crewlet,
+                      against the data volume.
+
+                      A box is removed when its run ends, or kept, stopped, for its
+                      conversation's next turn (Crewlet's kept boxes), within a budget the
+                      operator renders as Crewlet's
+                      providers.sandbox.local.kept_boxes_max_bytes: this limit less 5 GiB, the
+                      largest box Crewlet measured rounded up, for each run the pod's seats
+                      may hold at once, their maxConcurrentRuns together as if every seat of
+                      the data pods ran on one. Crewlet holds every node to one budget, so it
+                      is the least of the company's engine pods that run a seat, this one's
+                      and seatPools.defaults.sandboxSizeLimit's; at most 16 TiB, and 0,
+                      keeping no box, below 5 GiB. With both limits unset and every seat on
+                      the data pods, one seat keeps 10 GiB and two keep none. The engine reads
+                      the node's disk, not this limit, so the budget is what keeps its kept
+                      boxes from evicting the pod; a run parked on a question shares it.
 
                       It bounds the boxes and reserves nothing: the scheduler places the
                       pod by the ephemeral-storage request in resources, and an
@@ -5138,13 +5152,17 @@ spec:
                           sandboxSizeLimit caps the emptyDir every seat pod keeps its sandboxes
                           in, at /var/lib/crewlet-sandboxes, apart from its scratch volume: the
                           boxes Crewlet makes on the pod itself for the executor runs it places
-                          there, as data.sandboxSizeLimit says of a data pod: one for each seat
-                          the pod holds whose run is running, and one for each run parked on a
-                          person's question. A box holds an OpenCode save's staging too, the
-                          session's export and its gzip, one at a time. A pod whose boxes write
-                          more is evicted, with every run and turn on it. Unset is 20Gi. It
-                          bounds the boxes alone:
-                          what a run writes outside its box counts against scratchSizeLimit.
+                          there, as data.sandboxSizeLimit says of a data pod: one for each run of
+                          a seat the pod holds, up to its maxConcurrentRuns, and one for each run
+                          parked on a person's question. A box holds an OpenCode save's staging
+                          too, the session's export and its gzip, one at a time. A pod whose
+                          boxes write more is evicted, with every run and turn on it. Unset is
+                          20Gi. It bounds the boxes alone: what a run writes outside its box
+                          counts against scratchSizeLimit. The boxes Crewlet keeps for their
+                          conversations' next turns are held to it as data.sandboxSizeLimit says:
+                          this limit less 5 GiB for each run a seat pod's seats may hold at once,
+                          all of a Shared pool's seats counted on each of its pods and a PerSeat
+                          pod's own seat on it, is a candidate for the company's one budget.
                         pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
                         x-kubernetes-int-or-string: true
                         x-kubernetes-validations:
