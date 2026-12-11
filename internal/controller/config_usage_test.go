@@ -41,6 +41,8 @@ type usageEngine struct {
 	gauges      atomic.Value
 	gaugeStatus atomic.Int32
 	gaugeReads  atomic.Int32
+	// gaugeStall holds the gauges route's answer until the request ends.
+	gaugeStall bool
 	// resolved counts the reconcile's asks for the operate client.
 	resolved atomic.Int32
 	// down answers every operate request 503.
@@ -68,6 +70,10 @@ func newUsageEngine(t *testing.T, status int, body string) *usageEngine {
 			_, _ = w.Write([]byte(u.body.Load().(string)))
 		case r.URL.Path == "/operate/v1/gauges":
 			u.gaugeReads.Add(1)
+			if u.gaugeStall {
+				<-r.Context().Done()
+				return
+			}
 			if status := u.gaugeStatus.Load(); status != 0 {
 				w.WriteHeader(int(status))
 			}

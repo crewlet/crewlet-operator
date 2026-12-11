@@ -64,8 +64,8 @@ read of the operate credential's Secret and two small requests to the engine
 a minute per company. A reader takes them as current only
 while it is True, and `observedAt` as when they last changed, not as when
 they were last read. The usage totals are still written every five minutes
-whatever changed: what reads them (a budget that prices what could have run
-since they were read) needs their `observedAt` to move. At 4,096 agents of
+whatever changed: what reads the totals may judge how long ago they were
+read, so their `observedAt` must move. At 4,096 agents of
 36-character ids the Company is about 350 KiB as stored, inside etcd's
 1.5 MiB in one write; every status write of such a company is that large.
 The obvious alternatives are wrong here: reading the gauges in the config

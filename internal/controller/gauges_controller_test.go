@@ -268,3 +268,52 @@ func TestTheGaugeGatesBringACompanyBack(t *testing.T) {
 		})
 	}
 }
+
+// TestAStalledEngineHoldsAGaugesReadForItsDeadlineAlone: an engine that never
+// answers the gauges holds the read for the read's deadline, not the client's
+// own timeout, and the read keeps the last gauges and says why.
+// Mutation: read without the deadline.
+func TestAStalledEngineHoldsAGaugesReadForItsDeadlineAlone(t *testing.T) {
+	company, class := gaugedCompany()
+	e := gaugeEngine(t, "")
+	e.gaugeStall = true
+	g := newGaugeCluster(t, e, company, class)
+	g.r.readTimeout = 200 * time.Millisecond
+	start := time.Now()
+	_, got := g.look(t)
+	if took := time.Since(start); took > 5*time.Second {
+		t.Fatalf("a stalled engine held the read %s, want about its 200ms deadline", took)
+	}
+	if c := gaugesCondition(got); c == nil || c.Status != metav1.ConditionUnknown ||
+		c.Reason != crewletaiv1alpha1.ReasonGaugesNotReported {
+		t.Errorf("a stalled engine: %+v, want Unknown GaugesNotReported", c)
+	}
+	if gaugesReadTimeout >= gaugesInterval/2 {
+		t.Errorf("a read may take %s of its %s interval, want well inside it", gaugesReadTimeout, gaugesInterval)
+	}
+}
+
+// TestARefusedClassLeavesNoGaugesReportedTrue: once the Company's class
+// cannot be resolved, a GaugesReported held turns Unknown naming why and the
+// gauges kept, asking the engine nothing; a Company that never had one gets
+// none.
+func TestARefusedClassLeavesNoGaugesReportedTrue(t *testing.T) {
+	company, _ := gaugedCompany()
+	observed := metav1.NewMicroTime(time.Date(2026, 12, 1, 7, 0, 0, 0, time.UTC))
+	company.Status.Gauges = crewletaiv1alpha1.GaugesStatus{ObservedAt: &observed, RunningTurns: new(int64(1)),
+		AgentSeats: new(int64(2)), People: new(int64(3))}
+	held := company.DeepCopy()
+	held.Status.Conditions = append(held.Status.Conditions, gaugesReported)
+	e := gaugeEngine(t, gaugesBody("2026-12-01T08:00:00Z", 0, 0, 0))
+	_, got := newGaugeCluster(t, e, held).look(t)
+	c := gaugesCondition(got)
+	if c == nil || c.Status != metav1.ConditionUnknown || c.Reason != crewletaiv1alpha1.ReasonGaugesNotReported ||
+		!strings.Contains(c.Message, "EngineClass granted does not exist") ||
+		!strings.Contains(c.Message, "keeps the answer observed at 2026-12-01T07:00:00Z") || e.asked.Load() != 0 {
+		t.Errorf("a refused class left %+v after %d requests; want Unknown naming the class and the gauges kept, "+
+			"nothing asked", c, e.asked.Load())
+	}
+	if _, got := newGaugeCluster(t, e, company).look(t); gaugesCondition(got) != nil {
+		t.Errorf("a Company that never reported gauges got %+v, want none", gaugesCondition(got))
+	}
+}

@@ -32,6 +32,12 @@ import (
 // copy, and a status write only when an answer differs.
 const gaugesInterval = time.Minute
 
+// gaugesReadTimeout bounds one read, the capabilities and the gauges
+// together. The engine answers both in milliseconds; ten seconds is well
+// inside the minute, so a stalled engine holds a worker for a sixth of it at
+// most rather than the client's own timeout on each request.
+const gaugesReadTimeout = 10 * time.Second
+
 // CompanyGaugesReconciler copies each Company's gauges from its engine onto
 // status.gauges and GaugesReported, where its class grants the operate
 // routes (ADR-0018). It runs apart from the config reconciler, every look of
@@ -44,6 +50,7 @@ const gaugesInterval = time.Minute
 // +kubebuilder:rbac:groups=crewlet.ai,resources=companies,verbs=get;list;watch
 // +kubebuilder:rbac:groups=crewlet.ai,resources=companies/status,verbs=get;patch
 // +kubebuilder:rbac:groups=crewlet.ai,resources=engineclasses,verbs=get;list;watch
+// +kubebuilder:rbac:groups="",resources=secrets,verbs=get
 type CompanyGaugesReconciler struct {
 	client.Client
 
@@ -61,14 +68,16 @@ type CompanyGaugesReconciler struct {
 	polls readSchedule
 	// now is the clock the reads are scheduled on; nil is the wall clock.
 	now func() time.Time
+	// readTimeout bounds one read; zero is gaugesReadTimeout.
+	readTimeout time.Duration
 }
 
 // SetupWithManager runs the reconciler for every Company: on a change of its
 // spec, of whether it is accepted, its data pods run the current
 // crewlet.yaml or its engine serves the operator its operate routes, and
 // otherwise on its own interval. companyWorkers Companies are read at once:
-// an engine that does not answer holds a worker up to the client's timeout,
-// and the others keep their minute meanwhile.
+// an engine that does not answer holds a worker for gaugesReadTimeout at
+// most, and the others keep their minute meanwhile.
 func (r *CompanyGaugesReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		WithOptions(controller.Options{MaxConcurrentReconciles: companyWorkers}).
@@ -145,8 +154,17 @@ func (r *CompanyGaugesReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		return ctrl.Result{}, err
 	}
 	if refused != nil {
-		// Accepted turns False, which brings the Company back.
-		return ctrl.Result{}, nil
+		// Accepted turns False, which brings the Company back once the class
+		// resolves. Gauges reported before are frozen until then, so a
+		// GaugesReported already held says so; a Company that never had one
+		// gets none, as its class may grant no operate route.
+		r.polls.forget(req.NamespacedName)
+		if meta.FindStatusCondition(company.Status.Conditions, crewletaiv1alpha1.ConditionGaugesReported) == nil {
+			return ctrl.Result{}, nil
+		}
+		return ctrl.Result{}, r.record(ctx, company, notReported(company, ended(
+			"The operator reads the engine's gauges through its class's operate grant, and the Company's class "+
+				"cannot be resolved: "+refused.Message)))
 	}
 	if !render.OperateGranted(class) {
 		// No route to read them through: the condition goes, and the last
@@ -182,11 +200,7 @@ func (r *CompanyGaugesReconciler) read(
 	ctx context.Context, company *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
 ) gaugeRead {
 	key := client.ObjectKeyFromObject(company)
-	notReported := func(message string) gaugeRead {
-		return gaugeRead{condition: &metav1.Condition{Type: crewletaiv1alpha1.ConditionGaugesReported,
-			Status: metav1.ConditionUnknown, Reason: crewletaiv1alpha1.ReasonGaugesNotReported,
-			Message: message + keptGauges(company.Status.Gauges)}}
-	}
+	notReported := func(message string) gaugeRead { return notReported(company, message) }
 	conditions := company.Status.Conditions
 	if !meta.IsStatusConditionTrue(conditions, crewletaiv1alpha1.ConditionAccepted) || suspended(company) ||
 		!meta.IsStatusConditionTrue(conditions, crewletaiv1alpha1.ConditionRuntimeReady) {
@@ -198,6 +212,12 @@ func (r *CompanyGaugesReconciler) read(
 			"(OperateServed).")
 	}
 	r.polls.after(key, r.clock(), r.interval())
+	timeout := r.readTimeout
+	if timeout <= 0 {
+		timeout = gaugesReadTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	op, err := r.Engines.Operate(ctx, company, class)
 	var capabilities engine.OperateCapabilities
 	if err == nil {
@@ -219,6 +239,14 @@ func (r *CompanyGaugesReconciler) read(
 		return notReported(ended("The engine's gauges could not be read: " + err.Error()))
 	}
 	return gaugeRead{answer: &gauges}
+}
+
+// notReported is GaugesReported Unknown for company, saying why with
+// message and naming the gauges status still holds.
+func notReported(company *crewletaiv1alpha1.Company, message string) gaugeRead {
+	return gaugeRead{condition: &metav1.Condition{Type: crewletaiv1alpha1.ConditionGaugesReported,
+		Status: metav1.ConditionUnknown, Reason: crewletaiv1alpha1.ReasonGaugesNotReported,
+		Message: message + keptGauges(company.Status.Gauges)}}
 }
 
 // keptGauges says which answer status.gauges still holds, if any.

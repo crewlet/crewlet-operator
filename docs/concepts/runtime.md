@@ -1422,8 +1422,9 @@ status:
   rather than one per agent. Every write of the Company's status carries the
   whole object to etcd and to every watcher, so a company with thousands of
   agents makes each of its status writes that large; a company with tens of
-  agents adds a few KiB. A class's `limits.maxSeats` bounds how many seats a
-  company holds at once.
+  agents adds a few KiB. The list counts every agent that worked in the
+  epoch, a seat removed or given a new handle included, so it can be longer
+  than the agent seats the company holds now.
 - **Nothing is made up.** The totals are read on their interval whatever
   became of the document: while the engine is down, rolling out or refusing
   a document, a read that is due and cannot be made, or fails, keeps the
@@ -1496,10 +1497,13 @@ status:
   the document, reads its Secrets and asks the engine for much more, so the
   gauges are read apart from it: a read of the operate credential's Secret
   and two small requests to the engine (its capabilities, then the gauges) a
-  minute per company, four companies at a time, so an engine that does not
-  answer holds up only its own read.
+  minute per company, four companies at a time. Each read is given ten
+  seconds for both requests, so an engine that does not answer holds one
+  worker for at most that and delays no other company's read past its
+  minute.
 - **Nothing is made up.** A read that cannot be made (the engine does not
-  run, rolls out, or does not serve the operator its operate routes) or
+  run, rolls out, or does not serve the operator its operate routes, or the
+  Company's class cannot be resolved) or
   fails, a `503` from a node that cannot read a gauge among them, keeps the
   last gauges and their `observedAt`, and the condition turns Unknown and
   says why. An answer outside the engine's contract is not recorded.
