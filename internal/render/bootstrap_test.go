@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -772,6 +773,47 @@ func TestBootstrapSignsInThroughTheIssuerTheClassNames(t *testing.T) {
 			}
 			if got := leaves["api.auth.oidc.client_id"]; got != wantClient {
 				t.Errorf("api.auth.oidc.client_id = %v, want %v", got, wantClient)
+			}
+		})
+	}
+}
+
+// TestBootstrapHoldsAnIssuersKeyringToTheKeysTheIssuerReads refuses the
+// keyring of a Company signing people in through an issuer past four keys
+// (ErrKeyringInvalid): Crewlet publishes a key for each, the issuer reads at
+// most four, and the engine refuses to start on a fifth. A Company signing
+// nobody in through an issuer keeps any keyring.
+func TestBootstrapHoldsAnIssuersKeyringToTheKeysTheIssuerReads(t *testing.T) {
+	const client = "acme-crewlet"
+	keys := func(n int) map[string]string {
+		out := map[string]string{}
+		for i := range n {
+			out["k"+strconv.Itoa(i+1)] = testKeyMaterial
+		}
+		return out
+	}
+	for _, c := range []struct {
+		name    string
+		client  string
+		keys    int
+		refused bool
+	}{
+		{name: "four keys beside an issuer", client: client, keys: 4},
+		{name: "five keys beside an issuer", client: client, keys: 5, refused: true},
+		{name: "five keys with no issuer", keys: 5},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			in := bootstrapCases()[0].input(t)
+			in.Class.Spec.SignIn.OIDCIssuer = "https://id.example.com"
+			in.Company.Spec.SignIn.OIDCClientID = c.client
+			in.ExternalURL = nimbusAPI
+			in.Keyring = Keyring{ActiveKeyID: "k1", Keys: keys(c.keys)}
+			_, err := Bootstrap(in)
+			switch {
+			case c.refused && (!errors.Is(err, ErrKeyringInvalid) || !strings.Contains(err.Error(), "at most 4")):
+				t.Fatalf("Bootstrap() = %v, want ErrKeyringInvalid naming the issuer's four", err)
+			case !c.refused && err != nil:
+				t.Fatalf("Bootstrap() = %v", err)
 			}
 		})
 	}
