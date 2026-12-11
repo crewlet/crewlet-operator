@@ -522,12 +522,48 @@ type UsageTotals struct {
 	ObservedAt time.Time
 	// Meters are every meter the engine counts, sorted by name.
 	Meters []UsageMeter
+	// Agents are each agent's busy seconds, sorted by id, at most
+	// MaxUsageAgents; none from an engine that counts no busy time per
+	// agent. AgentsElided is how many more agents the engine counts and
+	// left out, whose seconds only the busy_seconds meter holds.
+	Agents       []UsageAgent
+	AgentsElided int64
 }
 
 // UsageMeter is one meter's total.
 type UsageMeter struct {
 	Name  string
 	Total int64
+}
+
+// UsageAgent is one agent's busy seconds since the epoch began. ID is its
+// seat's id, which the engine derives, never a person or a display name.
+type UsageAgent struct {
+	ID          string
+	BusySeconds int64
+}
+
+// The bounds GET /operate/v1/usage/totals holds its agents to: at most
+// MaxUsageAgents listed, the largest totals kept, each id 1 to
+// MaxUsageAgentID bytes.
+const (
+	MaxUsageAgents  = 4096
+	MaxUsageAgentID = 36
+)
+
+// FeatureGauges is the operate feature an engine announces when it serves
+// GET /operate/v1/gauges.
+const FeatureGauges = "operate.gauges"
+
+// Gauges is what the company holds and does now, the whole fleet's, as GET
+// /operate/v1/gauges answers it, observed on the answering node's clock at
+// ObservedAt.
+type Gauges struct {
+	ObservedAt time.Time
+	// RunningTurns is the agent turns running now, AgentSeats the agent
+	// seats the active revision declares, and People every person in the
+	// directory but a retired one.
+	RunningTurns, AgentSeats, People int64
 }
 
 // FeatureNotices is the operate feature an engine announces when its limits
