@@ -337,8 +337,7 @@ func unitTree(parts []*part) map[string]unitFacts {
 func (run *configRun) patchCompanyStatus(ctx context.Context) error {
 	if run.secretsSynced == nil && run.configApplied == nil && run.engineHealthy == nil && run.identityClaimed == nil &&
 		run.operateServed == nil && !run.operateUngranted && run.config == nil && run.placement == nil &&
-		run.usageAnswer == nil && run.usageReported == nil && run.holdApplied == nil && !run.holdRemoved &&
-		!run.holdRecorded {
+		run.usageAnswer == nil && run.usageReported == nil && !run.limitsDecided() {
 		return nil
 	}
 	company := run.company
@@ -359,15 +358,10 @@ func (run *configRun) patchCompanyStatus(ctx context.Context) error {
 				company.Status.UsageTotals = *recorded
 			}
 		}
-		if run.holdRemoved {
-			meta.RemoveStatusCondition(&company.Status.Conditions, crewletaiv1alpha1.ConditionHoldApplied)
-		}
-		if run.holdRecorded {
-			company.Status.Hold = run.holdStatus
-		}
+		run.recordLimits(&company.Status)
 		conditions := []*metav1.Condition{
 			run.secretsSynced, run.configApplied, run.engineHealthy, run.identityClaimed, run.operateServed,
-			usageReported, run.holdApplied,
+			usageReported, run.holdApplied, run.withheldApplied,
 		}
 		for _, c := range conditions {
 			if c == nil {

@@ -1252,6 +1252,37 @@ spec:
                     - name
                     type: object
                 type: object
+              planPage:
+                description: |-
+                  planPage is the https address of the page where the company's plan is
+                  changed, which a refusal of a withheld feature links to with the
+                  feature asked for added as its want parameter: Crewlet's plan_page,
+                  written beside withheld. At most 1024 bytes as the engine stores it,
+                  where each '&' takes six, with no user information, fragment or want
+                  parameter of its own. Unset, a refusal links nowhere.
+                maxLength: 1024
+                minLength: 1
+                type: string
+                x-kubernetes-validations:
+                - message: planPage must be an absolute https URL with a host
+                  rule: isURL(self) && url(self).getScheme() == 'https' && url(self).getHostname()
+                    != ''
+                - message: 'planPage may hold only the characters a URI may (RFC 3986):
+                    percent-encode any other'
+                  rule: self.matches("^[]A-Za-z0-9._~:/?#[@!$&'()*+,;=%-]+$")
+                - message: 'planPage may not carry user information: a member''s browser
+                    would be sent it'
+                  rule: '!self.matches(''^[^:/?#]+://[^/?#]*@'')'
+                - message: 'planPage may not carry a fragment: the engine adds want
+                    to its query, which a fragment would hide'
+                  rule: '!self.contains(''#'')'
+                - message: 'planPage may not name want in its query: the engine sets
+                    it to the feature asked for'
+                  rule: '!isURL(self) || !(''want'' in url(self).getQuery())'
+                - message: planPage may take at most 1024 bytes as the engine stores
+                    it, where each '&' takes six
+                  rule: self.size() + 5 * (self.size() - self.replace('&', '').size())
+                    <= 1024
               policies:
                 description: |-
                   policies are company-wide rules every seat's prompt carries, one item
@@ -2064,6 +2095,32 @@ spec:
                 - message: 'vision can be at most 2048 characters: every seat reads
                     it on every turn'
                   rule: oldSelf.trim() == self.trim() || self.trim().size() <= 2048
+              withheld:
+                description: |-
+                  withheld are the features the engine refuses the company's members,
+                  each refusal linking to planPage with the feature asked for, where the
+                  class sets spec.operate and the engine announces operate.withheld
+                  (WithheldApplied): Crewlet's withheld. Withholding a feature never
+                  deletes what the company holds of it, and removing it from the list
+                  gives it back. The operator owns the engine's list: a feature withheld
+                  or given back on the engine's limits record by any other means is
+                  brought back to this field.
+                items:
+                  description: |-
+                    WithheldFeature is a feature of the engine a host can withhold from a
+                    company: one of Crewlet's withheld features (operate.withheld), which the
+                    engine refuses wherever it is used, linking the refusal to the plan page.
+                    Withholding one never deletes what the company holds of it.
+                  enum:
+                  - Approvals
+                  - TeamBudgets
+                  - AuditLog
+                  - AuditExport
+                  type: string
+                maxItems: 4
+                minItems: 1
+                type: array
+                x-kubernetes-list-type: set
             required:
             - companyName
             type: object
@@ -2244,7 +2301,8 @@ spec:
                   conditions are Ready (the summary), Accepted, RuntimeReady,
                   SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and
                   EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported,
-                  BackupCurrent, BoxesOpen and HoldApplied, which it does not.
+                  BackupCurrent, BoxesOpen, HoldApplied and WithheldApplied, which it does
+                  not.
                 items:
                   description: Condition contains details for one aspect of the current
                     state of this API Resource.
@@ -2837,6 +2895,14 @@ spec:
                 format: int64
                 minimum: 1
                 type: integer
+              planPage:
+                description: |-
+                  planPage is the plan page the engine links a refusal of a withheld
+                  feature to, as it last reported it; unset where it has none or the
+                  operator has not read it.
+                maxLength: 1024
+                minLength: 1
+                type: string
               topology:
                 description: topology is the state of the company's pods.
                 minProperties: 1
@@ -2986,6 +3052,22 @@ spec:
                 - observedAt
                 - source
                 type: object
+              withheld:
+                description: |-
+                  withheld are the features the engine withholds from the company as it
+                  last reported them on its limits record to the operator, in this API's
+                  spelling (Approvals, TeamBudgets, AuditLog, AuditExport, or the
+                  engine's own name in PascalCase for a feature a later engine adds);
+                  unset where it withholds none or the operator has not read them.
+                  WithheldApplied says whether they are the ones spec.withheld asks for.
+                items:
+                  maxLength: 63
+                  minLength: 1
+                  pattern: ^[A-Z][a-z0-9]*([A-Z][a-z0-9]*)*$
+                  type: string
+                maxItems: 16
+                type: array
+                x-kubernetes-list-type: set
             type: object
         required:
         - spec

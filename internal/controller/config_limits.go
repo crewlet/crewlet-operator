@@ -1,0 +1,310 @@
+package controller
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	logf "sigs.k8s.io/controller-runtime/pkg/log"
+
+	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
+	"github.com/crewlet/crewlet-operator/internal/engine"
+)
+
+// THE ENGINE'S LIMITS RECORD AS A COMPANY ASKS OF IT: the hold (spec.hold)
+// with the operator's notice beside it, and the features withheld from the
+// company with its plan page (spec.withheld, spec.planPage). The record is
+// shared, as for the boxes notice: one look reads it and, where a part the
+// engine serves is not what the Company asks, writes every such part in one
+// write, the limits and every other writer's notice as read, so a host's
+// hold and withheld features never land apart.
+const (
+	// limitsWrites is how many times one look writes the record when another
+	// write lands between its read and its write (stale_version), as for the
+	// boxes notice (boxesNoticeWrites).
+	limitsWrites = 3
+
+	// limitsRetry is how soon a look that could not settle the record is
+	// made again: a hold or a withheld feature asked for is one the
+	// company's host is waiting on.
+	limitsRetry = 30 * time.Second
+)
+
+// limitsLooks are, per Company, when its limits record was last brought to
+// the engine and for which generation: in memory, so an operator that
+// restarts looks at each Company's record at its first reconcile.
+type limitsLooks struct {
+	mu   sync.Mutex
+	last map[types.NamespacedName]limitsLook
+}
+
+type limitsLook struct {
+	generation int64
+	due        time.Time
+}
+
+// pending reports how long until key's next look at generation, zero when it
+// is due: at once for a generation not looked at yet.
+func (l *limitsLooks) pending(key types.NamespacedName, generation int64, now time.Time) time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	look, ok := l.last[key]
+	if !ok || look.generation != generation {
+		return 0
+	}
+	return max(look.due.Sub(now), 0)
+}
+
+func (l *limitsLooks) after(key types.NamespacedName, generation int64, at time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.last == nil {
+		l.last = map[types.NamespacedName]limitsLook{}
+	}
+	l.last[key] = limitsLook{generation: generation, due: at}
+}
+
+// forget drops key's look, for a Company that is gone or whose engine cannot
+// be reached, so the next look is made as soon as it can be.
+func (l *limitsLooks) forget(key types.NamespacedName) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.last, key)
+}
+
+// limitsAsk is what one look brings the record to: each part the engine
+// announces, as the Company asks it. A part it does not announce is left out
+// of the write, which keeps what the record holds.
+type limitsAsk struct {
+	// hold is set where the engine announces operate.hold: holdWant then
+	// is the hold to write, the zero value lifting it.
+	hold     bool
+	holdWant crewletaiv1alpha1.CompanyHold
+	// withheld is set where the engine announces operate.withheld:
+	// features and planPage then are what to write, empty clearing each.
+	withheld bool
+	features []engine.WithheldFeature
+	planPage string
+}
+
+// keepLimits brings the engine's limits record to the Company's spec.hold,
+// spec.withheld and spec.planPage, for status.hold, status.withheld,
+// status.planPage, HoldApplied and WithheldApplied, through the operate
+// routes (ADR-0013), on every path of the reconcile: none is in the document.
+// A look is made at each new generation and every usage interval after, to
+// bring back what another writer or a restore changed; one that fails is
+// made again after limitsRetry. Nothing it meets fails the reconcile.
+func (run *configRun) keepLimits(ctx context.Context) {
+	c := run.company
+	key := client.ObjectKeyFromObject(c)
+	pending := func(hold, withheld bool, message string) {
+		if hold {
+			run.holdPending(message)
+		}
+		if withheld {
+			run.withheldPending(message)
+		}
+	}
+	switch {
+	case run.class == nil || !run.engineRuns():
+		run.limitsLooks.forget(key)
+		pending(true, true, "The engine's limits record is written once the engine runs.")
+		return
+	case run.operateUngranted:
+		run.limitsLooks.forget(key)
+		why := "the class grants the operator no operate routes (spec.operate), through which the engine's limits " +
+			"record is written"
+		run.holdUnserved(why)
+		run.withheldUnserved(why)
+		return
+	case !meta.IsStatusConditionTrue(c.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady):
+		run.limitsLooks.forget(key)
+		pending(true, true, "The engine's limits record is written once every data pod runs the current "+
+			"crewlet.yaml (RuntimeReady), which grants the operate routes.")
+		return
+	}
+	now := run.clock()
+	if run.limitsLooks.pending(key, c.Generation, now) > 0 {
+		return
+	}
+	retry := func(hold, withheld bool, message string) {
+		run.limitsLooks.after(key, c.Generation, now.Add(limitsRetry))
+		pending(hold, withheld, message)
+	}
+	capabilities := run.capabilities
+	if !run.capabilitiesRead {
+		op, err := run.operate(ctx)
+		if err == nil {
+			capabilities, err = op.OperateCapabilities(ctx)
+		}
+		if err != nil {
+			retry(true, true, ended("The engine's operate routes could not be read: "+err.Error()))
+			return
+		}
+	} else if served := run.operateServed; served == nil || served.Status != metav1.ConditionTrue {
+		retry(true, true, "The engine's limits record is written once the engine serves its operate routes to "+
+			"the operator (OperateServed).")
+		return
+	}
+	ask := limitsAsk{hold: slices.Contains(capabilities.Features, engine.FeatureHold),
+		withheld: slices.Contains(capabilities.Features, engine.FeatureWithheld)}
+	unannounced := func(feature string) string {
+		return fmt.Sprintf("the engine does not announce %s among its operate features (%s); an engine that does "+
+			"is told once it runs", feature, strings.Join(capabilities.Features, ", "))
+	}
+	if !ask.hold {
+		run.holdUnserved(unannounced(engine.FeatureHold))
+	}
+	if !ask.withheld {
+		run.withheldUnserved(unannounced(engine.FeatureWithheld))
+	}
+	if !ask.hold && !ask.withheld {
+		run.limitsLooks.after(key, c.Generation, now.Add(run.usageInterval()))
+		return
+	}
+	if ask.hold {
+		ask.holdWant = c.Spec.Hold
+	}
+	if ask.withheld {
+		ask.features, ask.planPage = engineFeatures(c.Spec.Withheld), c.Spec.PlanPage
+	}
+	op, err := run.operate(ctx)
+	var stored engine.Limits
+	var untold string
+	if err == nil {
+		stored, untold, err = writeLimits(ctx, op, &ask)
+	}
+	var held crewletaiv1alpha1.CompanyHoldStatus
+	if err == nil && ask.hold {
+		held, err = holdStatusOf(stored.Hold)
+	}
+	var withheld []string
+	if err == nil && ask.withheld {
+		withheld, err = withheldStatusOf(&stored)
+	}
+	if err != nil {
+		logf.FromContext(ctx).V(1).Info("Failed to keep the engine's limits record", "error", err.Error())
+		retry(ask.hold, ask.withheld, ended("The engine's limits record could not be written: "+err.Error()))
+		return
+	}
+	run.limitsLooks.after(key, c.Generation, now.Add(run.usageInterval()))
+	if ask.hold {
+		run.heldAs(held, untold)
+	}
+	if ask.withheld {
+		run.withheldAs(withheld, stored.PlanPage)
+	}
+}
+
+// writeLimits reads the engine's limits record and, where a part ask names
+// is not what it asks, writes the record back with every such part in one
+// write, every other writer's notice and the limits as read, again from a
+// fresh read where another write landed first. It returns the record as it
+// holds them and, where the members are not told why the company is held,
+// why: a record full of other writers' notices still takes the hold.
+func writeLimits(ctx context.Context, op *engine.Client, ask *limitsAsk) (engine.Limits, string, error) {
+	var hold *engine.Hold
+	var notice *engine.Notice
+	if ask.hold && ask.holdWant.Reason != "" {
+		hold = &engine.Hold{Reason: holdKind(ask.holdWant.Reason)}
+		notice = holdNotice(ask.holdWant)
+	}
+	for range limitsWrites {
+		limits, err := op.Limits(ctx)
+		if err != nil {
+			return engine.Limits{}, "", err
+		}
+		var untold string
+		var shown bool
+		if ask.hold {
+			var show *engine.Notice
+			show, untold = holdNoticeOn(&limits, notice)
+			shown = show != nil
+			if !sameHold(limits.Hold, hold) || (untold == "" && !sameNotice(noticeOn(&limits, holdNoticeID), show)) {
+				limits.Notices = slices.DeleteFunc(slices.Clone(limits.Notices),
+					func(n engine.Notice) bool { return n.ID == holdNoticeID })
+				if show != nil {
+					limits.Notices = append(limits.Notices, *show)
+				}
+				limits.Hold, limits.WriteHold = hold, true
+			}
+		}
+		if ask.withheld && !sameWithheld(&limits, ask.features, ask.planPage) {
+			limits.Withheld, limits.PlanPage, limits.WriteWithheld = ask.features, ask.planPage, true
+		}
+		if !limits.WriteHold && !limits.WriteWithheld {
+			return limits, untold, nil
+		}
+		stored, err := op.SetLimits(ctx, &limits)
+		if errors.Is(err, engine.ErrStaleVersion) {
+			continue
+		}
+		if err != nil {
+			return engine.Limits{}, "", err
+		}
+		logf.FromContext(ctx).Info("Wrote the engine's limits record", "hold", limits.WriteHold, "held", hold != nil,
+			"notice", holdNoticeID, "shown", shown, "withheld", limits.WriteWithheld,
+			"features", len(ask.features), "planPage", ask.planPage != "")
+		return stored, untold, nil
+	}
+	return engine.Limits{}, "", fmt.Errorf("another writer changed the engine's limits record before each of %d "+
+		"writes", limitsWrites)
+}
+
+// noticeOn is the notice of limits whose id is id, nil where it holds none.
+func noticeOn(limits *engine.Limits, id string) *engine.Notice {
+	at := slices.IndexFunc(limits.Notices, func(n engine.Notice) bool { return n.ID == id })
+	if at < 0 {
+		return nil
+	}
+	return &limits.Notices[at]
+}
+
+// limitsDecided reports whether keepLimits decided anything the status patch
+// writes.
+func (run *configRun) limitsDecided() bool {
+	return run.holdApplied != nil || run.holdRemoved || run.holdRecorded || run.withheldApplied != nil ||
+		run.withheldRemoved || run.withheldRecorded
+}
+
+// recordLimits writes onto status what keepLimits decided, but the
+// conditions it set, which the patch sets with the others.
+func (run *configRun) recordLimits(status *crewletaiv1alpha1.CompanyStatus) {
+	if run.holdRemoved {
+		meta.RemoveStatusCondition(&status.Conditions, crewletaiv1alpha1.ConditionHoldApplied)
+	}
+	if run.holdRecorded {
+		status.Hold = run.holdStatus
+	}
+	if run.withheldRemoved {
+		meta.RemoveStatusCondition(&status.Conditions, crewletaiv1alpha1.ConditionWithheldApplied)
+	}
+	if run.withheldRecorded {
+		status.Withheld, status.PlanPage = run.withheldStatus, run.planPageStatus
+	}
+}
+
+// limitsLookResync brings the Company back by its next look at its limits
+// record, where the class sets spec.operate and the engine runs.
+func (run *configRun) limitsLookResync(result ctrl.Result) ctrl.Result {
+	if run.operateUngranted {
+		return result
+	}
+	next := run.limitsLooks.pending(client.ObjectKeyFromObject(run.company), run.company.Generation, run.clock())
+	if next == 0 {
+		return result
+	}
+	if result.RequeueAfter == 0 || result.RequeueAfter > next {
+		result.RequeueAfter = next
+	}
+	return result
+}

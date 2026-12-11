@@ -1629,6 +1629,37 @@ type CompanySpec struct {
 	// +optional
 	Hold CompanyHold `json:"hold,omitzero"`
 
+	// withheld are the features the engine refuses the company's members,
+	// each refusal linking to planPage with the feature asked for, where the
+	// class sets spec.operate and the engine announces operate.withheld
+	// (WithheldApplied): Crewlet's withheld. Withholding a feature never
+	// deletes what the company holds of it, and removing it from the list
+	// gives it back. The operator owns the engine's list: a feature withheld
+	// or given back on the engine's limits record by any other means is
+	// brought back to this field.
+	// +optional
+	// +listType=set
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=4
+	Withheld []WithheldFeature `json:"withheld,omitempty"`
+
+	// planPage is the https address of the page where the company's plan is
+	// changed, which a refusal of a withheld feature links to with the
+	// feature asked for added as its want parameter: Crewlet's plan_page,
+	// written beside withheld. At most 1024 bytes as the engine stores it,
+	// where each '&' takes six, with no user information, fragment or want
+	// parameter of its own. Unset, a refusal links nowhere.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=1024
+	// +kubebuilder:validation:XValidation:rule="isURL(self) && url(self).getScheme() == 'https' && url(self).getHostname() != ''",message="planPage must be an absolute https URL with a host"
+	// +kubebuilder:validation:XValidation:rule="self.matches(\"^[]A-Za-z0-9._~:/?#[@!$&'()*+,;=%-]+$\")",message="planPage may hold only the characters a URI may (RFC 3986): percent-encode any other"
+	// +kubebuilder:validation:XValidation:rule="!self.matches('^[^:/?#]+://[^/?#]*@')",message="planPage may not carry user information: a member's browser would be sent it"
+	// +kubebuilder:validation:XValidation:rule="!self.contains('#')",message="planPage may not carry a fragment: the engine adds want to its query, which a fragment would hide"
+	// +kubebuilder:validation:XValidation:rule="!isURL(self) || !('want' in url(self).getQuery())",message="planPage may not name want in its query: the engine sets it to the feature asked for"
+	// +kubebuilder:validation:XValidation:rule="self.size() + 5 * (self.size() - self.replace('&', '').size()) <= 1024",message="planPage may take at most 1024 bytes as the engine stores it, where each '&' takes six"
+	PlanPage string `json:"planPage,omitempty"`
+
 	// suspend stops the engine and keeps its data volumes; setting it back
 	// to false starts it again. It takes effect whatever else is wrong with
 	// the Company, even while it is not Accepted. Meanwhile the Company
@@ -2075,7 +2106,8 @@ type CompanyStatus struct {
 	// conditions are Ready (the summary), Accepted, RuntimeReady,
 	// SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and
 	// EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported,
-	// BackupCurrent, BoxesOpen and HoldApplied, which it does not.
+	// BackupCurrent, BoxesOpen, HoldApplied and WithheldApplied, which it does
+	// not.
 	// +optional
 	// +listType=map
 	// +listMapKey=type
@@ -2146,6 +2178,28 @@ type CompanyStatus struct {
 	// whether it is the one spec.hold asks for.
 	// +optional
 	Hold CompanyHoldStatus `json:"hold,omitzero"`
+
+	// withheld are the features the engine withholds from the company as it
+	// last reported them on its limits record to the operator, in this API's
+	// spelling (Approvals, TeamBudgets, AuditLog, AuditExport, or the
+	// engine's own name in PascalCase for a feature a later engine adds);
+	// unset where it withholds none or the operator has not read them.
+	// WithheldApplied says whether they are the ones spec.withheld asks for.
+	// +optional
+	// +listType=set
+	// +kubebuilder:validation:MaxItems=16
+	// +kubebuilder:validation:items:MinLength=1
+	// +kubebuilder:validation:items:MaxLength=63
+	// +kubebuilder:validation:items:Pattern=`^[A-Z][a-z0-9]*([A-Z][a-z0-9]*)*$`
+	Withheld []string `json:"withheld,omitempty"`
+
+	// planPage is the plan page the engine links a refusal of a withheld
+	// feature to, as it last reported it; unset where it has none or the
+	// operator has not read it.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=1024
+	PlanPage string `json:"planPage,omitempty"`
 
 	// backup is what became of the company's scheduled backups, where its
 	// class sets spec.backup: when the operator last asked for one, when

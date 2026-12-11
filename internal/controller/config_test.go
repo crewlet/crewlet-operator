@@ -1938,6 +1938,46 @@ var _ = Describe("Company config", Ordered, func() {
 		Expect(limits.Hold).To(BeNil())
 		Expect(limits.Notices).NotTo(ContainElement(HaveField("ID", holdNoticeID)))
 
+		By("withholding features on the engine's limits record, with the plan page a refusal links to")
+		const planPage = "https://console.example.com/companies/c1/plan"
+		setWithheld := func(page string, features ...crewletaiv1alpha1.WithheldFeature) {
+			GinkgoHelper()
+			Eventually(func(g Gomega) {
+				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(served), served)).To(Succeed())
+				served.Spec.Withheld, served.Spec.PlanPage = features, page
+				g.Expect(k8sClient.Update(ctx, served)).To(Succeed())
+			}).WithTimeout(settle).Should(Succeed())
+		}
+		withheldOf := func(g Gomega) []string {
+			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(served), served)).To(Succeed())
+			return served.Status.Withheld
+		}
+		setWithheld(planPage, crewletaiv1alpha1.WithheldAuditExport, crewletaiv1alpha1.WithheldApprovals)
+		Eventually(withheldOf).WithTimeout(settle).Should(Equal([]string{string(crewletaiv1alpha1.WithheldApprovals),
+			string(crewletaiv1alpha1.WithheldAuditExport)}))
+		Expect(served.Status.PlanPage).To(Equal(planPage))
+		Expect(reasonOf(served, crewletaiv1alpha1.ConditionWithheldApplied)(Default)).
+			To(Equal(crewletaiv1alpha1.ReasonWithheld))
+		limits, err = started[served.Name].OperateClient().Limits(ctx)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(limits.Withheld).To(Equal([]engine.WithheldFeature{engine.WithheldApprovals, engine.WithheldAuditExport}))
+		Expect(limits.PlanPage).To(Equal(planPage))
+
+		By("changing what is withheld, and clearing the plan page")
+		setWithheld("", crewletaiv1alpha1.WithheldTeamBudgets)
+		Eventually(withheldOf).WithTimeout(settle).Should(Equal([]string{"TeamBudgets"}))
+		Expect(served.Status.PlanPage).To(BeEmpty())
+
+		By("giving every feature back once spec.withheld is removed")
+		setWithheld("")
+		Eventually(reasonOf(served, crewletaiv1alpha1.ConditionWithheldApplied)).WithTimeout(settle).
+			Should(Equal(crewletaiv1alpha1.ReasonNoneWithheld))
+		Expect(withheldOf(Default)).To(BeEmpty())
+		limits, err = started[served.Name].OperateClient().Limits(ctx)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(limits.Withheld).To(BeEmpty())
+		Expect(limits.PlanPage).To(BeEmpty())
+
 		By("naming the allowed sources of an engine that does not serve the operator")
 		unserved := operated("unserved", enginetest.WithOperate("10.0.0.0/8"))
 		rolledOut(unserved, true)

@@ -1238,7 +1238,7 @@ other:
 |---|---|
 | `conditions` `Accepted`, `RuntimeReady`, `Exposed`, `SeatsPlaced`, `BackupCurrent`, `Ready` | the runtime reconciler (this page) |
 | `observedGeneration`, `engine`, `topology`, `endpoints`, `apiAccessSecretRef`, `backup` | the runtime reconciler |
-| `conditions` `SecretsSynced`, `ConfigApplied`, `EngineHealthy`, `IdentityClaimed`, `OperateServed`, `UsageTotalsReported`, `HoldApplied`; `config`, `usageTotals`, `hold` | the config reconciler, which [applies the company document](applying.md) |
+| `conditions` `SecretsSynced`, `ConfigApplied`, `EngineHealthy`, `IdentityClaimed`, `OperateServed`, `UsageTotalsReported`, `HoldApplied`, `WithheldApplied`; `config`, `usageTotals`, `hold`, `withheld`, `planPage` | the config reconciler, which [applies the company document](applying.md) |
 
 `Ready` is `True` when `Accepted`, `RuntimeReady`, `Exposed` and
 `ConfigApplied` all are. Otherwise its reason is the reason of the first of
@@ -1486,9 +1486,11 @@ stays up, people still sign in, and nothing is lost.
 - **The record is shared.** Each write reads the record first and writes
   back its limits and every other writer's notice as read, at the version
   read; a write another writer got in before is read and made again, up to
-  three times a look. A record already holding six notices of other
-  writers, the most it takes, still takes the hold, and `HoldApplied` says
-  the members are not told why.
+  three times a look. The hold goes in the same write as the
+  [withheld features](#withholding-features), where either changes. A
+  record already holding six notices of other writers, the most it takes,
+  still takes the hold, and `HoldApplied` says the members are not told
+  why.
 - **When it is looked at:** at every new generation of the Company, and
   every five minutes after (bringing back a hold a restore or another
   writer changed); a look that fails is made again within 30 seconds.
@@ -1515,6 +1517,78 @@ sets `spec.operate` and the engine announces `operate.hold`.
 | Unknown | `HoldPending` | The hold could not be written yet: the engine does not run or is rolling out (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), or the write failed. The message says why; it is tried again within 30 seconds. `status.hold` keeps what the engine last reported. |
 
 `Ready` does not include it: a held company runs, and only starts no new work.
+
+### Withholding features
+
+A host can withhold some of the engine's features from a company, and give
+the page where its plan is changed, with `spec.withheld` and
+`spec.planPage`. Where the class sets `spec.operate` and the engine
+announces the `operate.withheld` feature, the config reconciler writes
+them on the engine's limits record with the operate credential, in the
+same write as the [hold](#holding-the-company) where both change
+([the engine's withheld features](https://github.com/crewlet/crewlet/blob/main/docs/guides/operate.md#withholding-features)):
+
+```yaml
+spec:
+  withheld:
+    - Approvals
+    - AuditExport
+  planPage: https://console.example.com/companies/c1/plan
+```
+
+The engine refuses every use of a withheld feature (`409
+feature_withheld`), and its dashboard shows the refusal as a notice that
+links to the plan page with the feature asked for added as `want`
+(`https://console.example.com/companies/c1/plan?want=audit_export`).
+Withholding a feature never deletes what the company holds of it: the
+operate guide says, feature by feature, what is kept and what is enforced.
+
+- **`withheld`** lists each feature once, at least one: `Approvals`
+  (delegated decisions, `approvals`), `TeamBudgets` (the seat and
+  per-person token ceilings, `team_budgets`), `AuditLog` (the identity
+  trail and each artifact's trail, `audit_log`) and `AuditExport` (the
+  audit download, `audit_export`). Leave it out to withhold nothing.
+- **`planPage`** is an https address with a host, of at most 1024 bytes
+  as the engine stores it, where each `&` takes six, holding only the
+  characters a URI may, with no user information, no fragment and no
+  `want` in its query, which the engine sets. Unset, a refusal links
+  nowhere.
+- **Removing them gives the features back** and clears the plan page, in
+  one write; the refusals end on every node at once.
+- **The Company is the record**, as for the hold: the operator writes the
+  features and the page only when the engine's differ from the Company's,
+  in any order, so a feature withheld or given back on the limits record
+  by any other means is brought back to the Company at the next look.
+- **When it is looked at:** with the hold, at every new generation of the
+  Company and every five minutes after; a look that fails is made again
+  within 30 seconds.
+
+`status.withheld` and `status.planPage` are what the engine last reported,
+in the engine's order and in this API's spelling (a feature a later engine
+adds is its own name in PascalCase), unset where it withholds nothing and
+has no plan page:
+
+```yaml
+status:
+  withheld:
+    - Approvals
+    - AuditExport
+  planPage: https://console.example.com/companies/c1/plan
+```
+
+`WithheldApplied` says whether the engine withholds what `spec.withheld`
+lists and links to `spec.planPage`. A Company carries it while either is
+set, and while its class sets `spec.operate` and the engine announces
+`operate.withheld`.
+
+| Status | Reason | When |
+|---|---|---|
+| True | `Withheld` | The engine withholds the features `spec.withheld` lists (`status.withheld`) and links their refusals to `spec.planPage`, where it is set. |
+| True | `NoneWithheld` | `spec.withheld` is not set and the engine withholds nothing; its plan page is `spec.planPage`'s. |
+| False | `WithheldUnserved` | `spec.withheld` or `spec.planPage` is set and cannot be carried: the class grants no operate routes (`spec.operate`), or the engine does not announce `operate.withheld`. The engine is not told to withhold anything. An engine that does is told once it runs; meanwhile the hold is still written where the engine announces `operate.hold`. |
+| Unknown | `WithheldPending` | The features could not be written yet: the engine does not run or is rolling out (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), or the write failed, including the engine refusing it. The message says why; it is tried again within 30 seconds. `status.withheld` and `status.planPage` keep what the engine last reported. |
+
+`Ready` does not include it: a company with features withheld runs.
 
 ---
 
