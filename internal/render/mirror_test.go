@@ -1464,7 +1464,7 @@ const (
 	// on an engine pod the node's disk, not the sandboxes emptyDir's limit.
 	// buildSandbox hands the backend the budget; keptBoxesBudget renders it
 	// from the limit.
-	keptBoxesRead = "v0.1.1-0.20261211004626-1c4a75885ba4"
+	keptBoxesRead = "v0.1.1-0.20261211031803-25d7e2806a73"
 	// boxMemoryRead is crewlet's 3113825d04 (crewlet/crewlet#2418), where a
 	// launch into a cell sharing its node's memory is weighed against the
 	// node's box line and does not continue a session heavier than the whole
