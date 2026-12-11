@@ -44,8 +44,8 @@ func keptBoxesBudgetOf(limit resource.Quantity, boxes int64) int64 {
 // Crewlet holds every node to the one budget. A pod's boxes are its seats'
 // maxConcurrentRuns together, as if every seat its pool holds ran there, the
 // seats a revision still pins to it while they move included; a run parked on
-// a person's question keeps its box beside them uncounted, as the volume's
-// limit leaves it. Nil, the engine's default, when no pod runs a seat, so no
+// a person's question holds its box inside the budget, which the engine
+// shares with it. Nil, the engine's default, when no pod runs a seat, so no
 // box is kept.
 func (r *renderer) keptBoxesBudget() *int64 {
 	type pod struct {

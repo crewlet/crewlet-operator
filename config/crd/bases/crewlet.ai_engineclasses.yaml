@@ -1172,7 +1172,7 @@ spec:
                       keeping no box, below 5 GiB. With both limits unset and every seat on
                       the data pods, one seat keeps 10 GiB and two keep none. The engine reads
                       the node's disk, not this limit, so the budget is what keeps its kept
-                      boxes from evicting the pod; a run parked on a question is not counted.
+                      boxes from evicting the pod; a run parked on a question shares it.
 
                       It bounds the boxes and reserves nothing: the scheduler places the
                       pod by the ephemeral-storage request in resources, and an

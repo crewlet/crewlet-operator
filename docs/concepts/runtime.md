@@ -413,8 +413,9 @@ Crewlet keeps it for its conversation's next turn (below).
   carries the least of the company's engine pods that run a seat. With both
   limits unset and every seat on the data pods, one seat keeps 10 GiB and two
   keep none: raise the limit to keep boxes for more, and give the node's disk
-  the room, since kept boxes fill their budget. A run parked on a question is
-  not counted, as above. A class with `boxPods` keeps no box.
+  the room, since kept boxes fill their budget. A run parked on a question
+  holds its box inside the same budget, the engine evicting kept boxes to
+  make room. A class with `boxPods` keeps no box.
 - **The box, not the run.** The volume bounds what a run writes inside its
   box. Crewlet confines a seat's `Direct` run to nothing: it points the
   run's home and temporary directories (`TMPDIR`, `TMP`, `TEMP`,
