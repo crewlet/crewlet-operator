@@ -1498,6 +1498,13 @@ const (
 	// (crewlet/crewlet#2366), which the meter reads by key on its passes: no
 	// boot window the operator counts moves.
 	fleetClockRead = "v0.1.1-0.20261210053424-c45e828b8219"
+	// usageAgentsRead is crewlet's 10d59a31c3 (crewlet/crewlet#2522), where
+	// the usage totals' high-water mark keeps each agent's busy seconds, so
+	// positionsHolding declares the usage totals' class a value of up to
+	// coord.MaxUsageTotalsBytes, read deciding, rather than a small one. No
+	// boot reads it, only an operate totals answer: no boot window the
+	// operator counts moves.
+	usageAgentsRead = "v0.1.1-0.20261211064554-10d59a31c386"
 	// noMattermostRead is where Lanes, SeatCredentialKinds and seatFields
 	// lose Mattermost, with the Seat and Integration fields that copied it.
 	noMattermostRead = "v0.1.1-0.20261210113559-06853338d459"
@@ -4182,8 +4189,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value",
-		digest: "3bcadc84cedf580a2b0ad76af65c641bcfc64bc8e71efce82714c4a501de4728",
-		read:   fleetClockRead,
+		digest: "ad7346447bf3b430fe086ffa132d92f09fdfb1d4bf549011cb6d8d7beb98eead",
+		read:   usageAgentsRead,
 	},
 	{
 		file: settleGo, name: "runValue",
