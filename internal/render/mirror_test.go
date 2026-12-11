@@ -1428,13 +1428,13 @@ const (
 	// against: the link secret's shape, which the engine checks only when the
 	// link is redeemed, so no contract test can show it at start.
 	founderRead = "v0.1.1-0.20261202003443-3f5565effab5"
-	// founderFollowRead is crewlet's main at 3c2f7335ef, after
-	// crewlet/crewlet#2512: a founder seed's write the state log refuses for
-	// now leaves the step pending, logged follow_step_pending and run again
-	// on the reconciler's tick, instead of founder_seed_not_issued or
-	// _withdraw_failed and a wait for the next apply. What a seed decides is
-	// unchanged.
-	founderFollowRead = "v0.1.1-0.20261210142709-3c2f7335ef13"
+	// founderFleetTimeRead is crewlet/crewlet#2545's engine, read at the head
+	// of its branch (8c833923bd): a seed's invitation is minted and judged on
+	// the fleet's time, its clock's measure held to iam.WindowClockErr, and
+	// founder_seed_issued logs the same expires_at. A write the state log
+	// refuses for now still leaves the step pending (follow_step_pending, run
+	// again on the reconciler's tick). What a seed decides is unchanged.
+	founderFleetTimeRead = "v0.1.1-0.20261211132811-8c833923bd7c"
 	// standingPullRead is crewlet/crewlet#2316's engine, read at the head of
 	// its branch (c7b61638c8), where an attachment reads its consumer and its
 	// lane through standing pulls the queue lends it: attach still looks up,
@@ -1506,6 +1506,14 @@ const (
 	// minted and judged by (crewlet's internal/fleettime): it changes no
 	// address either is built from and nothing about when either is built.
 	fleetStampsRead = "v0.1.1-0.20261210180540-651a2168bd09"
+	// usageTotalsRead is crewlet's main at 10d59a31c3, where
+	// crewlet/crewlet#2518 holds the usage totals series to a class of its
+	// own, usageTotalsValue (up to 256 KiB, read deciding), no longer a small
+	// value. The operate API reads and creates its two entries by key when
+	// asked for the totals; no boot lists them, and every pass a boot makes
+	// over the positions register filters one other class. So no boot window
+	// the operator counts moves.
+	usageTotalsRead = "v0.1.1-0.20261211064554-10d59a31c386"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -4226,8 +4234,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value",
-		digest: "3bcadc84cedf580a2b0ad76af65c641bcfc64bc8e71efce82714c4a501de4728",
-		read:   fleetClockRead,
+		digest: "ad7346447bf3b430fe086ffa132d92f09fdfb1d4bf549011cb6d8d7beb98eead",
+		read:   usageTotalsRead,
 	},
 	{
 		file: settleGo, name: "runValue",
@@ -5431,8 +5439,8 @@ var mirrored = []mirror{
 		decides: "a seed is issued only while nobody is enrolled, and logged founder_seed_issued, _not_issued, " +
 			"_spent, _mismatch or _unconfirmed, which IdentityClaimed and the guides name; a write refused for " +
 			"now is follow_step_pending, retried on the reconciler's tick",
-		digest: "42c3a3d89374b3a4a560544e74aec48626430e91c750ee750c0670a72d1badd4",
-		read:   founderFollowRead,
+		digest: "511858495ea9646ab0e2a0721d3a44faaed82f3357eef3984ecd6d5a943cfb8e",
+		read:   founderFleetTimeRead,
 	},
 	{
 		file: engineFounderGo, name: "(*Engine).founderIDFresh",
@@ -5447,8 +5455,8 @@ var mirrored = []mirror{
 		against: []string{troubleshootingMd, peopleMd},
 		decides: "a rotated or removed seed withdraws the earlier seed's open invitation, logged founder_seed_withdrawn; " +
 			"a cancel refused for now is follow_step_pending, retried on the reconciler's tick",
-		digest: "ee4d45281476764ed1417ca16e60a3c178dcb03a1f612d76e05bd301d9103768",
-		read:   founderFollowRead,
+		digest: "ec1117785d2b2aaa8bd0c1cd5980bba8c799a417fdcecc7be5ba868e89647bfe",
+		read:   founderFleetTimeRead,
 	},
 	{
 		file: blindGo, name: "InvitationSecretChars",

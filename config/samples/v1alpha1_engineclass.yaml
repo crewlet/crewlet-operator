@@ -25,7 +25,9 @@ spec:
         cpu: 500m
         memory: 1Gi
       limits:
-        memory: 4Gi
+        # The engine refuses to start on less than its floors and a box's:
+        # about 4.1 GiB with OpenCode's boxes, the heaviest harness's.
+        memory: 5Gi
     storage:
       size: 20Gi
   exposure:
