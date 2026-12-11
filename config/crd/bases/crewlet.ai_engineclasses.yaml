@@ -2525,8 +2525,9 @@ spec:
                       operatorRole:
                         description: |-
                           operatorRole is the role the operator logs in as for each company. Its
-                          policy needs update on <transitMount>/datakey/wrapped/<transitKey>,
-                          and never decrypt.
+                          policy needs update on <transitMount>/datakey/wrapped/<transitKey> and
+                          <transitMount>/rewrap/<transitKey>, read on
+                          <transitMount>/keys/<transitKey>, and never decrypt.
                         maxLength: 128
                         minLength: 1
                         pattern: ^([A-Za-z0-9._-]|\{\{(namespace|name|uid)\}\})+$

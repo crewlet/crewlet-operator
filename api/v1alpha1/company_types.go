@@ -2066,7 +2066,7 @@ type CompanyStatus struct {
 	// conditions are Ready (the summary), Accepted, RuntimeReady,
 	// SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and
 	// EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported,
-	// BackupCurrent and BoxesOpen, which it does not.
+	// BackupCurrent, BoxesOpen and KeyringCurrent, which it does not.
 	// +optional
 	// +listType=map
 	// +listMapKey=type
