@@ -80,7 +80,7 @@ type CompanyConfigReconciler struct {
 	changes    changeClock
 	pending    pendingApplies
 	settling   placementSettling
-	usagePolls usageSchedule
+	usagePolls readSchedule
 	holdLooks  holdLooks
 	// now is the clock the apply deadline is measured with; nil is the
 	// wall clock.

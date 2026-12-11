@@ -875,7 +875,9 @@ const maxUsageMeters = 32
 // FeatureUsageTotals. The client's token must be the operate credential, as
 // for OperateCapabilities. An answer outside the route's contract (a total
 // that is no whole number of at least 0 and at most the int64 range, no
-// meter, no instant) is ErrUsageTotalsMalformed, never part of one.
+// meter, no instant, an agent listed twice or past MaxUsageAgents) is
+// ErrUsageTotalsMalformed, never part of one. An answer that lists no agents
+// is an engine that counts no busy time per agent.
 func (c *Client) UsageTotals(ctx context.Context) (UsageTotals, error) {
 	var answer struct {
 		Source     string `json:"source"`
@@ -885,6 +887,11 @@ func (c *Client) UsageTotals(ctx context.Context) (UsageTotals, error) {
 			Name  string          `json:"name"`
 			Total json.RawMessage `json:"total"`
 		} `json:"meters"`
+		Agents []struct {
+			ID          string          `json:"agent_id"`
+			BusySeconds json.RawMessage `json:"busy_seconds"`
+		} `json:"agents"`
+		AgentsElided json.RawMessage `json:"agents_elided"`
 	}
 	if err := c.call(ctx, request{method: http.MethodGet, path: operatePrefix + "usage/totals"}, http.StatusOK,
 		&answer); err != nil {
@@ -907,24 +914,101 @@ func (c *Client) UsageTotals(ctx context.Context) (UsageTotals, error) {
 		return UsageTotals{}, malformed("no meter is listed")
 	case len(answer.Meters) > maxUsageMeters:
 		return UsageTotals{}, malformed("%d meters, past the %d the route lists", len(answer.Meters), maxUsageMeters)
+	case len(answer.Agents) > MaxUsageAgents:
+		return UsageTotals{}, malformed("%d agents, past the %d the route lists", len(answer.Agents), MaxUsageAgents)
 	}
 	out := UsageTotals{Source: answer.Source, Epoch: answer.Epoch, ObservedAt: observed.UTC(),
 		Meters: make([]UsageMeter, 0, len(answer.Meters))}
 	for i, m := range answer.Meters {
-		// A WHOLE NUMBER, read from its digits: a float or one past the
-		// int64 range is refused here rather than by the decoder, whose
-		// error would not say the answer broke the contract.
-		total, parseErr := strconv.ParseInt(string(m.Total), 10, 64)
+		total, ok := wholeNumber(m.Total)
 		switch {
 		case !usageMeterName.MatchString(m.Name):
 			return UsageTotals{}, malformed("meter %q is outside its grammar", m.Name)
-		case parseErr != nil || total < 0:
+		case !ok:
 			return UsageTotals{}, malformed("meter %s has the total %s, not a whole number of at least 0", m.Name,
 				string(m.Total))
 		case i > 0 && m.Name <= answer.Meters[i-1].Name:
 			return UsageTotals{}, malformed("meter %s is listed out of order or twice", m.Name)
 		}
 		out.Meters = append(out.Meters, UsageMeter{Name: m.Name, Total: total})
+	}
+	if len(answer.Agents) > 0 {
+		out.Agents = make([]UsageAgent, 0, len(answer.Agents))
+	}
+	for i, a := range answer.Agents {
+		seconds, ok := wholeNumber(a.BusySeconds)
+		switch {
+		case a.ID == "" || len(a.ID) > MaxUsageAgentID:
+			return UsageTotals{}, malformed("agent %.80q is not 1 to %d bytes", a.ID, MaxUsageAgentID)
+		case !ok:
+			return UsageTotals{}, malformed("agent %s has the busy seconds %s, not a whole number of at least 0", a.ID,
+				string(a.BusySeconds))
+		case i > 0 && a.ID <= answer.Agents[i-1].ID:
+			return UsageTotals{}, malformed("agent %s is listed out of order or twice", a.ID)
+		}
+		out.Agents = append(out.Agents, UsageAgent{ID: a.ID, BusySeconds: seconds})
+	}
+	if answer.AgentsElided != nil {
+		elided, ok := wholeNumber(answer.AgentsElided)
+		if !ok {
+			return UsageTotals{}, malformed("agents_elided %s is not a whole number of at least 0",
+				string(answer.AgentsElided))
+		}
+		out.AgentsElided = elided
+	}
+	return out, nil
+}
+
+// wholeNumber reads a whole number of at least 0 from its JSON digits: a
+// float, an exponent, a quoted number or one past the int64 range is refused
+// here rather than by the decoder, whose error would not say the answer broke
+// the contract.
+func wholeNumber(raw json.RawMessage) (int64, bool) {
+	n, err := strconv.ParseInt(string(raw), 10, 64)
+	return n, err == nil && n >= 0
+}
+
+// Gauges returns what the company holds and does now, GET
+// /operate/v1/gauges, which an engine serves when it announces
+// FeatureGauges. The client's token must be the operate credential, as for
+// OperateCapabilities. A node that cannot read a gauge answers 503
+// (ErrUnavailable), never part of the body; an answer outside the route's
+// contract (a gauge that is no whole number of at least 0, no instant) is
+// ErrGaugesMalformed.
+func (c *Client) Gauges(ctx context.Context) (Gauges, error) {
+	var answer struct {
+		ObservedAt   string          `json:"observed_at"`
+		RunningTurns json.RawMessage `json:"running_turns"`
+		AgentSeats   json.RawMessage `json:"agent_seats"`
+		People       json.RawMessage `json:"people"`
+	}
+	if err := c.call(ctx, request{method: http.MethodGet, path: operatePrefix + "gauges"}, http.StatusOK,
+		&answer); err != nil {
+		return Gauges{}, err
+	}
+	observed, err := time.Parse(time.RFC3339Nano, answer.ObservedAt)
+	switch {
+	case err != nil:
+		return Gauges{}, fmt.Errorf("%w: observed_at %.80q is not RFC 3339", ErrGaugesMalformed, answer.ObservedAt)
+	case observed.IsZero():
+		return Gauges{}, fmt.Errorf("%w: observed_at %q is the zero instant", ErrGaugesMalformed, answer.ObservedAt)
+	}
+	out := Gauges{ObservedAt: observed.UTC()}
+	for _, g := range []struct {
+		name string
+		raw  json.RawMessage
+		into *int64
+	}{
+		{"running_turns", answer.RunningTurns, &out.RunningTurns},
+		{"agent_seats", answer.AgentSeats, &out.AgentSeats},
+		{"people", answer.People, &out.People},
+	} {
+		n, ok := wholeNumber(g.raw)
+		if !ok {
+			return Gauges{}, fmt.Errorf("%w: %s is %.80s, not a whole number of at least 0", ErrGaugesMalformed, g.name,
+				string(g.raw))
+		}
+		*g.into = n
 	}
 	return out, nil
 }

@@ -166,7 +166,7 @@ func (h *holdEngine) Operate(context.Context, *crewletaiv1alpha1.Company, *crewl
 // holdRun is a reconcile of a running Company at generation, asking for hold,
 // whose engine served its operate routes this reconcile with its features.
 func holdRun(h *holdEngine, r *CompanyConfigReconciler, generation int64, hold crewletaiv1alpha1.CompanyHold) *configRun {
-	run := usageRun(h, r, crewletaiv1alpha1.UsageTotalsStatus{})
+	run := usageRun(h, r, &crewletaiv1alpha1.UsageTotalsStatus{})
 	run.capabilities.Features = strings.Split(strings.ReplaceAll(h.features, `"`, ""), ",")
 	run.company.Generation = generation
 	run.company.Spec.Hold = hold

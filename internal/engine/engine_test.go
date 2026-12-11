@@ -1010,10 +1010,15 @@ func TestEngineUsageTotalsAnswerTheGrantAlone(t *testing.T) {
 			t.Errorf("meter %s of an engine nobody has used is %d, want 0", m.Name, m.Total)
 		}
 	}
-	for _, want := range []string{"agent_runs", "compute_seconds", "llm_input_tokens", "llm_output_tokens", "tool_calls"} {
+	for _, want := range []string{"agent_runs", "busy_seconds", "compute_seconds", "llm_input_tokens",
+		"llm_output_tokens", "tool_calls"} {
 		if !slices.Contains(names, want) {
 			t.Errorf("UsageTotals() lists %v, want %s among them", names, want)
 		}
+	}
+	if len(first.Agents) != 0 || first.AgentsElided != 0 {
+		t.Errorf("UsageTotals() of an engine nobody has used lists agents %+v, %d elided; want none", first.Agents,
+			first.AgentsElided)
 	}
 	again, err := e.OperateClient().UsageTotals(ctx)
 	if err != nil || again.Source != first.Source || again.Epoch != first.Epoch {
@@ -1022,6 +1027,40 @@ func TestEngineUsageTotalsAnswerTheGrantAlone(t *testing.T) {
 	}
 	if _, err := e.Client().UsageTotals(ctx); !errors.Is(err, engine.ErrUnauthorized) {
 		t.Errorf("UsageTotals() with the operator's admin token = %v, want ErrUnauthorized", err)
+	}
+}
+
+// TestEngineGaugesAnswerTheGrantAlone runs GET /operate/v1/gauges against the
+// real engine: announced as operate.gauges, read with the operate credential,
+// counting no turn running before any, and refused to the operator's admin
+// token.
+func TestEngineGaugesAnswerTheGrantAlone(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := enginetest.Start(t, enginetest.WithOperate("127.0.0.0/8"))
+	capabilities, err := e.OperateClient().OperateCapabilities(ctx)
+	if err != nil || !slices.Contains(capabilities.Features, engine.FeatureGauges) {
+		t.Fatalf("OperateCapabilities() = %+v, %v; want %s announced", capabilities, err, engine.FeatureGauges)
+	}
+	admin := e.Client()
+	if _, err := admin.ApplyConfig(ctx, engine.ApplyRequest{
+		Document: []byte(enginetest.MinimalCompany), Summary: "enginetest: a company to count", CreateOnly: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// The people are counted from a directory copy that holds every change
+	// the identity log held when asked, which a node that has just started
+	// may not yet: until then the engine answers 503.
+	var got engine.Gauges
+	eventually(t, "Gauges() answered", func() error {
+		got, err = e.OperateClient().Gauges(ctx)
+		return err
+	})
+	if got.RunningTurns != 0 || got.ObservedAt.IsZero() {
+		t.Errorf("Gauges() of an engine nobody has used = %+v, want no turn running and its instant", got)
+	}
+	if _, err := admin.Gauges(ctx); !errors.Is(err, engine.ErrUnauthorized) {
+		t.Errorf("Gauges() with the operator's admin token = %v, want ErrUnauthorized", err)
 	}
 }
 
