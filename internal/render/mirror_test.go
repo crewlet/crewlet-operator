@@ -1301,19 +1301,13 @@ const (
 	// and no broker request: every registration still subscribes its
 	// subjects as it did, and no window moves.
 	keptGuardRead = "v0.1.1-0.20261210053455-aed65f968c5b"
-	// addressedBootRead is crewlet's 5e51ca19c5, the head of
-	// crewlet/crewlet#2509: the estate service is handed this node's
-	// incarnation, its id and its boot, and refuses to start without a
-	// well-formed one; it answers only a request that names that boot. It
-	// still registers its lanes on the subjects its node id names, one after
-	// the other, and asks the broker nothing more, so no window moves.
-	addressedBootRead = "v0.1.1-0.20261210102041-5e51ca19c55b"
-	// incarnationPackageRead is crewlet's main at 21eb3fc2c4, where
-	// crewlet/crewlet#2521 merged: the incarnation helpers moved from config
-	// to their own package (incarnation.New, Node and Split), so the estate
-	// service cuts and names its incarnation through them. What it refuses,
-	// clears and registers is unchanged, and no window moves.
-	incarnationPackageRead = "v0.1.1-0.20261210224653-21eb3fc2c431"
+	// memoryGuardRead is crewlet's 1bf0e48088, the head of
+	// crewlet/crewlet#2523: every signed write names the process it is for,
+	// so the node's file keeps no taken id. The estate service and the fleet
+	// broker's answerer each build their channel's guard in memory, with no
+	// node-file transaction at start and nothing to refuse them, then
+	// register as before; no window moves.
+	memoryGuardRead = "v0.1.1-0.20261210235541-1bf0e4808881"
 	// servedArrivalRead is crewlet's main at 58a367c136, where
 	// crewlet/crewlet#2220 merged: Serve stamps each request its subscription
 	// delivers with its arrival and hands it to the registration's gate,
@@ -3333,10 +3327,9 @@ var mirrored = []mirror{
 	{
 		file: "internal/engine/fleetbroker.go", name: "(*Engine).serveFleetBroker",
 		against: bootWindows,
-		decides: "a broker member clears the request ids it took past their window from its own file, then " +
-			"registers its fleet broker answerer, one flush",
-		digest: "fc3090d42fc0cddb0cd1138ae503676f2b74aec82e224d33766063c700964815",
-		read:   keptGuardRead,
+		decides: "a broker member registers its fleet broker answerer, one flush",
+		digest:  "2bab035ad40fa7b298446866d36e491e1397be11ef445059eeafeaba7534b596",
+		read:    memoryGuardRead,
 	},
 	{
 		file: "internal/engine/history.go", name: "(*Engine).armHistory",
@@ -3387,8 +3380,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a data node registers its estate service, and hands it a git half only where the node has the " +
 			"gitlet role, which no pod the operator runs has",
-		digest: "ba5947f5f20639bfa14f74e71a4e9066e0e18ff96a7d7849956aa2cf53193004",
-		read:   addressedBootRead,
+		digest: "2d28c5a87f114566e3fabb0fa53612356d1d4bc63dcc0531f36506ac72074f9c",
+		read:   memoryGuardRead,
 	},
 	{
 		file: "internal/engine/remote.go", name: "(*Engine).takeCustody",
@@ -3487,11 +3480,10 @@ var mirrored = []mirror{
 	{
 		file: "internal/estate/server.go", name: "Serve",
 		against: bootWindows,
-		decides: "the estate service clears the write ids it took past their window from the node's file, then " +
-			"registers its lanes one after the other, each through the queue's Serve, and the git lanes " +
-			"beside them only when it is handed a git half",
-		digest: "002fcbee7b6130e6b981b6bbc1f6d22e00d07d7e914a3a19250db0dadf77edc0",
-		read:   incarnationPackageRead,
+		decides: "the estate service registers its lanes one after the other, each through the queue's Serve, " +
+			"and the git lanes beside them only when it is handed a git half",
+		digest: "89c0e43c7918586dcb84274f8a54dcbc550082d5c10ff35f535f772e0e9a5ba9",
+		read:   memoryGuardRead,
 	},
 	{
 		file: "internal/estate/wire.go", name: "lanes",
