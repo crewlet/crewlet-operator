@@ -138,8 +138,8 @@ const startTimeout = 60 * time.Second
 // bug in the engine or in the test, and is killed and reported.
 const stopTimeout = 30 * time.Second
 
-// portAttempts is how many times Start picks a new port when the one it chose
-// was taken between choosing it and the engine binding it.
+// portAttempts is how many times Start reserves new ports when one it reserved
+// was taken between reserving it and the engine binding it.
 const portAttempts = 3
 
 // T is the part of testing.TB that Start and Binary use. It is an interface
@@ -160,6 +160,9 @@ type T interface {
 type Engine struct {
 	// URL is the base URL of the engine's API, http://127.0.0.1:<port>.
 	URL string
+
+	// Ports are the loopback ports the engine was started on.
+	Ports Ports
 
 	// OperatorToken authenticates as OperatorTokenID.
 	OperatorToken string
@@ -313,6 +316,17 @@ type options struct {
 	writers []string
 	node    *nodeOption
 	operate []string
+	extra   int
+}
+
+// Ports are the loopback ports Start reserved for one start of the engine,
+// every one distinct (ReservePorts).
+type Ports struct {
+	// API is the port the engine's API serves on.
+	API int
+
+	// Extra are the ports WithExtraPorts asked for, in order.
+	Extra []int
 }
 
 // nodeOption is the node block of enginetest's own Tier A (WithNode).
@@ -324,21 +338,30 @@ type nodeOption struct {
 // tierAOption is a Tier A of the caller's (WithTierA).
 type tierAOption struct {
 	operator, access string
-	render           func(port int, dir string) []byte
+	render           func(ports Ports, dir string) []byte
 	env              []string
 }
 
 // WithTierA runs the engine on a Tier A of the caller's instead of
-// enginetest's own: render returns it for the port Start chose and the
-// engine's working directory, and it must serve the API on 127.0.0.1 at that
-// port with operator and access as the tokens of OperatorTokenID and
+// enginetest's own: render returns it for the ports Start reserved and the
+// engine's working directory, and it must serve the API on 127.0.0.1 at
+// ports.API with operator and access as the tokens of OperatorTokenID and
 // AccessTokenID. env is the engine's environment beyond PATH and HOME,
 // exactly; none of enginetest's own variables is set. It is how a test runs
 // the engine as the operator configures a data pod.
-func WithTierA(operator, access string, render func(port int, dir string) []byte, env ...string) Option {
+func WithTierA(operator, access string, render func(ports Ports, dir string) []byte, env ...string) Option {
 	return func(o *options) {
 		o.tierA = &tierAOption{operator: operator, access: access, render: render, env: env}
 	}
+}
+
+// WithExtraPorts reserves n loopback ports beside the API's for listeners
+// of the caller's Tier A (WithTierA), such as its public listener: render
+// receives them as Ports.Extra, and Engine.Ports holds them. A test that drew
+// such a port itself could draw the API's (ReservePorts says why). It needs
+// WithTierA, since enginetest's own Tier A opens no listener but the API.
+func WithExtraPorts(n int) Option {
+	return func(o *options) { o.extra = n }
 }
 
 // WithCompanyWriters makes the company document managed: enginetest's Tier A
@@ -442,23 +465,28 @@ func Start(t T, opts ...Option) *Engine {
 		t.Fatalf("enginetest: WithTierA and WithOperate do not combine: " +
 			"the engine runs the caller's Tier A, so the grant goes in it as its operate block")
 	}
+	if o.tierA == nil && o.extra != 0 {
+		t.Fatalf("enginetest: WithExtraPorts needs WithTierA: " +
+			"enginetest's own Tier A opens no listener but the API, so nothing would serve the extra ports")
+	}
 	var grant *operateOption
 	if o.operate != nil {
 		e.OperateCredential = randomToken(t)
 		grant = &operateOption{credential: e.OperateCredential, sources: o.operate, dir: filepath.Join(dir, "operate-backups")}
 	}
-	render := func(port int) []byte { return tierA(port, o.writers, o.node, grant) }
+	render := func(ports Ports) []byte { return tierA(ports.API, o.writers, o.node, grant) }
 	if custom := o.tierA; custom != nil {
 		e.OperatorToken, e.AccessToken = custom.operator, custom.access
 		env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir}, custom.env...)
-		render = func(port int) []byte { return custom.render(port, dir) }
+		render = func(ports Ports) []byte { return custom.render(ports, dir) }
 	}
 
 	e.bin, e.args, e.env = bin, args, env
 	for attempt := 1; ; attempt++ {
-		port := freePort(t)
-		writeFile(t, filepath.Join(dir, "crewlet.yaml"), render(port))
-		e.URL = "http://127.0.0.1:" + strconv.Itoa(port)
+		reserved := ReservePorts(t, 1+o.extra)
+		e.Ports = Ports{API: reserved[0], Extra: reserved[1:]}
+		writeFile(t, filepath.Join(dir, "crewlet.yaml"), render(e.Ports))
+		e.URL = "http://127.0.0.1:" + strconv.Itoa(e.Ports.API)
 		err := e.run(o.company != nil)
 		if err == nil {
 			// ONE cleanup, whatever runs then: a Restart replaces the
@@ -475,8 +503,9 @@ func Start(t T, opts ...Option) *Engine {
 			})
 			return e
 		}
-		// The port was free when it was chosen; another process can take it
-		// before the engine binds it, and that alone is worth another try.
+		// The ports were free when they were reserved; another process can
+		// take one before the engine binds it, and that alone is worth
+		// another try, on ports reserved afresh.
 		if !errors.Is(err, errPortTaken) || attempt == portAttempts {
 			t.Fatalf("starting the crewlet engine (%s): %v\n%s", bin, err, tail(e.LogPath))
 		}
@@ -888,18 +917,37 @@ func moduleRoot() (string, error) {
 	}
 }
 
-// freePort returns a loopback port nothing was listening on a moment ago.
-func freePort(t T) int {
+// ReservePorts returns n distinct loopback ports nothing was listening on a
+// moment ago, for one start of an engine. It holds every listener open until
+// it has drawn all n: the kernel hands a closed listener's port out again, so
+// ports drawn one at a time, each closed before the next, can coincide, and
+// the engine refuses a Tier A whose listeners share a port. They are closed
+// on return, so another process can still take one before the engine binds
+// it; Start reserves afresh when that happens.
+func ReservePorts(t T, n int) []int {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("finding a free port: %v", err)
+	return reservePorts(t, n, func() (net.Listener, error) { return net.Listen("tcp", "127.0.0.1:0") })
+}
+
+// reservePorts is ReservePorts drawing each listener from listen.
+func reservePorts(t T, n int, listen func() (net.Listener, error)) []int {
+	t.Helper()
+	ports := make([]int, 0, n)
+	listeners := make([]net.Listener, 0, n)
+	defer func() {
+		for _, l := range listeners {
+			_ = l.Close()
+		}
+	}()
+	for range n {
+		l, err := listen()
+		if err != nil {
+			t.Fatalf("reserving %d loopback ports: %v", n, err)
+		}
+		listeners = append(listeners, l)
+		ports = append(ports, l.Addr().(*net.TCPAddr).Port)
 	}
-	port := l.Addr().(*net.TCPAddr).Port
-	if err := l.Close(); err != nil {
-		t.Fatalf("finding a free port: %v", err)
-	}
-	return port
+	return ports
 }
 
 func randomToken(t T) string {

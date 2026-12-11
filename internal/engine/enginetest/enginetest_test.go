@@ -90,7 +90,7 @@ func TestCompanyWritersRefuseWhatWouldIgnoreThem(t *testing.T) {
 	writers := enginetest.WithCompanyWriters(enginetest.OperatorTokenID)
 	for name, other := range map[string]enginetest.Option{
 		"WithCompany": enginetest.WithCompany([]byte(enginetest.MinimalCompany)),
-		"WithTierA": enginetest.WithTierA("operator-token", "access-token", func(int, string) []byte {
+		"WithTierA": enginetest.WithTierA("operator-token", "access-token", func(enginetest.Ports, string) []byte {
 			panic(fatal("Start rendered the caller's Tier A, which ignores the writers"))
 		}),
 	} {
@@ -123,9 +123,26 @@ func TestNodeRefusesACallersTierA(t *testing.T) {
 			t.Errorf("Start failed with %q, which does not say the two options do not combine", msg)
 		}
 	}()
-	enginetest.Start(fatalT{t}, enginetest.WithNode("n", nil), enginetest.WithTierA("operator-token", "access-token", func(int, string) []byte {
+	enginetest.Start(fatalT{t}, enginetest.WithNode("n", nil), enginetest.WithTierA("operator-token", "access-token", func(enginetest.Ports, string) []byte {
 		panic(fatal("Start rendered the caller's Tier A, which ignores the node"))
 	}))
+}
+
+// TestExtraPortsNeedACallersTierA: enginetest's own Tier A opens no listener
+// but the API, so ports reserved beside it would be served by nothing while
+// the test believed otherwise, and Start fails the test before it runs
+// anything.
+func TestExtraPortsNeedACallersTierA(t *testing.T) {
+	defer func() {
+		msg, ok := recover().(fatal)
+		if !ok {
+			t.Fatal("Start ran an engine with WithExtraPorts and enginetest's own Tier A")
+		}
+		if !strings.Contains(string(msg), "WithExtraPorts needs WithTierA") {
+			t.Errorf("Start failed with %q, which does not say WithExtraPorts needs WithTierA", msg)
+		}
+	}()
+	enginetest.Start(fatalT{t}, enginetest.WithExtraPorts(1))
 }
 
 // TestTheCrewletModuleIsFetchedFromGitHub holds Source to the fetch `make
