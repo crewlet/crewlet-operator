@@ -1208,15 +1208,15 @@ them (`KeyringMissing`).
 
 ## Status
 
-The Company's status is written by two reconcilers, each owning its own
-fields and writing them with an optimistic lock, so neither overwrites the
-other:
+The Company's status is written by three reconcilers, each owning its own
+fields and writing them with an optimistic lock, so none overwrites another:
 
 | Field | Written by |
 |---|---|
 | `conditions` `Accepted`, `RuntimeReady`, `Exposed`, `SeatsPlaced`, `BackupCurrent`, `Ready` | the runtime reconciler (this page) |
 | `observedGeneration`, `engine`, `topology`, `endpoints`, `apiAccessSecretRef`, `backup` | the runtime reconciler |
 | `conditions` `SecretsSynced`, `ConfigApplied`, `EngineHealthy`, `IdentityClaimed`, `OperateServed`, `UsageTotalsReported`; `config`, `usageTotals` | the config reconciler, which [applies the company document](applying.md) |
+| `conditions` `GaugesReported`; `gauges` | the gauges reconciler ([Gauges](#gauges)) |
 
 `Ready` is `True` when `Accepted`, `RuntimeReady`, `Exposed` and
 `ConfigApplied` all are. Otherwise its reason is the reason of the first of
@@ -1367,7 +1367,9 @@ Where the class sets `spec.operate` and the engine announces the
 with the operate credential every five minutes, each read brought forward by
 up to a fifth of that at random so that companies do not read in step, and
 copies the answer whole
-([ADR-0013](../../adr/0013-copy-a-companys-usage-totals-onto-its-status.md)):
+([ADR-0013](../../adr/0013-copy-a-companys-usage-totals-onto-its-status.md)),
+but for an agent it leaves out, which keeps its last figure
+([ADR-0018](../../adr/0018-read-a-companys-gauges-every-minute-and-keep-each-agents-busy-time.md)):
 
 ```yaml
 status:
@@ -1378,6 +1380,8 @@ status:
     meters:
     - name: agent_runs
       total: 1840
+    - name: busy_seconds
+      total: 1730415
     - name: compute_seconds
       total: 512330
     - name: llm_input_tokens
@@ -1386,14 +1390,40 @@ status:
       total: 4120577
     - name: tool_calls
       total: 22918
+    agents:
+    - agentID: 3f1c9a52-7d0e-5b8a-8f47-2a6d1e9b7c40
+      busySeconds: 1204410
+    - agentID: 8a0e4b11-2c3d-5e6f-9a1b-4c7d2e8f0a63
+      busySeconds: 526005
 ```
 
 - **A series is a `source` and an `epoch`.** Within one, no total ever
-  decreases; a new epoch (after a restore of the engine) is a new series,
-  whose totals may start lower. `observedAt` is the answering engine node's
-  clock when it answered, the reading's time, kept to the microsecond.
+  decreases, an agent's included; a new epoch (after a restore of the
+  engine) is a new series, whose totals may start lower and whose agents are
+  its own. `observedAt` is the answering engine node's clock when it
+  answered, the reading's time, kept to the microsecond.
 - **Every meter the engine lists is copied**, sorted by name, a meter a later
-  engine adds included; ignore one you do not know.
+  engine adds included; ignore one you do not know. `busy_seconds` is the
+  time agent turns were in progress, less their waits on a person, every
+  agent's summed.
+- **`agents` are each agent's busy seconds**, sorted by `agentID`, the seat's
+  id the engine derives (never a person or a display name). An agent is
+  listed once it has worked; a seat removed keeps its figure, frozen. An
+  engine lists at most 4,096 agents, those with the largest totals, and says
+  in `agentsElided` how many more it counts, whose seconds are in
+  `busy_seconds` alone: while `agentsElided` is set, the list is incomplete.
+  Within a series, an agent a later answer leaves out keeps its last figure
+  here, and the list is held to the same 4,096, the largest kept, ties by
+  id. An engine that counts no busy time per agent lists none.
+- **The list's size.** At 4,096 agents, each with a 36-character id, the
+  Company is about 350 KiB as stored (`TestACompanyAtTheAgentBoundStaysSmall`
+  holds it under 512 KiB), well inside the 1.5 MiB etcd takes in one write:
+  the list is atomic, so the API server keeps one managed field for it
+  rather than one per agent. Every write of the Company's status carries the
+  whole object to etcd and to every watcher, so a company with thousands of
+  agents makes each of its status writes that large; a company with tens of
+  agents adds a few KiB. A class's `limits.maxSeats` bounds how many seats a
+  company holds at once.
 - **Nothing is made up.** The totals are read on their interval whatever
   became of the document: while the engine is down, rolling out or refusing
   a document, a read that is due and cannot be made, or fails, keeps the
@@ -1402,11 +1432,16 @@ status:
   total that is not a whole number from 0 up, the zero instant) is not
   recorded. A read never fails the reconcile.
 - **No total here ever falls.** Under the series held, an answer with a
-  total below the one held, or without a meter held, is not recorded. A
-  meter missing counts as going back: recording the answer would drop a
-  total a reader holds. Until the engine lists that meter again or begins a
-  new epoch (as after it was rolled back past the release that added the
-  meter), no answer is recorded and every meter's total stays where it is.
+  total below the one held, an agent's included, or without a meter held, is
+  not recorded. A meter missing counts as going back: recording the answer
+  would drop a total a reader holds. Until the engine lists that meter again
+  or begins a new epoch (as after it was rolled back past the release that
+  added the meter), no answer is recorded and every meter's total stays
+  where it is. An agent missing does not: the engine lists only the agents
+  with the largest totals, and the one left out keeps its figure here.
+- **`observedAt` moves on every read**, even where no total did: what reads
+  the totals may judge how long ago they were read, so an idle company's
+  totals are written every five minutes.
 - The status is patched with the config reconciler's other fields, under an
   optimistic lock, so no other writer's fields are touched. A write that
   meets a newer Company weighs the answer again against the totals it holds.
@@ -1421,8 +1456,62 @@ recorded, as of their `observedAt`, and not the engine's now.
 |---|---|---|
 | True | `UsageTotalsReported` | `status.usageTotals` is the engine's latest answer. |
 | False | `UsageTotalsUnserved` | The engine does not announce `operate.usage_totals`: it is a version that serves no totals. It is read again on the next interval. |
-| False | `UsageTotalsWentBack` | Under the source and epoch held, the engine answered a total below the one held, or no longer lists a meter held, which it never does within a series. The answer is not recorded, and none is until the engine lists every meter held at least as high again or begins a new epoch. |
+| False | `UsageTotalsWentBack` | Under the source and epoch held, the engine answered a total below the one held, an agent's included, or no longer lists a meter held, which it never does within a series. The answer is not recorded, and none is until the engine lists every meter held at least as high again or begins a new epoch. |
 | Unknown | `UsageTotalsNotReported` | A read was due and could not be made or failed: the engine does not run, its data pods do not all run the current crewlet.yaml (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), or its answer could not be read or broke the contract. The message says why and names the answer kept. |
+
+`Ready` does not include it.
+
+### Gauges
+
+Whatever shows what a company does now reads `status.gauges`: the agent
+turns running now, the agent seats its active revision declares and the
+people in its directory, counts that name no turn, seat or person. Where the
+class sets `spec.operate` and the engine announces the `operate.gauges`
+feature, the gauges reconciler reads
+[`GET /operate/v1/gauges`](https://github.com/crewlet/crewlet/blob/main/docs/guides/operate.md#gauges)
+with the operate credential every minute, each read brought forward by up to
+a fifth of that at random
+([ADR-0018](../../adr/0018-read-a-companys-gauges-every-minute-and-keep-each-agents-busy-time.md)):
+
+```yaml
+status:
+  gauges:
+    observedAt: "2026-12-01T08:30:00.123456Z"
+    runningTurns: 2
+    agentSeats: 9
+    people: 4
+```
+
+- **`runningTurns`** is the agent turns running on every node, not those
+  waiting on a person's answer; **`agentSeats`** the agent seats the active
+  revision declares, 0 before the first; **`people`** every person in the
+  directory but a retired one, not an open invitation or a service account.
+- **Written only when they change.** An answer whose gauges are the ones
+  held, while `GaugesReported` is True, is not written, so an idle company
+  costs no write a minute. `observedAt` is when the engine first answered
+  the gauges held, on its answering node's clock; while `GaugesReported` is
+  True, every read since has agreed, so they are the engine's now, read
+  within the minute.
+- **A reconciler of its own.** Every look of the config reconciler renders
+  the document, reads its Secrets and asks the engine for much more, so the
+  gauges are read apart from it: a read of the operate credential's Secret
+  and two small requests to the engine (its capabilities, then the gauges) a
+  minute per company, four companies at a time, so an engine that does not
+  answer holds up only its own read.
+- **Nothing is made up.** A read that cannot be made (the engine does not
+  run, rolls out, or does not serve the operator its operate routes) or
+  fails, a `503` from a node that cannot read a gauge among them, keeps the
+  last gauges and their `observedAt`, and the condition turns Unknown and
+  says why. An answer outside the engine's contract is not recorded.
+
+`GaugesReported`, which a Company whose class sets no grant does not carry
+(its last `gauges` stay):
+
+| Status | Reason | When |
+|---|---|---|
+| True | `GaugesReported` | `status.gauges` is what the engine answers now. |
+| False | `GaugesUnserved` | The engine does not announce `operate.gauges`: it is a version that serves no gauges. It is read again on the next interval. |
+| Unknown | `GaugesNotReported` | A read was due and could not be made or failed: the engine does not run, its data pods do not all run the current crewlet.yaml (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), or its answer was a `503`, could not be read or broke the contract. The message says why and names the answer kept. |
 
 `Ready` does not include it.
 

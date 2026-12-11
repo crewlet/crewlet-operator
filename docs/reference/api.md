@@ -1496,7 +1496,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Ready (the summary), Accepted, RuntimeReady,<br />SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and<br />EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported,<br />BackupCurrent and BoxesOpen, which it does not. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Ready (the summary), Accepted, RuntimeReady,<br />SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and<br />EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported,<br />GaugesReported, BackupCurrent and BoxesOpen, which it does not. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 | `observedGeneration` _integer_ | observedGeneration is the metadata.generation this status describes. |  | Minimum: 1 <br />Optional: \{\} <br /> |
 | `engine` _[EngineStatus](#enginestatus)_ | engine is what runs the company. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `topology` _[TopologyStatus](#topologystatus)_ | topology is the state of the company's pods. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -1504,7 +1504,8 @@ _Appears in:_
 | `endpoints` _[CompanyEndpoints](#companyendpoints)_ | endpoints is where the company is reached. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `apiAccessSecretRef` _[SecretReference](#secretreference)_ | apiAccessSecretRef names the Secret, in the Company's namespace, that<br />holds a bearer token for the engine's API under the key token<br />(APIAccessTokenKey) and the API's in-cluster base URL under the key<br />url (APIAccessURLKey). It is for the company's consumers (a control<br />plane, a dashboard); the operator uses a token of its own, so revoking<br />this one never locks the operator out. Unset where the class's<br />spec.accessToken is None, which publishes no token.<br />The token holds Crewlet's admin grant, which takes in every app, so<br />whoever holds it can rewrite the company document where the operator<br />does not manage it, reveal every value in the engine's secret store<br />(the class's platform model keys included: it is a deployment's own<br />token, not a person's machine token, which Crewlet refuses a reveal),<br />and invite or create the company's people. Grant read on this Secret<br />only to whoever may do that, by resourceNames: read on every Secret of<br />the namespace also exposes <company>-api-tokens, <company>-keyring and<br /><company>-bootstrap. |  | Optional: \{\} <br /> |
 | `apiTokens` _[APITokensStatus](#apitokensstatus)_ | apiTokens are the API tokens the engine's data pods admit, by id and SHA-256, never the value.<br />Only the operator writes it, and it decides from it whether a withdrawn token still opens the<br />engine (RuntimeReady=False, AccessTokenWithdrawn). |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-| `usageTotals` _[UsageTotalsStatus](#usagetotalsstatus)_ | usageTotals is the company's cumulative usage, as the engine last<br />answered GET /operate/v1/usage/totals to the operator, so that a reader<br />gets it from the Company rather than from the engine. The operator asks<br />every few minutes, only where the class sets spec.operate and the engine<br />announces the operate.usage_totals feature, and copies the answer<br />whole; an answer it could not read leaves the last one here<br />(UsageTotalsReported says why). Within one source and epoch no total<br />here ever decreases. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `usageTotals` _[UsageTotalsStatus](#usagetotalsstatus)_ | usageTotals is the company's cumulative usage, as the engine last<br />answered GET /operate/v1/usage/totals to the operator, so that a reader<br />gets it from the Company rather than from the engine. The operator asks<br />every few minutes, only where the class sets spec.operate and the engine<br />announces the operate.usage_totals feature, and copies the answer<br />whole but for an agent it leaves out, whose last figure in the series<br />stays; an answer it could not read leaves the last one here<br />(UsageTotalsReported says why). Within one source and epoch no total<br />here ever decreases, an agent's included. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `gauges` _[GaugesStatus](#gaugesstatus)_ | gauges is what the company holds and does now, as the engine answered<br />GET /operate/v1/gauges to the operator. The operator asks every minute,<br />only where the class sets spec.operate and the engine announces the<br />operate.gauges feature, and writes an answer only when its gauges<br />differ from the ones here or GaugesReported was not True, so an idle<br />company costs no write. While GaugesReported is True these are the<br />engine's latest answer; otherwise they are the last one read. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `backup` _[BackupStatus](#backupstatus)_ | backup is what became of the company's scheduled backups, where its<br />class sets spec.backup: when the operator last asked for one, when<br />the newest one taken and the newest one shipped were taken, and the<br />last failure. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 
 
@@ -2462,6 +2463,27 @@ _Appears in:_
 | `namespace` _string_ | namespace is the Gateway's namespace. Unset is the Company's own<br />namespace. |  | MaxLength: 63 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `name` _string_ | name is the Gateway's name. |  | MaxLength: 253 <br />MinLength: 1 <br />Required: \{\} <br /> |
 | `sectionName` _string_ | sectionName is the name of one listener of the Gateway. Unset attaches<br />to every listener that accepts the route. |  | MaxLength: 253 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+
+
+#### GaugesStatus
+
+
+
+GaugesStatus is one answer of the engine's GET /operate/v1/gauges: counts
+only, naming no turn, seat or person.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [CompanyStatus](#companystatus)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `observedAt` _[MicroTime](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#microtime-v1-meta)_ | observedAt is when the engine answered the gauges here, on the<br />answering node's clock, to the microsecond: the engine's observed_at.<br />An answer with the same gauges is not written again, so while<br />GaugesReported is True the engine has answered these gauges at every<br />read since. |  | Required: \{\} <br /> |
+| `runningTurns` _integer_ | runningTurns is the agent turns running now, on every node, not those<br />waiting on a person: the engine's running_turns. |  | Minimum: 0 <br />Required: \{\} <br /> |
+| `agentSeats` _integer_ | agentSeats is the agent seats the active revision declares, 0 before<br />the first: the engine's agent_seats. |  | Minimum: 0 <br />Required: \{\} <br /> |
+| `people` _integer_ | people is every person in the company's directory but a retired one:<br />the engine's people. |  | Minimum: 0 <br />Required: \{\} <br /> |
 
 
 #### GitHubApp
@@ -6598,6 +6620,23 @@ _Appears in:_
 | `Unit` |  |
 
 
+#### UsageAgent
+
+
+
+UsageAgent is one agent's busy seconds.
+
+
+
+_Appears in:_
+- [UsageTotalsStatus](#usagetotalsstatus)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `agentID` _string_ | agentID is the agent's seat's id, which the engine derives from the<br />organisation's name and the seat's handle: never a person or a display<br />name. The engine's agents[].agent_id. |  | MaxLength: 36 <br />MinLength: 1 <br />Required: \{\} <br /> |
+| `busySeconds` _integer_ | busySeconds is the time the agent's turns were in progress since the<br />epoch began, less their waits on a person, in whole seconds: the<br />engine's agents[].busy_seconds. |  | Minimum: 0 <br />Required: \{\} <br /> |
+
+
 #### UsageMeter
 
 
@@ -6634,7 +6673,9 @@ _Appears in:_
 | `source` _string_ | source names the company's estate, minted by the engine and kept<br />across restarts, upgrades and changes of nodes: the engine's source. |  | MaxLength: 253 <br />MinLength: 1 <br />Required: \{\} <br /> |
 | `epoch` _string_ | epoch is the series the totals count in: the engine's epoch, which<br />changes only when the totals go back, as after a restore. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9._-]+$` <br />Required: \{\} <br /> |
 | `observedAt` _[MicroTime](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#microtime-v1-meta)_ | observedAt is when the engine answered, on the answering node's clock,<br />to the microsecond: the engine's observed_at. |  | Required: \{\} <br /> |
-| `meters` _[UsageMeter](#usagemeter) array_ | meters are every meter the engine counts, by name (the engine's<br />meters): agent_runs, compute_seconds, llm_input_tokens,<br />llm_output_tokens and tool_calls, and any a later engine adds. |  | MaxItems: 32 <br />MinItems: 1 <br />Required: \{\} <br /> |
+| `meters` _[UsageMeter](#usagemeter) array_ | meters are every meter the engine counts, by name (the engine's<br />meters): agent_runs, busy_seconds, compute_seconds, llm_input_tokens,<br />llm_output_tokens, tool_calls and the box meters, and any a later<br />engine adds. busy_seconds holds every agent's busy seconds, those<br />agentsElided counts included. |  | MaxItems: 32 <br />MinItems: 1 <br />Required: \{\} <br /> |
+| `agents` _[UsageAgent](#usageagent) array_ | agents are each agent's busy seconds since the epoch began, sorted by<br />agentID (the engine's agents): at most 4,096, the engine's bound, the<br />largest kept. An agent the engine leaves out of a later answer in the<br />same series keeps its last figure here. Atomic, so the API server<br />tracks one field rather than one per agent, which at the bound would<br />add about 400 KiB of managed fields to the Company. |  | MaxItems: 4096 <br />Optional: \{\} <br /> |
+| `agentsElided` _integer_ | agentsElided is how many agents the engine counts and left out of its<br />answer (the engine's agents_elided): unset for none. Set, agents is<br />incomplete, and only the busy_seconds meter holds every agent's<br />seconds. |  | Minimum: 1 <br />Optional: \{\} <br /> |
 
 
 #### VaultKeyring

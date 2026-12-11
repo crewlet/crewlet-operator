@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -25,8 +26,8 @@ import (
 )
 
 // usageEngine answers the operate routes of a Company's engine: its
-// capabilities, announcing features, and its usage totals, with body and
-// status, counting the requests.
+// capabilities, announcing features, its usage totals, with body and status,
+// and its gauges, with gauges and gaugeStatus, counting the requests.
 type usageEngine struct {
 	t        *testing.T
 	url      string
@@ -35,6 +36,11 @@ type usageEngine struct {
 	features string
 	reads    atomic.Int32
 	asked    atomic.Int32
+	// gauges is the gauges route's body, answered with gaugeStatus (200
+	// where unset); gaugeReads counts its reads.
+	gauges      atomic.Value
+	gaugeStatus atomic.Int32
+	gaugeReads  atomic.Int32
 	// resolved counts the reconcile's asks for the operate client.
 	resolved atomic.Int32
 	// down answers every operate request 503.
@@ -60,6 +66,13 @@ func newUsageEngine(t *testing.T, status int, body string) *usageEngine {
 			u.reads.Add(1)
 			w.WriteHeader(u.status)
 			_, _ = w.Write([]byte(u.body.Load().(string)))
+		case r.URL.Path == "/operate/v1/gauges":
+			u.gaugeReads.Add(1)
+			if status := u.gaugeStatus.Load(); status != 0 {
+				w.WriteHeader(int(status))
+			}
+			body, _ := u.gauges.Load().(string)
+			_, _ = w.Write([]byte(body))
 		default:
 			t.Errorf("the operator asked %s %s, want only the operate reads", r.Method, r.URL.Path)
 		}
@@ -96,21 +109,23 @@ func totalsBody(runs, tokens int) string {
 }
 
 // runningCompany is a Company whose engine runs and whose data pods all run
-// the current crewlet.yaml, with held as its status.usageTotals.
-func runningCompany(held crewletaiv1alpha1.UsageTotalsStatus) *crewletaiv1alpha1.Company {
+// the current crewlet.yaml, with held as its status.usageTotals, nil for none.
+func runningCompany(held *crewletaiv1alpha1.UsageTotalsStatus) *crewletaiv1alpha1.Company {
 	company := &crewletaiv1alpha1.Company{Namespace: "ns", Name: fleetCompany}
 	company.Status.Conditions = []metav1.Condition{
 		{Type: crewletaiv1alpha1.ConditionAccepted, Status: metav1.ConditionTrue, Reason: crewletaiv1alpha1.ReasonValid},
 		{Type: crewletaiv1alpha1.ConditionRuntimeReady, Status: metav1.ConditionTrue, Reason: "Ready"},
 	}
-	company.Status.UsageTotals = held
+	if held != nil {
+		company.Status.UsageTotals = *held
+	}
 	return company
 }
 
 // usageRun is a reconcile of a running Company whose engine served its
 // operate routes this reconcile (readOperate) with the features named, and
 // whose status holds held.
-func usageRun(engines EngineResolver, polls *CompanyConfigReconciler, held crewletaiv1alpha1.UsageTotalsStatus,
+func usageRun(engines EngineResolver, polls *CompanyConfigReconciler, held *crewletaiv1alpha1.UsageTotalsStatus,
 	features ...string) *configRun {
 	if polls == nil {
 		polls = &CompanyConfigReconciler{}
@@ -143,7 +158,7 @@ func TestUsageTotalsFollowTheEngine(t *testing.T) {
 	served := []string{"operate.health", engine.FeatureUsageTotals}
 
 	absent := newUsageEngine(t, http.StatusOK, totalsBody(1, 10))
-	run := usageRun(absent, nil, crewletaiv1alpha1.UsageTotalsStatus{}, "operate.health")
+	run := usageRun(absent, nil, nil, "operate.health")
 	run.readUsageTotals(context.Background())
 	if c := run.usageReported; c == nil || c.Status != metav1.ConditionFalse || c.Reason != crewletaiv1alpha1.ReasonUsageTotalsUnserved ||
 		run.usageAnswer != nil || absent.reads.Load() != 0 {
@@ -152,7 +167,7 @@ func TestUsageTotalsFollowTheEngine(t *testing.T) {
 	}
 
 	present := newUsageEngine(t, http.StatusOK, totalsBody(3, 120))
-	run = usageRun(present, nil, crewletaiv1alpha1.UsageTotalsStatus{}, served...)
+	run = usageRun(present, nil, nil, served...)
 	run.readUsageTotals(context.Background())
 	got, c := recorded(t, run)
 	if c.Status != metav1.ConditionTrue || got == nil || got.Source != usageSource || got.Epoch != "e1" ||
@@ -162,7 +177,7 @@ func TestUsageTotalsFollowTheEngine(t *testing.T) {
 	}
 
 	failing := newUsageEngine(t, http.StatusServiceUnavailable, `{"error":"unavailable"}`)
-	run = usageRun(failing, nil, *got, served...)
+	run = usageRun(failing, nil, got, served...)
 	run.readUsageTotals(context.Background())
 	if c := run.usageReported; c == nil || c.Status != metav1.ConditionUnknown ||
 		c.Reason != crewletaiv1alpha1.ReasonUsageTotalsNotReported || run.usageAnswer != nil ||
@@ -171,14 +186,14 @@ func TestUsageTotalsFollowTheEngine(t *testing.T) {
 	}
 
 	waiting := newUsageEngine(t, http.StatusOK, totalsBody(1, 10))
-	run = usageRun(waiting, nil, crewletaiv1alpha1.UsageTotalsStatus{}, served...)
+	run = usageRun(waiting, nil, nil, served...)
 	run.operateServed = &metav1.Condition{Type: crewletaiv1alpha1.ConditionOperateServed, Status: metav1.ConditionUnknown}
 	run.readUsageTotals(context.Background())
 	if c := run.usageReported; c == nil || c.Status != metav1.ConditionUnknown || waiting.asked.Load() != 0 {
 		t.Errorf("before OperateServed: %+v after %d requests, want Unknown and none", c, waiting.asked.Load())
 	}
 
-	ungranted := usageRun(waiting, nil, crewletaiv1alpha1.UsageTotalsStatus{}, served...)
+	ungranted := usageRun(waiting, nil, nil, served...)
 	ungranted.operateUngranted = true
 	ungranted.readUsageTotals(context.Background())
 	if ungranted.usageReported != nil || waiting.asked.Load() != 0 {
@@ -198,7 +213,7 @@ func TestUsageTotalsAreReadWhateverBecameOfTheDocument(t *testing.T) {
 		ObservedAt: &metav1.MicroTime{Time: time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)},
 		Meters:     []crewletaiv1alpha1.UsageMeter{{Name: meterRuns, Total: new(int64(1))}}}
 	apart := func(engines EngineResolver) *configRun {
-		run := usageRun(engines, nil, held)
+		run := usageRun(engines, nil, &held)
 		run.operateServed, run.capabilitiesRead, run.capabilities = nil, false, engine.OperateCapabilities{}
 		return run
 	}
@@ -250,8 +265,8 @@ func TestUsageTotalsAreReadOnTheirIntervalAlone(t *testing.T) {
 	served := []string{engine.FeatureUsageTotals}
 	e := newUsageEngine(t, http.StatusOK, totalsBody(1, 10))
 	polls := &CompanyConfigReconciler{UsageTotalsInterval: time.Hour}
-	usageRun(e, polls, crewletaiv1alpha1.UsageTotalsStatus{}, served...).readUsageTotals(context.Background())
-	again := usageRun(e, polls, crewletaiv1alpha1.UsageTotalsStatus{}, served...)
+	usageRun(e, polls, nil, served...).readUsageTotals(context.Background())
+	again := usageRun(e, polls, nil, served...)
 	again.readUsageTotals(context.Background())
 	if e.reads.Load() != 1 || again.usageReported != nil || again.usageAnswer != nil {
 		t.Fatalf("two reconciles inside the interval read %d times (%+v), want once", e.reads.Load(), again.usageReported)
@@ -265,7 +280,7 @@ func TestUsageTotalsAreReadOnTheirIntervalAlone(t *testing.T) {
 // TestAUsageReadIsJittered: each next read falls within the interval's last
 // usageTotalsJitter, never after it, and not always at one instant.
 func TestAUsageReadIsJittered(t *testing.T) {
-	var s usageSchedule
+	var s readSchedule
 	now := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
 	key := types.NamespacedName{Namespace: "ns", Name: "a"}
 	seen := map[time.Duration]bool{}
@@ -348,7 +363,7 @@ func TestAConflictedStatusWriteWeighsTheAnswerAgain(t *testing.T) {
 			ObservedAt: &metav1.MicroTime{Time: time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)},
 			Meters:     []crewletaiv1alpha1.UsageMeter{{Name: meterRuns, Total: new(runs)}}}
 	}
-	read := runningCompany(held(5))
+	read := runningCompany(new(held(5)))
 	base := fakeClient().WithObjects(read.DeepCopy()).WithStatusSubresource(&crewletaiv1alpha1.Company{}).Build()
 	if err := base.Get(context.Background(), client.ObjectKeyFromObject(read), read); err != nil {
 		t.Fatal(err)
@@ -403,7 +418,7 @@ func TestAConflictedStatusWriteWeighsTheAnswerAgain(t *testing.T) {
 func TestAReconcileThatNeverReachesTheEngineStillReadsItsTotals(t *testing.T) {
 	class := &crewletaiv1alpha1.EngineClass{Name: fleetCompany}
 	class.Spec.Operate.AllowedSources = []string{operatorPods}
-	company := runningCompany(crewletaiv1alpha1.UsageTotalsStatus{})
+	company := runningCompany(nil)
 	company.Spec.EngineClassName = class.Name
 	cl := fakeClient().WithObjects(class, company).WithStatusSubresource(&crewletaiv1alpha1.Company{}).Build()
 	if err := cl.Get(context.Background(), client.ObjectKeyFromObject(company), company); err != nil {
@@ -430,5 +445,106 @@ func TestAReconcileThatNeverReachesTheEngineStillReadsItsTotals(t *testing.T) {
 		*stored.Status.UsageTotals.Meters[0].Total != 4 {
 		t.Errorf("a reconcile whose document never reached the engine left %+v and %+v; want the totals read",
 			stored.Status.UsageTotals, c)
+	}
+}
+
+// TestEachAgentKeepsItsBusySecondsWithinASeries pins the agents
+// recordUsageTotals keeps: an answer's agents and agentsElided as it lists
+// them; in the series held, an agent it leaves out at its last figure, and
+// an agent below its figure is the answer going back; a new epoch is a new
+// series, its agents alone.
+func TestEachAgentKeepsItsBusySecondsWithinASeries(t *testing.T) {
+	agent := func(id string, seconds int64) crewletaiv1alpha1.UsageAgent {
+		return crewletaiv1alpha1.UsageAgent{AgentID: id, BusySeconds: new(seconds)}
+	}
+	held := crewletaiv1alpha1.UsageTotalsStatus{Source: usageSource, Epoch: "e1",
+		ObservedAt: &metav1.MicroTime{Time: time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)},
+		Meters:     []crewletaiv1alpha1.UsageMeter{{Name: "busy_seconds", Total: new(int64(70))}},
+		Agents:     []crewletaiv1alpha1.UsageAgent{agent("a", 50), agent("b", 20)}}
+	answer := func(epoch string, busy, elided int64, agents ...engine.UsageAgent) engine.UsageTotals {
+		return engine.UsageTotals{Source: usageSource, Epoch: epoch, ObservedAt: time.Date(2026, 12, 1, 8, 5, 0, 0, time.UTC),
+			Meters: []engine.UsageMeter{{Name: "busy_seconds", Total: busy}}, Agents: agents, AgentsElided: elided}
+	}
+	for _, c := range []struct {
+		name   string
+		got    engine.UsageTotals
+		want   []crewletaiv1alpha1.UsageAgent
+		elided int64
+		reason string
+	}{
+		{"grown, and one new", answer("e1", 100, 0, engine.UsageAgent{ID: "a", BusySeconds: 60},
+			engine.UsageAgent{ID: "b", BusySeconds: 20}, engine.UsageAgent{ID: "c", BusySeconds: 20}),
+			[]crewletaiv1alpha1.UsageAgent{agent("a", 60), agent("b", 20), agent("c", 20)}, 0,
+			crewletaiv1alpha1.ReasonUsageTotalsReported},
+		{"one left out keeps its figure", answer("e1", 90, 1, engine.UsageAgent{ID: "a", BusySeconds: 70}),
+			[]crewletaiv1alpha1.UsageAgent{agent("a", 70), agent("b", 20)}, 1, crewletaiv1alpha1.ReasonUsageTotalsReported},
+		{"one fell", answer("e1", 90, 0, engine.UsageAgent{ID: "a", BusySeconds: 49},
+			engine.UsageAgent{ID: "b", BusySeconds: 41}), nil, 0, crewletaiv1alpha1.ReasonUsageTotalsWentBack},
+		{"a new epoch, its agents alone", answer("e2", 5, 0, engine.UsageAgent{ID: "c", BusySeconds: 5}),
+			[]crewletaiv1alpha1.UsageAgent{agent("c", 5)}, 0, crewletaiv1alpha1.ReasonUsageTotalsReported},
+		{"an engine that lists no agents keeps the series'", answer("e1", 70, 0), held.Agents, 0,
+			crewletaiv1alpha1.ReasonUsageTotalsReported},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out, condition := recordUsageTotals(&held, &c.got)
+			if condition.Reason != c.reason {
+				t.Fatalf("recordUsageTotals() = %+v, %s; want %s", out, condition.Reason, c.reason)
+			}
+			if out == nil {
+				if c.want != nil {
+					t.Fatalf("nothing recorded, want %+v", c.want)
+				}
+				if !strings.Contains(condition.Message, "agent a is at 50 busy seconds here and the engine answered 49") {
+					t.Errorf("the refusal says %q, want it to name the agent that fell", condition.Message)
+				}
+				return
+			}
+			if out.AgentsElided != c.elided || len(out.Agents) != len(c.want) {
+				t.Fatalf("recorded %+v elided %d, want %+v elided %d", out.Agents, out.AgentsElided, c.want, c.elided)
+			}
+			for i, a := range c.want {
+				if out.Agents[i].AgentID != a.AgentID || *out.Agents[i].BusySeconds != *a.BusySeconds {
+					t.Errorf("agent %d is %s=%d, want %s=%d", i, out.Agents[i].AgentID, *out.Agents[i].BusySeconds,
+						a.AgentID, *a.BusySeconds)
+				}
+			}
+		})
+	}
+}
+
+// TestTheAgentsKeptAreHeldToTheEnginesBound: once the agents an answer lists
+// and those held that it leaves out pass engine.MaxUsageAgents, the largest
+// are kept, ties by id, as the engine keeps them, sorted by id.
+// Mutation: keep the first ids rather than the largest totals.
+func TestTheAgentsKeptAreHeldToTheEnginesBound(t *testing.T) {
+	listed := make([]engine.UsageAgent, 0, engine.MaxUsageAgents)
+	for i := range engine.MaxUsageAgents {
+		listed = append(listed, engine.UsageAgent{ID: fmt.Sprintf("b%05d", i), BusySeconds: int64(100 + i%3)})
+	}
+	held := []crewletaiv1alpha1.UsageAgent{
+		{AgentID: "a-small", BusySeconds: new(int64(1))},
+		{AgentID: "a-large", BusySeconds: new(int64(1000))},
+		{AgentID: "a-tie", BusySeconds: new(int64(100))},
+	}
+	kept := keptAgents(held, listed)
+	if len(kept) != engine.MaxUsageAgents {
+		t.Fatalf("kept %d agents, want %d", len(kept), engine.MaxUsageAgents)
+	}
+	ids := map[string]bool{}
+	for i, a := range kept {
+		ids[a.AgentID] = true
+		if i > 0 && kept[i-1].AgentID >= a.AgentID {
+			t.Fatalf("agents %s and %s are out of order", kept[i-1].AgentID, a.AgentID)
+		}
+	}
+	// 4,096 listed and three held past them: the large one stays, the small
+	// one goes, and of the ties at 100 the two largest ids go.
+	if !ids["a-large"] || ids["a-small"] || !ids["a-tie"] {
+		t.Errorf("kept a-large %v, a-small %v, a-tie %v; want the largest totals kept, ties by id",
+			ids["a-large"], ids["a-small"], ids["a-tie"])
+	}
+	lastTie := fmt.Sprintf("b%05d", engine.MaxUsageAgents-1-((engine.MaxUsageAgents-1)%3))
+	if ids[lastTie] {
+		t.Errorf("kept %s, the largest id of those at the smallest total, want it left out", lastTie)
 	}
 }
