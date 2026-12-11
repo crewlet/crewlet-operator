@@ -223,7 +223,7 @@ func TestTheBoxesNoticeIsWrittenWhenTheQuotaClosesAndRemovedWhenItOpens(t *testi
 		t.Errorf("BoxesOpen says %q, want it to say the members are shown why", boxesOpenMessage(c))
 	}
 	notices, people, seats := e.held()
-	if notices["maint-2026-12-09"] != othersNotice || people != "25" || seats != "null" {
+	if notices["maint-2026-12-09"] != othersNotice || people != "25" || seats != jsonNull {
 		t.Errorf("the record holds %v, max_people %s, max_agent_seats %s; want the other writer's notice as it was "+
 			"and the limits as read", notices, people, seats)
 	}

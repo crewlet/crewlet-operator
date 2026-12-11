@@ -1542,6 +1542,8 @@ _Appears in:_
 | `objects` _[CompanyObjects](#companyobjects)_ | objects is the company's own access to its class's object store. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `boxLimit` _[BoxLimit](#boxlimit)_ | boxLimit caps the company's box pods for as long as whoever sets it<br />renews it, where the class sets spec.boxPods: a number of box pods<br />the boxes quota admits at once, and a lease past which the quota<br />admits no new box pod (BoxesOpen). It narrows what the class's boxes<br />quota allows and can never widen it. Unset, the class's quota alone<br />bounds the boxes. |  | Optional: \{\} <br /> |
 | `hold` _[CompanyHold](#companyhold)_ | hold stops new work across the company while the work already running<br />finishes, and tells its members why on the dashboard, where the class<br />sets spec.operate and the engine announces operate.hold (HoldApplied).<br />Removing it lifts the hold. The operator owns the engine's hold: a<br />hold written on the engine's limits record by any other means is<br />brought back to this field. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `withheld` _[WithheldFeature](#withheldfeature) array_ | withheld are the features the engine refuses the company's members,<br />linking each refusal to planPage, where the class sets spec.operate and<br />the engine announces operate.withheld (WithheldApplied): Crewlet's<br />withheld. Nothing the company holds is deleted; removing one gives it<br />back. The operator owns the engine's list and brings it back to this. |  | Enum: [Approvals TeamBudgets AuditLog AuditExport] <br />MaxItems: 4 <br />MinItems: 1 <br />Optional: \{\} <br /> |
+| `planPage` _string_ | planPage is the https page where the company's plan is changed, which a<br />refusal links to with want set to the feature: Crewlet's plan_page. At<br />most 1024 bytes as stored, each '&' six. Unset, a refusal links nowhere. |  | MaxLength: 1024 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `suspend` _boolean_ | suspend stops the engine and keeps its data volumes; setting it back<br />to false starts it again. It takes effect whatever else is wrong with<br />the Company, even while it is not Accepted. Meanwhile the Company<br />reports Ready=False with the reason Suspended, and vendors keep<br />delivering webhooks, some disabling a subscription after a long run of<br />failed deliveries. |  | Optional: \{\} <br /> |
 | `deletionPolicy` _[DeletionPolicy](#deletionpolicy)_ | deletionPolicy is what happens to the data volumes when the Company is<br />deleted. With Retain the keyring Secret is kept as well, since the<br />volumes cannot be read without it. | Retain | Enum: [Retain Delete] <br />Optional: \{\} <br /> |
 
@@ -1560,7 +1562,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Ready (the summary), Accepted, RuntimeReady,<br />SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and<br />EngineHealthy, IdentityClaimed, SeatsPlaced, UsageTotalsReported,<br />GaugesReported, BackupCurrent, BoxesOpen and HoldApplied, which it does not. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Ready (the summary), Accepted, RuntimeReady,<br />SecretsSynced, ConfigApplied and Exposed, which Ready summarizes, and<br />EngineHealthy, IdentityClaimed, OperateServed, SeatsPlaced,<br />UsageTotalsReported, GaugesReported, BackupCurrent, BoxesOpen,<br />CredentialsPlaced, HoldApplied and WithheldApplied, which it does not:<br />seventeen types, each at most once, and room for a few more. |  | MaxItems: 24 <br />Optional: \{\} <br /> |
 | `observedGeneration` _integer_ | observedGeneration is the metadata.generation this status describes. |  | Minimum: 1 <br />Optional: \{\} <br /> |
 | `engine` _[EngineStatus](#enginestatus)_ | engine is what runs the company. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `topology` _[TopologyStatus](#topologystatus)_ | topology is the state of the company's pods. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -1571,6 +1573,8 @@ _Appears in:_
 | `usageTotals` _[UsageTotalsStatus](#usagetotalsstatus)_ | usageTotals is the company's cumulative usage, as the engine last<br />answered GET /operate/v1/usage/totals to the operator, so that a reader<br />gets it from the Company rather than from the engine. The operator asks<br />every few minutes, only where the class sets spec.operate and the engine<br />announces the operate.usage_totals feature, and copies the answer<br />whole but for an agent it leaves out, whose last figure in the series<br />stays; an answer it could not read leaves the last one here<br />(UsageTotalsReported says why). Within one source and epoch no total<br />here ever decreases, an agent's included. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `gauges` _[GaugesStatus](#gaugesstatus)_ | gauges is what the company holds and does now, as the engine answered<br />GET /operate/v1/gauges to the operator. The operator asks every minute,<br />only where the class sets spec.operate and the engine announces the<br />operate.gauges feature, and writes an answer only when its gauges<br />differ from the ones here or GaugesReported was not True, so an idle<br />company costs no write. While GaugesReported is True these are the<br />engine's latest answer; otherwise they are the last one read. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `hold` _[CompanyHoldStatus](#companyholdstatus)_ | hold is the company's hold as the engine last reported it on its<br />limits record to the operator, where it holds the company; unset where<br />it holds nothing or the operator has not read a hold. HoldApplied says<br />whether it is the one spec.hold asks for. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `withheld` _string array_ | withheld are the features the engine last reported withholding, in this<br />API's spelling (a later engine's own name in PascalCase), unset for none.<br />WithheldApplied says whether they are the ones spec.withheld asks for. |  | MaxItems: 16 <br />items:MaxLength: 63 <br />items:MinLength: 1 <br />items:Pattern: `^[A-Z][a-z0-9]*([A-Z][a-z0-9]*)*$` <br />Optional: \{\} <br /> |
+| `planPage` _string_ | planPage is the plan page the engine last reported linking refusals<br />to, unset for none. |  | MaxLength: 1024 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `backup` _[BackupStatus](#backupstatus)_ | backup is what became of the company's scheduled backups, where its<br />class sets spec.backup: when the operator last asked for one, when<br />the newest one taken and the newest one shipped were taken, and the<br />last failure. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 
 
@@ -6831,6 +6835,27 @@ _Appears in:_
 | `APIHost` | WebhookExposureAPIHost routes the one path prefix /webhooks/ on the<br />host of the class's API route to the public listener, through the<br />API's Gateways or Ingress, and leaves every other path of that host<br />to the API, which vendors must then be able to reach. The API's host<br />when the operator first reconciles a company under this mode keeps<br />its webhooks for as long as the Company exists, should the API's host<br />move, unless an administrator clears the Company's<br />status.endpoints.webhooksHost (ADR-0015).<br /> |
 | `External` | WebhookExposureExternal creates nothing public: something outside the<br />operator (a relay, an API gateway) forwards to the public port of the<br />engine's Service, and each Company states the address it is reached<br />on in spec.exposure.publicBaseURL.<br /> |
 | `None` | WebhookExposureNone exposes nothing; integrations that need inbound<br />delivery report that they are not exposed.<br /> |
+
+
+#### WithheldFeature
+
+_Underlying type:_ _string_
+
+WithheldFeature is a feature the engine refuses wherever it is used while a
+host withholds it (operate.withheld), linking the refusal to the plan page.
+
+_Validation:_
+- Enum: [Approvals TeamBudgets AuditLog AuditExport]
+
+_Appears in:_
+- [CompanySpec](#companyspec)
+
+| Field | Description |
+| --- | --- |
+| `Approvals` | WithheldApprovals is delegated decisions: Crewlet's approvals.<br />Withheld, every request goes to people; the rules are kept.<br /> |
+| `TeamBudgets` | WithheldTeamBudgets is the seat and per-person token ceilings:<br />Crewlet's team_budgets. Withheld, set ones hold and none changes.<br /> |
+| `AuditLog` | WithheldAuditLog is the identity and artifact trails: Crewlet's<br />audit_log. Withheld, entries are still written and not read.<br /> |
+| `AuditExport` | WithheldAuditExport is the dashboard's audit download: Crewlet's<br />audit_export.<br /> |
 
 
 #### WorkingStatus

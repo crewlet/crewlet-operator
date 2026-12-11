@@ -1694,3 +1694,120 @@ func TestCompanyHoldStatus(t *testing.T) {
 		})
 	}
 }
+
+// planPageStoring is an https plan page that takes exactly n bytes as the
+// engine stores it, each '&' of its query six (TestEngineLimitsWithholdFeatures
+// holds the engine to the same bound).
+func planPageStoring(n int) string {
+	page := "https://console.example.com/plan?c=1"
+	stored := func() int { return len(page) + 5*strings.Count(page, "&") }
+	for stored()+7 <= n {
+		page += "&a"
+	}
+	for stored() < n {
+		page += "a"
+	}
+	return page
+}
+
+// TestCompanyWithheld holds spec.withheld to the engine's four features,
+// each once, and spec.planPage to an https address the engine takes: no user
+// information, fragment or want of its own, within 1024 bytes as stored.
+func TestCompanyWithheld(t *testing.T) {
+	const msgPlanPageURL = "planPage must be an absolute https URL with a host"
+	withheld := func(page string, features ...v1.WithheldFeature) func(*v1.Company) {
+		return func(c *v1.Company) { c.Spec.Withheld, c.Spec.PlanPage = features, page }
+	}
+	const page = "https://console.example.com/companies/c1/plan"
+	runCreateCases(t, company, []createCase[*v1.Company]{
+		{name: "every feature with a plan page is accepted", mutate: withheld(page, v1.WithheldApprovals,
+			v1.WithheldTeamBudgets, v1.WithheldAuditLog, v1.WithheldAuditExport)},
+		{name: "a feature without a plan page is accepted", mutate: withheld("", v1.WithheldAuditExport)},
+		{name: "a plan page alone is accepted", mutate: withheld(page + "?tab=plans&from=dashboard")},
+		{name: "a plan page of 1024 bytes stored is accepted", mutate: withheld(planPageStoring(1024))},
+		{name: "a plan page with a port, a path and brackets is accepted",
+			mutate: withheld("https://console.example.com:8443/plan/%7Bc1%7D?ids[]=1;x=@y")},
+		{name: "an unknown feature is refused", mutate: withheld("", "Billing"),
+			want: "spec.withheld[0]: Unsupported value"},
+		{name: "a feature in the engine's spelling is refused", mutate: withheld("", "audit_log"),
+			want: "spec.withheld[0]: Unsupported value"},
+		{name: "a feature named twice is refused", mutate: withheld("", v1.WithheldAuditLog, v1.WithheldAuditLog),
+			want: msgDuplicate},
+		{name: "a plan page over http is refused", mutate: withheld("http://console.example.com/plan"),
+			want: msgPlanPageURL},
+		{name: "a plan page without a host is refused", mutate: withheld("https:///plan"),
+			want: msgPlanPageURL},
+		{name: "a relative plan page is refused", mutate: withheld("/plan"),
+			want: msgPlanPageURL},
+		{name: "a plan page with a space is refused", mutate: withheld("https://console.example.com/my plan"),
+			want: "planPage may hold only the characters a URI may"},
+		{name: "a plan page outside ASCII is refused", mutate: withheld("https://console.example.com/plän"),
+			want: "planPage may hold only the characters a URI may"},
+		{name: "a plan page with user information is refused", mutate: withheld("https://ops@console.example.com/plan"),
+			want: "planPage may not carry user information"},
+		{name: "a plan page with a fragment is refused", mutate: withheld(page + "#plans"),
+			want: "planPage may not carry a fragment"},
+		{name: "a plan page naming want is refused", mutate: withheld(page + "?c=1&want=approvals"),
+			want: "planPage may not name want in its query"},
+		{name: "a plan page naming want escaped is refused", mutate: withheld(page + "?w%61nt="),
+			want: "planPage may not name want in its query"},
+		{name: "a plan page of 1025 bytes stored is refused", mutate: withheld(planPageStoring(1025)),
+			want: "planPage may take at most 1024 bytes as the engine stores it"},
+		{name: "a plan page of 1025 characters is refused",
+			mutate: withheld("https://console.example.com/" + strings.Repeat("p", 1025-28)),
+			want:   "spec.planPage: Too long"},
+	})
+
+	// A typed client never sends an empty list (it is omitted), so it is
+	// written as a manifest would write it.
+	content, err := runtime.DefaultUnstructuredConverter.ToUnstructured(company(newNamespace(t), "empty-withheld"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty := &unstructured.Unstructured{Object: content}
+	empty.SetGroupVersionKind(v1.GroupVersion.WithKind("Company"))
+	if err := unstructured.SetNestedSlice(empty.Object, []any{}, "spec", "withheld"); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, k8sClient.Create(ctx, empty), "spec.withheld in body should have at least 1 items")
+}
+
+// TestCompanyWithheldStatus holds status.withheld to the API's spelling of a
+// feature, each once, and status.planPage to the engine's bound.
+func TestCompanyWithheldStatus(t *testing.T) {
+	namespace := newNamespace(t)
+	for i, c := range []struct {
+		name     string
+		withheld []string
+		page     string
+		want     string
+	}{
+		{name: "the engine's report is stored", withheld: []string{"Approvals", "AuditExport", "LaterFeature"},
+			page: "https://console.example.com/plan"},
+		{name: "a feature in the engine's spelling is refused", withheld: []string{"audit_log"},
+			want: "status.withheld[0]"},
+		{name: "a feature listed twice is refused", withheld: []string{"AuditLog", "AuditLog"},
+			want: msgDuplicate},
+		{name: "a plan page past 1024 characters is refused", page: strings.Repeat("p", 1025),
+			want: "status.planPage: Too long"},
+		{name: "a feature of 64 characters is refused", withheld: []string{"A" + strings.Repeat("b", 63)},
+			want: "status.withheld[0]"},
+		{name: "a seventeenth feature is refused", withheld: func() []string {
+			out := make([]string, 0, 17)
+			for i := range 17 {
+				out = append(out, "Feature"+strings.Repeat("a", i+1))
+			}
+			return out
+		}(),
+			want: "status.withheld: Too many"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			obj := company(namespace, fmt.Sprintf("%s-w%02d", strings.ToLower(namespacePrefix(namespace)), i))
+			if err := k8sClient.Create(ctx, obj); err != nil {
+				t.Fatalf("creating the Company: %v", err)
+			}
+			obj.Status.Withheld, obj.Status.PlanPage = c.withheld, c.page
+			expect(t, k8sClient.Status().Update(ctx, obj), c.want)
+		})
+	}
+}

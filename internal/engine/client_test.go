@@ -2288,7 +2288,7 @@ func TestSetLimitsWritesBackWhatItRead(t *testing.T) {
 	}
 	ours := engine.Notice{ID: "ours", Kind: engine.NoticeLimit, Severity: engine.SeverityWarning, Title: "Paused"}
 	read.Notices = append(read.Notices, ours)
-	stored, err := c.SetLimits(context.Background(), read)
+	stored, err := c.SetLimits(context.Background(), &read)
 	if err != nil || stored.Version != 5 {
 		t.Fatalf("SetLimits() = %+v, %v; want the record as stored, at version 5", stored, err)
 	}
@@ -2303,7 +2303,7 @@ func TestSetLimitsWritesBackWhatItRead(t *testing.T) {
 	}
 
 	read.Notices = nil
-	if _, err := c.SetLimits(context.Background(), read); err != nil {
+	if _, err := c.SetLimits(context.Background(), &read); err != nil {
 		t.Fatal(err)
 	}
 	f.mu.Lock()
@@ -2322,7 +2322,7 @@ func TestSetLimitsWritesBackWhatItRead(t *testing.T) {
 	} {
 		raced := newFakeEngine(t)
 		raced.handle("PUT /operate/v1/limits", answer(http.StatusConflict, tc.body))
-		if _, err := raced.client().SetLimits(context.Background(), read); errors.Is(err, engine.ErrStaleVersion) != tc.stale {
+		if _, err := raced.client().SetLimits(context.Background(), &read); errors.Is(err, engine.ErrStaleVersion) != tc.stale {
 			t.Errorf("SetLimits() refused 409 by %s answer = %v, want ErrStaleVersion %t", tc.name, err, tc.stale)
 		}
 	}
@@ -2366,9 +2366,65 @@ func TestSetLimitsWritesTheHoldOnlyWhenAsked(t *testing.T) {
 		{"held", held, `{"max_people":null,"max_agent_seats":null,"notices":[],"hold":{"reason":"maintenance"},"version":4}`},
 		{"lifted", lifted, `{"max_people":null,"max_agent_seats":null,"notices":[],"hold":null,"version":4}`},
 	} {
-		stored, err := c.SetLimits(context.Background(), tc.write)
+		stored, err := c.SetLimits(context.Background(), &tc.write)
 		if err != nil || stored.Hold != nil || stored.Version != 5 {
 			t.Fatalf("%s: SetLimits() = %+v, %v; want the record as stored, unheld at version 5", tc.name, stored, err)
+		}
+		f.mu.Lock()
+		sent := f.seen[i+1].body
+		f.mu.Unlock()
+		if string(sent) != tc.want {
+			t.Errorf("%s: SetLimits() sent %s, want %s", tc.name, sent, tc.want)
+		}
+	}
+}
+
+// TestSetLimitsWritesWithheldOnlyWhenAsked pins the withheld features and the
+// plan page on GET and PUT /operate/v1/limits: they are read as the engine
+// answers them, and a write names them only with WriteWithheld, both at once,
+// none written as [] and null; left out, the engine keeps them, and an engine
+// without operate.withheld refuses the members.
+//
+// Mutation: always send them, send one without the other, or leave either
+// out of a write that clears it, and this fails.
+func TestSetLimitsWritesWithheldOnlyWhenAsked(t *testing.T) {
+	f := newFakeEngine(t)
+	f.handle("GET /operate/v1/limits", answer(http.StatusOK, `{"max_people":null,"max_agent_seats":null,`+
+		`"notices":[],"hold":null,"withheld":["approvals","audit_log"],`+
+		`"plan_page":"https://console.example.com/plan?c=1&d=2","version":4}`))
+	f.handle("PUT /operate/v1/limits", answer(http.StatusOK, `{"max_people":null,"max_agent_seats":null,`+
+		`"notices":[],"hold":null,"withheld":[],"plan_page":null,"version":5}`))
+	c := f.client()
+	read, err := c.Limits(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(read.Withheld, []engine.WithheldFeature{engine.WithheldApprovals, engine.WithheldAuditLog}) ||
+		read.PlanPage != "https://console.example.com/plan?c=1&d=2" || read.WriteWithheld {
+		t.Fatalf("Limits() = %+v, want approvals and audit_log withheld, the plan page, and no write asked", read)
+	}
+
+	kept := read
+	changed := read
+	changed.Withheld, changed.PlanPage, changed.WriteWithheld = []engine.WithheldFeature{engine.WithheldAuditExport},
+		"https://console.example.com/p", true
+	cleared := read
+	cleared.Withheld, cleared.PlanPage, cleared.WriteWithheld = nil, "", true
+	for i, tc := range []struct {
+		name  string
+		write engine.Limits
+		want  string
+	}{
+		{"kept", kept, `{"max_people":null,"max_agent_seats":null,"notices":[],"version":4}`},
+		{"changed", changed, `{"max_people":null,"max_agent_seats":null,"notices":[],` +
+			`"withheld":["audit_export"],"plan_page":"https://console.example.com/p","version":4}`},
+		{"cleared", cleared, `{"max_people":null,"max_agent_seats":null,"notices":[],` +
+			`"withheld":[],"plan_page":null,"version":4}`},
+	} {
+		stored, err := c.SetLimits(context.Background(), &tc.write)
+		if err != nil || len(stored.Withheld) != 0 || stored.PlanPage != "" || stored.Version != 5 {
+			t.Fatalf("%s: SetLimits() = %+v, %v; want the record as stored, nothing withheld at version 5",
+				tc.name, stored, err)
 		}
 		f.mu.Lock()
 		sent := f.seen[i+1].body

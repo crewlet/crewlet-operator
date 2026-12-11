@@ -1020,7 +1020,11 @@ type limitsAnswer struct {
 	MaxAgentSeats *int64      `json:"max_agent_seats"`
 	Notices       []Notice    `json:"notices"`
 	Hold          *holdAnswer `json:"hold"`
-	Version       uint64      `json:"version"`
+	// Withheld is what an engine with FeatureWithheld answers, [] where it
+	// withholds nothing, and PlanPage null where it has none.
+	Withheld []WithheldFeature `json:"withheld"`
+	PlanPage *string           `json:"plan_page"`
+	Version  uint64            `json:"version"`
 }
 
 // holdAnswer is the hold as the record answers it.
@@ -1030,21 +1034,29 @@ type holdAnswer struct {
 }
 
 func (a *limitsAnswer) limits() Limits {
-	l := Limits{MaxPeople: a.MaxPeople, MaxAgentSeats: a.MaxAgentSeats, Notices: a.Notices, Version: a.Version}
+	l := Limits{MaxPeople: a.MaxPeople, MaxAgentSeats: a.MaxAgentSeats, Notices: a.Notices,
+		Withheld: a.Withheld, Version: a.Version}
 	if a.Hold != nil {
 		l.Hold = &Hold{Reason: a.Hold.Reason, Since: a.Hold.Since}
+	}
+	if a.PlanPage != nil {
+		l.PlanPage = *a.PlanPage
 	}
 	return l
 }
 
 // limitsWrite is a write of the limits record: limitsAnswer's members, and
-// the hold by its reason alone, since writing when it began is refused.
+// the hold by its reason alone, since writing when it began is refused. The
+// hold, the withheld features and the plan page are left out unless written,
+// which keeps what the record holds.
 type limitsWrite struct {
-	MaxPeople     *int64          `json:"max_people"`
-	MaxAgentSeats *int64          `json:"max_agent_seats"`
-	Notices       []Notice        `json:"notices"`
-	Hold          json.RawMessage `json:"hold,omitempty"`
-	Version       uint64          `json:"version"`
+	MaxPeople     *int64             `json:"max_people"`
+	MaxAgentSeats *int64             `json:"max_agent_seats"`
+	Notices       []Notice           `json:"notices"`
+	Hold          json.RawMessage    `json:"hold,omitempty"`
+	Withheld      *[]WithheldFeature `json:"withheld,omitempty"`
+	PlanPage      json.RawMessage    `json:"plan_page,omitempty"`
+	Version       uint64             `json:"version"`
 }
 
 // Limits returns the company's limits record, GET /operate/v1/limits, with
@@ -1063,10 +1075,10 @@ func (c *Client) Limits(ctx context.Context) (Limits, error) {
 // last read, PUT /operate/v1/limits, and returns the record as stored. It
 // writes MaxPeople and MaxAgentSeats as l holds them and Notices whole, none
 // clearing every notice; the storage limit is left out, which the engine
-// keeps, and so is the hold unless l.WriteHold, which writes l.Hold's reason
-// or, for nil, lifts it. A record another writer changed since l was read is
-// refused ErrStaleVersion: read it again and write from what it holds.
-func (c *Client) SetLimits(ctx context.Context, l Limits) (Limits, error) {
+// keeps, as are the hold unless l.WriteHold (nil lifting it) and the withheld
+// features and plan page unless l.WriteWithheld (empty clearing each). A
+// record changed since l was read is refused ErrStaleVersion: read it again.
+func (c *Client) SetLimits(ctx context.Context, l *Limits) (Limits, error) {
 	notices := l.Notices
 	if notices == nil {
 		// Left out, the engine would keep the notices it holds.
@@ -1084,6 +1096,22 @@ func (c *Client) SetLimits(ctx context.Context, l Limits) (Limits, error) {
 				return Limits{}, fmt.Errorf("PUT %slimits: encoding the hold: %w", operatePrefix, err)
 			}
 			write.Hold = reason
+		}
+	}
+	if l.WriteWithheld {
+		withheld := l.Withheld
+		if withheld == nil {
+			// Left out, the engine would keep the features it withholds.
+			withheld = []WithheldFeature{}
+		}
+		write.Withheld = &withheld
+		write.PlanPage = json.RawMessage("null")
+		if l.PlanPage != "" {
+			page, err := json.Marshal(l.PlanPage)
+			if err != nil {
+				return Limits{}, fmt.Errorf("PUT %slimits: encoding the plan page: %w", operatePrefix, err)
+			}
+			write.PlanPage = page
 		}
 	}
 	body, err := json.Marshal(write)

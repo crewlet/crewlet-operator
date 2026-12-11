@@ -1155,6 +1155,11 @@ func (in *CompanySpec) DeepCopyInto(out *CompanySpec) {
 	out.Objects = in.Objects
 	in.BoxLimit.DeepCopyInto(&out.BoxLimit)
 	out.Hold = in.Hold
+	if in.Withheld != nil {
+		in, out := &in.Withheld, &out.Withheld
+		*out = make([]WithheldFeature, len(*in))
+		copy(*out, *in)
+	}
 	if in.Suspend != nil {
 		in, out := &in.Suspend, &out.Suspend
 		*out = new(bool)
@@ -1191,6 +1196,11 @@ func (in *CompanyStatus) DeepCopyInto(out *CompanyStatus) {
 	in.UsageTotals.DeepCopyInto(&out.UsageTotals)
 	in.Gauges.DeepCopyInto(&out.Gauges)
 	in.Hold.DeepCopyInto(&out.Hold)
+	if in.Withheld != nil {
+		in, out := &in.Withheld, &out.Withheld
+		*out = make([]string, len(*in))
+		copy(*out, *in)
+	}
 	in.Backup.DeepCopyInto(&out.Backup)
 }
 

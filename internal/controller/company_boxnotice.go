@@ -297,7 +297,7 @@ func (r *CompanyReconciler) writeBoxesNotice(
 			next = append(next, *want)
 		}
 		limits.Notices = next
-		_, err = op.SetLimits(ctx, limits)
+		_, err = op.SetLimits(ctx, &limits)
 		if errors.Is(err, engine.ErrStaleVersion) {
 			continue
 		}
