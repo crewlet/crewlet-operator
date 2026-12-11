@@ -1496,7 +1496,8 @@ stays up, people still sign in, and nothing is lost.
   writer changed); a look that fails is made again within 30 seconds.
 
 `status.hold` is the hold the engine last reported, unset where it holds
-nothing:
+nothing. It stays as last reported while the operator cannot reach the
+record (no operate grant, or the engine down or failing to answer):
 
 ```yaml
 status:
@@ -1506,15 +1507,16 @@ status:
 ```
 
 `HoldApplied` says whether the engine holds the company as `spec.hold`
-asks. A Company carries it while `spec.hold` is set, and while its class
-sets `spec.operate` and the engine announces `operate.hold`.
+asks. A Company carries it while `spec.hold` or `status.hold` names a hold,
+and while its class sets `spec.operate` and the engine announces
+`operate.hold`.
 
 | Status | Reason | When |
 |---|---|---|
 | True | `Held` | The engine holds the company with `spec.hold`'s reason (`status.hold`). The message says whether the members are shown why. |
 | True | `NotHeld` | `spec.hold` is not set and the engine holds nothing. |
-| False | `HoldUnserved` | `spec.hold` is set and cannot be carried: the class grants no operate routes (`spec.operate`), or the engine does not announce `operate.hold`. The company is not held. An engine that does is held once it runs. |
-| Unknown | `HoldPending` | The hold could not be written yet: the engine does not run or is rolling out (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), or the write failed. The message says why; it is tried again within 30 seconds. `status.hold` keeps what the engine last reported. |
+| False | `HoldUnserved` | The operator cannot write `spec.hold`, or lift the hold `status.hold` reports: the class grants no operate routes (`spec.operate`), and `status.hold` keeps what the engine last reported; or the engine does not announce `operate.hold`, so the company is not held and an engine that does is held once it runs. |
+| Unknown | `HoldPending` | The hold could not be written, or the hold `status.hold` reports lifted, yet: the engine does not run or is rolling out (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), or the write failed. The message says why; it is tried again within 30 seconds. `status.hold` keeps what the engine last reported. |
 
 `Ready` does not include it: a held company runs, and only starts no new work.
 
@@ -1566,7 +1568,8 @@ operate guide says, feature by feature, what is kept and what is enforced.
 `status.withheld` and `status.planPage` are what the engine last reported,
 in the engine's order and in this API's spelling (a feature a later engine
 adds is its own name in PascalCase), unset where it withholds nothing and
-has no plan page:
+has no plan page. They stay as last reported while the operator cannot
+reach the record:
 
 ```yaml
 status:
@@ -1577,16 +1580,16 @@ status:
 ```
 
 `WithheldApplied` says whether the engine withholds what `spec.withheld`
-lists and links to `spec.planPage`. A Company carries it while either is
-set, and while its class sets `spec.operate` and the engine announces
-`operate.withheld`.
+lists and links to `spec.planPage`. A Company carries it while the spec or
+the status names either, and while its class sets `spec.operate` and the
+engine announces `operate.withheld`.
 
 | Status | Reason | When |
 |---|---|---|
 | True | `Withheld` | The engine withholds the features `spec.withheld` lists (`status.withheld`) and links their refusals to `spec.planPage`, where it is set. |
 | True | `NoneWithheld` | `spec.withheld` is not set and the engine withholds nothing; its plan page is `spec.planPage`'s. |
-| False | `WithheldUnserved` | `spec.withheld` or `spec.planPage` is set and cannot be carried: the class grants no operate routes (`spec.operate`), or the engine does not announce `operate.withheld`. The engine is not told to withhold anything. An engine that does is told once it runs; meanwhile the hold is still written where the engine announces `operate.hold`. |
-| Unknown | `WithheldPending` | The features could not be written yet: the engine does not run or is rolling out (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), or the write failed, including the engine refusing it. The message says why; it is tried again within 30 seconds. `status.withheld` and `status.planPage` keep what the engine last reported. |
+| False | `WithheldUnserved` | The operator cannot write `spec.withheld` or `spec.planPage`, or clear what the status reports: the class grants no operate routes (`spec.operate`), and the status keeps what the engine last reported; or the engine does not announce `operate.withheld`, so it withholds nothing, and an engine that does is told once it runs. Meanwhile the hold is still written where the engine announces `operate.hold`. |
+| Unknown | `WithheldPending` | The features could not be written, or those the status reports cleared, yet: the engine does not run or is rolling out (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), or the write failed, including the engine refusing it. The message says why; it is tried again within 30 seconds. `status.withheld` and `status.planPage` keep what the engine last reported. |
 
 `Ready` does not include it: a company with features withheld runs.
 

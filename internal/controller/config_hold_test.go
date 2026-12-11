@@ -8,6 +8,7 @@ import (
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	ctrl "sigs.k8s.io/controller-runtime"
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
 	"github.com/crewlet/crewlet-operator/internal/engine"
@@ -32,15 +33,9 @@ func lookAtHold(t *testing.T, run *configRun) (*metav1.Condition, crewletaiv1alp
 	return run.holdApplied, run.holdStatus
 }
 
-// TestTheHoldFollowsTheSpec pins a hold's life on the engine's limits record:
-// set, it is written by reason with the members' notice in the same write,
-// the people limit and another writer's notice kept, and status.hold is the
-// engine's; a new reason keeps when it began and rewrites the notice; removed,
-// it is lifted with the notice; and a look that finds the record as asked
-// writes nothing.
-//
-// Mutation: write the hold and the notice apart, drop another writer's
-// notice, leave the notice behind on a lift, or write since, and this fails.
+// TestTheHoldFollowsTheSpec: a hold is written with its notice in one write,
+// others' notices and the limits kept; a new reason keeps since; a record as
+// asked is not written; removed, the hold and its notice are lifted.
 func TestTheHoldFollowsTheSpec(t *testing.T) {
 	e := newRecordEngine(t, engine.FeatureNotices, engine.FeatureHold)
 	e.record[recordNotices] = json.RawMessage(`[{"id":"maint","kind":"maintenance","severity":"info","title":"Window"}]`)
@@ -102,10 +97,8 @@ func expectLifted(t *testing.T, e *recordEngine, r *CompanyConfigReconciler, gen
 }
 
 // TestAHoldThatCannotBeCarriedIsNeverDropped: an engine without operate.hold,
-// or a class that grants no operate routes, leaves a hold asked for False,
-// writing nothing; asked for nothing, there is no condition. A record full of
-// other writers' notices still takes the hold, and says the members are not
-// told.
+// or a class without the grant, leaves a hold asked for False, writing
+// nothing. A record full of others' notices still takes the hold.
 func TestAHoldThatCannotBeCarriedIsNeverDropped(t *testing.T) {
 	billing := crewletaiv1alpha1.CompanyHold{Reason: crewletaiv1alpha1.HoldBilling}
 
@@ -124,9 +117,11 @@ func TestAHoldThatCannotBeCarriedIsNeverDropped(t *testing.T) {
 	ungranted := holdRun(old, &CompanyConfigReconciler{}, 1, billing)
 	ungranted.operateUngranted = true
 	old.asked = 0
-	if c, _ = lookAtHold(t, ungranted); c.Reason != crewletaiv1alpha1.ReasonHoldUnserved ||
-		!strings.Contains(c.Message, "spec.operate") || old.asked != 0 {
-		t.Errorf("a class without the grant: %+v after %d requests, want HoldUnserved and none", c, old.asked)
+	ungranted.keepLimits(context.Background())
+	if c = ungranted.holdApplied; c == nil || c.Reason != crewletaiv1alpha1.ReasonHoldUnserved ||
+		!strings.Contains(c.Message, "spec.operate") || ungranted.holdRecorded || old.asked != 0 {
+		t.Errorf("a class without the grant: %+v after %d requests, want HoldUnserved, status kept and none",
+			c, old.asked)
 	}
 
 	full := newRecordEngine(t, engine.FeatureNotices, engine.FeatureHold)
@@ -140,5 +135,64 @@ func TestAHoldThatCannotBeCarriedIsNeverDropped(t *testing.T) {
 		!strings.Contains(c.Message, "not told why") || len(full.notices()) != engine.MaxNotices {
 		t.Errorf("a full record: %+v, status.hold %+v; want Held, the members not told, the notices as they were",
 			c, status)
+	}
+}
+
+// TestAHoldTheOperatorCanNoLongerLiftIsReported: a held company whose class
+// drops the operate grant keeps status.hold, False while spec.hold or
+// status.hold names the hold; with the engine down, the lift is Unknown.
+//
+// Mutation: clear status.hold without the grant, or drop the condition once
+// spec.hold is removed, and this fails.
+func TestAHoldTheOperatorCanNoLongerLiftIsReported(t *testing.T) {
+	e := newRecordEngine(t, engine.FeatureNotices, engine.FeatureHold)
+	billing := crewletaiv1alpha1.CompanyHold{Reason: crewletaiv1alpha1.HoldBilling}
+	_, held := lookAtHold(t, holdRun(e, &CompanyConfigReconciler{}, 1, billing))
+
+	look := func(hold crewletaiv1alpha1.CompanyHold, ungranted, running bool) *configRun {
+		t.Helper()
+		run := holdRun(e, &CompanyConfigReconciler{}, 2, hold)
+		run.company.Status.Hold, run.operateUngranted = held, ungranted
+		if !running {
+			run.class = nil
+		}
+		run.keepLimits(context.Background())
+		if run.holdRecorded {
+			t.Errorf("status.hold was recorded as %+v, want the last report kept", run.holdStatus)
+		}
+		return run
+	}
+	if c := look(billing, true, true).holdApplied; c == nil || c.Reason != crewletaiv1alpha1.ReasonHoldUnserved ||
+		strings.Contains(c.Message, "not held") {
+		t.Errorf("held, then ungranted: %+v, want HoldUnserved without saying the company is not held", c)
+	}
+	if c := look(crewletaiv1alpha1.CompanyHold{}, true, true).holdApplied; c == nil ||
+		c.Status != metav1.ConditionFalse || c.Reason != crewletaiv1alpha1.ReasonHoldUnserved ||
+		!strings.Contains(c.Message, "can no longer write or lift") {
+		t.Errorf("then spec.hold removed: %+v, want HoldUnserved naming the hold the operator cannot lift", c)
+	}
+	if c := look(crewletaiv1alpha1.CompanyHold{}, false, false).holdApplied; c == nil ||
+		c.Status != metav1.ConditionUnknown || !strings.Contains(c.Message, "has not lifted yet") {
+		t.Errorf("a lift while the engine does not run: %+v, want HoldPending", c)
+	}
+	if e.hold == nil || len(e.puts) != 1 {
+		t.Errorf("the engine holds %+v after %d writes, want the hold untouched", e.hold, len(e.puts))
+	}
+}
+
+// TestAHoldAnswerWithoutTheHoldIsOutsideTheContract: an engine that answers a
+// write of a hold with none is Pending and recorded as nothing, never Held.
+func TestAHoldAnswerWithoutTheHoldIsOutsideTheContract(t *testing.T) {
+	e := newRecordEngine(t, engine.FeatureNotices, engine.FeatureHold)
+	e.answersNoHold = true
+	run := holdRun(e, &CompanyConfigReconciler{}, 1, crewletaiv1alpha1.CompanyHold{Reason: crewletaiv1alpha1.HoldLimit})
+	run.keepLimits(context.Background())
+	if c := run.holdApplied; c == nil || c.Status != metav1.ConditionUnknown ||
+		c.Reason != crewletaiv1alpha1.ReasonHoldPending || !strings.Contains(c.Message, "outside the operate contract") ||
+		run.holdRecorded {
+		t.Errorf("%+v, status recorded %t; want HoldPending outside the contract and status kept", c, run.holdRecorded)
+	}
+	if next := run.limitsLookResync(ctrl.Result{}).RequeueAfter; next <= 0 || next > limitsRetry {
+		t.Errorf("brought back after %s, want within %s", next, limitsRetry)
 	}
 }

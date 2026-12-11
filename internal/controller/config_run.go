@@ -120,10 +120,9 @@ type configRun struct {
 	holdRemoved  bool
 	holdStatus   crewletaiv1alpha1.CompanyHoldStatus
 	holdRecorded bool
-	// withheldApplied is WithheldApplied as keepLimits decided it,
-	// withheldRemoved removes it, and withheldStatus and planPageStatus are
-	// status.withheld and status.planPage where withheldRecorded. Nil and
-	// unset leave each as it was.
+	// withheldApplied, withheldRemoved, withheldStatus and planPageStatus
+	// are the same for WithheldApplied, status.withheld and status.planPage,
+	// set where withheldRecorded.
 	withheldApplied  *metav1.Condition
 	withheldRemoved  bool
 	withheldStatus   []string

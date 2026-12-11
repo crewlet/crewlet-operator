@@ -13,9 +13,8 @@ import (
 )
 
 // THE FEATURES WITHHELD FROM THE COMPANY (spec.withheld) and the plan page a
-// refusal of one links to (spec.planPage). They live on the engine's limits
-// record beside the hold (operate.withheld), so the operator writes them in
-// the hold's write (keepLimits), both at once: the engine takes them as one.
+// refusal links to (spec.planPage), on the limits record beside the hold
+// (operate.withheld): written in the hold's write (keepLimits), both at once.
 
 // engineWithheld is each feature as the engine names it.
 var engineWithheld = map[crewletaiv1alpha1.WithheldFeature]engine.WithheldFeature{
@@ -95,33 +94,50 @@ func (run *configRun) withheldAsked() string {
 	return ""
 }
 
-// withheldPending is WithheldApplied while the features could not be written
-// or read yet, for why: Unknown while spec.withheld or spec.planPage is set,
-// as it was while neither is.
-func (run *configRun) withheldPending(why string) {
-	run.withheldRemoved = false
-	if run.withheldAsked() != "" {
-		run.withheldApplied = &metav1.Condition{Type: crewletaiv1alpha1.ConditionWithheldApplied,
-			Status: metav1.ConditionUnknown, Reason: crewletaiv1alpha1.ReasonWithheldPending, Message: why}
-	}
+// withheldReported reports whether status.withheld or status.planPage holds
+// what the engine last reported.
+func (run *configRun) withheldReported() bool {
+	return len(run.company.Status.Withheld) > 0 || run.company.Status.PlanPage != ""
 }
 
-// withheldUnserved is WithheldApplied where the engine cannot be told what is
-// withheld, for why: False while spec.withheld or spec.planPage is set, never
-// dropped, and no condition while neither is. The engine reports nothing
-// withheld to the operator, so status.withheld and status.planPage are
-// cleared.
-func (run *configRun) withheldUnserved(why string) {
-	run.withheldRecorded, run.withheldStatus, run.planPageStatus = true, nil, ""
-	asked := run.withheldAsked()
-	if asked == "" {
+// withheldPending is WithheldApplied Unknown, for why, while the Company sets
+// or status reports features or a plan page; else WithheldApplied as it was.
+func (run *configRun) withheldPending(why string) {
+	run.withheldRemoved = false
+	switch {
+	case run.withheldAsked() != "":
+	case run.withheldReported():
+		why = "The engine last reported features withheld or a plan page the operator has not cleared yet. " + why
+	default:
+		return
+	}
+	run.withheldApplied = &metav1.Condition{Type: crewletaiv1alpha1.ConditionWithheldApplied,
+		Status: metav1.ConditionUnknown, Reason: crewletaiv1alpha1.ReasonWithheldPending, Message: why}
+}
+
+// withheldUnserved is WithheldApplied False, for why, while the Company sets or
+// status reports what the operator cannot write or clear, else none. kept
+// keeps status as last reported; an engine without operate.withheld clears it.
+func (run *configRun) withheldUnserved(why string, kept bool) {
+	if !kept {
+		run.withheldRecorded, run.withheldStatus, run.planPageStatus = true, nil, ""
+	}
+	var message string
+	switch asked := run.withheldAsked(); {
+	case asked != "" && kept:
+		message = asked + " set and cannot be carried: " + ended(why)
+	case asked != "":
+		message = asked + " set and cannot be carried: " + ended(why) + " The engine withholds nothing."
+	case kept && run.withheldReported():
+		message = "The engine last reported features withheld or a plan page the operator can no longer write " +
+			"or clear: " + ended(why)
+	default:
 		run.withheldApplied, run.withheldRemoved = nil, true
 		return
 	}
 	run.withheldRemoved = false
 	run.withheldApplied = &metav1.Condition{Type: crewletaiv1alpha1.ConditionWithheldApplied,
-		Status: metav1.ConditionFalse, Reason: crewletaiv1alpha1.ReasonWithheldUnserved,
-		Message: asked + " set and cannot be carried: " + ended(why) + " The engine is not told to withhold anything."}
+		Status: metav1.ConditionFalse, Reason: crewletaiv1alpha1.ReasonWithheldUnserved, Message: message}
 }
 
 // withheldAs is status.withheld, status.planPage and WithheldApplied once the

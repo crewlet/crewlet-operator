@@ -144,12 +144,12 @@ with your last change yet.
 | | Unknown | `UsageTotalsNotReported` | A read was due and could not be made or failed: the engine does not run or is rolling out (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), or its answer could not be read or broke the contract. `status.usageTotals` keeps the last answer, whose `observedAt` the message names. |
 | `HoldApplied` | True | `Held` | The engine holds the company with `spec.hold`'s reason: no new work starts and running work finishes ([Holding the company](../concepts/runtime.md#holding-the-company)). The message says whether the members are shown why on the dashboard; a limits record already holding six notices of other writers takes the hold without the notice. Not part of `Ready`. |
 | | True | `NotHeld` | `spec.hold` is not set and the engine holds nothing. |
-| | False | `HoldUnserved` | `spec.hold` is set and cannot be carried, so the company is not held: the class sets no `spec.operate`, or the engine does not announce `operate.hold` (an earlier engine). Grant the operate routes, or run an engine that serves the hold. |
-| | Unknown | `HoldPending` | The hold could not be written yet: the engine does not run or is rolling out (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), or the limits write failed, as when other writers changed the record before each of three writes. The message says why; the operator tries again within 30 seconds. |
+| | False | `HoldUnserved` | The operator cannot write `spec.hold`, or lift the hold `status.hold` still reports: the class sets no `spec.operate` (the engine keeps whatever hold it holds), or the engine does not announce `operate.hold` (an earlier engine, which holds nothing). Grant the operate routes, or run an engine that serves the hold. |
+| | Unknown | `HoldPending` | The hold could not be written, or lifted, yet: the engine does not run or is rolling out (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), or the limits write failed, as when other writers changed the record before each of three writes. The message says why; the operator tries again within 30 seconds. |
 | `WithheldApplied` | True | `Withheld` | The engine withholds the features `spec.withheld` lists and links their refusals to `spec.planPage`, where it is set ([Withholding features](../concepts/runtime.md#withholding-features)). Not part of `Ready`. |
 | | True | `NoneWithheld` | `spec.withheld` is not set and the engine withholds nothing; its plan page is `spec.planPage`'s. |
-| | False | `WithheldUnserved` | `spec.withheld` or `spec.planPage` is set and cannot be carried, so the engine is not told to withhold anything: the class sets no `spec.operate`, or the engine does not announce `operate.withheld` (an earlier engine). Grant the operate routes, or run an engine that serves withheld features. |
-| | Unknown | `WithheldPending` | The features could not be written yet: the engine does not run or is rolling out (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), or the limits write failed, as when the engine refused it or other writers changed the record before each of three writes. The message says why; the operator tries again within 30 seconds. |
+| | False | `WithheldUnserved` | The operator cannot write `spec.withheld` or `spec.planPage`, or clear what `status.withheld` and `status.planPage` still report: the class sets no `spec.operate` (the engine keeps what it withholds), or the engine does not announce `operate.withheld` (an earlier engine, which withholds nothing). Grant the operate routes, or run an engine that serves withheld features. |
+| | Unknown | `WithheldPending` | The features could not be written, or cleared, yet: the engine does not run or is rolling out (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), or the limits write failed, as when the engine refused it or other writers changed the record before each of three writes. The message says why; the operator tries again within 30 seconds. |
 | `BoxesOpen` | True | `NoLimit` | The class sets `spec.boxPods` and the Company sets no `spec.boxLimit`: the class's `boxPods.quota` alone bounds its boxes. Only while the class sets `spec.boxPods`, and after that, or once the Company is deleted, until what the engine was granted and made in the Company's namespace is gone. Not part of `Ready`. |
 | | True | `WithinLimit` | `spec.boxLimit` is current: the quota's `pods` is the limit's `pods`, never more than the class's, or the class's alone where the limit names none. A run may still wait for room ([Quota refusals and the box limit](../reference/box-pods.md#quota-refusals-and-the-box-limit)). |
 | | False | `LimitReached` | `spec.boxLimit` sets `pods: 0`: the operator holds the quota at `pods: 0` until whatever writes the limit admits boxes again or removes it. Boxes already running finish. The message also says whether the company's members are shown why on the dashboard. |
@@ -1317,8 +1317,10 @@ kubectl get company acme -o jsonpath='{.status.conditions[?(@.type=="HoldApplied
   Remove `spec.hold` to lift it; `HoldApplied` turns `True` with `NotHeld`
   once the engine holds nothing.
 - **`spec.hold` is not set and `status.hold` is:** the operator has not
-  looked since the hold was written by other means. It lifts it at its
-  next look, within five minutes; `HoldPending` says why a look failed.
+  lifted it yet, as when the hold was written by other means. It lifts it
+  at its next look, within five minutes; `HoldPending` says why a look
+  failed, and `HoldUnserved` that the class grants no operate routes, so
+  the operator cannot lift it until it does.
 
 See [Holding the company](../concepts/runtime.md#holding-the-company).
 
@@ -1338,9 +1340,10 @@ kubectl get company acme -o jsonpath='{.status.conditions[?(@.type=="WithheldApp
   purpose. Remove it from the list to give it back; `status.withheld` drops
   it once the engine does.
 - **`spec.withheld` does not name it and `status.withheld` does:** the
-  operator has not looked since the feature was withheld by other means. It
-  gives it back at its next look, within five minutes; `WithheldPending`
-  says why a look failed.
+  operator has not given it back yet, as when it was withheld by other
+  means. It does at its next look, within five minutes; `WithheldPending`
+  says why a look failed, and `WithheldUnserved` that the class grants no
+  operate routes.
 - **The refusal links nowhere:** `spec.planPage` is not set.
 
 See [Withholding features](../concepts/runtime.md#withholding-features).

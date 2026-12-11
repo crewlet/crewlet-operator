@@ -20,22 +20,16 @@ import (
 	"github.com/crewlet/crewlet-operator/internal/engine"
 )
 
-// THE ENGINE'S LIMITS RECORD AS A COMPANY ASKS OF IT: the hold (spec.hold)
-// with the operator's notice beside it, and the features withheld from the
-// company with its plan page (spec.withheld, spec.planPage). The record is
-// shared, as for the boxes notice: one look reads it and, where a part the
-// engine serves is not what the Company asks, writes every such part in one
-// write, the limits and every other writer's notice as read, so a host's
-// hold and withheld features never land apart.
+// THE ENGINE'S LIMITS RECORD AS A COMPANY ASKS OF IT: the hold and its notice,
+// the withheld features and the plan page. One look writes every part that
+// differs in one write, the limits and other writers' notices as read.
 const (
 	// limitsWrites is how many times one look writes the record when another
-	// write lands between its read and its write (stale_version), as for the
-	// boxes notice (boxesNoticeWrites).
+	// write lands between its read and its write (stale_version).
 	limitsWrites = 3
 
 	// limitsRetry is how soon a look that could not settle the record is
-	// made again: a hold or a withheld feature asked for is one the
-	// company's host is waiting on.
+	// made again: the company's host is waiting on it.
 	limitsRetry = 30 * time.Second
 )
 
@@ -82,8 +76,7 @@ func (l *limitsLooks) forget(key types.NamespacedName) {
 }
 
 // limitsAsk is what one look brings the record to: each part the engine
-// announces, as the Company asks it. A part it does not announce is left out
-// of the write, which keeps what the record holds.
+// announces, as the Company asks it. A part left out is kept by the engine.
 type limitsAsk struct {
 	// hold is set where the engine announces operate.hold: holdWant then
 	// is the hold to write, the zero value lifting it.
@@ -96,13 +89,9 @@ type limitsAsk struct {
 	planPage string
 }
 
-// keepLimits brings the engine's limits record to the Company's spec.hold,
-// spec.withheld and spec.planPage, for status.hold, status.withheld,
-// status.planPage, HoldApplied and WithheldApplied, through the operate
-// routes (ADR-0013), on every path of the reconcile: none is in the document.
-// A look is made at each new generation and every usage interval after, to
-// bring back what another writer or a restore changed; one that fails is
-// made again after limitsRetry. Nothing it meets fails the reconcile.
+// keepLimits brings the engine's limits record to the Company's spec through
+// the operate routes (ADR-0013), at each new generation and every usage
+// interval after, limitsRetry after a failure. It never fails the reconcile.
 func (run *configRun) keepLimits(ctx context.Context) {
 	c := run.company
 	key := client.ObjectKeyFromObject(c)
@@ -123,8 +112,8 @@ func (run *configRun) keepLimits(ctx context.Context) {
 		run.limitsLooks.forget(key)
 		why := "the class grants the operator no operate routes (spec.operate), through which the engine's limits " +
 			"record is written"
-		run.holdUnserved(why)
-		run.withheldUnserved(why)
+		run.holdUnserved(why, true)
+		run.withheldUnserved(why, true)
 		return
 	case !meta.IsStatusConditionTrue(c.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady):
 		run.limitsLooks.forget(key)
@@ -162,10 +151,10 @@ func (run *configRun) keepLimits(ctx context.Context) {
 			"is told once it runs", feature, strings.Join(capabilities.Features, ", "))
 	}
 	if !ask.hold {
-		run.holdUnserved(unannounced(engine.FeatureHold))
+		run.holdUnserved(unannounced(engine.FeatureHold), false)
 	}
 	if !ask.withheld {
-		run.withheldUnserved(unannounced(engine.FeatureWithheld))
+		run.withheldUnserved(unannounced(engine.FeatureWithheld), false)
 	}
 	if !ask.hold && !ask.withheld {
 		run.limitsLooks.after(key, c.Generation, now.Add(run.usageInterval()))
@@ -182,6 +171,9 @@ func (run *configRun) keepLimits(ctx context.Context) {
 	var untold string
 	if err == nil {
 		stored, untold, err = writeLimits(ctx, op, &ask)
+	}
+	if err == nil {
+		err = ask.answered(&stored)
 	}
 	var held crewletaiv1alpha1.CompanyHoldStatus
 	if err == nil && ask.hold {
@@ -205,17 +197,43 @@ func (run *configRun) keepLimits(ctx context.Context) {
 	}
 }
 
-// writeLimits reads the engine's limits record and, where a part ask names
-// is not what it asks, writes the record back with every such part in one
-// write, every other writer's notice and the limits as read, again from a
-// fresh read where another write landed first. It returns the record as it
-// holds them and, where the members are not told why the company is held,
-// why: a record full of other writers' notices still takes the hold.
+// wantHold is the hold ask writes, nil for none.
+func (ask *limitsAsk) wantHold() *engine.Hold {
+	if !ask.hold || ask.holdWant.Reason == "" {
+		return nil
+	}
+	return &engine.Hold{Reason: holdKind(ask.holdWant.Reason)}
+}
+
+// answered refuses a record that does not hold what ask wrote: outside the
+// operate contract, and never recorded, as a hold asked for has a since.
+func (ask *limitsAsk) answered(stored *engine.Limits) error {
+	if want := ask.wantHold(); ask.hold && !sameHold(stored.Hold, want) {
+		return fmt.Errorf("the engine answered the hold %s for a write of %s, outside the operate contract",
+			holdWord(stored.Hold), holdWord(want))
+	}
+	if ask.withheld && !sameWithheld(stored, ask.features, ask.planPage) {
+		return fmt.Errorf("the engine answered the withheld features %v and plan page %q for a write of %v and "+
+			"%q, outside the operate contract", stored.Withheld, stored.PlanPage, ask.features, ask.planPage)
+	}
+	return nil
+}
+
+// holdWord is h as a message names it.
+func holdWord(h *engine.Hold) string {
+	if h == nil {
+		return "none"
+	}
+	return string(h.Reason)
+}
+
+// writeLimits reads the engine's limits record and writes every part ask
+// names that differs in one write, from a fresh read after a lost race. It
+// returns the record, and why the members are not told of the hold, if not.
 func writeLimits(ctx context.Context, op *engine.Client, ask *limitsAsk) (engine.Limits, string, error) {
-	var hold *engine.Hold
+	hold := ask.wantHold()
 	var notice *engine.Notice
-	if ask.hold && ask.holdWant.Reason != "" {
-		hold = &engine.Hold{Reason: holdKind(ask.holdWant.Reason)}
+	if hold != nil {
 		notice = holdNotice(ask.holdWant)
 	}
 	for range limitsWrites {

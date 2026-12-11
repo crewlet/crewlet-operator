@@ -991,11 +991,9 @@ func (c *Client) Limits(ctx context.Context) (Limits, error) {
 // last read, PUT /operate/v1/limits, and returns the record as stored. It
 // writes MaxPeople and MaxAgentSeats as l holds them and Notices whole, none
 // clearing every notice; the storage limit is left out, which the engine
-// keeps, and so is the hold unless l.WriteHold, which writes l.Hold's reason
-// or, for nil, lifts it, and so are the withheld features and the plan page
-// unless l.WriteWithheld, which writes both as l holds them, none clearing
-// each. A record another writer changed since l was read is refused
-// ErrStaleVersion: read it again and write from what it holds.
+// keeps, as are the hold unless l.WriteHold (nil lifting it) and the withheld
+// features and plan page unless l.WriteWithheld (empty clearing each). A
+// record changed since l was read is refused ErrStaleVersion: read it again.
 func (c *Client) SetLimits(ctx context.Context, l *Limits) (Limits, error) {
 	notices := l.Notices
 	if notices == nil {

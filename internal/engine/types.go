@@ -555,15 +555,13 @@ type Limits struct {
 	// without FeatureHold refuses the member, so only a caller that read
 	// the feature sets it.
 	WriteHold bool
-	// Withheld is the features withheld from the company as read, in the
-	// order the engine answers them, and PlanPage the page a refusal of one
-	// links to, empty where none is set: both empty where the engine does
-	// not announce FeatureWithheld.
+	// Withheld is the features withheld as read, in the engine's order, and
+	// PlanPage the page a refusal links to: empty for none, and where the
+	// engine does not announce FeatureWithheld.
 	Withheld []WithheldFeature
 	PlanPage string
-	// WriteWithheld has SetLimits write Withheld and PlanPage, empty
-	// clearing each. Unset, the write leaves both out and the engine keeps
-	// what it holds: only a caller that read FeatureWithheld sets it.
+	// WriteWithheld has SetLimits write Withheld and PlanPage, empty clearing
+	// each; unset, the engine keeps them. Set it only for FeatureWithheld.
 	WriteWithheld bool
 	Version       uint64
 }
@@ -574,9 +572,8 @@ type Limits struct {
 const FeatureHold = "operate.hold"
 
 // FeatureWithheld is the operate feature an engine announces when its limits
-// record carries the features withheld from the company and the plan page a
-// refusal of one links to: every use of a withheld feature is refused 409
-// feature_withheld.
+// record carries withheld features, each use refused 409 feature_withheld,
+// and the plan page a refusal links to.
 const FeatureWithheld = "operate.withheld"
 
 // WithheldFeature is a feature the engine can withhold, by the name its

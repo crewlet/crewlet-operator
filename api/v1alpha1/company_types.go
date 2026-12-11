@@ -1630,25 +1630,19 @@ type CompanySpec struct {
 	Hold CompanyHold `json:"hold,omitzero"`
 
 	// withheld are the features the engine refuses the company's members,
-	// each refusal linking to planPage with the feature asked for, where the
-	// class sets spec.operate and the engine announces operate.withheld
-	// (WithheldApplied): Crewlet's withheld. Withholding a feature never
-	// deletes what the company holds of it, and removing it from the list
-	// gives it back. The operator owns the engine's list: a feature withheld
-	// or given back on the engine's limits record by any other means is
-	// brought back to this field.
+	// linking each refusal to planPage, where the class sets spec.operate and
+	// the engine announces operate.withheld (WithheldApplied): Crewlet's
+	// withheld. Nothing the company holds is deleted; removing one gives it
+	// back. The operator owns the engine's list and brings it back to this.
 	// +optional
 	// +listType=set
 	// +kubebuilder:validation:MinItems=1
 	// +kubebuilder:validation:MaxItems=4
 	Withheld []WithheldFeature `json:"withheld,omitempty"`
 
-	// planPage is the https address of the page where the company's plan is
-	// changed, which a refusal of a withheld feature links to with the
-	// feature asked for added as its want parameter: Crewlet's plan_page,
-	// written beside withheld. At most 1024 bytes as the engine stores it,
-	// where each '&' takes six, with no user information, fragment or want
-	// parameter of its own. Unset, a refusal links nowhere.
+	// planPage is the https page where the company's plan is changed, which a
+	// refusal links to with want set to the feature: Crewlet's plan_page. At
+	// most 1024 bytes as stored, each '&' six. Unset, a refusal links nowhere.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=1024
@@ -2179,11 +2173,8 @@ type CompanyStatus struct {
 	// +optional
 	Hold CompanyHoldStatus `json:"hold,omitzero"`
 
-	// withheld are the features the engine withholds from the company as it
-	// last reported them on its limits record to the operator, in this API's
-	// spelling (Approvals, TeamBudgets, AuditLog, AuditExport, or the
-	// engine's own name in PascalCase for a feature a later engine adds);
-	// unset where it withholds none or the operator has not read them.
+	// withheld are the features the engine last reported withholding, in this
+	// API's spelling (a later engine's own name in PascalCase), unset for none.
 	// WithheldApplied says whether they are the ones spec.withheld asks for.
 	// +optional
 	// +listType=set
@@ -2193,9 +2184,8 @@ type CompanyStatus struct {
 	// +kubebuilder:validation:items:Pattern=`^[A-Z][a-z0-9]*([A-Z][a-z0-9]*)*$`
 	Withheld []string `json:"withheld,omitempty"`
 
-	// planPage is the plan page the engine links a refusal of a withheld
-	// feature to, as it last reported it; unset where it has none or the
-	// operator has not read it.
+	// planPage is the plan page the engine last reported linking refusals
+	// to, unset for none.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=1024

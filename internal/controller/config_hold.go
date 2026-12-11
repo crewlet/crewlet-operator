@@ -68,35 +68,47 @@ func holdStatusOf(h *engine.Hold) (crewletaiv1alpha1.CompanyHoldStatus, error) {
 	return crewletaiv1alpha1.CompanyHoldStatus{Reason: strings.ToUpper(word[:1]) + word[1:], Since: &since}, nil
 }
 
-// holdPending is HoldApplied while the hold could not be written or read yet,
-// for why: Unknown while spec.hold asks for a hold, as it was while it does
-// not.
+// holdPending is HoldApplied Unknown, for why, while spec.hold asks for a hold
+// or status.hold reports one not lifted yet; else HoldApplied as it was.
 func (run *configRun) holdPending(why string) {
 	run.holdRemoved = false
-	if run.company.Spec.Hold.Reason != "" {
-		run.holdApplied = &metav1.Condition{Type: crewletaiv1alpha1.ConditionHoldApplied,
-			Status: metav1.ConditionUnknown, Reason: crewletaiv1alpha1.ReasonHoldPending, Message: why}
+	switch c := run.company; {
+	case c.Spec.Hold.Reason != "":
+	case c.Status.Hold.Reason != "":
+		why = "The engine last reported a hold the operator has not lifted yet. " + why
+	default:
+		return
 	}
+	run.holdApplied = &metav1.Condition{Type: crewletaiv1alpha1.ConditionHoldApplied,
+		Status: metav1.ConditionUnknown, Reason: crewletaiv1alpha1.ReasonHoldPending, Message: why}
 }
 
-// holdUnserved is HoldApplied where the engine cannot be held, for why: False
-// while spec.hold asks for a hold, and no condition while it does not. The
-// engine reports no hold to the operator, so status.hold is cleared.
-func (run *configRun) holdUnserved(why string) {
-	run.holdRecorded, run.holdStatus = true, crewletaiv1alpha1.CompanyHoldStatus{}
-	if run.company.Spec.Hold.Reason == "" {
+// holdUnserved is HoldApplied False, for why, while spec.hold or status.hold
+// names a hold the operator cannot write or lift, else none. kept keeps
+// status.hold as last reported; an engine without operate.hold clears it.
+func (run *configRun) holdUnserved(why string, kept bool) {
+	if !kept {
+		run.holdRecorded, run.holdStatus = true, crewletaiv1alpha1.CompanyHoldStatus{}
+	}
+	var message string
+	switch c := run.company; {
+	case c.Spec.Hold.Reason != "" && kept:
+		message = "spec.hold is set and cannot be carried: " + ended(why)
+	case c.Spec.Hold.Reason != "":
+		message = "spec.hold is set and cannot be carried: " + ended(why) + " The company is not held."
+	case kept && c.Status.Hold.Reason != "":
+		message = "The engine last reported a hold the operator can no longer write or lift: " + ended(why)
+	default:
 		run.holdApplied, run.holdRemoved = nil, true
 		return
 	}
 	run.holdRemoved = false
 	run.holdApplied = &metav1.Condition{Type: crewletaiv1alpha1.ConditionHoldApplied,
-		Status: metav1.ConditionFalse, Reason: crewletaiv1alpha1.ReasonHoldUnserved,
-		Message: "spec.hold is set and cannot be carried: " + ended(why) + " The company is not held."}
+		Status: metav1.ConditionFalse, Reason: crewletaiv1alpha1.ReasonHoldUnserved, Message: message}
 }
 
-// heldAs is status.hold and HoldApplied once the engine's record holds held,
-// as spec.hold asks; untold is why the members are not told, empty where they
-// are.
+// heldAs is status.hold and HoldApplied once the engine holds held, as
+// spec.hold asks; untold is why the members are not told, empty if they are.
 func (run *configRun) heldAs(held crewletaiv1alpha1.CompanyHoldStatus, untold string) {
 	run.holdRecorded, run.holdStatus, run.holdRemoved = true, held, false
 	condition := &metav1.Condition{Type: crewletaiv1alpha1.ConditionHoldApplied, Status: metav1.ConditionTrue,
@@ -122,9 +134,8 @@ func sameHold(on, want *engine.Hold) bool {
 	return on.Reason == want.Reason
 }
 
-// holdNoticeOn is the hold's notice to write on limits for want (nil where no
-// hold is asked) and, where it cannot be shown, why: a record already holding
-// the most notices of other writers takes the hold without it.
+// holdNoticeOn is the notice to write on limits for want, nil for none, and
+// why it cannot be shown: a record full of others' notices takes no more.
 func holdNoticeOn(limits *engine.Limits, want *engine.Notice) (*engine.Notice, string) {
 	if want == nil || noticeOn(limits, holdNoticeID) != nil || len(limits.Notices) < engine.MaxNotices {
 		return want, ""

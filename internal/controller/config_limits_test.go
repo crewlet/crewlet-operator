@@ -20,11 +20,9 @@ import (
 	"github.com/crewlet/crewlet-operator/internal/engine"
 )
 
-// recordEngine is an engine's limits record behind its operate routes, as the
-// engine keeps it: a write at a version other than the record's is refused
-// stale_version, a write that names a member of a feature the engine does
-// not announce or names since is refused, a hold, withheld features or a plan
-// page left out are kept, and a hold kept keeps when it began.
+// recordEngine is an engine's limits record behind its operate routes: a stale
+// write is refused, as is a member of a feature it does not announce or since;
+// a part left out is kept, and a hold kept keeps since.
 type recordEngine struct {
 	t        *testing.T
 	url      string
@@ -42,6 +40,9 @@ type recordEngine struct {
 	// write, once.
 	raceOnce func(e *recordEngine)
 	clock    time.Time
+	// answersNoHold answers every read and write with no hold, outside the
+	// operate contract.
+	answersNoHold bool
 }
 
 // The limits record's members a write replaces, and the capabilities route.
@@ -166,6 +167,9 @@ func (e *recordEngine) refuse(asked map[string]json.RawMessage) string {
 // and the withheld features and plan page where it announces them.
 func (e *recordEngine) answer() []byte {
 	out := map[string]any{"version": e.version, recordHold: e.hold}
+	if e.answersNoHold {
+		out[recordHold] = nil
+	}
 	for k, v := range e.record {
 		out[k] = v
 	}
@@ -215,13 +219,9 @@ func limitsRun(e *recordEngine, r *CompanyConfigReconciler, generation int64) *c
 	return run
 }
 
-// TestOneWriteCarriesTheHoldAndTheWithheldFeatures: a Company that asks for a
-// hold and withheld features at once has them written in one write, with the
-// hold's notice, and a later change of one part writes that part alone,
-// leaving the other out for the engine to keep.
-//
-// Mutation: write the parts apart, or write a part that is as asked, and
-// this fails.
+// TestOneWriteCarriesTheHoldAndTheWithheldFeatures: a hold and withheld
+// features asked at once are one write with the notice; a later change of
+// one part writes it alone, the other left out for the engine to keep.
 func TestOneWriteCarriesTheHoldAndTheWithheldFeatures(t *testing.T) {
 	e := newRecordEngine(t, engine.FeatureNotices, engine.FeatureHold, engine.FeatureWithheld)
 	r := &CompanyConfigReconciler{}
@@ -257,10 +257,9 @@ func TestOneWriteCarriesTheHoldAndTheWithheldFeatures(t *testing.T) {
 	}
 }
 
-// TestALimitsWriteThatLostARaceIsMadeAgainAtTheNewVersion: another writer's
-// write between the operator's read and write refuses it stale_version, and
-// the operator reads again and writes the hold and the withheld features at
-// the new version, keeping what the other writer wrote.
+// TestALimitsWriteThatLostARaceIsMadeAgainAtTheNewVersion: a write refused
+// stale_version is read and made again at the new version, keeping what the
+// other writer wrote.
 func TestALimitsWriteThatLostARaceIsMadeAgainAtTheNewVersion(t *testing.T) {
 	e := newRecordEngine(t, engine.FeatureNotices, engine.FeatureHold, engine.FeatureWithheld)
 	e.raceOnce = func(e *recordEngine) {
@@ -316,10 +315,9 @@ func TestALimitsWriteLostToEveryRaceIsPending(t *testing.T) {
 	}
 }
 
-// TestTheLimitsAreLookedAtOnEachGenerationAndItsInterval: a reconcile of the
-// generation already looked at asks nothing until the interval passes, a new
-// generation is looked at at once, and a look that failed brings the
-// Company back within limitsRetry, Unknown meanwhile.
+// TestTheLimitsAreLookedAtOnEachGenerationAndItsInterval: a generation looked
+// at waits for the interval, a new one is looked at at once, and a failed look
+// comes back within limitsRetry, Unknown meanwhile.
 func TestTheLimitsAreLookedAtOnEachGenerationAndItsInterval(t *testing.T) {
 	e := newRecordEngine(t, engine.FeatureNotices, engine.FeatureHold, engine.FeatureWithheld)
 	r := &CompanyConfigReconciler{UsageTotalsInterval: time.Hour}

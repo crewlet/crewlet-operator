@@ -34,15 +34,9 @@ func lookAtWithheld(t *testing.T, run *configRun) (*metav1.Condition, []string, 
 	return run.withheldApplied, run.withheldStatus, run.planPageStatus
 }
 
-// TestTheWithheldFeaturesFollowTheSpec pins the withheld features' life on
-// the engine's limits record: set, they are written with the plan page in one
-// write, the people limit and another writer's notice kept, and status is the
-// engine's in this API's spelling; changed, the new list and page replace
-// them; a look that finds the record as asked, in any order, writes nothing;
-// and removed, both are cleared, [] and null.
-//
-// Mutation: write the features without the page, leave a removed one
-// withheld, or compare the lists in order, and this fails.
+// TestTheWithheldFeaturesFollowTheSpec: features and page are written in one
+// write, others' notices and the limits kept; a record as asked, in any
+// order, is not written; changed they are replaced, removed cleared.
 func TestTheWithheldFeaturesFollowTheSpec(t *testing.T) {
 	e := newRecordEngine(t, engine.FeatureNotices, engine.FeatureHold, engine.FeatureWithheld)
 	e.record[recordNotices] = []byte(`[{"id":"maint","kind":"maintenance","severity":"info","title":"Window"}]`)
@@ -115,11 +109,9 @@ func TestAPlanPageAloneIsWrittenAndBroughtBack(t *testing.T) {
 	}
 }
 
-// TestWithheldFeaturesThatCannotBeCarriedAreNeverDropped: an engine that
-// holds but does not announce operate.withheld takes the hold and never the
-// features, which are False naming the feature; a class that grants no
-// operate routes asks nothing; and a Company that asks for neither carries
-// no condition.
+// TestWithheldFeaturesThatCannotBeCarriedAreNeverDropped: an engine without
+// operate.withheld takes the hold and never the features, False naming the
+// feature; without the grant nothing is asked; asked for nothing, no condition.
 func TestWithheldFeaturesThatCannotBeCarriedAreNeverDropped(t *testing.T) {
 	older := newRecordEngine(t, engine.FeatureNotices, engine.FeatureHold)
 	run := withheldRun(older, &CompanyConfigReconciler{}, 1, "https://console.example.com/plan",
@@ -144,17 +136,18 @@ func TestWithheldFeaturesThatCannotBeCarriedAreNeverDropped(t *testing.T) {
 	ungranted := withheldRun(older, &CompanyConfigReconciler{}, 1, "", crewletaiv1alpha1.WithheldApprovals)
 	ungranted.operateUngranted = true
 	older.asked = 0
-	if c, _, _ = lookAtWithheld(t, ungranted); c.Reason != crewletaiv1alpha1.ReasonWithheldUnserved ||
+	ungranted.keepLimits(context.Background())
+	if c = ungranted.withheldApplied; c == nil || c.Reason != crewletaiv1alpha1.ReasonWithheldUnserved ||
 		!strings.HasPrefix(c.Message, "spec.withheld is set") || !strings.Contains(c.Message, "spec.operate") ||
-		older.asked != 0 {
-		t.Errorf("a class without the grant: %+v after %d requests, want WithheldUnserved and none", c, older.asked)
+		ungranted.withheldRecorded || older.asked != 0 {
+		t.Errorf("a class without the grant: %+v after %d requests, want WithheldUnserved, status kept and none",
+			c, older.asked)
 	}
 }
 
-// TestWithheldStatusSpellsTheEngine: every feature this API names is the
-// engine's under its own name and back, a feature a later engine adds is
-// spelled in PascalCase, and an answer this API cannot spell is outside the
-// contract rather than recorded.
+// TestWithheldStatusSpellsTheEngine: each API feature is the engine's and back,
+// a later one is spelled in PascalCase, and a name this API cannot spell is
+// outside the contract.
 func TestWithheldStatusSpellsTheEngine(t *testing.T) {
 	for api, word := range engineWithheld {
 		spelled, err := withheldStatusOf(&engine.Limits{Withheld: []engine.WithheldFeature{word}})
@@ -174,5 +167,46 @@ func TestWithheldStatusSpellsTheEngine(t *testing.T) {
 		if spelled, err := withheldStatusOf(&engine.Limits{Withheld: answered}); err == nil {
 			t.Errorf("the engine's %q reads %v, want it outside the contract", answered, spelled)
 		}
+	}
+}
+
+// TestWithheldFeaturesTheOperatorCanNoLongerClearAreReported: features the
+// engine reported stay in status once the class drops the operate grant,
+// False while spec or status names them; with the engine down, Unknown.
+func TestWithheldFeaturesTheOperatorCanNoLongerClearAreReported(t *testing.T) {
+	e := newRecordEngine(t, engine.FeatureNotices, engine.FeatureHold, engine.FeatureWithheld)
+	const page = "https://console.example.com/plan"
+	_, withheld, shown := lookAtWithheld(t, withheldRun(e, &CompanyConfigReconciler{}, 1, page,
+		crewletaiv1alpha1.WithheldAuditLog))
+
+	look := func(ungranted, running bool, features ...crewletaiv1alpha1.WithheldFeature) *configRun {
+		t.Helper()
+		run := withheldRun(e, &CompanyConfigReconciler{}, 2, "", features...)
+		run.company.Status.Withheld, run.company.Status.PlanPage = withheld, shown
+		run.operateUngranted = ungranted
+		if !running {
+			run.class = nil
+		}
+		run.keepLimits(context.Background())
+		if run.withheldRecorded {
+			t.Errorf("status was recorded as %v and %q, want the last report kept", run.withheldStatus,
+				run.planPageStatus)
+		}
+		return run
+	}
+	if c := look(true, true, crewletaiv1alpha1.WithheldAuditLog).withheldApplied; c == nil ||
+		c.Reason != crewletaiv1alpha1.ReasonWithheldUnserved || strings.Contains(c.Message, "withholds nothing") {
+		t.Errorf("withheld, then ungranted: %+v, want WithheldUnserved without saying nothing is withheld", c)
+	}
+	if c := look(true, true).withheldApplied; c == nil || c.Status != metav1.ConditionFalse ||
+		!strings.Contains(c.Message, "can no longer write or clear") {
+		t.Errorf("then spec.withheld removed: %+v, want WithheldUnserved naming what cannot be cleared", c)
+	}
+	if c := look(false, false).withheldApplied; c == nil || c.Status != metav1.ConditionUnknown ||
+		!strings.Contains(c.Message, "has not cleared yet") {
+		t.Errorf("a clear while the engine does not run: %+v, want WithheldPending", c)
+	}
+	if !slices.Equal(e.withheld, []string{"audit_log"}) || len(e.puts) != 1 {
+		t.Errorf("the engine withholds %v after %d writes, want audit_log untouched", e.withheld, len(e.puts))
 	}
 }
