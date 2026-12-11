@@ -196,3 +196,24 @@ func TestAHoldAnswerWithoutTheHoldIsOutsideTheContract(t *testing.T) {
 		t.Errorf("brought back after %s, want within %s", next, limitsRetry)
 	}
 }
+
+// TestALiftThatFailsReportsTheHoldItRead: a hold the operator never recorded
+// (written by other means, or brought back by a restore) whose lift cannot be
+// written is recorded as read and reported Pending, never left NotHeld.
+//
+// Mutation: drop the record of what a read answered before a failed write,
+// and the look leaves HoldApplied as it was.
+func TestALiftThatFailsReportsTheHoldItRead(t *testing.T) {
+	e := newRecordEngine(t, engine.FeatureNotices, engine.FeatureHold)
+	e.hold = &holdOnRecord{Reason: "billing", Since: e.clock}
+	e.failPuts = true
+	run := holdRun(e, &CompanyConfigReconciler{}, 1, crewletaiv1alpha1.CompanyHold{})
+	run.keepLimits(context.Background())
+	if c := run.holdApplied; c == nil || c.Status != metav1.ConditionUnknown ||
+		c.Reason != crewletaiv1alpha1.ReasonHoldPending || !strings.Contains(c.Message, "has not lifted yet") {
+		t.Errorf("a failed lift of a hold never recorded: %+v, want HoldPending", c)
+	}
+	if !run.holdRecorded || run.holdStatus.Reason != string(crewletaiv1alpha1.HoldBilling) {
+		t.Errorf("status.hold recorded %t as %+v, want the hold read", run.holdRecorded, run.holdStatus)
+	}
+}

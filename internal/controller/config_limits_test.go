@@ -43,6 +43,8 @@ type recordEngine struct {
 	// answersNoHold answers every read and write with no hold, outside the
 	// operate contract.
 	answersNoHold bool
+	// failPuts answers every write 503.
+	failPuts bool
 }
 
 // The limits record's members a write replaces, and the capabilities route.
@@ -54,6 +56,7 @@ const (
 	recordWithheld   = "withheld"
 	recordPlanPage   = "plan_page"
 	capabilitiesPath = "/operate/capabilities"
+	limitsPath       = "/operate/v1/limits"
 	// jsonNull is a member written as null.
 	jsonNull = "null"
 	// otherNotice is another writer's notice on the record.
@@ -85,14 +88,17 @@ func (e *recordEngine) serve(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == capabilitiesPath:
 		features, _ := json.Marshal(e.features)
 		_, _ = w.Write([]byte(`{"schema":1,"version":"v1.2.0","operate":["v1"],"features":` + string(features) + `}`))
-	case r.Method == http.MethodGet && r.URL.Path == "/operate/v1/limits":
+	case r.Method == http.MethodGet && r.URL.Path == limitsPath:
 		_, _ = w.Write(e.answer())
 		if e.raceOnce != nil {
 			race := e.raceOnce
 			e.raceOnce = nil
 			race(e)
 		}
-	case r.Method == http.MethodPut && r.URL.Path == "/operate/v1/limits":
+	case r.Method == http.MethodPut && r.URL.Path == limitsPath && e.failPuts:
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"error":"unavailable","message":"not now"}`))
+	case r.Method == http.MethodPut && r.URL.Path == limitsPath:
 		body, _ := io.ReadAll(r.Body)
 		var asked map[string]json.RawMessage
 		if err := json.Unmarshal(body, &asked); err != nil {
@@ -287,8 +293,8 @@ func TestALimitsWriteThatLostARaceIsMadeAgainAtTheNewVersion(t *testing.T) {
 }
 
 // TestALimitsWriteLostToEveryRaceIsPending: a record another writer changes
-// before each of limitsWrites writes leaves both parts Unknown, and the
-// Company is brought back within limitsRetry.
+// before each of limitsWrites writes leaves both parts Unknown, status as the
+// last read answered it, and the Company is brought back within limitsRetry.
 func TestALimitsWriteLostToEveryRaceIsPending(t *testing.T) {
 	e := newRecordEngine(t, engine.FeatureNotices, engine.FeatureHold, engine.FeatureWithheld)
 	var race func(e *recordEngine)
@@ -306,9 +312,10 @@ func TestALimitsWriteLostToEveryRaceIsPending(t *testing.T) {
 			t.Errorf("%+v, want Unknown saying every write lost", c)
 		}
 	}
-	if len(e.puts) != limitsWrites || run.holdRecorded || run.withheldRecorded {
-		t.Errorf("%d writes, status recorded %t and %t; want %d and status kept", len(e.puts), run.holdRecorded,
-			run.withheldRecorded, limitsWrites)
+	if len(e.puts) != limitsWrites || !run.holdRecorded || run.holdStatus.Reason != "" || !run.withheldRecorded ||
+		run.planPageStatus != "" {
+		t.Errorf("%d writes, status %+v and plan page %q; want %d and nothing held or withheld, as last read",
+			len(e.puts), run.holdStatus, run.planPageStatus, limitsWrites)
 	}
 	if next := run.limitsLookResync(ctrl.Result{}).RequeueAfter; next <= 0 || next > limitsRetry {
 		t.Errorf("brought back after %s, want within %s", next, limitsRetry)

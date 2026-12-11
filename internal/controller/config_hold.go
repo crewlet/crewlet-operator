@@ -72,9 +72,13 @@ func holdStatusOf(h *engine.Hold) (crewletaiv1alpha1.CompanyHoldStatus, error) {
 // or status.hold reports one not lifted yet; else HoldApplied as it was.
 func (run *configRun) holdPending(why string) {
 	run.holdRemoved = false
-	switch c := run.company; {
-	case c.Spec.Hold.Reason != "":
-	case c.Status.Hold.Reason != "":
+	reported := run.company.Status.Hold
+	if run.holdRecorded {
+		reported = run.holdStatus
+	}
+	switch {
+	case run.company.Spec.Hold.Reason != "":
+	case reported.Reason != "":
 		why = "The engine last reported a hold the operator has not lifted yet. " + why
 	default:
 		return

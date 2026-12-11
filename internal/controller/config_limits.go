@@ -168,13 +168,20 @@ func (run *configRun) keepLimits(ctx context.Context) {
 	}
 	op, err := run.operate(ctx)
 	var stored engine.Limits
+	var read *engine.Limits
 	var untold string
 	if err == nil {
-		stored, untold, err = writeLimits(ctx, op, &ask)
+		stored, read, untold, err = writeLimits(ctx, op, &ask)
 	}
-	if err == nil {
-		err = ask.answered(&stored)
+	if err != nil {
+		logf.FromContext(ctx).V(1).Info("Failed to keep the engine's limits record", "error", err.Error())
+		if read != nil {
+			run.reportedLimits(read, &ask)
+		}
+		retry(ask.hold, ask.withheld, ended("The engine's limits record could not be written: "+err.Error()))
+		return
 	}
+	err = ask.answered(&stored)
 	var held crewletaiv1alpha1.CompanyHoldStatus
 	if err == nil && ask.hold {
 		held, err = holdStatusOf(stored.Hold)
@@ -184,8 +191,10 @@ func (run *configRun) keepLimits(ctx context.Context) {
 		withheld, err = withheldStatusOf(&stored)
 	}
 	if err != nil {
-		logf.FromContext(ctx).V(1).Info("Failed to keep the engine's limits record", "error", err.Error())
-		retry(ask.hold, ask.withheld, ended("The engine's limits record could not be written: "+err.Error()))
+		logf.FromContext(ctx).V(1).Info("The engine answered its limits record outside the operate contract",
+			"error", err.Error())
+		retry(ask.hold, ask.withheld, ended("The engine's answer to the limits write could not be recorded: "+
+			err.Error()))
 		return
 	}
 	run.limitsLooks.after(key, c.Generation, now.Add(run.usageInterval()))
@@ -219,6 +228,18 @@ func (ask *limitsAsk) answered(stored *engine.Limits) error {
 	return nil
 }
 
+// reportedLimits records in status what a read answered before its write
+// failed, so a lift or a clear still owed is reported; a part outside the
+// contract is left as last recorded.
+func (run *configRun) reportedLimits(read *engine.Limits, ask *limitsAsk) {
+	if held, err := holdStatusOf(read.Hold); ask.hold && err == nil {
+		run.holdRecorded, run.holdStatus = true, held
+	}
+	if withheld, err := withheldStatusOf(read); ask.withheld && err == nil {
+		run.withheldRecorded, run.withheldStatus, run.planPageStatus = true, withheld, read.PlanPage
+	}
+}
+
 // holdWord is h as a message names it.
 func holdWord(h *engine.Hold) string {
 	if h == nil {
@@ -229,18 +250,23 @@ func holdWord(h *engine.Hold) string {
 
 // writeLimits reads the engine's limits record and writes every part ask
 // names that differs in one write, from a fresh read after a lost race. It
-// returns the record, and why the members are not told of the hold, if not.
-func writeLimits(ctx context.Context, op *engine.Client, ask *limitsAsk) (engine.Limits, string, error) {
+// returns the record, and why the members are not told of the hold, if not;
+// on an error, the record last read, nil where none was.
+func writeLimits(ctx context.Context, op *engine.Client, ask *limitsAsk) (engine.Limits, *engine.Limits, string,
+	error) {
 	hold := ask.wantHold()
 	var notice *engine.Notice
 	if hold != nil {
 		notice = holdNotice(ask.holdWant)
 	}
+	var read *engine.Limits
 	for range limitsWrites {
-		limits, err := op.Limits(ctx)
+		got, err := op.Limits(ctx)
 		if err != nil {
-			return engine.Limits{}, "", err
+			return engine.Limits{}, read, "", err
 		}
+		read = &got
+		limits := got
 		var untold string
 		var shown bool
 		if ask.hold {
@@ -260,21 +286,21 @@ func writeLimits(ctx context.Context, op *engine.Client, ask *limitsAsk) (engine
 			limits.Withheld, limits.PlanPage, limits.WriteWithheld = ask.features, ask.planPage, true
 		}
 		if !limits.WriteHold && !limits.WriteWithheld {
-			return limits, untold, nil
+			return limits, nil, untold, nil
 		}
 		stored, err := op.SetLimits(ctx, &limits)
 		if errors.Is(err, engine.ErrStaleVersion) {
 			continue
 		}
 		if err != nil {
-			return engine.Limits{}, "", err
+			return engine.Limits{}, read, "", err
 		}
 		logf.FromContext(ctx).Info("Wrote the engine's limits record", "hold", limits.WriteHold, "held", hold != nil,
 			"notice", holdNoticeID, "shown", shown, "withheld", limits.WriteWithheld,
 			"features", len(ask.features), "planPage", ask.planPage != "")
-		return stored, untold, nil
+		return stored, nil, untold, nil
 	}
-	return engine.Limits{}, "", fmt.Errorf("another writer changed the engine's limits record before each of %d "+
+	return engine.Limits{}, read, "", fmt.Errorf("another writer changed the engine's limits record before each of %d "+
 		"writes", limitsWrites)
 }
 

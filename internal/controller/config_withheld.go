@@ -97,6 +97,9 @@ func (run *configRun) withheldAsked() string {
 // withheldReported reports whether status.withheld or status.planPage holds
 // what the engine last reported.
 func (run *configRun) withheldReported() bool {
+	if run.withheldRecorded {
+		return len(run.withheldStatus) > 0 || run.planPageStatus != ""
+	}
 	return len(run.company.Status.Withheld) > 0 || run.company.Status.PlanPage != ""
 }
 
