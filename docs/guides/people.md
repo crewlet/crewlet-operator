@@ -190,8 +190,9 @@ names a client its class gives no issuer, or that people reach over plain
 `http` (a port-forward's `http://localhost:8080` among them), reports
 `RuntimeReady=False IssuerSignInRefused`, naming which, and its pods keep
 running what they ran: Crewlet signs people in through an issuer only over
-https. Its keyring holds at most four keys, the most the issuer reads; a fifth
-reports `RuntimeReady=False KeyringInvalid` until a retired key is dropped. With an issuer, a session lives at most 7 days: the class's
+https. Its keyring holds at most four keys, the most Crewlet publishes; a
+fifth reports `RuntimeReady=False KeyringInvalid` until a retired key is
+dropped. With an issuer, a session lives at most 7 days: the class's
 `maxSessionLifetimeSeconds` may be no more than `604800`, and unset it is the
 engine's 7 days. The engine reads both values only at start, so a change
 restarts the data pod. People link their accounts by joining through an

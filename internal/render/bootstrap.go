@@ -862,8 +862,8 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 	}
 	if oidc != nil && len(in.Keyring.Keys) > issuerKeyringKeys {
 		return nil, fmt.Errorf("%w: it holds %d keys, and Company %s signs people in through an issuer "+
-			"(spec.signIn.oidcClientID), which reads at most %d of the keys Crewlet publishes, one for each: drop a "+
-			"retired key, the last step of its rotation", ErrKeyringInvalid, len(in.Keyring.Keys), in.Company.Name,
+			"(spec.signIn.oidcClientID), and Crewlet publishes a key for each, at most %d: drop a retired key, "+
+			"the last step of its rotation", ErrKeyringInvalid, len(in.Keyring.Keys), in.Company.Name,
 			issuerKeyringKeys)
 	}
 	operate, err := operateOf(in.Class, in.OperateCredential)
@@ -1283,8 +1283,7 @@ func ExpandTemplate(template string, c *v1alpha1.Company) string {
 }
 
 // issuerKeyringKeys is the most keys the keyring of a Company signing people
-// in through an issuer holds: Crewlet publishes a key for each to sign an
-// invitation's request under, and the issuer reads at most four
+// in through an issuer holds: Crewlet publishes a key for each, at most four
 // (APIOIDC.validateKeyring, oidc.MaxRequestKeys).
 const issuerKeyringKeys = 4
 
