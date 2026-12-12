@@ -1428,6 +1428,12 @@ const (
 	// refuses for now still leaves the step pending (follow_step_pending, run
 	// again on the reconciler's tick). What a seed decides is unchanged.
 	founderFleetTimeRead = "v0.1.1-0.20261211132811-8c833923bd7c"
+	// founderClockHomeRead is crewlet/crewlet#2585's engine, read at the head
+	// of its branch (b8f56bc960): a seed's invitation holds its clock's
+	// measure to fleettime.WindowClockErr, the same 10 s bound that was
+	// iam.WindowClockErr, moved with its value unchanged. What a seed decides
+	// is unchanged.
+	founderClockHomeRead = "v0.1.1-0.20261212171354-b8f56bc960dd"
 	// storeClockRead is crewlet/crewlet#2557's engine, read at the head of
 	// its branch (9d3bd4a969): an instant the coordination store stamps is
 	// judged on its own bucket's clock. The positions register's walk hands
@@ -5440,8 +5446,8 @@ var mirrored = []mirror{
 		decides: "a seed is issued only while nobody is enrolled, and logged founder_seed_issued, _not_issued, " +
 			"_spent, _mismatch or _unconfirmed, which IdentityClaimed and the guides name; a write refused for " +
 			"now is follow_step_pending, retried on the reconciler's tick",
-		digest: "511858495ea9646ab0e2a0721d3a44faaed82f3357eef3984ecd6d5a943cfb8e",
-		read:   founderFleetTimeRead,
+		digest: "88315af4a77ab2d45905869292d7103b2747889ba39038d4eb6bfd4df77bcb9c",
+		read:   founderClockHomeRead,
 	},
 	{
 		file: engineFounderGo, name: "(*Engine).founderIDFresh",
