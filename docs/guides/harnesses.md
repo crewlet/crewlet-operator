@@ -1132,12 +1132,14 @@ volume, under `/var/lib/crewlet/llm-harness/<loginName>`, so a restarted data po
 keeps them; a seat pod keeps them on a scratch volume it loses at every start
 (see [Seat pools](#seat-pools)). That matters for a bundle: the engine
 restores one, when it starts and at every revision it applies, only into a
-login there that is empty or that was installed before the bundle's own
-login, which the bundle's install record says. A refresh keeps its login's
-record, so the login the running engine refreshed wins over a bundle of the
-same login in the Secret, whose refresh token the vendor may have retired
-since; a bundle `crewlet llm export` wrote after a new login replaces it the
-next time the engine starts or applies a revision, and moving the provider to
+login there that is empty or that was installed surely before the bundle's
+own login, which the bundle's install record says: more than 20 seconds
+earlier on the fleet's time, which every node stamps alike, so a clock that
+runs ahead decides nothing. A refresh keeps its login's record, so the login
+the running engine refreshed wins over a bundle of the same login in the
+Secret, whose refresh token the vendor may have retired since; a bundle
+`crewlet llm export` wrote surely after a new login replaces it the next time
+the engine starts or applies a revision, and moving the provider to
 another `loginName` restores one at once
 ([Rotating a credential](credentials.md#rotating-a-credential)).
 Nor does it restore one into a login `crewlet llm logout` emptied
