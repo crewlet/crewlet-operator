@@ -998,13 +998,6 @@ const (
 	// 196 bytes: 0.95 s on the event stream and 7.78 s on S3, still counted
 	// as 1 and 8, so no window moves.
 	runStandingRead = "v0.1.1-0.20261122175450-0d989887c463"
-	// positionsEveryClassRead is crewlet/crewlet#2039's engine, read at the
-	// head of its branch (0965e7386d) before it merged: the positions
-	// register declares a class for every key it holds, each a small class
-	// read at the term but model checks and OAuth grants and sign-ins, which
-	// no boot reads, so no window moves; an integration's Google client id is
-	// held to 2,048 bytes, past the API's 255.
-	positionsEveryClassRead = "v0.1.1-0.20261124085703-0965e7386d82"
 	// everyKeyClassedRead is crewlet/crewlet#2074's engine, read at the head
 	// of its branch (9a7d58ce1c) before it merged: every bucket declares a
 	// class for every key the store writes, and undeclared, a key held to
@@ -1435,6 +1428,14 @@ const (
 	// refuses for now still leaves the step pending (follow_step_pending, run
 	// again on the reconciler's tick). What a seed decides is unchanged.
 	founderFleetTimeRead = "v0.1.1-0.20261211132811-8c833923bd7c"
+	// storeClockRead is crewlet/crewlet#2557's engine, read at the head of
+	// its branch (9d3bd4a969): an instant the coordination store stamps is
+	// judged on its own bucket's clock. The positions register's walk hands
+	// each entry on with the instant the broker stored it, now typed as the
+	// positions bucket's (coord.Stored), and the fleet store opens one bucket
+	// more, its spends, inside the same boot window, reserving nothing. No
+	// request is added, so no window moves.
+	storeClockRead = "v0.1.1-0.20261211230501-9d3bd4a96956"
 	// standingPullRead is crewlet/crewlet#2316's engine, read at the head of
 	// its branch (c7b61638c8), where an attachment reads its consumer and its
 	// lane through standing pulls the queue lends it: attach still looks up,
@@ -3184,15 +3185,15 @@ var mirrored = []mirror{
 		file: positionsGo, name: "(*FleetStore).Positions",
 		against: bootWindows,
 		decides: "the fleet's positions are one certified listing",
-		digest:  "1c577cd26573e5e17b2b7fa42d5f8080c248d2b2fcfcc8b1bee6aac14f4466cb",
-		read:    positionsEveryClassRead,
+		digest:  "1460aa09ac273bee0b843694d247959a0ffc02e8681e4961583bc2b2193e21c1",
+		read:    storeClockRead,
 	},
 	{
 		file: positionsGo, name: "(*FleetStore).eachPositionKey",
 		against: bootWindows,
 		decides: "a key class of the positions register is eachPositionPrefix's walk of that one class",
-		digest:  "d1e13631f8da420b4bbd17cd2bbfd93ca05a39099806764df47bed2818002e22",
-		read:    tenLogsRead,
+		digest:  "4888a54a63e7c9ad629fc20e08cf1f32d858f363474fb49da0fda5de100883c5",
+		read:    storeClockRead,
 	},
 	{
 		file: positionsGo, name: "(*FleetStore).eachPositionPrefix",
@@ -3200,8 +3201,8 @@ var mirrored = []mirror{
 		decides: "the keys of the positions register under a prefix of key segments are one filtered walk of the " +
 			"register, each of its entries handed on with the instant the broker stored it, which the entry " +
 			"already carries",
-		digest: "931e071ff0dd6ba13ebdbcfd446bf396b0f86468a0c9aaaec3eed0c28ddaee56",
-		read:   tenLogsRead,
+		digest: "83492b17a13b2daf181f2936eddbd6800c31f7e579e1d0a379c61437a9a8f0ce",
+		read:   storeClockRead,
 	},
 	{
 		file: fleetGo, name: "(*FleetStore).eachUnder",
@@ -4455,8 +4456,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "every coordination store a node opens, the fleet's, the epochs' and the leases', is told the reach " +
 			"coordinationReach gives",
-		digest: "8aee6571dab54c6f04328cec9534788d188a2d7059d8ea11c689ac2253f42782",
-		read:   kubernetesBrowserRead,
+		digest: "fb4bc226fce1963f4598317c97f79ea1e5b545ccfc28db133612582af590c903",
+		read:   storeClockRead,
 	},
 	{
 		file: backendsGo, name: "coordinationReach",
