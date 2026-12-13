@@ -263,22 +263,22 @@ func TestSeatValidation(t *testing.T) {
 		{
 			name:   "a title of 101 characters is refused",
 			mutate: func(s *v1.Seat) { s.Spec.Title = strings.Repeat("é", 101) },
-			want:   "spec.title",
+			want:   msgSeatTitle,
 		},
 		{
 			name:   "a blank title is refused",
 			mutate: func(s *v1.Seat) { s.Spec.Title = " \u00a0 " },
-			want:   "spec.title",
+			want:   msgSeatTitle,
 		},
 		{
 			name:   "a title of two lines is refused",
 			mutate: func(s *v1.Seat) { s.Spec.Title = "Engineer\nand on call" },
-			want:   "spec.title",
+			want:   msgSeatTitle,
 		},
 		{
 			name:   "a title broken by a line separator is refused",
 			mutate: func(s *v1.Seat) { s.Spec.Title = "Engineer\u2028and on call" },
-			want:   "spec.title",
+			want:   msgSeatTitle,
 		},
 		{
 			name:   "availability on an agent seat is refused",
