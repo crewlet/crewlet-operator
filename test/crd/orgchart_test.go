@@ -147,7 +147,8 @@ func TestUnitValidation(t *testing.T) {
 // fullAgent sets every field an agent seat may have to a valid value.
 func fullAgent(s *v1.Seat) {
 	s.Spec.Handle = seatHandle
-	s.Spec.DisplayName = "Ana (Platform Engineer)"
+	s.Spec.DisplayName = "Ana"
+	s.Spec.Title = "Platform Engineer"
 	s.Spec.Email = "ana@nimbus.example"
 	s.Spec.UnitRef = v1.LocalObjectReference{Name: unitName}
 	s.Spec.Goal = "Keep CI green."
@@ -249,6 +250,35 @@ func TestSeatValidation(t *testing.T) {
 			name:   "contact on an agent seat is refused",
 			mutate: func(s *v1.Seat) { s.Spec.Contact = v1.SeatContact{SlackUserID: "U0ANA"} },
 			want:   msgAgentContact,
+		},
+		// A title is one line that is not blank, as Crewlet holds it.
+		{
+			name:   "a title on a human seat is accepted",
+			mutate: asHuman(func(s *v1.Seat) { s.Spec.Title = "Founder" }),
+		},
+		{
+			name:   "a title of 100 characters is accepted",
+			mutate: func(s *v1.Seat) { s.Spec.Title = strings.Repeat("é", 100) },
+		},
+		{
+			name:   "a title of 101 characters is refused",
+			mutate: func(s *v1.Seat) { s.Spec.Title = strings.Repeat("é", 101) },
+			want:   "spec.title",
+		},
+		{
+			name:   "a blank title is refused",
+			mutate: func(s *v1.Seat) { s.Spec.Title = " \u00a0 " },
+			want:   "spec.title",
+		},
+		{
+			name:   "a title of two lines is refused",
+			mutate: func(s *v1.Seat) { s.Spec.Title = "Engineer\nand on call" },
+			want:   "spec.title",
+		},
+		{
+			name:   "a title broken by a line separator is refused",
+			mutate: func(s *v1.Seat) { s.Spec.Title = "Engineer\u2028and on call" },
+			want:   "spec.title",
 		},
 		{
 			name:   "availability on an agent seat is refused",

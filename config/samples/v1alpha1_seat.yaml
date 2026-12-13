@@ -31,6 +31,7 @@ spec:
   companyRef:
     name: nimbus
   displayName: Agent CTO
+  title: Chief Technology Officer
   email: cto@nimbus.example
   unitRef:
     name: engineering
@@ -55,7 +56,8 @@ metadata:
 spec:
   companyRef:
     name: nimbus
-  displayName: Ana (Platform Engineer)
+  displayName: Ana
+  title: Platform Engineer       # what she does, beside her name
   email: ana@nimbus.example
   unitRef:
     name: platform

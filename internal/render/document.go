@@ -599,6 +599,7 @@ type unitDoc struct {
 
 type roleDoc struct {
 	Name                 string                       `json:"name"`
+	Title                string                       `json:"title,omitempty"`
 	Handle               string                       `json:"handle"`
 	Kind                 string                       `json:"kind"`
 	Email                string                       `json:"email,omitempty"`

@@ -1571,14 +1571,25 @@ type SeatSpec struct {
 	// +default="Agent"
 	Kind SeatKind `json:"kind,omitempty"`
 
-	// displayName is the seat's name as people read it, such as "Ana
-	// (Platform Engineer)". Unset is the handle. Crewlet's `name`. It is for
-	// reading only: one seat names another, a unit its lead and a seat what
-	// it manages, by the handle, so two Seats may share a displayName.
+	// displayName is the seat's name as people read it, such as "Ana".
+	// Unset is the handle. Crewlet's `name`. It is for reading only: one
+	// seat names another, a unit its lead and a seat what it manages, by the
+	// handle, so two Seats may share a displayName.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=256
 	DisplayName string `json:"displayName,omitempty"`
+
+	// title is what the seat does, such as "Platform Engineer" or
+	// "Founder", so the displayName can be anything. Crewlet's `title`: it
+	// stands beside the name wherever the seat is introduced, and a
+	// colleague finds the seat by it. One line, not blank: Crewlet refuses
+	// a control character or a line or paragraph separator in it.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=100
+	// +kubebuilder:validation:Pattern=`^[^\p{Cc}\p{Zl}\p{Zp}]*[^\p{Cc}\p{Z}][^\p{Cc}\p{Zl}\p{Zp}]*$`
+	Title string `json:"title,omitempty"`
 
 	// email is the seat's email address. Crewlet's `email`. Each seat has its
 	// own: the engine finds a seat by its address, compared lower-cased and
