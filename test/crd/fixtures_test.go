@@ -234,6 +234,7 @@ const (
 	msgSeatName                    = "without spec.handle the Seat's name is its handle"
 	msgHandleImmutable             = "the seat's handle is immutable"
 	msgAgentContact                = "contact and availability apply to Human seats only"
+	msgSeatTitle                   = "spec.title" // its MinLength, MaxLength and Pattern each refuse a title
 	msgHumanForbidden              = "a Human seat is never run by the engine"
 	msgLimitHoldsNothing           = "a limit holds something back"
 	msgLimitTurnsOn                = "a limit cannot turn a server on"

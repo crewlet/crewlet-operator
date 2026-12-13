@@ -147,6 +147,7 @@ spec:
   companyRef:
     name: acme
   displayName: VP of R&D
+  title: Vice President, Research and Development
   unitRef:
     name: rnd
   goal: Keep R&D pointed at what sells.

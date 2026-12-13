@@ -246,6 +246,7 @@ func (r *renderer) role(at Path, s *v1alpha1.Seat) roleDoc {
 	spec := &s.Spec
 	doc := roleDoc{
 		Name:                 seatName(s),
+		Title:                spec.Title,
 		Handle:               SeatHandle(s),
 		Kind:                 seatKind(spec.Kind),
 		Email:                spec.Email,

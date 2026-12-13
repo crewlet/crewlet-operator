@@ -196,10 +196,10 @@ spec:
                 type: object
               displayName:
                 description: |-
-                  displayName is the seat's name as people read it, such as "Ana
-                  (Platform Engineer)". Unset is the handle. Crewlet's `name`. It is for
-                  reading only: one seat names another, a unit its lead and a seat what
-                  it manages, by the handle, so two Seats may share a displayName.
+                  displayName is the seat's name as people read it, such as "Ana".
+                  Unset is the handle. Crewlet's `name`. It is for reading only: one
+                  seat names another, a unit its lead and a seat what it manages, by the
+                  handle, so two Seats may share a displayName.
                 maxLength: 256
                 minLength: 1
                 type: string
@@ -2386,6 +2386,17 @@ spec:
                   work then; unsetting it changes nothing, since a stopped turn stays
                   stopped. Crewlet's pause `stop_running`.
                 type: boolean
+              title:
+                description: |-
+                  title is what the seat does, such as "Platform Engineer" or
+                  "Founder", so the displayName can be anything. Crewlet's `title`: it
+                  stands beside the name wherever the seat is introduced, and a
+                  colleague finds the seat by it. One line, not blank: Crewlet refuses
+                  a control character or a line or paragraph separator in it.
+                maxLength: 100
+                minLength: 1
+                pattern: ^[^\p{Cc}\p{Zl}\p{Zp}]*[^\p{Cc}\p{Z}][^\p{Cc}\p{Zl}\p{Zp}]*$
+                type: string
               tokenBudget:
                 description: |-
                   tokenBudget caps the tokens this seat may spend per window, on top of

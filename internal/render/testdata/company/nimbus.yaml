@@ -176,7 +176,7 @@ units:
       mcp_env:
         linear:
           Authorization: ${K8S_ANA_LINEAR_AUTHORIZATION_Q4I32AL6KNJQ}
-      name: Ana (Platform Engineer)
+      name: Ana
       placement:
         labels:
           crewlet.ai/pool: data
@@ -190,6 +190,7 @@ units:
       - cron: 30 7 * * *
         name: ci-health
         task: Check last night's CI runs and file a work item for every new failure.
+      title: Platform Engineer
       token_budget:
         day: 300000
     schedules:
@@ -225,5 +226,6 @@ units:
     placement:
       labels:
         crewlet.ai/pool: data
+    title: Chief Technology Officer
   type: department
 vision: A control plane that turns bare metal, cloud and edge hardware into Kubernetes clusters ready to serve AI workloads, and an open framework that runs on them.

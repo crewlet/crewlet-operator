@@ -203,6 +203,7 @@ units:
         crewlet.ai/pool: data
     responsibilities:
     - Roadmap
+    title: Vice President, Research and Development
     token_budget:
       week: 400000
   space: RND

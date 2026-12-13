@@ -97,7 +97,9 @@ Company reports as `Applied=False` with Crewlet's message.
   unset, its `metadata.name`) its Crewlet `name`.
 - A Seat's handle is always written out (`spec.handle`, or its
   `metadata.name`), so its identity never depends on how Crewlet would derive
-  one from its name. Its Crewlet `name` is its `displayName`, or its handle.
+  one from its name. Its Crewlet `name` is its `displayName`, or its handle,
+  and its `title` (what it does, such as "Platform Engineer") is Crewlet's
+  `title`, written only when set.
 - A unit's `lead` names its Seat by **handle**, and a seat's `manages`
   entries name a Seat by handle and a Unit by its `metadata.name`, its key.
   Crewlet refuses anything else there, and holds no display name unique, so
