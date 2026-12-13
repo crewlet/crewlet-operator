@@ -1442,6 +1442,13 @@ const (
 	// more, its spends, inside the same boot window, reserving nothing. No
 	// request is added, so no window moves.
 	storeClockRead = "v0.1.1-0.20261211230501-9d3bd4a96956"
+	// chargeDayRead is crewlet/crewlet#2596's engine, read where it merged
+	// (56f2cfd09a): a collected job's charge also returns the windows it was
+	// charged in, which the run keeps (ChargedIn), so a seat retry and the
+	// collected record name the day the budget charged.
+	// (*Coordinator).carryOnLost keeps that third value and nothing else moved:
+	// what it decides is unchanged.
+	chargeDayRead = "v0.1.1-0.20261213134012-56f2cfd09aa5"
 	// standingPullRead is crewlet/crewlet#2316's engine, read at the head of
 	// its branch (c7b61638c8), where an attachment reads its consumer and its
 	// lane through standing pulls the queue lends it: attach still looks up,
@@ -2730,8 +2737,8 @@ var mirrored = []mirror{
 			"of a job as it worked or as its pod drained, where it saved one, else the session the " +
 			"turn's conversation's last turn left where the turn has kept none of its own and its first launch " +
 			"was handed one, and a fresh session otherwise",
-		digest: "1296c41be44381148221160995faf5fdcd02d5ee98500f825bcea4b1a122cddf",
-		read:   browserWatchRead,
+		digest: "aa8c5c4ab5a37b0e79be40b120ce50ee763b289a1c701149dababed707a4363b",
+		read:   chargeDayRead,
 	},
 	{
 		file: "internal/sandbox/lost.go", name: "MaxRoundLosses",
