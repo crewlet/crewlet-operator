@@ -1536,6 +1536,13 @@ const (
 	// boot makes over the positions register filters one other class, so no
 	// boot window the operator counts moves.
 	companyExportRead = "v0.1.1-0.20261211165644-3c914fdace85"
+	// objectBuffersRead is crewlet/crewlet#2637's head, where the object
+	// store's buffers are bounded: the S3 probe's requests run under
+	// objstore.WithBudget at the same callBudget, on the engine's own capped
+	// transport, and the nats bucket's open gives its puts one budget of
+	// buffers. Neither changes what the probe asks or how open looks up,
+	// creates, reads back and binds the bucket, so no boot window moves.
+	objectBuffersRead = "v0.1.1-0.20261214143110-74fc8acd422c"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3663,8 +3670,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the S3 probe makes a put, a delete, three presigned puts, a conditional delete and a cleanup " +
 			"delete",
-		digest: "0a32835a0c0716b17e34546b8b6ef8bc10e9fe6a2dc1440a933559687fd50a5e",
-		read:   bootBoundsRead,
+		digest: "3bf14aa09f242bfba27b58e9ce1fee363675aeb4694d01f8f005143a51665832",
+		read:   objectBuffersRead,
 	},
 	{
 		file: "internal/objstore/s3obj/s3obj.go", name: "callBudget",
@@ -4515,8 +4522,8 @@ var mirrored = []mirror{
 		file: natsObjGo, name: "open",
 		against: bootWindows,
 		decides: "the nats bucket is looked up, created and read back, then bound, under the window it is handed",
-		digest:  "1d6e335caa55e728f02f1ea608614de66bb14137924996d2026807b5171c546b",
-		read:    oneWindowRead,
+		digest:  "54b1d21b8767d9991e4a65a23bb9b0c741883aee2cfdd4fe1bd6a1b025bdd41a",
+		read:    objectBuffersRead,
 	},
 	{
 		file: natsObjGo, name: "lookupBucket",
