@@ -91,16 +91,6 @@ type SeatLLM struct {
 	// +kubebuilder:validation:XValidation:rule="self.size() == 1 || self.all(a, a.kind != 'LLMFleet')",message="a fleet stands alone: name the fleet, or a chain of providers"
 	Subagent []LLMProviderReference `json:"subagent,omitempty"`
 
-	// auxiliary is the chain of the cheap model used for reflection and
-	// summaries. Crewlet's `auxiliary`.
-	// +optional
-	// +listType=atomic
-	// +kubebuilder:validation:MinItems=1
-	// +kubebuilder:validation:MaxItems=8
-	// +kubebuilder:validation:XValidation:rule="self.all(a, self.exists_one(b, b.kind == a.kind && b.name == a.name))",message="a provider may appear only once in a chain"
-	// +kubebuilder:validation:XValidation:rule="self.size() == 1 || self.all(a, a.kind != 'LLMFleet')",message="a fleet stands alone: name the fleet, or a chain of providers"
-	Auxiliary []LLMProviderReference `json:"auxiliary,omitempty"`
-
 	// judge is the chain of the model that decides whether a turn that ran
 	// out of rounds may have more. Crewlet's `judge`.
 	// +optional

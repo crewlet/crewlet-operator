@@ -284,12 +284,11 @@ func (r *renderer) role(at Path, s *v1alpha1.Seat) roleDoc {
 	}
 
 	doc.LLM = phaseLLMDoc{
-		Default:   r.chain(s, "default", spec.LLM.Default),
-		Review:    r.chain(s, "review", spec.LLM.Review),
-		Subagent:  r.chain(s, "subagent", spec.LLM.Subagent),
-		Auxiliary: r.chain(s, "auxiliary", spec.LLM.Auxiliary),
-		Judge:     r.chain(s, "judge", spec.LLM.Judge),
-		Triage:    r.chain(s, "triage", spec.LLM.Triage),
+		Default:  r.chain(s, "default", spec.LLM.Default),
+		Review:   r.chain(s, "review", spec.LLM.Review),
+		Subagent: r.chain(s, "subagent", spec.LLM.Subagent),
+		Judge:    r.chain(s, "judge", spec.LLM.Judge),
+		Triage:   r.chain(s, "triage", spec.LLM.Triage),
 	}
 	if sb := &spec.Sandbox; seatSandboxSet(sb) {
 		doc.Sandbox = &roleSandboxDoc{

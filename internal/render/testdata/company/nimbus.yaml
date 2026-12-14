@@ -169,10 +169,10 @@ units:
           signing_secret: ${K8S_ANA_SLACK_SIGNING_SECRET_YMDA6WMUYTHW}
       kind: agent
       llm:
-        auxiliary:
-        - platform-claude
         default:
         - anthropic
+        judge:
+        - platform-claude
       mcp_env:
         linear:
           Authorization: ${K8S_ANA_LINEAR_AUTHORIZATION_Q4I32AL6KNJQ}

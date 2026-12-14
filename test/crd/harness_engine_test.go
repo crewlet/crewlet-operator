@@ -227,10 +227,10 @@ func TestHarnessModelFollowsTheEngine(t *testing.T) {
 
 // TestAnAdmittedProbeCarriesTheCompanysAdvisoriesWhichJudgeNoProvider holds
 // askEngine to what `crewlet validate` means by an advisory: the engine
-// attaches the company's setup advisories to a document it admits (a seat
-// whose learning runs on its executor's model, a health alarm no seat hears,
-// a company nobody can be invited into), and none of them judges a provider,
-// so a provider the engine admits is never counted as doubted for them.
+// attaches the company's setup advisories to a document it admits (a health
+// alarm no seat hears, a company nobody can be invited into), and none of
+// them judges a provider, so a provider the engine admits is never counted
+// as doubted for them.
 //
 // Mutation, red: count advisories among a provider's warnings in askEngine.
 func TestAnAdmittedProbeCarriesTheCompanysAdvisoriesWhichJudgeNoProvider(t *testing.T) {
@@ -240,8 +240,8 @@ func TestAnAdmittedProbeCarriesTheCompanysAdvisoriesWhichJudgeNoProvider(t *test
 		t.Fatalf("the engine refuses the probe's ClaudeCode provider on its key: %q", problems)
 	}
 	if len(report.advisories) == 0 {
-		t.Fatal("the admitted document carries no advisory: the probe's seat names no llm_auxiliary and no seat " +
-			"holds health_tools, which the engine advises on, so the probe no longer reads them")
+		t.Fatal("the admitted document carries no advisory: no seat of the probe's holds health_tools, " +
+			"which the engine advises on, so the probe no longer reads them")
 	}
 	if warnings := report.warnings[p.Name]; len(warnings) > 0 {
 		t.Errorf("the engine admits the provider, and the probe counts the company's advisories against it: %q", warnings)

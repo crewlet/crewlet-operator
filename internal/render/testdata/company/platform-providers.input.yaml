@@ -104,6 +104,6 @@ spec:
     triage:
       - kind: PlatformLLMProvider
         name: platform-gateway
-    auxiliary:
+    review:
       - kind: PlatformLLMProvider
         name: platform-open
