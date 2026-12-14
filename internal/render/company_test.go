@@ -25,10 +25,9 @@ type companyCase struct {
 	name string
 	// advisories are the advisories Crewlet's validator gives the
 	// document, about choices of the tenant's that no render avoids: a
-	// chart of agents alone, which has no human seat, units on Chatlet that
-	// name no channel, which open no room for their team, and seats that
-	// learn on their executor's model; and agent seats holding no health
-	// grant, which a Seat does not offer.
+	// chart of agents alone, which has no human seat, and units on Chatlet
+	// that name no channel, which open no room for their team; and agent
+	// seats holding no health grant, which a Seat does not offer.
 	advisories []advisory
 }
 
@@ -38,23 +37,17 @@ const caseLLMFleets = "llm-fleets"
 func companyCases() []companyCase {
 	agentsAlone := []advisory{advisoryNoHumanSeat}
 	// with is the advisories of a case's agent seats beside base: the health
-	// grant none holds, at the first, and each seat that learns on its
-	// executor's model.
-	with := func(base []advisory, first string, learning ...string) []advisory {
-		out := append(slices.Clone(base), advisoryHealthUnheld(first))
-		for _, seat := range learning {
-			out = append(out, advisoryAuxiliaryModel(seat))
-		}
-		return out
+	// grant none holds, at the first.
+	with := func(base []advisory, first string) []advisory {
+		return append(slices.Clone(base), advisoryHealthUnheld(first))
 	}
 	role0, unitRole0 := firstRole, firstUnitRole
-	const role1, role2, role3 = "roles[1]", "roles[2]", "roles[3]"
+	const role1 = "roles[1]"
 	return []companyCase{
 		// The example company every page of the docs uses.
-		{name: sampleCompany,
-			advisories: with(nil, unitRole0, unitRole0, "units[0].children[0].roles[0]")},
+		{name: sampleCompany, advisories: with(nil, unitRole0)},
 		{name: caseMinimal, advisories: agentsAlone},
-		{name: "minimal-agent", advisories: with(agentsAlone, role0, role0)},
+		{name: "minimal-agent", advisories: with(agentsAlone, role0)},
 		{name: "org-chart", advisories: with([]advisory{advisoryGrantedToNobody}, role0)},
 		{name: caseSlack, advisories: with(agentsAlone, role0)},
 		{name: "slack-phrases", advisories: agentsAlone},
@@ -62,30 +55,30 @@ func companyCases() []companyCase {
 		{name: "github-minimal", advisories: agentsAlone},
 		{name: "platform-providers", advisories: with([]advisory{advisoryNoHumanSeat}, role0)},
 		{name: "platform-providers-off", advisories: agentsAlone},
-		{name: "secret-positions", advisories: with(agentsAlone, unitRole0, unitRole0)},
-		{name: "harnesses", advisories: with(agentsAlone, role0, role0)},
-		{name: "opencode-executor", advisories: with(agentsAlone, role0, role0, role1)},
-		{name: "copilot-executor", advisories: with(agentsAlone, role0, role0)},
-		{name: "kimi-executor", advisories: with(agentsAlone, role0, role0)},
+		{name: "secret-positions", advisories: with(agentsAlone, unitRole0)},
+		{name: "harnesses", advisories: with(agentsAlone, role0)},
+		{name: "opencode-executor", advisories: with(agentsAlone, role0)},
+		{name: "copilot-executor", advisories: with(agentsAlone, role0)},
+		{name: "kimi-executor", advisories: with(agentsAlone, role0)},
 		{name: "assistant", advisories: agentsAlone},
 		{name: caseLLMFleets, advisories: with(append(slices.Clone(agentsAlone), advisoryEmptyFleet(role0+".llm.review")), role0)},
-		{name: caseAtlassian, advisories: with(nil, role1, role1)},
-		{name: caseSeatPools, advisories: with(nil, role0, role0, role1, role2, role3)},
-		{name: caseOptionalKeys, advisories: with([]advisory{advisoryNoUnitChannel}, unitRole0, unitRole0)},
+		{name: caseAtlassian, advisories: with(nil, role1)},
+		{name: caseSeatPools, advisories: with(nil, role0)},
+		{name: caseOptionalKeys, advisories: with([]advisory{advisoryNoUnitChannel}, unitRole0)},
 		{name: "chat"},
 		{name: "mcp-registry", advisories: agentsAlone},
-		{name: "edge-and-mobile", advisories: with(agentsAlone, role0, role0, role1, role2)},
-		{name: "google-cloud", advisories: with(agentsAlone, role0, role0, role1, role2)},
-		{name: caseGoogleAnalytics, advisories: with(nil, role0, role0, role1, role2, role3)},
-		{name: caseAdMob, advisories: with(nil, role0, role0, role2, role3)},
-		{name: caseAdSense, advisories: with(nil, role0, role0, role1, role3)},
-		{name: caseGoogleSignIn, advisories: with(nil, role0, role0, role1, role3)},
-		{name: caseAppStoreConnect, advisories: with(nil, role0, role0, role2, role3)},
-		{name: caseAppleAds, advisories: with(nil, role0, role0, role2, role3)},
-		{name: caseMetaAds, advisories: with(nil, role0, role0, role2, role3)},
-		{name: caseGoogleAds, advisories: with(nil, role0, role0, role1, role3)},
-		{name: caseSearchConsole, advisories: with(nil, role0, role0, role2, role3)},
-		{name: caseGooglePlay, advisories: with(nil, role0, role0, role2, role3)},
+		{name: "edge-and-mobile", advisories: with(agentsAlone, role0)},
+		{name: "google-cloud", advisories: with(agentsAlone, role0)},
+		{name: caseGoogleAnalytics, advisories: with(nil, role0)},
+		{name: caseAdMob, advisories: with(nil, role0)},
+		{name: caseAdSense, advisories: with(nil, role0)},
+		{name: caseGoogleSignIn, advisories: with(nil, role0)},
+		{name: caseAppStoreConnect, advisories: with(nil, role0)},
+		{name: caseAppleAds, advisories: with(nil, role0)},
+		{name: caseMetaAds, advisories: with(nil, role0)},
+		{name: caseGoogleAds, advisories: with(nil, role0)},
+		{name: caseSearchConsole, advisories: with(nil, role0)},
+		{name: caseGooglePlay, advisories: with(nil, role0)},
 	}
 }
 

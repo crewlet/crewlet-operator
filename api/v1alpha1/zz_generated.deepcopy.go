@@ -4372,11 +4372,6 @@ func (in *SeatLLM) DeepCopyInto(out *SeatLLM) {
 		*out = make([]LLMProviderReference, len(*in))
 		copy(*out, *in)
 	}
-	if in.Auxiliary != nil {
-		in, out := &in.Auxiliary, &out.Auxiliary
-		*out = make([]LLMProviderReference, len(*in))
-		copy(*out, *in)
-	}
 	if in.Judge != nil {
 		in, out := &in.Judge, &out.Judge
 		*out = make([]LLMProviderReference, len(*in))

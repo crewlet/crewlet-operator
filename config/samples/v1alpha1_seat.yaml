@@ -71,7 +71,7 @@ spec:
   llm:
     default:
       - name: anthropic
-    auxiliary:
+    judge:
       - kind: PlatformLLMProvider
         name: platform-claude
   mcp:

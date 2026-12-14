@@ -116,14 +116,6 @@ func advisoryHealthUnheld(seat string) advisory {
 	return advisory{path: seat + ".health_tools", says: "no agent seat holds health_tools"}
 }
 
-// advisoryAuxiliaryModel is Crewlet's advisory on an agent seat whose
-// reflection and summaries run on its executor's own model
-// (config.auxiliaryWarnings): the tenant's choice, which the Seat's
-// spec.llm.auxiliary moves to a smaller model.
-func advisoryAuxiliaryModel(seat string) advisory {
-	return advisory{path: seat + ".llm_auxiliary", says: "'s reflection and summaries run on providers.llm."}
-}
-
 // advisoryEmptyFleet is Crewlet's advisory on a seat job or the assistant set
 // to a fleet with no members (config.emptyFleetWarnings): valid, and what
 // runs on it waits until a member joins.
@@ -1629,9 +1621,9 @@ func TestContractAdvisoriesAreHeldBothWays(t *testing.T) {
 	}
 	agentsAlone, withPeople := warnings("minimal-agent"), warnings("org-chart")
 
-	// The chart's one agent seat holds no health grant and learns on its
-	// executor's model, which the engine says of it too.
-	ownSeat := []advisory{advisoryHealthUnheld(firstRole), advisoryAuxiliaryModel(firstRole)}
+	// The chart's one agent seat holds no health grant, which the engine
+	// says of it too.
+	ownSeat := []advisory{advisoryHealthUnheld(firstRole)}
 	if unexpected, _ := advisoriesOf(agentsAlone, ownSeat); len(unexpected) != 1 ||
 		!strings.Contains(unexpected[0], advisoryNoHumanSeat.says) {
 		t.Errorf("a chart of agents alone, expecting only its seat's: unexpected %v, want the engine's no-human-seat advisory", unexpected)
@@ -1877,12 +1869,9 @@ func TestContractGettingStarted(t *testing.T) {
 	// The guide's company declares no vendor chat, so it runs on Chatlet,
 	// where its reader's Human seat is reached in the dashboard and its unit
 	// names the channel of its team's room. Crewlet says only what it says of
-	// any chart of agents on one model: none holds the health grant, which a
-	// Seat does not offer, and each learns on its executor's model.
-	validate(t, env, []advisory{
-		advisoryHealthUnheld(firstUnitRole),
-		advisoryAuxiliaryModel(firstUnitRole), advisoryAuxiliaryModel(keyUnits + "[0]." + keyRoles + "[1]"),
-	},
+	// any chart of agents: none holds the health grant, which a Seat does not
+	// offer.
+	validate(t, env, []advisory{advisoryHealthUnheld(firstUnitRole)},
 		"-config", write(t, "crewlet.yaml", tierA.YAML), "-company", write(t, "company.yaml", doc.YAML))
 }
 

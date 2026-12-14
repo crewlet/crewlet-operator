@@ -1224,45 +1224,6 @@ spec:
                 description: llm is the model providers the seat runs on.
                 minProperties: 1
                 properties:
-                  auxiliary:
-                    description: |-
-                      auxiliary is the chain of the cheap model used for reflection and
-                      summaries. Crewlet's `auxiliary`.
-                    items:
-                      description: |-
-                        LLMProviderReference names a model provider: an LLMProvider in the
-                        referring object's namespace, a provider the EngineClass offers, or a fleet
-                        of the Company's, rendered fleet:<name>.
-                      properties:
-                        kind:
-                          default: LLMProvider
-                          description: kind is the kind of provider named.
-                          enum:
-                          - LLMProvider
-                          - PlatformLLMProvider
-                          - LLMFleet
-                          type: string
-                        name:
-                          description: |-
-                            name is the LLMProvider's metadata.name, the platform provider's
-                            name, or the fleet's name.
-                          maxLength: 253
-                          minLength: 1
-                          type: string
-                      required:
-                      - name
-                      type: object
-                    maxItems: 8
-                    minItems: 1
-                    type: array
-                    x-kubernetes-list-type: atomic
-                    x-kubernetes-validations:
-                    - message: a provider may appear only once in a chain
-                      rule: self.all(a, self.exists_one(b, b.kind == a.kind && b.name
-                        == a.name))
-                    - message: 'a fleet stands alone: name the fleet, or a chain of
-                        providers'
-                      rule: self.size() == 1 || self.all(a, a.kind != 'LLMFleet')
                   default:
                     description: |-
                       default is the chain of every phase not set below, and of the seat's

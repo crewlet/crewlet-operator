@@ -127,7 +127,7 @@ func TestContractKubernetesCell(t *testing.T) {
 			"-config", write(t, "crewlet.yaml", tierA.YAML), "-company", write(t, "company.yaml", doc.YAML),
 		}
 	}
-	usual := []advisory{advisoryNoHumanSeat, advisoryHealthUnheld(firstRole), advisoryAuxiliaryModel(firstRole)}
+	usual := []advisory{advisoryNoHumanSeat, advisoryHealthUnheld(firstRole)}
 	accepted := func(t *testing.T, expect []advisory, mutate func(*Input)) *Document {
 		t.Helper()
 		doc, env, args := run(t, mutate)

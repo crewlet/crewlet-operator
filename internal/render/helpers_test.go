@@ -59,7 +59,7 @@ const (
 	// Integration.
 	sampleGitLab = "gitlab"
 	// samplePlatformProvider is the class's platform model provider, which
-	// the seat ana's auxiliary chain names.
+	// the seat ana's judge chain names.
 	samplePlatformProvider = "platform-claude"
 
 	schedulePlatformStandup = "platform-standup"
