@@ -711,14 +711,6 @@ const (
 	// longer sent past its deadline and a listing's own bound, so every
 	// request and bound the window counts holds.
 	accessLogRead = "v0.1.1-0.20261111193856-1cd5de36c3b8"
-	// advisorLogRead is crewlet/crewlet#1603's engine, read at the head of its
-	// branch (e0bb03f237), where a data node runs a fourteenth state log, the
-	// advisor log: startCore opens its reader and writer (openAdvisor), which
-	// ask the broker nothing, and dataPodStateLogs counts it, so the boot's
-	// bounds come to 1682 seconds with the event stream's bucket and 1822 on
-	// S3, where thirteen logs took 1647 and 1787, and the EngineClass's
-	// startup floors follow. Nothing else in startCore moved.
-	advisorLogRead = "v0.1.1-0.20261119053245-e0bb03f23775"
 	// writeCrossingRead is crewlet/crewlet#1092's engine, read at the head of
 	// its branch (c4d05adf36) before that change merged, where every boot row
 	// it moved, and every row that counts a write, was read again against the
@@ -1455,6 +1447,16 @@ const (
 	// engine's fleet clock, a field it now requires. (*Engine).armHistory moved
 	// by that alone: what it decides is unchanged.
 	fleetFloorRead = "v0.1.1-0.20261214033827-f3822d90814f"
+	// harnessFilesRead is crewlet/crewlet#2625's engine, read at the head of
+	// its branch (8396299c8d), where a seat's harness files are kept on the
+	// executor log: startCore hands openExecutor the engine, whose session
+	// store the executor's writer keeps those files through
+	// (Engine.ExecutorSessions). That store is built from the object store
+	// startObjects opened before startCore and the Tier A keyring decoded in
+	// memory, so it asks the broker, the coordination store and the object
+	// store nothing, and a keyring that cannot seal only logs. A data node
+	// still starts every state log it started, so the boot's bounds hold.
+	harnessFilesRead = "v0.1.1-0.20261214053623-8396299c8dbf"
 	// standingPullRead is crewlet/crewlet#2316's engine, read at the head of
 	// its branch (c7b61638c8), where an attachment reads its consumer and its
 	// lane through standing pulls the queue lends it: attach still looks up,
@@ -3385,8 +3387,8 @@ var mirrored = []mirror{
 		file: "internal/engine/core.go", name: "(*Engine).startCore",
 		against: bootWindows,
 		decides: "a data node starts its state logs before it reports itself recovered",
-		digest:  "56d8cadcd6bc8604f4460d33f1e2e2dd8c6dd9ff166cacb34cbeea54e6baf1c8",
-		read:    advisorLogRead,
+		digest:  "73c558bf42c73821a4eccdd32ecbad1cfb06f91b94ae4fbe2291b0ab49248dbc",
+		read:    harnessFilesRead,
 	},
 	{
 		file: "internal/engine/evicted.go", name: "(*stateLog).fleetGenerations",
