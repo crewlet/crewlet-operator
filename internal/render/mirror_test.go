@@ -1449,6 +1449,12 @@ const (
 	// (*Coordinator).carryOnLost moved by that alone: what it decides is
 	// unchanged.
 	boundWithoutModelRead = "v0.1.1-0.20261213210847-d8e4bb26138f"
+	// fleetFloorRead is crewlet/crewlet#2624's engine, read at the head of its
+	// branch (f3822d9081), where a history question is asked at one reading
+	// of the fleet's time: the fleet reader armHistory builds takes the
+	// engine's fleet clock, a field it now requires. (*Engine).armHistory moved
+	// by that alone: what it decides is unchanged.
+	fleetFloorRead = "v0.1.1-0.20261214033827-f3822d90814f"
 	// standingPullRead is crewlet/crewlet#2316's engine, read at the head of
 	// its branch (c7b61638c8), where an attachment reads its consumer and its
 	// lane through standing pulls the queue lends it: attach still looks up,
@@ -3401,8 +3407,8 @@ var mirrored = []mirror{
 		file: "internal/engine/history.go", name: "(*Engine).armHistory",
 		against: bootWindows,
 		decides: "a data node registers its history answerer, one flush",
-		digest:  "4f5c25b08355da5e12b08b8bd0d4eb7c5654b7c0db0afa98c837bdae35be09de",
-		read:    answerBudgetRead,
+		digest:  "cff5b1ff36163cb86ab98af983be7f7ffa970d695070b44123486ad6bf8bef79",
+		read:    fleetFloorRead,
 	},
 	{
 		file: "internal/engine/liverelay.go", name: "(*Engine).armLiveRelay",
