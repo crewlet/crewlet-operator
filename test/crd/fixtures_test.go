@@ -45,9 +45,6 @@ const (
 // modelCopilot is the model the Copilot cases name, in Copilot's own grammar.
 const modelCopilot = "claude-sonnet-4.5"
 
-// modelGemini is the model the GeminiCLI cases name, in Gemini CLI's own grammar.
-const modelGemini = "gemini-2.5-pro"
-
 // Environment variables the provider cases name: a model provider's key
 // some harness's profile reads, a proxy, which is no credential, and the address
 // of a gateway Claude Code reads from its environment, which is none either.
@@ -78,7 +75,6 @@ type harnessVariable struct{ headless, key string }
 var harnessVariables = map[v1.Harness]harnessVariable{
 	v1.HarnessClaudeCode: {headless: "CLAUDE_CODE_OAUTH_TOKEN", key: envAnthropicKey},
 	v1.HarnessCodex:      {key: "CODEX_API_KEY"},
-	v1.HarnessGeminiCLI:  {key: "GEMINI_API_KEY"},
 	v1.HarnessQwenCode:   {key: envOpenAIKey},
 	v1.HarnessCopilot:    {key: "COPILOT_GITHUB_TOKEN"},
 	v1.HarnessGrok:       {key: "XAI_API_KEY"},
@@ -128,9 +124,7 @@ var (
 // TestHarnessSubscriptionEnvFollowsTheEngine reads them from the engine's
 // profiles and fails while this copy, which the rule's cases are built from,
 // differs.
-var subscriptionEnv = map[v1.Harness][]string{
-	v1.HarnessGeminiCLI: {"GOOGLE_GENAI_USE_GCA"},
-}
+var subscriptionEnv = map[v1.Harness][]string{}
 
 // signInEnv are the variables each harness's profile lists as signing it in from
 // a provider's env (sign_in_env), in the engine every suite runs: what auth
@@ -144,8 +138,7 @@ var signInEnv = map[v1.Harness][]string{
 		"CLAUDE_CODE_USE_ANTHROPIC_AWS", "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
 		"CLAUDE_CODE_USE_MANTLE", "CLAUDE_CODE_USE_GATEWAY",
 	},
-	v1.HarnessGeminiCLI: {"GOOGLE_GENAI_USE_VERTEXAI"},
-	v1.HarnessCopilot:   {"GH_TOKEN", "GITHUB_TOKEN"},
+	v1.HarnessCopilot: {"GH_TOKEN", "GITHUB_TOKEN"},
 }
 
 // The kinds the tests that apply manifests treat specially.

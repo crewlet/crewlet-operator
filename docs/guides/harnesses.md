@@ -361,79 +361,6 @@ spec:
     image: <your registry>/crewlet-opencode@sha256:<digest>   # crewlet <commit>
 ```
 
-### Gemini CLI
-
-Gemini CLI is npm's `@google/gemini-cli`, a JavaScript bundle that runs on
-Node.js 20 or newer, and Crewlet's Gemini CLI runner is written for 0.70.0.
-npm installs it in a stage of its own, from the official Node.js image on the
-engine image's Debian, and only Node.js and the package leave that stage:
-
-```dockerfile
-# The engine image you run, by digest, and the Node.js that runs Gemini CLI:
-# the current LTS, on the engine image's Debian (trixie), so the binary finds
-# the libraries it links there.
-ARG ENGINE_IMAGE
-ARG NODE_IMAGE=node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc
-
-# npm checks the package against the integrity its registry records. Its
-# optional native dependencies (a pseudo-terminal, a keychain) serve an
-# interactive session alone, and a headless call uses neither.
-FROM ${NODE_IMAGE} AS gemini-cli
-ARG GEMINI_CLI_VERSION=0.70.0
-RUN npm install --global --omit=optional --ignore-scripts --no-audit --no-fund \
-      "@google/gemini-cli@${GEMINI_CLI_VERSION}"
-
-FROM ${ENGINE_IMAGE}
-COPY --from=gemini-cli /usr/local/bin/node /usr/local/bin/node
-COPY --from=gemini-cli /usr/local/lib/node_modules/@google/gemini-cli \
-    /usr/local/lib/node_modules/@google/gemini-cli
-# Node.js links libatomic, which the engine image does not ship: Debian's
-# package puts it in place for whichever architecture the image is built for.
-USER root
-RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
-    && rm -rf /var/lib/apt/lists/* \
-    && ln -s ../lib/node_modules/@google/gemini-cli/bundle/gemini.js /usr/local/bin/gemini
-USER crewlet
-```
-
-The bundle carries every module it needs, so the package has no other
-dependency to install. `node` stays on the image's `PATH` because a seat's
-executor run on the pod runs its notes hook and its helper under it,
-as `node`. No update switch is needed: every executor run's settings turn
-Gemini CLI's updater off, and the root filesystem is read-only anyway. **Never
-add an `/etc/gemini-cli` directory** to the image: Gemini CLI reads its
-settings and its policies there as machine-wide ones over every seat's call,
-and they outrank the ones the engine writes into each seat's home.
-
-Build it from the engine image, or from another image of
-[One image with a harness](tool-servers.md#one-image-with-a-harness),
-
-```bash
-docker build --build-arg ENGINE_IMAGE=<your registry>/crewlet@sha256:<digest> \
-  -t <your registry>/crewlet-gemini-cli:<crewlet commit> .
-```
-
-check that Gemini CLI runs in it as the engine's pod runs it, as uid 10001
-on a read-only root, with an empty `HOME`, no capabilities and no network,
-
-```bash
-image=<your registry>/crewlet-gemini-cli:<crewlet commit>
-docker run --rm --read-only --network none --user 10001:10001 --cap-drop ALL \
-  --tmpfs /tmp:exec --tmpfs /home/crewlet:exec,uid=10001,gid=10001 -e HOME=/home/crewlet \
-  --entrypoint /usr/local/bin/gemini "$image" --version
-```
-
-which passes when it prints `0.70.0`, and fails with `error while loading
-shared libraries` where Node.js lacks a library it links. Node.js and Gemini
-CLI add about 75 MB to the image. Then name it in the class:
-
-```yaml
-# EngineClass with-gemini-cli, excerpt
-spec:
-  engine:
-    image: <your registry>/crewlet-gemini-cli@sha256:<digest>   # crewlet <commit>
-```
-
 ### Qwen Code
 
 Crewlet drives Qwen Code 0.28.4, npm's `@qwen-code/qwen-code`, which runs on
@@ -978,7 +905,7 @@ a gateway, signs in with `env` alone:
 | `auth.credentialBundleSecretRef` | a bundle of the harness's login (its credential files, or for OpenCode the document `opencode auth export --standalone` prints), from `crewlet llm export <key>` on a machine where you logged in | any harness: none but Claude Code mints a token Crewlet hands on (for `QwenCode`, its Qwen subscription login, not measured against Qwen's service) |
 | `auth.mode: APIKey` with `auth.apiKeySecretRef` | the harness's metered API key | the harness's Crewlet profile names a key variable ([below](#a-metered-key)) |
 | `env`, with `auth.mode: Subscription` | the key of the model provider the harness runs on, in the variable the harness reads for it (`OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `NOUS_API_KEY`, ...) | the harness is Hermes, Pi or OpenCode: with its model provider's key in its environment, it needs no login |
-| `env`, with `auth.mode: Env` | what signs the harness in from its environment: for Claude Code a gateway's `ANTHROPIC_AUTH_TOKEN`, or a cloud provider's switch and that provider's credentials; for Gemini CLI Vertex AI's `GOOGLE_GENAI_USE_VERTEXAI` with its project and key; for Copilot a GitHub token in `GH_TOKEN` or `GITHUB_TOKEN`; for Hermes, Pi and OpenCode their model provider's key | the harness reaches its model through a cloud provider or a gateway rather than on the vendor's own subscription or key ([below](#a-cloud-provider-or-a-gateway)) |
+| `env`, with `auth.mode: Env` | what signs the harness in from its environment: for Claude Code a gateway's `ANTHROPIC_AUTH_TOKEN`, or a cloud provider's switch and that provider's credentials; for Copilot a GitHub token in `GH_TOKEN` or `GITHUB_TOKEN`; for Hermes, Pi and OpenCode their model provider's key | the harness reaches its model through a cloud provider or a gateway rather than on the vendor's own subscription or key ([below](#a-cloud-provider-or-a-gateway)) |
 
 What each harness takes, in the engine the operator is tested against, Crewlet's
 `main` (Crewlet's profiles name the variables; a test holds the API's rules and this
@@ -989,7 +916,6 @@ can fall behind it):
 |---|---|---|---|---|---|---|
 | `ClaudeCode` | `CLAUDE_CODE_OAUTH_TOKEN` | `ANTHROPIC_API_KEY` | no | `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CODE_USE_FOUNDRY`, `CLAUDE_CODE_USE_ANTHROPIC_AWS`, `CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD`, `CLAUDE_CODE_USE_MANTLE` or `CLAUDE_CODE_USE_GATEWAY` in `env` | yes | yes, on any sign-in |
 | `Codex` | no | `CODEX_API_KEY` | no | no | yes | yes, on any sign-in |
-| `GeminiCLI` | no | `GEMINI_API_KEY` | no | `GOOGLE_GENAI_USE_VERTEXAI` in `env`, for Vertex AI | yes | yes, on any sign-in |
 | `QwenCode` | no | `OPENAI_API_KEY`, with `--auth-type openai`: DashScope's key by default, or another OpenAI-compatible service's with its `OPENAI_BASE_URL` in `env` | no | no | yes: its Qwen subscription login, `.qwen/subscription_credentials.json`, run with `--auth-type qwen-subscription`, **not measured against Qwen's service** | yes, on any sign-in |
 | `Copilot` | no | `COPILOT_GITHUB_TOKEN`, the first of the three variables it reads, ahead of `GH_TOKEN` and `GITHUB_TOKEN` | no | `GH_TOKEN` or `GITHUB_TOKEN` in `env` | yes | yes, on any sign-in |
 | `Grok` | no | `XAI_API_KEY` | no | no | yes | yes, on any sign-in |
@@ -1071,14 +997,6 @@ zone of the provider's own would be replaced, or would have the reset read
 in the wrong zone: the engine refuses the document, and the API server
 refuses the provider first. Set `TZ` on the engine instead, in the class's
 `podTemplate` or the Company's `runtime.env`, to move every harness's zone.
-
-Under `auth.mode: Subscription`, `env` may not set a variable the engine sets
-there to sign the harness in with the login its seat's home holds either:
-`GeminiCLI`'s `GOOGLE_GENAI_USE_GCA`, which the engine sets to `true`, since
-Gemini CLI picks its sign-in from its environment and a login alone selects
-nothing. The engine sets it after `env`, so a value there would be replaced on
-every call: it refuses the document, and the API server refuses the provider
-first. Under `APIKey` the engine sets nothing there, and the variable is yours.
 
 ```yaml
 apiVersion: crewlet.ai/v1alpha1
@@ -1541,8 +1459,8 @@ The API admits each harness's own levels: `low`, `medium`, `high`, `xhigh` or
 `max`, `ultra` or `persistent` on `Codex`; `none`, `minimal`, `low`, `medium`,
 `high`, `xhigh` or `max` on `OpenCode`, `Copilot` and `Grok`; those and `ultra`
 on `Hermes`; `minimal` to `max` on `MuseCode`; `low` to `max` on `KimiCode`; and `off`, `minimal`, `low`,
-`medium`, `high`, `xhigh` or `max` on `Pi`. `GeminiCLI` and `QwenCode` have no
-setting Crewlet passes, and refuse it. Crewlet also
+`medium`, `high`, `xhigh` or `max` on `Pi`. `QwenCode` has no
+setting Crewlet passes, and refuses it. Crewlet also
 refuses a level a Claude model runs without, such as any level on
 `claude-haiku-4-5`, and reports it on the provider. Crewlet's
 [models guide](https://github.com/crewlet/crewlet/blob/main/docs/concepts/llm-backends.md#reasoning-effort)

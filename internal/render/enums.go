@@ -229,8 +229,6 @@ func harnessName(a v1alpha1.Harness) string {
 		return "claude-code"
 	case v1alpha1.HarnessCodex:
 		return "codex"
-	case v1alpha1.HarnessGeminiCLI:
-		return "gemini-cli"
 	case v1alpha1.HarnessQwenCode:
 		return "qwen-code"
 	case v1alpha1.HarnessOpenCode:

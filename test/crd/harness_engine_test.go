@@ -432,6 +432,16 @@ func TestHarnessSubscriptionEnvFollowsTheEngine(t *testing.T) {
 	if !maps.EqualFunc(engineLists, subscriptionEnv, slices.Equal) {
 		t.Errorf("the engine's profiles set %v under subscription, the API's rule refuses %v", engineLists, subscriptionEnv)
 	}
+	// NO PROFILE SETS ONE, SO THE API REFUSES NONE: a rule left behind would
+	// refuse a variable nothing sets, and one missing once a profile sets one
+	// fails below.
+	if len(everyName) == 0 {
+		if rule, ok := llmProviderRuleIf(t, msgHarnessSubscriptionEnv); ok {
+			t.Errorf("no engine profile sets a variable under subscription, and the API's rule still refuses: %s",
+				rule.Rule)
+		}
+		return
+	}
 	rule := llmProviderRule(t, msgHarnessSubscriptionEnv)
 	quoted := quotedVariable.FindAllStringSubmatch(rule.Rule, -1)
 	named := make([]string, 0, len(quoted))
@@ -753,6 +763,17 @@ var quotedVariable = regexp.MustCompile(`'([A-Z][A-Z0-9_]*)'`)
 // its spec whose message starts with message.
 func llmProviderRule(t *testing.T, message string) apiextensionsv1.ValidationRule {
 	t.Helper()
+	rule, ok := llmProviderRuleIf(t, message)
+	if !ok {
+		t.Fatalf("llmproviders.crewlet.ai spec declares no rule whose message starts %q", message)
+	}
+	return rule
+}
+
+// llmProviderRuleIf is [llmProviderRule], reporting whether the spec declares
+// such a rule rather than failing where it does not.
+func llmProviderRuleIf(t *testing.T, message string) (apiextensionsv1.ValidationRule, bool) {
+	t.Helper()
 	const crd = "llmproviders.crewlet.ai"
 	for _, c := range installedCRDs {
 		if c.Name != crd {
@@ -764,13 +785,13 @@ func llmProviderRule(t *testing.T, message string) apiextensionsv1.ValidationRul
 		}
 		for _, rule := range spec.XValidations {
 			if strings.HasPrefix(rule.Message, message) {
-				return rule
+				return rule, true
 			}
 		}
-		t.Fatalf("%s spec declares no rule whose message starts %q", crd, message)
+		return apiextensionsv1.ValidationRule{}, false
 	}
 	t.Fatalf("no CRD %s was installed", crd)
-	return apiextensionsv1.ValidationRule{}
+	return apiextensionsv1.ValidationRule{}, false
 }
 
 // isolationMessageFollows holds the isolation rule's message to the engine's
