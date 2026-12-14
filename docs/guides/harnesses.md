@@ -998,6 +998,7 @@ can fall behind it):
 | `OpenCode` | no | no | yes | a key in `env` | yes | yes, on any sign-in |
 | `Hermes` | no | no | yes | a key in `env` | yes | yes, on any sign-in |
 | `Pi` | no | no | yes | a key in `env` | yes | yes, on any sign-in |
+| `AntigravityCLI` | no | `GEMINI_API_KEY`, a Gemini API key | no | no | yes: its Application Default Credentials, `.config/gcloud/application_default_credentials.json`, run with `AGY_ADC_AUTH` set | yes, on any sign-in |
 
 A provider names one of the two logins: given both, which login the harness acts
 on would be its own choice between its environment and its files, so the
@@ -1074,9 +1075,9 @@ refuses the provider first. Set `TZ` on the engine instead, in the class's
 
 Under `auth.mode: Subscription`, `env` may not set a variable the engine sets
 there to sign the harness in with the login its seat's home holds either:
-`GeminiCLI`'s `GOOGLE_GENAI_USE_GCA`, which the engine sets to `true`, since
-Gemini CLI picks its sign-in from its environment and a login alone selects
-nothing. The engine sets it after `env`, so a value there would be replaced on
+`GeminiCLI`'s `GOOGLE_GENAI_USE_GCA` and `AntigravityCLI`'s `AGY_ADC_AUTH`,
+each of which the engine sets to `true`, since the harness picks its sign-in
+from its environment and a login alone selects nothing. The engine sets it after `env`, so a value there would be replaced on
 every call: it refuses the document, and the API server refuses the provider
 first. Under `APIKey` the engine sets nothing there, and the variable is yours.
 
@@ -1540,8 +1541,9 @@ The API admits each harness's own levels: `low`, `medium`, `high`, `xhigh` or
 `max` on `ClaudeCode`; `none`, `minimal`, `low`, `medium`, `high`, `xhigh`,
 `max`, `ultra` or `persistent` on `Codex`; `none`, `minimal`, `low`, `medium`,
 `high`, `xhigh` or `max` on `OpenCode`, `Copilot` and `Grok`; those and `ultra`
-on `Hermes`; `minimal` to `max` on `MuseCode`; `low` to `max` on `KimiCode`; and `off`, `minimal`, `low`,
-`medium`, `high`, `xhigh` or `max` on `Pi`. `GeminiCLI` and `QwenCode` have no
+on `Hermes`; `minimal` to `max` on `MuseCode`; `low` to `max` on `KimiCode`; `off`, `minimal`, `low`,
+`medium`, `high`, `xhigh` or `max` on `Pi`; and `none`, `low`, `medium`,
+`high`, `xhigh` or `max` on `AntigravityCLI`. `GeminiCLI` and `QwenCode` have no
 setting Crewlet passes, and refuse it. Crewlet also
 refuses a level a Claude model runs without, such as any level on
 `claude-haiku-4-5`, and reports it on the provider. Crewlet's
