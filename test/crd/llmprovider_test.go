@@ -64,13 +64,13 @@ func TestLLMProviderValidation(t *testing.T) {
 }
 
 // msgWebTools is the start of the message of the rule that holds webTools
-// Denied to the harnesses Crewlet can turn the web off for, on an LLMProvider and
-// on a platform provider alike.
-const msgWebTools = "webTools Denied takes a harness Crewlet can turn the web off for"
+// Denied to the harnesses Crewlet can run with the web off, on an LLMProvider
+// and on a platform provider alike.
+const msgWebTools = "webTools Denied takes a harness Crewlet can run with the web off"
 
 // TestLLMProviderWebToolsValidation covers the web stance: Denied on a harness
-// whose Crewlet profile carries a web denial is accepted, Denied on any other
-// is refused, and Allowed is every harness's. The render suite holds the rule's
+// Crewlet can run with the web off is accepted, Denied on any other is
+// refused, and Allowed is every harness's. The render suite holds the rule's
 // list of harnesses to the engine's own verdict
 // (TestContractWebToolsDeniedFollowsTheEngine).
 func TestLLMProviderWebToolsValidation(t *testing.T) {
@@ -94,13 +94,10 @@ func TestLLMProviderWebToolsValidation(t *testing.T) {
 			mutate: stance(v1.HarnessGeminiCLI, v1.HarnessWebToolsDenied),
 			want:   msgWebTools,
 		},
-		{
-			// Crewlet's antigravity-cli profile has no web denial: a hook
-			// refuses search_web in every run, whatever the stance.
-			name:   "web denied on Antigravity CLI is refused",
-			mutate: stance(v1.HarnessAntigravityCLI, v1.HarnessWebToolsDenied),
-			want:   msgWebTools,
-		},
+		// Crewlet's antigravity-cli profile says its harness has no web tool
+		// (no_web_tools). Mutation: drop 'AntigravityCLI' from the webTools
+		// rule, and the API server refuses this.
+		{name: "web denied on Antigravity CLI is accepted", mutate: stance(v1.HarnessAntigravityCLI, v1.HarnessWebToolsDenied)},
 		{
 			name:   "web denied on Grok is refused",
 			mutate: stance(v1.HarnessGrok, v1.HarnessWebToolsDenied),

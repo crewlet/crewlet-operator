@@ -15,7 +15,7 @@ import (
 )
 
 // webToolsRule finds the CEL rule that holds webTools Denied to the harnesses
-// Crewlet can turn the web off for, and captures its list of them.
+// Crewlet can run with the web off, and captures its list of them.
 var webToolsRule = regexp.MustCompile(`self\.webTools != 'Denied' \|\| self\.harness in \[([^\]]*)\]`)
 
 // webDeniable reads the harnesses the rule admits webTools Denied for out of one
