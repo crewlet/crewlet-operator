@@ -97,7 +97,10 @@ func TestLLMProviderWebToolsValidation(t *testing.T) {
 		// Crewlet's antigravity-cli profile says its harness has no web tool
 		// (no_web_tools). Mutation: drop 'AntigravityCLI' from the webTools
 		// rule, and the API server refuses this.
-		{name: "web denied on Antigravity CLI is accepted", mutate: stance(v1.HarnessAntigravityCLI, v1.HarnessWebToolsDenied)},
+		{
+			name:   "web denied on Antigravity CLI is accepted",
+			mutate: stance(v1.HarnessAntigravityCLI, v1.HarnessWebToolsDenied),
+		},
 		{
 			name:   "web denied on Grok is refused",
 			mutate: stance(v1.HarnessGrok, v1.HarnessWebToolsDenied),
