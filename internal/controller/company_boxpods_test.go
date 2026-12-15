@@ -240,7 +240,8 @@ func TestABoxPodThatFinishedOrNeverStartedIsSwept(t *testing.T) {
 
 // TestTheBoxEngineRoleGrantsTheContractAlone holds the engine's ClusterRole
 // to the contract (Crewlet's kubernetes cell: pods, exec into them, its
-// per-run Secrets and the pods' metrics), and the RoleBinding to
+// per-run Secrets, the pods' metrics and its kept homes' claims, which it
+// never watches or patches), and the RoleBinding to
 // one subject: the company's engine ServiceAccount, bound in the Company's
 // own namespace alone, owned by the Company.
 //
@@ -256,12 +257,14 @@ func TestTheBoxEngineRoleGrantsTheContractAlone(t *testing.T) {
 	if err := yaml.UnmarshalStrict(raw, role); err != nil {
 		t.Fatal(err)
 	}
-	const get, create = "get", "create"
+	const get, list, create, del = "get", "list", "create", "delete"
 	want := []rbacv1.PolicyRule{
-		{APIGroups: []string{""}, Resources: []string{"pods"}, Verbs: []string{get, "list", "watch", create, "delete"}},
+		{APIGroups: []string{""}, Resources: []string{"pods"}, Verbs: []string{get, list, "watch", create, del}},
 		{APIGroups: []string{""}, Resources: []string{"pods/exec"}, Verbs: []string{create}},
 		{APIGroups: []string{""}, Resources: []string{"secrets"}, Verbs: []string{create}},
-		{APIGroups: []string{"metrics.k8s.io"}, Resources: []string{"pods"}, Verbs: []string{"list"}},
+		{APIGroups: []string{"metrics.k8s.io"}, Resources: []string{"pods"}, Verbs: []string{list}},
+		{APIGroups: []string{""}, Resources: []string{"persistentvolumeclaims"},
+			Verbs: []string{get, list, create, "update", del}},
 	}
 	if role.Name != BoxEngineRole || role.AggregationRule != nil || !equality.Semantic.DeepEqual(role.Rules, want) {
 		t.Errorf("ClusterRole %s grants %+v (aggregation %v), want exactly %+v", role.Name, role.Rules, role.AggregationRule, want)

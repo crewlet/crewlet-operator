@@ -44,7 +44,7 @@ const (
 	ruleFinalizers   = "a box pod carries no finalizers"
 	ruleImage        = "every container of a box pod, init containers included, runs the class's image"
 	ruleAccount      = "a box pod runs as its namespace's default ServiceAccount"
-	ruleVolumes      = "a box pod's volumes are emptyDir volumes and the Secret of its own name alone"
+	ruleVolumes      = "a box pod's volumes are emptyDir volumes, the Secret of its own name alone, and as its home"
 	ruleEnv          = "a box pod takes no environment from a Secret, a ConfigMap or a file"
 	ruleHost         = "a box pod shares none of the node's namespaces"
 	rulePrivileged   = "a box pod's containers are not privileged and may not escalate"

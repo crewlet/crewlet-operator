@@ -28,6 +28,7 @@ import (
 const (
 	boxEngineRole  = "crewlet-box-engine"
 	boxesQuota     = "crewlet-boxes"
+	boxHomesQuota  = "crewlet-box-homes"
 	bindingRule    = "the operator binds only ClusterRole crewlet-box-engine"
 	configMapRule  = "the operator writes only the ConfigMap crewlet-box-shape"
 	quotaRule      = "the operator writes only the ResourceQuota crewlet-boxes, scoped to Terminating pods alone"
@@ -110,9 +111,11 @@ func bindBoxEngine(t *testing.T, ns string) client.Client {
 
 // TestTheEngineMayManageOnlyItsOwnBoxes binds the box engine role as the
 // operator does and asks the API server what the company's engine may then
-// do: start, watch, exec into (a create alone) and remove pods, and create
-// Secrets, in the Company's namespace; and nothing more there or anywhere
-// else, no attach, port-forward, logs or change of a running pod (no update,
+// do: start, watch, exec into (a create alone) and remove pods, create
+// Secrets, and make, read, list, write and delete the claims of its box
+// homes, in the Company's namespace; and nothing more there or anywhere
+// else, no watch or patch of a claim or its status, no StorageClass or
+// PersistentVolume, no attach, port-forward, logs or change of a running pod (no update,
 // patch, binding to a node or ephemeral container, so a box pod keeps the
 // shape the box pods policy admitted), no read, list, watch, update or
 // delete of a Secret, no ConfigMap, the box shape the policy reads included,
@@ -128,6 +131,7 @@ func TestTheEngineMayManageOnlyItsOwnBoxes(t *testing.T) {
 	pods := schema.GroupResource{Resource: "pods"}
 	secrets := schema.GroupResource{Resource: "secrets"}
 	configMaps := schema.GroupResource{Resource: "configmaps"}
+	claims := schema.GroupResource{Resource: "persistentvolumeclaims"}
 
 	type ask struct {
 		namespace, verb string
@@ -140,6 +144,8 @@ func TestTheEngineMayManageOnlyItsOwnBoxes(t *testing.T) {
 		{ns, verbCreate, pods, "", ""}, {ns, verbDelete, pods, "", ""},
 		{ns, verbCreate, pods, subresourceExec, ""},
 		{ns, verbCreate, secrets, "", ""},
+		{ns, verbGet, claims, "", ""}, {ns, verbList, claims, "", ""}, {ns, verbCreate, claims, "", ""},
+		{ns, verbUpdate, claims, "", ""}, {ns, verbDelete, claims, "", ""},
 	} {
 		if !allowedNamed(t, engine, a.namespace, a.verb, a.resource, a.subresource, a.name) {
 			t.Errorf("the engine may not %s %s %s/%s %s", a.verb, a.resource.Resource, a.subresource, a.name, a.namespace)
@@ -166,6 +172,10 @@ func TestTheEngineMayManageOnlyItsOwnBoxes(t *testing.T) {
 		{ns, verbCreate, schema.GroupResource{Resource: "serviceaccounts"}, serviceAccountToken, engineAccount},
 		{other, verbCreate, pods, "", ""}, {other, verbCreate, pods, subresourceExec, ""},
 		{other, verbGet, secrets, "", "box-0123456789ab"},
+		{ns, verbWatch, claims, "", ""}, {ns, verbPatch, claims, "", ""}, {ns, verbUpdate, claims, subStatus, ""},
+		{ns, verbPatch, claims, subStatus, ""}, {other, verbCreate, claims, "", ""},
+		{ns, verbGet, schema.GroupResource{Group: "storage.k8s.io", Resource: "storageclasses"}, "", ""},
+		{ns, verbGet, schema.GroupResource{Resource: "persistentvolumes"}, "", ""},
 	} {
 		if allowedNamed(t, engine, a.namespace, a.verb, a.resource, a.subresource, a.name) {
 			t.Errorf("the engine may %s %s %s/%s %s", a.verb, a.resource.Resource, a.subresource, a.name, a.namespace)
@@ -249,7 +259,8 @@ func TestManagerBindsTheBoxEngineRoleToItsCompanysEngineAlone(t *testing.T) {
 // TestManagerKeepsTheBoxGuardsAlone holds the manager's ConfigMaps to the box
 // shape, and its ResourceQuotas to the box pods' quota,
 // scoped to the pods with a deadline so that it binds none of the engine's
-// own: no other ConfigMap or quota, and no LimitRange or Namespace at all.
+// own, and the homes' quota, of one StorageClass's claims and nothing else:
+// no other ConfigMap or quota, and no LimitRange or Namespace at all.
 //
 // Mutation: drop the quota's scope from manager-writes, and the manager may
 // write a quota that holds the engine's pods.
@@ -288,6 +299,36 @@ func TestManagerKeepsTheBoxGuardsAlone(t *testing.T) {
 			mutate(q)
 		}
 		return q
+	}
+	homes := func(hard corev1.ResourceList, mutate ...func(*corev1.ResourceQuota)) *corev1.ResourceQuota {
+		q := quota(boxHomesQuota, append([]func(*corev1.ResourceQuota){func(q *corev1.ResourceQuota) {
+			q.Spec.Scopes, q.Spec.Hard = nil, hard
+		}}, mutate...)...)
+		return q
+	}
+	homesClaims := corev1.ResourceName("encrypted-homes.storageclass.storage.k8s.io/persistentvolumeclaims")
+	t.Run("keeps the homes' quota", func(t *testing.T) {
+		kept := homes(corev1.ResourceList{homesClaims: resource.MustParse("9")})
+		expect(t, m.Create(ctx, kept), "")
+		grown := kept.DeepCopy()
+		grown.Spec.Hard[homesClaims] = resource.MustParse("10")
+		expect(t, m.Patch(ctx, grown, client.MergeFrom(kept)), "")
+		expect(t, m.Delete(ctx, grown), "")
+	})
+	for name, q := range map[string]*corev1.ResourceQuota{
+		"a homes' quota of pods": homes(corev1.ResourceList{corev1.ResourcePods: resource.MustParse("8")}),
+		"a homes' quota of every claim": homes(corev1.ResourceList{
+			corev1.ResourcePersistentVolumeClaims: resource.MustParse("8")}),
+		"a homes' quota of bytes": homes(corev1.ResourceList{homesClaims: resource.MustParse("9"),
+			"encrypted-homes.storageclass.storage.k8s.io/requests.storage": resource.MustParse("90Gi")}),
+		"a homes' quota scoped": homes(corev1.ResourceList{homesClaims: resource.MustParse("9")},
+			func(q *corev1.ResourceQuota) {
+				q.Spec.Scopes = []corev1.ResourceQuotaScope{corev1.ResourceQuotaScopeTerminating}
+			}),
+	} {
+		t.Run("refuses "+name, func(t *testing.T) {
+			expect(t, m.Create(ctx, q), quotaRule)
+		})
 	}
 	t.Run("keeps the box pods' quota", func(t *testing.T) {
 		kept := quota(boxesQuota)
@@ -374,7 +415,8 @@ func TestManagerIsolatesTheBoxPodsAlone(t *testing.T) {
 // TestManagerSweepsTheEnginesBoxesAlone holds the manager, beside its own
 // objects, to deleting only the engine's box pods and Secrets (managed-by
 // crewlet, component box), which it sweeps once they are done and removes
-// when the class drops boxPods.
+// when the class drops boxPods, and its home claims (component home), which
+// it removes once the engine is not to keep homes.
 func TestManagerSweepsTheEnginesBoxesAlone(t *testing.T) {
 	m := as(t, managerUser)
 	// No shape here: the box pods policy holds no pod of the namespace.
@@ -399,15 +441,26 @@ func TestManagerSweepsTheEnginesBoxesAlone(t *testing.T) {
 	probe := secret("probe", nil)
 	awaitPolicy(t, func() error { return m.Delete(ctx, probe) }, func() { probe = secret("probe", nil) })
 
-	t.Run("deletes the engine's box pod and Secret", func(t *testing.T) {
+	claim := func(name string, labels map[string]string) *corev1.PersistentVolumeClaim {
+		t.Helper()
+		c := engineClaim(ns, name, func(c *corev1.PersistentVolumeClaim) { c.Labels = maps.Clone(labels) })
+		if err := admin.Create(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	t.Run("deletes the engine's box pod, Secret and home", func(t *testing.T) {
 		expect(t, m.Delete(ctx, pod("box-0123456789ab", boxLabels)), "")
 		expect(t, m.Delete(ctx, secret("box-0123456789ab", boxLabels)), "")
+		expect(t, m.Delete(ctx, claim(homeClaimName, homeLabels)), "")
 	})
 	notABox := map[string]string{labelManagedBy: boxManagedBy, labelComponent: "data"}
 	for name, obj := range map[string]client.Object{
 		"the engine's other Secret": secret("engine-data", notABox),
 		"an unlabelled Secret":      secret("box-0123456789ac", nil),
 		"an unlabelled pod":         pod("unlabelled", nil),
+		"a claim that is no home":   claim("data-acme-data-0", notABox),
+		"an unlabelled claim":       claim("home-box-0123456789ac", nil),
 	} {
 		t.Run("refuses to delete "+name, func(t *testing.T) {
 			expect(t, m.Delete(ctx, obj), changesOwnOnly)
