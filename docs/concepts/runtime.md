@@ -460,7 +460,7 @@ Crewlet keeps it for its conversation's next turn (below).
 ### Harness output
 
 Every harness process the engine runs in its own container rather than in a
-box (a seat's reviewer, its delegated workers and side passes, a text
+box (a seat's reviewer and side passes, a text
 function, and the short commands around them, such as a version probe or a
 login check) writes its standard output and error into files, never a pipe.
 Crewlet makes each file in the call's own directory under the provider's

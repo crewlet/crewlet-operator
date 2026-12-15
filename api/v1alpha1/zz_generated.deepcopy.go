@@ -4367,11 +4367,6 @@ func (in *SeatLLM) DeepCopyInto(out *SeatLLM) {
 		*out = make([]LLMProviderReference, len(*in))
 		copy(*out, *in)
 	}
-	if in.Subagent != nil {
-		in, out := &in.Subagent, &out.Subagent
-		*out = make([]LLMProviderReference, len(*in))
-		copy(*out, *in)
-	}
 	if in.Judge != nil {
 		in, out := &in.Judge, &out.Judge
 		*out = make([]LLMProviderReference, len(*in))
@@ -4656,11 +4651,6 @@ func (in *SeatSpec) DeepCopyInto(out *SeatSpec) {
 	if in.Manages != nil {
 		in, out := &in.Manages, &out.Manages
 		*out = make([]ManagedReference, len(*in))
-		copy(*out, *in)
-	}
-	if in.Workers != nil {
-		in, out := &in.Workers, &out.Workers
-		*out = make([]string, len(*in))
 		copy(*out, *in)
 	}
 	out.TokenBudget = in.TokenBudget

@@ -1353,9 +1353,9 @@ through the engine's gates on its way to the tool, so a seat's tools are the
 same in every phase. Where the loop runs is the phase's to decide, never the
 provider's, and there is no setting for it:
 
-- **Every phase but the executor** (the reviewer, a delegated worker, the
-  summariser) runs the harness in the engine's pod that holds the seat, a data pod
-  or a seat pod alike, turn by turn, with the harness's own shell and editor
+- **Every phase but the executor** (the reviewer, the summariser) runs the
+  harness in the engine's pod that holds the seat, a data pod or a seat pod
+  alike, turn by turn, with the harness's own shell and editor
   denied, so the seat's tools are the only ones it has. The harness reaches them
   through `crewlet mcp-relay`, the engine's own binary, which it starts as a
   stdio MCP server and which carries its calls over a unix socket in a
@@ -1523,15 +1523,15 @@ request:
 - `timeoutSeconds` bounds one stretch of the harness's model work with no tool
   call in flight, from its launch or the answer to its last tool call to its
   next call or its end (600 seconds unset). A tool call stops the clock,
-  however long a delegation or a slow tool server takes, and the next
+  however long a slow tool server takes, and the next
   stretch starts afresh. A stretch past it ends the run with a timeout,
   which is retryable: a seat's chain moves on to its next provider.
 - `maxConcurrent` bounds the provider's live harness processes in each pod (4
   unset). One process lives for a whole run and holds its place through the
   run's tool calls, so it is also how many seats' runs the provider has going
   at once in the pod, and a run past it waits. A model call made on the same
-  provider from inside a run's tool call, such as a delegated worker's,
-  borrows that run's place: waiting for one of its own could leave every
+  provider from inside a run's tool call, such as an auxiliary pass the tool
+  makes, borrows that run's place: waiting for one of its own could leave every
   place held by runs that are each waiting on such a call.
 
 `effort` sets how hard the provider's model reasons, in the harness's own

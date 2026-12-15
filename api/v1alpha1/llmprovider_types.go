@@ -242,14 +242,13 @@ type LLMProviderSettings struct {
 	// model's answer and the harness's own retries in it. It is not a bound on
 	// a run of the harness, which asks the model many times and calls the
 	// seat's tools between: a tool call stops the clock however long it
-	// takes (a delegation, a slow tool server), and the next stretch starts
-	// afresh. Unset takes Crewlet's default of 600, the ceiling Anthropic
-	// documents for one answer of a current Claude model at its full
-	// output. A timeout is retryable, so a seat's chain moves on to its
-	// next provider. It bounds the phases the harness runs in the engine's
-	// process (the reviewer, delegated workers, the summariser, the judge);
-	// a seat's executor run on the provider, its harness's own run in a box, is
-	// not on this clock: its rounds are capped only where the Company's
+	// takes (a slow tool server), and the next stretch starts afresh. Unset
+	// takes Crewlet's default of 600, the ceiling Anthropic documents for one
+	// answer of a current Claude model at its full output. A timeout is
+	// retryable, so a seat's chain moves on to its next provider. It bounds
+	// the phases the harness runs in the engine's process (the reviewer, the
+	// summariser, the judge); a seat's executor run on the provider, its
+	// harness's own run in a box, is not on this clock: its rounds are capped only where the Company's
 	// spec.sandbox.defaultMaxTurns or the Seat's spec.sandbox.maxTurns sets a
 	// cap.
 	// Crewlet's `timeout_seconds`.
@@ -264,9 +263,9 @@ type LLMProviderSettings struct {
 	// tool calls long, and holds its place for all of it, so this is also
 	// how many seats' runs the provider has going at once in a pod: a run
 	// past it waits for a place. A model call made on the same provider
-	// from inside one of a run's tool calls (a delegated worker's) borrows
-	// the run's place rather than wait for another, which the runs holding
-	// every place could leave it waiting for forever. Unset takes
+	// from inside one of a run's tool calls (an auxiliary pass the tool
+	// makes) borrows the run's place rather than wait for another, which the
+	// runs holding every place could leave it waiting for forever. Unset takes
 	// Crewlet's default of 4. A seat's executor run takes none: it is a
 	// process of its own box, whose memory Crewlet keeps a line for
 	// (maxBoxRuns). Crewlet's `max_concurrent`.
@@ -325,7 +324,7 @@ type LLMProviderSettings struct {
 // Grok, MuseCode, KimiCode, Hermes or Pi, the harnesses it has an in-box runner for, and is
 // not sitting out its spent plan on the node, in a box of its own on the
 // engine pod that holds the seat. Every other harness serves a seat's other phases
-// alone (the reviewer, delegated workers, the summariser and the judge), in
+// alone (the reviewer, the summariser and the judge), in
 // the engine's pod. Crewlet hands an executor run its provider's model
 // exactly as the provider's runs in the engine's pod pass it, so one model
 // serves every phase. The box is seeded with the provider's login, its

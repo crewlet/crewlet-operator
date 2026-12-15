@@ -610,7 +610,6 @@ type roleDoc struct {
 	Responsibilities     []string                     `json:"responsibilities,omitempty"`
 	BehavioralGuidelines []string                     `json:"behavioral_guidelines,omitempty"`
 	Manages              []string                     `json:"manages,omitempty"`
-	Workers              []string                     `json:"workers,omitempty"`
 	TokenBudget          tokenBudgetDoc               `json:"token_budget,omitzero"`
 	LLM                  phaseLLMDoc                  `json:"llm,omitzero"`
 	LearningEnabled      *bool                        `json:"learning_enabled,omitempty"`
@@ -642,11 +641,10 @@ type scheduleDoc struct {
 // mapping is always used, even for a default chain alone, so that the shape
 // of the document does not depend on how many phases a Seat sets.
 type phaseLLMDoc struct {
-	Default  []string `json:"default,omitempty"`
-	Review   []string `json:"review,omitempty"`
-	Subagent []string `json:"subagent,omitempty"`
-	Judge    []string `json:"judge,omitempty"`
-	Triage   []string `json:"triage,omitempty"`
+	Default []string `json:"default,omitempty"`
+	Review  []string `json:"review,omitempty"`
+	Judge   []string `json:"judge,omitempty"`
+	Triage  []string `json:"triage,omitempty"`
 }
 
 type roleSandboxDoc struct {

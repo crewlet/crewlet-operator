@@ -4,7 +4,7 @@
 # while Claude Code sits out its plan. Codex on an exported login is the
 # reviewer, in the engine's pod, and Hermes, signed in with no login of its
 # own (its model provider's key in env, a ${NAME} Crewlet passes to the
-# Hermes process untouched), the delegated workers'. Pi signs in the same
+# Hermes process untouched), the judge's. Pi signs in the same
 # way. Claude Code through a gateway, last in the seat's chain, signs in with
 # its env alone (auth mode Env): the gateway's address and the token it issued.
 apiVersion: crewlet.ai/v1alpha1
@@ -141,5 +141,5 @@ spec:
       - name: claude-gateway
     review:
       - name: codex
-    subagent:
+    judge:
       - name: hermes

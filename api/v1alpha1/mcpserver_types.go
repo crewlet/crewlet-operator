@@ -21,8 +21,8 @@ const (
 )
 
 // MCPToolAnnotations corrects the behavioural hints one tool advertises. The
-// engine decides from them what a tool may be used for, such as whether a
-// delegated worker may call it. Each field maps onto Crewlet's
+// engine decides from them what a call does, such as whether it only reads
+// or acts outside the company. Each field maps onto Crewlet's
 // tool_annotations entry; unset keeps what the server says.
 type MCPToolAnnotations struct {
 	// tool is the tool's name as the server publishes it, without any
