@@ -1434,13 +1434,6 @@ const (
 	// more, its spends, inside the same boot window, reserving nothing. No
 	// request is added, so no window moves.
 	storeClockRead = "v0.1.1-0.20261211230501-9d3bd4a96956"
-	// boundWithoutModelRead is crewlet/crewlet#2611's engine, read at the head
-	// of its branch (d8e4bb2613), where the auxiliary rewrites are dropped: a
-	// lost job's result is held to the record's bound by a plain fitText, and
-	// its engine spend is the bridged spend alone, with no condensation.
-	// (*Coordinator).carryOnLost moved by that alone: what it decides is
-	// unchanged.
-	boundWithoutModelRead = "v0.1.1-0.20261213210847-d8e4bb26138f"
 	// fleetFloorRead is crewlet/crewlet#2624's engine, read at the head of its
 	// branch (f3822d9081), where a history question is asked at one reading
 	// of the fleet's time: the fleet reader armHistory builds takes the
@@ -1487,13 +1480,6 @@ const (
 	// buildSandbox hands the backend the budget; keptBoxesBudget renders it
 	// from the limit.
 	keptBoxesRead = "v0.1.1-0.20261211031803-25d7e2806a73"
-	// boxMemoryRead is crewlet's 3113825d04 (crewlet/crewlet#2418), where a
-	// launch into a cell sharing its node's memory is weighed against the
-	// node's box line and does not continue a session heavier than the whole
-	// line. A kubernetes box holds none of an engine pod's memory, so it weighs
-	// nothing, and the member, cell, bridge, environment and login a launch
-	// decides do not move.
-	boxMemoryRead = "v0.1.1-0.20261209013453-3113825d0489"
 	// kubernetesExecRead is crewlet's 3c69d0d00a, crewlet/crewlet#2397's
 	// second piece, where the engine drives a kubernetes box over pods/exec
 	// with client-go: (*KubeBoxes).pod runs the box image's sleep for
@@ -1543,6 +1529,13 @@ const (
 	// buffers. Neither changes what the probe asks or how open looks up,
 	// creates, reads back and binds the bucket, so no boot window moves.
 	objectBuffersRead = "v0.1.1-0.20261214143110-74fc8acd422c"
+	// subagentsDroppedRead is crewlet/crewlet#2608's commit dropping the
+	// engine's own sub-agents (892f5b1bbb), with the bridged spend that paid
+	// for them: (*agentLauncher).launch builds the run's bridge ledger with
+	// no meter, and (*Coordinator).carryOnLost waits for the job's calls with
+	// no reread of what they cost. Both moved by that alone: what each decides
+	// is unchanged.
+	subagentsDroppedRead = "v0.1.1-0.20261215013250-892f5b1bbb8f"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2552,8 +2545,8 @@ var mirrored = []mirror{
 			"a carried session continues only under unless its harness resumes on its launch's route, hands its " +
 			"run the verdict on a session it does not continue, and logs an integration credential withheld " +
 			"from a name the harness signs in by",
-		digest: "f6d3519c967bd79da75415060058ddcd6690b0cbc525446b84362ba3e7b20e64",
-		read:   boxMemoryRead,
+		digest: "c0ce8144e7e11d11e6bffcd3344a2bce3566ea102a48ee12d79548d5a911849e",
+		read:   subagentsDroppedRead,
 	},
 	{
 		file: "internal/sandbox/launch.go", name: "withTelemetry",
@@ -2752,8 +2745,8 @@ var mirrored = []mirror{
 			"of a job as it worked or as its pod drained, where it saved one, else the session the " +
 			"turn's conversation's last turn left where the turn has kept none of its own and its first launch " +
 			"was handed one, and a fresh session otherwise",
-		digest: "3cb6297e26f68e9daae7e59cb1360d21aca1bf97f2a2d7d44a2a40a8e9402535",
-		read:   boundWithoutModelRead,
+		digest: "ab65a711cc4056c778624064da9460aa3dbb86448329590c44d5eaf8db5af36b",
+		read:   subagentsDroppedRead,
 	},
 	{
 		file: "internal/sandbox/lost.go", name: "MaxRoundLosses",
