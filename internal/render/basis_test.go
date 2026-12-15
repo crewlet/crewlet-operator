@@ -731,7 +731,7 @@ func engineCases(t *testing.T) []engineCase {
 			site:    site{fnProvider, EngineRefuses, v1alpha1.ReasonRefNotFound},
 			input:   sampleCompany,
 			mutate:  func(in *Input) { in.Company.Spec.LLM.UsePlatformProviders = nil },
-			refused: "Seat/ana spec.llm.judge[0].name",
+			refused: "Seat/ana spec.llm.review[0].name",
 			// The document of a Company that does not use the class's
 			// providers holds none of them; ana's chain names one as it is.
 			write: func(t *testing.T, doc map[string]any) {
@@ -744,7 +744,7 @@ func engineCases(t *testing.T) []engineCase {
 				order, _ := providers["llm_order"].([]any)
 				providers["llm_order"] = slices.DeleteFunc(order, func(key any) bool { return key == samplePlatformProvider })
 			},
-			at: "llm.judge", says: samplePlatformProvider,
+			at: "llm.review", says: samplePlatformProvider,
 		},
 		{
 			name: "two seats take one handle", site: site{fnConflict, EngineRefuses, v1alpha1.ReasonConflict},

@@ -18,7 +18,6 @@ spec:
   slack:
     typingStatus: Always
     statusPhrases:
-      onboarding: [getting to know the team...]
       execute: [working on it...]
       review: [double-checking...]
       default: [thinking...]

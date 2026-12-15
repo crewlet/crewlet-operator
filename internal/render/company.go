@@ -986,10 +986,9 @@ func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 		doc.Slack = &slackDoc{
 			TypingStatus: workingStatus(s.TypingStatus),
 			StatusPhrases: statusPhrasesDoc{
-				Onboarding: s.StatusPhrases.Onboarding,
-				Execute:    s.StatusPhrases.Execute,
-				Review:     s.StatusPhrases.Review,
-				Default:    s.StatusPhrases.Default,
+				Execute: s.StatusPhrases.Execute,
+				Review:  s.StatusPhrases.Review,
+				Default: s.StatusPhrases.Default,
 			},
 		}
 	case VendorGitHub:

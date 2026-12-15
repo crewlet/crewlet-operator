@@ -920,12 +920,6 @@ const (
 	// holdingLarge get no row. A seat pod opens no state log, so its window
 	// holds.
 	arrivalRead = "v0.1.1-0.20261114091808-22813731ac54"
-	// capabilityRead is crewlet's main at 1cd5de36c3, after crewlet/crewlet#790
-	// and the box readings beside it: a launch reads its box's capability once
-	// per basis, and the turn's first launch records what its seat was told.
-	// The member, cell, bridge, environment and login a launch decides, and the
-	// refusals LaunchExecutor returns, did not move.
-	capabilityRead = "v0.1.1-0.20261111193856-1cd5de36c3b8"
 	// linkMeterRead is crewlet/crewlet#1430, read at the head of its branch
 	// (c21ddbe39e): a leaf's and an external dial's connection is metered,
 	// and a read whose timing follows that link (Timing.Following) runs its
@@ -1543,6 +1537,19 @@ const (
 	// buffers. Neither changes what the probe asks or how open looks up,
 	// creates, reads back and binds the bucket, so no boot window moves.
 	objectBuffersRead = "v0.1.1-0.20261214143110-74fc8acd422c"
+	// noSeatMemoryRead is crewlet/crewlet#2644's engine, read at the head of
+	// its branch (78f220d39f), where a seat keeps no memory of its own: the
+	// learning passes, the memory sync and the round-cap judge are gone.
+	// LaunchExecutor records what its seat was told without the turn's
+	// handle, which moved it alone: what it decides is unchanged. With the
+	// memory sync gone, no read the engine makes follows a metered link
+	// (Timing.Following), as LookupBudget's row now says.
+	noSeatMemoryRead = "v0.1.1-0.20261215004236-78f220d39fb3"
+	// fakeBoxesRead is crewlet/crewlet#2644's engine at the head of its branch
+	// (bc2fc2c1e3), where buildSandbox builds a fake company's catalogue over
+	// the engine's one double, so a box outlives an apply. What it builds from
+	// providers.sandbox for every other catalogue did not move.
+	fakeBoxesRead = "v0.1.1-0.20261215052340-bc2fc2c1e31d"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2137,8 +2144,8 @@ var mirrored = []mirror{
 			"setup steps as the setup every box is given, and its local block's kept_boxes_max_bytes as the " +
 			"node's kept boxes' budget, 32 GiB where it names none; a company with no sandbox has none, and runs " +
 			"no executor",
-		digest: "d2ca172ab3cf2060888bbbd39f0bc6d33aec8dad1d42ff2824d217fe218d4613",
-		read:   keptBoxesRead,
+		digest: "e07185a53f70fdea994cf3728c3ea00a2443390725e7d1b104d77e20906901a7",
+		read:   fakeBoxesRead,
 	},
 	{
 		file: "internal/sandbox/keptbox.go", name: "keptFreeFloor",
@@ -2537,8 +2544,8 @@ var mirrored = []mirror{
 		against: append([]string{renderCompanyGo, configOptionalGo}, executorLogin...),
 		decides: "every executor launch past the turn's fence is launch's, whose refusal is returned as it was " +
 			"unless the seat moved meanwhile",
-		digest: "50599a90e9b40c7a69f18a07972e2852558df12e9f9828af112196b45a62f2f7",
-		read:   capabilityRead,
+		digest: "1e37171a6a740ea0e499b0de145ebc64527ba2a8a557c18dab631bd67bb96480",
+		read:   noSeatMemoryRead,
 	},
 	{
 		file: agentRunGo, name: "(*agentLauncher).launch",
@@ -3586,11 +3593,10 @@ var mirrored = []mirror{
 		decides: "a lookup of a stream or bucket, the broker's limit read, and every read asked again while nobody " +
 			"answers it, a boot's read of a state log among them, are bounded at 30 s, beside the arrival a read " +
 			"of a large message is given (Timing.Arriving), and, for a read whose timing follows a metered link " +
-			"(Timing.Following), held past it while the link moves, by Beyond at most; no read a boot window " +
-			"counts follows a link (a seat's memory hydration, the one that does, runs as the seat is claimed, " +
-			"after the boot), so each is counted at 30 s with no Beyond",
+			"(Timing.Following), held past it while the link moves, by Beyond at most; no read the engine makes " +
+			"follows a link, so each a boot window counts is counted at 30 s with no Beyond",
 		digest: "fa87cb9b864068dc2bf52d7f9d17a79b008f788acbf791b1f3737e298adf9de0",
-		read:   linkMeterRead,
+		read:   noSeatMemoryRead,
 	},
 	{
 		file: jsprovisionGo, name: "Clustered.Timing",

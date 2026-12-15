@@ -3404,7 +3404,7 @@ spec:
                         documents for one answer of a current Claude model at its full
                         output. A timeout is retryable, so a seat's chain moves on to its
                         next provider. It bounds the phases the harness runs in the engine's
-                        process (the reviewer, delegated workers, the summariser, the judge);
+                        process (the reviewer, delegated workers and triage);
                         a seat's executor run on the provider, its harness's own run in a box, is
                         not on this clock: its rounds are capped only where the Company's
                         spec.sandbox.defaultMaxTurns or the Seat's spec.sandbox.maxTurns sets a
@@ -5065,8 +5065,8 @@ spec:
                       maxConcurrentTurns:
                         description: |-
                           maxConcurrentTurns is how many turn segments one seat pod runs at once
-                          in the engine (a seat's onboarding pass, the launch of its executor,
-                          the collection of its run and the review): Crewlet's
+                          in the engine (the launch of a seat's executor, the collection of its
+                          run and the review): Crewlet's
                           node.max_concurrent. Unset takes the engine's default, 32. A seat runs
                           one turn at a time, so a pod never runs more at once than it holds
                           seats; and an executor run is not a segment, as its turn gives the

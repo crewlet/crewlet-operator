@@ -76,9 +76,9 @@ type KnowledgeSettings struct {
 	// +kubebuilder:validation:XValidation:rule="self == '' || self.matches('^[A-Z][A-Z0-9]{1,9}$')",message="skillsContainer must be empty or a container key: an upper-case letter followed by 1 to 9 upper-case letters or digits"
 	SkillsContainer *string `json:"skillsContainer,omitempty"`
 
-	// rootSpace is the container holding the company's own pages, such as
-	// the root onboarding page, a container key (see scope). Unset takes
-	// Crewlet's default. Crewlet's `root_space`.
+	// rootSpace is the container holding the company's own pages, a
+	// container key (see scope). Unset takes Crewlet's default. Crewlet's
+	// `root_space`.
 	// +optional
 	// +kubebuilder:validation:MinLength=2
 	// +kubebuilder:validation:MaxLength=10
@@ -1068,8 +1068,8 @@ type SeatPool struct {
 	Replicas *int32 `json:"replicas,omitempty"`
 
 	// maxConcurrentTurns is how many turn segments one of the pool's pods
-	// runs at once in the engine (a seat's onboarding pass, the launch of its
-	// executor, the collection of its run and the review): Crewlet's
+	// runs at once in the engine (the launch of a seat's executor, the
+	// collection of its run and the review): Crewlet's
 	// node.max_concurrent. An executor run is not one: its turn gives the
 	// place back while the run works, and a seat runs one at a time, so the
 	// seats a pod holds bound the Direct runs it has running, beside those
@@ -1557,7 +1557,7 @@ type CompanySpec struct {
 
 	// engineConfig is passed through into the company document as written,
 	// for the engine's tuning blocks that have no field here: turn_engine,
-	// learning, scheduling, workers, skill_variables, artifacts and the
+	// scheduling, workers, skill_variables, artifacts and the
 	// notification_* settings, spelled as Crewlet spells them. Each entry is
 	// one top-level key of the document and its value. The operator does not
 	// interpret it; the engine validates it in the dry run before every

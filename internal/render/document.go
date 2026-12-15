@@ -480,10 +480,9 @@ type slackDoc struct {
 }
 
 type statusPhrasesDoc struct {
-	Onboarding []string `json:"onboarding,omitempty"`
-	Execute    []string `json:"execute,omitempty"`
-	Review     []string `json:"review,omitempty"`
-	Default    []string `json:"default,omitempty"`
+	Execute []string `json:"execute,omitempty"`
+	Review  []string `json:"review,omitempty"`
+	Default []string `json:"default,omitempty"`
 }
 
 type githubDoc struct {
@@ -613,7 +612,6 @@ type roleDoc struct {
 	Workers              []string                     `json:"workers,omitempty"`
 	TokenBudget          tokenBudgetDoc               `json:"token_budget,omitzero"`
 	LLM                  phaseLLMDoc                  `json:"llm,omitzero"`
-	LearningEnabled      *bool                        `json:"learning_enabled,omitempty"`
 	MCPEnv               map[string]map[string]string `json:"mcp_env,omitempty"`
 	MCPLimits            map[string]mcpLimitDoc       `json:"mcp_limits,omitempty"`
 	Sandbox              *roleSandboxDoc              `json:"sandbox,omitempty"`
@@ -645,7 +643,6 @@ type phaseLLMDoc struct {
 	Default  []string `json:"default,omitempty"`
 	Review   []string `json:"review,omitempty"`
 	Subagent []string `json:"subagent,omitempty"`
-	Judge    []string `json:"judge,omitempty"`
 	Triage   []string `json:"triage,omitempty"`
 }
 

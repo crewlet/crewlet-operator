@@ -413,7 +413,7 @@ func TestEngineConfigRefusesEveryTypedKey(t *testing.T) {
 				"Company.spec.engineConfig", key)
 		}
 	}
-	for _, key := range []string{"turn_engine", "learning", "scheduling", "artifacts"} {
+	for _, key := range []string{"turn_engine", "scheduling", "artifacts"} {
 		if refused(key) {
 			t.Errorf("engineConfig may not set %s, a tuning block the API does not type", key)
 		}

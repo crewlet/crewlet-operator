@@ -259,7 +259,6 @@ func (r *renderer) role(at Path, s *v1alpha1.Seat) roleDoc {
 		Manages:              r.manages(s),
 		Workers:              spec.Workers,
 		TokenBudget:          tokenBudget(spec.TokenBudget),
-		LearningEnabled:      spec.LearningEnabled,
 		MCPEnv:               r.mcpEnv(KindSeat, s.Name, spec.MCP),
 		MCPLimits:            r.mcpLimits(KindSeat, s.Name, spec.MCPLimits),
 		Project:              spec.Project,
@@ -287,7 +286,6 @@ func (r *renderer) role(at Path, s *v1alpha1.Seat) roleDoc {
 		Default:  r.chain(s, "default", spec.LLM.Default),
 		Review:   r.chain(s, "review", spec.LLM.Review),
 		Subagent: r.chain(s, "subagent", spec.LLM.Subagent),
-		Judge:    r.chain(s, "judge", spec.LLM.Judge),
 		Triage:   r.chain(s, "triage", spec.LLM.Triage),
 	}
 	if sb := &spec.Sandbox; seatSandboxSet(sb) {
