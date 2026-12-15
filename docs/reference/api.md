@@ -875,6 +875,41 @@ _Appears in:_
 | `Waived` | BoxChromiumSandboxWaived runs Chromium with --no-sandbox.<br /> |
 
 
+#### BoxHomes
+
+
+
+BoxHomes is where a company's engine keeps its conversations' box homes:
+one PersistentVolumeClaim per conversation's box, of storageClassName and
+size, in the Company's namespace (docs/reference/box-pods.md, "Kept
+homes", ADR-0019).
+
+The engine's role grants claim rights whatever the class: the one
+ClusterRole crewlet-box-engine is bound to every company's engine, and the
+box pods policy refuses every claim the engine makes while the box shape
+names no homes' class, and holds the rest to a home.
+
+The boxes' room is a count, not bytes: the ResourceQuota crewlet-box-homes
+admits quota.pods claims of the class beside every other claim of it in
+the namespace, and the box pods policy holds each to size, so the homes
+hold at most quota.pods times size. A count is the box budget the class
+already states (the most boxes that run at once, each with its home), and
+unlike a bound on bytes it leaves a data volume of the same class free to
+grow: the operator counts every other claim of the class at one claim each,
+so expanding one never meets the boxes' bound. A field of its own for the
+homes' count would state the same budget twice.
+
+
+
+_Appears in:_
+- [BoxPodsSettings](#boxpodssettings)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `storageClassName` _string_ | storageClassName is the StorageClass each home's claim is made in. It<br />binds a claim at its first pod (volumeBindingMode<br />WaitForFirstConsumer), so the volume is made where the box runs, and<br />deletes a released claim's volume (reclaimPolicy Delete), so a home<br />that is let go frees its disk; the operator reads it every minute,<br />keeps no home while it does neither, and says why on the Company's<br />BoxHomesKept. A kept home holds the run's files at rest: encrypt the<br />class's volumes. Crewlet's providers.sandbox.kubernetes.storage_class. |  | MaxLength: 253 <br />MinLength: 1 <br />Required: \{\} <br /> |
+| `size` _[Quantity](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#quantity-resource-api)_ | size is each home's claim. Unset, 10Gi: over twice the largest home a<br />turn left that Crewlet measured (4.08 GB, a cold Go build). From 1Gi,<br />below which a checkout and a harness's own files fill a home at its<br />first turn, to 1Ti. Crewlet's<br />providers.sandbox.kubernetes.home_bytes. |  | Optional: \{\} <br /> |
+
+
 #### BoxLimit
 
 
@@ -1038,6 +1073,7 @@ _Appears in:_
 | `size` _[BoxPodSize](#boxpodsize)_ | size is every box pod's size: the default size it requests at least<br />and the ceiling it is limited at, for CPU, memory and disk. Crewlet's<br />providers.sandbox.kubernetes.default_size and ceiling, for CPU and<br />memory; the disk is the operator's, set on each box pod as it is<br />admitted. |  | Required: \{\} <br /> |
 | `egress` _[NetworkPolicyEgress](#networkpolicyegress)_ | egress narrows where a box may connect to besides the cluster's DNS<br />and its engine's public port. A box may reach addresses outside the<br />cluster except the cloud metadata endpoints,<br />networkPolicy.egress.exceptCIDRs, apiServer.cidrs and these<br />exceptCIDRs, in each address family those lists name a block of, and<br />the pods of egress.to; never another box, an engine pod or the<br />class's networkPolicy.egress.to. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `dns` _[NetworkPolicyPeer](#networkpolicypeer) array_ | dns is where the cluster's DNS resolver pods run, which a box may<br />reach on port 53 and no other DNS server. Unset, the pods labelled<br />k8s-app=kube-dns in kube-system. |  | MaxItems: 4 <br />MinItems: 1 <br />Optional: \{\} <br /> |
+| `homes` _[BoxHomes](#boxhomes)_ | homes keeps each conversation's box home on a PersistentVolumeClaim,<br />so the conversation's next turn continues in it on any node (Crewlet's<br />ADR-0204). Unset, every box home is its pod's own and goes with it.<br />The boxes' room is quota.pods homes of homes.size each: every box<br />running at once has its home, and the room they leave holds the homes<br />waiting for a next turn (BoxHomes). |  | Optional: \{\} <br /> |
 
 
 #### ChatBackend

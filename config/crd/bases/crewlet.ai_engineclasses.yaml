@@ -839,6 +839,54 @@ spec:
                         type: array
                         x-kubernetes-list-type: atomic
                     type: object
+                  homes:
+                    description: |-
+                      homes keeps each conversation's box home on a PersistentVolumeClaim,
+                      so the conversation's next turn continues in it on any node (Crewlet's
+                      ADR-0204). Unset, every box home is its pod's own and goes with it.
+                      The boxes' room is quota.pods homes of homes.size each: every box
+                      running at once has its home, and the room they leave holds the homes
+                      waiting for a next turn (BoxHomes).
+                    properties:
+                      size:
+                        anyOf:
+                        - type: integer
+                        - type: string
+                        description: |-
+                          size is each home's claim. Unset, 10Gi: over twice the largest home a
+                          turn left that Crewlet measured (4.08 GB, a cold Go build). From 1Gi,
+                          below which a checkout and a harness's own files fill a home at its
+                          first turn, to 1Ti. Crewlet's
+                          providers.sandbox.kubernetes.home_bytes.
+                        pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                        x-kubernetes-int-or-string: true
+                        x-kubernetes-validations:
+                        - message: 'homes.size must be from 1Gi to 1Ti: a smaller
+                            home fills at its first turn, and Crewlet refuses a larger
+                            one as a unit mistake'
+                          rule: '!quantity(string(self)).isLessThan(quantity(''1Gi''))
+                            && !quantity(string(self)).isGreaterThan(quantity(''1Ti''))'
+                      storageClassName:
+                        description: |-
+                          storageClassName is the StorageClass each home's claim is made in. It
+                          binds a claim at its first pod (volumeBindingMode
+                          WaitForFirstConsumer), so the volume is made where the box runs, and
+                          deletes a released claim's volume (reclaimPolicy Delete), so a home
+                          that is let go frees its disk; the operator reads it every minute,
+                          keeps no home while it does neither, and says why on the Company's
+                          BoxHomesKept. A kept home holds the run's files at rest: encrypt the
+                          class's volumes. Crewlet's providers.sandbox.kubernetes.storage_class.
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                        x-kubernetes-validations:
+                        - message: 'homes.storageClassName must be a StorageClass''s
+                            name: DNS labels of lowercase letters, digits and ''-'',
+                            joined by ''.'''
+                          rule: self.matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?([.][a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$')
+                    required:
+                    - storageClassName
+                    type: object
                   image:
                     description: |-
                       image is every box pod's image, pinned by digest (name@sha256:<64 hex
@@ -1043,6 +1091,10 @@ spec:
                 - runtimeClassName
                 - size
                 type: object
+                x-kubernetes-validations:
+                - message: 'homes needs quota.pods: the boxes'' homes are counted
+                    against it, one claim for each box that runs at once'
+                  rule: '!has(self.homes) || (has(self.quota) && ''pods'' in self.quota)'
               data:
                 description: data sizes the pods that hold each company's estate.
                 properties:

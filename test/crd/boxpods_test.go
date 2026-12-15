@@ -254,6 +254,51 @@ func TestEngineClassBoxPods(t *testing.T) {
 	})
 }
 
+// TestEngineClassBoxHomes holds spec.boxPods.homes to what the engine's
+// kubernetes cell accepts as a home: a StorageClass's name, a size from 1Gi
+// to 1Ti, and a quota of box pods, against which the homes are counted.
+//
+// Mutation: drop any one of the three rules, or close the size's range at
+// either end, and its case changes side.
+func TestEngineClassBoxHomes(t *testing.T) {
+	const (
+		msgClass = "homes.storageClassName must be a StorageClass's name"
+		msgSize  = "homes.size must be from 1Gi to 1Ti"
+		msgPods  = "homes needs quota.pods"
+	)
+	homes := func(class, size string, mutate ...func(*v1.BoxPodsSettings)) func(*v1.EngineClass) {
+		return boxPods(func(c *v1.EngineClass) {
+			c.Spec.BoxPods.Homes = v1.BoxHomes{StorageClassName: class}
+			if size != "" {
+				c.Spec.BoxPods.Homes.Size = new(resource.MustParse(size))
+			}
+			for _, m := range mutate {
+				m(&c.Spec.BoxPods)
+			}
+		})
+	}
+	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
+		{name: "homes of the default size are accepted", mutate: homes("encrypted-homes", "")},
+		{name: "homes of a dotted class are accepted", mutate: homes("ssd.example.com", "")},
+		{name: "homes of 1Gi are accepted", mutate: homes("encrypted-homes", "1Gi")},
+		{name: "homes of 1Ti are accepted", mutate: homes("encrypted-homes", "1Ti")},
+		{name: "homes of a number of bytes are accepted", mutate: homes("encrypted-homes", "21474836480")},
+		{name: "homes below 1Gi are refused", mutate: homes("encrypted-homes", "1023Mi"), want: msgSize},
+		{name: "homes above 1Ti are refused", mutate: homes("encrypted-homes", "1025Gi"), want: msgSize},
+		{name: "homes of a size and no class are refused", mutate: homes("", "20Gi"),
+			want: "spec.boxPods.homes.storageClassName"},
+		{name: "homes of a class in capitals are refused", mutate: homes("Encrypted", ""), want: msgClass},
+		{name: "homes of a class with a slash are refused", mutate: homes("encrypted/homes", ""), want: msgClass},
+		{name: "homes without a quota of pods are refused", mutate: homes("encrypted-homes", "",
+			func(b *v1.BoxPodsSettings) {
+				b.Quota = corev1.ResourceList{corev1.ResourceLimitsMemory: resource.MustParse("64Gi")}
+			}), want: msgPods},
+		{name: "a quota of CPU alone is accepted without homes", mutate: boxPods(func(c *v1.EngineClass) {
+			c.Spec.BoxPods.Quota = corev1.ResourceList{corev1.ResourceLimitsCPU: resource.MustParse("16")}
+		})},
+	})
+}
+
 // TestCompanyBoxLimit holds spec.boxLimit to a number of pods, a lease and
 // ceilings the members' notice can name.
 func TestCompanyBoxLimit(t *testing.T) {

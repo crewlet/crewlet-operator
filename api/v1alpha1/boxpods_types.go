@@ -2,6 +2,7 @@ package v1alpha1
 
 import (
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -11,6 +12,7 @@ import (
 // onto one field of the engine's providers.sandbox.kubernetes, named in its
 // comment, or onto a guard the operator keeps around the box pods: their
 // quota, their network policy and the shape admission holds them to.
+// +kubebuilder:validation:XValidation:rule="!has(self.homes) || (has(self.quota) && 'pods' in self.quota)",message="homes needs quota.pods: the boxes' homes are counted against it, one claim for each box that runs at once"
 type BoxPodsSettings struct {
 	// image is every box pod's image, pinned by digest (name@sha256:<64 hex
 	// digits>), so every box runs exactly the image that was reviewed. It
@@ -124,6 +126,59 @@ type BoxPodsSettings struct {
 	// +kubebuilder:validation:MinItems=1
 	// +kubebuilder:validation:MaxItems=4
 	DNS []NetworkPolicyPeer `json:"dns,omitempty"`
+
+	// homes keeps each conversation's box home on a PersistentVolumeClaim,
+	// so the conversation's next turn continues in it on any node (Crewlet's
+	// ADR-0204). Unset, every box home is its pod's own and goes with it.
+	// The boxes' room is quota.pods homes of homes.size each: every box
+	// running at once has its home, and the room they leave holds the homes
+	// waiting for a next turn (BoxHomes).
+	// +optional
+	Homes BoxHomes `json:"homes,omitzero"`
+}
+
+// BoxHomes is where a company's engine keeps its conversations' box homes:
+// one PersistentVolumeClaim per conversation's box, of storageClassName and
+// size, in the Company's namespace (docs/reference/box-pods.md, "Kept
+// homes", ADR-0019).
+//
+// The engine's role grants claim rights whatever the class: the one
+// ClusterRole crewlet-box-engine is bound to every company's engine, and the
+// box pods policy refuses every claim the engine makes while the box shape
+// names no homes' class, and holds the rest to a home.
+//
+// The boxes' room is a count, not bytes: the ResourceQuota crewlet-box-homes
+// admits quota.pods claims of the class beside every other claim of it in
+// the namespace, and the box pods policy holds each to size, so the homes
+// hold at most quota.pods times size. A count is the box budget the class
+// already states (the most boxes that run at once, each with its home), and
+// unlike a bound on bytes it leaves a data volume of the same class free to
+// grow: the operator counts every other claim of the class at one claim each,
+// so expanding one never meets the boxes' bound. A field of its own for the
+// homes' count would state the same budget twice.
+type BoxHomes struct {
+	// storageClassName is the StorageClass each home's claim is made in. It
+	// binds a claim at its first pod (volumeBindingMode
+	// WaitForFirstConsumer), so the volume is made where the box runs, and
+	// deletes a released claim's volume (reclaimPolicy Delete), so a home
+	// that is let go frees its disk; the operator reads it every minute,
+	// keeps no home while it does neither, and says why on the Company's
+	// BoxHomesKept. A kept home holds the run's files at rest: encrypt the
+	// class's volumes. Crewlet's providers.sandbox.kubernetes.storage_class.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:XValidation:rule="self.matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?([.][a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$')",message="homes.storageClassName must be a StorageClass's name: DNS labels of lowercase letters, digits and '-', joined by '.'"
+	StorageClassName string `json:"storageClassName,omitempty"`
+
+	// size is each home's claim. Unset, 10Gi: over twice the largest home a
+	// turn left that Crewlet measured (4.08 GB, a cold Go build). From 1Gi,
+	// below which a checkout and a harness's own files fill a home at its
+	// first turn, to 1Ti. Crewlet's
+	// providers.sandbox.kubernetes.home_bytes.
+	// +optional
+	// +kubebuilder:validation:XValidation:rule="!quantity(string(self)).isLessThan(quantity('1Gi')) && !quantity(string(self)).isGreaterThan(quantity('1Ti'))",message="homes.size must be from 1Gi to 1Ti: a smaller home fills at its first turn, and Crewlet refuses a larger one as a unit mistake"
+	Size *resource.Quantity `json:"size,omitempty"`
 }
 
 // BoxPodSize is a box pod's size. Each list names cpu and memory, and may
@@ -360,3 +415,34 @@ const ReasonBoxEngineNotBound = "BoxEngineNotBound"
 // The pods are held as they are until then; a grant already made never
 // waits again.
 const ReasonBoxGuardsSettling = "BoxGuardsSettling"
+
+// ConditionBoxHomesKept reports whether the company's engine keeps its
+// conversations' box homes on claims of the class's boxPods.homes
+// storageClassName: True while that StorageClass binds a claim at its first
+// pod (WaitForFirstConsumer) and deletes a released claim's volume (Delete),
+// and the company's document names it; False, keeping no home, while the
+// operator finds it missing, unfit or unreadable. The operator reads the class
+// every minute, so a class fixed or created clears it. A Company reports it
+// only while its class sets boxPods.homes; it does not count towards Ready.
+const ConditionBoxHomesKept = "BoxHomesKept"
+
+// The reasons of BoxHomesKept.
+const (
+	// ReasonStorageClassFits is BoxHomesKept=True: the class binds at its
+	// claim's first pod and deletes what it releases.
+	ReasonStorageClassFits = "StorageClassFits"
+	// ReasonStorageClassNotFound is BoxHomesKept=False: no StorageClass of
+	// the name exists.
+	ReasonStorageClassNotFound = "StorageClassNotFound"
+	// ReasonStorageClassBindsEarly is BoxHomesKept=False: the class binds a
+	// claim when it is made (volumeBindingMode Immediate), so a home's
+	// volume could be made on a node its box cannot run on.
+	ReasonStorageClassBindsEarly = "StorageClassBindsEarly"
+	// ReasonStorageClassKeepsVolumes is BoxHomesKept=False: the class keeps
+	// a released claim's volume (reclaimPolicy Retain), so every home let
+	// go would keep its disk.
+	ReasonStorageClassKeepsVolumes = "StorageClassKeepsVolumes"
+	// ReasonStorageClassUnread is BoxHomesKept=False: the operator may not
+	// read StorageClasses, a right its box pods rights hold.
+	ReasonStorageClassUnread = "StorageClassUnread"
+)
