@@ -1428,13 +1428,13 @@ const (
 	// more, its spends, inside the same boot window, reserving nothing. No
 	// request is added, so no window moves.
 	storeClockRead = "v0.1.1-0.20261211230501-9d3bd4a96956"
-	// boundWithoutModelRead is crewlet/crewlet#2611's engine, read at the head
-	// of its branch (d8e4bb2613), where the auxiliary rewrites are dropped: a
-	// lost job's result is held to the record's bound by a plain fitText, and
-	// its engine spend is the bridged spend alone, with no condensation.
-	// (*Coordinator).carryOnLost moved by that alone: what it decides is
-	// unchanged.
-	boundWithoutModelRead = "v0.1.1-0.20261213210847-d8e4bb26138f"
+	// spendGapRead is crewlet/crewlet#2682's engine, read at the head of its
+	// branch (78d061927c), where a run's spend that could not be read whole is
+	// marked: a lost job whose box could not be read publishes its launch with
+	// its spend unknown, rather than leaving it unrecorded as if it spent
+	// nothing. (*Coordinator).carryOnLost moved by that alone, and its decides
+	// names it; what it ends of a direct run (directRunEnds) is unchanged.
+	spendGapRead = "v0.1.1-0.20261215134540-78d061927c0f"
 	// fleetFloorRead is crewlet/crewlet#2624's engine, read at the head of its
 	// branch (f3822d9081), where a history question is asked at one reading
 	// of the fleet's time: the fleet reader armHistory builds takes the
@@ -1481,13 +1481,6 @@ const (
 	// buildSandbox hands the backend the budget; keptBoxesBudget renders it
 	// from the limit.
 	keptBoxesRead = "v0.1.1-0.20261211031803-25d7e2806a73"
-	// boxMemoryRead is crewlet's 3113825d04 (crewlet/crewlet#2418), where a
-	// launch into a cell sharing its node's memory is weighed against the
-	// node's box line and does not continue a session heavier than the whole
-	// line. A kubernetes box holds none of an engine pod's memory, so it weighs
-	// nothing, and the member, cell, bridge, environment and login a launch
-	// decides do not move.
-	boxMemoryRead = "v0.1.1-0.20261209013453-3113825d0489"
 	// kubernetesExecRead is crewlet's 3c69d0d00a, crewlet/crewlet#2397's
 	// second piece, where the engine drives a kubernetes box over pods/exec
 	// with client-go: (*KubeBoxes).pod runs the box image's sleep for
@@ -1550,6 +1543,14 @@ const (
 	// the engine's one double, so a box outlives an apply. What it builds from
 	// providers.sandbox for every other catalogue did not move.
 	fakeBoxesRead = "v0.1.1-0.20261215052340-bc2fc2c1e31d"
+	// harnessMemoryRead is crewlet's 18519e57e2, crewlet/crewlet#2612's P2a,
+	// where (*agentLauncher).launch hands its request the seat's own harness
+	// memory, read off the executor log through the estate router as any
+	// node reads it, and the authors that woke the turn. A failed read
+	// restores nothing and the launch goes on, so no store the operator
+	// renders becomes a launch's prerequisite, and the member, cell, bridge,
+	// environment and login a launch decides do not move.
+	harnessMemoryRead = "v0.1.1-0.20261215070155-18519e57e2dd"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2557,10 +2558,11 @@ var mirrored = []mirror{
 			"a value of its environment that resolves to nothing, seeds the box with the picked member's login " +
 			"whatever the run's environment signs in, records the providers.llm entry the run runs under, which " +
 			"a carried session continues only under unless its harness resumes on its launch's route, hands its " +
-			"run the verdict on a session it does not continue, and logs an integration credential withheld " +
+			"run the verdict on a session it does not continue and the seat's own harness memory as the " +
+			"executor log keeps it (none where the read fails), and logs an integration credential withheld " +
 			"from a name the harness signs in by",
-		digest: "f6d3519c967bd79da75415060058ddcd6690b0cbc525446b84362ba3e7b20e64",
-		read:   boxMemoryRead,
+		digest: "119911d4eb8618640babe75e260c3b6a447c8c23a69ffdd8ee91fe36b1901747",
+		read:   harnessMemoryRead,
 	},
 	{
 		file: "internal/sandbox/launch.go", name: "withTelemetry",
@@ -2751,7 +2753,8 @@ var mirrored = []mirror{
 		file: "internal/sandbox/lost.go", name: "(*Coordinator).carryOnLost",
 		against: directRunEnds,
 		decides: "a job lost with its host is never collected as the run's result: what it spent is read off its " +
-			"box where the box is left and its pod can read it, and the seat's turn resumes, with what this " +
+			"box where the box is left and its pod can read it, else its launch is published with its spend " +
+			"unknown, and the seat's turn resumes, with what this " +
 			"returns, to carry its round on, in the kept box after its engine restarted — continuing the lost " +
 			"job's own session there where Crewlet kept it — and in a fresh box where the box went with its pod " +
 			"or its node, or is left on a pod that could not read the run's record off the coordination store " +
@@ -2759,8 +2762,8 @@ var mirrored = []mirror{
 			"of a job as it worked or as its pod drained, where it saved one, else the session the " +
 			"turn's conversation's last turn left where the turn has kept none of its own and its first launch " +
 			"was handed one, and a fresh session otherwise",
-		digest: "3cb6297e26f68e9daae7e59cb1360d21aca1bf97f2a2d7d44a2a40a8e9402535",
-		read:   boundWithoutModelRead,
+		digest: "07856e008133599b08d1940d0322b16f338f2e26183a948d28bf4e7c44a8a353",
+		read:   spendGapRead,
 	},
 	{
 		file: "internal/sandbox/lost.go", name: "MaxRoundLosses",

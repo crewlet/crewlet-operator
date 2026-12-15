@@ -214,7 +214,8 @@ spec:
                   the engine's own zone and reads its limit resets in it. Under auth mode
                   Subscription it may
                   not set a variable Crewlet sets there to sign the harness in with its
-                  seat's login either: GeminiCLI's GOOGLE_GENAI_USE_GCA.
+                  seat's login either: GeminiCLI's GOOGLE_GENAI_USE_GCA and
+                  AntigravityCLI's AGY_ADC_AUTH.
 
                   A seat's executor run on the provider gets all of env, beneath the
                   Seat's own spec.sandbox.env, which wins a name: a gateway's address
@@ -286,7 +287,7 @@ spec:
                   run on the provider is handed it unchanged: OpenCode reads
                   `<provider>/<model>`, such as `anthropic/claude-sonnet-5`. Only
                   ClaudeCode, Codex, GeminiCLI, QwenCode, OpenCode, Copilot,
-                  Grok, MuseCode, KimiCode, Hermes and Pi run a seat's executor; every harness serves a seat's
+                  Grok, MuseCode, KimiCode, Hermes, Pi and AntigravityCLI run a seat's executor; every harness serves a seat's
                   other phases. Crewlet's `harness`
                   (providers.llm.<name>.harness).
                 enum:
@@ -301,6 +302,7 @@ spec:
                 - KimiCode
                 - Hermes
                 - Pi
+                - AntigravityCLI
                 type: string
               loginName:
                 description: |-
@@ -382,9 +384,9 @@ spec:
                   runs. Unset is Allowed, every seat's default. Ask Crewlet's runs of the
                   provider (spec.assistant.model) do not read it: a turn has the web tools
                   off and a search has the harness's web search alone.
-                  Denied is refused for a harness Crewlet has no way to turn the web off
-                  for: it takes ClaudeCode, Codex, OpenCode, Copilot, KimiCode or Pi. Crewlet's
-                  `overrides.web_tools`.
+                  Denied is refused for a harness Crewlet cannot run with the web off: it
+                  takes ClaudeCode, Codex, OpenCode, Copilot, KimiCode, Pi or
+                  AntigravityCLI. Crewlet's `overrides.web_tools`.
                 enum:
                 - Allowed
                 - Denied
@@ -403,8 +405,9 @@ spec:
                 xhigh or max on OpenCode, Copilot and Grok; none, minimal, low, medium,
                 high, xhigh, max or ultra on Hermes; minimal, low, medium, high, xhigh
                 or max on MuseCode; low, medium, high, xhigh or max on KimiCode; off,
-                minimal, low, medium, high, xhigh or max on Pi. GeminiCLI and QwenCode
-                have no setting Crewlet passes, and Crewlet refuses it'
+                minimal, low, medium, high, xhigh or max on Pi; none, low, medium,
+                high, xhigh or max on AntigravityCLI. GeminiCLI and QwenCode have
+                no setting Crewlet passes, and Crewlet refuses it'
               rule: '!has(self.effort) || (self.harness == ''ClaudeCode'' && self.effort
                 in [''low'', ''medium'', ''high'', ''xhigh'', ''max'']) || (self.harness
                 == ''Codex'' && self.effort in [''none'', ''minimal'', ''low'', ''medium'',
@@ -417,15 +420,17 @@ spec:
                 ''medium'', ''high'', ''xhigh'', ''max'']) || (self.harness == ''KimiCode''
                 && self.effort in [''low'', ''medium'', ''high'', ''xhigh'', ''max''])
                 || (self.harness == ''Pi'' && self.effort in [''off'', ''minimal'',
-                ''low'', ''medium'', ''high'', ''xhigh'', ''max''])'
+                ''low'', ''medium'', ''high'', ''xhigh'', ''max'']) || (self.harness
+                == ''AntigravityCLI'' && self.effort in [''none'', ''low'', ''medium'',
+                ''high'', ''xhigh'', ''max''])'
             - fieldPath: .webTools
-              message: 'webTools Denied takes a harness Crewlet can turn the web off
-                for: ClaudeCode, Codex, OpenCode, Copilot, KimiCode or Pi. Crewlet''s
-                profile for every other harness carries no measured web denial, and
-                refuses the setting'
+              message: 'webTools Denied takes a harness Crewlet can run with the web
+                off: ClaudeCode, Codex, OpenCode, Copilot, KimiCode, Pi or AntigravityCLI.
+                Crewlet''s profile for every other harness carries no measured web
+                denial, and refuses the setting'
               rule: '!has(self.webTools) || self.webTools != ''Denied'' || self.harness
                 in [''ClaudeCode'', ''Codex'', ''OpenCode'', ''Copilot'', ''KimiCode'',
-                ''Pi'']'
+                ''Pi'', ''AntigravityCLI'']'
             - fieldPath: .auth
               message: 'a Subscription login needs auth.tokenSecretRef or auth.credentialBundleSecretRef:
                 a pod has no terminal to log in at. Hermes, Pi and OpenCode alone
@@ -514,21 +519,21 @@ spec:
               rule: '!has(self.auth) || !has(self.auth.tokenSecretRef) || self.harness
                 == ''ClaudeCode'''
             - message: 'auth mode APIKey takes a harness Crewlet hands a key to: ClaudeCode,
-                Codex, GeminiCLI, QwenCode, Copilot, Grok, MuseCode or KimiCode. Crewlet''s
-                profiles for OpenCode, Hermes and Pi name no key variable: sign them
-                in with their model provider''s key in env under mode Subscription'
+                Codex, GeminiCLI, QwenCode, Copilot, Grok, MuseCode, KimiCode or AntigravityCLI.
+                Crewlet''s profiles for OpenCode, Hermes and Pi name no key variable:
+                sign them in with their model provider''s key in env under mode Subscription'
               rule: '!has(self.auth) || !has(self.auth.mode) || self.auth.mode !=
                 ''APIKey'' || self.harness in [''ClaudeCode'', ''Codex'', ''GeminiCLI'',
-                ''QwenCode'', ''Copilot'', ''Grok'', ''MuseCode'', ''KimiCode'']'
+                ''QwenCode'', ''Copilot'', ''Grok'', ''MuseCode'', ''KimiCode'', ''AntigravityCLI'']'
             - fieldPath: .env
               message: 'env may not set the harness''s own token or key variable (ClaudeCode''s
                 CLAUDE_CODE_OAUTH_TOKEN and ANTHROPIC_API_KEY, Codex''s CODEX_API_KEY,
                 GeminiCLI''s GEMINI_API_KEY, QwenCode''s OPENAI_API_KEY, Copilot''s
                 COPILOT_GITHUB_TOKEN, Grok''s XAI_API_KEY, MuseCode''s META_API_KEY,
-                KimiCode''s KIMI_MODEL_API_KEY): Crewlet''s auth owns it, and whether
-                a value in env reaches the harness would turn on the auth mode. Give
-                a token as auth.tokenSecretRef, and a key as auth.apiKeySecretRef
-                with auth mode APIKey'
+                KimiCode''s KIMI_MODEL_API_KEY, AntigravityCLI''s GEMINI_API_KEY):
+                Crewlet''s auth owns it, and whether a value in env reaches the harness
+                would turn on the auth mode. Give a token as auth.tokenSecretRef,
+                and a key as auth.apiKeySecretRef with auth mode APIKey'
               rule: '!has(self.env) || !self.env.exists(e, (self.harness == ''ClaudeCode''
                 && e.name in [''CLAUDE_CODE_OAUTH_TOKEN'', ''ANTHROPIC_API_KEY''])
                 || (self.harness == ''Codex'' && e.name == ''CODEX_API_KEY'') || (self.harness
@@ -537,7 +542,8 @@ spec:
                 == ''Copilot'' && e.name == ''COPILOT_GITHUB_TOKEN'') || (self.harness
                 == ''Grok'' && e.name == ''XAI_API_KEY'') || (self.harness == ''MuseCode''
                 && e.name == ''META_API_KEY'') || (self.harness == ''KimiCode'' &&
-                e.name == ''KIMI_MODEL_API_KEY''))'
+                e.name == ''KIMI_MODEL_API_KEY'') || (self.harness == ''AntigravityCLI''
+                && e.name == ''GEMINI_API_KEY''))'
             - fieldPath: .env
               message: 'env may not set the variable the harness reads its model from
                 beside its key (KimiCode''s KIMI_MODEL_NAME): Crewlet sets it from
@@ -578,12 +584,13 @@ spec:
             - fieldPath: .env
               message: 'under auth mode Subscription, env may not set a variable Crewlet
                 sets there to sign the harness in with the login the seat''s home
-                holds: GeminiCLI''s GOOGLE_GENAI_USE_GCA, which Crewlet sets to true.
-                A value there would be replaced on every call, so Crewlet refuses
-                the document: drop it'
+                holds: GeminiCLI''s GOOGLE_GENAI_USE_GCA and AntigravityCLI''s AGY_ADC_AUTH,
+                which Crewlet sets to true. A value there would be replaced on every
+                call, so Crewlet refuses the document: drop it'
               rule: (has(self.auth) && has(self.auth.mode) && self.auth.mode != 'Subscription')
-                || !has(self.env) || !self.env.exists(e, self.harness == 'GeminiCLI'
-                && e.name == 'GOOGLE_GENAI_USE_GCA')
+                || !has(self.env) || !self.env.exists(e, (self.harness == 'GeminiCLI'
+                && e.name == 'GOOGLE_GENAI_USE_GCA') || (self.harness == 'AntigravityCLI'
+                && e.name == 'AGY_ADC_AUTH'))
             - fieldPath: .model
               message: 'an OpenCode model is <provider>/<model>, which OpenCode splits
                 at its first slash: a model with no slash, or with nothing but white
