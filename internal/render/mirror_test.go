@@ -1428,13 +1428,13 @@ const (
 	// more, its spends, inside the same boot window, reserving nothing. No
 	// request is added, so no window moves.
 	storeClockRead = "v0.1.1-0.20261211230501-9d3bd4a96956"
-	// boundWithoutModelRead is crewlet/crewlet#2611's engine, read at the head
-	// of its branch (d8e4bb2613), where the auxiliary rewrites are dropped: a
-	// lost job's result is held to the record's bound by a plain fitText, and
-	// its engine spend is the bridged spend alone, with no condensation.
-	// (*Coordinator).carryOnLost moved by that alone: what it decides is
-	// unchanged.
-	boundWithoutModelRead = "v0.1.1-0.20261213210847-d8e4bb26138f"
+	// spendGapRead is crewlet/crewlet#2682's engine, read at the head of its
+	// branch (78d061927c), where a run's spend that could not be read whole is
+	// marked: a lost job whose box could not be read publishes its launch with
+	// its spend unknown, rather than leaving it unrecorded as if it spent
+	// nothing. (*Coordinator).carryOnLost moved by that alone, and its decides
+	// names it; what it ends of a direct run (directRunEnds) is unchanged.
+	spendGapRead = "v0.1.1-0.20261215134540-78d061927c0f"
 	// fleetFloorRead is crewlet/crewlet#2624's engine, read at the head of its
 	// branch (f3822d9081), where a history question is asked at one reading
 	// of the fleet's time: the fleet reader armHistory builds takes the
@@ -2753,7 +2753,8 @@ var mirrored = []mirror{
 		file: "internal/sandbox/lost.go", name: "(*Coordinator).carryOnLost",
 		against: directRunEnds,
 		decides: "a job lost with its host is never collected as the run's result: what it spent is read off its " +
-			"box where the box is left and its pod can read it, and the seat's turn resumes, with what this " +
+			"box where the box is left and its pod can read it, else its launch is published with its spend " +
+			"unknown, and the seat's turn resumes, with what this " +
 			"returns, to carry its round on, in the kept box after its engine restarted — continuing the lost " +
 			"job's own session there where Crewlet kept it — and in a fresh box where the box went with its pod " +
 			"or its node, or is left on a pod that could not read the run's record off the coordination store " +
@@ -2761,8 +2762,8 @@ var mirrored = []mirror{
 			"of a job as it worked or as its pod drained, where it saved one, else the session the " +
 			"turn's conversation's last turn left where the turn has kept none of its own and its first launch " +
 			"was handed one, and a fresh session otherwise",
-		digest: "3cb6297e26f68e9daae7e59cb1360d21aca1bf97f2a2d7d44a2a40a8e9402535",
-		read:   boundWithoutModelRead,
+		digest: "07856e008133599b08d1940d0322b16f338f2e26183a948d28bf4e7c44a8a353",
+		read:   spendGapRead,
 	},
 	{
 		file: "internal/sandbox/lost.go", name: "MaxRoundLosses",
