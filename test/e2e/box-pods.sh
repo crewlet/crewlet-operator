@@ -199,6 +199,12 @@ taint_key="${taint%%=*}"
 taint_value="${taint#*=}"
 taint_effect="${toleration##*:}"
 k label nodes --all "$node_label" --overwrite >/dev/null
+# Kind's standard class, the homes', allows no expansion, so the API server's
+# own PersistentVolumeClaimResize would refuse a home's resize before any
+# policy read it. Allowed here, nothing but the box pods policy can refuse the
+# engine's resize in (a). The field is mutable; nothing else reads it.
+k patch storageclass standard --type=merge -p '{"allowVolumeExpansion": true}' >/dev/null ||
+  fatal "kind's standard StorageClass could not be made to allow expansion"
 
 k apply --server-side -f - >/dev/null <<EOF || fatal "the class did not apply"
 apiVersion: node.k8s.io/v1
@@ -447,6 +453,26 @@ if within 240 ready_box; then
   else
     bad "its shape: $(jq -c '{spec, labels: .metadata.labels, finalizers: .metadata.finalizers}' "$work/claim.json" 2>&1)"
   fi
+  # Nor may the engine resize its home, shown on the Bound home: an unbound
+  # claim's spec is immutable to the API server's own validation, and the
+  # class allows expansion (above), so the cluster's administrator may.
+  resize() { # who...: home-$box as it is now at 2Gi, written as a server dry run
+    k -n "$tenants" get pvc "home-$box" -o json | jq '.spec.resources.requests.storage = "2Gi"' |
+      k "$@" -n "$tenants" replace --dry-run=server -f - 2>&1
+  }
+  if out="$(resize "${as_engine[@]}")"; then
+    bad "the engine's resize of home-$box: admitted"
+  elif grep -q "changes neither the spec" <<<"$out"; then
+    ok "the engine may not resize its home (a server dry run)"
+    sed -E 's/^Error from server \([A-Za-z]+\): //' <<<"$out" | show
+  else
+    bad "the engine's resize of home-$box: $out"
+  fi
+  if out="$(resize)"; then
+    ok "the cluster's administrator may resize it (a server dry run): the class allows it"
+  else
+    bad "the administrator's resize of home-$box: $out"
+  fi
   box_gone() { ! k -n "$tenants" get pod "$box" >/dev/null 2>&1; }
   if within 180 box_gone; then
     ok "the engine ended $box when its run ended, and its pod is gone"
@@ -578,7 +604,8 @@ owned as it is made	.metadata.ownerReferences = [{"apiVersion": "v1", "kind": "P
 of another name	.metadata.name = "data-extra"	is a box home's
 CASES
   # A home of the engine's shape that no box mounts, so it waits Pending for
-  # a first pod, for the engine to change and delete.
+  # a first pod, for the engine to record a keep on and delete. Its spec
+  # cannot change while it is unbound, so (a) shows the spec rule.
   jq '.metadata.name = "home-box-00000000000f"' "$work/claim-base.json" | k -n "$tenants" create -f - >/dev/null ||
     bad "a stand-in home was not admitted"
   change() { # name patch: the claim as it is now, patched, written by the engine as a server dry run
@@ -600,7 +627,6 @@ CASES
       bad "the engine's change of $name: $out"
     fi
   done <<CASES
-home-box-00000000000f	.spec.resources.requests.storage = "2Gi"	changes neither the spec
 data-$company-data-0	.metadata.ownerReferences = $owner	changes box homes' claims alone
 CASES
   if out="$(k "${as_engine[@]}" -n "$tenants" delete pvc "data-$company-data-0" --dry-run=server 2>&1)"; then
