@@ -1545,6 +1545,11 @@ const (
 	// memory sync gone, no read the engine makes follows a metered link
 	// (Timing.Following), as LookupBudget's row now says.
 	noSeatMemoryRead = "v0.1.1-0.20261215004236-78f220d39fb3"
+	// fakeBoxesRead is crewlet/crewlet#2644's engine at the head of its branch
+	// (bc2fc2c1e3), where buildSandbox builds a fake company's catalogue over
+	// the engine's one double, so a box outlives an apply. What it builds from
+	// providers.sandbox for every other catalogue did not move.
+	fakeBoxesRead = "v0.1.1-0.20261215052340-bc2fc2c1e31d"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2139,8 +2144,8 @@ var mirrored = []mirror{
 			"setup steps as the setup every box is given, and its local block's kept_boxes_max_bytes as the " +
 			"node's kept boxes' budget, 32 GiB where it names none; a company with no sandbox has none, and runs " +
 			"no executor",
-		digest: "d2ca172ab3cf2060888bbbd39f0bc6d33aec8dad1d42ff2824d217fe218d4613",
-		read:   keptBoxesRead,
+		digest: "e07185a53f70fdea994cf3728c3ea00a2443390725e7d1b104d77e20906901a7",
+		read:   fakeBoxesRead,
 	},
 	{
 		file: "internal/sandbox/keptbox.go", name: "keptFreeFloor",
