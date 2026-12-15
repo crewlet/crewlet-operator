@@ -73,7 +73,8 @@ is about to make included.
 
 A count, not bytes: every home is created at most the homes' size and the
 engine may not grow one, so the homes' bytes are bounded by `quota.pods`
-times the size without a byte limit, and a byte limit on the class would
+times the size without a byte limit (only a person with update rights on
+claims can resize a home, and that person can edit the quota too), and a byte limit on the class would
 also bound data claims that grow, which a namespace's quota cannot tell
 apart. A separate homes count would state the boxes' budget twice. The
 StorageClass's capacity is the platform's to size.

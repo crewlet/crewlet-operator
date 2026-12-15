@@ -415,6 +415,12 @@ holds the conversation's files in plaintext
 The operator cannot tell encryption from a StorageClass, so `BoxHomesKept`
 does not report it and nothing refuses an unencrypted class.
 
+Which kind of class is the engine's trade-off: a node-local class
+(`local-path`, local volumes) resumes fastest, with no attach, but its homes
+go with their node (`claim_unreachable`), while a network class (EBS,
+Persistent Disk) survives the node at the cost of an attach, which the take
+waits for.
+
 | Status | Reason | The class |
 |---|---|---|
 | True | `StorageClassFits` | binds at a box's first pod and deletes the volume its claim releases |
@@ -462,10 +468,12 @@ lets go its oldest kept home and tries once more, and runs the box with an
 `emptyDir` home if that is refused too.
 
 It counts claims, not bytes: the box pods policy holds every home to the
-homes' size and keeps the engine from growing one, so the homes' bytes are at
-most `quota.pods` times the size, and a bound on the class's bytes would
-also bound data claims that grow. Size the StorageClass's capacity for
-`quota.pods` homes of `size` beside the namespace's data volumes.
+homes' size and refuses the engine a resize, so the homes' bytes are at most
+`quota.pods` times the size, and a bound on the class's bytes would also
+bound data claims that grow. Only a person with update rights on claims in
+the namespace can resize a home, and that person can edit the quota too.
+Size the StorageClass's capacity for `quota.pods` homes of `size` beside the
+namespace's data volumes.
 
 ### When homes are let go
 
@@ -669,7 +677,10 @@ engine counts its boxes' box seconds, and their CPU and memory above the
 default size, into three meters there (`box_seconds`,
 `box_cpu_above_default_millicore_seconds` and
 `box_memory_above_default_mib_seconds`), from each pod's own record and the
-cluster's resource metrics, never from what a box reports. It can list the
+cluster's resource metrics, never from what a box reports. A fourth,
+`box_home_gib_seconds`, counts the storage its homes' claims hold, in whole
+GiB-seconds, from each claim's creation to its deletion, kept homes waiting
+for their next turn included. It can list the
 box pods for what is still running, and writes what it decides as a limit:
 
 ```yaml
