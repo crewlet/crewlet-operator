@@ -280,9 +280,10 @@ func itemsOfKind(list client.ObjectList) client.Object {
 
 // engineStateChanged passes a Company update that changes what decides
 // whether, and where, its document can be applied: whether it is Accepted
-// and why not, the state of its engine's pods (RuntimeReady), and the public
-// base URL the render's verdicts and the Seats' webhook addresses are built
-// on; and a change of its pods' counts
+// and why not, the state of its engine's pods (RuntimeReady), whether its
+// box homes' StorageClass fits (BoxHomesKept), which the document names only
+// then, and the public base URL the render's verdicts and the Seats' webhook
+// addresses are built on; and a change of its pods' counts
 // (status.topology), after which the engine moves seats: a pod that comes up
 // takes seats, one that goes down leaves its seats unplaced, which the Seats'
 // Ready reports. These are status fields the runtime reconciler writes; the
@@ -309,6 +310,10 @@ func engineStateChanged() predicate.Funcs {
 			if (beforeAccepted == nil) != (afterAccepted == nil) || (beforeAccepted != nil &&
 				(beforeAccepted.Status != afterAccepted.Status || beforeAccepted.Reason != afterAccepted.Reason ||
 					beforeAccepted.Message != afterAccepted.Message)) {
+				return true
+			}
+			if meta.IsStatusConditionTrue(old.Status.Conditions, crewletaiv1alpha1.ConditionBoxHomesKept) !=
+				meta.IsStatusConditionTrue(updated.Status.Conditions, crewletaiv1alpha1.ConditionBoxHomesKept) {
 				return true
 			}
 			before := meta.FindStatusCondition(old.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady)

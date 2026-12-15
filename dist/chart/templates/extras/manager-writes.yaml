@@ -107,6 +107,8 @@ spec:
       == 'secrets' && request.operation == 'UPDATE' && object.?data.orValue({}) ==
       oldObject.?data.orValue({}) && object.?type == oldObject.?type) || (request.operation
       == 'DELETE' && request.resource.resource in ['pods', 'secrets'] && variables.box)
+      || (request.operation == 'DELETE' && request.resource.resource == 'persistentvolumeclaims'
+      && variables.home)
     messageExpression: 'request.resource.resource + '' '' + request.namespace + ''/''
       + request.name + '': the operator changes or deletes only objects labelled app.kubernetes.io/managed-by=crewlet-operator'''
   - expression: request.resource.resource != 'secrets' || request.operation == 'DELETE'
@@ -143,10 +145,13 @@ spec:
       and app.kubernetes.io/component=box'
   - expression: request.resource.resource != 'resourcequotas' || (request.name ==
       'crewlet-boxes' && (request.operation == 'DELETE' || (object.spec.?scopes.orValue([])
-      == ['Terminating'] && !has(object.spec.scopeSelector))))
+      == ['Terminating'] && !has(object.spec.scopeSelector)))) || (request.name ==
+      'crewlet-box-homes' && (request.operation == 'DELETE' || (!has(object.spec.scopes)
+      && !has(object.spec.scopeSelector) && object.spec.?hard.orValue({}).size() ==
+      1 && object.spec.hard.all(k, k.endsWith('.storageclass.storage.k8s.io/persistentvolumeclaims')))))
     messageExpression: '''resourcequotas '' + request.namespace + ''/'' + request.name
       + ": the operator writes only the ResourceQuota crewlet-boxes, scoped to Terminating
-      pods alone"'
+      pods alone, and " + "crewlet-box-homes, of one StorageClass''s claims alone"'
   - expression: request.resource.resource != 'rolebindings' || (request.name == 'crewlet-box-engine'
       && (request.operation == 'DELETE' || (object.roleRef.apiGroup == 'rbac.authorization.k8s.io'
       && object.roleRef.kind == 'ClusterRole' && object.roleRef.name == 'crewlet-box-engine'
@@ -177,3 +182,6 @@ spec:
   - expression: variables.labels[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet'
       && variables.labels[?'app.kubernetes.io/component'].orValue('') == 'box'
     name: box
+  - expression: variables.labels[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet'
+      && variables.labels[?'app.kubernetes.io/component'].orValue('') == 'home'
+    name: home

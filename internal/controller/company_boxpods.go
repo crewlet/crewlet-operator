@@ -36,7 +36,8 @@ import (
 // the shape the admission policy crewlet-operator-box-pods holds every box
 // pod to, written first and removed last, so that it records the grant; the
 // box pods' quota, which counts them alone and holds to the box limit
-// (company_boxlimit.go); the box pods' NetworkPolicy; and,
+// (company_boxlimit.go); the box pods' NetworkPolicy; under the class's
+// homes, the homes' quota (company_boxhomes.go); and,
 // once those are in place, the RoleBinding that grants the engine's
 // ServiceAccount the ClusterRole BoxEngineRole. It tells the company's members
 // why the boxes are closed (company_boxnotice.go) and removes box pods whose
@@ -175,17 +176,22 @@ func boxesQuotaObject(c *crewletaiv1alpha1.Company, hard corev1.ResourceList) *c
 
 // boxGuards are the guards of the Company's box pods, in the order they are
 // applied: the shape the admission policies hold every box pod to, first, so
-// that no grant exists without it; the quota as j judged the limit; and the
-// box pods' policy.
+// that no grant exists without it; the quota as j judged the limit; the box
+// pods' policy; and, where the class keeps homes, the homes' quota, before
+// the data StatefulSet that may make a claim it counts.
 func boxGuards(
-	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, j *boxLimitJudgement,
+	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, j *boxLimitJudgement, homes *boxHomes,
 ) []runtime.ApplyConfiguration {
-	return []runtime.ApplyConfiguration{
+	guards := []runtime.ApplyConfiguration{
 		corev1ac.ConfigMap(boxShapeName, c.Namespace).WithLabels(labelsFor(c, componentBoxes)).
-			WithOwnerReferences(ownerReference(c)).WithData(render.BoxShape(class, serviceAccountName(c))),
+			WithOwnerReferences(ownerReference(c)).WithData(render.BoxShape(class, serviceAccountName(c), homes.keeps())),
 		boxesQuotaObject(c, boxesQuota(class, j)),
 		boxesPolicy(c, class),
 	}
+	if homes != nil {
+		guards = append(guards, boxHomesQuotaObject(c, homes))
+	}
+	return guards
 }
 
 // boxGuardsSettle is how long the box shape must have existed before the
@@ -283,13 +289,17 @@ func (r *CompanyReconciler) keepBoxLimit(
 		fresh := judgeBoxLimit(c, governing, r.now())
 		judged = &fresh
 	}
-	for _, obj := range boxGuards(c, governing, judged) {
+	homes, err := r.keepBoxHomes(ctx, c, governing)
+	if err != nil {
+		return 0, err
+	}
+	for _, obj := range boxGuards(c, governing, judged, homes) {
 		if err := r.Apply(ctx, obj, client.FieldOwner(FieldOwner), client.ForceOwnership); err != nil {
 			return 0, fmt.Errorf("applying a guard of the Company's box pods: %w", err)
 		}
 	}
 	r.recordBoxes(ctx, c, governing, judged)
-	return boxPodsResync, r.sweepBoxPods(ctx, c.Namespace)
+	return boxPodsResync, r.sweepBoxPods(ctx, c.Namespace, homes.keeps())
 }
 
 // reconcileBoxEngine keeps the guards of the Company's box pods and grants
@@ -307,6 +317,7 @@ func (r *CompanyReconciler) reconcileBoxEngine(
 		if err != nil {
 			return nil, 0, err
 		}
+		meta.RemoveStatusCondition(&c.Status.Conditions, crewletaiv1alpha1.ConditionBoxHomesKept)
 		if left.message == "" {
 			meta.RemoveStatusCondition(&c.Status.Conditions, crewletaiv1alpha1.ConditionBoxesOpen)
 		} else {
@@ -321,9 +332,13 @@ func (r *CompanyReconciler) reconcileBoxEngine(
 	if err != nil {
 		return nil, 0, err
 	}
+	var homes *boxHomes
 	if notBound == "" {
+		if homes, err = r.keepBoxHomes(ctx, c, class); err != nil {
+			return nil, 0, err
+		}
 		var settling time.Duration
-		notBound, settling, err = r.grantBoxEngine(ctx, c, class, limit)
+		notBound, settling, err = r.grantBoxEngine(ctx, c, class, limit, homes)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -340,7 +355,7 @@ func (r *CompanyReconciler) reconcileBoxEngine(
 		}
 	}
 	if notBound == "" {
-		if err := r.sweepBoxPods(ctx, c.Namespace); err != nil {
+		if err := r.sweepBoxPods(ctx, c.Namespace, homes.keeps()); err != nil {
 			return nil, 0, err
 		}
 		return nil, boxPodsResync, nil
@@ -354,20 +369,21 @@ func (r *CompanyReconciler) reconcileBoxEngine(
 }
 
 // grantBoxEngine applies the guards of the Company's box pods (boxGuards),
-// records its box limit and keeps the notice of it (recordBoxes), and then,
+// with its homes as keepBoxHomes found them, records its box limit and keeps the notice of it (recordBoxes), and then,
 // once the shape has settled (boxGuardsSettle), binds BoxEngineRole to the
 // Company's engine ServiceAccount in its namespace. It returns why the engine
 // is not granted its box pods, "" once it is, and how long the grant still
 // waits for the shape to settle.
 func (r *CompanyReconciler) grantBoxEngine(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, held *boxLimitJudgement,
+	homes *boxHomes,
 ) (string, time.Duration, error) {
 	judged := held
 	if judged == nil {
 		fresh := judgeBoxLimit(c, class, r.now())
 		judged = &fresh
 	}
-	for _, obj := range boxGuards(c, class, judged) {
+	for _, obj := range boxGuards(c, class, judged, homes) {
 		if refused, err := r.applyBoxGuard(ctx, obj); refused != "" || err != nil {
 			return refused, 0, err
 		}
@@ -440,7 +456,7 @@ func (r *CompanyReconciler) withdrawBoxEngine(
 		return grantLeft{}, nil
 	}
 	lead := fmt.Sprintf("The class has no box pods, so the operator removes what the Company's engine was granted "+
-		"and made in namespace %s (RoleBinding %s, its box pods and Secrets, and the box pods' guards) and its "+
+		"and made in namespace %s (RoleBinding %s, its box pods, Secrets and home claims, and the box pods' guards) and its "+
 		"notice %s on the engine's limits record", c.Namespace, BoxEngineRole, boxesNoticeID)
 	left, err := r.removeBoxEngine(ctx, c, lead)
 	if err == nil && left.message == "" {
@@ -451,7 +467,10 @@ func (r *CompanyReconciler) withdrawBoxEngine(
 		for _, guard := range []struct {
 			gvk  schema.GroupVersionKind
 			name string
-		}{{quotaGVK, boxesQuotaName}, {networkPolicyGVK, boxesPolicyName}, {configMapGVK, boxShapeName}} {
+		}{
+			{quotaGVK, boxesQuotaName}, {quotaGVK, boxHomesQuotaName}, {networkPolicyGVK, boxesPolicyName},
+			{configMapGVK, boxShapeName},
+		} {
 			if err = r.dropControlled(ctx, c, guard.gvk, guard.name, r.deleteBoxObject(ctx, nil, true)); err != nil {
 				break
 			}
@@ -621,8 +640,10 @@ func (r *CompanyReconciler) deleteBoxObject(
 }
 
 // boxPodsLeft reads, from the API server, the Company's grant and every box
-// pod and Secret the engine made, deleting each where remove is set (the
-// grant first, so the engine makes nothing more), and names them. A
+// pod, Secret and home claim the engine made, deleting each where remove is
+// set (the grant first, so the engine makes nothing more), and names them. A
+// home claim has no owner once it is kept, so the garbage collector would
+// leave it, and its volume, past the grant. A
 // RoleBinding of the grant's name that is not the Company's is not its to
 // remove. A pod already being deleted is not deleted
 // again.
@@ -654,6 +675,18 @@ func (r *CompanyReconciler) boxPodsLeft(ctx context.Context, c *crewletaiv1alpha
 			return nil, err
 		}
 	}
+	claims := &metav1.PartialObjectMetadataList{}
+	claims.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("PersistentVolumeClaimList"))
+	if err := r.APIReader.List(ctx, claims, client.InNamespace(c.Namespace), boxHomeSelector); err != nil {
+		return nil, fmt.Errorf("listing the box home claims in %s: %w", c.Namespace, err)
+	}
+	for i := range claims.Items {
+		obj := &claims.Items[i]
+		obj.SetGroupVersionKind(claimGVK)
+		if err := drop(claimGVK.Kind, obj, ""); err != nil {
+			return nil, err
+		}
+	}
 	return left, nil
 }
 
@@ -679,9 +712,15 @@ func (r *CompanyReconciler) dropControlled(
 
 // sweepBoxPods deletes, in the namespace, the box pods whose engine left them
 // (boxPodExpired) and the Secrets of box pods that finished
-// boxFinishedSecretTTL ago, each by its UID. A deleted pod's Secret goes with
-// it, through its owner reference.
-func (r *CompanyReconciler) sweepBoxPods(ctx context.Context, namespace string) error {
+// boxFinishedSecretTTL ago, each by its UID, and, unless the engine keeps
+// homes (keepsHomes), every home claim it made (releaseBoxHomes). A deleted
+// pod's Secret goes with it, through its owner reference.
+func (r *CompanyReconciler) sweepBoxPods(ctx context.Context, namespace string, keepsHomes bool) error {
+	if !keepsHomes {
+		if err := r.releaseBoxHomes(ctx, namespace); err != nil {
+			return err
+		}
+	}
 	pods := &corev1.PodList{}
 	if err := r.APIReader.List(ctx, pods, client.InNamespace(namespace), boxSelector); err != nil {
 		return fmt.Errorf("listing the box pods in %s: %w", namespace, err)
