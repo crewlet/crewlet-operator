@@ -139,6 +139,7 @@ test-e2e: setup-test-e2e manifests generate fmt vet kubectl ## Run the e2e suite
 # for box pods, applied before the company (the script lists the rest).
 .PHONY: test-e2e-box-pods
 test-e2e-box-pods: setup-test-e2e kubectl kustomize ## Run a company's box pods on a kind cluster and check what admits, refuses and counts them, then delete the cluster (left in place when a check fails).
+	PATH="$(LOCALBIN):$$PATH" KUBECTL="$(KUBECTL)" test/e2e/home-floor.sh
 	PATH="$(LOCALBIN):$$PATH" KIND="$(KIND)" KUBECTL="$(KUBECTL)" KUSTOMIZE="$(KUSTOMIZE)" KIND_CLUSTER=$(KIND_CLUSTER) \
 		CREWLET_IMG="$(CREWLET_IMG)" test/e2e/box-pods.sh
 	$(MAKE) cleanup-test-e2e
