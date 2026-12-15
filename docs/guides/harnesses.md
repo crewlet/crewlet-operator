@@ -18,7 +18,7 @@ The harness is a program the engine starts, in the engine's own container, and
 Crewlet's image ships none, so a company whose seats should do any work runs
 on a class that names a derived image. It adds the harness, with whatever runtime
 it needs (Node.js for most of them; Claude Code, Codex, OpenCode, Copilot, Grok
-Build and Muse Code need none, each being one self-contained binary). Build one from the engine image you run, named by
+Build, Muse Code and Antigravity CLI need none, each being one self-contained binary). Build one from the engine image you run, named by
 digest: the engine of the operator's release, or the copy of Crewlet's `main`
 image that [Installing](installing.md#engine-image) makes in your registry.
 Pin both the engine and the harness.
@@ -963,6 +963,83 @@ spec:
     image: <your registry>/crewlet-pi@sha256:<digest>   # crewlet <commit>
 ```
 
+### Antigravity CLI
+
+Antigravity CLI is Google's `agy`, one static binary per platform, which
+Google serves as a tarball per release build. Crewlet's Antigravity CLI runner
+runs exactly 1.5.30: a box with another release is refused by name before
+the run starts
+([Crewlet's Antigravity CLI runner](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#antigravity-cli)).
+The tarball holds the binary as `antigravity`, which the image installs as
+`agy`, the name the engine runs. The files live in `images/antigravity-cli/`
+of this repository:
+
+```dockerfile
+# The engine image you run, by digest, and Antigravity CLI 1.5.30, the one
+# release Crewlet's runner drives, by the build its download is named for,
+# with the SHA-256 of each architecture's tarball.
+ARG ENGINE_IMAGE
+ARG AGY_BUILD=1.5.30-6546581994995712
+
+# The fetch needs curl, which the engine image does not ship: only the binary
+# leaves this stage.
+FROM ${ENGINE_IMAGE} AS agy
+ARG AGY_BUILD
+ARG TARGETARCH
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+WORKDIR /fetch
+RUN case "${TARGETARCH}" in \
+      amd64) d=linux-x64; f=cli_linux_x64.tar.gz; \
+        s=716f4af3c71492cb6b42a71bce39cce7f861c301f6919ba5348c295adb036060 ;; \
+      arm64) d=linux-arm; f=cli_linux_arm64.tar.gz; \
+        s=7e03cd5ba796e4ee2c961e3085a1fe6561e7bb554e5f27f4c7535171c33ed192 ;; \
+      *) echo "no Antigravity CLI build for ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL --retry 5 --retry-all-errors -o agy.tar.gz \
+      "https://storage.googleapis.com/antigravity-public/antigravity-cli/${AGY_BUILD}/${d}/${f}"; \
+    echo "${s}  agy.tar.gz" | sha256sum -c -; \
+    tar -xzf agy.tar.gz antigravity; \
+    install -m 0755 antigravity /agy
+
+FROM ${ENGINE_IMAGE}
+COPY --from=agy --chown=0:0 /agy /usr/local/bin/agy
+# agy's updater would replace the binary the image pins, on a root it cannot
+# write: with this set it contacts no updater host and writes no updater/
+# directory (measured on 1.5.30). The engine sets it on every agy it starts as
+# well; this covers an agy started any other way in the image.
+ENV AGY_CLI_DISABLE_AUTO_UPDATE=true
+```
+
+Build it from the engine image,
+
+```bash
+docker build --build-arg ENGINE_IMAGE=<your registry>/crewlet@sha256:<digest> \
+  -t <your registry>/crewlet-antigravity-cli:<crewlet commit> images/antigravity-cli
+```
+
+and check that agy runs in it as the engine's pod runs it, as uid 10001 on a
+read-only root with an empty `HOME`:
+
+```bash
+image=<your registry>/crewlet-antigravity-cli:<crewlet commit>
+docker run --rm --read-only --network none --user 10001:10001 --cap-drop ALL \
+  --tmpfs /tmp --tmpfs /home/crewlet:uid=10001,gid=10001 -e HOME=/home/crewlet \
+  --entrypoint /usr/local/bin/agy "$image" --version
+```
+
+which prints `1.5.30`. agy keeps its conversations and settings under the
+home the engine gives each seat, and its updater is off, so nothing under
+`/usr/local/bin` is written at run time. Then name it in the class:
+
+```yaml
+# EngineClass with-antigravity-cli, excerpt
+spec:
+  engine:
+    image: <your registry>/crewlet-antigravity-cli@sha256:<digest>   # crewlet <commit>
+```
+
 ## Signing in
 
 A subscription login is made at a terminal, by `crewlet llm login` or the
@@ -998,6 +1075,7 @@ can fall behind it):
 | `OpenCode` | no | no | yes | a key in `env` | yes | yes, on any sign-in |
 | `Hermes` | no | no | yes | a key in `env` | yes | yes, on any sign-in |
 | `Pi` | no | no | yes | a key in `env` | yes | yes, on any sign-in |
+| `AntigravityCLI` | no | `GEMINI_API_KEY`, a Gemini API key | no | no | yes: its Application Default Credentials, `.config/gcloud/application_default_credentials.json`, run with `AGY_ADC_AUTH` set | yes, on any sign-in |
 
 A provider names one of the two logins: given both, which login the harness acts
 on would be its own choice between its environment and its files, so the
@@ -1074,9 +1152,9 @@ refuses the provider first. Set `TZ` on the engine instead, in the class's
 
 Under `auth.mode: Subscription`, `env` may not set a variable the engine sets
 there to sign the harness in with the login its seat's home holds either:
-`GeminiCLI`'s `GOOGLE_GENAI_USE_GCA`, which the engine sets to `true`, since
-Gemini CLI picks its sign-in from its environment and a login alone selects
-nothing. The engine sets it after `env`, so a value there would be replaced on
+`GeminiCLI`'s `GOOGLE_GENAI_USE_GCA` and `AntigravityCLI`'s `AGY_ADC_AUTH`,
+each of which the engine sets to `true`, since the harness picks its sign-in
+from its environment and a login alone selects nothing. The engine sets it after `env`, so a value there would be replaced on
 every call: it refuses the document, and the API server refuses the provider
 first. Under `APIKey` the engine sets nothing there, and the variable is yours.
 
@@ -1540,8 +1618,9 @@ The API admits each harness's own levels: `low`, `medium`, `high`, `xhigh` or
 `max` on `ClaudeCode`; `none`, `minimal`, `low`, `medium`, `high`, `xhigh`,
 `max`, `ultra` or `persistent` on `Codex`; `none`, `minimal`, `low`, `medium`,
 `high`, `xhigh` or `max` on `OpenCode`, `Copilot` and `Grok`; those and `ultra`
-on `Hermes`; `minimal` to `max` on `MuseCode`; `low` to `max` on `KimiCode`; and `off`, `minimal`, `low`,
-`medium`, `high`, `xhigh` or `max` on `Pi`. `GeminiCLI` and `QwenCode` have no
+on `Hermes`; `minimal` to `max` on `MuseCode`; `low` to `max` on `KimiCode`; `off`, `minimal`, `low`,
+`medium`, `high`, `xhigh` or `max` on `Pi`; and `none`, `low`, `medium`,
+`high`, `xhigh` or `max` on `AntigravityCLI`. `GeminiCLI` and `QwenCode` have no
 setting Crewlet passes, and refuse it. Crewlet also
 refuses a level a Claude model runs without, such as any level on
 `claude-haiku-4-5`, and reports it on the provider. Crewlet's
@@ -1814,9 +1893,10 @@ describes both layers.
 A provider may still turn its harness's web tools off for the seats on it
 with `webTools: Denied`, which renders as the entry's
 `overrides: {web_tools: denied}`. The API admits it only for a harness Crewlet
-can turn the web off for: `ClaudeCode`, `Codex`, `OpenCode`, `Copilot`,
-`KimiCode` and `Pi`. Every other harness's profile carries no measured web
-denial, and Crewlet refuses the setting.
+can run with the web off: `ClaudeCode`, `Codex`, `OpenCode`, `Copilot`,
+`KimiCode`, `Pi` and `AntigravityCLI` (the last two have no web tool to turn
+off). Every other harness's profile carries no measured web denial, and
+Crewlet refuses the setting.
 
 Ask Crewlet's web needs no setting. The engine reads any public `https` page
 for it, never the model's harness, and only at an address that came from

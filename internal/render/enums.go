@@ -247,6 +247,8 @@ func harnessName(a v1alpha1.Harness) string {
 		return "hermes"
 	case v1alpha1.HarnessPi:
 		return "pi"
+	case v1alpha1.HarnessAntigravityCLI:
+		return "antigravity-cli"
 	}
 	return ""
 }
