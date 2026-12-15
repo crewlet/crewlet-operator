@@ -164,13 +164,13 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 				off := false
 				in.Company.Spec.LLM.UsePlatformProviders = &off
 			},
-			want: []refusal{{KindSeat, seatAna, "spec.llm.judge[0].name", v1alpha1.ReasonRefNotFound}},
+			want: []refusal{{KindSeat, seatAna, "spec.llm.review[0].name", v1alpha1.ReasonRefNotFound}},
 		},
 		{
 			name: "the company's model order names a platform provider it did not opt into",
 			mutate: func(in *Input) {
 				in.Company.Spec.LLM.UsePlatformProviders = nil
-				seat(in, seatAna).Spec.LLM.Judge = nil
+				seat(in, seatAna).Spec.LLM.Review = nil
 				in.Company.Spec.LLM.Order = append(in.Company.Spec.LLM.Order,
 					v1alpha1.LLMProviderReference{Kind: v1alpha1.LLMProviderKindPlatform, Name: samplePlatformProvider})
 			},
@@ -178,8 +178,8 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 		},
 		{
 			name:   "a seat names a platform provider the class does not offer",
-			mutate: func(in *Input) { seat(in, seatAna).Spec.LLM.Judge[0].Name = "platform-gpt" },
-			want:   []refusal{{KindSeat, seatAna, "spec.llm.judge[0].name", v1alpha1.ReasonRefNotFound}},
+			mutate: func(in *Input) { seat(in, seatAna).Spec.LLM.Review[0].Name = "platform-gpt" },
+			want:   []refusal{{KindSeat, seatAna, "spec.llm.review[0].name", v1alpha1.ReasonRefNotFound}},
 		},
 		{
 			name: "a provider is named like a platform provider",
@@ -624,7 +624,7 @@ func TestAttributeFindsTheInnermostObject(t *testing.T) {
 		want ObjectRef
 	}{
 		{keyName, company},
-		{"turn_engine.extension_enabled", company},
+		{"turn_engine.max_iterations", company},
 		{"providers.embeddings.model", company},
 		{"providers.llm_order[1]", company},
 		{"knowledge.backend", company},

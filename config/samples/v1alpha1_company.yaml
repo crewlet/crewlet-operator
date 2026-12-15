@@ -29,8 +29,8 @@ spec:
   llm:
     order:
       - name: anthropic
-    # The class's platform-claude model, which the seat ana's round-cap
-    # judge runs on, is offered only to companies that opt in.
+    # The class's platform-claude model, which the seat ana's reviewer
+    # runs on, is offered only to companies that opt in.
     usePlatformProviders: true
   embeddings:
     type: OpenAI
@@ -63,10 +63,7 @@ spec:
   engineConfig:
     - name: turn_engine
       value:
-        extension_enabled: true
-    - name: learning
-      value:
-        enabled: true
+        max_iterations: 4
   config:
     managementPolicy: Enforce
   deletionPolicy: Retain

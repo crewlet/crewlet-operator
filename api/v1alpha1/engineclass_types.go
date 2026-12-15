@@ -360,8 +360,8 @@ const (
 // +kubebuilder:validation:MinProperties=1
 type SeatPoolDefaults struct {
 	// maxConcurrentTurns is how many turn segments one seat pod runs at once
-	// in the engine (a seat's onboarding pass, the launch of its executor,
-	// the collection of its run and the review): Crewlet's
+	// in the engine (the launch of a seat's executor, the collection of its
+	// run and the review): Crewlet's
 	// node.max_concurrent. Unset takes the engine's default, 32. A seat runs
 	// one turn at a time, so a pod never runs more at once than it holds
 	// seats; and an executor run is not a segment, as its turn gives the

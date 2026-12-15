@@ -2390,16 +2390,6 @@ spec:
                         maxItems: 32
                         type: array
                         x-kubernetes-list-type: atomic
-                      onboarding:
-                        description: onboarding is shown during a seat's first-turn
-                          onboarding pass.
-                        items:
-                          maxLength: 256
-                          minLength: 1
-                          type: string
-                        maxItems: 32
-                        type: array
-                        x-kubernetes-list-type: atomic
                       review:
                         description: review is shown while the reviewer judges the
                           seat's work.

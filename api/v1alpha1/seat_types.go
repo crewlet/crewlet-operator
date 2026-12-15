@@ -91,16 +91,6 @@ type SeatLLM struct {
 	// +kubebuilder:validation:XValidation:rule="self.size() == 1 || self.all(a, a.kind != 'LLMFleet')",message="a fleet stands alone: name the fleet, or a chain of providers"
 	Subagent []LLMProviderReference `json:"subagent,omitempty"`
 
-	// judge is the chain of the model that decides whether a turn that ran
-	// out of rounds may have more. Crewlet's `judge`.
-	// +optional
-	// +listType=atomic
-	// +kubebuilder:validation:MinItems=1
-	// +kubebuilder:validation:MaxItems=8
-	// +kubebuilder:validation:XValidation:rule="self.all(a, self.exists_one(b, b.kind == a.kind && b.name == a.name))",message="a provider may appear only once in a chain"
-	// +kubebuilder:validation:XValidation:rule="self.size() == 1 || self.all(a, a.kind != 'LLMFleet')",message="a fleet stands alone: name the fleet, or a chain of providers"
-	Judge []LLMProviderReference `json:"judge,omitempty"`
-
 	// triage is the chain of the model that decides what a message to the
 	// seat is while one of its runs works, when it comes from somebody other
 	// than the run's requester: one bounded call that only names a label,
@@ -1537,7 +1527,7 @@ type SeatContact struct {
 // SeatSpec is one seat of a company: an AI agent or a person. It renders to
 // one entry of Crewlet's roles, nested under its unit's.
 // +kubebuilder:validation:XValidation:rule="self.kind != 'Agent' || (!has(self.contact) && !has(self.availability))",message="contact and availability apply to Human seats only"
-// +kubebuilder:validation:XValidation:rule="self.kind != 'Human' || !(has(self.llm) || has(self.tokenBudget) || has(self.workers) || has(self.learningEnabled) || has(self.mcp) || has(self.mcpLimits) || has(self.sandbox) || has(self.integrations) || has(self.behavioralGuidelines) || has(self.project) || has(self.space) || has(self.placement) || has(self.paused))",message="a Human seat is never run by the engine: llm, tokenBudget, workers, learningEnabled, mcp, mcpLimits, sandbox, integrations, behavioralGuidelines, project, space, placement and paused apply to Agent seats only"
+// +kubebuilder:validation:XValidation:rule="self.kind != 'Human' || !(has(self.llm) || has(self.tokenBudget) || has(self.workers) || has(self.mcp) || has(self.mcpLimits) || has(self.sandbox) || has(self.integrations) || has(self.behavioralGuidelines) || has(self.project) || has(self.space) || has(self.placement) || has(self.paused))",message="a Human seat is never run by the engine: llm, tokenBudget, workers, mcp, mcpLimits, sandbox, integrations, behavioralGuidelines, project, space, placement and paused apply to Agent seats only"
 // +kubebuilder:validation:XValidation:rule="(!has(self.pauseReason) && !has(self.stopRunning)) || (has(self.paused) && self.paused)",message="pauseReason and stopRunning describe a pause: they apply only while paused is true"
 type SeatSpec struct {
 	// companyRef names the Company this seat belongs to. Immutable.
@@ -1665,12 +1655,6 @@ type SeatSpec struct {
 	// llm is the model providers the seat runs on.
 	// +optional
 	LLM SeatLLM `json:"llm,omitzero"`
-
-	// learningEnabled overrides the company's learning setting for this
-	// seat: false stops reflection after the seat's turns. Unset inherits.
-	// Crewlet's `learning_enabled`.
-	// +optional
-	LearningEnabled *bool `json:"learningEnabled,omitempty"`
 
 	// mcp are the seat's own tool-server credentials, which make it act as
 	// itself on each server, and its own settings, such as the channel cache

@@ -98,9 +98,6 @@ spec:
       - name: own-openai
       - kind: PlatformLLMProvider
         name: platform-claude
-    judge:
-      - kind: PlatformLLMProvider
-        name: platform-gateway
     triage:
       - kind: PlatformLLMProvider
         name: platform-gateway

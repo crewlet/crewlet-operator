@@ -29,7 +29,7 @@ providers:
     main: {model: m, auth: {mode: api-key, api_key: "${K8S_MAIN_KEY_AAAAAAAAAAAA}"}}
   llm_order: [main]
 turn_engine:
-  extension_enabled: true
+  max_iterations: 4
 roles:
 - name: Ana
   handle: ana
@@ -59,8 +59,8 @@ providers:
     main: {model: m, auth: {mode: api-key, api_key: "${K8S_MAIN_KEY_AAAAAAAAAAAA}"}}
   llm_order: [main]
 turn_engine:
-  extension_enabled: true
-  max_iterations: 3
+  max_iterations: 4
+  delegation_depth_limit: 3
 scheduling: {tick_seconds: 10}
 roles:
 - {name: Ana, handle: ana, kind: agent, goal: Answer questions., llm: {default: main, review: main}}
@@ -79,7 +79,7 @@ providers:
   llm:
     main: {model: m, auth: {mode: api-key, api_key: "${K8S_MAIN_KEY_AAAAAAAAAAAA}"}}
   llm_order: [main]
-turn_engine: {extension_enabled: true}
+turn_engine: {max_iterations: 4}
 roles:
 - {name: Ana, handle: ana, kind: agent, goal: Something else., llm: {default: main, review: main}}
 - {name: Bo, handle: bo, kind: agent, llm: main}
@@ -96,7 +96,7 @@ providers:
   llm:
     main: {model: m, auth: {mode: api-key, api_key: "${K8S_MAIN_KEY_AAAAAAAAAAAA}"}}
   llm_order: [main]
-turn_engine: {extension_enabled: true}
+turn_engine: {max_iterations: 4}
 roles:
 - {name: Bo, handle: bo, kind: agent, llm: main}
 - {name: Di, handle: di, kind: agent, llm: main}
@@ -112,7 +112,7 @@ providers:
   llm:
     main: {model: m, auth: {mode: api-key, api_key: "__redacted__"}}
   llm_order: [main]
-turn_engine: {extension_enabled: true}
+turn_engine: {max_iterations: 4}
 roles:
 - {name: Ana, handle: ana, kind: agent, goal: Answer questions., llm: {default: main, review: main}}
 - {name: Bo, handle: bo, kind: agent, llm: main}
@@ -128,14 +128,14 @@ providers:
   llm:
     main: {model: m, auth: {mode: api-key, api_key: "${K8S_MAIN_KEY_AAAAAAAAAAAA}"}}
   llm_order: [main]
-turn_engine: {extension_enabled: false, max_iterations: 7}
+turn_engine: {max_iterations: 7, delegation_depth_limit: 5}
 roles:
 - {name: Ana, handle: ana, kind: agent, goal: Answer questions., llm: {default: main, review: main}}
 - {name: Bo, handle: bo, kind: agent, llm: main}
 units:
 - {id: eng, name: Engineering, roles: [{name: Cy, handle: cy, kind: agent, llm: [main, backup]}]}
 `,
-			want: []string{"turn_engine.extension_enabled"},
+			want: []string{"turn_engine.max_iterations"},
 		},
 		{
 			name: "a model chain reordered in a unit's seat, and a typed block the render does not have",
@@ -144,7 +144,7 @@ providers:
   llm:
     main: {model: m, auth: {mode: api-key, api_key: "${K8S_MAIN_KEY_AAAAAAAAAAAA}"}}
   llm_order: [main]
-turn_engine: {extension_enabled: true}
+turn_engine: {max_iterations: 4}
 tracker: {backend: none}
 roles:
 - {name: Ana, handle: ana, kind: agent, goal: Answer questions., llm: {default: main, review: main}}

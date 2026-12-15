@@ -110,7 +110,7 @@ func fullCompany(c *v1.Company) {
 	}
 	// One object and one scalar: a value may be any JSON value.
 	c.Spec.EngineConfig = []v1.EngineConfigEntry{
-		{Name: "turn_engine", Value: &v1.EngineConfigValue{Raw: []byte(`{"extension_enabled":true}`)}},
+		{Name: "turn_engine", Value: &v1.EngineConfigValue{Raw: []byte(`{"max_iterations":4}`)}},
 		{Name: "notification_rate_limit", Value: &v1.EngineConfigValue{Raw: []byte(`5`)}},
 	}
 	c.Spec.Exposure.PublicBaseURL = "https://hooks.nimbus.example"
@@ -1161,7 +1161,7 @@ func TestCompanyEngineConfigReservedKeys(t *testing.T) {
 	)
 	cases := make([]createCase[*v1.Company], 0, len(reserved)+6)
 	cases = append(cases, createCase[*v1.Company]{
-		name: "an unreserved key is accepted", mutate: engineConfig("learning", `{"enabled":false}`),
+		name: "an unreserved key is accepted", mutate: engineConfig("scheduling", `{"enabled":false}`),
 	})
 	for _, key := range reserved {
 		cases = append(cases, createCase[*v1.Company]{
@@ -1170,7 +1170,7 @@ func TestCompanyEngineConfigReservedKeys(t *testing.T) {
 			want:   msgReservedKey,
 		})
 	}
-	twice := append(engineConfigOf("learning"), engineConfigOf("learning")...)
+	twice := append(engineConfigOf("scheduling"), engineConfigOf("scheduling")...)
 	cases = append(cases,
 		createCase[*v1.Company]{
 			name:   "a scalar under a reserved key is refused too",
@@ -1197,7 +1197,7 @@ func TestCompanyEngineConfigReservedKeys(t *testing.T) {
 		createCase[*v1.Company]{
 			name: "Gitlet is refused beside a key that is accepted",
 			mutate: func(c *v1.Company) {
-				c.Spec.EngineConfig = append(engineConfigOf("learning"), engineConfigOf("code")...)
+				c.Spec.EngineConfig = append(engineConfigOf("scheduling"), engineConfigOf("code")...)
 			},
 			want: msgGitlet,
 		},
@@ -1240,7 +1240,7 @@ func engineConfig(key, value string) func(*v1.Company) {
 func TestCompanyEngineConfigRoundTrips(t *testing.T) {
 	c := company(newNamespace(t), companyName)
 	c.Spec.EngineConfig = []v1.EngineConfigEntry{
-		{Name: "turn_engine", Value: &v1.EngineConfigValue{Raw: []byte(`{"extension_enabled":true}`)}},
+		{Name: "turn_engine", Value: &v1.EngineConfigValue{Raw: []byte(`{"max_iterations":4}`)}},
 		{Name: "notification_rate_limit", Value: &v1.EngineConfigValue{Raw: []byte(`5`)}},
 		{Name: "skill_variables", Value: &v1.EngineConfigValue{Raw: []byte(`{"region":"eu"}`)}},
 		{Name: "a_list", Value: &v1.EngineConfigValue{Raw: []byte(`["a","b"]`)}},

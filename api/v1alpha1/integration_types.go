@@ -30,14 +30,6 @@ const (
 // Each list maps onto the same-named list of Crewlet's status_phrases.
 // +kubebuilder:validation:MinProperties=1
 type StatusPhrases struct {
-	// onboarding is shown during a seat's first-turn onboarding pass.
-	// +optional
-	// +listType=atomic
-	// +kubebuilder:validation:MaxItems=32
-	// +kubebuilder:validation:items:MinLength=1
-	// +kubebuilder:validation:items:MaxLength=256
-	Onboarding []string `json:"onboarding,omitempty"`
-
 	// execute is shown while the seat works.
 	// +optional
 	// +listType=atomic
