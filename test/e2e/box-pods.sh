@@ -14,7 +14,15 @@
 #       Secret or takes its environment, and a Secret that is not a box's,
 #       are refused by admission, as the engine's own identity;
 #   (d) the engine's usage counting reports the boxes on the Company;
-#   and that deleting the Company removes its boxes and their guards.
+#   (e) the class keeps each conversation's home on a claim of kind's
+#       default class (local-path, WaitForFirstConsumer, Delete): the box's
+#       claim is made, Bound and owned by its pod, and goes with a box that
+#       ends unkept; a claim that is not a home's shape, a change of a home's
+#       spec, and a change or delete of a claim that is no home are refused
+#       as the engine's own identity; and the Company's data claim, of the
+#       same class, binds beside the homes' quota;
+#   and that deleting the Company removes its boxes, their homes and their
+#   guards. No turn here settles (below), so no home is kept or taken.
 #
 # `make test-e2e-box-pods` creates the kind cluster, runs this and deletes the
 # cluster. Every check prints ok or FAIL; the script exits 1 if any failed.
@@ -225,6 +233,7 @@ spec:
       default: { cpu: 100m, memory: 512Mi }
       ceiling: { cpu: 500m, memory: 1Gi }
     quota: { pods: "2", requests.cpu: "1", requests.memory: 2Gi }
+    homes: { storageClassName: standard, size: 1Gi }
 EOF
 
 # One agent seat on a placeholder key, and a Schedule that gives it a turn
@@ -324,6 +333,12 @@ elif grep -q "execs into its box pods alone" <<<"$out"; then
 else
   bad "the engine's exec into its data pod: $out"
 fi
+claim_rights="$(can create persistentvolumeclaims -n "$tenants") $(can delete persistentvolumeclaims -n "$tenants") $(can patch persistentvolumeclaims -n "$tenants") $(can watch persistentvolumeclaims -n "$tenants") $(can get storageclasses)"
+if [ "$claim_rights" = "yes yes no no no" ]; then
+  ok "the engine may create and delete claims, and may not patch or watch them or read a StorageClass"
+else
+  bad "the engine's claim rights (create, delete, patch, watch, read a StorageClass): $claim_rights"
+fi
 # The box pods' quota counts the pods with a deadline alone, so the engine's
 # own pods are outside it.
 scope="$(k -n "$tenants" get resourcequota crewlet-boxes -o jsonpath='{.spec.scopes}')"
@@ -332,6 +347,25 @@ if [ "$scope" = '["Terminating"]' ]; then
 else
   bad "the box pods' quota's scopes: ${scope:-none}"
 fi
+
+if condition_is BoxHomesKept "True StorageClassFits"; then
+  ok "BoxHomesKept: $(condition BoxHomesKept)"
+else
+  bad "BoxHomesKept: $(condition BoxHomesKept)"
+fi
+# The homes' quota counts the class's claims: one for each box that may run,
+# and the Company's data claim, of the same class, beside them.
+homes_quota() {
+  k -n "$tenants" get resourcequota crewlet-box-homes -o json 2>/dev/null |
+    jq -r '.spec.hard["standard.storageclass.storage.k8s.io/persistentvolumeclaims"] // empty'
+}
+data_claim() { k -n "$tenants" get pvc "data-$company-data-0" -o jsonpath='{.status.phase} {.spec.storageClassName}' 2>&1; }
+if [ "$(homes_quota)" = 3 ] && [ "$(data_claim)" = "Bound standard" ]; then
+  ok "the homes' quota admits 3 claims of standard: 2 homes and the Company's data claim, which is Bound"
+else
+  bad "the homes' quota: $(homes_quota) claims; the data claim: $(data_claim)"
+fi
+k -n "$tenants" get resourcequota crewlet-box-homes -o jsonpath='{.status}{"\n"}' 2>&1 | show
 
 # --- (a) A box inside the quota and the admission rules runs --------------------------------
 
@@ -345,6 +379,8 @@ ready_box() { # [since]: sets box to a Running and Ready box pod, created at or 
 }
 if within 240 ready_box; then
   k -n "$tenants" get pod "$box" -o json >"$work/box.json"
+  # The box's home, read at once: a box whose turn fails ends in seconds.
+  k -n "$tenants" get pvc "home-$box" -o json >"$work/claim.json" 2>/dev/null
   ok "box pod $box is Running and Ready"
   jq -r '"runtimeClassName \(.spec.runtimeClassName), node \(.spec.nodeName), nodeSelector \(.spec.nodeSelector | tostring)",
     "requests \(.spec.containers[0].resources.requests | tostring)",
@@ -381,11 +417,50 @@ if within 240 ready_box; then
   else
     bad "its container: $(jq -c '.spec.containers[0] | {command, env, ports, readinessProbe}' "$work/box.json")"
   fi
+  # (e) The box's home is a claim of the class's homes, made for it and
+  # owned by it, neither controlling nor blocking.
+  if jq -e --arg claim "home-$box" '.metadata.annotations["crewlet.ai/box-claim"] == $claim and
+    any(.spec.volumes[]; .name == "home" and .persistentVolumeClaim.claimName == $claim)' "$work/box.json" >/dev/null; then
+    ok "its home is the claim home-$box"
+  else
+    bad "its home: $(jq -c '{claim: .metadata.annotations["crewlet.ai/box-claim"],
+      volumes: [.spec.volumes[] | select(.name == "home")]}' "$work/box.json")"
+  fi
+  owned() {
+    k -n "$tenants" get pvc "home-$box" -o json 2>/dev/null >"$work/claim.json" &&
+      jq -e --arg box "$box" --arg uid "$(jq -r .metadata.uid "$work/box.json")" '.status.phase == "Bound" and
+        .metadata.ownerReferences == [{"apiVersion": "v1", "kind": "Pod", "name": $box, "uid": $uid}]' \
+        "$work/claim.json" >/dev/null
+  }
+  if [ -s "$work/claim.json" ] && within 30 owned; then
+    ok "home-$box is Bound and owned by its box pod alone"
+  elif [ -s "$work/claim.json" ]; then
+    bad "home-$box: $(jq -c '{phase: .status.phase, owners: .metadata.ownerReferences}' "$work/claim.json")"
+  else
+    bad "no claim home-$box: $(engine_log_since "$(jq -r .metadata.creationTimestamp "$work/box.json")" kubernetes_box_home)"
+  fi
+  if jq -e '.spec.storageClassName == "standard" and .spec.accessModes == ["ReadWriteOnce"] and
+    .spec.resources.requests.storage == "1Gi" and .metadata.labels["app.kubernetes.io/component"] == "home" and
+    .metadata.finalizers == ["kubernetes.io/pvc-protection"] and .spec.dataSource == null' \
+    "$work/claim.json" >/dev/null 2>&1; then
+    ok "it is ReadWriteOnce, 1Gi of standard, labelled a home, held by Kubernetes' own protection alone"
+  else
+    bad "its shape: $(jq -c '{spec, labels: .metadata.labels, finalizers: .metadata.finalizers}' "$work/claim.json" 2>&1)"
+  fi
   box_gone() { ! k -n "$tenants" get pod "$box" >/dev/null 2>&1; }
   if within 180 box_gone; then
     ok "the engine ended $box when its run ended, and its pod is gone"
   else
     bad "$box is still there: $(k -n "$tenants" get pod "$box" --no-headers 2>&1)"
+  fi
+  # Its turn did not settle, so its home is not kept: the garbage collector
+  # deletes it with its owner, or the engine does.
+  home_gone() { ! k -n "$tenants" get pvc "home-$box" >/dev/null 2>&1; }
+  if within 120 home_gone; then
+    ok "home-$box went with its unkept box"
+  else
+    bad "home-$box stayed: $(k -n "$tenants" get pvc "home-$box" \
+      -o jsonpath='{.metadata.labels} {.metadata.ownerReferences}' 2>&1)"
   fi
 else
   bad "no box pod became ready"
@@ -467,6 +542,81 @@ EOF
   fi
 else
   bad "no box pod of the engine's to vary: (a) found none"
+fi
+
+say "(e) A claim that is not a box home's is refused, as the engine's own identity"
+if [ -s "$work/claim.json" ]; then
+  # The engine's own home as it made it, under a new name; each case changes
+  # one thing and is created as a server dry run.
+  jq --arg name home-box-000000000000 'del(.status, .metadata.uid, .metadata.resourceVersion,
+      .metadata.creationTimestamp, .metadata.managedFields, .metadata.namespace, .metadata.ownerReferences,
+      .metadata.finalizers, .spec.volumeName) | .metadata.name = $name |
+    .metadata.annotations |= with_entries(select(.key | startswith("crewlet.ai/")))' \
+    "$work/claim.json" >"$work/claim-base.json"
+  try_claim() { # patch: create the patched claim as the engine, as a server dry run
+    jq "$1" "$work/claim-base.json" | k "${as_engine[@]}" -n "$tenants" create --dry-run=server -f - 2>&1
+  }
+  if out="$(try_claim .)"; then
+    ok "the engine's own home, unchanged, is admitted (server dry run)"
+  else
+    bad "the engine's own home, unchanged, is refused: $out"
+  fi
+  while IFS=$'\t' read -r what patch refusal; do
+    if out="$(try_claim "$patch")"; then
+      bad "a claim $what: admitted"
+    elif grep -qE "$refusal" <<<"$out"; then
+      ok "a claim $what is refused"
+      sed -E 's/^Error from server \([A-Za-z]+\): (error when creating "STDIN": )?//' <<<"$out" | show
+    else
+      bad "a claim $what: $out"
+    fi
+  done <<CASES
+copied from the data claim	.spec.dataSource = {"kind": "PersistentVolumeClaim", "name": "data-$company-data-0"}	names no volume, selector, dataSource
+of another class	.spec.storageClassName = "premium"	made in the class's homes' StorageClass
+larger than a home	.spec.resources.requests.storage = "2Gi"	asks for at most
+owned as it is made	.metadata.ownerReferences = [{"apiVersion": "v1", "kind": "Pod", "name": "box-000000000000", "uid": "00000000-0000-0000-0000-000000000000"}]	made with no owner
+of another name	.metadata.name = "data-extra"	is a box home's
+CASES
+  # A home of the engine's shape that no box mounts, so it waits Pending for
+  # a first pod, for the engine to change and delete.
+  jq '.metadata.name = "home-box-00000000000f"' "$work/claim-base.json" | k -n "$tenants" create -f - >/dev/null ||
+    bad "a stand-in home was not admitted"
+  change() { # name patch: the claim as it is now, patched, written by the engine as a server dry run
+    k -n "$tenants" get pvc "$1" -o json | jq "$2" | k "${as_engine[@]}" -n "$tenants" replace --dry-run=server -f - 2>&1
+  }
+  if out="$(change home-box-00000000000f '.metadata.labels["crewlet.ai/kept"] = "waiting" |
+    .metadata.annotations["crewlet.ai/kept-record"] = "{}"')"; then
+    ok "the engine may record its home's keep"
+  else
+    bad "the engine's keep of its home is refused: $out"
+  fi
+  owner='[{"apiVersion": "v1", "kind": "Pod", "name": "box-000000000000", "uid": "00000000-0000-0000-0000-000000000000"}]'
+  while IFS=$'\t' read -r name patch refusal; do
+    if out="$(change "$name" "$patch")"; then
+      bad "the engine's change of $name ($patch): admitted"
+    elif grep -q "$refusal" <<<"$out"; then
+      ok "the engine's change of $name ($patch) is refused"
+    else
+      bad "the engine's change of $name: $out"
+    fi
+  done <<CASES
+home-box-00000000000f	.spec.resources.requests.storage = "2Gi"	changes neither the spec
+data-$company-data-0	.metadata.ownerReferences = $owner	changes box homes' claims alone
+CASES
+  if out="$(k "${as_engine[@]}" -n "$tenants" delete pvc "data-$company-data-0" --dry-run=server 2>&1)"; then
+    bad "the engine's delete of the data claim: admitted"
+  elif grep -q "deletes box homes' claims alone" <<<"$out"; then
+    ok "the engine may not delete the Company's data claim"
+  else
+    bad "the engine's delete of the data claim: $out"
+  fi
+  if out="$(k "${as_engine[@]}" -n "$tenants" delete pvc home-box-00000000000f --wait=false 2>&1)"; then
+    ok "the engine may delete its home"
+  else
+    bad "the engine's delete of its home is refused: $out"
+  fi
+else
+  bad "no home of the engine's to vary: (a) found none"
 fi
 
 # --- (b) A box past the box limit, or past its lease, is refused ----------------------------
@@ -578,14 +728,15 @@ left() { # what is left of the Company, its boxes and their guards
   {
     k -n "$tenants" get pods -l app.kubernetes.io/component=box -o name
     k -n "$tenants" get secrets -l app.kubernetes.io/component=box -o name
+    k -n "$tenants" get pvc -l app.kubernetes.io/component=home -o name
     k -n "$tenants" get rolebinding,configmap,resourcequota,networkpolicy -o name |
-      grep -E '/crewlet-(box-engine|box-shape|boxes)$'
+      grep -E '/crewlet-(box-engine|box-shape|boxes|box-homes)$'
     k -n "$tenants" get company "$company" -o name
   } 2>/dev/null
 }
 withdrawn() { [ -z "$(left)" ]; }
 if within 300 withdrawn; then
-  ok "the Company, its box pods, their Secrets and their guards are gone"
+  ok "the Company, its box pods, their Secrets and homes, and their guards are gone"
 else
   bad "still there: $(left | paste -sd' ')"
 fi

@@ -137,10 +137,15 @@ Three more suites are not part of `make check`:
   limit goes; that admission refuses the engine's own box pod with a
   privileged or host setting, another Secret or a Secret's environment
   added, and a Secret that is not a box's (each a server dry run as the
-  engine's account); that `status.usageTotals` counts the boxes' time; and
-  that deleting the Company removes its boxes and their guards and leaves
-  its namespace. It prints every refusal
-  and figure it judges. The engine image runs by its registry digest, which
+  engine's account); that `status.usageTotals` counts the boxes' time; that
+  each box's home is a claim of kind's default class, owned by its pod and
+  gone with it, and admission refuses the engine a claim that is not a
+  home's, a change of a home's spec, and a change or delete of the data
+  claim; and that deleting the Company removes its boxes, their homes and
+  their guards and leaves its namespace. It prints every refusal
+  and figure it judges. `test/e2e/home-floor.sh` then times a kept home's
+  claim on that class: bound, seeded at the kept-box bound, mounted again
+  and released, five rounds, printed as a table. The engine image runs by its registry digest, which
   `boxPods.image` requires, so `CREWLET_IMG` must be an image a registry
   serves. The engine image carries no harness, so each run ends at once in
   its box and no model is called. `BOX_ADMISSION` names a kustomization of a
