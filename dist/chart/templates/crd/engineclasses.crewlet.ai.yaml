@@ -877,8 +877,12 @@ spec:
                           deletes a released claim's volume (reclaimPolicy Delete), so a home
                           that is let go frees its disk; the operator reads it every minute,
                           keeps no home while it does neither, and says why on the Company's
-                          BoxHomesKept. A kept home holds the run's files at rest: encrypt the
-                          class's volumes. Crewlet's providers.sandbox.kubernetes.storage_class.
+                          BoxHomesKept. The class must also encrypt its volumes at rest with a
+                          key you control (your cloud's KMS key, say), because a kept home holds
+                          the conversation's files in plaintext; the operator cannot tell that
+                          from a StorageClass and does not check it. See
+                          https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#kubernetes-boxes.
+                          Crewlet's providers.sandbox.kubernetes.storage_class.
                         maxLength: 253
                         minLength: 1
                         type: string

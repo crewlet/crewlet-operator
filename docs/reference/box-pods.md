@@ -408,6 +408,13 @@ while the condition is `True`; otherwise it keeps no home, every box's home
 is an `emptyDir` again, and the operator deletes the homes left in the
 namespace ([below](#when-homes-are-let-go)).
 
+The class must also encrypt its volumes at rest with a key you control (your
+cloud's KMS key, say), as `encrypted-homes` in the example does: a kept home
+holds the conversation's files in plaintext
+([Crewlet's Kubernetes boxes](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#kubernetes-boxes)).
+The operator cannot tell encryption from a StorageClass, so `BoxHomesKept`
+does not report it and nothing refuses an unencrypted class.
+
 | Status | Reason | The class |
 |---|---|---|
 | True | `StorageClassFits` | binds at a box's first pod and deletes the volume its claim releases |
