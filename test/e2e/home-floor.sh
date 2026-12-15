@@ -17,6 +17,8 @@
 # `make test-e2e-box-pods` runs it after box-pods.sh, on the same cluster.
 # Environment: KUBECTL, the pinned kubectl; ROUNDS.
 
+# Conditions are functions until_true runs by name.
+# shellcheck disable=SC2329
 set -uo pipefail
 
 kubectl="${KUBECTL:-kubectl}"
