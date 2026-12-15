@@ -261,7 +261,7 @@ jobs:
         with:
           path: bin
           key: bin-e2e-box-pods-${{ runner.os }}-${{ hashFiles('Makefile', 'go.mod') }}
-      - run: shellcheck test/e2e/box-pods.sh
+      - run: shellcheck test/e2e/*.sh
       # A company's engine (ghcr.io/crewlet/crewlet:main, by digest) starts
       # its executor boxes as pods on a kind cluster; the script checks what
       # admits, refuses and counts them, printing each refusal and figure.
