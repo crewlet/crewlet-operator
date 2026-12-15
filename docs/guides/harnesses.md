@@ -1893,9 +1893,10 @@ describes both layers.
 A provider may still turn its harness's web tools off for the seats on it
 with `webTools: Denied`, which renders as the entry's
 `overrides: {web_tools: denied}`. The API admits it only for a harness Crewlet
-can turn the web off for: `ClaudeCode`, `Codex`, `OpenCode`, `Copilot`,
-`KimiCode` and `Pi`. Every other harness's profile carries no measured web
-denial, and Crewlet refuses the setting.
+can run with the web off: `ClaudeCode`, `Codex`, `OpenCode`, `Copilot`,
+`KimiCode`, `Pi` and `AntigravityCLI` (the last two have no web tool to turn
+off). Every other harness's profile carries no measured web denial, and
+Crewlet refuses the setting.
 
 Ask Crewlet's web needs no setting. The engine reads any public `https` page
 for it, never the model's harness, and only at an address that came from
