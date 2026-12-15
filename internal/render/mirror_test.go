@@ -1552,10 +1552,12 @@ const (
 	//     a failed start disowns a taken claim or deletes a new one at the
 	//     version it read: the claim rights, the policy's claim rules and the
 	//     homes' quota allow each of those writes and no other.
-	//   - positionsHolding declares the box home meter's shards a small class
-	//     no boot lists, read by key as the box meter's are: no boot window the
-	//     operator counts moves.
-	keptHomesRead = "v0.1.1-0.20261215161655-deb7d85b70ad"
+	//   - positionsHolding declares two more small classes no boot lists: the
+	//     box home meter's shards, read by key as the box meter's are, and why
+	//     a kept home went (kept_home), read by key at a take or a launch's
+	//     lead and listed only by the box meter's hourly sweep. No boot window
+	//     the operator counts moves.
+	keptHomesRead = "v0.1.1-0.20261215180802-859bf4248413"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -4281,7 +4283,7 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value",
-		digest: "788211e555328cf51c6a5da937777f6ea87a7519d9172e4865b6c1d635a4e330",
+		digest: "7ad43673ddd76dc8ac1a23f44d99b7f66f5d15444e98b8a24190e7d83ce63d09",
 		read:   keptHomesRead,
 	},
 	{
