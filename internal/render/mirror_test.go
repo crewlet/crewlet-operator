@@ -1555,9 +1555,9 @@ const (
 	//   - positionsHolding declares two more small classes no boot lists: the
 	//     box home meter's shards, read by key as the box meter's are, and why
 	//     a kept home went (kept_home), read by key at a take or a launch's
-	//     lead and listed only by the box meter's hourly sweep. No boot window
-	//     the operator counts moves.
-	keptHomesRead = "v0.1.1-0.20261215180802-859bf4248413"
+	//     lead and listed only by the fleet's kept_homes maintenance job,
+	//     never by a boot. No boot window the operator counts moves.
+	keptHomesRead = "v0.1.1-0.20261215193045-1a9e18ddfd0e"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
