@@ -1481,13 +1481,6 @@ const (
 	// buildSandbox hands the backend the budget; keptBoxesBudget renders it
 	// from the limit.
 	keptBoxesRead = "v0.1.1-0.20261211031803-25d7e2806a73"
-	// boxMemoryRead is crewlet's 3113825d04 (crewlet/crewlet#2418), where a
-	// launch into a cell sharing its node's memory is weighed against the
-	// node's box line and does not continue a session heavier than the whole
-	// line. A kubernetes box holds none of an engine pod's memory, so it weighs
-	// nothing, and the member, cell, bridge, environment and login a launch
-	// decides do not move.
-	boxMemoryRead = "v0.1.1-0.20261209013453-3113825d0489"
 	// kubernetesExecRead is crewlet's 3c69d0d00a, crewlet/crewlet#2397's
 	// second piece, where the engine drives a kubernetes box over pods/exec
 	// with client-go: (*KubeBoxes).pod runs the box image's sleep for
@@ -1550,6 +1543,14 @@ const (
 	// the engine's one double, so a box outlives an apply. What it builds from
 	// providers.sandbox for every other catalogue did not move.
 	fakeBoxesRead = "v0.1.1-0.20261215052340-bc2fc2c1e31d"
+	// harnessMemoryRead is crewlet's 18519e57e2, crewlet/crewlet#2612's P2a,
+	// where (*agentLauncher).launch hands its request the seat's own harness
+	// memory, read off the executor log through the estate router as any
+	// node reads it, and the authors that woke the turn. A failed read
+	// restores nothing and the launch goes on, so no store the operator
+	// renders becomes a launch's prerequisite, and the member, cell, bridge,
+	// environment and login a launch decides do not move.
+	harnessMemoryRead = "v0.1.1-0.20261215070155-18519e57e2dd"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2557,10 +2558,11 @@ var mirrored = []mirror{
 			"a value of its environment that resolves to nothing, seeds the box with the picked member's login " +
 			"whatever the run's environment signs in, records the providers.llm entry the run runs under, which " +
 			"a carried session continues only under unless its harness resumes on its launch's route, hands its " +
-			"run the verdict on a session it does not continue, and logs an integration credential withheld " +
+			"run the verdict on a session it does not continue and the seat's own harness memory as the " +
+			"executor log keeps it (none where the read fails), and logs an integration credential withheld " +
 			"from a name the harness signs in by",
-		digest: "f6d3519c967bd79da75415060058ddcd6690b0cbc525446b84362ba3e7b20e64",
-		read:   boxMemoryRead,
+		digest: "119911d4eb8618640babe75e260c3b6a447c8c23a69ffdd8ee91fe36b1901747",
+		read:   harnessMemoryRead,
 	},
 	{
 		file: "internal/sandbox/launch.go", name: "withTelemetry",
