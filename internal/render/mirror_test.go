@@ -1546,7 +1546,9 @@ const (
 	//     what it builds from providers.sandbox did not otherwise move.
 	//   - (*KubeBoxes).pod mounts at its home the claim its
 	//     crewlet.ai/box-claim annotation names where the box keeps one, an
-	//     emptyDir otherwise, as the box pods policy admits.
+	//     emptyDir otherwise, as the box pods policy admits. A pod that took a
+	//     kept home also carries crewlet.ai/box-took, naming the turn that left
+	//     it, which the policy admits as it admits any annotation.
 	//   - (*KubeBoxes).start makes a new home's claim before its pod and makes
 	//     the pod its one owner after, neither controller nor blocking, and on
 	//     a failed start disowns a taken claim or deletes a new one at the
@@ -1557,7 +1559,7 @@ const (
 	//     a kept home went (kept_home), read by key at a take or a launch's
 	//     lead and listed only by the fleet's kept_homes maintenance job,
 	//     never by a boot. No boot window the operator counts moves.
-	keptHomesRead = "v0.1.1-0.20261215193045-1a9e18ddfd0e"
+	keptHomesRead = "v0.1.1-0.20261215203029-ae0cc0e66908"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2636,8 +2638,10 @@ var mirrored = []mirror{
 			"no finalizers, activeDeadlineSeconds of maxRunSeconds, a grace period of 10 seconds, no node name, " +
 			"priority class or affinity, automountServiceAccountToken false under the default ServiceAccount, and " +
 			"emptyDir and Secret volumes, with as its home volume, while the class keeps homes, the claim its " +
-			"crewlet.ai/box-claim annotation names, which is the shape the box pods policy admits and nothing more",
-		digest: "e83c0b5ecbd5b8d0ae052871819d2300de5ed870f31151470c27d2d846d6429b",
+			"crewlet.ai/box-claim annotation names (and, where it took a kept home, a crewlet.ai/box-took " +
+			"annotation naming the turn that left it, which the policy admits as any annotation), which is the " +
+			"shape the box pods policy admits and nothing more",
+		digest: "1b897228ca9b2ec39bc2c37fb905291d80f4e61e8b0e1477d85fa4bb6907ac22",
 		read:   keptHomesRead,
 	},
 	{
