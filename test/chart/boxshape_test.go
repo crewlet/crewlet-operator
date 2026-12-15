@@ -226,7 +226,8 @@ func boxShapeIn(
 ) *corev1.ConfigMap {
 	t.Helper()
 	shape := &corev1.ConfigMap{
-		Namespace: ns, Name: render.BoxShapeName, Labels: managedBy, Data: render.BoxShape(class, engineAccount),
+		Namespace: ns, Name: render.BoxShapeName, Labels: managedBy,
+		Data: render.BoxShape(class, engineAccount, render.KeepsHomes(&class.Spec.BoxPods)),
 	}
 	if err := writer.Create(ctx, shape); err != nil {
 		t.Fatal(err)
@@ -699,7 +700,7 @@ func TestTheClassListsItsRuntimeClassTolerations(t *testing.T) {
 		Effect: crewletv1alpha1.BoxPodTaintEffect(sandbox.Effect),
 	})
 	listed := shape.DeepCopy()
-	listed.Data = render.BoxShape(class, engineAccount)
+	listed.Data = render.BoxShape(class, engineAccount, false)
 	if err := admin.Patch(ctx, listed, client.MergeFrom(shape)); err != nil {
 		t.Fatal(err)
 	}

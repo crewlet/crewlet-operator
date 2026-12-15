@@ -202,7 +202,7 @@ func TestABoxPodThatFinishedOrNeverStartedIsSwept(t *testing.T) {
 	})
 	cluster := fakeClient().WithObjects(objects...).Build()
 	r := &CompanyReconciler{Client: cluster, APIReader: cluster, Clock: func() time.Time { return now }}
-	if err := r.sweepBoxPods(context.Background(), boxPodsTestNamespace); err != nil {
+	if err := r.sweepBoxPods(context.Background(), boxPodsTestNamespace, true); err != nil {
 		t.Fatal(err)
 	}
 	left := &corev1.PodList{}
