@@ -5,7 +5,7 @@ own boxes as pods in the Company's namespace: Crewlet's `kubernetes` cell.
 The operator keeps every guard around the box pods there, from the class and
 the Company; the engine creates, drives and removes its box pods inside
 those guards and can change none of them. The operator's admission policies
-hold every pod and Secret the engine creates to the class's shape, and the
+hold every pod, Secret and claim the engine creates to the class's shape, and the
 engine counts what its boxes use from the pods' own records; both rely on
 the same names, so every label, annotation, key and verb below is part of
 the contract.
@@ -63,11 +63,16 @@ other guard below is in place. The role:
 | `pods/exec` | `create` | every command, read and write in a box |
 | `secrets` | `create` | each box's Secret, which goes with its pod |
 | `pods.metrics.k8s.io` | `list` | each box's CPU and memory, which the engine counts |
+| `persistentvolumeclaims` | `get`, `list`, `create`, `update`, `delete` | each conversation's [kept home](#kept-homes) |
 
 Nothing else: no `pods/attach`, `pods/portforward`,
 `pods/ephemeralcontainers`, `pods/binding`, `pods/log`, no `patch` or
 `update` of a pod, no `get`, `list`, `watch`, `update` or `delete` of a
-Secret, no ServiceAccount token, no other namespace and no node. The engine cannot read
+Secret, no `watch` or `patch` of a claim or its status, no StorageClass or
+PersistentVolume, no ServiceAccount token, no other namespace and no node.
+The claim rights are granted whether or not the class keeps homes, since one
+ClusterRole is bound to every company's engine; the box pods policy refuses
+every claim the engine makes while the class keeps none. The engine cannot read
 or edit the quota, the network policies, the box shape, the role or its
 binding. A pod's spec cannot change after it is created, and its labels and
 annotations cannot change through this role, so what admission and the
@@ -75,12 +80,14 @@ engine's box meter read of a pod is what the engine created.
 
 Anything that runs in an engine pod can read this token: a `Stdio` MCP
 server's command, a harness, and whatever an agent's tool calls have them
-do. RBAC lets it create any pod and any Secret of the namespace and exec
-into any pod of it, so the [box pods policy](#the-box-pods-policy) is what
-holds it: every pod the engine's ServiceAccount creates must be a box pod of
-the class's shape, mounting no Secret but its own and no token, every
-Secret it creates must be a box's, every pod it deletes a box pod, and every
-pod it execs into one named as a box, which only a box pod may be.
+do. RBAC lets it create any pod, Secret and claim of the namespace, change
+and delete any claim, and exec into any pod of it, so the
+[box pods policy](#the-box-pods-policy) is what holds it: every pod the
+engine's ServiceAccount creates must be a box pod of the class's shape,
+mounting no Secret but its own, no claim but its home and no token, every
+Secret it creates must be a box's, every claim it creates, changes or
+deletes a box home, every pod it deletes a box pod, and every pod it execs
+into one named as a box, which only a box pod may be.
 
 The manager may bind `crewlet-box-engine` and no other role, and the
 `crewlet-operator-manager-writes` admission policy holds every RoleBinding it
@@ -153,6 +160,9 @@ none.
   unset, 6443 on a kubeadm or kind cluster), the addresses and port the
   `kubernetes` Service's EndpointSlice lists, since a NetworkPolicy sees a
   packet after the Service's address is translated.
+- **ResourceQuota** `crewlet-box-homes`, only while the class sets
+  `boxPods.homes`: the number of claims of the homes' StorageClass in the
+  namespace ([Kept homes](#kept-homes)).
 - **RoleBinding** `crewlet-box-engine`: the grant
   ([above](#the-engines-account-and-its-rights)), made last.
 
@@ -201,6 +211,8 @@ providers:
       ceiling: {cpu_millicores: 8000, memory_mib: 16384}        # boxPods.size.ceiling
       max_run_seconds: 86400                # boxPods.maxRunSeconds, 86400 unset
       chromium_sandbox: waived              # boxPods.chromiumSandbox Waived, beside a browser seat alone
+      storage_class: encrypted-homes        # boxPods.homes.storageClassName, once the class fits
+      home_bytes: 10737418240               # boxPods.homes.size, 10Gi unset, with storage_class alone
 ```
 
 CPU is written in millicores and memory in whole MiB, rounded down, so a box
@@ -368,6 +380,95 @@ API server's URL or audit log. The pod shares its process namespace, so its
 pause process reaps what a command leaves behind. Nothing connects to a box:
 the box calls its engine for tools, telemetry and git, as every box does.
 
+## Kept homes
+
+By default a box's home is an `emptyDir` volume, gone with its pod. A class
+that sets `boxPods.homes` has the engine keep each conversation's home on a
+PersistentVolumeClaim, so the conversation's next turn starts in the files
+its last one left, on whichever engine node takes it
+([Crewlet's kept homes](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#kubernetes-boxes);
+the decisions and why:
+[ADR-0019](../../adr/0019-keep-a-box-home-on-a-claim-of-a-checked-class-counted-by-claims.md)):
+
+```yaml
+spec:
+  boxPods:
+    quota: {pods: "10"}                  # required with homes: it counts them
+    homes:
+      storageClassName: encrypted-homes  # a StorageClass's name
+      size: 20Gi                         # 1Gi to 1Ti, 10Gi unset
+```
+
+### The StorageClass
+
+Before it names the class to the engine, the operator reads the StorageClass
+and reports what it found on the Company's `BoxHomesKept` condition, looking
+again every minute. The engine is told `storage_class` and `home_bytes` only
+while the condition is `True`; otherwise it keeps no home, every box's home
+is an `emptyDir` again, and the operator deletes the homes left in the
+namespace ([below](#when-homes-are-let-go)).
+
+| Status | Reason | The class |
+|---|---|---|
+| True | `StorageClassFits` | binds at a box's first pod and deletes the volume its claim releases |
+| False | `StorageClassNotFound` | does not exist: create it, or name another |
+| False | `StorageClassBindsEarly` | has `volumeBindingMode` `Immediate`: a home's volume would be made before its box is placed, perhaps where the box cannot run. Use `WaitForFirstConsumer` |
+| False | `StorageClassKeepsVolumes` | has `reclaimPolicy` `Retain`: every home let go would leave its volume behind. Use `Delete` |
+| False | `StorageClassUnread` | could not be read: the manager may not `get` StorageClasses (the box pods rights grant it), or the API server failed |
+
+The condition is not part of `Ready`, and is absent while the class sets no
+homes. A home's volume is made where its box first runs. A network-attached
+class lets a later turn's box run on any node that reaches it; a node-local
+one (kind's `standard`, `local-path`) has every later turn of the
+conversation scheduled on the node that holds its home.
+
+### The claim
+
+The engine makes each conversation's claim before the conversation's first
+box pod, and mounts it as the pod's `home` volume:
+
+| | |
+|---|---|
+| Name | `home-` and its first box pod's name: `home-box-<12 lowercase hex>` |
+| Labels | `app.kubernetes.io/managed-by: crewlet`, `app.kubernetes.io/component: home`, and the engine's `crewlet.ai/` labels |
+| Spec | `storageClassName` the homes', `accessModes: [ReadWriteOnce]`, `requests.storage` the homes' size |
+| Owner | the box pod that mounts it, neither controller nor blocking, while the box runs; none once its home is kept |
+| Pod | `crewlet.ai/box-claim` names the claim, and its `home` volume is `persistentVolumeClaim` of that name |
+
+Owned by its pod, a home goes with a box that ends unkept, by the garbage
+collector. Kept, it has no owner and waits for the conversation's next turn,
+whose box takes it; the engine deletes a home it lets go, and changes only
+its `crewlet.ai/` labels and annotations and its owner in between. The
+[box pods policy](#the-box-pods-policy) holds it to all of this.
+
+### The homes' quota
+
+The ResourceQuota `crewlet-box-homes`, unscoped, sets one hard limit: the
+number of claims of the homes' StorageClass,
+`<class>.storageclass.storage.k8s.io/persistentvolumeclaims`. It is the
+class's `boxPods.quota.pods`, as many homes as boxes may run at once,
+running and kept together, plus every other claim of that StorageClass in
+the namespace: the Company's data claims, those its StatefulSet is about to
+make included, and anyone else's. A data claim is never refused and never
+takes a home's place. Where the engine's claim is refused by it, the engine
+lets go its oldest kept home and tries once more, and runs the box with an
+`emptyDir` home if that is refused too.
+
+It counts claims, not bytes: the box pods policy holds every home to the
+homes' size and keeps the engine from growing one, so the homes' bytes are at
+most `quota.pods` times the size, and a bound on the class's bytes would
+also bound data claims that grow. Size the StorageClass's capacity for
+`quota.pods` homes of `size` beside the namespace's data volumes.
+
+### When homes are let go
+
+Wherever the engine keeps no homes (the class sets no `boxPods.homes`, or
+its StorageClass does not fit), the operator deletes every claim in the
+namespace labelled `app.kubernetes.io/managed-by: crewlet` and
+`app.kubernetes.io/component: home`, by its UID, and the homes' quota with
+it: a kept home has no owner, and would otherwise hold its volume for good.
+A claim a box pod still mounts goes once that pod does.
+
 ## The box pods policy
 
 The ValidatingAdmissionPolicy `crewlet-operator-box-pods` and its binding,
@@ -409,6 +510,7 @@ records the choice.
 | `cpu`, `memory` | `boxPods.size.ceiling`'s, in millicores and MiB, as the engine is told them |
 | `diskRequest`, `diskLimit` | the disk every box is given: `size.default`'s and `size.ceiling`'s `ephemeral-storage`, or 2Gi and 10Gi |
 | `engineServiceAccount` | `<company>-engine` |
+| `homeClass`, `homeSize` | `boxPods.homes`' StorageClass, and its size in bytes, while its class fits; empty otherwise |
 
 Where the shape is, the policy holds every pod created with the labels
 `app.kubernetes.io/managed-by: crewlet` and `app.kubernetes.io/component:
@@ -440,9 +542,11 @@ admitted only where:
 - every container, init containers included, runs the class's image;
 - it runs as the namespace's `default` ServiceAccount (`serviceAccountName`
   unset or `default`) with `automountServiceAccountToken: false`;
-- its volumes are `emptyDir` volumes and a `secret` volume of the pod's own
-  name alone: no other Secret, no projected volume, so no ServiceAccount
-  token, no host path and no claim;
+- its volumes are `emptyDir` volumes, a `secret` volume of the pod's own
+  name, and, named `home`, the box home claim (`home-box-` and 12 lowercase
+  hexadecimal digits) its `crewlet.ai/box-claim` annotation names, alone: no
+  other Secret, no projected volume, so no ServiceAccount token, no host
+  path and no other claim;
 - no container takes its environment from a Secret, a ConfigMap or a file:
   no `envFrom`, and no `valueFrom` but `fieldRef` and `resourceFieldRef`;
 - it shares none of the node's namespaces (`hostNetwork`, `hostPID`,
@@ -473,13 +577,29 @@ Of the engine's other requests:
 - a Secret it creates is a box's: named as its box pod, `box-` and 12
   hexadecimal digits, with the two labels, `Opaque` (another type, a
   ServiceAccount token's say, would be filled in by Kubernetes),
-  `immutable`, and owned by that pod alone, so it goes with it.
+  `immutable`, and owned by that pod alone, so it goes with it;
+- a claim it changes is a box home, by its name and the two home labels,
+  and it changes neither the claim's spec nor its finalizers, nor any label
+  or annotation outside `crewlet.ai/`, and gives it one box pod as its
+  owner, neither controller nor blocking its deletion, or no owner: an owner
+  given to a data claim would have the garbage collector delete it;
+- a claim it deletes is a box home, by its name and the two home labels.
 
-Only creation, deletion and the engine's exec are checked. The engine may
-not update, patch,
+Every claim the engine creates, and every claim named `home-box-` and 12
+lowercase hexadecimal digits or labelled `app.kubernetes.io/managed-by:
+crewlet` and `app.kubernetes.io/component: home`, whoever creates it, is a
+box home's: named and labelled so, of `homeClass` (none is admitted while
+it is empty), `ReadWriteOnce`, asking for at most `homeSize`, with no
+`volumeName`, `selector`, `dataSource` or `dataSourceRef`, so its volume is
+a new one made where its box runs, no owner, and the finalizer
+`kubernetes.io/pvc-protection` alone, which Kubernetes adds to every claim.
+
+Only creation, deletion, the engine's exec and the engine's change of a
+claim are checked. The engine may not update, patch,
 bind or add ephemeral containers to a pod, or update a Secret, so a box pod
-keeps the shape it was admitted with, and the parties that change a pod
-afterwards (the cluster's own controllers) are never refused. Priority
+keeps the shape it was admitted with, and the parties that change a pod or
+a claim afterwards (the cluster's own controllers, the scheduler and the
+garbage collector) are never refused. Priority
 classes other than the two system ones are not held: a box pod naming a high
 one could preempt other workloads of the cluster, and pinning priority, with
 a ResourceQuota scoped to priority classes or a policy of its own, is the
@@ -620,10 +740,12 @@ When the class stops setting `boxPods`, the operator withdraws the grant and
 removes what was made under it: the RoleBinding first, so the engine makes
 nothing more, then every pod and Secret in the Company's namespace with the
 labels `app.kubernetes.io/managed-by: crewlet` and
-`app.kubernetes.io/component: box`, each deleted by its UID. A pod already
+`app.kubernetes.io/component: box`, and every claim labelled
+`app.kubernetes.io/component: home` beside the first, each deleted by its
+UID. A pod already
 being deleted is not deleted again, and keeps its own grace period. Once a
 fresh look finds none of it left, it removes its notice from the engine's
-limits record, once the engine runs, and then deletes the quota, the
+limits record, once the engine runs, and then deletes the quotas, the
 NetworkPolicy and, last, `crewlet-box-shape`, the grant's record, so a grant is withdrawn even where every reconcile since it
 was made stopped short. Until then the Company reports `BoxesOpen=False`
 with reason `BoxPodsNotWithdrawn`, naming what is still there and looking
