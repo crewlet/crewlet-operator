@@ -8,7 +8,7 @@ module github.com/crewlet/crewlet-operator/api
 // newest Go.
 go 1.26.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	k8s.io/api v0.37.3
