@@ -842,6 +842,58 @@ spec:
                         type: array
                         x-kubernetes-list-type: atomic
                     type: object
+                  homes:
+                    description: |-
+                      homes keeps each conversation's box home on a PersistentVolumeClaim,
+                      so the conversation's next turn continues in it on any node (Crewlet's
+                      ADR-0204). Unset, every box home is its pod's own and goes with it.
+                      The boxes' room is quota.pods homes of homes.size each: every box
+                      running at once has its home, and the room they leave holds the homes
+                      waiting for a next turn (BoxHomes).
+                    properties:
+                      size:
+                        anyOf:
+                        - type: integer
+                        - type: string
+                        description: |-
+                          size is each home's claim. Unset, 10Gi: over twice the largest home a
+                          turn left that Crewlet measured (4.08 GB, a cold Go build). From 1Gi,
+                          below which a checkout and a harness's own files fill a home at its
+                          first turn, to 1Ti. Crewlet's
+                          providers.sandbox.kubernetes.home_bytes.
+                        pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                        x-kubernetes-int-or-string: true
+                        x-kubernetes-validations:
+                        - message: 'homes.size must be from 1Gi to 1Ti: a smaller
+                            home fills at its first turn, and Crewlet refuses a larger
+                            one as a unit mistake'
+                          rule: '!quantity(string(self)).isLessThan(quantity(''1Gi''))
+                            && !quantity(string(self)).isGreaterThan(quantity(''1Ti''))'
+                      storageClassName:
+                        description: |-
+                          storageClassName is the StorageClass each home's claim is made in. It
+                          binds a claim at its first pod (volumeBindingMode
+                          WaitForFirstConsumer), so the volume is made where the box runs, and
+                          deletes a released claim's volume (reclaimPolicy Delete), so a home
+                          that is let go frees its disk; the operator reads it every minute,
+                          keeps no home while it does neither, and says why on the Company's
+                          BoxHomesKept. The class must also encrypt its volumes at rest with a
+                          key you control (your cloud's KMS key, say), because a kept home holds
+                          the conversation's files in plaintext; the operator cannot tell that
+                          from a StorageClass and does not check it. See
+                          https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#kubernetes-boxes.
+                          Crewlet's providers.sandbox.kubernetes.storage_class.
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                        x-kubernetes-validations:
+                        - message: 'homes.storageClassName must be a StorageClass''s
+                            name: DNS labels of lowercase letters, digits and ''-'',
+                            joined by ''.'''
+                          rule: self.matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?([.][a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$')
+                    required:
+                    - storageClassName
+                    type: object
                   image:
                     description: |-
                       image is every box pod's image, pinned by digest (name@sha256:<64 hex
@@ -1046,6 +1098,10 @@ spec:
                 - runtimeClassName
                 - size
                 type: object
+                x-kubernetes-validations:
+                - message: 'homes needs quota.pods: the boxes'' homes are counted
+                    against it, one claim for each box that runs at once'
+                  rule: '!has(self.homes) || (has(self.quota) && ''pods'' in self.quota)'
               data:
                 description: data sizes the pods that hold each company's estate.
                 properties:
@@ -3175,7 +3231,7 @@ spec:
                     tenant's loginName.
 
                     A ClaudeCode, Codex, GeminiCLI, QwenCode, OpenCode, Copilot,
-                    Grok, MuseCode, KimiCode, Hermes or Pi platform provider may also be the member a seat's
+                    Grok, MuseCode, KimiCode, Hermes, Pi or AntigravityCLI platform provider may also be the member a seat's
                     executor launches on, its harness's own run, on the tenant's engine pod
                     that holds the seat: its key is then in that pod, where the tenant reads it already.
                     That run gets its whole env, as of an LLMProvider's, so a
@@ -3322,7 +3378,7 @@ spec:
                         run on the provider is handed it unchanged: OpenCode reads
                         `<provider>/<model>`, such as `anthropic/claude-sonnet-5`. Only
                         ClaudeCode, Codex, GeminiCLI, QwenCode, OpenCode, Copilot,
-                        Grok, MuseCode, KimiCode, Hermes and Pi run a seat's executor; every harness serves a seat's
+                        Grok, MuseCode, KimiCode, Hermes, Pi and AntigravityCLI run a seat's executor; every harness serves a seat's
                         other phases. Crewlet's `harness`
                         (providers.llm.<name>.harness).
                       enum:
@@ -3337,6 +3393,7 @@ spec:
                       - KimiCode
                       - Hermes
                       - Pi
+                      - AntigravityCLI
                       type: string
                     maxConcurrent:
                       description: |-
@@ -3403,11 +3460,11 @@ spec:
                         takes Crewlet's default of 600, the ceiling Anthropic documents for one
                         answer of a current Claude model at its full output. A timeout is
                         retryable, so a seat's chain moves on to its next provider. It bounds
-                        the phases the harness runs in the engine's process (the reviewer, the
-                        summariser, the judge); a seat's executor run on the provider, its
-                        harness's own run in a box, is not on this clock: its rounds are capped only where the Company's
-                        spec.sandbox.defaultMaxTurns or the Seat's spec.sandbox.maxTurns sets a
-                        cap.
+                        the phases the harness runs in the engine's process (the reviewer and
+                        triage); a seat's executor run on the provider, its harness's own run in
+                        a box, is not on this clock: its rounds are capped only where the
+                        Company's spec.sandbox.defaultMaxTurns or the Seat's
+                        spec.sandbox.maxTurns sets a cap.
                         Crewlet's `timeout_seconds`.
                       format: int32
                       minimum: 1
@@ -3418,9 +3475,9 @@ spec:
                         runs. Unset is Allowed, every seat's default. Ask Crewlet's runs of the
                         provider (spec.assistant.model) do not read it: a turn has the web tools
                         off and a search has the harness's web search alone.
-                        Denied is refused for a harness Crewlet has no way to turn the web off
-                        for: it takes ClaudeCode, Codex, OpenCode, Copilot, KimiCode or Pi. Crewlet's
-                        `overrides.web_tools`.
+                        Denied is refused for a harness Crewlet cannot run with the web off: it
+                        takes ClaudeCode, Codex, OpenCode, Copilot, KimiCode, Pi or
+                        AntigravityCLI. Crewlet's `overrides.web_tools`.
                       enum:
                       - Allowed
                       - Denied
@@ -3506,23 +3563,23 @@ spec:
                       && e.name == 'GOOGLE_GENAI_USE_VERTEXAI') || (self.harness ==
                       'Copilot' && e.name in ['GH_TOKEN', 'GITHUB_TOKEN']))
                   - message: 'auth mode APIKey takes a harness Crewlet hands a key
-                      to: ClaudeCode, Codex, GeminiCLI, QwenCode, Copilot, Grok, MuseCode
-                      or KimiCode. Crewlet''s profiles for OpenCode, Hermes and Pi
-                      name no key variable: give them their model provider''s key
-                      in env under mode Subscription'
+                      to: ClaudeCode, Codex, GeminiCLI, QwenCode, Copilot, Grok, MuseCode,
+                      KimiCode or AntigravityCLI. Crewlet''s profiles for OpenCode,
+                      Hermes and Pi name no key variable: give them their model provider''s
+                      key in env under mode Subscription'
                     rule: '!has(self.auth) || !has(self.auth.mode) || self.auth.mode
                       != ''APIKey'' || self.harness in [''ClaudeCode'', ''Codex'',
                       ''GeminiCLI'', ''QwenCode'', ''Copilot'', ''Grok'', ''MuseCode'',
-                      ''KimiCode'']'
+                      ''KimiCode'', ''AntigravityCLI'']'
                   - fieldPath: .env
                     message: 'env may not set the harness''s own token or key variable
                       (ClaudeCode''s CLAUDE_CODE_OAUTH_TOKEN and ANTHROPIC_API_KEY,
                       Codex''s CODEX_API_KEY, GeminiCLI''s GEMINI_API_KEY, QwenCode''s
                       OPENAI_API_KEY, Copilot''s COPILOT_GITHUB_TOKEN, Grok''s XAI_API_KEY,
-                      MuseCode''s META_API_KEY, KimiCode''s KIMI_MODEL_API_KEY): Crewlet''s
-                      auth owns it, and whether a value in env reaches the harness
-                      would turn on the auth mode. Give the key as auth.apiKeySecretRef
-                      with auth mode APIKey'
+                      MuseCode''s META_API_KEY, KimiCode''s KIMI_MODEL_API_KEY, AntigravityCLI''s
+                      GEMINI_API_KEY): Crewlet''s auth owns it, and whether a value
+                      in env reaches the harness would turn on the auth mode. Give
+                      the key as auth.apiKeySecretRef with auth mode APIKey'
                     rule: '!has(self.env) || !self.env.exists(e, (self.harness ==
                       ''ClaudeCode'' && e.name in [''CLAUDE_CODE_OAUTH_TOKEN'', ''ANTHROPIC_API_KEY''])
                       || (self.harness == ''Codex'' && e.name == ''CODEX_API_KEY'')
@@ -3531,7 +3588,8 @@ spec:
                       || (self.harness == ''Copilot'' && e.name == ''COPILOT_GITHUB_TOKEN'')
                       || (self.harness == ''Grok'' && e.name == ''XAI_API_KEY'') ||
                       (self.harness == ''MuseCode'' && e.name == ''META_API_KEY'')
-                      || (self.harness == ''KimiCode'' && e.name == ''KIMI_MODEL_API_KEY''))'
+                      || (self.harness == ''KimiCode'' && e.name == ''KIMI_MODEL_API_KEY'')
+                      || (self.harness == ''AntigravityCLI'' && e.name == ''GEMINI_API_KEY''))'
                   - fieldPath: .env
                     message: 'env may not set the variable the harness reads its model
                       from beside its key (KimiCode''s KIMI_MODEL_NAME): Crewlet sets
@@ -3593,7 +3651,8 @@ spec:
                       none, minimal, low, medium, high, xhigh, max or ultra on Hermes;
                       minimal, low, medium, high, xhigh or max on MuseCode; low, medium,
                       high, xhigh or max on KimiCode; off, minimal, low, medium, high,
-                      xhigh or max on Pi. GeminiCLI and QwenCode have no setting Crewlet
+                      xhigh or max on Pi; none, low, medium, high, xhigh or max on
+                      AntigravityCLI. GeminiCLI and QwenCode have no setting Crewlet
                       passes, and Crewlet refuses it'
                     rule: '!has(self.effort) || (self.harness == ''ClaudeCode'' &&
                       self.effort in [''low'', ''medium'', ''high'', ''xhigh'', ''max''])
@@ -3608,15 +3667,17 @@ spec:
                       ''high'', ''xhigh'', ''max'']) || (self.harness == ''KimiCode''
                       && self.effort in [''low'', ''medium'', ''high'', ''xhigh'',
                       ''max'']) || (self.harness == ''Pi'' && self.effort in [''off'',
-                      ''minimal'', ''low'', ''medium'', ''high'', ''xhigh'', ''max''])'
+                      ''minimal'', ''low'', ''medium'', ''high'', ''xhigh'', ''max''])
+                      || (self.harness == ''AntigravityCLI'' && self.effort in [''none'',
+                      ''low'', ''medium'', ''high'', ''xhigh'', ''max''])'
                   - fieldPath: .webTools
-                    message: 'webTools Denied takes a harness Crewlet can turn the
-                      web off for: ClaudeCode, Codex, OpenCode, Copilot, KimiCode
-                      or Pi. Crewlet''s profile for every other harness carries no
-                      measured web denial, and refuses the setting'
+                    message: 'webTools Denied takes a harness Crewlet can run with
+                      the web off: ClaudeCode, Codex, OpenCode, Copilot, KimiCode,
+                      Pi or AntigravityCLI. Crewlet''s profile for every other harness
+                      carries no measured web denial, and refuses the setting'
                     rule: '!has(self.webTools) || self.webTools != ''Denied'' || self.harness
                       in [''ClaudeCode'', ''Codex'', ''OpenCode'', ''Copilot'', ''KimiCode'',
-                      ''Pi'']'
+                      ''Pi'', ''AntigravityCLI'']'
                 maxItems: 16
                 type: array
                 x-kubernetes-list-map-keys:
@@ -5064,8 +5125,8 @@ spec:
                       maxConcurrentTurns:
                         description: |-
                           maxConcurrentTurns is how many turn segments one seat pod runs at once
-                          in the engine (a seat's onboarding pass, the launch of its executor,
-                          the collection of its run and the review): Crewlet's
+                          in the engine (the launch of a seat's executor, the collection of its
+                          run and the review): Crewlet's
                           node.max_concurrent. Unset takes the engine's default, 32. A seat runs
                           one turn at a time, so a pod never runs more at once than it holds
                           seats; and an executor run is not a segment, as its turn gives the

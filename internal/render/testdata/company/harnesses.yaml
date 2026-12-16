@@ -71,10 +71,10 @@ roles:
     - claude-cli
     - opencode
     - claude-gateway
-    judge:
-    - hermes
     review:
     - codex
+    triage:
+    - hermes
   name: builder
   placement:
     labels:

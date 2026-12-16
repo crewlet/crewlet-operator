@@ -159,7 +159,6 @@ func fullAgent(s *v1.Seat) {
 			v1.LLMProviderReference{Kind: v1.LLMProviderKindPlatform, Name: providerName}),
 		Review: providers(providerName),
 	}
-	s.Spec.LearningEnabled = new(false)
 	s.Spec.MCP = []v1.MCPCredentials{mcpCredentials(linearServer)}
 	s.Spec.MCPLimits = []v1.MCPLimit{{Name: linearServer, Tools: []v1.MCPToolLimit{
 		{Tool: "delete_issue", Level: v1.MCPLimitLevelBlocked},
@@ -397,11 +396,6 @@ func TestSeatValidation(t *testing.T) {
 			want:   msgHumanForbidden,
 		},
 		{
-			name:   "learningEnabled on a human seat is refused",
-			mutate: asHuman(func(s *v1.Seat) { s.Spec.LearningEnabled = new(true) }),
-			want:   msgHumanForbidden,
-		},
-		{
 			name:   "mcp on a human seat is refused",
 			mutate: asHuman(func(s *v1.Seat) { s.Spec.MCP = []v1.MCPCredentials{mcpCredentials(linearServer)} }),
 			want:   msgHumanForbidden,
@@ -595,7 +589,7 @@ func TestSeatValidation(t *testing.T) {
 		},
 		{
 			name:   "a provider twice in one chain is refused",
-			mutate: func(s *v1.Seat) { s.Spec.LLM = v1.SeatLLM{Judge: providers("haiku", "haiku")} },
+			mutate: func(s *v1.Seat) { s.Spec.LLM = v1.SeatLLM{Review: providers("haiku", "haiku")} },
 			want:   "a provider may appear only once in a chain",
 		},
 		{

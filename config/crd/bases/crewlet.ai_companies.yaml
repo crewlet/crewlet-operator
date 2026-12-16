@@ -567,7 +567,7 @@ spec:
                 description: |-
                   engineConfig is passed through into the company document as written,
                   for the engine's tuning blocks that have no field here: turn_engine,
-                  learning, scheduling, skill_variables, artifacts and the
+                  scheduling, skill_variables, artifacts and the
                   notification_* settings, spelled as Crewlet spells them. Each entry is
                   one top-level key of the document and its value. The operator does not
                   interpret it; the engine validates it in the dry run before every
@@ -947,9 +947,9 @@ spec:
                     type: string
                   rootSpace:
                     description: |-
-                      rootSpace is the container holding the company's own pages, such as
-                      the root onboarding page, a container key (see scope). Unset takes
-                      Crewlet's default. Crewlet's `root_space`.
+                      rootSpace is the container holding the company's own pages, a
+                      container key (see scope). Unset takes Crewlet's default. Crewlet's
+                      `root_space`.
                     maxLength: 10
                     minLength: 2
                     pattern: ^[A-Z][A-Z0-9]{1,9}$
@@ -1976,8 +1976,8 @@ spec:
                         maxConcurrentTurns:
                           description: |-
                             maxConcurrentTurns is how many turn segments one of the pool's pods
-                            runs at once in the engine (a seat's onboarding pass, the launch of its
-                            executor, the collection of its run and the review): Crewlet's
+                            runs at once in the engine (the launch of a seat's executor, the
+                            collection of its run and the review): Crewlet's
                             node.max_concurrent. An executor run is not one: its turn gives the
                             place back while the run works, and a seat runs one at a time, so the
                             seats a pod holds bound the Direct runs it has running, beside those

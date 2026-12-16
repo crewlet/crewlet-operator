@@ -1214,12 +1214,6 @@ spec:
                 - Agent
                 - Human
                 type: string
-              learningEnabled:
-                description: |-
-                  learningEnabled overrides the company's learning setting for this
-                  seat: false stops reflection after the seat's turns. Unset inherits.
-                  Crewlet's `learning_enabled`.
-                type: boolean
               llm:
                 description: llm is the model providers the seat runs on.
                 minProperties: 1
@@ -1232,45 +1226,6 @@ spec:
                       spent plan on the node, in a box on the engine pod that holds the seat,
                       and a launch falls back along the chain to the next member; every
                       harness the API offers runs one. Crewlet's `default`.
-                    items:
-                      description: |-
-                        LLMProviderReference names a model provider: an LLMProvider in the
-                        referring object's namespace, a provider the EngineClass offers, or a fleet
-                        of the Company's, rendered fleet:<name>.
-                      properties:
-                        kind:
-                          default: LLMProvider
-                          description: kind is the kind of provider named.
-                          enum:
-                          - LLMProvider
-                          - PlatformLLMProvider
-                          - LLMFleet
-                          type: string
-                        name:
-                          description: |-
-                            name is the LLMProvider's metadata.name, the platform provider's
-                            name, or the fleet's name.
-                          maxLength: 253
-                          minLength: 1
-                          type: string
-                      required:
-                      - name
-                      type: object
-                    maxItems: 8
-                    minItems: 1
-                    type: array
-                    x-kubernetes-list-type: atomic
-                    x-kubernetes-validations:
-                    - message: a provider may appear only once in a chain
-                      rule: self.all(a, self.exists_one(b, b.kind == a.kind && b.name
-                        == a.name))
-                    - message: 'a fleet stands alone: name the fleet, or a chain of
-                        providers'
-                      rule: self.size() == 1 || self.all(a, a.kind != 'LLMFleet')
-                  judge:
-                    description: |-
-                      judge is the chain of the model that decides whether a turn that ran
-                      out of rounds may have more. Crewlet's `judge`.
                     items:
                       description: |-
                         LLMProviderReference names a model provider: an LLMProvider in the
@@ -2368,13 +2323,12 @@ spec:
             - message: contact and availability apply to Human seats only
               rule: self.kind != 'Agent' || (!has(self.contact) && !has(self.availability))
             - message: 'a Human seat is never run by the engine: llm, tokenBudget,
-                workers, learningEnabled, mcp, mcpLimits, sandbox, integrations, behavioralGuidelines,
-                project, space, placement and paused apply to Agent seats only'
+                mcp, mcpLimits, sandbox, integrations, behavioralGuidelines, project,
+                space, placement and paused apply to Agent seats only'
               rule: self.kind != 'Human' || !(has(self.llm) || has(self.tokenBudget)
-                || has(self.learningEnabled) || has(self.mcp) || has(self.mcpLimits)
-                || has(self.sandbox) || has(self.integrations) || has(self.behavioralGuidelines)
-                || has(self.project) || has(self.space) || has(self.placement) ||
-                has(self.paused))
+                || has(self.mcp) || has(self.mcpLimits) || has(self.sandbox) || has(self.integrations)
+                || has(self.behavioralGuidelines) || has(self.project) || has(self.space)
+                || has(self.placement) || has(self.paused))
             - message: 'pauseReason and stopRunning describe a pause: they apply only
                 while paused is true'
               rule: (!has(self.pauseReason) && !has(self.stopRunning)) || (has(self.paused)

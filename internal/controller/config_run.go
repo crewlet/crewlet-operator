@@ -417,6 +417,9 @@ func (run *configRun) input() *render.Input {
 		Class:           run.class,
 		StoreName:       secretsync.StoreName,
 		ProvisionedName: secretsync.ProvisionedName,
+		// The runtime reconciler reads the homes' StorageClass, which the
+		// config reconciler may not: it holds the box pods' rights.
+		KeepsHomes: meta.IsStatusConditionTrue(run.company.Status.Conditions, crewletaiv1alpha1.ConditionBoxHomesKept),
 	}
 	for _, p := range run.parts {
 		switch o := p.obj.(type) {

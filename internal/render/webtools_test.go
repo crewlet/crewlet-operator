@@ -15,7 +15,7 @@ import (
 )
 
 // webToolsRule finds the CEL rule that holds webTools Denied to the harnesses
-// Crewlet can turn the web off for, and captures its list of them.
+// Crewlet can run with the web off, and captures its list of them.
 var webToolsRule = regexp.MustCompile(`self\.webTools != 'Denied' \|\| self\.harness in \[([^\]]*)\]`)
 
 // webDeniable reads the harnesses the rule admits webTools Denied for out of one
@@ -92,7 +92,7 @@ func TestContractWebToolsDeniedFollowsTheEngine(t *testing.T) {
 	for _, harness := range []v1alpha1.Harness{
 		v1alpha1.HarnessClaudeCode, v1alpha1.HarnessCodex, v1alpha1.HarnessGeminiCLI, v1alpha1.HarnessQwenCode,
 		v1alpha1.HarnessOpenCode, v1alpha1.HarnessCopilot, v1alpha1.HarnessGrok, v1alpha1.HarnessMuseCode,
-		v1alpha1.HarnessKimiCode, v1alpha1.HarnessHermes, v1alpha1.HarnessPi,
+		v1alpha1.HarnessKimiCode, v1alpha1.HarnessHermes, v1alpha1.HarnessPi, v1alpha1.HarnessAntigravityCLI,
 	} {
 		in := companyCaseNamed(t, "minimal").input(t)
 		in.LLMProviders = []v1alpha1.LLMProvider{{Spec: v1alpha1.LLMProviderSpec{

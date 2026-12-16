@@ -1278,12 +1278,11 @@ type engineReport struct {
 
 // advisoryKind is the kind `crewlet validate` gives an advisory (crewlet's
 // config.WarningAdvisory): a valid setting with a consequence for the
-// company's owner, such as learning that runs on the executor's model, a
-// health alarm no seat hears or a company nobody can be invited into. It
-// attaches them only to a document it admits, and none judges a provider's
-// sign-in (crewlet's AdvisoryWarnings: the chart, budgets, code, channels,
-// tool access and the setup advisor), so a probe counts reference and
-// admission warnings against a provider and never these.
+// company's owner, such as a health alarm no seat hears or a company nobody
+// can be invited into. It attaches them only to a document it admits, and
+// none judges a provider's sign-in (crewlet's AdvisoryWarnings: the chart,
+// budgets, code, channels, tool access and the setup advisor), so a probe
+// counts reference and admission warnings against a provider and never these.
 const advisoryKind = "advisory"
 
 // askEngine renders providers into one company document, as the operator
