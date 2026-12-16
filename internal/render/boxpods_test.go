@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"k8s.io/apimachinery/pkg/api/resource"
 	"sigs.k8s.io/yaml"
 
 	"github.com/crewlet/crewlet-operator/api/v1alpha1"
@@ -142,6 +143,7 @@ func TestContractKubernetesCell(t *testing.T) {
 	}
 
 	t.Run("box pods", func(t *testing.T) { accepted(t, usual, func(*Input) {}) })
+	t.Run("kept homes", func(t *testing.T) { accepted(t, usual, withKeptHomes("20Gi")) })
 	t.Run("a browser seat", func(t *testing.T) { accepted(t, usual, withBrowserSeat) })
 	t.Run("a seat with its browser off", func(t *testing.T) {
 		accepted(t, usual, func(in *Input) { in.Seats[0].Spec.Sandbox.Browser = new(false) })
@@ -206,7 +208,8 @@ func TestContractKubernetesCell(t *testing.T) {
 // neither may read as drift.
 func TestDiffContractKubernetesCell(t *testing.T) {
 	for name, mutate := range map[string]func(*Input){
-		"box pods": func(*Input) {},
+		"box pods":   func(*Input) {},
+		"kept homes": withKeptHomes(""),
 		"a browser seat with Chromium's sandbox waived": func(in *Input) {
 			withBrowserSeat(in)
 			in.Class.Spec.BoxPods.ChromiumSandbox = v1alpha1.BoxChromiumSandboxWaived
@@ -224,6 +227,74 @@ func TestDiffContractKubernetesCell(t *testing.T) {
 
 // keyChromiumSandbox is Crewlet's providers.sandbox.kubernetes.chromium_sandbox.
 const keyChromiumSandbox = "chromium_sandbox"
+
+// Crewlet's providers.sandbox.kubernetes.storage_class and home_bytes, and the
+// homes' StorageClass of the cases.
+const (
+	keyStorageClass = "storage_class"
+	keyHomeBytes    = "home_bytes"
+	homesClass      = "encrypted-homes"
+)
+
+// withKeptHomes gives the box pods case's class homes of size, the default
+// where it is empty, on a StorageClass the operator found fit.
+func withKeptHomes(size string) func(*Input) {
+	return func(in *Input) {
+		homes := v1alpha1.BoxHomes{StorageClassName: homesClass}
+		if size != "" {
+			homes.Size = new(resource.MustParse(size))
+		}
+		in.Class.Spec.BoxPods.Homes = homes
+		in.KeepsHomes = true
+	}
+}
+
+// TestKeptHomesAreNamedOnlyOnceTheirClassFits: the document names the homes'
+// StorageClass and each claim's size in bytes, 10Gi where the class gives
+// none, only while the operator found the class fit, and the box shape names
+// them to the policy only then too; a class without homes names neither.
+//
+// Mutation: name the class before it is found fit, or give the size in
+// anything but whole bytes, and this fails.
+func TestKeptHomesAreNamedOnlyOnceTheirClassFits(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		mutate    func(*Input)
+		class     any
+		bytes     any
+		shapeSize string
+	}{
+		{name: "homes of the default size", mutate: withKeptHomes(""), class: homesClass, bytes: float64(10 << 30),
+			shapeSize: "10737418240"},
+		{name: "homes of a size", mutate: withKeptHomes("1536Mi"), class: homesClass, bytes: float64(1536 << 20),
+			shapeSize: "1610612736"},
+		{name: "homes on a class not found fit", mutate: func(in *Input) {
+			withKeptHomes("")(in)
+			in.KeepsHomes = false
+		}},
+		{name: "no homes", mutate: func(in *Input) { in.KeepsHomes = true }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := companyCase{name: caseBoxPods}.input(t)
+			tc.mutate(in)
+			doc, err := Company(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			k := kubernetesOf(t, doc)
+			if k[keyStorageClass] != tc.class || k[keyHomeBytes] != tc.bytes {
+				t.Errorf("the document's homes are %s %v and %s %v, want %v and %v", keyStorageClass, k[keyStorageClass],
+					keyHomeBytes, k[keyHomeBytes], tc.class, tc.bytes)
+			}
+			shape := BoxShape(in.Class, "orbit-engine", in.KeepsHomes)
+			wantClass, _ := tc.class.(string)
+			if shape[BoxShapeHomeClass] != wantClass || shape[BoxShapeHomeSize] != tc.shapeSize {
+				t.Errorf("the box shape's homes are %q of %q, want %q of %q", shape[BoxShapeHomeClass],
+					shape[BoxShapeHomeSize], wantClass, tc.shapeSize)
+			}
+		})
+	}
+}
 
 // withBrowserSeat gives the box pods case's agent seat a browser.
 func withBrowserSeat(in *Input) {

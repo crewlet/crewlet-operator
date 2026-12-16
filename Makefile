@@ -134,13 +134,15 @@ test-e2e: setup-test-e2e manifests generate fmt vet kubectl ## Run the e2e suite
 	$(MAKE) cleanup-test-e2e
 
 # test/e2e/box-pods.sh, on the e2e suite's cluster: a company's engine starts
-# its boxes as pods, and the run checks what admits, refuses and counts them.
+# its boxes as pods, and the run checks what admits, refuses and counts them;
+# then test/e2e/home-floor.sh times a kept home's claim on its default class.
 # BOX_ADMISSION optionally names a kustomization of a platform's own admission
 # for box pods, applied before the company (the script lists the rest).
 .PHONY: test-e2e-box-pods
-test-e2e-box-pods: setup-test-e2e kubectl kustomize ## Run a company's box pods on a kind cluster and check what admits, refuses and counts them, then delete the cluster (left in place when a check fails).
+test-e2e-box-pods: setup-test-e2e kubectl kustomize ## Run a company's box pods on a kind cluster and check what admits, refuses and counts them, then time a kept home's claim on its default class, then delete the cluster (left in place when a check fails).
 	PATH="$(LOCALBIN):$$PATH" KIND="$(KIND)" KUBECTL="$(KUBECTL)" KUSTOMIZE="$(KUSTOMIZE)" KIND_CLUSTER=$(KIND_CLUSTER) \
 		CREWLET_IMG="$(CREWLET_IMG)" test/e2e/box-pods.sh
+	KUBECTL="$(KUBECTL)" test/e2e/home-floor.sh
 	$(MAKE) cleanup-test-e2e
 
 .PHONY: cleanup-test-e2e
@@ -464,6 +466,10 @@ kustomize: $(LOCALBIN) ## Download kustomize locally if necessary.
 # through the proxy: the operator always builds an unreleased engine commit,
 # which the public proxy may not have fetched yet, and then answers "fetch
 # timed out" for it. enginetest.Source reads the source the same way.
+#
+# GOTOOLCHAIN=auto builds the engine with the Go its own go.mod asks for, which
+# may be newer than this module's. CI's setup-go exports GOTOOLCHAIN=local,
+# under which go install refuses such an engine.
 CREWLET_MODULE := github.com/crewlet/crewlet
 .PHONY: crewlet
 crewlet: $(LOCALBIN) ## Install the Crewlet engine every suite runs into bin/crewlet: CREWLET_IMG's commit, or CREWLET_VERSION.
@@ -482,7 +488,7 @@ crewlet: $(LOCALBIN) ## Install the Crewlet engine every suite runs into bin/cre
 		echo "Installing $(CREWLET_MODULE)/cmd/crewlet@$$version"; \
 		installed="$$(mktemp -d "$(LOCALBIN)/.crewlet.XXXXXX")"; \
 		trap 'rm -rf "$$installed"' EXIT; \
-		GOBIN="$$installed" go install "$(CREWLET_MODULE)/cmd/crewlet@$$version"; \
+		GOTOOLCHAIN=auto GOBIN="$$installed" go install "$(CREWLET_MODULE)/cmd/crewlet@$$version"; \
 		rm -f "$(CREWLET)"-v*; \
 		mv "$$installed/crewlet" "$(CREWLET)-$$version"; \
 	fi; \

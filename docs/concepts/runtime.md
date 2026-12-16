@@ -460,7 +460,7 @@ Crewlet keeps it for its conversation's next turn (below).
 ### Harness output
 
 Every harness process the engine runs in its own container rather than in a
-box (a seat's reviewer, its delegated workers and side passes, a text
+box (a seat's reviewer and side passes, a text
 function, and the short commands around them, such as a version probe or a
 login check) writes its standard output and error into files, never a pipe.
 Crewlet makes each file in the call's own directory under the provider's
@@ -1832,6 +1832,9 @@ spec:
     apiServer:                              # the kubernetes Service's endpoints
       cidrs: [10.0.0.1/32]
       port: 6443                            # unset is 443
+    homes:                                  # optional: each conversation's home kept on a claim
+      storageClassName: encrypted-homes     # WaitForFirstConsumer, reclaimPolicy Delete
+      size: 10Gi                            # 1Gi to 1Ti; unset is 10Gi
 ```
 
 The company document places every run in the `kubernetes` cell, with
@@ -1850,18 +1853,20 @@ are fixed, so one Company of a namespace may run box pods; a second reports
 `RuntimeReady=False` and `BoxesOpen=False` with `BoxEngineNotBound`:
 
 - **Shape.** It writes the class's box shape (image, RuntimeClass, node
-  selector, tolerations, `maxRunSeconds`, ceiling, disk and the engine's
-  ServiceAccount) into the ConfigMap `crewlet-box-shape`, first, which the
-  admission policy `crewlet-operator-box-pods` reads to refuse any pod the
-  engine creates, or any pod with the box labels, that does not take it,
-  and any Secret the engine creates that is not a box's, and any exec of
+  selector, tolerations, `maxRunSeconds`, ceiling, disk, the homes' class
+  and size and the engine's ServiceAccount) into the ConfigMap
+  `crewlet-box-shape`, first, which the admission policy
+  `crewlet-operator-box-pods` reads to refuse any pod the engine creates, or
+  any pod with the box labels, that does not take it, any Secret the engine
+  creates that is not a box's, any claim it makes, changes or deletes that
+  is not a box home's, and any exec of
   the engine's into a pod not named as a box: the engine's token, which code
   in an engine pod can read, starts nothing else and runs no command in the
   engine's own pods. The
   policy `crewlet-operator-box-disk` gives every box pod its disk from it.
 - **Rights.** Once the other guards are in place it binds the ClusterRole
-  `crewlet-box-engine` (pods, exec into them and the creation of their
-  per-run Secrets) to the engine's
+  `crewlet-box-engine` (pods, exec into them, the creation of their
+  per-run Secrets, and their homes' claims) to the engine's
   ServiceAccount with the
   RoleBinding `crewlet-box-engine`. The manager needs the box pods rights
   for it, which the chart's `boxPods.enabled` and `config/box-pods` install
@@ -1887,6 +1892,15 @@ are fixed, so one Company of a namespace may run box pods; a second reports
   class's; a limit of no pods, or one whose lease lapsed, closes the quota to
   new boxes (`BoxesOpen=False`, `LimitReached` or `LimitExpired`), and
   running ones finish.
+- **Homes.** Where the class sets `boxPods.homes`, the engine keeps each
+  conversation's home on a claim of its StorageClass, for the
+  conversation's next turn on any engine node. The operator names the class
+  to the engine only while it binds at a box's first pod and deletes what
+  it releases (`BoxHomesKept`), counts the class's claims with the
+  ResourceQuota `crewlet-box-homes`, one home for each box `quota.pods`
+  admits beside the namespace's other claims of the class, and deletes the
+  homes wherever the engine is not to keep them
+  ([Kept homes](../reference/box-pods.md#kept-homes)).
 - **Notice.** The engine holds a run a closed quota refuses as it holds one
   a full quota has no room for, and says nothing of why. So while the quota
   is closed the operator tells the company's members, with one

@@ -49,6 +49,12 @@ type Input struct {
 	// seat is never pinned to pods that are not there. A seat not named is
 	// pinned where it is placed.
 	HeldPlacements map[string]map[string]string
+
+	// KeepsHomes is whether the class's boxPods.homes StorageClass binds a
+	// claim at its first pod and deletes what it releases, as the operator
+	// last read it (the Company's BoxHomesKept): only then does the document
+	// name it, and the engine keep its conversations' box homes on it.
+	KeepsHomes bool
 }
 
 // Document is a rendered company document.
@@ -986,10 +992,9 @@ func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 		doc.Slack = &slackDoc{
 			TypingStatus: workingStatus(s.TypingStatus),
 			StatusPhrases: statusPhrasesDoc{
-				Onboarding: s.StatusPhrases.Onboarding,
-				Execute:    s.StatusPhrases.Execute,
-				Review:     s.StatusPhrases.Review,
-				Default:    s.StatusPhrases.Default,
+				Execute: s.StatusPhrases.Execute,
+				Review:  s.StatusPhrases.Review,
+				Default: s.StatusPhrases.Default,
 			},
 		}
 	case VendorGitHub:

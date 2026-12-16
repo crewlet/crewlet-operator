@@ -76,9 +76,9 @@ type KnowledgeSettings struct {
 	// +kubebuilder:validation:XValidation:rule="self == '' || self.matches('^[A-Z][A-Z0-9]{1,9}$')",message="skillsContainer must be empty or a container key: an upper-case letter followed by 1 to 9 upper-case letters or digits"
 	SkillsContainer *string `json:"skillsContainer,omitempty"`
 
-	// rootSpace is the container holding the company's own pages, such as
-	// the root onboarding page, a container key (see scope). Unset takes
-	// Crewlet's default. Crewlet's `root_space`.
+	// rootSpace is the container holding the company's own pages, a
+	// container key (see scope). Unset takes Crewlet's default. Crewlet's
+	// `root_space`.
 	// +optional
 	// +kubebuilder:validation:MinLength=2
 	// +kubebuilder:validation:MaxLength=10
@@ -1068,8 +1068,8 @@ type SeatPool struct {
 	Replicas *int32 `json:"replicas,omitempty"`
 
 	// maxConcurrentTurns is how many turn segments one of the pool's pods
-	// runs at once in the engine (a seat's onboarding pass, the launch of its
-	// executor, the collection of its run and the review): Crewlet's
+	// runs at once in the engine (the launch of a seat's executor, the
+	// collection of its run and the review): Crewlet's
 	// node.max_concurrent. An executor run is not one: its turn gives the
 	// place back while the run works, and a seat runs one at a time, so the
 	// seats a pod holds bound the Direct runs it has running, beside those
@@ -1088,11 +1088,10 @@ type SeatPool struct {
 
 	// terminationGracePeriodSeconds is how long one of the pool's pods may
 	// take to stop, finishing the turn segments the engine runs in its own
-	// process (a seat's launch, the collection of its run, the review, a
-	// delegated worker): the engine puts no bound of its own on that drain,
-	// so it must cover the longest of them, and 150 s beside it for the
-	// engine's own stop after the drain, which can take about 145 s on a pod
-	// that runs seats. Beside its wait for turns the drain saves the session
+	// process (a seat's launch, the collection of its run, the review): the
+	// engine puts no bound of its own on that drain, so it must cover the
+	// longest of them, and 150 s beside it for the engine's own stop after
+	// the drain, which can take about 145 s on a pod that runs seats. Beside its wait for turns the drain saves the session
 	// of each Direct run whose session moved, for at most 30 s, which the
 	// longest segment holds wherever it is 30 s or more. A seat's executor
 	// run is not waited for: a Direct one on the pod ends with it, and its
@@ -1556,7 +1555,7 @@ type CompanySpec struct {
 
 	// engineConfig is passed through into the company document as written,
 	// for the engine's tuning blocks that have no field here: turn_engine,
-	// learning, scheduling, workers, skill_variables, artifacts and the
+	// scheduling, skill_variables, artifacts and the
 	// notification_* settings, spelled as Crewlet spells them. Each entry is
 	// one top-level key of the document and its value. The operator does not
 	// interpret it; the engine validates it in the dry run before every

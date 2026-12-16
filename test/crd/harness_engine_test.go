@@ -432,16 +432,6 @@ func TestHarnessSubscriptionEnvFollowsTheEngine(t *testing.T) {
 	if !maps.EqualFunc(engineLists, subscriptionEnv, slices.Equal) {
 		t.Errorf("the engine's profiles set %v under subscription, the API's rule refuses %v", engineLists, subscriptionEnv)
 	}
-	// NO PROFILE SETS ONE, SO THE API REFUSES NONE: a rule left behind would
-	// refuse a variable nothing sets, and one missing once a profile sets one
-	// fails below.
-	if len(everyName) == 0 {
-		if rule, ok := llmProviderRuleIf(t, msgHarnessSubscriptionEnv); ok {
-			t.Errorf("no engine profile sets a variable under subscription, and the API's rule still refuses: %s",
-				rule.Rule)
-		}
-		return
-	}
 	rule := llmProviderRule(t, msgHarnessSubscriptionEnv)
 	quoted := quotedVariable.FindAllStringSubmatch(rule.Rule, -1)
 	named := make([]string, 0, len(quoted))
@@ -763,17 +753,6 @@ var quotedVariable = regexp.MustCompile(`'([A-Z][A-Z0-9_]*)'`)
 // its spec whose message starts with message.
 func llmProviderRule(t *testing.T, message string) apiextensionsv1.ValidationRule {
 	t.Helper()
-	rule, ok := llmProviderRuleIf(t, message)
-	if !ok {
-		t.Fatalf("llmproviders.crewlet.ai spec declares no rule whose message starts %q", message)
-	}
-	return rule
-}
-
-// llmProviderRuleIf is [llmProviderRule], reporting whether the spec declares
-// such a rule rather than failing where it does not.
-func llmProviderRuleIf(t *testing.T, message string) (apiextensionsv1.ValidationRule, bool) {
-	t.Helper()
 	const crd = "llmproviders.crewlet.ai"
 	for _, c := range installedCRDs {
 		if c.Name != crd {
@@ -785,13 +764,13 @@ func llmProviderRuleIf(t *testing.T, message string) (apiextensionsv1.Validation
 		}
 		for _, rule := range spec.XValidations {
 			if strings.HasPrefix(rule.Message, message) {
-				return rule, true
+				return rule
 			}
 		}
-		return apiextensionsv1.ValidationRule{}, false
+		t.Fatalf("%s spec declares no rule whose message starts %q", crd, message)
 	}
 	t.Fatalf("no CRD %s was installed", crd)
-	return apiextensionsv1.ValidationRule{}, false
+	return apiextensionsv1.ValidationRule{}
 }
 
 // isolationMessageFollows holds the isolation rule's message to the engine's
@@ -1299,12 +1278,11 @@ type engineReport struct {
 
 // advisoryKind is the kind `crewlet validate` gives an advisory (crewlet's
 // config.WarningAdvisory): a valid setting with a consequence for the
-// company's owner, such as learning that runs on the executor's model, a
-// health alarm no seat hears or a company nobody can be invited into. It
-// attaches them only to a document it admits, and none judges a provider's
-// sign-in (crewlet's AdvisoryWarnings: the chart, budgets, code, channels,
-// tool access and the setup advisor), so a probe counts reference and
-// admission warnings against a provider and never these.
+// company's owner, such as a health alarm no seat hears or a company nobody
+// can be invited into. It attaches them only to a document it admits, and
+// none judges a provider's sign-in (crewlet's AdvisoryWarnings: the chart,
+// budgets, code, channels, tool access and the setup advisor), so a probe
+// counts reference and admission warnings against a provider and never these.
 const advisoryKind = "advisory"
 
 // askEngine renders providers into one company document, as the operator

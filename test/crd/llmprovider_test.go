@@ -64,13 +64,13 @@ func TestLLMProviderValidation(t *testing.T) {
 }
 
 // msgWebTools is the start of the message of the rule that holds webTools
-// Denied to the harnesses Crewlet can turn the web off for, on an LLMProvider and
-// on a platform provider alike.
-const msgWebTools = "webTools Denied takes a harness Crewlet can turn the web off for"
+// Denied to the harnesses Crewlet can run with the web off, on an LLMProvider
+// and on a platform provider alike.
+const msgWebTools = "webTools Denied takes a harness Crewlet can run with the web off"
 
 // TestLLMProviderWebToolsValidation covers the web stance: Denied on a harness
-// whose Crewlet profile carries a web denial is accepted, Denied on any other
-// is refused, and Allowed is every harness's. The render suite holds the rule's
+// Crewlet can run with the web off is accepted, Denied on any other is
+// refused, and Allowed is every harness's. The render suite holds the rule's
 // list of harnesses to the engine's own verdict
 // (TestContractWebToolsDeniedFollowsTheEngine).
 func TestLLMProviderWebToolsValidation(t *testing.T) {
@@ -89,6 +89,13 @@ func TestLLMProviderWebToolsValidation(t *testing.T) {
 		// 'KimiCode' from the webTools rule, and the API server refuses this.
 		{name: "web denied on Kimi Code is accepted", mutate: stance(v1.HarnessKimiCode, v1.HarnessWebToolsDenied)},
 		{name: "web allowed on Grok is accepted", mutate: stance(v1.HarnessGrok, v1.HarnessWebToolsAllowed)},
+		// Crewlet's antigravity-cli profile says its harness has no web tool
+		// (no_web_tools). Mutation: drop 'AntigravityCLI' from the webTools
+		// rule, and the API server refuses this.
+		{
+			name:   "web denied on Antigravity CLI is accepted",
+			mutate: stance(v1.HarnessAntigravityCLI, v1.HarnessWebToolsDenied),
+		},
 		{
 			name:   "web denied on Grok is refused",
 			mutate: stance(v1.HarnessGrok, v1.HarnessWebToolsDenied),
@@ -149,6 +156,10 @@ func TestLLMProviderEffortValidation(t *testing.T) {
 		{name: "ultra on OpenCode is refused", mutate: openCode("ultra"), want: msgEffort},
 		{name: "persistent on OpenCode is refused", mutate: openCode("persistent"), want: msgEffort},
 		{name: "any level on Qwen Code is refused", mutate: effort(v1.HarnessQwenCode, "high"), want: msgEffort},
+		// Mutation: drop the AntigravityCLI clause from the effort rule, and
+		// the API server refuses the first case.
+		{name: "none on Antigravity CLI is accepted", mutate: effort(v1.HarnessAntigravityCLI, "none")},
+		{name: "minimal on Antigravity CLI is refused", mutate: effort(v1.HarnessAntigravityCLI, "minimal"), want: msgEffort},
 	})
 }
 
@@ -262,6 +273,24 @@ func TestLLMProviderSignInValidation(t *testing.T) {
 				p.Spec.Model = modelViaAnthropic
 				p.Spec.Harness = v1.HarnessOpenCode
 				p.Spec.Auth = v1.HarnessAuth{CredentialBundleSecretRef: secretKey("opencode", "bundle")}
+			},
+		},
+		{
+			// Mutation: drop 'AntigravityCLI' from the APIKey rule, and the
+			// API server refuses this.
+			name: "Antigravity CLI on its key is accepted",
+			mutate: func(p *v1.LLMProvider) {
+				p.Spec.Harness = v1.HarnessAntigravityCLI
+				p.Spec.Model = modelAntigravity
+				p.Spec.Auth = metered
+			},
+		},
+		{
+			name: "Antigravity CLI on exported Application Default Credentials is accepted",
+			mutate: func(p *v1.LLMProvider) {
+				p.Spec.Harness = v1.HarnessAntigravityCLI
+				p.Spec.Model = modelAntigravity
+				p.Spec.Auth = v1.HarnessAuth{CredentialBundleSecretRef: secretKey("antigravity", "bundle")}
 			},
 		},
 		{
@@ -675,7 +704,7 @@ func TestLLMProviderSignInValidation(t *testing.T) {
 	)
 	// Under Subscription Crewlet sets, after env, what points a harness that picks
 	// its sign-in from its environment at the login its seat's home holds
-	// (subscriptionEnv), so it refuses that variable in env there; under APIKey
+	// (AntigravityCLI's AGY_ADC_AUTH), so it refuses that variable in env there; under APIKey
 	// it sets nothing, and the variable is the operator's.
 	for harness, variables := range subscriptionEnv {
 		for _, variable := range variables {

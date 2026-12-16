@@ -39,17 +39,11 @@ spec:
     - name: turn_engine
       value:
         max_iterations: 4
-        extension_enabled: false
     - name: notification_rate_limit
       value: 5
     - name: skill_variables
       value:
         support_url: https://support.acme.example
-    - name: workers
-      value:
-        researcher:
-          description: Finds prior art.
-          system_prompt: You search patents and summarise what you find.
 ---
 apiVersion: crewlet.ai/v1alpha1
 kind: Unit
@@ -136,8 +130,6 @@ spec:
   displayName: Chief of Staff
   project: COS
   space: COS
-  workers: [researcher]
-  learningEnabled: false
 ---
 apiVersion: crewlet.ai/v1alpha1
 kind: Seat

@@ -45,6 +45,10 @@ const (
 // modelCopilot is the model the Copilot cases name, in Copilot's own grammar.
 const modelCopilot = "claude-sonnet-4.5"
 
+// modelAntigravity is the model the AntigravityCLI cases name, as agy's --model
+// takes it.
+const modelAntigravity = "gemini-3.6-flash"
+
 // Environment variables the provider cases name: a model provider's key
 // some harness's profile reads, a proxy, which is no credential, and the address
 // of a gateway Claude Code reads from its environment, which is none either.
@@ -73,13 +77,14 @@ type harnessVariable struct{ headless, key string }
 // TestHarnessSignInFollowsTheEngine reads them from the engine and fails
 // while this copy, which the rule's cases are built from, differs.
 var harnessVariables = map[v1.Harness]harnessVariable{
-	v1.HarnessClaudeCode: {headless: "CLAUDE_CODE_OAUTH_TOKEN", key: envAnthropicKey},
-	v1.HarnessCodex:      {key: "CODEX_API_KEY"},
-	v1.HarnessQwenCode:   {key: envOpenAIKey},
-	v1.HarnessCopilot:    {key: "COPILOT_GITHUB_TOKEN"},
-	v1.HarnessGrok:       {key: "XAI_API_KEY"},
-	v1.HarnessMuseCode:   {key: "META_API_KEY"},
-	v1.HarnessKimiCode:   {key: "KIMI_MODEL_API_KEY"},
+	v1.HarnessClaudeCode:     {headless: "CLAUDE_CODE_OAUTH_TOKEN", key: envAnthropicKey},
+	v1.HarnessCodex:          {key: "CODEX_API_KEY"},
+	v1.HarnessQwenCode:       {key: envOpenAIKey},
+	v1.HarnessCopilot:        {key: "COPILOT_GITHUB_TOKEN"},
+	v1.HarnessGrok:           {key: "XAI_API_KEY"},
+	v1.HarnessMuseCode:       {key: "META_API_KEY"},
+	v1.HarnessKimiCode:       {key: "KIMI_MODEL_API_KEY"},
+	v1.HarnessAntigravityCLI: {key: "GEMINI_API_KEY"},
 }
 
 // modelEnv are the variables each harness's profile reads its model from beside
@@ -124,7 +129,9 @@ var (
 // TestHarnessSubscriptionEnvFollowsTheEngine reads them from the engine's
 // profiles and fails while this copy, which the rule's cases are built from,
 // differs.
-var subscriptionEnv = map[v1.Harness][]string{}
+var subscriptionEnv = map[v1.Harness][]string{
+	v1.HarnessAntigravityCLI: {"AGY_ADC_AUTH"},
+}
 
 // signInEnv are the variables each harness's profile lists as signing it in from
 // a provider's env (sign_in_env), in the engine every suite runs: what auth

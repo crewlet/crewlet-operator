@@ -47,8 +47,6 @@ func (r *renderer) seatPodProviders(s *v1alpha1.Seat, pool string) {
 	}{
 		{llm.Default, fieldLLMDefault},
 		{llm.Review, "spec.llm.review"},
-		{llm.Subagent, "spec.llm.subagent"},
-		{llm.Judge, "spec.llm.judge"},
 		{llm.Triage, "spec.llm.triage"},
 	}
 	var refused []string

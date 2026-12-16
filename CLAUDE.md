@@ -67,8 +67,9 @@ test/docs/            reads the manifests a doc hands to kubectl, and the
                       pages it links (the documentation site's contract)
 test/chart/           envtest suite for the chart's RBAC and admission policies,
                       acting as the subjects they bind (needs bin/helm)
-test/e2e/             kind-based e2e suite (build tag e2e), and box-pods.sh,
-                      a company's box pods on kind (make test-e2e-box-pods)
+test/e2e/             kind-based e2e suite (build tag e2e), box-pods.sh,
+                      a company's box pods on kind, and home-floor.sh, a kept
+                      home's timings there (make test-e2e-box-pods)
 test/envtestbin/      finds bin/k8s's newest test binaries for a run outside make
 test/enginecommit/    reads the Crewlet commit an engine image was built from,
                       for make crewlet

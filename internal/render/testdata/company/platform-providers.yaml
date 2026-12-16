@@ -52,8 +52,6 @@ roles:
     default:
     - own-openai
     - platform-claude
-    judge:
-    - platform-gateway
     review:
     - platform-open
     triage:

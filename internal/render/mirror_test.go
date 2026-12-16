@@ -134,6 +134,11 @@ const (
 	boxPodsPolicyYAML      = "config/box-pods/box_pods_policy.yaml"
 	chartBoxPodsPolicyYAML = "dist/chart/templates/box-pods/box-pods-policy.yaml"
 	adr0016Md              = "adr/0016-run-box-pods-in-the-companys-own-namespace.md"
+	// boxHomesGo is where the operator counts the box homes' claims, and
+	// boxHomesTestGo the policy's test of the claims the engine makes.
+	boxHomesGo     = "internal/controller/company_boxhomes.go"
+	boxHomesTestGo = "test/chart/boxhomes_test.go"
+	adr0019Md      = "adr/0019-keep-a-box-home-on-a-claim-of-a-checked-class-counted-by-claims.md"
 	// runtimeMd is the page that states what an engine pod is made of and
 	// where its boxes live, and multiTenancyMd the guide to hosting many
 	// companies' engines on one cluster.
@@ -920,12 +925,6 @@ const (
 	// holdingLarge get no row. A seat pod opens no state log, so its window
 	// holds.
 	arrivalRead = "v0.1.1-0.20261114091808-22813731ac54"
-	// capabilityRead is crewlet's main at 1cd5de36c3, after crewlet/crewlet#790
-	// and the box readings beside it: a launch reads its box's capability once
-	// per basis, and the turn's first launch records what its seat was told.
-	// The member, cell, bridge, environment and login a launch decides, and the
-	// refusals LaunchExecutor returns, did not move.
-	capabilityRead = "v0.1.1-0.20261111193856-1cd5de36c3b8"
 	// linkMeterRead is crewlet/crewlet#1430, read at the head of its branch
 	// (c21ddbe39e): a leaf's and an external dial's connection is metered,
 	// and a read whose timing follows that link (Timing.Following) runs its
@@ -1434,13 +1433,6 @@ const (
 	// more, its spends, inside the same boot window, reserving nothing. No
 	// request is added, so no window moves.
 	storeClockRead = "v0.1.1-0.20261211230501-9d3bd4a96956"
-	// boundWithoutModelRead is crewlet/crewlet#2611's engine, read at the head
-	// of its branch (d8e4bb2613), where the auxiliary rewrites are dropped: a
-	// lost job's result is held to the record's bound by a plain fitText, and
-	// its engine spend is the bridged spend alone, with no condensation.
-	// (*Coordinator).carryOnLost moved by that alone: what it decides is
-	// unchanged.
-	boundWithoutModelRead = "v0.1.1-0.20261213210847-d8e4bb26138f"
 	// fleetFloorRead is crewlet/crewlet#2624's engine, read at the head of its
 	// branch (f3822d9081), where a history question is asked at one reading
 	// of the fleet's time: the fleet reader armHistory builds takes the
@@ -1487,13 +1479,6 @@ const (
 	// buildSandbox hands the backend the budget; keptBoxesBudget renders it
 	// from the limit.
 	keptBoxesRead = "v0.1.1-0.20261211031803-25d7e2806a73"
-	// boxMemoryRead is crewlet's 3113825d04 (crewlet/crewlet#2418), where a
-	// launch into a cell sharing its node's memory is weighed against the
-	// node's box line and does not continue a session heavier than the whole
-	// line. A kubernetes box holds none of an engine pod's memory, so it weighs
-	// nothing, and the member, cell, bridge, environment and login a launch
-	// decides do not move.
-	boxMemoryRead = "v0.1.1-0.20261209013453-3113825d0489"
 	// kubernetesExecRead is crewlet's 3c69d0d00a, crewlet/crewlet#2397's
 	// second piece, where the engine drives a kubernetes box over pods/exec
 	// with client-go: (*KubeBoxes).pod runs the box image's sleep for
@@ -1501,11 +1486,6 @@ const (
 	// kubeQuantities builds the same CPU and memory with apimachinery's
 	// quantities.
 	kubernetesExecRead = "v0.1.1-0.20261209013132-3c69d0d00a9b"
-	// boxSecretRead is crewlet's 10adb8555a, read when the box pods moved
-	// into the Company's namespace (ADR-0016): (*KubeBoxes).start creates a
-	// box's Secret after its pod, holding its run environment, and nothing
-	// of the engine reads it back.
-	boxSecretRead = "v0.1.1-0.20261209064243-10adb8555a05"
 	// boxExecRead is the same crewlet, read for where the engine execs:
 	// kubeBoxName names every box pod box- and 12 lowercase hexadecimal
 	// digits, and the engine execs into a pod it reached by such a name alone.
@@ -1528,14 +1508,51 @@ const (
 	// minted and judged by (crewlet's internal/fleettime): it changes no
 	// address either is built from and nothing about when either is built.
 	fleetStampsRead = "v0.1.1-0.20261210180540-651a2168bd09"
-	// companyExportRead is crewlet's main at 3c914fdace. positionsHolding
-	// holds the usage totals series to a class of its own (up to 256 KiB, read
-	// deciding), whose two entries the operate API reads by key, and the
-	// company export records to a small class the object collector and the
-	// export's sweep read by prefix. No boot lists either, and every pass a
-	// boot makes over the positions register filters one other class, so no
-	// boot window the operator counts moves.
-	companyExportRead = "v0.1.1-0.20261211165644-3c914fdace85"
+	// objectBuffersRead is crewlet/crewlet#2637's head, where the object
+	// store's buffers are bounded: the S3 probe's requests run under
+	// objstore.WithBudget at the same callBudget, on the engine's own capped
+	// transport, and the nats bucket's open gives its puts one budget of
+	// buffers. Neither changes what the probe asks or how open looks up,
+	// creates, reads back and binds the bucket, so no boot window moves.
+	objectBuffersRead = "v0.1.1-0.20261214143110-74fc8acd422c"
+	// noSeatMemoryRead is crewlet/crewlet#2644's engine, read at the head of
+	// its branch (78f220d39f), where a seat keeps no memory of its own: the
+	// learning passes, the memory sync and the round-cap judge are gone.
+	// LaunchExecutor records what its seat was told without the turn's
+	// handle, which moved it alone: what it decides is unchanged. With the
+	// memory sync gone, no read the engine makes follows a metered link
+	// (Timing.Following), as LookupBudget's row now says.
+	noSeatMemoryRead = "v0.1.1-0.20261215004236-78f220d39fb3"
+	// keptHomesRead is crewlet/crewlet#2684's engine, read at the head of its
+	// branch, where a kubernetes box's home is kept on a claim of
+	// providers.sandbox.kubernetes.storage_class:
+	//   - buildSandbox hands the kubernetes backend the revision's activation
+	//     instant, and builds its kept homes where a storage class is named;
+	//     what it builds from providers.sandbox did not otherwise move.
+	//   - (*KubeBoxes).pod mounts at its home the claim its
+	//     crewlet.ai/box-claim annotation names where the box keeps one, an
+	//     emptyDir otherwise, as the box pods policy admits. A pod that took a
+	//     kept home also carries crewlet.ai/box-took, naming the turn that left
+	//     it, which the policy admits as it admits any annotation.
+	//   - (*KubeBoxes).start makes a new home's claim before its pod and makes
+	//     the pod its one owner after, neither controller nor blocking, and on
+	//     a failed start disowns a taken claim or deletes a new one at the
+	//     version it read: the claim rights, the policy's claim rules and the
+	//     homes' quota allow each of those writes and no other.
+	//   - positionsHolding declares two more small classes no boot lists: the
+	//     box home meter's shards, read by key as the box meter's are, and why
+	//     a kept home went (kept_home), read by key at a take or a launch's
+	//     lead and listed only by the fleet's kept_homes maintenance job,
+	//     never by a boot. No boot window the operator counts moves.
+	keptHomesRead = "v0.1.1-0.20261215203029-ae0cc0e66908"
+	// subagentsDroppedRead is crewlet/crewlet#2608's engine, read at the head
+	// of its branch (c20bb54d3d), where the engine's own sub-agents are gone
+	// with the bridged spend that paid for them: (*agentLauncher).launch
+	// builds the run's bridge ledger with no meter, and
+	// (*Coordinator).carryOnLost waits for the job's calls with no reread of
+	// what they cost. Both moved by that alone: what each decides is
+	// unchanged.
+	subagentsDroppedRead = "v0.1.1-0.20261216062756-c20bb54d3d88"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -1690,21 +1707,22 @@ var directBox = []string{
 // boxShape is every operator file that copies what a box pod the engine makes
 // in the kubernetes cell carries: the shape the box pods policy admits, which
 // the operator writes from the class (BoxShape), the policy in the config and
-// the chart, and the test's copy of the engine's pod.
+// the chart, and the tests' copies of the engine's pod, one with a kept home.
 var boxShape = []string{
 	renderBoxPodsGo, boxPodsPolicyYAML, chartBoxPodsPolicyYAML, boxShapeTestGo,
-	boxPodsMd,
+	boxHomesTestGo, boxPodsMd,
 }
 
-// boxSecret is every operator file that copies what the engine does with a
-// box's Secret: the box engine role's rights over Secrets, the box pods
-// policy's rule for the Secrets the engine creates, the test's copy of one,
-// and the pages and decision that say the engine creates Secrets and reads
-// none.
-var boxSecret = []string{
+// boxStart is every operator file that copies what the engine makes for a box
+// beside its pod: the box engine role's rights over Secrets and claims, the
+// box pods policy's rules for the Secrets and home claims the engine makes,
+// the tests' copies of them, the homes' quota the operator counts, and the
+// pages and decisions that say the engine creates Secrets and reads none and
+// keeps a box's home on a claim.
+var boxStart = []string{
 	"config/box-pods/box_engine_role.yaml", boxPodsPolicyYAML,
 	"dist/chart/templates/box-pods/rbac.yaml", chartBoxPodsPolicyYAML,
-	boxShapeTestGo, adr0016Md, boxPodsMd,
+	boxShapeTestGo, boxHomesTestGo, boxHomesGo, adr0016Md, adr0019Md, boxPodsMd,
 }
 
 // boxExec is every operator file that copies the name the engine gives a box
@@ -2130,8 +2148,8 @@ var mirrored = []mirror{
 			"setup steps as the setup every box is given, and its local block's kept_boxes_max_bytes as the " +
 			"node's kept boxes' budget, 32 GiB where it names none; a company with no sandbox has none, and runs " +
 			"no executor",
-		digest: "d2ca172ab3cf2060888bbbd39f0bc6d33aec8dad1d42ff2824d217fe218d4613",
-		read:   keptBoxesRead,
+		digest: "09e3f05f1c2bd2369571b15a4c8f30a88d9b288a6283d485a2802da2f1924536",
+		read:   keptHomesRead,
 	},
 	{
 		file: "internal/sandbox/keptbox.go", name: "keptFreeFloor",
@@ -2530,8 +2548,8 @@ var mirrored = []mirror{
 		against: append([]string{renderCompanyGo, configOptionalGo}, executorLogin...),
 		decides: "every executor launch past the turn's fence is launch's, whose refusal is returned as it was " +
 			"unless the seat moved meanwhile",
-		digest: "50599a90e9b40c7a69f18a07972e2852558df12e9f9828af112196b45a62f2f7",
-		read:   capabilityRead,
+		digest: "1e37171a6a740ea0e499b0de145ebc64527ba2a8a557c18dab631bd67bb96480",
+		read:   noSeatMemoryRead,
 	},
 	{
 		file: agentRunGo, name: "(*agentLauncher).launch",
@@ -2543,10 +2561,11 @@ var mirrored = []mirror{
 			"a value of its environment that resolves to nothing, seeds the box with the picked member's login " +
 			"whatever the run's environment signs in, records the providers.llm entry the run runs under, which " +
 			"a carried session continues only under unless its harness resumes on its launch's route, hands its " +
-			"run the verdict on a session it does not continue, and logs an integration credential withheld " +
+			"run the verdict on a session it does not continue and the seat's own harness memory as the " +
+			"executor log keeps it (none where the read fails), and logs an integration credential withheld " +
 			"from a name the harness signs in by",
-		digest: "f6d3519c967bd79da75415060058ddcd6690b0cbc525446b84362ba3e7b20e64",
-		read:   boxMemoryRead,
+		digest: "fefbf10d1c8a670ebe5daef2f3b5674c0ecd5454ec1173cf2219dbf9d60ff985",
+		read:   subagentsDroppedRead,
 	},
 	{
 		file: "internal/sandbox/launch.go", name: "withTelemetry",
@@ -2611,9 +2630,12 @@ var mirrored = []mirror{
 			"maxRunSeconds with HOME=/home/user, no port and no readiness probe), node selector and tolerations, " +
 			"no finalizers, activeDeadlineSeconds of maxRunSeconds, a grace period of 10 seconds, no node name, " +
 			"priority class or affinity, automountServiceAccountToken false under the default ServiceAccount, and " +
-			"emptyDir and Secret volumes alone, which is the shape the box pods policy admits and nothing more",
-		digest: "c28d41ce005d963c57af7e84f53ff3c10fbe6bb6ea641ec16c1b7b3386e62549",
-		read:   kubernetesExecRead,
+			"emptyDir and Secret volumes, with as its home volume, while the class keeps homes, the claim its " +
+			"crewlet.ai/box-claim annotation names (and, where it took a kept home, a crewlet.ai/box-took " +
+			"annotation naming the turn that left it, which the policy admits as any annotation), which is the " +
+			"shape the box pods policy admits and nothing more",
+		digest: "1b897228ca9b2ec39bc2c37fb905291d80f4e61e8b0e1477d85fa4bb6907ac22",
+		read:   keptHomesRead,
 	},
 	{
 		file: kubeGo, name: "(*KubeBoxes).labels",
@@ -2625,12 +2647,14 @@ var mirrored = []mirror{
 	},
 	{
 		file: kubeGo, name: "(*KubeBoxes).start",
-		against: boxSecret,
+		against: boxStart,
 		decides: "the engine creates a box's pod and then its Secret, named as the pod, labelled as it, Opaque, " +
 			"immutable and owned by the pod alone, which the box pods policy holds every Secret the engine " +
-			"creates to",
-		digest: "a3c533fd9f48aca7c1e6d72d212ac90c692c183d80fe56f5ff8b20f97b983670",
-		read:   boxSecretRead,
+			"creates to; a home it keeps it claims before the pod, makes the pod the claim's one owner, neither " +
+			"controller nor blocking, and on a failed start disowns a taken claim or deletes a new one, which " +
+			"the box engine role's claim rights and the box pods policy's claim rules allow",
+		digest: "9370b5b35867e9d4cc6ccfaf33305e2737a3649bc3fbcbbe788f405cc6d46e97",
+		read:   keptHomesRead,
 	},
 	{
 		file: kubeGo, name: "kubeBoxName",
@@ -2737,7 +2761,8 @@ var mirrored = []mirror{
 		file: "internal/sandbox/lost.go", name: "(*Coordinator).carryOnLost",
 		against: directRunEnds,
 		decides: "a job lost with its host is never collected as the run's result: what it spent is read off its " +
-			"box where the box is left and its pod can read it, and the seat's turn resumes, with what this " +
+			"box where the box is left and its pod can read it, else its launch is published with its spend " +
+			"unknown, and the seat's turn resumes, with what this " +
 			"returns, to carry its round on, in the kept box after its engine restarted — continuing the lost " +
 			"job's own session there where Crewlet kept it — and in a fresh box where the box went with its pod " +
 			"or its node, or is left on a pod that could not read the run's record off the coordination store " +
@@ -2745,8 +2770,8 @@ var mirrored = []mirror{
 			"of a job as it worked or as its pod drained, where it saved one, else the session the " +
 			"turn's conversation's last turn left where the turn has kept none of its own and its first launch " +
 			"was handed one, and a fresh session otherwise",
-		digest: "3cb6297e26f68e9daae7e59cb1360d21aca1bf97f2a2d7d44a2a40a8e9402535",
-		read:   boundWithoutModelRead,
+		digest: "31861c00ad76bb6d5128dcc7ae1eeccc9e6572063e8984e72c9220afd5939b88",
+		read:   subagentsDroppedRead,
 	},
 	{
 		file: "internal/sandbox/lost.go", name: "MaxRoundLosses",
@@ -3579,11 +3604,10 @@ var mirrored = []mirror{
 		decides: "a lookup of a stream or bucket, the broker's limit read, and every read asked again while nobody " +
 			"answers it, a boot's read of a state log among them, are bounded at 30 s, beside the arrival a read " +
 			"of a large message is given (Timing.Arriving), and, for a read whose timing follows a metered link " +
-			"(Timing.Following), held past it while the link moves, by Beyond at most; no read a boot window " +
-			"counts follows a link (a seat's memory hydration, the one that does, runs as the seat is claimed, " +
-			"after the boot), so each is counted at 30 s with no Beyond",
+			"(Timing.Following), held past it while the link moves, by Beyond at most; no read the engine makes " +
+			"follows a link, so each a boot window counts is counted at 30 s with no Beyond",
 		digest: "fa87cb9b864068dc2bf52d7f9d17a79b008f788acbf791b1f3737e298adf9de0",
-		read:   linkMeterRead,
+		read:   noSeatMemoryRead,
 	},
 	{
 		file: jsprovisionGo, name: "Clustered.Timing",
@@ -3663,8 +3687,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the S3 probe makes a put, a delete, three presigned puts, a conditional delete and a cleanup " +
 			"delete",
-		digest: "0a32835a0c0716b17e34546b8b6ef8bc10e9fe6a2dc1440a933559687fd50a5e",
-		read:   bootBoundsRead,
+		digest: "3bf14aa09f242bfba27b58e9ce1fee363675aeb4694d01f8f005143a51665832",
+		read:   objectBuffersRead,
 	},
 	{
 		file: "internal/objstore/s3obj/s3obj.go", name: "callBudget",
@@ -4256,8 +4280,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value",
-		digest: "0e5dbaa616075e096f80e49eebc3d64f1f5d4e6a572c202bc0b6e02004d2b613",
-		read:   companyExportRead,
+		digest: "7ad43673ddd76dc8ac1a23f44d99b7f66f5d15444e98b8a24190e7d83ce63d09",
+		read:   keptHomesRead,
 	},
 	{
 		file: settleGo, name: "runValue",
@@ -4515,8 +4539,8 @@ var mirrored = []mirror{
 		file: natsObjGo, name: "open",
 		against: bootWindows,
 		decides: "the nats bucket is looked up, created and read back, then bound, under the window it is handed",
-		digest:  "1d6e335caa55e728f02f1ea608614de66bb14137924996d2026807b5171c546b",
-		read:    oneWindowRead,
+		digest:  "54b1d21b8767d9991e4a65a23bb9b0c741883aee2cfdd4fe1bd6a1b025bdd41a",
+		read:    objectBuffersRead,
 	},
 	{
 		file: natsObjGo, name: "lookupBucket",

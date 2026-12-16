@@ -50,9 +50,9 @@ func TestSeatPodProviders(t *testing.T) {
 			name: "a bundled login in a phase of a seat in a pool",
 			mutate: func(in *Input) {
 				bundled(in)
-				seatNamed(in, seatDee).Spec.LLM.Judge = chain(providerClaudeCode)
+				seatNamed(in, seatDee).Spec.LLM.Review = chain(providerClaudeCode)
 			},
-			want: []string{"Seat/dee spec.llm.judge[0].name HarnessAuthNotPortable"},
+			want: []string{"Seat/dee spec.llm.review[0].name HarnessAuthNotPortable"},
 		},
 		{
 			// Every phase runs on the default chain; the seat is refused

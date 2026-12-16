@@ -14,6 +14,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
+	storagev1 "k8s.io/api/storage/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -201,7 +202,7 @@ var _ = Describe("A Company's box pods", func() {
 		Expect(metav1.IsControlledBy(binding, got)).To(BeTrue())
 		shape := &corev1.ConfigMap{}
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: boxShapeName}, shape)).To(Succeed())
-		Expect(shape.Data).To(Equal(render.BoxShape(class, serviceAccountName(got))))
+		Expect(shape.Data).To(Equal(render.BoxShape(class, serviceAccountName(got), false)))
 		Expect(shape.Data).To(HaveKeyWithValue(render.BoxShapeEngine, serviceAccountName(got)))
 		Expect(metav1.IsControlledBy(shape, got)).To(BeTrue())
 		quota := quotaOf()
@@ -254,6 +255,83 @@ var _ = Describe("A Company's box pods", func() {
 
 	// Mutation: bind the engine as soon as the shape is written, or wait
 	// again once the engine is bound, and this fails.
+	// Mutation: name the homes' class in the shape or the document before it
+	// is found fit, count the data claims of the class twice, or keep the
+	// homes' quota and condition once the class drops its homes, and this
+	// fails.
+	It("keeps the homes' quota, and names their class to the engine only while it binds at the first pod and deletes what it releases", func() {
+		wait, now := storagev1.VolumeBindingWaitForFirstConsumer, storagev1.VolumeBindingImmediate
+		reclaim := corev1.PersistentVolumeReclaimDelete
+		fits := &storagev1.StorageClass{Name: namespace + "-homes", Provisioner: testProvisioner,
+			VolumeBindingMode: &wait, ReclaimPolicy: &reclaim}
+		early := &storagev1.StorageClass{Name: namespace + "-early", Provisioner: testProvisioner,
+			VolumeBindingMode: &now, ReclaimPolicy: &reclaim}
+		for _, sc := range []*storagev1.StorageClass{fits, early} {
+			Expect(k8sClient.Create(ctx, sc)).To(Succeed())
+			DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, sc))).To(Succeed()) })
+		}
+		// The data volume of the homes' class, made before the homes' quota
+		// exists: envtest computes no quota's usage, so its admission would
+		// refuse a claim made after.
+		data := &corev1.PersistentVolumeClaim{Namespace: namespace, Name: dataVolume + "-" + boxedCompany + "-data-0",
+			Spec: corev1.PersistentVolumeClaimSpec{StorageClassName: &fits.Name,
+				AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce},
+				Resources: corev1.VolumeResourceRequirements{
+					Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("16Gi")}}}}
+		Expect(k8sClient.Create(ctx, data)).To(Succeed())
+		class := boxedClass(func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.Data.Storage.StorageClassName = fits.Name
+			c.Spec.BoxPods.Homes = crewletaiv1alpha1.BoxHomes{StorageClassName: early.Name}
+		})
+		homesKept := func(c *crewletaiv1alpha1.Company) *metav1.Condition {
+			GinkgoHelper()
+			condition := meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionBoxHomesKept)
+			Expect(condition).NotTo(BeNil(), "the Company has no BoxHomesKept condition")
+			return condition
+		}
+		shapeOf := func() map[string]string {
+			GinkgoHelper()
+			shape := &corev1.ConfigMap{}
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: boxShapeName}, shape)).To(Succeed())
+			return shape.Data
+		}
+		homesQuota := func() corev1.ResourceList {
+			GinkgoHelper()
+			quota := &corev1.ResourceQuota{}
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: boxHomesQuotaName}, quota)).To(Succeed())
+			Expect(quota.Spec.Scopes).To(BeEmpty())
+			return quota.Spec.Hard
+		}
+
+		got := reconciled(company(class.Name))
+		Expect(homesKept(got).Status).To(Equal(metav1.ConditionFalse))
+		Expect(homesKept(got).Reason).To(Equal(crewletaiv1alpha1.ReasonStorageClassBindsEarly))
+		Expect(shapeOf()).To(HaveKeyWithValue(render.BoxShapeHomeClass, ""))
+		Expect(homesQuota()).To(Equal(corev1.ResourceList{
+			corev1.ResourceName(early.Name + storageClassClaims): resource.MustParse("8")}))
+
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(class), class)).To(Succeed())
+		class.Spec.BoxPods.Homes.StorageClassName = fits.Name
+		Expect(k8sClient.Update(ctx, class)).To(Succeed())
+		got = reconciled(got)
+		Expect(homesKept(got).Status).To(Equal(metav1.ConditionTrue))
+		Expect(homesKept(got).Reason).To(Equal(crewletaiv1alpha1.ReasonStorageClassFits))
+		Expect(shapeOf()).To(HaveKeyWithValue(render.BoxShapeHomeClass, fits.Name))
+		Expect(shapeOf()).To(HaveKeyWithValue(render.BoxShapeHomeSize, "10737418240"))
+		Expect(homesQuota()).To(Equal(corev1.ResourceList{
+			corev1.ResourceName(fits.Name + storageClassClaims): resource.MustParse("9")}),
+			"the homes' quota leaves the data volume of the class no room")
+
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(class), class)).To(Succeed())
+		class.Spec.BoxPods.Homes = crewletaiv1alpha1.BoxHomes{}
+		Expect(k8sClient.Update(ctx, class)).To(Succeed())
+		got = reconciled(got)
+		Expect(meta.FindStatusCondition(got.Status.Conditions, crewletaiv1alpha1.ConditionBoxHomesKept)).To(BeNil())
+		Expect(shapeOf()).To(HaveKeyWithValue(render.BoxShapeHomeClass, ""))
+		err := k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: boxHomesQuotaName}, &corev1.ResourceQuota{})
+		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the homes' quota outlives the class's homes")
+	})
+
 	It("binds the engine only once the box shape has settled, and never waits again once it is bound", func() {
 		class := boxedClass()
 		c := company(class.Name)

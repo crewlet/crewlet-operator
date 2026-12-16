@@ -191,7 +191,7 @@ Secret is up to you: a person with `kubectl`, External Secrets, or a control
 plane after a vendor's install flow only it knows about.
 
 `Company.spec.engineConfig` passes engine tuning through as written, one
-entry per top-level key of the document (`turn_engine`, `learning`,
+entry per top-level key of the document (`turn_engine`, `scheduling`,
 `notification_rate_limit`, ...). The API server refuses an entry for any key
 another field or object owns, and an entry for `code`; those are the only
 blocks that hold credentials, so engineConfig can never carry one.

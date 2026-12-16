@@ -480,10 +480,9 @@ type slackDoc struct {
 }
 
 type statusPhrasesDoc struct {
-	Onboarding []string `json:"onboarding,omitempty"`
-	Execute    []string `json:"execute,omitempty"`
-	Review     []string `json:"review,omitempty"`
-	Default    []string `json:"default,omitempty"`
+	Execute []string `json:"execute,omitempty"`
+	Review  []string `json:"review,omitempty"`
+	Default []string `json:"default,omitempty"`
 }
 
 type githubDoc struct {
@@ -610,10 +609,8 @@ type roleDoc struct {
 	Responsibilities     []string                     `json:"responsibilities,omitempty"`
 	BehavioralGuidelines []string                     `json:"behavioral_guidelines,omitempty"`
 	Manages              []string                     `json:"manages,omitempty"`
-	Workers              []string                     `json:"workers,omitempty"`
 	TokenBudget          tokenBudgetDoc               `json:"token_budget,omitzero"`
 	LLM                  phaseLLMDoc                  `json:"llm,omitzero"`
-	LearningEnabled      *bool                        `json:"learning_enabled,omitempty"`
 	MCPEnv               map[string]map[string]string `json:"mcp_env,omitempty"`
 	MCPLimits            map[string]mcpLimitDoc       `json:"mcp_limits,omitempty"`
 	Sandbox              *roleSandboxDoc              `json:"sandbox,omitempty"`
@@ -642,11 +639,9 @@ type scheduleDoc struct {
 // mapping is always used, even for a default chain alone, so that the shape
 // of the document does not depend on how many phases a Seat sets.
 type phaseLLMDoc struct {
-	Default  []string `json:"default,omitempty"`
-	Review   []string `json:"review,omitempty"`
-	Subagent []string `json:"subagent,omitempty"`
-	Judge    []string `json:"judge,omitempty"`
-	Triage   []string `json:"triage,omitempty"`
+	Default []string `json:"default,omitempty"`
+	Review  []string `json:"review,omitempty"`
+	Triage  []string `json:"triage,omitempty"`
 }
 
 type roleSandboxDoc struct {
