@@ -794,9 +794,10 @@ func Source(t T) string {
 	version := Version(t)
 	cmd := exec.Command("go", "mod", "download", "-json", Module+"@"+version)
 	// Outside any module, so that no go.mod or go.work of the caller's
-	// decides what is downloaded.
+	// decides what is downloaded. GOTOOLCHAIN=auto as `make crewlet` sets it:
+	// a Go held to its own version refuses a module that asks for a newer one.
 	cmd.Dir = t.TempDir()
-	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=", "GOPRIVATE="+GoPrivate(t))
+	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=", "GOTOOLCHAIN=auto", "GOPRIVATE="+GoPrivate(t))
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	runErr := cmd.Run()

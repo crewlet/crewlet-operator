@@ -466,6 +466,10 @@ kustomize: $(LOCALBIN) ## Download kustomize locally if necessary.
 # through the proxy: the operator always builds an unreleased engine commit,
 # which the public proxy may not have fetched yet, and then answers "fetch
 # timed out" for it. enginetest.Source reads the source the same way.
+#
+# GOTOOLCHAIN=auto builds the engine with the Go its own go.mod asks for, which
+# may be newer than this module's. CI's setup-go exports GOTOOLCHAIN=local,
+# under which go install refuses such an engine.
 CREWLET_MODULE := github.com/crewlet/crewlet
 .PHONY: crewlet
 crewlet: $(LOCALBIN) ## Install the Crewlet engine every suite runs into bin/crewlet: CREWLET_IMG's commit, or CREWLET_VERSION.
@@ -484,7 +488,7 @@ crewlet: $(LOCALBIN) ## Install the Crewlet engine every suite runs into bin/cre
 		echo "Installing $(CREWLET_MODULE)/cmd/crewlet@$$version"; \
 		installed="$$(mktemp -d "$(LOCALBIN)/.crewlet.XXXXXX")"; \
 		trap 'rm -rf "$$installed"' EXIT; \
-		GOBIN="$$installed" go install "$(CREWLET_MODULE)/cmd/crewlet@$$version"; \
+		GOTOOLCHAIN=auto GOBIN="$$installed" go install "$(CREWLET_MODULE)/cmd/crewlet@$$version"; \
 		rm -f "$(CREWLET)"-v*; \
 		mv "$$installed/crewlet" "$(CREWLET)-$$version"; \
 	fi; \
