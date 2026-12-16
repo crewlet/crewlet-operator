@@ -190,7 +190,8 @@ spec:
                   provider, its executor run included. In the engine's pod the harness does
                   not get the engine's environment: it gets the part Crewlet's
                   allowlist names, such as PATH and the TLS and proxy variables, and the
-                  variables the harness's Crewlet profile passes through, with a HOME, a
+                  variables the harness's Crewlet profile passes through, such as
+                  AntigravityCLI's GOOGLE_CLOUD_PROJECT, with a HOME, a
                   TMPDIR and XDG directories of its seat's own rather than the engine's.
                   So a variable the harness needs beyond that is given here, such as the
                   address of a gateway a harness reads from its environment (ClaudeCode's

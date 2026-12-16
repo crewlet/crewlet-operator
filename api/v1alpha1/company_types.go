@@ -1257,7 +1257,8 @@ type CompanyRuntime struct {
 	// not that of the processes it starts: a Stdio tool server is handed only
 	// the part Crewlet's allowlist names, such as PATH and the TLS and proxy
 	// variables, a harness that part and the variables its Crewlet profile
-	// passes through, and a seat's executor run that part alone
+	// passes through, such as AntigravityCLI's GOOGLE_CLOUD_PROJECT, and a
+	// seat's executor run that part alone
 	// (the allowlist: PATH, the locale, TERM, TZ, the TLS trust and proxy
 	// variables), its TZ set to the zone Crewlet reads a limit's reset in
 	// (UTC where TZ names no zone it knows). So a variable a tool server
