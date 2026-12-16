@@ -88,12 +88,7 @@ func TestLLMProviderWebToolsValidation(t *testing.T) {
 		// agent file without WebSearch and FetchURL). Mutation: drop
 		// 'KimiCode' from the webTools rule, and the API server refuses this.
 		{name: "web denied on Kimi Code is accepted", mutate: stance(v1.HarnessKimiCode, v1.HarnessWebToolsDenied)},
-		{name: "web allowed on Gemini CLI is accepted", mutate: stance(v1.HarnessGeminiCLI, v1.HarnessWebToolsAllowed)},
-		{
-			name:   "web denied on Gemini CLI is refused",
-			mutate: stance(v1.HarnessGeminiCLI, v1.HarnessWebToolsDenied),
-			want:   msgWebTools,
-		},
+		{name: "web allowed on Grok is accepted", mutate: stance(v1.HarnessGrok, v1.HarnessWebToolsAllowed)},
 		// Crewlet's antigravity-cli profile says its harness has no web tool
 		// (no_web_tools). Mutation: drop 'AntigravityCLI' from the webTools
 		// rule, and the API server refuses this.
@@ -160,7 +155,7 @@ func TestLLMProviderEffortValidation(t *testing.T) {
 		{name: "max on OpenCode is accepted", mutate: openCode("max")},
 		{name: "ultra on OpenCode is refused", mutate: openCode("ultra"), want: msgEffort},
 		{name: "persistent on OpenCode is refused", mutate: openCode("persistent"), want: msgEffort},
-		{name: "any level on Gemini CLI is refused", mutate: effort(v1.HarnessGeminiCLI, "high"), want: msgEffort},
+		{name: "any level on Qwen Code is refused", mutate: effort(v1.HarnessQwenCode, "high"), want: msgEffort},
 		// Mutation: drop the AntigravityCLI clause from the effort rule, and
 		// the API server refuses the first case.
 		{name: "none on Antigravity CLI is accepted", mutate: effort(v1.HarnessAntigravityCLI, "none")},
@@ -278,22 +273,6 @@ func TestLLMProviderSignInValidation(t *testing.T) {
 				p.Spec.Model = modelViaAnthropic
 				p.Spec.Harness = v1.HarnessOpenCode
 				p.Spec.Auth = v1.HarnessAuth{CredentialBundleSecretRef: secretKey("opencode", "bundle")}
-			},
-		},
-		{
-			name: "Gemini CLI on its key is accepted",
-			mutate: func(p *v1.LLMProvider) {
-				p.Spec.Harness = v1.HarnessGeminiCLI
-				p.Spec.Model = modelGemini
-				p.Spec.Auth = metered
-			},
-		},
-		{
-			name: "Gemini CLI on an exported login is accepted",
-			mutate: func(p *v1.LLMProvider) {
-				p.Spec.Harness = v1.HarnessGeminiCLI
-				p.Spec.Model = modelGemini
-				p.Spec.Auth = v1.HarnessAuth{CredentialBundleSecretRef: secretKey("gemini", "bundle")}
 			},
 		},
 		{
@@ -725,8 +704,8 @@ func TestLLMProviderSignInValidation(t *testing.T) {
 	)
 	// Under Subscription Crewlet sets, after env, what points a harness that picks
 	// its sign-in from its environment at the login its seat's home holds
-	// (GeminiCLI's GOOGLE_GENAI_USE_GCA, AntigravityCLI's AGY_ADC_AUTH), so it refuses that variable in env
-	// there; under APIKey it sets nothing, and the variable is the operator's.
+	// (AntigravityCLI's AGY_ADC_AUTH), so it refuses that variable in env there; under APIKey
+	// it sets nothing, and the variable is the operator's.
 	for harness, variables := range subscriptionEnv {
 		for _, variable := range variables {
 			cases = append(cases,

@@ -153,11 +153,11 @@ the Seat as `Applied=False Invalid`.
 
 Every agent seat's executor is its harness's own run in a box, signed in
 by the provider the launch picked: the first of its executor chain that
-drives `ClaudeCode`, `Codex`, `GeminiCLI`, `QwenCode`, `OpenCode`, `Copilot`, `Grok`, `MuseCode`, `KimiCode`, `Hermes`, `Pi` or `AntigravityCLI`,
+drives `ClaudeCode`, `Codex`, `QwenCode`, `OpenCode`, `Copilot`, `Grok`, `MuseCode`, `KimiCode`, `Hermes`, `Pi` or `AntigravityCLI`,
 an `LLMProvider` or a platform provider ([Where a seat's executor runs](harnesses.md#where-a-seats-executor-runs)).
 The engine hands the run the provider's headless token or its
 `auth.apiKeySecretRef` key, under the variable its harness reads
-(`CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`, `CODEX_API_KEY`, GeminiCLI's and
+(`CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`, `CODEX_API_KEY`,
 AntigravityCLI's `GEMINI_API_KEY`,
 QwenCode's `OPENAI_API_KEY`, `COPILOT_GITHUB_TOKEN`, `XAI_API_KEY`, `META_API_KEY`,
 `KIMI_MODEL_API_KEY`), and the provider's whole

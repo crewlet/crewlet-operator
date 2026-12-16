@@ -45,9 +45,6 @@ const (
 // modelCopilot is the model the Copilot cases name, in Copilot's own grammar.
 const modelCopilot = "claude-sonnet-4.5"
 
-// modelGemini is the model the GeminiCLI cases name, in Gemini CLI's own grammar.
-const modelGemini = "gemini-2.5-pro"
-
 // modelAntigravity is the model the AntigravityCLI cases name, as agy's --model
 // takes it.
 const modelAntigravity = "gemini-3.6-flash"
@@ -82,7 +79,6 @@ type harnessVariable struct{ headless, key string }
 var harnessVariables = map[v1.Harness]harnessVariable{
 	v1.HarnessClaudeCode:     {headless: "CLAUDE_CODE_OAUTH_TOKEN", key: envAnthropicKey},
 	v1.HarnessCodex:          {key: "CODEX_API_KEY"},
-	v1.HarnessGeminiCLI:      {key: "GEMINI_API_KEY"},
 	v1.HarnessQwenCode:       {key: envOpenAIKey},
 	v1.HarnessCopilot:        {key: "COPILOT_GITHUB_TOKEN"},
 	v1.HarnessGrok:           {key: "XAI_API_KEY"},
@@ -134,7 +130,6 @@ var (
 // profiles and fails while this copy, which the rule's cases are built from,
 // differs.
 var subscriptionEnv = map[v1.Harness][]string{
-	v1.HarnessGeminiCLI:      {"GOOGLE_GENAI_USE_GCA"},
 	v1.HarnessAntigravityCLI: {"AGY_ADC_AUTH"},
 }
 
@@ -150,8 +145,7 @@ var signInEnv = map[v1.Harness][]string{
 		"CLAUDE_CODE_USE_ANTHROPIC_AWS", "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
 		"CLAUDE_CODE_USE_MANTLE", "CLAUDE_CODE_USE_GATEWAY",
 	},
-	v1.HarnessGeminiCLI: {"GOOGLE_GENAI_USE_VERTEXAI"},
-	v1.HarnessCopilot:   {"GH_TOKEN", "GITHUB_TOKEN"},
+	v1.HarnessCopilot: {"GH_TOKEN", "GITHUB_TOKEN"},
 }
 
 // The kinds the tests that apply manifests treat specially.

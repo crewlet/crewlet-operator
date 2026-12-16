@@ -3227,7 +3227,7 @@ spec:
                     volume under /var/lib/crewlet/llm-harness-platform/<name>, apart from every
                     tenant's loginName.
 
-                    A ClaudeCode, Codex, GeminiCLI, QwenCode, OpenCode, Copilot,
+                    A ClaudeCode, Codex, QwenCode, OpenCode, Copilot,
                     Grok, MuseCode, KimiCode, Hermes, Pi or AntigravityCLI platform provider may also be the member a seat's
                     executor launches on, its harness's own run, on the tenant's engine pod
                     that holds the seat: its key is then in that pod, where the tenant reads it already.
@@ -3374,14 +3374,13 @@ spec:
                         that runs the model. The model is written as this harness reads it, and a seat's executor
                         run on the provider is handed it unchanged: OpenCode reads
                         `<provider>/<model>`, such as `anthropic/claude-sonnet-5`. Only
-                        ClaudeCode, Codex, GeminiCLI, QwenCode, OpenCode, Copilot,
+                        ClaudeCode, Codex, QwenCode, OpenCode, Copilot,
                         Grok, MuseCode, KimiCode, Hermes, Pi and AntigravityCLI run a seat's executor; every harness serves a seat's
                         other phases. Crewlet's `harness`
                         (providers.llm.<name>.harness).
                       enum:
                       - ClaudeCode
                       - Codex
-                      - GeminiCLI
                       - QwenCode
                       - OpenCode
                       - Copilot
@@ -3504,16 +3503,15 @@ spec:
                   - fieldPath: .auth
                     message: 'auth mode Env takes a harness Crewlet signs in from
                       its env: ClaudeCode, by a gateway''s token or a cloud provider''s
-                      switch, GeminiCLI, by Vertex AI''s switch, Copilot, by a GitHub
-                      token, and Hermes, Pi or OpenCode, by their model provider''s
-                      key. Crewlet''s profiles for every other harness name no variable
-                      that signs it in from env (sign_in_env) and read no model provider''s
-                      key from it (env_sign_in), so the provider would sign in to
-                      nothing, and Crewlet refuses the document: sign it in with auth
-                      mode APIKey'
+                      switch, Copilot, by a GitHub token, and Hermes, Pi or OpenCode,
+                      by their model provider''s key. Crewlet''s profiles for every
+                      other harness name no variable that signs it in from env (sign_in_env)
+                      and read no model provider''s key from it (env_sign_in), so
+                      the provider would sign in to nothing, and Crewlet refuses the
+                      document: sign it in with auth mode APIKey'
                     rule: '!has(self.auth) || !has(self.auth.mode) || self.auth.mode
-                      != ''Env'' || self.harness in [''ClaudeCode'', ''GeminiCLI'',
-                      ''Copilot'', ''Hermes'', ''Pi'', ''OpenCode'']'
+                      != ''Env'' || self.harness in [''ClaudeCode'', ''Copilot'',
+                      ''Hermes'', ''Pi'', ''OpenCode'']'
                   - fieldPath: .env
                     message: 'auth mode Env signs the harness in with env alone, and
                       env sets nothing that signs it in, so the provider would sign
@@ -3522,65 +3520,59 @@ spec:
                       CLAUDE_CODE_USE_FOUNDRY, CLAUDE_CODE_USE_ANTHROPIC_AWS, CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD,
                       CLAUDE_CODE_USE_MANTLE or CLAUDE_CODE_USE_GATEWAY, with the
                       gateway''s address or the cloud provider''s credentials beside
-                      it, GeminiCLI GOOGLE_GENAI_USE_VERTEXAI, with its project and
-                      key beside it, Copilot a GitHub token in GH_TOKEN or GITHUB_TOKEN,
-                      and Hermes, Pi or OpenCode their model provider''s key under
-                      a name Crewlet reads as a credential, one of whose parts between
-                      underscores is, in any case, KEY, KEYS, APIKEY, ACCESSKEY, SECRETKEY,
-                      TOKEN, SECRET, PASSWORD, PASSWD, CREDENTIAL, CREDENTIALS, AUTH,
-                      OAUTH or PAT (such as OPENROUTER_API_KEY)'
+                      it, Copilot a GitHub token in GH_TOKEN or GITHUB_TOKEN, and
+                      Hermes, Pi or OpenCode their model provider''s key under a name
+                      Crewlet reads as a credential, one of whose parts between underscores
+                      is, in any case, KEY, KEYS, APIKEY, ACCESSKEY, SECRETKEY, TOKEN,
+                      SECRET, PASSWORD, PASSWD, CREDENTIAL, CREDENTIALS, AUTH, OAUTH
+                      or PAT (such as OPENROUTER_API_KEY)'
                     rule: '!has(self.auth) || !has(self.auth.mode) || self.auth.mode
-                      != ''Env'' || !(self.harness in [''ClaudeCode'', ''GeminiCLI'',
-                      ''Copilot'', ''Hermes'', ''Pi'', ''OpenCode'']) || (has(self.env)
-                      && self.env.exists(e, (self.harness == ''ClaudeCode'' && e.name
-                      in [''ANTHROPIC_AUTH_TOKEN'', ''CLAUDE_CODE_USE_BEDROCK'', ''CLAUDE_CODE_USE_VERTEX'',
-                      ''CLAUDE_CODE_USE_FOUNDRY'', ''CLAUDE_CODE_USE_ANTHROPIC_AWS'',
-                      ''CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD'', ''CLAUDE_CODE_USE_MANTLE'',
-                      ''CLAUDE_CODE_USE_GATEWAY'']) || (self.harness == ''GeminiCLI''
-                      && e.name == ''GOOGLE_GENAI_USE_VERTEXAI'') || (self.harness
-                      == ''Copilot'' && e.name in [''GH_TOKEN'', ''GITHUB_TOKEN''])
+                      != ''Env'' || !(self.harness in [''ClaudeCode'', ''Copilot'',
+                      ''Hermes'', ''Pi'', ''OpenCode'']) || (has(self.env) && self.env.exists(e,
+                      (self.harness == ''ClaudeCode'' && e.name in [''ANTHROPIC_AUTH_TOKEN'',
+                      ''CLAUDE_CODE_USE_BEDROCK'', ''CLAUDE_CODE_USE_VERTEX'', ''CLAUDE_CODE_USE_FOUNDRY'',
+                      ''CLAUDE_CODE_USE_ANTHROPIC_AWS'', ''CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD'',
+                      ''CLAUDE_CODE_USE_MANTLE'', ''CLAUDE_CODE_USE_GATEWAY'']) ||
+                      (self.harness == ''Copilot'' && e.name in [''GH_TOKEN'', ''GITHUB_TOKEN''])
                       || (self.harness in [''Hermes'', ''Pi'', ''OpenCode''] && e.name.matches(''(?i)(^|[^A-Za-z0-9])(KEY|KEYS|APIKEY|ACCESSKEY|SECRETKEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|CREDENTIALS|AUTH|OAUTH|PAT)([^A-Za-z0-9]|$)''))))'
                   - fieldPath: .env
                     message: 'env may set a variable that signs the harness in from
                       env (ClaudeCode''s ANTHROPIC_AUTH_TOKEN, CLAUDE_CODE_USE_BEDROCK,
                       CLAUDE_CODE_USE_VERTEX, CLAUDE_CODE_USE_FOUNDRY, CLAUDE_CODE_USE_ANTHROPIC_AWS,
                       CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD, CLAUDE_CODE_USE_MANTLE
-                      and CLAUDE_CODE_USE_GATEWAY, GeminiCLI''s GOOGLE_GENAI_USE_VERTEXAI,
-                      and Copilot''s GH_TOKEN and GITHUB_TOKEN) only under auth mode
-                      Env: Subscription and APIKey hand the harness a credential of
-                      their own beside it, which the harness then ranks by rules of
-                      its own, so Crewlet refuses the document. Set auth mode Env,
-                      so that env is the provider''s one sign-in'
+                      and CLAUDE_CODE_USE_GATEWAY, and Copilot''s GH_TOKEN and GITHUB_TOKEN)
+                      only under auth mode Env: Subscription and APIKey hand the harness
+                      a credential of their own beside it, which the harness then
+                      ranks by rules of its own, so Crewlet refuses the document.
+                      Set auth mode Env, so that env is the provider''s one sign-in'
                     rule: (has(self.auth) && has(self.auth.mode) && self.auth.mode
                       == 'Env') || !has(self.env) || !self.env.exists(e, (self.harness
                       == 'ClaudeCode' && e.name in ['ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK',
                       'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY', 'CLAUDE_CODE_USE_ANTHROPIC_AWS',
                       'CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD', 'CLAUDE_CODE_USE_MANTLE',
-                      'CLAUDE_CODE_USE_GATEWAY']) || (self.harness == 'GeminiCLI'
-                      && e.name == 'GOOGLE_GENAI_USE_VERTEXAI') || (self.harness ==
-                      'Copilot' && e.name in ['GH_TOKEN', 'GITHUB_TOKEN']))
+                      'CLAUDE_CODE_USE_GATEWAY']) || (self.harness == 'Copilot' &&
+                      e.name in ['GH_TOKEN', 'GITHUB_TOKEN']))
                   - message: 'auth mode APIKey takes a harness Crewlet hands a key
-                      to: ClaudeCode, Codex, GeminiCLI, QwenCode, Copilot, Grok, MuseCode,
-                      KimiCode or AntigravityCLI. Crewlet''s profiles for OpenCode,
-                      Hermes and Pi name no key variable: give them their model provider''s
+                      to: ClaudeCode, Codex, QwenCode, Copilot, Grok, MuseCode, KimiCode
+                      or AntigravityCLI. Crewlet''s profiles for OpenCode, Hermes
+                      and Pi name no key variable: give them their model provider''s
                       key in env under mode Subscription'
                     rule: '!has(self.auth) || !has(self.auth.mode) || self.auth.mode
                       != ''APIKey'' || self.harness in [''ClaudeCode'', ''Codex'',
-                      ''GeminiCLI'', ''QwenCode'', ''Copilot'', ''Grok'', ''MuseCode'',
-                      ''KimiCode'', ''AntigravityCLI'']'
+                      ''QwenCode'', ''Copilot'', ''Grok'', ''MuseCode'', ''KimiCode'',
+                      ''AntigravityCLI'']'
                   - fieldPath: .env
                     message: 'env may not set the harness''s own token or key variable
                       (ClaudeCode''s CLAUDE_CODE_OAUTH_TOKEN and ANTHROPIC_API_KEY,
-                      Codex''s CODEX_API_KEY, GeminiCLI''s GEMINI_API_KEY, QwenCode''s
-                      OPENAI_API_KEY, Copilot''s COPILOT_GITHUB_TOKEN, Grok''s XAI_API_KEY,
-                      MuseCode''s META_API_KEY, KimiCode''s KIMI_MODEL_API_KEY, AntigravityCLI''s
-                      GEMINI_API_KEY): Crewlet''s auth owns it, and whether a value
-                      in env reaches the harness would turn on the auth mode. Give
-                      the key as auth.apiKeySecretRef with auth mode APIKey'
+                      Codex''s CODEX_API_KEY, QwenCode''s OPENAI_API_KEY, Copilot''s
+                      COPILOT_GITHUB_TOKEN, Grok''s XAI_API_KEY, MuseCode''s META_API_KEY,
+                      KimiCode''s KIMI_MODEL_API_KEY, AntigravityCLI''s GEMINI_API_KEY):
+                      Crewlet''s auth owns it, and whether a value in env reaches
+                      the harness would turn on the auth mode. Give the key as auth.apiKeySecretRef
+                      with auth mode APIKey'
                     rule: '!has(self.env) || !self.env.exists(e, (self.harness ==
                       ''ClaudeCode'' && e.name in [''CLAUDE_CODE_OAUTH_TOKEN'', ''ANTHROPIC_API_KEY''])
                       || (self.harness == ''Codex'' && e.name == ''CODEX_API_KEY'')
-                      || (self.harness == ''GeminiCLI'' && e.name == ''GEMINI_API_KEY'')
                       || (self.harness == ''QwenCode'' && e.name == ''OPENAI_API_KEY'')
                       || (self.harness == ''Copilot'' && e.name == ''COPILOT_GITHUB_TOKEN'')
                       || (self.harness == ''Grok'' && e.name == ''XAI_API_KEY'') ||
@@ -3649,8 +3641,8 @@ spec:
                       minimal, low, medium, high, xhigh or max on MuseCode; low, medium,
                       high, xhigh or max on KimiCode; off, minimal, low, medium, high,
                       xhigh or max on Pi; none, low, medium, high, xhigh or max on
-                      AntigravityCLI. GeminiCLI and QwenCode have no setting Crewlet
-                      passes, and Crewlet refuses it'
+                      AntigravityCLI. QwenCode has no setting Crewlet passes, and
+                      Crewlet refuses it'
                     rule: '!has(self.effort) || (self.harness == ''ClaudeCode'' &&
                       self.effort in [''low'', ''medium'', ''high'', ''xhigh'', ''max''])
                       || (self.harness == ''Codex'' && self.effort in [''none'', ''minimal'',
@@ -4732,8 +4724,8 @@ spec:
                           the engine's environment, not that of the processes it starts: a Stdio
                           tool server is handed only the part Crewlet's allowlist names, such as
                           PATH and the TLS and proxy variables, a harness that part and the
-                          variables its Crewlet profile passes through, such as GeminiCLI's
-                          GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION, and a seat's executor
+                          variables its Crewlet profile passes through, such as
+                          AntigravityCLI's GOOGLE_CLOUD_PROJECT, and a seat's executor
                           run that part alone (the allowlist: PATH, the locale, TERM, TZ, the
                           TLS trust and proxy variables), its TZ set to the zone Crewlet reads
                           a limit's reset in (UTC where TZ names no zone it knows). So a

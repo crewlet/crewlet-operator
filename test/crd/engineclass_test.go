@@ -1427,8 +1427,7 @@ func TestPlatformLLMProviders(t *testing.T) {
 		{
 			name: "a platform provider with web denied on a harness with no web denial is refused",
 			mutate: platform(func(p *v1.PlatformLLMProvider) {
-				p.Harness = v1.HarnessGeminiCLI
-				p.Model = modelGemini
+				p.Harness = v1.HarnessGrok
 				p.WebTools = v1.HarnessWebToolsDenied
 			}),
 			want: msgWebTools,
