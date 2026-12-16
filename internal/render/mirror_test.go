@@ -1433,13 +1433,6 @@ const (
 	// more, its spends, inside the same boot window, reserving nothing. No
 	// request is added, so no window moves.
 	storeClockRead = "v0.1.1-0.20261211230501-9d3bd4a96956"
-	// spendGapRead is crewlet/crewlet#2682's engine, read at the head of its
-	// branch (78d061927c), where a run's spend that could not be read whole is
-	// marked: a lost job whose box could not be read publishes its launch with
-	// its spend unknown, rather than leaving it unrecorded as if it spent
-	// nothing. (*Coordinator).carryOnLost moved by that alone, and its decides
-	// names it; what it ends of a direct run (directRunEnds) is unchanged.
-	spendGapRead = "v0.1.1-0.20261215134540-78d061927c0f"
 	// fleetFloorRead is crewlet/crewlet#2624's engine, read at the head of its
 	// branch (f3822d9081), where a history question is asked at one reading
 	// of the fleet's time: the fleet reader armHistory builds takes the
@@ -1530,14 +1523,6 @@ const (
 	// memory sync gone, no read the engine makes follows a metered link
 	// (Timing.Following), as LookupBudget's row now says.
 	noSeatMemoryRead = "v0.1.1-0.20261215004236-78f220d39fb3"
-	// harnessMemoryRead is crewlet's 18519e57e2, crewlet/crewlet#2612's P2a,
-	// where (*agentLauncher).launch hands its request the seat's own harness
-	// memory, read off the executor log through the estate router as any
-	// node reads it, and the authors that woke the turn. A failed read
-	// restores nothing and the launch goes on, so no store the operator
-	// renders becomes a launch's prerequisite, and the member, cell, bridge,
-	// environment and login a launch decides do not move.
-	harnessMemoryRead = "v0.1.1-0.20261215070155-18519e57e2dd"
 	// keptHomesRead is crewlet/crewlet#2684's engine, read at the head of its
 	// branch, where a kubernetes box's home is kept on a claim of
 	// providers.sandbox.kubernetes.storage_class:
@@ -1560,6 +1545,14 @@ const (
 	//     lead and listed only by the fleet's kept_homes maintenance job,
 	//     never by a boot. No boot window the operator counts moves.
 	keptHomesRead = "v0.1.1-0.20261215203029-ae0cc0e66908"
+	// subagentsDroppedRead is crewlet/crewlet#2608's engine, read at the head
+	// of its branch (c20bb54d3d), where the engine's own sub-agents are gone
+	// with the bridged spend that paid for them: (*agentLauncher).launch
+	// builds the run's bridge ledger with no meter, and
+	// (*Coordinator).carryOnLost waits for the job's calls with no reread of
+	// what they cost. Both moved by that alone: what each decides is
+	// unchanged.
+	subagentsDroppedRead = "v0.1.1-0.20261216062756-c20bb54d3d88"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2571,8 +2564,8 @@ var mirrored = []mirror{
 			"run the verdict on a session it does not continue and the seat's own harness memory as the " +
 			"executor log keeps it (none where the read fails), and logs an integration credential withheld " +
 			"from a name the harness signs in by",
-		digest: "119911d4eb8618640babe75e260c3b6a447c8c23a69ffdd8ee91fe36b1901747",
-		read:   harnessMemoryRead,
+		digest: "fefbf10d1c8a670ebe5daef2f3b5674c0ecd5454ec1173cf2219dbf9d60ff985",
+		read:   subagentsDroppedRead,
 	},
 	{
 		file: "internal/sandbox/launch.go", name: "withTelemetry",
@@ -2777,8 +2770,8 @@ var mirrored = []mirror{
 			"of a job as it worked or as its pod drained, where it saved one, else the session the " +
 			"turn's conversation's last turn left where the turn has kept none of its own and its first launch " +
 			"was handed one, and a fresh session otherwise",
-		digest: "07856e008133599b08d1940d0322b16f338f2e26183a948d28bf4e7c44a8a353",
-		read:   spendGapRead,
+		digest: "31861c00ad76bb6d5128dcc7ae1eeccc9e6572063e8984e72c9220afd5939b88",
+		read:   subagentsDroppedRead,
 	},
 	{
 		file: "internal/sandbox/lost.go", name: "MaxRoundLosses",
