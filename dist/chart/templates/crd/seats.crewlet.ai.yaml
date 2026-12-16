@@ -1300,45 +1300,6 @@ spec:
                     - message: 'a fleet stands alone: name the fleet, or a chain of
                         providers'
                       rule: self.size() == 1 || self.all(a, a.kind != 'LLMFleet')
-                  subagent:
-                    description: |-
-                      subagent is the chain of the short-lived workers the seat delegates
-                      to. Crewlet's `subagent`.
-                    items:
-                      description: |-
-                        LLMProviderReference names a model provider: an LLMProvider in the
-                        referring object's namespace, a provider the EngineClass offers, or a fleet
-                        of the Company's, rendered fleet:<name>.
-                      properties:
-                        kind:
-                          default: LLMProvider
-                          description: kind is the kind of provider named.
-                          enum:
-                          - LLMProvider
-                          - PlatformLLMProvider
-                          - LLMFleet
-                          type: string
-                        name:
-                          description: |-
-                            name is the LLMProvider's metadata.name, the platform provider's
-                            name, or the fleet's name.
-                          maxLength: 253
-                          minLength: 1
-                          type: string
-                      required:
-                      - name
-                      type: object
-                    maxItems: 8
-                    minItems: 1
-                    type: array
-                    x-kubernetes-list-type: atomic
-                    x-kubernetes-validations:
-                    - message: a provider may appear only once in a chain
-                      rule: self.all(a, self.exists_one(b, b.kind == a.kind && b.name
-                        == a.name))
-                    - message: 'a fleet stands alone: name the fleet, or a chain of
-                        providers'
-                      rule: self.size() == 1 || self.all(a, a.kind != 'LLMFleet')
                   triage:
                     description: |-
                       triage is the chain of the model that decides what a message to the
@@ -2355,20 +2316,6 @@ spec:
                 required:
                 - name
                 type: object
-              workers:
-                description: |-
-                  workers narrows which of the company's delegate templates (the
-                  workers block of the Company's engineConfig) the seat may use, by the
-                  templates' names: a lowercase letter or digit, then lowercase letters,
-                  digits, '_' and '-'. Unset is every one. Crewlet's `workers`.
-                items:
-                  maxLength: 128
-                  minLength: 1
-                  pattern: ^[a-z0-9][a-z0-9_-]*$
-                  type: string
-                maxItems: 32
-                type: array
-                x-kubernetes-list-type: set
             required:
             - companyRef
             type: object
@@ -2376,12 +2323,12 @@ spec:
             - message: contact and availability apply to Human seats only
               rule: self.kind != 'Agent' || (!has(self.contact) && !has(self.availability))
             - message: 'a Human seat is never run by the engine: llm, tokenBudget,
-                workers, mcp, mcpLimits, sandbox, integrations, behavioralGuidelines,
-                project, space, placement and paused apply to Agent seats only'
+                mcp, mcpLimits, sandbox, integrations, behavioralGuidelines, project,
+                space, placement and paused apply to Agent seats only'
               rule: self.kind != 'Human' || !(has(self.llm) || has(self.tokenBudget)
-                || has(self.workers) || has(self.mcp) || has(self.mcpLimits) || has(self.sandbox)
-                || has(self.integrations) || has(self.behavioralGuidelines) || has(self.project)
-                || has(self.space) || has(self.placement) || has(self.paused))
+                || has(self.mcp) || has(self.mcpLimits) || has(self.sandbox) || has(self.integrations)
+                || has(self.behavioralGuidelines) || has(self.project) || has(self.space)
+                || has(self.placement) || has(self.paused))
             - message: 'pauseReason and stopRunning describe a pause: they apply only
                 while paused is true'
               rule: (!has(self.pauseReason) && !has(self.stopRunning)) || (has(self.paused)

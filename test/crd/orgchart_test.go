@@ -153,7 +153,6 @@ func fullAgent(s *v1.Seat) {
 	s.Spec.UnitRef = v1.LocalObjectReference{Name: unitName}
 	s.Spec.Goal = "Keep CI green."
 	s.Spec.Manages = []v1.ManagedReference{{Name: "bob"}, {Kind: v1.ManagedKindUnit, Name: "bob"}}
-	s.Spec.Workers = []string{"researcher"}
 	s.Spec.TokenBudget = v1.TokenBudget{Day: 300_000, Week: 1_000_000}
 	s.Spec.LLM = v1.SeatLLM{
 		Default: append(providers(providerName),
@@ -397,11 +396,6 @@ func TestSeatValidation(t *testing.T) {
 			want:   msgHumanForbidden,
 		},
 		{
-			name:   "workers on a human seat are refused",
-			mutate: asHuman(func(s *v1.Seat) { s.Spec.Workers = []string{"researcher"} }),
-			want:   msgHumanForbidden,
-		},
-		{
 			name:   "mcp on a human seat is refused",
 			mutate: asHuman(func(s *v1.Seat) { s.Spec.MCP = []v1.MCPCredentials{mcpCredentials(linearServer)} }),
 			want:   msgHumanForbidden,
@@ -626,11 +620,6 @@ func TestSeatValidation(t *testing.T) {
 				s.Spec.MCP = []v1.MCPCredentials{mcpCredentials(linearServer), mcpCredentials(linearServer)}
 			},
 			want: msgDuplicate,
-		},
-		{
-			name:   "a worker that is no template name is refused",
-			mutate: func(s *v1.Seat) { s.Spec.Workers = []string{"Not A Worker Key!"} },
-			want:   "spec.workers[0]",
 		},
 		{
 			name:   "a project that is not a container key is refused",

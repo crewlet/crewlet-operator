@@ -81,16 +81,6 @@ type SeatLLM struct {
 	// +kubebuilder:validation:XValidation:rule="self.size() == 1 || self.all(a, a.kind != 'LLMFleet')",message="a fleet stands alone: name the fleet, or a chain of providers"
 	Review []LLMProviderReference `json:"review,omitempty"`
 
-	// subagent is the chain of the short-lived workers the seat delegates
-	// to. Crewlet's `subagent`.
-	// +optional
-	// +listType=atomic
-	// +kubebuilder:validation:MinItems=1
-	// +kubebuilder:validation:MaxItems=8
-	// +kubebuilder:validation:XValidation:rule="self.all(a, self.exists_one(b, b.kind == a.kind && b.name == a.name))",message="a provider may appear only once in a chain"
-	// +kubebuilder:validation:XValidation:rule="self.size() == 1 || self.all(a, a.kind != 'LLMFleet')",message="a fleet stands alone: name the fleet, or a chain of providers"
-	Subagent []LLMProviderReference `json:"subagent,omitempty"`
-
 	// triage is the chain of the model that decides what a message to the
 	// seat is while one of its runs works, when it comes from somebody other
 	// than the run's requester: one bounded call that only names a label,
@@ -1527,7 +1517,7 @@ type SeatContact struct {
 // SeatSpec is one seat of a company: an AI agent or a person. It renders to
 // one entry of Crewlet's roles, nested under its unit's.
 // +kubebuilder:validation:XValidation:rule="self.kind != 'Agent' || (!has(self.contact) && !has(self.availability))",message="contact and availability apply to Human seats only"
-// +kubebuilder:validation:XValidation:rule="self.kind != 'Human' || !(has(self.llm) || has(self.tokenBudget) || has(self.workers) || has(self.mcp) || has(self.mcpLimits) || has(self.sandbox) || has(self.integrations) || has(self.behavioralGuidelines) || has(self.project) || has(self.space) || has(self.placement) || has(self.paused))",message="a Human seat is never run by the engine: llm, tokenBudget, workers, mcp, mcpLimits, sandbox, integrations, behavioralGuidelines, project, space, placement and paused apply to Agent seats only"
+// +kubebuilder:validation:XValidation:rule="self.kind != 'Human' || !(has(self.llm) || has(self.tokenBudget) || has(self.mcp) || has(self.mcpLimits) || has(self.sandbox) || has(self.integrations) || has(self.behavioralGuidelines) || has(self.project) || has(self.space) || has(self.placement) || has(self.paused))",message="a Human seat is never run by the engine: llm, tokenBudget, mcp, mcpLimits, sandbox, integrations, behavioralGuidelines, project, space, placement and paused apply to Agent seats only"
 // +kubebuilder:validation:XValidation:rule="(!has(self.pauseReason) && !has(self.stopRunning)) || (has(self.paused) && self.paused)",message="pauseReason and stopRunning describe a pause: they apply only while paused is true"
 type SeatSpec struct {
 	// companyRef names the Company this seat belongs to. Immutable.
@@ -1629,18 +1619,6 @@ type SeatSpec struct {
 	// +listMapKey=name
 	// +kubebuilder:validation:MaxItems=64
 	Manages []ManagedReference `json:"manages,omitempty"`
-
-	// workers narrows which of the company's delegate templates (the
-	// workers block of the Company's engineConfig) the seat may use, by the
-	// templates' names: a lowercase letter or digit, then lowercase letters,
-	// digits, '_' and '-'. Unset is every one. Crewlet's `workers`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=32
-	// +kubebuilder:validation:items:MinLength=1
-	// +kubebuilder:validation:items:MaxLength=128
-	// +kubebuilder:validation:items:Pattern=`^[a-z0-9][a-z0-9_-]*$`
-	Workers []string `json:"workers,omitempty"`
 
 	// tokenBudget caps the tokens this seat may spend per window, on top of
 	// the Company's caps. Crewlet refuses a window below

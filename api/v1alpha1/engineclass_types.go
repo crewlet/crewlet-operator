@@ -228,7 +228,7 @@ type DataPodSettings struct {
 	// terminationGracePeriodSeconds is how long a data pod may take to stop.
 	// The engine finishes the turn segments it runs in its own process
 	// before it exits (a seat's launch, the collection of its run, the
-	// review, a delegated worker) and puts no bound on that itself; after
+	// review) and puts no bound on that itself; after
 	// them, on a pod that runs seats, as a data pod does, its own stop can
 	// take about 141 s more, its sandbox coordinator's records among it, so
 	// Crewlet asks for a pod's longest segment plus 150 s, plus its preStop

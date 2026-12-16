@@ -69,8 +69,6 @@ roles:
     name: audit
     task: Audit last week's decisions.
   space: COS
-  workers:
-  - researcher
 - availability: Mornings only
   contact:
     atlassian_account_id: 557058:f58131cb-b67d-43c7-b30d-6b58d40bd077
@@ -207,7 +205,3 @@ units:
   space: RND
   type: division
 vision: Every coyote owns an anvil.
-workers:
-  researcher:
-    description: Finds prior art.
-    system_prompt: You search patents and summarise what you find.

@@ -73,7 +73,7 @@ roles:
     - claude-gateway
     review:
     - codex
-    subagent:
+    triage:
     - hermes
   name: builder
   placement:

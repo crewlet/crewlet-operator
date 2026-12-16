@@ -567,7 +567,7 @@ spec:
                 description: |-
                   engineConfig is passed through into the company document as written,
                   for the engine's tuning blocks that have no field here: turn_engine,
-                  scheduling, workers, skill_variables, artifacts and the
+                  scheduling, skill_variables, artifacts and the
                   notification_* settings, spelled as Crewlet spells them. Each entry is
                   one top-level key of the document and its value. The operator does not
                   interpret it; the engine validates it in the dry run before every
@@ -2022,11 +2022,10 @@ spec:
                           description: |-
                             terminationGracePeriodSeconds is how long one of the pool's pods may
                             take to stop, finishing the turn segments the engine runs in its own
-                            process (a seat's launch, the collection of its run, the review, a
-                            delegated worker): the engine puts no bound of its own on that drain,
-                            so it must cover the longest of them, and 150 s beside it for the
-                            engine's own stop after the drain, which can take about 145 s on a pod
-                            that runs seats. Beside its wait for turns the drain saves the session
+                            process (a seat's launch, the collection of its run, the review): the
+                            engine puts no bound of its own on that drain, so it must cover the
+                            longest of them, and 150 s beside it for the engine's own stop after
+                            the drain, which can take about 145 s on a pod that runs seats. Beside its wait for turns the drain saves the session
                             of each Direct run whose session moved, for at most 30 s, which the
                             longest segment holds wherever it is 30 s or more. A seat's executor
                             run is not waited for: a Direct one on the pod ends with it, and its
