@@ -165,6 +165,7 @@ func fullAgent(s *v1.Seat) {
 	}}}
 	s.Spec.Sandbox = v1.SeatSandbox{
 		MaxTurns:          new(int32(0)),
+		HoldCheckSeconds:  new(int32(3600)),
 		MaxConcurrentRuns: 4,
 		MCPServerRefs:     []v1.LocalObjectReference{{Name: "github"}},
 	}
@@ -418,6 +419,11 @@ func TestSeatValidation(t *testing.T) {
 			name:   "a negative round cap is refused",
 			mutate: func(s *v1.Seat) { s.Spec.Sandbox = v1.SeatSandbox{MaxTurns: new(int32(-1))} },
 			want:   "spec.sandbox.maxTurns in body should be greater than or equal to 0",
+		},
+		{
+			name:   "a seat's hold check under a minute is refused",
+			mutate: func(s *v1.Seat) { s.Spec.Sandbox = v1.SeatSandbox{HoldCheckSeconds: new(int32(59))} },
+			want:   "spec.sandbox.holdCheckSeconds in body should be greater than or equal to 60",
 		},
 		{
 			name:   "a sandbox with a browser is accepted",

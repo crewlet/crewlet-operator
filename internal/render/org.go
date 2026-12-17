@@ -290,6 +290,7 @@ func (r *renderer) role(at Path, s *v1alpha1.Seat) roleDoc {
 		doc.Sandbox = &roleSandboxDoc{
 			PauseTTLSeconds:   sb.PauseTTLSeconds,
 			MaxTurns:          sb.MaxTurns,
+			HoldCheckSeconds:  sb.HoldCheckSeconds,
 			MaxConcurrentRuns: setCount(sb.MaxConcurrentRuns),
 			Env:               r.seatEnv(s, sb),
 			OptionalKeys:      sortedSet(sb.OptionalKeys),

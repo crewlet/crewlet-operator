@@ -73,8 +73,8 @@ seat, a data pod or a seat pod alike. The document writes
 `local.state_dir`, and no `providers.llm` entry names a `run_in`. The
 Company's `spec.sandbox` only tunes the boxes (Crewlet's
 `host_grace_seconds`, `default_pause_ttl_seconds`, `default_max_turns`,
-`commit_attribution` and `setup`), and the API refuses an empty one, and an
-empty `Seat.spec.sandbox`, which would say nothing to Crewlet while reading
+`default_hold_check_seconds`, `commit_attribution` and `setup`), and the API
+refuses an empty one, and an empty `Seat.spec.sandbox`, which would say nothing to Crewlet while reading
 as a switch. The API refuses a setup file at an absolute path, which no box
 writes, and leaves a relative one that climbs out of the home to Crewlet,
 since how `..` resolves is no rule the API server can follow.

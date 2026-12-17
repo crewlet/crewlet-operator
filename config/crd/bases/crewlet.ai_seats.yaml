@@ -1848,6 +1848,15 @@ spec:
                     x-kubernetes-list-map-keys:
                     - name
                     x-kubernetes-list-type: map
+                  holdCheckSeconds:
+                    description: |-
+                      holdCheckSeconds is how often the seat's agent is asked again whether
+                      to keep a run open for the work its finished turn left running: no
+                      answer ends the run. Unset takes the Company's
+                      spec.sandbox.defaultHoldCheckSeconds. Crewlet's `hold_check_seconds`.
+                    format: int32
+                    minimum: 60
+                    type: integer
                   maxConcurrentRuns:
                     description: |-
                       maxConcurrentRuns caps how many of the seat's executor runs hold it at

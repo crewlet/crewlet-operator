@@ -892,6 +892,14 @@ type SandboxSettings struct {
 	// +kubebuilder:validation:Minimum=0
 	DefaultMaxTurns *int32 `json:"defaultMaxTurns,omitempty"`
 
+	// defaultHoldCheckSeconds is how often an agent whose finished turn left
+	// work running is asked again whether to keep its run open, on seats that
+	// name none: no answer ends the run. Unset takes Crewlet's default of
+	// 7200. Crewlet's `default_hold_check_seconds`.
+	// +optional
+	// +kubebuilder:validation:Minimum=60
+	DefaultHoldCheckSeconds *int32 `json:"defaultHoldCheckSeconds,omitempty"`
+
 	// commitAttribution credits Crewlet on every commit an executor run
 	// makes as itself, `Co-authored-by: Crewlet <noreply@crewlet.com>`, and
 	// names what the commit was made for: `Crewlet-Seat:` the seat's handle,

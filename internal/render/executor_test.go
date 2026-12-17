@@ -303,10 +303,11 @@ func TestContractDirectCell(t *testing.T) {
 			name: "spec.sandbox's tuning",
 			mutate: func(in *Input) {
 				in.Company.Spec.Sandbox = v1alpha1.SandboxSettings{
-					HostGraceSeconds: 1200, DefaultPauseTTLSeconds: new(int32(0)), CommitAttribution: new(false),
+					HostGraceSeconds: 1200, DefaultPauseTTLSeconds: new(int32(0)), DefaultHoldCheckSeconds: new(int32(3600)),
+					CommitAttribution: new(false),
 				}
 			},
-			want:             map[string]any{"host_grace_seconds": 1200, "default_pause_ttl_seconds": 0, "commit_attribution": false},
+			want:             map[string]any{"host_grace_seconds": 1200, "default_pause_ttl_seconds": 0, "default_hold_check_seconds": 3600, "commit_attribution": false},
 			withoutDefaultAt: entryRunIn,
 		},
 		{

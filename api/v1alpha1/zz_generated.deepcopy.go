@@ -3967,6 +3967,11 @@ func (in *SandboxSettings) DeepCopyInto(out *SandboxSettings) {
 		*out = new(int32)
 		**out = **in
 	}
+	if in.DefaultHoldCheckSeconds != nil {
+		in, out := &in.DefaultHoldCheckSeconds, &out.DefaultHoldCheckSeconds
+		*out = new(int32)
+		**out = **in
+	}
 	if in.CommitAttribution != nil {
 		in, out := &in.CommitAttribution, &out.CommitAttribution
 		*out = new(bool)
@@ -4607,6 +4612,11 @@ func (in *SeatSandbox) DeepCopyInto(out *SeatSandbox) {
 	}
 	if in.MaxTurns != nil {
 		in, out := &in.MaxTurns, &out.MaxTurns
+		*out = new(int32)
+		**out = **in
+	}
+	if in.HoldCheckSeconds != nil {
+		in, out := &in.HoldCheckSeconds, &out.HoldCheckSeconds
 		*out = new(int32)
 		**out = **in
 	}

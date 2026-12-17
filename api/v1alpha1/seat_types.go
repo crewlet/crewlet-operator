@@ -119,6 +119,14 @@ type SeatSandbox struct {
 	// +kubebuilder:validation:Minimum=0
 	MaxTurns *int32 `json:"maxTurns,omitempty"`
 
+	// holdCheckSeconds is how often the seat's agent is asked again whether
+	// to keep a run open for the work its finished turn left running: no
+	// answer ends the run. Unset takes the Company's
+	// spec.sandbox.defaultHoldCheckSeconds. Crewlet's `hold_check_seconds`.
+	// +optional
+	// +kubebuilder:validation:Minimum=60
+	HoldCheckSeconds *int32 `json:"holdCheckSeconds,omitempty"`
+
 	// maxConcurrentRuns caps how many of the seat's executor runs hold it at
 	// once, at most one per conversation. Unset is two at once; below 1 is
 	// refused, since a seat that can hold no run could take no turn, so the
