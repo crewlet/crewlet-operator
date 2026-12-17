@@ -1384,21 +1384,6 @@ const (
 	// store's extraction lock moved into internal/nativelib, still polled
 	// until the same deadline, and kept fresh while held.
 	nativeLibRead = "v0.1.1-0.20261126075330-8f95983a4af2"
-	// browserWatchRead is crewlet/crewlet#2238's engine, read at the head of
-	// its branch (d2fff12834) before it merged. Two declarations moved, and
-	// are read again and recorded at this version:
-	//   - (*directBox).Pause answers a stop it withheld, since whether the
-	//     job's group is still the job could not be read, or one the kernel
-	//     refused, where it answered nil, so the collection stamps no pause
-	//     that did not take; no job left to stop is still nil. The stop is the
-	//     one it was, and a box whose stop failed runs on as it did: its parked
-	//     row still names a held box, dated from the park, which the pause
-	//     reaper reclaims at its pause TTL. What a parked Direct box holds, and
-	//     until when, is as the operator sizes it.
-	//   - (*Coordinator).carryOnLost calls the loss cause's rule for a box
-	//     left where it was by its exported name, LeavesBox; nothing it
-	//     decides moves.
-	browserWatchRead = "v0.1.1-0.20261129112521-d2fff1283426"
 	// smallClassesRead is the engine at 27b66f6bb8ec, where two declarations
 	// are read again and recorded at this version:
 	//   - positionsHolding declares two more classes of the positions
