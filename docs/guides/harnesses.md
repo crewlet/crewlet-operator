@@ -1408,9 +1408,10 @@ and a restart of its pod ends the run, which Crewlet carries on in a fresh
 one. The Company's `spec.sandbox`, which the API refuses empty, only tunes
 the boxes: how long a pod may be gone before its runs are carried on
 elsewhere (`hostGraceSeconds`), how long a box waits paused on a person's
-answer (`defaultPauseTTLSeconds`), a round cap (`defaultMaxTurns`), the
-commits' credit (`commitAttribution`) and the setup every box is given
-(`setup`).
+answer (`defaultPauseTTLSeconds`), a round cap (`defaultMaxTurns`), how
+often an agent is asked again whether to keep its run open for work still
+running (`defaultHoldCheckSeconds`), the commits' credit
+(`commitAttribution`) and the setup every box is given (`setup`).
 [ADR-0008](../../adr/0008-run-a-seats-executor-in-the-engine-pod-that-holds-it.md)
 records why, and what was ruled out: Crewlet's `container` cell, a setting
 with one value to choose, and a class setting that forbids runs on the pod.
