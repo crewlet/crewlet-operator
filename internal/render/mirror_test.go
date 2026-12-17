@@ -1569,12 +1569,11 @@ const (
 	// No field the render writes is read otherwise.
 	keptRecordRead = "v0.1.1-0.20261216204700-cba7fba4333f"
 	// verdictHandedRead is crewlet/crewlet#2756's engine, read at the head of
-	// its branch (fb20013cac), where a state log's checkpoint verification
-	// answers the divergence it found rather than a bool, so whoever logs it
-	// never reads the runner again: (*Runner).VerifyCheckpoint and
-	// (*stateLog).start moved by that alone. What each reads at boot is
-	// unchanged.
-	verdictHandedRead = "v0.1.1-0.20261217205446-fb20013cac8b"
+	// its branch (7fae9ec93d), where a state log's checkpoint verification
+	// answers the divergence it found rather than a bool, and boot logs it
+	// whenever it was found: (*Runner).VerifyCheckpoint and (*stateLog).start
+	// moved by that alone. What each reads at boot is unchanged.
+	verdictHandedRead = "v0.1.1-0.20261217213502-7fae9ec93dad"
 	// holdCheckRead is the engine of crewlet/crewlet#2742's first piece, read
 	// on its branch: an agent decides whether its run stays open for work
 	// still running, and is asked again every hold check. The Company's
@@ -3589,7 +3588,7 @@ var mirrored = []mirror{
 		file: stateLogGo, name: "(*stateLog).start",
 		against: bootWindows,
 		decides: "a log's start reads its stats, attaches its consumer and verifies its checkpoint",
-		digest:  "c6132c8a95a13f226d07ae104463d9258ddc6d98043e7a82c0f06ab92323a359",
+		digest:  "d159ad48db2388b13437cf3409a02b0e72a792a7de136ccb79bfc6aa0f6fdaed",
 		read:    verdictHandedRead,
 	},
 	{
