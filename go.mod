@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/crewlet/crewlet-operator/api v0.0.0-00010101000000-000000000000
 	github.com/google/uuid v1.6.0
-	github.com/modelcontextprotocol/go-sdk v1.9.0
+	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/onsi/ginkgo/v2 v2.37.0
 	github.com/onsi/gomega v1.45.0
 	go.yaml.in/yaml/v3 v3.0.6
