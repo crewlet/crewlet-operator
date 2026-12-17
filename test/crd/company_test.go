@@ -1368,20 +1368,20 @@ func TestSandboxSettingsValidation(t *testing.T) {
 		},
 		{
 			name:   "the shortest hold check is accepted",
-			mutate: sandbox(v1.SandboxSettings{DefaultHoldCheckSeconds: new(int32(60))}),
+			mutate: sandbox(v1.SandboxSettings{DefaultHoldCheckSeconds: 60}),
 		},
 		{
-			name:   "a hold check under a minute is refused, 0 included: a held run is never left unchecked",
-			mutate: sandbox(v1.SandboxSettings{DefaultHoldCheckSeconds: new(int32(0))}),
+			name:   "a hold check under a minute is refused: a held run is never left unchecked",
+			mutate: sandbox(v1.SandboxSettings{DefaultHoldCheckSeconds: 59}),
 			want:   "spec.sandbox.defaultHoldCheckSeconds in body should be greater than or equal to 60",
 		},
 		{
 			name:   "the longest hold check is accepted",
-			mutate: sandbox(v1.SandboxSettings{DefaultHoldCheckSeconds: new(int32(86400))}),
+			mutate: sandbox(v1.SandboxSettings{DefaultHoldCheckSeconds: 86400}),
 		},
 		{
 			name:   "a hold check past a day is refused",
-			mutate: sandbox(v1.SandboxSettings{DefaultHoldCheckSeconds: new(int32(86401))}),
+			mutate: sandbox(v1.SandboxSettings{DefaultHoldCheckSeconds: 86401}),
 			want:   "spec.sandbox.defaultHoldCheckSeconds in body should be less than or equal to 86400",
 		},
 	})

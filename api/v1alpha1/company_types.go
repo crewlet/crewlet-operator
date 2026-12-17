@@ -899,7 +899,7 @@ type SandboxSettings struct {
 	// +optional
 	// +kubebuilder:validation:Minimum=60
 	// +kubebuilder:validation:Maximum=86400
-	DefaultHoldCheckSeconds *int32 `json:"defaultHoldCheckSeconds,omitempty"`
+	DefaultHoldCheckSeconds int32 `json:"defaultHoldCheckSeconds,omitempty"`
 
 	// commitAttribution credits Crewlet on every commit an executor run
 	// makes as itself, `Co-authored-by: Crewlet <noreply@crewlet.com>`, and

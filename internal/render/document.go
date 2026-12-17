@@ -166,7 +166,7 @@ type sandboxDoc struct {
 	HostGraceSeconds        int32                 `json:"host_grace_seconds,omitempty"`
 	DefaultPauseTTLSeconds  *int32                `json:"default_pause_ttl_seconds,omitempty"`
 	DefaultMaxTurns         *int32                `json:"default_max_turns,omitempty"`
-	DefaultHoldCheckSeconds *int32                `json:"default_hold_check_seconds,omitempty"`
+	DefaultHoldCheckSeconds int32                 `json:"default_hold_check_seconds,omitempty"`
 	CommitAttribution       *bool                 `json:"commit_attribution,omitempty"`
 	Setup                   []setupStepDoc        `json:"setup,omitempty"`
 }
@@ -648,7 +648,7 @@ type phaseLLMDoc struct {
 type roleSandboxDoc struct {
 	PauseTTLSeconds   *int32            `json:"pause_ttl_seconds,omitempty"`
 	MaxTurns          *int32            `json:"max_turns,omitempty"`
-	HoldCheckSeconds  *int32            `json:"hold_check_seconds,omitempty"`
+	HoldCheckSeconds  int32             `json:"hold_check_seconds,omitempty"`
 	MaxConcurrentRuns *int32            `json:"max_concurrent_runs,omitempty"`
 	MCP               *roleSandboxMCP   `json:"mcp,omitempty"`
 	Env               map[string]string `json:"env,omitempty"`

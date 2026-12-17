@@ -126,7 +126,7 @@ type SeatSandbox struct {
 	// +optional
 	// +kubebuilder:validation:Minimum=60
 	// +kubebuilder:validation:Maximum=86400
-	HoldCheckSeconds *int32 `json:"holdCheckSeconds,omitempty"`
+	HoldCheckSeconds int32 `json:"holdCheckSeconds,omitempty"`
 
 	// maxConcurrentRuns caps how many of the seat's executor runs hold it at
 	// once, at most one per conversation. Unset is two at once; below 1 is

@@ -303,7 +303,7 @@ func TestContractDirectCell(t *testing.T) {
 			name: "spec.sandbox's tuning",
 			mutate: func(in *Input) {
 				in.Company.Spec.Sandbox = v1alpha1.SandboxSettings{
-					HostGraceSeconds: 1200, DefaultPauseTTLSeconds: new(int32(0)), DefaultHoldCheckSeconds: new(int32(3600)),
+					HostGraceSeconds: 1200, DefaultPauseTTLSeconds: new(int32(0)), DefaultHoldCheckSeconds: 3600,
 					CommitAttribution: new(false),
 				}
 			},
