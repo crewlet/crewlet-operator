@@ -1560,6 +1560,14 @@ const (
 	// a lost run's shells did not end with a run that ended on its own. It
 	// moved by that alone: what it decides is unchanged.
 	shellsStoppedRead = "v0.1.1-0.20261216233648-d111cd73831c"
+	// keptRecordRead is crewlet/crewlet#2719's engine, read at the head of its
+	// branch (cba7fba433), where the record of the boxes a node keeps lies in
+	// files under its box root rather than in its database, so it lasts as
+	// long as the sandboxes volume does, past an engine container's restart.
+	// buildSandbox hands its manager that record for the state_dir it reads,
+	// and NewLocal makes its box root absolute through a helper both share.
+	// No field the render writes is read otherwise.
+	keptRecordRead = "v0.1.1-0.20261216204700-cba7fba4333f"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2153,10 +2161,10 @@ var mirrored = []mirror{
 			"none, its default_max_turns as every run's round cap, uncapped where it names none, its " +
 			"commit_attribution, on unless false, as whether every run's own commits credit Crewlet, its " +
 			"setup steps as the setup every box is given, and its local block's kept_boxes_max_bytes as the " +
-			"node's kept boxes' budget, 32 GiB where it names none; a company with no sandbox has none, and runs " +
-			"no executor",
-		digest: "09e3f05f1c2bd2369571b15a4c8f30a88d9b288a6283d485a2802da2f1924536",
-		read:   keptHomesRead,
+			"node's kept boxes' budget, 32 GiB where it names none, their record kept under its state_dir beside " +
+			"the boxes; a company with no sandbox has none, and runs no executor",
+		digest: "fd23c4ff52874ca74fcc85db223f3e02d24fc067d0ece104a0374e2a22a11baf",
+		read:   keptRecordRead,
 	},
 	{
 		file: "internal/sandbox/keptbox.go", name: "keptFreeFloor",
@@ -2627,8 +2635,8 @@ var mirrored = []mirror{
 		against: directBox,
 		decides: "a direct box is made under its box root (BoxRoot), made absolute, so the state_dir the render " +
 			"writes puts every box on the pod's sandboxes volume",
-		digest: "f0b0d53241d8c9ade18bc102fc939050955f5f1e028af2acc95185b5831b7bea",
-		read:   kubernetesCellRead,
+		digest: "aa04d1db3986079dc7d6741a0e4301ea893dd3e62e7086ed1ca2a6c4015d82c7",
+		read:   keptRecordRead,
 	},
 	{
 		file: kubeGo, name: "(*KubeBoxes).pod",
