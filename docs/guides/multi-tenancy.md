@@ -611,7 +611,11 @@ write on `<company>-api-tokens` who holds `admin`.
   loopback it needs the class's `acceptInsecure: true` as well, and the
   engine warns of it at every start
   ([Two-step verification](people.md#two-step-verification)). Keep it to a
-  tier meant for testing.
+  tier meant for testing. Beside an issuer the class names (`oidcIssuer`),
+  `issuerSecondFactor` is the least a company asks of a second factor after
+  the issuer's sign-in, and `passwordSignIn` the most it lets sign in with a
+  password
+  ([Signing in through an issuer](people.md#signing-in-through-an-issuer)).
 - **Voice dictation** is on for every tier unless its class's
   `spec.dictation` switches it off or bounds it. A tier whose people
   dictate needs about 400 MB more memory in `data.resources`

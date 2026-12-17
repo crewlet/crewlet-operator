@@ -833,6 +833,15 @@ func bootstrapRefusal(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.Eng
 				"there, or its spec.signIn.secondFactor to Required. The pods are held as they are.",
 			class.Name, in.addresses.external), true
 	}
+	if unread, ok := errors.AsType[*render.IssuerKeyError](err); ok {
+		// The engine would refuse this crewlet.yaml at every start, and one
+		// without the setting would sign people in more loosely than asked.
+		since := render.ReadSince(unread.Key)
+		return crewletaiv1alpha1.ReasonIssuerSignInRefused, fmt.Sprintf(
+			"%s is set, and the data pods would run the engine image %s, older than %s, the first engine release that "+
+				"reads %s. Run %s or later, or remove the setting. The pods are held as they are.",
+			unread.Field, unread.Image, since, unread.Key, since), true
+	}
 	if errors.Is(err, render.ErrIssuerSignInRefused) {
 		// The engine would refuse this crewlet.yaml at every start, so the
 		// pods keep the one they run, which named no client at an issuer.

@@ -1643,5 +1643,7 @@ func signInPolicy(s v1alpha1.CompanySignInSettings) signInDoc {
 		SessionLifetimeSeconds: s.SessionLifetimeSeconds,
 		IdleTimeoutSeconds:     s.IdleTimeoutSeconds,
 		StepUpSeconds:          s.StepUpSeconds,
+		IssuerSecondFactor:     issuerSecondFactor(s.IssuerSecondFactor),
+		PasswordSignIn:         passwordSignIn(s.PasswordSignIn),
 	}
 }

@@ -196,6 +196,52 @@ dashboard's screens for either are not served yet. Crewlet's
 [Signing in through an issuer](https://github.com/crewlet/crewlet/blob/main/docs/concepts/identity-and-access.md#signing-in-through-an-issuer)
 describes the rest.
 
+Two settings of the Company's decide how the issuer's sign-in sits beside the
+engine's own:
+
+- **`issuerSecondFactor`** is who must also give the engine's own second
+  factor, a code from an authenticator app or a recovery code, after signing
+  in through the issuer: `None` (the default), `Admins` (every person holding
+  `admin`) or `Everyone`. The issuer's word about its own factors is never
+  read. A person it asks who holds no second factor here is refused until an
+  administrator's one-time link sets one up.
+- **`passwordSignIn`** is who may still sign in with a password: `Everyone`,
+  `Admins` (the default: the people holding `admin`, the way in while the
+  issuer is down) or `Off` (single sign-on only).
+
+The class bounds both, as it bounds the rest of the policy: its
+`issuerSecondFactor` is the least a company of it asks, and its
+`passwordSignIn` the most a company of it allows (unset, neither is bounded).
+
+```yaml
+spec:                       # EngineClass
+  signIn:
+    oidcIssuer: https://id.example.com
+    issuerSecondFactor: Admins
+    passwordSignIn: Admins
+---
+spec:                       # Company
+  signIn:
+    oidcClientID: acme-crewlet
+    issuerSecondFactor: Everyone
+    passwordSignIn: Off
+```
+
+Each company is held to its class's limits whatever it says, and the engine
+refuses a Company value past one: the Company reports `ConfigApplied=False
+Invalid` in the engine's words, and the engine keeps running the revision it
+runs. Each setting does something only beside the issuer, so the API refuses
+the Company's without an `oidcClientID`, and the class's without an
+`oidcIssuer`: a company that signs nobody in through an issuer lets everyone
+sign in with a password, since it has no other way in. The Company's values
+are in its company document, applied without a restart; the class's are in
+each data pod's `crewlet.yaml`, so a change to them restarts the data pod of
+each company of the class. On an engine image tagged older than the first
+release that reads the client or a limit, the pods are held as they are and
+the Company reports `RuntimeReady=False IssuerSignInRefused`, naming the
+image and the release ([Rendered for the engine it
+runs](../concepts/company-document.md#rendered-for-the-engine-it-runs)).
+
 ## The first person
 
 Until somebody joins, the Company reports `IdentityClaimed=False Unclaimed`,

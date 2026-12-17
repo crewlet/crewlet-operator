@@ -37,7 +37,10 @@ import (
 //     before its first break is refused by the parser, and so is the whole
 //     document. Every other string is written in the style the encoder
 //     chooses, which TestYAMLWritesEveryStringAsGiven and
-//     TestContractYAMLReachesTheEngineAsWritten hold it to.
+//     TestContractYAMLReachesTheEngineAsWritten hold it to, but for a string
+//     YAML 1.1 reads as a boolean (off, yes): it is double-quoted, as the
+//     engine writes it back, since Diff reads with a YAML 1.1 reader, to
+//     which a plain off is false and the engine's "off" a string.
 //
 // Keys are written sorted, as encoding/json writes a map's and as the render
 // has always written them, so a document's bytes, and the hash a data pod is
@@ -139,15 +142,19 @@ func yamlMappingOf(dec *json.Decoder) (*yaml.Node, error) {
 }
 
 // yamlString is a string's node. The encoder chooses its style, but for a
-// string holding a line break, which is written double-quoted (yamlOf says
-// why).
+// string holding a line break, or one YAML 1.1 reads as a boolean, which is
+// written double-quoted (yamlOf says why).
 func yamlString(s string) *yaml.Node {
 	node := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s}
-	if strings.ContainsAny(s, "\n\r\u0085\u2028\u2029") {
+	if strings.ContainsAny(s, "\n\r\u0085\u2028\u2029") || slices.Contains(yaml11Bools, s) {
 		node.Style = yaml.DoubleQuotedStyle
 	}
 	return node
 }
+
+// yaml11Bools are the plain scalars YAML 1.1 reads as booleans and YAML 1.2
+// as strings, beside true and false, which both read alike.
+var yaml11Bools = strings.Fields("y Y yes Yes YES on On ON n N no No NO off Off OFF")
 
 // yamlNumber is a JSON number's node: an integer as it is, any other number
 // as the shortest float that reads back to it, untagged, so that it is

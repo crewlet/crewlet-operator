@@ -126,6 +126,18 @@ func fullCompany(c *v1.Company) {
 const oidcClient = "acme-crewlet"
 
 func TestCompanyValidation(t *testing.T) {
+	// issuerFactor and passwordSignIn set the issuer's sign-in policy beside a
+	// client at the issuer, without which the API refuses either.
+	issuerFactor := func(f v1.IssuerSecondFactor) func(*v1.Company) {
+		return func(c *v1.Company) {
+			c.Spec.SignIn = v1.CompanySignInSettings{OIDCClientID: oidcClient, IssuerSecondFactor: f}
+		}
+	}
+	passwordSignIn := func(p v1.PasswordSignIn) func(*v1.Company) {
+		return func(c *v1.Company) {
+			c.Spec.SignIn = v1.CompanySignInSettings{OIDCClientID: oidcClient, PasswordSignIn: p}
+		}
+	}
 	env := func(e v1.EnvVar) func(*v1.Company) {
 		return func(c *v1.Company) { c.Spec.Runtime.Env = []v1.EnvVar{e} }
 	}
@@ -276,6 +288,36 @@ func TestCompanyValidation(t *testing.T) {
 			name:   "a client id past 255 characters is refused",
 			mutate: func(c *v1.Company) { c.Spec.SignIn.OIDCClientID = strings.Repeat("c", 256) },
 			want:   "spec.signIn.oidcClientID: Too long",
+		},
+		{name: "issuerSecondFactor None is accepted", mutate: issuerFactor(v1.IssuerSecondFactorNone)},
+		{name: "issuerSecondFactor Admins is accepted", mutate: issuerFactor(v1.IssuerSecondFactorAdmins)},
+		{name: "issuerSecondFactor Everyone is accepted", mutate: issuerFactor(v1.IssuerSecondFactorEveryone)},
+		{
+			name:   "a second factor after the issuer in Crewlet's spelling is refused",
+			mutate: issuerFactor("admins"),
+			want:   `spec.signIn.issuerSecondFactor: Unsupported value: "admins"`,
+		},
+		{
+			// Inert without a client: nobody signs in through the issuer to be asked.
+			name: "a second factor after the issuer with no client there is refused",
+			mutate: func(c *v1.Company) {
+				c.Spec.SignIn = v1.CompanySignInSettings{IssuerSecondFactor: v1.IssuerSecondFactorAdmins}
+			},
+			want: "issuerSecondFactor needs oidcClientID",
+		},
+		{name: "passwordSignIn Everyone is accepted", mutate: passwordSignIn(v1.PasswordSignInEveryone)},
+		{name: "passwordSignIn Admins is accepted", mutate: passwordSignIn(v1.PasswordSignInAdmins)},
+		{name: "passwordSignIn Off, single sign-on only, is accepted", mutate: passwordSignIn(v1.PasswordSignInOff)},
+		{
+			name:   "password sign-in in Crewlet's spelling is refused",
+			mutate: passwordSignIn("off"),
+			want:   `spec.signIn.passwordSignIn: Unsupported value: "off"`,
+		},
+		{
+			// Inert without a client: a company with no issuer has no other way in.
+			name:   "password sign-in with no client at the issuer is refused",
+			mutate: func(c *v1.Company) { c.Spec.SignIn = v1.CompanySignInSettings{PasswordSignIn: v1.PasswordSignInOff} },
+			want:   "passwordSignIn needs oidcClientID",
 		},
 		{name: "an inbox horizon of a month is accepted", mutate: inbox(30 * secondsPerDay)},
 		{name: "an inbox horizon of ten years is accepted", mutate: inbox(3650 * secondsPerDay)},

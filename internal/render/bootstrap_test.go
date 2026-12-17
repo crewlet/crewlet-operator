@@ -839,7 +839,10 @@ func TestSeatPodsCarryNoSignIn(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			in.Class.Spec.SignIn = v1alpha1.SignInSettings{SecondFactor: v1alpha1.SecondFactorOptional, AcceptInsecure: new(true)}
+			in.Class.Spec.SignIn = v1alpha1.SignInSettings{
+				SecondFactor: v1alpha1.SecondFactorOptional, AcceptInsecure: new(true), OIDCIssuer: "https://id.example.com",
+				IssuerSecondFactor: v1alpha1.IssuerSecondFactorEveryone, PasswordSignIn: v1alpha1.PasswordSignInOff,
+			}
 			after, err := SeatPodBootstrap(in)
 			if err != nil {
 				t.Fatal(err)

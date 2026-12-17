@@ -213,6 +213,27 @@ var ErrSignInNotAcknowledged = errors.New("password-only sign-in off loopback ne
 // people in through an issuer only over https, and refuses to start without.
 var ErrIssuerSignInRefused = errors.New("sign-in through an issuer needs the class's issuer and an https address")
 
+// IssuerKeyError is a data pod's Tier A asked for with a setting of sign-in
+// through an issuer that the engine image the pods run does not read (the
+// version table): Crewlet refuses to start on a key it does not know, and
+// leaving a sign-in limit out would weaken it, so nothing is rendered. It is
+// an ErrIssuerSignInRefused.
+type IssuerKeyError struct {
+	// Field is the setting, as its object names it, such as EngineClass
+	// acme's spec.signIn.passwordSignIn.
+	Field string
+	// Key is the key of crewlet.yaml it renders, and Image the engine image.
+	Key   EngineKey
+	Image string
+}
+
+func (e *IssuerKeyError) Error() string {
+	return fmt.Sprintf("%s: %s is rendered as %s, which the engine image %s does not read (%s is the first release that does)",
+		ErrIssuerSignInRefused, e.Field, e.Key, e.Image, ReadSince(e.Key))
+}
+
+func (e *IssuerKeyError) Unwrap() error { return ErrIssuerSignInRefused }
+
 // ErrVolumeTooSmall is a data pod's Tier A asked for with a data volume whose
 // share, the stream, is under what a fresh node of Crewlet reserves on it
 // (freshNodeFloor). The EngineClass API admits no such size, so what reaches
@@ -576,6 +597,8 @@ type apiLimitsDoc struct {
 	MaxSessionLifetime string `json:"max_session_lifetime,omitempty"`
 	MaxIdleTimeout     string `json:"max_idle_timeout,omitempty"`
 	MaxStepUp          string `json:"max_step_up,omitempty"`
+	IssuerSecondFactor string `json:"issuer_second_factor,omitempty"`
+	PasswordSignIn     string `json:"password_sign_in,omitempty"`
 }
 
 type apiTokenDoc struct {
@@ -832,7 +855,9 @@ const keyringKeyBytes = 32
 // class lets people sign in with a password alone at an ExternalURL that is
 // not on loopback without acknowledging it (ErrSignInNotAcknowledged); when
 // the Company names a client at an issuer its class does not name, or at an
-// address that is not https (ErrIssuerSignInRefused); and
+// address that is not https (ErrIssuerSignInRefused), or the engine image
+// does not read a setting of sign-in through an issuer it would be given (an
+// *IssuerKeyError); and
 // when the keyring cannot be used (ErrKeyringInvalid): no keys, an active key
 // it does not hold, an id that is not a valid key id, or material that is not
 // base64 of 32 bytes.
@@ -854,6 +879,9 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 	}
 	oidc, err := issuerOf(in)
 	if err != nil {
+		return nil, err
+	}
+	if err := issuerKeysRead(in, oidc != nil); err != nil {
 		return nil, err
 	}
 	keyring, files, err := keyringOf(in.Keyring)
@@ -894,7 +922,7 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 				Tokens:         apiTokensOf(in.Class, in.Tokens, in.Engine),
 				CompanyWriters: companyWriters(ManagementPolicyOf(in.Company)),
 				AllowedOrigins: in.AllowedOrigins,
-				Limits:         signInLimits(signIn),
+				Limits:         signInLimits(&signIn),
 				AcceptInsecure: acknowledged,
 				Founder:        founder,
 				OIDC:           oidc,
@@ -1276,9 +1304,6 @@ func ExpandTemplate(template string, c *v1alpha1.Company) string {
 	).Replace(template)
 }
 
-// signInLimits is api.auth.limits from the class's spec.signIn, nil where it
-// sets no limit Crewlet would not apply anyway. Each duration is written in
-// the seconds the API states it in, which Crewlet's duration reader takes.
 // issuerOf is api.auth.oidc for a Company whose spec.signIn.oidcClientID names
 // its client at the issuer its class names, or nil for one that signs nobody
 // in through an issuer. A client named with no issuer on the class, or at an
@@ -1299,7 +1324,31 @@ func issuerOf(in *BootstrapInput) (*apiOIDCDoc, error) {
 	return &apiOIDCDoc{Issuer: issuer, ClientID: client}, nil
 }
 
-func signInLimits(s v1alpha1.SignInSettings) *apiLimitsDoc {
+// issuerKeysRead refuses a setting of sign-in through an issuer, the issuer
+// itself (signsIn) or a limit on it, that the engine image in.Engine does not
+// read (an *IssuerKeyError).
+func issuerKeysRead(in *BootstrapInput, signsIn bool) error {
+	s := in.Class.Spec.SignIn
+	for _, c := range []struct {
+		set   bool
+		key   EngineKey
+		field string
+	}{
+		{signsIn, KeyOIDC, "Company " + in.Company.Name + "'s spec.signIn.oidcClientID"},
+		{s.IssuerSecondFactor != "", KeyIssuerFactorLimit, "EngineClass " + in.Class.Name + "'s spec.signIn.issuerSecondFactor"},
+		{s.PasswordSignIn != "", KeyPasswordSignInLimit, "EngineClass " + in.Class.Name + "'s spec.signIn.passwordSignIn"},
+	} {
+		if c.set && !EngineReads(in.Engine, c.key) {
+			return &IssuerKeyError{Field: c.field, Key: c.key, Image: in.Engine}
+		}
+	}
+	return nil
+}
+
+// signInLimits is api.auth.limits from the class's spec.signIn, nil where it
+// sets no limit Crewlet would not apply anyway. Each duration is written in
+// the seconds the API states it in, which Crewlet's duration reader takes.
+func signInLimits(s *v1alpha1.SignInSettings) *apiLimitsDoc {
 	seconds := func(v int32) string {
 		if v == 0 {
 			return ""
@@ -1312,6 +1361,8 @@ func signInLimits(s v1alpha1.SignInSettings) *apiLimitsDoc {
 		MaxSessionLifetime: seconds(s.MaxSessionLifetimeSeconds),
 		MaxIdleTimeout:     seconds(s.MaxIdleTimeoutSeconds),
 		MaxStepUp:          seconds(s.MaxStepUpSeconds),
+		IssuerSecondFactor: issuerSecondFactor(s.IssuerSecondFactor),
+		PasswordSignIn:     passwordSignIn(s.PasswordSignIn),
 	}
 	if l == (apiLimitsDoc{}) {
 		return nil

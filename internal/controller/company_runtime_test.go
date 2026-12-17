@@ -2144,7 +2144,8 @@ var _ = Describe("Company runtime", func() {
 	})
 
 	It("signs a company's people in through its class's issuer over https, and holds the pods back where the engine would refuse", func() {
-		class := newClass()
+		// The first release that reads the issuer and its limits.
+		class := newClass(func(c *crewletaiv1alpha1.EngineClass) { c.Spec.Engine.Image = engineImageV110 })
 		heldBack := func(company *crewletaiv1alpha1.Company, says string) {
 			GinkgoHelper()
 			runtimeReady := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
@@ -2179,6 +2180,36 @@ var _ = Describe("Company runtime", func() {
 		get(bootstrap, bootstrapName)
 		Expect(string(bootstrap.Data[configFile])).To(ContainSubstring("issuer: https://id.example.com\n"))
 		Expect(string(bootstrap.Data[configFile])).To(ContainSubstring("client_id: acme-crewlet\n"))
+		Expect(string(bootstrap.Data[configFile])).NotTo(ContainSubstring("issuer_second_factor"))
+		Expect(string(bootstrap.Data[configFile])).NotTo(ContainSubstring("password_sign_in"))
+		running := statefulSet()
+
+		By("rolling the data pod onto the class's limits on the issuer's sign-in, which the engine reads at start")
+		updateClass(class, func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.SignIn.IssuerSecondFactor = crewletaiv1alpha1.IssuerSecondFactorAdmins
+			c.Spec.SignIn.PasswordSignIn = crewletaiv1alpha1.PasswordSignInOff
+		})
+		company = reconciled(company)
+		Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonPodsNotReady))
+		get(bootstrap, bootstrapName)
+		Expect(string(bootstrap.Data[configFile])).To(ContainSubstring("issuer_second_factor: admins\n"))
+		Expect(string(bootstrap.Data[configFile])).To(ContainSubstring("password_sign_in: \"off\"\n"))
+		Expect(statefulSet().Spec.Template.Annotations[BootstrapHashAnnotation]).
+			NotTo(Equal(running.Spec.Template.Annotations[BootstrapHashAnnotation]))
+		limited := statefulSet()
+
+		By("holding the pods back on an engine that reads neither the issuer nor its limits")
+		const previousMinor = "ghcr.io/crewlet/crewlet:v1.0.4"
+		updateClass(class, func(c *crewletaiv1alpha1.EngineClass) { c.Spec.Engine.Image = previousMinor })
+		company = reconciled(company)
+		heldBack(company, "Company "+company.Name+"'s spec.signIn.oidcClientID is set, and the data pods would run the "+
+			"engine image "+previousMinor+", older than v1.1.0, the first engine release that reads api.auth.oidc")
+		Expect(statefulSet().Spec.Template).To(Equal(limited.Spec.Template), "the pods rolled onto an engine that would refuse to start")
+
+		By("and so for a company of a class with a limit on it, which names no client of its own")
+		updateCompany(company, func(c *crewletaiv1alpha1.Company) { c.Spec.SignIn = crewletaiv1alpha1.CompanySignInSettings{} })
+		heldBack(reconciled(company), "EngineClass "+class.Name+"'s spec.signIn.issuerSecondFactor is set")
+		Expect(statefulSet().Spec.Template).To(Equal(limited.Spec.Template))
 	})
 
 	It("holds the pods back on an address its class's route makes that the engine refuses, and runs them on one it takes", func() {
