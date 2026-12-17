@@ -1472,6 +1472,7 @@ spec:
                       name none: no answer ends the run. Unset takes Crewlet's default of
                       7200. Crewlet's `default_hold_check_seconds`.
                     format: int32
+                    maximum: 86400
                     minimum: 60
                     type: integer
                   defaultMaxTurns:

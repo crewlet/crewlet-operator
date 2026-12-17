@@ -125,6 +125,7 @@ type SeatSandbox struct {
 	// spec.sandbox.defaultHoldCheckSeconds. Crewlet's `hold_check_seconds`.
 	// +optional
 	// +kubebuilder:validation:Minimum=60
+	// +kubebuilder:validation:Maximum=86400
 	HoldCheckSeconds *int32 `json:"holdCheckSeconds,omitempty"`
 
 	// maxConcurrentRuns caps how many of the seat's executor runs hold it at

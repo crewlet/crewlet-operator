@@ -898,6 +898,7 @@ type SandboxSettings struct {
 	// 7200. Crewlet's `default_hold_check_seconds`.
 	// +optional
 	// +kubebuilder:validation:Minimum=60
+	// +kubebuilder:validation:Maximum=86400
 	DefaultHoldCheckSeconds *int32 `json:"defaultHoldCheckSeconds,omitempty"`
 
 	// commitAttribution credits Crewlet on every commit an executor run

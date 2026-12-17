@@ -1858,6 +1858,7 @@ spec:
                       answer ends the run. Unset takes the Company's
                       spec.sandbox.defaultHoldCheckSeconds. Crewlet's `hold_check_seconds`.
                     format: int32
+                    maximum: 86400
                     minimum: 60
                     type: integer
                   maxConcurrentRuns:

@@ -1574,6 +1574,8 @@ const (
 	// spec.sandbox.defaultHoldCheckSeconds and the Seat's
 	// spec.sandbox.holdCheckSeconds render the interval.
 	holdCheckRead = "v0.1.1-0.20261217173628-dcc7373b06b8"
+	// holdCheckMaxRead is the same branch where it bounds the interval at a day.
+	holdCheckMaxRead = "v0.1.1-0.20261217190546-2dd0b45de388"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2238,6 +2240,13 @@ var mirrored = []mirror{
 		decides: "a hold check under 60 seconds is refused, the minimum of both fields",
 		digest:  "d7e2107fe373782d070fe66a8a757f746def54bdce9db77b5d937d92dde3b342",
 		read:    holdCheckRead,
+	},
+	{
+		file: configSandboxGo, name: "MaxHoldCheckSeconds",
+		against: []string{companyTypesGo, seatTypesGo},
+		decides: "a hold check past 86400 seconds is refused, the maximum of both fields",
+		digest:  "353e8900333442ab00b25da72b31b9c16082abfa856a28d99e6e49334c20e095",
+		read:    holdCheckMaxRead,
 	},
 	{
 		file: sandboxGo, name: "newExecutorRun",

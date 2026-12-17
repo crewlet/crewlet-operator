@@ -426,6 +426,11 @@ func TestSeatValidation(t *testing.T) {
 			want:   "spec.sandbox.holdCheckSeconds in body should be greater than or equal to 60",
 		},
 		{
+			name:   "a seat's hold check past a day is refused",
+			mutate: func(s *v1.Seat) { s.Spec.Sandbox = v1.SeatSandbox{HoldCheckSeconds: new(int32(86401))} },
+			want:   "spec.sandbox.holdCheckSeconds in body should be less than or equal to 86400",
+		},
+		{
 			name:   "a sandbox with a browser is accepted",
 			mutate: func(s *v1.Seat) { s.Spec.Sandbox = v1.SeatSandbox{Browser: new(true)} },
 		},

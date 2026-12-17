@@ -1375,6 +1375,15 @@ func TestSandboxSettingsValidation(t *testing.T) {
 			mutate: sandbox(v1.SandboxSettings{DefaultHoldCheckSeconds: new(int32(0))}),
 			want:   "spec.sandbox.defaultHoldCheckSeconds in body should be greater than or equal to 60",
 		},
+		{
+			name:   "the longest hold check is accepted",
+			mutate: sandbox(v1.SandboxSettings{DefaultHoldCheckSeconds: new(int32(86400))}),
+		},
+		{
+			name:   "a hold check past a day is refused",
+			mutate: sandbox(v1.SandboxSettings{DefaultHoldCheckSeconds: new(int32(86401))}),
+			want:   "spec.sandbox.defaultHoldCheckSeconds in body should be less than or equal to 86400",
+		},
 	})
 
 	// A typed client never sends an empty block (the empty struct is
