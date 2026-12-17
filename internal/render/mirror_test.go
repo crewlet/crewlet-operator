@@ -1553,6 +1553,13 @@ const (
 	// what they cost. Both moved by that alone: what each decides is
 	// unchanged.
 	subagentsDroppedRead = "v0.1.1-0.20261216062756-c20bb54d3d88"
+	// shellsStoppedRead is crewlet/crewlet#2704's engine, read at the head of
+	// its branch (d111cd7383), where a run names the background shells that
+	// ended with it in its report: (*Coordinator).carryOnLost hands a lost
+	// run's result to the report with those names dropped (withoutShells), as
+	// a lost run's shells did not end with a run that ended on its own. It
+	// moved by that alone: what it decides is unchanged.
+	shellsStoppedRead = "v0.1.1-0.20261216233648-d111cd73831c"
 	// keptRecordRead is crewlet/crewlet#2719's engine, read at the head of its
 	// branch (cba7fba433), where the record of the boxes a node keeps lies in
 	// files under its box root rather than in its database, so it lasts as
@@ -2778,8 +2785,8 @@ var mirrored = []mirror{
 			"of a job as it worked or as its pod drained, where it saved one, else the session the " +
 			"turn's conversation's last turn left where the turn has kept none of its own and its first launch " +
 			"was handed one, and a fresh session otherwise",
-		digest: "31861c00ad76bb6d5128dcc7ae1eeccc9e6572063e8984e72c9220afd5939b88",
-		read:   subagentsDroppedRead,
+		digest: "56e9cf194e052f5ba4eab1cc29e77edd88e2fa284a2f9ababb12162faf1d0670",
+		read:   shellsStoppedRead,
 	},
 	{
 		file: "internal/sandbox/lost.go", name: "MaxRoundLosses",
