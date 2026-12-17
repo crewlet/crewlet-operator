@@ -1568,6 +1568,14 @@ const (
 	// and NewLocal makes its box root absolute through a helper both share.
 	// No field the render writes is read otherwise.
 	keptRecordRead = "v0.1.1-0.20261216204700-cba7fba4333f"
+	// holdCheckRead is the engine of crewlet/crewlet#2742's first piece, read
+	// on its branch: an agent decides whether its run stays open for work
+	// still running, and is asked again every hold check. The Company's
+	// spec.sandbox.defaultHoldCheckSeconds and the Seat's
+	// spec.sandbox.holdCheckSeconds render the interval.
+	holdCheckRead = "v0.1.1-0.20261217173628-dcc7373b06b8"
+	// holdCheckMaxRead is the same branch where it bounds the interval at a day.
+	holdCheckMaxRead = "v0.1.1-0.20261217190546-2dd0b45de388"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2211,6 +2219,34 @@ var mirrored = []mirror{
 			"left out or 0 caps nothing",
 		digest: "5f4b921bb6655891c825a9fe835ca28284286970a5bce857c353e4846b42c601",
 		read:   uncappedRead,
+	},
+	{
+		file: configSandboxGo, name: "(*SandboxProvider).HoldCheck",
+		against: []string{companyTypesGo, seatTypesGo, harnessesMd},
+		decides: "a run held open on a seat and a catalogue that name no interval is checked at the engine's default",
+		digest:  "6397190cd47f2bf7d4aa48092207a0cddf8ff2699f2b1473ae2f8e5cbccc4fd6",
+		read:    holdCheckRead,
+	},
+	{
+		file: configSandboxGo, name: "DefaultHoldCheck",
+		against: []string{companyTypesGo},
+		decides: "that default is two hours, which defaultHoldCheckSeconds' documentation states as 7200",
+		digest:  "f8effc6dde601d5eb54f2c885ffd4807800025a2481d2bcafcae35900ee512a8",
+		read:    holdCheckRead,
+	},
+	{
+		file: configSandboxGo, name: "MinHoldCheckSeconds",
+		against: []string{companyTypesGo, seatTypesGo},
+		decides: "a hold check under 60 seconds is refused, the minimum of both fields",
+		digest:  "d7e2107fe373782d070fe66a8a757f746def54bdce9db77b5d937d92dde3b342",
+		read:    holdCheckRead,
+	},
+	{
+		file: configSandboxGo, name: "MaxHoldCheckSeconds",
+		against: []string{companyTypesGo, seatTypesGo},
+		decides: "a hold check past 86400 seconds is refused, the maximum of both fields",
+		digest:  "353e8900333442ab00b25da72b31b9c16082abfa856a28d99e6e49334c20e095",
+		read:    holdCheckMaxRead,
 	},
 	{
 		file: sandboxGo, name: "newExecutorRun",

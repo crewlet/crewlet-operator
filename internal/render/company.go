@@ -656,13 +656,14 @@ func (r *renderer) providersDoc() providersDoc {
 	// (keptBoxesBudget): the engine cannot see an emptyDir's limit.
 	s := &spec.Sandbox
 	doc.Sandbox = &sandboxDoc{
-		DefaultRunIn:           sandboxDirect,
-		Local:                  &localSandboxDoc{StateDir: SandboxDir, KeptBoxesMaxBytes: r.keptBoxesBudget()},
-		HostGraceSeconds:       s.HostGraceSeconds,
-		DefaultPauseTTLSeconds: s.DefaultPauseTTLSeconds,
-		DefaultMaxTurns:        s.DefaultMaxTurns,
-		CommitAttribution:      s.CommitAttribution,
-		Setup:                  r.setup(r.owner, s.Setup),
+		DefaultRunIn:            sandboxDirect,
+		Local:                   &localSandboxDoc{StateDir: SandboxDir, KeptBoxesMaxBytes: r.keptBoxesBudget()},
+		HostGraceSeconds:        s.HostGraceSeconds,
+		DefaultPauseTTLSeconds:  s.DefaultPauseTTLSeconds,
+		DefaultMaxTurns:         s.DefaultMaxTurns,
+		DefaultHoldCheckSeconds: s.DefaultHoldCheckSeconds,
+		CommitAttribution:       s.CommitAttribution,
+		Setup:                   r.setup(r.owner, s.Setup),
 	}
 	if UsesBoxPods(r.in.Class) {
 		r.placeInBoxPods(doc.Sandbox)

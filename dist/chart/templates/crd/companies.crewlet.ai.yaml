@@ -1465,6 +1465,16 @@ spec:
                       rebases keeps no credit. Unset takes Crewlet's default, on; false
                       writes none of the four. Crewlet's `commit_attribution`.
                     type: boolean
+                  defaultHoldCheckSeconds:
+                    description: |-
+                      defaultHoldCheckSeconds is how often an agent whose finished turn left
+                      work running is asked again whether to keep its run open, on seats that
+                      name none: no answer ends the run. Unset takes Crewlet's default of
+                      7200. Crewlet's `default_hold_check_seconds`.
+                    format: int32
+                    maximum: 86400
+                    minimum: 60
+                    type: integer
                   defaultMaxTurns:
                     description: |-
                       defaultMaxTurns caps the agentic rounds of one executor run on seats
