@@ -1553,6 +1553,17 @@ refuses a level a Claude model runs without, such as any level on
 [models guide](https://github.com/crewlet/crewlet/blob/main/docs/concepts/llm-backends.md#reasoning-effort)
 says how each harness is handed it.
 
+`workflows: true` turns on the harness's own multi-agent workflows, a script
+that starts many agents at once, in the seats' executor runs on the provider,
+and renders as the entry's `workflows`; unset leaves them off, since one call
+can spend what many runs do. The API admits it on `ClaudeCode` alone, the one
+harness whose workflows Crewlet turns on. Crewlet also refuses it while a Seat
+whose chain can launch on the provider has no round cap (its
+`spec.sandbox.maxTurns`, else the Company's `spec.sandbox.defaultMaxTurns`),
+since the cap is all that holds a workflow's agents. Crewlet's
+[models guide](https://github.com/crewlet/crewlet/blob/main/docs/concepts/llm-backends.md#workflows)
+says what a run with workflows on is charged and how its cap holds.
+
 An executor run is bounded by neither: it is never stopped on a clock, and
 its rounds are uncapped unless the Seat's `spec.sandbox.maxTurns`, else the
 Company's `spec.sandbox.defaultMaxTurns`, sets a cap, which becomes the

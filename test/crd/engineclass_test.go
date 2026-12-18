@@ -1433,6 +1433,18 @@ func TestPlatformLLMProviders(t *testing.T) {
 			want: msgWebTools,
 		},
 		{
+			name:   "a platform provider with workflows on is accepted",
+			mutate: platform(func(p *v1.PlatformLLMProvider) { p.Workflows = new(true) }),
+		},
+		{
+			name: "a platform provider with workflows on a harness Crewlet turns none on for is refused",
+			mutate: platform(func(p *v1.PlatformLLMProvider) {
+				p.Harness = v1.HarnessGrok
+				p.Workflows = new(true)
+			}),
+			want: msgWorkflows,
+		},
+		{
 			name:   "a platform provider named default is refused",
 			mutate: platform(func(p *v1.PlatformLLMProvider) { p.Name = "default" }),
 			want:   "a platform provider may not be named default",

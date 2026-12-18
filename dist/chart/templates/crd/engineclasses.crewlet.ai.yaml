@@ -3481,6 +3481,17 @@ spec:
                       - Allowed
                       - Denied
                       type: string
+                    workflows:
+                      description: |-
+                        workflows turns on the harness's own multi-agent workflows, a script
+                        that starts many agents at once, in the seats' executor runs on the
+                        provider; unset or false leaves them off, since one call can spend what
+                        many runs do. Crewlet turns on ClaudeCode's alone and refuses the setting on every
+                        other harness. It refuses it too while a Seat whose chain can launch on
+                        the provider has no round cap (its spec.sandbox.maxTurns, else the
+                        Company's spec.sandbox.defaultMaxTurns): the cap is all that holds a
+                        workflow's agents. Crewlet's `workflows`.
+                      type: boolean
                   required:
                   - auth
                   - harness
@@ -3662,6 +3673,11 @@ spec:
                       ''minimal'', ''low'', ''medium'', ''high'', ''xhigh'', ''max''])
                       || (self.harness == ''AntigravityCLI'' && self.effort in [''none'',
                       ''low'', ''medium'', ''high'', ''xhigh'', ''max''])'
+                  - fieldPath: .workflows
+                    message: 'workflows takes a harness whose workflows Crewlet turns
+                      on: ClaudeCode. Crewlet refuses the setting on every other harness'
+                    rule: '!has(self.workflows) || !self.workflows || self.harness
+                      in [''ClaudeCode'']'
                   - fieldPath: .webTools
                     message: 'webTools Denied takes a harness Crewlet can run with
                       the web off: ClaudeCode, Codex, OpenCode, Copilot, KimiCode,
