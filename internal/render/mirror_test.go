@@ -925,26 +925,6 @@ const (
 	// holdingLarge get no row. A seat pod opens no state log, so its window
 	// holds.
 	arrivalRead = "v0.1.1-0.20261114091808-22813731ac54"
-	// linkMeterRead is crewlet/crewlet#1430, read at the head of its branch
-	// (c21ddbe39e): a leaf's and an external dial's connection is metered,
-	// and a read whose timing follows that link (Timing.Following) runs its
-	// ceilings only while the link is still, held past them while it moves,
-	// by Beyond at most. Four declarations moved, and are read again and
-	// recorded at this version: newQueueOn, linkOf, ReadBoundedWith and
-	// hedge; LookupBudget, whose decides text says what now holds beside it,
-	// is read again too. No window moves. The one read that follows a link
-	// is a seat's memory hydration (memsync's (*Syncer).waits), which runs as
-	// a seat is claimed, after the boot the windows count, so every boot read
-	// is still counted at Lookup, 30 s, with no Beyond: a read that sets no
-	// Progress re-asks for exactly its ceiling. The leaf now dials its member
-	// through a tunnel on loopback, which only listens on the boot's way,
-	// and its handshake waits a request's term (leafHandshakeTerm), inside
-	// the leaf link's wait the windows already count (awaitLeafReady, whose
-	// bound did not move). What the operator renders follows the link's
-	// metering on its own: nothing may terminate TCP on the leaf link, so
-	// both its ends are left out of a service mesh's capture
-	// (internal/controller/company_mesh.go).
-	linkMeterRead = "v0.1.1-0.20261117081305-c21ddbe39eeb"
 	// oneWindowRead is crewlet/crewlet#1525's engine (#1035's piece 3c), read
 	// at the head of its branch (1fbb35148c) before it merged: a link's queue
 	// owns one window that its uploads, downloads, walks and replay pulls
