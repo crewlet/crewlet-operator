@@ -1579,6 +1579,12 @@ const (
 	holdCheckRead = "v0.1.1-0.20261217173628-dcc7373b06b8"
 	// holdCheckMaxRead is the same branch where it bounds the interval at a day.
 	holdCheckMaxRead = "v0.1.1-0.20261217190546-2dd0b45de388"
+	// electionWaitRead is crewlet/crewlet#2770's engine, read on its branch:
+	// a member's answer that its group has no leader (503, err_code 10008) is
+	// asked again as a request nobody answered is, inside the same bound and
+	// span, rather than taken as the answer. A fast no-responders already took
+	// that path, so no boot window's length or request count moves.
+	electionWaitRead = "v0.1.1-0.20261218054639-29dab5ac9fde"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -4095,10 +4101,11 @@ var mirrored = []mirror{
 	{
 		file: jsapiListingGo, name: "askWith",
 		against: bootWindows,
-		decides: "a leader request is asked again at its timing's term while nobody answers it, held to the bound it " +
-			"is handed where its caller set no deadline, and to its timing's ceiling (ReadBoundedWith)",
-		digest: "e2a965f52c5a44a50f0fcaa1b7fccbdfe39adaa851ebf8a3fefecec419a68b67",
-		read:   arrivalRead,
+		decides: "a leader request is asked again at its timing's term while nobody answers it or a member answers " +
+			"that its group has no leader, held to the bound it is handed where its caller set no deadline, and to " +
+			"its timing's ceiling (ReadBoundedWith)",
+		digest: "81c7c6ba59640b1c6f43138362b1d4f54ad74a195550d274753bc3f033a40f20",
+		read:   electionWaitRead,
 	},
 	{
 		file: jsapiListingGo, name: "page",
@@ -4152,11 +4159,11 @@ var mirrored = []mirror{
 	{
 		file: hedgeGo, name: "hedge",
 		against: bootWindows,
-		decides: "a read nobody answers is asked again, every request left waiting for its answer, until one is " +
-			"answered, its context ends, or the span it is asked for passes, after which the requests already " +
-			"out are waited for",
-		digest: "93897060489a35f3503e574b97f58fe1f62d797352794bf3ad7ceb062aca5524",
-		read:   linkMeterRead,
+		decides: "a read nobody answers, or that a member answers has no leader, is asked again, every request left " +
+			"waiting for its answer, until one is answered, its context ends, or the span it is asked for passes, " +
+			"after which the requests already out are waited for",
+		digest: "f9068180c6807a3fbacd58bc4ea3cdaeebe5c32215bb713be25000ebfa8f616f",
+		read:   electionWaitRead,
 	},
 	{
 		file: domainLogGo, name: "(*DomainLog).Stats",
