@@ -1384,21 +1384,6 @@ const (
 	// store's extraction lock moved into internal/nativelib, still polled
 	// until the same deadline, and kept fresh while held.
 	nativeLibRead = "v0.1.1-0.20261126075330-8f95983a4af2"
-	// browserWatchRead is crewlet/crewlet#2238's engine, read at the head of
-	// its branch (d2fff12834) before it merged. Two declarations moved, and
-	// are read again and recorded at this version:
-	//   - (*directBox).Pause answers a stop it withheld, since whether the
-	//     job's group is still the job could not be read, or one the kernel
-	//     refused, where it answered nil, so the collection stamps no pause
-	//     that did not take; no job left to stop is still nil. The stop is the
-	//     one it was, and a box whose stop failed runs on as it did: its parked
-	//     row still names a held box, dated from the park, which the pause
-	//     reaper reclaims at its pause TTL. What a parked Direct box holds, and
-	//     until when, is as the operator sizes it.
-	//   - (*Coordinator).carryOnLost calls the loss cause's rule for a box
-	//     left where it was by its exported name, LeavesBox; nothing it
-	//     decides moves.
-	browserWatchRead = "v0.1.1-0.20261129112521-d2fff1283426"
 	// smallClassesRead is the engine at 27b66f6bb8ec, where two declarations
 	// are read again and recorded at this version:
 	//   - positionsHolding declares two more classes of the positions
@@ -1568,6 +1553,18 @@ const (
 	// and NewLocal makes its box root absolute through a helper both share.
 	// No field the render writes is read otherwise.
 	keptRecordRead = "v0.1.1-0.20261216204700-cba7fba4333f"
+	// supervisedJobRead is crewlet/crewlet#2750's engine, read at the head of
+	// its branch (d084831ccf), where a Direct run's job is started under a
+	// supervisor that ends every process it detached. Two declarations moved:
+	//   - (*directBox).Pause stops what left the job's process group too, so
+	//     a parked box's processes are all stopped, as its row already says.
+	//   - (*directBox).childEnv names the box to every process it starts
+	//     (CREWLET_BOX_ID), set over the run's own environment. Nothing more
+	//     of the pod's environment reaches a Direct run.
+	// The supervisor is the engine's own binary and holds about 10 MiB of the
+	// pod's memory a running job, which the node weighs; no field the render
+	// writes is read otherwise.
+	supervisedJobRead = "v0.1.1-0.20261217201313-d084831ccf02"
 	// verdictHandedRead is crewlet/crewlet#2756's engine, read at the head of
 	// its branch (7fae9ec93d), where a state log's checkpoint verification
 	// answers the divergence it found rather than a bool, and boot logs it
@@ -2790,10 +2787,10 @@ var mirrored = []mirror{
 		file: localBoxGo, name: "(*directBox).childEnv",
 		against: directBox,
 		decides: "a direct box's processes are given the engine's environment through hostbox.Inherit alone, the " +
-			"box's home, XDG and temporary directories, and the run's environment, so of the pod's environment only " +
-			"what PassthroughEnv names reaches a Direct run",
-		digest: "676088f42266d936be9211d62873a0c741f35573023f37fccdac54033bfc7c47",
-		read:   runnerSeamRead,
+			"box's home, XDG and temporary directories, the run's environment and the box's id, so of the pod's " +
+			"environment only what PassthroughEnv names reaches a Direct run",
+		digest: "93bd4396fa104e3cae029bffb1b5938fda9ad200be2a618acb658d06a6c08b87",
+		read:   supervisedJobRead,
 	},
 	{
 		file: localGo, name: "(*Local).reattach",
@@ -2859,8 +2856,8 @@ var mirrored = []mirror{
 		against: parkedBoxes,
 		decides: "a Direct box parked on a person's question keeps its processes, stopped, and so their memory, " +
 			"until it resumes or the pause reaper reclaims it at its pause TTL",
-		digest: "02374e9128dba12cb54c9736099c418acfb3a3d6ca611f009a52f50491565395",
-		read:   browserWatchRead,
+		digest: "6c58339bbf4d0d0b30643d50402a5c8ca3cef73090a3a35bd0011f5e5cdafc94",
+		read:   supervisedJobRead,
 	},
 	{
 		file: localBoxGo, name: "TempRootEnv",
