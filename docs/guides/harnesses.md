@@ -1560,7 +1560,10 @@ can spend what many runs do. The API admits it on `ClaudeCode` alone, the one
 harness whose workflows Crewlet turns on. Crewlet also refuses it while a Seat
 whose chain can launch on the provider has no round cap (its
 `spec.sandbox.maxTurns`, else the Company's `spec.sandbox.defaultMaxTurns`),
-since the cap is all that holds a workflow's agents. Crewlet's
+since the cap is all that holds a workflow's agents; the operator reports that
+refusal as any of Crewlet's, on the Seat (`Applied` False, reason `Invalid`) and
+the Company (`ConfigApplied` False), while the engine keeps the revision it
+runs. Crewlet's
 [models guide](https://github.com/crewlet/crewlet/blob/main/docs/concepts/llm-backends.md#workflows)
 says what a run with workflows on is charged and how its cap holds.
 
