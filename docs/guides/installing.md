@@ -4,7 +4,8 @@ Install the operator with its signed Helm chart, run the engine it was tested
 against, and decide the few values a production cluster needs.
 
 The operator ships as a Helm chart and an image, both signed, from every
-release ([RELEASING.md](../../RELEASING.md) shows how to verify them). This
+release and every push to `main`
+([RELEASING.md](../../RELEASING.md) shows how to verify them). This
 page installs it on a cluster you run companies on. The
 [Quickstart](../getting-started.md) does the same on a laptop, from source.
 
@@ -167,9 +168,18 @@ helm install crewlet-operator oci://ghcr.io/crewlet/charts/crewlet-operator \
   --namespace crewlet-operator-system --create-namespace
 ```
 
-Until the first release is published, install the chart from a checkout
-with an image you build: `make docker-build docker-push helm-deploy
-IMG=<your registry>/crewlet-operator:<tag>`.
+Until the first release is published, or to run a fix that has merged since
+the last, install a build of `main`: every push to `main` publishes the chart
+at `0.0.0-main.sha-<sha>`, deploying the image `sha-<sha>`, both tested,
+scanned and signed as a release is, with no compatibility promise between
+builds ([Builds of main](../../RELEASING.md#builds-of-main)). `<sha>` is the
+first 12 hex digits of a commit of `main`:
+
+```bash
+helm install crewlet-operator oci://ghcr.io/crewlet/charts/crewlet-operator \
+  --version 0.0.0-main.sha-<sha> \
+  --namespace crewlet-operator-system --create-namespace
+```
 
 The chart installs the CRDs and keeps them on uninstall (`crd.keep`), since
 deleting a CRD deletes every company declared with it.
@@ -204,7 +214,7 @@ digest, with the Crewlet commit it was built from:
 
 ```bash
 cosign verify ghcr.io/crewlet/crewlet-operator/engine:v0.2.0 \
-  --certificate-identity-regexp '^https://github.com/crewlet/crewlet-operator/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-identity-regexp '^https://github.com/crewlet/crewlet-operator/\.github/workflows/publish\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
@@ -223,7 +233,28 @@ is refused with `DowngradeRefused`, since the engine migrates its data
 forward only ([Changes, versions and
 suspension](../concepts/runtime.md#changes-versions-and-suspension)).
 
-**With an operator built from a commit of this repository**, run Crewlet's
+**With a build of main**, run the engine it was tested against, which the
+build keeps the same way under its own tag and signs from `publish.yml` at
+`refs/heads/main`:
+
+```bash
+cosign verify ghcr.io/crewlet/crewlet-operator/engine:sha-<sha> \
+  --certificate-identity 'https://github.com/crewlet/crewlet-operator/.github/workflows/publish.yml@refs/heads/main' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+```yaml
+spec:
+  engine:
+    image: ghcr.io/crewlet/crewlet-operator/engine:sha-<sha>
+```
+
+Move the engine when you move the operator, to the engine of the build you
+moved to. A `sha-` tag is no semantic version, so the operator cannot order
+it and `DowngradeRefused` never protects a class that names one: never point
+such a class at an older build's engine than its companies have run.
+
+**With an operator you built from a commit of this repository**, run Crewlet's
 `main` image, which that commit's CI tested on the day it ran. Check its
 signature with cosign 3, or with cosign 2 and `--new-bundle-format`, since
 Crewlet signs it in cosign 3's bundle format. `main` moves at a push and is

@@ -1,0 +1,35 @@
+name: main build
+
+# Publishes every push to main as publish.yml builds a release: the manager
+# image tagged `main` and `sha-<12 hex>`, the engine it was tested against
+# tagged `sha-<12 hex>`, and the chart at 0.0.0-main.sha-<12 hex>, each signed
+# once the commit passes `make check` and every image passes the image scan.
+# Tested and scanned as a release is, with no compatibility promise and no
+# release notes (RELEASING.md, "Builds of main"). The signatures name
+# publish.yml at refs/heads/main, never at a tag, so a verifier that accepts
+# releases alone refuses these.
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+# One build at a time, in push order: none is cancelled once it runs, so
+# none stops between its signature and its tags, and a newer push waits for
+# the one before it, so `main` ends on the newest. A push that arrives while
+# another already waits replaces it, and that commit gets no build of its own.
+concurrency:
+  group: main-build
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: publish
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    uses: ./.github/workflows/publish.yml
