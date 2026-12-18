@@ -1568,6 +1568,12 @@ const (
 	// and NewLocal makes its box root absolute through a helper both share.
 	// No field the render writes is read otherwise.
 	keptRecordRead = "v0.1.1-0.20261216204700-cba7fba4333f"
+	// verdictHandedRead is crewlet/crewlet#2756's engine, read at the head of
+	// its branch (7fae9ec93d), where a state log's checkpoint verification
+	// answers the divergence it found rather than a bool, and boot logs it
+	// whenever it was found: (*Runner).VerifyCheckpoint and (*stateLog).start
+	// moved by that alone. What each reads at boot is unchanged.
+	verdictHandedRead = "v0.1.1-0.20261217213502-7fae9ec93dad"
 	// holdCheckRead is the engine of crewlet/crewlet#2742's first piece, read
 	// on its branch: an agent decides whether its run stays open for work
 	// still running, and is asked again every hold check. The Company's
@@ -3582,8 +3588,8 @@ var mirrored = []mirror{
 		file: stateLogGo, name: "(*stateLog).start",
 		against: bootWindows,
 		decides: "a log's start reads its stats, attaches its consumer and verifies its checkpoint",
-		digest:  "8ffa32374d4b19690f338bd7f8d62bbd8ee54a969840fd0fd84da3fa8fd42ed1",
-		read:    tenLogsRead,
+		digest:  "d159ad48db2388b13437cf3409a02b0e72a792a7de136ccb79bfc6aa0f6fdaed",
+		read:    verdictHandedRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).startLog",
@@ -3936,8 +3942,8 @@ var mirrored = []mirror{
 		file: "internal/statelog/apply.go", name: "(*Runner).VerifyCheckpoint",
 		against: bootWindows,
 		decides: "verifying a log's checkpoint reads the stream's info and one message",
-		digest:  "da09d1e9aa0b0bb83183b96b050fdebfe9d0cc61817751163153caca768b2277",
-		read:    bootBoundsRead,
+		digest:  "ec4910f555a84c41b5cbb015f4bd968e3283fd8998b5e631f16cbe79508aaf28",
+		read:    verdictHandedRead,
 	},
 	{
 		file: "internal/statelog/transfer.go", name: "OfferWindow",
