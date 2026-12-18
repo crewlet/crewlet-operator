@@ -1,6 +1,7 @@
 package workflows
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -41,13 +42,10 @@ func (t *triggers) UnmarshalYAML(v *yaml.Node) error {
 		if err := v.Decode(&events); err != nil {
 			return err
 		}
-	default:
-		raw := map[string]yaml.Node{}
-		if err := v.Decode(&raw); err != nil {
-			return err
-		}
+	case yaml.MappingNode:
 		*t = triggers{}
-		for event, filters := range raw {
+		for i := 0; i+1 < len(v.Content); i += 2 {
+			event, filters := v.Content[i].Value, v.Content[i+1]
 			var f trigger
 			// A schedule is a list of crons, which filters nothing here.
 			if filters.Kind == yaml.MappingNode {
@@ -58,6 +56,8 @@ func (t *triggers) UnmarshalYAML(v *yaml.Node) error {
 			(*t)[event] = f
 		}
 		return nil
+	default:
+		return fmt.Errorf("line %d: on: is neither an event, a list nor a map of them", v.Line)
 	}
 	*t = triggers{}
 	for _, event := range events {
@@ -112,7 +112,7 @@ func (p *permissions) UnmarshalYAML(v *yaml.Node) error {
 // writes reports whether the permissions grant any write.
 func (p permissions) writes() bool {
 	for scope, access := range p {
-		if access == "write" || (scope == "*" && access == "write-all") {
+		if access == writeAccess || (scope == "*" && access == "write-all") {
 			return true
 		}
 	}
@@ -255,7 +255,7 @@ func TestEveryScanOfARegistryImageCanReadIt(t *testing.T) {
 					return w.Env[envRef.FindStringSubmatch(m)[1]]
 				})
 				registry, _, _ := strings.Cut(ref, "/")
-				if access := w.permissionsOf(name)["packages"]; access != "read" && access != "write" {
+				if access := w.permissionsOf(name)["packages"]; access != readAccess && access != writeAccess {
 					t.Errorf("%s: job %s scans %s but cannot read packages (packages: %q)", file, name, ref, access)
 				}
 				if !slices.ContainsFunc(j.Steps[:i], func(l step) bool {
@@ -321,18 +321,24 @@ func TestPublishRunsOnlyForACommitOfMain(t *testing.T) {
 	}
 }
 
+// The levels a permission grants.
+const (
+	readAccess  = "read"
+	writeAccess = "write"
+)
+
 // access orders a permission's levels; GitHub refuses a called job more
 // than its caller grants.
-var access = map[string]int{"": 0, "none": 0, "read": 1, "write": 2}
+var access = map[string]int{"": 0, "none": 0, readAccess: 1, writeAccess: 2}
 
 // granted is the level p grants scope, its read-all or write-all shorthand
 // included.
 func (p permissions) granted(scope string) int {
 	switch p["*"] {
 	case "write-all":
-		return access["write"]
+		return access[writeAccess]
 	case "read-all":
-		return access["read"]
+		return access[readAccess]
 	}
 	return access[p[scope]]
 }
