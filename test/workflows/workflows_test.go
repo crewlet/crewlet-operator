@@ -1,6 +1,7 @@
 package workflows
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,12 +14,60 @@ import (
 
 // workflow is the part of a GitHub Actions workflow these tests read.
 type workflow struct {
+	On          triggers          `yaml:"on"`
 	Env         map[string]string `yaml:"env"`
 	Permissions permissions       `yaml:"permissions"`
 	Jobs        map[string]job    `yaml:"jobs"`
 }
 
+// trigger is one event under `on:`, with the filters these tests read; an
+// event written with no filters (`workflow_call:`, `on: push`) is the zero
+// value.
+type trigger struct {
+	Branches []string `yaml:"branches"`
+	Tags     []string `yaml:"tags"`
+}
+
+// triggers is a workflow's `on:`, by event, written as one event, a list of
+// them, or a map of each to its filters.
+type triggers map[string]trigger
+
+func (t *triggers) UnmarshalYAML(v *yaml.Node) error {
+	var events []string
+	switch v.Kind {
+	case yaml.ScalarNode:
+		events = []string{v.Value}
+	case yaml.SequenceNode:
+		if err := v.Decode(&events); err != nil {
+			return err
+		}
+	default:
+		raw := map[string]yaml.Node{}
+		if err := v.Decode(&raw); err != nil {
+			return err
+		}
+		*t = triggers{}
+		for event, filters := range raw {
+			var f trigger
+			// A schedule is a list of crons, which filters nothing here.
+			if filters.Kind == yaml.MappingNode {
+				if err := filters.Decode(&f); err != nil {
+					return err
+				}
+			}
+			(*t)[event] = f
+		}
+		return nil
+	}
+	*t = triggers{}
+	for _, event := range events {
+		(*t)[event] = trigger{}
+	}
+	return nil
+}
+
 type job struct {
+	Uses        string      `yaml:"uses"`
 	Needs       needs       `yaml:"needs"`
 	Permissions permissions `yaml:"permissions"`
 	Steps       []step      `yaml:"steps"`
@@ -143,6 +192,17 @@ func every(t *testing.T) map[string]workflow {
 
 var onMain = regexp.MustCompile(`git merge-base --is-ancestor "\$GITHUB_SHA" origin/main`)
 
+// onMainChecks is the jobs of w that check the tagged commit is on main.
+func (w workflow) onMainChecks() []string {
+	var checks []string
+	for name, j := range w.Jobs {
+		if slices.ContainsFunc(j.Steps, func(s step) bool { return onMain.MatchString(s.Run) }) {
+			checks = append(checks, name)
+		}
+	}
+	return checks
+}
+
 // NOTHING IS PUSHED BEFORE THE TAGGED COMMIT IS KNOWN TO BE ON MAIN: a tag on
 // a commit main never merged publishes nothing, not even an untagged image,
 // so every release job that can write waits for the job that checks it.
@@ -151,12 +211,7 @@ var onMain = regexp.MustCompile(`git merge-base --is-ancestor "\$GITHUB_SHA" ori
 func TestNothingIsPushedBeforeTheTaggedCommitIsOnMain(t *testing.T) {
 	t.Parallel()
 	w := read(t, filepath.Join(repoRoot(t), ".github", "workflows", "release.yml"))
-	var checks []string
-	for name, j := range w.Jobs {
-		if slices.ContainsFunc(j.Steps, func(s step) bool { return onMain.MatchString(s.Run) }) {
-			checks = append(checks, name)
-		}
-	}
+	checks := w.onMainChecks()
 	if len(checks) != 1 {
 		t.Fatalf("release.yml checks that the tagged commit is on main in %d jobs (%v), "+
 			"want one that every writing job waits for", len(checks), checks)
@@ -213,5 +268,106 @@ func TestEveryScanOfARegistryImageCanReadIt(t *testing.T) {
 	}
 	if scans == 0 {
 		t.Error("no workflow scans a registry image, so nothing here was checked")
+	}
+}
+
+// publishCall is how a workflow names publish.yml in a job's `uses:`.
+const publishCall = "./.github/workflows/publish.yml"
+
+// PUBLISH.YML PUBLISHES ONLY A COMMIT OF MAIN: it runs only when called, and
+// every caller runs only for a push to main, or for a `v*` tag once its job
+// that checks the tagged commit is on main has passed. A pull request, a
+// branch or a dispatch from any ref would sign code that main never took.
+// Mutation, red: add `pull_request:` to main-build.yml's triggers, or drop
+// release.yml's `needs: on-main` from its publish job.
+func TestPublishRunsOnlyForACommitOfMain(t *testing.T) {
+	t.Parallel()
+	all := every(t)
+	publish, ok := all["publish.yml"]
+	if !ok {
+		t.Fatal("no .github/workflows/publish.yml")
+	}
+	if _, called := publish.On["workflow_call"]; !called || len(publish.On) != 1 {
+		t.Errorf("publish.yml is triggered by %v, want workflow_call alone", slices.Sorted(maps.Keys(publish.On)))
+	}
+	var callers int
+	for file, w := range all {
+		for name, j := range w.Jobs {
+			if !strings.Contains(j.Uses, "publish.yml") {
+				continue
+			}
+			callers++
+			if j.Uses != publishCall {
+				t.Errorf("%s: job %s calls %s, want %s, this commit's own", file, name, j.Uses, publishCall)
+			}
+			for event, filter := range w.On {
+				switch {
+				case event == "push" && slices.Equal(filter.Branches, []string{"main"}) && filter.Tags == nil:
+				case event == "push" && slices.Equal(filter.Tags, []string{"v*"}) && filter.Branches == nil:
+					checks := w.onMainChecks()
+					if len(checks) != 1 || !w.waitsFor(name, checks[0]) {
+						t.Errorf("%s: job %s publishes a tag without waiting for the check that its commit is on main (%v)",
+							file, name, checks)
+					}
+				default:
+					t.Errorf("%s: job %s calls publish.yml and the workflow runs on %s %+v, "+
+						"want a push to main or of a v* tag alone", file, name, event, filter)
+				}
+			}
+		}
+	}
+	if callers == 0 {
+		t.Error("no workflow calls publish.yml, so nothing here was checked")
+	}
+}
+
+// access orders a permission's levels; GitHub refuses a called job more
+// than its caller grants.
+var access = map[string]int{"": 0, "none": 0, "read": 1, "write": 2}
+
+// granted is the level p grants scope, its read-all or write-all shorthand
+// included.
+func (p permissions) granted(scope string) int {
+	switch p["*"] {
+	case "write-all":
+		return access["write"]
+	case "read-all":
+		return access["read"]
+	}
+	return access[p[scope]]
+}
+
+// EVERY CALLER GRANTS WHAT PUBLISH.YML'S JOBS ASK FOR: GitHub refuses a run
+// whose called job asks for more than the calling job holds, and it finds
+// that out only when the run starts, on a push to main or a release tag, not
+// on the pull request that caused it.
+// Mutation, red: drop `attestations: write` from main-build.yml's publish job.
+func TestEveryCallerGrantsWhatPublishAsks(t *testing.T) {
+	t.Parallel()
+	all := every(t)
+	publish := all["publish.yml"]
+	if len(publish.Jobs) == 0 {
+		t.Fatal("publish.yml has no jobs, so nothing here was checked")
+	}
+	var callers int
+	for file, w := range all {
+		for name, j := range w.Jobs {
+			if j.Uses != publishCall {
+				continue
+			}
+			callers++
+			grant := w.permissionsOf(name)
+			for called := range publish.Jobs {
+				for scope, level := range publish.permissionsOf(called) {
+					if access[level] > grant.granted(scope) {
+						t.Errorf("%s: job %s grants %s %q, and publish.yml's %s asks for %q",
+							file, name, scope, grant[scope], called, level)
+					}
+				}
+			}
+		}
+	}
+	if callers == 0 {
+		t.Error("no workflow calls publish.yml, so nothing here was checked")
 	}
 }

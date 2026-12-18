@@ -73,8 +73,9 @@ test/e2e/             kind-based e2e suite (build tag e2e), box-pods.sh,
 test/envtestbin/      finds bin/k8s's newest test binaries for a run outside make
 test/enginecommit/    reads the Crewlet commit an engine image was built from,
                       for make crewlet
-test/workflows/       reads the workflows: holds release.yml to its gates and
-                      every image scan to what it needs to run
+test/workflows/       reads the workflows: holds release.yml to its gates,
+                      publish.yml to a commit of main and the rights its
+                      callers grant, and every image scan to what it needs
 scripts/              the DCO sign-off gate and its tests
 hack/                 generator configuration
 ```

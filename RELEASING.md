@@ -1,17 +1,23 @@
 # Releasing
 
 Maintainer runbook for publishing the Crewlet Operator. Releases are driven by
-tags, and there are two kinds:
+tags, and there are two kinds; every push to `main` is published too, as a
+[build of main](#builds-of-main):
 
-| Tag | Releases | How |
+| Ref | Publishes | How |
 |---|---|---|
-| `vX.Y.Z` | the operator: image, Helm chart, GitHub Release | [`.github/workflows/release.yml`](.github/workflows/release.yml) |
+| `vX.Y.Z` | the operator: image, Helm chart, GitHub Release | [`.github/workflows/release.yml`](.github/workflows/release.yml), calling [`publish.yml`](.github/workflows/publish.yml) |
+| `main` | a build of main: image, Helm chart, no Release | [`.github/workflows/main-build.yml`](.github/workflows/main-build.yml), calling [`publish.yml`](.github/workflows/publish.yml) |
 | `api/vX.Y.Z` | the Go module `github.com/crewlet/crewlet-operator/api` | the tag itself; Go's module proxy serves it |
 
 Nothing in the tree records a version, so there is no version bump to make and
 nothing for a tag to disagree with: **the tag is the version.**
 
 ## The operator: `v*` tags
+
+`release.yml` checks the tag, calls `publish.yml` for the build (the
+`engine`, `gate`, `image`, `scan`, `publish` and `chart` jobs below, named
+from the tag), then creates the GitHub Release.
 
 ```mermaid
 flowchart TD
@@ -113,7 +119,7 @@ private on its first push). `ci.yml`'s `image scan` job runs the same scan on it
 manager image, so a finding shows on the pull request or push to `main` that
 meets it rather than first on a tag. It is a job of its own that restores and
 saves no Actions cache, so nothing the scanner runs can reach a cache that
-jobs holding more restore, `release.yml`'s `engine` job among them.
+jobs holding more restore, `publish.yml`'s `engine` job among them.
 
 The engine's findings are Crewlet's: its own image workflows hold every image
 they publish to the same scan (its RELEASING.md, "The image scan").
@@ -153,9 +159,9 @@ If the API changed since its last tag, tag the API module in the same sitting
 ### Verifying a release
 
 ```bash
-# The image signature: signed by this repository's release workflow, for a v* tag.
+# The image signature: signed by this repository's publish workflow, at a v* tag.
 cosign verify ghcr.io/crewlet/crewlet-operator:v0.2.0 \
-  --certificate-identity-regexp '^https://github.com/crewlet/crewlet-operator/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-identity-regexp '^https://github.com/crewlet/crewlet-operator/\.github/workflows/publish\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
 # The build provenance.
@@ -163,21 +169,21 @@ gh attestation verify oci://ghcr.io/crewlet/crewlet-operator:v0.2.0 --repo crewl
 
 # The engine it was tested against, signed by the same workflow.
 cosign verify ghcr.io/crewlet/crewlet-operator/engine:v0.2.0 \
-  --certificate-identity-regexp '^https://github.com/crewlet/crewlet-operator/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-identity-regexp '^https://github.com/crewlet/crewlet-operator/\.github/workflows/publish\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
 # The chart.
 helm pull oci://ghcr.io/crewlet/charts/crewlet-operator --version 0.2.0
 cosign verify ghcr.io/crewlet/charts/crewlet-operator:0.2.0 \
-  --certificate-identity-regexp '^https://github.com/crewlet/crewlet-operator/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-identity-regexp '^https://github.com/crewlet/crewlet-operator/\.github/workflows/publish\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
 ### One-time setup
 
-The workflow publishes with the run's own `GITHUB_TOKEN`; there are no stored
-secrets. After the first release, two settings live in GitHub rather than in
-the tree:
+The workflows publish with the run's own `GITHUB_TOKEN`; there are no stored
+secrets. After the first build of main, two settings live in GitHub rather
+than in the tree:
 
 - make the `crewlet-operator` and `crewlet-operator/engine` container
   packages and the `charts/crewlet-operator` package public, and link them
@@ -208,6 +214,48 @@ the problem on `main` and release the next patch version. If the workflow
 failed before publishing anything (a failed `on-main`, `gate` or `scan` publishes nothing; an
 untagged image the `image` job pushed claims nothing), delete the tag
 (`git push --delete origin vX.Y.Z`), fix, and tag again.
+
+## Builds of main
+
+Every push to `main` runs `main-build.yml`, which calls `publish.yml` as a
+release does: the engine kept, `make check` against it, both images scanned
+by digest, then signed, tagged and attested, and the chart pushed and signed.
+A build that fails a gate publishes nothing under its own names. Builds run one at a
+time in push order; a push that arrives while another already waits replaces
+it, and that commit gets no build of its own.
+
+What a build of main publishes, `<sha>` being the first 12 hex digits of the
+commit:
+
+- **The image** `ghcr.io/crewlet/crewlet-operator:sha-<sha>`, which is kept
+  and is what an installation pins, by digest, and `:main`, which moves to
+  each newer build. A build re-run after `main` has moved on publishes its
+  `sha-` tag alone, so `:main` never goes back.
+- **The engine image** it was tested against,
+  `ghcr.io/crewlet/crewlet-operator/engine:sha-<sha>`, kept here because
+  Crewlet's own `main` images are deleted within the hour. It is no semantic
+  version, so `DowngradeRefused` does not order it
+  ([Engine image](docs/guides/installing.md#engine-image)).
+- **The Helm chart** `oci://ghcr.io/crewlet/charts/crewlet-operator` at
+  version `0.0.0-main.sha-<sha>`, appVersion `sha-<sha>`: a pre-release below
+  every release, so `helm` never takes it for one, and deploying the `sha-`
+  image, never `:main`.
+
+A build of main is tested and scanned like a release, and promises nothing
+more: no compatibility between builds, no release notes, no support window.
+Its signatures name `publish.yml` at `refs/heads/main`, where a release's
+name it at `refs/tags/v…`, so a verifier picks releases, builds of main, or
+both:
+
+```bash
+cosign verify ghcr.io/crewlet/crewlet-operator:sha-<sha> \
+  --certificate-identity 'https://github.com/crewlet/crewlet-operator/.github/workflows/publish.yml@refs/heads/main' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+The engine copy and the chart (`ghcr.io/crewlet/charts/crewlet-operator:0.0.0-main.sha-<sha>`)
+verify the same way; `gh attestation verify` checks the image's provenance as
+for a release.
 
 ## The API module: `api/v*` tags
 

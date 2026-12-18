@@ -55,11 +55,13 @@ and `CREWLET_IMG` names another image for the e2e suite: one the container
 tool already has, such as an image built from a Crewlet checkout, is run as
 it is, not pulled.
 
-A release of the operator keeps the engine it was tested against: its
-workflow copies Crewlet's `main` image, by the digest it resolved, into
+Every build the operator publishes, a release or a build of its `main`,
+keeps the engine it was tested against: its workflow copies Crewlet's
+`main` image, by the digest it resolved, into
 `ghcr.io/crewlet/crewlet-operator/engine` before its gate tests that
-commit, and once the gate passes tags the copy with the release's version
-and signs it. The release names it, and installers run it.
+commit, and once the gate passes tags the copy with the build's own name
+(the release's version, or `sha-<commit>`) and signs it. The build names
+it, and installers run it.
 
 ## Consequences
 
