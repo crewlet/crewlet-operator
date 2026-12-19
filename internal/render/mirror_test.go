@@ -1565,7 +1565,8 @@ const (
 	// every seat that can launch on the entry has a turn cap; a runner offers
 	// the harness its workflows only on a run with one (RunRequest.WorkflowsOn).
 	// The operator renders a provider's `workflows`, its API admitting it on
-	// ClaudeCode alone; no copy of a sign-in, box or launch verdict moves.
+	// the harnesses the engine does (TestContractWorkflowsFollowsTheEngine); no
+	// copy of a sign-in, box or launch verdict moves.
 	workflowsRead = "v0.1.1-0.20261219024809-a711ea73f232"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.

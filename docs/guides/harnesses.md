@@ -1556,8 +1556,8 @@ says how each harness is handed it.
 `workflows: true` turns on the harness's own multi-agent workflows, a script
 that starts many agents at once, in the seats' executor runs on the provider,
 and renders as the entry's `workflows`; unset leaves them off, since one call
-can spend what many runs do. The API admits it on `ClaudeCode` alone, the one
-harness whose workflows Crewlet turns on. Crewlet also refuses it while a Seat
+can spend what many runs do. The API admits it on `ClaudeCode` and `Copilot`,
+the harnesses whose workflows Crewlet turns on. Crewlet also refuses it while a Seat
 whose chain can launch on the provider has no round cap (its
 `spec.sandbox.maxTurns`, else the Company's `spec.sandbox.defaultMaxTurns`),
 since the cap is all that holds a workflow's agents; the operator reports that

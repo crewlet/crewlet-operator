@@ -113,9 +113,9 @@ func TestLLMProviderWebToolsValidation(t *testing.T) {
 // the harnesses whose workflows Crewlet turns on.
 const msgWorkflows = "workflows takes a harness whose workflows Crewlet turns on"
 
-// TestLLMProviderWorkflowsValidation covers workflows: on ClaudeCode it is
-// accepted, on any other harness refused, naming the field and the harness the
-// API admits it for. Off is every harness's. The render suite holds the rule's
+// TestLLMProviderWorkflowsValidation covers workflows: on ClaudeCode and
+// Copilot it is accepted, on any other harness refused, naming the field and
+// the harnesses the API admits it for. Off is every harness's. The render suite holds the rule's
 // list of harnesses to the engine's own verdict
 // (TestContractWorkflowsFollowsTheEngine).
 func TestLLMProviderWorkflowsValidation(t *testing.T) {
@@ -127,13 +127,14 @@ func TestLLMProviderWorkflowsValidation(t *testing.T) {
 	}
 	runCreateCases(t, llmProvider, []createCase[*v1.LLMProvider]{
 		{name: "workflows on Claude Code are accepted", mutate: workflows(v1.HarnessClaudeCode, true)},
+		{name: "workflows on Copilot are accepted", mutate: workflows(v1.HarnessCopilot, true)},
 		{name: "workflows off on Codex are accepted", mutate: workflows(v1.HarnessCodex, false)},
 		// Mutation: widen the rule to every harness, and the API server
 		// accepts these.
 		{name: "workflows on Codex are refused", mutate: workflows(v1.HarnessCodex, true),
 			want: "spec.workflows: Invalid value"},
-		{name: "workflows on Copilot are refused, naming ClaudeCode", mutate: workflows(v1.HarnessCopilot, true),
-			want: msgWorkflows + ": ClaudeCode"},
+		{name: "workflows on Grok are refused, naming ClaudeCode and Copilot",
+			mutate: workflows(v1.HarnessGrok, true), want: msgWorkflows + ": ClaudeCode or Copilot"},
 	})
 }
 
