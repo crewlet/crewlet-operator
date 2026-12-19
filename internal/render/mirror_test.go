@@ -2853,7 +2853,8 @@ var mirrored = []mirror{
 		decides: "a running job whose box is on the host of a node absent for the host grace " +
 			"(host_grace_seconds) is recorded lost (launch_node_gone), and its round carried on by the " +
 			"seat's next holder, and one whose node is back within it is not; a harness's own passes after a " +
-			"turn that still run in such a box are recorded lost with it",
+			"turn that still run in such a box are recorded lost with it, and their end announced as for any " +
+			"passes that end",
 		digest: "722f724c768b79881d13532f1cc80a3ac9c668307599b57d0dee22770173b89a",
 		read:   runFinishingRead,
 	},
