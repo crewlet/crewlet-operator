@@ -543,6 +543,12 @@ Where the new run starts turns on whether the box is still on the pod's
   (`launch_node_gone`), and the pod that holds the seat next carries the
   round on in a box of its own.
 
+Either way, a harness still running its own passes after a turn that already
+answered (Crewlet's [A harness's own passes after the
+turn](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#a-harnesss-own-passes-after-the-turn))
+has them recorded lost with the box: what they would have saved is gone, and
+the launch's spend is what its answer had spent.
+
 A pod need not stop for its runs to be lost. Only the pod a box is on can
 read it back, and it reads the run's record off the coordination store first:
 one that stays up but cannot read that record for

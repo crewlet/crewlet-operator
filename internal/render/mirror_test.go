@@ -1510,13 +1510,6 @@ const (
 	//     lead and listed only by the fleet's kept_homes maintenance job,
 	//     never by a boot. No boot window the operator counts moves.
 	keptHomesRead = "v0.1.1-0.20261215203029-ae0cc0e66908"
-	// shellsStoppedRead is crewlet/crewlet#2704's engine, read at the head of
-	// its branch (d111cd7383), where a run names the background shells that
-	// ended with it in its report: (*Coordinator).carryOnLost hands a lost
-	// run's result to the report with those names dropped (withoutShells), as
-	// a lost run's shells did not end with a run that ended on its own. It
-	// moved by that alone: what it decides is unchanged.
-	shellsStoppedRead = "v0.1.1-0.20261216233648-d111cd73831c"
 	// keptRecordRead is crewlet/crewlet#2719's engine, read at the head of its
 	// branch (cba7fba433), where the record of the boxes a node keeps lies in
 	// files under its box root rather than in its database, so it lasts as
@@ -1579,6 +1572,14 @@ const (
 	// optional_keys rule moved, so no copy of a run's environment the render
 	// makes moves.
 	declaredEnvRead = "v0.1.1-0.20261219074959-f826b0021a13"
+	// runFinishingRead is crewlet/crewlet#2865's engine, read at the head of its
+	// branch (4ce9545e3f), where a harness's own passes after a turn run on in
+	// the box while the turn resumes on its answer. (*Coordinator).carryOnLost
+	// records a lost job's charge as one mark (run.Charge) in place of three
+	// fields, and moved by that alone. (*Waiter).goneAfter also records lost
+	// the passes still running in a box on a pod gone for the host grace. No
+	// grace, box or count the operator renders moves.
+	runFinishingRead = "v0.1.1-0.20261219114602-4ce9545e3ffe"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2836,8 +2837,8 @@ var mirrored = []mirror{
 			"of a job as it worked or as its pod drained, where it saved one, else the session the " +
 			"turn's conversation's last turn left where the turn has kept none of its own and its first launch " +
 			"was handed one, and a fresh session otherwise",
-		digest: "56e9cf194e052f5ba4eab1cc29e77edd88e2fa284a2f9ababb12162faf1d0670",
-		read:   shellsStoppedRead,
+		digest: "e38e49a5d75761357df742f077659f3c3a092ff7744629a3ec65b28cad923da0",
+		read:   runFinishingRead,
 	},
 	{
 		file: "internal/sandbox/lost.go", name: "MaxRoundLosses",
@@ -2851,9 +2852,10 @@ var mirrored = []mirror{
 		against: directRunEnds,
 		decides: "a running job whose box is on the host of a node absent for the host grace " +
 			"(host_grace_seconds) is recorded lost (launch_node_gone), and its round carried on by the " +
-			"seat's next holder, and one whose node is back within it is not",
-		digest: "26dd704153054ad169f18fd8e7d6ad0111aad4b7aea197e24e1faf5eb4a85aa9",
-		read:   noE2BMergedRead,
+			"seat's next holder, and one whose node is back within it is not; a harness's own passes after a " +
+			"turn that still run in such a box are recorded lost with it",
+		digest: "722f724c768b79881d13532f1cc80a3ac9c668307599b57d0dee22770173b89a",
+		read:   runFinishingRead,
 	},
 	{
 		file: "internal/sandbox/pending.go", name: "Holding",
