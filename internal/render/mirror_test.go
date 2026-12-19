@@ -1568,6 +1568,17 @@ const (
 	// the harnesses the engine does (TestContractWorkflowsFollowsTheEngine); no
 	// copy of a sign-in, box or launch verdict moves.
 	workflowsRead = "v0.1.1-0.20261219024809-a711ea73f232"
+	// declaredEnvRead is crewlet/crewlet#2809's engine, read at the head of its
+	// branch merged with main (f826b0021a), where a launch's own layers merge in
+	// one declaration, declaredEnv, which runEnvironment resolves and a judgment
+	// of what a run gets reads unresolved. runEnvironment moved by calling it in
+	// place of its own merge, and declaredEnv holds that merge as it was:
+	// identity, then the catalogue's and the seat's setup steps, then
+	// role.sandbox.env, each later layer winning a name, the integrations'
+	// credentials taking theirs from every layer. No layer, merge order or
+	// optional_keys rule moved, so no copy of a run's environment the render
+	// makes moves.
+	declaredEnvRead = "v0.1.1-0.20261219074959-f826b0021a13"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2277,12 +2288,23 @@ var mirrored = []mirror{
 		read:   harnessRead,
 	},
 	{
-		file: sandboxGo, name: "(*Engine).runEnvironment",
+		file: sandboxGo, name: "declaredEnv",
 		against: append([]string{
 			renderCompanyGo, renderOptionalGo, configOptionalGo, seatTypesGo, companyTypesGo, harnessesMd,
 		}, executorBox...),
 		decides: "a run's environment is the agent's identity, then the env of the catalogue's and the seat's " +
-			"setup steps, then the seat's role.sandbox.env, each later layer winning a name, and a value that " +
+			"setup steps, then the seat's role.sandbox.env, each later layer winning a name and the optional_keys " +
+			"beside the value that wins it said with it, less the names the agent's own credentials an " +
+			"integration puts in its box take from every layer",
+		digest: "860e3d743d15ef4df010632cdbd330e3c646dc9f582085f67719148cfdeb585d",
+		read:   declaredEnvRead,
+	},
+	{
+		file: sandboxGo, name: "(*Engine).runEnvironment",
+		against: append([]string{
+			renderCompanyGo, renderOptionalGo, configOptionalGo, seatTypesGo, companyTypesGo, harnessesMd,
+		}, executorBox...),
+		decides: "a run's environment is declaredEnv's layers, each value resolved, and a value that " +
 			"resolves to nothing is left out: quietly where the optional_keys beside the value that wins lists " +
 			"its key (a setup file's path likewise), as a fact the launch notes where the identity supplied it, " +
 			"and as the run's gap otherwise, which launch logs and starts the run without; an integration's box " +
@@ -2294,8 +2316,8 @@ var mirrored = []mirror{
 			"agent's own credentials an integration puts in its box take their names from every layer, a " +
 			"credential file its path from every step, each returned apart (credentials), scrubbed, and the " +
 			"run's gap where it resolves to nothing",
-		digest: "37f251290cd238cb274838d79a9569fb37ff5b0f8c9278477283bc7ae44c32cd",
-		read:   homeCacheRead,
+		digest: "35dec9d776c022b7112bc83277327fb199707828e72663bd0f07a255890637ff",
+		read:   declaredEnvRead,
 	},
 	{
 		file: toolCredentialsGo, name: "resolveServer",
