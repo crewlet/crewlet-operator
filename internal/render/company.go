@@ -705,6 +705,7 @@ func llmEntry(s *v1alpha1.LLMProviderSettings, stateDir string) llmProviderDoc {
 		TimeoutSeconds: s.TimeoutSeconds,
 		MaxConcurrent:  s.MaxConcurrent,
 		Effort:         s.Effort,
+		Workflows:      s.Workflows != nil && *s.Workflows,
 	}
 	if s.WebTools == v1alpha1.HarnessWebToolsDenied {
 		doc.Overrides = &llmOverridesDoc{WebTools: harnessWebTools(s.WebTools)}

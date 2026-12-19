@@ -1510,14 +1510,6 @@ const (
 	//     lead and listed only by the fleet's kept_homes maintenance job,
 	//     never by a boot. No boot window the operator counts moves.
 	keptHomesRead = "v0.1.1-0.20261215203029-ae0cc0e66908"
-	// subagentsDroppedRead is crewlet/crewlet#2608's engine, read at the head
-	// of its branch (c20bb54d3d), where the engine's own sub-agents are gone
-	// with the bridged spend that paid for them: (*agentLauncher).launch
-	// builds the run's bridge ledger with no meter, and
-	// (*Coordinator).carryOnLost waits for the job's calls with no reread of
-	// what they cost. Both moved by that alone: what each decides is
-	// unchanged.
-	subagentsDroppedRead = "v0.1.1-0.20261216062756-c20bb54d3d88"
 	// shellsStoppedRead is crewlet/crewlet#2704's engine, read at the head of
 	// its branch (d111cd7383), where a run names the background shells that
 	// ended with it in its report: (*Coordinator).carryOnLost hands a lost
@@ -1565,6 +1557,16 @@ const (
 	// span, rather than taken as the answer. A fast no-responders already took
 	// that path, so no boot window's length or request count moves.
 	electionWaitRead = "v0.1.1-0.20261218054639-29dab5ac9fde"
+	// workflowsRead is crewlet/crewlet#2769's engine, read at its merge
+	// (a711ea73f2), where a providers.llm entry's `workflows` reaches
+	// the executor runs launched on it: newExecutorRun takes it off the picked
+	// member and (*agentLauncher).launch hands it the run. Both moved by that
+	// alone. The engine admits the field on claude-code alone, and only while
+	// every seat that can launch on the entry has a turn cap; a runner offers
+	// the harness its workflows only on a run with one (RunRequest.WorkflowsOn).
+	// The operator renders a provider's `workflows`, its API admitting it on
+	// ClaudeCode alone; no copy of a sign-in, box or launch verdict moves.
+	workflowsRead = "v0.1.1-0.20261219024809-a711ea73f232"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2247,10 +2249,11 @@ var mirrored = []mirror{
 			"reaches the box, the agent's own integration credentials over all of it, withheld under one of " +
 			"those names (run.withheld), and its login, the harness's credential files or the document " +
 			"OpenCode 2's export printed, as the run's credential files, which its direct box is seeded with, " +
-			"and the entry's web_tools: denied, which its runner honours by handing its harness no web tool of " +
-			"its own",
-		digest: "ec6f2a4bacf6c49714e238b0c9ae665161b5cd79bb669ed25c64e51016be3b2e",
-		read:   sessionLoadsRead,
+			"the entry's web_tools: denied, which its runner honours by handing its harness no web tool of " +
+			"its own, and the entry's workflows, which its runner honours by offering its harness's own " +
+			"workflows to a run with a turn cap",
+		digest: "01e877cac8acb5a3505f9d30c27bc80069fcf32d42481895dd1bdc8a0d5c067d",
+		read:   workflowsRead,
 	},
 	{
 		file: sandboxGo, name: "entryEnv",
@@ -2602,10 +2605,10 @@ var mirrored = []mirror{
 			"whatever the run's environment signs in, records the providers.llm entry the run runs under, which " +
 			"a carried session continues only under unless its harness resumes on its launch's route, hands its " +
 			"run the verdict on a session it does not continue and the seat's own harness memory as the " +
-			"executor log keeps it (none where the read fails), and logs an integration credential withheld " +
-			"from a name the harness signs in by",
-		digest: "fefbf10d1c8a670ebe5daef2f3b5674c0ecd5454ec1173cf2219dbf9d60ff985",
-		read:   subagentsDroppedRead,
+			"executor log keeps it (none where the read fails), hands it the entry's workflows, and logs an " +
+			"integration credential withheld from a name the harness signs in by",
+		digest: "07bf5430073cbacb2aee8a960f3c2d4ce108fa208f7d322e632cd0abb8cfd5f2",
+		read:   workflowsRead,
 	},
 	{
 		file: "internal/sandbox/launch.go", name: "withTelemetry",
