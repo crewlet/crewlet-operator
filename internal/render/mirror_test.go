@@ -1086,6 +1086,14 @@ const (
 	// parts, are read for the first time. Every other row holds here as
 	// recorded.
 	scrubSpoolRead = "v0.1.1-0.20261122140338-48ad86bde4b0"
+	// rebuildRoomRead is crewlet's fix/session-store-rebuild at 84835531a3: a
+	// take rebuilds each SQLite store it keeps through the driver, in a room
+	// every rebuild of the process shares (rebuildRoomBytes, 192 MiB), each
+	// reserving twice its store and log plus the copy's log. The scratch
+	// volume's floor follows it, from 561Mi to 753Mi. (*spoolHold).scrubbing
+	// moves, handing the take that room; the room and its parts are read for
+	// the first time. Every other row holds here as recorded.
+	rebuildRoomRead = "v0.1.1-0.20261219131230-84835531a32b"
 	// toolBindingGo is where the engine names the seat credential kinds.
 	toolBindingGo = "internal/config/toolbinding.go"
 	// awsRead is crewlet/crewlet#643's engine, read on crewlet's main where it
@@ -1807,6 +1815,10 @@ const restoreGo = "internal/sandbox/restore.go"
 // spoolRoomGo is where the sandbox coordinator holds every session spool of
 // its process to one room, and how long a final take waits for it.
 const spoolRoomGo = "internal/sandbox/spoolroom.go"
+
+// rebuildRoomGo is where the sandbox coordinator holds every session store
+// rebuild of its process to one room.
+const rebuildRoomGo = "internal/sandbox/rebuildroom.go"
 
 // scrubSpoolGo is where a take's scrub spool is written and drained.
 const scrubSpoolGo = "internal/sandbox/executor/scrubspool.go"
@@ -5382,9 +5394,61 @@ var mirrored = []mirror{
 		file: spoolRoomGo, name: "(*spoolHold).scrubbing",
 		against: sessionSpools,
 		decides: "a take's scrub spool takes from the take's own room, held to scrubSpoolMaxBytes of it, " +
-			"and gives what its second reading drains back to the take, never to the process's room",
-		digest: "e2915b6e85d50eefa5a8aca6f42f3cf08e08dd884c09962f4d0dff7eeae99ddf",
-		read:   sessionKeptRead,
+			"and gives what its second reading drains back to the take, never to the process's room; its " +
+			"store rebuilds reserve from the process's rebuild room",
+		digest: "c139eda5e2802afdf33af34e6ddb7bf94b2f80b265af3e06924db02951bb6f7e",
+		read:   rebuildRoomRead,
+	},
+	{
+		file: spoolRoomGo, name: "rebuildRoomBytes",
+		against: sessionSpools,
+		decides: "every session store rebuild of one engine process shares one room of StoreRoomBytes, " +
+			"201,326,592 bytes (192 MiB), which engineRebuildRoomBytes copies",
+		digest: "d8a50ada5f43d58c719c5f79c31b397fac322a30b52251bd25c63278fdd653e1",
+		read:   rebuildRoomRead,
+	},
+	{
+		file: limitsGo, name: "StoreRoomBytes",
+		against: sessionSpools,
+		decides: "the rebuild room is StoreRebuildBytes(StoreMaxBytes), what a store at the kept bound needs",
+		digest:  "5c854f4055a55cabddf2276f900d364b21729ffb4207b3dd31973b0e321f47d3",
+		read:    rebuildRoomRead,
+	},
+	{
+		file: limitsGo, name: "StoreRebuildBytes",
+		against: sessionSpools,
+		decides: "a store's rebuild needs 2 x its store and log plus StoreLogMaxBytes",
+		digest:  "e15fecde6db080c93f50b2f16a4e4aaa7ca2e3bcbb4b0b27bed0b26eb9fca7bf",
+		read:    rebuildRoomRead,
+	},
+	{
+		file: limitsGo, name: "StoreMaxBytes",
+		against: sessionSpools,
+		decides: "a take's stores and their logs come to SessionKeptMaxBytes at most",
+		digest:  "e502bc42b14dd10151f69694fdb969dd532016b85877f4ab08eb723ca379bf65",
+		read:    rebuildRoomRead,
+	},
+	{
+		file: limitsGo, name: "StoreLogMaxBytes",
+		against: sessionSpools,
+		decides: "a rebuilt copy's log is held to 4 MiB",
+		digest:  "a8a420451fecd12a815bf59f80a28e6baec43550c2b3f3c1a0fefe77b42f0cd6",
+		read:    rebuildRoomRead,
+	},
+	{
+		file: rebuildRoomGo, name: "(*rebuildRoom).reserve",
+		against: sessionSpools,
+		decides: "a rebuild waits for its need of the room, refuses one past it at once and gives up after " +
+			"spoolRoomWait, so every rebuild of the process stays within the room",
+		digest: "8a0ad61413a202a5908b935914f6d4a3afdd5e4be7b3cc240d677b39e183aba6",
+		read:   rebuildRoomRead,
+	},
+	{
+		file: rebuildRoomGo, name: "(*rebuildRoom).give",
+		against: sessionSpools,
+		decides: "a rebuild's reservation goes back to the room as it ends",
+		digest:  "da116f8fa2d02e88b2ceb7f03183e61a57dcbd8b7835b3b9fe0c14633371fbe4",
+		read:    rebuildRoomRead,
 	},
 	{
 		file: spoolRoomGo, name: "(*spoolHold).settleLocked",

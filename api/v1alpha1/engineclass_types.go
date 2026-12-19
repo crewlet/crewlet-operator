@@ -270,13 +270,15 @@ type DataPodSettings struct {
 	// 94 MiB at most together, beside the spool its scrub keeps the session in
 	// as it reads it, which it gives back as the seal writes, and Crewlet
 	// holds them all to one room of 481 MiB a pod, the four
-	// saves and one more session at their bound; a run's last session that
-	// finds no room within a minute is not kept, and the turn's next launch
-	// continues its newest kept one. A launch that continues a session streams
-	// it from the object store into its box and spools none of it here. The
-	// 10Gi default holds that room beside the rest with plenty to spare; the
-	// 561Mi minimum holds it beside the files of a few small processes, not a
-	// tool server's packages. Neither counts the temporary database and sort
+	// saves and one more session at their bound. It rebuilds the SQLite
+	// stores a session keeps (Antigravity CLI's, Grok Build's) here too, in
+	// a room of 192 MiB a pod, so the two rooms come to 673 MiB. A run's last
+	// session that finds no room within a minute is not kept, and the turn's
+	// next launch continues its newest kept one. A launch that continues a
+	// session streams it from the object store into its box and spools none
+	// of it here. The 10Gi default holds those rooms beside the rest with
+	// plenty to spare; the 753Mi minimum holds them beside the files of a few
+	// small processes, not a tool server's packages. Neither counts the temporary database and sort
 	// spill the store writes under /tmp as it copies itself for a snapshot or a
 	// backup, which grow with the store: give a class whose data pods hold a
 	// large store room for them.
@@ -291,7 +293,7 @@ type DataPodSettings struct {
 	// container's own writes. Changing it changes the data pods' template,
 	// which restarts them.
 	// +optional
-	// +kubebuilder:validation:XValidation:rule="!quantity(string(self)).isLessThan(quantity('561Mi'))",message="scratchSizeLimit must be at least 561Mi: the executor sessions the engine keeps and saves wait there for their upload, in a room of 481 MiB, beside the files of the processes it runs on the pod, its stdio tool servers among them, and the pod is evicted when they write more"
+	// +kubebuilder:validation:XValidation:rule="!quantity(string(self)).isLessThan(quantity('753Mi'))",message="scratchSizeLimit must be at least 753Mi: the executor sessions the engine keeps and saves wait there for their upload, and the session stores they keep are rebuilt there, in rooms of 673 MiB, beside the files of the processes it runs on the pod, its stdio tool servers among them, and the pod is evicted when they write more"
 	ScratchSizeLimit *resource.Quantity `json:"scratchSizeLimit,omitempty"`
 
 	// sandboxSizeLimit caps the emptyDir a data pod keeps its sandboxes in,
@@ -419,10 +421,10 @@ type SeatPoolDefaults struct {
 	// data pod, the stdio tool servers' packages and files and what a seat's
 	// Direct executor run writes to /tmp or the engine's home outright among
 	// them; and the executor sessions Crewlet keeps and saves of the pod's
-	// runs while each is uploaded, held to a room of 481 MiB a pod, as
-	// data.scratchSizeLimit says. The 561Mi minimum holds the library and that
-	// room beside a small scratch store and the files of a few small
-	// processes, not a tool server's packages.
+	// runs while each is uploaded, and the session stores it rebuilds, held to
+	// rooms of 673 MiB a pod, as data.scratchSizeLimit says. The 753Mi minimum
+	// holds the library and those rooms beside a small scratch store and the
+	// files of a few small processes, not a tool server's packages.
 	// A pod that writes more is evicted, with every run and turn on it. Unset
 	// is 10Gi.
 	//
@@ -435,7 +437,7 @@ type SeatPoolDefaults struct {
 	// Crewlet bounds them itself; give the node's disk room for them above
 	// the limit.
 	// +optional
-	// +kubebuilder:validation:XValidation:rule="!quantity(string(self)).isLessThan(quantity('561Mi'))",message="scratchSizeLimit must be at least 561Mi: the engine extracts its native library of about 20 MB there at every start, and the executor sessions it keeps and saves wait there for their upload, in a room of 481 MiB, beside its scratch store and the files of the processes it runs"
+	// +kubebuilder:validation:XValidation:rule="!quantity(string(self)).isLessThan(quantity('753Mi'))",message="scratchSizeLimit must be at least 753Mi: the engine extracts its native library of about 20 MB there at every start, and the executor sessions it keeps and saves wait there for their upload, and the session stores they keep are rebuilt there, in rooms of 673 MiB, beside its scratch store and the files of the processes it runs"
 	ScratchSizeLimit *resource.Quantity `json:"scratchSizeLimit,omitempty"`
 
 	// sandboxSizeLimit caps the emptyDir every seat pod keeps its sandboxes
