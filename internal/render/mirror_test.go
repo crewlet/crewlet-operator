@@ -1568,15 +1568,16 @@ const (
 	// ClaudeCode alone; no copy of a sign-in, box or launch verdict moves.
 	workflowsRead = "v0.1.1-0.20261219024809-a711ea73f232"
 	// declaredEnvRead is crewlet/crewlet#2809's engine, read at the head of its
-	// branch (c629a85c08), where a launch's own layers merge in one declaration,
-	// declaredEnv, which runEnvironment resolves and a judgment of what a run
-	// gets reads unresolved. runEnvironment moved by calling it in place of
-	// its own merge, and declaredEnv holds that merge as it was: identity,
-	// then the catalogue's and the seat's setup steps, then role.sandbox.env,
-	// each later layer winning a name, the integrations' credentials taking
-	// theirs from every layer. No layer, merge order or optional_keys rule
-	// moved, so no copy of a run's environment the render makes moves.
-	declaredEnvRead = "v0.1.1-0.20261219063816-c629a85c087c"
+	// branch merged with main (f826b0021a), where a launch's own layers merge in
+	// one declaration, declaredEnv, which runEnvironment resolves and a judgment
+	// of what a run gets reads unresolved. runEnvironment moved by calling it in
+	// place of its own merge, and declaredEnv holds that merge as it was:
+	// identity, then the catalogue's and the seat's setup steps, then
+	// role.sandbox.env, each later layer winning a name, the integrations'
+	// credentials taking theirs from every layer. No layer, merge order or
+	// optional_keys rule moved, so no copy of a run's environment the render
+	// makes moves.
+	declaredEnvRead = "v0.1.1-0.20261219074959-f826b0021a13"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
