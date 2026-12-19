@@ -1,0 +1,427 @@
+name: publish
+
+# Publishes one build of a commit of main: the multi-arch manager image,
+# signed and attested; the engine image the commit was tested against,
+# tagged and signed; and the Helm chart as an OCI artifact, signed. Nothing is
+# published unless the commit passes `make check` and every image passes the
+# image scan by the digest it is published at. See RELEASING.md.
+#
+# Called, never run alone: release.yml calls it for a `v*` tag once the
+# tagged commit is known to be on main, and main-build.yml for every push to
+# main. The names follow the ref (the names job): a tag publishes its
+# version, main publishes `main` and `sha-<12 hex>`. The signatures name this
+# file at the caller's ref, `publish.yml@refs/tags/v…` or
+# `publish.yml@refs/heads/main`, so a verifier accepts releases, builds of
+# main, or both, by that ref.
+
+on:
+  workflow_call:
+    outputs:
+      image-digest:
+        description: The manager image's manifest list digest, as scanned and signed.
+        value: ${{ jobs.image.outputs.digest }}
+      engine-digest:
+        description: The engine image's digest, as tested, scanned and signed.
+        value: ${{ jobs.engine.outputs.digest }}
+      engine-commit:
+        description: The Crewlet commit the engine image was built from.
+        value: ${{ jobs.engine.outputs.commit }}
+
+permissions: {}
+
+env:
+  GOTOOLCHAIN: auto
+  IMAGE: ghcr.io/crewlet/crewlet-operator
+  # Where a build keeps the engine it was tested against; see the engine
+  # job.
+  ENGINE_IMAGE: ghcr.io/crewlet/crewlet-operator/engine
+  CHART_REPOSITORY: oci://ghcr.io/crewlet/charts
+
+jobs:
+  # What this build is published as, decided once from the ref, so the
+  # image, the engine and the chart cannot disagree. A release tag (v1.2.3)
+  # publishes the image as v1.2.3, v1.2 and latest; a pre-release tag
+  # (v1.2.3-rc.1) as itself alone. main publishes the image as `main`, which
+  # moves, and `sha-<12 hex>`, which an installation pins; the chart as
+  # 0.0.0-main.sha-<12 hex>, a pre-release below every release, so helm never
+  # takes it for one; its pre-release identifier carries `sha-` because one of
+  # bare digits may not start with 0 (SemVer 2, item 9).
+  names:
+    name: names
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      image-tags: ${{ steps.names.outputs.image-tags }}
+      engine-tag: ${{ steps.names.outputs.engine-tag }}
+      chart-version: ${{ steps.names.outputs.chart-version }}
+      app-version: ${{ steps.names.outputs.app-version }}
+    steps:
+      - id: names
+        name: name the build from its ref
+        run: |
+          set -euo pipefail
+          case "$GITHUB_REF" in
+            refs/tags/v*)
+              version="$GITHUB_REF_NAME"
+              if ! [[ $version =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]; then
+                echo "::error::$version is no semantic version with a v (v1.2.3, v1.2.3-rc.1): delete the tag and tag the commit as one."
+                exit 1
+              fi
+              tags=("$version")
+              if [[ $version != *-* ]]; then
+                tags+=("v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}" latest)
+              fi
+              engine_tag="$version" chart_version="${version#v}" app_version="$version"
+              ;;
+            refs/heads/main)
+              sha="sha-${GITHUB_SHA:0:12}"
+              tags=("$sha" main)
+              engine_tag="$sha" chart_version="0.0.0-main.${sha}" app_version="$sha"
+              ;;
+            *)
+              echo "::error::publish.yml publishes a v* tag or main, not $GITHUB_REF."
+              exit 1
+              ;;
+          esac
+          {
+            echo "image-tags<<EOF"
+            printf 'type=raw,value=%s\n' "${tags[@]}"
+            echo "EOF"
+            echo "engine-tag=${engine_tag}"
+            echo "chart-version=${chart_version}"
+            echo "app-version=${app_version}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Publishing ${tags[*]}; engine ${engine_tag}; chart ${chart_version} (appVersion ${app_version})"
+
+  # The engine this build is tested against, kept. Every suite runs
+  # crewlet's main image (ADR-0002), a tag that moves with every build of
+  # crewlet's main, and GHCR deletes the image it named once main has moved
+  # and the image is an hour old: often minutes after the move, sooner than
+  # the gate takes. So the tag is resolved to one digest here, crewlet's
+  # signature on it is checked for the commit its label names, and the image
+  # is copied by that digest into this repository's engine package, under
+  # that commit, before the gate tests the same commit. The copy names a
+  # crewlet commit and nothing of this build: one left by a build whose gate
+  # fails claims nothing. The publish job gives it this build's tag and
+  # this workflow's signature once the gate has passed.
+  engine:
+    name: engine (keep crewlet's main image)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Push the copy with the run's own token.
+      packages: write
+    outputs:
+      digest: ${{ steps.keep.outputs.digest }}
+      commit: ${{ steps.keep.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            api/go.sum
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          # crewlet signs its main image in cosign 3's bundle format.
+          cosign-release: v3.1.3
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The image is the Makefile's CREWLET_MAIN_IMG, the one every suite
+      # runs; test/enginecommit reads its commit, as `make crewlet` does, by
+      # the digest resolved first, so the two name one image.
+      # `imagetools create` copies the index as it is, both platforms with
+      # it, so the copy has the digest that was verified.
+      - id: keep
+        name: resolve, verify and copy crewlet's main image
+        run: |
+          set -euo pipefail
+          main="$(sed -n 's/^CREWLET_MAIN_IMG := //p' Makefile)"
+          test -n "$main"
+          repository="${main%:*}"
+          digest="$(docker buildx imagetools inspect "$main" --format '{{.Manifest.Digest}}')"
+          commit="$(go run ./test/enginecommit "${repository}@${digest}")"
+          cosign verify "${repository}@${digest}" \
+            --certificate-identity 'https://github.com/crewlet/crewlet/.github/workflows/main-image.yml@refs/heads/main' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-github-workflow-sha "$commit" >/dev/null
+          docker buildx imagetools create --tag "${ENGINE_IMAGE}:${commit}" "${repository}@${digest}"
+          copied="$(docker buildx imagetools inspect "${ENGINE_IMAGE}:${commit}" --format '{{.Manifest.Digest}}')"
+          if [ "$copied" != "$digest" ]; then
+            echo "::error::the copy of ${repository}@${digest} is ${copied}"
+            exit 1
+          fi
+          echo "Crewlet engine: Crewlet commit ${commit}, ${repository}@${digest}, kept as ${ENGINE_IMAGE}:${commit}"
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+          echo "commit=${commit}" >> "$GITHUB_OUTPUT"
+
+  # The commit's claim to be fit to publish, checked before anything is: it
+  # passes every gate CI runs, on this very checkout, with the pinned tools,
+  # against the engine the engine job kept.
+  gate:
+    name: gate (make check)
+    needs: engine
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Every branch and tag: make check's sign-off check compares with
+          # origin/main.
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            api/go.sum
+      # The commit the engine job kept, rather than main's image again, which
+      # may have moved since.
+      - name: make check, against the engine kept
+        env:
+          CREWLET_VERSION: ${{ needs.engine.outputs.commit }}
+        run: make check
+
+  # The manager image, built once and pushed by digest with no tag, so
+  # nothing names it until the scan job has passed that digest and the
+  # publish job has signed it. Like the engine copy, an untagged image left
+  # by a build whose gate or scan fails claims nothing.
+  image:
+    name: image (build, push by digest)
+    needs: names
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Push to GHCR with the run's own token.
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+      tags: ${{ steps.meta.outputs.tags }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No QEMU: the Dockerfile cross-compiles on the build platform, and the
+      # final stage only copies the binary.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The tags the names job decided, in full, and the image's labels; the
+      # first tag is its org.opencontainers.image.version. latest=false, as
+      # the names job adds latest itself where it belongs. The publish job
+      # applies the tags once the scan has passed.
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          tags: ${{ needs.names.outputs.image-tags }}
+          flavor: latest=false
+          # metadata-action writes org.opencontainers.image.licenses from the
+          # licence GitHub detects in the repository, over the Dockerfile's
+          # label, and writes it empty when GitHub detects none. A label given
+          # here wins over the detected one, so the published image names the
+          # project's licence whatever that detection returns.
+          labels: |
+            org.opencontainers.image.licenses=Elastic-2.0
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          labels: ${{ steps.meta.outputs.labels }}
+          sbom: true
+
+  # Every image the build publishes, each platform, held to the image scan
+  # by the digest it is published at (RELEASING.md, "The image scan"): the
+  # manager image its job pushed, and the engine copy.
+  # The scanner and its database are third-party code fetched at run time, so
+  # this job holds no token that can push or sign: it reads the packages, and
+  # logs in to read them, since a package GHCR creates on its first push may
+  # be private.
+  scan:
+    name: scan (${{ matrix.platform }})
+    needs: [engine, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      matrix:
+        platform: [linux/amd64, linux/arm64]
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The image scan's settings, the same in ci.yml's scan job.
+      - name: scan the manager image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_PLATFORM: ${{ matrix.platform }}
+        with:
+          image-ref: ${{ env.IMAGE }}@${{ needs.image.outputs.digest }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          cache: false
+      - name: scan the engine
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_PLATFORM: ${{ matrix.platform }}
+        with:
+          image-ref: ${{ env.ENGINE_IMAGE }}@${{ needs.engine.outputs.digest }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          cache: false
+
+  # Signs, tags and attests the digests the scan passed, once the gate has.
+  publish:
+    name: publish (sign, tag, attest)
+    needs: [names, engine, gate, image, scan]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Tag in GHCR with the run's own token.
+      packages: write
+      # Keyless cosign signing and the provenance attestation both take an
+      # OIDC token that names this workflow run.
+      id-token: write
+      attestations: write
+      # actions/attest pushes the attestation next to the image and records
+      # the image as an artifact of this repository (its storage record);
+      # without this permission that record fails on every build.
+      artifact-metadata: write
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          # The installer's own default lags cosign's releases; the binary
+          # that signs is pinned here, to the newest.
+          cosign-release: v3.1.3
+      # The image's manifest list is signed by digest before any tag names
+      # it, so every tag that points at it carries the signature and no tag
+      # can be moved under it. `imagetools create` from one index pushes that
+      # index unchanged, so each tag names the digest scanned and signed; the
+      # check holds that. `main` moves only to main's head: a build re-run
+      # after main has moved on publishes its sha- tag alone, so `main` never
+      # goes back to an older commit.
+      - name: sign and tag the image
+        env:
+          MANAGER_DIGEST: ${{ needs.image.outputs.digest }}
+          MANAGER_TAGS: ${{ needs.image.outputs.tags }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            head="$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}" refs/heads/main | cut -f1)"
+            test -n "$head"
+            if [ "$head" != "$GITHUB_SHA" ]; then
+              echo "::notice::main has moved on to ${head}: ${IMAGE}:main is left to that commit's build."
+              MANAGER_TAGS="$(grep -vxF "${IMAGE}:main" <<<"$MANAGER_TAGS")"
+            fi
+          fi
+          mapfile -t tags < <(grep . <<<"$MANAGER_TAGS")
+          test "${#tags[@]}" -gt 0
+          cosign sign --yes "${IMAGE}@${MANAGER_DIGEST}"
+          args=()
+          for tag in "${tags[@]}"; do args+=(--tag "$tag"); done
+          docker buildx imagetools create "${args[@]}" "${IMAGE}@${MANAGER_DIGEST}"
+          for tag in "${tags[@]}"; do
+            tagged="$(docker buildx imagetools inspect "$tag" --format '{{.Manifest.Digest}}')"
+            if [ "$tagged" != "$MANAGER_DIGEST" ]; then
+              echo "::error::$tag names $tagged, not the image scanned and signed, $MANAGER_DIGEST"
+              exit 1
+            fi
+          done
+      # The engine the gate tested, under this build's tag and with this
+      # workflow's signature, as the image above: an installer runs the
+      # engine the build was tested against and verifies it the same way.
+      # A release's tag is a semantic version, which the operator orders, so
+      # a class moved to an older release's engine is refused
+      # (DowngradeRefused); a sha- tag is none. The copy carries no signature
+      # of crewlet's, which stays with the original.
+      - name: tag and sign the engine
+        env:
+          ENGINE_DIGEST: ${{ needs.engine.outputs.digest }}
+          ENGINE_TAG: ${{ needs.names.outputs.engine-tag }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create --tag "${ENGINE_IMAGE}:${ENGINE_TAG}" "${ENGINE_IMAGE}@${ENGINE_DIGEST}"
+          cosign sign --yes "${ENGINE_IMAGE}@${ENGINE_DIGEST}"
+      # SLSA build provenance: actions/attest generates it when given no
+      # predicate. (actions/attest-build-provenance is now only a wrapper
+      # around this action, a release behind it.)
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ needs.image.outputs.digest }}
+          push-to-registry: true
+
+  chart:
+    name: chart
+    needs: [names, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            api/go.sum
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.3
+      # cosign reads registry credentials from Docker's configuration only;
+      # `helm registry login` below writes Helm's own file, which cosign
+      # never looks at, so without this login the signature push is refused
+      # after the chart is already published.
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The pinned helm from the Makefile; the same lint CI's verify job runs.
+      - run: make helm-lint
+      # appVersion is the image tag the chart deploys by default: a release's
+      # version, or a build of main's sha- tag, never `main`, which moves.
+      - name: package and push the chart
+        env:
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+          CHART_VERSION: ${{ needs.names.outputs.chart-version }}
+          APP_VERSION: ${{ needs.names.outputs.app-version }}
+        run: |
+          set -euo pipefail
+          bin/helm package dist/chart --version "$CHART_VERSION" --app-version "$APP_VERSION" --destination .
+          echo "$REGISTRY_PASSWORD" | bin/helm registry login ghcr.io --username "$REGISTRY_USER" --password-stdin
+          bin/helm push "crewlet-operator-${CHART_VERSION}.tgz" "$CHART_REPOSITORY" 2>&1 | tee push.log
+          digest="$(sed -n 's/^Digest: //p' push.log)"
+          test -n "$digest"
+          cosign sign --yes "${CHART_REPOSITORY#oci://}/crewlet-operator@${digest}"

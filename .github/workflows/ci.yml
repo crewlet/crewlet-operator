@@ -156,16 +156,17 @@ jobs:
           path: bin
           key: bin-build-${{ runner.os }}-${{ hashFiles('Makefile', 'go.mod') }}
       - run: make build
-      # Built, never pushed: release.yml is the only workflow that publishes.
+      # Built, never pushed: publish.yml, which main-build.yml and
+      # release.yml call, is the only workflow that publishes.
       - run: make docker-build IMG=crewlet-operator:ci
 
-  # The image scan release.yml runs on both platforms before it publishes
+  # The image scan publish.yml runs on both platforms before it publishes
   # (RELEASING.md, "The image scan"), here on this platform's image, so a
-  # finding shows on the pull request or push that meets it, not first on a
-  # tag. A job of its own, with no Actions cache restored or saved: the
-  # scanner and its database are third-party code fetched at run time, and a
-  # cache this job saved on main would be restored by jobs that hold more,
-  # release.yml's engine job among them. The image is built again here
+  # finding shows on the pull request that meets it, not first when its merge
+  # fails to publish. A job of its own, with no Actions cache restored or
+  # saved: the scanner and its database are third-party code fetched at run
+  # time, and a cache this job saved on main would be restored by jobs that
+  # hold more, publish.yml's engine job among them. The image is built again here
   # rather than handed over from build, which saves caches.
   scan:
     name: image scan
