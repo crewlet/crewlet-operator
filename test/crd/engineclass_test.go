@@ -1437,6 +1437,14 @@ func TestPlatformLLMProviders(t *testing.T) {
 			mutate: platform(func(p *v1.PlatformLLMProvider) { p.Workflows = new(true) }),
 		},
 		{
+			name: "a platform provider with workflows on Copilot is accepted",
+			mutate: platform(func(p *v1.PlatformLLMProvider) {
+				p.Harness = v1.HarnessCopilot
+				p.Model = modelCopilot
+				p.Workflows = new(true)
+			}),
+		},
+		{
 			name: "a platform provider with workflows on a harness Crewlet turns none on for is refused",
 			mutate: platform(func(p *v1.PlatformLLMProvider) {
 				p.Harness = v1.HarnessGrok
