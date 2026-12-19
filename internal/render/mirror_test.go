@@ -1557,8 +1557,8 @@ const (
 	// span, rather than taken as the answer. A fast no-responders already took
 	// that path, so no boot window's length or request count moves.
 	electionWaitRead = "v0.1.1-0.20261218054639-29dab5ac9fde"
-	// workflowsRead is crewlet/crewlet#2769's engine, read at the head of its
-	// branch (8b637b060c), where a providers.llm entry's `workflows` reaches
+	// workflowsRead is crewlet/crewlet#2769's engine, read at its merge
+	// (a711ea73f2), where a providers.llm entry's `workflows` reaches
 	// the executor runs launched on it: newExecutorRun takes it off the picked
 	// member and (*agentLauncher).launch hands it the run. Both moved by that
 	// alone. The engine admits the field on claude-code alone, and only while
@@ -1566,7 +1566,7 @@ const (
 	// the harness its workflows only on a run with one (RunRequest.WorkflowsOn).
 	// The operator renders a provider's `workflows`, its API admitting it on
 	// ClaudeCode alone; no copy of a sign-in, box or launch verdict moves.
-	workflowsRead = "v0.1.1-0.20261219003158-8b637b060cc5"
+	workflowsRead = "v0.1.1-0.20261219024809-a711ea73f232"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
