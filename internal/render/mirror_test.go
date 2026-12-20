@@ -1113,6 +1113,11 @@ const (
 	// the 3,048 MiB the EngineClass's resources and the runtime page state, are
 	// read there.
 	rebuildMemoryRead = "v0.1.1-0.20261220200252-6e1baf7f5b20"
+	// rebuildRoomFieldsRead is crewlet's fix/session-store-rebuild at
+	// cd72c2ba72: the rebuild room's fields, and what (*rebuildRoom).reserve
+	// and give take and give back, are named by what they hold (memory, not
+	// data or space). What either does is unchanged, so no operator copy moves.
+	rebuildRoomFieldsRead = "v0.1.1-0.20261220212530-cd72c2ba7224"
 	// toolBindingGo is where the engine names the seat credential kinds.
 	toolBindingGo = "internal/config/toolbinding.go"
 	// awsRead is crewlet/crewlet#643's engine, read on crewlet's main where it
@@ -5486,15 +5491,15 @@ var mirrored = []mirror{
 		against: sessionSpools,
 		decides: "a rebuild waits for its need of the room, refuses one past it at once and gives up after " +
 			"spoolRoomWait, so every rebuild of the process stays within the room",
-		digest: "59822b840d37836381b3ceb462fefbf2ba75d36072bd4074190303e09d3fef70",
-		read:   rebuildMemoryRead,
+		digest: "e8a6d7e1717fc497d7c58cbbe1d7141512e950657ec94ef4da4dfd164e0b2d4f",
+		read:   rebuildRoomFieldsRead,
 	},
 	{
 		file: rebuildRoomGo, name: "(*rebuildRoom).give",
 		against: sessionSpools,
 		decides: "a rebuild's reservation goes back to the room as it ends",
-		digest:  "005090bbe43a8f0ca6afc649c50238a7c1c791f578fbb0f870f61e5a2288a8af",
-		read:    rebuildMemoryRead,
+		digest:  "282e15b2816f6b80b1e6bd7e8d1a1942269b996e7fd34d0a887a531af4e7e7be",
+		read:    rebuildRoomFieldsRead,
 	},
 	{
 		file: spoolRoomGo, name: "rebuildRoomMemoryBytes",
