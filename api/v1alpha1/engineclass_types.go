@@ -174,9 +174,10 @@ type DataPodSettings struct {
 	// while the container lacks the room. A run that takes the container
 	// past its limit can take the engine with it. Crewlet keeps a line of the
 	// container's memory for its Direct runs, each at least its harness's
-	// one-turn peak, out of its own memory limit, and does not start where
-	// the container cannot hold one beside its own lines (Crewlet's
-	// deployment guide, "The boxes' line").
+	// one-turn peak, and one of 3 GiB for the processes that rebuild its
+	// sessions' stores, out of its own memory limit, and does not start
+	// where the container cannot hold one run beside its own lines
+	// (Crewlet's deployment guide, "The boxes' line").
 	// +optional
 	Resources *corev1.ResourceRequirements `json:"resources,omitempty"`
 

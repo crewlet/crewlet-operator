@@ -566,8 +566,9 @@ container restarts as above, with every run and turn on the pod. On a node
 whose kubelet sets `singleProcessOOMKill: true` the kill stays with the one
 process, and the box's run ends as a failed run while the engine carries
 on; on any other, give the class's `data.resources`
-(`seatPools.defaults.resources`) a memory limit with room for the engine and
-every box its pod runs at once (Crewlet's [When the host runs out of
+(`seatPools.defaults.resources`) a memory limit with room for the engine,
+every box its pod runs at once and the 3 GiB its session stores' rebuilds
+share (Crewlet's [When the host runs out of
 memory](https://github.com/crewlet/crewlet/blob/main/docs/guides/deployment.md#when-the-host-runs-out-of-memory)).
 
 A round is carried on after two such losses at most: a third ends the
