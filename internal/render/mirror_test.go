@@ -1103,15 +1103,16 @@ const (
 	// StoreCopyBytes and SessionPlainMaxBytes are read for the first time;
 	// rebuildRoomBytes and StoreRoomBytes, which name them, read as recorded.
 	rebuildPeakRead = "v0.1.1-0.20261220002541-7a3644559d34"
-	// rebuildDataRead is crewlet's fix/session-store-rebuild at 9027037294: the
-	// rebuild room reserves memory, each rebuild's data (RLIMIT_DATA) and main
-	// stack (RLIMIT_STACK), beside disk, by the byte, so the process's rebuilds
-	// never hold more than one at the bound, and (*rebuildRoom).reserve takes a
-	// store's size and works out both needs itself. The disk part, which the
-	// operator copies, is unchanged, so the scratch floor holds. The memory
-	// room and its parts, the 3,048 MiB the EngineClass's resources and the
-	// runtime page state, are read there.
-	rebuildDataRead = "v0.1.1-0.20261220181929-902703729429"
+	// rebuildMemoryRead is crewlet's fix/session-store-rebuild at 6e1baf7f5b:
+	// the rebuild room reserves memory, each rebuild's data (RLIMIT_DATA) and
+	// main stack (RLIMIT_STACK), beside disk, by the byte, so the process's
+	// rebuilds never hold more than one at the bound, and (*rebuildRoom).reserve
+	// takes a store's size and works out both needs itself. The disk part,
+	// which the operator copies, is unchanged, so the scratch floor holds. The
+	// memory room (StoreRoomMemoryBytes, rebuildRoomMemoryBytes) and its parts,
+	// the 3,048 MiB the EngineClass's resources and the runtime page state, are
+	// read there.
+	rebuildMemoryRead = "v0.1.1-0.20261220200252-6e1baf7f5b20"
 	// toolBindingGo is where the engine names the seat credential kinds.
 	toolBindingGo = "internal/config/toolbinding.go"
 	// awsRead is crewlet/crewlet#643's engine, read on crewlet's main where it
@@ -1859,10 +1860,10 @@ const (
 	apiReferenceMd      = "docs/reference/api.md"
 )
 
-// rebuildDataLine is every operator file that copies the memory an engine's
+// rebuildMemoryLine is every operator file that copies the memory an engine's
 // session store rebuilds share, 3,048 MiB, which a pod hosting boxes keeps
 // of its container's memory beside its runs.
-var rebuildDataLine = []string{engineClassGo, engineClassCRD, chartEngineClassCRD, apiReferenceMd, runtimeMd}
+var rebuildMemoryLine = []string{engineClassGo, engineClassCRD, chartEngineClassCRD, apiReferenceMd, runtimeMd}
 
 // directRunEnds is every operator file that copies what becomes of a seat's
 // Direct run whose pod stops, or cannot read the coordination store: the run
@@ -5486,59 +5487,59 @@ var mirrored = []mirror{
 		decides: "a rebuild waits for its need of the room, refuses one past it at once and gives up after " +
 			"spoolRoomWait, so every rebuild of the process stays within the room",
 		digest: "59822b840d37836381b3ceb462fefbf2ba75d36072bd4074190303e09d3fef70",
-		read:   rebuildDataRead,
+		read:   rebuildMemoryRead,
 	},
 	{
 		file: rebuildRoomGo, name: "(*rebuildRoom).give",
 		against: sessionSpools,
 		decides: "a rebuild's reservation goes back to the room as it ends",
 		digest:  "005090bbe43a8f0ca6afc649c50238a7c1c791f578fbb0f870f61e5a2288a8af",
-		read:    rebuildDataRead,
+		read:    rebuildMemoryRead,
 	},
 	{
-		file: spoolRoomGo, name: "rebuildRoomDataBytes",
-		against: rebuildDataLine,
-		decides: "every session store rebuild of one engine process shares one room of memory, StoreRoomDataBytes",
-		digest:  "beb4910513d6465ccde561e7928e9fe9afdb71fede9d36e52d0342d4ad8c83a2",
-		read:    rebuildDataRead,
+		file: spoolRoomGo, name: "rebuildRoomMemoryBytes",
+		against: rebuildMemoryLine,
+		decides: "every session store rebuild of one engine process shares one room of memory, StoreRoomMemoryBytes",
+		digest:  "96e360f2917a37385492332faf0fcf6606c384f54ed147ac7b7e0ebe7f1b9ef4",
+		read:    rebuildMemoryRead,
 	},
 	{
-		file: limitsGo, name: "StoreRoomDataBytes",
-		against: rebuildDataLine,
+		file: limitsGo, name: "StoreRoomMemoryBytes",
+		against: rebuildMemoryLine,
 		decides: "the rebuilds' memory room is StoreRebuildMemoryBytes(StoreMaxBytes), 3,048 MiB, the line a " +
 			"node hosting boxes keeps of its memory",
-		digest: "77571e2f10ae83ebf0de933c57f120284c315e088e54bc01d5910dbf76a9b5da",
-		read:   rebuildDataRead,
+		digest: "ec760220f8ffc8c95f4f88ee1129d25dbf1ef12ef08924be55e6e62194597519",
+		read:   rebuildMemoryRead,
 	},
 	{
 		file: limitsGo, name: "StoreRebuildDataBytes",
-		against: rebuildDataLine,
+		against: rebuildMemoryLine,
 		decides: "a store's rebuild may hold StoreRebuildBaseBytes, 64 MiB and eleven times its store and log " +
 			"of data",
 		digest: "e71b4e5e9996f1ca69f372054787a9cddbe39922d4b640b49fc7ddf4b929e734",
-		read:   rebuildDataRead,
+		read:   rebuildMemoryRead,
 	},
 	{
 		file: limitsGo, name: "StoreRebuildBaseBytes",
-		against: rebuildDataLine,
+		against: rebuildMemoryLine,
 		decides: "a rebuild's base, the data it may hold before its limit, is 160 MiB",
 		digest:  "e7aa12604b2f04db4dc25cf3fda3287543bcdf12ca3404bae5095fd0805fdf1e",
-		read:    rebuildDataRead,
+		read:    rebuildMemoryRead,
 	},
 	{
 		file: limitsGo, name: "StoreRebuildMemoryBytes",
-		against: rebuildDataLine,
+		against: rebuildMemoryLine,
 		decides: "a store's rebuild reserves its data, StoreRebuildDataBytes, and its main stack, " +
 			"StoreRebuildStackBytes",
 		digest: "7ae272ce24ac6d44a3879b05cc548657ae5c7f1cc4475dd0f81bdd66add1f36b",
-		read:   rebuildDataRead,
+		read:   rebuildMemoryRead,
 	},
 	{
 		file: limitsGo, name: "StoreRebuildStackBytes",
-		against: rebuildDataLine,
+		against: rebuildMemoryLine,
 		decides: "a rebuild's main stack, which its data limit does not count, is held to 8 MiB",
 		digest:  "fc5854855406b50459132a7b7090695e197841fc728946ce786791b9db7c4d14",
-		read:    rebuildDataRead,
+		read:    rebuildMemoryRead,
 	},
 	{
 		file: spoolRoomGo, name: "(*spoolHold).settleLocked",
