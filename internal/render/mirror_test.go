@@ -1103,6 +1103,13 @@ const (
 	// StoreCopyBytes and SessionPlainMaxBytes are read for the first time;
 	// rebuildRoomBytes and StoreRoomBytes, which name them, read as recorded.
 	rebuildPeakRead = "v0.1.1-0.20261220002541-7a3644559d34"
+	// rebuildDataRead is crewlet's fix/session-store-rebuild at 0b826faa16: the
+	// rebuild room reserves data (RLIMIT_DATA) beside disk, by the byte, so the
+	// process's rebuilds never hold more data than one at the bound, and
+	// (*rebuildRoom).reserve takes a store's size and works out both needs
+	// itself. The disk part, which the operator copies, is unchanged, so the
+	// scratch floor holds. (*rebuildRoom).reserve and give move.
+	rebuildDataRead = "v0.1.1-0.20261220105403-0b826faa16f1"
 	// toolBindingGo is where the engine names the seat credential kinds.
 	toolBindingGo = "internal/config/toolbinding.go"
 	// awsRead is crewlet/crewlet#643's engine, read on crewlet's main where it
@@ -5463,15 +5470,15 @@ var mirrored = []mirror{
 		against: sessionSpools,
 		decides: "a rebuild waits for its need of the room, refuses one past it at once and gives up after " +
 			"spoolRoomWait, so every rebuild of the process stays within the room",
-		digest: "8a0ad61413a202a5908b935914f6d4a3afdd5e4be7b3cc240d677b39e183aba6",
-		read:   rebuildRoomRead,
+		digest: "9f7b148ca265a735342f6f075b795e30f2d43a82ac512cf653ec9ee4ce83ac0f",
+		read:   rebuildDataRead,
 	},
 	{
 		file: rebuildRoomGo, name: "(*rebuildRoom).give",
 		against: sessionSpools,
 		decides: "a rebuild's reservation goes back to the room as it ends",
-		digest:  "da116f8fa2d02e88b2ceb7f03183e61a57dcbd8b7835b3b9fe0c14633371fbe4",
-		read:    rebuildRoomRead,
+		digest:  "005090bbe43a8f0ca6afc649c50238a7c1c791f578fbb0f870f61e5a2288a8af",
+		read:    rebuildDataRead,
 	},
 	{
 		file: spoolRoomGo, name: "(*spoolHold).settleLocked",
