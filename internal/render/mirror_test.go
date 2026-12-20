@@ -1103,7 +1103,7 @@ const (
 	// StoreCopyBytes and SessionPlainMaxBytes are read for the first time;
 	// rebuildRoomBytes and StoreRoomBytes, which name them, read as recorded.
 	rebuildPeakRead = "v0.1.1-0.20261220002541-7a3644559d34"
-	// rebuildDataRead is crewlet's fix/session-store-rebuild at a4f0cc5500: the
+	// rebuildDataRead is crewlet's fix/session-store-rebuild at 1ba300b317: the
 	// rebuild room reserves data (RLIMIT_DATA) beside disk, by the byte, so the
 	// process's rebuilds never hold more data than one at the bound, and
 	// (*rebuildRoom).reserve takes a store's size and works out both needs
@@ -1111,7 +1111,7 @@ const (
 	// scratch floor holds. (*rebuildRoom).reserve and give move; the data room
 	// and its parts, the 3,040 MiB the EngineClass's resources and the runtime
 	// page state, are read for the first time.
-	rebuildDataRead = "v0.1.1-0.20261220152747-a4f0cc550020"
+	rebuildDataRead = "v0.1.1-0.20261220171020-1ba300b317d4"
 	// toolBindingGo is where the engine names the seat credential kinds.
 	toolBindingGo = "internal/config/toolbinding.go"
 	// awsRead is crewlet/crewlet#643's engine, read on crewlet's main where it
