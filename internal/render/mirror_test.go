@@ -1094,6 +1094,15 @@ const (
 	// moves, handing the take that room; the room and its parts are read for
 	// the first time. Every other row holds here as recorded.
 	rebuildRoomRead = "v0.1.1-0.20261219131230-84835531a32b"
+	// rebuildPeakRead is crewlet's fix/session-store-rebuild at 633ddd25b9: a
+	// take's stores are bounded by the plaintext it reads (StoreMaxBytes is
+	// SessionPlainMaxBytes, 256 MiB), and a rebuild reserves its store and
+	// twice what its copy and the copy's log may each hold (StoreCopyBytes),
+	// so the room is 800 MiB. The scratch volume's floor follows it, from
+	// 753Mi to 1361Mi. StoreRebuildBytes and StoreMaxBytes move, and
+	// StoreCopyBytes and SessionPlainMaxBytes are read for the first time;
+	// rebuildRoomBytes and StoreRoomBytes, which name them, read as recorded.
+	rebuildPeakRead = "v0.1.1-0.20261219215830-633ddd25b93b"
 	// toolBindingGo is where the engine names the seat credential kinds.
 	toolBindingGo = "internal/config/toolbinding.go"
 	// awsRead is crewlet/crewlet#643's engine, read on crewlet's main where it
@@ -5403,30 +5412,44 @@ var mirrored = []mirror{
 		file: spoolRoomGo, name: "rebuildRoomBytes",
 		against: sessionSpools,
 		decides: "every session store rebuild of one engine process shares one room of StoreRoomBytes, " +
-			"201,326,592 bytes (192 MiB), which engineRebuildRoomBytes copies",
+			"838,860,800 bytes (800 MiB), which engineRebuildRoomBytes copies",
 		digest: "d8a50ada5f43d58c719c5f79c31b397fac322a30b52251bd25c63278fdd653e1",
 		read:   rebuildRoomRead,
 	},
 	{
 		file: limitsGo, name: "StoreRoomBytes",
 		against: sessionSpools,
-		decides: "the rebuild room is StoreRebuildBytes(StoreMaxBytes), what a store at the kept bound needs",
+		decides: "the rebuild room is StoreRebuildBytes(StoreMaxBytes), what a store at the plaintext bound needs",
 		digest:  "5c854f4055a55cabddf2276f900d364b21729ffb4207b3dd31973b0e321f47d3",
 		read:    rebuildRoomRead,
 	},
 	{
 		file: limitsGo, name: "StoreRebuildBytes",
 		against: sessionSpools,
-		decides: "a store's rebuild needs 2 x its store and log plus StoreLogMaxBytes",
-		digest:  "e15fecde6db080c93f50b2f16a4e4aaa7ca2e3bcbb4b0b27bed0b26eb9fca7bf",
-		read:    rebuildRoomRead,
+		decides: "a store's rebuild needs its store and log and twice StoreCopyBytes of them",
+		digest:  "ca7cf5a3337bb7fb41f062f196ea11e1a33cd65daec451d958829e34c5af2f70",
+		read:    rebuildPeakRead,
 	},
 	{
 		file: limitsGo, name: "StoreMaxBytes",
 		against: sessionSpools,
-		decides: "a take's stores and their logs come to SessionKeptMaxBytes at most",
-		digest:  "e502bc42b14dd10151f69694fdb969dd532016b85877f4ab08eb723ca379bf65",
-		read:    rebuildRoomRead,
+		decides: "a take's stores and their logs come to SessionPlainMaxBytes at most",
+		digest:  "d7d5884be8c1581dbc1931c9d6975578ae3917dfdd36065ccc7eb1276c9098bb",
+		read:    rebuildPeakRead,
+	},
+	{
+		file: limitsGo, name: "StoreCopyBytes",
+		against: sessionSpools,
+		decides: "a store's copy and the copy's log are each held to the store, 3/64 of it and StoreLogMaxBytes",
+		digest:  "36d46a41561cec5230abff3807149460968c15a33bd0301f63337e7ba1cecc09",
+		read:    rebuildPeakRead,
+	},
+	{
+		file: limitsGo, name: "SessionPlainMaxBytes",
+		against: sessionSpools,
+		decides: "the plaintext one reading of an archive yields, which StoreMaxBytes is, is 256 MiB",
+		digest:  "9dde919ee8a65249130987b8ac9b5f1fb7e0601cc3ee0308582034aba1eb45df",
+		read:    rebuildPeakRead,
 	},
 	{
 		file: limitsGo, name: "StoreLogMaxBytes",

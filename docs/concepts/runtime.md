@@ -443,10 +443,10 @@ Crewlet keeps it for its conversation's next turn (below).
   reads it, which it gives back as the seal writes, and Crewlet holds them
   all to one room of 481 MiB a pod, the four saves and one more session at
   their bound. It rebuilds the SQLite stores a session keeps (Antigravity
-  CLI's, Grok Build's) there too, in a room of 192 MiB a pod (Crewlet's
+  CLI's, Grok Build's) there too, in a room of 800 MiB a pod (Crewlet's
   [Each launch's session,
   kept](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#each-launchs-session-kept)),
-  so the two rooms come to 673 MiB: a run's last session that finds no room
+  so the two rooms come to 1281 MiB: a run's last session that finds no room
   within a minute is not kept, and the turn's next launch continues its
   newest kept one and says why, `no_spool_room` ([A run did not continue its
   session](../guides/troubleshooting.md#a-run-did-not-continue-its-session);
@@ -455,7 +455,7 @@ Crewlet keeps it for its conversation's next turn (below).
   that continues a session streams it from the object store into its box,
   and spools none of it. A class's `scratchSizeLimit` holds those rooms above
   what its tool servers and runs write there: the 10Gi default with plenty
-  to spare, and the 753Mi minimum beside the files of a few small processes,
+  to spare, and the 1361Mi minimum beside the files of a few small processes,
   not a tool server's packages. Neither counts the temporary database and
   sort spill a data pod's store writes in `/tmp` as it copies itself for a
   snapshot or a backup, which grow with the store: give a class whose data
