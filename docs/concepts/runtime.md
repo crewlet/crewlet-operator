@@ -567,7 +567,7 @@ whose kubelet sets `singleProcessOOMKill: true` the kill stays with the one
 process, and the box's run ends as a failed run while the engine carries
 on; on any other, give the class's `data.resources`
 (`seatPools.defaults.resources`) a memory limit with room for the engine,
-every box its pod runs at once and the 3,040 MiB its session stores' rebuilds
+every box its pod runs at once and the 3,048 MiB its session stores' rebuilds
 share (Crewlet's [When the host runs out of
 memory](https://github.com/crewlet/crewlet/blob/main/docs/guides/deployment.md#when-the-host-runs-out-of-memory)).
 
