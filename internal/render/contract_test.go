@@ -2138,22 +2138,16 @@ func TestContractExecutorRefusalsReachTheirObject(t *testing.T) {
 	}
 }
 
-// executorFloorTokens is Crewlet's default turn_engine.executor_min_budget_tokens:
-// the least of every token window of an agent seat's, and of its Company's,
-// that an executor launch needs left, so a ceiling below it parks the seat
-// before its first run and the engine refuses it on every write. The
-// Company's and the Seat's tokenBudget docs, the harnesses and
-// troubleshooting guides and ADR-0008 state it, since the API cannot refuse
-// it (spec.engineConfig may move the floor), and
-// TestContractExecutorFloorIsTheEngines holds it to the engine.
-const executorFloorTokens = 66300
-
 // TestContractExecutorFloorIsTheEngines has the engine's dry run judge a token
-// ceiling at executorFloorTokens and one token under it, in every window of an
-// agent Seat's tokenBudget and of the Company's: the floor the operator's docs
-// state is the one the engine applies at and refuses below, and the document
-// attributes the refusal to the object whose window it is, where the
-// controller reports it (Invalid), at that window.
+// ceiling at Crewlet's default turn_engine.executor_min_budget_tokens and one
+// token under it, in every window of an agent Seat's tokenBudget and of the
+// Company's: the least ceiling an executor launch fits, which the API cannot
+// refuse (spec.engineConfig may move the floor). The floor is the engine's
+// own, found by its dry run (engineFloor), never restated here, so the
+// engine moving it needs nothing of the operator. Every window of both
+// objects refuses below the same floor, and the document attributes the
+// refusal to the object whose window it is, where the controller reports it
+// (Invalid), at that window.
 func TestContractExecutorFloorIsTheEngines(t *testing.T) {
 	const seatBuilder = "builder"
 	client := enginetest.Start(t).Client()
@@ -2192,16 +2186,25 @@ func TestContractExecutorFloorIsTheEngines(t *testing.T) {
 		_, err = client.ApplyConfig(t.Context(), engine.ApplyRequest{Document: doc.YAML, DryRun: true})
 		return doc, err
 	}
+	executorFloorTokens := engineFloor(t, func(n int64) bool {
+		_, err := dryRun(t, scopes[0].set, windows[0].budget(n))
+		if _, refused := errors.AsType[*engine.ValidationError](err); err != nil && !refused {
+			t.Fatalf("the engine's dry run of a ceiling of %d failed: %v", n, err)
+		}
+		return err == nil
+	})
+	t.Logf("the engine's executor floor: %d tokens", executorFloorTokens)
 	for _, scope := range scopes {
 		for _, window := range windows {
 			t.Run(scope.name+" "+window.name+" ceiling", func(t *testing.T) {
 				if _, err := dryRun(t, scope.set, window.budget(executorFloorTokens)); err != nil {
-					t.Errorf("a ceiling of %d, the floor the docs state, is refused: %v", executorFloorTokens, err)
+					t.Errorf("a ceiling of %d, the floor an agent seat's day takes, is refused: %v",
+						executorFloorTokens, err)
 				}
 				doc, err := dryRun(t, scope.set, window.budget(executorFloorTokens-1))
 				verr, ok := errors.AsType[*engine.ValidationError](err)
 				if !ok {
-					t.Fatalf("a ceiling of %d, under the floor the docs state, is answered %v, want a refusal",
+					t.Fatalf("a ceiling of %d, under the floor an agent seat's day takes, is answered %v, want a refusal",
 						executorFloorTokens-1, err)
 				}
 				if len(verr.Problems) == 0 {
@@ -2219,6 +2222,28 @@ func TestContractExecutorFloorIsTheEngines(t *testing.T) {
 			})
 		}
 	}
+}
+
+// engineFloor is the least token ceiling admits: every ceiling from it up is
+// admitted and every one below refused, found by halving between a ceiling of one token, which no
+// floor admits, and one no floor reaches.
+func engineFloor(t *testing.T, admits func(int64) bool) int64 {
+	t.Helper()
+	lo, hi := int64(1), int64(1<<30)
+	if admits(lo) {
+		t.Fatal("a ceiling of 1 token is admitted: the engine applies no executor floor to find")
+	}
+	if !admits(hi) {
+		t.Fatalf("a ceiling of %d tokens is refused: no floor below it to find", hi)
+	}
+	for hi-lo > 1 {
+		if mid := lo + (hi-lo)/2; admits(mid) {
+			hi = mid
+		} else {
+			lo = mid
+		}
+	}
+	return hi
 }
 
 // TestContractProvidersOfTwoHarnessesShareALoginName has the engine run two

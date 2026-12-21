@@ -1573,8 +1573,8 @@ Company's `spec.sandbox.defaultMaxTurns`, sets a cap, which becomes the
 harness's own turn cap, of any size. A seat holds up to two executor runs at once, each for
 a different conversation, unless its `spec.sandbox.maxConcurrentRuns` names
 another count. A token ceiling (`tokenBudget`) on the Seat or the Company
-below `turn_engine.executor_min_budget_tokens` (66300 unless
-`spec.engineConfig` sets it) leaves no room for any launch: Crewlet's dry run
+below `turn_engine.executor_min_budget_tokens` ([Crewlet's
+default](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#budgets) unless `spec.engineConfig` sets it) leaves no room for any launch: Crewlet's dry run
 refuses it, reported `Invalid` on the object.
 
 Every commit an executor run makes as itself credits Crewlet as co-author
