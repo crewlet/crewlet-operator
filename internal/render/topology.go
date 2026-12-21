@@ -109,7 +109,10 @@ const (
 // room within a minute is not kept ((*Coordinator).awaitSpoolRoom,
 // spoolRoomWait). A launch that continues a session streams it from the
 // object store into its box, spooling none of it ((*Coordinator).fetchSession).
-// So the sessions take at most 481.17 MiB of the volume, whatever its limit,
+// The SQLite stores a session keeps are rebuilt there too, in a room every
+// rebuild of the process shares, a store at the plaintext bound and its copy
+// and the copy's log, each up to as much again (rebuildRoomBytes,
+// engineRebuildRoomBytes here). So the sessions take at most 1281.17 MiB of the volume, whatever its limit,
 // which MinScratchSizeLimit holds.
 //
 // 10Gi leaves several GiB above the tool servers and the sessions' room to the
@@ -130,8 +133,9 @@ const DefaultScratchSizeLimit = "10Gi"
 // a data pod and a seat pod alike (the CEL rules on data.scratchSizeLimit and
 // seatPools.defaults.scratchSizeLimit): the least whole MiB that holds the
 // engine's native library (engineLibraryBytes), the room every session spool
-// of the engine's process shares (engineSpoolRoomBytes) and scratchRestBytes
-// beside them. 20 MB + 481.17 MiB + 60 MiB is 560.24 MiB, so 561Mi.
+// of the engine's process shares (engineSpoolRoomBytes), the room its store
+// rebuilds share (engineRebuildRoomBytes) and scratchRestBytes beside them.
+// 20 MB + 481.17 MiB + 800 MiB + 60 MiB is 1360.24 MiB, so 1361Mi.
 //
 // It does not hold the temporary database and sort spill the engine's store
 // writes under TMPDIR, /tmp here, as it copies itself for a snapshot or a
@@ -139,7 +143,7 @@ const DefaultScratchSizeLimit = "10Gi"
 // internal/statelog/snapshot.go): they grow with the store, which no floor
 // knows, so a class whose data pods hold a large store gives them room above
 // it, as the 10Gi default does.
-const MinScratchSizeLimit = "561Mi"
+const MinScratchSizeLimit = "1361Mi"
 
 const (
 	// engineLibraryBytes is the native library a seat pod's engine extracts
@@ -152,6 +156,14 @@ const (
 	// 100,907,696 B, 481.17 MiB. Copied, since it is computed at run time; the
 	// mirror table holds its parts.
 	engineSpoolRoomBytes = 504_538_480
+	// engineRebuildRoomBytes is Crewlet's rebuildRoomBytes, the room every
+	// rebuild of a kept session store in one engine process shares:
+	// executorkeep's StoreRoomBytes, StoreRebuildBytes(StoreMaxBytes) =
+	// StoreMaxBytes + 2 x StoreCopyBytes(StoreMaxBytes), the store and its
+	// copy and the copy's log, each up to the store, 3/64 of it for the log's
+	// frame headers and StoreLogMaxBytes: 256 MiB + 2 x 272 MiB, 800 MiB.
+	// The mirror table holds its parts.
+	engineRebuildRoomBytes = 838_860_800
 	// scratchRestBytes is what the floor leaves beside the library and the
 	// room: a seat pod's scratch store as it starts, git's and the processes'
 	// scratch files and the tool sessions' sockets. Not a tool server's

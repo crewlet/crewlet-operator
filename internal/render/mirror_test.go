@@ -1086,6 +1086,38 @@ const (
 	// parts, are read for the first time. Every other row holds here as
 	// recorded.
 	scrubSpoolRead = "v0.1.1-0.20261122140338-48ad86bde4b0"
+	// rebuildRoomRead is crewlet's fix/session-store-rebuild at 84835531a3: a
+	// take rebuilds each SQLite store it keeps through the driver, in a room
+	// every rebuild of the process shares (rebuildRoomBytes, 192 MiB), each
+	// reserving twice its store and log plus the copy's log. The scratch
+	// volume's floor follows it, from 561Mi to 753Mi. (*spoolHold).scrubbing
+	// moves, handing the take that room; the room and its parts are read for
+	// the first time. Every other row holds here as recorded.
+	rebuildRoomRead = "v0.1.1-0.20261219131230-84835531a32b"
+	// rebuildPeakRead is crewlet's fix/session-store-rebuild at 7a3644559d: a
+	// take's stores are bounded by the plaintext it reads (StoreMaxBytes is
+	// SessionPlainMaxBytes, 256 MiB), and a rebuild reserves its store and
+	// twice what its copy and the copy's log may each hold (StoreCopyBytes),
+	// so the room is 800 MiB. The scratch volume's floor follows it, from
+	// 753Mi to 1361Mi. StoreRebuildBytes and StoreMaxBytes move, and
+	// StoreCopyBytes and SessionPlainMaxBytes are read for the first time;
+	// rebuildRoomBytes and StoreRoomBytes, which name them, read as recorded.
+	rebuildPeakRead = "v0.1.1-0.20261220002541-7a3644559d34"
+	// rebuildMemoryRead is crewlet's fix/session-store-rebuild at 6e1baf7f5b:
+	// the rebuild room reserves memory, each rebuild's data (RLIMIT_DATA) and
+	// main stack (RLIMIT_STACK), beside disk, by the byte, so the process's
+	// rebuilds never hold more than one at the bound, and (*rebuildRoom).reserve
+	// takes a store's size and works out both needs itself. The disk part,
+	// which the operator copies, is unchanged, so the scratch floor holds. The
+	// memory room (StoreRoomMemoryBytes, rebuildRoomMemoryBytes) and its parts,
+	// the 3,048 MiB the EngineClass's resources and the runtime page state, are
+	// read there.
+	rebuildMemoryRead = "v0.1.1-0.20261220200252-6e1baf7f5b20"
+	// rebuildRoomFieldsRead is crewlet's fix/session-store-rebuild at
+	// cd72c2ba72: the rebuild room's fields, and what (*rebuildRoom).reserve
+	// and give take and give back, are named by what they hold (memory, not
+	// data or space). What either does is unchanged, so no operator copy moves.
+	rebuildRoomFieldsRead = "v0.1.1-0.20261220212530-cd72c2ba7224"
 	// toolBindingGo is where the engine names the seat credential kinds.
 	toolBindingGo = "internal/config/toolbinding.go"
 	// awsRead is crewlet/crewlet#643's engine, read on crewlet's main where it
@@ -1821,6 +1853,10 @@ const restoreGo = "internal/sandbox/restore.go"
 // its process to one room, and how long a final take waits for it.
 const spoolRoomGo = "internal/sandbox/spoolroom.go"
 
+// rebuildRoomGo is where the sandbox coordinator holds every session store
+// rebuild of its process to one room.
+const rebuildRoomGo = "internal/sandbox/rebuildroom.go"
+
 // scrubSpoolGo is where a take's scrub spool is written and drained.
 const scrubSpoolGo = "internal/sandbox/executor/scrubspool.go"
 
@@ -1833,6 +1869,19 @@ var sessionSpools = []string{
 	engineClassGo, topologyGo, companyWorkloadGo, runtimeMd, troubleshootingMd,
 	multiTenancyMd,
 }
+
+// The EngineClass resources field's reference, generated from its doc in
+// engineClassGo.
+const (
+	engineClassCRD      = "config/crd/bases/crewlet.ai_engineclasses.yaml"
+	chartEngineClassCRD = "dist/chart/templates/crd/engineclasses.crewlet.ai.yaml"
+	apiReferenceMd      = "docs/reference/api.md"
+)
+
+// rebuildMemoryLine is every operator file that copies the memory an engine's
+// session store rebuilds share, 3,048 MiB, which a pod hosting boxes keeps
+// of its container's memory beside its runs.
+var rebuildMemoryLine = []string{engineClassGo, engineClassCRD, chartEngineClassCRD, apiReferenceMd, runtimeMd}
 
 // directRunEnds is every operator file that copies what becomes of a seat's
 // Direct run whose pod stops, or cannot read the coordination store: the run
@@ -5396,9 +5445,120 @@ var mirrored = []mirror{
 		file: spoolRoomGo, name: "(*spoolHold).scrubbing",
 		against: sessionSpools,
 		decides: "a take's scrub spool takes from the take's own room, held to scrubSpoolMaxBytes of it, " +
-			"and gives what its second reading drains back to the take, never to the process's room",
-		digest: "e2915b6e85d50eefa5a8aca6f42f3cf08e08dd884c09962f4d0dff7eeae99ddf",
-		read:   sessionKeptRead,
+			"and gives what its second reading drains back to the take, never to the process's room; its " +
+			"store rebuilds reserve from the process's rebuild room",
+		digest: "c139eda5e2802afdf33af34e6ddb7bf94b2f80b265af3e06924db02951bb6f7e",
+		read:   rebuildRoomRead,
+	},
+	{
+		file: spoolRoomGo, name: "rebuildRoomBytes",
+		against: sessionSpools,
+		decides: "every session store rebuild of one engine process shares one room of StoreRoomBytes, " +
+			"838,860,800 bytes (800 MiB), which engineRebuildRoomBytes copies",
+		digest: "d8a50ada5f43d58c719c5f79c31b397fac322a30b52251bd25c63278fdd653e1",
+		read:   rebuildRoomRead,
+	},
+	{
+		file: limitsGo, name: "StoreRoomBytes",
+		against: sessionSpools,
+		decides: "the rebuild room is StoreRebuildBytes(StoreMaxBytes), what a store at the plaintext bound needs",
+		digest:  "5c854f4055a55cabddf2276f900d364b21729ffb4207b3dd31973b0e321f47d3",
+		read:    rebuildRoomRead,
+	},
+	{
+		file: limitsGo, name: "StoreRebuildBytes",
+		against: sessionSpools,
+		decides: "a store's rebuild needs its store and log and twice StoreCopyBytes of them",
+		digest:  "ca7cf5a3337bb7fb41f062f196ea11e1a33cd65daec451d958829e34c5af2f70",
+		read:    rebuildPeakRead,
+	},
+	{
+		file: limitsGo, name: "StoreMaxBytes",
+		against: sessionSpools,
+		decides: "a take's stores and their logs come to SessionPlainMaxBytes at most",
+		digest:  "d7d5884be8c1581dbc1931c9d6975578ae3917dfdd36065ccc7eb1276c9098bb",
+		read:    rebuildPeakRead,
+	},
+	{
+		file: limitsGo, name: "StoreCopyBytes",
+		against: sessionSpools,
+		decides: "a store's copy and the copy's log are each held to the store, 3/64 of it and StoreLogMaxBytes",
+		digest:  "36d46a41561cec5230abff3807149460968c15a33bd0301f63337e7ba1cecc09",
+		read:    rebuildPeakRead,
+	},
+	{
+		file: limitsGo, name: "SessionPlainMaxBytes",
+		against: sessionSpools,
+		decides: "the plaintext one reading of an archive yields, which StoreMaxBytes is, is 256 MiB",
+		digest:  "9dde919ee8a65249130987b8ac9b5f1fb7e0601cc3ee0308582034aba1eb45df",
+		read:    rebuildPeakRead,
+	},
+	{
+		file: limitsGo, name: "StoreLogMaxBytes",
+		against: sessionSpools,
+		decides: "a rebuilt copy's log is held to 4 MiB",
+		digest:  "a8a420451fecd12a815bf59f80a28e6baec43550c2b3f3c1a0fefe77b42f0cd6",
+		read:    rebuildRoomRead,
+	},
+	{
+		file: rebuildRoomGo, name: "(*rebuildRoom).reserve",
+		against: sessionSpools,
+		decides: "a rebuild waits for its need of the room, refuses one past it at once and gives up after " +
+			"spoolRoomWait, so every rebuild of the process stays within the room",
+		digest: "e8a6d7e1717fc497d7c58cbbe1d7141512e950657ec94ef4da4dfd164e0b2d4f",
+		read:   rebuildRoomFieldsRead,
+	},
+	{
+		file: rebuildRoomGo, name: "(*rebuildRoom).give",
+		against: sessionSpools,
+		decides: "a rebuild's reservation goes back to the room as it ends",
+		digest:  "282e15b2816f6b80b1e6bd7e8d1a1942269b996e7fd34d0a887a531af4e7e7be",
+		read:    rebuildRoomFieldsRead,
+	},
+	{
+		file: spoolRoomGo, name: "rebuildRoomMemoryBytes",
+		against: rebuildMemoryLine,
+		decides: "every session store rebuild of one engine process shares one room of memory, StoreRoomMemoryBytes",
+		digest:  "96e360f2917a37385492332faf0fcf6606c384f54ed147ac7b7e0ebe7f1b9ef4",
+		read:    rebuildMemoryRead,
+	},
+	{
+		file: limitsGo, name: "StoreRoomMemoryBytes",
+		against: rebuildMemoryLine,
+		decides: "the rebuilds' memory room is StoreRebuildMemoryBytes(StoreMaxBytes), 3,048 MiB, the line a " +
+			"node hosting boxes keeps of its memory",
+		digest: "ec760220f8ffc8c95f4f88ee1129d25dbf1ef12ef08924be55e6e62194597519",
+		read:   rebuildMemoryRead,
+	},
+	{
+		file: limitsGo, name: "StoreRebuildDataBytes",
+		against: rebuildMemoryLine,
+		decides: "a store's rebuild may hold StoreRebuildBaseBytes, 64 MiB and eleven times its store and log " +
+			"of data",
+		digest: "e71b4e5e9996f1ca69f372054787a9cddbe39922d4b640b49fc7ddf4b929e734",
+		read:   rebuildMemoryRead,
+	},
+	{
+		file: limitsGo, name: "StoreRebuildBaseBytes",
+		against: rebuildMemoryLine,
+		decides: "a rebuild's base, the data it may hold before its limit, is 160 MiB",
+		digest:  "e7aa12604b2f04db4dc25cf3fda3287543bcdf12ca3404bae5095fd0805fdf1e",
+		read:    rebuildMemoryRead,
+	},
+	{
+		file: limitsGo, name: "StoreRebuildMemoryBytes",
+		against: rebuildMemoryLine,
+		decides: "a store's rebuild reserves its data, StoreRebuildDataBytes, and its main stack, " +
+			"StoreRebuildStackBytes",
+		digest: "7ae272ce24ac6d44a3879b05cc548657ae5c7f1cc4475dd0f81bdd66add1f36b",
+		read:   rebuildMemoryRead,
+	},
+	{
+		file: limitsGo, name: "StoreRebuildStackBytes",
+		against: rebuildMemoryLine,
+		decides: "a rebuild's main stack, which its data limit does not count, is held to 8 MiB",
+		digest:  "fc5854855406b50459132a7b7090695e197841fc728946ce786791b9db7c4d14",
+		read:    rebuildMemoryRead,
 	},
 	{
 		file: spoolRoomGo, name: "(*spoolHold).settleLocked",
