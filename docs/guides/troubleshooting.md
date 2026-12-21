@@ -1422,4 +1422,4 @@ they are safe to paste into an issue. Do not paste Secrets.
 
 - [How the Document Is Applied](../concepts/applying.md#what-each-object-reports) — what every condition means
 - [How a Company's Engine Runs](../concepts/runtime.md#status) — who writes which status field
-- [Crewlet's alarms](https://github.com/crewlet/crewlet/blob/main/docs/reference/alarms.md) — what `EngineHealthy=False Alarms` names
+- [Crewlet's alarms](https://docs.crewlet.com/engine/next/reference/alarms/) — what `EngineHealthy=False Alarms` names
