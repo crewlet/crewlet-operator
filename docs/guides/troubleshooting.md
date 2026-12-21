@@ -1094,9 +1094,9 @@ It is said:
 - **On the engine's dashboard**: above the turn's tabs and on each launch's
   card, on the executor's page, and beside the turn in the seat's Sessions.
 - **In the turn's conversation**, once per turn and in the sentence alone: on
-  Chatlet, as a line of Crewlet's own in the thread, which wakes nobody; to a
-  colleague who asked over A2A, beside the answer. A reply the seat posts on
-  Slack or an issue is its own words, and carries none of it.
+  Chatlet, as a line of Crewlet's own in the thread, which wakes nobody; in
+  each meet the run is in, as Crewlet's own message there. A reply the seat
+  posts on Slack or an issue is its own words, and carries none of it.
 - **In the log of the pod that held the seat** (the Seat's
   `status.placement.node`): `executor_session_not_continued` at the launch,
   with `loss`, `instead`, the sentence (`said`) and the engine's `detail`;
