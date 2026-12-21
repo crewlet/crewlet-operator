@@ -1398,12 +1398,6 @@ const (
 	// more, its spends, inside the same boot window, reserving nothing. No
 	// request is added, so no window moves.
 	storeClockRead = "v0.1.1-0.20261211230501-9d3bd4a96956"
-	// fleetFloorRead is crewlet/crewlet#2624's engine, read at the head of its
-	// branch (f3822d9081), where a history question is asked at one reading
-	// of the fleet's time: the fleet reader armHistory builds takes the
-	// engine's fleet clock, a field it now requires. (*Engine).armHistory moved
-	// by that alone: what it decides is unchanged.
-	fleetFloorRead = "v0.1.1-0.20261214033827-f3822d90814f"
 	// harnessFilesRead is crewlet/crewlet#2625's engine, read at the head of
 	// its branch (8396299c8d), where a seat's harness files are kept on the
 	// executor log: startCore hands openExecutor the engine, whose session
@@ -1592,6 +1586,12 @@ const (
 	//     read fails, so that run loads no repository's config. Nothing the
 	//     operator renders, calls or runs moves.
 	repoConfigTrustRead = "v0.1.1-0.20261220101359-02503a06d5d2"
+	// everyNodeHistoryRead is crewlet/crewlet#2915's engine, read at the head
+	// of its branch (5b1f87053e), where every node reads the fleet's history:
+	// armHistory builds a reader on a node without data too, one that asks the
+	// data nodes and serves nothing. Only a data node registers its answerer,
+	// one flush, as before: no boot window the operator counts moves.
+	everyNodeHistoryRead = "v0.1.1-0.20261221082945-5b1f87053e1e"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3514,8 +3514,8 @@ var mirrored = []mirror{
 		file: "internal/engine/history.go", name: "(*Engine).armHistory",
 		against: bootWindows,
 		decides: "a data node registers its history answerer, one flush",
-		digest:  "cff5b1ff36163cb86ab98af983be7f7ffa970d695070b44123486ad6bf8bef79",
-		read:    fleetFloorRead,
+		digest:  "4c0ae21435e0b4a0bae8e5eca354546597d6e0c267be5d99678f3e766dc053c5",
+		read:    everyNodeHistoryRead,
 	},
 	{
 		file: "internal/engine/liverelay.go", name: "(*Engine).armLiveRelay",
