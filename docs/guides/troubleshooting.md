@@ -1068,7 +1068,8 @@ kubectl logs acme-data-0 -n acme | grep -E 'harness_bundle_(restore_failed|withh
   The scratch volume also holds the executor sessions Crewlet keeps and
   saves while each is uploaded, each a sealed text of 48 MiB at most, and
   each large payload it keeps apart sealed beside it, 94 MiB at most
-  together, in one room of 481 MiB a pod, which the 561Mi minimum holds: an eviction at a
+  together, in one room of 481 MiB a pod, and rebuilds the SQLite stores
+  they keep in another of 800 MiB, which the 1361Mi minimum holds: an eviction at a
   limit near the minimum is the rest, the processes' files or the
   temporary files a data pod's store writes as it copies itself for a
   snapshot, which grow with the store. A run's session Crewlet found no room
