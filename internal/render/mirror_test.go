@@ -1579,6 +1579,19 @@ const (
 	// optional_keys rule moved, so no copy of a run's environment the render
 	// makes moves.
 	declaredEnvRead = "v0.1.1-0.20261219074959-f826b0021a13"
+	// repoConfigTrustRead is crewlet/crewlet#2884's engine, read at the head of
+	// its branch (02503a06d5), where a seat may trust a repository's own
+	// harness config:
+	//   - positionsHolding declares one more small class no boot lists: a
+	//     seat's trusted repository config digests (repo_config_trust), read by
+	//     the seat's key filter at a launch and at the trust tool, and listed
+	//     only by the fleet's repo_config_trusts maintenance job, never by a
+	//     boot. No boot window the operator counts moves.
+	//   - (*agentLauncher).launch hands its run the seat's trusts for the
+	//     picked member's harness, marked unread where the coordination store's
+	//     read fails, so that run loads no repository's config. Nothing the
+	//     operator renders, calls or runs moves.
+	repoConfigTrustRead = "v0.1.1-0.20261220101359-02503a06d5d2"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2628,10 +2641,11 @@ var mirrored = []mirror{
 			"whatever the run's environment signs in, records the providers.llm entry the run runs under, which " +
 			"a carried session continues only under unless its harness resumes on its launch's route, hands its " +
 			"run the verdict on a session it does not continue and the seat's own harness memory as the " +
-			"executor log keeps it (none where the read fails), hands it the entry's workflows, and logs an " +
-			"integration credential withheld from a name the harness signs in by",
-		digest: "07bf5430073cbacb2aee8a960f3c2d4ce108fa208f7d322e632cd0abb8cfd5f2",
-		read:   workflowsRead,
+			"executor log keeps it (none where the read fails), hands it the entry's workflows and the seat's " +
+			"trusts in repositories' own config for the member's harness (unread where the read fails, so it " +
+			"loads none), and logs an integration credential withheld from a name the harness signs in by",
+		digest: "9d640fd97baf601db5055303fa495934184c0c3fe468d6b579d3d3e7afbfa4d8",
+		read:   repoConfigTrustRead,
 	},
 	{
 		file: "internal/sandbox/launch.go", name: "withTelemetry",
@@ -4347,8 +4361,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value",
-		digest: "7ad43673ddd76dc8ac1a23f44d99b7f66f5d15444e98b8a24190e7d83ce63d09",
-		read:   keptHomesRead,
+		digest: "f97ee1aa001d254d632ec1da35a139df6ab9abbed69fd382d3104a34b81a79c2",
+		read:   repoConfigTrustRead,
 	},
 	{
 		file: settleGo, name: "runValue",
