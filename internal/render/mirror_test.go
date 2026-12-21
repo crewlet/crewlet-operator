@@ -1624,6 +1624,13 @@ const (
 	// data nodes and serves nothing. Only a data node registers its answerer,
 	// one flush, as before: no boot window the operator counts moves.
 	everyNodeHistoryRead = "v0.1.1-0.20261221082945-5b1f87053e1e"
+	// envSweepRead is crewlet/crewlet#2924's engine, read at the head of its
+	// branch (6b086e75ca), where (*Local).reattach sweeps the env files a
+	// killed exec left in a container box's records: the run's secrets, which
+	// no exec's own removal reaches any more. A box whose directory is gone is
+	// still ErrBoxGone, and one whose directory is there is read back with its
+	// job as it was: no lost run's carry-on moves.
+	envSweepRead = "v0.1.1-0.20261221173015-6b086e75cac4"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2874,8 +2881,8 @@ var mirrored = []mirror{
 			"pod replaced with its sandboxes emptyDir is, so its lost run's round is carried on in a fresh box, " +
 			"and one whose directory is there is read back as it is, as every box of a pod whose engine's " +
 			"container alone restarted is, so the round is carried on in it",
-		digest: "497af5933f471965d5b74af649626ffe26dc229b2cf6fdc7503a56e37e7bff18",
-		read:   executorFinalRead,
+		digest: "4d1b9d0483585c9b89fa201164377d2833391949fdf23020180b508069c8da2f",
+		read:   envSweepRead,
 	},
 	{
 		file: "internal/sandbox/local_witness.go", name: "jobEnd",
