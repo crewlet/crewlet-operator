@@ -242,6 +242,11 @@ const (
 	//     then the broker's limit at 5 s;
 	//   - 120: the state logs' streams, and the node's record of the fields
 	//     its build reads on each (soloSequenceBudget);
+	//   - 70: the queue for harness memory no data node could store, made
+	//     once the logs have their room: its bucket looked up (LookupBudget,
+	//     30 s), created (soloBudget, 30 s), read back where the create went
+	//     unanswered, and its facts read (ReadBack, 5 s, each). The broker's
+	//     room is read in the engine's own process, which asks nothing;
 	//   - the join (dataPodJoinSeconds, 500 s);
 	//   - 35: the window for a donor's offer, when the node is behind, and
 	//     the 30 s delete of the consumer a listing in it leaves (its ask
@@ -276,7 +281,7 @@ const (
 	// it: the engine takes the snapshot of the company's secrets, builds the
 	// company and restores its harnesses' logins after /health answers 200.
 	dataPodBootSeconds = 60 + 30 + 60 + 120 + 60 + 60 + 150 + 85 + 40 + dataPodAdmissionSeconds + 20 + 100 + 10 + 35 +
-		120 + dataPodJoinSeconds + 35 + 191 + 1
+		120 + 70 + dataPodJoinSeconds + 35 + 191 + 1
 	// dataPodNATSObjectsSeconds is the object store's step on the default
 	// backend: the broker's limit read (LookupBudget, 30 s), then the bucket
 	// looked up (30 s), created (30 s, soloBudget), read back and bound
