@@ -1392,10 +1392,13 @@ const (
 	// neither row's decides moves: no server, value, member, cell, reach,
 	// environment or login does.
 	seatBrowserRead = "v0.1.1-0.20261125073041-24b66dbc1f14"
-	// nativeLibRead is crewlet/crewlet#2178 as it merged (8f95983a4a): the
-	// store's extraction lock moved into internal/nativelib, still polled
-	// until the same deadline, and kept fresh while held.
-	nativeLibRead = "v0.1.1-0.20261126075330-8f95983a4af2"
+	// nativeLibRead is crewlet/crewlet#2970's engine, read at the head of its
+	// branch (e587563ecc), where the lock on the store's native library is the
+	// kernel's: freed however its holder ends, where a container killed while
+	// it extracted the library left the lock behind. It is still polled until
+	// its caller's bound, tursoPrepareTimeout's minute as before, so each boot
+	// window counts that minute.
+	nativeLibRead = "v0.1.1-0.20261222004444-e587563eccea"
 	// smallClassesRead is the engine at 27b66f6bb8ec, where two declarations
 	// are read again and recorded at this version:
 	//   - positionsHolding declares two more classes of the positions
@@ -1481,16 +1484,6 @@ const (
 	// kubeBoxName names every box pod box- and 12 lowercase hexadecimal
 	// digits, and the engine execs into a pod it reached by such a name alone.
 	boxExecRead = "v0.1.1-0.20261209064243-10adb8555a05"
-	// fleetClockRead is crewlet's c45e828b82 (crewlet/crewlet#2502), where
-	// every node's clock is measured against the fleet's. startStateLog, which
-	// since crewlet/crewlet#2390 (ed7387ce4f) refuses a keyring still wrapped
-	// in Vault, reads the same ceilings and now hands the state log the
-	// engine's fleet clock, which provisions, joins and starts nothing.
-	// positionsHolding declares the clock rows a node without data writes a
-	// small class no boot lists, as it does the box meter's shards
-	// (crewlet/crewlet#2366), which the meter reads by key on its passes: no
-	// boot window the operator counts moves.
-	fleetClockRead = "v0.1.1-0.20261210053424-c45e828b8219"
 	// noMattermostRead is where Lanes, SeatCredentialKinds and seatFields
 	// lose Mattermost, with the Seat and Integration fields that copied it.
 	noMattermostRead = "v0.1.1-0.20261210113559-06853338d459"
@@ -1630,6 +1623,20 @@ const (
 	// run's record with those of the round's earlier jobs (withSteps). It moved
 	// by that alone: what it decides is unchanged.
 	roundStepsRead = "v0.1.1-0.20261222015031-7747665e33ec"
+	// joinFaultRead is crewlet/crewlet#2971's engine, read at the head of its
+	// branch (44d42098a1), where a join that ended on a fault of the node's own
+	// hands the fault back beside its outcome, and (*Engine).startStateLog
+	// passes over it where it saw no error: a boot still comes up on its own
+	// rows, and neither asks the broker anything more, so no window moves.
+	joinFaultRead = "v0.1.1-0.20261222015131-44d42098a146"
+	// recordFieldsRead is crewlet's cfb2b145f7 (crewlet/crewlet#2976), where a
+	// data node records which versioned fields its build reads on each state
+	// log, in the positions register, before it applies a record: one write a
+	// log, every log at once and asked again while nobody answers, all inside
+	// the state logs' provisioning window (soloSequenceBudget). The register
+	// gains the key's class, a small value no boot reads. No boot window the
+	// operator counts moves.
+	recordFieldsRead = "v0.1.1-0.20261222040945-cfb2b145f72e"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3636,16 +3643,16 @@ var mirrored = []mirror{
 		file: stateLogGo, name: "(*Engine).join",
 		against: bootWindows,
 		decides: "a node's join reads whether its rows can replay, and asks for a donor only when they cannot",
-		digest:  "dab32de2f85b86a945e0dbc8e6e646615a6eb67b66a59e832109c9788fa2b914",
-		read:    tenLogsRead,
+		digest:  "e226af4fb3681246f48727f2b3ccdcbe468f2b87b8a859fd1b09f3e33bda4204",
+		read:    joinFaultRead,
 	},
 	{
 		file: stateLogGo, name: "(*Engine).startStateLog",
 		against: bootWindows,
-		decides: "the state logs read their ceilings, are provisioned under one sequence ceiling, joined, and " +
-			"started under another",
-		digest: "dc1e8162cc4dd86fbad64d698de939e8c74249d376670baaa052f452c54a473b",
-		read:   fleetClockRead,
+		decides: "the state logs read their ceilings, are provisioned under one sequence ceiling, which the node's " +
+			"record of the fields its build reads shares, joined, and started under another",
+		digest: "d64140165db7505dc7591c9af4d77d6dc94926afdd1655825dde21ff7db95f3e",
+		read:   recordFieldsRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).provisionAll",
@@ -4033,9 +4040,10 @@ var mirrored = []mirror{
 	{
 		file: "internal/nativelib/nativelib.go", name: "Lock",
 		against: bootWindows,
-		decides: "the native library's extraction lock is polled until its deadline",
-		digest:  "8b3f204e6a0b35c1dd989cc7c35b0e96f040b31fc31644febb59834fe48123f5",
-		read:    nativeLibRead,
+		decides: "the native library's extraction lock is polled until its caller's bound, and only a process still " +
+			"running holds it",
+		digest: "d13ee394976c40e5ac6440d1a9f737a8fd62ebaa77f82cb4a8ab023b16fdfcc9",
+		read:   nativeLibRead,
 	},
 	{
 		file: "internal/store/turso.go", name: "tursoPrepareTimeout",
@@ -4416,8 +4424,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value",
-		digest: "f97ee1aa001d254d632ec1da35a139df6ab9abbed69fd382d3104a34b81a79c2",
-		read:   repoConfigTrustRead,
+		digest: "4ed16983663d632f02de3ac557fdf36dc93b113e629e73353a291d4a43d3b07e",
+		read:   recordFieldsRead,
 	},
 	{
 		file: settleGo, name: "runValue",

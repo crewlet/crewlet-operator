@@ -167,6 +167,7 @@ func fullAgent(s *v1.Seat) {
 		MaxTurns:          new(int32(0)),
 		HoldCheckSeconds:  3600,
 		MaxConcurrentRuns: 4,
+		Concurrency:       v1.RunConcurrencyAuto,
 		MCPServerRefs:     []v1.LocalObjectReference{{Name: "github"}},
 	}
 	s.Spec.Placement = v1.SeatPlacement{Pool: poolName}
@@ -424,6 +425,11 @@ func TestSeatValidation(t *testing.T) {
 			name:   "a seat's hold check under a minute is refused",
 			mutate: func(s *v1.Seat) { s.Spec.Sandbox = v1.SeatSandbox{HoldCheckSeconds: 59} },
 			want:   "spec.sandbox.holdCheckSeconds in body should be greater than or equal to 60",
+		},
+		{
+			name:   "a run concurrency outside the set is refused",
+			mutate: func(s *v1.Seat) { s.Spec.Sandbox = v1.SeatSandbox{Concurrency: "Adaptive"} },
+			want:   `spec.sandbox.concurrency: Unsupported value: "Adaptive"`,
 		},
 		{
 			name:   "a seat's hold check past a day is refused",

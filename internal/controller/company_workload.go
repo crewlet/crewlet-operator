@@ -211,8 +211,8 @@ const (
 	// request term alone, 5 s (jsapi.RequestTerm; kv's Reach is InProcess
 	// on a member), where a seat pod's also waits for its bytes to cross
 	// its leaf's link.
-	//   - 60: the lock on the store's native library, which a container
-	//     killed while extracting it leaves on the volume
+	//   - 60: the lock on the store's native library, which another process
+	//     preparing it on the volume holds until it is done or gone
 	//     (tursoPrepareTimeout);
 	//   - 30: its broker's listeners ready (listenTimeout);
 	//   - 60: its connection to its own broker, a 30 s handshake and a 30 s
@@ -240,7 +240,8 @@ const (
 	//   - 10: the fleet broker's registration;
 	//   - 35: the state logs' ceilings, read together under LookupBudget,
 	//     then the broker's limit at 5 s;
-	//   - 120: the state logs' streams (soloSequenceBudget);
+	//   - 120: the state logs' streams, and the node's record of the fields
+	//     its build reads on each (soloSequenceBudget);
 	//   - the join (dataPodJoinSeconds, 500 s);
 	//   - 35: the window for a donor's offer, when the node is behind, and
 	//     the 30 s delete of the consumer a listing in it leaves (its ask
