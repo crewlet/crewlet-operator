@@ -1481,16 +1481,6 @@ const (
 	// kubeBoxName names every box pod box- and 12 lowercase hexadecimal
 	// digits, and the engine execs into a pod it reached by such a name alone.
 	boxExecRead = "v0.1.1-0.20261209064243-10adb8555a05"
-	// fleetClockRead is crewlet's c45e828b82 (crewlet/crewlet#2502), where
-	// every node's clock is measured against the fleet's. startStateLog, which
-	// since crewlet/crewlet#2390 (ed7387ce4f) refuses a keyring still wrapped
-	// in Vault, reads the same ceilings and now hands the state log the
-	// engine's fleet clock, which provisions, joins and starts nothing.
-	// positionsHolding declares the clock rows a node without data writes a
-	// small class no boot lists, as it does the box meter's shards
-	// (crewlet/crewlet#2366), which the meter reads by key on its passes: no
-	// boot window the operator counts moves.
-	fleetClockRead = "v0.1.1-0.20261210053424-c45e828b8219"
 	// noMattermostRead is where Lanes, SeatCredentialKinds and seatFields
 	// lose Mattermost, with the Seat and Integration fields that copied it.
 	noMattermostRead = "v0.1.1-0.20261210113559-06853338d459"
@@ -1631,6 +1621,12 @@ const (
 	// still ErrBoxGone, and one whose directory is there is read back with its
 	// job as it was: no lost run's carry-on moves.
 	envSweepRead = "v0.1.1-0.20261221173015-6b086e75cac4"
+	// joinFaultRead is crewlet/crewlet#2971's engine, read at the head of its
+	// branch (44d42098a1), where a join that ended on a fault of the node's own
+	// hands the fault back beside its outcome, and (*Engine).startStateLog
+	// passes over it where it saw no error: a boot still comes up on its own
+	// rows, and neither asks the broker anything more, so no window moves.
+	joinFaultRead = "v0.1.1-0.20261222015131-44d42098a146"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3637,16 +3633,16 @@ var mirrored = []mirror{
 		file: stateLogGo, name: "(*Engine).join",
 		against: bootWindows,
 		decides: "a node's join reads whether its rows can replay, and asks for a donor only when they cannot",
-		digest:  "dab32de2f85b86a945e0dbc8e6e646615a6eb67b66a59e832109c9788fa2b914",
-		read:    tenLogsRead,
+		digest:  "e226af4fb3681246f48727f2b3ccdcbe468f2b87b8a859fd1b09f3e33bda4204",
+		read:    joinFaultRead,
 	},
 	{
 		file: stateLogGo, name: "(*Engine).startStateLog",
 		against: bootWindows,
 		decides: "the state logs read their ceilings, are provisioned under one sequence ceiling, joined, and " +
 			"started under another",
-		digest: "dc1e8162cc4dd86fbad64d698de939e8c74249d376670baaa052f452c54a473b",
-		read:   fleetClockRead,
+		digest: "9544f50e6ef18d6260507ea5bde9971f9d2d372fb1d0686fb1b62618ec8130b8",
+		read:   joinFaultRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).provisionAll",
