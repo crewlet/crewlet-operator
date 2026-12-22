@@ -405,6 +405,12 @@ jobs:
       - run: make helm-lint
       # appVersion is the image tag the chart deploys by default: a release's
       # version, or a build of main's sha- tag, never `main`, which moves.
+      #
+      # helm reads the manifest it has just pushed back to tag it, and cosign
+      # to sign it, so each is run again while the registry does not show it
+      # yet. A repeated push leaves no second chart: helm makes the same
+      # manifest of the same .tgz, whose own modification time is the creation
+      # time it records. A repeated signature names the same digest.
       - name: package and push the chart
         env:
           REGISTRY_USER: ${{ github.actor }}
@@ -415,7 +421,7 @@ jobs:
           set -euo pipefail
           bin/helm package dist/chart --version "$CHART_VERSION" --app-version "$APP_VERSION" --destination .
           echo "$REGISTRY_PASSWORD" | bin/helm registry login ghcr.io --username "$REGISTRY_USER" --password-stdin
-          bin/helm push "crewlet-operator-${CHART_VERSION}.tgz" "$CHART_REPOSITORY" 2>&1 | tee push.log
+          scripts/retry.sh bin/helm push "crewlet-operator-${CHART_VERSION}.tgz" "$CHART_REPOSITORY" 2>&1 | tee push.log
           digest="$(sed -n 's/^Digest: //p' push.log)"
           test -n "$digest"
-          cosign sign --yes "${CHART_REPOSITORY#oci://}/crewlet-operator@${digest}"
+          scripts/retry.sh cosign sign --yes "${CHART_REPOSITORY#oci://}/crewlet-operator@${digest}"
