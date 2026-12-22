@@ -651,6 +651,7 @@ type roleSandboxDoc struct {
 	MaxTurns          *int32            `json:"max_turns,omitempty"`
 	HoldCheckSeconds  int32             `json:"hold_check_seconds,omitempty"`
 	MaxConcurrentRuns *int32            `json:"max_concurrent_runs,omitempty"`
+	Concurrency       string            `json:"concurrency,omitempty"`
 	MCP               *roleSandboxMCP   `json:"mcp,omitempty"`
 	Env               map[string]string `json:"env,omitempty"`
 	OptionalKeys      []string          `json:"optional_keys,omitempty"`

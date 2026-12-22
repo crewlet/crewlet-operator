@@ -43,7 +43,7 @@ import (
 const llmKey = "apiKey"
 
 // belowExecutorFloor is a Seat's token ceiling below the room Crewlet's
-// executor launch needs (turn_engine.executor_min_budget_tokens, 65000 by
+// executor launch needs (turn_engine.executor_min_budget_tokens, Crewlet's
 // default), a refusal only the engine's dry run makes: the API admits any
 // ceiling of a token or more, and the operator does not read the floor.
 var belowExecutorFloor = crewletaiv1alpha1.TokenBudget{Day: 1000}
@@ -665,8 +665,12 @@ var _ = Describe("Company config", Ordered, func() {
 		By("rewriting the Secret")
 		updateLive(key, func(s *corev1.Secret) { s.Data = map[string][]byte{llmKey: []byte("second")} })
 		Eventually(func() string { return storedValue(e, storeName) }).WithTimeout(settle).Should(Equal("second"))
-		Eventually(func() []revision { return revisions(e) }).WithTimeout(settle).Should(HaveLen(2),
-			"the engine reads a rotated value only when a revision activates")
+		// The newest one ACTIVE, not only listed: the engine stores a
+		// revision before it activates it, and until then GET /config
+		// answers with the one before.
+		Eventually(func() []revision { return revisions(e) }).WithTimeout(settle).Should(HaveExactElements(
+			HaveField("Active", true), HaveField("Active", false),
+		), "the engine reads a rotated value only when a revision activates")
 		after := runsRendered(e, c)
 		Expect(after.Document).To(Equal(before.Document), "a rotation changes no byte of the document")
 		// The engine's own re-activation at the write, which the operator

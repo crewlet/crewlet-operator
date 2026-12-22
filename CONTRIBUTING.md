@@ -841,7 +841,10 @@ a few things follow from that:
   index page, and most of the engine's have none. The engine's `docs/index.md`
   lists each directory's pages under a heading, so
   `blob/main/docs/index.md#integrations` is the link for "the engine's
-  integration pages".
+  integration pages". The exceptions are the engine's `reference/alarms.md`
+  and `reference/metrics.md`, whose tables are generated and whole only on
+  the site: link those there, as
+  `https://docs.crewlet.com/engine/next/reference/alarms/`.
 - **Commit files, not symbolic links.** The site refuses a symbolic link
   anywhere under `docs/`, so that nothing in it can make the site's build read
   a file outside it.

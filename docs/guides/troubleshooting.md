@@ -216,7 +216,7 @@ conditions. `kubectl get engineclasses` shows it.
 | | False | `OptionalKeyUnused` | An MCPServer's `optionalKeys` names a key no value read from a Secret, or provisioned, is written under, not by its own `env` or `headers` nor by any Seat's or Unit's `spec.mcp` for it: none at all, or literal `value`s only, which the message names. It leaves nothing out, and Crewlet refuses it, which holds the document. Remove the entry, name the key it was meant for (a Stdio server's keys are compared as written, and the message names the spelling a key is written in), or read one of the literals from a Secret. Removing a Seat's value, or the Seat, can cause it. |
 | | False | `SecretTooLarge` | A value it references is over 64 KiB. |
 | `Applied` | True | `InRevision` | It is in the revision the engine runs, which the message names; the condition's `observedGeneration` is the generation that revision holds. |
-| | False | `Invalid` | The engine refused its part of the document; the message is the engine's. One only the engine's dry run sees: a Seat's `tokenBudget` window below `turn_engine.executor_min_budget_tokens` (65000 unless the Company's `spec.engineConfig` sets `turn_engine`), the room an executor launch needs, so the seat would park as starved before its first run (the Company's own `tokenBudget` is refused on `ConfigApplied` the same way). Raise the ceiling, or lower the floor in `spec.engineConfig`. Another: a setup step's file a box the step reaches refuses, such as an absolute path in a seat whose executor runs `Direct` ([Where a seat's executor runs](harnesses.md#where-a-seats-executor-runs)). |
+| | False | `Invalid` | The engine refused its part of the document; the message is the engine's. One only the engine's dry run sees: a Seat's `tokenBudget` window below `turn_engine.executor_min_budget_tokens` ([Crewlet's default](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#budgets) unless the Company's `spec.engineConfig` sets `turn_engine`), the room an executor launch needs, so the seat would park as starved before its first run (the Company's own `tokenBudget` is refused on `ConfigApplied` the same way). Raise the ceiling, or lower the floor in `spec.engineConfig`. Another: a setup step's file a box the step reaches refuses, such as an absolute path in a seat whose executor runs `Direct` ([Where a seat's executor runs](harnesses.md#where-a-seats-executor-runs)). |
 | | False | `PerSeatNotAllowed` | A Seat is placed in a PerSeat pool, and its Company's class does not set `seatPools.allowPerSeat`. Place it in `data` or a Shared pool. |
 | | False | `PoolCapacityExceeded` | A Seat is placed in a PerSeat pool, and its pods would take the company's seat pods past the class's `seatPools.maxPods`. The seats already running in pods of their own are admitted first, then the rest oldest first; the first seat that does not fit is refused, and every seat after it. Place it in a Shared pool, or lower a pool's replicas. |
 | | False | `PlacementPending` | The Seat moves to another pool, whose StatefulSet has no ready pod yet: it keeps running where the revision the engine runs pins it, and is moved once a pod of its new pool is ready. A pool at `replicas: 0` never gets one, and neither does a pool the Company does not declare (`ResolvedRefs=False`, `PoolNotFound`). |
@@ -1068,7 +1068,8 @@ kubectl logs acme-data-0 -n acme | grep -E 'harness_bundle_(restore_failed|withh
   The scratch volume also holds the executor sessions Crewlet keeps and
   saves while each is uploaded, each a sealed text of 48 MiB at most, and
   each large payload it keeps apart sealed beside it, 94 MiB at most
-  together, in one room of 481 MiB a pod, which the 561Mi minimum holds: an eviction at a
+  together, in one room of 481 MiB a pod, and rebuilds the SQLite stores
+  they keep in another of 800 MiB, which the 1361Mi minimum holds: an eviction at a
   limit near the minimum is the rest, the processes' files or the
   temporary files a data pod's store writes as it copies itself for a
   snapshot, which grow with the store. A run's session Crewlet found no room
@@ -1094,9 +1095,9 @@ It is said:
 - **On the engine's dashboard**: above the turn's tabs and on each launch's
   card, on the executor's page, and beside the turn in the seat's Sessions.
 - **In the turn's conversation**, once per turn and in the sentence alone: on
-  Chatlet, as a line of Crewlet's own in the thread, which wakes nobody; to a
-  colleague who asked over A2A, beside the answer. A reply the seat posts on
-  Slack or an issue is its own words, and carries none of it.
+  Chatlet, as a line of Crewlet's own in the thread, which wakes nobody; in
+  each meet the run is in, as Crewlet's own message there. A reply the seat
+  posts on Slack or an issue is its own words, and carries none of it.
 - **In the log of the pod that held the seat** (the Seat's
   `status.placement.node`): `executor_session_not_continued` at the launch,
   with `loss`, `instead`, the sentence (`said`) and the engine's `detail`;
@@ -1141,6 +1142,7 @@ Every other loss is a fault:
 | `release_floor` | The session was written by a harness release Crewlet does not continue, so it was not kept when its run ended (`executor_session_not_kept`), or a later box could not take it up. Run the release Crewlet supports: [The image needs the harness](harnesses.md#the-image-needs-the-harness). |
 | `box_refused`, `restore_failed` | The box could not take the session up: its image's harness is not the release that wrote it ([The image needs the harness](harnesses.md#the-image-needs-the-harness)), or the session could not be read back from the object store. The `detail` says which. |
 | `too_large`, `keep_failed` | The session was past what Crewlet keeps of one, 94 MiB in all and 48 MiB of its text, engine constants, or its take failed or its pod stopped before the upload; the log lines say which. A run of them is worth reporting ([Collecting what to report](#collecting-what-to-report)). |
+| `unstated` | The session was not kept and the engine recorded no reason, which is a bug in Crewlet; the turn still ended. Report it ([Collecting what to report](#collecting-what-to-report)). |
 
 ## The executor log is too small for a week of turns
 
@@ -1421,4 +1423,4 @@ they are safe to paste into an issue. Do not paste Secrets.
 
 - [How the Document Is Applied](../concepts/applying.md#what-each-object-reports) — what every condition means
 - [How a Company's Engine Runs](../concepts/runtime.md#status) — who writes which status field
-- [Crewlet's alarms](https://github.com/crewlet/crewlet/blob/main/docs/reference/alarms.md) — what `EngineHealthy=False Alarms` names
+- [Crewlet's alarms](https://docs.crewlet.com/engine/next/reference/alarms/) — what `EngineHealthy=False Alarms` names

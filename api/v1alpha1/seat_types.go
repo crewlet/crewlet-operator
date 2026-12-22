@@ -84,7 +84,9 @@ type SeatLLM struct {
 	// triage is the chain of the model that decides what a message to the
 	// seat is while one of its runs works, when it comes from somebody other
 	// than the run's requester: one bounded call that only names a label,
-	// so a cheap, fast model serves it. Crewlet's `triage`.
+	// so a cheap, fast model serves it. A seat whose spec.sandbox.concurrency
+	// is Auto decides on it whether new work starts beside its runs.
+	// Crewlet's `triage`.
 	// +optional
 	// +listType=atomic
 	// +kubebuilder:validation:MinItems=1
@@ -93,6 +95,19 @@ type SeatLLM struct {
 	// +kubebuilder:validation:XValidation:rule="self.size() == 1 || self.all(a, a.kind != 'LLMFleet')",message="a fleet stands alone: name the fleet, or a chain of providers"
 	Triage []LLMProviderReference `json:"triage,omitempty"`
 }
+
+// RunConcurrency is how a seat uses the room below its cap of executor runs.
+// +kubebuilder:validation:Enum=Fixed;Auto
+type RunConcurrency string
+
+// The ways a seat uses that room.
+const (
+	// RunConcurrencyFixed starts another run whenever there is room.
+	RunConcurrencyFixed RunConcurrency = "Fixed"
+	// RunConcurrencyAuto has the seat decide, while one of its runs works,
+	// whether to take each new piece of work on now.
+	RunConcurrencyAuto RunConcurrency = "Auto"
+)
 
 // SeatSandbox is what a seat's executor box reads beyond the Company's
 // spec.sandbox: its own provisioning and environment, the tool servers it is
@@ -137,6 +152,16 @@ type SeatSandbox struct {
 	// +kubebuilder:validation:Minimum=1
 	MaxConcurrentRuns int32 `json:"maxConcurrentRuns,omitempty"`
 
+	// concurrency is how the seat uses the room below maxConcurrentRuns, for
+	// work related to none of its runs. Fixed starts another run whenever
+	// there is room. Auto has the seat decide, while one of its runs works,
+	// whether to take each new piece of work on now or finish first, from
+	// what its runs work on and what is left of its token budgets and of its
+	// providers' limits: one call on spec.llm.triage a decision. Unset is
+	// Fixed. Crewlet's `concurrency`.
+	// +optional
+	Concurrency RunConcurrency `json:"concurrency,omitempty"`
+
 	// mcpServerRefs name the MCPServers the seat's executor box is given,
 	// beside its tool bridge, which every executor box is given. Each must
 	// reach the seat (the MCPServer's access): the engine refuses one that
@@ -174,12 +199,14 @@ type SeatSandbox struct {
 	// Crewlet refuses in every company document, and nor may a setup step's
 	// env: CREWLET_GIT_ACCESS_FILE and CREWLET_GIT_URL, the file holding a
 	// box's credential on Gitlet, the engine's own git host, and the base its
-	// clones and pushes reach; and CREWLET_CHECK_REPO, CREWLET_CHECK_SHA, CREWLET_CHECK_BASE,
+	// clones and pushes reach; CREWLET_WORKSPACE, the path of the box's
+	// workspace; and CREWLET_CHECK_REPO, CREWLET_CHECK_SHA, CREWLET_CHECK_BASE,
 	// CREWLET_CHECK_NAME, CREWLET_CHECK_ATTEMPT, CREWLET_CHECK_API and
 	// CREWLET_CHECK_SUMMARY, what a check's box is told of the check it runs
-	// (Crewlet's ReservedSandboxEnv). No box of a company the operator runs
-	// is given them, since the operator does not offer Gitlet, but the names
-	// are the engine's all the same. Crewlet's `env`, a credential position.
+	// (Crewlet's ReservedSandboxEnv). A box of a company the operator runs is
+	// given CREWLET_WORKSPACE alone of them, since the operator does not offer
+	// Gitlet, but the names are the engine's all the same. Crewlet's `env`, a
+	// credential position.
 	// +optional
 	// +listType=map
 	// +listMapKey=name
@@ -1631,11 +1658,11 @@ type SeatSpec struct {
 
 	// tokenBudget caps the tokens this seat may spend per window, on top of
 	// the Company's caps. Crewlet refuses a window below
-	// turn_engine.executor_min_budget_tokens (65000 unless the Company's
-	// spec.engineConfig sets turn_engine) on an Agent seat: an executor
-	// launch needs that much of the window left, so the seat would never
-	// launch one. The refusal comes from the engine's dry run, Invalid on
-	// the Seat. Crewlet's `token_budget`.
+	// turn_engine.executor_min_budget_tokens (Crewlet's default unless the
+	// Company's spec.engineConfig sets turn_engine) on an Agent seat: an
+	// executor launch needs that much of the window left, so the seat would
+	// never launch one. The refusal comes from the engine's dry run, Invalid
+	// on the Seat. Crewlet's `token_budget`.
 	// +optional
 	TokenBudget TokenBudget `json:"tokenBudget,omitzero"`
 

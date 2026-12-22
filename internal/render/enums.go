@@ -107,6 +107,18 @@ func llmFleetStrategy(s v1alpha1.LLMFleetStrategy) string {
 	return ""
 }
 
+// runConcurrency leaves an unset concurrency out, which Crewlet reads as
+// fixed.
+func runConcurrency(c v1alpha1.RunConcurrency) string {
+	switch c {
+	case v1alpha1.RunConcurrencyFixed:
+		return "fixed"
+	case v1alpha1.RunConcurrencyAuto:
+		return "auto"
+	}
+	return ""
+}
+
 func mcpTransport(t v1alpha1.MCPTransport) string {
 	switch t {
 	case v1alpha1.MCPTransportStdio, "":

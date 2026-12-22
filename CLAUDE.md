@@ -173,8 +173,9 @@ v1beta1 the Kubernetes deprecation policy applies.
   documentation site: a new page gets an entry,
   `- **[Title](page.md)** — description`, in `docs/README.md` (its navigation
   and card grid), and the engine's pages are linked as
-  `https://github.com/crewlet/crewlet/blob/main/docs/…` URLs; `test/docs`
-  fails otherwise (CONTRIBUTING.md, "How the docs are published").
+  `https://github.com/crewlet/crewlet/blob/main/docs/…` URLs, its generated
+  reference pages by their site URL; `test/docs` holds the links
+  (CONTRIBUTING.md, "How the docs are published").
 
 ## Versions
 

@@ -1086,6 +1086,38 @@ const (
 	// parts, are read for the first time. Every other row holds here as
 	// recorded.
 	scrubSpoolRead = "v0.1.1-0.20261122140338-48ad86bde4b0"
+	// rebuildRoomRead is crewlet's fix/session-store-rebuild at 84835531a3: a
+	// take rebuilds each SQLite store it keeps through the driver, in a room
+	// every rebuild of the process shares (rebuildRoomBytes, 192 MiB), each
+	// reserving twice its store and log plus the copy's log. The scratch
+	// volume's floor follows it, from 561Mi to 753Mi. (*spoolHold).scrubbing
+	// moves, handing the take that room; the room and its parts are read for
+	// the first time. Every other row holds here as recorded.
+	rebuildRoomRead = "v0.1.1-0.20261219131230-84835531a32b"
+	// rebuildPeakRead is crewlet's fix/session-store-rebuild at 7a3644559d: a
+	// take's stores are bounded by the plaintext it reads (StoreMaxBytes is
+	// SessionPlainMaxBytes, 256 MiB), and a rebuild reserves its store and
+	// twice what its copy and the copy's log may each hold (StoreCopyBytes),
+	// so the room is 800 MiB. The scratch volume's floor follows it, from
+	// 753Mi to 1361Mi. StoreRebuildBytes and StoreMaxBytes move, and
+	// StoreCopyBytes and SessionPlainMaxBytes are read for the first time;
+	// rebuildRoomBytes and StoreRoomBytes, which name them, read as recorded.
+	rebuildPeakRead = "v0.1.1-0.20261220002541-7a3644559d34"
+	// rebuildMemoryRead is crewlet's fix/session-store-rebuild at 6e1baf7f5b:
+	// the rebuild room reserves memory, each rebuild's data (RLIMIT_DATA) and
+	// main stack (RLIMIT_STACK), beside disk, by the byte, so the process's
+	// rebuilds never hold more than one at the bound, and (*rebuildRoom).reserve
+	// takes a store's size and works out both needs itself. The disk part,
+	// which the operator copies, is unchanged, so the scratch floor holds. The
+	// memory room (StoreRoomMemoryBytes, rebuildRoomMemoryBytes) and its parts,
+	// the 3,048 MiB the EngineClass's resources and the runtime page state, are
+	// read there.
+	rebuildMemoryRead = "v0.1.1-0.20261220200252-6e1baf7f5b20"
+	// rebuildRoomFieldsRead is crewlet's fix/session-store-rebuild at
+	// cd72c2ba72: the rebuild room's fields, and what (*rebuildRoom).reserve
+	// and give take and give back, are named by what they hold (memory, not
+	// data or space). What either does is unchanged, so no operator copy moves.
+	rebuildRoomFieldsRead = "v0.1.1-0.20261220212530-cd72c2ba7224"
 	// toolBindingGo is where the engine names the seat credential kinds.
 	toolBindingGo = "internal/config/toolbinding.go"
 	// awsRead is crewlet/crewlet#643's engine, read on crewlet's main where it
@@ -1360,10 +1392,13 @@ const (
 	// neither row's decides moves: no server, value, member, cell, reach,
 	// environment or login does.
 	seatBrowserRead = "v0.1.1-0.20261125073041-24b66dbc1f14"
-	// nativeLibRead is crewlet/crewlet#2178 as it merged (8f95983a4a): the
-	// store's extraction lock moved into internal/nativelib, still polled
-	// until the same deadline, and kept fresh while held.
-	nativeLibRead = "v0.1.1-0.20261126075330-8f95983a4af2"
+	// nativeLibRead is crewlet/crewlet#2970's engine, read at the head of its
+	// branch (e587563ecc), where the lock on the store's native library is the
+	// kernel's: freed however its holder ends, where a container killed while
+	// it extracted the library left the lock behind. It is still polled until
+	// its caller's bound, tursoPrepareTimeout's minute as before, so each boot
+	// window counts that minute.
+	nativeLibRead = "v0.1.1-0.20261222004444-e587563eccea"
 	// smallClassesRead is the engine at 27b66f6bb8ec, where two declarations
 	// are read again and recorded at this version:
 	//   - positionsHolding declares two more classes of the positions
@@ -1398,12 +1433,6 @@ const (
 	// more, its spends, inside the same boot window, reserving nothing. No
 	// request is added, so no window moves.
 	storeClockRead = "v0.1.1-0.20261211230501-9d3bd4a96956"
-	// fleetFloorRead is crewlet/crewlet#2624's engine, read at the head of its
-	// branch (f3822d9081), where a history question is asked at one reading
-	// of the fleet's time: the fleet reader armHistory builds takes the
-	// engine's fleet clock, a field it now requires. (*Engine).armHistory moved
-	// by that alone: what it decides is unchanged.
-	fleetFloorRead = "v0.1.1-0.20261214033827-f3822d90814f"
 	// harnessFilesRead is crewlet/crewlet#2625's engine, read at the head of
 	// its branch (8396299c8d), where a seat's harness files are kept on the
 	// executor log: startCore hands openExecutor the engine, whose session
@@ -1455,16 +1484,6 @@ const (
 	// kubeBoxName names every box pod box- and 12 lowercase hexadecimal
 	// digits, and the engine execs into a pod it reached by such a name alone.
 	boxExecRead = "v0.1.1-0.20261209064243-10adb8555a05"
-	// fleetClockRead is crewlet's c45e828b82 (crewlet/crewlet#2502), where
-	// every node's clock is measured against the fleet's. startStateLog, which
-	// since crewlet/crewlet#2390 (ed7387ce4f) refuses a keyring still wrapped
-	// in Vault, reads the same ceilings and now hands the state log the
-	// engine's fleet clock, which provisions, joins and starts nothing.
-	// positionsHolding declares the clock rows a node without data writes a
-	// small class no boot lists, as it does the box meter's shards
-	// (crewlet/crewlet#2366), which the meter reads by key on its passes: no
-	// boot window the operator counts moves.
-	fleetClockRead = "v0.1.1-0.20261210053424-c45e828b8219"
 	// noMattermostRead is where Lanes, SeatCredentialKinds and seatFields
 	// lose Mattermost, with the Seat and Integration fields that copied it.
 	noMattermostRead = "v0.1.1-0.20261210113559-06853338d459"
@@ -1572,13 +1591,54 @@ const (
 	// optional_keys rule moved, so no copy of a run's environment the render
 	// makes moves.
 	declaredEnvRead = "v0.1.1-0.20261219074959-f826b0021a13"
+	// repoConfigTrustRead is crewlet/crewlet#2884's engine, read at the head of
+	// its branch (02503a06d5), where a seat may trust a repository's own
+	// harness config:
+	//   - positionsHolding declares one more small class no boot lists: a
+	//     seat's trusted repository config digests (repo_config_trust), read by
+	//     the seat's key filter at a launch and at the trust tool, and listed
+	//     only by the fleet's repo_config_trusts maintenance job, never by a
+	//     boot. No boot window the operator counts moves.
+	//   - (*agentLauncher).launch hands its run the seat's trusts for the
+	//     picked member's harness, marked unread where the coordination store's
+	//     read fails, so that run loads no repository's config. Nothing the
+	//     operator renders, calls or runs moves.
+	repoConfigTrustRead = "v0.1.1-0.20261220101359-02503a06d5d2"
+	// everyNodeHistoryRead is crewlet/crewlet#2915's engine, read at the head
+	// of its branch (5b1f87053e), where every node reads the fleet's history:
+	// armHistory builds a reader on a node without data too, one that asks the
+	// data nodes and serves nothing. Only a data node registers its answerer,
+	// one flush, as before: no boot window the operator counts moves.
+	everyNodeHistoryRead = "v0.1.1-0.20261221082945-5b1f87053e1e"
+	// envSweepRead is crewlet/crewlet#2924's engine, read at the head of its
+	// branch (6b086e75ca), where (*Local).reattach sweeps the env files a
+	// killed exec left in a container box's records: the run's secrets, which
+	// no exec's own removal reaches any more. A box whose directory is gone is
+	// still ErrBoxGone, and one whose directory is there is read back with its
+	// job as it was: no lost run's carry-on moves.
+	envSweepRead = "v0.1.1-0.20261221173015-6b086e75cac4"
+	// joinFaultRead is crewlet/crewlet#2971's engine, read at the head of its
+	// branch (44d42098a1), where a join that ended on a fault of the node's own
+	// hands the fault back beside its outcome, and (*Engine).startStateLog
+	// passes over it where it saw no error: a boot still comes up on its own
+	// rows, and neither asks the broker anything more, so no window moves.
+	joinFaultRead = "v0.1.1-0.20261222015131-44d42098a146"
+	// recordFieldsRead is crewlet's cfb2b145f7 (crewlet/crewlet#2976), where a
+	// data node records which versioned fields its build reads on each state
+	// log, in the positions register, before it applies a record: one write a
+	// log, every log at once and asked again while nobody answers, all inside
+	// the state logs' provisioning window (soloSequenceBudget). The register
+	// gains the key's class, a small value no boot reads. No boot window the
+	// operator counts moves.
+	recordFieldsRead = "v0.1.1-0.20261222040945-cfb2b145f72e"
 	// runFinishingRead is crewlet/crewlet#2865's engine, read at the head of its
 	// branch (4ce9545e3f), where a harness's own passes after a turn run on in
 	// the box while the turn resumes on its answer. (*Coordinator).carryOnLost
 	// records a lost job's charge as one mark (run.Charge) in place of three
 	// fields, and moved by that alone. (*Waiter).goneAfter also records lost
-	// the passes still running in a box on a pod gone for the host grace. No
-	// grace, box or count the operator renders moves.
+	// the passes still running in a box on a pod gone for the host grace, and
+	// announces again an end recorded before the pod went, told when the runs it
+	// judges were listed. No grace, box or count the operator renders moves.
 	runFinishingRead = "v0.1.1-0.20261219114602-4ce9545e3ffe"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
@@ -1809,6 +1869,10 @@ const restoreGo = "internal/sandbox/restore.go"
 // its process to one room, and how long a final take waits for it.
 const spoolRoomGo = "internal/sandbox/spoolroom.go"
 
+// rebuildRoomGo is where the sandbox coordinator holds every session store
+// rebuild of its process to one room.
+const rebuildRoomGo = "internal/sandbox/rebuildroom.go"
+
 // scrubSpoolGo is where a take's scrub spool is written and drained.
 const scrubSpoolGo = "internal/sandbox/executor/scrubspool.go"
 
@@ -1821,6 +1885,19 @@ var sessionSpools = []string{
 	engineClassGo, topologyGo, companyWorkloadGo, runtimeMd, troubleshootingMd,
 	multiTenancyMd,
 }
+
+// The EngineClass resources field's reference, generated from its doc in
+// engineClassGo.
+const (
+	engineClassCRD      = "config/crd/bases/crewlet.ai_engineclasses.yaml"
+	chartEngineClassCRD = "dist/chart/templates/crd/engineclasses.crewlet.ai.yaml"
+	apiReferenceMd      = "docs/reference/api.md"
+)
+
+// rebuildMemoryLine is every operator file that copies the memory an engine's
+// session store rebuilds share, 3,048 MiB, which a pod hosting boxes keeps
+// of its container's memory beside its runs.
+var rebuildMemoryLine = []string{engineClassGo, engineClassCRD, chartEngineClassCRD, apiReferenceMd, runtimeMd}
 
 // directRunEnds is every operator file that copies what becomes of a seat's
 // Direct run whose pod stops, or cannot read the coordination store: the run
@@ -2629,10 +2706,11 @@ var mirrored = []mirror{
 			"whatever the run's environment signs in, records the providers.llm entry the run runs under, which " +
 			"a carried session continues only under unless its harness resumes on its launch's route, hands its " +
 			"run the verdict on a session it does not continue and the seat's own harness memory as the " +
-			"executor log keeps it (none where the read fails), hands it the entry's workflows, and logs an " +
-			"integration credential withheld from a name the harness signs in by",
-		digest: "07bf5430073cbacb2aee8a960f3c2d4ce108fa208f7d322e632cd0abb8cfd5f2",
-		read:   workflowsRead,
+			"executor log keeps it (none where the read fails), hands it the entry's workflows and the seat's " +
+			"trusts in repositories' own config for the member's harness (unread where the read fails, so it " +
+			"loads none), and logs an integration credential withheld from a name the harness signs in by",
+		digest: "9d640fd97baf601db5055303fa495934184c0c3fe468d6b579d3d3e7afbfa4d8",
+		read:   repoConfigTrustRead,
 	},
 	{
 		file: "internal/sandbox/launch.go", name: "withTelemetry",
@@ -2812,8 +2890,8 @@ var mirrored = []mirror{
 			"pod replaced with its sandboxes emptyDir is, so its lost run's round is carried on in a fresh box, " +
 			"and one whose directory is there is read back as it is, as every box of a pod whose engine's " +
 			"container alone restarted is, so the round is carried on in it",
-		digest: "497af5933f471965d5b74af649626ffe26dc229b2cf6fdc7503a56e37e7bff18",
-		read:   executorFinalRead,
+		digest: "4d1b9d0483585c9b89fa201164377d2833391949fdf23020180b508069c8da2f",
+		read:   envSweepRead,
 	},
 	{
 		file: "internal/sandbox/local_witness.go", name: "jobEnd",
@@ -2854,7 +2932,7 @@ var mirrored = []mirror{
 			"(host_grace_seconds) is recorded lost (launch_node_gone), and its round carried on by the " +
 			"seat's next holder, and one whose node is back within it is not; a harness's own passes after a " +
 			"turn that still run in such a box are recorded lost with it, and their end announced as for any " +
-			"passes that end",
+			"passes that end, as is one recorded before the node went that nobody has collected",
 		digest: "722f724c768b79881d13532f1cc80a3ac9c668307599b57d0dee22770173b89a",
 		read:   runFinishingRead,
 	},
@@ -3503,8 +3581,8 @@ var mirrored = []mirror{
 		file: "internal/engine/history.go", name: "(*Engine).armHistory",
 		against: bootWindows,
 		decides: "a data node registers its history answerer, one flush",
-		digest:  "cff5b1ff36163cb86ab98af983be7f7ffa970d695070b44123486ad6bf8bef79",
-		read:    fleetFloorRead,
+		digest:  "4c0ae21435e0b4a0bae8e5eca354546597d6e0c267be5d99678f3e766dc053c5",
+		read:    everyNodeHistoryRead,
 	},
 	{
 		file: "internal/engine/liverelay.go", name: "(*Engine).armLiveRelay",
@@ -3570,16 +3648,16 @@ var mirrored = []mirror{
 		file: stateLogGo, name: "(*Engine).join",
 		against: bootWindows,
 		decides: "a node's join reads whether its rows can replay, and asks for a donor only when they cannot",
-		digest:  "dab32de2f85b86a945e0dbc8e6e646615a6eb67b66a59e832109c9788fa2b914",
-		read:    tenLogsRead,
+		digest:  "e226af4fb3681246f48727f2b3ccdcbe468f2b87b8a859fd1b09f3e33bda4204",
+		read:    joinFaultRead,
 	},
 	{
 		file: stateLogGo, name: "(*Engine).startStateLog",
 		against: bootWindows,
-		decides: "the state logs read their ceilings, are provisioned under one sequence ceiling, joined, and " +
-			"started under another",
-		digest: "dc1e8162cc4dd86fbad64d698de939e8c74249d376670baaa052f452c54a473b",
-		read:   fleetClockRead,
+		decides: "the state logs read their ceilings, are provisioned under one sequence ceiling, which the node's " +
+			"record of the fields its build reads shares, joined, and started under another",
+		digest: "d64140165db7505dc7591c9af4d77d6dc94926afdd1655825dde21ff7db95f3e",
+		read:   recordFieldsRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).provisionAll",
@@ -3967,9 +4045,10 @@ var mirrored = []mirror{
 	{
 		file: "internal/nativelib/nativelib.go", name: "Lock",
 		against: bootWindows,
-		decides: "the native library's extraction lock is polled until its deadline",
-		digest:  "8b3f204e6a0b35c1dd989cc7c35b0e96f040b31fc31644febb59834fe48123f5",
-		read:    nativeLibRead,
+		decides: "the native library's extraction lock is polled until its caller's bound, and only a process still " +
+			"running holds it",
+		digest: "d13ee394976c40e5ac6440d1a9f737a8fd62ebaa77f82cb4a8ab023b16fdfcc9",
+		read:   nativeLibRead,
 	},
 	{
 		file: "internal/store/turso.go", name: "tursoPrepareTimeout",
@@ -4350,8 +4429,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value",
-		digest: "7ad43673ddd76dc8ac1a23f44d99b7f66f5d15444e98b8a24190e7d83ce63d09",
-		read:   keptHomesRead,
+		digest: "4ed16983663d632f02de3ac557fdf36dc93b113e629e73353a291d4a43d3b07e",
+		read:   recordFieldsRead,
 	},
 	{
 		file: settleGo, name: "runValue",
@@ -5385,9 +5464,120 @@ var mirrored = []mirror{
 		file: spoolRoomGo, name: "(*spoolHold).scrubbing",
 		against: sessionSpools,
 		decides: "a take's scrub spool takes from the take's own room, held to scrubSpoolMaxBytes of it, " +
-			"and gives what its second reading drains back to the take, never to the process's room",
-		digest: "e2915b6e85d50eefa5a8aca6f42f3cf08e08dd884c09962f4d0dff7eeae99ddf",
-		read:   sessionKeptRead,
+			"and gives what its second reading drains back to the take, never to the process's room; its " +
+			"store rebuilds reserve from the process's rebuild room",
+		digest: "c139eda5e2802afdf33af34e6ddb7bf94b2f80b265af3e06924db02951bb6f7e",
+		read:   rebuildRoomRead,
+	},
+	{
+		file: spoolRoomGo, name: "rebuildRoomBytes",
+		against: sessionSpools,
+		decides: "every session store rebuild of one engine process shares one room of StoreRoomBytes, " +
+			"838,860,800 bytes (800 MiB), which engineRebuildRoomBytes copies",
+		digest: "d8a50ada5f43d58c719c5f79c31b397fac322a30b52251bd25c63278fdd653e1",
+		read:   rebuildRoomRead,
+	},
+	{
+		file: limitsGo, name: "StoreRoomBytes",
+		against: sessionSpools,
+		decides: "the rebuild room is StoreRebuildBytes(StoreMaxBytes), what a store at the plaintext bound needs",
+		digest:  "5c854f4055a55cabddf2276f900d364b21729ffb4207b3dd31973b0e321f47d3",
+		read:    rebuildRoomRead,
+	},
+	{
+		file: limitsGo, name: "StoreRebuildBytes",
+		against: sessionSpools,
+		decides: "a store's rebuild needs its store and log and twice StoreCopyBytes of them",
+		digest:  "ca7cf5a3337bb7fb41f062f196ea11e1a33cd65daec451d958829e34c5af2f70",
+		read:    rebuildPeakRead,
+	},
+	{
+		file: limitsGo, name: "StoreMaxBytes",
+		against: sessionSpools,
+		decides: "a take's stores and their logs come to SessionPlainMaxBytes at most",
+		digest:  "d7d5884be8c1581dbc1931c9d6975578ae3917dfdd36065ccc7eb1276c9098bb",
+		read:    rebuildPeakRead,
+	},
+	{
+		file: limitsGo, name: "StoreCopyBytes",
+		against: sessionSpools,
+		decides: "a store's copy and the copy's log are each held to the store, 3/64 of it and StoreLogMaxBytes",
+		digest:  "36d46a41561cec5230abff3807149460968c15a33bd0301f63337e7ba1cecc09",
+		read:    rebuildPeakRead,
+	},
+	{
+		file: limitsGo, name: "SessionPlainMaxBytes",
+		against: sessionSpools,
+		decides: "the plaintext one reading of an archive yields, which StoreMaxBytes is, is 256 MiB",
+		digest:  "9dde919ee8a65249130987b8ac9b5f1fb7e0601cc3ee0308582034aba1eb45df",
+		read:    rebuildPeakRead,
+	},
+	{
+		file: limitsGo, name: "StoreLogMaxBytes",
+		against: sessionSpools,
+		decides: "a rebuilt copy's log is held to 4 MiB",
+		digest:  "a8a420451fecd12a815bf59f80a28e6baec43550c2b3f3c1a0fefe77b42f0cd6",
+		read:    rebuildRoomRead,
+	},
+	{
+		file: rebuildRoomGo, name: "(*rebuildRoom).reserve",
+		against: sessionSpools,
+		decides: "a rebuild waits for its need of the room, refuses one past it at once and gives up after " +
+			"spoolRoomWait, so every rebuild of the process stays within the room",
+		digest: "e8a6d7e1717fc497d7c58cbbe1d7141512e950657ec94ef4da4dfd164e0b2d4f",
+		read:   rebuildRoomFieldsRead,
+	},
+	{
+		file: rebuildRoomGo, name: "(*rebuildRoom).give",
+		against: sessionSpools,
+		decides: "a rebuild's reservation goes back to the room as it ends",
+		digest:  "282e15b2816f6b80b1e6bd7e8d1a1942269b996e7fd34d0a887a531af4e7e7be",
+		read:    rebuildRoomFieldsRead,
+	},
+	{
+		file: spoolRoomGo, name: "rebuildRoomMemoryBytes",
+		against: rebuildMemoryLine,
+		decides: "every session store rebuild of one engine process shares one room of memory, StoreRoomMemoryBytes",
+		digest:  "96e360f2917a37385492332faf0fcf6606c384f54ed147ac7b7e0ebe7f1b9ef4",
+		read:    rebuildMemoryRead,
+	},
+	{
+		file: limitsGo, name: "StoreRoomMemoryBytes",
+		against: rebuildMemoryLine,
+		decides: "the rebuilds' memory room is StoreRebuildMemoryBytes(StoreMaxBytes), 3,048 MiB, the line a " +
+			"node hosting boxes keeps of its memory",
+		digest: "ec760220f8ffc8c95f4f88ee1129d25dbf1ef12ef08924be55e6e62194597519",
+		read:   rebuildMemoryRead,
+	},
+	{
+		file: limitsGo, name: "StoreRebuildDataBytes",
+		against: rebuildMemoryLine,
+		decides: "a store's rebuild may hold StoreRebuildBaseBytes, 64 MiB and eleven times its store and log " +
+			"of data",
+		digest: "e71b4e5e9996f1ca69f372054787a9cddbe39922d4b640b49fc7ddf4b929e734",
+		read:   rebuildMemoryRead,
+	},
+	{
+		file: limitsGo, name: "StoreRebuildBaseBytes",
+		against: rebuildMemoryLine,
+		decides: "a rebuild's base, the data it may hold before its limit, is 160 MiB",
+		digest:  "e7aa12604b2f04db4dc25cf3fda3287543bcdf12ca3404bae5095fd0805fdf1e",
+		read:    rebuildMemoryRead,
+	},
+	{
+		file: limitsGo, name: "StoreRebuildMemoryBytes",
+		against: rebuildMemoryLine,
+		decides: "a store's rebuild reserves its data, StoreRebuildDataBytes, and its main stack, " +
+			"StoreRebuildStackBytes",
+		digest: "7ae272ce24ac6d44a3879b05cc548657ae5c7f1cc4475dd0f81bdd66add1f36b",
+		read:   rebuildMemoryRead,
+	},
+	{
+		file: limitsGo, name: "StoreRebuildStackBytes",
+		against: rebuildMemoryLine,
+		decides: "a rebuild's main stack, which its data limit does not count, is held to 8 MiB",
+		digest:  "fc5854855406b50459132a7b7090695e197841fc728946ce786791b9db7c4d14",
+		read:    rebuildMemoryRead,
 	},
 	{
 		file: spoolRoomGo, name: "(*spoolHold).settleLocked",
