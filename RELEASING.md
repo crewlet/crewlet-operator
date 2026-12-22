@@ -29,7 +29,7 @@ flowchart TD
     I["image<br/>buildx: linux/amd64 + linux/arm64<br/>the manager image pushed by digest, no tag"] --> V
     G["gate<br/>make check passes on the tagged commit, against that Crewlet commit"] --> S
     V["scan<br/>the manager image and the engine copy, each platform, by digest<br/>no fixable HIGH or CRITICAL vulnerability"] --> S
-    S["publish<br/>cosign keyless signature on the scanned digest<br/>then tagged :v0.2.0, :v0.2, :latest<br/>GitHub build-provenance attestation<br/>the engine tagged v0.2.0 and signed"] --> C
+    S["publish<br/>cosign keyless signature and GitHub build-provenance<br/>attestation on the scanned digest<br/>both listed by the registry, both checked as a user would<br/>then tagged :v0.2.0, :v0.2, :latest<br/>the engine signed and tagged v0.2.0"] --> C
     C["chart<br/>helm package --version 0.2.0 --app-version v0.2.0<br/>push to oci://ghcr.io/crewlet/charts, sign"] --> R
     R["GitHub Release<br/>notes: the engine and the Kubernetes minor, then the merged pull requests<br/>install.yaml with the image pinned by digest"]
 ```
@@ -102,7 +102,17 @@ image for both platforms and pushes it by digest with no tag, so it names
 nothing either, and one a failed release leaves behind claims nothing. The
 `scan` job publishes nothing: it holds every image to
 [the image scan](#the-image-scan). The `publish` job waits for the gate and
-the scan, then signs the image's digest, tags it and attests it.
+the scan, then signs the image's digest, attests it, checks both and tags it.
+
+The check is there because a signature can be lost with every step green.
+cosign and `actions/attest` write to one list in the registry, and while the
+registry doesn't show that list yet, the attestation is written over the
+signature. `cosign verify` doesn't notice, since it passes on the attestation
+too. So the job first finds both in one read of the list
+(`scripts/check-signed.sh`), then runs the commands under
+[Verifying a release](#verifying-a-release), and only then tags the image.
+`test/workflows` holds that order, and runs these steps' scripts with
+stand-ins for the registry.
 
 ### The image scan
 
@@ -213,13 +223,15 @@ chart may already have been pulled, and their signatures name the tag. Fix
 the problem on `main` and release the next patch version. If the workflow
 failed before publishing anything (a failed `on-main`, `gate` or `scan` publishes nothing; an
 untagged image the `image` job pushed claims nothing), delete the tag
-(`git push --delete origin vX.Y.Z`), fix, and tag again.
+(`git push --delete origin vX.Y.Z`), fix, and tag again. A `publish` job that
+failed before it tagged the image, on a lost signature for one, left the image
+public by its digest alone: re-run the job, which signs and attests again.
 
 ## Builds of main
 
 Every push to `main` runs `main-build.yml`, which calls `publish.yml` as a
 release does: the engine kept, `make check` against it, both images scanned
-by digest, then signed, tagged and attested, and the chart pushed and signed.
+by digest, then signed, attested and tagged, and the chart pushed and signed.
 A build that fails a gate publishes nothing under its own names. Builds run one at a
 time in push order; a push that arrives while another already waits replaces
 it, and that commit gets no build of its own.

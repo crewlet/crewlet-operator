@@ -1592,10 +1592,11 @@ const (
 	harnessQueueRead = "v0.1.1-0.20261222150501-c4f46124e766"
 	// ownBackupsRead is crewlet/crewlet#3128's engine, where a data node backs
 	// itself up beside its store. openObjects and ceilingsFor size what they make
-	// from the volume's free space, and count the node's own backups there as free,
-	// for they go as it fills. That reads a directory and asks the network nothing,
-	// so no window moves.
-	ownBackupsRead = "v0.1.1-0.20261222180633-794227d6151d"
+	// from the volume's free space, which one function now measures for all of the
+	// engine (machine.FreeBytes, crewlet/crewlet#3097), and count the node's own
+	// backups there as free, for they go as it fills. That is one statfs as before
+	// and a directory read, and asks the network nothing, so no window moves.
+	ownBackupsRead = "v0.1.1-0.20261222215346-8910cef228ba"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"

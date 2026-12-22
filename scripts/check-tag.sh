@@ -5,10 +5,12 @@
 #
 #   scripts/check-tag.sh <image:tag> <digest>
 #
-# publish.yml reads back with it each tag it signs or builds on, in the same
-# second the push ended, so a read that ERRS is asked again (retry.sh). A read
-# that ANSWERS is final: a tag naming another digest fails at once, since the
-# push did not do what the build signs or tests next.
+# A publishing workflow reads back with it each tag it has just moved, in the
+# same second the push ended, so a read that ERRS is asked again (retry.sh). A
+# read that ANSWERS is final: a tag naming another digest fails at once, since
+# asking again would not change what the push did.
+#
+# crewlet/crewlet and crewlet/crewlet-operator hold this same file: change both.
 set -euo pipefail
 
 if [ "$#" -ne 2 ]; then

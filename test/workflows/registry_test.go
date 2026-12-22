@@ -9,12 +9,12 @@ import (
 	"testing"
 )
 
-// checkTag is the script publish.yml reads a pushed tag back with, as its
-// steps name it.
-const checkTag = "scripts/check-tag.sh"
+// The scripts publish.yml reads back with what it pushed, a tag and an image's
+// signature and provenance, as its steps name them.
+const checkTag, checkSigned = "scripts/check-tag.sh", "scripts/check-signed.sh"
 
 // The programs of publish.yml's that ask a registry.
-const docker, helm, cosign = "docker", "helm", "cosign"
+const docker, helm, cosign, gh = "docker", "helm", "cosign", "gh"
 
 // What a program answers when it fails: that the registry does not show what it
 // took a moment before, and the error of the last run it is given.
@@ -42,7 +42,7 @@ func ask(t *testing.T, answers map[string][]string, env []string, argv ...string
 		t.Fatal(err)
 	}
 	links := map[string]string{filepath.Join(dir, "scripts"): filepath.Join(root, "scripts")}
-	for _, program := range []string{docker, helm, cosign, "sleep"} {
+	for _, program := range []string{docker, helm, cosign, gh, "sleep"} {
 		links[filepath.Join(bin, program)] = filepath.Join(root, "test", "workflows", "testdata", "standin.sh")
 	}
 	for link, to := range links {
@@ -207,20 +207,176 @@ func TestTheChartIsPushedAndSignedOnceTheRegistryShowsIt(t *testing.T) {
 	}
 }
 
+// What the registry holds of an image: the list of what belongs to it, and the
+// two manifests cosign and actions/attest each add to it.
+const (
+	listsBoth       = `{"manifests": [{"digest": "sha256:51"}, {"digest": "sha256:a7"}]}`
+	listsSignature  = `{"manifests": [{"digest": "sha256:51"}]}`
+	listsProvenance = `{"manifests": [{"digest": "sha256:a7"}]}`
+	signature       = `{"annotations": {"dev.sigstore.bundle.predicateType": "https://sigstore.dev/cosign/sign/v1"}}`
+	provenance      = `{"annotations": {"dev.sigstore.bundle.predicateType": "https://slsa.dev/provenance/v1"}}`
+)
+
+// noSignature is what the check says of a list that lost the signature.
+const noSignature = "holds no https://sigstore.dev/cosign/sign/v1"
+
+// AN IMAGE IS SIGNED AND ATTESTED ONLY WHERE ONE LIST SAYS BOTH: the attestation
+// can be written over the signature, and an older copy of the list, which holds
+// the signature alone, may answer a second read.
+// Mutation, red: want either one, take an entry of another kind for one of them,
+// or read the list once for each.
+func TestAnImageIsSignedOnlyWhereOneListHoldsBoth(t *testing.T) {
+	t.Parallel()
+	const image = "ghcr.io/example/image"
+	for name, c := range map[string]struct {
+		answers []string
+		passes  bool
+		says    string // what the check's last line holds
+	}{
+		"both":                       {[]string{listsBoth, signature, provenance}, true, ""},
+		"the provenance alone":       {[]string{listsProvenance, provenance, listsSignature, signature}, false, noSignature},
+		"the signature alone":        {[]string{listsSignature, signature, listsProvenance, provenance}, false, "slsa.dev"},
+		"neither":                    {[]string{`{"manifests": []}`}, false, "nothing"},
+		"an entry of no kind":        {[]string{listsBoth, `{}`, provenance}, false, noSignature},
+		"no list":                    {[]string{notFound}, false, notFound},
+		"an entry that is not there": {[]string{listsBoth, signature, notFound}, false, notFound},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got := ask(t, map[string][]string{docker: c.answers}, nil, checkSigned, image+"@sha256:aaaa")
+			if (got.err == nil) != c.passes || !strings.Contains(got.last, c.says) {
+				t.Errorf("the check answered %v, saying %q: want it to pass: %v, with %q in it",
+					got.err, got.last, c.passes, c.says)
+			}
+			lists := slices.DeleteFunc(slices.Clone(got.runs[docker]), func(run string) bool {
+				return run != "buildx imagetools inspect --raw "+image+":sha256-aaaa"
+			})
+			if len(lists) != 1 {
+				t.Errorf("the list was read %d times, want once: %q", len(lists), got.runs[docker])
+			}
+		})
+	}
+}
+
+// THE IMAGE IS HELD TO ITS SIGNATURE AND ITS PROVENANCE by the step's own script:
+// what the registry lists first, then the commands a user verifies them with, at
+// this ref's identity. Each is run again on an error, up to five times, and a
+// signature that stays lost ends the step red.
+// Mutation, red: drop any of the three or its retry, or verify the signature of
+// another workflow, ref or image.
+func TestTheImageIsHeldToItsSignatureAndProvenance(t *testing.T) {
+	t.Parallel()
+	const image = "ghcr.io/example/operator@sha256:aaaa"
+	const workflow = "example/operator/.github/workflows/publish.yml"
+	const signed = "verify " + image + " --certificate-identity https://github.com/" + workflow +
+		"@refs/tags/v1.2.3 --certificate-oidc-issuer https://token.actions.githubusercontent.com"
+	const attested = "attestation verify oci://" + image + " --repo example/operator --signer-workflow " + workflow +
+		" --source-ref refs/tags/v1.2.3"
+	script := filepath.Join(t.TempDir(), "step.sh")
+	if err := os.WriteFile(script, []byte(stepOf(t, "publish", checkSigned).Run), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env := []string{
+		"IMAGE=ghcr.io/example/operator", "MANAGER_DIGEST=sha256:aaaa",
+		"GITHUB_REPOSITORY=example/operator", "GITHUB_REF=refs/tags/v1.2.3",
+	}
+	const verified = "verified"
+	both, ok := []string{listsBoth, signature, provenance}, []string{verified}
+	failing := []string{notFound, notFound, notFound, notFound, lastError, verified}
+	for name, c := range map[string]struct {
+		docker, cosign, gh        []string
+		passes                    bool
+		verifies, attests, pauses int    // how often cosign, gh and sleep are run
+		says                      string // what the step's last line holds
+	}{
+		"all at once": {both, ok, ok, true, 1, 1, 0, ""},
+		"an older list, then the newest": {
+			slices.Concat([]string{notFound, listsSignature, signature}, both), ok, ok, true, 1, 1, 2, "",
+		},
+		"a signature that stays lost": {
+			slices.Repeat([]string{listsProvenance, provenance}, 6), ok, ok, false, 0, 0, 4, noSignature,
+		},
+		"a signature that verifies late":   {both, []string{notFound, verified}, ok, true, 2, 1, 1, ""},
+		"a signature that never verifies":  {both, failing, ok, false, 5, 0, 4, lastError},
+		"a provenance that verifies late":  {both, ok, []string{notFound, verified}, true, 1, 2, 1, ""},
+		"a provenance that never verifies": {both, ok, failing, false, 1, 5, 4, lastError},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got := ask(t, map[string][]string{docker: c.docker, cosign: c.cosign, gh: c.gh}, env, "bash", "-e", script)
+			if (got.err == nil) != c.passes || !strings.Contains(got.last, c.says) {
+				t.Errorf("the step answered %v, saying %q: want it to pass: %v, with %q in it",
+					got.err, got.last, c.passes, c.says)
+			}
+			for program, want := range map[string][]string{
+				cosign:  slices.Repeat([]string{signed}, c.verifies),
+				gh:      slices.Repeat([]string{attested}, c.attests),
+				"sleep": pauses(c.pauses + 1),
+			} {
+				if !slices.Equal(got.runs[program], want) {
+					t.Errorf("%s was run with\n\t%q\nwant\n\t%q", program, got.runs[program], want)
+				}
+			}
+		})
+	}
+}
+
+// NOTHING POINTS AT AN IMAGE BEFORE IT IS SIGNED, and at the manager image before
+// its signature and its provenance hold: the check comes after both are written,
+// or it would pass before the second could drop the first. The chart and the
+// Release come after the publish job.
+// Mutation, red: move any of the steps past its neighbour, or tag the engine
+// before it is signed.
+func TestNothingPointsAtAnImageBeforeItsSignatureHolds(t *testing.T) {
+	t.Parallel()
+	steps := every(t)["publish.yml"].Jobs["publish"].Steps
+	only := func(part string) int {
+		holds := func(s step) bool { return strings.Contains(s.Run, part) || strings.HasPrefix(s.Uses, part) }
+		at := slices.IndexFunc(steps, holds)
+		if at < 0 || slices.ContainsFunc(steps[at+1:], holds) {
+			t.Fatalf("publish.yml: want exactly one step of job publish to hold %q", part)
+		}
+		return at
+	}
+	order := []string{
+		`cosign sign --yes "${IMAGE}@`, "actions/attest@", checkSigned + " ", `imagetools create "${args[@]}" "${IMAGE}@`,
+	}
+	at := make([]int, len(order))
+	for i, part := range order {
+		at[i] = only(part)
+	}
+	if !slices.IsSorted(at) {
+		t.Errorf("publish.yml's publish job has %q at steps %v, want them in that order", order, at)
+	}
+	engine := steps[only(`cosign sign --yes "${ENGINE_IMAGE}@`)].Run
+	before, _, tagged := strings.Cut(engine, "imagetools create ")
+	if !tagged || !strings.Contains(before, "cosign sign ") {
+		t.Errorf("publish.yml: the engine is tagged before it is signed:\n%s", engine)
+	}
+}
+
 // PUBLISH.YML READS BACK WHAT IT TAGS, WITH A SCRIPT IT CHECKED OUT: the engine
 // job's copy and the publish job's tags, each after the push that made them. A
 // job that runs a script of the repository's without a checkout before it fails
 // first on a push to main, past the gate and the scan.
-// Mutation, red: drop the publish or the chart job's checkout, or either check.
+// Mutation, red: drop the publish or the chart job's checkout, or any check.
 func TestPublishReadsBackWhatItTagsWithScriptsItCheckedOut(t *testing.T) {
 	t.Parallel()
 	publish := every(t)["publish.yml"]
-	for _, name := range []string{"engine", "publish"} {
-		if !slices.ContainsFunc(publish.Jobs[name].Steps, func(s step) bool {
+	for name, want := range map[string]int{"engine": 1, "publish": 2} {
+		var pushes int
+		for _, s := range publish.Jobs[name].Steps {
 			_, after, pushed := strings.Cut(s.Run, "docker buildx imagetools create ")
-			return pushed && strings.Contains(after, checkTag+" ")
-		}) {
-			t.Errorf("publish.yml: no step of job %s runs %s after its push", name, checkTag)
+			if !pushed {
+				continue
+			}
+			pushes++
+			if !strings.Contains(after, checkTag+" ") {
+				t.Errorf("publish.yml: job %s does not run %s after this push:\n%s", name, checkTag, s.Run)
+			}
+		}
+		if pushes != want {
+			t.Errorf("publish.yml: %d steps of job %s push a tag, want %d", pushes, name, want)
 		}
 	}
 	var scripts int
