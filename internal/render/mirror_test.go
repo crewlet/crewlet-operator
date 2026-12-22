@@ -1536,13 +1536,6 @@ const (
 	//     lead and listed only by the fleet's kept_homes maintenance job,
 	//     never by a boot. No boot window the operator counts moves.
 	keptHomesRead = "v0.1.1-0.20261215203029-ae0cc0e66908"
-	// shellsStoppedRead is crewlet/crewlet#2704's engine, read at the head of
-	// its branch (d111cd7383), where a run names the background shells that
-	// ended with it in its report: (*Coordinator).carryOnLost hands a lost
-	// run's result to the report with those names dropped (withoutShells), as
-	// a lost run's shells did not end with a run that ended on its own. It
-	// moved by that alone: what it decides is unchanged.
-	shellsStoppedRead = "v0.1.1-0.20261216233648-d111cd73831c"
 	// keptRecordRead is crewlet/crewlet#2719's engine, read at the head of its
 	// branch (cba7fba433), where the record of the boxes a node keeps lies in
 	// files under its box root rather than in its database, so it lasts as
@@ -1631,6 +1624,12 @@ const (
 	// still ErrBoxGone, and one whose directory is there is read back with its
 	// job as it was: no lost run's carry-on moves.
 	envSweepRead = "v0.1.1-0.20261221173015-6b086e75cac4"
+	// roundStepsRead is crewlet/crewlet#2977's engine, read at the head of its
+	// branch (7747665e33), where a run's failed and repeated steps go to its
+	// round's reviewer: (*Coordinator).carryOnLost keeps a lost job's on the
+	// run's record with those of the round's earlier jobs (withSteps). It moved
+	// by that alone: what it decides is unchanged.
+	roundStepsRead = "v0.1.1-0.20261222015031-7747665e33ec"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2906,8 +2905,8 @@ var mirrored = []mirror{
 			"of a job as it worked or as its pod drained, where it saved one, else the session the " +
 			"turn's conversation's last turn left where the turn has kept none of its own and its first launch " +
 			"was handed one, and a fresh session otherwise",
-		digest: "56e9cf194e052f5ba4eab1cc29e77edd88e2fa284a2f9ababb12162faf1d0670",
-		read:   shellsStoppedRead,
+		digest: "52fb2ba20bf09c3c555cead3eb0811c810d3de45bf8f83453d129a81e6dc916f",
+		read:   roundStepsRead,
 	},
 	{
 		file: "internal/sandbox/lost.go", name: "MaxRoundLosses",
