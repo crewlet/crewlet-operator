@@ -7,16 +7,17 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/netip"
 	"os/exec"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/onsi/gomega/gbytes"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -229,16 +230,24 @@ var _ = Describe("Company", Ordered, func() {
 		// Through the kubelet into the pod's own network namespace, which
 		// no NetworkPolicy polices: this is the engine's split, not the
 		// policy's.
-		local := freePort()
+		// kubectl binds a port the kernel picks, and its output names it.
+		output := gbytes.NewBuffer()
 		forward := exec.CommandContext(ctx, "kubectl", "port-forward", "-n", tenantNamespace,
-			"pod/"+dataPod, fmt.Sprintf("%d:8081", local))
+			"--address", "127.0.0.1", "pod/"+dataPod, ":8081")
+		forward.Stdout, forward.Stderr = output, output
 		Expect(forward.Start()).To(Succeed())
 		DeferCleanup(func() {
 			_ = forward.Process.Kill()
 			_ = forward.Wait()
 		})
+		var local string
+		Eventually(func(g Gomega) {
+			said := forwardedFrom.FindSubmatch(output.Contents())
+			g.Expect(said).NotTo(BeNil(), "kubectl has not said which port it forwards:\n%s", output.Contents())
+			local = string(said[1])
+		}).Should(Succeed())
 		ask := func(g Gomega, method, path string) (int, string) {
-			req, err := http.NewRequestWithContext(ctx, method, fmt.Sprintf("http://127.0.0.1:%d%s", local, path), nil)
+			req, err := http.NewRequestWithContext(ctx, method, "http://"+local+path, nil)
 			g.Expect(err).NotTo(HaveOccurred())
 			resp, err := http.DefaultClient.Do(req)
 			g.Expect(err).NotTo(HaveOccurred())
@@ -700,17 +709,9 @@ func copyAccessSecret(namespace string) *corev1.Secret {
 	return access
 }
 
-// freePort is a TCP port of this host nothing listens on, for a
-// port-forward.
-func freePort() int {
-	GinkgoHelper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	Expect(err).NotTo(HaveOccurred())
-	defer func() { _ = l.Close() }()
-	addr, ok := l.Addr().(*net.TCPAddr)
-	Expect(ok).To(BeTrue())
-	return addr.Port
-}
+// forwardedFrom is the line `kubectl port-forward` prints once it listens,
+// with the local address it took.
+var forwardedFrom = regexp.MustCompile(`Forwarding from (127\.0\.0\.1:\d+) -> 8081`)
 
 // curlPodName is the name of the pod that reads the company document.
 const curlPodName = "read-config"

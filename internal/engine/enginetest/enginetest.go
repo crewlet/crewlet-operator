@@ -320,7 +320,7 @@ type options struct {
 }
 
 // Ports are the loopback ports Start reserved for one start of the engine,
-// every one distinct (ReservePorts).
+// every one distinct (reservePorts).
 type Ports struct {
 	// API is the port the engine's API serves on.
 	API int
@@ -358,7 +358,7 @@ func WithTierA(operator, access string, render func(ports Ports, dir string) []b
 // WithExtraPorts reserves n loopback ports beside the API's for listeners
 // of the caller's Tier A (WithTierA), such as its public listener: render
 // receives them as Ports.Extra, and Engine.Ports holds them. A test that drew
-// such a port itself could draw the API's (ReservePorts says why). It needs
+// such a port itself could draw the API's (reservePorts says why). It needs
 // WithTierA, since enginetest's own Tier A opens no listener but the API.
 func WithExtraPorts(n int) Option {
 	return func(o *options) { o.extra = n }
@@ -483,7 +483,7 @@ func Start(t T, opts ...Option) *Engine {
 
 	e.bin, e.args, e.env = bin, args, env
 	for attempt := 1; ; attempt++ {
-		reserved := ReservePorts(t, 1+o.extra)
+		reserved := reservePorts(t, 1+o.extra, listenLoopback)
 		e.Ports = Ports{API: reserved[0], Extra: reserved[1:]}
 		writeFile(t, filepath.Join(dir, "crewlet.yaml"), render(e.Ports))
 		e.URL = "http://127.0.0.1:" + strconv.Itoa(e.Ports.API)
@@ -918,19 +918,15 @@ func moduleRoot() (string, error) {
 	}
 }
 
-// ReservePorts returns n distinct loopback ports nothing was listening on a
-// moment ago, for one start of an engine. It holds every listener open until
-// it has drawn all n: the kernel hands a closed listener's port out again, so
-// ports drawn one at a time, each closed before the next, can coincide, and
-// the engine refuses a Tier A whose listeners share a port. They are closed
-// on return, so another process can still take one before the engine binds
-// it; Start reserves afresh when that happens.
-func ReservePorts(t T, n int) []int {
-	t.Helper()
-	return reservePorts(t, n, func() (net.Listener, error) { return net.Listen("tcp", "127.0.0.1:0") })
-}
-
-// reservePorts is ReservePorts drawing each listener from listen.
+// reservePorts returns n distinct ports nothing was listening on a moment
+// ago, for one start of an engine, drawing each listener from listen. It holds
+// every listener open until it has drawn all n: the kernel hands a closed
+// listener's port out again, so ports drawn one at a time, each closed before
+// the next, can coincide, and the engine refuses a Tier A whose listeners
+// share a port. They are closed on return, so another process can still take
+// one before the engine binds it. Start reserves afresh when that happens, and
+// is the only caller for that reason: a test that starts an engine itself
+// gives it no listener (api.port 0).
 func reservePorts(t T, n int, listen func() (net.Listener, error)) []int {
 	t.Helper()
 	ports := make([]int, 0, n)
@@ -950,6 +946,9 @@ func reservePorts(t T, n int, listen func() (net.Listener, error)) []int {
 	}
 	return ports
 }
+
+// listenLoopback listens on a loopback port the kernel picks.
+func listenLoopback() (net.Listener, error) { return net.Listen("tcp", "127.0.0.1:0") }
 
 func randomToken(t T) string {
 	t.Helper()

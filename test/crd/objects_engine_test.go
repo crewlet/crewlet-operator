@@ -299,9 +299,11 @@ func engineSendsToBucket(t *testing.T, class *v1.EngineClass, bucket *bucketServ
 	if err := yaml.Unmarshal(doc.YAML, &tierA); err != nil {
 		t.Fatal(err)
 	}
+	// No listener: a port another process holds is an exit that says nothing
+	// about the bucket, and nothing here calls the engine. api.port 0 binds
+	// none, and the public listener needs api.port.
 	api := tierA["api"].(map[string]any)
-	api["host"], api["port"] = "127.0.0.1", enginetest.ReservePorts(t, 1)[0]
-	// The public listener's port is fixed, which another engine may hold.
+	api["port"] = 0
 	delete(api, "public")
 	tierA["store"].(map[string]any)["path"] = filepath.Join(dir, "store", "crewlet.db")
 	tierA["stream"].(map[string]any)["store_dir"] = filepath.Join(dir, "stream")
