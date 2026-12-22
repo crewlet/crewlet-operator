@@ -190,12 +190,18 @@ sign-in, its token, its key or a sign-in in its `env`: its own is what the
 run uses, as Claude Code ranks its sign-ins by name and a provider's key
 beside a seat's plan token would win. The rest of the provider's `env`, a
 gateway's address among it, still reaches the run, so a seat meant to bypass
-the gateway sets `ANTHROPIC_BASE_URL` itself. A sign-in
-the run goes without signs nothing in: one whose value is empty, whether or
-not `optionalKeys` lists its key, one whose Secret or key is missing under a
-key `optionalKeys` lists, and a provisioned one while no Integration of the
-company has `provisioning: Engine`. The run is then given the provider's
-sign-in, as one with no sign-in of its own is. Every other variable of the
+the gateway sets `ANTHROPIC_BASE_URL` itself. What the
+seat declares decides it, with any harness, not what its Secrets hold: a run
+signs in only at the address that sign-in was configured with. So a run that
+goes without the seat's own sign-in, or without the address the seat sets
+beside it, starts signed in to no model, the provider's sign-in and login both
+kept out of its box, and the engine logs the variables
+(`sandbox_run_not_signed_in`). A run goes without a value that is empty,
+whether or not `optionalKeys` lists its key, one whose Secret or key is missing
+under a key `optionalKeys` lists, and a provisioned one while no Integration of
+the company has `provisioning: Engine`. A sign-in `optionalKeys` lists gives way
+to the provider's instead, at the provider's address, unless the seat sets the
+address it is for. Every other variable of the
 provider's `env` is added beneath the seat's variables, so a seat variable of
 the same name wins.
 

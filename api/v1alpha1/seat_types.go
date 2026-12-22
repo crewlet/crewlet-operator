@@ -193,9 +193,14 @@ type SeatSandbox struct {
 	// sign-in here (COPILOT_GITHUB_TOKEN, GH_TOKEN or GITHUB_TOKEN). The
 	// seat's own credential for a tool, provisioned or a Secret key its
 	// tool server is given too, is refused under a name its executor's
-	// harness signs in by. A run that goes without
-	// the value is given the provider's sign-in as one with no sign-in here
-	// is. It may not set a variable Crewlet sets in a box itself, which
+	// harness signs in by. A run that goes without the value of its sign-in
+	// here, or of the address set beside it, starts signed in to no model,
+	// never with the provider's sign-in in its place, and the engine logs it
+	// (sandbox_run_not_signed_in): a run signs in only at the address that
+	// sign-in was configured with. A sign-in optionalKeys lists is the
+	// exception where the seat sets no address for it: the provider's is used
+	// then, at the provider's address. It may not set
+	// a variable Crewlet sets in a box itself, which
 	// Crewlet refuses in every company document, and nor may a setup step's
 	// env: CREWLET_GIT_ACCESS_FILE and CREWLET_GIT_URL, the file holding a
 	// box's credential on Gitlet, the engine's own git host, and the base its
