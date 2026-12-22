@@ -1634,8 +1634,8 @@ const (
 	// lostMemoryRead is crewlet/crewlet#3012's engine, read as it merged
 	// (f74190892f), where (*Coordinator).carryOnLost names what a lost
 	// job changed of its harness's memory as not kept, on the run's record, where
-	// its box was not read. It moved by that alone: the round is carried on in
-	// the same box and from the same session, so what it decides is unchanged.
+	// its box was not read. It moved by that alone: which box a round is carried
+	// on in, and from which session, is decided as before.
 	lostMemoryRead = "v0.1.1-0.20261222071656-f74190892fe4"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
@@ -2912,7 +2912,7 @@ var mirrored = []mirror{
 			"of a job as it worked or as its pod drained, where it saved one, else the session the " +
 			"turn's conversation's last turn left where the turn has kept none of its own and its first launch " +
 			"was handed one, and a fresh session otherwise",
-		digest: "56e9cf194e052f5ba4eab1cc29e77edd88e2fa284a2f9ababb12162faf1d0670",
+		digest: "3c374d96950f51d2fc70f90079cf56ab6cca19edd1908378f37bb875a20bdaad",
 		read:   lostMemoryRead,
 	},
 	{
