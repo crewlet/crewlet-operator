@@ -84,7 +84,9 @@ type SeatLLM struct {
 	// triage is the chain of the model that decides what a message to the
 	// seat is while one of its runs works, when it comes from somebody other
 	// than the run's requester: one bounded call that only names a label,
-	// so a cheap, fast model serves it. Crewlet's `triage`.
+	// so a cheap, fast model serves it. A seat whose spec.sandbox.concurrency
+	// is Auto decides on it whether new work starts beside its runs.
+	// Crewlet's `triage`.
 	// +optional
 	// +listType=atomic
 	// +kubebuilder:validation:MinItems=1
@@ -93,6 +95,19 @@ type SeatLLM struct {
 	// +kubebuilder:validation:XValidation:rule="self.size() == 1 || self.all(a, a.kind != 'LLMFleet')",message="a fleet stands alone: name the fleet, or a chain of providers"
 	Triage []LLMProviderReference `json:"triage,omitempty"`
 }
+
+// RunConcurrency is how a seat uses the room below its cap of executor runs.
+// +kubebuilder:validation:Enum=Fixed;Auto
+type RunConcurrency string
+
+// The ways a seat uses that room.
+const (
+	// RunConcurrencyFixed starts another run whenever there is room.
+	RunConcurrencyFixed RunConcurrency = "Fixed"
+	// RunConcurrencyAuto has the seat decide, while one of its runs works,
+	// whether to take each new piece of work on now.
+	RunConcurrencyAuto RunConcurrency = "Auto"
+)
 
 // SeatSandbox is what a seat's executor box reads beyond the Company's
 // spec.sandbox: its own provisioning and environment, the tool servers it is
@@ -136,6 +151,16 @@ type SeatSandbox struct {
 	// +optional
 	// +kubebuilder:validation:Minimum=1
 	MaxConcurrentRuns int32 `json:"maxConcurrentRuns,omitempty"`
+
+	// concurrency is how the seat uses the room below maxConcurrentRuns, for
+	// work related to none of its runs. Fixed starts another run whenever
+	// there is room. Auto has the seat decide, while one of its runs works,
+	// whether to take each new piece of work on now or finish first, from
+	// what its runs work on and what is left of its token budgets and of its
+	// providers' limits: one call on spec.llm.triage a decision. Unset is
+	// Fixed. Crewlet's `concurrency`.
+	// +optional
+	Concurrency RunConcurrency `json:"concurrency,omitempty"`
 
 	// mcpServerRefs name the MCPServers the seat's executor box is given,
 	// beside its tool bridge, which every executor box is given. Each must

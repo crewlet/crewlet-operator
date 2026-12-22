@@ -292,6 +292,7 @@ func (r *renderer) role(at Path, s *v1alpha1.Seat) roleDoc {
 			MaxTurns:          sb.MaxTurns,
 			HoldCheckSeconds:  sb.HoldCheckSeconds,
 			MaxConcurrentRuns: setCount(sb.MaxConcurrentRuns),
+			Concurrency:       runConcurrency(sb.Concurrency),
 			Env:               r.seatEnv(s, sb),
 			OptionalKeys:      sortedSet(sb.OptionalKeys),
 			Setup:             r.setup(ObjectRef{Kind: KindSeat, Name: s.Name}, sb.Setup),
