@@ -1630,6 +1630,14 @@ const (
 	// passes over it where it saw no error: a boot still comes up on its own
 	// rows, and neither asks the broker anything more, so no window moves.
 	joinFaultRead = "v0.1.1-0.20261222015131-44d42098a146"
+	// recordFieldsRead is crewlet's cfb2b145f7 (crewlet/crewlet#2976), where a
+	// data node records which versioned fields its build reads on each state
+	// log, in the positions register, before it applies a record: one write a
+	// log, every log at once and asked again while nobody answers, all inside
+	// the state logs' provisioning window (soloSequenceBudget). The register
+	// gains the key's class, a small value no boot reads. No boot window the
+	// operator counts moves.
+	recordFieldsRead = "v0.1.1-0.20261222040945-cfb2b145f72e"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3642,10 +3650,10 @@ var mirrored = []mirror{
 	{
 		file: stateLogGo, name: "(*Engine).startStateLog",
 		against: bootWindows,
-		decides: "the state logs read their ceilings, are provisioned under one sequence ceiling, joined, and " +
-			"started under another",
-		digest: "9544f50e6ef18d6260507ea5bde9971f9d2d372fb1d0686fb1b62618ec8130b8",
-		read:   joinFaultRead,
+		decides: "the state logs read their ceilings, are provisioned under one sequence ceiling, which the node's " +
+			"record of the fields its build reads shares, joined, and started under another",
+		digest: "d64140165db7505dc7591c9af4d77d6dc94926afdd1655825dde21ff7db95f3e",
+		read:   recordFieldsRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).provisionAll",
@@ -4417,8 +4425,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value",
-		digest: "f97ee1aa001d254d632ec1da35a139df6ab9abbed69fd382d3104a34b81a79c2",
-		read:   repoConfigTrustRead,
+		digest: "4ed16983663d632f02de3ac557fdf36dc93b113e629e73353a291d4a43d3b07e",
+		read:   recordFieldsRead,
 	},
 	{
 		file: settleGo, name: "runValue",
