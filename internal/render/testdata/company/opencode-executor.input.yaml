@@ -61,6 +61,7 @@ spec:
   sandbox:
     maxTurns: 64
     maxConcurrentRuns: 2
+    concurrency: Auto
 ---
 apiVersion: crewlet.ai/v1alpha1
 kind: Seat

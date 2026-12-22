@@ -1142,6 +1142,7 @@ Every other loss is a fault:
 | `release_floor` | The session was written by a harness release Crewlet does not continue, so it was not kept when its run ended (`executor_session_not_kept`), or a later box could not take it up. Run the release Crewlet supports: [The image needs the harness](harnesses.md#the-image-needs-the-harness). |
 | `box_refused`, `restore_failed` | The box could not take the session up: its image's harness is not the release that wrote it ([The image needs the harness](harnesses.md#the-image-needs-the-harness)), or the session could not be read back from the object store. The `detail` says which. |
 | `too_large`, `keep_failed` | The session was past what Crewlet keeps of one, 94 MiB in all and 48 MiB of its text, engine constants, or its take failed or its pod stopped before the upload; the log lines say which. A run of them is worth reporting ([Collecting what to report](#collecting-what-to-report)). |
+| `unstated` | The session was not kept and the engine recorded no reason, which is a bug in Crewlet; the turn still ended. Report it ([Collecting what to report](#collecting-what-to-report)). |
 
 ## The executor log is too small for a week of turns
 
