@@ -1590,6 +1590,12 @@ const (
 	// run's standing or a waiting capture's head, and count what is long in it
 	// beside the value; a boot's writes hand them none.
 	harnessQueueRead = "v0.1.1-0.20261222150501-c4f46124e766"
+	// ownBackupsRead is crewlet/crewlet#3128's engine, where a data node backs
+	// itself up beside its store. openObjects and ceilingsFor size what they make
+	// from the volume's free space, and count the node's own backups there as free,
+	// for they go as it fills. That reads a directory and asks the network nothing,
+	// so no window moves.
+	ownBackupsRead = "v0.1.1-0.20261222180633-794227d6151d"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3503,8 +3509,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the object store agrees the fleet's backend on the boot's own context, under no ceiling, then " +
 			"opens the nats bucket under a sequence ceiling of its own or probes the S3 bucket",
-		digest: "35e9f3e4caa7c4cbb33abde762b07a120b9b3bbbca9d7f79b71bf1870d094597",
-		read:   oneWindowRead,
+		digest: "eff5315d897eda4fc531d9775d1564cc4944dd38f50597dfffe336aded271820",
+		read:   ownBackupsRead,
 	},
 	{
 		file: "internal/engine/core.go", name: "(*Engine).startCore",
@@ -3713,8 +3719,8 @@ var mirrored = []mirror{
 		file: "internal/engine/statelogceilings.go", name: "ceilingsFor",
 		against: bootWindows,
 		decides: "the state logs' ceilings are read together, then the broker's limit once",
-		digest:  "2a5d1f293d143df9260721484834d6fa2ed5858e7c578d59eefb035e4106da8e",
-		read:    bootBoundsRead,
+		digest:  "d90ab3c917c50d2314c4376551fae75a9eff7a5bafb87dad432e627a820b34de",
+		read:    ownBackupsRead,
 	},
 	{
 		file: "internal/engine/statelogceilings.go", name: "readHeld",
