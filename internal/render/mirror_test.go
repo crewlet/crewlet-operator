@@ -1603,6 +1603,12 @@ const (
 	// before it resolved it. No layer, precedence, optional key or server the
 	// operator renders for moves.
 	launchValuesRead = "v0.1.1-0.20261222174850-08d8496b86d2"
+	// nodeMachineRead is crewlet/crewlet#3097's engine, where every node measures
+	// the machine it runs on and one function measures a volume's free space for
+	// all of the engine (machine.FreeBytes). openObjects and ceilingsFor call it
+	// in place of the engine package's own, one statfs as before, so no window
+	// moves. The measuring is a loop of its own that no boot waits for.
+	nodeMachineRead = "v0.1.1-0.20261222185357-02386156f792"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3551,8 +3557,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the object store agrees the fleet's backend on the boot's own context, under no ceiling, then " +
 			"opens the nats bucket under a sequence ceiling of its own or probes the S3 bucket",
-		digest: "35e9f3e4caa7c4cbb33abde762b07a120b9b3bbbca9d7f79b71bf1870d094597",
-		read:   oneWindowRead,
+		digest: "f7307fa9fb1e5f7568f0464c0435436bd5aa58adfc6c99160a3ac1d3c73040e8",
+		read:   nodeMachineRead,
 	},
 	{
 		file: "internal/engine/core.go", name: "(*Engine).startCore",
@@ -3761,8 +3767,8 @@ var mirrored = []mirror{
 		file: "internal/engine/statelogceilings.go", name: "ceilingsFor",
 		against: bootWindows,
 		decides: "the state logs' ceilings are read together, then the broker's limit once",
-		digest:  "2a5d1f293d143df9260721484834d6fa2ed5858e7c578d59eefb035e4106da8e",
-		read:    bootBoundsRead,
+		digest:  "fb43d9ec888980bbe2583a974cbea0f547df4ba8660c30aa1f8ab3f903fbc6cf",
+		read:    nodeMachineRead,
 	},
 	{
 		file: "internal/engine/statelogceilings.go", name: "readHeld",
