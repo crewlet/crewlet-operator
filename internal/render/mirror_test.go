@@ -1627,15 +1627,14 @@ const (
 	// passes over it where it saw no error: a boot still comes up on its own
 	// rows, and neither asks the broker anything more, so no window moves.
 	joinFaultRead = "v0.1.1-0.20261222015131-44d42098a146"
-	// recordFieldsRead is crewlet/crewlet#2976's engine, read at the head of its
-	// branch (386e6482a7) with crewlet/crewlet#2971 beside it, where a data node
-	// records which versioned fields its build reads on each state log, in the
-	// positions register, before it applies a record: one write a log, every
-	// log at once and asked again while nobody answers, all inside the state
-	// logs' provisioning window (soloSequenceBudget). The register gains the
-	// key's class, a small value no boot reads. No boot window the operator
-	// counts moves.
-	recordFieldsRead = "v0.1.1-0.20261222030310-386e6482a7b2"
+	// recordFieldsRead is crewlet's cfb2b145f7 (crewlet/crewlet#2976), where a
+	// data node records which versioned fields its build reads on each state
+	// log, in the positions register, before it applies a record: one write a
+	// log, every log at once and asked again while nobody answers, all inside
+	// the state logs' provisioning window (soloSequenceBudget). The register
+	// gains the key's class, a small value no boot reads. No boot window the
+	// operator counts moves.
+	recordFieldsRead = "v0.1.1-0.20261222040945-cfb2b145f72e"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
