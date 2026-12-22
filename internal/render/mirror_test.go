@@ -1624,12 +1624,6 @@ const (
 	// still ErrBoxGone, and one whose directory is there is read back with its
 	// job as it was: no lost run's carry-on moves.
 	envSweepRead = "v0.1.1-0.20261221173015-6b086e75cac4"
-	// joinFaultRead is crewlet/crewlet#2971's engine, read at the head of its
-	// branch (44d42098a1), where a join that ended on a fault of the node's own
-	// hands the fault back beside its outcome, and (*Engine).startStateLog
-	// passes over it where it saw no error: a boot still comes up on its own
-	// rows, and neither asks the broker anything more, so no window moves.
-	joinFaultRead = "v0.1.1-0.20261222015131-44d42098a146"
 	// recordFieldsRead is crewlet's cfb2b145f7 (crewlet/crewlet#2976), where a
 	// data node records which versioned fields its build reads on each state
 	// log, in the positions register, before it applies a record: one write a
@@ -1638,6 +1632,16 @@ const (
 	// gains the key's class, a small value no boot reads. No boot window the
 	// operator counts moves.
 	recordFieldsRead = "v0.1.1-0.20261222040945-cfb2b145f72e"
+	// joinAnswerRead is crewlet/crewlet#3009's engine, read at the head of its
+	// branch (cb3a0ea719), where a join that finds no snapshot says what the
+	// donors answered: collectOffers hands back which of them declined beside
+	// the offers it kept, replayable what the join needs and the rows it
+	// listed, and join names an outcome for it. startStateLog hands the
+	// state log the watched view of the live data nodes, which its heartbeat
+	// asks from memory. The window, the listing it ends and every read before
+	// it are as they were, and nothing more is asked of the broker, so no
+	// window moves.
+	joinAnswerRead = "v0.1.1-0.20261222063554-cb3a0ea7198e"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3644,16 +3648,16 @@ var mirrored = []mirror{
 		file: stateLogGo, name: "(*Engine).join",
 		against: bootWindows,
 		decides: "a node's join reads whether its rows can replay, and asks for a donor only when they cannot",
-		digest:  "e226af4fb3681246f48727f2b3ccdcbe468f2b87b8a859fd1b09f3e33bda4204",
-		read:    joinFaultRead,
+		digest:  "5e2e60cdeca1b9d6412b44c7e133402d4ab83803164e37382701f4932aee397c",
+		read:    joinAnswerRead,
 	},
 	{
 		file: stateLogGo, name: "(*Engine).startStateLog",
 		against: bootWindows,
 		decides: "the state logs read their ceilings, are provisioned under one sequence ceiling, which the node's " +
 			"record of the fields its build reads shares, joined, and started under another",
-		digest: "d64140165db7505dc7591c9af4d77d6dc94926afdd1655825dde21ff7db95f3e",
-		read:   recordFieldsRead,
+		digest: "42d5b3fae3dfe41822b40d6cd5c7c3c54b06ad5d9bddacdbc1fd8924a93f7e55",
+		read:   joinAnswerRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).provisionAll",
@@ -3667,8 +3671,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the join lists the fleet's positions and reads every log's trim floor at once, then reads each " +
 			"log's stats and judges its floor from that one read",
-		digest: "8df5a23499b2d22cd15b742e83cf3f49478392e30008eed1d5d35ff129b5ed4f",
-		read:   gitletRead,
+		digest: "b288372885778d088b7a62644c24bef0cb223d9f0e9abdf5c934e7ada497c152",
+		read:   joinAnswerRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).start",
@@ -4320,8 +4324,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a donor's offers are collected for the window, and the collection then waits for the listing it " +
 			"started to stop",
-		digest: "f6d5e70fdf06b6a53652075f759399e7290302067bc534e9a57f59102a6c23a5",
-		read:   bootBoundsRead,
+		digest: "b19ae5798bc3daa639c96813752d9b0cd755739375234eb50500f9632d712ec2",
+		read:   joinAnswerRead,
 	},
 	{
 		file: casLineGo, name: "casRetry",
