@@ -152,11 +152,7 @@ jobs:
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             --certificate-github-workflow-sha "$commit" >/dev/null
           docker buildx imagetools create --tag "${ENGINE_IMAGE}:${commit}" "${repository}@${digest}"
-          copied="$(docker buildx imagetools inspect "${ENGINE_IMAGE}:${commit}" --format '{{.Manifest.Digest}}')"
-          if [ "$copied" != "$digest" ]; then
-            echo "::error::the copy of ${repository}@${digest} is ${copied}"
-            exit 1
-          fi
+          scripts/check-tag.sh "${ENGINE_IMAGE}:${commit}" "$digest"
           echo "Crewlet engine: Crewlet commit ${commit}, ${repository}@${digest}, kept as ${ENGINE_IMAGE}:${commit}"
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
           echo "commit=${commit}" >> "$GITHUB_OUTPUT"
@@ -308,6 +304,10 @@ jobs:
       # without this permission that record fails on every build.
       artifact-metadata: write
     steps:
+      # For scripts/check-tag.sh.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -346,13 +346,7 @@ jobs:
           args=()
           for tag in "${tags[@]}"; do args+=(--tag "$tag"); done
           docker buildx imagetools create "${args[@]}" "${IMAGE}@${MANAGER_DIGEST}"
-          for tag in "${tags[@]}"; do
-            tagged="$(docker buildx imagetools inspect "$tag" --format '{{.Manifest.Digest}}')"
-            if [ "$tagged" != "$MANAGER_DIGEST" ]; then
-              echo "::error::$tag names $tagged, not the image scanned and signed, $MANAGER_DIGEST"
-              exit 1
-            fi
-          done
+          for tag in "${tags[@]}"; do scripts/check-tag.sh "$tag" "$MANAGER_DIGEST"; done
       # The engine the gate tested, under this build's tag and with this
       # workflow's signature, as the image above: an installer runs the
       # engine the build was tested against and verifies it the same way.
@@ -411,6 +405,12 @@ jobs:
       - run: make helm-lint
       # appVersion is the image tag the chart deploys by default: a release's
       # version, or a build of main's sha- tag, never `main`, which moves.
+      #
+      # helm reads the manifest it has just pushed back to tag it, and cosign
+      # to sign it, so each is run again while the registry does not show it
+      # yet. A repeated push leaves no second chart: helm makes the same
+      # manifest of the same .tgz, whose own modification time is the creation
+      # time it records. A repeated signature names the same digest.
       - name: package and push the chart
         env:
           REGISTRY_USER: ${{ github.actor }}
@@ -421,7 +421,7 @@ jobs:
           set -euo pipefail
           bin/helm package dist/chart --version "$CHART_VERSION" --app-version "$APP_VERSION" --destination .
           echo "$REGISTRY_PASSWORD" | bin/helm registry login ghcr.io --username "$REGISTRY_USER" --password-stdin
-          bin/helm push "crewlet-operator-${CHART_VERSION}.tgz" "$CHART_REPOSITORY" 2>&1 | tee push.log
+          scripts/retry.sh bin/helm push "crewlet-operator-${CHART_VERSION}.tgz" "$CHART_REPOSITORY" 2>&1 | tee push.log
           digest="$(sed -n 's/^Digest: //p' push.log)"
           test -n "$digest"
-          cosign sign --yes "${CHART_REPOSITORY#oci://}/crewlet-operator@${digest}"
+          scripts/retry.sh cosign sign --yes "${CHART_REPOSITORY#oci://}/crewlet-operator@${digest}"
