@@ -1631,12 +1631,12 @@ const (
 	// gains the key's class, a small value no boot reads. No boot window the
 	// operator counts moves.
 	recordFieldsRead = "v0.1.1-0.20261222040945-cfb2b145f72e"
-	// lostMemoryRead is crewlet/crewlet#3012's engine, read as it merged
-	// (f74190892f), where (*Coordinator).carryOnLost names what a lost
-	// job changed of its harness's memory as not kept, on the run's record, where
-	// its box was not read. It moved by that alone: which box a round is carried
-	// on in, and from which session, is decided as before.
-	lostMemoryRead = "v0.1.1-0.20261222071656-f74190892fe4"
+	// roundStepsRead is crewlet/crewlet#2977's engine, read as it merged
+	// (db1db60f44), where a run's failed and repeated steps go to its round's
+	// reviewer: (*Coordinator).carryOnLost keeps a lost job's on the run's
+	// record with those of the round's earlier jobs (withSteps). It moved by
+	// that alone: what it decides is unchanged.
+	roundStepsRead = "v0.1.1-0.20261222083916-db1db60f440d"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2912,8 +2912,8 @@ var mirrored = []mirror{
 			"of a job as it worked or as its pod drained, where it saved one, else the session the " +
 			"turn's conversation's last turn left where the turn has kept none of its own and its first launch " +
 			"was handed one, and a fresh session otherwise",
-		digest: "3c374d96950f51d2fc70f90079cf56ab6cca19edd1908378f37bb875a20bdaad",
-		read:   lostMemoryRead,
+		digest: "106a04173f2146e32f334c508fbb1a8b9f90b275b40c0c32be299c3f8b3f1a47",
+		read:   roundStepsRead,
 	},
 	{
 		file: "internal/sandbox/lost.go", name: "MaxRoundLosses",
