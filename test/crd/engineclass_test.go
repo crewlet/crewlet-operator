@@ -1,6 +1,7 @@
 package crd_test
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -1684,15 +1685,15 @@ func TestEngineClassStartupWindow(t *testing.T) {
 		}
 	}
 	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
-		{name: "the boot's own bounds are accepted", mutate: window(1893)},
+		{name: "the boot's own bounds are accepted", mutate: window(startupFloor)},
 		{name: "a day is accepted", mutate: window(86400)},
 		{
-			name: "under the boot's own bounds is refused", mutate: window(1892),
-			want: "should be greater than or equal to 1893",
+			name: "under the boot's own bounds is refused", mutate: window(startupFloor - 1),
+			want: fmt.Sprintf("should be greater than or equal to %d", startupFloor),
 		},
 		{name: "over a day is refused", mutate: window(86401), want: "should be less than or equal to 86400"},
-		{name: "the boot's own bounds with objects in S3 are accepted", mutate: inS3(2033)},
-		{name: "under them with objects in S3 is refused", mutate: inS3(2032), want: msgStartupFloorS3},
+		{name: "the boot's own bounds with objects in S3 are accepted", mutate: inS3(startupFloorS3)},
+		{name: "under them with objects in S3 is refused", mutate: inS3(startupFloorS3 - 1), want: msgStartupFloorS3},
 		{name: "objects in S3 and no window is accepted", mutate: inS3(0)},
 	})
 }
@@ -1703,8 +1704,8 @@ func TestEngineClassStartupWindow(t *testing.T) {
 func TestEngineClassStartupWindowFollowsTheObjects(t *testing.T) {
 	runUpdateCases(t, engineClass, []updateCase[*v1.EngineClass]{
 		{
-			name:   "a class at 1893 seconds moving its files to S3 is refused",
-			before: func(c *v1.EngineClass) { c.Spec.Data.StartupSeconds = 1893 },
+			name:   "a class at the stream's floor moving its files to S3 is refused",
+			before: func(c *v1.EngineClass) { c.Spec.Data.StartupSeconds = startupFloor },
 			mutate: func(c *v1.EngineClass) {
 				c.Spec.Objects = v1.ObjectSettings{
 					Backend: v1.ObjectBackendS3,
