@@ -567,6 +567,7 @@ const (
 	casLineGo         = "internal/coord/kv/casline.go"
 	settleGo          = "internal/coord/kv/settle.go"
 	bucketWatchGo     = "internal/coord/kv/bucketwatch.go"
+	harnessPendingGo  = "internal/coord/kv/harnesspending.go"
 	coordValuesGo     = "internal/coord/values.go"
 	natsObjGo         = "internal/objstore/natsobj/natsobj.go"
 	troubleshootingMd = "docs/guides/troubleshooting.md"
@@ -3514,7 +3515,7 @@ var mirrored = []mirror{
 		read:   harnessQueueRead,
 	},
 	{
-		file: "internal/engine/backends.go", name: "(*Engine).keepHarnessPending",
+		file: backendsGo, name: "(*Engine).keepHarnessPending",
 		against: bootWindows,
 		decides: "a data node in the normal mode has the queue for harness memory kept once at its boot: one with no " +
 			"room for it boots without, and a broker that does not answer fails the boot",
@@ -3522,7 +3523,7 @@ var mirrored = []mirror{
 		read:   harnessQueueRead,
 	},
 	{
-		file: "internal/engine/backends.go", name: "roomForHarnessPending",
+		file: backendsGo, name: "roomForHarnessPending",
 		against: bootWindows,
 		decides: "the room a data pod's queue is held to is read off the broker in its own process, which asks nothing " +
 			"of the network; the broker's limit is asked for, under LookupBudget, only of another broker",
@@ -3530,14 +3531,14 @@ var mirrored = []mirror{
 		read:   harnessQueueRead,
 	},
 	{
-		file: "internal/engine/backends.go", name: "harnessPendingReserved",
+		file: backendsGo, name: "harnessPendingReserved",
 		against: bootWindows,
 		decides: "what the queue reserves is one stream's ceiling, read as a log's is and beside theirs",
 		digest:  "1aaa43a2f044b8f9fd9d7a55d7fb12f2b03cf24acecf680de7cab17a7fbb5077",
 		read:    harnessQueueRead,
 	},
 	{
-		file: "internal/coord/kv/harnesspending.go", name: "(*FleetStore).KeepHarnessPending",
+		file: harnessPendingGo, name: "(*FleetStore).KeepHarnessPending",
 		against: bootWindows,
 		decides: "keeping the queue is its bucket's lookup, one create where there is none and the room is there, and one " +
 			"read of its facts",
@@ -3545,14 +3546,14 @@ var mirrored = []mirror{
 		read:   harnessQueueRead,
 	},
 	{
-		file: "internal/coord/kv/harnesspending.go", name: "openPending",
+		file: harnessPendingGo, name: "openPending",
 		against: bootWindows,
 		decides: "the queue's bucket is looked up once (LookupBucket), and never again once it was found",
 		digest:  "99235185b4e91ba084297c0ecebd24528d26234645a6c76ac89506ab00fbac91",
 		read:    harnessQueueRead,
 	},
 	{
-		file: "internal/coord/kv/harnesspending.go", name: "(*pendingBucket).create",
+		file: harnessPendingGo, name: "(*pendingBucket).create",
 		against: bootWindows,
 		decides: "the queue's bucket is created under the topology's Budget, and read back under ReadBack where the " +
 			"create went unanswered; a broker with no room for it is an answer, never asked again",
