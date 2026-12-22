@@ -12,7 +12,7 @@ import (
 
 // The fleets of the llm-fleets case, its providers and its seats.
 const (
-	fleetOpus   = "claude-opus"
+	fleetPlans  = "claude-plans"
 	fleetSpare  = "spare"
 	fleetSonnet = "sonnet"
 	seatLead    = "lead"
@@ -152,7 +152,7 @@ func TestExecutorReadsAFleetAsItsMembers(t *testing.T) {
 		{
 			name: "a seat on a fleet, and one on default-fleet",
 			want: map[string]want{
-				seatLead:    {memberMax, "LLMProvider max, a member of fleet " + fleetOpus},
+				seatLead:    {memberMax, "LLMProvider max, a member of fleet " + fleetPlans},
 				seatSupport: {memberAPI, "a member of fleet default-fleet, which a seat whose spec.llm.default is empty runs on"},
 			},
 		},
@@ -164,7 +164,7 @@ func TestExecutorReadsAFleetAsItsMembers(t *testing.T) {
 				in.Company.Spec.Assistant = v1alpha1.CompanyAssistant{}
 			},
 			want: map[string]want{
-				seatLead:    {memberMax, "a member of fleet claude-opus"},
+				seatLead:    {memberMax, "a member of fleet " + fleetPlans},
 				seatSupport: {memberTeam, "the head of Company fleet's spec.llm.order"},
 			},
 		},

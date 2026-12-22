@@ -135,8 +135,8 @@ synthesised one, so drift against the running revision stays clean. Once it
 has a member, a seat with no `default` chain runs on it rather than the head
 of `llm_order`. A fleet with no members is valid: a seat or Ask Crewlet on it
 waits until one joins, and the engine says so as an advisory. Crewlet holds a
-fleet's members to one model class on one harness in the dry run before every
-apply, reported on the Company.
+fleet's members to one harness in the dry run before every apply, reported on
+the Company.
 
 The Company's `spec.assistant` becomes Crewlet's `assistant` block, its
 `model` naming one provider by its key exactly as a seat's chain does; unset,
