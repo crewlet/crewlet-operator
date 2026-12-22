@@ -2932,7 +2932,7 @@ var mirrored = []mirror{
 			"seat's next holder, and one whose node is back within it is not; a harness's own passes after a " +
 			"turn that still run in such a box are recorded lost with it, and their end announced as for any " +
 			"passes that end, as is one recorded before the node went that nobody has collected",
-		digest: "722f724c768b79881d13532f1cc80a3ac9c668307599b57d0dee22770173b89a",
+		digest: "eb74e9e003a75ee7603a9613b1263764d7330d222f7dc9e5a4cbb19b1b433dca",
 		read:   runFinishingRead,
 	},
 	{
