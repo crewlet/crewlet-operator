@@ -1305,7 +1305,9 @@ spec:
                       triage is the chain of the model that decides what a message to the
                       seat is while one of its runs works, when it comes from somebody other
                       than the run's requester: one bounded call that only names a label,
-                      so a cheap, fast model serves it. Crewlet's `triage`.
+                      so a cheap, fast model serves it. A seat whose spec.sandbox.concurrency
+                      is Auto decides on it whether new work starts beside its runs.
+                      Crewlet's `triage`.
                     items:
                       description: |-
                         LLMProviderReference names a model provider: an LLMProvider in the
@@ -1706,6 +1708,19 @@ spec:
                       a model provider whose webTools is Denied. The box image needs Node.js
                       22 or later, npm and a Chromium (boxPods.image). Crewlet's `browser`.
                     type: boolean
+                  concurrency:
+                    description: |-
+                      concurrency is how the seat uses the room below maxConcurrentRuns, for
+                      work related to none of its runs. Fixed starts another run whenever
+                      there is room. Auto has the seat decide, while one of its runs works,
+                      whether to take each new piece of work on now or finish first, from
+                      what its runs work on and what is left of its token budgets and of its
+                      providers' limits: one call on spec.llm.triage a decision. Unset is
+                      Fixed. Crewlet's `concurrency`.
+                    enum:
+                    - Fixed
+                    - Auto
+                    type: string
                   env:
                     description: |-
                       env is the environment of the seat's executor runs, for the external
