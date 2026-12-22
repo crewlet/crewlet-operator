@@ -1631,12 +1631,12 @@ const (
 	// gains the key's class, a small value no boot reads. No boot window the
 	// operator counts moves.
 	recordFieldsRead = "v0.1.1-0.20261222040945-cfb2b145f72e"
-	// lostMemoryRead is crewlet/crewlet#3012's engine, read at the head of its
-	// branch (f60a6a976f), where (*Coordinator).carryOnLost names what a lost
+	// lostMemoryRead is crewlet/crewlet#3012's engine, read as it merged
+	// (f74190892f), where (*Coordinator).carryOnLost names what a lost
 	// job changed of its harness's memory as not kept, on the run's record, where
 	// its box was not read. It moved by that alone: the round is carried on in
 	// the same box and from the same session, so what it decides is unchanged.
-	lostMemoryRead = "v0.1.1-0.20261222055542-f60a6a976f31"
+	lostMemoryRead = "v0.1.1-0.20261222071656-f74190892fe4"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
