@@ -211,8 +211,8 @@ const (
 	// request term alone, 5 s (jsapi.RequestTerm; kv's Reach is InProcess
 	// on a member), where a seat pod's also waits for its bytes to cross
 	// its leaf's link.
-	//   - 60: the lock on the store's native library, which a container
-	//     killed while extracting it leaves on the volume
+	//   - 60: the lock on the store's native library, which another process
+	//     preparing it on the volume holds until it is done or gone
 	//     (tursoPrepareTimeout);
 	//   - 30: its broker's listeners ready (listenTimeout);
 	//   - 60: its connection to its own broker, a 30 s handshake and a 30 s
