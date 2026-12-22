@@ -4393,8 +4393,8 @@ func (in *SeatLLM) DeepCopyInto(out *SeatLLM) {
 		*out = make([]LLMProviderReference, len(*in))
 		copy(*out, *in)
 	}
-	if in.Triage != nil {
-		in, out := &in.Triage, &out.Triage
+	if in.Intake != nil {
+		in, out := &in.Intake, &out.Intake
 		*out = make([]LLMProviderReference, len(*in))
 		copy(*out, *in)
 	}
