@@ -86,6 +86,11 @@ rules:
 - apiGroups: [metrics.k8s.io]
   resources: [pods]
   verbs: [list]
+# The namespace's quotas and what is taken of them, which the engine lists to
+# say how much room its boxes have left. It may change none.
+- apiGroups: [""]
+  resources: [resourcequotas]
+  verbs: [list]
 # Each conversation's box home, kept on a claim for its next turn under a
 # class's boxPods.homes: made, read, listed, written and deleted, never
 # watched or patched. Granted whatever the class, since one ClusterRole is
