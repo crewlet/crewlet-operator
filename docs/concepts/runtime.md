@@ -1961,9 +1961,11 @@ none: `backup_schedule_skipped`, where `no_room` asks for a larger volume
 ([Growing a company's data volume](#growing-a-companys-data-volume)), or
 `backup_schedule_failed`.
 
-**A copy is lost with the volume it is on.** Have the operator move each
-company's backups off its node ([Scheduled backups](#scheduled-backups)), or
-copy one off every day yourself (`kubectl cp`).
+**A copy is lost with the volume it is on.** Name a bucket each data pod copies
+its backups to ([Off the volume, to a bucket](#off-the-volume-to-a-bucket)), have
+the operator hand them to a shipper of yours
+([Scheduled backups](#scheduled-backups)), or copy one off every day yourself
+(`kubectl cp`).
 
 The class's `spec.engineBackup` sets the schedule for every company of the
 class, rendered as the data pod's `backup` ([The data pod's
@@ -1976,6 +1978,7 @@ reads it only at start, so a change restarts each company's data pod.
 | `intervalSeconds` | `backup.interval` | 21600, six hours; at most 43200, half of the 24 hours the trim waits |
 | `keepLast` | `backup.keep_last` | 2 |
 | `keepDaily` | `backup.keep_daily` | 3 |
+| `offsite` | `backup.offsite` | nowhere ([Off the volume, to a bucket](#off-the-volume-to-a-bucket)) |
 
 To take one now, before an upgrade say, run `crewlet backup`, which writes one
 into a directory on the data pod's volume without stopping the engine. Like
@@ -2000,6 +2003,37 @@ since they count against its size.
 
 Crewlet's own guide, [Backups & Restore](https://github.com/crewlet/crewlet/blob/main/docs/guides/backup.md),
 covers what a backup holds and how to restore one.
+
+### Off the volume, to a bucket
+
+`spec.engineBackup.offsite` has each data pod copy its backups to an
+S3-compatible bucket, as soon as each is finished:
+
+```yaml
+spec:
+  engineBackup:
+    offsite:
+      s3:
+        region: eu-west-1
+        bucket: acme-backups
+        prefix: "{{namespace}}/{{name}}/"
+      keepLast: 4      # how many of the newest are kept there
+      keepDaily: 14    # and the last of each of so many days
+```
+
+`s3` takes the fields `spec.objects.s3` does. In the files' own bucket it needs a
+prefix beside theirs, such as `backups/{{namespace}}/{{name}}/`; a bucket of its
+own, in another account, is better. Each Company names keys of its own
+(`spec.engineBackup.credentialsSecretRef`,
+[The backups' bucket](../guides/credentials.md#the-backups-bucket)). A pod keeps to
+`<prefix><company>-data-0/` there and removes what the two counts let go, so put
+no expiry rule on it. A bucket that takes nothing stops no pod: the data pod's
+log says why (`backup_copy_failed`), and its dashboard names one that has waited
+a day.
+
+What is there needs no engine to be read, and outlives the Company: delete it
+yourself when the company's data must go. Crewlet's own guide has its layout and
+[the way back](https://github.com/crewlet/crewlet/blob/main/docs/guides/backup.md#restoring-from-a-bucket).
 
 ### Scheduled backups
 

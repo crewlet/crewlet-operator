@@ -443,6 +443,25 @@ it holds the pods back with `RuntimeReady=False ObjectCredentialsInvalid`,
 naming the Secret and the key, until the key holds none. A Company's own
 `spec.runtime.env` reads Secrets in its namespace directly.
 
+### The backups' bucket
+
+A class that has its data pods copy their backups to a bucket
+(`engineBackup.offsite`) leaves the keys to each Company too, under the same two
+names in a Secret of its own:
+
+```yaml
+# Company acme
+spec:
+  engineBackup:
+    credentialsSecretRef: {name: acme-backups}
+```
+
+Limit them to the company's prefix there (`engineBackup.offsite.s3.prefix`,
+expanded). Where you can, give the bucket an account of its own and turn on its
+versioning: whatever holds these keys can delete the company's copies, and what
+is there holds every sealed credential of the company. A `${NAME}` in either key
+holds the pods back with `RuntimeReady=False BackupCredentialsInvalid`.
+
 ## Rotating a credential
 
 Write the new value into the same Secret and key. The operator sees the
@@ -596,9 +615,10 @@ onto the new keyring
 | `SecretTooLarge` | The value is over the 64 KiB the engine's secret store accepts. |
 | `SecretsSynced=False EngineUnavailable` | The values could not be written to the engine; the message says why. The operator retries. |
 | `SecretsSynced=Unknown NotManaged` | The management policy keeps the operator out of the engine's secret store (`Observe`, and `Seed` once seeded). |
-| `RuntimeReady=False SecretNotFound` | A Secret the EngineClass references for the pods is missing in the platform's namespace, or the Company's `spec.objects.credentialsSecretRef` or `spec.founder.invitationSecretRef` is, or holds no value under a key the pods need. |
+| `RuntimeReady=False SecretNotFound` | A Secret the EngineClass references for the pods is missing in the platform's namespace, or the Company's `spec.objects.credentialsSecretRef`, `spec.engineBackup.credentialsSecretRef` or `spec.founder.invitationSecretRef` is, or holds no value under a key the pods need. |
 | `RuntimeReady=False FounderSeedInvalid` | The Secret `spec.founder.invitationSecretRef` names holds an address, a link id or a link secret the engine would refuse or never admit; the message says which, and none of the values. |
 | `RuntimeReady=False ObjectCredentialsInvalid` | A key of the Company's `spec.objects.credentialsSecretRef` holds a `${NAME}` reference, which Crewlet would replace from the pod's environment; the message names the Secret and the key. |
+| `RuntimeReady=False BackupCredentialsInvalid` | The same, of the Company's `spec.engineBackup.credentialsSecretRef`. |
 | `RuntimeReady=False APITokensInvalid` | A supplied `<company>-api-tokens` lacks a token or holds one the engine should not be guarded by; the message says which. |
 | `RuntimeReady=False OperateCredentialInvalid` | A supplied `<company>-operate` lacks its credential, holds one the operate routes should not be guarded by, or holds an API token; the message says which. |
 | `Integration` `Healthy=False CheckFailed` | The engine reached the vendor and the credential did not work; the message carries the vendor's answer. |

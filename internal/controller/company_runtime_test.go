@@ -79,6 +79,7 @@ const (
 	dataClaimName      = "data-nimbus-data-0"
 	bootstrapName      = "nimbus-bootstrap"
 	objectsSecret      = "nimbus-objects"
+	backupsSecret      = "nimbus-backups"
 )
 
 // newReconciler is the Company reconciler as the manager builds it, on a
@@ -2748,9 +2749,15 @@ var _ = Describe("Company runtime", func() {
 			platform = ns.Name
 		})
 		// ownObjectKeys gives the Company keys of its own for its class's
-		// bucket.
+		// bucket, and ownBackupKeys for the one its backups are copied to.
 		ownObjectKeys := func(c *crewletaiv1alpha1.Company) {
 			c.Spec.Objects.CredentialsSecretRef = crewletaiv1alpha1.SecretReference{Name: objectsSecret}
+		}
+		ownBackupKeys := func(c *crewletaiv1alpha1.Company) {
+			c.Spec.EngineBackup.CredentialsSecretRef = crewletaiv1alpha1.SecretReference{Name: backupsSecret}
+		}
+		copiesBackups := func(c *crewletaiv1alpha1.EngineClass) {
+			c.Spec.EngineBackup.Offsite.S3 = crewletaiv1alpha1.S3BucketSettings{Region: "eu-west-1", Bucket: "tenants-backups"}
 		}
 		s3Class := func(c *crewletaiv1alpha1.EngineClass) {
 			c.Spec.Objects = crewletaiv1alpha1.ObjectSettings{
@@ -2772,24 +2779,21 @@ var _ = Describe("Company runtime", func() {
 		}
 
 		// Crewlet replaces every ${NAME} of its crewlet.yaml with a value of
-		// the pod's environment, where the object store's keys are written
-		// as they are, so a key holding one would reach the bucket changed.
-		It("holds the pods back on an object store key holding a ${NAME} reference, naming the key", func() {
-			class := newClass(func(c *crewletaiv1alpha1.EngineClass) {
-				c.Spec.Objects = crewletaiv1alpha1.ObjectSettings{
-					Backend: crewletaiv1alpha1.ObjectBackendS3,
-					S3:      crewletaiv1alpha1.S3BucketSettings{Region: "eu-central-1", Bucket: "tenants"},
-				}
-			})
+		// the pod's environment, where a bucket's keys are written as they
+		// are, so a key holding one would reach the bucket changed.
+		DescribeTable("holds the pods back on a bucket's key holding a ${NAME} reference, naming the key", func(
+			bucket func(*crewletaiv1alpha1.EngineClass), own func(*crewletaiv1alpha1.Company), secret, field, reason string,
+		) {
+			class := newClass(bucket)
 			const referring = "s3${HOSTNAME}cr3t"
-			keys := &corev1.Secret{Namespace: namespace, Name: objectsSecret, Data: map[string][]byte{
+			keys := &corev1.Secret{Namespace: namespace, Name: secret, Data: map[string][]byte{
 				crewletaiv1alpha1.S3AccessKeyIDKey: []byte("AKIA"), crewletaiv1alpha1.S3SecretAccessKeyKey: []byte(referring),
 			}}
 			Expect(k8sClient.Create(ctx, keys)).To(Succeed())
-			company := reconciled(newCompany(class.Name, ownObjectKeys))
+			company := reconciled(newCompany(class.Name, own))
 			runtimeReady := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
-			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonObjectCredentialsInvalid))
-			Expect(runtimeReady.Message).To(ContainSubstring(namespace + "/" + objectsSecret))
+			Expect(runtimeReady.Reason).To(Equal(reason))
+			Expect(runtimeReady.Message).To(ContainSubstring(namespace + "/" + secret + " (" + field + ")"))
 			Expect(runtimeReady.Message).To(ContainSubstring(crewletaiv1alpha1.S3SecretAccessKeyKey))
 			Expect(runtimeReady.Message).NotTo(ContainSubstring(crewletaiv1alpha1.S3AccessKeyIDKey))
 			Expect(runtimeReady.Message).NotTo(ContainSubstring(referring), "the message carries the key's value")
@@ -2804,27 +2808,47 @@ var _ = Describe("Company runtime", func() {
 			bootstrap := &corev1.Secret{}
 			get(bootstrap, bootstrapName)
 			Expect(string(bootstrap.Data[configFile])).To(ContainSubstring("s3$HOSTNAME{cr3t}"))
+		},
+			Entry("of the files' bucket", func(c *crewletaiv1alpha1.EngineClass) {
+				c.Spec.Objects = crewletaiv1alpha1.ObjectSettings{
+					Backend: crewletaiv1alpha1.ObjectBackendS3,
+					S3:      crewletaiv1alpha1.S3BucketSettings{Region: "eu-central-1", Bucket: "tenants"},
+				}
+			}, ownObjectKeys, objectsSecret, "spec.objects.credentialsSecretRef", crewletaiv1alpha1.ReasonObjectCredentialsInvalid),
+			Entry("of the backups' bucket", copiesBackups, ownBackupKeys, backupsSecret,
+				"spec.engineBackup.credentialsSecretRef", crewletaiv1alpha1.ReasonBackupCredentialsInvalid),
+		)
+
+		// A bucket the class sets none of reads no Secret, so a Company that
+		// names one ahead of it is held back by nothing.
+		It("reads no Secret for a bucket its class does not set", func() {
+			company := reconciled(newCompany(newClass().Name, ownObjectKeys, ownBackupKeys))
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonPodsNotReady))
 		})
 
 		It("holds the pods back until the Secrets they read exist, then gives the pods their values", func() {
-			class := newClass(s3Class)
-			company := reconciled(newCompany(class.Name, ownObjectKeys))
+			class := newClass(s3Class, copiesBackups)
+			company := reconciled(newCompany(class.Name, ownObjectKeys, ownBackupKeys))
 			runtimeReady := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
 			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonSecretNotFound))
 			Expect(runtimeReady.Message).To(ContainSubstring(platform + "/" + otlpSecret))
 			Expect(runtimeReady.Message).To(ContainSubstring(namespace + "/" + objectsSecret))
+			Expect(runtimeReady.Message).To(ContainSubstring(namespace + "/" + backupsSecret))
 			absent(&appsv1.StatefulSet{}, dataName)
 			absent(&corev1.Secret{}, bootstrapName)
 
 			Expect(k8sClient.Create(ctx, &corev1.Secret{Namespace: namespace, Name: objectsSecret, Data: map[string][]byte{
 				crewletaiv1alpha1.S3AccessKeyIDKey: []byte("AKIA"), crewletaiv1alpha1.S3SecretAccessKeyKey: []byte("s3cr3t"),
 			}})).To(Succeed())
+			Expect(k8sClient.Create(ctx, &corev1.Secret{Namespace: namespace, Name: backupsSecret, Data: map[string][]byte{
+				crewletaiv1alpha1.S3AccessKeyIDKey: []byte("AKIB"), crewletaiv1alpha1.S3SecretAccessKeyKey: []byte("b4ckups"),
+			}})).To(Succeed())
 			Expect(k8sClient.Create(ctx, &corev1.Secret{Namespace: platform, Name: otlpSecret, Data: map[string][]byte{
 				"headers": []byte("authorization=Bearer x"), "token": []byte("platform-token"),
 			}})).To(Succeed())
 			company = reconciled(company)
 
-			By("writing the object store's keys into crewlet.yaml, and the environment's values beside it")
+			By("writing each bucket's keys into crewlet.yaml, and the environment's values beside it")
 			bootstrap := &corev1.Secret{}
 			get(bootstrap, bootstrapName)
 			ownedByCompany(bootstrap, company)
@@ -2833,6 +2857,8 @@ var _ = Describe("Company runtime", func() {
 			Expect(bootstrap.Data).To(HaveKeyWithValue("env."+platformTokenVar, []byte("platform-token")))
 			Expect(string(bootstrap.Data[configFile])).To(ContainSubstring("access_key_id: AKIA"))
 			Expect(string(bootstrap.Data[configFile])).To(ContainSubstring("secret_access_key: s3cr3t"))
+			Expect(string(bootstrap.Data[configFile])).To(ContainSubstring("access_key_id: AKIB"))
+			Expect(string(bootstrap.Data[configFile])).To(ContainSubstring("secret_access_key: b4ckups"))
 
 			fromBootstrap := func(key string) *corev1.EnvVarSource {
 				return &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{Name: bootstrapName, Key: key}}
@@ -2892,9 +2918,9 @@ var _ = Describe("Company runtime", func() {
 			Expect(string(bootstrap.Data[configFile])).NotTo(ContainSubstring("AKIA"))
 		})
 
-		It("maps a Secret to the Companies whose class or own object keys read it, or whose keyring or tokens it is", func() {
+		It("maps a Secret to the Companies whose class or own buckets' keys read it, or whose keyring or tokens it is", func() {
 			class := newClass(s3Class)
-			newCompany(class.Name, ownObjectKeys)
+			newCompany(class.Name, ownObjectKeys, ownBackupKeys)
 			companiesOf := func(secretNamespace, name string) []reconcile.Request {
 				var got []reconcile.Request
 				for _, req := range newReconciler().companiesOfSecret(ctx, &corev1.Secret{Namespace: secretNamespace, Name: name}) {
@@ -2918,6 +2944,7 @@ var _ = Describe("Company runtime", func() {
 			})
 			Eventually(func() []reconcile.Request { return companiesOf(namespace, "nimbus-seed") }).Should(ConsistOf(nimbus))
 			Expect(companiesOf(namespace, objectsSecret)).To(ConsistOf(nimbus))
+			Expect(companiesOf(namespace, backupsSecret)).To(ConsistOf(nimbus))
 		})
 	})
 
