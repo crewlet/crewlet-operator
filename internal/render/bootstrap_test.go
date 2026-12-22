@@ -931,7 +931,7 @@ func TestBootstrapBackupFollowsTheClass(t *testing.T) {
 	}{
 		{name: "nothing said", want: map[string]any{}},
 		{name: "on", own: v1alpha1.EngineBackupSettings{Enabled: new(true)}, want: map[string]any{}},
-		{name: "off", own: v1alpha1.EngineBackupSettings{Enabled: new(false)}, want: map[string]any{"backup.enabled": false}},
+		{name: "none of its own", own: v1alpha1.EngineBackupSettings{Enabled: new(false)}, want: map[string]any{"backup.enabled": false}},
 		{
 			name: "every setting",
 			own:  v1alpha1.EngineBackupSettings{IntervalSeconds: 3600, KeepLast: 4, KeepDaily: new(int32(7))},
