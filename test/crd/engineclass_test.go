@@ -2546,6 +2546,37 @@ func TestEngineClassEngineBackup(t *testing.T) {
 			mutate: own(v1.EngineBackupSettings{KeepDaily: new(int32(367))}),
 			want:   "spec.engineBackup.keepDaily in body should be less than or equal to 366",
 		},
+		{name: "a bucket for the copies is accepted", mutate: own(copiedTo(backupsBucket, 8, new(int32(0))))},
+		{
+			name:   "a count of copies with no bucket is refused",
+			mutate: own(copiedTo(v1.S3BucketSettings{}, 8, nil)),
+			want:   "spec.engineBackup.offsite.s3: Required value",
+		},
+		{
+			name:   "a keepLast past 100 in the bucket is refused",
+			mutate: own(copiedTo(backupsBucket, 101, nil)),
+			want:   "spec.engineBackup.offsite.keepLast in body should be less than or equal to 100",
+		},
+		{
+			name:   "a keepDaily past 366 in the bucket is refused",
+			mutate: own(copiedTo(backupsBucket, 0, new(int32(367)))),
+			want:   "spec.engineBackup.offsite.keepDaily in body should be less than or equal to 366",
+		},
+		{
+			name: "a prefix the backups' own names leave no room after is refused",
+			mutate: own(copiedTo(v1.S3BucketSettings{Region: tenantsRegion, Bucket: tenantsBucket,
+				Prefix: prefixComingTo(strings.Repeat("{{uid}}", 14), "a", 513)}, 0, nil)),
+			want: msgBackupsPrefixExpanded,
+		},
+		{
+			name: "the backups where the files are is refused",
+			mutate: func(c *v1.EngineClass) {
+				at := v1.S3BucketSettings{Region: tenantsRegion, Bucket: tenantsBucket}
+				c.Spec.Objects = v1.ObjectSettings{Backend: v1.ObjectBackendS3, S3: at}
+				c.Spec.EngineBackup = copiedTo(at, 0, nil)
+			},
+			want: msgBackupsAroundFiles,
+		},
 	})
 }
 

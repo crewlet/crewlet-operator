@@ -718,6 +718,11 @@ const (
 	// key, never the value.
 	ReasonObjectCredentialsInvalid = "ObjectCredentialsInvalid" //nolint:gosec // G101: a condition reason, which holds no credential.
 
+	// ReasonBackupCredentialsInvalid is RuntimeReady=False when a key of the
+	// Company's spec.engineBackup.credentialsSecretRef holds a ${NAME} reference,
+	// as ReasonObjectCredentialsInvalid is of spec.objects.credentialsSecretRef.
+	ReasonBackupCredentialsInvalid = "BackupCredentialsInvalid" //nolint:gosec // G101: a condition reason, which holds no credential.
+
 	// ReasonKeyringMissing is RuntimeReady=False when the company's keyring
 	// Secret does not exist while its data StatefulSet or data volume claims
 	// do. A new keyring could not open the secrets sealed on the volumes, so
@@ -1248,7 +1253,8 @@ const (
 	GitHubAppWebhookSecretKey = "webhookSecret"
 
 	// S3AccessKeyIDKey holds the access key id, in the Secret named by a
-	// Company's spec.objects.credentialsSecretRef.
+	// Company's spec.objects.credentialsSecretRef or
+	// spec.engineBackup.credentialsSecretRef.
 	S3AccessKeyIDKey = "accessKeyID"
 	// S3SecretAccessKeyKey holds the secret access key, in the same Secret.
 	S3SecretAccessKeyKey = "secretAccessKey"
