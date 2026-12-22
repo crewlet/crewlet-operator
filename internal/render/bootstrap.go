@@ -158,6 +158,10 @@ type BootstrapInput struct {
 	// engine use the pod's own credentials (a workload identity). Read only
 	// when the class's objects.backend is S3.
 	Objects *S3Credentials
+	// Backups are the keys of the bucket the class has the data pods copy their
+	// backups to, or nil as for Objects. Read only when the class's
+	// engineBackup.offsite is set.
+	Backups *S3Credentials
 	// VolumeSize is the capacity the data pod's volume claim requests: the
 	// data StatefulSet's own claim template once it exists, which a later
 	// change of the class does not move, and the class's data.storage.size
@@ -413,7 +417,7 @@ type S3Credentials struct {
 // BootstrapDocument is a rendered Tier A.
 type BootstrapDocument struct {
 	// YAML is the crewlet.yaml of the data pods. It holds the keyring, the
-	// API tokens and the object store's keys, so it is kept in a Secret and
+	// API tokens and the buckets' keys, so it is kept in a Secret and
 	// never anywhere else.
 	YAML []byte
 	// Hash is the hex-encoded SHA-256 of YAML.
@@ -757,8 +761,16 @@ type retentionDoc struct {
 // backupDoc is the schedule the data pod backs itself up on, from the class's
 // spec.engineBackup, each field left out as dictationDoc leaves its own.
 type backupDoc struct {
-	Enabled   *bool  `json:"enabled,omitempty"`
-	Interval  string `json:"interval,omitempty"`
+	Enabled   *bool       `json:"enabled,omitempty"`
+	Interval  string      `json:"interval,omitempty"`
+	KeepLast  int32       `json:"keep_last,omitempty"`
+	KeepDaily *int32      `json:"keep_daily,omitempty"`
+	Offsite   *offsiteDoc `json:"offsite,omitempty"`
+}
+
+// offsiteDoc is the bucket the data pod copies its backups to.
+type offsiteDoc struct {
+	S3        *s3Doc `json:"s3"`
 	KeepLast  int32  `json:"keep_last,omitempty"`
 	KeepDaily *int32 `json:"keep_daily,omitempty"`
 }
@@ -767,7 +779,7 @@ type backupDoc struct {
 // the backups (TakesBackups), and says nothing of the engine's own, switches
 // those off: they stay on the data volume, where the operator's next one needs
 // the room. enabled is written only when false, as dictationOf writes it.
-func backupOf(class *v1alpha1.EngineClass) backupDoc {
+func backupOf(c *v1alpha1.Company, class *v1alpha1.EngineClass, creds *S3Credentials) backupDoc {
 	own := class.Spec.EngineBackup
 	if own == (v1alpha1.EngineBackupSettings{}) {
 		if TakesBackups(class) {
@@ -778,6 +790,9 @@ func backupOf(class *v1alpha1.EngineClass) backupDoc {
 	doc := backupDoc{Interval: seconds(own.IntervalSeconds), KeepLast: own.KeepLast, KeepDaily: own.KeepDaily}
 	if own.Enabled != nil && !*own.Enabled {
 		doc.Enabled = new(false)
+	}
+	if to := own.Offsite; to != (v1alpha1.EngineBackupOffsite{}) {
+		doc.Offsite = &offsiteDoc{S3: s3Of(c, &to.S3, creds), KeepLast: to.KeepLast, KeepDaily: to.KeepDaily}
 	}
 	return doc
 }
@@ -826,7 +841,7 @@ func dictationOf(d v1alpha1.DictationSettings) dictationDoc {
 // API server holds to 253 characters.
 var keyIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
-// defaultS3Prefix is the API's default for spec.objects.s3.prefix.
+// defaultS3Prefix is the API's default for the prefix of a class's bucket.
 const defaultS3Prefix = "{{namespace}}/{{name}}/"
 
 // keyringKeyBytes is the size of an AES-256 key, the only size Crewlet's
@@ -971,7 +986,7 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 		Coordination: coordinationDoc{Type: "embedded-kv"},
 		Secrets:      keyring,
 		Retention:    retentionDoc{BackupOwner: in.Class.Spec.Retention.BackupOwner},
-		Backup:       backupOf(in.Class),
+		Backup:       backupOf(in.Company, in.Class, in.Backups),
 		Dictation:    dictationOf(in.Class.Spec.Dictation),
 		Operate:      operate,
 		PlatformMail: mail,
@@ -1138,8 +1153,14 @@ func objectsOf(c *v1alpha1.Company, class *v1alpha1.EngineClass, creds *S3Creden
 	if class.Spec.Objects.Backend != v1alpha1.ObjectBackendS3 {
 		return doc
 	}
-	s3 := class.Spec.Objects.S3
-	doc.S3 = &s3Doc{
+	doc.S3 = s3Of(c, &class.Spec.Objects.S3, creds)
+	return doc
+}
+
+// s3Of is the part of a class's bucket that is the company's, and the keys it is
+// reached with.
+func s3Of(c *v1alpha1.Company, s3 *v1alpha1.S3BucketSettings, creds *S3Credentials) *s3Doc {
+	doc := &s3Doc{
 		Endpoint:  s3.Endpoint,
 		Region:    s3.Region,
 		Bucket:    s3.Bucket,
@@ -1149,8 +1170,8 @@ func objectsOf(c *v1alpha1.Company, class *v1alpha1.EngineClass, creds *S3Creden
 	// Without credentials the engine uses the SDK's default chain: the
 	// pod's workload identity or the node's role.
 	if creds != nil {
-		doc.S3.AccessKeyID = creds.AccessKeyID
-		doc.S3.SecretAccessKey = creds.SecretAccessKey
+		doc.AccessKeyID = creds.AccessKeyID
+		doc.SecretAccessKey = creds.SecretAccessKey
 	}
 	return doc
 }
