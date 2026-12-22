@@ -1622,22 +1622,16 @@ const (
 	// it are as they were, and nothing more is asked of the broker, so no
 	// window moves.
 	joinAnswerRead = "v0.1.1-0.20261222084739-b615d31a39dc"
-	// undecidedRead is crewlet/crewlet#3063's engine, where a node that needs a
-	// donor's snapshot first asks what its rows hold that a log lost, and asks
-	// no donor while there is any. replayable gathers it (undecided): one read
-	// of the record at the checkpoint of each log that claims identity, all of
-	// them at once, over the ends its own read of the stats took. So the join
-	// waits one record read more (dataPodJoinSeconds), and the data pod's
-	// floors go to 1893 and 2033 s. For a log each node re-anchors for itself,
-	// the ask names no generation, which is a value sent and no request.
-	undecidedRead = "v0.1.1-0.20261222120528-b6005492c940"
-	// githubMirrorRead is crewlet/crewlet#3014's engine, read on the same main
-	// (b615d31a39), where (*agentLauncher).launch hands a Copilot
-	// run where the repositories it grants are push mirrored on GitHub, read
-	// as the seat reads them, so the run is offered their memory there. One
-	// the seat may not read is left out, and no launch fails for it. Nothing
-	// the operator renders, calls or runs moves.
-	githubMirrorRead = joinAnswerRead
+	// undecidedRead is crewlet/crewlet#3063's engine, read on main (2dbeb0140f),
+	// where a node that needs a donor's snapshot first asks what its rows hold
+	// that a log lost, and asks no donor while there is any. replayable gathers
+	// it (undecided): one read of the record at the checkpoint of each log that
+	// claims identity, all of them at once, over the ends its own read of the
+	// stats took. So the join waits one record read more (dataPodJoinSeconds),
+	// and the data pod's floors go to 1893 and 2033 s. For a log each node
+	// re-anchors for itself, the ask names no generation, which is a value sent
+	// and no request.
+	undecidedRead = "v0.1.1-0.20261222150151-2dbeb0140f9c"
 	// runFinishingRead is crewlet/crewlet#2865's engine, read on main
 	// (500031e898), where a harness's own passes after a turn run on in the box
 	// while the turn resumes on its answer. (*Coordinator).carryOnLost records a
@@ -1647,6 +1641,15 @@ const (
 	// end recorded before the pod went, told when the runs it judges were
 	// listed. No grace, box or count the operator renders moves.
 	runFinishingRead = "v0.1.1-0.20261222113734-500031e898cd"
+	// launchMemoryRead is crewlet/crewlet#3073's engine, where
+	// (*agentLauncher).launch hands the coordinator a read of the seat's
+	// harness memory and one of its trusts in repositories' own config in place
+	// of the two themselves, each made once the run's box is ready and its
+	// turn's previous job is over, so the run starts from what that job saved
+	// and from the trusts as they are then. A failed read still hands no memory
+	// and loads no repository's config, and nothing the operator renders, calls
+	// or runs moves.
+	launchMemoryRead = "v0.1.1-0.20261222131855-4bf14dd19abf"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2712,13 +2715,13 @@ var mirrored = []mirror{
 			"a value of its environment that resolves to nothing, seeds the box with the picked member's login " +
 			"whatever the run's environment signs in, records the providers.llm entry the run runs under, which " +
 			"a carried session continues only under unless its harness resumes on its launch's route, hands its " +
-			"run the verdict on a session it does not continue and the seat's own harness memory as the " +
-			"executor log keeps it (none where the read fails), hands it the entry's workflows and the seat's " +
-			"trusts in repositories' own config for the member's harness (unread where the read fails, so it " +
-			"loads none), names a Copilot run its repositories' GitHub mirrors (none for one the seat may not " +
+			"run the verdict on a session it does not continue and, each read once the turn's previous job is " +
+			"over, the seat's own harness memory as the executor log keeps it (none where the read fails) and the " +
+			"seat's trusts in repositories' own config for the member's harness (unread where the read fails, so it " +
+			"loads none), hands it the entry's workflows, names a Copilot run its repositories' GitHub mirrors (none for one the seat may not " +
 			"read), and logs an integration credential withheld from a name the harness signs in by",
-		digest: "04a7a9cf4c7624f625cf7296bc9b55c739873ac102690dc7667eb2a6e1635568",
-		read:   githubMirrorRead,
+		digest: "fd31bc4789190efb758f09cfc00c49d41e2ae8ce1d376e28a936df11ae51e7a0",
+		read:   launchMemoryRead,
 	},
 	{
 		file: "internal/sandbox/launch.go", name: "withTelemetry",
