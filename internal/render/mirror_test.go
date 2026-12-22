@@ -1612,8 +1612,8 @@ const (
 	// gains the key's class, a small value no boot reads. No boot window the
 	// operator counts moves.
 	recordFieldsRead = "v0.1.1-0.20261222040945-cfb2b145f72e"
-	// joinAnswerRead is crewlet/crewlet#3009's engine, read at the head of its
-	// branch (cb3a0ea719), where a join that finds no snapshot says what the
+	// joinAnswerRead is crewlet/crewlet#3009's engine, read on main with #2977
+	// and #3014 (b615d31a39), where a join that finds no snapshot says what the
 	// donors answered: collectOffers hands back which of them declined beside
 	// the offers it kept, replayable what the join needs and the rows it
 	// listed, and join names an outcome for it. startStateLog hands the
@@ -1621,20 +1621,20 @@ const (
 	// asks from memory. The window, the listing it ends and every read before
 	// it are as they were, and nothing more is asked of the broker, so no
 	// window moves.
-	joinAnswerRead = "v0.1.1-0.20261222063554-cb3a0ea7198e"
-	// roundStepsRead is crewlet/crewlet#2977's engine, read as it merged
-	// (db1db60f44), where a run's failed and repeated steps go to its round's
+	joinAnswerRead = "v0.1.1-0.20261222084739-b615d31a39dc"
+	// roundStepsRead is crewlet/crewlet#2977's engine, read on the same main
+	// (b615d31a39), where a run's failed and repeated steps go to its round's
 	// reviewer: (*Coordinator).carryOnLost keeps a lost job's on the run's
 	// record with those of the round's earlier jobs (withSteps). It moved by
 	// that alone: what it decides is unchanged.
-	roundStepsRead = "v0.1.1-0.20261222083916-db1db60f440d"
-	// githubMirrorRead is crewlet/crewlet#3014's engine, read at the head of
-	// its branch (9ddb1259d0), where (*agentLauncher).launch hands a Copilot
+	roundStepsRead = joinAnswerRead
+	// githubMirrorRead is crewlet/crewlet#3014's engine, read on the same main
+	// (b615d31a39), where (*agentLauncher).launch hands a Copilot
 	// run where the repositories it grants are push mirrored on GitHub, read
 	// as the seat reads them, so the run is offered their memory there. One
 	// the seat may not read is left out, and no launch fails for it. Nothing
 	// the operator renders, calls or runs moves.
-	githubMirrorRead = "v0.1.1-0.20261222063846-9ddb1259d063"
+	githubMirrorRead = joinAnswerRead
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
