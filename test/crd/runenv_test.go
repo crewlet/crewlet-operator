@@ -19,10 +19,10 @@ var (
 	// reservedRunEnv are the variables Crewlet sets in a box itself, an
 	// executor run's and a check's, its config.ReservedSandboxEnv, which
 	// TestReservedRunVariablesFollowTheEngine reads from the engine's source:
-	// Gitlet's, then what a check's box is told of its check
+	// Gitlet's, the box's workspace, then what a check's box is told of its check
 	// (ReservedCheckEnv, which ReservedSandboxEnv appends).
 	reservedRunEnv = []string{
-		"CREWLET_GIT_ACCESS_FILE", "CREWLET_GIT_URL",
+		"CREWLET_GIT_ACCESS_FILE", "CREWLET_GIT_URL", "CREWLET_WORKSPACE",
 		"CREWLET_CHECK_REPO", "CREWLET_CHECK_SHA", "CREWLET_CHECK_BASE", "CREWLET_CHECK_NAME",
 		"CREWLET_CHECK_ATTEMPT", "CREWLET_CHECK_API", "CREWLET_CHECK_SUMMARY",
 	}

@@ -199,12 +199,14 @@ type SeatSandbox struct {
 	// Crewlet refuses in every company document, and nor may a setup step's
 	// env: CREWLET_GIT_ACCESS_FILE and CREWLET_GIT_URL, the file holding a
 	// box's credential on Gitlet, the engine's own git host, and the base its
-	// clones and pushes reach; and CREWLET_CHECK_REPO, CREWLET_CHECK_SHA, CREWLET_CHECK_BASE,
+	// clones and pushes reach; CREWLET_WORKSPACE, the path of the box's
+	// workspace; and CREWLET_CHECK_REPO, CREWLET_CHECK_SHA, CREWLET_CHECK_BASE,
 	// CREWLET_CHECK_NAME, CREWLET_CHECK_ATTEMPT, CREWLET_CHECK_API and
 	// CREWLET_CHECK_SUMMARY, what a check's box is told of the check it runs
-	// (Crewlet's ReservedSandboxEnv). No box of a company the operator runs
-	// is given them, since the operator does not offer Gitlet, but the names
-	// are the engine's all the same. Crewlet's `env`, a credential position.
+	// (Crewlet's ReservedSandboxEnv). A box of a company the operator runs is
+	// given CREWLET_WORKSPACE alone of them, since the operator does not offer
+	// Gitlet, but the names are the engine's all the same. Crewlet's `env`, a
+	// credential position.
 	// +optional
 	// +listType=map
 	// +listMapKey=name
