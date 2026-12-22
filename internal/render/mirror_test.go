@@ -1628,13 +1628,13 @@ const (
 	// record with those of the round's earlier jobs (withSteps). It moved by
 	// that alone: what it decides is unchanged.
 	roundStepsRead = joinAnswerRead
-	// githubMirrorRead is crewlet/crewlet#3014's engine, read on the same main
-	// (b615d31a39), where (*agentLauncher).launch hands a Copilot
-	// run where the repositories it grants are push mirrored on GitHub, read
-	// as the seat reads them, so the run is offered their memory there. One
-	// the seat may not read is left out, and no launch fails for it. Nothing
-	// the operator renders, calls or runs moves.
-	githubMirrorRead = joinAnswerRead
+	// launchMemoryRead is crewlet/crewlet#3073's engine, where
+	// (*agentLauncher).launch hands the coordinator a read of the seat's
+	// harness memory in place of the memory itself, made once the run's box is
+	// ready and its turn's previous job collected, so the run starts from what
+	// that job saved. A failed read still hands none, and nothing the operator
+	// renders, calls or runs moves.
+	launchMemoryRead = "v0.1.1-0.20261222121351-86b4696f9e8c"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2701,12 +2701,12 @@ var mirrored = []mirror{
 			"whatever the run's environment signs in, records the providers.llm entry the run runs under, which " +
 			"a carried session continues only under unless its harness resumes on its launch's route, hands its " +
 			"run the verdict on a session it does not continue and the seat's own harness memory as the " +
-			"executor log keeps it (none where the read fails), hands it the entry's workflows and the seat's " +
-			"trusts in repositories' own config for the member's harness (unread where the read fails, so it " +
-			"loads none), names a Copilot run its repositories' GitHub mirrors (none for one the seat may not " +
+			"executor log keeps it once the turn's previous job is over (none where the read fails), hands it " +
+			"the entry's workflows and the seat's trusts in repositories' own config for the member's harness (unread where " +
+			"the read fails, so it loads none), names a Copilot run its repositories' GitHub mirrors (none for one the seat may not " +
 			"read), and logs an integration credential withheld from a name the harness signs in by",
-		digest: "04a7a9cf4c7624f625cf7296bc9b55c739873ac102690dc7667eb2a6e1635568",
-		read:   githubMirrorRead,
+		digest: "f76b07da0fb1d244a2d8180fb47714ecd84dc28ebeeac7fcc498132730c50651",
+		read:   launchMemoryRead,
 	},
 	{
 		file: "internal/sandbox/launch.go", name: "withTelemetry",
