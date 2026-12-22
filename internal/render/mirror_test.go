@@ -1598,19 +1598,6 @@ const (
 	// optional_keys rule moved, so no copy of a run's environment the render
 	// makes moves.
 	declaredEnvRead = "v0.1.1-0.20261219074959-f826b0021a13"
-	// repoConfigTrustRead is crewlet/crewlet#2884's engine, read at the head of
-	// its branch (02503a06d5), where a seat may trust a repository's own
-	// harness config:
-	//   - positionsHolding declares one more small class no boot lists: a
-	//     seat's trusted repository config digests (repo_config_trust), read by
-	//     the seat's key filter at a launch and at the trust tool, and listed
-	//     only by the fleet's repo_config_trusts maintenance job, never by a
-	//     boot. No boot window the operator counts moves.
-	//   - (*agentLauncher).launch hands its run the seat's trusts for the
-	//     picked member's harness, marked unread where the coordination store's
-	//     read fails, so that run loads no repository's config. Nothing the
-	//     operator renders, calls or runs moves.
-	repoConfigTrustRead = "v0.1.1-0.20261220101359-02503a06d5d2"
 	// everyNodeHistoryRead is crewlet/crewlet#2915's engine, read at the head
 	// of its branch (5b1f87053e), where every node reads the fleet's history:
 	// armHistory builds a reader on a node without data too, one that asks the
@@ -1638,6 +1625,13 @@ const (
 	// gains the key's class, a small value no boot reads. No boot window the
 	// operator counts moves.
 	recordFieldsRead = "v0.1.1-0.20261222040945-cfb2b145f72e"
+	// githubMirrorRead is crewlet/crewlet#3014's engine, read at the head of
+	// its branch (9ddb1259d0), where (*agentLauncher).launch hands a Copilot
+	// run where the repositories it grants are push mirrored on GitHub, read
+	// as the seat reads them, so the run is offered their memory there. One
+	// the seat may not read is left out, and no launch fails for it. Nothing
+	// the operator renders, calls or runs moves.
+	githubMirrorRead = "v0.1.1-0.20261222063846-9ddb1259d063"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2706,9 +2700,10 @@ var mirrored = []mirror{
 			"run the verdict on a session it does not continue and the seat's own harness memory as the " +
 			"executor log keeps it (none where the read fails), hands it the entry's workflows and the seat's " +
 			"trusts in repositories' own config for the member's harness (unread where the read fails, so it " +
-			"loads none), and logs an integration credential withheld from a name the harness signs in by",
-		digest: "9d640fd97baf601db5055303fa495934184c0c3fe468d6b579d3d3e7afbfa4d8",
-		read:   repoConfigTrustRead,
+			"loads none), names a Copilot run its repositories' GitHub mirrors (none for one the seat may not " +
+			"read), and logs an integration credential withheld from a name the harness signs in by",
+		digest: "04a7a9cf4c7624f625cf7296bc9b55c739873ac102690dc7667eb2a6e1635568",
+		read:   githubMirrorRead,
 	},
 	{
 		file: "internal/sandbox/launch.go", name: "withTelemetry",
