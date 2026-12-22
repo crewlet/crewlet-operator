@@ -641,11 +641,6 @@ func unitName(u *v1alpha1.Unit) string {
 	return cmp.Or(u.Spec.DisplayName, u.Name)
 }
 
-// seatSandboxSet reports whether a Seat sets anything of its spec.sandbox,
-// which the role's sandbox is written for. The API refuses one that sets
-// nothing ({}), as every agent seat's executor runs in a box whether or not
-// the seat says anything of it; unset, the role has no sandbox and its box
-// runs on the company's settings alone.
 // setCount is a count the API refuses below 1 as the document's optional
 // key: zero is the field left unset, which the engine reads as its default.
 func setCount(n int32) *int32 {
@@ -655,6 +650,11 @@ func setCount(n int32) *int32 {
 	return &n
 }
 
+// seatSandboxSet reports whether a Seat sets anything of its spec.sandbox,
+// which the role's sandbox is written for. The API refuses one that sets
+// nothing ({}), as every agent seat's executor runs in a box whether or not
+// the seat says anything of it; unset, the role has no sandbox and its box
+// runs on the company's settings alone.
 func seatSandboxSet(sb *v1alpha1.SeatSandbox) bool {
 	return !reflect.ValueOf(*sb).IsZero()
 }
