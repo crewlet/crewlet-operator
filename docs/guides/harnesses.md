@@ -433,14 +433,14 @@ spec:
 
 ### Copilot
 
-Crewlet's Copilot runner drives GitHub Copilot CLI 1.0.114 or later, npm's
+Crewlet's Copilot runner drives GitHub Copilot CLI 1.0.129 or later, npm's
 `@github/copilot`, and refuses a box with an older release by name before
 the run starts
 ([Crewlet's Copilot runner](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#github-copilot-cli)).
 The package's loader starts the binary of one of its platform packages, a
 self-contained program that embeds its own Node.js, so the image needs only
 that binary as `copilot` on the `PATH`. The files live in `images/copilot/`
-of this repository: a `package.json` naming the release exactly, 1.0.114, the
+of this repository: a `package.json` naming the release exactly, 1.0.129, the
 newest Crewlet has measured, a `package-lock.json` holding every package's
 integrity, and this Dockerfile:
 
@@ -505,7 +505,7 @@ docker run --rm --read-only --network none --user 10001:10001 --cap-drop ALL \
   --entrypoint copilot "$image" --version
 ```
 
-which prints `GitHub Copilot CLI 1.0.114.` and a line on how to update it,
+which prints `GitHub Copilot CLI 1.0.129.` and a line on how to update it,
 which the engine never does. The obvious alternatives are wrong:
 
 - **`npm install -g @github/copilot`** puts a loader script on the `PATH`
@@ -1422,7 +1422,7 @@ newer one with each run in a fresh session, since a session continues only
 between boxes on 0.171.0
 (Crewlet's [Codex](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#codex)).
 `crewlet llm doctor` holds the engine image's `codex` to the same rule. A
-Copilot run needs GitHub Copilot CLI 1.0.114 or later in the engine image:
+Copilot run needs GitHub Copilot CLI 1.0.129 or later in the engine image:
 Crewlet's runner refuses an older release by name before the run starts
 ([Crewlet's Copilot runner](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#github-copilot-cli)).
 A Kimi Code run needs Kimi Code CLI 2.7.2, npm's `@moonshot-ai/kimi-code`,
