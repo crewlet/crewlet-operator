@@ -2914,7 +2914,7 @@ var mirrored = []mirror{
 			"of a job as it worked or as its pod drained, where it saved one, else the session the " +
 			"turn's conversation's last turn left where the turn has kept none of its own and its first launch " +
 			"was handed one, and a fresh session otherwise",
-		digest: "e38e49a5d75761357df742f077659f3c3a092ff7744629a3ec65b28cad923da0",
+		digest: "71eb3e4e705fc6666aadb1054abe5614f816ea7ca691c14d7e63974e97ae4e2a",
 		read:   runFinishingRead,
 	},
 	{
