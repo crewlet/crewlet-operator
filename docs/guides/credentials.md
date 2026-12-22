@@ -127,15 +127,16 @@ own, may be one Crewlet sets in a box itself: `CREWLET_GIT_ACCESS_FILE` and
 `CREWLET_GIT_URL`, a box's access to Gitlet, the engine's own git host
 (Crewlet's
 [Repositories on Gitlet](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#repositories-on-gitlet)),
-and `CREWLET_CHECK_REPO`, `CREWLET_CHECK_SHA`, `CREWLET_CHECK_BASE`,
+`CREWLET_WORKSPACE`, the path of the box's workspace, and
+`CREWLET_CHECK_REPO`, `CREWLET_CHECK_SHA`, `CREWLET_CHECK_BASE`,
 `CREWLET_CHECK_NAME`, `CREWLET_CHECK_ATTEMPT`, `CREWLET_CHECK_API` and
 `CREWLET_CHECK_SUMMARY`, what a check's box is told of the check it runs
 (Crewlet's
 [Check boxes](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#check-boxes)).
 Crewlet refuses a company document that sets one, and the API refuses it at
-the variable's name. The operator does not offer Gitlet, so no box of its
-companies is given those variables, but the names are Crewlet's all the
-same: a variable of your own, such as a token for another git host, takes
+the variable's name. The operator does not offer Gitlet, so a box of its
+companies is given `CREWLET_WORKSPACE` alone of them, but the names are
+Crewlet's all the same: a variable of your own, such as a token for another git host, takes
 another name.
 
 A file's `path` is where the seat's box writes it, relative to the box's home
