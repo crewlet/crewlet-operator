@@ -1630,7 +1630,7 @@ const (
 	// waits one record read more (dataPodJoinSeconds), and the data pod's
 	// floors go to 1893 and 2033 s. For a log each node re-anchors for itself,
 	// the ask names no generation, which is a value sent and no request.
-	undecidedRead = "v0.1.1-0.20261222110434-aa85c69d025a"
+	undecidedRead = "v0.1.1-0.20261222120528-b6005492c940"
 	// roundStepsRead is crewlet/crewlet#2977's engine, read on the same main
 	// (b615d31a39), where a run's failed and repeated steps go to its round's
 	// reviewer: (*Coordinator).carryOnLost keeps a lost job's on the run's
@@ -3652,7 +3652,7 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a node's join reads whether its rows can replay, and asks for a donor only when they cannot and " +
 			"hold nothing a log lost",
-		digest: "4b39909ce303786ab24c2b31f336cf7192a9682f55de69495553118e9245b757",
+		digest: "565bc440c26389b963ea941ce4e066403d8a02301b5d6827c877e9b0dced0d5f",
 		read:   undecidedRead,
 	},
 	{
@@ -3676,7 +3676,7 @@ var mirrored = []mirror{
 		decides: "the join lists the fleet's positions and reads every log's trim floor at once, then reads each " +
 			"log's stats and judges its floor from that one read, and, where a log cannot replay, the record at " +
 			"every log's checkpoint at once",
-		digest: "55a66d0099c7e11e17d6711f310a26602707c78d024ad265dedf2b20e9b277a8",
+		digest: "f7e55963605ca252b756b8ba47adb1d54e5093056d5531b18676e454e2e0c412",
 		read:   undecidedRead,
 	},
 	{
