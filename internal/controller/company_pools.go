@@ -105,9 +105,9 @@ const (
 	//     create's refusal and the read, which only someone removing the
 	//     record does, so a boot nobody does that to meets one, and one is
 	//     what is counted;
-	//   - 61: the lock on the store's native library, which a container
-	//     killed while extracting it leaves on the scratch volume a restart
-	//     keeps (tursoPrepareTimeout, a minute, polled every 25 ms);
+	//   - 61: the lock on the store's native library, which another process
+	//     preparing it on the scratch volume holds until it is done or gone
+	//     (tursoPrepareTimeout, a minute, polled every 25 ms);
 	//   - 20: two registrations of what the node answers, 10 s each
 	//     (flushBudget).
 	// Its object store's step is the crossings of the record the class's

@@ -1392,10 +1392,13 @@ const (
 	// neither row's decides moves: no server, value, member, cell, reach,
 	// environment or login does.
 	seatBrowserRead = "v0.1.1-0.20261125073041-24b66dbc1f14"
-	// nativeLibRead is crewlet/crewlet#2178 as it merged (8f95983a4a): the
-	// store's extraction lock moved into internal/nativelib, still polled
-	// until the same deadline, and kept fresh while held.
-	nativeLibRead = "v0.1.1-0.20261126075330-8f95983a4af2"
+	// nativeLibRead is crewlet/crewlet#2970's engine, read at the head of its
+	// branch (e587563ecc), where the lock on the store's native library is the
+	// kernel's: freed however its holder ends, where a container killed while
+	// it extracted the library left the lock behind. It is still polled until
+	// its caller's bound, tursoPrepareTimeout's minute as before, so each boot
+	// window counts that minute.
+	nativeLibRead = "v0.1.1-0.20261222004444-e587563eccea"
 	// smallClassesRead is the engine at 27b66f6bb8ec, where two declarations
 	// are read again and recorded at this version:
 	//   - positionsHolding declares two more classes of the positions
@@ -4034,9 +4037,10 @@ var mirrored = []mirror{
 	{
 		file: "internal/nativelib/nativelib.go", name: "Lock",
 		against: bootWindows,
-		decides: "the native library's extraction lock is polled until its deadline",
-		digest:  "8b3f204e6a0b35c1dd989cc7c35b0e96f040b31fc31644febb59834fe48123f5",
-		read:    nativeLibRead,
+		decides: "the native library's extraction lock is polled until its caller's bound, and only a process still " +
+			"running holds it",
+		digest: "d13ee394976c40e5ac6440d1a9f737a8fd62ebaa77f82cb4a8ab023b16fdfcc9",
+		read:   nativeLibRead,
 	},
 	{
 		file: "internal/store/turso.go", name: "tursoPrepareTimeout",
