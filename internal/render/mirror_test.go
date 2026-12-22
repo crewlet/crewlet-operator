@@ -1622,6 +1622,15 @@ const (
 	// it are as they were, and nothing more is asked of the broker, so no
 	// window moves.
 	joinAnswerRead = "v0.1.1-0.20261222084739-b615d31a39dc"
+	// undecidedRead is crewlet/crewlet#3063's engine, where a node that needs a
+	// donor's snapshot first asks what its rows hold that a log lost, and asks
+	// no donor while there is any. replayable gathers it (undecided): one read
+	// of the record at the checkpoint of each log that claims identity, all of
+	// them at once, over the ends its own read of the stats took. So the join
+	// waits one record read more (dataPodJoinSeconds), and the data pod's
+	// floors go to 1893 and 2033 s. For a log each node re-anchors for itself,
+	// the ask names no generation, which is a value sent and no request.
+	undecidedRead = "v0.1.1-0.20261222110434-aa85c69d025a"
 	// roundStepsRead is crewlet/crewlet#2977's engine, read on the same main
 	// (b615d31a39), where a run's failed and repeated steps go to its round's
 	// reviewer: (*Coordinator).carryOnLost keeps a lost job's on the run's
@@ -3641,9 +3650,10 @@ var mirrored = []mirror{
 	{
 		file: stateLogGo, name: "(*Engine).join",
 		against: bootWindows,
-		decides: "a node's join reads whether its rows can replay, and asks for a donor only when they cannot",
-		digest:  "5e2e60cdeca1b9d6412b44c7e133402d4ab83803164e37382701f4932aee397c",
-		read:    joinAnswerRead,
+		decides: "a node's join reads whether its rows can replay, and asks for a donor only when they cannot and " +
+			"hold nothing a log lost",
+		digest: "4b39909ce303786ab24c2b31f336cf7192a9682f55de69495553118e9245b757",
+		read:   undecidedRead,
 	},
 	{
 		file: stateLogGo, name: "(*Engine).startStateLog",
@@ -3664,9 +3674,10 @@ var mirrored = []mirror{
 		file: stateLogGo, name: "(*stateLog).replayable",
 		against: bootWindows,
 		decides: "the join lists the fleet's positions and reads every log's trim floor at once, then reads each " +
-			"log's stats and judges its floor from that one read",
-		digest: "b288372885778d088b7a62644c24bef0cb223d9f0e9abdf5c934e7ada497c152",
-		read:   joinAnswerRead,
+			"log's stats and judges its floor from that one read, and, where a log cannot replay, the record at " +
+			"every log's checkpoint at once",
+		digest: "55a66d0099c7e11e17d6711f310a26602707c78d024ad265dedf2b20e9b277a8",
+		read:   undecidedRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).start",

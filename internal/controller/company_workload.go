@@ -198,8 +198,10 @@ const (
 	// 5 s idle pass and the stop of the watch's consumer, its delete at the
 	// same term; and 5 to read back its one row), every log's trim floor,
 	// each the one read of its key and all of them at once (5 s,
-	// readFloors), and each log's stats at 30 s.
-	dataPodJoinSeconds = 75 + 5 + 30*dataPodStateLogs
+	// readFloors), each log's stats at 30 s, and, when the node needs a
+	// donor's snapshot, the record at every log's checkpoint, all of them at
+	// once (41 s, undecided), as the last one's is counted below.
+	dataPodJoinSeconds = 75 + 5 + 30*dataPodStateLogs + 41
 	// dataPodBootSeconds is every bound the engine puts on a data pod's
 	// boot but its object store's, each step waiting after the one before
 	// it on the boot's one goroutine, read from Crewlet's source (the
@@ -242,7 +244,7 @@ const (
 	//     then the broker's limit at 5 s;
 	//   - 120: the state logs' streams, and the node's record of the fields
 	//     its build reads on each (soloSequenceBudget);
-	//   - the join (dataPodJoinSeconds, 500 s);
+	//   - the join (dataPodJoinSeconds, 541 s);
 	//   - 35: the window for a donor's offer, when the node is behind, and
 	//     the 30 s delete of the consumer a listing in it leaves (its ask
 	//     term);
