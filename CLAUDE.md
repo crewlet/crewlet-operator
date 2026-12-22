@@ -76,7 +76,8 @@ test/enginecommit/    reads the Crewlet commit an engine image was built from,
 test/workflows/       reads the workflows: holds release.yml to its gates,
                       publish.yml to a commit of main and the rights its
                       callers grant, and every image scan to what it needs
-scripts/              the DCO sign-off gate and its tests
+scripts/              the DCO sign-off gate and its tests, and publish.yml's
+                      check of a tag it pushed (its tests: test/workflows/)
 hack/                 generator configuration
 ```
 
