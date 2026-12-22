@@ -122,8 +122,8 @@ spec:
     webhooks:
       mode: None
   retention:
-    # Who the engine's backup alarms name: the engine trims its logs only
-    # behind a recent backup (see Backups in docs/concepts/runtime.md).
+    # Who the engine's backup alarms name (see Backups in
+    # docs/concepts/runtime.md).
     backupOwner: you
 EOF
 ```
@@ -250,7 +250,7 @@ bin/kubectl get company acme -n acme \
 ```text
 Accepted=True Valid
 ConfigApplied=True Applied
-EngineHealthy=False Alarms
+EngineHealthy=True NoAlarms
 Exposed=True NoRoutes
 IdentityClaimed=False Unclaimed
 Ready=True Available
@@ -259,10 +259,8 @@ SecretsSynced=True Synced
 SeatsPlaced=True AllPoolsServing
 ```
 
-`EngineHealthy=False Alarms` is the engine saying it has no backup yet
-([Backups](concepts/runtime.md#backups)), and `IdentityClaimed=False Unclaimed`
-that nobody has joined the company: step 7 brings you in. Neither keeps the
-Company from `Ready`.
+`IdentityClaimed=False Unclaimed` is the engine saying that nobody has joined
+the company: step 7 brings you in. It doesn't keep the Company from `Ready`.
 
 Each Seat reports its identity in the engine and the revision it is in:
 

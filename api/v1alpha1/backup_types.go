@@ -131,6 +131,46 @@ type BackupShipperEnvVar struct {
 	Value string `json:"value,omitempty"`
 }
 
+// EngineBackupSettings is the schedule each company's data pod backs itself up
+// on: Crewlet's Tier A `backup`. The engine writes each copy, verified, on the
+// data volume, under /var/lib/crewlet/store/backups. That keeps its logs trimmed
+// and gives the company something to go back to, and is lost with the volume,
+// which spec.backup moves backups off. The oldest copies go before the volume
+// runs short, and one it has no room for is skipped. Each field left unset takes
+// Crewlet's default.
+// +kubebuilder:validation:MinProperties=1
+type EngineBackupSettings struct {
+	// enabled switches the schedule; unset is on. Crewlet's backup.enabled.
+	// +optional
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// intervalSeconds is how old the newest copy may be before the data pod
+	// takes another, from half an hour to twelve hours: half of the 24 hours
+	// past which the engine stops trimming its logs (Crewlet's
+	// stream.tracker_retention.backup_max_age, which the operator leaves at its
+	// default), so one missed run is no late backup. Unset is six hours.
+	// Crewlet's backup.interval.
+	// +optional
+	// +kubebuilder:validation:Minimum=1800
+	// +kubebuilder:validation:Maximum=43200
+	IntervalSeconds int32 `json:"intervalSeconds,omitempty"`
+
+	// keepLast is how many of the newest copies are kept, from 1 to 100. Unset
+	// is 2. Crewlet's backup.keep_last.
+	// +optional
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=100
+	KeepLast int32 `json:"keepLast,omitempty"`
+
+	// keepDaily is of how many days (UTC), the newest that have a copy, the
+	// last one is kept beside keepLast, from 0 to 366. Unset is 3. Crewlet's
+	// backup.keep_daily.
+	// +optional
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=366
+	KeepDaily *int32 `json:"keepDaily,omitempty"`
+}
+
 // BackupStatus is what became of a company's scheduled backups.
 // +kubebuilder:validation:MinProperties=1
 type BackupStatus struct {
