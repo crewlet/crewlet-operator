@@ -290,6 +290,7 @@ may refuse more.
 | annotation `crewlet.ai/box-turn` | pod | the run's turn, for a run |
 | annotation `crewlet.ai/box-check` | pod | the check attempt, for a check |
 | annotation `crewlet.ai/box-seat` | pod | the agent id of the run's seat, on a run's box where the engine sets it, never on a check's |
+| annotation `crewlet.ai/box-seat-epoch` | pod, claim | the epoch of the seat's lease the run was launched under, on a box whose home is on a claim, and on a claim a later turn took until it is kept again |
 
 A box pod carries no finalizers: the engine counts a box to its end before it
 deletes its pod, and the box pods policy refuses a pod that carries one, so a
@@ -450,8 +451,10 @@ box pod, and mounts it as the pod's `home` volume:
 
 Owned by its pod, a home goes with a box that ends unkept, by the garbage
 collector. Kept, it has no owner and waits for the conversation's next turn,
-whose box takes it; the engine deletes a home it lets go, and changes only
-its `crewlet.ai/` labels and annotations and its owner in between. The
+whose box takes it. A taken home goes to the launch under the seat's newest
+lease (`crewlet.ai/box-seat-epoch`), which ends any other pod on it first.
+The engine deletes a home it lets go, and changes only its `crewlet.ai/`
+labels and annotations and its owner in between. The
 [box pods policy](#the-box-pods-policy) holds it to all of this.
 
 ### The homes' quota
