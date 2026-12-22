@@ -57,14 +57,15 @@ type mirror struct {
 // file, the engine files most of it is read from, and the crewlet version
 // every mirror below was first read at.
 const (
-	executorGo  = "internal/render/executor.go"
-	headsGo     = "internal/render/seatpod_providers.go"
-	mirrorTable = "internal/render/mirror_test.go"
-	sandboxGo   = "internal/engine/sandbox.go"
-	agentRunGo  = "internal/engine/agentrun.go"
-	doctorGo    = "internal/providers/llm/harness/doctor.go"
-	companyGo   = "internal/config/company.go"
-	limitsGo    = "internal/executorkeep/limits.go"
+	executorGo     = "internal/render/executor.go"
+	headsGo        = "internal/render/seatpod_providers.go"
+	mirrorTable    = "internal/render/mirror_test.go"
+	sandboxGo      = "internal/engine/sandbox.go"
+	agentRunGo     = "internal/engine/agentrun.go"
+	launchValuesGo = "internal/engine/launchvalues.go"
+	doctorGo       = "internal/providers/llm/harness/doctor.go"
+	companyGo      = "internal/config/company.go"
+	limitsGo       = "internal/executorkeep/limits.go"
 
 	contactGo       = "internal/render/contact.go"
 	integrationsMd  = "docs/guides/integrations.md"
@@ -1590,6 +1591,18 @@ const (
 	// run's standing or a waiting capture's head, and count what is long in it
 	// beside the value; a boot's writes hand them none.
 	harnessQueueRead = "v0.1.1-0.20261222150501-c4f46124e766"
+	// launchValuesRead is crewlet/crewlet#3129's engine, where a launch reads
+	// what its box is given once its waits are over, and no longer as its
+	// request is built: (*agentLauncher).launch hands the coordinator that read
+	// (launchGiven), and runEnvironment and sandboxMCP resolve over the values
+	// it found (launchValues). Which names a run has is still its turn's
+	// revision's, and what each holds is its value then; a name the seat's
+	// running configuration dropped meanwhile resolves to nothing. newExecutorRun
+	// split into what the entry alone decides and newExecutorEnv, the
+	// environment, and boxHolds holds what sandboxMCP asked of each server
+	// before it resolved it. No layer, precedence, optional key or server the
+	// operator renders for moves.
+	launchValuesRead = "v0.1.1-0.20261222174850-08d8496b86d2"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -1936,8 +1949,9 @@ var bootWindows = []string{
 // executorRunners), the cell it places the run in (memberCell, buildSandbox
 // and its round cap), the address the box dials (launch, with the bridge's
 // own Build, Reaches and the node's boxHostURL, reachedOnLoopback and
-// loopbackURL), and the login it hands the box (newExecutorRun, entryEnv,
-// entrySignInName). The rest are the direct cell's: where a direct box lives
+// loopbackURL), and the login and environment it hands the box
+// (newExecutorRun, newExecutorEnv, entryEnv, entrySignInName), which it reads
+// once its waits are over (launchGiven, launchValues). The rest are the direct cell's: where a direct box lives
 // (NewLocal, BoxRoot, DefaultBoxRoot, localOptions) and what of the pod's
 // environment it is given (childEnv, PassthroughEnv).
 //
@@ -2283,17 +2297,24 @@ var mirrored = []mirror{
 		file: sandboxGo, name: "newExecutorRun",
 		against: append(slices.Clone(executorLogin), executorBox...),
 		decides: "a run on the member a launch picked is handed that member's model as its runs in the engine's pod " +
-			"pass it, its environment the seat's over the entry's (entryEnv, judged on the seat's own without its " +
-			"credentials for a tool in its box) over an integration's box settings, and the variables naming its " +
-			"box files beneath those (homePaths), none of which under one of the harness's CredentialEnvNames " +
-			"reaches the box, the agent's own integration credentials over all of it, withheld under one of " +
-			"those names (run.withheld), and its login, the harness's credential files or the document " +
+			"pass it, and its login, the harness's credential files or the document " +
 			"OpenCode 2's export printed, as the run's credential files, which its direct box is seeded with, " +
 			"the entry's web_tools: denied, which its runner honours by handing its harness no web tool of " +
 			"its own, and the entry's workflows, which its runner honours by offering its harness's own " +
 			"workflows to a run with a turn cap",
-		digest: "01e877cac8acb5a3505f9d30c27bc80069fcf32d42481895dd1bdc8a0d5c067d",
-		read:   workflowsRead,
+		digest: "a3e328f48c258ca0341a9e8d6ceca007d711cbd025b0f82d167ef39d26602027",
+		read:   launchValuesRead,
+	},
+	{
+		file: sandboxGo, name: "newExecutorEnv",
+		against: append(slices.Clone(executorLogin), executorBox...),
+		decides: "a run's environment is the seat's over its entry's (entryEnv, judged on the seat's own without its " +
+			"credentials for a tool in its box) over an integration's box settings, and the variables naming its " +
+			"box files beneath those (homePaths), none of which under one of the harness's CredentialEnvNames " +
+			"reaches the box, the agent's own integration credentials over all of it, withheld under one of " +
+			"those names (withheld)",
+		digest: "c1183cf7ee7ebefc1aff3e916d061e4166edb993dd80d37f68d2c082afa4353a",
+		read:   launchValuesRead,
 	},
 	{
 		file: sandboxGo, name: "entryEnv",
@@ -2344,8 +2365,8 @@ var mirrored = []mirror{
 			"agent's own credentials an integration puts in its box take their names from every layer, a " +
 			"credential file its path from every step, each returned apart (credentials), scrubbed, and the " +
 			"run's gap where it resolves to nothing",
-		digest: "35dec9d776c022b7112bc83277327fb199707828e72663bd0f07a255890637ff",
-		read:   declaredEnvRead,
+		digest: "e92ade11b24a10431ff51054b2a4630f63d851289872c9a5f0411757af240129",
+		read:   launchValuesRead,
 	},
 	{
 		file: toolCredentialsGo, name: "resolveServer",
@@ -2437,8 +2458,17 @@ var mirrored = []mirror{
 			"Crewlet would not dial, and none that holds a tool back from the agents or a tool the seat's limits " +
 			"hold back, nor one signed in to with OAuth, a listing the render refuses on the Seat, nor one the engine " +
 			"signs each request to, whose seat instance the render counts with the same values",
-		digest: "b85182414aae680f5cea25b1b9c8ce23807e946b0d69b9d36fdd43fb21ae3d6e",
-		read:   seatBrowserRead,
+		digest: "2295f75273c22747d5c2502345079a27b933de44b96fe68da70ecb94738fbef2",
+		read:   launchValuesRead,
+	},
+	{
+		file: sandboxGo, name: "boxHolds",
+		against: []string{renderOptionalGo, configOptionalGo, renderOrgGo},
+		decides: "a server a seat's sandbox scopes is kept from its box, whatever its values resolve to, where it is " +
+			"turned off (on its entry or by a limit), signed by the engine request by request, not granted to the " +
+			"seat, holds a tool back from the agents or by the seat's limits, or is signed in to with OAuth",
+		digest: "f6e3939a3875df2bb236b91f7ae6d451d850dc4321377b698ca0ee52516c8250",
+		read:   launchValuesRead,
 	},
 	{
 		file: orgLimitsGo, name: "(*Organization).resolveMCPLimits",
@@ -2651,17 +2681,35 @@ var mirrored = []mirror{
 		decides: "a launch, on a node with a sandbox runtime and a bridge something reaches, " +
 			"picks its member (member), places the run in the member's cell (memberCell: its own run_in, else " +
 			"the catalogue's default), refuses a cell whose box cannot dial the bridge (Reaches: a direct box " +
-			"dials its node's own listener, which every engine pod serves its own boxes), starts the run without " +
-			"a value of its environment that resolves to nothing, seeds the box with the picked member's login " +
+			"dials its node's own listener, which every engine pod serves its own boxes), gives the box " +
+			"what is read once the launch's waits are over (launchGiven), seeds the box with the picked member's login " +
 			"whatever the run's environment signs in, records the providers.llm entry the run runs under, which " +
 			"a carried session continues only under unless its harness resumes on its launch's route, hands its " +
 			"run the verdict on a session it does not continue and, each read once the turn's previous job is " +
 			"over, the seat's own harness memory as the executor log keeps it (none where the read fails) and the " +
 			"seat's trusts in repositories' own config for the member's harness (unread where the read fails, so it " +
-			"loads none), hands it the entry's workflows, names a Copilot run its repositories' GitHub mirrors (none for one the seat may not " +
-			"read), and logs an integration credential withheld from a name the harness signs in by",
-		digest: "fd31bc4789190efb758f09cfc00c49d41e2ae8ce1d376e28a936df11ae51e7a0",
-		read:   launchMemoryRead,
+			"loads none), hands it the entry's workflows, and names a Copilot run its repositories' GitHub " +
+			"mirrors (none for one the seat may not read)",
+		digest: "69e7d027537783bac57017f9c66b983634276ce214efcc29584240fd8f4b8050",
+		read:   launchValuesRead,
+	},
+	{
+		file: launchValuesGo, name: "(*Engine).launchGiven",
+		against: append([]string{renderCompanyGo, configOptionalGo}, executorBox...),
+		decides: "a run starts without a value of its environment that resolves to nothing, and without a credential " +
+			"not issued within the read's one deadline, each logged, as is an integration credential withheld from a " +
+			"name the harness signs in by",
+		digest: "469bccf891d3aea26650e50ec829a793ec3b467238508e6d75a76d5e480dc6df",
+		read:   launchValuesRead,
+	},
+	{
+		file: launchValuesGo, name: "(*Engine).launchValues",
+		against: append([]string{renderCompanyGo, configOptionalGo}, executorBox...),
+		decides: "a launch reads the names its own revision gives the run, each at the value it holds once the " +
+			"launch's waits are over, and one the seat's running configuration no longer names resolves to nothing, " +
+			"so what a Seat stops naming is withheld from a run still waiting to start",
+		digest: "b42145d9807c0d623e749ea73705512f7acbfb187b60fb41f0decebcc7f752a1",
+		read:   launchValuesRead,
 	},
 	{
 		file: "internal/sandbox/launch.go", name: "withTelemetry",
