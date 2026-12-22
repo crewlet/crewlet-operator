@@ -443,6 +443,7 @@ type bootstrapDoc struct {
 	Coordination coordinationDoc  `json:"coordination"`
 	Secrets      keyringDoc       `json:"secrets"`
 	Retention    retentionDoc     `json:"retention,omitzero"`
+	Backup       backupDoc        `json:"backup,omitzero"`
 	Dictation    dictationDoc     `json:"dictation,omitzero"`
 	Operate      *operateDoc      `json:"operate,omitempty"`
 	PlatformMail *platformMailDoc `json:"platform_mail,omitempty"`
@@ -497,6 +498,13 @@ func operateOf(class *v1alpha1.EngineClass, credential string) (*operateDoc, err
 // operate routes.
 func OperateGranted(class *v1alpha1.EngineClass) bool {
 	return len(class.Spec.Operate.AllowedSources) > 0
+}
+
+// TakesBackups reports whether a class has the operator take its companies'
+// backups: its spec.backup is set, and it grants the operate routes they are
+// taken through.
+func TakesBackups(class *v1alpha1.EngineClass) bool {
+	return class.Spec.Backup.IntervalSeconds > 0 && OperateGranted(class)
 }
 
 // digest is the lowercase hex SHA-256 of a value, the one form Crewlet's Tier A
@@ -746,6 +754,43 @@ type retentionDoc struct {
 	BackupOwner string `json:"backup_owner,omitempty"`
 }
 
+// backupDoc is the schedule the data pod backs itself up on, from the class's
+// spec.engineBackup, each field left out as dictationDoc leaves its own.
+type backupDoc struct {
+	Enabled   *bool  `json:"enabled,omitempty"`
+	Interval  string `json:"interval,omitempty"`
+	KeepLast  int32  `json:"keep_last,omitempty"`
+	KeepDaily *int32 `json:"keep_daily,omitempty"`
+}
+
+// backupOf is the data pods' backup block. A class that has the operator take
+// the backups (TakesBackups), and says nothing of the engine's own, switches
+// those off: they stay on the data volume, where the operator's next one needs
+// the room. enabled is written only when false, as dictationOf writes it.
+func backupOf(class *v1alpha1.EngineClass) backupDoc {
+	own := class.Spec.EngineBackup
+	if own == (v1alpha1.EngineBackupSettings{}) {
+		if TakesBackups(class) {
+			return backupDoc{Enabled: new(false)}
+		}
+		return backupDoc{}
+	}
+	doc := backupDoc{Interval: seconds(own.IntervalSeconds), KeepLast: own.KeepLast, KeepDaily: own.KeepDaily}
+	if own.Enabled != nil && !*own.Enabled {
+		doc.Enabled = new(false)
+	}
+	return doc
+}
+
+// seconds is a number of seconds as Crewlet reads a duration, and "" for one
+// left unset.
+func seconds(v int32) string {
+	if v == 0 {
+		return ""
+	}
+	return strconv.Itoa(int(v)) + "s"
+}
+
 // dictationDoc is dictation, from the class's spec.dictation. Each field the
 // class leaves unset is left out, so the engine's default stands and a class
 // that says nothing restarts no data pod.
@@ -926,6 +971,7 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 		Coordination: coordinationDoc{Type: "embedded-kv"},
 		Secrets:      keyring,
 		Retention:    retentionDoc{BackupOwner: in.Class.Spec.Retention.BackupOwner},
+		Backup:       backupOf(in.Class),
 		Dictation:    dictationOf(in.Class.Spec.Dictation),
 		Operate:      operate,
 		PlatformMail: mail,
@@ -1300,12 +1346,6 @@ func issuerOf(in *BootstrapInput) (*apiOIDCDoc, error) {
 }
 
 func signInLimits(s v1alpha1.SignInSettings) *apiLimitsDoc {
-	seconds := func(v int32) string {
-		if v == 0 {
-			return ""
-		}
-		return strconv.Itoa(int(v)) + "s"
-	}
 	l := apiLimitsDoc{
 		SecondFactor:       secondFactor(s.SecondFactor),
 		MinPasswordLength:  s.MinPasswordLength,

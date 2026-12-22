@@ -147,7 +147,8 @@ spec:
                   through the operate routes, so it needs spec.operate, and hand each one
                   to the shipper it names, which moves it off the engine's node. Each
                   Company reports how old its newest shipped backup is (status.backup,
-                  BackupCurrent). Unset, the operator takes none.
+                  BackupCurrent). Unset, the operator takes none. Setting or removing it
+                  restarts each company's data pod in a class with no engineBackup.
                 properties:
                   intervalSeconds:
                     description: |-
@@ -1603,6 +1604,50 @@ spec:
                     digest has none'
                   rule: '!has(self.allowVersionOverride) || !self.allowVersionOverride
                     || !self.image.contains(''@'')'
+              engineBackup:
+                description: |-
+                  engineBackup is the schedule each company's data pod backs itself up on,
+                  onto its own data volume. Unset, it does so on Crewlet's defaults, except
+                  in a class whose spec.backup has the operator take the backups: there it
+                  takes none of its own, whose copies could leave the operator's next one no
+                  room. The engine reads it only at start, so a change restarts each
+                  company's data pod.
+                minProperties: 1
+                properties:
+                  enabled:
+                    description: enabled switches the schedule; unset is on. Crewlet's
+                      backup.enabled.
+                    type: boolean
+                  intervalSeconds:
+                    description: |-
+                      intervalSeconds is how old the newest copy may be before the data pod
+                      takes another, from half an hour to twelve hours: half of the 24 hours
+                      past which the engine stops trimming its logs (Crewlet's
+                      stream.tracker_retention.backup_max_age, which the operator leaves at its
+                      default), so one missed run is no late backup. Unset is six hours.
+                      Crewlet's backup.interval.
+                    format: int32
+                    maximum: 43200
+                    minimum: 1800
+                    type: integer
+                  keepDaily:
+                    description: |-
+                      keepDaily is of how many days (UTC), the newest that have a copy, the
+                      last one is kept beside keepLast, from 0 to 366. Unset is 3. Crewlet's
+                      backup.keep_daily.
+                    format: int32
+                    maximum: 366
+                    minimum: 0
+                    type: integer
+                  keepLast:
+                    description: |-
+                      keepLast is how many of the newest copies are kept, from 1 to 100. Unset
+                      is 2. Crewlet's backup.keep_last.
+                    format: int32
+                    maximum: 100
+                    minimum: 1
+                    type: integer
+                type: object
               exposure:
                 default:
                   api:

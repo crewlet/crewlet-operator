@@ -204,7 +204,7 @@ spec:
 |---|---|
 | **Image** | The class's `engine.image`; with `engine.allowVersionOverride`, its tag replaced by the Company's `spec.runtime.version`. |
 | **Command** | `crewlet run -config /etc/crewlet/crewlet.yaml`, the bootstrap Secret's `crewlet.yaml` mounted read-only, readable by the engine's user alone (mode `0440`, group `fsGroup`). |
-| **Storage** | One volume claim per pod (`data-nimbus-data-0`) at `/var/lib/crewlet`, from the class's `data.storage`: the store, the event stream (three quarters of the volume, [sized from the claim](company-document.md#the-data-pods-crewletyaml)), the store's native library cache (`TURSO_GO_CACHE_DIR`), so a restart does not extract it again, and the live output of each harness the engine runs on the pod, in the quarter the event stream leaves ([Harness output](#harness-output)). Beside it, the `scratch` `emptyDir`, of the class's `data.scratchSizeLimit` (10Gi unless set), on the node's disk, holding `/tmp` and `HOME`: what the processes the engine runs write off the data volume and outside a box, a seat's executor run's writes to `/tmp` or the engine's home and the executor sessions Crewlet keeps while each is uploaded among it. And the `sandboxes` `emptyDir` at `/var/lib/crewlet-sandboxes`, of the class's `data.sandboxSizeLimit` (20Gi unless set), on the node's disk: the boxes Crewlet makes on the pod for the seats' executor runs, one for each agent seat of the pod whose run is running and one for each run parked on a person's question, each holding the run's checkout, its harness's home and what it installs and builds. A pod that writes more to either is evicted; neither limit bounds the data volume ([Box storage](#box-storage)). |
+| **Storage** | One volume claim per pod (`data-nimbus-data-0`) at `/var/lib/crewlet`, from the class's `data.storage`: the store, the event stream (three quarters of the volume, [sized from the claim](company-document.md#the-data-pods-crewletyaml)), the store's native library cache (`TURSO_GO_CACHE_DIR`), so a restart does not extract it again, the copies the pod takes of itself ([Backups](#backups)), and the live output of each harness the engine runs on the pod, in the quarter the event stream leaves ([Harness output](#harness-output)). Beside it, the `scratch` `emptyDir`, of the class's `data.scratchSizeLimit` (10Gi unless set), on the node's disk, holding `/tmp` and `HOME`: what the processes the engine runs write off the data volume and outside a box, a seat's executor run's writes to `/tmp` or the engine's home and the executor sessions Crewlet keeps while each is uploaded among it. And the `sandboxes` `emptyDir` at `/var/lib/crewlet-sandboxes`, of the class's `data.sandboxSizeLimit` (20Gi unless set), on the node's disk: the boxes Crewlet makes on the pod for the seats' executor runs, one for each agent seat of the pod whose run is running and one for each run parked on a person's question, each holding the run's checkout, its harness's home and what it installs and builds. A pod that writes more to either is evicted; neither limit bounds the data volume ([Box storage](#box-storage)). |
 | **Environment** | `CREWLET_NODE_ID`, the pod's name; `HOME`; the OpenTelemetry variables when the class sets `telemetry`; then the class's `podTemplate.spec.env` and the Company's `runtime.env`, merged by name. No credential of the engine's own is an environment variable (see [What the engine is given](company-document.md#the-data-pods-crewletyaml)). All of it is the engine's: a stdio tool server the engine starts is handed only the part of it [Crewlet's allowlist](https://github.com/crewlet/crewlet/blob/main/docs/guides/tools-and-mcp.md#what-a-stdio-servers-environment-is) names, the proxy and TLS variables among it, a harness that part and the variables its Crewlet profile passes through, and a box Crewlet makes on the pod (a seat's executor run) that part alone ([Stdio and HTTP](../guides/tool-servers.md#stdio-and-http)). |
 | **Ports** | 8080 (`http`), the API, the dashboard and the probes; 8081 (`public`), the public listener: the webhooks, the telemetry receiver, `/otlp/`, and the tool bridge, `/mcp/`, which a seat's box on the pod itself dials on loopback; 8082 (`artifacts`), the artifact listener, while the company has an artifact origin; and 7422 (`leaf`), the leaf listener seat pods join the event stream through, while the class's `seatPools.policy` is `Allowed`. The headless Service `nimbus-data` names 8080 and 7422; `nimbus-engine` names 8080, 8081 and 8082. A seat pod reads whether its leaf link is moving off that link's own socket, so nothing may terminate TCP on 7422: while the listener is open, the operator leaves 7422 out of a service mesh's inbound capture ([Out of a service mesh's capture](#out-of-a-service-meshs-capture)). |
 | **Probes** | `/health` for startup and liveness, `/ready` for readiness. Startup allows at least the class's `data.startupSeconds`, counted from the container's start, or, unset, 1,963 seconds (2,103 when the class keeps files in S3) plus six seconds per GiB of the data volume. The first figure is every bound the engine puts on a data pod's boot, laid end to end, and no window is shorter: the API refuses a `startupSeconds` below it, and one an older floor admitted, which the API server keeps until the field is written again, gives way to it. Those bounds are its waits for its own broker and store, never for a peer. One of them grows with what the node holds and is left to the second figure, as the recovery is: the claim of each batch of a seat pod's events the node kept and could not settle, 15 s a batch. Each read of a state log's state counts at thirty seconds, and each read of a record at thirty seconds and the time its reply takes to be built and read, at most eleven seconds more for the largest record a log holds: the engine asks one again while the broker answers none, for that long and no longer, so a boot whose broker never answers ends by itself inside the window rather than waiting for the probe to restart it. The second is for what the engine waits out unbounded: it recovers what it holds on the volume before `/health` answers `200`, which takes longer the more it holds, and a pod restarted mid-recovery starts it again. What the company configures does not count: `/health` answers once the recovery is over, and only then does the engine read the company's secrets, start its tool servers and restore its harnesses' logins, while `/ready` answers `503` `starting` until it serves. Liveness allows a minute of failures before a restart, longer than the 45 seconds in which the engine's watchdog ends a wedged process itself. `/health` answers while the engine drains, so liveness never kills a pod finishing its turns. |
@@ -1368,12 +1368,11 @@ spec:
   changing or removing `spec.operate` restarts each company's data pod.
 - **A backup taken through them stays on the data volume**, under
   `/var/lib/crewlet/operate-backups`, a new directory each, and each is a
-  whole copy of the company's store. The engine keeps at most three there
-  and refuses a fourth until one is moved away, and they count against the
-  volume like the store itself: move each off the volume once it is written,
-  as [Backups](#backups) says of every backup, or have the operator take
-  them on a schedule and ship each one ([Scheduled
-  backups](#scheduled-backups)).
+  whole copy of the company's store. The engine deletes none of them: it
+  keeps at most three there and refuses a fourth until one is moved away, and
+  they count against the volume like the store itself. Move each off the
+  volume once it is written, or have the operator take them on a schedule and
+  ship each one ([Scheduled backups](#scheduled-backups)).
 
 Each time the config reconciler reaches the engine, it asks
 `GET /operate/capabilities` with the credential and reports the answer as
@@ -1940,20 +1939,47 @@ engine and admission rely on is in [Box pods](../reference/box-pods.md).
 
 ## Backups
 
-Unless its class sets `spec.backup` ([Scheduled
-backups](#scheduled-backups)), the operator takes no backup, and Crewlet needs
-them for more than recovery:
-it trims every one of its state logs only behind a verified backup younger
-than its `stream.tracker_retention.backup_max_age`, 24 hours by default,
-which the operator leaves as it is
+Each data pod backs itself up. Every six hours the engine writes a verified
+copy of all it holds under
+`/var/lib/crewlet/store/backups/<company>-data-0`, on its data volume, and it
+keeps the newest two and the last of each of the newest three days. The first
+is taken within half an hour of the pod's start.
+
+Crewlet needs them for more than recovery: it trims every one of its state
+logs only behind a verified backup younger than its
+`stream.tracker_retention.backup_max_age`, 24 hours by default, which the
+operator leaves as it is
 ([a company that never backs up never trims](https://github.com/crewlet/crewlet/blob/main/docs/guides/retention.md#a-company-that-never-backs-up-never-trims)).
 Without one the logs grow until they reach the ceilings the data volume is
-sized for, and the engine then refuses ordinary writes. A new company raises the `backup_age` and `trim_blocked` alarms from
-the start, which `EngineHealthy=False Alarms` shows.
+sized for, and the engine then refuses ordinary writes.
 
-Take backups through the engine, which is the only process that can read its
-estate. `crewlet backup` writes a verified copy into a directory on the data
-pod's volume, without stopping the engine. Like every command that reaches a
+**A copy takes only the room the volume has to spare.** The oldest go before
+the volume runs short, and one that doesn't fit is skipped. The engine raises
+`backup_age` once the newest is older than 24 hours, which
+`EngineHealthy=False Alarms` shows, and the data pod's log says why it took
+none: `backup_schedule_skipped`, where `no_room` asks for a larger volume
+([Growing a company's data volume](#growing-a-companys-data-volume)), or
+`backup_schedule_failed`.
+
+**A copy is lost with the volume it is on.** Have the operator move each
+company's backups off its node ([Scheduled backups](#scheduled-backups)), or
+copy one off every day yourself (`kubectl cp`).
+
+The class's `spec.engineBackup` sets the schedule for every company of the
+class, rendered as the data pod's `backup` ([The data pod's
+`crewlet.yaml`](company-document.md#the-data-pods-crewletyaml)). The engine
+reads it only at start, so a change restarts each company's data pod.
+
+| Field | Crewlet's | Unset |
+|---|---|---|
+| `enabled` | `backup.enabled` | on; off in a class that sets `spec.backup` and leaves `spec.engineBackup` out |
+| `intervalSeconds` | `backup.interval` | 21600, six hours; at most 43200, half of the 24 hours the trim waits |
+| `keepLast` | `backup.keep_last` | 2 |
+| `keepDaily` | `backup.keep_daily` | 3 |
+
+To take one now, before an upgrade say, run `crewlet backup`, which writes one
+into a directory on the data pod's volume without stopping the engine. Like
+every command that reaches a
 running node it takes the node's address with `-api` and its token from
 `CREWLET_API_TOKEN` alone, never a flag, so pipe in the access token the
 Company publishes ([Reaching the engine](#reaching-the-engine)); the
@@ -1966,9 +1992,8 @@ kubectl get secret acme-api-access -n acme -o jsonpath='{.data.token}' | base64 
     -config /etc/crewlet/crewlet.yaml -api http://127.0.0.1:8080 -dir "$1"' sh "$dir"
 ```
 
-Run it at least daily. Copy each backup off the volume (`kubectl cp`), since
-one on the volume it protects survives nothing that loses the volume, and
-delete old ones from the volume: they count against its size.
+The engine never deletes a backup you took: delete old ones from the volume,
+since they count against its size.
 
 > **Back up the keyring with the volume.** Back up the `<company>-keyring`
 > Secret with the volume's copies: one opens nothing without the other.
@@ -1981,7 +2006,10 @@ covers what a backup holds and how to restore one.
 A class that grants the operate routes (`spec.operate`, [The operate
 grant](#the-operate-grant)) may have the operator take each company's backups
 on a schedule and hand every one to a shipper of the platform's choosing,
-which moves it off the node:
+which moves it off the node. The data pod then takes none of its own, whose
+copies could leave the next one no room, unless the class sets
+`spec.engineBackup`; so setting or removing `spec.backup` restarts each
+company's data pod.
 
 ```yaml
 spec:
@@ -2105,7 +2133,8 @@ and the condition is what to alert on. A suspended Company takes no backup,
 so its condition turns `Stale` in time. A class that stops setting
 `spec.backup` has the operator delete the Jobs, `<company>-backup` and its
 NetworkPolicy, and drop the condition; the backups already on the volume
-stay there. Each shipper Job counts against the namespace's quota and limits
+stay there, and unless `spec.engineBackup` says otherwise each data pod backs
+itself up again. Each shipper Job counts against the namespace's quota and limits
 beside the engine, so leave room for it (`shipper.resources`).
 
 Back up the `<company>-keyring` Secret too: the shipper ships what the engine

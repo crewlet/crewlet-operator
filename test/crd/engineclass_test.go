@@ -2500,6 +2500,55 @@ func TestEngineClassBackup(t *testing.T) {
 	})
 }
 
+// TestEngineClassEngineBackup covers spec.engineBackup at its bounds: a copy
+// every half hour to twelve hours, 1 to 100 of the newest, the last of up to 366
+// days, and an empty block. TestEngineBackupFollowsTheEngine holds the same
+// shapes to the engine.
+func TestEngineClassEngineBackup(t *testing.T) {
+	own := func(b v1.EngineBackupSettings) func(*v1.EngineClass) {
+		return func(c *v1.EngineClass) { c.Spec.EngineBackup = b }
+	}
+	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
+		{name: "the engine's backups switched off are accepted", mutate: own(v1.EngineBackupSettings{Enabled: new(false)})},
+		{name: "the engine's backups switched on are accepted", mutate: own(v1.EngineBackupSettings{Enabled: new(true)})},
+		{
+			name:   "an hour's interval and a week of copies are accepted",
+			mutate: own(v1.EngineBackupSettings{IntervalSeconds: 3600, KeepLast: 4, KeepDaily: new(int32(7))}),
+		},
+		{name: "no daily copy is accepted", mutate: own(v1.EngineBackupSettings{KeepDaily: new(int32(0))})},
+		{
+			name:   "an interval under half an hour is refused",
+			mutate: own(v1.EngineBackupSettings{IntervalSeconds: 1799}),
+			want:   "spec.engineBackup.intervalSeconds in body should be greater than or equal to 1800",
+		},
+		{
+			name:   "an interval past twelve hours is refused",
+			mutate: own(v1.EngineBackupSettings{IntervalSeconds: 43201}),
+			want:   "spec.engineBackup.intervalSeconds in body should be less than or equal to 43200",
+		},
+		{
+			name:   "a negative keepLast is refused",
+			mutate: own(v1.EngineBackupSettings{KeepLast: -1}),
+			want:   "spec.engineBackup.keepLast in body should be greater than or equal to 1",
+		},
+		{
+			name:   "a keepLast past 100 is refused",
+			mutate: own(v1.EngineBackupSettings{KeepLast: 101}),
+			want:   "spec.engineBackup.keepLast in body should be less than or equal to 100",
+		},
+		{
+			name:   "a negative keepDaily is refused",
+			mutate: own(v1.EngineBackupSettings{KeepDaily: new(int32(-1))}),
+			want:   "spec.engineBackup.keepDaily in body should be greater than or equal to 0",
+		},
+		{
+			name:   "a keepDaily past 366 is refused",
+			mutate: own(v1.EngineBackupSettings{KeepDaily: new(int32(367))}),
+			want:   "spec.engineBackup.keepDaily in body should be less than or equal to 366",
+		},
+	})
+}
+
 // TestEngineClassKeyring holds spec.keyring to a source and, for Vault, an
 // https address and names that each say which company they are for.
 func TestEngineClassKeyring(t *testing.T) {

@@ -365,12 +365,11 @@ const (
 	ConditionConfigApplied = "ConfigApplied"
 
 	// ConditionEngineHealthy reports whether any pod of the engine raises an
-	// alarm (each pod's own table, read off GET /fleet): backup_age and
-	// trim_blocked, which say the engine has no recent verified backup and so
-	// trims none of its logs, are the ones an operator-run company meets
-	// first. It does not count
-	// towards Ready: an engine with an alarm still runs the company, but
-	// one whose logs reach their ceiling refuses ordinary writes.
+	// alarm (each pod's own table, read off GET /fleet), such as backup_age,
+	// which says the engine has no recent verified backup and so trims none of
+	// its logs. It does not count towards Ready: an engine with an alarm still
+	// runs the company, but one whose logs reach their ceiling refuses ordinary
+	// writes.
 	ConditionEngineHealthy = "EngineHealthy"
 
 	// ConditionIdentityClaimed reports whether anybody has joined the

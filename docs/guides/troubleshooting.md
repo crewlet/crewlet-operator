@@ -124,7 +124,7 @@ with your last change yet.
 | | False | `PoolCapacityExceeded` | The Shared pools' replicas alone pass the class's `seatPools.maxPods`; the operator keeps the seat pods as they are and starts none. Lower the replicas. |
 | | False | `Suspended` | The Company is suspended. |
 | `EngineHealthy` | True | `NoAlarms` | No pod of the engine raises an alarm. |
-| | False | `Alarms` | A pod of the engine raises alarms, a data pod or a seat pod; the message says how many on how many pods and names the one standing longest and its pod. `backup_age` and `trim_blocked` mean it has no recent verified backup and trims no log: see [Backups](../concepts/runtime.md#backups). `log_ceiling_short` on the log `executor` means the company's seats outgrow it: see [The executor log is too small for a week of turns](#the-executor-log-is-too-small-for-a-week-of-turns). |
+| | False | `Alarms` | A pod of the engine raises alarms, a data pod or a seat pod; the message says how many on how many pods and names the one standing longest and its pod. `backup_age` means it has no recent verified backup and trims no log: see [Backups](../concepts/runtime.md#backups). `trim_blocked` means something else holds a log's trim, which `crewlet retention status` in the data pod names. `log_ceiling_short` on the log `executor` means the company's seats outgrow it: see [The executor log is too small for a week of turns](#the-executor-log-is-too-small-for-a-week-of-turns). |
 | | Unknown | `AlarmsNotReported` | A pod, named in the message, has not evaluated its alarms yet, or the engine's fleet could not be read. |
 | | Unknown | `OperateReadFailed` | Under a class whose `accessToken` is `None`, a read through the operate routes failed; the message names the route and the status it answered. See `OperateUnserved` below. |
 | `IdentityClaimed` | True | `PersonEnrolled` | A person has joined the company. Not part of `Ready`. |
@@ -1071,8 +1071,8 @@ kubectl logs acme-data-0 -n acme | grep -E 'harness_bundle_(restore_failed|withh
   together, in one room of 481 MiB a pod, and rebuilds the SQLite stores
   they keep in another of 800 MiB, which the 1361Mi minimum holds: an eviction at a
   limit near the minimum is the rest, the processes' files or the
-  temporary files a data pod's store writes as it copies itself for a
-  snapshot, which grow with the store. A run's session Crewlet found no room
+  temporary files a data pod's store writes as it copies itself, for each
+  backup or snapshot, which grow with the store. A run's session Crewlet found no room
   for within a minute is not kept, logged as `executor_session_not_kept`
   naming the room, and the turn's next run says it did not continue it,
   `no_spool_room`, counted in `crewlet.executor.session.not_continued`
@@ -1151,8 +1151,8 @@ engine raises `log_ceiling_short` on its executor log: at the rate the
 company's seats recorded their sessions over the last day, the log's byte
 ceiling holds less than the seven days of records the engine's trim always
 keeps, so the log fills however the trim runs. The condition's message names
-only the alarm standing longest and its pod, which on a new company is
-`backup_age` on a data pod, so read the data pod's log for this one: an `alarm_raised` line with the alarm
+only the alarm standing longest and its pod, so read the data pod's log for
+this one: an `alarm_raised` line with the alarm
 `log_ceiling_short` and the domain `executor`, whose `detail` is the
 measurement. The `remedy` beside it is the engine's own, which a company the
 operator runs cannot take (below).

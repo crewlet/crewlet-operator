@@ -1944,9 +1944,19 @@ type EngineClassSpec struct {
 	// through the operate routes, so it needs spec.operate, and hand each one
 	// to the shipper it names, which moves it off the engine's node. Each
 	// Company reports how old its newest shipped backup is (status.backup,
-	// BackupCurrent). Unset, the operator takes none.
+	// BackupCurrent). Unset, the operator takes none. Setting or removing it
+	// restarts each company's data pod in a class with no engineBackup.
 	// +optional
 	Backup BackupSettings `json:"backup,omitzero"`
+
+	// engineBackup is the schedule each company's data pod backs itself up on,
+	// onto its own data volume. Unset, it does so on Crewlet's defaults, except
+	// in a class whose spec.backup has the operator take the backups: there it
+	// takes none of its own, whose copies could leave the operator's next one no
+	// room. The engine reads it only at start, so a change restarts each
+	// company's data pod.
+	// +optional
+	EngineBackup EngineBackupSettings `json:"engineBackup,omitzero"`
 }
 
 // KeyringSource is where a company's engine keyring is kept.

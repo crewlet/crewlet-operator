@@ -135,8 +135,8 @@ synthesised one, so drift against the running revision stays clean. Once it
 has a member, a seat with no `default` chain runs on it rather than the head
 of `llm_order`. A fleet with no members is valid: a seat or Ask Crewlet on it
 waits until one joins, and the engine says so as an advisory. Crewlet holds a
-fleet's members to one model class on one harness in the dry run before every
-apply, reported on the Company.
+fleet's members to one harness in the dry run before every apply, reported on
+the Company.
 
 The Company's `spec.assistant` becomes Crewlet's `assistant` block, its
 `model` naming one provider by its key exactly as a seat's chain does; unset,
@@ -428,6 +428,15 @@ grant](https://github.com/crewlet/crewlet/blob/main/docs/guides/operate.md)):
 `/var/lib/crewlet/operate-backups`, on the data volume. A class without it
 renders no block, and the engine serves no operate route ([The operate
 grant](runtime.md#the-operate-grant)).
+
+The schedule the engine backs itself up on is the class's too
+(`spec.engineBackup`), rendered as `backup`: `intervalSeconds` is `interval`, a
+duration in seconds (`interval: 21600s`), and `keepLast` and `keepDaily` are
+`keep_last` and `keep_daily`, as written. `enabled: false` is written; `true`,
+the default, and every field left unset are left out. A class that sets
+`spec.backup` and leaves `spec.engineBackup` out renders `enabled: false`: the
+operator's backups take the place of the engine's own
+([Backups](runtime.md#backups)).
 
 Platform mail is the class's too (`spec.platformMail`), rendered as
 `platform_mail`: `url` is the class's `url`, `key_id` the id of the

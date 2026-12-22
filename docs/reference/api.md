@@ -1426,7 +1426,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `order` _[LLMProviderReference](#llmproviderreference) array_ | order is the providers' precedence. A seat with no default chain runs<br />on the first provider here, and on it alone, while default-fleet has<br />no member: Crewlet tries no other provider of the order when its keys<br />are all cooling down, so give a seat a chain or a fleet for a fallback. The providers the order leaves out follow<br />it: the company's LLMProviders by name, then the platform providers by<br />name. Crewlet's providers.llm_order. |  | MaxItems: 32 <br />Optional: \{\} <br /> |
-| `fleets` _[LLMFleet](#llmfleet) array_ | fleets are named sets of model providers of one model class on one<br />harness. A seat's chain or the assistant's model naming one runs on<br />whichever member has room for each new piece of work, Crewlet<br />balancing them on their usage. default-fleet exists without being<br />listed, with no members; list it to give it some. A fleet with no<br />members is valid: what runs on it waits until one joins. Crewlet's<br />providers.llm_fleets. |  | MaxItems: 32 <br />Optional: \{\} <br /> |
+| `fleets` _[LLMFleet](#llmfleet) array_ | fleets are named sets of model providers on one harness. A seat's<br />chain or the assistant's model naming one runs on whichever member<br />has room for each new piece of work, Crewlet balancing them on their<br />usage. default-fleet exists without being listed, with no members;<br />list it to give it some. A fleet with no members is valid: what runs<br />on it waits until one joins. Crewlet's providers.llm_fleets. |  | MaxItems: 32 <br />Optional: \{\} <br /> |
 | `usePlatformProviders` _boolean_ | usePlatformProviders adds the EngineClass's platformLLMProviders to the<br />company, so seats can run on models the platform provides. Their keys<br />are pushed into the company's engine, where the tenant can read them<br />(see the class's platformLLMProviders). |  | Optional: \{\} <br /> |
 
 
@@ -2099,6 +2099,32 @@ _Appears in:_
 | `maxBatchTokens` _integer_ | maxBatchTokens is the most tokens one request may carry, summed over<br />its inputs. Unset takes the model's documented limit; it may only<br />lower it. |  | Minimum: 1 <br />Optional: \{\} <br /> |
 
 
+#### EngineBackupSettings
+
+
+
+EngineBackupSettings is the schedule each company's data pod backs itself up
+on: Crewlet's Tier A `backup`. The engine writes each copy, verified, on the
+data volume, under /var/lib/crewlet/store/backups. That keeps its logs trimmed
+and gives the company something to go back to, and is lost with the volume,
+which spec.backup moves backups off. The oldest copies go before the volume
+runs short, and one it has no room for is skipped. Each field left unset takes
+Crewlet's default.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [EngineClassSpec](#engineclassspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `enabled` _boolean_ | enabled switches the schedule; unset is on. Crewlet's backup.enabled. |  | Optional: \{\} <br /> |
+| `intervalSeconds` _integer_ | intervalSeconds is how old the newest copy may be before the data pod<br />takes another, from half an hour to twelve hours: half of the 24 hours<br />past which the engine stops trimming its logs (Crewlet's<br />stream.tracker_retention.backup_max_age, which the operator leaves at its<br />default), so one missed run is no late backup. Unset is six hours.<br />Crewlet's backup.interval. |  | Maximum: 43200 <br />Minimum: 1800 <br />Optional: \{\} <br /> |
+| `keepLast` _integer_ | keepLast is how many of the newest copies are kept, from 1 to 100. Unset<br />is 2. Crewlet's backup.keep_last. |  | Maximum: 100 <br />Minimum: 1 <br />Optional: \{\} <br /> |
+| `keepDaily` _integer_ | keepDaily is of how many days (UTC), the newest that have a copy, the<br />last one is kept beside keepLast, from 0 to 366. Unset is 3. Crewlet's<br />backup.keep_daily. |  | Maximum: 366 <br />Minimum: 0 <br />Optional: \{\} <br /> |
+
+
 #### EngineClass
 
 
@@ -2170,7 +2196,8 @@ _Appears in:_
 | `operate` _[OperateSettings](#operatesettings)_ | operate grants the operator each company engine's operate routes:<br />Crewlet's Tier A operate block. Unset, the engine serves no operate<br />route. The engine reads it only at start, so a change restarts each<br />company's data pod. |  | Optional: \{\} <br /> |
 | `accessToken` _[AccessTokenPolicy](#accesstokenpolicy)_ | accessToken is whether each company's engine gets a token for its<br />consumers beside the operator's own: Publish, the default, mints one<br />and publishes it with the API's address in the Secret the Company's<br />status.apiAccessSecretRef names; None mints and publishes none, so no<br />bearer token but the operator's opens the engine's API, and the<br />company's first person comes from its founder seed (spec.founder).<br />The operator then reads each engine's health, fleet and integrations<br />through the operate routes, so None needs spec.operate. Crewlet's<br />api.auth.tokens. A change restarts each company's data pod. | Publish | Enum: [Publish None] <br />Optional: \{\} <br /> |
 | `keyring` _[KeyringSettings](#keyringsettings)_ | keyring is where each company's engine keyring is kept. Unset, or<br />source Secret, it is the Secret <company>-keyring holding the keys,<br />which the operator renders into the engine's crewlet.yaml (Crewlet's<br />secrets.keys). Source Vault keeps each key only as Vault transit<br />ciphertext, which the engine unwraps at start (Crewlet's<br />secrets.vault). The engine reads it only at start, so a change<br />restarts each company's pods. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-| `backup` _[BackupSettings](#backupsettings)_ | backup has the operator take each company's backups on a schedule<br />through the operate routes, so it needs spec.operate, and hand each one<br />to the shipper it names, which moves it off the engine's node. Each<br />Company reports how old its newest shipped backup is (status.backup,<br />BackupCurrent). Unset, the operator takes none. |  | Optional: \{\} <br /> |
+| `backup` _[BackupSettings](#backupsettings)_ | backup has the operator take each company's backups on a schedule<br />through the operate routes, so it needs spec.operate, and hand each one<br />to the shipper it names, which moves it off the engine's node. Each<br />Company reports how old its newest shipped backup is (status.backup,<br />BackupCurrent). Unset, the operator takes none. Setting or removing it<br />restarts each company's data pod in a class with no engineBackup. |  | Optional: \{\} <br /> |
+| `engineBackup` _[EngineBackupSettings](#enginebackupsettings)_ | engineBackup is the schedule each company's data pod backs itself up on,<br />onto its own data volume. Unset, it does so on Crewlet's defaults, except<br />in a class whose spec.backup has the operator take the backups: there it<br />takes none of its own, whose copies could leave the operator's next one no<br />room. The engine reads it only at start, so a change restarts each<br />company's data pod. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 
 
 #### EngineClassStatus
@@ -3841,7 +3868,7 @@ _Appears in:_
 | `name` _string_ | name is the fleet's key, which a reference of kind LLMFleet names. It<br />never changes: rename a fleet with displayName. The key under<br />Crewlet's providers.llm_fleets. |  | MaxLength: 63 <br />MinLength: 1 <br />Pattern: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$` <br />Required: \{\} <br /> |
 | `displayName` _string_ | displayName is what a person reads; unset, the name. Crewlet's `name`. |  | MaxLength: 60 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `strategy` _[LLMFleetStrategy](#llmfleetstrategy)_ | strategy is how new work is spread across the members; unset,<br />Balanced. Crewlet's `strategy`. |  | Enum: [Balanced Sequential] <br />Optional: \{\} <br /> |
-| `members` _[LLMProviderReference](#llmproviderreference) array_ | members are the providers the fleet runs on, of one model class on one<br />harness, which Crewlet's dry run holds them to; their order is the<br />Sequential order. Crewlet's `members`. |  | MaxItems: 32 <br />Optional: \{\} <br /> |
+| `members` _[LLMProviderReference](#llmproviderreference) array_ | members are the providers the fleet runs on, all on one harness, which<br />Crewlet's dry run holds them to; their models may differ, and any seat<br />on the fleet may run on any of them. Their order is the Sequential<br />order. Crewlet's `members`. |  | MaxItems: 32 <br />Optional: \{\} <br /> |
 | `thresholdPoints` _integer_ | thresholdPoints is how many points of usage above the least used<br />member a seat's work may stay on the member it last ran on, for its<br />cache; unset, 5. Crewlet's `threshold_points`. |  | Maximum: 50 <br />Minimum: 1 <br />Optional: \{\} <br /> |
 
 
