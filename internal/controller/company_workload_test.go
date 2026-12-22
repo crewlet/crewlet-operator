@@ -29,7 +29,7 @@ import (
 // server's ratcheting keeps, gives way to them.
 func TestDataPodStartupSeconds(t *testing.T) {
 	t.Parallel()
-	const nats, s3 = 1922, 2062
+	const nats, s3 = 1963, 2103
 	// day is the most GiB whose recovery and the boot's bounds fit in a day.
 	const day = (maxStartupSeconds - nats) / 6
 	classWith := func(seconds int32, backend crewletaiv1alpha1.ObjectBackend) *crewletaiv1alpha1.EngineClass {
@@ -112,7 +112,7 @@ func TestDataPodBootCountsTheEnginesStateLogs(t *testing.T) {
 // of a period more.
 func TestStartupFailureThreshold(t *testing.T) {
 	t.Parallel()
-	for _, seconds := range []int32{1259, 1316, 1647, 1648, 1650, 1651, 1742, 1743, 1787, 1882, 1274, 1331, 1852, 1922, 1992, 2062, maxStartupSeconds - 1, maxStartupSeconds} {
+	for _, seconds := range []int32{1259, 1316, 1647, 1648, 1650, 1651, 1742, 1743, 1787, 1882, 1274, 1331, 1852, 1992, 1893, 2033, 1922, 2062, 1963, 2103, maxStartupSeconds - 1, maxStartupSeconds} {
 		threshold := startupFailureThreshold(seconds)
 		if window := (threshold - 1) * probePeriodSeconds; window < seconds || window >= seconds+probePeriodSeconds {
 			t.Errorf("startupFailureThreshold(%d) = %d, a window of %ds after the first probe", seconds, threshold, window)
