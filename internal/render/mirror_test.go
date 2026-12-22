@@ -1600,9 +1600,10 @@ const (
 	// running configuration dropped meanwhile resolves to nothing. newExecutorRun
 	// split into what the entry alone decides and newExecutorEnv, the
 	// environment, and boxHolds holds what sandboxMCP asked of each server
-	// before it resolved it. No layer, precedence, optional key or server the
+	// before it resolved it. The run signs in under its providers.llm entry as
+	// the running company has it (entryNow). No layer, precedence, optional key or server the
 	// operator renders for moves.
-	launchValuesRead = "v0.1.1-0.20261222174850-08d8496b86d2"
+	launchValuesRead = "v0.1.1-0.20261222204124-e67c06b01f29"
 	// nodeMachineRead is crewlet/crewlet#3097's engine, where every node measures
 	// the machine it runs on and one function measures a volume's free space for
 	// all of the engine (machine.FreeBytes). openObjects and ceilingsFor call it
@@ -2696,7 +2697,7 @@ var mirrored = []mirror{
 			"seat's trusts in repositories' own config for the member's harness (unread where the read fails, so it " +
 			"loads none), hands it the entry's workflows, and names a Copilot run its repositories' GitHub " +
 			"mirrors (none for one the seat may not read)",
-		digest: "69e7d027537783bac57017f9c66b983634276ce214efcc29584240fd8f4b8050",
+		digest: "d4ebe67a2ac83df9a02bb645a55048199e1742ceb45436a63ea8b16106c5c2bb",
 		read:   launchValuesRead,
 	},
 	{
@@ -2704,8 +2705,18 @@ var mirrored = []mirror{
 		against: append([]string{renderCompanyGo, configOptionalGo}, executorBox...),
 		decides: "a run starts without a value of its environment that resolves to nothing, and without a credential " +
 			"not issued within the read's one deadline, each logged, as is an integration credential withheld from a " +
-			"name the harness signs in by",
-		digest: "469bccf891d3aea26650e50ec829a793ec3b467238508e6d75a76d5e480dc6df",
+			"name the harness signs in by, and signs in under its providers.llm entry as entryNow answers it",
+		digest: "d3d9c12b1b9ecc8a9d57c53bb29f96db24dc4c4cf4d8f6fe98f2c0b5db5e93f4",
+		read:   launchValuesRead,
+	},
+	{
+		file: launchValuesGo, name: "entryNow",
+		against: append([]string{renderCompanyGo, configOptionalGo}, executorBox...),
+		decides: "a run signs in under its providers.llm entry as the running configuration has it once the launch " +
+			"has waited, so a key changed meanwhile is the new one; an entry taken out, or changed to another " +
+			"harness, sign-in or route, ends a turn's first launch before its box, and a resumed turn's goes on " +
+			"under the entry its turn had",
+		digest: "0e67f5ea91d2bb7ac50399205ffb91da17dbf4f2865677f0b785f407332027e3",
 		read:   launchValuesRead,
 	},
 	{
@@ -2714,7 +2725,7 @@ var mirrored = []mirror{
 		decides: "a launch reads the names its own revision gives the run, each at the value it holds once the " +
 			"launch's waits are over, and one the seat's running configuration no longer names resolves to nothing, " +
 			"so what a Seat stops naming is withheld from a run still waiting to start",
-		digest: "b42145d9807c0d623e749ea73705512f7acbfb187b60fb41f0decebcc7f752a1",
+		digest: "30c98be76356d3e70111d8b50bfc42e7f3ab8f56475d377d0e63a4b77cfec470",
 		read:   launchValuesRead,
 	},
 	{
