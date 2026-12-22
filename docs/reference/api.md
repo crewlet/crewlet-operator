@@ -2099,6 +2099,32 @@ _Appears in:_
 | `maxBatchTokens` _integer_ | maxBatchTokens is the most tokens one request may carry, summed over<br />its inputs. Unset takes the model's documented limit; it may only<br />lower it. |  | Minimum: 1 <br />Optional: \{\} <br /> |
 
 
+#### EngineBackupSettings
+
+
+
+EngineBackupSettings is the schedule each company's data pod backs itself up
+on: Crewlet's Tier A `backup`. The engine writes each copy, verified, on the
+data volume, under /var/lib/crewlet/store/backups. That keeps its logs trimmed
+and gives the company something to go back to, and is lost with the volume,
+which spec.backup moves backups off. The oldest copies go before the volume
+runs short, and one it has no room for is skipped. Each field left unset takes
+Crewlet's default.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [EngineClassSpec](#engineclassspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `enabled` _boolean_ | enabled switches the schedule; unset is on. Crewlet's backup.enabled. |  | Optional: \{\} <br /> |
+| `intervalSeconds` _integer_ | intervalSeconds is how old the newest copy may be before the data pod<br />takes another, from half an hour to twelve hours: half of the 24 hours<br />past which the engine stops trimming its logs (Crewlet's<br />stream.tracker_retention.backup_max_age, which the operator leaves at its<br />default), so one missed run is no late backup. Unset is six hours.<br />Crewlet's backup.interval. |  | Maximum: 43200 <br />Minimum: 1800 <br />Optional: \{\} <br /> |
+| `keepLast` _integer_ | keepLast is how many of the newest copies are kept, from 1 to 100. Unset<br />is 2. Crewlet's backup.keep_last. |  | Maximum: 100 <br />Minimum: 1 <br />Optional: \{\} <br /> |
+| `keepDaily` _integer_ | keepDaily is of how many days (UTC), the newest that have a copy, the<br />last one is kept beside keepLast, from 0 to 366. Unset is 3. Crewlet's<br />backup.keep_daily. |  | Maximum: 366 <br />Minimum: 0 <br />Optional: \{\} <br /> |
+
+
 #### EngineClass
 
 
@@ -2170,7 +2196,8 @@ _Appears in:_
 | `operate` _[OperateSettings](#operatesettings)_ | operate grants the operator each company engine's operate routes:<br />Crewlet's Tier A operate block. Unset, the engine serves no operate<br />route. The engine reads it only at start, so a change restarts each<br />company's data pod. |  | Optional: \{\} <br /> |
 | `accessToken` _[AccessTokenPolicy](#accesstokenpolicy)_ | accessToken is whether each company's engine gets a token for its<br />consumers beside the operator's own: Publish, the default, mints one<br />and publishes it with the API's address in the Secret the Company's<br />status.apiAccessSecretRef names; None mints and publishes none, so no<br />bearer token but the operator's opens the engine's API, and the<br />company's first person comes from its founder seed (spec.founder).<br />The operator then reads each engine's health, fleet and integrations<br />through the operate routes, so None needs spec.operate. Crewlet's<br />api.auth.tokens. A change restarts each company's data pod. | Publish | Enum: [Publish None] <br />Optional: \{\} <br /> |
 | `keyring` _[KeyringSettings](#keyringsettings)_ | keyring is where each company's engine keyring is kept. Unset, or<br />source Secret, it is the Secret <company>-keyring holding the keys,<br />which the operator renders into the engine's crewlet.yaml (Crewlet's<br />secrets.keys). Source Vault keeps each key only as Vault transit<br />ciphertext, which the engine unwraps at start (Crewlet's<br />secrets.vault). The engine reads it only at start, so a change<br />restarts each company's pods. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-| `backup` _[BackupSettings](#backupsettings)_ | backup has the operator take each company's backups on a schedule<br />through the operate routes, so it needs spec.operate, and hand each one<br />to the shipper it names, which moves it off the engine's node. Each<br />Company reports how old its newest shipped backup is (status.backup,<br />BackupCurrent). Unset, the operator takes none. |  | Optional: \{\} <br /> |
+| `backup` _[BackupSettings](#backupsettings)_ | backup has the operator take each company's backups on a schedule<br />through the operate routes, so it needs spec.operate, and hand each one<br />to the shipper it names, which moves it off the engine's node. Each<br />Company reports how old its newest shipped backup is (status.backup,<br />BackupCurrent). Unset, the operator takes none. Setting or removing it<br />restarts each company's data pod in a class with no engineBackup. |  | Optional: \{\} <br /> |
+| `engineBackup` _[EngineBackupSettings](#enginebackupsettings)_ | engineBackup is the schedule each company's data pod backs itself up on,<br />onto its own data volume. Unset, it does so on Crewlet's defaults, except<br />in a class whose spec.backup has the operator take the backups: there it<br />takes none of its own, whose copies could leave the operator's next one no<br />room. The engine reads it only at start, so a change restarts each<br />company's data pod. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 
 
 #### EngineClassStatus

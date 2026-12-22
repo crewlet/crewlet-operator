@@ -2393,10 +2393,14 @@ func engineHealthy(fleet *engine.Fleet, err error) *metav1.Condition {
 		c.Status, c.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonAlarms
 		c.Message = fmt.Sprintf("The engine raises %d alarm(s) on %d node(s); %s on %s has stood longest.",
 			count, len(firing), worst.Kind, worstNode)
-		if worst.Kind == alarmBackupAge || worst.Kind == alarmTrimBlocked {
+		switch worst.Kind {
+		case alarmBackupAge:
 			c.Message += " The engine trims its logs only behind a recent verified backup, and refuses " +
-				"ordinary writes once a log reaches its ceiling: take one with `crewlet backup` in the data pod " +
-				"(docs/concepts/runtime.md, \"Backups\")."
+				"ordinary writes once a log reaches its ceiling: take one with `crewlet backup` in the data pod, " +
+				"and read in its log why it took none of its own (docs/concepts/runtime.md, \"Backups\")."
+		case alarmTrimBlocked:
+			c.Message += " Something holds the trim of a log, which refuses ordinary writes once it reaches its " +
+				"ceiling: `crewlet retention status` in the data pod names what."
 		}
 	case len(nodes) == 0 || len(silent) > 0:
 		c.Status, c.Reason = metav1.ConditionUnknown, crewletaiv1alpha1.ReasonAlarmsNotReported
@@ -2618,8 +2622,8 @@ func seatList(seats []string) string {
 	return list
 }
 
-// The engine's alarms about backups, which every operator-run company
-// raises until a backup is taken.
+// The engine's alarms about its logs' trim: no recent backup, which every log's
+// trim waits behind, and a trim held by anything else.
 const (
 	alarmBackupAge   = "backup_age"
 	alarmTrimBlocked = "trim_blocked"
