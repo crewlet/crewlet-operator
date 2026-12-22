@@ -9,7 +9,8 @@ land it.
 Prerequisites: **Go** (the version `go.mod` names; with the default
 `GOTOOLCHAIN=auto` the go command fetches it for you), **Docker** (28 or
 newer for `make test-e2e`), **make**,
-**git** and **curl**. That is the whole list. Every other tool — controller-gen,
+**git**, **curl** and **python3** (`scripts/check-signed.sh`, which `make test`
+runs). That is the whole list. Every other tool — controller-gen,
 kustomize, setup-envtest and the Kubernetes test binaries, golangci-lint,
 kind, kubectl, helm, kubebuilder and crd-ref-docs — is pinned in the
 [`Makefile`](Makefile) and installed into `bin/` the first time a target needs

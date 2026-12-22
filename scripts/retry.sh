@@ -4,14 +4,16 @@
 #
 #   scripts/retry.sh <command> [args...]
 #
-# For a command of publish.yml's that reads what was pushed a moment before.
-# The registry can still answer "not found" then, so the command is run up to
-# five times, five seconds apart, which is 20 seconds for the registry to show
-# what it took. Every command given to it must be safe to repeat.
+# For a command of a publishing workflow's that reads what was pushed a moment
+# before. The registry can still answer "not found" then, so the command is run
+# up to five times, five seconds apart, which is 20 seconds for the registry to
+# show what it took. Every command given to it must be safe to repeat.
 #
 # Only the run that succeeds has its output passed on, so a caller reading a
 # digest there reads no failed run's. A failed run is one line on stderr, and
 # the last one an error annotation, which ends at the first newline.
+#
+# crewlet/crewlet and crewlet/crewlet-operator hold this same file: change both.
 set -euo pipefail
 
 if [ "$#" -eq 0 ]; then
