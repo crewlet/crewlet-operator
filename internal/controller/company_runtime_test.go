@@ -2755,7 +2755,7 @@ var _ = Describe("Company runtime", func() {
 		s3Class := func(c *crewletaiv1alpha1.EngineClass) {
 			c.Spec.Objects = crewletaiv1alpha1.ObjectSettings{
 				Backend: crewletaiv1alpha1.ObjectBackendS3,
-				S3: crewletaiv1alpha1.S3ObjectSettings{
+				S3: crewletaiv1alpha1.S3BucketSettings{
 					Region: "eu-central-1", Bucket: "tenants",
 				},
 			}
@@ -2778,7 +2778,7 @@ var _ = Describe("Company runtime", func() {
 			class := newClass(func(c *crewletaiv1alpha1.EngineClass) {
 				c.Spec.Objects = crewletaiv1alpha1.ObjectSettings{
 					Backend: crewletaiv1alpha1.ObjectBackendS3,
-					S3:      crewletaiv1alpha1.S3ObjectSettings{Region: "eu-central-1", Bucket: "tenants"},
+					S3:      crewletaiv1alpha1.S3BucketSettings{Region: "eu-central-1", Bucket: "tenants"},
 				}
 			})
 			const referring = "s3${HOSTNAME}cr3t"

@@ -190,7 +190,7 @@ func TestS3SettingsFollowTheEngine(t *testing.T) {
 				t.Fatal(err)
 			}
 			endpoint := strings.NewReplacer("{bucket}", recorderHost, "{loopback}", bucket.addr(), "{port}", port)
-			settings := v1.S3ObjectSettings{
+			settings := v1.S3BucketSettings{
 				Region: shape.region, Bucket: shape.bucket, Endpoint: endpoint.Replace(shape.endpoint),
 			}
 			if shape.pathStyle {
@@ -473,7 +473,7 @@ func TestS3PrefixBoundFollowsTheEngine(t *testing.T) {
 	for i, shape := range shapes {
 		t.Run(shape.name, func(t *testing.T) {
 			class := engineClass("", fmt.Sprintf("%s-s3-prefix-%02d", prefix, i))
-			class.Spec.Objects = v1.ObjectSettings{Backend: v1.ObjectBackendS3, S3: v1.S3ObjectSettings{
+			class.Spec.Objects = v1.ObjectSettings{Backend: v1.ObjectBackendS3, S3: v1.S3BucketSettings{
 				Region: tenantsRegion, Bucket: tenantsBucket, Prefix: shape.template,
 			}}
 			in := bootstrapInput()

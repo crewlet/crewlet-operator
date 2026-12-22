@@ -551,7 +551,7 @@ const (
 	ObjectBackendS3 ObjectBackend = "S3"
 )
 
-// S3ObjectSettings is the S3-compatible bucket a class's companies keep their
+// S3BucketSettings is the S3-compatible bucket a class's companies keep their
 // files in. Each field maps onto the same-named field of Crewlet's
 // store.objects.s3.
 //
@@ -570,7 +570,7 @@ const (
 // +kubebuilder:validation:XValidation:rule="!has(self.region) || (has(self.pathStyle) && self.pathStyle) || !self.region.contains('.')",message="region may not hold a '.' unless pathStyle is true: Crewlet's S3 client names the bucket's host after the region, and refuses at start a region holding a '.' wherever it addresses the bucket by host name; name the region without one, such as eu-central-1, or set pathStyle to true"
 // +kubebuilder:validation:XValidation:rule="!has(self.region) || !has(self.endpoint) || !(self.region.contains('fips-') || self.region.contains('-fips'))",message="region names a FIPS endpoint (fips- or -fips in it), which Crewlet's S3 client refuses at start beside a custom endpoint: leave the endpoint out to reach Amazon S3's FIPS endpoint for the region, or name the region without fips"
 // +kubebuilder:validation:XValidation:rule="!has(self.region) || has(self.endpoint) || !(self.region.contains('fips-') || self.region.contains('-fips')) || !self.region.trim().replace('-fips-', '-').replace('fips-', \"\").replace('-fips', \"\").matches('^cn-[0-9A-Za-z_]+-[0-9]+$')",message="region names a FIPS endpoint in Amazon's China regions, which have none, and Crewlet's S3 client refuses it at start: name the region without fips, such as cn-north-1"
-type S3ObjectSettings struct {
+type S3BucketSettings struct {
 	// endpoint is the S3 API's base URL. Unset is Amazon S3's own endpoint
 	// for the region. Crewlet refuses at start an endpoint that names no
 	// host, one with a query, and one whose host is not a name, an IPv4
@@ -684,7 +684,7 @@ type ObjectSettings struct {
 
 	// s3 is the bucket, for backend S3.
 	// +optional
-	S3 S3ObjectSettings `json:"s3,omitzero"`
+	S3 S3BucketSettings `json:"s3,omitzero"`
 }
 
 // GatewayParentReference names a Gateway API Gateway (or one listener of it)

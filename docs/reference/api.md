@@ -4974,7 +4974,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `backend` _[ObjectBackend](#objectbackend)_ | backend is where files are kept. Changing it does not move existing<br />files. | NATS | Enum: [NATS S3] <br />Optional: \{\} <br /> |
-| `s3` _[S3ObjectSettings](#s3objectsettings)_ | s3 is the bucket, for backend S3. |  | Optional: \{\} <br /> |
+| `s3` _[S3BucketSettings](#s3bucketsettings)_ | s3 is the bucket, for backend S3. |  | Optional: \{\} <br /> |
 
 
 #### OperateSettings
@@ -5281,11 +5281,11 @@ _Appears in:_
 | `Auto` | RunConcurrencyAuto has the seat decide, while one of its runs works,<br />whether to take each new piece of work on now.<br /> |
 
 
-#### S3ObjectSettings
+#### S3BucketSettings
 
 
 
-S3ObjectSettings is the S3-compatible bucket a class's companies keep their
+S3BucketSettings is the S3-compatible bucket a class's companies keep their
 files in. Each field maps onto the same-named field of Crewlet's
 store.objects.s3.
 
