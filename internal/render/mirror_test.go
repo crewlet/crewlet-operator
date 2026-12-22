@@ -1622,19 +1622,24 @@ const (
 	// it are as they were, and nothing more is asked of the broker, so no
 	// window moves.
 	joinAnswerRead = "v0.1.1-0.20261222084739-b615d31a39dc"
-	// roundStepsRead is crewlet/crewlet#2977's engine, read on the same main
-	// (b615d31a39), where a run's failed and repeated steps go to its round's
-	// reviewer: (*Coordinator).carryOnLost keeps a lost job's on the run's
-	// record with those of the round's earlier jobs (withSteps). It moved by
-	// that alone: what it decides is unchanged.
-	roundStepsRead = joinAnswerRead
+	// runFinishingRead is crewlet/crewlet#2865's engine, read on main
+	// (500031e898), where a harness's own passes after a turn run on in the box
+	// while the turn resumes on its answer. (*Coordinator).carryOnLost records a
+	// lost job's charge as one mark (run.Charge) in place of three fields, and
+	// moved by that alone. (*Waiter).goneAfter also records lost the passes still
+	// running in a box on a pod gone for the host grace, and announces again an
+	// end recorded before the pod went, told when the runs it judges were
+	// listed. No grace, box or count the operator renders moves.
+	runFinishingRead = "v0.1.1-0.20261222113734-500031e898cd"
 	// launchMemoryRead is crewlet/crewlet#3073's engine, where
 	// (*agentLauncher).launch hands the coordinator a read of the seat's
-	// harness memory in place of the memory itself, made once the run's box is
-	// ready and its turn's previous job collected, so the run starts from what
-	// that job saved. A failed read still hands none, and nothing the operator
-	// renders, calls or runs moves.
-	launchMemoryRead = "v0.1.1-0.20261222121351-86b4696f9e8c"
+	// harness memory and one of its trusts in repositories' own config in place
+	// of the two themselves, each made once the run's box is ready and its
+	// turn's previous job is over, so the run starts from what that job saved
+	// and from the trusts as they are then. A failed read still hands no memory
+	// and loads no repository's config, and nothing the operator renders, calls
+	// or runs moves.
+	launchMemoryRead = "v0.1.1-0.20261222131855-4bf14dd19abf"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2700,12 +2705,12 @@ var mirrored = []mirror{
 			"a value of its environment that resolves to nothing, seeds the box with the picked member's login " +
 			"whatever the run's environment signs in, records the providers.llm entry the run runs under, which " +
 			"a carried session continues only under unless its harness resumes on its launch's route, hands its " +
-			"run the verdict on a session it does not continue and the seat's own harness memory as the " +
-			"executor log keeps it once the turn's previous job is over (none where the read fails), hands it " +
-			"the entry's workflows and the seat's trusts in repositories' own config for the member's harness (unread where " +
-			"the read fails, so it loads none), names a Copilot run its repositories' GitHub mirrors (none for one the seat may not " +
+			"run the verdict on a session it does not continue and, each read once the turn's previous job is " +
+			"over, the seat's own harness memory as the executor log keeps it (none where the read fails) and the " +
+			"seat's trusts in repositories' own config for the member's harness (unread where the read fails, so it " +
+			"loads none), hands it the entry's workflows, names a Copilot run its repositories' GitHub mirrors (none for one the seat may not " +
 			"read), and logs an integration credential withheld from a name the harness signs in by",
-		digest: "f76b07da0fb1d244a2d8180fb47714ecd84dc28ebeeac7fcc498132730c50651",
+		digest: "fd31bc4789190efb758f09cfc00c49d41e2ae8ce1d376e28a936df11ae51e7a0",
 		read:   launchMemoryRead,
 	},
 	{
@@ -2911,8 +2916,8 @@ var mirrored = []mirror{
 			"of a job as it worked or as its pod drained, where it saved one, else the session the " +
 			"turn's conversation's last turn left where the turn has kept none of its own and its first launch " +
 			"was handed one, and a fresh session otherwise",
-		digest: "106a04173f2146e32f334c508fbb1a8b9f90b275b40c0c32be299c3f8b3f1a47",
-		read:   roundStepsRead,
+		digest: "71eb3e4e705fc6666aadb1054abe5614f816ea7ca691c14d7e63974e97ae4e2a",
+		read:   runFinishingRead,
 	},
 	{
 		file: "internal/sandbox/lost.go", name: "MaxRoundLosses",
@@ -2926,9 +2931,11 @@ var mirrored = []mirror{
 		against: directRunEnds,
 		decides: "a running job whose box is on the host of a node absent for the host grace " +
 			"(host_grace_seconds) is recorded lost (launch_node_gone), and its round carried on by the " +
-			"seat's next holder, and one whose node is back within it is not",
-		digest: "26dd704153054ad169f18fd8e7d6ad0111aad4b7aea197e24e1faf5eb4a85aa9",
-		read:   noE2BMergedRead,
+			"seat's next holder, and one whose node is back within it is not; a harness's own passes after a " +
+			"turn that still run in such a box are recorded lost with it, and their end announced as for any " +
+			"passes that end, as is one recorded before the node went that nobody has collected",
+		digest: "eb74e9e003a75ee7603a9613b1263764d7330d222f7dc9e5a4cbb19b1b433dca",
+		read:   runFinishingRead,
 	},
 	{
 		file: "internal/sandbox/pending.go", name: "Holding",
