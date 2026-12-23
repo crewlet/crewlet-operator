@@ -1624,13 +1624,13 @@ const (
 	// the 1863 of dataPodBootSeconds. dataPodJoinSeconds says why it is not
 	// counted. So no window moves.
 	ownReanchorRead = "v0.1.1-0.20261223141025-8d3bed416954"
-	// noteProjectsRead is crewlet/crewlet#3257's engine, read at the head of its
-	// branch (ba81ced99f), where a run loads the notes of its own project first.
+	// noteProjectsRead is crewlet/crewlet#3257's engine, read at its merge
+	// (d19df7a0b5), where a run loads the notes of its own project first.
 	// (*agentLauncher).launch moves by one argument: the read of the seat's
 	// harness memory is told the project the turn works on (workOf), which
 	// orders the lines of Claude Code's index as the box gets it, a long one in
 	// two files. Nothing the operator renders follows from it.
-	noteProjectsRead = "v0.1.1-0.20261223163202-ba81ced99fb7"
+	noteProjectsRead = "v0.1.1-0.20261223183701-d19df7a0b539"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
