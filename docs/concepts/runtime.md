@@ -856,9 +856,10 @@ nothing to keep and gets none. Pods that are not ready may always be
 evicted (`unhealthyPodEvictionPolicy: AlwaysAllow`). Such a pod may still
 hold seats, but an eviction drains it like any stop, which hands them
 back, and a budget that counted it would hold up a node drain for as long
-as the pod stays unready, for ever for one that cannot start. Moving seats
-between pods interrupts them: each move releases the seat, starts its tool
-servers on the new pod and rehydrates its memory there.
+as the pod stays unready, for ever for one that cannot start. A seat that
+moves from one running pod to another finishes the turn it is in first, then
+does nothing until the new pod has started its tool servers and read its
+memory back.
 
 ---
 

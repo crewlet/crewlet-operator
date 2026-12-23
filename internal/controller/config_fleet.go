@@ -201,7 +201,7 @@ func heldMessage(lease engine.SeatLease, workload string) string {
 	message += "."
 	if workload != "" && !podOf(lease.Node, workload) {
 		message += fmt.Sprintf(" It is not a pod of StatefulSet %s, which runs the seat in the revision being applied; "+
-			"the node releases the seat once it applies that revision, and a pod of %s takes it.", workload, workload)
+			"once the node has applied that revision and the turn the seat is in is over, a pod of %s takes it.", workload, workload)
 	}
 	return message
 }

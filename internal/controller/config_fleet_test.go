@@ -130,8 +130,9 @@ func TestSeatReadyFollowsTheFleet(t *testing.T) {
 		run, p := seatRun("")
 		run.fleet = &engine.Fleet{Seats: []engine.SeatLease{{Handle: seatAna, Node: fleetDataPod, Epoch: 1}}}
 		run.decideReady(p, p.obj.(*crewletaiv1alpha1.Seat))
-		if ready := readyOf(p); ready.Status != metav1.ConditionTrue || !strings.Contains(ready.Message, "not a pod of StatefulSet "+workload) {
-			t.Errorf("Ready = %+v, want True and naming the StatefulSet the seat moves to", ready)
+		moves := "the turn the seat is in is over, a pod of " + workload + " takes it"
+		if ready := readyOf(p); ready.Status != metav1.ConditionTrue || !strings.Contains(ready.Message, moves) {
+			t.Errorf("Ready = %+v, want True, saying that once %s", ready, moves)
 		}
 	})
 
