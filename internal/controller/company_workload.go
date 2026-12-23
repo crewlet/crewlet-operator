@@ -199,8 +199,9 @@ const (
 	// same term; and 5 to read back its one row), every log's trim floor,
 	// each the one read of its key and all of them at once (5 s,
 	// readFloors), each log's stats at 30 s, and, when the node needs a
-	// donor's snapshot, the record at every log's checkpoint, all of them at
-	// once (41 s, undecided), as the last one's is counted below. Holding the
+	// donor's snapshot, what its rows hold that a log may have lost, every
+	// log asked at once and all of them inside 41 s (undecided,
+	// statelog.WeighBudget), however much one is asked. Holding the
 	// offered snapshots against the logs, 41 s for all of them, is not
 	// counted: a company has one data pod, and a node answers for a snapshot
 	// only once its own join is over, so its boot has no offer to weigh.
