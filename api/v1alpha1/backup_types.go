@@ -134,10 +134,10 @@ type BackupShipperEnvVar struct {
 // EngineBackupSettings is the schedule each company's data pod backs itself up
 // on: Crewlet's Tier A `backup`. The engine writes each copy, verified, on the
 // data volume, under /var/lib/crewlet/store/backups. That keeps its logs trimmed
-// and gives the company something to go back to, and is lost with the volume,
-// which spec.backup moves backups off. The oldest copies go before the volume
-// runs short, and one it has no room for is skipped. Each field left unset takes
-// Crewlet's default.
+// and gives the company something to go back to, and is lost with the volume
+// unless offsite copies it to a bucket, or spec.backup has the operator move
+// backups off. The oldest copies go before the volume runs short, and one it has
+// no room for is skipped. Each field left unset takes Crewlet's default.
 // +kubebuilder:validation:MinProperties=1
 type EngineBackupSettings struct {
 	// enabled switches the schedule; unset is on. Crewlet's backup.enabled.
@@ -169,6 +169,59 @@ type EngineBackupSettings struct {
 	// +kubebuilder:validation:Minimum=0
 	// +kubebuilder:validation:Maximum=366
 	KeepDaily *int32 `json:"keepDaily,omitempty"`
+
+	// offsite is the bucket each finished backup is copied to as well, so that
+	// a company outlives its data volume. Unset copies them nowhere, and with
+	// enabled false there is none to copy. Crewlet's backup.offsite.
+	// +optional
+	Offsite EngineBackupOffsite `json:"offsite,omitzero"`
+}
+
+// EngineBackupOffsite is the bucket a class's data pods copy their backups to.
+// Each pod keeps to its own part of it, <prefix><company>-data-0/, and removes
+// there what it put there. A bucket that cannot be reached stops no pod: the
+// engine tries it again and says why (its log's backup_copy_failed).
+// +kubebuilder:validation:XValidation:rule="bytes(self.s3.prefix).size() + 50 * ((self.s3.prefix.size() - self.s3.prefix.replace('{{namespace}}', \"\").size()) / 13) + 39 * ((self.s3.prefix.size() - self.s3.prefix.replace('{{name}}', \"\").size()) / 8) + 29 * ((self.s3.prefix.size() - self.s3.prefix.replace('{{uid}}', \"\").size()) / 7) <= 512",message="s3.prefix may come to at most 512 bytes once expanded, counting each {{namespace}} as 63, each {{name}} as 47 and each {{uid}} as 36: Crewlet refuses to start on a longer backup.offsite.s3.prefix, which leaves a backup's own names too little of a key; use fewer variables or fewer characters"
+type EngineBackupOffsite struct {
+	// s3 is the bucket, best one of its own in an account of its own: what is
+	// there holds every sealed credential of each company. Each Company names its
+	// keys (spec.engineBackup.credentialsSecretRef). Crewlet's backup.offsite.s3.
+	// +required
+	S3 S3BucketSettings `json:"s3,omitzero"`
+
+	// keepLast is how many of a data pod's newest copies are kept there, from 1
+	// to 100. Unset is 4. Crewlet's backup.offsite.keep_last.
+	// +optional
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=100
+	KeepLast int32 `json:"keepLast,omitempty"`
+
+	// keepDaily is of how many days (UTC), the newest that have a copy, the
+	// last one is kept there beside keepLast, from 0 to 366. Unset is 14.
+	// Crewlet's backup.offsite.keep_daily.
+	// +optional
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=366
+	KeepDaily *int32 `json:"keepDaily,omitempty"`
+}
+
+// CompanyEngineBackup is a company's own access to the bucket its class has its
+// backups copied to.
+// +kubebuilder:validation:MinProperties=1
+type CompanyEngineBackup struct {
+	// credentialsSecretRef is a Secret, in the Company's namespace, holding the
+	// keys accessKeyID and secretAccessKey (S3AccessKeyIDKey,
+	// S3SecretAccessKeyKey) the engine reaches the bucket with: Crewlet's
+	// backup.offsite.s3.access_key_id and secret_access_key. Used only while the
+	// class sets engineBackup.offsite.
+	//
+	// All spec.objects.credentialsSecretRef says of its keys holds for these: issue
+	// them per company, for the company's own prefix alone (the class's
+	// engineBackup.offsite.s3.prefix, expanded); unset uses the pod's own
+	// identity; and neither may hold a ${NAME} reference (RuntimeReady=False
+	// BackupCredentialsInvalid).
+	// +optional
+	CredentialsSecretRef SecretReference `json:"credentialsSecretRef,omitzero"`
 }
 
 // BackupStatus is what became of a company's scheduled backups.

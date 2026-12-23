@@ -21,7 +21,8 @@ import (
 )
 
 // testTokens are the API tokens every bootstrap case is rendered with, and
-// testObjects the S3 keys of the cases whose class names none of its own.
+// testObjects the S3 keys of the cases whose class names none of its own;
+// testBackups are those of testBackupsBucket, which the backups are copied to.
 // Each token is 43 characters, the length of the tokens the operator
 // generates: Crewlet refuses a token under 26 (secrets.CheckOperatorToken).
 var (
@@ -30,6 +31,9 @@ var (
 		Access:   "test-access-token-0123456789abcdefghijklmno",
 	}
 	testObjects = S3Credentials{AccessKeyID: "test-access-key-id", SecretAccessKey: "test-secret-access-key"}
+	testBackups = S3Credentials{AccessKeyID: "test-backups-key-id", SecretAccessKey: "test-backups-secret-key"}
+
+	testBackupsBucket = v1alpha1.S3BucketSettings{Region: "eu-west-1", Bucket: "tenants-backups"}
 )
 
 // The keyring of the rotation case: rotatedKey seals, and staleKey, an id
@@ -924,6 +928,8 @@ func TestBootstrapBackupFollowsTheClass(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		own  v1alpha1.EngineBackupSettings
+		// keys are the Company's own of the bucket the class names.
+		keys *S3Credentials
 		// shipped is whether spec.backup is set, and ungranted without
 		// spec.operate, which the API refuses.
 		shipped, ungranted bool
@@ -942,6 +948,31 @@ func TestBootstrapBackupFollowsTheClass(t *testing.T) {
 			own:  v1alpha1.EngineBackupSettings{KeepDaily: new(int32(0))},
 			want: map[string]any{"backup.keep_daily": float64(0)},
 		},
+		{
+			name: "copied to a bucket",
+			own:  v1alpha1.EngineBackupSettings{Offsite: v1alpha1.EngineBackupOffsite{S3: testBackupsBucket}},
+			want: map[string]any{
+				"backup.offsite.s3.region": testBackupsBucket.Region, "backup.offsite.s3.bucket": testBackupsBucket.Bucket,
+				"backup.offsite.s3.prefix": "tenant-nimbus/nimbus/",
+			},
+		},
+		{
+			name: "copied with every setting of the bucket",
+			own: v1alpha1.EngineBackupSettings{Offsite: v1alpha1.EngineBackupOffsite{
+				S3: v1alpha1.S3BucketSettings{Endpoint: "https://minio.storage.example", Region: "us-east-1", Bucket: testBackupsBucket.Bucket,
+					Prefix: "backups/{{namespace}}/{{name}}/", PathStyle: new(true)},
+				KeepLast: 8, KeepDaily: new(int32(0)),
+			}},
+			keys: &testBackups,
+			want: map[string]any{
+				"backup.offsite.s3.endpoint": "https://minio.storage.example", "backup.offsite.s3.region": "us-east-1",
+				"backup.offsite.s3.bucket": testBackupsBucket.Bucket, "backup.offsite.s3.prefix": "backups/tenant-nimbus/nimbus/",
+				"backup.offsite.s3.path_style": true, "backup.offsite.s3.access_key_id": testBackups.AccessKeyID,
+				"backup.offsite.s3.secret_access_key": testBackups.SecretAccessKey,
+				"backup.offsite.keep_last":            float64(8), "backup.offsite.keep_daily": float64(0),
+			},
+		},
+		{name: "keys of a bucket nothing is copied to", keys: &testBackups, want: map[string]any{}},
 		{name: "the operator's instead", shipped: true, want: map[string]any{"backup.enabled": false}},
 		{name: "the operator's beside it", shipped: true, own: v1alpha1.EngineBackupSettings{Enabled: new(true)}, want: map[string]any{}},
 		{
@@ -952,7 +983,7 @@ func TestBootstrapBackupFollowsTheClass(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			in := bootstrapCases()[0].input(t)
-			in.Class.Spec.EngineBackup = c.own
+			in.Class.Spec.EngineBackup, in.Backups = c.own, c.keys
 			if c.shipped {
 				in.Class.Spec.Backup = shipped
 				if !c.ungranted {
@@ -988,7 +1019,8 @@ func TestSeatPodsCarryNoBackupsOfTheirOwn(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			in.Class.Spec.EngineBackup = v1alpha1.EngineBackupSettings{IntervalSeconds: 3600, KeepLast: 4}
+			in.Class.Spec.EngineBackup = v1alpha1.EngineBackupSettings{IntervalSeconds: 3600, KeepLast: 4,
+				Offsite: v1alpha1.EngineBackupOffsite{S3: testBackupsBucket}}
 			after, err := SeatPodBootstrap(in)
 			if err != nil {
 				t.Fatal(err)

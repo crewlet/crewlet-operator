@@ -1311,6 +1311,24 @@ _Appears in:_
 | `artifactsBaseURL` _string_ | artifactsBaseURL is where a browser reaches the artifact origin:<br />spec.exposure.artifactsBaseURL, else the class's artifacts route while it<br />serves https. Unset, the data pod opens no artifact listener. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
 
+#### CompanyEngineBackup
+
+
+
+CompanyEngineBackup is a company's own access to the bucket its class has its
+backups copied to.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [CompanySpec](#companyspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `credentialsSecretRef` _[SecretReference](#secretreference)_ | credentialsSecretRef is a Secret, in the Company's namespace, holding the<br />keys accessKeyID and secretAccessKey (S3AccessKeyIDKey,<br />S3SecretAccessKeyKey) the engine reaches the bucket with: Crewlet's<br />backup.offsite.s3.access_key_id and secret_access_key. Used only while the<br />class sets engineBackup.offsite.<br />All spec.objects.credentialsSecretRef says of its keys holds for these: issue<br />them per company, for the company's own prefix alone (the class's<br />engineBackup.offsite.s3.prefix, expanded); unset uses the pod's own<br />identity; and neither may hold a $\{NAME\} reference (RuntimeReady=False<br />BackupCredentialsInvalid). |  | Optional: \{\} <br /> |
+
+
 #### CompanyExposure
 
 
@@ -1576,6 +1594,7 @@ _Appears in:_
 | `exposure` _[CompanyExposure](#companyexposure)_ | exposure overrides how the company is reached. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `runtime` _[CompanyRuntime](#companyruntime)_ | runtime is the company's bounded overrides of its class. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `objects` _[CompanyObjects](#companyobjects)_ | objects is the company's own access to its class's object store. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `engineBackup` _[CompanyEngineBackup](#companyenginebackup)_ | engineBackup is the company's own access to the bucket its class has its<br />backups copied to. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `boxLimit` _[BoxLimit](#boxlimit)_ | boxLimit caps the company's box pods for as long as whoever sets it<br />renews it, where the class sets spec.boxPods: a number of box pods<br />the boxes quota admits at once, and a lease past which the quota<br />admits no new box pod (BoxesOpen). It narrows what the class's boxes<br />quota allows and can never widen it. Unset, the class's quota alone<br />bounds the boxes. |  | Optional: \{\} <br /> |
 | `hold` _[CompanyHold](#companyhold)_ | hold stops new work across the company while the work already running<br />finishes, and tells its members why on the dashboard, where the class<br />sets spec.operate and the engine announces operate.hold (HoldApplied).<br />Removing it lifts the hold. The operator owns the engine's hold: a<br />hold written on the engine's limits record by any other means is<br />brought back to this field. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `withheld` _[WithheldFeature](#withheldfeature) array_ | withheld are the features the engine refuses the company's members,<br />linking each refusal to planPage, where the class sets spec.operate and<br />the engine announces operate.withheld (WithheldApplied): Crewlet's<br />withheld. Nothing the company holds is deleted; removing one gives it<br />back. The operator owns the engine's list and brings it back to this. |  | Enum: [Approvals TeamBudgets AuditLog AuditExport] <br />MaxItems: 4 <br />MinItems: 1 <br />Optional: \{\} <br /> |
@@ -2099,6 +2118,27 @@ _Appears in:_
 | `maxBatchTokens` _integer_ | maxBatchTokens is the most tokens one request may carry, summed over<br />its inputs. Unset takes the model's documented limit; it may only<br />lower it. |  | Minimum: 1 <br />Optional: \{\} <br /> |
 
 
+#### EngineBackupOffsite
+
+
+
+EngineBackupOffsite is the bucket a class's data pods copy their backups to.
+Each pod keeps to its own part of it, <prefix><company>-data-0/, and removes
+there what it put there. A bucket that cannot be reached stops no pod: the
+engine tries it again and says why (its log's backup_copy_failed).
+
+
+
+_Appears in:_
+- [EngineBackupSettings](#enginebackupsettings)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `s3` _[S3BucketSettings](#s3bucketsettings)_ | s3 is the bucket, best one of its own in an account of its own: what is<br />there holds every sealed credential of each company. Each Company names its<br />keys (spec.engineBackup.credentialsSecretRef). Crewlet's backup.offsite.s3. |  | Required: \{\} <br /> |
+| `keepLast` _integer_ | keepLast is how many of a data pod's newest copies are kept there, from 1<br />to 100. Unset is 4. Crewlet's backup.offsite.keep_last. |  | Maximum: 100 <br />Minimum: 1 <br />Optional: \{\} <br /> |
+| `keepDaily` _integer_ | keepDaily is of how many days (UTC), the newest that have a copy, the<br />last one is kept there beside keepLast, from 0 to 366. Unset is 14.<br />Crewlet's backup.offsite.keep_daily. |  | Maximum: 366 <br />Minimum: 0 <br />Optional: \{\} <br /> |
+
+
 #### EngineBackupSettings
 
 
@@ -2106,10 +2146,10 @@ _Appears in:_
 EngineBackupSettings is the schedule each company's data pod backs itself up
 on: Crewlet's Tier A `backup`. The engine writes each copy, verified, on the
 data volume, under /var/lib/crewlet/store/backups. That keeps its logs trimmed
-and gives the company something to go back to, and is lost with the volume,
-which spec.backup moves backups off. The oldest copies go before the volume
-runs short, and one it has no room for is skipped. Each field left unset takes
-Crewlet's default.
+and gives the company something to go back to, and is lost with the volume
+unless offsite copies it to a bucket, or spec.backup has the operator move
+backups off. The oldest copies go before the volume runs short, and one it has
+no room for is skipped. Each field left unset takes Crewlet's default.
 
 _Validation:_
 - MinProperties: 1
@@ -2123,6 +2163,7 @@ _Appears in:_
 | `intervalSeconds` _integer_ | intervalSeconds is how old the newest copy may be before the data pod<br />takes another, from half an hour to twelve hours: half of the 24 hours<br />past which the engine stops trimming its logs (Crewlet's<br />stream.tracker_retention.backup_max_age, which the operator leaves at its<br />default), so one missed run is no late backup. Unset is six hours.<br />Crewlet's backup.interval. |  | Maximum: 43200 <br />Minimum: 1800 <br />Optional: \{\} <br /> |
 | `keepLast` _integer_ | keepLast is how many of the newest copies are kept, from 1 to 100. Unset<br />is 2. Crewlet's backup.keep_last. |  | Maximum: 100 <br />Minimum: 1 <br />Optional: \{\} <br /> |
 | `keepDaily` _integer_ | keepDaily is of how many days (UTC), the newest that have a copy, the<br />last one is kept beside keepLast, from 0 to 366. Unset is 3. Crewlet's<br />backup.keep_daily. |  | Maximum: 366 <br />Minimum: 0 <br />Optional: \{\} <br /> |
+| `offsite` _[EngineBackupOffsite](#enginebackupoffsite)_ | offsite is the bucket each finished backup is copied to as well, so that<br />a company outlives its data volume. Unset copies them nowhere, and with<br />enabled false there is none to copy. Crewlet's backup.offsite. |  | Optional: \{\} <br /> |
 
 
 #### EngineClass
@@ -2197,7 +2238,7 @@ _Appears in:_
 | `accessToken` _[AccessTokenPolicy](#accesstokenpolicy)_ | accessToken is whether each company's engine gets a token for its<br />consumers beside the operator's own: Publish, the default, mints one<br />and publishes it with the API's address in the Secret the Company's<br />status.apiAccessSecretRef names; None mints and publishes none, so no<br />bearer token but the operator's opens the engine's API, and the<br />company's first person comes from its founder seed (spec.founder).<br />The operator then reads each engine's health, fleet and integrations<br />through the operate routes, so None needs spec.operate. Crewlet's<br />api.auth.tokens. A change restarts each company's data pod. | Publish | Enum: [Publish None] <br />Optional: \{\} <br /> |
 | `keyring` _[KeyringSettings](#keyringsettings)_ | keyring is where each company's engine keyring is kept. Unset, or<br />source Secret, it is the Secret <company>-keyring holding the keys,<br />which the operator renders into the engine's crewlet.yaml (Crewlet's<br />secrets.keys). Source Vault keeps each key only as Vault transit<br />ciphertext, which the engine unwraps at start (Crewlet's<br />secrets.vault). The engine reads it only at start, so a change<br />restarts each company's pods. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `backup` _[BackupSettings](#backupsettings)_ | backup has the operator take each company's backups on a schedule<br />through the operate routes, so it needs spec.operate, and hand each one<br />to the shipper it names, which moves it off the engine's node. Each<br />Company reports how old its newest shipped backup is (status.backup,<br />BackupCurrent). Unset, the operator takes none. Setting or removing it<br />restarts each company's data pod in a class with no engineBackup. |  | Optional: \{\} <br /> |
-| `engineBackup` _[EngineBackupSettings](#enginebackupsettings)_ | engineBackup is the schedule each company's data pod backs itself up on,<br />onto its own data volume. Unset, it does so on Crewlet's defaults, except<br />in a class whose spec.backup has the operator take the backups: there it<br />takes none of its own, whose copies could leave the operator's next one no<br />room. The engine reads it only at start, so a change restarts each<br />company's data pod. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `engineBackup` _[EngineBackupSettings](#enginebackupsettings)_ | engineBackup is the schedule each company's data pod backs itself up on,<br />onto its own data volume, and the bucket it copies each backup to. Unset,<br />it does so on Crewlet's defaults and copies them nowhere, except in a<br />class whose spec.backup has the operator take the backups: there it takes<br />none of its own, whose copies could leave the operator's next one no room.<br />The engine reads it only at start, so a change restarts each company's<br />data pod. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 
 
 #### EngineClassStatus
@@ -4974,7 +5015,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `backend` _[ObjectBackend](#objectbackend)_ | backend is where files are kept. Changing it does not move existing<br />files. | NATS | Enum: [NATS S3] <br />Optional: \{\} <br /> |
-| `s3` _[S3ObjectSettings](#s3objectsettings)_ | s3 is the bucket, for backend S3. |  | Optional: \{\} <br /> |
+| `s3` _[S3BucketSettings](#s3bucketsettings)_ | s3 is the bucket, for backend S3. |  | Optional: \{\} <br /> |
 
 
 #### OperateSettings
@@ -5281,38 +5322,41 @@ _Appears in:_
 | `Auto` | RunConcurrencyAuto has the seat decide, while one of its runs works,<br />whether to take each new piece of work on now.<br /> |
 
 
-#### S3ObjectSettings
+#### S3BucketSettings
 
 
 
-S3ObjectSettings is the S3-compatible bucket a class's companies keep their
-files in. Each field maps onto the same-named field of Crewlet's
-store.objects.s3.
+S3BucketSettings is an S3-compatible bucket: the one a class's companies keep
+their files in (spec.objects.s3, Crewlet's store.objects.s3), or the one their
+data pods copy their backups to (spec.engineBackup.offsite.s3, Crewlet's
+backup.offsite.s3). Each field maps onto the same-named field of either.
 
 The bucket's credentials are each Company's own (its
-spec.objects.credentialsSecretRef), not the class's: whatever reaches a
-company's engine pod is readable by code the tenant runs there (a stdio
-MCP server, a harness), so a key the class shared would let every
-tenant read and write every other tenant's files.
+spec.objects.credentialsSecretRef or spec.engineBackup.credentialsSecretRef),
+not the class's: whatever reaches a company's engine pod is readable by code
+the tenant runs there (a stdio MCP server, a harness), so a key the class
+shared would let every tenant read and write every other tenant's files.
 
-Crewlet reaches the bucket when it starts (a HeadBucket request, on the data
-pods and the seat pods alike), and refuses to start when it cannot. Some
-settings fail that request before it is sent, through the S3 client Crewlet
+Crewlet reaches the files' bucket when it starts (a HeadBucket request, on the
+data pods and the seat pods alike), and refuses to start when it cannot. The
+backups' it reaches once there is one to copy, and starts without. Some
+settings fail either request before it is sent, through the S3 client Crewlet
 is built with (the AWS SDK for Go), however the bucket is set up, so the API
 refuses them where they are written rather than every pod crash-looping on
-them: each rule below names one.
+them, or no backup leaving any: each rule below names one.
 
 
 
 _Appears in:_
+- [EngineBackupOffsite](#enginebackupoffsite)
 - [ObjectSettings](#objectsettings)
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `endpoint` _string_ | endpoint is the S3 API's base URL. Unset is Amazon S3's own endpoint<br />for the region. Crewlet refuses at start an endpoint that names no<br />host, one with a query, and one whose host is not a name, an IPv4<br />address or an IPv6 address in brackets (with no percent-encoding in its<br />zone) followed by at most one port, and no connection is made on a<br />port outside 1 to 65535, so the API refuses each. Nor may it hold a<br />$\{NAME\} reference, which Crewlet would expand from each pod's<br />environment.<br />It also refuses a host that is the pod's own, which Crewlet takes and<br />dials: localhost, an address of 127.0.0.0/8 or ::1 in any spelling<br />(::ffff:127.0.0.1 among them), the unspecified 0.0.0.0 or ::, and none<br />before a port (http://:9000, which Crewlet reads as this host). No pod<br />the operator runs carries a second container, so nothing listens on<br />its loopback, and the engine would wait out its probe of the bucket<br />there before it refused to start. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `endpoint` _string_ | endpoint is the S3 API's base URL. Unset is Amazon S3's own endpoint<br />for the region. Crewlet refuses at start an endpoint that names no<br />host, one with a query, and one whose host is not a name, an IPv4<br />address or an IPv6 address in brackets (with no percent-encoding in its<br />zone) followed by at most one port, and no connection is made on a<br />port outside 1 to 65535, so the API refuses each. Nor may it hold a<br />$\{NAME\} reference, which Crewlet would expand from each pod's<br />environment.<br />It also refuses a host that is the pod's own, which Crewlet takes and<br />dials: localhost, an address of 127.0.0.0/8 or ::1 in any spelling<br />(::ffff:127.0.0.1 among them), the unspecified 0.0.0.0 or ::, and none<br />before a port (http://:9000, which Crewlet reads as this host). No pod<br />the operator runs carries a second container, so nothing listens on<br />its loopback, and no request would reach a bucket there. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `region` _string_ | region is the bucket's region. Every request is signed for one, even<br />where the provider ignores it (Cloudflare R2: auto, MinIO: us-east-1).<br />Crewlet's S3 client puts it into a host name, and refuses at start a<br />region that is not one: letters, digits and '-' in labels of at most 63<br />joined by '.', none starting or ending with '-'. Crewlet trims the white<br />space around it first, and refuses one of white space alone. |  | MaxLength: 64 <br />MinLength: 1 <br />Required: \{\} <br /> |
 | `bucket` _string_ | bucket is the bucket's name: a general purpose bucket's. Crewlet's S3<br />client reads a name that begins with arn: as an access point's ARN, and<br />one that ends with --x-s3, --xa-s3 or --op-s3 as an S3 Express One Zone<br />directory bucket or an Outposts access point alias, each of which it<br />addresses in a way of its own and refuses at start where it cannot, so<br />the API refuses those names. Crewlet trims the white space around it,<br />and refuses one of white space alone. It may not hold a $\{NAME\}<br />reference, which Crewlet would expand from each pod's environment. |  | MaxLength: 63 <br />MinLength: 3 <br />Required: \{\} <br /> |
-| `prefix` _string_ | prefix is Crewlet's store.objects.s3.prefix, prepended to every key as<br />it is, so that one bucket holds many companies. It is a template:<br />\{\{namespace\}\}, \{\{name\}\} and \{\{uid\}\} are replaced by the Company's<br />namespace, name and UID, and the result must differ between<br />companies, so it must contain \{\{uid\}\}, or \{\{namespace\}\} and \{\{name\}\}<br />joined by a '/' or '.', which neither can hold (with a '-' between<br />them, team-a/b-web and team-a-b/web would share keys); and it ends<br />with '/', so that no company's prefix starts another's. The default<br />keys files by namespace and name, which is also what the data volumes<br />are named by: a Company re-created under its old name after a Retain<br />deletion finds both its estate and its files again.<br />Crewlet refuses to start on a prefix past 1024 characters, so the<br />template may come to at most 1024 once expanded for any Company:<br />counting each \{\{namespace\}\} as 63 characters, each \{\{name\}\} as 47 (a<br />Company's name is at most 47) and each \{\{uid\}\} as 36. The default<br />comes to at most 112. It may not hold a $\{NAME\} reference, which<br />Crewlet would expand from each pod's environment before it counts:<br />to another length, and to a prefix that differs between the pods of<br />one company. Nor may it make one once expanded, as $\{\{\{name\}\}\} does<br />for a Company named acme, whose own spec.runtime.env could then set<br />it: the rule reads \{\{name\}\} and \{\{namespace\}\} as a name that could<br />complete a reference, and \{\{uid\}\} as the '-' every UID holds, which<br />none can. Nor may it start with white space, which Crewlet trims,<br />so that every key starts with the prefix as it is written. | \{\{namespace\}\}/\{\{name\}\}/ | MaxLength: 256 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `prefix` _string_ | prefix is prepended to every key as it is, so that one bucket holds many<br />companies: Crewlet's prefix of the same bucket. It is a template:<br />\{\{namespace\}\}, \{\{name\}\} and \{\{uid\}\} are replaced by the Company's<br />namespace, name and UID, and the result must differ between<br />companies, so it must contain \{\{uid\}\}, or \{\{namespace\}\} and \{\{name\}\}<br />joined by a '/' or '.', which neither can hold (with a '-' between<br />them, team-a/b-web and team-a-b/web would share keys); and it ends<br />with '/', so that no company's prefix starts another's. The default<br />keys files by namespace and name, which is also what the data volumes<br />are named by: a Company re-created under its old name after a Retain<br />deletion finds both its estate and its files again.<br />Crewlet refuses to start on a prefix past 1024 characters, so the<br />template may come to at most 1024 once expanded for any Company:<br />counting each \{\{namespace\}\} as 63 characters, each \{\{name\}\} as 47 (a<br />Company's name is at most 47) and each \{\{uid\}\} as 36. The default<br />comes to at most 112. It may not hold a $\{NAME\} reference, which<br />Crewlet would expand from each pod's environment before it counts:<br />to another length, and to a prefix that differs between the pods of<br />one company. Nor may it make one once expanded, as $\{\{\{name\}\}\} does<br />for a Company named acme, whose own spec.runtime.env could then set<br />it: the rule reads \{\{name\}\} and \{\{namespace\}\} as a name that could<br />complete a reference, and \{\{uid\}\} as the '-' every UID holds, which<br />none can. Nor may it start with white space, which Crewlet trims,<br />so that every key starts with the prefix as it is written. | \{\{namespace\}\}/\{\{name\}\}/ | MaxLength: 256 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `pathStyle` _boolean_ | pathStyle addresses the bucket in the URL path rather than in the host<br />name; MinIO and most self-hosted gateways need it. |  | Optional: \{\} <br /> |
 
 
@@ -6352,6 +6396,7 @@ field that holds the reference documents the keys the Secret must carry.
 
 
 _Appears in:_
+- [CompanyEngineBackup](#companyenginebackup)
 - [CompanyObjects](#companyobjects)
 - [CompanyStatus](#companystatus)
 - [FounderSeed](#founderseed)

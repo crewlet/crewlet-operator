@@ -72,7 +72,7 @@ func TestEngineClassObjects(t *testing.T) {
 		return func(c *v1.EngineClass) {
 			c.Spec.Objects = v1.ObjectSettings{
 				Backend: v1.ObjectBackendS3,
-				S3:      v1.S3ObjectSettings{Region: tenantsRegion, Bucket: tenantsBucket, Prefix: prefix},
+				S3:      v1.S3BucketSettings{Region: tenantsRegion, Bucket: tenantsBucket, Prefix: prefix},
 			}
 		}
 	}
@@ -325,7 +325,7 @@ func TestEngineClassObjects(t *testing.T) {
 		},
 		{
 			name:   "an S3 region holding a '.' with path style is accepted",
-			mutate: s3Set(s3Region("eu.central"), func(s *v1.S3ObjectSettings) { s.PathStyle = new(true) }),
+			mutate: s3Set(s3Region("eu.central"), func(s *v1.S3BucketSettings) { s.PathStyle = new(true) }),
 		},
 		{
 			name:   "an S3 FIPS region beside an endpoint is refused",
@@ -533,9 +533,9 @@ func TestEngineClassObjects(t *testing.T) {
 
 // s3Set is an EngineClass mutation to S3, of region eu-west-1 and bucket
 // crewlet-files, with each of set applied to its settings.
-func s3Set(set ...func(*v1.S3ObjectSettings)) func(*v1.EngineClass) {
+func s3Set(set ...func(*v1.S3BucketSettings)) func(*v1.EngineClass) {
 	return func(c *v1.EngineClass) {
-		s3 := v1.S3ObjectSettings{Region: "eu-west-1", Bucket: "crewlet-files"}
+		s3 := v1.S3BucketSettings{Region: "eu-west-1", Bucket: "crewlet-files"}
 		for _, f := range set {
 			f(&s3)
 		}
@@ -543,15 +543,15 @@ func s3Set(set ...func(*v1.S3ObjectSettings)) func(*v1.EngineClass) {
 	}
 }
 
-// s3Region, s3Bucket and s3Endpoint set one of an S3ObjectSettings' fields.
-func s3Region(r string) func(*v1.S3ObjectSettings) {
-	return func(s *v1.S3ObjectSettings) { s.Region = r }
+// s3Region, s3Bucket and s3Endpoint set one of an S3BucketSettings' fields.
+func s3Region(r string) func(*v1.S3BucketSettings) {
+	return func(s *v1.S3BucketSettings) { s.Region = r }
 }
-func s3Bucket(b string) func(*v1.S3ObjectSettings) {
-	return func(s *v1.S3ObjectSettings) { s.Bucket = b }
+func s3Bucket(b string) func(*v1.S3BucketSettings) {
+	return func(s *v1.S3BucketSettings) { s.Bucket = b }
 }
-func s3Endpoint(e string) func(*v1.S3ObjectSettings) {
-	return func(s *v1.S3ObjectSettings) { s.Endpoint = e }
+func s3Endpoint(e string) func(*v1.S3BucketSettings) {
+	return func(s *v1.S3BucketSettings) { s.Endpoint = e }
 }
 
 // engineDigestImage is the engine image pinned by digest.
@@ -1679,7 +1679,7 @@ func TestEngineClassStartupWindow(t *testing.T) {
 		return func(c *v1.EngineClass) {
 			c.Spec.Objects = v1.ObjectSettings{
 				Backend: v1.ObjectBackendS3,
-				S3:      v1.S3ObjectSettings{Region: tenantsRegion, Bucket: tenantsBucket},
+				S3:      v1.S3BucketSettings{Region: tenantsRegion, Bucket: tenantsBucket},
 			}
 			c.Spec.Data.StartupSeconds = seconds
 		}
@@ -1709,7 +1709,7 @@ func TestEngineClassStartupWindowFollowsTheObjects(t *testing.T) {
 			mutate: func(c *v1.EngineClass) {
 				c.Spec.Objects = v1.ObjectSettings{
 					Backend: v1.ObjectBackendS3,
-					S3:      v1.S3ObjectSettings{Region: tenantsRegion, Bucket: tenantsBucket},
+					S3:      v1.S3BucketSettings{Region: tenantsRegion, Bucket: tenantsBucket},
 				}
 			},
 			want: msgStartupFloorS3,
@@ -2204,7 +2204,7 @@ func TestEngineClassFloorFollowsTheObjects(t *testing.T) {
 	inS3 := func(c *v1.EngineClass) {
 		c.Spec.Objects = v1.ObjectSettings{
 			Backend: v1.ObjectBackendS3,
-			S3:      v1.S3ObjectSettings{Region: tenantsRegion, Bucket: tenantsBucket},
+			S3:      v1.S3BucketSettings{Region: tenantsRegion, Bucket: tenantsBucket},
 		}
 	}
 	runUpdateCases(t, engineClass, []updateCase[*v1.EngineClass]{
@@ -2252,7 +2252,7 @@ func TestEngineClassStoredBelowTheFloor(t *testing.T) {
 	inS3 := engineClass("", prefix+"-stored-s3")
 	inS3.Spec.Objects = v1.ObjectSettings{
 		Backend: v1.ObjectBackendS3,
-		S3:      v1.S3ObjectSettings{Region: tenantsRegion, Bucket: tenantsBucket},
+		S3:      v1.S3BucketSettings{Region: tenantsRegion, Bucket: tenantsBucket},
 	}
 	inS3.Spec.Data.Storage.Size = under(s3Floor, "1Gi")
 	storeUnderLowerFloors(t, nats, inS3)
@@ -2545,6 +2545,37 @@ func TestEngineClassEngineBackup(t *testing.T) {
 			name:   "a keepDaily past 366 is refused",
 			mutate: own(v1.EngineBackupSettings{KeepDaily: new(int32(367))}),
 			want:   "spec.engineBackup.keepDaily in body should be less than or equal to 366",
+		},
+		{name: "a bucket for the copies is accepted", mutate: own(copiedTo(backupsBucket, 8, new(int32(0))))},
+		{
+			name:   "a count of copies with no bucket is refused",
+			mutate: own(copiedTo(v1.S3BucketSettings{}, 8, nil)),
+			want:   "spec.engineBackup.offsite.s3: Required value",
+		},
+		{
+			name:   "a keepLast past 100 in the bucket is refused",
+			mutate: own(copiedTo(backupsBucket, 101, nil)),
+			want:   "spec.engineBackup.offsite.keepLast in body should be less than or equal to 100",
+		},
+		{
+			name:   "a keepDaily past 366 in the bucket is refused",
+			mutate: own(copiedTo(backupsBucket, 0, new(int32(367)))),
+			want:   "spec.engineBackup.offsite.keepDaily in body should be less than or equal to 366",
+		},
+		{
+			name: "a prefix the backups' own names leave no room after is refused",
+			mutate: own(copiedTo(v1.S3BucketSettings{Region: tenantsRegion, Bucket: tenantsBucket,
+				Prefix: prefixComingTo(strings.Repeat("{{uid}}", 14), "a", 513)}, 0, nil)),
+			want: msgBackupsPrefixExpanded,
+		},
+		{
+			name: "the backups where the files are is refused",
+			mutate: func(c *v1.EngineClass) {
+				at := v1.S3BucketSettings{Region: tenantsRegion, Bucket: tenantsBucket}
+				c.Spec.Objects = v1.ObjectSettings{Backend: v1.ObjectBackendS3, S3: at}
+				c.Spec.EngineBackup = copiedTo(at, 0, nil)
+			},
+			want: msgBackupsAroundFiles,
 		},
 	})
 }

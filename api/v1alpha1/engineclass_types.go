@@ -551,26 +551,28 @@ const (
 	ObjectBackendS3 ObjectBackend = "S3"
 )
 
-// S3ObjectSettings is the S3-compatible bucket a class's companies keep their
-// files in. Each field maps onto the same-named field of Crewlet's
-// store.objects.s3.
+// S3BucketSettings is an S3-compatible bucket: the one a class's companies keep
+// their files in (spec.objects.s3, Crewlet's store.objects.s3), or the one their
+// data pods copy their backups to (spec.engineBackup.offsite.s3, Crewlet's
+// backup.offsite.s3). Each field maps onto the same-named field of either.
 //
 // The bucket's credentials are each Company's own (its
-// spec.objects.credentialsSecretRef), not the class's: whatever reaches a
-// company's engine pod is readable by code the tenant runs there (a stdio
-// MCP server, a harness), so a key the class shared would let every
-// tenant read and write every other tenant's files.
+// spec.objects.credentialsSecretRef or spec.engineBackup.credentialsSecretRef),
+// not the class's: whatever reaches a company's engine pod is readable by code
+// the tenant runs there (a stdio MCP server, a harness), so a key the class
+// shared would let every tenant read and write every other tenant's files.
 //
-// Crewlet reaches the bucket when it starts (a HeadBucket request, on the data
-// pods and the seat pods alike), and refuses to start when it cannot. Some
-// settings fail that request before it is sent, through the S3 client Crewlet
+// Crewlet reaches the files' bucket when it starts (a HeadBucket request, on the
+// data pods and the seat pods alike), and refuses to start when it cannot. The
+// backups' it reaches once there is one to copy, and starts without. Some
+// settings fail either request before it is sent, through the S3 client Crewlet
 // is built with (the AWS SDK for Go), however the bucket is set up, so the API
 // refuses them where they are written rather than every pod crash-looping on
-// them: each rule below names one.
+// them, or no backup leaving any: each rule below names one.
 // +kubebuilder:validation:XValidation:rule="!has(self.region) || (has(self.pathStyle) && self.pathStyle) || !self.region.contains('.')",message="region may not hold a '.' unless pathStyle is true: Crewlet's S3 client names the bucket's host after the region, and refuses at start a region holding a '.' wherever it addresses the bucket by host name; name the region without one, such as eu-central-1, or set pathStyle to true"
 // +kubebuilder:validation:XValidation:rule="!has(self.region) || !has(self.endpoint) || !(self.region.contains('fips-') || self.region.contains('-fips'))",message="region names a FIPS endpoint (fips- or -fips in it), which Crewlet's S3 client refuses at start beside a custom endpoint: leave the endpoint out to reach Amazon S3's FIPS endpoint for the region, or name the region without fips"
 // +kubebuilder:validation:XValidation:rule="!has(self.region) || has(self.endpoint) || !(self.region.contains('fips-') || self.region.contains('-fips')) || !self.region.trim().replace('-fips-', '-').replace('fips-', \"\").replace('-fips', \"\").matches('^cn-[0-9A-Za-z_]+-[0-9]+$')",message="region names a FIPS endpoint in Amazon's China regions, which have none, and Crewlet's S3 client refuses it at start: name the region without fips, such as cn-north-1"
-type S3ObjectSettings struct {
+type S3BucketSettings struct {
 	// endpoint is the S3 API's base URL. Unset is Amazon S3's own endpoint
 	// for the region. Crewlet refuses at start an endpoint that names no
 	// host, one with a query, and one whose host is not a name, an IPv4
@@ -585,8 +587,7 @@ type S3ObjectSettings struct {
 	// (::ffff:127.0.0.1 among them), the unspecified 0.0.0.0 or ::, and none
 	// before a port (http://:9000, which Crewlet reads as this host). No pod
 	// the operator runs carries a second container, so nothing listens on
-	// its loopback, and the engine would wait out its probe of the bucket
-	// there before it refused to start.
+	// its loopback, and no request would reach a bucket there.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=2048
@@ -596,7 +597,7 @@ type S3ObjectSettings struct {
 	// +kubebuilder:validation:XValidation:rule="!self.matches('^[^:/?#]+://[^/?#]*@')",message="endpoint may not hold a user name or password: a credential is named through a Secret, never written into an address"
 	// +kubebuilder:validation:XValidation:rule="!self.matches('^[^#]*[?][^#]')",message="endpoint may not have a query: Crewlet's S3 client refuses at start a custom endpoint with one, before it sends a request"
 	// +kubebuilder:validation:XValidation:rule="!self.matches('^[^:/?#]+://') || self.matches('^[^:/?#]+://([^/?#]*@)?([[](([0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}|([0-9A-Fa-f]{1,4}:){1,7}:|:(:[0-9A-Fa-f]{1,4}){1,7}|::|([0-9A-Fa-f]{1,4}:)(:[0-9A-Fa-f]{1,4}){1,6}|([0-9A-Fa-f]{1,4}:){2}(:[0-9A-Fa-f]{1,4}){1,5}|([0-9A-Fa-f]{1,4}:){3}(:[0-9A-Fa-f]{1,4}){1,4}|([0-9A-Fa-f]{1,4}:){4}(:[0-9A-Fa-f]{1,4}){1,3}|([0-9A-Fa-f]{1,4}:){5}(:[0-9A-Fa-f]{1,4}){1,2}|([0-9A-Fa-f]{1,4}:){6}(:[0-9A-Fa-f]{1,4})|(([0-9A-Fa-f]{1,4}:){6}|:(:[0-9A-Fa-f]{1,4}){0,5}:|([0-9A-Fa-f]{1,4}:){5}:|([0-9A-Fa-f]{1,4}:)(:[0-9A-Fa-f]{1,4}){0,4}:|([0-9A-Fa-f]{1,4}:){2}(:[0-9A-Fa-f]{1,4}){0,3}:|([0-9A-Fa-f]{1,4}:){3}(:[0-9A-Fa-f]{1,4}){0,2}:|([0-9A-Fa-f]{1,4}:){4}(:[0-9A-Fa-f]{1,4}){0,1}:)(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])([.](25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])){3})(%25[^]%/?#]+)?[]]|[^/?#:[]*)(:[0-9]*)?([/?#]|$)')",message="endpoint's host must be a name, an IPv4 address or an IPv6 address in brackets, with no percent-encoding in its zone, and at most one ':' and a port may follow it: Crewlet's S3 client refuses any other at start (write http://[::1]:9000, not http://::1:9000)"
-	// +kubebuilder:validation:XValidation:rule="!isURL(self) || !self.matches('^[^:/?#]+://[^/?#]*:(0+|0*([1-9][0-9]{5,}|[7-9][0-9]{4}|6[6-9][0-9]{3}|65[6-9][0-9]{2}|655[4-9][0-9]|6553[6-9]))([/?#]|$)')",message="endpoint's port must be 1 to 65535: no connection is made on another, and Crewlet refuses to start without its bucket; leave the port out for the scheme's own"
+	// +kubebuilder:validation:XValidation:rule="!isURL(self) || !self.matches('^[^:/?#]+://[^/?#]*:(0+|0*([1-9][0-9]{5,}|[7-9][0-9]{4}|6[6-9][0-9]{3}|65[6-9][0-9]{2}|655[4-9][0-9]|6553[6-9]))([/?#]|$)')",message="endpoint's port must be 1 to 65535: no connection is made on another, so no request reaches a bucket; leave the port out for the scheme's own"
 	// +kubebuilder:validation:XValidation:rule="!self.matches('[$][{][A-Za-z_][A-Za-z0-9_]*[}]')",message="endpoint may not hold a ${NAME} reference: the operator refuses every one it did not write, since in many fields the engine resolves one from its own secret store and environment, which hold credentials that are not this object's to name"
 	Endpoint string `json:"endpoint,omitempty"`
 
@@ -624,13 +625,13 @@ type S3ObjectSettings struct {
 	// +required
 	// +kubebuilder:validation:MinLength=3
 	// +kubebuilder:validation:MaxLength=63
-	// +kubebuilder:validation:XValidation:rule="self.trim().size() > 0",message="bucket may not be white space alone: Crewlet keeps the company's files in it, and refuses to start without one"
+	// +kubebuilder:validation:XValidation:rule="self.trim().size() > 0",message="bucket may not be white space alone: Crewlet refuses to start without its name"
 	// +kubebuilder:validation:XValidation:rule="!(self.trim().startsWith('arn:') || self.trim().endsWith('--x-s3') || self.trim().endsWith('--xa-s3') || self.trim().endsWith('--op-s3'))",message="bucket must name a general purpose bucket: Crewlet's S3 client reads a name that begins with arn: as an access point's ARN, and one that ends with --x-s3, --xa-s3 or --op-s3 as an S3 Express One Zone directory bucket or an Outposts access point alias, and refuses at start each it cannot resolve as one; name the bucket itself"
 	// +kubebuilder:validation:XValidation:rule="!self.matches('[$][{][A-Za-z_][A-Za-z0-9_]*[}]')",message="bucket may not hold a ${NAME} reference: the operator refuses every one it did not write, since in many fields the engine resolves one from its own secret store and environment, which hold credentials that are not this object's to name"
 	Bucket string `json:"bucket,omitempty"`
 
-	// prefix is Crewlet's store.objects.s3.prefix, prepended to every key as
-	// it is, so that one bucket holds many companies. It is a template:
+	// prefix is prepended to every key as it is, so that one bucket holds many
+	// companies: Crewlet's prefix of the same bucket. It is a template:
 	// {{namespace}}, {{name}} and {{uid}} are replaced by the Company's
 	// namespace, name and UID, and the result must differ between
 	// companies, so it must contain {{uid}}, or {{namespace}} and {{name}}
@@ -660,9 +661,9 @@ type S3ObjectSettings struct {
 	// +default="{{namespace}}/{{name}}/"
 	// +kubebuilder:validation:XValidation:rule="!self.replace('{{namespace}}', '').replace('{{name}}', '').replace('{{uid}}', '').contains('{' + '{')",message="prefix may use only the variables {{namespace}}, {{name}} and {{uid}}"
 	// +kubebuilder:validation:XValidation:rule="self.contains('{{uid}}') || ['/', '.'].exists(sep, self.contains('{{name}}' + sep + '{{namespace}}') || self.contains('{{namespace}}' + sep + '{{name}}'))",message="prefix must contain {{uid}}, or {{namespace}} and {{name}} joined by a '/' or '.', so that companies sharing the bucket do not share keys: names and namespaces hold '-', so {{namespace}}-{{name}} is team-a-b-web for both team-a/b-web and team-a-b/web"
-	// +kubebuilder:validation:XValidation:rule="self == self.trim()",message="prefix may not start with white space: Crewlet trims it from store.objects.s3.prefix, so no key would start with the prefix as written"
+	// +kubebuilder:validation:XValidation:rule="self == self.trim()",message="prefix may not start with white space: Crewlet trims it, so no key would start with the prefix as written"
 	// +kubebuilder:validation:XValidation:rule="self.endsWith('/')",message="prefix must end with '/', so that no company's prefix is the start of another's and a listing of one company's keys never returns another's"
-	// +kubebuilder:validation:XValidation:rule="self.size() + 50 * ((self.size() - self.replace('{{namespace}}', '').size()) / 13) + 39 * ((self.size() - self.replace('{{name}}', '').size()) / 8) + 29 * ((self.size() - self.replace('{{uid}}', '').size()) / 7) <= 1024",message="prefix may come to at most 1024 characters once expanded, counting each {{namespace}} as 63, each {{name}} as 47 and each {{uid}} as 36: Crewlet refuses to start on a longer store.objects.s3.prefix; use fewer variables or fewer characters"
+	// +kubebuilder:validation:XValidation:rule="self.size() + 50 * ((self.size() - self.replace('{{namespace}}', '').size()) / 13) + 39 * ((self.size() - self.replace('{{name}}', '').size()) / 8) + 29 * ((self.size() - self.replace('{{uid}}', '').size()) / 7) <= 1024",message="prefix may come to at most 1024 characters once expanded, counting each {{namespace}} as 63, each {{name}} as 47 and each {{uid}} as 36: Crewlet refuses to start on a longer one; use fewer variables or fewer characters"
 	// +kubebuilder:validation:XValidation:rule="!self.replace('{{namespace}}', 'a').replace('{{name}}', 'a').replace('{{uid}}', '-').matches('[$][{][A-Za-z_][A-Za-z0-9_]*[}]')",message="prefix may not hold a ${NAME} reference, nor make one once {{name}} or {{namespace}} is expanded: the operator refuses every one it did not write, since in many fields the engine resolves one from its own secret store and environment, which hold credentials that are not this object's to name"
 	Prefix string `json:"prefix,omitempty"`
 
@@ -684,7 +685,7 @@ type ObjectSettings struct {
 
 	// s3 is the bucket, for backend S3.
 	// +optional
-	S3 S3ObjectSettings `json:"s3,omitzero"`
+	S3 S3BucketSettings `json:"s3,omitzero"`
 }
 
 // GatewayParentReference names a Gateway API Gateway (or one listener of it)
@@ -1794,6 +1795,7 @@ type DictationSettings struct {
 // +kubebuilder:validation:XValidation:rule="!has(self.accessToken) || self.accessToken != 'None' || has(self.operate)",message="accessToken None needs operate: with no access token published, the operator reads each engine's health, fleet and integrations through the operate routes alone"
 // +kubebuilder:validation:XValidation:rule="!has(self.operate) || !has(self.exposure) || !has(self.exposure.api) || !has(self.exposure.api.mode) || self.exposure.api.mode == 'ClusterInternal' || has(self.exposure.trustedProxies)",message="operate with an API route (exposure.api mode Gateway or Ingress) needs exposure.trustedProxies: without them the engine reads the route's proxy as the caller of every routed request, which allowedSources may hold, and an Ingress cannot keep the operate routes off the route"
 // +kubebuilder:validation:XValidation:rule="!has(self.backup) || has(self.operate)",message="backup needs operate: the operator asks each engine for a backup through its operate routes"
+// +kubebuilder:validation:XValidation:rule="!has(self.engineBackup) || !has(self.engineBackup.offsite) || !has(self.objects) || !has(self.objects.s3) || self.objects.s3.bucket.trim() != self.engineBackup.offsite.s3.bucket.trim() || !(self.objects.s3.prefix + 'files/').startsWith(self.engineBackup.offsite.s3.prefix) || ((has(self.objects.s3.endpoint) ? self.objects.s3.endpoint.trim() : \"\") + '\\n').replace('/\\n', '\\n') != ((has(self.engineBackup.offsite.s3.endpoint) ? self.engineBackup.offsite.s3.endpoint.trim() : \"\") + '\\n').replace('/\\n', '\\n')",message="engineBackup.offsite.s3's prefix may not start the names objects.s3 gives the companies' files in the same bucket: Crewlet refuses to start on it, since a data pod could take live files for copies of its own and remove them; give the backups a bucket of their own, or a prefix such as backups/{{namespace}}/{{name}}/"
 type EngineClassSpec struct {
 	// allowedNamespaces selects, by their labels, the namespaces whose
 	// Companies may run with this class, as a Gateway's
@@ -1950,11 +1952,12 @@ type EngineClassSpec struct {
 	Backup BackupSettings `json:"backup,omitzero"`
 
 	// engineBackup is the schedule each company's data pod backs itself up on,
-	// onto its own data volume. Unset, it does so on Crewlet's defaults, except
-	// in a class whose spec.backup has the operator take the backups: there it
-	// takes none of its own, whose copies could leave the operator's next one no
-	// room. The engine reads it only at start, so a change restarts each
-	// company's data pod.
+	// onto its own data volume, and the bucket it copies each backup to. Unset,
+	// it does so on Crewlet's defaults and copies them nowhere, except in a
+	// class whose spec.backup has the operator take the backups: there it takes
+	// none of its own, whose copies could leave the operator's next one no room.
+	// The engine reads it only at start, so a change restarts each company's
+	// data pod.
 	// +optional
 	EngineBackup EngineBackupSettings `json:"engineBackup,omitzero"`
 }

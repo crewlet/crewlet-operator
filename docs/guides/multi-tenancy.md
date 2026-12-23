@@ -527,7 +527,9 @@ class:
   (`spec.objects.credentialsSecretRef`), with a policy that admits its
   prefix of the bucket only. A workload identity set through the class's
   `serviceAccount.annotations` is every company's: scope it per tenant (a
-  role per company, or a session policy on the company's prefix).
+  role per company, or a session policy on the company's prefix). The same
+  goes for the bucket its backups are copied to
+  (`spec.engineBackup.credentialsSecretRef`).
 - **Telemetry headers and class env from Secrets**: in every engine's
   environment, the seat pods' included, copied into the bootstrap Secret of
   each pod they are given to. Use credentials that may only write telemetry.
@@ -634,7 +636,8 @@ write on `<company>-api-tokens` who holds `admin`.
   deletes what was kept ([Deletion](../concepts/runtime.md#deletion)). Two
   things can outlive it: a volume whose StorageClass has
   `reclaimPolicy: Retain` survives its claim, and the operator never deletes
-  the company's prefix of an S3 bucket (the class's `objects.s3.prefix`).
+  the company's prefix of an S3 bucket (the class's `objects.s3.prefix`, and
+  `engineBackup.offsite.s3.prefix` where its backups are copied to one).
   Delete both yourself when the company's data must go.
 
 ## See also

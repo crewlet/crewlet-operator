@@ -1621,6 +1621,11 @@ type CompanySpec struct {
 	// +optional
 	Objects CompanyObjects `json:"objects,omitzero"`
 
+	// engineBackup is the company's own access to the bucket its class has its
+	// backups copied to.
+	// +optional
+	EngineBackup CompanyEngineBackup `json:"engineBackup,omitzero"`
+
 	// boxLimit caps the company's box pods for as long as whoever sets it
 	// renews it, where the class sets spec.boxPods: a number of box pods
 	// the boxes quota admits at once, and a lease past which the quota

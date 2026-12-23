@@ -1587,6 +1587,12 @@ const (
 	// backups there as free, for they go as it fills. That is one statfs as before
 	// and a directory read, and asks the network nothing, so no window moves.
 	ownBackupsRead = "v0.1.1-0.20261222215346-8910cef228ba"
+	// backupCopiesRead is crewlet/crewlet#3164's engine, where a data node copies
+	// its backups to a bucket. openObjects takes the files' bucket from
+	// bucketConfig, which both buckets' clients are opened with, and sets the
+	// same fields with the same bounds: what it asks at boot does not move. The
+	// backups' own bucket is opened beside the schedule, and no boot waits for it.
+	backupCopiesRead = "v0.1.1-0.20261222221910-18db60ee4687"
 	// restoredStartRead is crewlet/crewlet#3108's engine, where a join also
 	// holds every offered snapshot against the logs before it fetches one, 41 s
 	// for all of them (statelog.WeighBudget). The boot window does not count
@@ -3516,8 +3522,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the object store agrees the fleet's backend on the boot's own context, under no ceiling, then " +
 			"opens the nats bucket under a sequence ceiling of its own or probes the S3 bucket",
-		digest: "eff5315d897eda4fc531d9775d1564cc4944dd38f50597dfffe336aded271820",
-		read:   ownBackupsRead,
+		digest: "2e2ee7f8d6c00a913316ac6cc6816e3ffb6d21a5d188a09f3a3369e5ab3ca15d",
+		read:   backupCopiesRead,
 	},
 	{
 		file: "internal/engine/core.go", name: "(*Engine).startCore",

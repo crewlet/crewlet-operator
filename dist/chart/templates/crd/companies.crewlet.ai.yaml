@@ -554,6 +554,35 @@ spec:
                   rule: self.type != 'OpenAICompatible' || has(self.baseURL)
                 - message: apiKeySecretRef is required for type OpenAI
                   rule: self.type != 'OpenAI' || has(self.apiKeySecretRef)
+              engineBackup:
+                description: |-
+                  engineBackup is the company's own access to the bucket its class has its
+                  backups copied to.
+                minProperties: 1
+                properties:
+                  credentialsSecretRef:
+                    description: |-
+                      credentialsSecretRef is a Secret, in the Company's namespace, holding the
+                      keys accessKeyID and secretAccessKey (S3AccessKeyIDKey,
+                      S3SecretAccessKeyKey) the engine reaches the bucket with: Crewlet's
+                      backup.offsite.s3.access_key_id and secret_access_key. Used only while the
+                      class sets engineBackup.offsite.
+
+                      All spec.objects.credentialsSecretRef says of its keys holds for these: issue
+                      them per company, for the company's own prefix alone (the class's
+                      engineBackup.offsite.s3.prefix, expanded); unset uses the pod's own
+                      identity; and neither may hold a ${NAME} reference (RuntimeReady=False
+                      BackupCredentialsInvalid).
+                    properties:
+                      name:
+                        description: name is the metadata.name of the Secret.
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    type: object
+                type: object
               engineClassName:
                 description: |-
                   engineClassName is the EngineClass the company runs with. Unset uses
