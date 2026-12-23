@@ -259,8 +259,8 @@ const (
 	//   - 191: each state log's consumer (soloSequenceBudget, 120 s) and the
 	//     two reads that verify the last one's checkpoint past that window,
 	//     of the log's state (30 s) and of its record (41 s). The vectors' and
-	//     the usage log can ask for a third, the oldest record since, but
-	//     neither is started last;
+	//     the usage log can ask for two more, the oldest record since and
+	//     what the trim removed, but neither is started last;
 	//   - 1: the 25 ms polls of the library lock and the listeners.
 	// Those counts are the topology's: one data node, dataPodStateLogs logs.
 	// A log's stats, and the read of its state that verifies its checkpoint,
