@@ -643,7 +643,7 @@ type scheduleDoc struct {
 type phaseLLMDoc struct {
 	Default []string `json:"default,omitempty"`
 	Review  []string `json:"review,omitempty"`
-	Triage  []string `json:"triage,omitempty"`
+	Intake  []string `json:"intake,omitempty"`
 }
 
 type roleSandboxDoc struct {
