@@ -165,19 +165,22 @@ type DataPodSettings struct {
 	// resources are the compute resources of the engine container. Its
 	// memory holds the engine, the harness processes its providers run in its
 	// process (each provider's maxConcurrent of them, 120 to 630 MiB each),
-	// a seat's Direct executor run, one harness and the tools it starts, for
-	// each agent seat the pod holds that runs Direct, the stopped processes
+	// the Direct executor runs of the seats it holds, each one harness and the
+	// tools it starts, the stopped processes
 	// of each Direct run parked on a person's question, which keep their
 	// memory until the run resumes or its pause TTL expires, and, one at a
 	// time, the export of a Direct OpenCode run's session Crewlet saves or
 	// packs, up to about ten times the session at its peak; a save waits
 	// while the container lacks the room. A run that takes the container
 	// past its limit can take the engine with it. Crewlet keeps a line of the
-	// container's memory for its Direct runs, each at least its harness's
-	// one-turn peak, and one of 3,048 MiB for the processes that rebuild its
-	// sessions' stores, out of its own memory limit, and does not start
-	// where the container cannot hold one run beside its own lines
-	// (Crewlet's deployment guide, "The boxes' line").
+	// container's memory for its Direct runs, and one of 3,048 MiB for the
+	// processes that rebuild its sessions' stores, out of its own memory
+	// limit, and does not start where the container cannot hold one run
+	// beside its own lines. It starts a run only where the container has the
+	// memory and the CPU for it beside those already there, by what the
+	// agent's last runs used, and has the others wait: so these resources, not
+	// a number of runs, say how much the pod takes on (Crewlet's deployment
+	// guide, "How many runs a node takes").
 	// +optional
 	Resources *corev1.ResourceRequirements `json:"resources,omitempty"`
 
@@ -368,32 +371,21 @@ type SeatPoolDefaults struct {
 	// node.max_concurrent. Unset takes the engine's default, 32. A seat runs
 	// one turn at a time, so a pod never runs more at once than it holds
 	// seats; and an executor run is not a segment, as its turn gives the
-	// place back while the run works, so the seats a pod holds bound the
-	// Direct runs it has running too, beside those parked on a person's
-	// question, whose processes are stopped.
+	// place back while the run works. How many Direct ones a pod runs is
+	// what its resources have room for.
 	// +optional
 	// +kubebuilder:validation:Minimum=1
 	MaxConcurrentTurns int32 `json:"maxConcurrentTurns,omitempty"`
 
-	// maxBoxRuns is how many Direct executor runs one seat pod keeps its
-	// container's memory for, each at the largest one-turn peak among the
-	// harnesses its seats run Direct: Crewlet's node.max_box_runs. Unset
-	// keeps what the container's memory leaves past the engine's own lines
-	// instead. A pod whose container cannot hold the runs beside the engine
-	// does not start, and says how short it is.
-	// +optional
-	// +kubebuilder:validation:Minimum=1
-	MaxBoxRuns int32 `json:"maxBoxRuns,omitempty"`
-
 	// resources are the compute resources of every seat pod's engine
 	// container, sized as data.resources says of a data pod's: the engine,
-	// its providers' harness processes, a Direct executor run for each agent
-	// seat the pod holds that runs Direct, the stopped processes of each
-	// Direct run parked on a person's question, and, one at a time, the
-	// export of a Direct OpenCode run's session Crewlet saves or packs, up
-	// to about ten times the session at its peak; a save waits while the
-	// container lacks the room. Crewlet keeps a line of it for the Direct runs
-	// (maxBoxRuns). Unset sets none.
+	// its providers' harness processes, the Direct executor runs of the seats
+	// it holds, as many as fit, the stopped processes of each Direct run
+	// parked on a person's question, and, one at a time, the export of a
+	// Direct OpenCode run's session Crewlet saves or packs, up to about ten
+	// times the session at its peak; a save waits while the container lacks
+	// the room. Unset sets none, and each pod then takes on as many Direct
+	// runs as its whole machine has room for, whatever else runs there.
 	// +optional
 	Resources *corev1.ResourceRequirements `json:"resources,omitempty"`
 

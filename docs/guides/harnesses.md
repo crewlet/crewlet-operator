@@ -1356,7 +1356,7 @@ through the engine's gates on its way to the tool, so a seat's tools are the
 same in every phase. Where the loop runs is the phase's to decide, never the
 provider's, and there is no setting for it:
 
-- **Every phase but the executor** (the reviewer, triage) runs the harness in
+- **Every phase but the executor** (the reviewer, intake) runs the harness in
   the engine's pod that holds the seat, a data pod or a seat pod alike, turn by
   turn, with the harness's own shell and editor
   denied, so the seat's tools are the only ones it has. The harness reaches them

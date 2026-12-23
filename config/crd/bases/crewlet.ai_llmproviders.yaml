@@ -329,8 +329,8 @@ spec:
                   makes) borrows the run's place rather than wait for another, which the
                   runs holding every place could leave it waiting for forever. Unset takes
                   Crewlet's default of 4. A seat's executor run takes none: it is a
-                  process of its own box, whose memory Crewlet keeps a line for
-                  (maxBoxRuns). Crewlet's `max_concurrent`.
+                  process of its own box, which a pod starts only where it has room for
+                  it. Crewlet's `max_concurrent`.
                 format: int32
                 maximum: 64
                 minimum: 1
@@ -367,7 +367,7 @@ spec:
                   answer of a current Claude model at its full output. A timeout is
                   retryable, so a seat's chain moves on to its next provider. It bounds
                   the phases the harness runs in the engine's process (the reviewer and
-                  triage); a seat's executor run on the provider, its harness's own run in
+                  intake); a seat's executor run on the provider, its harness's own run in
                   a box, is not on this clock: its rounds are capped only where the
                   Company's spec.sandbox.defaultMaxTurns or the Seat's
                   spec.sandbox.maxTurns sets a cap.

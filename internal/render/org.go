@@ -284,7 +284,7 @@ func (r *renderer) role(at Path, s *v1alpha1.Seat) roleDoc {
 	doc.LLM = phaseLLMDoc{
 		Default: r.chain(s, "default", spec.LLM.Default),
 		Review:  r.chain(s, "review", spec.LLM.Review),
-		Triage:  r.chain(s, "triage", spec.LLM.Triage),
+		Intake:  r.chain(s, "intake", spec.LLM.Intake),
 	}
 	if sb := &spec.Sandbox; seatSandboxSet(sb) {
 		doc.Sandbox = &roleSandboxDoc{

@@ -1876,10 +1876,10 @@ are fixed, so one Company of a namespace may run box pods; a second reports
   policy `crewlet-operator-box-disk` gives every box pod its disk from it.
 - **Rights.** Once the other guards are in place it binds the ClusterRole
   `crewlet-box-engine` (pods, exec into them, the creation of their
-  per-run Secrets, and their homes' claims) to the engine's
-  ServiceAccount with the
-  RoleBinding `crewlet-box-engine`. The manager needs the box pods rights
-  for it, which the chart's `boxPods.enabled` and `config/box-pods` install
+  per-run Secrets, their homes' claims and a list of the quotas) to the
+  engine's ServiceAccount with the RoleBinding `crewlet-box-engine`. The
+  manager needs the box pods rights for it, which the chart's
+  `boxPods.enabled` and `config/box-pods` install
   with the ClusterRole and the policies, and the `manager-writes` admission
   policy holds every RoleBinding it writes to that one grant. A guard or a
   binding the API server refuses holds the engine pods as they are

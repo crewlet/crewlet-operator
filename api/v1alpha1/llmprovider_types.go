@@ -248,7 +248,7 @@ type LLMProviderSettings struct {
 	// answer of a current Claude model at its full output. A timeout is
 	// retryable, so a seat's chain moves on to its next provider. It bounds
 	// the phases the harness runs in the engine's process (the reviewer and
-	// triage); a seat's executor run on the provider, its harness's own run in
+	// intake); a seat's executor run on the provider, its harness's own run in
 	// a box, is not on this clock: its rounds are capped only where the
 	// Company's spec.sandbox.defaultMaxTurns or the Seat's
 	// spec.sandbox.maxTurns sets a cap.
@@ -268,8 +268,8 @@ type LLMProviderSettings struct {
 	// makes) borrows the run's place rather than wait for another, which the
 	// runs holding every place could leave it waiting for forever. Unset takes
 	// Crewlet's default of 4. A seat's executor run takes none: it is a
-	// process of its own box, whose memory Crewlet keeps a line for
-	// (maxBoxRuns). Crewlet's `max_concurrent`.
+	// process of its own box, which a pod starts only where it has room for
+	// it. Crewlet's `max_concurrent`.
 	// +optional
 	// +kubebuilder:validation:Minimum=1
 	// +kubebuilder:validation:Maximum=64
@@ -336,7 +336,7 @@ type LLMProviderSettings struct {
 // Grok, MuseCode, KimiCode, Hermes, Pi or AntigravityCLI, the harnesses it has an in-box runner for, and is
 // not sitting out its spent plan on the node, in a box of its own on the
 // engine pod that holds the seat. Every other harness serves a seat's other phases
-// alone (the reviewer and triage), in
+// alone (the reviewer and intake), in
 // the engine's pod. Crewlet hands an executor run its provider's model
 // exactly as the provider's runs in the engine's pod pass it, so one model
 // serves every phase. The box is seeded with the provider's login, its

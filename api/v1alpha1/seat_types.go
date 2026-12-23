@@ -81,19 +81,17 @@ type SeatLLM struct {
 	// +kubebuilder:validation:XValidation:rule="self.size() == 1 || self.all(a, a.kind != 'LLMFleet')",message="a fleet stands alone: name the fleet, or a chain of providers"
 	Review []LLMProviderReference `json:"review,omitempty"`
 
-	// triage is the chain of the model that decides what a message to the
-	// seat is while one of its runs works, when it comes from somebody other
-	// than the run's requester: one bounded call that only names a label,
-	// so a cheap, fast model serves it. A seat whose spec.sandbox.concurrency
-	// is Auto decides on it whether new work starts beside its runs.
-	// Crewlet's `triage`.
+	// intake is the chain of the model that decides whether new work starts
+	// beside the seat's runs or waits for one to finish, for a seat whose
+	// spec.sandbox.concurrency is Auto: one bounded call a decision, so a
+	// cheap, fast model serves it. Crewlet's `intake`.
 	// +optional
 	// +listType=atomic
 	// +kubebuilder:validation:MinItems=1
 	// +kubebuilder:validation:MaxItems=8
 	// +kubebuilder:validation:XValidation:rule="self.all(a, self.exists_one(b, b.kind == a.kind && b.name == a.name))",message="a provider may appear only once in a chain"
 	// +kubebuilder:validation:XValidation:rule="self.size() == 1 || self.all(a, a.kind != 'LLMFleet')",message="a fleet stands alone: name the fleet, or a chain of providers"
-	Triage []LLMProviderReference `json:"triage,omitempty"`
+	Intake []LLMProviderReference `json:"intake,omitempty"`
 }
 
 // RunConcurrency is how a seat uses the room below its cap of executor runs.
@@ -157,7 +155,7 @@ type SeatSandbox struct {
 	// there is room. Auto has the seat decide, while one of its runs works,
 	// whether to take each new piece of work on now or finish first, from
 	// what its runs work on and what is left of its token budgets and of its
-	// providers' limits: one call on spec.llm.triage a decision. Unset is
+	// providers' limits: one call on spec.llm.intake a decision. Unset is
 	// Fixed. Crewlet's `concurrency`.
 	// +optional
 	Concurrency RunConcurrency `json:"concurrency,omitempty"`
