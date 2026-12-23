@@ -1557,9 +1557,11 @@ const (
 	// one table of its profile's (sign_in_routes), and nothing the entry signs
 	// in by, its login's files among it, reaches a run whose seat signs in
 	// itself. A cloud's keys a seat sets for its tools are no such sign-in
-	// beside its member's own cloud (SignIns.Own). No layer, precedence,
+	// beside its member's own cloud (SignIns.Own). The launch also hands over the
+	// memory and the cores its run needs of the node, by what its agent's last
+	// runs used (crewlet/crewlet#3163). No layer, precedence,
 	// optional key or server the operator renders for moves.
-	launchValuesRead = "v0.1.1-0.20261223031448-cfee0b7448f0"
+	launchValuesRead = "v0.1.1-0.20261223070451-352f111e7315"
 	// ownBackupsRead is crewlet/crewlet#3128's engine, where a data node backs
 	// itself up beside its store. openObjects and ceilingsFor size what they make
 	// from the volume's free space, which one function now measures for all of the
@@ -1595,11 +1597,6 @@ const (
 	// purpose label's two values, which that reading counts boxes by, and labels
 	// every box pod as it did.
 	boxUseRead = "v0.1.1-0.20261223010234-d64eeba27c76"
-	// boxRoomRead is crewlet/crewlet#3163's engine, where (*agentLauncher).launch
-	// hands the coordinator the memory and the cores its run needs of the node, by
-	// what its agent's last runs used, in place of its harness's memory alone. The
-	// member, the cell and the environment it hands the run are as they were.
-	boxRoomRead = "v0.1.1-0.20261223043751-3a61e91a30ad"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2311,8 +2308,9 @@ var mirrored = []mirror{
 			"to nothing) over an integration's box settings, and the variables naming its " +
 			"box files beneath those (homePaths), none of which under one of the harness's CredentialEnvNames " +
 			"reaches the box, the agent's own integration credentials over all of it, withheld under one of " +
-			"those names (withheld)",
-		digest: "9bf0380c0c0625689439021a8d685caa766843421370d4791c4e3395e7dbac97",
+			"those names (withheld), and, in a run the entry signs in, its cloud's own address over the one the " +
+			"seat sets for its tools (SignIns.Regional)",
+		digest: "9aca4efa2eced1cc3f895bf354cbf87ea2ff91ccc560dc4a135444990853af25",
 		read:   launchValuesRead,
 	},
 	{
@@ -2689,7 +2687,7 @@ var mirrored = []mirror{
 			"in repositories' own config for the member's harness (unread where the read fails, so it loads none), " +
 			"hands it the entry's workflows, and names a Copilot run its repositories' GitHub mirrors (none for one " +
 			"the seat may not read)",
-		digest: "072238908c9159dbad698e2c38c6ec740db8435bc4909b63102bc6094d919ea2",
+		digest: "847a3fb695c9b3ad1e01389c0cdf9cdc2ef0e17cecd0154724b9d8caf29710f8",
 		read:   launchValuesRead,
 	},
 	{
@@ -2730,7 +2728,7 @@ var mirrored = []mirror{
 			"gateway that is switched on or whose address the seat sets (sign_in_routes), and, for a harness that " +
 			"signs in by any credential-named variable, one its member sets too, never an address; keys a cloud's " +
 			"tools read too count only beside that cloud's address, under the seat's own switch or in place of the " +
-			"member's, and a switch set to off only where the member has it on",
+			"member's where the member does not skip signing, and a switch set to off only where the member has it on",
 		digest: "0bc796a3c48498fe99b8373d15d4dc57c25ec3110ae73061f17ac901e094c791",
 		read:   launchValuesRead,
 	},
