@@ -205,6 +205,14 @@ address it is for. Every other variable of the
 provider's `env` is added beneath the seat's variables, so a seat variable of
 the same name wins.
 
+Hermes, Pi and OpenCode take a key per model provider, so there a seat's key
+stands in place of its provider's for that model provider alone. The
+provider's login, which may hold several, stays in the box unless the seat sets
+a model provider's address as well as its key. It is then left out whole, and
+the engine names the variables (`sandbox_entry_login_left_out`); if the model
+needs that login, take the address out of the seat, or put the model's key in
+the provider's `env`.
+
 ### An agent's Slack app
 
 Each agent seat is its own Slack app, so it posts and is mentioned as itself.
