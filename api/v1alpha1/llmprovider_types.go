@@ -409,8 +409,10 @@ type LLMProviderSpec struct {
 	//
 	// A variable the harness reads as where its calls go (its profile's
 	// identity_env, and its sign_in_env switches) names the provider's route:
-	// an address, a host:port, a plain name or a file's path, none of it
-	// shaped like a key, or Crewlet refuses the provider, naming the variable.
+	// an address, a host:port, a plain name, a file's path, or a profile's,
+	// a project's or a provider's name, spelled as its owner chose; none of
+	// it shaped like a key, or Crewlet refuses the provider, naming the
+	// variable.
 	// A seat's carried session continues only under the provider and route it
 	// ran under, unless its harness resumes on its launch's route (Crewlet's
 	// "A relaunch continues the turn's session"). Crewlet's `env`, a

@@ -396,13 +396,12 @@ type CompanyLLMSettings struct {
 	// +kubebuilder:validation:XValidation:rule="self.all(a, a.kind != 'LLMFleet')",message="order names providers only: a fleet is not a provider of the order"
 	Order []LLMProviderReference `json:"order,omitempty"`
 
-	// fleets are named sets of model providers of one model class on one
-	// harness. A seat's chain or the assistant's model naming one runs on
-	// whichever member has room for each new piece of work, Crewlet
-	// balancing them on their usage. default-fleet exists without being
-	// listed, with no members; list it to give it some. A fleet with no
-	// members is valid: what runs on it waits until one joins. Crewlet's
-	// providers.llm_fleets.
+	// fleets are named sets of model providers on one harness. A seat's
+	// chain or the assistant's model naming one runs on whichever member
+	// has room for each new piece of work, Crewlet balancing them on their
+	// usage. default-fleet exists without being listed, with no members;
+	// list it to give it some. A fleet with no members is valid: what runs
+	// on it waits until one joins. Crewlet's providers.llm_fleets.
 	// +optional
 	// +listType=map
 	// +listMapKey=name
@@ -460,9 +459,10 @@ type LLMFleet struct {
 	// +optional
 	Strategy LLMFleetStrategy `json:"strategy,omitempty"`
 
-	// members are the providers the fleet runs on, of one model class on one
-	// harness, which Crewlet's dry run holds them to; their order is the
-	// Sequential order. Crewlet's `members`.
+	// members are the providers the fleet runs on, all on one harness, which
+	// Crewlet's dry run holds them to; their models may differ, and any seat
+	// on the fleet may run on any of them. Their order is the Sequential
+	// order. Crewlet's `members`.
 	// +optional
 	// +listType=atomic
 	// +kubebuilder:validation:MaxItems=32
@@ -1620,6 +1620,11 @@ type CompanySpec struct {
 	// objects is the company's own access to its class's object store.
 	// +optional
 	Objects CompanyObjects `json:"objects,omitzero"`
+
+	// engineBackup is the company's own access to the bucket its class has its
+	// backups copied to.
+	// +optional
+	EngineBackup CompanyEngineBackup `json:"engineBackup,omitzero"`
 
 	// boxLimit caps the company's box pods for as long as whoever sets it
 	// renews it, where the class sets spec.boxPods: a number of box pods

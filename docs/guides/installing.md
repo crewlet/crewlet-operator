@@ -23,7 +23,11 @@ page installs it on a cluster you run companies on. The
   ([Exposure and network policy](exposure.md#network-policy)).
 - A default StorageClass, or the one your EngineClasses name, that provisions
   `ReadWriteOnce` volumes of at least 16Gi (12Gi for an EngineClass that keeps
-  its files in S3). The floor follows what a fresh engine node reserves on its
+  its files in S3). At that floor the engine has no room to hold what a run
+  taught its harness while the data pod is down or upgrading: that memory is
+  lost and named on its run. From 18Gi (14Gi) it waits until the data pod can
+  store it ([Harness memory that waits](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#harness-memory-that-waits-for-a-node)).
+  The floor follows what a fresh engine node reserves on its
   event stream, so an operator that runs a newer engine can raise it: an
   EngineClass stored below it keeps its size, every Company created under it
   gets a volume no engine boots on, and the API refuses a change to its spec
@@ -31,9 +35,9 @@ page installs it on a cluster you run companies on. The
   that leaves it below), so raise its `data.storage.size`. A company already
   running on such a volume needs its own claim grown
   ([The data pod is not ready](troubleshooting.md#the-data-pod-is-not-ready)).
-- A way to take each company's backups: the operator takes none, and the
-  engine trims its logs only behind a recent one, refusing writes once they
-  are full ([Backups](../concepts/runtime.md#backups)).
+- A way to move each company's backups off its data volume: each data pod
+  backs itself up onto that volume, so losing it loses them too
+  ([Backups](../concepts/runtime.md#backups)).
 - For webhook routes: the Gateway API and an implementation of it, or an
   Ingress controller ([Exposure](exposure.md)). The operator detects the
   Gateway API when it starts.

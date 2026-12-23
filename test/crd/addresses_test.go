@@ -62,7 +62,7 @@ func TestAddressesInEngineClasses(t *testing.T) {
 			mutate: func(c *v1.EngineClass) {
 				c.Spec.Objects = v1.ObjectSettings{
 					Backend: v1.ObjectBackendS3,
-					S3: v1.S3ObjectSettings{
+					S3: v1.S3BucketSettings{
 						Region: tenantsRegion, Bucket: tenantsBucket, Prefix: "{{uid}}/", Endpoint: withUser + "minio.storage:9000",
 					},
 				}

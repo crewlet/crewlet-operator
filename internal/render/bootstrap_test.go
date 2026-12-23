@@ -21,7 +21,8 @@ import (
 )
 
 // testTokens are the API tokens every bootstrap case is rendered with, and
-// testObjects the S3 keys of the cases whose class names none of its own.
+// testObjects the S3 keys of the cases whose class names none of its own;
+// testBackups are those of testBackupsBucket, which the backups are copied to.
 // Each token is 43 characters, the length of the tokens the operator
 // generates: Crewlet refuses a token under 26 (secrets.CheckOperatorToken).
 var (
@@ -30,6 +31,9 @@ var (
 		Access:   "test-access-token-0123456789abcdefghijklmno",
 	}
 	testObjects = S3Credentials{AccessKeyID: "test-access-key-id", SecretAccessKey: "test-secret-access-key"}
+	testBackups = S3Credentials{AccessKeyID: "test-backups-key-id", SecretAccessKey: "test-backups-secret-key"}
+
+	testBackupsBucket = v1alpha1.S3BucketSettings{Region: "eu-west-1", Bucket: "tenants-backups"}
 )
 
 // The keyring of the rotation case: rotatedKey seals, and staleKey, an id
@@ -910,6 +914,121 @@ func TestBootstrapLeavesAnUnsetDictationAsItWas(t *testing.T) {
 		if strings.HasPrefix(key, "dictation") {
 			t.Errorf("a class that says nothing about dictation renders %s", key)
 		}
+	}
+}
+
+// TestBootstrapBackupFollowsTheClass writes each setting the class makes of the
+// engine's own backup schedule, and enabled only when it is off: by the class's
+// word, or because spec.backup has the operator take the backups and the class
+// says nothing of the engine's. A spec.backup without the grant its backups are
+// taken through takes none, so the engine's stay on.
+func TestBootstrapBackupFollowsTheClass(t *testing.T) {
+	shipped := v1alpha1.BackupSettings{IntervalSeconds: 86400, MaxAgeSeconds: 129600,
+		Shipper: v1alpha1.BackupShipper{Image: "registry.example.com/shipper:v1"}}
+	for _, c := range []struct {
+		name string
+		own  v1alpha1.EngineBackupSettings
+		// keys are the Company's own of the bucket the class names.
+		keys *S3Credentials
+		// shipped is whether spec.backup is set, and ungranted without
+		// spec.operate, which the API refuses.
+		shipped, ungranted bool
+		want               map[string]any
+	}{
+		{name: "nothing said", want: map[string]any{}},
+		{name: "on", own: v1alpha1.EngineBackupSettings{Enabled: new(true)}, want: map[string]any{}},
+		{name: "none of its own", own: v1alpha1.EngineBackupSettings{Enabled: new(false)}, want: map[string]any{"backup.enabled": false}},
+		{
+			name: "every setting",
+			own:  v1alpha1.EngineBackupSettings{IntervalSeconds: 3600, KeepLast: 4, KeepDaily: new(int32(7))},
+			want: map[string]any{"backup.interval": "3600s", "backup.keep_last": float64(4), "backup.keep_daily": float64(7)},
+		},
+		{
+			name: "no daily copy",
+			own:  v1alpha1.EngineBackupSettings{KeepDaily: new(int32(0))},
+			want: map[string]any{"backup.keep_daily": float64(0)},
+		},
+		{
+			name: "copied to a bucket",
+			own:  v1alpha1.EngineBackupSettings{Offsite: v1alpha1.EngineBackupOffsite{S3: testBackupsBucket}},
+			want: map[string]any{
+				"backup.offsite.s3.region": testBackupsBucket.Region, "backup.offsite.s3.bucket": testBackupsBucket.Bucket,
+				"backup.offsite.s3.prefix": "tenant-nimbus/nimbus/",
+			},
+		},
+		{
+			name: "copied with every setting of the bucket",
+			own: v1alpha1.EngineBackupSettings{Offsite: v1alpha1.EngineBackupOffsite{
+				S3: v1alpha1.S3BucketSettings{Endpoint: "https://minio.storage.example", Region: "us-east-1", Bucket: testBackupsBucket.Bucket,
+					Prefix: "backups/{{namespace}}/{{name}}/", PathStyle: new(true)},
+				KeepLast: 8, KeepDaily: new(int32(0)),
+			}},
+			keys: &testBackups,
+			want: map[string]any{
+				"backup.offsite.s3.endpoint": "https://minio.storage.example", "backup.offsite.s3.region": "us-east-1",
+				"backup.offsite.s3.bucket": testBackupsBucket.Bucket, "backup.offsite.s3.prefix": "backups/tenant-nimbus/nimbus/",
+				"backup.offsite.s3.path_style": true, "backup.offsite.s3.access_key_id": testBackups.AccessKeyID,
+				"backup.offsite.s3.secret_access_key": testBackups.SecretAccessKey,
+				"backup.offsite.keep_last":            float64(8), "backup.offsite.keep_daily": float64(0),
+			},
+		},
+		{name: "keys of a bucket nothing is copied to", keys: &testBackups, want: map[string]any{}},
+		{name: "the operator's instead", shipped: true, want: map[string]any{"backup.enabled": false}},
+		{name: "the operator's beside it", shipped: true, own: v1alpha1.EngineBackupSettings{Enabled: new(true)}, want: map[string]any{}},
+		{
+			name: "the operator's beside one sized", shipped: true, own: v1alpha1.EngineBackupSettings{KeepLast: 1},
+			want: map[string]any{"backup.keep_last": float64(1)},
+		},
+		{name: "the operator's, with no grant", shipped: true, ungranted: true, want: map[string]any{}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			in := bootstrapCases()[0].input(t)
+			in.Class.Spec.EngineBackup, in.Backups = c.own, c.keys
+			if c.shipped {
+				in.Class.Spec.Backup = shipped
+				if !c.ungranted {
+					in.Class.Spec.Operate = v1alpha1.OperateSettings{AllowedSources: []string{"10.244.30.0/24"}}
+					in.OperateCredential = testOperateCredential
+				}
+			}
+			doc, err := Bootstrap(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := map[string]any{}
+			for key, value := range flatten(t, doc.YAML) {
+				if strings.HasPrefix(key, "backup") {
+					got[key] = value
+				}
+			}
+			if !reflect.DeepEqual(got, c.want) {
+				t.Errorf("the engine's own backups render %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// TestSeatPodsCarryNoBackupsOfTheirOwn holds a seat pod's Tier A to the same
+// document whatever the class says about backups: it holds no data, and Crewlet
+// refuses to start one whose crewlet.yaml sizes a schedule for it.
+func TestSeatPodsCarryNoBackupsOfTheirOwn(t *testing.T) {
+	for _, c := range seatPodCases() {
+		t.Run(c.name, func(t *testing.T) {
+			in, _ := c.input(t)
+			before, err := SeatPodBootstrap(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			in.Class.Spec.EngineBackup = v1alpha1.EngineBackupSettings{IntervalSeconds: 3600, KeepLast: 4,
+				Offsite: v1alpha1.EngineBackupOffsite{S3: testBackupsBucket}}
+			after, err := SeatPodBootstrap(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if after.Hash != before.Hash {
+				t.Errorf("a seat pod's crewlet.yaml follows the class's backups:\n%s", after.YAML)
+			}
+		})
 	}
 }
 

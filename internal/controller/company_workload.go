@@ -198,8 +198,13 @@ const (
 	// 5 s idle pass and the stop of the watch's consumer, its delete at the
 	// same term; and 5 to read back its one row), every log's trim floor,
 	// each the one read of its key and all of them at once (5 s,
-	// readFloors), and each log's stats at 30 s.
-	dataPodJoinSeconds = 75 + 5 + 30*dataPodStateLogs
+	// readFloors), each log's stats at 30 s, and, when the node needs a
+	// donor's snapshot, the record at every log's checkpoint, all of them at
+	// once (41 s, undecided), as the last one's is counted below. Holding the
+	// offered snapshots against the logs, 41 s for all of them, is not
+	// counted: a company has one data pod, and a node answers for a snapshot
+	// only once its own join is over, so its boot has no offer to weigh.
+	dataPodJoinSeconds = 75 + 5 + 30*dataPodStateLogs + 41
 	// dataPodBootSeconds is every bound the engine puts on a data pod's
 	// boot but its object store's, each step waiting after the one before
 	// it on the boot's one goroutine, read from Crewlet's source (the
@@ -242,13 +247,20 @@ const (
 	//     then the broker's limit at 5 s;
 	//   - 120: the state logs' streams, and the node's record of the fields
 	//     its build reads on each (soloSequenceBudget);
-	//   - the join (dataPodJoinSeconds, 500 s);
+	//   - 70: the queue for harness memory no data node could store, made
+	//     once the logs have their room: its bucket looked up (LookupBudget,
+	//     30 s), created (soloBudget, 30 s), read back where the create went
+	//     unanswered, and its facts read (ReadBack, 5 s, each). The broker's
+	//     room is read in the engine's own process, which asks nothing;
+	//   - the join (dataPodJoinSeconds, 541 s);
 	//   - 35: the window for a donor's offer, when the node is behind, and
 	//     the 30 s delete of the consumer a listing in it leaves (its ask
 	//     term);
 	//   - 191: each state log's consumer (soloSequenceBudget, 120 s) and the
 	//     two reads that verify the last one's checkpoint past that window,
-	//     of the log's state (30 s) and of its record (41 s);
+	//     of the log's state (30 s) and of its record (41 s). The vectors' and
+	//     the usage log can ask for two more, the oldest record since and
+	//     what the trim removed, but neither is started last;
 	//   - 1: the 25 ms polls of the library lock and the listeners.
 	// Those counts are the topology's: one data node, dataPodStateLogs logs.
 	// A log's stats, and the read of its state that verifies its checkpoint,
@@ -276,7 +288,7 @@ const (
 	// it: the engine takes the snapshot of the company's secrets, builds the
 	// company and restores its harnesses' logins after /health answers 200.
 	dataPodBootSeconds = 60 + 30 + 60 + 120 + 60 + 60 + 150 + 85 + 40 + dataPodAdmissionSeconds + 20 + 100 + 10 + 35 +
-		120 + dataPodJoinSeconds + 35 + 191 + 1
+		120 + 70 + dataPodJoinSeconds + 35 + 191 + 1
 	// dataPodNATSObjectsSeconds is the object store's step on the default
 	// backend: the broker's limit read (LookupBudget, 30 s), then the bucket
 	// looked up (30 s), created (30 s, soloBudget), read back and bound
@@ -548,6 +560,8 @@ func (r *CompanyReconciler) applyStatefulSet(
 }
 
 // dataReplicas is the data pods' count: none while the Company is suspended.
+// Above one, a data pod's boot can be offered another's snapshot, and
+// dataPodJoinSeconds has to count the 41 s the engine weighs the offers for.
 func dataReplicas(c *crewletaiv1alpha1.Company) int32 {
 	if suspended(c) {
 		return 0

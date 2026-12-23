@@ -1710,13 +1710,13 @@ do:
 
 ## Fleets
 
-A fleet is a named set of providers of one model class on one harness, such as
-several Claude plans and a metered key that all run Opus. A chain that names
-a fleet alone runs on whichever member has room for each new piece of work:
-Crewlet balances the members on their usage (`Balanced`, the default), or
-fills them in list order (`Sequential`), in place of a hand-ordered fallback
-chain. Fleets are listed on the Company, beside its model order, and a Seat's
-chain or `spec.assistant.model` names one with `kind: LLMFleet`:
+A fleet is a named set of providers on one harness, such as several Claude
+plans and a metered key that all run Opus. A chain that names a fleet alone
+runs on whichever member has room for each new piece of work: Crewlet balances
+the members on their usage (`Balanced`, the default), or fills them in list
+order (`Sequential`), in place of a hand-ordered fallback chain. Fleets are
+listed on the Company, beside its model order, and a Seat's chain or
+`spec.assistant.model` names one with `kind: LLMFleet`:
 
 ```yaml
 # Company nimbus, excerpt
@@ -1752,9 +1752,11 @@ spec:
 - Every member may take the seat's work, so each one's sign-in is held to
   where the seat runs: a member signed in with a credential bundle is refused
   for a seat in a seat pool, at the field that names the fleet.
+- The members may run different models: any seat on the fleet may then run on
+  any of them, so list only models you would let it run on.
 - The API refuses two fleets with one display name, ignoring case. Crewlet's
-  dry run holds the members to one model class on one harness, which the
-  operator reports on the Company.
+  dry run holds the members to one harness, which the operator reports on the
+  Company.
 
 ## A provider for Ask Crewlet
 

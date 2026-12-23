@@ -1,5 +1,5 @@
-# Three Claude Code providers on one model class. Two plans form a fleet the
-# lead's executor runs on, filled in order; default-fleet is listed with the
+# Three Claude Code providers. Two plans, each on its own model, form a fleet
+# the lead's executor runs on, filled in order; default-fleet is listed with the
 # metered key, so Ask Crewlet and the seat that names no chain run on it; and
 # a fleet with no members yet holds the lead's reviewer until one joins.
 apiVersion: crewlet.ai/v1alpha1
@@ -11,8 +11,8 @@ spec:
   companyName: Fleet
   llm:
     fleets:
-      - name: claude-opus
-        displayName: Claude Opus
+      - name: claude-plans
+        displayName: Claude Plans
         strategy: Sequential
         members:
           - name: max
@@ -52,7 +52,7 @@ spec:
   companyRef:
     name: fleet
   harness: ClaudeCode
-  model: opus
+  model: sonnet
   auth:
     tokenSecretRef:
       name: claude-team
@@ -84,7 +84,7 @@ spec:
   llm:
     default:
       - kind: LLMFleet
-        name: claude-opus
+        name: claude-plans
     review:
       - kind: LLMFleet
         name: spare

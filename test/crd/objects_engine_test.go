@@ -190,7 +190,7 @@ func TestS3SettingsFollowTheEngine(t *testing.T) {
 				t.Fatal(err)
 			}
 			endpoint := strings.NewReplacer("{bucket}", recorderHost, "{loopback}", bucket.addr(), "{port}", port)
-			settings := v1.S3ObjectSettings{
+			settings := v1.S3BucketSettings{
 				Region: shape.region, Bucket: shape.bucket, Endpoint: endpoint.Replace(shape.endpoint),
 			}
 			if shape.pathStyle {
@@ -473,30 +473,13 @@ func TestS3PrefixBoundFollowsTheEngine(t *testing.T) {
 	for i, shape := range shapes {
 		t.Run(shape.name, func(t *testing.T) {
 			class := engineClass("", fmt.Sprintf("%s-s3-prefix-%02d", prefix, i))
-			class.Spec.Objects = v1.ObjectSettings{Backend: v1.ObjectBackendS3, S3: v1.S3ObjectSettings{
+			class.Spec.Objects = v1.ObjectSettings{Backend: v1.ObjectBackendS3, S3: v1.S3BucketSettings{
 				Region: tenantsRegion, Bucket: tenantsBucket, Prefix: shape.template,
 			}}
 			in := bootstrapInput()
 			in.Company, in.Class = widestCompany(), class
 			in.Objects = &render.S3Credentials{AccessKeyID: "test-access-key-id", SecretAccessKey: "test-secret-access-key"}
-			doc, err := render.Bootstrap(in)
-			if err != nil {
-				t.Fatal(err)
-			}
-			problems, out := validate(t, doc.YAML, shape.env...)
-			for _, p := range problems {
-				if p != "store.objects.s3.prefix" {
-					t.Fatalf("crewlet validate refused the Tier A at %s, not only at store.objects.s3.prefix:\n%s",
-						p, out)
-				}
-			}
-			engine := len(problems) == 0
-			for _, a := range admissions(t, class) {
-				if a.admitted != engine {
-					t.Errorf("%s admits prefix %q: %v; crewlet validate takes what it comes to for the "+
-						"widest Company: %v\n%s", a.server, shape.template, a.admitted, engine, out)
-				}
-			}
+			followsTheEngine(t, in, "store.objects.s3.prefix", shape.template, shape.env...)
 		})
 	}
 }
