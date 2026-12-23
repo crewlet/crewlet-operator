@@ -576,7 +576,7 @@ write on `<company>-api-tokens` who holds `admin`.
     tenant's Seats are moved to `data` and that revision runs.
   - Scale a Shared pool by writing `spec.topology.seatPools[name=P].replicas`
     with server-side apply: the operator never scales one itself, and moving
-    seats between pods interrupts them
+    seats between pods holds up their work
     ([Seat pools](../concepts/runtime.md#seat-pools)). Own `replicas` from the
     control plane's field manager, and only that field of the pool if a person
     may change the rest.
