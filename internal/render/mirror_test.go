@@ -1358,6 +1358,12 @@ const (
 	// more, its spends, inside the same boot window, reserving nothing. No
 	// request is added, so no window moves.
 	storeClockRead = "v0.1.1-0.20261211230501-9d3bd4a96956"
+	// neededFieldsRead is crewlet/crewlet#3253's engine, where a state-log
+	// record names the fields it needs instead of a version, and a node's
+	// position row no longer advertises one. Listing the rows is the same one
+	// walk; only the decoding of a row moved into a helper. No request is
+	// added, so no window moves.
+	neededFieldsRead = "v0.1.1-0.20261223174738-bf5431e58390"
 	// standingPullRead is crewlet/crewlet#2316's engine, read at the head of
 	// its branch (c7b61638c8), where an attachment reads its consumer and its
 	// lane through standing pulls the queue lends it: attach still looks up,
@@ -3498,8 +3504,8 @@ var mirrored = []mirror{
 		file: positionsGo, name: "(*FleetStore).Positions",
 		against: bootWindows,
 		decides: "the fleet's positions are one certified listing",
-		digest:  "1460aa09ac273bee0b843694d247959a0ffc02e8681e4961583bc2b2193e21c1",
-		read:    storeClockRead,
+		digest:  "a41c6d640974732d5967f5edfe881042270b0c34a54ddda0d1780ee6949a20c2",
+		read:    neededFieldsRead,
 	},
 	{
 		file: positionsGo, name: "(*FleetStore).eachPositionKey",
