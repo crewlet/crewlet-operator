@@ -1363,7 +1363,7 @@ const (
 	// position row no longer advertises one. Listing the rows is the same one
 	// walk; only the decoding of a row moved into a helper. No request is
 	// added, so no window moves.
-	neededFieldsRead = "v0.1.1-0.20261223174738-bf5431e58390"
+	neededFieldsRead = "v0.1.1-0.20261223202127-263c8f82c308"
 	// standingPullRead is crewlet/crewlet#2316's engine, read at the head of
 	// its branch (c7b61638c8), where an attachment reads its consumer and its
 	// lane through standing pulls the queue lends it: attach still looks up,
