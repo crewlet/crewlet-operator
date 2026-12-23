@@ -6136,7 +6136,7 @@ _Appears in:_
 
 | Field | Description |
 | --- | --- |
-| `Shared` | SeatPoolShared runs replicas pods that share the pool's seats between<br />them: each takes an even share, and a pod that stops hands its seats<br />to the others.<br /> |
+| `Shared` | SeatPoolShared runs replicas pods that share the pool's seats between<br />them: Crewlet spreads them by what the seats' runs use, and a pod that<br />stops hands its seats to the others.<br /> |
 | `PerSeat` | SeatPoolPerSeat runs replicas pods for each seat placed in the pool,<br />each holding that seat alone. It needs the class's<br />seatPools.allowPerSeat.<br /> |
 
 

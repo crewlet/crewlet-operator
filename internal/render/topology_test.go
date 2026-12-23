@@ -84,14 +84,13 @@ func TestSeatsArePinnedToTheirPools(t *testing.T) {
 	}
 }
 
-// TestEveryPodMatchesExactlyOnePlacementGroup renders every kind of pod the
+// TestEveryPodMatchesTheSeatsOfOneWorkload renders every kind of pod the
 // seat-pools company runs (the data pod, a Shared pool's pod, a PerSeat
 // seat's pod) and every seat's pin, and holds them to the rule the
-// placement depends on: each pod carries exactly one placement label, so it
-// is in exactly one placement group, and each agent seat's pin matches the
-// pods of its own pool and no other pod: a pin matching another pool's pod
-// could run the seat where it was not placed.
-func TestEveryPodMatchesExactlyOnePlacementGroup(t *testing.T) {
+// placement depends on: each pod carries exactly one placement label, and each
+// agent seat's pin matches the pods of its own pool and no other pod: a pin
+// matching another pool's pod could run the seat where it was not placed.
+func TestEveryPodMatchesTheSeatsOfOneWorkload(t *testing.T) {
 	in := companyCaseNamed(t, caseSeatPools).input(t)
 	doc, err := Company(in)
 	if err != nil {

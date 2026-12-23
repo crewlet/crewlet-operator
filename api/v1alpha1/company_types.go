@@ -1025,8 +1025,8 @@ type SeatPoolMode string
 // The seat pool modes.
 const (
 	// SeatPoolShared runs replicas pods that share the pool's seats between
-	// them: each takes an even share, and a pod that stops hands its seats
-	// to the others.
+	// them: Crewlet spreads them by what the seats' runs use, and a pod that
+	// stops hands its seats to the others.
 	SeatPoolShared SeatPoolMode = "Shared"
 	// SeatPoolPerSeat runs replicas pods for each seat placed in the pool,
 	// each holding that seat alone. It needs the class's

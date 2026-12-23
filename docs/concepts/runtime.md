@@ -724,7 +724,7 @@ company's secrets after `/health` answers. `/ready` answers whether the pod is
 A seat pod is ready, then, once it has joined the fleet and may claim seats,
 and a rollout replaces the next pod only after that and
 `minReadySeconds` (two placement passes, in which the pods already running
-give back to it what is past their share of the pool's seats). The engine
+learn that it takes seats and begin to give it some of theirs). The engine
 would judge a node started in one of its maintenance modes without
 `admission_withheld`, since such a node claims no seat by design; the
 operator runs every engine in the normal mode, so on a seat pod the reason
@@ -1915,9 +1915,10 @@ are fixed, so one Company of a namespace may run box pods; a second reports
   admits beside the namespace's other claims of the class, and deletes the
   homes wherever the engine is not to keep them
   ([Kept homes](../reference/box-pods.md#kept-homes)).
-- **Notice.** The engine holds a run a closed quota refuses as it holds one
-  a full quota has no room for, and says nothing of why. So while the quota
-  is closed the operator tells the company's members, with one
+- **Notice.** The engine holds a message a closed quota has no box for as it
+  holds one a full quota has none for, and tells its writer that the quota
+  has no room, but not why. So while the quota is closed the operator tells
+  the company's members, with one
   [notice](https://github.com/crewlet/crewlet/blob/main/docs/guides/operate.md#notices)
   on the engine's limits record, through the operate routes, and removes it
   once the quota opens; `BoxesOpen` says whether they are told.

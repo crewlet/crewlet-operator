@@ -285,17 +285,22 @@ func TestPlacementSettlingIsPerSeat(t *testing.T) {
 	}
 }
 
-// TestSeatsPastAPodsShareAreSettling holds the quick looks to a move the
-// engine makes between two pods of one StatefulSet: when a pool gains a pod,
-// a pod holding more than its share of the pool's seats, ceil(seats / live
-// pods), sheds them for the new pod to claim, and the Seats must follow
-// before the next resync. Live is the engine's count, not the StatefulSet's
-// ready pods.
-func TestSeatsPastAPodsShareAreSettling(t *testing.T) {
+// TestSeatsMovingBetweenPodsAreSettling holds the quick looks to a move the
+// engine makes between two pods of one StatefulSet, which the Seats must
+// follow before the next resync: a pod that holds none of the pool's seats is
+// given some by one that holds several, and a seat a pod took within the last
+// minute has others behind it, however long each takes to start there. A pod
+// is one the engine counts live, not one of the StatefulSet's ready ones.
+//
+// Mutation: ask of a pod what it holds beside no empty one, or of a seat when
+// it was taken where no other pod could hold it, and this goes red.
+func TestSeatsMovingBetweenPodsAreSettling(t *testing.T) {
 	const (
 		workload = fleetWorkload
 		seatBo   = "bo"
 	)
+	now := time.Date(2026, 10, 9, 8, 0, 0, 0, time.UTC)
+	long := now.Add(-time.Hour)
 	nodes := func(n int) []engine.FleetNode {
 		var out []engine.FleetNode
 		for i := range n {
@@ -303,23 +308,38 @@ func TestSeatsPastAPodsShareAreSettling(t *testing.T) {
 		}
 		return append(out, engine.FleetNode{ID: fleetDataPod})
 	}
-	leases := func(ana, bo string) []engine.SeatLease {
-		return []engine.SeatLease{{Handle: seatAna, Node: workload + "-" + ana}, {Handle: seatBo, Node: workload + "-" + bo}}
+	leases := func(ana string, since time.Time, bo string) []engine.SeatLease {
+		return []engine.SeatLease{{Handle: seatAna, Node: ana, AcquiredAt: since}, {Handle: seatBo, Node: bo, AcquiredAt: long}}
 	}
+	const first, second = workload + "-0", workload + "-1"
 	for _, c := range []struct {
 		name  string
 		ready int32
 		fleet *engine.Fleet
 		want  []string
 	}{
-		{"both seats on one of two pods", 2, &engine.Fleet{Nodes: nodes(2), Seats: leases("0", "0")}, []string{seatAna, seatBo}},
-		{"one seat on each of two pods", 2, &engine.Fleet{Nodes: nodes(2), Seats: leases("0", "1")}, nil},
-		{"both seats on the one pod", 1, &engine.Fleet{Nodes: nodes(1), Seats: leases("0", "0")}, nil},
+		{"both seats on one of two pods", 2,
+			&engine.Fleet{Nodes: nodes(2), Seats: leases(first, long, first)}, []string{seatAna, seatBo}},
+		{"one seat on each of two pods", 2,
+			&engine.Fleet{Nodes: nodes(2), Seats: leases(first, long, second)}, nil},
+		{"both seats on the one pod", 1,
+			&engine.Fleet{Nodes: nodes(1), Seats: leases(first, long, first)}, nil},
 		// A seat pod's /ready requires its presence lease, so a ready pod
-		// the fleet does not list live is a moment between two reads; the
-		// engine shares the seats among the pods it counts live, and the
-		// one it counts holds its whole share.
-		{"both seats on one of two ready pods, one of them live", 2, &engine.Fleet{Nodes: nodes(1), Seats: leases("0", "0")}, nil},
+		// the fleet does not list live is a moment between two reads, and
+		// the engine gives it nothing yet.
+		{"both seats on one of two ready pods, one of them live", 2,
+			&engine.Fleet{Nodes: nodes(1), Seats: leases(first, long, first)}, nil},
+		// The pod with one seat keeps it: only the other seat is moving.
+		{"one seat beside an empty pod, the other still on the data pod", 2,
+			&engine.Fleet{Nodes: nodes(2), Seats: leases(first, long, fleetDataPod)}, []string{seatBo}},
+		{"a seat taken a moment ago", 2,
+			&engine.Fleet{Nodes: nodes(2), Seats: leases(first, now.Add(time.Second-placementMoveWindow), second)}, []string{seatAna}},
+		{"a seat taken as long ago as a move may last", 2,
+			&engine.Fleet{Nodes: nodes(2), Seats: leases(first, now.Add(-placementMoveWindow), second)}, nil},
+		{"a seat the only pod took a moment ago", 1,
+			&engine.Fleet{Nodes: nodes(1), Seats: leases(first, now, first)}, nil},
+		{"a seat the engine does not date", 2,
+			&engine.Fleet{Nodes: nodes(2), Seats: leases(first, time.Time{}, second)}, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			run, ana := seatRun("")
@@ -328,6 +348,7 @@ func TestSeatsPastAPodsShareAreSettling(t *testing.T) {
 			run.parts = append(run.parts, newPart(bo))
 			bo.Status.Placement = ana.obj.(*crewletaiv1alpha1.Seat).Status.Placement
 			run.Client = fakeClient().WithObjects(fleetStatefulSet(workload, c.ready)).Build()
+			run.now = func() time.Time { return now }
 			run.fleet = c.fleet
 			got, err := run.settlingSeats(context.Background())
 			if err != nil {

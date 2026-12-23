@@ -35,7 +35,8 @@ rules:
   resources: [pods]
   verbs: [list]
 # The namespace's quotas and what is taken of them, which the engine lists to
-# say how much room its boxes have left. It may change none.
+# start a run only once there is room for its box, and to show an admin how much
+# is left. It may change none.
 - apiGroups: [""]
   resources: [resourcequotas]
   verbs: [list]

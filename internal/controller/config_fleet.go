@@ -3,7 +3,6 @@ package controller
 import (
 	"context"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -50,6 +49,13 @@ const placementPollInterval = 15 * time.Second
 // and over). The Seat's Ready condition says so, and the reconciler goes back
 // to its resync interval rather than polling a fault.
 const placementSettleWindow = 3 * time.Minute
+
+// placementMoveWindow is how long after one of several pods took a seat the
+// engine may still be moving others: it gives a pod its seats one after
+// another, the next once the last has started there, tool servers and all. The
+// engine waits as long for a pod that is starting others before a free seat
+// goes to another (internal/seat/placement, Patience).
+const placementMoveWindow = time.Minute
 
 // placementSettling remembers, per Company and per seat, since when each of
 // its seats has been settling (see placementPollInterval): one seat stuck
@@ -271,15 +277,15 @@ func (run *configRun) placementResync(ctx context.Context, result ctrl.Result) (
 // settlingSeats are the handles of the agent seats of the revision the
 // engine runs that the engine is still placing on the pods of their
 // StatefulSet, while that StatefulSet has a ready pod: those no pod of it
-// holds (the engine is placing them, or moving them there), and those a pod
-// of it holds past its share (it is shedding them onto another pod of it).
+// holds (the engine is placing them, or moving them there), and those it is
+// moving from one pod of it to another.
 //
-// The second kind is a move between two pods of one StatefulSet, which the
-// first cannot see: when a pool gains a pod, the engine bounds each pod by
-// its share of the seats pinned to the pool, ceil(seats / live pods), and a
-// pod past it gives seats back for the new pod to claim, a few seconds of
-// sweeps later. Without it the Seats would name the pod they left until the
-// next resync.
+// The engine spreads a pool's seats over its pods by what each seat's runs
+// use, which the operator does not read, so it goes by what shows of a move:
+// a pod that holds none of the pool's seats is given some by one that holds
+// several, and a seat a pod took a moment ago is seldom the only one
+// (placementMoveWindow). Without the second kind the Seats would name the pod
+// they left until the next resync.
 func (run *configRun) settlingSeats(ctx context.Context) ([]string, error) {
 	list := &appsv1.StatefulSetList{}
 	if err := run.List(ctx, list, client.InNamespace(run.company.Namespace),
@@ -294,10 +300,13 @@ func (run *configRun) settlingSeats(ctx context.Context) ([]string, error) {
 		}
 	}
 	var out []string
-	// The seats each pod of a ready StatefulSet holds, and how many seats
-	// that StatefulSet is placed, by StatefulSet.
-	held := map[string]map[string][]string{}
-	placed := map[string]int{}
+	// The seats each pod of a ready StatefulSet holds, by StatefulSet, and
+	// since when.
+	type tenure struct {
+		handle string
+		since  time.Time
+	}
+	held := map[string]map[string][]tenure{}
 	for _, p := range run.parts {
 		s, ok := p.obj.(*crewletaiv1alpha1.Seat)
 		if !ok || s.Spec.Kind == crewletaiv1alpha1.SeatKindHuman || p.handleTaken || !p.inRevision() {
@@ -307,35 +316,36 @@ func (run *configRun) settlingSeats(ctx context.Context) ([]string, error) {
 		if workload == "" || !ready[workload] {
 			continue
 		}
-		placed[workload]++
 		lease, isHeld := run.leaseOf(s.Status.Handle)
 		if !isHeld || !podOf(lease.Node, workload) {
 			out = append(out, s.Status.Handle)
 			continue
 		}
 		if held[workload] == nil {
-			held[workload] = map[string][]string{}
+			held[workload] = map[string][]tenure{}
 		}
-		held[workload][lease.Node] = append(held[workload][lease.Node], s.Status.Handle)
+		held[workload][lease.Node] = append(held[workload][lease.Node], tenure{s.Status.Handle, lease.AcquiredAt})
 	}
-	for _, workload := range slices.Sorted(maps.Keys(held)) {
-		// The pods the engine shares the seats among: those it counts live,
-		// one at least, since a pod of the StatefulSet holds seats. A seat
-		// pod's /ready requires its presence lease, so its ready pods say
-		// nothing the live ones do not.
-		var live int
+	now := run.clock()
+	for workload, on := range held {
+		// By the pods the engine counts live. A seat pod's /ready requires its
+		// presence lease, so its ready pods say nothing the live ones do not.
+		live, empty := 0, false
 		for i := range run.fleet.Nodes {
-			if podOf(run.fleet.Nodes[i].ID, workload) {
+			if pod := run.fleet.Nodes[i].ID; podOf(pod, workload) {
 				live++
+				empty = empty || len(on[pod]) == 0
 			}
 		}
-		live = max(live, 1)
-		share := (placed[workload] + live - 1) / live
-		for _, node := range slices.Sorted(maps.Keys(held[workload])) {
-			if seats := held[workload][node]; len(seats) > share {
-				out = append(out, seats...)
+		for _, seats := range on {
+			givesSome := empty && len(seats) > 1
+			for _, seat := range seats {
+				if givesSome || live > 1 && now.Sub(seat.since) < placementMoveWindow {
+					out = append(out, seat.handle)
+				}
 			}
 		}
 	}
+	slices.Sort(out)
 	return out, nil
 }
