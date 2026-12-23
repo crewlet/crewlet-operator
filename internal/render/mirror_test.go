@@ -1416,28 +1416,6 @@ const (
 	// memory sync gone, no read the engine makes follows a metered link
 	// (Timing.Following), as LookupBudget's row now says.
 	noSeatMemoryRead = "v0.1.1-0.20261215004236-78f220d39fb3"
-	// keptHomesRead is crewlet/crewlet#2684's engine, read at the head of its
-	// branch, where a kubernetes box's home is kept on a claim of
-	// providers.sandbox.kubernetes.storage_class:
-	//   - buildSandbox hands the kubernetes backend the revision's activation
-	//     instant, and builds its kept homes where a storage class is named;
-	//     what it builds from providers.sandbox did not otherwise move.
-	//   - (*KubeBoxes).pod mounts at its home the claim its
-	//     crewlet.ai/box-claim annotation names where the box keeps one, an
-	//     emptyDir otherwise, as the box pods policy admits. A pod that took a
-	//     kept home also carries crewlet.ai/box-took, naming the turn that left
-	//     it, which the policy admits as it admits any annotation.
-	//   - (*KubeBoxes).start makes a new home's claim before its pod and makes
-	//     the pod its one owner after, neither controller nor blocking, and on
-	//     a failed start disowns a taken claim or deletes a new one at the
-	//     version it read: the claim rights, the policy's claim rules and the
-	//     homes' quota allow each of those writes and no other.
-	//   - positionsHolding declares two more small classes no boot lists: the
-	//     box home meter's shards, read by key as the box meter's are, and why
-	//     a kept home went (kept_home), read by key at a take or a launch's
-	//     lead and listed only by the fleet's kept_homes maintenance job,
-	//     never by a boot. No boot window the operator counts moves.
-	keptHomesRead = "v0.1.1-0.20261215203029-ae0cc0e66908"
 	// keptRecordRead is crewlet/crewlet#2719's engine, read at the head of its
 	// branch (cba7fba433), where the record of the boxes a node keeps lies in
 	// files under its box root rather than in its database, so it lasts as
@@ -1611,11 +1589,27 @@ const (
 	// job's model answered, before it carries the round on. What it returns, the
 	// box it carries on in and the session it continues are as they were.
 	answeredLossRead = "v0.1.1-0.20261223075313-5a46a0b91306"
-	// quotaRoomRead is crewlet/crewlet#3198's engine, which reads the boxes' quota
-	// before a turn starts. (*KubeBoxes).start also notes what the cluster added to
-	// the pod it made, which the next reading counts a box by. The pod, its Secret
-	// and its claim are made as they were.
-	quotaRoomRead = "v0.1.1-0.20261223084657-05aab3f407d0"
+	// newestLeaseRead is crewlet/crewlet#3016's engine, read at its merge
+	// (a024cdb564), where a kept home goes to the launch of its seat's newest
+	// lease:
+	//   - (*KubeBoxes).pod names that lease's epoch on a pod that mounts a
+	//     claim, in crewlet.ai/box-seat-epoch, which the policy admits as it
+	//     admits any annotation.
+	//   - (*KubeBoxes).start hands the epoch on as it makes the pod a taken
+	//     claim's owner, which writes it on the claim and refuses an older
+	//     lease, then ends every other pod on that home and waits until it is
+	//     gone. A failed start disowns a taken claim only where its own pod
+	//     owns it, and leaves that pod where it could not, for the collector
+	//     would delete the claim with it. The box engine role lets it list,
+	//     watch and delete pods, and the policy lets one box pod follow
+	//     another as the owner and the engine change the claim's
+	//     crewlet.ai/ annotations. It also keeps, in the engine alone, what
+	//     the cluster added to the pod it made (crewlet/crewlet#3198).
+	//   - (*agentLauncher).launch also hands over whether its pod drains, where
+	//     its turn's messages can go to another, which ends a wait for room or for
+	//     a cluster that does not answer. Nothing the operator renders is asked
+	//     for it.
+	newestLeaseRead = "v0.1.1-0.20261223163013-a024cdb5644d"
 	// ownReanchorRead is crewlet/crewlet#3247's engine, where rows remember the
 	// record that opened their generation until they have read it. Asked what a
 	// node's rows hold, the logs' answers now also say which of them gave none
@@ -2720,8 +2714,8 @@ var mirrored = []mirror{
 			"in repositories' own config for the member's harness (unread where the read fails, so it loads none), " +
 			"hands it the entry's workflows, and names a Copilot run its repositories' GitHub mirrors (none for one " +
 			"the seat may not read)",
-		digest: "847a3fb695c9b3ad1e01389c0cdf9cdc2ef0e17cecd0154724b9d8caf29710f8",
-		read:   launchValuesRead,
+		digest: "459ba6c5ee38495f56443b34dc7670443cb31babaa0c6a2fffb317e643e3a82b",
+		read:   newestLeaseRead,
 	},
 	{
 		file: launchValuesGo, name: "(*Engine).launchGiven",
@@ -2865,10 +2859,11 @@ var mirrored = []mirror{
 			"priority class or affinity, automountServiceAccountToken false under the default ServiceAccount, and " +
 			"emptyDir and Secret volumes, with as its home volume, while the class keeps homes, the claim its " +
 			"crewlet.ai/box-claim annotation names (and, where it took a kept home, a crewlet.ai/box-took " +
-			"annotation naming the turn that left it, which the policy admits as any annotation), which is the " +
-			"shape the box pods policy admits and nothing more",
-		digest: "1b897228ca9b2ec39bc2c37fb905291d80f4e61e8b0e1477d85fa4bb6907ac22",
-		read:   keptHomesRead,
+			"annotation naming the turn that left it) and a crewlet.ai/box-seat-epoch annotation naming the epoch " +
+			"of its seat's lease, both of which the policy admits as any annotation, which is the shape the box " +
+			"pods policy admits and nothing more",
+		digest: "c0f71a3e78d9e5a398e942a6f1fab597b03baeb4d7b05d678b3d2ac8e3dd7f41",
+		read:   newestLeaseRead,
 	},
 	{
 		file: kubeGo, name: "(*KubeBoxes).labels",
@@ -2884,10 +2879,12 @@ var mirrored = []mirror{
 		decides: "the engine creates a box's pod and then its Secret, named as the pod, labelled as it, Opaque, " +
 			"immutable and owned by the pod alone, which the box pods policy holds every Secret the engine " +
 			"creates to; a home it keeps it claims before the pod, makes the pod the claim's one owner, neither " +
-			"controller nor blocking, and on a failed start disowns a taken claim or deletes a new one, which " +
-			"the box engine role's claim rights and the box pods policy's claim rules allow",
-		digest: "63c5b554c7b35b7e17ef028f54cce5211ebdba454ea7818207ae8f796388057e",
-		read:   quotaRoomRead,
+			"controller nor blocking, names the epoch of its seat's lease on a claim it takes and ends every other " +
+			"pod on it before the Secret, and on a failed start disowns a taken claim its own pod owns or " +
+			"deletes a new one, which the box engine role's pod and claim rights " +
+			"and the box pods policy's claim rules allow",
+		digest: "4b0256453010f27402f2d084b5d465381b1c6af54c41004484d9c7339fa83b34",
+		read:   newestLeaseRead,
 	},
 	{
 		file: kubeGo, name: "kubeBoxName",
