@@ -599,12 +599,34 @@ func (r *CompanyReconciler) readPlatformValues(
 	return data, slices.Compact(missing), nil
 }
 
-// readObjectCredentials reads the keys the Company's
-// spec.objects.credentialsSecretRef names, for its class's S3 bucket: nil
-// when the class keeps files elsewhere or the Company names no Secret, which
-// leaves the engine to the pod's own identity. It returns what it could not
-// read, and a hold for a key the engine would not read as it is; the caller
-// holds the pods back on either.
+// bucketKeys is a Secret a Company names for one of its class's buckets.
+type bucketKeys struct {
+	// field is where the Company names it, and invalid the reason its pods are
+	// held back with on a key the engine would not read as it is.
+	field, invalid string
+	ref            crewletaiv1alpha1.SecretReference
+	// used is whether the class sets the bucket.
+	used bool
+}
+
+// objectKeys are of the bucket the company's files are in, and backupKeys of the
+// one its backups are copied to.
+func objectKeys(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) bucketKeys {
+	return bucketKeys{field: "spec.objects.credentialsSecretRef", ref: c.Spec.Objects.CredentialsSecretRef,
+		invalid: crewletaiv1alpha1.ReasonObjectCredentialsInvalid,
+		used:    class.Spec.Objects.Backend == crewletaiv1alpha1.ObjectBackendS3}
+}
+
+func backupKeys(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) bucketKeys {
+	return bucketKeys{field: "spec.engineBackup.credentialsSecretRef", ref: c.Spec.EngineBackup.CredentialsSecretRef,
+		invalid: crewletaiv1alpha1.ReasonBackupCredentialsInvalid,
+		used:    class.Spec.EngineBackup.Offsite != crewletaiv1alpha1.EngineBackupOffsite{}}
+}
+
+// readBucketKeys reads the keys from names, nil when its class sets no such bucket
+// or the Company names no Secret, which leaves the engine to the pod's own
+// identity. It returns what it could not read, and a hold for a key the engine
+// would not read as it is; the caller holds the pods back on either.
 //
 // Both keys are written into the engine's crewlet.yaml as they are (see
 // render.Bootstrap for why no credential is a reference to the pod's
@@ -612,25 +634,24 @@ func (r *CompanyReconciler) readPlatformValues(
 // of the pod's environment, so a key holding one would reach the bucket as
 // another key. Crewlet has no escape for a reference, so the key cannot be
 // written so that it reads as it is: the Secret has to change.
-func (r *CompanyReconciler) readObjectCredentials(
-	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
+func (r *CompanyReconciler) readBucketKeys(
+	ctx context.Context, c *crewletaiv1alpha1.Company, from bucketKeys,
 ) (creds *render.S3Credentials, missing []string, hold *held, err error) {
-	ref := c.Spec.Objects.CredentialsSecretRef
-	if class.Spec.Objects.Backend != crewletaiv1alpha1.ObjectBackendS3 || ref.Name == "" {
+	if !from.used || from.ref.Name == "" {
 		return nil, nil, nil, nil
 	}
-	at := types.NamespacedName{Namespace: c.Namespace, Name: ref.Name}
+	at := types.NamespacedName{Namespace: c.Namespace, Name: from.ref.Name}
 	secret := &corev1.Secret{}
 	if err := r.APIReader.Get(ctx, at, secret); apierrors.IsNotFound(err) {
-		return nil, []string{fmt.Sprintf("Secret %s (spec.objects.credentialsSecretRef) does not exist", at)}, nil, nil
+		return nil, []string{fmt.Sprintf("Secret %s (%s) does not exist", at, from.field)}, nil, nil
 	} else if err != nil {
-		return nil, nil, nil, fmt.Errorf("reading Secret %s, which spec.objects.credentialsSecretRef names: %w", at, err)
+		return nil, nil, nil, fmt.Errorf("reading Secret %s, which %s names: %w", at, from.field, err)
 	}
 	var referring []string
 	for _, key := range []string{crewletaiv1alpha1.S3AccessKeyIDKey, crewletaiv1alpha1.S3SecretAccessKeyKey} {
 		switch value := secret.Data[key]; {
 		case len(value) == 0:
-			missing = append(missing, fmt.Sprintf("Secret %s (spec.objects.credentialsSecretRef) has no key %s", at, key))
+			missing = append(missing, fmt.Sprintf("Secret %s (%s) has no key %s", at, from.field, key))
 		case render.HoldsReference(string(value)):
 			referring = append(referring, key)
 		}
@@ -640,12 +661,12 @@ func (r *CompanyReconciler) readObjectCredentials(
 	}
 	if len(referring) > 0 {
 		return nil, nil, &held{
-			reason: crewletaiv1alpha1.ReasonObjectCredentialsInvalid,
-			message: fmt.Sprintf("Secret %s (spec.objects.credentialsSecretRef) holds a ${NAME} reference in %s. The "+
-				"operator writes the object store's keys into the engine's crewlet.yaml as they are, and Crewlet "+
+			reason: from.invalid,
+			message: fmt.Sprintf("Secret %s (%s) holds a ${NAME} reference in %s. The "+
+				"operator writes a bucket's keys into the engine's crewlet.yaml as they are, and Crewlet "+
 				"replaces every ${NAME} there with a value of the pod's environment, so the engine would reach the "+
 				"bucket with another key: issue a key without '${' followed by a name and '}'.",
-				at, strings.Join(referring, " and ")),
+				at, from.field, strings.Join(referring, " and ")),
 		}, nil
 	}
 	return &render.S3Credentials{

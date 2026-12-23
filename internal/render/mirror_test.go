@@ -1554,16 +1554,6 @@ const (
 	// it are as they were, and nothing more is asked of the broker, so no
 	// window moves.
 	joinAnswerRead = "v0.1.1-0.20261222084739-b615d31a39dc"
-	// undecidedRead is crewlet/crewlet#3063's engine, read on main (2dbeb0140f),
-	// where a node that needs a donor's snapshot first asks what its rows hold
-	// that a log lost, and asks no donor while there is any. replayable gathers
-	// it (undecided): one read of the record at the checkpoint of each log that
-	// claims identity, all of them at once, over the ends its own read of the
-	// stats took. So the join waits one record read more (dataPodJoinSeconds),
-	// and the data pod's floors go to 1893 and 2033 s. For a log each node
-	// re-anchors for itself, the ask names no generation, which is a value sent
-	// and no request.
-	undecidedRead = "v0.1.1-0.20261222150151-2dbeb0140f9c"
 	// runFinishingRead is crewlet/crewlet#2865's engine, read on main
 	// (500031e898), where a harness's own passes after a turn run on in the box
 	// while the turn resumes on its answer. (*Coordinator).carryOnLost records a
@@ -1604,12 +1594,35 @@ const (
 	// the running company has it (entryNow). No layer, precedence, optional key or server the
 	// operator renders for moves.
 	launchValuesRead = "v0.1.1-0.20261222204124-e67c06b01f29"
-	// nodeMachineRead is crewlet/crewlet#3097's engine, where every node measures
-	// the machine it runs on and one function measures a volume's free space for
-	// all of the engine (machine.FreeBytes). openObjects and ceilingsFor call it
-	// in place of the engine package's own, one statfs as before, so no window
-	// moves. The measuring is a loop of its own that no boot waits for.
-	nodeMachineRead = "v0.1.1-0.20261222185357-02386156f792"
+	// ownBackupsRead is crewlet/crewlet#3128's engine, where a data node backs
+	// itself up beside its store. openObjects and ceilingsFor size what they make
+	// from the volume's free space, which one function now measures for all of the
+	// engine (machine.FreeBytes, crewlet/crewlet#3097), and count the node's own
+	// backups there as free, for they go as it fills. That is one statfs as before
+	// and a directory read, and asks the network nothing, so no window moves.
+	ownBackupsRead = "v0.1.1-0.20261222215346-8910cef228ba"
+	// backupCopiesRead is crewlet/crewlet#3164's engine, where a data node copies
+	// its backups to a bucket. openObjects takes the files' bucket from
+	// bucketConfig, which both buckets' clients are opened with, and sets the
+	// same fields with the same bounds: what it asks at boot does not move. The
+	// backups' own bucket is opened beside the schedule, and no boot waits for it.
+	backupCopiesRead = "v0.1.1-0.20261222221910-18db60ee4687"
+	// restoredStartRead is crewlet/crewlet#3108's engine, where a join also
+	// holds every offered snapshot against the logs before it fetches one, 41 s
+	// for all of them (statelog.WeighBudget). The boot window does not count
+	// that: a company runs one data pod, and a node answers for a snapshot only
+	// once its own join is over, so no boot here has an offer to weigh. Verifying
+	// a checkpoint can also ask the vectors' or the usage log for the oldest
+	// record since, and neither is the log started last, the one whose
+	// verification dataPodBootSeconds counts. So no window moves.
+	restoredStartRead = "v0.1.1-0.20261222230244-28a358570b7c"
+	// trimmedSinceRead is crewlet/crewlet#3147's engine, where the trim says when
+	// the newest record it removed was stored. Verifying a checkpoint of the
+	// vectors' or the usage log can also read that, the trim's row, and neither is
+	// the log started last, the one whose verification dataPodBootSeconds counts.
+	// A log's stats also say how old its first record is, from the one answer
+	// they read. So no window moves.
+	trimmedSinceRead = "v0.1.1-0.20261223001223-1f65816a4bd9"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3568,8 +3581,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the object store agrees the fleet's backend on the boot's own context, under no ceiling, then " +
 			"opens the nats bucket under a sequence ceiling of its own or probes the S3 bucket",
-		digest: "f7307fa9fb1e5f7568f0464c0435436bd5aa58adfc6c99160a3ac1d3c73040e8",
-		read:   nodeMachineRead,
+		digest: "2e2ee7f8d6c00a913316ac6cc6816e3ffb6d21a5d188a09f3a3369e5ab3ca15d",
+		read:   backupCopiesRead,
 	},
 	{
 		file: "internal/engine/core.go", name: "(*Engine).startCore",
@@ -3718,9 +3731,9 @@ var mirrored = []mirror{
 		file: stateLogGo, name: "(*Engine).join",
 		against: bootWindows,
 		decides: "a node's join reads whether its rows can replay, and asks for a donor only when they cannot and " +
-			"hold nothing a log lost",
-		digest: "565bc440c26389b963ea941ce4e066403d8a02301b5d6827c877e9b0dced0d5f",
-		read:   undecidedRead,
+			"hold nothing a log lost, holding every offer against the logs before the first transfer",
+		digest: "956f71b909b669497d964a355ef5ce9b7b52e45df962928c67f6be52aa1fce9e",
+		read:   restoredStartRead,
 	},
 	{
 		file: stateLogGo, name: "(*Engine).startStateLog",
@@ -3741,17 +3754,18 @@ var mirrored = []mirror{
 		file: stateLogGo, name: "(*stateLog).replayable",
 		against: bootWindows,
 		decides: "the join lists the fleet's positions and reads every log's trim floor at once, then reads each " +
-			"log's stats and judges its floor from that one read, and, where a log cannot replay, the record at " +
-			"every log's checkpoint at once",
-		digest: "f7e55963605ca252b756b8ba47adb1d54e5093056d5531b18676e454e2e0c412",
-		read:   undecidedRead,
+			"log's stats and judges its floor, and what the trim removed, from that one read, and, where a log " +
+			"cannot replay, the record at every log's checkpoint at once",
+		digest: "82c77b8cb809151c71d5c2a034f263f0b1a1f478129b99948bd4f0628842c3b0",
+		read:   trimmedSinceRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).start",
 		against: bootWindows,
-		decides: "a log's start reads its stats, attaches its consumer and verifies its checkpoint",
-		digest:  "d159ad48db2388b13437cf3409a02b0e72a792a7de136ccb79bfc6aa0f6fdaed",
-		read:    verdictHandedRead,
+		decides: "a log's start reads its stats, hands the runner the stream its rows are on and, on the vectors' " +
+			"and the usage log, the read of what the trim removed, attaches its consumer and verifies its checkpoint",
+		digest: "02e5d0a65661f25733af0dba11f3904525826ff809d08dd5c957c1773c0f0cb8",
+		read:   trimmedSinceRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).startLog",
@@ -3778,8 +3792,8 @@ var mirrored = []mirror{
 		file: "internal/engine/statelogceilings.go", name: "ceilingsFor",
 		against: bootWindows,
 		decides: "the state logs' ceilings are read together, then the broker's limit once",
-		digest:  "fb43d9ec888980bbe2583a974cbea0f547df4ba8660c30aa1f8ab3f903fbc6cf",
-		read:    nodeMachineRead,
+		digest:  "d90ab3c917c50d2314c4376551fae75a9eff7a5bafb87dad432e627a820b34de",
+		read:    ownBackupsRead,
 	},
 	{
 		file: "internal/engine/statelogceilings.go", name: "readHeld",
@@ -4328,9 +4342,9 @@ var mirrored = []mirror{
 	{
 		file: domainLogGo, name: "(*DomainLog).Stats",
 		against: bootWindows,
-		decides: "a log's stats are one read of its state, on its caller's context",
-		digest:  "153fe4d84bad2026a4bc4ea4bfdb72ecf60a61606d4523281767a02f9b2f7e57",
-		read:    gitletRead,
+		decides: "a log's stats are one read of its state, its first record's age with it, on its caller's context",
+		digest:  "0758ac5061a405932edcd338ed2a22bc9e13287c73f29d4710ab150de517033d",
+		read:    trimmedSinceRead,
 	},
 	{
 		file: domainLogGo, name: "(*DomainLog).stateInfo",
@@ -4356,8 +4370,8 @@ var mirrored = []mirror{
 		decides: "a log's open looks up the stream it provisioned, as it did, fixes the arrival of its largest " +
 			"record's reply (recordArrival), and opens the log to read through its copies, asking nothing more, " +
 			"only where a leader's read of its largest record does not reach the queue's connection (leaderCarries)",
-		digest: "bce947f6abdceec50a5367dba2047dd6702cdfb3e4b8612fb8d8f456460f25d1",
-		read:   arrivalRead,
+		digest: "3ff2315ae2d3f6268b9238bcf8ae6c6a2431e2bd43d41577c9a705d0b17a45e6",
+		read:   restoredStartRead,
 	},
 	{
 		file: domainLogGo, name: "(*Queue).recordArrival",

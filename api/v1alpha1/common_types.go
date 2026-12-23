@@ -365,12 +365,11 @@ const (
 	ConditionConfigApplied = "ConfigApplied"
 
 	// ConditionEngineHealthy reports whether any pod of the engine raises an
-	// alarm (each pod's own table, read off GET /fleet): backup_age and
-	// trim_blocked, which say the engine has no recent verified backup and so
-	// trims none of its logs, are the ones an operator-run company meets
-	// first. It does not count
-	// towards Ready: an engine with an alarm still runs the company, but
-	// one whose logs reach their ceiling refuses ordinary writes.
+	// alarm (each pod's own table, read off GET /fleet), such as backup_age,
+	// which says the engine has no recent verified backup and so trims none of
+	// its logs. It does not count towards Ready: an engine with an alarm still
+	// runs the company, but one whose logs reach their ceiling refuses ordinary
+	// writes.
 	ConditionEngineHealthy = "EngineHealthy"
 
 	// ConditionIdentityClaimed reports whether anybody has joined the
@@ -718,6 +717,11 @@ const (
 	// another key than the Secret's. The message names the Secret and the
 	// key, never the value.
 	ReasonObjectCredentialsInvalid = "ObjectCredentialsInvalid" //nolint:gosec // G101: a condition reason, which holds no credential.
+
+	// ReasonBackupCredentialsInvalid is RuntimeReady=False when a key of the
+	// Company's spec.engineBackup.credentialsSecretRef holds a ${NAME} reference,
+	// as ReasonObjectCredentialsInvalid is of spec.objects.credentialsSecretRef.
+	ReasonBackupCredentialsInvalid = "BackupCredentialsInvalid" //nolint:gosec // G101: a condition reason, which holds no credential.
 
 	// ReasonKeyringMissing is RuntimeReady=False when the company's keyring
 	// Secret does not exist while its data StatefulSet or data volume claims
@@ -1249,7 +1253,8 @@ const (
 	GitHubAppWebhookSecretKey = "webhookSecret"
 
 	// S3AccessKeyIDKey holds the access key id, in the Secret named by a
-	// Company's spec.objects.credentialsSecretRef.
+	// Company's spec.objects.credentialsSecretRef or
+	// spec.engineBackup.credentialsSecretRef.
 	S3AccessKeyIDKey = "accessKeyID"
 	// S3SecretAccessKeyKey holds the secret access key, in the same Secret.
 	S3SecretAccessKeyKey = "secretAccessKey"

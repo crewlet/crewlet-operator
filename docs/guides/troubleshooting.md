@@ -88,8 +88,9 @@ with your last change yet.
 | | False | `PlatformMailLinksNotHTTPS` | The class sets `spec.platformMail`, and the engine is told people reach the Company at an address that is not https on the default port, which the message names. Every link a mail carries is built on it, the relay refuses any other, and Crewlet refuses to start so. Reach the Company over https, through the class's API route or its `spec.exposure.dashboardBaseURL`, or name a class that relays no mail ([Platform mail](../concepts/runtime.md#platform-mail)). The pod is held as it is. |
 | | False | `PreviousCompanyObjects` | The keyring or tokens Secret of an earlier Company of the same name, deleted with `deletionPolicy: Delete`, has not been removed by the garbage collector yet. The pod starts once it is gone; nothing to do unless it stays, in which case check that the garbage collector runs. |
 | | False | `NameConflict` | An object the operator writes for the Company (a Service, Secret, ConfigMap, ServiceAccount, StatefulSet, PodDisruptionBudget or NetworkPolicy named after it) exists and is someone else's. The message names it. The operator never changes or adopts it: rename or delete it, or give the Company another name. The pod is held as it is. |
-| | False | `SecretNotFound` | A Secret the pods are given values from is missing: one the class references (telemetry headers, `podTemplate.spec.env`) in the platform's namespace, the Company's own object-store keys (`spec.objects.credentialsSecretRef`), or its founder seed (`spec.founder.invitationSecretRef`), or that Secret holds no value under a key the seed needs. The pod is held as it is. |
+| | False | `SecretNotFound` | A Secret the pods are given values from is missing: one the class references (telemetry headers, `podTemplate.spec.env`) in the platform's namespace, the Company's own keys for its files' bucket (`spec.objects.credentialsSecretRef`) or its backups' (`spec.engineBackup.credentialsSecretRef`), or its founder seed (`spec.founder.invitationSecretRef`), or that Secret holds no value under a key the seed needs. The pod is held as it is. |
 | | False | `ObjectCredentialsInvalid` | A key of the Company's `spec.objects.credentialsSecretRef` holds a `${NAME}` reference. The operator writes the object store's keys into the engine's `crewlet.yaml` as they are, and Crewlet replaces every reference there with a value of the pod's environment, so the engine would reach the bucket with another key. The message names the Secret and the key, never the value: issue a key without one. The pod is held as it is. |
+| | False | `BackupCredentialsInvalid` | The same, of a key of the Company's `spec.engineBackup.credentialsSecretRef`, which reaches the bucket its backups are copied to. The pod is held as it is. |
 | | False | `APITokensInvalid` | `<company>-api-tokens`, as a platform supplied it, lacks a token (`operator`, and `access` unless the class's `accessToken` is `None`) or holds one shorter than 43 characters or outside base64, base64url and hex. Repair it, or delete it to have the operator generate it. The pod is held as it is. |
 | | False | `FounderSeedInvalid` | The Secret `spec.founder.invitationSecretRef` names holds a seed the engine would refuse to start on or never admit: an address that is not a bare email address, a link id that is not a lowercase UUIDv7, or a link secret that is not 32 random bytes in unpadded base64url or is the operate credential. The message names each, and none of the values. Repair the Secret ([Or seeded with the Company](people.md#or-seeded-with-the-company)). The pod is held as it is. |
 | | False | `OperateCredentialInvalid` | `<company>-operate`, as a platform supplied it for a class that sets `spec.operate`, lacks its `credential`, holds one shorter than 43 characters or outside base64, base64url and hex, or holds one of the engine's API tokens, which Crewlet refuses to start on. Repair it, or delete it to have the operator generate it ([The operate grant](../concepts/runtime.md#the-operate-grant)). The pod is held as it is. |
@@ -124,7 +125,7 @@ with your last change yet.
 | | False | `PoolCapacityExceeded` | The Shared pools' replicas alone pass the class's `seatPools.maxPods`; the operator keeps the seat pods as they are and starts none. Lower the replicas. |
 | | False | `Suspended` | The Company is suspended. |
 | `EngineHealthy` | True | `NoAlarms` | No pod of the engine raises an alarm. |
-| | False | `Alarms` | A pod of the engine raises alarms, a data pod or a seat pod; the message says how many on how many pods and names the one standing longest and its pod. `backup_age` and `trim_blocked` mean it has no recent verified backup and trims no log: see [Backups](../concepts/runtime.md#backups). `log_ceiling_short` on the log `executor` means the company's seats outgrow it: see [The executor log is too small for a week of turns](#the-executor-log-is-too-small-for-a-week-of-turns). |
+| | False | `Alarms` | A pod of the engine raises alarms, a data pod or a seat pod; the message says how many on how many pods and names the one standing longest and its pod. `backup_age` means it has no recent verified backup and trims no log: see [Backups](../concepts/runtime.md#backups). `trim_blocked` means something else holds a log's trim, which `crewlet retention status` in the data pod names. `log_ceiling_short` on the log `executor` means the company's seats outgrow it: see [The executor log is too small for a week of turns](#the-executor-log-is-too-small-for-a-week-of-turns). |
 | | Unknown | `AlarmsNotReported` | A pod, named in the message, has not evaluated its alarms yet, or the engine's fleet could not be read. |
 | | Unknown | `OperateReadFailed` | Under a class whose `accessToken` is `None`, a read through the operate routes failed; the message names the route and the status it answered. See `OperateUnserved` below. |
 | `IdentityClaimed` | True | `PersonEnrolled` | A person has joined the company. Not part of `Ready`. |
@@ -1071,8 +1072,8 @@ kubectl logs acme-data-0 -n acme | grep -E 'harness_bundle_(restore_failed|withh
   together, in one room of 481 MiB a pod, and rebuilds the SQLite stores
   they keep in another of 800 MiB, which the 1361Mi minimum holds: an eviction at a
   limit near the minimum is the rest, the processes' files or the
-  temporary files a data pod's store writes as it copies itself for a
-  snapshot, which grow with the store. A run's session Crewlet found no room
+  temporary files a data pod's store writes as it copies itself, for each
+  backup or snapshot, which grow with the store. A run's session Crewlet found no room
   for within a minute is not kept, logged as `executor_session_not_kept`
   naming the room, and the turn's next run says it did not continue it,
   `no_spool_room`, counted in `crewlet.executor.session.not_continued`
@@ -1151,8 +1152,8 @@ engine raises `log_ceiling_short` on its executor log: at the rate the
 company's seats recorded their sessions over the last day, the log's byte
 ceiling holds less than the seven days of records the engine's trim always
 keeps, so the log fills however the trim runs. The condition's message names
-only the alarm standing longest and its pod, which on a new company is
-`backup_age` on a data pod, so read the data pod's log for this one: an `alarm_raised` line with the alarm
+only the alarm standing longest and its pod, so read the data pod's log for
+this one: an `alarm_raised` line with the alarm
 `log_ceiling_short` and the domain `executor`, whose `detail` is the
 measurement. The `remedy` beside it is the engine's own, which a company the
 operator runs cannot take (below).
