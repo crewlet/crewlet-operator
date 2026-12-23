@@ -1544,7 +1544,7 @@ const (
 	// a create reads its key before it writes. A read and its second question end
 	// by the bound one read had (within, and a log's one ceiling), and a create is
 	// still at most eight rounds of a read and a write, so no window moves.
-	secondQuestionRead = "v0.1.1-0.20261223115903-1c7e5b36894e"
+	secondQuestionRead = "v0.1.1-0.20261223124101-e56cd8e8ce26"
 	// launchValuesRead is crewlet/crewlet#3129's engine, where a launch reads
 	// what its box is given once its waits are over, and no longer as its
 	// request is built: (*agentLauncher).launch hands the coordinator that read
@@ -4472,8 +4472,9 @@ var mirrored = []mirror{
 			"second read of one it did not find ends by too, wherever the log reads nothing through its copies; " +
 			"across a leaf's link, a log opened to read through them probes the record's headers through a consumer " +
 			"and reads it from the leader, given that record's own arrival, or raw through a consumer on the " +
-			"leader's server, beside its crossing",
-		digest: "b3e19df7406c7e52519a331786603fee3cc619375a48e62f5330167e67ade492",
+			"leader's server, beside its crossing, and probes again, inside the same ceiling, for one the leader " +
+			"did not find",
+		digest: "8a5fa25a28b6a3dc10f6c84e15ce43867c17850ab0e7f6307c91abe0b2bbe8ce",
 		read:   secondQuestionRead,
 	},
 	{
