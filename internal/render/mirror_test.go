@@ -1636,6 +1636,14 @@ const (
 	// of the broker, and the register gains their class, small values no boot
 	// reads. So no window moves.
 	personDevicesRead = "v0.1.1-0.20261223181235-66f53fbc8229"
+	// loginRulesRead is crewlet/crewlet#3269's engine, where a box a turn's
+	// relaunch continues in holds the login of the entry it runs on.
+	// newExecutorRun hands the harness's login paths each with the rule of the
+	// file there, and newExecutorEnv and launchGiven name which variables of the
+	// run the entry itself brings, so that the launch takes out an address of
+	// theirs that a login file in the box names and the entry does not. No
+	// variable, path or credential file the operator renders for moves.
+	loginRulesRead = "v0.1.1-0.20261223195241-540f776378a6"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2332,12 +2340,13 @@ var mirrored = []mirror{
 		decides: "a run on the member a launch picked is handed that member's model as its runs in the engine's pod " +
 			"pass it, and its login, the harness's credential files or the document " +
 			"OpenCode 2's export printed, as the run's credential files, which its direct box is seeded with, " +
-			"every path the harness keeps a login at, which a box continued in without one is cleared at, " +
+			"every path the harness keeps a login at, each with the rule of the file there, which a box continued " +
+			"in is held to its launch's login by, " +
 			"the entry's web_tools: denied, which its runner honours by handing its harness no web tool of " +
 			"its own, and the entry's workflows, which its runner honours by offering its harness's own " +
 			"workflows to a run with a turn cap",
-		digest: "6c846a84a898d1ce9e3a8bd5ad0cd830902f7247d77f1ded3cc8748544a541cc",
-		read:   launchValuesRead,
+		digest: "d7c708b6ba2f660cb954b391c831977b3f4acbe6726a1b407ce9feb675e96dd2",
+		read:   loginRulesRead,
 	},
 	{
 		file: sandboxGo, name: "newExecutorEnv",
@@ -2348,9 +2357,11 @@ var mirrored = []mirror{
 			"box files beneath those (homePaths), none of which under one of the harness's CredentialEnvNames " +
 			"reaches the box, the agent's own integration credentials over all of it, withheld under one of " +
 			"those names (withheld), and, in a run the entry signs in, its cloud's own address over the one the " +
-			"seat sets for its tools (SignIns.Regional)",
-		digest: "9aca4efa2eced1cc3f895bf354cbf87ea2ff91ccc560dc4a135444990853af25",
-		read:   launchValuesRead,
+			"seat sets for its tools (SignIns.Regional); and which of its names are the entry's own, set by " +
+			"neither the seat nor an integration (entryVars), whose addresses a launch holds the box's login " +
+			"files to",
+		digest: "73bdc9a18c5d91c8dc162806c7d82d383842a005b9ac203dce5a0bfb405b970c",
+		read:   loginRulesRead,
 	},
 	{
 		file: sandboxGo, name: "entryEnv",
@@ -2737,9 +2748,9 @@ var mirrored = []mirror{
 			"not issued within the read's one deadline, each logged, as is an integration credential withheld from a " +
 			"name the harness signs in by, and signs in under its providers.llm entry as entryNow answers it, or, " +
 			"where the seat's own sign-in resolves to nothing, turns the entry's cloud off or takes over the address " +
-			"the model's key serves, to no model",
-		digest: "9d45b387ff0083c923e7a472c29919f54b499d380485d333890a2f88b254c3aa",
-		read:   launchValuesRead,
+			"the model's key serves, to no model, and is handed the names the entry brings (entryVars)",
+		digest: "2774490dbd909d08ff53f778346f45a712bb3a051dc3cbfdde6138daf5c63c9f",
+		read:   loginRulesRead,
 	},
 	{
 		file: launchValuesGo, name: "entryNow",
