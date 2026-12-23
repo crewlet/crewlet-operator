@@ -1589,9 +1589,9 @@ const (
 	// job's model answered, before it carries the round on. What it returns, the
 	// box it carries on in and the session it continues are as they were.
 	answeredLossRead = "v0.1.1-0.20261223075313-5a46a0b91306"
-	// newestLeaseRead is crewlet/crewlet#3016's engine, read at the head of its
-	// branch (dc79491eca), where a kept home goes to the launch of its seat's
-	// newest lease:
+	// newestLeaseRead is crewlet/crewlet#3016's engine, read at its merge
+	// (a024cdb564), where a kept home goes to the launch of its seat's newest
+	// lease:
 	//   - (*KubeBoxes).pod names that lease's epoch on a pod that mounts a
 	//     claim, in crewlet.ai/box-seat-epoch, which the policy admits as it
 	//     admits any annotation.
@@ -1609,7 +1609,7 @@ const (
 	//     its turn's messages can go to another, which ends a wait for room or for
 	//     a cluster that does not answer. Nothing the operator renders is asked
 	//     for it.
-	newestLeaseRead = "v0.1.1-0.20261223143649-dc79491ecad0"
+	newestLeaseRead = "v0.1.1-0.20261223163013-a024cdb5644d"
 	// ownReanchorRead is crewlet/crewlet#3247's engine, where rows remember the
 	// record that opened their generation until they have read it. Asked what a
 	// node's rows hold, the logs' answers now also say which of them gave none
