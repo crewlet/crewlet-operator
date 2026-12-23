@@ -1623,6 +1623,13 @@ const (
 	// the 1863 of dataPodBootSeconds. dataPodJoinSeconds says why it is not
 	// counted. So no window moves.
 	ownReanchorRead = "v0.1.1-0.20261223141025-8d3bed416954"
+	// noteProjectsRead is crewlet/crewlet#3257's engine, read at its merge
+	// (d19df7a0b5), where a run loads the notes of its own project first.
+	// (*agentLauncher).launch moves by one argument: the read of the seat's
+	// harness memory is told the project the turn works on (workOf), which
+	// orders the lines of Claude Code's index as the box gets it, a long one in
+	// two files. Nothing the operator renders follows from it.
+	noteProjectsRead = "v0.1.1-0.20261223183701-d19df7a0b539"
 	// personDevicesRead is crewlet/crewlet#3316's engine, read on main
 	// (66f53fbc82), where the browsers a person is told on are kept in the
 	// positions register. startCore builds what keeps them, which asks nothing
@@ -2715,12 +2722,13 @@ var mirrored = []mirror{
 			"place of it (agentSignIn.replacesLogin), records the providers.llm entry the run runs under, which a " +
 			"carried session continues only under unless its harness resumes on its launch's route, hands its run the " +
 			"verdict on a session it does not continue and, each read once the turn's previous job is over, the " +
-			"seat's own harness memory as the executor log keeps it (none where the read fails) and the seat's trusts " +
+			"seat's own harness memory as the executor log keeps it, Claude Code's index in the order of the project " +
+			"the turn works on (none where the read fails), and the seat's trusts " +
 			"in repositories' own config for the member's harness (unread where the read fails, so it loads none), " +
 			"hands it the entry's workflows, and names a Copilot run its repositories' GitHub mirrors (none for one " +
 			"the seat may not read)",
-		digest: "459ba6c5ee38495f56443b34dc7670443cb31babaa0c6a2fffb317e643e3a82b",
-		read:   newestLeaseRead,
+		digest: "26485d6c907ee99ff0a1add30587a8ca6c1e1dafde2982971a4cc01f42305595",
+		read:   noteProjectsRead,
 	},
 	{
 		file: launchValuesGo, name: "(*Engine).launchGiven",
