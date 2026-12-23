@@ -1603,6 +1603,14 @@ const (
 	// A log's stats also say how old its first record is, from the one answer
 	// they read. So no window moves.
 	trimmedSinceRead = "v0.1.1-0.20261223001223-1f65816a4bd9"
+	// lateRowsRead is crewlet/crewlet#3154's engine, where a node that a peer's
+	// reanchor passed asks the donors whether they hold its newest records, in
+	// the ask and the answer a join had already. Before it asks, it reads off
+	// each log whether an operator gave its rows up: this node's eviction, and
+	// one record for each generation above its rows. Those reads follow each
+	// other, and all logs' share the 41 s the join already waited there for one
+	// (askEveryLog, statelog.WeighBudget). So no window moves.
+	lateRowsRead = "v0.1.1-0.20261223043013-9ca1cadd8f60"
 	// boxUseRead is crewlet/crewlet#3152's engine, which shows what a company's
 	// boxes on Kubernetes use and how much of their quota is taken, the quota
 	// through the list of them its role gained. (*KubeBoxes).labels now names its
@@ -3672,9 +3680,10 @@ var mirrored = []mirror{
 		file: stateLogGo, name: "(*Engine).join",
 		against: bootWindows,
 		decides: "a node's join reads whether its rows can replay, and asks for a donor only when they cannot and " +
-			"hold nothing a log lost, holding every offer against the logs before the first transfer",
-		digest: "956f71b909b669497d964a355ef5ce9b7b52e45df962928c67f6be52aa1fce9e",
-		read:   restoredStartRead,
+			"hold nothing a log lost, holding every offer against the logs before the first transfer, and keeps its " +
+			"rows, asking nothing more, where no donor that answered is shown to hold them",
+		digest: "35045566634cccacebfbd27d970cea245eb6cdf1b6da3bbab05d3ee2ad9d4a6b",
+		read:   lateRowsRead,
 	},
 	{
 		file: stateLogGo, name: "(*Engine).startStateLog",
@@ -3696,9 +3705,24 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the join lists the fleet's positions and reads every log's trim floor at once, then reads each " +
 			"log's stats and judges its floor, and what the trim removed, from that one read, and, where a log " +
-			"cannot replay, the record at every log's checkpoint at once",
-		digest: "82c77b8cb809151c71d5c2a034f263f0b1a1f478129b99948bd4f0628842c3b0",
-		read:   trimmedSinceRead,
+			"cannot replay, asks every log at once what the node's rows hold that it lost (undecided)",
+		digest: "bfc17dfefc6cd079332bfabb34db2cacf8bf055b87bd70ad271c305c07c794e8",
+		read:   lateRowsRead,
+	},
+	{
+		file: "internal/engine/adoptundecided.go", name: "askEveryLog",
+		against: bootWindows,
+		decides: "what a node's rows hold that the logs lost is asked of every log at once, and all of it inside " +
+			"one budget, whatever one log is asked",
+		digest: "852b2da8f8872686ed5b6d57384861648a91731025f2e9c0abb655a5917a2854",
+		read:   lateRowsRead,
+	},
+	{
+		file: "internal/statelog/adopt.go", name: "WeighBudget",
+		against: bootWindows,
+		decides: "every log is asked about a node's rows, and about the offers it was made, inside 41 s",
+		digest:  "1d1fd942f59a3d7c0d42d5cecba109390425eb88e615889d890230965c142320",
+		read:    lateRowsRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).start",
