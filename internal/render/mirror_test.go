@@ -3711,7 +3711,7 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "what a node's rows hold that the logs lost is asked of every log at once, and all of it inside " +
 			"one budget, whatever one log is asked. Once one has settled it, the others are waited for five seconds in all",
-		digest: "852b2da8f8872686ed5b6d57384861648a91731025f2e9c0abb655a5917a2854",
+		digest: "15afdfbabcd2e67924a85dc56a4e8ea55778e5378ca77364d6c87f5d693102f6",
 		read:   lateRowsRead,
 	},
 	{
