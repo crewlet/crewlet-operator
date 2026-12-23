@@ -154,8 +154,8 @@ var signInEnv = map[v1.Harness][]string{
 // Crewlet puts on a data pod's boot, and startupFloorS3 the least with files in
 // S3, whose bucket every boot probes (internal/controller's dataPodBootWindow).
 const (
-	startupFloor   = 1963
-	startupFloorS3 = 2103
+	startupFloor   = 1973
+	startupFloorS3 = 2113
 )
 
 // msgStartupFloorS3 is the API's refusal of a window under startupFloorS3.

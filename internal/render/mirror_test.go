@@ -1644,6 +1644,15 @@ const (
 	// theirs that a login file in the box names and the entry does not. No
 	// variable, path or credential file the operator renders for moves.
 	loginRulesRead = "v0.1.1-0.20261223195241-540f776378a6"
+	// peopleToldRead is crewlet/crewlet#3320's engine, read at its merge
+	// (63a1988b16), where a person is told on their own devices what comes to
+	// wait on them. armPresence also starts every node's listener for who is
+	// using the dashboard, one registration more, through the queue's Listen,
+	// which flushes as Serve does. So both windows grow by flushBudget, 10 s:
+	// the data pod's floors go to 1973 and 2113 s, a seat pod's to 1284 and
+	// 1341 s. The positions register gains the class of what each person has
+	// been told, a small value no boot reads.
+	peopleToldRead = "v0.1.1-0.20261223194702-63a1988b168e"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2130,8 +2139,10 @@ var bootWindows = []string{
 // the history answerer, the live relay and the presence answerer each
 // register one subject in the function their step calls (eventfan's Serve,
 // (*liveRelay).serve, presence's (*Hub).Start); the estate service
-// registers each of its lanes in turn (estate's Serve and lanes); and every
-// registration is one flush ((*Queue).Serve and flush). So a registration
+// registers each of its lanes in turn (estate's Serve and lanes); what a node
+// hears from the others, who is using the dashboard, is one more beside its
+// presence answerer (presence's (*People).Start); and every registration is
+// one flush ((*Queue).Serve, (*Queue).Listen and flush). So a registration
 // added below a step, whose own code need not change for it, sends somebody
 // to the windows too. And the listing the windows count, the join's of the
 // fleet's positions, is read down to the certified listing it is, and that
@@ -3781,9 +3792,10 @@ var mirrored = []mirror{
 	{
 		file: "internal/engine/presence.go", name: "(*Engine).armPresence",
 		against: bootWindows,
-		decides: "every node registers its presence answerer, one flush",
-		digest:  "20edef0a7bc81e1c24cc9670cee699a0646ebefb538943d803afbc5768a68159",
-		read:    tenLogsRead,
+		decides: "every node registers its presence answerer, one flush, and its listener for who is using the " +
+			"dashboard, one more",
+		digest: "ca9e5be0640b21b69ab85534b75be2bb23b8d1016594917a0904933d9849f6e1",
+		read:   peopleToldRead,
 	},
 	{
 		file: "internal/engine/remote.go", name: "(*Engine).serveEstate",
@@ -4043,12 +4055,27 @@ var mirrored = []mirror{
 		read:   tenLogsRead,
 	},
 	{
+		file: "internal/presence/people.go", name: "(*People).Start",
+		against: bootWindows,
+		decides: "the listener every node starts for who is using the dashboard (armPresence) registers one subject, " +
+			"through the queue's Listen, and tells the others what it knows on a goroutine the boot does not wait for",
+		digest: "8bb7a9df41d63134a2264438914a9fb777174e55f0c72ee4b4c7f9549b3e7ecc",
+		read:   peopleToldRead,
+	},
+	{
 		file: "internal/queue/jetstream/attach.go", name: "(*Queue).attach",
 		against: bootWindows,
 		decides: "attaching a durable group looks up, creates and reads back its consumer, then looks it up and " +
 			"reads it back again, and an agent's inbox its lane's consumer too",
 		digest: "2de9389984e4424c78849ef6eebcec318cb8ec32623d4aa7c38a7e8d319d2021",
 		read:   standingPullRead,
+	},
+	{
+		file: "internal/queue/jetstream/broadcast.go", name: "(*Queue).Listen",
+		against: bootWindows,
+		decides: "registering what a node hears subscribes to its subject, then flushes the subscription once",
+		digest:  "c7a1aeb2d982215148e67cc93de53eef5f2f709020f808b8a84181a764a78c69",
+		read:    peopleToldRead,
 	},
 	{
 		file: "internal/queue/jetstream/budget.go", name: "(*Queue).budget",
@@ -4658,8 +4685,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value",
-		digest: "77e9a09958b1b7cdd104efdeb93925ff012d11f8aff411590b97c46aa0cb1bd2",
-		read:   personDevicesRead,
+		digest: "b21fae3a0b0f055ee147a1e681223ace7b18baa57705bfcdee8ad81caedbd211",
+		read:   peopleToldRead,
 	},
 	{
 		file: settleGo, name: "runValue",

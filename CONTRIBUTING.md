@@ -379,9 +379,12 @@ register one subject in the function their step calls (`Serve` in
 `internal/eventfan/fanwire.go`, `(*liveRelay).serve` in
 `internal/engine/liverelay.go` and `(*Hub).Start` in
 `internal/presence/hub.go`); the estate service registers each of its lanes
-in turn (`Serve` and `lanes` in `internal/estate`), two on a data pod; and
-every registration is one flush (`(*Queue).Serve` and `flush` in
-`internal/queue/jetstream/scatter.go`). So a registration added below a
+in turn (`Serve` and `lanes` in `internal/estate`), two on a data pod; what
+a node hears from the others, who is using the dashboard, is one more beside
+its presence answerer (`(*People).Start` in `internal/presence/people.go`);
+and every registration is one flush (`(*Queue).Serve` and `flush` in
+`internal/queue/jetstream/scatter.go`, and `(*Queue).Listen` in
+`internal/queue/jetstream/broadcast.go`). So a registration added below a
 function whose own code does not change still fails the test.
 The listing the windows count, the join's of the fleet's positions, is read
 down the same way, to the certified listing it is and to the functions that
