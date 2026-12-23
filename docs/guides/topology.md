@@ -66,7 +66,7 @@ Seat pools are worth their cost when a company needs one of these:
 | | Shared pool | PerSeat pool |
 |---|---|---|
 | Pods | `replicas` of them, 0 to 100, for all the seats placed in the pool | 1 or 2 for each seat placed in the pool |
-| Which pod runs a seat | the engine spreads the pool's seats evenly over its pods that run, and moves them when a pod comes or goes | the seat's own pods; with 2, the second is a warm standby that takes the seat when the first stops |
+| Which pod runs a seat | the engine spreads the pool's seats over its pods that run by [what the seats' runs use](https://github.com/crewlet/crewlet/blob/main/docs/concepts/seat-ownership.md#placement), and moves some when a pod comes or goes | the seat's own pods; with 2, the second is a warm standby that takes the seat when the first stops |
 | Scaling | change `replicas`; at 0 the pool's seats run nowhere and their messages wait | none: one pod (or two) per seat |
 | The class must set | `seatPools.policy: Allowed` and a `maxPods` | that, and `seatPools.allowPerSeat: true` |
 
@@ -127,7 +127,8 @@ The cost grows with pods times seats, not with pods alone:
 - Every node runs its own copy of every shared MCP server of the company.
 - Moving a seat holds up its work: it finishes the turn it is in, then does
   nothing until its tool servers have started on the new pod and its memory is
-  read back there. A Shared pool moves seats each time it gains or loses a pod.
+  read back there. A Shared pool moves seats each time it gains or loses a
+  pod, and one now and then as what its seats' runs use changes.
 - One data pod is a single point of failure for the whole company, seat pods
   included: a seat pod that loses the data pod for more than a minute
   releases its seats.
@@ -188,8 +189,8 @@ every seat.
   every pod not yet available (not ready, or ready for under ten seconds) is
   replaced at once, handing back the seats it holds; the others one at a
   time: the next once every pod is ready, so has joined the fleet and may
-  claim seats, and has been for ten seconds, while the others give back to
-  it what is past their share.
+  claim seats, and has been for ten seconds, in which the others begin to give
+  it seats.
 - **Moving a seat to another pool** keeps it where it runs until a pod of
   the new pool is ready (the Seat reports `Applied=False`,
   `PlacementPending` meanwhile), then moves it with one release and one
