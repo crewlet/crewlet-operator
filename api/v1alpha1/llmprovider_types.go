@@ -268,8 +268,8 @@ type LLMProviderSettings struct {
 	// makes) borrows the run's place rather than wait for another, which the
 	// runs holding every place could leave it waiting for forever. Unset takes
 	// Crewlet's default of 4. A seat's executor run takes none: it is a
-	// process of its own box, whose memory Crewlet keeps a line for
-	// (maxBoxRuns). Crewlet's `max_concurrent`.
+	// process of its own box, which a pod starts only where it has room for
+	// it. Crewlet's `max_concurrent`.
 	// +optional
 	// +kubebuilder:validation:Minimum=1
 	// +kubebuilder:validation:Maximum=64
