@@ -17,17 +17,17 @@ import (
 // a seat runs only on a node whose node.labels carry every label its
 // placement names, and never anywhere else. Every agent seat is rendered with
 // a placement naming exactly one of these labels, and every pod that runs
-// seats carries exactly one of them, so each pod matches exactly one
-// placement group.
+// seats carries exactly one of them, so each pod matches the seats of one
+// workload and no others.
 //
 // Every agent seat is pinned, the data pods' too, because an unpinned seat
 // may run on any node, a seat pod among them, and a seat pod cannot serve
 // every seat (a bundled login: seatPodProviders). The
 // pins are literals, since Crewlet expands no ${NAME} in a Tier B placement,
 // and one label per pod lets placement status and settling map each pod to
-// exactly one workload. Capacity is no reason for it: Crewlet bounds a node
-// by its share of each group separately, never by the shares pooled
-// (internal/seat/placement, "A share bounds its own group and nothing else").
+// exactly one workload. Capacity is no reason for it: how full a node is only
+// tells Crewlet which of the nodes a seat matches takes it, and never keeps
+// one from a seat no other node matches (internal/seat/placement).
 const (
 	// PoolLabel places the seats of a pool whose pods share them: the data
 	// pods' (data) and each Shared pool's, with the pool's name as its value.

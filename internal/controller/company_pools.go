@@ -59,11 +59,11 @@ const (
 	// seatPodMinReadySeconds is how long a seat pod must be ready before
 	// it counts as available, and a rollout replaces the next one: two of
 	// the engine's five-second placement passes. /ready turns 200 in the
-	// pass that admits the pod to claim; its peers, which now count it
-	// live, give back what is past their share of the pool's seats, and
-	// the pod claims those in the passes after. Without the pause the
-	// next pod would drain while the seats it holds still had one fewer
-	// place to go.
+	// pass that admits the pod to claim, which tells its peers that it
+	// takes seats. In their next pass they begin to give it some of
+	// theirs, one after another, and what a draining pod hands back
+	// falls to it too. Without the pause the next pod would drain while
+	// the seats it holds still had one fewer place to go.
 	seatPodMinReadySeconds = 10
 	// seatPodBootSeconds is every bound the engine puts on a seat pod's
 	// boot but its object store's, laid end to end, each step waiting

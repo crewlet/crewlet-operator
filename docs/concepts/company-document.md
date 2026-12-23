@@ -240,13 +240,12 @@ seat could land on any pod that runs seats, a seat pod among them, which
 cannot serve everything a data pod does (a tool bridge on loopback for a
 `Direct` executor run, a login kept as a credential bundle; see
 [Running seats on a harness](../guides/harnesses.md#seat-pools)).
-Every pod that runs seats carries exactly one of these labels, so each pod is
-in exactly one of Crewlet's placement groups, and the operator can read where
-a seat runs, and whether its pool is settled, off one workload per pod.
-Crewlet holds a node to its share of each group it matches separately, and
-never pools the shares into one capacity, so the single label is not what
-keeps a pinned seat from being stranded; its `internal/seat/placement` states
-that rule. Pins are literal values, since Crewlet expands no `${NAME}` in a
+Every pod that runs seats carries exactly one of these labels, so the operator
+can read where a seat runs, and whether its pool is settled, off one workload
+per pod. Which of a pool's pods runs a seat is Crewlet's to decide, by [what the
+seats' runs use and what each pod has for
+them](https://github.com/crewlet/crewlet/blob/main/docs/concepts/seat-ownership.md#placement).
+Pins are literal values, since Crewlet expands no `${NAME}` in a
 placement. Human seats are never run by the engine and have no placement.
 
 A seat in a pool the Company does not declare is pinned to a label of its
