@@ -1606,6 +1606,11 @@ const (
 	// purpose label's two values, which that reading counts boxes by, and labels
 	// every box pod as it did.
 	boxUseRead = "v0.1.1-0.20261223010234-d64eeba27c76"
+	// answeredLossRead is crewlet/crewlet#3222's engine, where
+	// (*Coordinator).carryOnLost also records on the run's row whether a lost
+	// job's model answered, before it carries the round on. What it returns, the
+	// box it carries on in and the session it continues are as they were.
+	answeredLossRead = "v0.1.1-0.20261223075313-5a46a0b91306"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2979,8 +2984,8 @@ var mirrored = []mirror{
 			"of a job as it worked or as its pod drained, where it saved one, else the session the " +
 			"turn's conversation's last turn left where the turn has kept none of its own and its first launch " +
 			"was handed one, and a fresh session otherwise",
-		digest: "71eb3e4e705fc6666aadb1054abe5614f816ea7ca691c14d7e63974e97ae4e2a",
-		read:   runFinishingRead,
+		digest: "107c1ad84ad952931b4de1438fbfcead3a0742d5718b491eaacd91d4c4d24e4a",
+		read:   answeredLossRead,
 	},
 	{
 		file: "internal/sandbox/lost.go", name: "MaxRoundLosses",
