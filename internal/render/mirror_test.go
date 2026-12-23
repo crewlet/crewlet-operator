@@ -1480,14 +1480,6 @@ const (
 	// still ErrBoxGone, and one whose directory is there is read back with its
 	// job as it was: no lost run's carry-on moves.
 	envSweepRead = "v0.1.1-0.20261221173015-6b086e75cac4"
-	// recordFieldsRead is crewlet's cfb2b145f7 (crewlet/crewlet#2976), where a
-	// data node records which versioned fields its build reads on each state
-	// log, in the positions register, before it applies a record: one write a
-	// log, every log at once and asked again while nobody answers, all inside
-	// the state logs' provisioning window (soloSequenceBudget). The register
-	// gains the key's class, a small value no boot reads. No boot window the
-	// operator counts moves.
-	recordFieldsRead = "v0.1.1-0.20261222040945-cfb2b145f72e"
 	// joinAnswerRead is crewlet/crewlet#3009's engine, read on main with #2977
 	// and #3014 (b615d31a39), where a join that finds no snapshot says what the
 	// donors answered: collectOffers hands back which of them declined beside
@@ -1638,6 +1630,12 @@ const (
 	// orders the lines of Claude Code's index as the box gets it, a long one in
 	// two files. Nothing the operator renders follows from it.
 	noteProjectsRead = "v0.1.1-0.20261223183701-d19df7a0b539"
+	// personDevicesRead is crewlet/crewlet#3316's engine, read on main
+	// (66f53fbc82), where the browsers a person is told on are kept in the
+	// positions register. startCore builds what keeps them, which asks nothing
+	// of the broker, and the register gains their class, small values no boot
+	// reads. So no window moves.
+	personDevicesRead = "v0.1.1-0.20261223181235-66f53fbc8229"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3660,8 +3658,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a data node starts its state logs, then makes the queue for harness memory of what they leave, " +
 			"before it reports itself recovered",
-		digest: "2304ec57b5d9af49834e5caadc3b349d1872f20f2e090aa50da988146d337c86",
-		read:   harnessQueueRead,
+		digest: "a6291fe742a1e45592a8cd298821dd544ec5889b923a2a7d7b0780e03bdfef3c",
+		read:   personDevicesRead,
 	},
 	{
 		file: backendsGo, name: "(*Engine).keepHarnessPending",
@@ -4649,8 +4647,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value",
-		digest: "4ed16983663d632f02de3ac557fdf36dc93b113e629e73353a291d4a43d3b07e",
-		read:   recordFieldsRead,
+		digest: "77e9a09958b1b7cdd104efdeb93925ff012d11f8aff411590b97c46aa0cb1bd2",
+		read:   personDevicesRead,
 	},
 	{
 		file: settleGo, name: "runValue",
