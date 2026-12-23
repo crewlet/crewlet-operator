@@ -108,15 +108,15 @@ const (
 	//   - 61: the lock on the store's native library, which another process
 	//     preparing it on the scratch volume holds until it is done or gone
 	//     (tursoPrepareTimeout, a minute, polled every 25 ms);
-	//   - 20: two registrations of what the node answers, 10 s each
-	//     (flushBudget).
+	//   - 30: two registrations of what the node answers, and one of what
+	//     it hears from the others, 10 s each (flushBudget).
 	// Its object store's step is the crossings of the record the class's
 	// backend agrees (seatPodNATSRecordSeconds, seatPodS3RecordSeconds),
 	// then the event stream's bucket (seatPodNATSObjectsSeconds) or S3's
 	// probe (s3ProbeSeconds). Nothing on a seat pod's boot waits on what
 	// the company configures or grows with what it holds: the engine lists
 	// the company's secrets after /health answers 200.
-	seatPodBootSeconds = 60 + 61 + 300 + 60 + 60 + 61 + 315 + 85 + 61 + 20
+	seatPodBootSeconds = 60 + 61 + 300 + 60 + 60 + 61 + 315 + 85 + 61 + 30
 	// seatPodNATSRecordSeconds and seatPodS3RecordSeconds are what the
 	// leaf's link adds to the agreement of the object store's record (85 s
 	// above), by the record the class's backend writes. Each of createKey's

@@ -1358,6 +1358,12 @@ const (
 	// more, its spends, inside the same boot window, reserving nothing. No
 	// request is added, so no window moves.
 	storeClockRead = "v0.1.1-0.20261211230501-9d3bd4a96956"
+	// neededFieldsRead is crewlet/crewlet#3253's engine, where a state-log
+	// record names the fields it needs instead of a version, and a node's
+	// position row no longer advertises one. Listing the rows is the same one
+	// walk; only the decoding of a row moved into a helper. No request is
+	// added, so no window moves.
+	neededFieldsRead = "v0.1.1-0.20261223202127-263c8f82c308"
 	// standingPullRead is crewlet/crewlet#2316's engine, read at the head of
 	// its branch (c7b61638c8), where an attachment reads its consumer and its
 	// lane through standing pulls the queue lends it: attach still looks up,
@@ -1636,6 +1642,23 @@ const (
 	// of the broker, and the register gains their class, small values no boot
 	// reads. So no window moves.
 	personDevicesRead = "v0.1.1-0.20261223181235-66f53fbc8229"
+	// loginRulesRead is crewlet/crewlet#3269's engine, where a box a turn's
+	// relaunch continues in holds the login of the entry it runs on.
+	// newExecutorRun hands the harness's login paths each with the rule of the
+	// file there, and newExecutorEnv and launchGiven name which variables of the
+	// run the entry itself brings, so that the launch takes out an address of
+	// theirs that a login file in the box names and the entry does not. No
+	// variable, path or credential file the operator renders for moves.
+	loginRulesRead = "v0.1.1-0.20261223195241-540f776378a6"
+	// peopleToldRead is crewlet/crewlet#3320's engine, read at its merge
+	// (63a1988b16), where a person is told on their own devices what comes to
+	// wait on them. armPresence also starts every node's listener for who is
+	// using the dashboard, one registration more, through the queue's Listen,
+	// which flushes as Serve does. So both windows grow by flushBudget, 10 s:
+	// the data pod's floors go to 1973 and 2113 s, a seat pod's to 1284 and
+	// 1341 s. The positions register gains the class of what each person has
+	// been told, a small value no boot reads.
+	peopleToldRead = "v0.1.1-0.20261223194702-63a1988b168e"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2122,8 +2145,10 @@ var bootWindows = []string{
 // the history answerer, the live relay and the presence answerer each
 // register one subject in the function their step calls (eventfan's Serve,
 // (*liveRelay).serve, presence's (*Hub).Start); the estate service
-// registers each of its lanes in turn (estate's Serve and lanes); and every
-// registration is one flush ((*Queue).Serve and flush). So a registration
+// registers each of its lanes in turn (estate's Serve and lanes); what a node
+// hears from the others, who is using the dashboard, is one more beside its
+// presence answerer (presence's (*People).Start); and every registration is
+// one flush ((*Queue).Serve, (*Queue).Listen and flush). So a registration
 // added below a step, whose own code need not change for it, sends somebody
 // to the windows too. And the listing the windows count, the join's of the
 // fleet's positions, is read down to the certified listing it is, and that
@@ -2332,12 +2357,13 @@ var mirrored = []mirror{
 		decides: "a run on the member a launch picked is handed that member's model as its runs in the engine's pod " +
 			"pass it, and its login, the harness's credential files or the document " +
 			"OpenCode 2's export printed, as the run's credential files, which its direct box is seeded with, " +
-			"every path the harness keeps a login at, which a box continued in without one is cleared at, " +
+			"every path the harness keeps a login at, each with the rule of the file there, which a box continued " +
+			"in is held to its launch's login by, " +
 			"the entry's web_tools: denied, which its runner honours by handing its harness no web tool of " +
 			"its own, and the entry's workflows, which its runner honours by offering its harness's own " +
 			"workflows to a run with a turn cap",
-		digest: "6c846a84a898d1ce9e3a8bd5ad0cd830902f7247d77f1ded3cc8748544a541cc",
-		read:   launchValuesRead,
+		digest: "d7c708b6ba2f660cb954b391c831977b3f4acbe6726a1b407ce9feb675e96dd2",
+		read:   loginRulesRead,
 	},
 	{
 		file: sandboxGo, name: "newExecutorEnv",
@@ -2348,9 +2374,11 @@ var mirrored = []mirror{
 			"box files beneath those (homePaths), none of which under one of the harness's CredentialEnvNames " +
 			"reaches the box, the agent's own integration credentials over all of it, withheld under one of " +
 			"those names (withheld), and, in a run the entry signs in, its cloud's own address over the one the " +
-			"seat sets for its tools (SignIns.Regional)",
-		digest: "9aca4efa2eced1cc3f895bf354cbf87ea2ff91ccc560dc4a135444990853af25",
-		read:   launchValuesRead,
+			"seat sets for its tools (SignIns.Regional); and which of its names are the entry's own, set by " +
+			"neither the seat nor an integration (entryVars), whose addresses a launch holds the box's login " +
+			"files to",
+		digest: "73bdc9a18c5d91c8dc162806c7d82d383842a005b9ac203dce5a0bfb405b970c",
+		read:   loginRulesRead,
 	},
 	{
 		file: sandboxGo, name: "entryEnv",
@@ -2737,9 +2765,9 @@ var mirrored = []mirror{
 			"not issued within the read's one deadline, each logged, as is an integration credential withheld from a " +
 			"name the harness signs in by, and signs in under its providers.llm entry as entryNow answers it, or, " +
 			"where the seat's own sign-in resolves to nothing, turns the entry's cloud off or takes over the address " +
-			"the model's key serves, to no model",
-		digest: "9d45b387ff0083c923e7a472c29919f54b499d380485d333890a2f88b254c3aa",
-		read:   launchValuesRead,
+			"the model's key serves, to no model, and is handed the names the entry brings (entryVars)",
+		digest: "2774490dbd909d08ff53f778346f45a712bb3a051dc3cbfdde6138daf5c63c9f",
+		read:   loginRulesRead,
 	},
 	{
 		file: launchValuesGo, name: "entryNow",
@@ -3476,8 +3504,8 @@ var mirrored = []mirror{
 		file: positionsGo, name: "(*FleetStore).Positions",
 		against: bootWindows,
 		decides: "the fleet's positions are one certified listing",
-		digest:  "1460aa09ac273bee0b843694d247959a0ffc02e8681e4961583bc2b2193e21c1",
-		read:    storeClockRead,
+		digest:  "a41c6d640974732d5967f5edfe881042270b0c34a54ddda0d1780ee6949a20c2",
+		read:    neededFieldsRead,
 	},
 	{
 		file: positionsGo, name: "(*FleetStore).eachPositionKey",
@@ -3770,9 +3798,10 @@ var mirrored = []mirror{
 	{
 		file: "internal/engine/presence.go", name: "(*Engine).armPresence",
 		against: bootWindows,
-		decides: "every node registers its presence answerer, one flush",
-		digest:  "20edef0a7bc81e1c24cc9670cee699a0646ebefb538943d803afbc5768a68159",
-		read:    tenLogsRead,
+		decides: "every node registers its presence answerer, one flush, and its listener for who is using the " +
+			"dashboard, one more",
+		digest: "ca9e5be0640b21b69ab85534b75be2bb23b8d1016594917a0904933d9849f6e1",
+		read:   peopleToldRead,
 	},
 	{
 		file: "internal/engine/remote.go", name: "(*Engine).serveEstate",
@@ -4032,12 +4061,27 @@ var mirrored = []mirror{
 		read:   tenLogsRead,
 	},
 	{
+		file: "internal/presence/people.go", name: "(*People).Start",
+		against: bootWindows,
+		decides: "the listener every node starts for who is using the dashboard (armPresence) registers one subject, " +
+			"through the queue's Listen, and tells the others what it knows on a goroutine the boot does not wait for",
+		digest: "8bb7a9df41d63134a2264438914a9fb777174e55f0c72ee4b4c7f9549b3e7ecc",
+		read:   peopleToldRead,
+	},
+	{
 		file: "internal/queue/jetstream/attach.go", name: "(*Queue).attach",
 		against: bootWindows,
 		decides: "attaching a durable group looks up, creates and reads back its consumer, then looks it up and " +
 			"reads it back again, and an agent's inbox its lane's consumer too",
 		digest: "2de9389984e4424c78849ef6eebcec318cb8ec32623d4aa7c38a7e8d319d2021",
 		read:   standingPullRead,
+	},
+	{
+		file: "internal/queue/jetstream/broadcast.go", name: "(*Queue).Listen",
+		against: bootWindows,
+		decides: "registering what a node hears subscribes to its subject, then flushes the subscription once",
+		digest:  "c7a1aeb2d982215148e67cc93de53eef5f2f709020f808b8a84181a764a78c69",
+		read:    peopleToldRead,
 	},
 	{
 		file: "internal/queue/jetstream/budget.go", name: "(*Queue).budget",
@@ -4647,8 +4691,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value",
-		digest: "77e9a09958b1b7cdd104efdeb93925ff012d11f8aff411590b97c46aa0cb1bd2",
-		read:   personDevicesRead,
+		digest: "b21fae3a0b0f055ee147a1e681223ace7b18baa57705bfcdee8ad81caedbd211",
+		read:   peopleToldRead,
 	},
 	{
 		file: settleGo, name: "runValue",
