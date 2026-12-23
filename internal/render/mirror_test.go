@@ -1602,7 +1602,7 @@ const (
 	// the log started last, the one whose verification dataPodBootSeconds counts.
 	// A log's stats also say how old its first record is, from the one answer
 	// they read. So no window moves.
-	trimmedSinceRead = "v0.1.1-0.20261222230509-d3b076f06033"
+	trimmedSinceRead = "v0.1.1-0.20261223001223-1f65816a4bd9"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
