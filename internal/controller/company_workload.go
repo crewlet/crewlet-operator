@@ -204,7 +204,11 @@ const (
 	// statelog.WeighBudget), however much one is asked. Holding the
 	// offered snapshots against the logs, 41 s for all of them, is not
 	// counted: a company has one data pod, and a node answers for a snapshot
-	// only once its own join is over, so its boot has no offer to weigh.
+	// only once its own join is over, so its boot has no offer to weigh. Nor
+	// is a second read of a log's stats, 30 s, for each log whose generation
+	// in the pod's own position row is past its database's (fleetGenerations):
+	// the row is in the broker's store, on the one volume the database is on,
+	// so a volume restored brings both back at one age.
 	dataPodJoinSeconds = 75 + 5 + 30*dataPodStateLogs + 41
 	// dataPodBootSeconds is every bound the engine puts on a data pod's
 	// boot but its object store's, each step waiting after the one before

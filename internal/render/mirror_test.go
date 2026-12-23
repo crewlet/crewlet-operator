@@ -1616,6 +1616,20 @@ const (
 	// the pod it made, which the next reading counts a box by. The pod, its Secret
 	// and its claim are made as they were.
 	quotaRoomRead = "v0.1.1-0.20261223084657-05aab3f407d0"
+	// ownReanchorRead is crewlet/crewlet#3247's engine, where rows remember the
+	// record that opened their generation until they have read it. Asked what a
+	// node's rows hold, the logs' answers now also say which of them gave none
+	// (askEveryLog), the join hands that on and leaves out the trim floor an
+	// evicted node left (replayable), and a log's start gives the applier the
+	// opening record out of the row it read anyway: no read and no wait more.
+	// Whose generation counts turns on the stream it is of, so the join reads
+	// a log's stats once more, 30 s, where a position row or a floor stands
+	// past the database's own generation of it (fleetGenerations). A lone
+	// data pod's own row can: where its database alone was replaced by an
+	// older one, for each log re-anchored since, 420 s for all fourteen beside
+	// the 1863 of dataPodBootSeconds. dataPodJoinSeconds says why it is not
+	// counted. So no window moves.
+	ownReanchorRead = "v0.1.1-0.20261223141025-8d3bed416954"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3693,10 +3707,11 @@ var mirrored = []mirror{
 	{
 		file: "internal/engine/evicted.go", name: "(*stateLog).fleetGenerations",
 		against: bootWindows,
-		decides: "the join's generations are judged from the floors the join read, and read a log only to judge a " +
-			"node ahead of this one evicted, which a lone data node has none of",
-		digest: "0e28bf714bf8c255a8beaf4f84dc122aa95270afbf16bc81b2fc9d00dda24f3a",
-		read:   gitletRead,
+		decides: "the join's generations are judged from the floors the join read, and read a log only where a row or " +
+			"a floor stands past this node's rows: its stats once, and whether each other node ahead is evicted. A " +
+			"lone data node has no other, and its own row is ahead only of a database older than its broker's store",
+		digest: "3356e51797328edd6cecc609af20f8fa6858216c3e1f57ddaae8d7744c131411",
+		read:   ownReanchorRead,
 	},
 	{
 		file: "internal/engine/fleetbroker.go", name: "(*Engine).serveFleetBroker",
@@ -3802,16 +3817,16 @@ var mirrored = []mirror{
 		decides: "the join lists the fleet's positions and reads every log's trim floor at once, then reads each " +
 			"log's stats and judges its floor, and what the trim removed, from that one read, and, where a log " +
 			"cannot replay, asks every log at once what the node's rows hold that it lost (undecided)",
-		digest: "bfc17dfefc6cd079332bfabb34db2cacf8bf055b87bd70ad271c305c07c794e8",
-		read:   lateRowsRead,
+		digest: "561bf4553cc4793d09587cd9b277b61f544896e582025aa087b50e7b03106651",
+		read:   ownReanchorRead,
 	},
 	{
 		file: "internal/engine/adoptundecided.go", name: "askEveryLog",
 		against: bootWindows,
 		decides: "what a node's rows hold that the logs lost is asked of every log at once, and all of it inside " +
 			"one budget, whatever one log is asked. Once one has settled it, the others are waited for five seconds in all",
-		digest: "15afdfbabcd2e67924a85dc56a4e8ea55778e5378ca77364d6c87f5d693102f6",
-		read:   lateRowsRead,
+		digest: "c43696860b54739de6a0cf5012708edc7d67c1dc88d1f6f55ee0714304237dbc",
+		read:   ownReanchorRead,
 	},
 	{
 		file: "internal/statelog/adopt.go", name: "WeighBudget",
@@ -3825,8 +3840,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a log's start reads its stats, hands the runner the stream its rows are on and, on the vectors' " +
 			"and the usage log, the read of what the trim removed, attaches its consumer and verifies its checkpoint",
-		digest: "02e5d0a65661f25733af0dba11f3904525826ff809d08dd5c957c1773c0f0cb8",
-		read:   trimmedSinceRead,
+		digest: "130cfa9a9b460ff5feef8581ec650f8aeb17ccc83020c343a23506004085e61f",
+		read:   ownReanchorRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).startLog",
