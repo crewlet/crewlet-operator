@@ -1590,7 +1590,7 @@ const (
 	// box it carries on in and the session it continues are as they were.
 	answeredLossRead = "v0.1.1-0.20261223075313-5a46a0b91306"
 	// newestLeaseRead is crewlet/crewlet#3016's engine, read at the head of its
-	// branch (ed9866ed2e), where a kept home goes to the launch of its seat's
+	// branch (dc79491eca), where a kept home goes to the launch of its seat's
 	// newest lease:
 	//   - (*KubeBoxes).pod names that lease's epoch on a pod that mounts a
 	//     claim, in crewlet.ai/box-seat-epoch, which the policy admits as it
@@ -1605,10 +1605,11 @@ const (
 	//     another as the owner and the engine change the claim's
 	//     crewlet.ai/ annotations. It also keeps, in the engine alone, what
 	//     the cluster added to the pod it made (crewlet/crewlet#3198).
-	//   - (*agentLauncher).launch also hands over whether its pod drains, which
-	//     ends a wait for a cluster that does not answer. Nothing the operator
-	//     renders is asked for it.
-	newestLeaseRead = "v0.1.1-0.20261223090837-ed9866ed2e36"
+	//   - (*agentLauncher).launch also hands over whether its pod drains, where
+	//     its turn's messages can go to another, which ends a wait for room or for
+	//     a cluster that does not answer. Nothing the operator renders is asked
+	//     for it.
+	newestLeaseRead = "v0.1.1-0.20261223143649-dc79491ecad0"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2699,7 +2700,7 @@ var mirrored = []mirror{
 			"in repositories' own config for the member's harness (unread where the read fails, so it loads none), " +
 			"hands it the entry's workflows, and names a Copilot run its repositories' GitHub mirrors (none for one " +
 			"the seat may not read)",
-		digest: "777e65cb26634fd2071dce0c00fc85360280bc1859447202318354cf2fe55c70",
+		digest: "459ba6c5ee38495f56443b34dc7670443cb31babaa0c6a2fffb317e643e3a82b",
 		read:   newestLeaseRead,
 	},
 	{
