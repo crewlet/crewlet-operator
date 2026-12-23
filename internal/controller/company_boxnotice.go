@@ -19,14 +19,14 @@ import (
 	"github.com/crewlet/crewlet-operator/internal/render"
 )
 
-// THE BOXES NOTICE (ADR-0014). While the box limit closes a
-// company's boxes quota, the engine holds a run that needs a box as it holds
-// one the quota has no room for, and says nothing of why. So the operator
-// tells the company's members, with one notice of its own on the engine's
-// limits record (the operate routes, ADR-0013), and removes it once the quota
-// opens. The record is shared: every write reads it first, writes back the
-// people and agent seat limits as read and every other writer's notice
-// whole, and is made only when the notice moves.
+// THE BOXES NOTICE (ADR-0014). While the box limit closes a company's boxes
+// quota, the engine holds a message that needs a box as it holds one a full
+// quota has no room for, and tells its writer that there is no room, but not
+// why. So the operator tells the company's members, with one notice of its own
+// on the engine's limits record (the operate routes, ADR-0013), and removes it
+// once the quota opens. The record is shared: every write reads it first,
+// writes back the people and agent seat limits as read and every other
+// writer's notice whole, and is made only when the notice moves.
 const (
 	// boxesNoticeID is the operator's notice on the limits record, the one
 	// it writes and removes.

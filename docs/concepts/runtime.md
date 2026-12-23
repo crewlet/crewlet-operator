@@ -1915,9 +1915,10 @@ are fixed, so one Company of a namespace may run box pods; a second reports
   admits beside the namespace's other claims of the class, and deletes the
   homes wherever the engine is not to keep them
   ([Kept homes](../reference/box-pods.md#kept-homes)).
-- **Notice.** The engine holds a run a closed quota refuses as it holds one
-  a full quota has no room for, and says nothing of why. So while the quota
-  is closed the operator tells the company's members, with one
+- **Notice.** The engine holds a message a closed quota has no box for as it
+  holds one a full quota has none for, and tells its writer that the quota
+  has no room, but not why. So while the quota is closed the operator tells
+  the company's members, with one
   [notice](https://github.com/crewlet/crewlet/blob/main/docs/guides/operate.md#notices)
   on the engine's limits record, through the operate routes, and removes it
   once the quota opens; `BoxesOpen` says whether they are told.

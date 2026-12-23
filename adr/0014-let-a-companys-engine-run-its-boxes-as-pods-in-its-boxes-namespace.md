@@ -95,10 +95,11 @@ engine that could start no box would hold every run.
 
 **The operator owns every bound.** The quota, the limit range, the network
 policies and the role are applied again on every reconcile, and the engine
-may change none of them. It reads the quotas alone, to show how much of them
-its boxes have taken. The engine counts what its
-boxes use into its usage totals, from each pod's record and the cluster's
-resource metrics, and the operator copies those totals whole onto
+may change none of them. It reads the quotas alone, to start a run only once
+they have room for its box and to show how much of them its boxes have taken.
+The engine counts what its boxes use into its usage totals, from each pod's
+record and the cluster's resource metrics, and the operator copies those
+totals whole onto
 `status.usageTotals` (ADR-0013). A Company may set a box limit that another
 controller judges, from those totals or anything else it counts, and renews:
 a number of box pods, a lease and the ceilings the members are told of. The
@@ -115,15 +116,15 @@ charging for boxes and to the operator's reading of the meters; a limit any
 controller can drive, which can read the same totals and list the same
 pods, does all of it and replaced it.
 
-**The members are told why their boxes are closed.** The engine holds a run
-a closed quota refuses as it holds one a full quota has no room for, and
-says nothing of why. So while the quota is closed the operator writes one
-notice of its own, `crewlet-operator-boxes` (kind `limit`, severity
-`warning`), on the engine's limits record through the operate routes
-(ADR-0013), which every member sees on the dashboard, and removes it once
-the quota opens. Its words move only with the limit, never with the
-instant of a look, so it is written when the quota closes or the limit
-moves. The record is shared: every write reads it first and
+**The members are told why their boxes are closed.** The engine holds a
+message a closed quota has no box for as it holds one a full quota has none
+for, and tells its writer that the quota has no room, but not why. So while
+the quota is closed the operator writes one notice of its own,
+`crewlet-operator-boxes` (kind `limit`, severity `warning`), on the engine's
+limits record through the operate routes (ADR-0013), which every member sees
+on the dashboard, and removes it once the quota opens. Its words move only
+with the limit, never with the instant of a look, so it is written when the
+quota closes or the limit moves. The record is shared: every write reads it first and
 writes back the people and seat limits and every other writer's notice as
 read, again from a fresh read where another write lands first. An engine
 that takes no notice, or a class that grants no operate routes, tells
