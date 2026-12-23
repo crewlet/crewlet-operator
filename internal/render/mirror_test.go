@@ -1561,7 +1561,7 @@ const (
 	// memory and the cores its run needs of the node, by what its agent's last
 	// runs used (crewlet/crewlet#3163). No layer, precedence,
 	// optional key or server the operator renders for moves.
-	launchValuesRead = "v0.1.1-0.20261223070451-352f111e7315"
+	launchValuesRead = "v0.1.1-0.20261223074936-aa84c421a808"
 	// ownBackupsRead is crewlet/crewlet#3128's engine, where a data node backs
 	// itself up beside its store. openObjects and ceilingsFor size what they make
 	// from the volume's free space, which one function now measures for all of the
