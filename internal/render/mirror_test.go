@@ -1602,6 +1602,13 @@ const (
 	// record since, and neither is the log started last, the one whose
 	// verification dataPodBootSeconds counts. So no window moves.
 	restoredStartRead = "v0.1.1-0.20261222230244-28a358570b7c"
+	// trimmedSinceRead is crewlet/crewlet#3147's engine, where the trim says when
+	// the newest record it removed was stored. Verifying a checkpoint of the
+	// vectors' or the usage log can also read that, the trim's row, and neither is
+	// the log started last, the one whose verification dataPodBootSeconds counts.
+	// A log's stats also say how old its first record is, from the one answer
+	// they read. So no window moves.
+	trimmedSinceRead = "v0.1.1-0.20261223001223-1f65816a4bd9"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3690,16 +3697,16 @@ var mirrored = []mirror{
 		decides: "the join lists the fleet's positions and reads every log's trim floor at once, then reads each " +
 			"log's stats and judges its floor, and what the trim removed, from that one read, and, where a log " +
 			"cannot replay, the record at every log's checkpoint at once",
-		digest: "81da3ab6819ce249ff865efea630cb7a719f3922499b597dedc9fd193e29b36a",
-		read:   restoredStartRead,
+		digest: "82c77b8cb809151c71d5c2a034f263f0b1a1f478129b99948bd4f0628842c3b0",
+		read:   trimmedSinceRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).start",
 		against: bootWindows,
-		decides: "a log's start reads its stats, hands the runner the stream its rows are on, attaches its " +
-			"consumer and verifies its checkpoint",
-		digest: "4b79278c7d98e09e1036611e47e51f6d12b1a800d47a850976dd9fa9a62e6252",
-		read:   restoredStartRead,
+		decides: "a log's start reads its stats, hands the runner the stream its rows are on and, on the vectors' " +
+			"and the usage log, the read of what the trim removed, attaches its consumer and verifies its checkpoint",
+		digest: "02e5d0a65661f25733af0dba11f3904525826ff809d08dd5c957c1773c0f0cb8",
+		read:   trimmedSinceRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).startLog",
@@ -4276,9 +4283,9 @@ var mirrored = []mirror{
 	{
 		file: domainLogGo, name: "(*DomainLog).Stats",
 		against: bootWindows,
-		decides: "a log's stats are one read of its state, on its caller's context",
-		digest:  "153fe4d84bad2026a4bc4ea4bfdb72ecf60a61606d4523281767a02f9b2f7e57",
-		read:    gitletRead,
+		decides: "a log's stats are one read of its state, its first record's age with it, on its caller's context",
+		digest:  "0758ac5061a405932edcd338ed2a22bc9e13287c73f29d4710ab150de517033d",
+		read:    trimmedSinceRead,
 	},
 	{
 		file: domainLogGo, name: "(*DomainLog).stateInfo",
