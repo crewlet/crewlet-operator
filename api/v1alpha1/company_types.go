@@ -1081,20 +1081,12 @@ type SeatPool struct {
 	// runs at once in the engine (the launch of a seat's executor, the
 	// collection of its run and the review): Crewlet's
 	// node.max_concurrent. An executor run is not one: its turn gives the
-	// place back while the run works, and a seat runs one at a time, so the
-	// seats a pod holds bound the Direct runs it has running, beside those
-	// parked on a person's question, whose processes are stopped. Unset
-	// takes the class's seatPools.defaults.
+	// place back while the run works, and a pod starts a Direct one only
+	// where its container has the memory and the CPU for it beside those
+	// already there. Unset takes the class's seatPools.defaults.
 	// +optional
 	// +kubebuilder:validation:Minimum=1
 	MaxConcurrentTurns int32 `json:"maxConcurrentTurns,omitempty"`
-
-	// maxBoxRuns is how many Direct executor runs one of the pool's pods
-	// keeps its container's memory for: Crewlet's node.max_box_runs. Unset
-	// takes the class's seatPools.defaults.
-	// +optional
-	// +kubebuilder:validation:Minimum=1
-	MaxBoxRuns int32 `json:"maxBoxRuns,omitempty"`
 
 	// terminationGracePeriodSeconds is how long one of the pool's pods may
 	// take to stop, finishing the turn segments the engine runs in its own

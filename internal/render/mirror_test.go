@@ -1556,15 +1556,6 @@ const (
 	// end recorded before the pod went, told when the runs it judges were
 	// listed. No grace, box or count the operator renders moves.
 	runFinishingRead = "v0.1.1-0.20261222113734-500031e898cd"
-	// launchMemoryRead is crewlet/crewlet#3073's engine, where
-	// (*agentLauncher).launch hands the coordinator a read of the seat's
-	// harness memory and one of its trusts in repositories' own config in place
-	// of the two themselves, each made once the run's box is ready and its
-	// turn's previous job is over, so the run starts from what that job saved
-	// and from the trusts as they are then. A failed read still hands no memory
-	// and loads no repository's config, and nothing the operator renders, calls
-	// or runs moves.
-	launchMemoryRead = "v0.1.1-0.20261222131855-4bf14dd19abf"
 	// harnessQueueRead is crewlet/crewlet#3041's engine, read on main
 	// (c4f46124e7), where harness memory no data node could store waits in a
 	// bucket of its own. startCore makes it once the logs have their room: a
@@ -1609,6 +1600,11 @@ const (
 	// purpose label's two values, which that reading counts boxes by, and labels
 	// every box pod as it did.
 	boxUseRead = "v0.1.1-0.20261223010234-d64eeba27c76"
+	// boxRoomRead is crewlet/crewlet#3163's engine, where (*agentLauncher).launch
+	// hands the coordinator the memory and the cores its run needs of the node, by
+	// what its agent's last runs used, in place of its harness's memory alone. The
+	// member, the cell and the environment it hands the run are as they were.
+	boxRoomRead = "v0.1.1-0.20261223043751-3a61e91a30ad"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2679,8 +2675,8 @@ var mirrored = []mirror{
 			"seat's trusts in repositories' own config for the member's harness (unread where the read fails, so it " +
 			"loads none), hands it the entry's workflows, names a Copilot run its repositories' GitHub mirrors (none for one the seat may not " +
 			"read), and logs an integration credential withheld from a name the harness signs in by",
-		digest: "fd31bc4789190efb758f09cfc00c49d41e2ae8ce1d376e28a936df11ae51e7a0",
-		read:   launchMemoryRead,
+		digest: "b8e353edb30938c1e89544ecb843f8f093756c7859353dbb98cd75d314611083",
+		read:   boxRoomRead,
 	},
 	{
 		file: "internal/sandbox/launch.go", name: "withTelemetry",
