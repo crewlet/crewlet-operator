@@ -35,9 +35,9 @@ page installs it on a cluster you run companies on. The
   that leaves it below), so raise its `data.storage.size`. A company already
   running on such a volume needs its own claim grown
   ([The data pod is not ready](troubleshooting.md#the-data-pod-is-not-ready)).
-- A way to take each company's backups: the operator takes none, and the
-  engine trims its logs only behind a recent one, refusing writes once they
-  are full ([Backups](../concepts/runtime.md#backups)).
+- A way to move each company's backups off its data volume: each data pod
+  backs itself up onto that volume, so losing it loses them too
+  ([Backups](../concepts/runtime.md#backups)).
 - For webhook routes: the Gateway API and an implementation of it, or an
   Ingress controller ([Exposure](exposure.md)). The operator detects the
   Gateway API when it starts.

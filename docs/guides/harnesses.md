@@ -1356,7 +1356,7 @@ through the engine's gates on its way to the tool, so a seat's tools are the
 same in every phase. Where the loop runs is the phase's to decide, never the
 provider's, and there is no setting for it:
 
-- **Every phase but the executor** (the reviewer, triage) runs the harness in
+- **Every phase but the executor** (the reviewer, intake) runs the harness in
   the engine's pod that holds the seat, a data pod or a seat pod alike, turn by
   turn, with the harness's own shell and editor
   denied, so the seat's tools are the only ones it has. The harness reaches them
@@ -1574,7 +1574,7 @@ harness's own turn cap, of any size. A seat holds up to two executor runs at onc
 a different conversation, unless its `spec.sandbox.maxConcurrentRuns` names
 another count. With `spec.sandbox.concurrency: Auto` it decides, while a run
 works, [what it takes on](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#a-seat-can-decide-what-it-takes-on)
-beside it. A token ceiling (`tokenBudget`) on the Seat or the Company
+beside it, and is held to a count only where it names one. A token ceiling (`tokenBudget`) on the Seat or the Company
 below `turn_engine.executor_min_budget_tokens` ([Crewlet's
 default](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#budgets) unless `spec.engineConfig` sets it) leaves no room for any launch: Crewlet's dry run
 refuses it, reported `Invalid` on the object.
@@ -1673,15 +1673,10 @@ its own steps, as the Seat does a provisioned value nothing mints
 (`NoProvisioner`). Either is reported only where it is the value a run is
 given: a step's variable the Seat's own `env` replaces is none.
 
-The executor verdict ([What the operator reports](#where-a-seats-executor-runs))
-reads the variables that sign the seat's harness in once the reconcile has read
-their Secrets: one a run goes without signs nothing in, and the box is given
-the provider's sign-in as it is with no variable of the seat's. A run goes
-without a value that is empty, whether or not its key is listed; one whose
-Secret or key is missing, under a key `optionalKeys` lists; and a
-provisioned one while no Integration of the company has `provisioning:
-Engine`. What the box receives from the provider is in
-[What a coding box carries](credentials.md#what-a-coding-box-carries).
+A run that goes without the sign-in the seat declares starts signed in to no
+model, not on the provider's, unless `optionalKeys` lists it and the seat sets
+no address for it
+([What a coding box carries](credentials.md#what-a-coding-box-carries)).
 
 ## Seat pools
 
@@ -1710,13 +1705,13 @@ do:
 
 ## Fleets
 
-A fleet is a named set of providers of one model class on one harness, such as
-several Claude plans and a metered key that all run Opus. A chain that names
-a fleet alone runs on whichever member has room for each new piece of work:
-Crewlet balances the members on their usage (`Balanced`, the default), or
-fills them in list order (`Sequential`), in place of a hand-ordered fallback
-chain. Fleets are listed on the Company, beside its model order, and a Seat's
-chain or `spec.assistant.model` names one with `kind: LLMFleet`:
+A fleet is a named set of providers on one harness, such as several Claude
+plans and a metered key that all run Opus. A chain that names a fleet alone
+runs on whichever member has room for each new piece of work: Crewlet balances
+the members on their usage (`Balanced`, the default), or fills them in list
+order (`Sequential`), in place of a hand-ordered fallback chain. Fleets are
+listed on the Company, beside its model order, and a Seat's chain or
+`spec.assistant.model` names one with `kind: LLMFleet`:
 
 ```yaml
 # Company nimbus, excerpt
@@ -1752,9 +1747,11 @@ spec:
 - Every member may take the seat's work, so each one's sign-in is held to
   where the seat runs: a member signed in with a credential bundle is refused
   for a seat in a seat pool, at the field that names the fleet.
+- The members may run different models: any seat on the fleet may then run on
+  any of them, so list only models you would let it run on.
 - The API refuses two fleets with one display name, ignoring case. Crewlet's
-  dry run holds the members to one model class on one harness, which the
-  operator reports on the Company.
+  dry run holds the members to one harness, which the operator reports on the
+  Company.
 
 ## A provider for Ask Crewlet
 

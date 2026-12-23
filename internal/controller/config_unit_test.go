@@ -430,7 +430,8 @@ func TestEngineStateChangedSeesTheAddressTheRenderReads(t *testing.T) {
 // TestEngineHealthyCountsEveryNodesAlarms pins the EngineHealthy condition to
 // every live node's alarms on the engine's fleet, a seat pod's among them:
 // unknown until each node has looked, naming the node whose alarm has stood
-// longest, and pointing at backups when that is what it raises. One pod's
+// longest, and pointing at backups when that is what it raises, never when
+// something else holds a log's trim, which no backup would free. One pod's
 // /health counted that pod alone, so a seat pod's burning objective and a
 // second data pod's full volume never reached the Company.
 func TestEngineHealthyCountsEveryNodesAlarms(t *testing.T) {
@@ -487,7 +488,12 @@ func TestEngineHealthyCountsEveryNodesAlarms(t *testing.T) {
 		{
 			name: "no backup", status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonAlarms,
 			fleet:   &engine.Fleet{Nodes: []engine.FleetNode{data(engine.FleetAlarm{Kind: "backup_age", Since: since})}},
-			message: "`crewlet backup`",
+			message: "take one with `crewlet backup` in the data pod",
+		},
+		{
+			name: "a trim held by something else", status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonAlarms,
+			fleet:   &engine.Fleet{Nodes: []engine.FleetNode{data(engine.FleetAlarm{Kind: "trim_blocked", Since: since})}},
+			message: "has stood longest. Something holds the trim of a log",
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {

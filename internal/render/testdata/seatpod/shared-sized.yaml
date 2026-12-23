@@ -9,7 +9,6 @@ node:
   id: ${CREWLET_NODE_ID}
   labels:
     crewlet.ai/pool: batch
-  max_box_runs: 2
   max_concurrent: 8
   roles:
   - seats

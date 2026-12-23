@@ -190,14 +190,28 @@ sign-in, its token, its key or a sign-in in its `env`: its own is what the
 run uses, as Claude Code ranks its sign-ins by name and a provider's key
 beside a seat's plan token would win. The rest of the provider's `env`, a
 gateway's address among it, still reaches the run, so a seat meant to bypass
-the gateway sets `ANTHROPIC_BASE_URL` itself. A sign-in
-the run goes without signs nothing in: one whose value is empty, whether or
-not `optionalKeys` lists its key, one whose Secret or key is missing under a
-key `optionalKeys` lists, and a provisioned one while no Integration of the
-company has `provisioning: Engine`. The run is then given the provider's
-sign-in, as one with no sign-in of its own is. Every other variable of the
+the gateway sets `ANTHROPIC_BASE_URL` itself. What the
+seat declares decides it, with any harness, not what its Secrets hold: a run
+signs in only at the address that sign-in was configured with. So a run that
+goes without the seat's own sign-in, or without the address the seat sets
+beside it, starts signed in to no model, the provider's sign-in and login both
+kept out of its box, and the engine logs the variables
+(`sandbox_run_not_signed_in`). A run goes without a value that is empty,
+whether or not `optionalKeys` lists its key, one whose Secret or key is missing
+under a key `optionalKeys` lists, and a provisioned one while no Integration of
+the company has `provisioning: Engine`. A sign-in `optionalKeys` lists gives way
+to the provider's instead, at the provider's address, unless the seat sets the
+address it is for. Every other variable of the
 provider's `env` is added beneath the seat's variables, so a seat variable of
 the same name wins.
+
+Hermes, Pi and OpenCode take a key per model provider, so there a seat's key
+stands in place of its provider's for that model provider alone. The
+provider's login, which may hold several, stays in the box unless the seat sets
+a model provider's address as well as its key. It is then left out whole, and
+the engine names the variables (`sandbox_entry_login_left_out`); if the model
+needs that login, take the address out of the seat, or put the model's key in
+the provider's `env`.
 
 ### An agent's Slack app
 
@@ -443,6 +457,25 @@ it holds the pods back with `RuntimeReady=False ObjectCredentialsInvalid`,
 naming the Secret and the key, until the key holds none. A Company's own
 `spec.runtime.env` reads Secrets in its namespace directly.
 
+### The backups' bucket
+
+A class that has its data pods copy their backups to a bucket
+(`engineBackup.offsite`) leaves the keys to each Company too, under the same two
+names in a Secret of its own:
+
+```yaml
+# Company acme
+spec:
+  engineBackup:
+    credentialsSecretRef: {name: acme-backups}
+```
+
+Limit them to the company's prefix there (`engineBackup.offsite.s3.prefix`,
+expanded). Where you can, give the bucket an account of its own and turn on its
+versioning: whatever holds these keys can delete the company's copies, and what
+is there holds every sealed credential of the company. A `${NAME}` in either key
+holds the pods back with `RuntimeReady=False BackupCredentialsInvalid`.
+
 ## Rotating a credential
 
 Write the new value into the same Secret and key. The operator sees the
@@ -596,9 +629,10 @@ onto the new keyring
 | `SecretTooLarge` | The value is over the 64 KiB the engine's secret store accepts. |
 | `SecretsSynced=False EngineUnavailable` | The values could not be written to the engine; the message says why. The operator retries. |
 | `SecretsSynced=Unknown NotManaged` | The management policy keeps the operator out of the engine's secret store (`Observe`, and `Seed` once seeded). |
-| `RuntimeReady=False SecretNotFound` | A Secret the EngineClass references for the pods is missing in the platform's namespace, or the Company's `spec.objects.credentialsSecretRef` or `spec.founder.invitationSecretRef` is, or holds no value under a key the pods need. |
+| `RuntimeReady=False SecretNotFound` | A Secret the EngineClass references for the pods is missing in the platform's namespace, or the Company's `spec.objects.credentialsSecretRef`, `spec.engineBackup.credentialsSecretRef` or `spec.founder.invitationSecretRef` is, or holds no value under a key the pods need. |
 | `RuntimeReady=False FounderSeedInvalid` | The Secret `spec.founder.invitationSecretRef` names holds an address, a link id or a link secret the engine would refuse or never admit; the message says which, and none of the values. |
 | `RuntimeReady=False ObjectCredentialsInvalid` | A key of the Company's `spec.objects.credentialsSecretRef` holds a `${NAME}` reference, which Crewlet would replace from the pod's environment; the message names the Secret and the key. |
+| `RuntimeReady=False BackupCredentialsInvalid` | The same, of the Company's `spec.engineBackup.credentialsSecretRef`. |
 | `RuntimeReady=False APITokensInvalid` | A supplied `<company>-api-tokens` lacks a token or holds one the engine should not be guarded by; the message says which. |
 | `RuntimeReady=False OperateCredentialInvalid` | A supplied `<company>-operate` lacks its credential, holds one the operate routes should not be guarded by, or holds an API token; the message says which. |
 | `Integration` `Healthy=False CheckFailed` | The engine reached the vendor and the credential did not work; the message carries the vendor's answer. |

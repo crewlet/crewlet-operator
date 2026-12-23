@@ -135,8 +135,8 @@ synthesised one, so drift against the running revision stays clean. Once it
 has a member, a seat with no `default` chain runs on it rather than the head
 of `llm_order`. A fleet with no members is valid: a seat or Ask Crewlet on it
 waits until one joins, and the engine says so as an advisory. Crewlet holds a
-fleet's members to one model class on one harness in the dry run before every
-apply, reported on the Company.
+fleet's members to one harness in the dry run before every apply, reported on
+the Company.
 
 The Company's `spec.assistant` becomes Crewlet's `assistant` block, its
 `model` naming one provider by its key exactly as a seat's chain does; unset,
@@ -341,8 +341,9 @@ leaves the rest to the store and its snapshots.
 It holds the node's credentials as values: every key of the secret store's
 keyring, and
 the object store's keys when the class keeps files in S3 and the Company
-names its own (`spec.objects.credentialsSecretRef`), and the key it signs its
-platform mail with when the class relays it (`spec.platformMail`). That is why it lives in a Secret,
+names its own (`spec.objects.credentialsSecretRef`), the keys of the bucket its
+backups are copied to (`spec.engineBackup.credentialsSecretRef`), and the key it
+signs its platform mail with when the class relays it (`spec.platformMail`). That is why it lives in a Secret,
 `<company>-bootstrap`, and why the pod mounts that one key of it, readable
 by the engine's user alone. Its one reference is `${CREWLET_NODE_ID}`, the
 pod's name and the node's stable identity, which the pod's environment
@@ -429,6 +430,17 @@ grant](https://github.com/crewlet/crewlet/blob/main/docs/guides/operate.md)):
 renders no block, and the engine serves no operate route ([The operate
 grant](runtime.md#the-operate-grant)).
 
+The schedule the engine backs itself up on is the class's too
+(`spec.engineBackup`), rendered as `backup`: `intervalSeconds` is `interval`, a
+duration in seconds (`interval: 21600s`), and `keepLast` and `keepDaily` are
+`keep_last` and `keep_daily`, as written. `enabled: false` is written; `true`,
+the default, and every field left unset are left out. `offsite` is written with
+its bucket as `store.objects.s3` is, the prefix expanded and the Company's own
+keys beside it (`spec.engineBackup.credentialsSecretRef`). A class that sets
+`spec.backup` and leaves `spec.engineBackup` out renders `enabled: false`: the
+operator's backups take the place of the engine's own
+([Backups](runtime.md#backups)).
+
 Platform mail is the class's too (`spec.platformMail`), rendered as
 `platform_mail`: `url` is the class's `url`, `key_id` the id of the
 company's active key, and `key` the key in standard base64. Only the active
@@ -453,7 +465,7 @@ pods share one `crewlet.yaml`, kept like the data pod's in a Secret,
 
 | Block | What it holds, and why |
 |---|---|
-| `node` | `id: ${CREWLET_NODE_ID}`, the pod's name; the pool's placement label, `crewlet.ai/pool: <pool>` for a Shared pool and `crewlet.ai/seat: ${CREWLET_SEAT}` for a PerSeat pool, whose pods are each given their seat's handle in `CREWLET_SEAT`; and `max_concurrent`, the pool's `maxConcurrentTurns` or the class's `seatPools.defaults.maxConcurrentTurns`, left to the engine's default of 32 when neither says. `max_box_runs`, the pool's `maxBoxRuns` or the class's `seatPools.defaults.maxBoxRuns`, left out when neither says, so the engine keeps for its Direct runs what the pod's memory leaves past its own lines. |
+| `node` | `id: ${CREWLET_NODE_ID}`, the pod's name; the pool's placement label, `crewlet.ai/pool: <pool>` for a Shared pool and `crewlet.ai/seat: ${CREWLET_SEAT}` for a PerSeat pool, whose pods are each given their seat's handle in `CREWLET_SEAT`; and `max_concurrent`, the pool's `maxConcurrentTurns` or the class's `seatPools.defaults.maxConcurrentTurns`, left to the engine's default of 32 when neither says. No `boxes`: nothing shares the pod's container with the engine, so the container's own limits, the class's `seatPools.defaults.resources`, are what its Direct runs are given. |
 | `store` | `scratch: true`: the store at `/var/lib/crewlet/store/crewlet.db` is deleted at every start. It is a cache of the pod's seats' memory and its working rows, rebuilt from the event stream when the pod claims a seat; the pod's tracker and audit records go to a data pod. `objects` is the data pod's block, value for value: every node checks the object store it names against the one the company recorded and refuses to start on another. |
 | `stream` | `type: embedded` with `leaf.urls`, one `nats-leaf://` URL on port 7422 for every data pod, by its name in the data StatefulSet's headless Service: the pod's broker joins the data pods' as a leaf, with JetStream off, holding nothing and voting in nothing, through any member that answers. `replicas` is the data pod's, since a leaf that is first to use a stream creates it on the members with its own count. |
 | `coordination` | `embedded-kv`: its buckets over the same link, and its leases over a second leaf link to the same port, the lease link. |

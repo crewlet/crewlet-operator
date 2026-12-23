@@ -170,7 +170,7 @@ func (r *CompanyReconciler) now() time.Time {
 // backupSettings is the class's backup block, or nil where it sets none or
 // grants no operate route to take one through.
 func backupSettings(class *crewletaiv1alpha1.EngineClass) *crewletaiv1alpha1.BackupSettings {
-	if class == nil || class.Spec.Backup.IntervalSeconds == 0 || !render.OperateGranted(class) {
+	if class == nil || !render.TakesBackups(class) {
 		return nil
 	}
 	return &class.Spec.Backup

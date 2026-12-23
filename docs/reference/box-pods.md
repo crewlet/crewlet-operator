@@ -63,6 +63,7 @@ other guard below is in place. The role:
 | `pods/exec` | `create` | every command, read and write in a box |
 | `secrets` | `create` | each box's Secret, which goes with its pod |
 | `pods.metrics.k8s.io` | `list` | each box's CPU and memory, which the engine counts |
+| `resourcequotas` | `list` | how much of the boxes' quota is taken, which the engine shows an admin |
 | `persistentvolumeclaims` | `get`, `list`, `create`, `update`, `delete` | each conversation's [kept home](#kept-homes) |
 
 Nothing else: no `pods/attach`, `pods/portforward`,
@@ -72,11 +73,12 @@ Secret, no `watch` or `patch` of a claim or its status, no StorageClass or
 PersistentVolume, no ServiceAccount token, no other namespace and no node.
 The claim rights are granted whether or not the class keeps homes, since one
 ClusterRole is bound to every company's engine; the box pods policy refuses
-every claim the engine makes while the class keeps none. The engine cannot read
-or edit the quota, the network policies, the box shape, the role or its
-binding. A pod's spec cannot change after it is created, and its labels and
-annotations cannot change through this role, so what admission and the
-engine's box meter read of a pod is what the engine created.
+every claim the engine makes while the class keeps none. The engine can read the
+namespace's quotas and edit none of them, and can neither read nor edit the
+network policies, the box shape, the role or its binding. A pod's spec cannot
+change after it is created, and its labels and annotations cannot change through
+this role, so what admission and the engine's box meter read of a pod is what
+the engine created.
 
 Anything that runs in an engine pod can read this token: a `Stdio` MCP
 server's command, a harness, and whatever an agent's tool calls have them

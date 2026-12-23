@@ -21,14 +21,14 @@ providers:
       auth:
         token: ${K8S_CLAUDE_TEAM_OAUTH_TOKEN_2I6G2PK3COH3}
       harness: claude-code
-      model: opus
+      model: sonnet
       state_dir: /var/lib/crewlet/llm-harness/team
   llm_fleets:
-    claude-opus:
+    claude-plans:
       members:
       - max
       - team
-      name: Claude Opus
+      name: Claude Plans
       strategy: sequential
     default-fleet:
       members:
@@ -53,7 +53,7 @@ roles:
   kind: agent
   llm:
     default:
-    - fleet:claude-opus
+    - fleet:claude-plans
     review:
     - fleet:spare
   name: lead

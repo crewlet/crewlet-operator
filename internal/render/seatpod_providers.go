@@ -47,7 +47,7 @@ func (r *renderer) seatPodProviders(s *v1alpha1.Seat, pool string) {
 	}{
 		{llm.Default, fieldLLMDefault},
 		{llm.Review, "spec.llm.review"},
-		{llm.Triage, "spec.llm.triage"},
+		{llm.Intake, "spec.llm.intake"},
 	}
 	var refused []string
 	for _, phase := range phases {

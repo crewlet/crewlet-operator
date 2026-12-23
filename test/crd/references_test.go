@@ -170,27 +170,27 @@ func TestReferencesInSeats(t *testing.T) {
 // which holds no '$', and every address is written from a host name template
 // or a CIDR, which hold none either.
 func TestReferencesInEngineClasses(t *testing.T) {
-	s3 := func(mutate func(*v1.S3ObjectSettings)) func(*v1.EngineClass) {
+	s3 := func(mutate func(*v1.S3BucketSettings)) func(*v1.EngineClass) {
 		return func(c *v1.EngineClass) {
 			c.Spec.Objects = v1.ObjectSettings{Backend: v1.ObjectBackendS3,
-				S3: v1.S3ObjectSettings{Region: tenantsRegion, Bucket: tenantsBucket}}
+				S3: v1.S3BucketSettings{Region: tenantsRegion, Bucket: tenantsBucket}}
 			mutate(&c.Spec.Objects.S3)
 		}
 	}
 	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
 		{
 			name:   "a reference in the S3 endpoint's path is refused",
-			mutate: s3(func(s *v1.S3ObjectSettings) { s.Endpoint = "https://minio.storage.example/" + leak }),
+			mutate: s3(func(s *v1.S3BucketSettings) { s.Endpoint = "https://minio.storage.example/" + leak }),
 			want:   "endpoint" + msgReference,
 		},
 		{
 			name:   "a reference in the S3 bucket is refused",
-			mutate: s3(func(s *v1.S3ObjectSettings) { s.Bucket = "crewlet-${CREWLET_NODE_ID}" }),
+			mutate: s3(func(s *v1.S3BucketSettings) { s.Bucket = "crewlet-${CREWLET_NODE_ID}" }),
 			want:   "bucket" + msgReference,
 		},
 		{
 			name:   "a reference in the S3 prefix is refused",
-			mutate: s3(func(s *v1.S3ObjectSettings) { s.Prefix = "{{uid}}/" + leak + "/" }),
+			mutate: s3(func(s *v1.S3BucketSettings) { s.Prefix = "{{uid}}/" + leak + "/" }),
 			want:   "prefix" + msgReference,
 		},
 		{

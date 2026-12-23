@@ -125,9 +125,9 @@ The cost grows with pods times seats, not with pods alone:
 - Every node, data or seat pod, walks every seat's mailbox at start and on
   every revision applied, and lists every node's presence every five seconds.
 - Every node runs its own copy of every shared MCP server of the company.
-- Moving a seat interrupts it: it is released, its tool servers start on the
-  new pod and its memory is read back there. A Shared pool moves seats each
-  time it gains or loses a pod.
+- Moving a seat holds up its work: it finishes the turn it is in, then does
+  nothing until its tool servers have started on the new pod and its memory is
+  read back there. A Shared pool moves seats each time it gains or loses a pod.
 - One data pod is a single point of failure for the whole company, seat pods
   included: a seat pod that loses the data pod for more than a minute
   releases its seats.
@@ -246,8 +246,8 @@ operator could no longer tell which pool a pod serves.
 - **One data pod.** A company has one broker member, so the data pod is a
   single point of failure; a highly available data tier comes later.
 - **No autoscaling.** There is no `/scale` subresource and the operator never
-  changes a pool's `replicas` itself: moving seats interrupts them, and more
-  pods buy availability, not throughput. A platform sets `replicas` itself
+  changes a pool's `replicas` itself: moving seats holds up their work, and
+  more pods buy availability, not throughput. A platform sets `replicas` itself
   ([Tiers, limits and offboarding](multi-tenancy.md#tiers-limits-and-offboarding)).
 - **A seat pod serves its own boxes alone.** A seat pod serves its probes
   and, to loopback alone, the tool bridge and the telemetry receiver its

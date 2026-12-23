@@ -19,8 +19,8 @@ const (
 	// it takes but 0, and maxKeptBoxesBudget its maxKeptBoxesMaxBytes.
 	minKeptBoxesBudget int64 = 5 << 30
 	maxKeptBoxesBudget int64 = 16 << 40
-	// defaultMaxConcurrentRuns is Crewlet's org.DefaultMaxConcurrentRuns, a
-	// seat's runs at once where its maxConcurrentRuns is unset.
+	// defaultMaxConcurrentRuns is Crewlet's org.DefaultMaxConcurrentRuns, the
+	// runs at once of a seat at Fixed whose maxConcurrentRuns is unset.
 	defaultMaxConcurrentRuns = 2
 )
 
@@ -45,8 +45,9 @@ func keptBoxesBudgetOf(limit resource.Quantity, boxes int64) int64 {
 // maxConcurrentRuns together, as if every seat its pool holds ran there, the
 // seats a revision still pins to it while they move included; a run parked on
 // a person's question holds its box inside the budget, which the engine
-// shares with it. Nil, the engine's default, when no pod runs a seat, so no
-// box is kept.
+// shares with it. 0, keeping none, where a pod holds a seat no number limits,
+// since no volume is sure to hold its runs. Nil, the engine's default, when no
+// pod runs a seat, so no box is kept.
 func (r *renderer) keptBoxesBudget() *int64 {
 	type pod struct {
 		limit resource.Quantity
@@ -97,12 +98,17 @@ func (r *renderer) keptBoxesBudget() *int64 {
 
 	var budget *int64
 	for _, p := range pods {
-		var boxes int64
+		var boxes, kept int64
+		counted := true
 		for h := range p.seats {
-			boxes += r.seatRunsAtOnce(h)
+			runs, limited := r.seatRunsAtOnce(h)
+			boxes, counted = boxes+runs, counted && limited
 		}
-		if b := keptBoxesBudgetOf(p.limit, boxes); budget == nil || b < *budget {
-			budget = &b
+		if counted {
+			kept = keptBoxesBudgetOf(p.limit, boxes)
+		}
+		if budget == nil || kept < *budget {
+			budget = &kept
 		}
 	}
 	return budget
@@ -110,9 +116,14 @@ func (r *renderer) keptBoxesBudget() *int64 {
 
 // seatRunsAtOnce is how many of the seat handle's executor runs, each in a box
 // of its own, may hold it at once: its maxConcurrentRuns, or Crewlet's default.
-func (r *renderer) seatRunsAtOnce(handle string) int64 {
-	if s := r.seatWithHandle(handle); s != nil && s.Spec.Sandbox.MaxConcurrentRuns > 0 {
-		return int64(s.Spec.Sandbox.MaxConcurrentRuns)
+// limited is false for one at Auto that sets none, which no number limits.
+func (r *renderer) seatRunsAtOnce(handle string) (runs int64, limited bool) {
+	s := r.seatWithHandle(handle)
+	switch {
+	case s != nil && s.Spec.Sandbox.MaxConcurrentRuns > 0:
+		return int64(s.Spec.Sandbox.MaxConcurrentRuns), true
+	case s != nil && s.Spec.Sandbox.Concurrency == v1alpha1.RunConcurrencyAuto:
+		return 0, false
 	}
-	return defaultMaxConcurrentRuns
+	return defaultMaxConcurrentRuns, true
 }

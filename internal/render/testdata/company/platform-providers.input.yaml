@@ -98,7 +98,7 @@ spec:
       - name: own-openai
       - kind: PlatformLLMProvider
         name: platform-claude
-    triage:
+    intake:
       - kind: PlatformLLMProvider
         name: platform-gateway
     review:

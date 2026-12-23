@@ -554,6 +554,35 @@ spec:
                   rule: self.type != 'OpenAICompatible' || has(self.baseURL)
                 - message: apiKeySecretRef is required for type OpenAI
                   rule: self.type != 'OpenAI' || has(self.apiKeySecretRef)
+              engineBackup:
+                description: |-
+                  engineBackup is the company's own access to the bucket its class has its
+                  backups copied to.
+                minProperties: 1
+                properties:
+                  credentialsSecretRef:
+                    description: |-
+                      credentialsSecretRef is a Secret, in the Company's namespace, holding the
+                      keys accessKeyID and secretAccessKey (S3AccessKeyIDKey,
+                      S3SecretAccessKeyKey) the engine reaches the bucket with: Crewlet's
+                      backup.offsite.s3.access_key_id and secret_access_key. Used only while the
+                      class sets engineBackup.offsite.
+
+                      All spec.objects.credentialsSecretRef says of its keys holds for these: issue
+                      them per company, for the company's own prefix alone (the class's
+                      engineBackup.offsite.s3.prefix, expanded); unset uses the pod's own
+                      identity; and neither may hold a ${NAME} reference (RuntimeReady=False
+                      BackupCredentialsInvalid).
+                    properties:
+                      name:
+                        description: name is the metadata.name of the Secret.
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    type: object
+                type: object
               engineClassName:
                 description: |-
                   engineClassName is the EngineClass the company runs with. Unset uses
@@ -997,13 +1026,12 @@ spec:
                 properties:
                   fleets:
                     description: |-
-                      fleets are named sets of model providers of one model class on one
-                      harness. A seat's chain or the assistant's model naming one runs on
-                      whichever member has room for each new piece of work, Crewlet
-                      balancing them on their usage. default-fleet exists without being
-                      listed, with no members; list it to give it some. A fleet with no
-                      members is valid: what runs on it waits until one joins. Crewlet's
-                      providers.llm_fleets.
+                      fleets are named sets of model providers on one harness. A seat's
+                      chain or the assistant's model naming one runs on whichever member
+                      has room for each new piece of work, Crewlet balancing them on their
+                      usage. default-fleet exists without being listed, with no members;
+                      list it to give it some. A fleet with no members is valid: what runs
+                      on it waits until one joins. Crewlet's providers.llm_fleets.
                     items:
                       description: |-
                         LLMFleet is one fleet of the Company's model providers. It maps onto one
@@ -1020,9 +1048,10 @@ spec:
                             rule: self.trim() != ''
                         members:
                           description: |-
-                            members are the providers the fleet runs on, of one model class on one
-                            harness, which Crewlet's dry run holds them to; their order is the
-                            Sequential order. Crewlet's `members`.
+                            members are the providers the fleet runs on, all on one harness, which
+                            Crewlet's dry run holds them to; their models may differ, and any seat
+                            on the fleet may run on any of them. Their order is the Sequential
+                            order. Crewlet's `members`.
                           items:
                             description: |-
                               LLMProviderReference names a model provider: an LLMProvider in the
@@ -1982,24 +2011,15 @@ spec:
                         has joined the company's fleet and may claim seats, and a rollout replaces
                         the next pod only then.
                       properties:
-                        maxBoxRuns:
-                          description: |-
-                            maxBoxRuns is how many Direct executor runs one of the pool's pods
-                            keeps its container's memory for: Crewlet's node.max_box_runs. Unset
-                            takes the class's seatPools.defaults.
-                          format: int32
-                          minimum: 1
-                          type: integer
                         maxConcurrentTurns:
                           description: |-
                             maxConcurrentTurns is how many turn segments one of the pool's pods
                             runs at once in the engine (the launch of a seat's executor, the
                             collection of its run and the review): Crewlet's
                             node.max_concurrent. An executor run is not one: its turn gives the
-                            place back while the run works, and a seat runs one at a time, so the
-                            seats a pod holds bound the Direct runs it has running, beside those
-                            parked on a person's question, whose processes are stopped. Unset
-                            takes the class's seatPools.defaults.
+                            place back while the run works, and a pod starts a Direct one only
+                            where its container has the memory and the CPU for it beside those
+                            already there. Unset takes the class's seatPools.defaults.
                           format: int32
                           minimum: 1
                           type: integer

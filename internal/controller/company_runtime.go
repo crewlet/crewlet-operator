@@ -135,12 +135,16 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 		return 0, err
 	}
 	missing := platformMissing
-	objects, objectsMissing, objectsHeld, err := r.readObjectCredentials(ctx, c, class)
+	objects, objectsMissing, objectsHeld, err := r.readBucketKeys(ctx, c, objectKeys(c, class))
 	if err != nil {
 		return 0, err
 	}
-	missing = append(missing, objectsMissing...)
-	hold = cmp.Or(hold, objectsHeld)
+	backups, backupsMissing, backupsHeld, err := r.readBucketKeys(ctx, c, backupKeys(c, class))
+	if err != nil {
+		return 0, err
+	}
+	missing = slices.Concat(missing, objectsMissing, backupsMissing)
+	hold = cmp.Or(hold, objectsHeld, backupsHeld)
 	founder, founderMissing, err := r.readFounder(ctx, c)
 	if err != nil {
 		return 0, err
@@ -176,7 +180,7 @@ func (r *CompanyReconciler) reconcileRuntimeObjects(
 	hold = cmp.Or(hold, boxHeld)
 
 	runtimeReady, err := r.reconcileWorkload(ctx, c, class,
-		&workloadInputs{keyring, inVault, tokens, operate, objects, founder, platform, mail, missing, hold, addresses})
+		&workloadInputs{keyring, inVault, tokens, operate, objects, backups, founder, platform, mail, missing, hold, addresses})
 	if err != nil {
 		return 0, err
 	}
@@ -195,8 +199,9 @@ type workloadInputs struct {
 	// operate is the operate credential Secret, nil where the class grants
 	// no operate route.
 	operate *corev1.Secret
-	// objects are the S3 keys of the Company's own, or nil.
-	objects *render.S3Credentials
+	// objects and backups are the S3 keys of the Company's own, of its files'
+	// bucket and its backups', or nil.
+	objects, backups *render.S3Credentials
 	// founder is the Company's founder seed, or nil.
 	founder *render.FounderInvitation
 	// platform are the class's values for the engine's environment, keyed
@@ -288,6 +293,7 @@ func (r *CompanyReconciler) runWorkload(
 		Keyring:           keyringOf(keyring, in.inVault),
 		Tokens:            tokensOf(tokens),
 		Objects:           in.objects,
+		Backups:           in.backups,
 		VolumeSize:        volume,
 		ExternalURL:       in.addresses.external,
 		PublicURL:         in.addresses.public,

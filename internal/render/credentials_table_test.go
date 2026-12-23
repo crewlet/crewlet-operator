@@ -299,6 +299,12 @@ var credentialPositions = []credentialPosition{
 			"runs](company-document.md#rendered-for-the-engine-it-runs)). Where it is `None`, the operator's token is " +
 			"kept in the operator's own namespace and given as its SHA-256 alone"},
 	}},
+	{Tier: tierBootstrap, Path: "backup.offsite.s3.secret_access_key", Sources: []credentialSource{
+		{
+			Field:     "Company.spec.engineBackup.credentialsSecretRef",
+			Reference: "`SecretReference`, key `secretAccessKey` (`S3SecretAccessKeyKey`); unset, the pod's own identity",
+		},
+	}},
 	{Tier: tierBootstrap, Path: "platform_mail.key", Sources: []credentialSource{
 		{Reference: "Secret `<company namespace>.<company>` in the class's `spec.platformMail.keysNamespace`, " +
 			"whose keys the operator mints and rotates for the company, each under its id: the active one"},

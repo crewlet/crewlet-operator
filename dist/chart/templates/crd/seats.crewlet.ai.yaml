@@ -1261,10 +1261,12 @@ spec:
                     - message: 'a fleet stands alone: name the fleet, or a chain of
                         providers'
                       rule: self.size() == 1 || self.all(a, a.kind != 'LLMFleet')
-                  review:
+                  intake:
                     description: |-
-                      review is the chain of the reviewer that judges the executor's work.
-                      Crewlet's `review`.
+                      intake is the chain of the model that decides whether new work starts
+                      beside the seat's runs or waits for one to finish, for a seat whose
+                      spec.sandbox.concurrency is Auto: one bounded call a decision, so a
+                      cheap, fast model serves it. Crewlet's `intake`.
                     items:
                       description: |-
                         LLMProviderReference names a model provider: an LLMProvider in the
@@ -1300,14 +1302,10 @@ spec:
                     - message: 'a fleet stands alone: name the fleet, or a chain of
                         providers'
                       rule: self.size() == 1 || self.all(a, a.kind != 'LLMFleet')
-                  triage:
+                  review:
                     description: |-
-                      triage is the chain of the model that decides what a message to the
-                      seat is while one of its runs works, when it comes from somebody other
-                      than the run's requester: one bounded call that only names a label,
-                      so a cheap, fast model serves it. A seat whose spec.sandbox.concurrency
-                      is Auto decides on it whether new work starts beside its runs.
-                      Crewlet's `triage`.
+                      review is the chain of the reviewer that judges the executor's work.
+                      Crewlet's `review`.
                     items:
                       description: |-
                         LLMProviderReference names a model provider: an LLMProvider in the
@@ -1710,12 +1708,12 @@ spec:
                     type: boolean
                   concurrency:
                     description: |-
-                      concurrency is how the seat uses the room below maxConcurrentRuns, for
-                      work related to none of its runs. Fixed starts another run whenever
+                      concurrency is how the seat takes on work related to none of the runs
+                      it has, up to maxConcurrentRuns. Fixed starts another run whenever
                       there is room. Auto has the seat decide, while one of its runs works,
                       whether to take each new piece of work on now or finish first, from
                       what its runs work on and what is left of its token budgets and of its
-                      providers' limits: one call on spec.llm.triage a decision. Unset is
+                      providers' limits: one call on spec.llm.intake a decision. Unset is
                       Fixed. Crewlet's `concurrency`.
                     enum:
                     - Fixed
@@ -1739,9 +1737,14 @@ spec:
                       sign-in here (COPILOT_GITHUB_TOKEN, GH_TOKEN or GITHUB_TOKEN). The
                       seat's own credential for a tool, provisioned or a Secret key its
                       tool server is given too, is refused under a name its executor's
-                      harness signs in by. A run that goes without
-                      the value is given the provider's sign-in as one with no sign-in here
-                      is. It may not set a variable Crewlet sets in a box itself, which
+                      harness signs in by. A run that goes without the value of its sign-in
+                      here, or of the address set beside it, starts signed in to no model,
+                      never with the provider's sign-in in its place, and the engine logs it
+                      (sandbox_run_not_signed_in): a run signs in only at the address that
+                      sign-in was configured with. A sign-in optionalKeys lists is the
+                      exception where the seat sets no address for it: the provider's is used
+                      then, at the provider's address. It may not set
+                      a variable Crewlet sets in a box itself, which
                       Crewlet refuses in every company document, and nor may a setup step's
                       env: CREWLET_GIT_ACCESS_FILE and CREWLET_GIT_URL, the file holding a
                       box's credential on Gitlet, the engine's own git host, and the base its
@@ -1883,7 +1886,10 @@ spec:
                   maxConcurrentRuns:
                     description: |-
                       maxConcurrentRuns caps how many of the seat's executor runs hold it at
-                      once, at most one per conversation. Unset is two at once; below 1 is
+                      once, at most one per conversation. Unset is two at once with
+                      concurrency Fixed, and no fixed number with Auto, where its pod's room
+                      and what the seat decides hold it back: set a number there for what
+                      neither sees, as 1 for runs that share one test database. Below 1 is
                       refused, since a seat that can hold no run could take no turn, so the
                       zero value is "unset" and needs no pointer. Crewlet's
                       `max_concurrent_runs`.
