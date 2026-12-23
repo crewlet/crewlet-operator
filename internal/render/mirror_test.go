@@ -1600,8 +1600,9 @@ const (
 	// each log whether an operator gave its rows up: this node's eviction, and
 	// one record for each generation above its rows. Those reads follow each
 	// other, and all logs' share the 41 s the join already waited there for one
-	// (askEveryLog, statelog.WeighBudget). So no window moves.
-	lateRowsRead = "v0.1.1-0.20261223043013-9ca1cadd8f60"
+	// (askEveryLog, statelog.WeighBudget), and once one log has settled it
+	// the others are waited for no longer than five of those. So no window moves.
+	lateRowsRead = "v0.1.1-0.20261223061058-c22c73afe429"
 	// boxUseRead is crewlet/crewlet#3152's engine, which shows what a company's
 	// boxes on Kubernetes use and how much of their quota is taken, the quota
 	// through the list of them its role gained. (*KubeBoxes).labels now names its
@@ -3709,7 +3710,7 @@ var mirrored = []mirror{
 		file: "internal/engine/adoptundecided.go", name: "askEveryLog",
 		against: bootWindows,
 		decides: "what a node's rows hold that the logs lost is asked of every log at once, and all of it inside " +
-			"one budget, whatever one log is asked",
+			"one budget, whatever one log is asked. Once one has settled it, the others are waited for five seconds in all",
 		digest: "852b2da8f8872686ed5b6d57384861648a91731025f2e9c0abb655a5917a2854",
 		read:   lateRowsRead,
 	},
