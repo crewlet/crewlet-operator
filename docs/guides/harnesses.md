@@ -1673,15 +1673,10 @@ its own steps, as the Seat does a provisioned value nothing mints
 (`NoProvisioner`). Either is reported only where it is the value a run is
 given: a step's variable the Seat's own `env` replaces is none.
 
-The executor verdict ([What the operator reports](#where-a-seats-executor-runs))
-reads the variables that sign the seat's harness in once the reconcile has read
-their Secrets: one a run goes without signs nothing in, and the box is given
-the provider's sign-in as it is with no variable of the seat's. A run goes
-without a value that is empty, whether or not its key is listed; one whose
-Secret or key is missing, under a key `optionalKeys` lists; and a
-provisioned one while no Integration of the company has `provisioning:
-Engine`. What the box receives from the provider is in
-[What a coding box carries](credentials.md#what-a-coding-box-carries).
+A run that goes without the sign-in the seat declares starts signed in to no
+model, not on the provider's, unless `optionalKeys` lists it and the seat sets
+no address for it
+([What a coding box carries](credentials.md#what-a-coding-box-carries)).
 
 ## Seat pools
 

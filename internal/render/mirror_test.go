@@ -57,14 +57,17 @@ type mirror struct {
 // file, the engine files most of it is read from, and the crewlet version
 // every mirror below was first read at.
 const (
-	executorGo  = "internal/render/executor.go"
-	headsGo     = "internal/render/seatpod_providers.go"
-	mirrorTable = "internal/render/mirror_test.go"
-	sandboxGo   = "internal/engine/sandbox.go"
-	agentRunGo  = "internal/engine/agentrun.go"
-	doctorGo    = "internal/providers/llm/harness/doctor.go"
-	companyGo   = "internal/config/company.go"
-	limitsGo    = "internal/executorkeep/limits.go"
+	executorGo     = "internal/render/executor.go"
+	headsGo        = "internal/render/seatpod_providers.go"
+	mirrorTable    = "internal/render/mirror_test.go"
+	sandboxGo      = "internal/engine/sandbox.go"
+	agentRunGo     = "internal/engine/agentrun.go"
+	launchValuesGo = "internal/engine/launchvalues.go"
+	launchSignInGo = "internal/engine/launchsignin.go"
+	signInRouteGo  = "internal/providers/llm/harness/harnessprofile/signinroute.go"
+	doctorGo       = "internal/providers/llm/harness/doctor.go"
+	companyGo      = "internal/config/company.go"
+	limitsGo       = "internal/executorkeep/limits.go"
 
 	contactGo       = "internal/render/contact.go"
 	integrationsMd  = "docs/guides/integrations.md"
@@ -1314,25 +1317,6 @@ const (
 	googleAdsGo     = "internal/config/googleads.go"
 	searchConsoleGo = "internal/config/searchconsole.go"
 	googlePlayGo    = "internal/config/googleplay.go"
-	// seatBrowserRead is crewlet/crewlet#2133's engine, read at the head of
-	// its branch (24b66dbc1f) before it merged, with crewlet's main at
-	// 4b88ea580f in it: an agent seat can have a browser in its box. A server
-	// a box runs itself now carries the description the company wrote for
-	// it, which only the run's brief reads (sandboxMCP). A seat with
-	// role.sandbox.browser has its launch handed Chromium's own sandbox
-	// setting (browserLaunch), and the launch readies the browser only in a
-	// container box off its host's network. The launch is otherwise as main's
-	// reads left it: the providers.llm entry its run runs under
-	// (crewlet/crewlet#1964), its bridge session without a deadline
-	// (crewlet/crewlet#2010), notContinuedRead's verdict on a session it does
-	// not continue, sessionLoadsRead's launch without sign-in names,
-	// llmFleetsRead's fleet pick, and the hook recording that the run's
-	// harness connected its bridge (crewlet/crewlet#1818, read at
-	// 039d9fd484), which nothing the operator renders names. No Seat the
-	// operator renders has a browser, since it offers no container cell, so
-	// neither row's decides moves: no server, value, member, cell, reach,
-	// environment or login does.
-	seatBrowserRead = "v0.1.1-0.20261125073041-24b66dbc1f14"
 	// nativeLibRead is crewlet/crewlet#2970's engine, read at the head of its
 	// branch (e587563ecc), where the lock on the store's native library is the
 	// kernel's: freed however its holder ends, where a container killed while
@@ -1494,17 +1478,6 @@ const (
 	// span, rather than taken as the answer. A fast no-responders already took
 	// that path, so no boot window's length or request count moves.
 	electionWaitRead = "v0.1.1-0.20261218054639-29dab5ac9fde"
-	// workflowsRead is crewlet/crewlet#2769's engine, read at its merge
-	// (a711ea73f2), where a providers.llm entry's `workflows` reaches
-	// the executor runs launched on it: newExecutorRun takes it off the picked
-	// member and (*agentLauncher).launch hands it the run. Both moved by that
-	// alone. The engine admits the field on claude-code alone, and only while
-	// every seat that can launch on the entry has a turn cap; a runner offers
-	// the harness its workflows only on a run with one (RunRequest.WorkflowsOn).
-	// The operator renders a provider's `workflows`, its API admitting it on
-	// the harnesses the engine does (TestContractWorkflowsFollowsTheEngine); no
-	// copy of a sign-in, box or launch verdict moves.
-	workflowsRead = "v0.1.1-0.20261219024809-a711ea73f232"
 	// declaredEnvRead is crewlet/crewlet#2809's engine, read at the head of its
 	// branch merged with main (f826b0021a), where a launch's own layers merge in
 	// one declaration, declaredEnv, which runEnvironment resolves and a judgment
@@ -1565,6 +1538,30 @@ const (
 	// run's standing or a waiting capture's head, and count what is long in it
 	// beside the value; a boot's writes hand them none.
 	harnessQueueRead = "v0.1.1-0.20261222150501-c4f46124e766"
+	// launchValuesRead is crewlet/crewlet#3129's engine, where a launch reads
+	// what its box is given once its waits are over, and no longer as its
+	// request is built: (*agentLauncher).launch hands the coordinator that read
+	// (launchGiven), and runEnvironment and sandboxMCP resolve over the values
+	// it found (launchValues). Which names a run has is still its turn's
+	// revision's, and what each holds is its value then; a name the seat's
+	// running configuration dropped meanwhile resolves to nothing. newExecutorRun
+	// split into what the entry alone decides and newExecutorEnv, the
+	// environment, and boxHolds holds what sandboxMCP asked of each server
+	// before it resolved it. The run signs in under its providers.llm entry as
+	// the running company has it (entryNow). Whether a seat signs its harness
+	// in itself is what it declares, on every harness, no longer what resolved
+	// (agentSignInOf, which entryEnv is handed), so a seat whose own sign-in
+	// resolves to nothing runs signed in to no model; and its address and
+	// sign-in, and a tool server's, are held to the running company's
+	// (agentSignInNow, launchValues). What signs a harness in, and where, is
+	// one table of its profile's (sign_in_routes), and nothing the entry signs
+	// in by, its login's files among it, reaches a run whose seat signs in
+	// itself. A cloud's keys a seat sets for its tools are no such sign-in
+	// beside its member's own cloud (SignIns.Own). The launch also hands over the
+	// memory and the cores its run needs of the node, by what its agent's last
+	// runs used (crewlet/crewlet#3163). No layer, precedence,
+	// optional key or server the operator renders for moves.
+	launchValuesRead = "v0.1.1-0.20261223074936-aa84c421a808"
 	// ownBackupsRead is crewlet/crewlet#3128's engine, where a data node backs
 	// itself up beside its store. openObjects and ceilingsFor size what they make
 	// from the volume's free space, which one function now measures for all of the
@@ -1594,17 +1591,26 @@ const (
 	// A log's stats also say how old its first record is, from the one answer
 	// they read. So no window moves.
 	trimmedSinceRead = "v0.1.1-0.20261223001223-1f65816a4bd9"
+	// lateRowsRead is crewlet/crewlet#3154's engine, where a node that a peer's
+	// reanchor passed asks the donors whether they hold its newest records, in
+	// the ask and the answer a join had already. Before it asks, it reads off
+	// each log whether an operator gave its rows up: this node's eviction, and
+	// one record for each generation above its rows. Those reads follow each
+	// other, and all logs' share the 41 s the join already waited there for one
+	// (askEveryLog, statelog.WeighBudget), and once one log has settled it
+	// the others are waited for no longer than five of those. So no window moves.
+	lateRowsRead = "v0.1.1-0.20261223074113-ae8a2471ae7b"
 	// boxUseRead is crewlet/crewlet#3152's engine, which shows what a company's
 	// boxes on Kubernetes use and how much of their quota is taken, the quota
 	// through the list of them its role gained. (*KubeBoxes).labels now names its
 	// purpose label's two values, which that reading counts boxes by, and labels
 	// every box pod as it did.
 	boxUseRead = "v0.1.1-0.20261223010234-d64eeba27c76"
-	// boxRoomRead is crewlet/crewlet#3163's engine, where (*agentLauncher).launch
-	// hands the coordinator the memory and the cores its run needs of the node, by
-	// what its agent's last runs used, in place of its harness's memory alone. The
-	// member, the cell and the environment it hands the run are as they were.
-	boxRoomRead = "v0.1.1-0.20261223043751-3a61e91a30ad"
+	// answeredLossRead is crewlet/crewlet#3222's engine, where
+	// (*Coordinator).carryOnLost also records on the run's row whether a lost
+	// job's model answered, before it carries the round on. What it returns, the
+	// box it carries on in and the session it continues are as they were.
+	answeredLossRead = "v0.1.1-0.20261223075313-5a46a0b91306"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -1951,8 +1957,9 @@ var bootWindows = []string{
 // executorRunners), the cell it places the run in (memberCell, buildSandbox
 // and its round cap), the address the box dials (launch, with the bridge's
 // own Build, Reaches and the node's boxHostURL, reachedOnLoopback and
-// loopbackURL), and the login it hands the box (newExecutorRun, entryEnv,
-// entrySignInName). The rest are the direct cell's: where a direct box lives
+// loopbackURL), and the login and environment it hands the box
+// (newExecutorRun, newExecutorEnv, entryEnv, entrySignInName), which it reads
+// once its waits are over (launchGiven, launchValues). The rest are the direct cell's: where a direct box lives
 // (NewLocal, BoxRoot, DefaultBoxRoot, localOptions) and what of the pod's
 // environment it is given (childEnv, PassthroughEnv).
 //
@@ -2298,37 +2305,45 @@ var mirrored = []mirror{
 		file: sandboxGo, name: "newExecutorRun",
 		against: append(slices.Clone(executorLogin), executorBox...),
 		decides: "a run on the member a launch picked is handed that member's model as its runs in the engine's pod " +
-			"pass it, its environment the seat's over the entry's (entryEnv, judged on the seat's own without its " +
-			"credentials for a tool in its box) over an integration's box settings, and the variables naming its " +
-			"box files beneath those (homePaths), none of which under one of the harness's CredentialEnvNames " +
-			"reaches the box, the agent's own integration credentials over all of it, withheld under one of " +
-			"those names (run.withheld), and its login, the harness's credential files or the document " +
+			"pass it, and its login, the harness's credential files or the document " +
 			"OpenCode 2's export printed, as the run's credential files, which its direct box is seeded with, " +
+			"every path the harness keeps a login at, which a box continued in without one is cleared at, " +
 			"the entry's web_tools: denied, which its runner honours by handing its harness no web tool of " +
 			"its own, and the entry's workflows, which its runner honours by offering its harness's own " +
 			"workflows to a run with a turn cap",
-		digest: "01e877cac8acb5a3505f9d30c27bc80069fcf32d42481895dd1bdc8a0d5c067d",
-		read:   workflowsRead,
+		digest: "6c846a84a898d1ce9e3a8bd5ad0cd830902f7247d77f1ded3cc8748544a541cc",
+		read:   launchValuesRead,
+	},
+	{
+		file: sandboxGo, name: "newExecutorEnv",
+		against: append(slices.Clone(executorLogin), executorBox...),
+		decides: "a run's environment is the seat's over its entry's (entryEnv, judged on the seat's own without its " +
+			"credentials for a tool in its box, and less the seat's own sign-in where the address it is for resolves " +
+			"to nothing) over an integration's box settings, and the variables naming its " +
+			"box files beneath those (homePaths), none of which under one of the harness's CredentialEnvNames " +
+			"reaches the box, the agent's own integration credentials over all of it, withheld under one of " +
+			"those names (withheld), and, in a run the entry signs in, its cloud's own address over the one the " +
+			"seat sets for its tools (SignIns.Regional)",
+		digest: "9aca4efa2eced1cc3f895bf354cbf87ea2ff91ccc560dc4a135444990853af25",
+		read:   launchValuesRead,
 	},
 	{
 		file: sandboxGo, name: "entryEnv",
 		against: append(slices.Clone(executorLogin), executorBox...),
-		decides: "a run is handed its member's environment (SandboxEnv) beneath the seat's, and a run of a harness " +
-			"whose profile names sign_in_env (ClaudeCode's alone) whose seat's environment signs it in " +
-			"(CredentialEnvNames: its token_env, api_key_env and sign_in_env, which test/crd's " +
-			"TestHarnessSignInFollowsTheEngine holds) none of its member's sign-in (entrySignInName) and " +
-			"the rest of that environment",
-		digest: "02d4e1e61f45a3c81cef18dd6687bc299718736540e279b85ac1e47756d2f996",
-		read:   harnessRead,
+		decides: "a run is handed its member's environment (SandboxEnv) beneath the seat's, less every sign-in of it " +
+			"the seat declares its own in place of (agentSignIn.replaces), and the rest of that environment",
+		digest: "85a056a167dce2637ef3c621f9e44152fdb2b3c261bb15015431f5a23fd8a5ef",
+		read:   launchValuesRead,
 	},
 	{
-		file: sandboxGo, name: "entrySignInName",
+		file: sandboxGo, name: "signInName",
 		against: append(slices.Clone(executorLogin), executorBox...),
-		decides: "a member's sign-in, which a seat that signs ClaudeCode in itself keeps out of its run, is every " +
-			"variable that signs ClaudeCode in, the harness's token and key variables and every credential-named " +
-			"one, a gateway's bearer token among them, and nothing else, so a gateway's address stays",
-		digest: "9e6175afb6ff10da515464ff7747aa3e25e0f2b142ef562915c56cf117b22009",
-		read:   harnessRead,
+		decides: "a member's sign-in, which a seat that signs its harness in itself keeps out of its run, is every " +
+			"variable that signs the harness in (IsSignIn: its token and key variables, sign_in_env, subscription_env " +
+			"and what its sign_in_routes switch on or sign in by, a custom header among them) and every " +
+			"credential-named one, and nothing else, so a gateway's address stays",
+		digest: "2e3c556da04311fd7bccb3f99e3adb07cb31c1344edcaec11d65327b76811541",
+		read:   launchValuesRead,
 	},
 	{
 		file: sandboxGo, name: "declaredEnv",
@@ -2359,8 +2374,8 @@ var mirrored = []mirror{
 			"agent's own credentials an integration puts in its box take their names from every layer, a " +
 			"credential file its path from every step, each returned apart (credentials), scrubbed, and the " +
 			"run's gap where it resolves to nothing",
-		digest: "35dec9d776c022b7112bc83277327fb199707828e72663bd0f07a255890637ff",
-		read:   declaredEnvRead,
+		digest: "6604c440e286999351e94faadb49fc4b98cea3b20d806070d6246c7a9f40b767",
+		read:   launchValuesRead,
 	},
 	{
 		file: toolCredentialsGo, name: "resolveServer",
@@ -2451,9 +2466,19 @@ var mirrored = []mirror{
 			"or not, with the seat's block for it, none turned off (on its entry or by a limit), none at an address " +
 			"Crewlet would not dial, and none that holds a tool back from the agents or a tool the seat's limits " +
 			"hold back, nor one signed in to with OAuth, a listing the render refuses on the Seat, nor one the engine " +
-			"signs each request to, whose seat instance the render counts with the same values",
-		digest: "b85182414aae680f5cea25b1b9c8ce23807e946b0d69b9d36fdd43fb21ae3d6e",
-		read:   seatBrowserRead,
+			"signs each request to, whose seat instance the render counts with the same values, and none the running " +
+			"company reaches otherwise or no longer has (movedAway)",
+		digest: "b7d82cf4ffbe07205bbacd114c4db6b352935035bf368143a4bae4a615620702",
+		read:   launchValuesRead,
+	},
+	{
+		file: sandboxGo, name: "boxHolds",
+		against: []string{renderOptionalGo, configOptionalGo, renderOrgGo},
+		decides: "a server a seat's sandbox scopes is kept from its box, whatever its values resolve to, where it is " +
+			"turned off (on its entry or by a limit), signed by the engine request by request, not granted to the " +
+			"seat, holds a tool back from the agents or by the seat's limits, or is signed in to with OAuth",
+		digest: "f6e3939a3875df2bb236b91f7ae6d451d850dc4321377b698ca0ee52516c8250",
+		read:   launchValuesRead,
 	},
 	{
 		file: orgLimitsGo, name: "(*Organization).resolveMCPLimits",
@@ -2612,10 +2637,11 @@ var mirrored = []mirror{
 		file: "internal/providers/llm/harness/harnessprofile/signin.go", name: "(*Profile).CredentialEnvNames",
 		against: append(slices.Clone(executorLogin), executorBox...),
 		decides: "the variables that sign a harness in inside a box: its token and key variables, the names its profile " +
-			"signs it in by from env (sign_in_env: ClaudeCode's gateway token and cloud switches), and for an env " +
-			"sign-in harness the credential-named variables of its env",
-		digest: "3ee1ed40e96155cb4d24a411ae19e57c35ececf8d7115a9db2b70aa9b369bc2c",
-		read:   digitaloceanRead,
+			"signs it in by from env (sign_in_env: ClaudeCode's gateway token and cloud switches), those of a route " +
+			"its env leaves on (sign_in_routes), and for an env sign-in harness the credential-named variables of its " +
+			"env",
+		digest: "f4ba731cc9e53d10d999351d85d04d55e8265da8506ddbf459b1a32bef97ef2e",
+		read:   launchValuesRead,
 	},
 	{
 		file: doctorGo, name: "(*Provider).SandboxCredentials",
@@ -2663,20 +2689,97 @@ var mirrored = []mirror{
 	{
 		file: agentRunGo, name: "(*agentLauncher).launch",
 		against: append([]string{renderCompanyGo, configOptionalGo}, executorLogin...),
-		decides: "a launch, on a node with a sandbox runtime and a bridge something reaches, " +
-			"picks its member (member), places the run in the member's cell (memberCell: its own run_in, else " +
-			"the catalogue's default), refuses a cell whose box cannot dial the bridge (Reaches: a direct box " +
-			"dials its node's own listener, which every engine pod serves its own boxes), starts the run without " +
-			"a value of its environment that resolves to nothing, seeds the box with the picked member's login " +
-			"whatever the run's environment signs in, records the providers.llm entry the run runs under, which " +
-			"a carried session continues only under unless its harness resumes on its launch's route, hands its " +
-			"run the verdict on a session it does not continue and, each read once the turn's previous job is " +
-			"over, the seat's own harness memory as the executor log keeps it (none where the read fails) and the " +
-			"seat's trusts in repositories' own config for the member's harness (unread where the read fails, so it " +
-			"loads none), hands it the entry's workflows, names a Copilot run its repositories' GitHub mirrors (none for one the seat may not " +
-			"read), and logs an integration credential withheld from a name the harness signs in by",
-		digest: "b8e353edb30938c1e89544ecb843f8f093756c7859353dbb98cd75d314611083",
-		read:   boxRoomRead,
+		decides: "a launch, on a node with a sandbox runtime and a bridge something reaches, picks its member (member), " +
+			"places the run in the member's cell (memberCell: its own run_in, else the catalogue's default), refuses " +
+			"a cell whose box cannot dial the bridge (Reaches: a direct box dials its node's own listener, which " +
+			"every engine pod serves its own boxes), gives the box what is read once the launch's waits are over " +
+			"(launchGiven), seeds the box with the picked member's login but where the seat's own sign-in stands in " +
+			"place of it (agentSignIn.replacesLogin), records the providers.llm entry the run runs under, which a " +
+			"carried session continues only under unless its harness resumes on its launch's route, hands its run the " +
+			"verdict on a session it does not continue and, each read once the turn's previous job is over, the " +
+			"seat's own harness memory as the executor log keeps it (none where the read fails) and the seat's trusts " +
+			"in repositories' own config for the member's harness (unread where the read fails, so it loads none), " +
+			"hands it the entry's workflows, and names a Copilot run its repositories' GitHub mirrors (none for one " +
+			"the seat may not read)",
+		digest: "847a3fb695c9b3ad1e01389c0cdf9cdc2ef0e17cecd0154724b9d8caf29710f8",
+		read:   launchValuesRead,
+	},
+	{
+		file: launchValuesGo, name: "(*Engine).launchGiven",
+		against: append([]string{renderCompanyGo, configOptionalGo}, executorBox...),
+		decides: "a run starts without a value of its environment that resolves to nothing, and without a credential " +
+			"not issued within the read's one deadline, each logged, as is an integration credential withheld from a " +
+			"name the harness signs in by, and signs in under its providers.llm entry as entryNow answers it, or, " +
+			"where the seat's own sign-in resolves to nothing, turns the entry's cloud off or takes over the address " +
+			"the model's key serves, to no model",
+		digest: "9d45b387ff0083c923e7a472c29919f54b499d380485d333890a2f88b254c3aa",
+		read:   launchValuesRead,
+	},
+	{
+		file: launchValuesGo, name: "entryNow",
+		against: append([]string{renderCompanyGo, configOptionalGo}, executorBox...),
+		decides: "a run signs in under its providers.llm entry as the running configuration has it once the launch " +
+			"has waited, so a key changed meanwhile is the new one; an entry taken out, or changed to another " +
+			"harness, sign-in or route, ends a turn's first launch before its box, and a resumed turn's goes on " +
+			"under the entry its turn had",
+		digest: "f3d1912f8c4fdd6a6fcc9437fc8dd4bc3c7dd5fd41174be98e4d298211bc9bda",
+		read:   launchValuesRead,
+	},
+	{
+		file: launchSignInGo, name: "agentSignInOf",
+		against: append(slices.Clone(executorLogin), append([]string{seatTypesGo}, executorBox...)...),
+		decides: "a seat signs its harness in itself by what it declares, whether or not it resolved: a run without " +
+			"the value of its own sign-in, or of the address set beside it, is signed in to no model, and a sign-in " +
+			"its optional_keys list that resolves to nothing counts as none unless the seat sets the address it is " +
+			"for; a run whose seat only turns off the cloud its entry signs in on is signed in to no model either",
+		digest: "11f94b7b8c8e72dae056d7c62ff897dc4c4498474a1958e70320e348e7e2f6aa",
+		read:   launchValuesRead,
+	},
+	{
+		file: signInRouteGo, name: "SignIns.Own",
+		against: append(slices.Clone(executorLogin), append([]string{seatTypesGo}, executorBox...)...),
+		decides: "a seat's own sign-ins are the variables its member's harness always signs in by, those of a cloud or " +
+			"gateway that is switched on or whose address the seat sets (sign_in_routes), and, for a harness that " +
+			"signs in by any credential-named variable, one its member sets too, never an address; keys a cloud's " +
+			"tools read too count only beside that cloud's address, under the seat's own switch or in place of the " +
+			"member's where the member does not skip signing, and a switch set to off only where the member has it on",
+		digest: "0bc796a3c48498fe99b8373d15d4dc57c25ec3110ae73061f17ac901e094c791",
+		read:   launchValuesRead,
+	},
+	{
+		file: launchSignInGo, name: "agentSignIn.replaces",
+		against: append(slices.Clone(executorLogin), append([]string{seatTypesGo}, executorBox...)...),
+		decides: "a seat's own sign-in stands in place of every one of its member's on a harness of one vendor, but the " +
+			"switch of a cloud the seat signs in to itself, and of the same name's and the same model provider's on " +
+			"one of many (OpenCode, Hermes and Pi)",
+		digest: "f0dd5abf58f1049ed1a3cc01bd960797a0b3f176d7489a3d32ec6e6a1fbfd426",
+		read:   launchValuesRead,
+	},
+	{
+		file: launchSignInGo, name: "agentSignIn.replacesLogin",
+		against: append(slices.Clone(executorLogin), append([]string{seatTypesGo}, executorBox...)...),
+		decides: "the login a seat's member keeps in files stays out of the seat's box where the seat signs in itself, " +
+			"and on a harness of many model providers only where the seat sets that provider's address too",
+		digest: "faf8cf183dc8a92b24634a8fbde92707630c668d3a10069e628eef84ed77833d",
+		read:   launchValuesRead,
+	},
+	{
+		file: launchSignInGo, name: "(*Engine).agentSignInNow",
+		against: append([]string{renderCompanyGo, seatTypesGo}, executorBox...),
+		decides: "a seat's own address or sign-in changed while its run waited to start ends a turn's first launch, " +
+			"and a resumed turn's goes on with both as they are now, or with its provider's where the seat has none left",
+		digest: "dedee80827497504054b65e58f83d754ddbc63b3c7583f1e2a8ad6c3fa95bbbe",
+		read:   launchValuesRead,
+	},
+	{
+		file: launchValuesGo, name: "(*Engine).launchValues",
+		against: append([]string{renderCompanyGo, configOptionalGo}, executorBox...),
+		decides: "a launch reads the names its own revision gives the run, each at the value it holds once the " +
+			"launch's waits are over, and one the seat's running configuration no longer names resolves to nothing, " +
+			"so what a Seat stops naming is withheld from a run still waiting to start, as is a tool server whose " +
+			"url, command or stdio environment changed meanwhile",
+		digest: "d65a731754d81c919416bc8ebdcc9dc56f87c75f4d902a0ca5dd636806dfd258",
+		read:   launchValuesRead,
 	},
 	{
 		file: "internal/sandbox/launch.go", name: "withTelemetry",
@@ -2881,8 +2984,8 @@ var mirrored = []mirror{
 			"of a job as it worked or as its pod drained, where it saved one, else the session the " +
 			"turn's conversation's last turn left where the turn has kept none of its own and its first launch " +
 			"was handed one, and a fresh session otherwise",
-		digest: "71eb3e4e705fc6666aadb1054abe5614f816ea7ca691c14d7e63974e97ae4e2a",
-		read:   runFinishingRead,
+		digest: "107c1ad84ad952931b4de1438fbfcead3a0742d5718b491eaacd91d4c4d24e4a",
+		read:   answeredLossRead,
 	},
 	{
 		file: "internal/sandbox/lost.go", name: "MaxRoundLosses",
@@ -3668,9 +3771,10 @@ var mirrored = []mirror{
 		file: stateLogGo, name: "(*Engine).join",
 		against: bootWindows,
 		decides: "a node's join reads whether its rows can replay, and asks for a donor only when they cannot and " +
-			"hold nothing a log lost, holding every offer against the logs before the first transfer",
-		digest: "956f71b909b669497d964a355ef5ce9b7b52e45df962928c67f6be52aa1fce9e",
-		read:   restoredStartRead,
+			"hold nothing a log lost, holding every offer against the logs before the first transfer, and keeps its " +
+			"rows, asking nothing more, where no donor that answered is shown to hold them",
+		digest: "35045566634cccacebfbd27d970cea245eb6cdf1b6da3bbab05d3ee2ad9d4a6b",
+		read:   lateRowsRead,
 	},
 	{
 		file: stateLogGo, name: "(*Engine).startStateLog",
@@ -3692,9 +3796,24 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the join lists the fleet's positions and reads every log's trim floor at once, then reads each " +
 			"log's stats and judges its floor, and what the trim removed, from that one read, and, where a log " +
-			"cannot replay, the record at every log's checkpoint at once",
-		digest: "82c77b8cb809151c71d5c2a034f263f0b1a1f478129b99948bd4f0628842c3b0",
-		read:   trimmedSinceRead,
+			"cannot replay, asks every log at once what the node's rows hold that it lost (undecided)",
+		digest: "bfc17dfefc6cd079332bfabb34db2cacf8bf055b87bd70ad271c305c07c794e8",
+		read:   lateRowsRead,
+	},
+	{
+		file: "internal/engine/adoptundecided.go", name: "askEveryLog",
+		against: bootWindows,
+		decides: "what a node's rows hold that the logs lost is asked of every log at once, and all of it inside " +
+			"one budget, whatever one log is asked. Once one has settled it, the others are waited for five seconds in all",
+		digest: "15afdfbabcd2e67924a85dc56a4e8ea55778e5378ca77364d6c87f5d693102f6",
+		read:   lateRowsRead,
+	},
+	{
+		file: "internal/statelog/adopt.go", name: "WeighBudget",
+		against: bootWindows,
+		decides: "every log is asked about a node's rows, and about the offers it was made, inside 41 s",
+		digest:  "1d1fd942f59a3d7c0d42d5cecba109390425eb88e615889d890230965c142320",
+		read:    lateRowsRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).start",
