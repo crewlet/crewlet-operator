@@ -1609,7 +1609,7 @@ const (
 	// (*Coordinator).carryOnLost also records on the run's row whether a lost
 	// job's model answered, before it carries the round on. What it returns, the
 	// box it carries on in and the session it continues are as they were.
-	answeredLossRead = "v0.1.1-0.20261223060410-9f8ba1acd3ef"
+	answeredLossRead = "v0.1.1-0.20261223075313-5a46a0b91306"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
