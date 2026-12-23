@@ -80,22 +80,23 @@ and no other cell, so no run lands on an engine pod, and renders no document
 before the boxes namespace exists.
 
 **The engine may manage its company's box pods and nothing else.** The
-ClusterRole `crewlet-box-engine` grants pods, exec into them, the creation
-of their Secrets and the reading of the pods' resource metrics, never
-`attach`, a pod's `patch`, a Secret's read or `update` or another namespace,
-and grants nothing until bound. The operator
-binds it in the boxes namespace alone to the engine's ServiceAccount, and
-gives the engine pods a projected token for it, bound to the pod and expiring
-within the hour. The manager may bind that ClusterRole by name only, and the
-`manager-writes` admission policy holds every RoleBinding it writes to that
-one grant, whose one subject is the engine ServiceAccount the boxes
-namespace's company label names. A binding the API server refuses holds the
-engine pods as they are (`BoxEngineNotBound`): an engine that could start no
-box would hold every run.
+ClusterRole `crewlet-box-engine` grants pods, exec into them, the creation of
+their Secrets and the reading of the pods' resource metrics and of the
+namespace's quotas, never `attach`, a pod's `patch`, a Secret's read or
+`update`, a quota's change or another namespace, and grants nothing until
+bound. The operator binds it in the boxes namespace alone to the engine's
+ServiceAccount, and gives the engine pods a projected token for it, bound to
+the pod and expiring within the hour. The manager may bind that ClusterRole
+by name only, and the `manager-writes` admission policy holds every
+RoleBinding it writes to that one grant, whose one subject is the engine
+ServiceAccount the boxes namespace's company label names. A binding the API
+server refuses holds the engine pods as they are (`BoxEngineNotBound`): an
+engine that could start no box would hold every run.
 
 **The operator owns every bound.** The quota, the limit range, the network
 policies and the role are applied again on every reconcile, and the engine
-reads none of them. The engine counts what its
+may change none of them. It reads the quotas alone, to show how much of them
+its boxes have taken. The engine counts what its
 boxes use into its usage totals, from each pod's record and the cluster's
 resource metrics, and the operator copies those totals whole onto
 `status.usageTotals` (ADR-0013). A Company may set a box limit that another

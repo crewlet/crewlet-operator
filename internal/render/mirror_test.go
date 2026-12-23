@@ -1381,12 +1381,6 @@ const (
 	// again, and the pulls only subscribe inboxes, asking the broker nothing,
 	// so every request and bound the boot window counts holds.
 	standingPullRead = "v1.1.1-0.20261203055012-c7b61638c8c2"
-	// kubernetesCellRead is crewlet's fc92fb4094 (crewlet/crewlet#2358), the
-	// kubernetes cell, where NewLocal refuses a box home kept at a fixed path
-	// outside the direct cell or at one that is not clean and absolute. The
-	// render sets no fixed home, so every direct box is still made under its
-	// box root, and no verdict the operator copies moves.
-	kubernetesCellRead = "v1.1.1-0.20261206070034-fc92fb409447"
 	// kubernetesBrowserRead is crewlet's 2a79ddab40 (crewlet/crewlet#2364),
 	// where a seat's browser may run in a kubernetes box: a launch hands
 	// browserLaunch its cell, whose chromium_sandbox it reads, and the fleet
@@ -1609,6 +1603,12 @@ const (
 	// A log's stats also say how old its first record is, from the one answer
 	// they read. So no window moves.
 	trimmedSinceRead = "v0.1.1-0.20261223001223-1f65816a4bd9"
+	// boxUseRead is crewlet/crewlet#3152's engine, which shows what a company's
+	// boxes on Kubernetes use and how much of their quota is taken, the quota
+	// through the list of them its role gained. (*KubeBoxes).labels now names its
+	// purpose label's two values, which that reading counts boxes by, and labels
+	// every box pod as it did.
+	boxUseRead = "v0.1.1-0.20261223010234-d64eeba27c76"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2757,8 +2757,8 @@ var mirrored = []mirror{
 		against: boxShape,
 		decides: "every box pod is labelled app.kubernetes.io/managed-by=crewlet and app.kubernetes.io/component=box, " +
 			"which the box pods policy requires and the sweep and withdrawal select by",
-		digest: "215ce5cd9b6805cbb8266c2c4460bef662a8372ad18bae1e90b3ecedf1429625",
-		read:   kubernetesCellRead,
+		digest: "ef147b5f7216ba1a1f76b8d5c875e8ec8e1a9b8575117a42a5076d5802aacc08",
+		read:   boxUseRead,
 	},
 	{
 		file: kubeGo, name: "(*KubeBoxes).start",

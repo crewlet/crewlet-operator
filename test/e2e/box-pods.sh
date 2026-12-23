@@ -330,6 +330,12 @@ if [ "$rights" = "yes no yes no no no" ]; then
 else
   bad "the engine's rights (create here, create elsewhere, exec here, exec elsewhere, patch, read a Secret): $rights"
 fi
+quota_rights="$(can list resourcequotas -n "$tenants") $(can update resourcequotas -n "$tenants") $(can list resourcequotas -n default)"
+if [ "$quota_rights" = "yes no no" ]; then
+  ok "the engine may list the quotas of $tenants alone, and may not change them"
+else
+  bad "the engine's quota rights (list here, change, list elsewhere): $quota_rights"
+fi
 # RBAC grants exec into every pod of the namespace; the box pods policy holds
 # the engine's to the pods named as boxes, so it runs nothing in its own.
 if out="$(k "${as_engine[@]}" -n "$tenants" exec "$company-data-0" -c engine -- true 2>&1)"; then

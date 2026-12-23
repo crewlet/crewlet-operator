@@ -240,10 +240,10 @@ func TestABoxPodThatFinishedOrNeverStartedIsSwept(t *testing.T) {
 
 // TestTheBoxEngineRoleGrantsTheContractAlone holds the engine's ClusterRole
 // to the contract (Crewlet's kubernetes cell: pods, exec into them, its
-// per-run Secrets, the pods' metrics and its kept homes' claims, which it
-// never watches or patches), and the RoleBinding to
-// one subject: the company's engine ServiceAccount, bound in the Company's
-// own namespace alone, owned by the Company.
+// per-run Secrets, the pods' metrics, the namespace's quotas, which it only
+// lists, and its kept homes' claims, which it never watches or patches), and
+// the RoleBinding to one subject: the company's engine ServiceAccount, bound
+// in the Company's own namespace alone, owned by the Company.
 //
 // Mutation: add a verb, a resource or a subresource to the role, or bind
 // another subject or namespace, and this fails.
@@ -263,6 +263,7 @@ func TestTheBoxEngineRoleGrantsTheContractAlone(t *testing.T) {
 		{APIGroups: []string{""}, Resources: []string{"pods/exec"}, Verbs: []string{create}},
 		{APIGroups: []string{""}, Resources: []string{"secrets"}, Verbs: []string{create}},
 		{APIGroups: []string{"metrics.k8s.io"}, Resources: []string{"pods"}, Verbs: []string{list}},
+		{APIGroups: []string{""}, Resources: []string{"resourcequotas"}, Verbs: []string{list}},
 		{APIGroups: []string{""}, Resources: []string{"persistentvolumeclaims"},
 			Verbs: []string{get, list, create, "update", del}},
 	}
