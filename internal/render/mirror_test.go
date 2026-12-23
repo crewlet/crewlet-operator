@@ -1602,7 +1602,7 @@ const (
 	// other, and all logs' share the 41 s the join already waited there for one
 	// (askEveryLog, statelog.WeighBudget), and once one log has settled it
 	// the others are waited for no longer than five of those. So no window moves.
-	lateRowsRead = "v0.1.1-0.20261223061058-c22c73afe429"
+	lateRowsRead = "v0.1.1-0.20261223074113-ae8a2471ae7b"
 	// boxUseRead is crewlet/crewlet#3152's engine, which shows what a company's
 	// boxes on Kubernetes use and how much of their quota is taken, the quota
 	// through the list of them its role gained. (*KubeBoxes).labels now names its
