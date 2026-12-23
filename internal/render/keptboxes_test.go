@@ -94,11 +94,11 @@ func keptBoxesBudgetIn(t *testing.T, doc *Document) (int64, bool) {
 // pod whose limit leaves its live boxes the least: each seat counted at its
 // maxConcurrentRuns, every seat of a Shared pool on each of its pods, a seat
 // still pinned to its old pods counted there, a pool parked at zero pods not
-// at all.
+// at all. A seat at Auto that names a number is counted at it.
 //
 // Mutation: count a seat once whatever its maxConcurrentRuns, a Shared pool's
-// seats spread over its pods, skip the held seats, or count a parked pool, and
-// a case fails.
+// seats spread over its pods, skip the held seats, count a parked pool, or
+// leave a seat at Auto uncounted whatever it names, and a case fails.
 func TestTheDocumentKeepsBoxesWithinItsTightestPod(t *testing.T) {
 	const fay = "fay"
 	room := func(boxes int64) *resource.Quantity {
@@ -116,6 +116,13 @@ func TestTheDocumentKeepsBoxesWithinItsTightestPod(t *testing.T) {
 		{
 			name: "a seat at its own maxConcurrentRuns", data: room(3), seats: plenty,
 			mutate: func(in *Input) { seatNamed(in, seatCy).Spec.Sandbox.MaxConcurrentRuns = 3 },
+		},
+		{
+			name: "a seat at Auto that names a number", data: room(3), seats: plenty,
+			mutate: func(in *Input) {
+				box := &seatNamed(in, seatCy).Spec.Sandbox
+				box.MaxConcurrentRuns, box.Concurrency = 3, v1alpha1.RunConcurrencyAuto
+			},
 		},
 		{
 			// bo and fay may both land on either of general's two pods.
@@ -154,6 +161,31 @@ func TestTheDocumentKeepsBoxesWithinItsTightestPod(t *testing.T) {
 				t.Errorf("the document keeps %d bytes of boxes (named: %t), want %d", got, ok, minKeptBoxesBudget)
 			}
 		})
+	}
+}
+
+// TestASeatNoNumberLimitsKeepsNoBox holds a company one of whose seats is at Auto
+// and names no maxConcurrentRuns to a budget of 0 whatever its limits: Crewlet runs
+// as many of that seat's boxes at once as its pod's memory and processors take, which
+// no sandboxes volume is sure to hold beside kept ones. One whose pool runs no pod
+// costs nothing.
+//
+// Mutation: count such a seat at the default of two, or at none, and this fails.
+func TestASeatNoNumberLimitsKeepsNoBox(t *testing.T) {
+	plenty := bytesQuantity(64 * keptBoxRoomBytes)
+	for handle, keeps := range map[string]bool{seatCy: false, seatBo: false, seatDee: true} {
+		in := companyCaseNamed(t, caseSeatPools).input(t)
+		in.Class.Spec.Data.SandboxSizeLimit = &plenty
+		in.Class.Spec.SeatPools.Defaults.SandboxSizeLimit = &plenty
+		seatNamed(in, handle).Spec.Sandbox.Concurrency = v1alpha1.RunConcurrencyAuto
+		doc, err := Company(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, ok := keptBoxesBudgetIn(t, doc); !ok || (got > 0) != keeps {
+			t.Errorf("with %s held to no number the document keeps %d bytes of boxes (named: %t), want some: %t",
+				handle, got, ok, keeps)
+		}
 	}
 }
 
