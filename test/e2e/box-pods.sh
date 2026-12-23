@@ -688,10 +688,16 @@ elif grep -q "exceeded quota" <<<"$out"; then
 else
   bad "the API server's refusal past the limit: $out"
 fi
-held() { said="$(engine_log_since "$closed_at" "has no room for another box now")"; [ -n "$said" ]; }
-if within 150 held; then
+# The engine reads the quota before a message starts a run, and logs the seat
+# whose message waits there with what the quota is short of.
+held_since() { # since: sets said to the engine's first line since then of a message the quota holds
+  said="$(engine_log_since "$1" '"msg":"sandbox_turn_waits_for_quota"')"
+  [ -n "$said" ]
+}
+show_held() { jq -r '"\(.msg) agent=\(.agent) short=\(.short)"' <<<"$said" | show; }
+if within 150 held_since "$closed_at"; then
   ok "the engine holds the seat's next run"
-  grep -oE 'sandbox: the boxes namespace [^"]*' <<<"$said" | show
+  show_held
 else
   bad "the engine held no run since $closed_at"
 fi
@@ -706,10 +712,9 @@ fi
 if within 150 condition_is BoxesOpen "False LimitExpired"; then
   ok "a limit nobody renews closes the boxes: BoxesOpen $(condition BoxesOpen)"
   expired_at="$(date -u +%FT%TZ)"
-  closed() { said="$(engine_log_since "$expired_at" "has no room for another box now")"; [ -n "$said" ]; }
-  if within 200 closed; then
+  if within 200 held_since "$expired_at"; then
     ok "the engine holds the run past the expired limit"
-    grep -oE 'sandbox: the boxes namespace [^"]*' <<<"$said" | show
+    show_held
   else
     bad "the engine held no run since $expired_at"
   fi

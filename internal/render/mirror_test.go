@@ -1611,6 +1611,11 @@ const (
 	// job's model answered, before it carries the round on. What it returns, the
 	// box it carries on in and the session it continues are as they were.
 	answeredLossRead = "v0.1.1-0.20261223075313-5a46a0b91306"
+	// quotaRoomRead is crewlet/crewlet#3198's engine, which reads the boxes' quota
+	// before a turn starts. (*KubeBoxes).start also notes what the cluster added to
+	// the pod it made, which the next reading counts a box by. The pod, its Secret
+	// and its claim are made as they were.
+	quotaRoomRead = "v0.1.1-0.20261223084657-05aab3f407d0"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2867,8 +2872,8 @@ var mirrored = []mirror{
 			"creates to; a home it keeps it claims before the pod, makes the pod the claim's one owner, neither " +
 			"controller nor blocking, and on a failed start disowns a taken claim or deletes a new one, which " +
 			"the box engine role's claim rights and the box pods policy's claim rules allow",
-		digest: "9370b5b35867e9d4cc6ccfaf33305e2737a3649bc3fbcbbe788f405cc6d46e97",
-		read:   keptHomesRead,
+		digest: "63c5b554c7b35b7e17ef028f54cce5211ebdba454ea7818207ae8f796388057e",
+		read:   quotaRoomRead,
 	},
 	{
 		file: kubeGo, name: "kubeBoxName",

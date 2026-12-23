@@ -63,7 +63,7 @@ other guard below is in place. The role:
 | `pods/exec` | `create` | every command, read and write in a box |
 | `secrets` | `create` | each box's Secret, which goes with its pod |
 | `pods.metrics.k8s.io` | `list` | each box's CPU and memory, which the engine counts |
-| `resourcequotas` | `list` | how much of the boxes' quota is taken, which the engine shows an admin |
+| `resourcequotas` | `list` | how much of the boxes' quota is taken, which [a run waits on](#quota-refusals-and-the-box-limit) and the engine shows an admin |
 | `persistentvolumeclaims` | `get`, `list`, `create`, `update`, `delete` | each conversation's [kept home](#kept-homes) |
 
 Nothing else: no `pods/attach`, `pods/portforward`,
@@ -749,10 +749,13 @@ reason, and its body the limit's ceilings and when their figures were read:
   notices of other writers, the most it takes; nor until the engine runs
   (`RuntimeReady`) or its record can be written.
 
-When the quota refuses a box, the engine holds the run, as for a provider
-that is not available, and tries again later: room comes back when a box
-ends, and a renewed limit reopens the boxes without a person. Kubernetes'
-quota is the enforcement; the notice is for the members alone.
+The engine reads the quota before a message starts a run, and one whose box
+the quota has no room for [waits on its agent's
+inbox](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#a-message-waits-for-room-in-the-boxes-quota):
+room comes back when a box ends, and a renewed limit reopens the boxes
+without a person. After ten minutes the engine raises its `box_quota_held`
+alarm. Kubernetes' quota is the enforcement; the notice is for the members
+alone.
 
 ## Withdrawal and deletion
 
