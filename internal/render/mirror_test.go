@@ -2254,7 +2254,7 @@ var mirrored = []mirror{
 	{
 		file: "internal/org/role.go", name: "DefaultMaxConcurrentRuns",
 		against: keptBoxesCopies,
-		decides: "a seat whose maxConcurrentRuns is unset holds two runs, each in a box of its own, at once",
+		decides: "a seat at Fixed whose maxConcurrentRuns is unset holds two runs, each in a box of its own, at once",
 		digest:  "fbe490f8a75bc52811944baeccd8450de318844ab6deb575fa3ea28934907210",
 		read:    keptBoxesRead,
 	},

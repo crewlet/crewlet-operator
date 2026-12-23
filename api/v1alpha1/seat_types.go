@@ -94,7 +94,7 @@ type SeatLLM struct {
 	Intake []LLMProviderReference `json:"intake,omitempty"`
 }
 
-// RunConcurrency is how a seat uses the room below its cap of executor runs.
+// RunConcurrency is how a seat takes on work beside the executor runs it has.
 // +kubebuilder:validation:Enum=Fixed;Auto
 type RunConcurrency string
 
@@ -142,7 +142,10 @@ type SeatSandbox struct {
 	HoldCheckSeconds int32 `json:"holdCheckSeconds,omitempty"`
 
 	// maxConcurrentRuns caps how many of the seat's executor runs hold it at
-	// once, at most one per conversation. Unset is two at once; below 1 is
+	// once, at most one per conversation. Unset is two at once with
+	// concurrency Fixed, and no fixed number with Auto, where its pod's room
+	// and what the seat decides hold it back: set a number there for what
+	// neither sees, as 1 for runs that share one test database. Below 1 is
 	// refused, since a seat that can hold no run could take no turn, so the
 	// zero value is "unset" and needs no pointer. Crewlet's
 	// `max_concurrent_runs`.
@@ -150,8 +153,8 @@ type SeatSandbox struct {
 	// +kubebuilder:validation:Minimum=1
 	MaxConcurrentRuns int32 `json:"maxConcurrentRuns,omitempty"`
 
-	// concurrency is how the seat uses the room below maxConcurrentRuns, for
-	// work related to none of its runs. Fixed starts another run whenever
+	// concurrency is how the seat takes on work related to none of the runs
+	// it has, up to maxConcurrentRuns. Fixed starts another run whenever
 	// there is room. Auto has the seat decide, while one of its runs works,
 	// whether to take each new piece of work on now or finish first, from
 	// what its runs work on and what is left of its token budgets and of its

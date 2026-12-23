@@ -358,7 +358,8 @@ Crewlet makes on the pod itself: the seats' executor runs it places in its
 whatever it installs and builds, and, for an OpenCode run, one at a time on
 the pod, the staging of a save of its session: the session's export and its
 gzip. A seat runs up to its `spec.sandbox.maxConcurrentRuns` such runs at
-once (two unless set), and a run parked on a person's question does not hold
+once (two unless set; with `concurrency: Auto` and none set, as many as it takes on
+and its pod has room for), and a run parked on a person's question does not hold
 its place: the seat runs on, and its next run gets a box of its own. So a pod
 holds a box for each run its agent seats have running, and one for each run
 parked on a question, kept with its processes stopped, and their memory,
@@ -409,7 +410,9 @@ Crewlet keeps it for its conversation's next turn (below).
   for each run the pod's agent seats may hold at once (their
   `maxConcurrentRuns` together, every seat of the data pods or of a Shared
   pool counted on each of its pods), at most 16 TiB, and 0, keeping no box,
-  below 5 GiB. Crewlet holds every node to one budget, so the document
+  below 5 GiB. It is 0 too where one of those seats has no such number
+  (`concurrency: Auto` with no `maxConcurrentRuns`), since no limit is then sure to
+  hold its runs: set one to keep boxes. Crewlet holds every node to one budget, so the document
   carries the least of the company's engine pods that run a seat. With both
   limits unset and every seat on the data pods, one seat keeps 10 GiB and two
   keep none: raise the limit to keep boxes for more, and give the node's disk

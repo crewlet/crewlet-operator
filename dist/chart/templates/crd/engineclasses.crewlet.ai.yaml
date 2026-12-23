@@ -1211,7 +1211,8 @@ spec:
                       itself for the executor runs it places there (its direct cell, under
                       Crewlet's providers.sandbox.local.state_dir): one for each run of an
                       agent seat of the pod, up to the Seat's maxConcurrentRuns (two unless
-                      set), and one for each run parked on a person's question, which frees
+                      set, and no fixed number for a Seat whose concurrency is Auto and that
+                      sets none), and one for each run parked on a person's question, which frees
                       its place for the seat's next run and keeps its box, its processes
                       stopped, until it resumes or its pause TTL expires (the Seat's
                       pauseTTLSeconds, else the Company's spec.sandbox.defaultPauseTTLSeconds,
@@ -1233,8 +1234,10 @@ spec:
                       the data pods ran on one. Crewlet holds every node to one budget, so it
                       is the least of the company's engine pods that run a seat, this one's
                       and seatPools.defaults.sandboxSizeLimit's; at most 16 TiB, and 0,
-                      keeping no box, below 5 GiB. With both limits unset and every seat on
-                      the data pods, one seat keeps 10 GiB and two keep none. The engine reads
+                      keeping no box, below 5 GiB or where one of those pods runs a Seat held
+                      to no number of runs, which no limit is sure to hold. With both limits
+                      unset and every seat on the data pods, one seat keeps 10 GiB and two
+                      keep none. The engine reads
                       the node's disk, not this limit, so the budget is what keeps its kept
                       boxes from evicting the pod; a run parked on a question shares it.
 
