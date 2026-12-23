@@ -293,7 +293,7 @@ the request term every client the engine builds is given (`RequestTerm` and
 `API.Client` in `internal/jsapi/jsapi.go`), where their caller set no
 deadline (`(*Leader).get`, `NewLeader`, `ask`,
 `askTimed`, the `askWith` both ask through, `page`, `sorted`,
-`(*Leader).SubjectsSince` and the
+`(*Leader).subjectsPage`, `(*Leader).SubjectsSince` and the
 `(*Leader).Subjects` that calls it in `internal/jsapi`,
 `keysUnder` in `internal/coord/kv/walk.go`, `(*Queue).budget` in
 `internal/queue/jetstream/budget.go`). Each such leader read is of a bucket
@@ -323,13 +323,16 @@ queue's connection (`(*Queue).DomainLog` in
 member's (`linkOf` in `internal/queue/jetstream/write.go`), so a data pod
 reads a record from its stream's leader. Each read of one key
 the windows count is one such leader read, of the key's newest message
-(`(*leaderReader).last` in `internal/coord/kv/walk.go` and `(*Leader).Last`
-in `internal/jsapi`), whether it reads the key's live value
+(`(*leaderReader).last`, or a create's first read, `lastIfNamed`, and the `newest`
+both read through in `internal/coord/kv/walk.go`, and `(*Leader).Last` and
+`LastIfNamed` in `internal/jsapi`). One that finds nothing asks the stream's subject
+index too, inside the same five seconds (`(*Leader).confirmed` and `(*Leader).within`).
+It counts the same whether it reads the key's live value
 (`(*FleetStore).get` in `internal/coord/kv/fleet.go`, `getLatest` and
 `(*leaderReader).live`), is a round of a create (`(*FleetStore).create`, and
 `createKey` in `internal/coord/kv/markers.go`) or is a listing's read back.
 Every write the windows count is read down to its bound too: the
-admission's, and each round of that create's before its read. Each is a
+admission's, and each round of that create's after its read. Each is a
 write of a settled bucket, its value held first to its key's class
 without a request (`settledBucket.carriedBack`), which only ever ends a
 write sooner, and given its budget's whole bound at once where its

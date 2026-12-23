@@ -1516,6 +1516,13 @@ const (
 	// run's standing or a waiting capture's head, and count what is long in it
 	// beside the value; a boot's writes hand them none.
 	harnessQueueRead = "v0.1.1-0.20261222150501-c4f46124e766"
+	// secondQuestionRead is crewlet/crewlet#3270's engine, read on its branch,
+	// where a server that can't open a file no longer makes a held record read as
+	// gone: a leader read that finds nothing asks the stream's subject index, and
+	// a create reads its key before it writes. A read and its second question end
+	// by the bound one read had (within, and a log's one ceiling), and a create is
+	// still at most eight rounds of a read and a write, so no window moves.
+	secondQuestionRead = "v0.1.1-0.20261223124101-e56cd8e8ce26"
 	// launchValuesRead is crewlet/crewlet#3129's engine, where a launch reads
 	// what its box is given once its waits are over, and no longer as its
 	// request is built: (*agentLauncher).launch hands the coordinator that read
@@ -4252,8 +4259,23 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a key's newest message is one leader read of its subject (Last), timed as its key's class says " +
 			"(leaderFor)",
-		digest: "3ffca3560b441339a32d51d87af0af241e3606365fa57171e98057cddfd61598",
-		read:   keyClassRead,
+		digest: "e274677908a33ad14a665113a3618f33889d8f63e0c4ee794ecd1c2236fb960d",
+		read:   secondQuestionRead,
+	},
+	{
+		file: walkGo, name: "(*leaderReader).lastIfNamed",
+		against: bootWindows,
+		decides: "a create's first read of its key is one leader read (LastIfNamed), timed as its key's class " +
+			"says (leaderFor)",
+		digest: "7dea585002fb5e20fc66e46fbaeffb2ca2b3189d0c6c2b8c74a25b3f9d214d7f",
+		read:   secondQuestionRead,
+	},
+	{
+		file: walkGo, name: "(*leaderReader).newest",
+		against: bootWindows,
+		decides: "a key's newest message is the one leader read it is handed, asked once",
+		digest:  "e897949f4e6352164cfd9b1c6801f5f498b141ba5062c3b1d6550f9595018a06",
+		read:    secondQuestionRead,
 	},
 	{
 		file: walkGo, name: "keysUnder",
@@ -4274,9 +4296,31 @@ var mirrored = []mirror{
 	{
 		file: jsapiLeaderGo, name: "(*Leader).Last",
 		against: bootWindows,
-		decides: "a subject's newest message is one leader read, through get",
-		digest:  "04a4497229210e557d517813166a097d48c082f725f297328f75798747c4a43e",
-		read:    clockSkewRead,
+		decides: "a subject's newest message is one leader read, through confirmed",
+		digest:  "594836a06052ae9399214c8f69fb27487ce56ec8bcd95801dea7e36d1db0b46c",
+		read:    secondQuestionRead,
+	},
+	{
+		file: jsapiLeaderGo, name: "(*Leader).LastIfNamed",
+		against: bootWindows,
+		decides: "a read that asks the index first asks it and the message within one read's bound",
+		digest:  "196f7087030452ac0ada0091f7285559b894899307553bd07d8c26f87d4e4006",
+		read:    secondQuestionRead,
+	},
+	{
+		file: jsapiLeaderGo, name: "(*Leader).confirmed",
+		against: bootWindows,
+		decides: "a leader read and the index it asks where it finds nothing share one read's bound",
+		digest:  "b6837ed8efe1949f0d3fc6c66caecff141d9b8e1e5c49521ebd9a6ab45e2c47e",
+		read:    secondQuestionRead,
+	},
+	{
+		file: jsapiLeaderGo, name: "(*Leader).within",
+		against: bootWindows,
+		decides: "a read on a context with no deadline is held to its reader's bound beside its arrival, however " +
+			"many requests it takes",
+		digest: "23422a72e857341486efeebac299c8b02cc7cda312128110e3fa013e19b5019c",
+		read:   secondQuestionRead,
 	},
 	{
 		file: jsapiLeaderGo, name: "NewLeader",
@@ -4380,10 +4424,16 @@ var mirrored = []mirror{
 	{
 		file: jsapiListingGo, name: "(*Leader).SubjectsSince",
 		against: bootWindows,
-		decides: "a listing of a stream's subjects asks its leader a page at a time, each page held to the " +
-			"reader's bound, the client's DefaultTimeout",
-		digest: "9cd77aeba124742c1eaaeced16b16deedbce62bd36d898a02ecabdcdecaede3c",
-		read:   subjectsSinceRead,
+		decides: "a listing of a stream's subjects asks its leader a page at a time (subjectsPage)",
+		digest:  "e15970dd3d422a22e4dc2555b23aed1deb22ed56d9c02dada1e97c26cbcda313",
+		read:    secondQuestionRead,
+	},
+	{
+		file: jsapiListingGo, name: "(*Leader).subjectsPage",
+		against: bootWindows,
+		decides: "a page of a stream's subjects is held to the reader's bound, the client's DefaultTimeout",
+		digest:  "e2a0a8b02777ae72887dc9add5c62f9ca7b57d6efaf546dfd5e438982152c5a3",
+		read:    secondQuestionRead,
 	},
 	{
 		file: hedgeGo, name: "ReadWith",
@@ -4429,13 +4479,15 @@ var mirrored = []mirror{
 	{
 		file: domainLogGo, name: "(*DomainLog).At",
 		against: bootWindows,
-		decides: "a log's record at a sequence is one read through ReadWith, on its caller's context, on the queue's " +
-			"timing grown by the arrival of the log's largest record (Timing.Arriving), its term and its ceiling, " +
-			"wherever the log reads nothing through its copies; across a leaf's link, a log opened to read through " +
-			"them probes the record's headers through a consumer and reads it from the leader, given that " +
-			"record's own arrival, or raw through a consumer on the leader's server, beside its crossing",
-		digest: "6ea31f42fcac5774c8f29fa752a8d89f88493a25ff2cdadbbfea0b03564906e1",
-		read:   arrivalRead,
+		decides: "a log's record at a sequence is read on its caller's context, on the queue's timing grown by the " +
+			"arrival of the log's largest record (Timing.Arriving), its term and its ceiling, which the leader's " +
+			"second read of one it did not find ends by too, wherever the log reads nothing through its copies; " +
+			"across a leaf's link, a log opened to read through them probes the record's headers through a consumer " +
+			"and reads it from the leader, given that record's own arrival, or raw through a consumer on the " +
+			"leader's server, beside its crossing, and probes again, inside the same ceiling, for one the leader " +
+			"did not find",
+		digest: "8a5fa25a28b6a3dc10f6c84e15ce43867c17850ab0e7f6307c91abe0b2bbe8ce",
+		read:   secondQuestionRead,
 	},
 	{
 		file: domainLogGo, name: "(*Queue).DomainLog",
@@ -4518,12 +4570,13 @@ var mirrored = []mirror{
 	{
 		file: "internal/coord/kv/markers.go", name: "createKey",
 		against: bootWindows,
-		decides: "each round of a create-only write is a settled update, carrying the header it is handed (none " +
-			"on a boot's write) in the message of its value, at the request term and, across a link, three " +
-			"crossings of its record, and a leader read at the request term; a value past what one key holds, " +
-			"refused before anything is sent, is returned at once as never sent, with no round after it",
-		digest: "c0fd602be83ace24a80f813fd185ecedbc35af6c05e7f69fd4509002c61922a4",
-		read:   harnessQueueRead,
+		decides: "each round of a create-only write is a leader read at the request term (lastIfNamed on the " +
+			"first, last after a refusal), then a settled update, carrying the header it is handed (none on a boot's " +
+			"write) in the message of its value, at the request term and, across a link, three crossings of its " +
+			"record; a value past what one key holds, refused before it is sent, is returned at once, with no round " +
+			"after it",
+		digest: "784856f75fa27c8a41a111ee90f2acb9f24c83195ab9650bea478c1ed5202ef9",
+		read:   secondQuestionRead,
 	},
 	{
 		file: settleGo, name: "settled",
