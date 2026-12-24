@@ -1678,6 +1678,12 @@ const (
 	// connection crosses a link, such a consumer is given longer before another is
 	// asked for beside it (jsapi.Across), inside the same bounds.
 	ownConsumerRead = "v0.1.1-0.20261224170906-9a8dc96ef3c6"
+	// refillCopiesRead is crewlet/crewlet#3326's engine, where a member whose copy of
+	// a stream lost messages takes it anew. The stream keeps one copy fewer
+	// meanwhile, and its metadata carries the count it goes back to. readBucket and
+	// the nats bucket's open go by that count, from the configuration they read
+	// anyway. They ask the broker nothing more, so no boot window moves.
+	refillCopiesRead = "v0.1.1-0.20261224191628-5614fcee1634"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3776,8 +3782,8 @@ var mirrored = []mirror{
 		file: "internal/coord/kv/kv.go", name: "readBucket",
 		against: bootWindows,
 		decides: "a bucket's facts are one read under ReadBack (Settle)",
-		digest:  "41c3355e0e9d382ae6e4996997b40b4dabb40d5bbb9d4ccd0d06caa18a242403",
-		read:    harnessQueueRead,
+		digest:  "be085d68b3450d16a43a4ef0ec53c0b9637b67116bd478329b2ea73060cd7c0a",
+		read:    refillCopiesRead,
 	},
 	{
 		file: "internal/engine/evicted.go", name: "(*stateLog).fleetGenerations",
@@ -4988,8 +4994,8 @@ var mirrored = []mirror{
 		file: natsObjGo, name: "open",
 		against: bootWindows,
 		decides: "the nats bucket is looked up, created and read back, then bound, under the window it is handed",
-		digest:  "54b1d21b8767d9991e4a65a23bb9b0c741883aee2cfdd4fe1bd6a1b025bdd41a",
-		read:    objectBuffersRead,
+		digest:  "c6f271ad42453967f8b94629f89e49512cba266d80b8d5a31b02f6787760b1c5",
+		read:    refillCopiesRead,
 	},
 	{
 		file: natsObjGo, name: "lookupBucket",
