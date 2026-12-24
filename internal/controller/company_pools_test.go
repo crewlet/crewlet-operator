@@ -417,7 +417,7 @@ var _ = Describe("Company seat pools", func() {
 		))
 		container := pod.Spec.Containers[0]
 		Expect(container.Image).To(Equal(engineImageV020), "the seat pods run the data pods' image")
-		Expect(container.Args).To(Equal([]string{"run", "-config", "/etc/crewlet/crewlet.yaml"}))
+		Expect(container.Args).To(Equal([]string{"engine", "-config", "/etc/crewlet/crewlet.yaml"}))
 		Expect(container.Ports).To(Equal([]corev1.ContainerPort{{Name: portName, ContainerPort: render.APIPort, Protocol: corev1.ProtocolTCP}}),
 			"a seat pod listens for its probes on the port its Tier A binds, and on nothing else")
 		Expect(container.LivenessProbe.HTTPGet.Path).To(Equal("/health"))

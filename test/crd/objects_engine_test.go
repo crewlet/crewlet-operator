@@ -314,7 +314,7 @@ func engineSendsToBucket(t *testing.T, class *v1.EngineClass, bucket *bucketServ
 
 	ctx, cancel := context.WithTimeout(t.Context(), objectStoreWait)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, enginetest.Binary(t), "run", "-config", file)
+	cmd := exec.CommandContext(ctx, enginetest.Binary(t), "engine", "-config", file)
 	cmd.Dir = dir
 	cmd.Env = []string{
 		"PATH=" + os.Getenv("PATH"), "HOME=" + dir, render.EnvNodeID + "=nimbus-data-0",
