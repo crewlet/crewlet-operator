@@ -142,11 +142,15 @@ Nothing else is installed for it; the cluster provides:
   nodes that run it. Where its `scheduling` adds tolerations, list them in
   `spec.boxPods.tolerations` too: the box pods policy admits only the
   class's;
-- a box image, by digest, that holds `sh`, `cat`, `dd`, `wc`, `mv`,
+- a box image, by digest: by default the box base image the operator
+  publishes with each build, `ghcr.io/crewlet/crewlet-operator/box`, which has
+  Node.js and npm and no harness, so a harness is installed in each box as it
+  starts or baked into an image built from it
+  ([The box base image](../reference/box-pods.md#the-box-base-image)). An
+  image of your own holds `sh`, `cat`, `dd`, `wc`, `mv`,
   `mkdir`, `rm`, `sleep`, `stat` (GNU coreutils' or BusyBox's) and the
-  seats' harnesses and runs as user 10001, as one built from the engine
-  image does: the engine runs every command in it over `pods/exec`, so
-  nothing of Crewlet goes in it;
+  seats' harnesses and runs as user 10001: the engine runs every command in
+  it over `pods/exec`, so nothing of Crewlet goes in it;
 - a CNI that enforces NetworkPolicy, and the cluster's pod, Service and node
   networks for the class's `networkPolicy.egress.exceptCIDRs`, which a box
   never reaches;
