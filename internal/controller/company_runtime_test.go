@@ -469,7 +469,7 @@ var _ = Describe("Company runtime", func() {
 
 		container := engine(sts)
 		Expect(container.Image).To(Equal(engineImageV020))
-		Expect(container.Args).To(Equal([]string{"run", "-config", "/etc/crewlet/crewlet.yaml"}))
+		Expect(container.Args).To(Equal([]string{"engine", "-config", "/etc/crewlet/crewlet.yaml"}))
 		Expect(*container.SecurityContext.AllowPrivilegeEscalation).To(BeFalse())
 		Expect(*container.SecurityContext.ReadOnlyRootFilesystem).To(BeTrue())
 		Expect(container.SecurityContext.Capabilities.Drop).To(Equal([]corev1.Capability{"ALL"}))

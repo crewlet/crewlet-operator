@@ -203,7 +203,7 @@ var _ = Describe("Company scheduled backups", func() {
 		get(sts, dataName)
 		pod := &corev1.Pod{
 			Namespace: namespace, Name: firstDataPod, Labels: sts.Spec.Template.Labels,
-			Spec: corev1.PodSpec{NodeName: node, Containers: []corev1.Container{{Name: "engine", Image: engineImageV020}}},
+			Spec: corev1.PodSpec{NodeName: node, Containers: []corev1.Container{{Name: engineContainer, Image: engineImageV020}}},
 		}
 		Expect(k8sClient.Create(ctx, pod)).To(Succeed())
 		pod.Status.Phase = phase

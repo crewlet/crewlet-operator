@@ -32,6 +32,10 @@ import (
 const (
 	// engineContainer is the name of the engine's container in a data pod.
 	engineContainer = "engine"
+	// engineCommand has the crewlet binary run the engine by itself, not
+	// `run`: that one starts it below a parent process whose work is to
+	// start it again, which the kubelet does here.
+	engineCommand = "engine"
 	// configDir is where the bootstrap Secret's crewlet.yaml is mounted,
 	// from the volume configVolumeName.
 	configDir = render.ConfigDir
@@ -898,7 +902,7 @@ func engineContainerBase(
 		WithImage(image).
 		// The image's entrypoint is the crewlet binary under an init
 		// process; these are its arguments.
-		WithArgs("run", configFlag, configDir+"/"+configFile).
+		WithArgs(engineCommand, configFlag, configDir+"/"+configFile).
 		WithEnv(env...).
 		WithSecurityContext(corev1ac.SecurityContext().
 			WithRunAsNonRoot(true).

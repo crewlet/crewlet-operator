@@ -394,7 +394,7 @@ func WithOperate(sources ...string) Option {
 }
 
 // WithCompany seeds the engine with document as its first company revision
-// (`crewlet run -company`), and makes Start wait until the engine is ready,
+// (`crewlet engine -company`), and makes Start wait until the engine is ready,
 // which is when that revision has been applied. Without it the engine starts
 // with no company, and Start waits only until its API answers.
 func WithCompany(document []byte) Option {
@@ -434,7 +434,7 @@ func Start(t T, opts ...Option) *Engine {
 		Dir:           dir,
 		LogPath:       filepath.Join(dir, "crewlet.log"),
 	}
-	args := []string{"run", "-config", filepath.Join(dir, "crewlet.yaml")}
+	args := []string{"engine", "-config", filepath.Join(dir, "crewlet.yaml")}
 	if o.company != nil {
 		company := filepath.Join(dir, "seed.company.yaml")
 		writeFile(t, company, o.company)
