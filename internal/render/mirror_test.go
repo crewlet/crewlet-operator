@@ -1628,15 +1628,12 @@ const (
 	// older one, for each log re-anchored since. dataPodJoinSeconds says why it
 	// is not counted. So no window moves.
 	ownReanchorRead = "v0.1.1-0.20261223141025-8d3bed416954"
-	// stoppedLaunchRead is crewlet/crewlet#3294's engine, read at its merge
-	// (b75aca9247). (*agentLauncher).launch moves by one value: a stop that
-	// came before the launch's job was recorded is no longer called the run's
-	// own, so the turn's frame settles its claim. Since crewlet/crewlet#3257
-	// the read of the seat's harness memory is also told the project the turn
-	// works on (workOf), which orders the lines of Claude Code's index as the
-	// box gets it, a long one in two files. Nothing the operator renders
-	// follows from either.
-	stoppedLaunchRead = "v0.1.1-0.20261224060605-b75aca924760"
+	// meetWordsRead is crewlet/crewlet#3394's engine. (*agentLauncher).launch
+	// also puts on the run's record which messages of its meets no step of the
+	// last job read, which the new job's brief tells, and reports each read once
+	// the job has started. The box, what it is handed and the sign-in are as they
+	// were, and nothing the operator renders follows from it.
+	meetWordsRead = "v0.1.1-0.20261224154404-90a6ee032ce2"
 	// personDevicesRead is crewlet/crewlet#3316's engine, read on main
 	// (66f53fbc82), where the browsers a person is told on are kept in the
 	// positions register. startCore builds what keeps them, which asks nothing
@@ -2762,8 +2759,8 @@ var mirrored = []mirror{
 			"in repositories' own config for the member's harness (unread where the read fails, so it loads none), " +
 			"hands it the entry's workflows, and names a Copilot run its repositories' GitHub mirrors (none for one " +
 			"the seat may not read)",
-		digest: "64b96ee046b07377e3dc574b15fc88a1599daca846ead59a3e234745d42c90cb",
-		read:   stoppedLaunchRead,
+		digest: "435fe8e49fbf2501cfc1e6e6a2929b2227aafdb4e83f21328923ee7cff6d3eb9",
+		read:   meetWordsRead,
 	},
 	{
 		file: launchValuesGo, name: "(*Engine).launchGiven",
