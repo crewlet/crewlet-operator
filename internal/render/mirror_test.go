@@ -1661,6 +1661,12 @@ const (
 	// 1341 s. The positions register gains the class of what each person has
 	// been told, a small value no boot reads.
 	peopleToldRead = "v0.1.1-0.20261223194702-63a1988b168e"
+	// leaderlessInfoRead is crewlet/crewlet#3370's engine, read on its branch,
+	// where a page of a stream's subjects that a member answered with no leader
+	// is refused with the code any other leaderless refusal carries. A page is
+	// held to the bound it had, and the key index a boot reads still fails on
+	// that answer at once, so no window moves.
+	leaderlessInfoRead = "v0.1.1-0.20261224080400-4c881602add1"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -4484,8 +4490,8 @@ var mirrored = []mirror{
 		file: jsapiListingGo, name: "(*Leader).subjectsPage",
 		against: bootWindows,
 		decides: "a page of a stream's subjects is held to the reader's bound, the client's DefaultTimeout",
-		digest:  "e2a0a8b02777ae72887dc9add5c62f9ca7b57d6efaf546dfd5e438982152c5a3",
-		read:    secondQuestionRead,
+		digest:  "f6d4f7434de85bcb536500b1b4df6927d030bbedfc4e4ccee8ec4a80af341e1d",
+		read:    leaderlessInfoRead,
 	},
 	{
 		file: hedgeGo, name: "ReadWith",
