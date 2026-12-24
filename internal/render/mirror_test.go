@@ -1589,11 +1589,6 @@ const (
 	// purpose label's two values, which that reading counts boxes by, and labels
 	// every box pod as it did.
 	boxUseRead = "v0.1.1-0.20261223010234-d64eeba27c76"
-	// answeredLossRead is crewlet/crewlet#3222's engine, where
-	// (*Coordinator).carryOnLost also records on the run's row whether a lost
-	// job's model answered, before it carries the round on. What it returns, the
-	// box it carries on in and the session it continues are as they were.
-	answeredLossRead = "v0.1.1-0.20261223075313-5a46a0b91306"
 	// newestLeaseRead is crewlet/crewlet#3016's engine, read at its merge
 	// (a024cdb564), where a kept home goes to the launch of its seat's newest
 	// lease:
@@ -1638,15 +1633,12 @@ const (
 	// subjects (subjectsPage) judges its answer in a function the new read shares, by
 	// the same rules, a member that knows no leader among them, and the same bound.
 	lostRecordRead = "v0.1.1-0.20261224172348-05bd3de72f70"
-	// stoppedLaunchRead is crewlet/crewlet#3294's engine, read at its merge
-	// (b75aca9247). (*agentLauncher).launch moves by one value: a stop that
-	// came before the launch's job was recorded is no longer called the run's
-	// own, so the turn's frame settles its claim. Since crewlet/crewlet#3257
-	// the read of the seat's harness memory is also told the project the turn
-	// works on (workOf), which orders the lines of Claude Code's index as the
-	// box gets it, a long one in two files. Nothing the operator renders
-	// follows from either.
-	stoppedLaunchRead = "v0.1.1-0.20261224060605-b75aca924760"
+	// meetWordsRead is crewlet/crewlet#3394's engine. (*agentLauncher).launch
+	// also puts on the run's record which messages of its meets no step of the
+	// last job read, which the new job's brief tells, and reports each read once
+	// the job has started. The box, what it is handed and the sign-in are as they
+	// were, and nothing the operator renders follows from it.
+	meetWordsRead = "v0.1.1-0.20261224154404-90a6ee032ce2"
 	// personDevicesRead is crewlet/crewlet#3316's engine, read on main
 	// (66f53fbc82), where the browsers a person is told on are kept in the
 	// positions register. startCore builds what keeps them, which asks nothing
@@ -1670,6 +1662,11 @@ const (
 	// 1341 s. The positions register gains the class of what each person has
 	// been told, a small value no boot reads.
 	peopleToldRead = "v0.1.1-0.20261223194702-63a1988b168e"
+	// readSpendRead is crewlet/crewlet#3390's engine, where a job's record keeps
+	// what a collection read it had spent. (*Coordinator).carryOnLost states that
+	// for a lost job whose box it cannot read, in place of an unknown spend. The
+	// box the round goes on in and the session it continues are as they were.
+	readSpendRead = "v0.1.1-0.20261224141823-925c0f3d16b1"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2766,8 +2763,8 @@ var mirrored = []mirror{
 			"in repositories' own config for the member's harness (unread where the read fails, so it loads none), " +
 			"hands it the entry's workflows, and names a Copilot run its repositories' GitHub mirrors (none for one " +
 			"the seat may not read)",
-		digest: "64b96ee046b07377e3dc574b15fc88a1599daca846ead59a3e234745d42c90cb",
-		read:   stoppedLaunchRead,
+		digest: "435fe8e49fbf2501cfc1e6e6a2929b2227aafdb4e83f21328923ee7cff6d3eb9",
+		read:   meetWordsRead,
 	},
 	{
 		file: launchValuesGo, name: "(*Engine).launchGiven",
@@ -3043,8 +3040,8 @@ var mirrored = []mirror{
 		file: "internal/sandbox/lost.go", name: "(*Coordinator).carryOnLost",
 		against: directRunEnds,
 		decides: "a job lost with its host is never collected as the run's result: what it spent is read off its " +
-			"box where the box is left and its pod can read it, else its launch is published with its spend " +
-			"unknown, and the seat's turn resumes, with what this " +
+			"box where the box is left and its pod can read it, else it is what an earlier read of the job " +
+			"found, or unknown where there was none, and the seat's turn resumes, with what this " +
 			"returns, to carry its round on, in the kept box after its engine restarted — continuing the lost " +
 			"job's own session there where Crewlet kept it — and in a fresh box where the box went with its pod " +
 			"or its node, or is left on a pod that could not read the run's record off the coordination store " +
@@ -3052,8 +3049,8 @@ var mirrored = []mirror{
 			"of a job as it worked or as its pod drained, where it saved one, else the session the " +
 			"turn's conversation's last turn left where the turn has kept none of its own and its first launch " +
 			"was handed one, and a fresh session otherwise",
-		digest: "107c1ad84ad952931b4de1438fbfcead3a0742d5718b491eaacd91d4c4d24e4a",
-		read:   answeredLossRead,
+		digest: "6fd7366d63c6875a4ebfb9c152f9f0ad7ecb3250126c2f5b9d5393226a565ad1",
+		read:   readSpendRead,
 	},
 	{
 		file: "internal/sandbox/lost.go", name: "MaxRoundLosses",
