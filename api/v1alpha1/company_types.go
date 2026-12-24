@@ -84,13 +84,6 @@ type KnowledgeSettings struct {
 	// +kubebuilder:validation:MaxLength=10
 	// +kubebuilder:validation:Pattern=`^[A-Z][A-Z0-9]{1,9}$`
 	RootSpace string `json:"rootSpace,omitempty"`
-
-	// vectors fuses semantic recall into knowledge and work search; false
-	// also stops embedding the corpus. Unset is on exactly when the company
-	// has an embeddings provider; true requires one (spec.embeddings).
-	// Crewlet's `vectors`.
-	// +optional
-	Vectors *bool `json:"vectors,omitempty"`
 }
 
 // InboxSettings is the company's policy over a person's inbox: the notices
@@ -585,87 +578,6 @@ const (
 	// AnswerFormatTLDR opens with a one-line TL;DR.
 	AnswerFormatTLDR AnswerFormat = "TLDR"
 )
-
-// EmbeddingProviderType is which embeddings API a company uses. It maps onto
-// Crewlet's providers.embeddings.type (OpenAI is `openai`, OpenAICompatible
-// is `openai-compatible`).
-// +kubebuilder:validation:Enum=OpenAI;OpenAICompatible
-type EmbeddingProviderType string
-
-// The embedding provider types.
-const (
-	// EmbeddingProviderOpenAI is OpenAI's embeddings API.
-	EmbeddingProviderOpenAI EmbeddingProviderType = "OpenAI"
-	// EmbeddingProviderOpenAICompatible is any endpoint that speaks it.
-	EmbeddingProviderOpenAICompatible EmbeddingProviderType = "OpenAICompatible"
-)
-
-// EmbeddingSettings is the provider a company computes vectors with, for
-// semantic knowledge search and for recall of a seat's memory. Each field maps
-// onto the same-named field of Crewlet's providers.embeddings.
-// +kubebuilder:validation:XValidation:rule="self.type != 'OpenAICompatible' || has(self.baseURL)",message="baseURL is required for type OpenAICompatible"
-// +kubebuilder:validation:XValidation:rule="self.type != 'OpenAI' || has(self.apiKeySecretRef)",message="apiKeySecretRef is required for type OpenAI"
-type EmbeddingSettings struct {
-	// type is which embeddings API the provider speaks.
-	// +optional
-	// +default="OpenAI"
-	Type EmbeddingProviderType `json:"type,omitempty"`
-
-	// model is the embedding model id. Crewlet's `model`. Crewlet trims it of
-	// white space and refuses an embeddings provider with nothing left, as
-	// naming no model.
-	// +required
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=256
-	// +kubebuilder:validation:XValidation:rule="self.trim().size() > 0",message="model may not be white space alone: Crewlet trims it, and refuses an embeddings provider that names no model"
-	// +kubebuilder:validation:XValidation:rule="!self.matches('[$][{][A-Za-z_][A-Za-z0-9_]*[}]')",message="model may not hold a ${NAME} reference: the operator refuses every one it did not write, since in many fields the engine resolves one from its own secret store and environment, which hold credentials that are not this object's to name"
-	Model string `json:"model,omitempty"`
-
-	// apiKeySecretRef is the Secret key holding the API key. Crewlet's
-	// `api_key`, a credential position. Required for type OpenAI: Crewlet
-	// reads OPENAI_API_KEY from the environment when it is unset, and the
-	// engine's environment never carries one (see spec.runtime.env). An
-	// OpenAICompatible endpoint that needs no key may omit it.
-	// +optional
-	APIKeySecretRef SecretKeyReference `json:"apiKeySecretRef,omitzero"`
-
-	// baseURL is the endpoint of an OpenAI-compatible service. Crewlet's
-	// `base_url`.
-	// +optional
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=2048
-	// +kubebuilder:validation:XValidation:rule="isURL(self) && url(self).getScheme() in ['http', 'https']",message="baseURL must be an absolute http or https URL"
-	// +kubebuilder:validation:XValidation:rule="!self.matches('^[^:/?#]+://[^/?#]*@')",message="baseURL may not hold a user name or password: a credential is named through a Secret, never written into an address"
-	// +kubebuilder:validation:XValidation:rule="!self.matches('[$][{][A-Za-z_][A-Za-z0-9_]*[}]')",message="baseURL may not hold a ${NAME} reference: the operator refuses every one it did not write, since in many fields the engine resolves one from its own secret store and environment, which hold credentials that are not this object's to name"
-	BaseURL string `json:"baseURL,omitempty"`
-
-	// dimensions is the vector width. Unset takes the model's own width,
-	// which Crewlet knows for the models it names; any other model needs it
-	// stated, and it must match what the model produces.
-	// +optional
-	// +kubebuilder:validation:Minimum=64
-	// +kubebuilder:validation:Maximum=4096
-	Dimensions int32 `json:"dimensions,omitempty"`
-
-	// maxInputTokens is the most tokens one input may hold. Unset takes the
-	// model's documented window; it may only lower it.
-	// +optional
-	// +kubebuilder:validation:Minimum=1
-	MaxInputTokens int32 `json:"maxInputTokens,omitempty"`
-
-	// maxBatchInputs is the most inputs one request may carry. Unset takes
-	// the model's documented limit; it may only lower it.
-	// +optional
-	// +kubebuilder:validation:Minimum=1
-	MaxBatchInputs int32 `json:"maxBatchInputs,omitempty"`
-
-	// maxBatchTokens is the most tokens one request may carry, summed over
-	// its inputs. Unset takes the model's documented limit; it may only
-	// lower it.
-	// +optional
-	// +kubebuilder:validation:Minimum=1
-	MaxBatchTokens int32 `json:"maxBatchTokens,omitempty"`
-}
 
 // SandboxFile is a file written into a seat's executor box before its
 // commands run. Its content is a credential position in Crewlet (it typically
@@ -1269,11 +1181,11 @@ type CompanyRuntime struct {
 	// and one a seat's executor run reads in the Seat's spec.sandbox.env.
 	//
 	// Names starting with CREWLET_ or OTEL_ are the operator's own.
-	// ANTHROPIC_API_KEY and OPENAI_API_KEY are refused too: Crewlet reads them
-	// as the key of a model provider in auth mode api-key, or an embeddings
-	// provider, that names none, so a value here would be a credential outside
-	// the engine's secret store; give the provider its key with
-	// auth.apiKeySecretRef or apiKeySecretRef.
+	// ANTHROPIC_API_KEY and OPENAI_API_KEY are refused too: each is a model
+	// provider's key, and a value here would be a credential outside the
+	// engine's secret store, the first of them read as the key of a ClaudeCode
+	// provider in auth mode api-key that names none; give the provider its key
+	// with auth.apiKeySecretRef.
 	// +optional
 	// +listType=map
 	// +listMapKey=name
@@ -1378,7 +1290,6 @@ type CompanyObjects struct {
 // of its document. Its units, seats, model providers, tool servers and
 // integrations are objects of their own that name the Company in their
 // spec.companyRef.
-// +kubebuilder:validation:XValidation:rule="!has(self.knowledge) || !has(self.knowledge.vectors) || !self.knowledge.vectors || has(self.embeddings)",message="knowledge.vectors needs spec.embeddings: there is nothing to compute an embedding with"
 // +kubebuilder:validation:XValidation:rule="!has(oldSelf.exposure) || !has(oldSelf.exposure.publicBaseURL) || (has(self.exposure) && has(self.exposure.publicBaseURL))",message="exposure.publicBaseURL cannot be removed once set: vendors keep every webhook address the engine built on it",fieldPath=".exposure.publicBaseURL"
 type CompanySpec struct {
 	// engineClassName is the EngineClass the company runs with. Unset uses
@@ -1535,11 +1446,6 @@ type CompanySpec struct {
 	// set. Crewlet's `assistant`.
 	// +optional
 	Assistant CompanyAssistant `json:"assistant,omitzero"`
-
-	// embeddings is the provider vectors are computed with. Unset leaves
-	// search keyword-only. Crewlet's providers.embeddings.
-	// +optional
-	Embeddings EmbeddingSettings `json:"embeddings,omitzero"`
 
 	// sandbox tunes the boxes the company's agent seats' executors run in,
 	// on the engine pods that hold the seats. Unset takes Crewlet's defaults:

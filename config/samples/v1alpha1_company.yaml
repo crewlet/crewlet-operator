@@ -32,12 +32,6 @@ spec:
     # The class's platform-claude model, which the seat ana's reviewer
     # runs on, is offered only to companies that opt in.
     usePlatformProviders: true
-  embeddings:
-    type: OpenAI
-    model: text-embedding-3-large
-    apiKeySecretRef:
-      name: nimbus-openai
-      key: apiKey
   # Every agent seat's executor is its harness's own run in a box on the
   # engine pod that holds the seat.
   sandbox:

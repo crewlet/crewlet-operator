@@ -50,10 +50,6 @@ policies:
 - Communicate decisions in writing.
 - Never push directly to the default branch.
 providers:
-  embeddings:
-    api_key: ${K8S_NIMBUS_OPENAI_API_KEY_YACPCD23WGRQ}
-    model: text-embedding-3-large
-    type: openai
   llm:
     anthropic:
       auth:

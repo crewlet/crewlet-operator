@@ -84,17 +84,6 @@ func chatBackend(b v1alpha1.ChatBackend) string {
 	return ""
 }
 
-func embeddingProviderType(t v1alpha1.EmbeddingProviderType) string {
-	switch t {
-	case v1alpha1.EmbeddingProviderOpenAI, "":
-		// An unset type is the API's default, OpenAI.
-		return "openai"
-	case v1alpha1.EmbeddingProviderOpenAICompatible:
-		return "openai-compatible"
-	}
-	return ""
-}
-
 // llmFleetStrategy leaves an unset strategy out, which Crewlet reads as
 // balanced, so the document matches what GET /config serves.
 func llmFleetStrategy(s v1alpha1.LLMFleetStrategy) string {

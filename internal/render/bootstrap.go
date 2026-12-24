@@ -666,7 +666,7 @@ const (
 )
 
 // What a fresh node of Crewlet reserves on its event stream before it boots
-// (its engine.BrokerFloorFor): its fourteen state logs' ceilings at their
+// (its engine.BrokerFloorFor): its thirteen state logs' ceilings at their
 // floors, Gitlet's code log among them, which every node reserves whether
 // or not the company hosts code, and, with the objects in the stream's own
 // bucket, that bucket beside them at a quarter of the stream. Crewlet
@@ -677,8 +677,8 @@ const (
 // TestStreamFloorFiguresAreTheEngines holds every hand-written comment and
 // page that quotes one to these.
 const (
-	freshNodeLogsFloor   int64 = 9462349824
-	freshNodeBucketFloor int64 = 12616466431
+	freshNodeLogsFloor   int64 = 8388608000
+	freshNodeBucketFloor int64 = 11184810666
 )
 
 // freshNodeFloor is what a fresh node of class reserves on its stream: its
@@ -695,8 +695,8 @@ func freshNodeFloor(class *v1alpha1.EngineClass) int64 {
 // leastDataVolume is the least data volume, in whole gibibytes, whose share
 // (streamShare) holds floor: four quarters of the floor's three, a quarter
 // rounded up since the share is taken in whole quarters, then the gibibyte
-// rounded up. For freshNodeLogsFloor it is 12Gi and for freshNodeBucketFloor
-// 16Gi, the EngineClass's floors on data.storage.size, which
+// rounded up. For freshNodeLogsFloor it is 11Gi and for freshNodeBucketFloor
+// 14Gi, the EngineClass's floors on data.storage.size, which
 // TestContractStreamFloor holds to it.
 func leastDataVolume(floor int64) resource.Quantity {
 	volume := (floor + streamShareNumerator - 1) / streamShareNumerator * streamShareDenominator

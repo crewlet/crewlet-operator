@@ -21,7 +21,6 @@ spec:
     scope: [ENG, OPS]
     skillsContainer: ""
     rootSpace: ACME
-    vectors: false
   inbox:
     retentionSeconds: 7776000
   signIn:

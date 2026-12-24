@@ -11,8 +11,8 @@ go 1.26.0
 toolchain go1.27.5
 
 require (
-	k8s.io/api v0.37.3
-	k8s.io/apimachinery v0.37.3
+	k8s.io/api v0.37.4
+	k8s.io/apimachinery v0.37.4
 )
 
 require (

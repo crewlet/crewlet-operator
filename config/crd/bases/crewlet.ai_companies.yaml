@@ -442,115 +442,6 @@ spec:
                         type: boolean
                     type: object
                 type: object
-              embeddings:
-                description: |-
-                  embeddings is the provider vectors are computed with. Unset leaves
-                  search keyword-only. Crewlet's providers.embeddings.
-                properties:
-                  apiKeySecretRef:
-                    description: |-
-                      apiKeySecretRef is the Secret key holding the API key. Crewlet's
-                      `api_key`, a credential position. Required for type OpenAI: Crewlet
-                      reads OPENAI_API_KEY from the environment when it is unset, and the
-                      engine's environment never carries one (see spec.runtime.env). An
-                      OpenAICompatible endpoint that needs no key may omit it.
-                    properties:
-                      key:
-                        description: key is the key within the Secret's data.
-                        maxLength: 253
-                        minLength: 1
-                        pattern: ^[-._a-zA-Z0-9]+$
-                        type: string
-                      name:
-                        description: name is the metadata.name of the Secret.
-                        maxLength: 253
-                        minLength: 1
-                        type: string
-                    required:
-                    - key
-                    - name
-                    type: object
-                  baseURL:
-                    description: |-
-                      baseURL is the endpoint of an OpenAI-compatible service. Crewlet's
-                      `base_url`.
-                    maxLength: 2048
-                    minLength: 1
-                    type: string
-                    x-kubernetes-validations:
-                    - message: baseURL must be an absolute http or https URL
-                      rule: isURL(self) && url(self).getScheme() in ['http', 'https']
-                    - message: 'baseURL may not hold a user name or password: a credential
-                        is named through a Secret, never written into an address'
-                      rule: '!self.matches(''^[^:/?#]+://[^/?#]*@'')'
-                    - message: 'baseURL may not hold a ${NAME} reference: the operator
-                        refuses every one it did not write, since in many fields the
-                        engine resolves one from its own secret store and environment,
-                        which hold credentials that are not this object''s to name'
-                      rule: '!self.matches(''[$][{][A-Za-z_][A-Za-z0-9_]*[}]'')'
-                  dimensions:
-                    description: |-
-                      dimensions is the vector width. Unset takes the model's own width,
-                      which Crewlet knows for the models it names; any other model needs it
-                      stated, and it must match what the model produces.
-                    format: int32
-                    maximum: 4096
-                    minimum: 64
-                    type: integer
-                  maxBatchInputs:
-                    description: |-
-                      maxBatchInputs is the most inputs one request may carry. Unset takes
-                      the model's documented limit; it may only lower it.
-                    format: int32
-                    minimum: 1
-                    type: integer
-                  maxBatchTokens:
-                    description: |-
-                      maxBatchTokens is the most tokens one request may carry, summed over
-                      its inputs. Unset takes the model's documented limit; it may only
-                      lower it.
-                    format: int32
-                    minimum: 1
-                    type: integer
-                  maxInputTokens:
-                    description: |-
-                      maxInputTokens is the most tokens one input may hold. Unset takes the
-                      model's documented window; it may only lower it.
-                    format: int32
-                    minimum: 1
-                    type: integer
-                  model:
-                    description: |-
-                      model is the embedding model id. Crewlet's `model`. Crewlet trims it of
-                      white space and refuses an embeddings provider with nothing left, as
-                      naming no model.
-                    maxLength: 256
-                    minLength: 1
-                    type: string
-                    x-kubernetes-validations:
-                    - message: 'model may not be white space alone: Crewlet trims
-                        it, and refuses an embeddings provider that names no model'
-                      rule: self.trim().size() > 0
-                    - message: 'model may not hold a ${NAME} reference: the operator
-                        refuses every one it did not write, since in many fields the
-                        engine resolves one from its own secret store and environment,
-                        which hold credentials that are not this object''s to name'
-                      rule: '!self.matches(''[$][{][A-Za-z_][A-Za-z0-9_]*[}]'')'
-                  type:
-                    default: OpenAI
-                    description: type is which embeddings API the provider speaks.
-                    enum:
-                    - OpenAI
-                    - OpenAICompatible
-                    type: string
-                required:
-                - model
-                type: object
-                x-kubernetes-validations:
-                - message: baseURL is required for type OpenAICompatible
-                  rule: self.type != 'OpenAICompatible' || has(self.baseURL)
-                - message: apiKeySecretRef is required for type OpenAI
-                  rule: self.type != 'OpenAI' || has(self.apiKeySecretRef)
               engineBackup:
                 description: |-
                   engineBackup is the company's own access to the bucket its class has its
@@ -1009,13 +900,6 @@ spec:
                         an upper-case letter followed by 1 to 9 upper-case letters
                         or digits'
                       rule: self == '' || self.matches('^[A-Z][A-Z0-9]{1,9}$')
-                  vectors:
-                    description: |-
-                      vectors fuses semantic recall into knowledge and work search; false
-                      also stops embedding the corpus. Unset is on exactly when the company
-                      has an embeddings provider; true requires one (spec.embeddings).
-                      Crewlet's `vectors`.
-                    type: boolean
                 type: object
               llm:
                 description: llm is how the company chooses among its model providers.
@@ -1391,11 +1275,11 @@ spec:
                       and one a seat's executor run reads in the Seat's spec.sandbox.env.
 
                       Names starting with CREWLET_ or OTEL_ are the operator's own.
-                      ANTHROPIC_API_KEY and OPENAI_API_KEY are refused too: Crewlet reads them
-                      as the key of a model provider in auth mode api-key, or an embeddings
-                      provider, that names none, so a value here would be a credential outside
-                      the engine's secret store; give the provider its key with
-                      auth.apiKeySecretRef or apiKeySecretRef.
+                      ANTHROPIC_API_KEY and OPENAI_API_KEY are refused too: each is a model
+                      provider's key, and a value here would be a credential outside the
+                      engine's secret store, the first of them read as the key of a ClaudeCode
+                      provider in auth mode api-key that names none; give the provider its key
+                      with auth.apiKeySecretRef.
                     items:
                       description: |-
                         EnvVar is an environment variable set on the engine's pods. Unlike
@@ -2150,10 +2034,6 @@ spec:
             - companyName
             type: object
             x-kubernetes-validations:
-            - message: 'knowledge.vectors needs spec.embeddings: there is nothing
-                to compute an embedding with'
-              rule: '!has(self.knowledge) || !has(self.knowledge.vectors) || !self.knowledge.vectors
-                || has(self.embeddings)'
             - fieldPath: .exposure.publicBaseURL
               message: 'exposure.publicBaseURL cannot be removed once set: vendors
                 keep every webhook address the engine built on it'

@@ -625,7 +625,7 @@ func TestAttributeFindsTheInnermostObject(t *testing.T) {
 	}{
 		{keyName, company},
 		{"turn_engine.max_iterations", company},
-		{"providers.embeddings.model", company},
+		{"providers.sandbox.host_grace_seconds", company},
 		{"providers.llm_order[1]", company},
 		{"knowledge.backend", company},
 		{"providers.llm.anthropic.auth.api_key", ObjectRef{KindLLMProvider, "anthropic"}},

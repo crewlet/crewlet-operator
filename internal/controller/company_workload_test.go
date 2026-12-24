@@ -29,7 +29,7 @@ import (
 // server's ratcheting keeps, gives way to them.
 func TestDataPodStartupSeconds(t *testing.T) {
 	t.Parallel()
-	const nats, s3 = 1973, 2113
+	const nats, s3 = 1938, 2078
 	// day is the most GiB whose recovery and the boot's bounds fit in a day.
 	const day = (maxStartupSeconds - nats) / 6
 	classWith := func(seconds int32, backend crewletaiv1alpha1.ObjectBackend) *crewletaiv1alpha1.EngineClass {
@@ -47,9 +47,9 @@ func TestDataPodStartupSeconds(t *testing.T) {
 	}{
 		{"a volume of no size", unset, "0", nats},
 		{"a quantity below zero, which no claim has", unset, "-2Gi", nats},
-		{"the smallest volume", unset, "16Gi", nats + 16*6},
-		{"the smallest volume, objects on the stream", classWith(0, crewletaiv1alpha1.ObjectBackendNATS), "16Gi", nats + 16*6},
-		{"the smallest volume, objects in S3", classWith(0, crewletaiv1alpha1.ObjectBackendS3), "12Gi", s3 + 12*6},
+		{"the smallest volume", unset, "14Gi", nats + 14*6},
+		{"the smallest volume, objects on the stream", classWith(0, crewletaiv1alpha1.ObjectBackendNATS), "14Gi", nats + 14*6},
+		{"the smallest volume, objects in S3", classWith(0, crewletaiv1alpha1.ObjectBackendS3), "11Gi", s3 + 11*6},
 		{"a volume of no size, objects in S3", classWith(0, crewletaiv1alpha1.ObjectBackendS3), "0", s3},
 		{"a volume of whole GiB", unset, "100Gi", nats + 100*6},
 		{"a part of a GiB counts as one", unset, "10737418241", nats + 11*6},
@@ -112,7 +112,7 @@ func TestDataPodBootCountsTheEnginesStateLogs(t *testing.T) {
 // of a period more.
 func TestStartupFailureThreshold(t *testing.T) {
 	t.Parallel()
-	for _, seconds := range []int32{1259, 1316, 1647, 1648, 1650, 1651, 1742, 1743, 1787, 1882, 1274, 1331, 1852, 1992, 1893, 2033, 1922, 2062, 1963, 2103, 1973, 2113, 1284, 1341, maxStartupSeconds - 1, maxStartupSeconds} {
+	for _, seconds := range []int32{1259, 1316, 1647, 1648, 1650, 1651, 1742, 1743, 1787, 1882, 1274, 1331, 1852, 1992, 1893, 2033, 1922, 2062, 1963, 2103, 1973, 2113, 1938, 2078, 1284, 1341, maxStartupSeconds - 1, maxStartupSeconds} {
 		threshold := startupFailureThreshold(seconds)
 		if window := (threshold - 1) * probePeriodSeconds; window < seconds || window >= seconds+probePeriodSeconds {
 			t.Errorf("startupFailureThreshold(%d) = %d, a window of %ds after the first probe", seconds, threshold, window)
@@ -215,8 +215,8 @@ func TestAVolumeUnderTheFloorNamesWhatToGrow(t *testing.T) {
 	t.Parallel()
 	company := &crewletaiv1alpha1.Company{Namespace: "tenant-a", Name: companyName}
 	class := &crewletaiv1alpha1.EngineClass{Name: "small"}
-	small := &render.VolumeError{Volume: resource.MustParse("12Gi"), Stream: 9663676416, Floor: 12616466431,
-		Least: resource.MustParse("16Gi")}
+	small := &render.VolumeError{Volume: resource.MustParse("12Gi"), Stream: 9663676416, Floor: 11184810666,
+		Least: resource.MustParse("14Gi")}
 	before := *small
 	for _, c := range []struct {
 		name          string
@@ -225,13 +225,13 @@ func TestAVolumeUnderTheFloorNamesWhatToGrow(t *testing.T) {
 	}{
 		{
 			name: "a company with a claim", claimed: true,
-			says:    []string{"The data volume is 12Gi", "Grow the claim data-" + companyName + "-data-0 to at least 16Gi", "held as they are"},
+			says:    []string{"The data volume is 12Gi", "Grow the claim data-" + companyName + "-data-0 to at least 14Gi", "held as they are"},
 			saysNot: []string{"EngineClass", "spec.data.storage.size"},
 		},
 		{
 			name: "a new company of a class under the floor",
 			says: []string{"EngineClass small gives a new company a data volume of 12Gi",
-				"spec.data.storage.size to at least 16Gi", "is 9663676416 bytes", "reserves 12616466431 bytes"},
+				"spec.data.storage.size to at least 14Gi", "is 9663676416 bytes", "reserves 11184810666 bytes"},
 			saysNot: []string{"Grow the claim", "data-" + companyName + "-data-0"},
 		},
 	} {

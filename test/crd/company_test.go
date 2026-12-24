@@ -81,7 +81,6 @@ func fullCompany(c *v1.Company) {
 		Scope:           []string{containerKey, "ENG2"},
 		SkillsContainer: new(""),
 		RootSpace:       "HQ",
-		Vectors:         new(true),
 	}
 	c.Spec.Inbox = v1.InboxSettings{RetentionSeconds: 90 * secondsPerDay}
 	c.Spec.Atlas = v1.AtlasSettings{RetentionSeconds: 400 * secondsPerDay, RefreshIntervalSeconds: 1800,
@@ -98,10 +97,6 @@ func fullCompany(c *v1.Company) {
 	c.Spec.LLM.Order = []v1.LLMProviderReference{
 		{Name: providerName},
 		{Kind: v1.LLMProviderKindPlatform, Name: providerName},
-	}
-	c.Spec.Embeddings = v1.EmbeddingSettings{
-		Model:           "text-embedding-3-large",
-		APIKeySecretRef: secretKey("openai", apiKeyKey),
 	}
 	c.Spec.Sandbox = v1.SandboxSettings{
 		HostGraceSeconds:       1200,
@@ -460,54 +455,6 @@ func TestCompanyValidation(t *testing.T) {
 			want: "a fleet cannot be a member of one",
 		},
 		{
-			name: "OpenAICompatible embeddings without a key are accepted",
-			mutate: func(c *v1.Company) {
-				c.Spec.Embeddings = v1.EmbeddingSettings{
-					Type: v1.EmbeddingProviderOpenAICompatible, Model: "nomic-embed-text", BaseURL: "http://ollama:11434/v1",
-				}
-			},
-		},
-		{
-			// Crewlet trims the embedding model and refuses an empty one,
-			// white space as Go's strings.TrimSpace reads it.
-			name: "an embeddings model of white space alone is refused",
-			mutate: func(c *v1.Company) {
-				c.Spec.Embeddings = v1.EmbeddingSettings{Model: whiteSpace, APIKeySecretRef: secretKey("openai", apiKeyKey)}
-			},
-			want: msgBlankEmbeddingModel,
-		},
-		{
-			name: "an embeddings model of Unicode white space alone is refused",
-			mutate: func(c *v1.Company) {
-				c.Spec.Embeddings = v1.EmbeddingSettings{
-					Type: v1.EmbeddingProviderOpenAICompatible, Model: "\u3000\u00a0", BaseURL: "http://ollama:11434/v1",
-				}
-			},
-			want: msgBlankEmbeddingModel,
-		},
-		{
-			// A format character is not white space to Go, so the engine
-			// takes it as a model like any other.
-			name: "an embeddings model Go does not count as white space is accepted",
-			mutate: func(c *v1.Company) {
-				c.Spec.Embeddings = v1.EmbeddingSettings{Model: "\u200b", APIKeySecretRef: secretKey("openai", apiKeyKey)}
-			},
-		},
-		{
-			name:   "OpenAI embeddings without a key are refused",
-			mutate: func(c *v1.Company) { c.Spec.Embeddings = v1.EmbeddingSettings{Model: "text-embedding-3-small"} },
-			want:   "apiKeySecretRef is required for type OpenAI",
-		},
-		{
-			name:   "vectors without embeddings are refused",
-			mutate: func(c *v1.Company) { c.Spec.Knowledge.Vectors = new(true) },
-			want:   "knowledge.vectors needs spec.embeddings",
-		},
-		{
-			name:   "vectors turned off without embeddings are accepted",
-			mutate: func(c *v1.Company) { c.Spec.Knowledge.Vectors = new(false) },
-		},
-		{
 			name:   "a scope that is not a container key is refused",
 			mutate: func(c *v1.Company) { c.Spec.Knowledge.Scope = []string{"docs"} },
 			want:   msgContainerKey,
@@ -530,24 +477,6 @@ func TestCompanyValidation(t *testing.T) {
 			name:   "a skillsContainer that is not a container key is refused",
 			mutate: func(c *v1.Company) { c.Spec.Knowledge.SkillsContainer = new("tools") },
 			want:   "skillsContainer must be empty or a container key",
-		},
-		{
-			name: "OpenAICompatible embeddings without baseURL are refused",
-			mutate: func(c *v1.Company) {
-				c.Spec.Embeddings = v1.EmbeddingSettings{
-					Type: v1.EmbeddingProviderOpenAICompatible, Model: "nomic-embed-text", Dimensions: 768,
-				}
-			},
-			want: msgBaseURLRequired,
-		},
-		{
-			name: "an embeddings baseURL that is not a URL is refused",
-			mutate: func(c *v1.Company) {
-				c.Spec.Embeddings = v1.EmbeddingSettings{
-					Type: v1.EmbeddingProviderOpenAICompatible, Model: "m", BaseURL: "embeddings.local",
-				}
-			},
-			want: msgBaseURLShape,
 		},
 		{
 			name:   "an http publicBaseURL is refused",
