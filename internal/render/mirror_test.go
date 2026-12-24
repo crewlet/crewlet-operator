@@ -582,11 +582,11 @@ const (
 	companyTypesGo     = "api/v1alpha1/company_types.go"
 	companyExposureGo  = "internal/controller/company_exposure.go"
 
-	// brandKindRead is the engine that adds the brand kind
-	// (crewlet/crewlet#328), which the dashboard renders natively, so the
-	// kinds framed from the artifact origin are still HTML pages and designs
-	// alone.
-	brandKindRead = "v0.1.1-0.20261025061312-a6fd4b115be7"
+	// kindSummariesRead is crewlet/crewlet#3418's engine, which says each
+	// artifact kind to an agent in fewer words and changes nothing else in the
+	// table: the kinds framed from the artifact origin are still HTML pages and
+	// designs alone.
+	kindSummariesRead = "v0.1.1-0.20261224175518-c34d7b063d0e"
 
 	// seatAccessRead is the engine of per-seat integration access, which
 	// stores each seat's access at each vendor in the vendor's own terms
@@ -2285,8 +2285,8 @@ var mirrored = []mirror{
 		file: "internal/artifacts/kind.go", name: "kindSpecs",
 		against: framedKinds,
 		decides: "HTML pages and designs are the kinds framed from the artifact origin",
-		digest:  "3ce61727d1fefd666a7f64890b74d4df9ba8fe6ae404ab9b6fa919e68764ef24",
-		read:    brandKindRead,
+		digest:  "7a6796bdacade151aea1b69a1a03628888bc10434b3aa3d2e9bcf418f6b3c347",
+		read:    kindSummariesRead,
 	},
 	{
 		file: sandboxGo, name: "buildSandbox",
