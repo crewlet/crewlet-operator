@@ -38,6 +38,20 @@ updates:
       interval: weekly
     commit-message:
       prefix: "build(deps)"
+    ignore:
+      # Kubernetes 0.38 has no controller-runtime yet: 0.25, the newest, is
+      # built for 0.37. DELETE THIS, and /api's below, with the bump to the
+      # first controller-runtime release built for 0.38.
+      - dependency-name: k8s.io/api
+        versions: [">=0.38.0"]
+      - dependency-name: k8s.io/apiextensions-apiserver
+        versions: [">=0.38.0"]
+      - dependency-name: k8s.io/apimachinery
+        versions: [">=0.38.0"]
+      - dependency-name: k8s.io/apiserver
+        versions: [">=0.38.0"]
+      - dependency-name: k8s.io/client-go
+        versions: [">=0.38.0"]
     groups:
       kubernetes:
         patterns:
@@ -50,6 +64,13 @@ updates:
       interval: weekly
     commit-message:
       prefix: "build(deps)"
+    ignore:
+      # The operator builds with both modules, so this one keeps to the
+      # Kubernetes minor the entry above is held to.
+      - dependency-name: k8s.io/api
+        versions: [">=0.38.0"]
+      - dependency-name: k8s.io/apimachinery
+        versions: [">=0.38.0"]
     groups:
       kubernetes:
         patterns:
