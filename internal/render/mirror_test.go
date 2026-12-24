@@ -1666,6 +1666,17 @@ const (
 	// for a lost job whose box it cannot read, in place of an unknown spend. The
 	// box the round goes on in and the session it continues are as they were.
 	readSpendRead = "v0.1.1-0.20261224141823-925c0f3d16b1"
+	// ownConsumerRead is crewlet/crewlet#3420's engine, read at the head of its
+	// branch (9a8dc96ef3), where a consumer its maker alone reads is asked for as a
+	// read is (jsprovision.MakeOwn), once on a lone member and again beside the
+	// first on a clustered broker, and nothing waits for its removal. A watch's
+	// create keeps its bound, the bucket's ask term. So a listing of the positions
+	// register costs 45 s, and neither the boot's floor of the seat epochs nor a
+	// listing in a donor's offer window outlasts its window by a delete: the data
+	// pod's floors go to 1848 and 1988 s, a seat pod's to 1269 and 1326 s. Where a
+	// connection crosses a link, such a consumer is given longer before another is
+	// asked for beside it (jsapi.Across), inside the same bounds.
+	ownConsumerRead = "v0.1.1-0.20261224170906-9a8dc96ef3c6"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3639,19 +3650,37 @@ var mirrored = []mirror{
 	{
 		file: bucketWatchGo, name: "settledBucket.watch",
 		against: bootWindows,
-		decides: "a watch is one ordered push consumer subscribed through its bucket's API (API.Push), created at " +
-			"the bucket's ask term or its caller's sooner deadline and deleted at that term when it stops, its " +
+		decides: "a watch's consumer is asked for as one its maker alone reads (MakeOwn), within the bucket's ask " +
+			"term or its caller's sooner deadline, each ask one subscription (settledBucket.subscribe) through its " +
+			"bucket's API (API.Push)",
+		digest: "7b9c8186a7510edc2087a9661e64e7791596e2e5ec7965d95acd90712e9db431",
+		read:   ownConsumerRead,
+	},
+	{
+		file: bucketWatchGo, name: "settledBucket.subscribe",
+		against: bootWindows,
+		decides: "one ask for a watch is one ordered push consumer, given up when the ask ends unanswered, its " +
 			"heartbeat the beat it is handed: the bucket's quiet for its keys (settledBucket.quiet) for a watch, " +
 			"the pass's quiet (passQuiet) for a pass of headers alone",
-		digest: "13adedffceab25d04dcd8fcd063e9b9bc4616200671dba908c19eb0457447b05",
-		read:   multiFilterPassRead,
+		digest: "c811a66324138d0c574cfd17f01a08dab0db435f639280688a1a5f7df016ad40",
+		read:   ownConsumerRead,
 	},
 	{
 		file: bucketWatchGo, name: "(*bucketWatcher).Stop",
 		against: bootWindows,
-		decides: "a watcher is stopped by one unsubscribe of its consumer, whose delete waits the request term",
-		digest:  "88845e0eb004454e095713e8250a95b464f75216351e8e5b17d2505916777c5b",
-		read:    keyClassRead,
+		decides: "a watcher is stopped by ending its life, which waits for nothing: its consumer's removal is the " +
+			"client's, on a goroutine of its own",
+		digest: "d11811aabb7c3d91bd01dc960f4efba261f9101bc555281eb6fb29cbe7355838",
+		read:   ownConsumerRead,
+	},
+	{
+		file: hedgeGo, name: "MakeOwn",
+		against: bootWindows,
+		decides: "a consumer its maker alone reads is asked for as a read is (ReadBoundedWith), held to its timing's " +
+			"AskTerm where its caller set no deadline, another beside the first where none answered within OwnTerm, " +
+			"which on a lone member is all of AskTerm",
+		digest: "6830a76fe7bfd1e899aea64d31125eb2a55b0ea4fe27ece51b0fa0334cdbb7be",
+		read:   ownConsumerRead,
 	},
 	{
 		file: backendsGo, name: "attachCoordination",
@@ -3967,10 +3996,10 @@ var mirrored = []mirror{
 	{
 		file: jsprovisionGo, name: "Clustered.Timing",
 		against: bootWindows,
-		decides: "a topology's provisioning timing takes its budgets, and bounds a read at LookupBudget whatever " +
-			"the topology",
-		digest: "1cb4c07de297eb8d8cd99cc50d7136670dc9a6b3a4599791b14a8066da4ffea3",
-		read:   hedgeCeilingRead,
+		decides: "a topology's provisioning timing takes its budgets, its term for a consumer its maker alone reads " +
+			"among them, and bounds a read at LookupBudget whatever the topology",
+		digest: "2d7efdba7c4cc83efe8487ba0f80eba8ee85ff011cc5b1fecfee0f70d3b983a8",
+		read:   ownConsumerRead,
 	},
 	{
 		file: jsprovisionGo, name: "Timing.Arriving",
@@ -4034,8 +4063,8 @@ var mirrored = []mirror{
 		file: natsObjGo, name: "Open",
 		against: bootWindows,
 		decides: "the nats bucket is looked up, created, read back and bound, each under its own budget",
-		digest:  "9e93e8da5662ef36648f50c6eeb77004b986bd479534d398a0be174d55a7c47e",
-		read:    bootBoundsRead,
+		digest:  "90685b780c9126caf733fa8e7097a548dd9fead85a57afda9dc1972825649626",
+		read:    ownConsumerRead,
 	},
 	{
 		file: "internal/objstore/s3obj/probe.go", name: "(*Backend).probe",
@@ -4227,8 +4256,8 @@ var mirrored = []mirror{
 		file: queueGo, name: "(*Queue).provisioning",
 		against: bootWindows,
 		decides: "the queue's reads, a log's among them, are asked on its topology's provisioning timing",
-		digest:  "ec4ea5f0aec0a8a3b05770e91aa9ad013d80ae070cd1317d02a1863c58d65de1",
-		read:    hedgeCeilingRead,
+		digest:  "07981e8d87b945d28d7b669e0c3dcef34857e4d6215d52bad800164a14320632",
+		read:    ownConsumerRead,
 	},
 	{
 		file: scatterGo, name: "(*Queue).Serve",
@@ -4639,11 +4668,11 @@ var mirrored = []mirror{
 		file: settleGo, name: "settled",
 		against: bootWindows,
 		decides: "a settled bucket's writes are paced by the reach its bucket was opened with (Reach.pace), beside " +
-			"its client's request term, its metadata writes (a watch's create and stop) at its topology's ask term, " +
+			"its client's request term, its metadata requests (a watch's create) on its topology's timing, " +
 			"and held, and its reads, passes and watches timed, by the key classes " +
 			"declared where it is opened; one settled with none, or again with others, is refused",
-		digest: "9c7c1a23ac7353fa648c88636e650bcf224db07d2ebbd71fa158c5ba4b12bdd2",
-		read:   metadataTermRead,
+		digest: "df9d2018691006c2be8e4f7969574f98f7dd1474ccd6bf95f3e85115a9ab7622",
+		read:   ownConsumerRead,
 	},
 	{
 		file: settleGo, name: "settledBucket.quiet",

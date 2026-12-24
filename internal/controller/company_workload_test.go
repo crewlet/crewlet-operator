@@ -29,7 +29,7 @@ import (
 // server's ratcheting keeps, gives way to them.
 func TestDataPodStartupSeconds(t *testing.T) {
 	t.Parallel()
-	const nats, s3 = 1938, 2078
+	const nats, s3 = 1848, 1988
 	// day is the most GiB whose recovery and the boot's bounds fit in a day.
 	const day = (maxStartupSeconds - nats) / 6
 	classWith := func(seconds int32, backend crewletaiv1alpha1.ObjectBackend) *crewletaiv1alpha1.EngineClass {
@@ -112,7 +112,7 @@ func TestDataPodBootCountsTheEnginesStateLogs(t *testing.T) {
 // of a period more.
 func TestStartupFailureThreshold(t *testing.T) {
 	t.Parallel()
-	for _, seconds := range []int32{1259, 1316, 1647, 1648, 1650, 1651, 1742, 1743, 1787, 1882, 1274, 1331, 1852, 1992, 1893, 2033, 1922, 2062, 1963, 2103, 1973, 2113, 1938, 2078, 1284, 1341, maxStartupSeconds - 1, maxStartupSeconds} {
+	for _, seconds := range []int32{1259, 1316, 1647, 1648, 1650, 1651, 1742, 1743, 1787, 1882, 1274, 1331, 1852, 1992, 1893, 2033, 1922, 2062, 1963, 2103, 1973, 2113, 1938, 2078, 1284, 1341, 1848, 1988, 1269, 1326, maxStartupSeconds - 1, maxStartupSeconds} {
 		threshold := startupFailureThreshold(seconds)
 		if window := (threshold - 1) * probePeriodSeconds; window < seconds || window >= seconds+probePeriodSeconds {
 			t.Errorf("startupFailureThreshold(%d) = %d, a window of %ds after the first probe", seconds, threshold, window)
@@ -121,16 +121,16 @@ func TestStartupFailureThreshold(t *testing.T) {
 }
 
 // TestSeatPodStartupSeconds holds a seat pod's window to the engine's bounds
-// on a leaf's boot as read from its source, which the mirrors name: 1093
+// on a leaf's boot as read from its source, which the mirrors name: 1078
 // seconds before its object store, and the store's 191 on the event stream,
 // its record's crossings and its bucket's 190, or 248 on S3, its record's
 // crossings at the largest the API admits and the 240 of the bucket's probe.
 func TestSeatPodStartupSeconds(t *testing.T) {
 	t.Parallel()
 	for backend, want := range map[crewletaiv1alpha1.ObjectBackend]int32{
-		"":                                  1284,
-		crewletaiv1alpha1.ObjectBackendNATS: 1284,
-		crewletaiv1alpha1.ObjectBackendS3:   1341,
+		"":                                  1269,
+		crewletaiv1alpha1.ObjectBackendNATS: 1269,
+		crewletaiv1alpha1.ObjectBackendS3:   1326,
 	} {
 		class := &crewletaiv1alpha1.EngineClass{}
 		class.Spec.Objects.Backend = backend
