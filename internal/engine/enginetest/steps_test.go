@@ -2,7 +2,6 @@ package enginetest
 
 import (
 	"errors"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -29,18 +28,18 @@ func (e *Engine) start(ctx context.Context) error {
 // the list, and a comment or another argument doesn't.
 func TestStepsListsWhatAFunctionCanWaitFor(t *testing.T) {
 	t.Parallel()
-	const name = "(*Engine).start"
+	const name, line = "(*Engine).start", "recovered"
 	for what, c := range map[string]struct {
 		old, now string
 		until    string
-		want     []string
+		want     string // the steps, a space between two
 	}{
-		"up to the line":     {"", "", "recovered", []string{"kv.Open", "e.listen"}},
-		"the whole function": {"", "", "", []string{"kv.Open", "e.listen", "e.serve"}},
-		"a step more": {"\te.size(1)\n", "\te.size(1)\n\te.answer(ctx)\n", "recovered",
-			[]string{"kv.Open", "e.answer", "e.listen"}},
+		"up to the line":     {"", "", line, "kv.Open e.listen"},
+		"the whole function": {"", "", "", "kv.Open e.listen e.serve"},
+		"a step more": {"\te.size(1)\n", "\te.size(1)\n\te.answer(ctx)\n", line,
+			"kv.Open e.answer e.listen"},
 		"a comment and an argument": {"kv.Open(ctx, e.js); err != nil { // the store",
-			"kv.Open(ctx, e.js, 3); err != nil {", "recovered", []string{"kv.Open", "e.listen"}},
+			"kv.Open(ctx, e.js, 3); err != nil {", line, "kv.Open e.listen"},
 	} {
 		src := startSource
 		if c.old != "" {
@@ -49,12 +48,12 @@ func TestStepsListsWhatAFunctionCanWaitFor(t *testing.T) {
 			}
 		}
 		got, err := Steps("start.go", []byte(src), name, c.until)
-		if err != nil || !slices.Equal(got, c.want) {
-			t.Errorf("%s: Steps = (%v, %v), want %v", what, got, err, c.want)
+		if err != nil || strings.Join(got, " ") != c.want {
+			t.Errorf("%s: Steps = (%v, %v), want %q", what, got, err, c.want)
 		}
 	}
 
-	for _, c := range [][2]string{{"(*Engine).stop", "recovered"}, {name, "gone"}} {
+	for _, c := range [][2]string{{"(*Engine).stop", line}, {name, "gone"}} {
 		if got, err := Steps("start.go", []byte(startSource), c[0], c[1]); !errors.Is(err, ErrNoDeclaration) {
 			t.Errorf("Steps of %s until %q = (%v, %v), want ErrNoDeclaration", c[0], c[1], got, err)
 		}
