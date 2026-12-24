@@ -249,6 +249,13 @@ run: manifests generate fmt vet ## Run the manager from your host against the cu
 docker-build: ## Build the manager image for the local platform.
 	$(CONTAINER_TOOL) build -t ${IMG} .
 
+# The box base image (box/Dockerfile), for this machine's platform. Its build
+# runs the image's own checks; publish.yml builds and publishes every platform.
+BOX_IMG ?= crewlet-box:dev
+.PHONY: box-build
+box-build: ## Build the box base image for the local platform.
+	$(CONTAINER_TOOL) build -t $(BOX_IMG) box
+
 # The engine image the e2e suite runs, pulled for this machine's platform: the
 # one platform of it the suite loads into kind (test/utils), and so the only
 # one a pull needs. crewlet's main image is pulled every time, since the tag

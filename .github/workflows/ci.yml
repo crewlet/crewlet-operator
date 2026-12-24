@@ -159,6 +159,7 @@ jobs:
       # Built, never pushed: publish.yml, which main-build.yml and
       # release.yml call, is the only workflow that publishes.
       - run: make docker-build IMG=crewlet-operator:ci
+      - run: make box-build
 
   # The image scan publish.yml runs on both platforms before it publishes
   # (RELEASING.md, "The image scan"), here on this platform's image, so a
@@ -184,6 +185,31 @@ jobs:
           TRIVY_IMAGE_SRC: docker
         with:
           image-ref: crewlet-operator:scan
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          cache: false
+
+  # publish.yml's box scan, on this platform's box: a job of its own, as there,
+  # so nothing said of the box's findings reaches the manager image's scan, and
+  # with no Actions cache, as the scan above.
+  box-scan:
+    name: box image scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make box-build BOX_IMG=crewlet-box:scan
+      - name: scan the box
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_IMAGE_SRC: docker
+        with:
+          image-ref: crewlet-box:scan
           scanners: vuln
           severity: HIGH,CRITICAL
           ignore-unfixed: true

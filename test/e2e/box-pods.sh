@@ -8,7 +8,8 @@
 # that:
 #
 #   (a) a box inside the quota and the admission rules runs, and is given its
-#       disk;
+#       disk; and its image, the box base image (box/Dockerfile) with a harness
+#       baked in, starts that harness, which opens its session;
 #   (b) a box past spec.boxLimit, or past its lease, is refused with a reason;
 #   (c) a box pod that asks for a privileged or host setting, mounts a
 #       Secret or takes its environment is refused by admission, as the
@@ -30,7 +31,7 @@
 # Environment (the make target sets the first five):
 #   KIND, KUBECTL, KUSTOMIZE, KIND_CLUSTER  the pinned tools and the cluster
 #   CREWLET_IMG          the engine image, from a registry: its digest is every
-#                        engine and box pod's image
+#                        engine pod's image
 #   BOX_ADMISSION        optional: a kustomization of a platform's admission for
 #                        box pods, applied before the company is created
 #   BOX_ADMISSION_CASES  optional: a JSON file of more refused box pods for (c),
@@ -41,9 +42,10 @@
 #   BOX_TOLERATION       the taint boxes tolerate there, key=value:effect
 #                        (example.com/pool=boxes:NoSchedule)
 #
-# Needs docker, jq and make. The engine image carries no harness, so each run's
-# harness exits at once in its box and its turn fails: no model is ever called,
-# and each box is still made, driven and ended by the engine.
+# Needs docker, jq and make. The harness is Kimi Code, which runs on the box's
+# Node.js, from the lock images/kimi-code holds. Its model is at an address of
+# RFC 5737's that nothing answers, so no model is ever called: each run waits
+# there until its turn's timeout ends it, and with it the box.
 
 # Checks name their conditions as functions that within runs.
 # shellcheck disable=SC2329
@@ -142,13 +144,44 @@ make --no-print-directory docker-build IMG="$manager_img" >"$work/build.log" 2>&
 "$kind" load docker-image --name "$cluster" "$manager_img" >"$work/load.log" 2>&1 ||
   { cat "$work/load.log"; fatal "the manager image did not load"; }
 
-# The engine and every box run the engine image by digest, which the box pods
-# policy requires; the node pulls it once, before the engine starts.
+# The engine runs its image by digest; the node pulls it once, before the
+# engine starts.
 make --no-print-directory crewlet-image CREWLET_IMG="$engine_ref" | tail -1
 image="$(docker image inspect --format '{{index .RepoDigests 0}}' "$engine_ref" 2>/dev/null)"
 [[ "$image" == *@sha256:* ]] || fatal "$engine_ref has no registry digest: name an image a registry serves"
 docker exec "$node" crictl pull "$image" >/dev/null || fatal "the node did not pull $image"
-echo "engine and box image: $image"
+echo "engine image: $image"
+
+# The box pods policy requires the boxes' image by digest too, and this one is
+# in no registry: it is built here, and loaded into the node, which is then told
+# its digest as a name, so the kubelet finds it there and pulls nothing. The
+# harness is baked in as docs/reference/box-pods.md shows, FROM the box base
+# image, with npm in that image installing the lock.
+box_base=example.com/crewlet-box:v0.0.1
+box_img=example.com/crewlet-box-kimi-code:v0.0.1
+{
+  make --no-print-directory box-build BOX_IMG="$box_base" &&
+    docker build -t "$box_img" --build-arg BOX_IMAGE="$box_base" -f - images/kimi-code <<'EOF'
+ARG BOX_IMAGE
+FROM ${BOX_IMAGE}
+USER root
+WORKDIR /opt/kimi-code
+COPY package.json package-lock.json ./
+RUN HOME=/tmp/npm npm ci --omit=optional --ignore-scripts --no-audit --no-fund \
+    && rm -rf /tmp/npm \
+    && ln -s /opt/kimi-code/node_modules/@moonshot-ai/kimi-code/dist/main.mjs /usr/local/bin/kimi
+USER 10001:10001
+WORKDIR /home/user
+EOF
+} >"$work/box.log" 2>&1 || { tail -40 "$work/box.log"; fatal "the box image did not build"; }
+"$kind" load docker-image --name "$cluster" "$box_img" >"$work/load.log" 2>&1 ||
+  { cat "$work/load.log"; fatal "the box image did not load"; }
+node_images() { docker exec "$node" ctr --namespace=k8s.io images "$@"; }
+box_digest="$(node_images ls "name==$box_img" | awk 'NR == 2 {print $3}')"
+[[ "$box_digest" == sha256:* ]] || fatal "the node does not name the box image's digest: $(node_images ls "name==$box_img")"
+box_image="${box_img%:*}@$box_digest"
+node_images tag "$box_img" "$box_image" >/dev/null || fatal "the node did not take the name $box_image"
+echo "box image: $box_image"
 
 k create namespace "$manager_ns" --dry-run=client -o yaml | k apply -f - >/dev/null
 k label --overwrite namespace "$manager_ns" pod-security.kubernetes.io/enforce=restricted >/dev/null
@@ -229,7 +262,7 @@ spec:
     egress: { exceptCIDRs: ["$pod_cidr", "$service_cidr", "$node_cidr"] }
   operate: { allowedSources: ["$manager_ip/32"] }
   boxPods:
-    image: "$image"
+    image: "$box_image"
     runtimeClassName: sandbox
     nodeSelector: { $label_key: "$label_value" }
     tolerations: [{ key: $taint_key, operator: Equal, value: $taint_value, effect: $taint_effect }]
@@ -255,7 +288,7 @@ metadata:
 apiVersion: v1
 kind: Secret
 metadata: { name: model-key, namespace: $tenants }
-stringData: { apiKey: placeholder-never-sent }
+stringData: { apiKey: placeholder-never-sent, baseURL: "http://192.0.2.1/v1" }
 ---
 apiVersion: crewlet.ai/v1alpha1
 kind: Company
@@ -270,9 +303,10 @@ kind: LLMProvider
 metadata: { name: model, namespace: $tenants }
 spec:
   companyRef: { name: $company }
-  harness: ClaudeCode
-  model: sonnet
+  harness: KimiCode
+  model: kimi-k2
   auth: { mode: APIKey, apiKeySecretRef: { name: model-key, key: apiKey } }
+  env: [{ name: KIMI_MODEL_BASE_URL, valueFrom: { secretKeyRef: { name: model-key, key: baseURL } } }]
 ---
 apiVersion: crewlet.ai/v1alpha1
 kind: Unit
@@ -411,6 +445,18 @@ if within 240 ready_box; then
     jq -r '"executor_launched agent=\(.agent) sandbox_id=\(.sandbox_id) placement=\(.placement) harness=\(.harness)"' <<<"$launched" | show
   else
     bad "the engine logged no executor_launched for $box"
+  fi
+  # A launch is logged whether or not the image holds the harness. The run's
+  # report of its session is written only once Kimi Code, on the box's Node.js,
+  # has started its server and opened the session there.
+  in_box() { k -n "$tenants" exec "$box" -c box -- "$@" 2>&1; }
+  harness_started() { in_box test -s /home/user/.crewlet/session-report >/dev/null; }
+  if within 40 harness_started; then
+    ok "the harness started in it and opened its session"
+    # shellcheck disable=SC2016 # the box's shell expands it
+    in_box sh -lc 'echo "Node.js $(node --version), npm $(npm --version), Kimi Code $(kimi --version), $(git --version), as uid $(id -u)"' | show
+  else
+    bad "the harness opened no session in $box: $(in_box tail -5 /home/user/.crewlet/err.log)"
   fi
   if jq -e '.spec.activeDeadlineSeconds == 600 and .spec.automountServiceAccountToken == false and
     ((.metadata.finalizers // []) | length) == 0 and .spec.containers[0].resources.requests.memory == "512Mi" and

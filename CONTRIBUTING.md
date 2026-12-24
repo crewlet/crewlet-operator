@@ -148,14 +148,18 @@ Three more suites are not part of `make check`:
   claim on that class: bound, seeded at the kept-box bound, mounted again
   and released, five rounds, printed as a table. The engine image runs by its registry digest, which
   `boxPods.image` requires, so `CREWLET_IMG` must be an image a registry
-  serves. The engine image carries no harness, so each run ends at once in
-  its box and no model is called. `BOX_ADMISSION` names a kustomization of a
+  serves. The boxes run the box base image (`make box-build`) with Kimi Code
+  baked in from `images/kimi-code`'s lock, built here and named to the kind
+  node by its digest, so no registry has to serve it: it checks that the
+  harness starts in a box and opens its session. The provider's address is one
+  nothing answers, so no model is called and each run ends with its turn's
+  timeout. `BOX_ADMISSION` names a kustomization of a
   platform's own admission for box pods, applied before the company, and
   `BOX_ADMISSION_CASES` more box pods it must refuse; the script's header
   lists the rest. CI runs it on every pull request and every push to `main`.
-- `make docker-build` builds the image; CI's `build` job runs it, and its
-  `image scan` job builds it again to scan it (RELEASING.md, "The image
-  scan").
+- `make docker-build` builds the image, and `make box-build` the box base
+  image; CI's `build` job runs both, and its `image scan` and `box image scan`
+  jobs build them again to scan them (RELEASING.md, "The image scan").
 
 The [`ci.yml`](.github/workflows/ci.yml) jobs call these same targets, so a
 local run and CI run the same commands with the same pinned tools.
@@ -663,7 +667,8 @@ Two cases are settled once, here:
   described [above](#two-go-modules).
 
 Dependabot opens weekly pull requests for Go modules (both modules), GitHub
-Actions, the Dockerfile's base images, the packages of the Codex, Copilot
+Actions, the Dockerfile's base images, the box base image's Debian and Node.js
+(`box/Dockerfile`), the packages of the Codex, Copilot
 CLI and Kimi Code images' locks (`images/codex`, `images/copilot`,
 `images/kimi-code`) and the Hermes Agent image's base (`images/hermes`). It
 cannot see the rest, so these are checked by hand when you touch the build,
@@ -678,6 +683,7 @@ and bumped in a `build(deps)` commit:
 | the curl image | `test/e2e/e2e_test.go` | Docker Hub |
 | the Gateway API CRDs the controller suite installs | `internal/controller/testdata/gateway-api` | `make gateway-api-crds`, after Dependabot bumps `sigs.k8s.io/gateway-api`; the suite fails until the two match |
 | cosign (`cosign-release`) | `.github/workflows/publish.yml` | sigstore/cosign's releases |
+| the box base image's Node.js major | `box/Dockerfile` | `https://nodejs.org/dist/index.json`: the newest release line whose `lts` is set. Dependabot moves the version within a major and is told to leave the major alone, since a new one is no LTS release for its first months |
 | Claude Code (`CLAUDE_CODE_VERSION`) | the Dockerfile in `docs/guides/harnesses.md` | `https://downloads.claude.ai/claude-code-releases/latest`, which Anthropic's installer reads, no older than the first release whose resume Crewlet reads, named in Crewlet's [`docs/concepts/code-sandbox.md`](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#what-a-claude-code-resume-sends): it runs any newer release |
 | Codex's Node.js (`NODE_VERSION`, `NODE_SHA256_*`) | `images/codex/Dockerfile` and its copy in `docs/guides/harnesses.md` | Crewlet's floor Node, `NODE_FLOOR_*` in its `scripts/node-pin.env`, reused rather than pinned again. Codex itself (`images/codex/package.json` and its lock) is Dependabot's, pinned exactly at npm's newest: Crewlet's runner drives its floor release and any newer one ([A newer release](docs/guides/harnesses.md#a-newer-release)), so its bump pull request waits for a person, not for a measurement |
 | OpenCode (`OPENCODE_VERSION`, `OPENCODE_INTEGRITY_*`) | the Dockerfile in `docs/guides/harnesses.md` | `https://registry.npmjs.org/@opencode/cli/latest`, no older than the floor of Crewlet's OpenCode runner, named in Crewlet's [`docs/concepts/code-sandbox.md`](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#opencode): it runs any newer release; the integrities each the `dist.integrity` of `@opencode/cli-linux-x64-baseline` and `@opencode/cli-linux-arm64` at that version |
