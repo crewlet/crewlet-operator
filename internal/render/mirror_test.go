@@ -582,11 +582,11 @@ const (
 	companyTypesGo     = "api/v1alpha1/company_types.go"
 	companyExposureGo  = "internal/controller/company_exposure.go"
 
-	// brandKindRead is the engine that adds the brand kind
-	// (crewlet/crewlet#328), which the dashboard renders natively, so the
-	// kinds framed from the artifact origin are still HTML pages and designs
-	// alone.
-	brandKindRead = "v0.1.1-0.20261025061312-a6fd4b115be7"
+	// kindSummariesRead is crewlet/crewlet#3418's engine, which says each
+	// artifact kind to an agent in fewer words and changes nothing else in the
+	// table: the kinds framed from the artifact origin are still HTML pages and
+	// designs alone.
+	kindSummariesRead = "v0.1.1-0.20261224175518-c34d7b063d0e"
 
 	// seatAccessRead is the engine of per-seat integration access, which
 	// stores each seat's access at each vendor in the vendor's own terms
@@ -1623,6 +1623,16 @@ const (
 	// older one, for each log re-anchored since. dataPodJoinSeconds says why it
 	// is not counted. So no window moves.
 	ownReanchorRead = "v0.1.1-0.20261223141025-8d3bed416954"
+	// lostRecordRead is the engine of crewlet/crewlet#3015's first part, where a node
+	// whose log lost a record adopts a peer's snapshot. The join (replayable) reads
+	// what follows this node's rows on such a log, one read, only where the heartbeat
+	// of a running node had found it so, which a boot has not. A node that needs a
+	// snapshot also asks for one past every record its own rows applied and a log lost
+	// since: one read of the leader more for a log that lost any, inside the 41 s that
+	// undecided has for every log at once. So no window moves. A page of a stream's
+	// subjects (subjectsPage) judges its answer in a function the new read shares, by
+	// the same rules, a member that knows no leader among them, and the same bound.
+	lostRecordRead = "v0.1.1-0.20261224172348-05bd3de72f70"
 	// meetWordsRead is crewlet/crewlet#3394's engine. (*agentLauncher).launch
 	// also puts on the run's record which messages of its meets no step of the
 	// last job read, which the new job's brief tells, and reports each read once
@@ -1652,17 +1662,28 @@ const (
 	// 1341 s. The positions register gains the class of what each person has
 	// been told, a small value no boot reads.
 	peopleToldRead = "v0.1.1-0.20261223194702-63a1988b168e"
-	// leaderlessInfoRead is crewlet/crewlet#3370's engine, where a page of a
-	// stream's subjects that a member answered with no leader is refused with
-	// the code any other leaderless refusal carries. A page is held to the bound
-	// it had, and the key index a boot reads still fails on that answer at once,
-	// so no window moves.
-	leaderlessInfoRead = "v0.1.1-0.20261224115639-21dba63f29b7"
 	// readSpendRead is crewlet/crewlet#3390's engine, where a job's record keeps
 	// what a collection read it had spent. (*Coordinator).carryOnLost states that
 	// for a lost job whose box it cannot read, in place of an unknown spend. The
 	// box the round goes on in and the session it continues are as they were.
 	readSpendRead = "v0.1.1-0.20261224141823-925c0f3d16b1"
+	// ownConsumerRead is crewlet/crewlet#3420's engine, read at the head of its
+	// branch (9a8dc96ef3), where a consumer its maker alone reads is asked for as a
+	// read is (jsprovision.MakeOwn), once on a lone member and again beside the
+	// first on a clustered broker, and nothing waits for its removal. A watch's
+	// create keeps its bound, the bucket's ask term. So a listing of the positions
+	// register costs 45 s, and neither the boot's floor of the seat epochs nor a
+	// listing in a donor's offer window outlasts its window by a delete: the data
+	// pod's floors go to 1848 and 1988 s, a seat pod's to 1269 and 1326 s. Where a
+	// connection crosses a link, such a consumer is given longer before another is
+	// asked for beside it (jsapi.Across), inside the same bounds.
+	ownConsumerRead = "v0.1.1-0.20261224170906-9a8dc96ef3c6"
+	// refillCopiesRead is crewlet/crewlet#3326's engine, where a member whose copy of
+	// a stream lost messages takes it anew. The stream keeps one copy fewer
+	// meanwhile, and its metadata carries the count it goes back to. readBucket and
+	// the nats bucket's open go by that count, from the configuration they read
+	// anyway. They ask the broker nothing more, so no boot window moves.
+	refillCopiesRead = "v0.1.1-0.20261224191628-5614fcee1634"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2264,8 +2285,8 @@ var mirrored = []mirror{
 		file: "internal/artifacts/kind.go", name: "kindSpecs",
 		against: framedKinds,
 		decides: "HTML pages and designs are the kinds framed from the artifact origin",
-		digest:  "3ce61727d1fefd666a7f64890b74d4df9ba8fe6ae404ab9b6fa919e68764ef24",
-		read:    brandKindRead,
+		digest:  "7a6796bdacade151aea1b69a1a03628888bc10434b3aa3d2e9bcf418f6b3c347",
+		read:    kindSummariesRead,
 	},
 	{
 		file: sandboxGo, name: "buildSandbox",
@@ -3636,19 +3657,37 @@ var mirrored = []mirror{
 	{
 		file: bucketWatchGo, name: "settledBucket.watch",
 		against: bootWindows,
-		decides: "a watch is one ordered push consumer subscribed through its bucket's API (API.Push), created at " +
-			"the bucket's ask term or its caller's sooner deadline and deleted at that term when it stops, its " +
+		decides: "a watch's consumer is asked for as one its maker alone reads (MakeOwn), within the bucket's ask " +
+			"term or its caller's sooner deadline, each ask one subscription (settledBucket.subscribe) through its " +
+			"bucket's API (API.Push)",
+		digest: "7b9c8186a7510edc2087a9661e64e7791596e2e5ec7965d95acd90712e9db431",
+		read:   ownConsumerRead,
+	},
+	{
+		file: bucketWatchGo, name: "settledBucket.subscribe",
+		against: bootWindows,
+		decides: "one ask for a watch is one ordered push consumer, given up when the ask ends unanswered, its " +
 			"heartbeat the beat it is handed: the bucket's quiet for its keys (settledBucket.quiet) for a watch, " +
 			"the pass's quiet (passQuiet) for a pass of headers alone",
-		digest: "13adedffceab25d04dcd8fcd063e9b9bc4616200671dba908c19eb0457447b05",
-		read:   multiFilterPassRead,
+		digest: "c811a66324138d0c574cfd17f01a08dab0db435f639280688a1a5f7df016ad40",
+		read:   ownConsumerRead,
 	},
 	{
 		file: bucketWatchGo, name: "(*bucketWatcher).Stop",
 		against: bootWindows,
-		decides: "a watcher is stopped by one unsubscribe of its consumer, whose delete waits the request term",
-		digest:  "88845e0eb004454e095713e8250a95b464f75216351e8e5b17d2505916777c5b",
-		read:    keyClassRead,
+		decides: "a watcher is stopped by ending its life, which waits for nothing: its consumer's removal is the " +
+			"client's, on a goroutine of its own",
+		digest: "d11811aabb7c3d91bd01dc960f4efba261f9101bc555281eb6fb29cbe7355838",
+		read:   ownConsumerRead,
+	},
+	{
+		file: hedgeGo, name: "MakeOwn",
+		against: bootWindows,
+		decides: "a consumer its maker alone reads is asked for as a read is (ReadBoundedWith), held to its timing's " +
+			"AskTerm where its caller set no deadline, another beside the first where none answered within OwnTerm, " +
+			"which on a lone member is all of AskTerm",
+		digest: "6830a76fe7bfd1e899aea64d31125eb2a55b0ea4fe27ece51b0fa0334cdbb7be",
+		read:   ownConsumerRead,
 	},
 	{
 		file: backendsGo, name: "attachCoordination",
@@ -3743,8 +3782,8 @@ var mirrored = []mirror{
 		file: "internal/coord/kv/kv.go", name: "readBucket",
 		against: bootWindows,
 		decides: "a bucket's facts are one read under ReadBack (Settle)",
-		digest:  "41c3355e0e9d382ae6e4996997b40b4dabb40d5bbb9d4ccd0d06caa18a242403",
-		read:    harnessQueueRead,
+		digest:  "be085d68b3450d16a43a4ef0ec53c0b9637b67116bd478329b2ea73060cd7c0a",
+		read:    refillCopiesRead,
 	},
 	{
 		file: "internal/engine/evicted.go", name: "(*stateLog).fleetGenerations",
@@ -3860,8 +3899,8 @@ var mirrored = []mirror{
 		decides: "the join lists the fleet's positions and reads every log's trim floor at once, then reads each " +
 			"log's stats and judges its floor, and what the trim removed, from that one read, and, where a log " +
 			"cannot replay, asks every log at once what the node's rows hold that it lost (undecided)",
-		digest: "561bf4553cc4793d09587cd9b277b61f544896e582025aa087b50e7b03106651",
-		read:   ownReanchorRead,
+		digest: "6f3f37f656af9db5b3c89f022f8f8995b2466e8827cdbf65ec5a0f940fde35eb",
+		read:   lostRecordRead,
 	},
 	{
 		file: "internal/engine/adoptundecided.go", name: "askEveryLog",
@@ -3964,10 +4003,10 @@ var mirrored = []mirror{
 	{
 		file: jsprovisionGo, name: "Clustered.Timing",
 		against: bootWindows,
-		decides: "a topology's provisioning timing takes its budgets, and bounds a read at LookupBudget whatever " +
-			"the topology",
-		digest: "1cb4c07de297eb8d8cd99cc50d7136670dc9a6b3a4599791b14a8066da4ffea3",
-		read:   hedgeCeilingRead,
+		decides: "a topology's provisioning timing takes its budgets, its term for a consumer its maker alone reads " +
+			"among them, and bounds a read at LookupBudget whatever the topology",
+		digest: "2d7efdba7c4cc83efe8487ba0f80eba8ee85ff011cc5b1fecfee0f70d3b983a8",
+		read:   ownConsumerRead,
 	},
 	{
 		file: jsprovisionGo, name: "Timing.Arriving",
@@ -4031,8 +4070,8 @@ var mirrored = []mirror{
 		file: natsObjGo, name: "Open",
 		against: bootWindows,
 		decides: "the nats bucket is looked up, created, read back and bound, each under its own budget",
-		digest:  "9e93e8da5662ef36648f50c6eeb77004b986bd479534d398a0be174d55a7c47e",
-		read:    bootBoundsRead,
+		digest:  "90685b780c9126caf733fa8e7097a548dd9fead85a57afda9dc1972825649626",
+		read:    ownConsumerRead,
 	},
 	{
 		file: "internal/objstore/s3obj/probe.go", name: "(*Backend).probe",
@@ -4224,8 +4263,8 @@ var mirrored = []mirror{
 		file: queueGo, name: "(*Queue).provisioning",
 		against: bootWindows,
 		decides: "the queue's reads, a log's among them, are asked on its topology's provisioning timing",
-		digest:  "ec4ea5f0aec0a8a3b05770e91aa9ad013d80ae070cd1317d02a1863c58d65de1",
-		read:    hedgeCeilingRead,
+		digest:  "07981e8d87b945d28d7b669e0c3dcef34857e4d6215d52bad800164a14320632",
+		read:    ownConsumerRead,
 	},
 	{
 		file: scatterGo, name: "(*Queue).Serve",
@@ -4486,8 +4525,8 @@ var mirrored = []mirror{
 		file: jsapiListingGo, name: "(*Leader).subjectsPage",
 		against: bootWindows,
 		decides: "a page of a stream's subjects is held to the reader's bound, the client's DefaultTimeout",
-		digest:  "f6d4f7434de85bcb536500b1b4df6927d030bbedfc4e4ccee8ec4a80af341e1d",
-		read:    leaderlessInfoRead,
+		digest:  "6499a5afddc98a958e4133f45911c15d596a4198caaac66e07c3844055f231ff",
+		read:    lostRecordRead,
 	},
 	{
 		file: hedgeGo, name: "ReadWith",
@@ -4636,11 +4675,11 @@ var mirrored = []mirror{
 		file: settleGo, name: "settled",
 		against: bootWindows,
 		decides: "a settled bucket's writes are paced by the reach its bucket was opened with (Reach.pace), beside " +
-			"its client's request term, its metadata writes (a watch's create and stop) at its topology's ask term, " +
+			"its client's request term, its metadata requests (a watch's create) on its topology's timing, " +
 			"and held, and its reads, passes and watches timed, by the key classes " +
 			"declared where it is opened; one settled with none, or again with others, is refused",
-		digest: "9c7c1a23ac7353fa648c88636e650bcf224db07d2ebbd71fa158c5ba4b12bdd2",
-		read:   metadataTermRead,
+		digest: "df9d2018691006c2be8e4f7969574f98f7dd1474ccd6bf95f3e85115a9ab7622",
+		read:   ownConsumerRead,
 	},
 	{
 		file: settleGo, name: "settledBucket.quiet",
@@ -4955,8 +4994,8 @@ var mirrored = []mirror{
 		file: natsObjGo, name: "open",
 		against: bootWindows,
 		decides: "the nats bucket is looked up, created and read back, then bound, under the window it is handed",
-		digest:  "54b1d21b8767d9991e4a65a23bb9b0c741883aee2cfdd4fe1bd6a1b025bdd41a",
-		read:    objectBuffersRead,
+		digest:  "c6f271ad42453967f8b94629f89e49512cba266d80b8d5a31b02f6787760b1c5",
+		read:    refillCopiesRead,
 	},
 	{
 		file: natsObjGo, name: "lookupBucket",
