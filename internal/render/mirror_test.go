@@ -1660,12 +1660,12 @@ const (
 	// 1341 s. The positions register gains the class of what each person has
 	// been told, a small value no boot reads.
 	peopleToldRead = "v0.1.1-0.20261223194702-63a1988b168e"
-	// leaderlessInfoRead is crewlet/crewlet#3370's engine, read on its branch,
-	// where a page of a stream's subjects that a member answered with no leader
-	// is refused with the code any other leaderless refusal carries. A page is
-	// held to the bound it had, and the key index a boot reads still fails on
-	// that answer at once, so no window moves.
-	leaderlessInfoRead = "v0.1.1-0.20261224080400-4c881602add1"
+	// leaderlessInfoRead is crewlet/crewlet#3370's engine, where a page of a
+	// stream's subjects that a member answered with no leader is refused with
+	// the code any other leaderless refusal carries. A page is held to the bound
+	// it had, and the key index a boot reads still fails on that answer at once,
+	// so no window moves.
+	leaderlessInfoRead = "v0.1.1-0.20261224115639-21dba63f29b7"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
