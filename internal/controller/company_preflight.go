@@ -236,9 +236,7 @@ func (r *CompanyReconciler) startPreflight(
 			WithDefaultMode(configFileMode)))
 	container := engineContainerBase(class, image, nil).
 		WithName(preflightContainer).
-		WithVolumeMounts(corev1ac.VolumeMount().WithName(componentPreflight).WithMountPath(preflightDir).WithReadOnly(true)).
-		// What validate prints on a refusal is the condition's message.
-		WithTerminationMessagePolicy(corev1.TerminationMessageFallbackToLogsOnError)
+		WithVolumeMounts(corev1ac.VolumeMount().WithName(componentPreflight).WithMountPath(preflightDir).WithReadOnly(true))
 	// Replaced, not appended to: the base's arguments start the engine.
 	container.Args = args
 	spec.WithContainers(container)

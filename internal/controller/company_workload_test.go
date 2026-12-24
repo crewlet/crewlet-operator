@@ -554,6 +554,26 @@ func TestEnginePodsBoundWhatTheyWriteOutsideABox(t *testing.T) {
 	}
 }
 
+// TestAnEngineThatEndsSaysWhyOnItsPod holds every container that runs the
+// engine's binary, a data pod's, a seat pod's and a preflight's, to have the
+// kubelet keep the end of its log on the pod's status when it fails. The
+// engine writes why it ended there last, and the log of a container that is
+// started again and again is gone soon after somebody looks for it.
+func TestAnEngineThatEndsSaysWhyOnItsPod(t *testing.T) {
+	t.Parallel()
+	class := &crewletaiv1alpha1.EngineClass{}
+	class.Spec.Data.Storage.Size = new(resource.MustParse("16Gi"))
+	for name, policy := range map[string]corev1.TerminationMessagePolicy{
+		"a data pod":  dataPodOf(t, class).Spec.Containers[0].TerminationMessagePolicy,
+		"a seat pod":  seatPodOf(t, class).Spec.Containers[0].TerminationMessagePolicy,
+		"a preflight": *engineContainerBase(class, "crewlet", nil).TerminationMessagePolicy,
+	} {
+		if policy != corev1.TerminationMessageFallbackToLogsOnError {
+			t.Errorf("%s keeps %q of a container that failed, want the end of its log", name, policy)
+		}
+	}
+}
+
 // within reports whether path is dir or under it.
 func within(path, dir string) bool {
 	return path == dir || strings.HasPrefix(path, strings.TrimSuffix(dir, "/")+"/")
