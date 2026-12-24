@@ -1629,13 +1629,15 @@ const (
 	// the 1863 of dataPodBootSeconds. dataPodJoinSeconds says why it is not
 	// counted. So no window moves.
 	ownReanchorRead = "v0.1.1-0.20261223141025-8d3bed416954"
-	// noteProjectsRead is crewlet/crewlet#3257's engine, read at its merge
-	// (d19df7a0b5), where a run loads the notes of its own project first.
-	// (*agentLauncher).launch moves by one argument: the read of the seat's
-	// harness memory is told the project the turn works on (workOf), which
-	// orders the lines of Claude Code's index as the box gets it, a long one in
-	// two files. Nothing the operator renders follows from it.
-	noteProjectsRead = "v0.1.1-0.20261223183701-d19df7a0b539"
+	// stoppedLaunchRead is crewlet/crewlet#3294's engine, read at its merge
+	// (b75aca9247). (*agentLauncher).launch moves by one value: a stop that
+	// came before the launch's job was recorded is no longer called the run's
+	// own, so the turn's frame settles its claim. Since crewlet/crewlet#3257
+	// the read of the seat's harness memory is also told the project the turn
+	// works on (workOf), which orders the lines of Claude Code's index as the
+	// box gets it, a long one in two files. Nothing the operator renders
+	// follows from either.
+	stoppedLaunchRead = "v0.1.1-0.20261224060605-b75aca924760"
 	// personDevicesRead is crewlet/crewlet#3316's engine, read on main
 	// (66f53fbc82), where the browsers a person is told on are kept in the
 	// positions register. startCore builds what keeps them, which asks nothing
@@ -2755,8 +2757,8 @@ var mirrored = []mirror{
 			"in repositories' own config for the member's harness (unread where the read fails, so it loads none), " +
 			"hands it the entry's workflows, and names a Copilot run its repositories' GitHub mirrors (none for one " +
 			"the seat may not read)",
-		digest: "26485d6c907ee99ff0a1add30587a8ca6c1e1dafde2982971a4cc01f42305595",
-		read:   noteProjectsRead,
+		digest: "64b96ee046b07377e3dc574b15fc88a1599daca846ead59a3e234745d42c90cb",
+		read:   stoppedLaunchRead,
 	},
 	{
 		file: launchValuesGo, name: "(*Engine).launchGiven",
