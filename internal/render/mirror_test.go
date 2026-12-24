@@ -1631,9 +1631,13 @@ const (
 	// lostRecordRead is the engine of crewlet/crewlet#3015's first part, where a node
 	// whose log lost a record adopts a peer's snapshot. The join (replayable) reads
 	// what follows this node's rows on such a log, one read, only where the heartbeat
-	// of a running node had found it so. A boot has found nothing yet, and asks as it
-	// did, so no window moves.
-	lostRecordRead = "v0.1.1-0.20261224162236-a4bf1e6bf123"
+	// of a running node had found it so, which a boot has not. A node that needs a
+	// snapshot also asks for one past every record its own rows applied and a log lost
+	// since: one read of the leader more for a log that lost any, inside the 41 s that
+	// undecided has for every log at once. So no window moves. A page of a stream's
+	// subjects (subjectsPage) judges its answer in a function the new read shares, by
+	// the same rules, a member that knows no leader among them, and the same bound.
+	lostRecordRead = "v0.1.1-0.20261224172348-05bd3de72f70"
 	// stoppedLaunchRead is crewlet/crewlet#3294's engine, read at its merge
 	// (b75aca9247). (*agentLauncher).launch moves by one value: a stop that
 	// came before the launch's job was recorded is no longer called the run's
@@ -1666,12 +1670,6 @@ const (
 	// 1341 s. The positions register gains the class of what each person has
 	// been told, a small value no boot reads.
 	peopleToldRead = "v0.1.1-0.20261223194702-63a1988b168e"
-	// leaderlessInfoRead is crewlet/crewlet#3370's engine, where a page of a
-	// stream's subjects that a member answered with no leader is refused with
-	// the code any other leaderless refusal carries. A page is held to the bound
-	// it had, and the key index a boot reads still fails on that answer at once,
-	// so no window moves.
-	leaderlessInfoRead = "v0.1.1-0.20261224115639-21dba63f29b7"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3869,7 +3867,7 @@ var mirrored = []mirror{
 		decides: "the join lists the fleet's positions and reads every log's trim floor at once, then reads each " +
 			"log's stats and judges its floor, and what the trim removed, from that one read, and, where a log " +
 			"cannot replay, asks every log at once what the node's rows hold that it lost (undecided)",
-		digest: "3375cd5a602fbaf09260d1377f7e7264799950f38454a3a56d6215ba93616678",
+		digest: "6f3f37f656af9db5b3c89f022f8f8995b2466e8827cdbf65ec5a0f940fde35eb",
 		read:   lostRecordRead,
 	},
 	{
@@ -4495,8 +4493,8 @@ var mirrored = []mirror{
 		file: jsapiListingGo, name: "(*Leader).subjectsPage",
 		against: bootWindows,
 		decides: "a page of a stream's subjects is held to the reader's bound, the client's DefaultTimeout",
-		digest:  "f6d4f7434de85bcb536500b1b4df6927d030bbedfc4e4ccee8ec4a80af341e1d",
-		read:    leaderlessInfoRead,
+		digest:  "6499a5afddc98a958e4133f45911c15d596a4198caaac66e07c3844055f231ff",
+		read:    lostRecordRead,
 	},
 	{
 		file: hedgeGo, name: "ReadWith",
