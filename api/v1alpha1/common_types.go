@@ -539,10 +539,10 @@ const (
 	// ReasonDataVolumeTooSmall is RuntimeReady=False when the company's data
 	// volume gives the engine an event stream (three quarters of it, Crewlet's
 	// stream.store_max_bytes) under what a fresh node of Crewlet reserves on
-	// it: its fourteen state logs at their floors, 9462349824 bytes, and with
-	// the files in the stream's own bucket that bucket beside them, 12616466431
+	// it: its thirteen state logs at their floors, 8388608000 bytes, and with
+	// the files in the stream's own bucket that bucket beside them, 11184810666
 	// bytes in all. The EngineClass API admits no data.storage.size under
-	// 12Gi, or 16Gi with the files in the bucket, so what reaches this is a
+	// 11Gi, or 14Gi with the files in the bucket, so what reaches this is a
 	// volume claimed under an older floor: a running company's, whose claim
 	// template cannot change, or one a class stored before the floor rose
 	// stamps on a new company. Crewlet refuses to boot on such a stream

@@ -1563,14 +1563,14 @@ const (
 	// for all of them (statelog.WeighBudget). The boot window does not count
 	// that: a company runs one data pod, and a node answers for a snapshot only
 	// once its own join is over, so no boot here has an offer to weigh. Verifying
-	// a checkpoint can also ask the vectors' or the usage log for the oldest
-	// record since, and neither is the log started last, the one whose
-	// verification dataPodBootSeconds counts. So no window moves.
+	// a checkpoint can also ask the usage log for the oldest record since, and
+	// that is not the log started last, the one whose verification
+	// dataPodBootSeconds counts. So no window moves.
 	restoredStartRead = "v0.1.1-0.20261222230244-28a358570b7c"
 	// trimmedSinceRead is crewlet/crewlet#3147's engine, where the trim says when
 	// the newest record it removed was stored. Verifying a checkpoint of the
-	// vectors' or the usage log can also read that, the trim's row, and neither is
-	// the log started last, the one whose verification dataPodBootSeconds counts.
+	// usage log can also read that, the trim's row, and that is not the log
+	// started last, the one whose verification dataPodBootSeconds counts.
 	// A log's stats also say how old its first record is, from the one answer
 	// they read. So no window moves.
 	trimmedSinceRead = "v0.1.1-0.20261223001223-1f65816a4bd9"
@@ -1625,9 +1625,8 @@ const (
 	// a log's stats once more, 30 s, where a position row or a floor stands
 	// past the database's own generation of it (fleetGenerations). A lone
 	// data pod's own row can: where its database alone was replaced by an
-	// older one, for each log re-anchored since, 420 s for all fourteen beside
-	// the 1863 of dataPodBootSeconds. dataPodJoinSeconds says why it is not
-	// counted. So no window moves.
+	// older one, for each log re-anchored since. dataPodJoinSeconds says why it
+	// is not counted. So no window moves.
 	ownReanchorRead = "v0.1.1-0.20261223141025-8d3bed416954"
 	// stoppedLaunchRead is crewlet/crewlet#3294's engine, read at its merge
 	// (b75aca9247). (*agentLauncher).launch moves by one value: a stop that
@@ -3879,8 +3878,8 @@ var mirrored = []mirror{
 	{
 		file: stateLogGo, name: "(*stateLog).start",
 		against: bootWindows,
-		decides: "a log's start reads its stats, hands the runner the stream its rows are on and, on the vectors' " +
-			"and the usage log, the read of what the trim removed, attaches its consumer and verifies its checkpoint",
+		decides: "a log's start reads its stats, hands the runner the stream its rows are on and, on the usage log, " +
+			"the read of what the trim removed, attaches its consumer and verifies its checkpoint",
 		digest: "130cfa9a9b460ff5feef8581ec650f8aeb17ccc83020c343a23506004085e61f",
 		read:   ownReanchorRead,
 	},

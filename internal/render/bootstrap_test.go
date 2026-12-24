@@ -1178,8 +1178,8 @@ func TestBootstrapRefusesAPlatformMailKeyTheRelayWould(t *testing.T) {
 // freshNodeLogsFloor), which the EngineClass's floors on data.storage.size
 // are.
 const (
-	leastBucketVolume = "16Gi"
-	leastLogsVolume   = "12Gi"
+	leastBucketVolume = "14Gi"
+	leastLogsVolume   = "11Gi"
 )
 
 // TestBootstrapBoundsTheStreamByTheVolume pins the event stream's share of
@@ -1192,7 +1192,7 @@ func TestBootstrapBoundsTheStreamByTheVolume(t *testing.T) {
 		size string
 		want int64
 	}{
-		{size: leastBucketVolume, want: 16 << 30 / 4 * 3},
+		{size: leastBucketVolume, want: 14 << 30 / 4 * 3},
 		{size: "85Ti", want: 85 << 40 / 4 * 3},
 		{size: "93824992236884", want: 70368744177663},
 		{size: "93824992236888", want: storeMaxBytesCeiling},
@@ -1235,14 +1235,14 @@ func TestBootstrapRefusesAVolumeUnderTheStreamFloor(t *testing.T) {
 		bootstrap, size, least string
 		stream, floor          int64
 	}{
-		{bootstrap: caseNATS, size: "14Gi", stream: 14 << 30 / 4 * 3, floor: freshNodeBucketFloor, least: leastBucketVolume},
-		{bootstrap: caseNATS, size: "15Gi", stream: 15 << 30 / 4 * 3, floor: freshNodeBucketFloor, least: leastBucketVolume},
+		{bootstrap: caseNATS, size: "12Gi", stream: 12 << 30 / 4 * 3, floor: freshNodeBucketFloor, least: leastBucketVolume},
+		{bootstrap: caseNATS, size: "13Gi", stream: 13 << 30 / 4 * 3, floor: freshNodeBucketFloor, least: leastBucketVolume},
 		// A byte under the least volume whose share holds the reservation.
-		{bootstrap: caseNATS, size: "16821955243", stream: 16821955243 / 4 * 3, floor: freshNodeBucketFloor,
+		{bootstrap: caseNATS, size: "14913080887", stream: 14913080887 / 4 * 3, floor: freshNodeBucketFloor,
 			least: leastBucketVolume},
 		{bootstrap: caseNATS, size: "0", stream: 0, floor: freshNodeBucketFloor, least: leastBucketVolume},
-		{bootstrap: "s3", size: "11Gi", stream: 11 << 30 / 4 * 3, floor: freshNodeLogsFloor, least: leastLogsVolume},
-		{bootstrap: "s3", size: "12616466431", stream: 12616466431 / 4 * 3, floor: freshNodeLogsFloor, least: leastLogsVolume},
+		{bootstrap: "s3", size: "10Gi", stream: 10 << 30 / 4 * 3, floor: freshNodeLogsFloor, least: leastLogsVolume},
+		{bootstrap: "s3", size: "11184810667", stream: 11184810667 / 4 * 3, floor: freshNodeLogsFloor, least: leastLogsVolume},
 	} {
 		t.Run(c.bootstrap+"/"+c.size, func(t *testing.T) {
 			in := bootstrapCaseNamed(t, c.bootstrap).input(t)
@@ -1261,8 +1261,8 @@ func TestBootstrapRefusesAVolumeUnderTheStreamFloor(t *testing.T) {
 		})
 	}
 	for _, c := range []struct{ bootstrap, size string }{
-		{bootstrap: caseNATS, size: "16821955244"}, {bootstrap: caseNATS, size: leastBucketVolume},
-		{bootstrap: "s3", size: "12616466432"}, {bootstrap: "s3", size: leastLogsVolume},
+		{bootstrap: caseNATS, size: "14913080888"}, {bootstrap: caseNATS, size: leastBucketVolume},
+		{bootstrap: "s3", size: "11184810668"}, {bootstrap: "s3", size: leastLogsVolume},
 	} {
 		in := bootstrapCaseNamed(t, c.bootstrap).input(t)
 		in.VolumeSize = resource.MustParse(c.size)

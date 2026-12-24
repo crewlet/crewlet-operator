@@ -222,7 +222,7 @@ spec:
   engine: { image: "$image", imagePullPolicy: IfNotPresent }
   data:
     resources: { requests: { cpu: 50m, memory: 128Mi } }
-    storage: { size: 16Gi }
+    storage: { size: 14Gi }
   exposure: { webhooks: { mode: None } }
   networkPolicy:
     mode: Isolated

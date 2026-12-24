@@ -100,7 +100,7 @@ with your last change yet.
 | | False | `InsecureSignInNotAcknowledged` | The class lets its companies allow sign-in with a password alone (`spec.signIn.secondFactor: Optional`), and the Company is reached at an address Crewlet does not read as loopback, which the message names: Crewlet refuses to start so without the class's `spec.signIn.acceptInsecure: true`. The platform acknowledges it on the class or requires a second factor again ([Two-step verification](people.md#two-step-verification)). The pod is held as it is. |
 | | False | `IssuerSignInRefused` | The Company names its client at an OpenID Connect issuer (`spec.signIn.oidcClientID`), and its class names no issuer (`spec.signIn.oidcIssuer`) or the engine is told people reach it at an address that is not https, which the message names: Crewlet refuses to start so. Set the class's issuer and reach the Company over https, or remove the client id ([Signing in through an issuer](people.md#signing-in-through-an-issuer)). The pod is held as it is. |
 | | False | `AddressRefused` | An address the engine would be told it is reached at is one Crewlet refuses to start on; the message names it, its key in `crewlet.yaml`, and where it came from. In practice it is the class's API route, whose host name template's last label holds `{{namespace}}` or `{{name}}`, and the Company's namespace is a number, such as `4711` or `0x1f`, or its namespace or name makes one with the characters beside it (`0x{{name}}` for a Company named `cafe`), so the host's last label is a number, which a browser reads as an IPv4 address. The platform ends the template in a domain of its own (`{{name}}.{{namespace}}.crewlet.example.com`), or the Company runs in a namespace of another name ([Reach the API from elsewhere](exposure.md#reach-the-api-from-elsewhere)). A template that repeats `{{name}}` or `{{namespace}}` can also expand past the 2,048 characters Crewlet takes in an address: name each once. An address the Company states is refused by the API when it is written instead, unless it was admitted before the API refused it: the message then says to correct the Company's field. An artifact origin that meets the dashboard's is refused here too: give artifacts a domain of their own. The pod is held as it is. |
-| | False | `DataVolumeTooSmall` | The data volume gives the engine an event stream, three quarters of it, under what a fresh node reserves on it, its state logs at their floors and, with the files in the stream's own bucket, that bucket beside them. The class's `data.storage.size` admits no less than `16Gi` (`12Gi` with the files in S3), so this is a volume sized under an older floor, and the message names what to grow. A company that has its claim (one that kept it, or one created again over the claim a company deleted before kept) is told the volume and the claim: [grow the claim](../concepts/runtime.md#growing-a-companys-data-volume) to at least the size the message names, and the pod runs once the expansion lands. Until then it is held as it is, which keeps an engine that still starts on the volume running, though not one whose image has already moved to an engine that cannot reserve its state logs there. A new company made from a class stored before the floor rose has no claim yet and is told the class: set its `spec.data.storage.size` to at least that size, and the operator creates the company's volume at that size. |
+| | False | `DataVolumeTooSmall` | The data volume gives the engine an event stream, three quarters of it, under what a fresh node reserves on it, its state logs at their floors and, with the files in the stream's own bucket, that bucket beside them. The class's `data.storage.size` admits no less than `14Gi` (`11Gi` with the files in S3), so this is a volume sized under an older floor, and the message names what to grow. A company that has its claim (one that kept it, or one created again over the claim a company deleted before kept) is told the volume and the claim: [grow the claim](../concepts/runtime.md#growing-a-companys-data-volume) to at least the size the message names, and the pod runs once the expansion lands. Until then it is held as it is, which keeps an engine that still starts on the volume running, though not one whose image has already moved to an engine that cannot reserve its state logs there. A new company made from a class stored before the floor rose has no claim yet and is told the class: set its `spec.data.storage.size` to at least that size, and the operator creates the company's volume at that size. |
 | `Exposed` | True | `RouteAccepted` | Every route the class asks for was accepted. When the message adds that the engine is told people reach it at `http://localhost:8080`, every link it gives a person, an invitation's included, leads there through a port-forward: set the Company's `spec.exposure.dashboardBaseURL`, or route the API ([Where people reach the dashboard](exposure.md#where-people-reach-the-dashboard)). |
 | | True | `NoRoutes` | The class routes nothing (webhooks `None` or `External`, API `ClusterInternal`, artifacts `None` or `External`). The message says the same about the dashboard's address as under `RouteAccepted`. |
 | | False | `RouteNotAccepted` | A Gateway has not attached the HTTPRoute, or the Ingress controller has not published an address. The message carries the controller's own reason; a Gateway listener's `allowedRoutes` that does not admit the tenant's namespace is the usual cause. |
@@ -258,10 +258,10 @@ kubectl logs acme-data-0 -n acme | grep -E 'api_bound|engine_recovered|api_liste
 - **`the broker refused to reserve the … log's ceiling`**, ending
   `insufficient storage resources available`: the engine could not reserve
   what a fresh node keeps on its event stream. The stream is given three
-  quarters of the data volume, and a fresh node reserves at least 12616466431
-  bytes of it, or 9462349824 when the class keeps its files in S3; the
+  quarters of the data volume, and a fresh node reserves at least 11184810666
+  bytes of it, or 8388608000 when the class keeps its files in S3; the
   message names the figure it needed and breaks it down. The class's
-  `data.storage.size` admits no less than `16Gi` (`12Gi` with the files in
+  `data.storage.size` admits no less than `14Gi` (`11Gi` with the files in
   S3), so this is a company whose volume was made smaller: under an older
   floor, or before an engine that keeps more on its stream. The operator
   holds such a company's pods as they are
@@ -299,7 +299,7 @@ kubectl logs acme-data-0 -n acme | grep -E 'api_bound|engine_recovered|api_liste
 - **The pod restarts, its events saying `Startup probe failed`, and the
   previous log has no `engine_recovered` line**: the recovery of what the
   volume holds took longer than the startup probe allows, and every restart
-  starts it again. The window is 1,973 seconds (2,113 when the class keeps
+  starts it again. The window is 1,938 seconds (2,078 when the class keeps
   files in S3) plus six seconds per GiB of the volume; a disk that reads
   slower than that needs a longer one. Set the class's `data.startupSeconds`
   (up to a day), which rolls the data pods once, and let the next boot
@@ -1176,7 +1176,7 @@ and sessions are recorded again once the trim has freed room, which it does
 only behind a verified backup ([Backups](../concepts/runtime.md#backups)).
 
 A log's ceiling is fixed when the engine creates the log, from the room the
-event stream has then. On the smallest volumes a class admits, `16Gi` (`12Gi`
+event stream has then. On the smallest volumes a class admits, `14Gi` (`11Gi`
 with the files in S3), the executor log gets its least, 64 MiB: by Crewlet's
 measure about three weeks of a ten-seat company's turns and about two days of
 a hundred-seat one's, so a company of more than about thirty seats outgrows it
@@ -1223,7 +1223,7 @@ kubectl logs acme-data-0 -n acme | grep alarm_raised | grep objects_bucket_near_
 A seat's executor sessions, with the saves of its runs that newer ones
 replaced, reach up to twice Crewlet's
 `turn_engine.conversation_session.max_bytes_per_seat`, 128 MiB at its
-default, so a company of twenty seats or more can fill the bucket a `16Gi`
+default, so a company of twenty seats or more can fill the bucket a `14Gi`
 data volume gives with its sessions alone (Crewlet's [Choosing a
 backend](https://github.com/crewlet/crewlet/blob/main/docs/concepts/object-store.md#choosing-a-backend)).
 

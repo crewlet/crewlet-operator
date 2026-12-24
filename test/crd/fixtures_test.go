@@ -154,8 +154,8 @@ var signInEnv = map[v1.Harness][]string{
 // Crewlet puts on a data pod's boot, and startupFloorS3 the least with files in
 // S3, whose bucket every boot probes (internal/controller's dataPodBootWindow).
 const (
-	startupFloor   = 1973
-	startupFloorS3 = 2113
+	startupFloor   = 1938
+	startupFloorS3 = 2078
 )
 
 // msgStartupFloorS3 is the API's refusal of a window under startupFloorS3.
@@ -231,8 +231,8 @@ const (
 	msgAccessSeatCredentials       = "access does not apply to a server with seatCredentials"
 	msgAccessSeatBoth              = "a Seat is both granted in seatRefs and left out in exceptSeatRefs"
 	msgThreeReplicas               = "Unsupported value: 3"
-	msgStorageFloor                = "size must be at least 12Gi"
-	msgStorageFloorNATS            = "data.storage.size must be at least 16Gi with objects.backend NATS"
+	msgStorageFloor                = "size must be at least 11Gi"
+	msgStorageFloorNATS            = "data.storage.size must be at least 14Gi with objects.backend NATS"
 	msgSetupFileTilde              = "path may not start with ~ followed by anything but a /"
 	msgSetupFileBlank              = "path may not be white space alone"
 	msgSetupFileAbsolute           = "path may not be absolute"
