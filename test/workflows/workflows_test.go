@@ -67,10 +67,20 @@ func (t *triggers) UnmarshalYAML(v *yaml.Node) error {
 }
 
 type job struct {
-	Uses        string      `yaml:"uses"`
-	Needs       needs       `yaml:"needs"`
-	Permissions permissions `yaml:"permissions"`
-	Steps       []step      `yaml:"steps"`
+	If          string            `yaml:"if"`
+	Uses        string            `yaml:"uses"`
+	With        map[string]string `yaml:"with"`
+	Needs       needs             `yaml:"needs"`
+	Permissions permissions       `yaml:"permissions"`
+	Strategy    strategy          `yaml:"strategy"`
+	Steps       []step            `yaml:"steps"`
+}
+
+// strategy is a job's matrix, by the one key these tests read.
+type strategy struct {
+	Matrix struct {
+		Platform []string `yaml:"platform"`
+	} `yaml:"matrix"`
 }
 
 type step struct {
@@ -271,15 +281,66 @@ func TestEveryScanOfARegistryImageCanReadIt(t *testing.T) {
 	}
 }
 
+// EVERY IMAGE SCAN HAS THE SAME SETTINGS, AND FAILS ON WHAT IT FINDS: without its
+// exit code a scan passes whatever it reports, and with settings of its own a
+// pull request passes what its merge fails to publish. What is published is
+// scanned on both platforms it is built for.
+// Mutation, red: drop `exit-code` from any scan, change its severity, or scan
+// one platform of the box.
+func TestEveryImageScanFailsOnTheSameFindings(t *testing.T) {
+	t.Parallel()
+	want := map[string]string{
+		"scanners": "vuln", "severity": "HIGH,CRITICAL", "ignore-unfixed": "true", "exit-code": "1", "cache": "false",
+	}
+	platforms := []string{"linux/amd64", "linux/arm64"}
+	var scans int
+	for file, w := range every(t) {
+		for name, j := range w.Jobs {
+			for _, s := range j.Steps {
+				if !strings.HasPrefix(s.Uses, "aquasecurity/trivy-action@") {
+					continue
+				}
+				scans++
+				got := maps.Clone(s.With)
+				// What is scanned, and what is accepted in it, are each scan's own.
+				delete(got, "image-ref")
+				delete(got, "trivyignores")
+				if !maps.Equal(got, want) {
+					t.Errorf("%s: job %s: %q scans with %q, want %q", file, name, s.Name, got, want)
+				}
+				if s.Env["TRIVY_IMAGE_SRC"] == docker {
+					continue // the image this machine built, of its platform alone
+				}
+				if s.Env["TRIVY_PLATFORM"] != "${{ matrix.platform }}" || !slices.Equal(j.Strategy.Matrix.Platform, platforms) {
+					t.Errorf("%s: job %s: %q scans platform %q of %q, want each of %q",
+						file, name, s.Name, s.Env["TRIVY_PLATFORM"], j.Strategy.Matrix.Platform, platforms)
+				}
+			}
+		}
+	}
+	if scans == 0 {
+		t.Error("no workflow scans an image, so nothing here was checked")
+	}
+}
+
 // publishCall is how a workflow names publish.yml in a job's `uses:`.
 const publishCall = "./.github/workflows/publish.yml"
 
+// The events that may start a caller of publish.yml.
+const onPush, onSchedule = "push", "schedule"
+
+// box reports whether a job that calls publish.yml asks it for the box alone.
+func (j *job) box() bool { return j.With["box"] == "true" }
+
 // PUBLISH.YML PUBLISHES ONLY A COMMIT OF MAIN: it runs only when called, and
-// every caller runs only for a push to main, or for a `v*` tag once its job
-// that checks the tagged commit is on main has passed. A pull request, a
-// branch or a dispatch from any ref would sign code that main never took.
-// Mutation, red: add `pull_request:` to main-build.yml's triggers, or drop
-// release.yml's `needs: on-main` from its publish job.
+// every caller runs only for a push to main, for a `v*` tag once its job that
+// checks the tagged commit is on main has passed, or on a schedule, which runs
+// on the default branch at its newest commit, and then for the box alone. A
+// pull request, a branch or a dispatch from any ref would sign code that main
+// never took.
+// Mutation, red: add `pull_request:` to main-build.yml's triggers or
+// `workflow_dispatch:` to box-rebuild.yml's, drop `box: true` from
+// box-rebuild.yml, or drop `on-main` from the needs of release.yml's box job.
 func TestPublishRunsOnlyForACommitOfMain(t *testing.T) {
 	t.Parallel()
 	all := every(t)
@@ -302,16 +363,17 @@ func TestPublishRunsOnlyForACommitOfMain(t *testing.T) {
 			}
 			for event, filter := range w.On {
 				switch {
-				case event == "push" && slices.Equal(filter.Branches, []string{"main"}) && filter.Tags == nil:
-				case event == "push" && slices.Equal(filter.Tags, []string{"v*"}) && filter.Branches == nil:
+				case event == onPush && slices.Equal(filter.Branches, []string{"main"}) && filter.Tags == nil:
+				case event == onPush && slices.Equal(filter.Tags, []string{"v*"}) && filter.Branches == nil:
 					checks := w.onMainChecks()
 					if len(checks) != 1 || !w.waitsFor(name, checks[0]) {
 						t.Errorf("%s: job %s publishes a tag without waiting for the check that its commit is on main (%v)",
 							file, name, checks)
 					}
+				case event == onSchedule && j.box():
 				default:
 					t.Errorf("%s: job %s calls publish.yml and the workflow runs on %s %+v, "+
-						"want a push to main or of a v* tag alone", file, name, event, filter)
+						"want a push to main or of a v* tag alone, or a schedule for the box alone", file, name, event, filter)
 				}
 			}
 		}
@@ -375,5 +437,105 @@ func TestEveryCallerGrantsWhatPublishAsks(t *testing.T) {
 	}
 	if callers == 0 {
 		t.Error("no workflow calls publish.yml, so nothing here was checked")
+	}
+}
+
+// The conditions that put a job of publish.yml in one half or the other.
+const ifBox, ifRest = "${{ inputs.box }}", "${{ !inputs.box }}"
+
+// A CALL OF PUBLISH.YML RUNS ONE HALF, THE BOX OR THE REST: a job starts a half
+// by its condition and the others follow it by what they need, so a job of
+// neither half would run in both, and one that needs both would run in none.
+// The daily rebuild calls the box's half on a commit whose own build may not
+// exist, so a job of the rest in it would publish an operator nobody tested.
+// Mutation, red: drop `if: ${{ !inputs.box }}` from the engine or image job, or
+// add `gate` to box-publish's needs, or `box` to publish's.
+func TestACallOfPublishRunsOneHalf(t *testing.T) {
+	t.Parallel()
+	publish := every(t)["publish.yml"]
+	want := map[string][]string{
+		ifBox:  {"box", boxPublish, "box-scan"},
+		ifRest: {"chart", "engine", "gate", "image", publishRest, "scan"},
+		"":     {"names"},
+	}
+	got := map[string][]string{}
+	for name, j := range publish.Jobs {
+		if j.If != "" && j.If != ifBox && j.If != ifRest {
+			t.Errorf("publish.yml: job %s runs if %q, want %q, %q or no condition", name, j.If, ifBox, ifRest)
+		}
+		halves := map[string]bool{}
+		for other, o := range publish.Jobs {
+			if o.If != "" && (other == name || publish.waitsFor(name, other)) {
+				halves[o.If] = true
+			}
+		}
+		if len(halves) > 1 {
+			t.Errorf("publish.yml: job %s needs jobs of both halves, so no call runs it", name)
+		}
+		half := strings.Join(slices.Sorted(maps.Keys(halves)), " and ")
+		got[half] = append(got[half], name)
+	}
+	for _, names := range got {
+		slices.Sort(names)
+	}
+	if !maps.EqualFunc(got, want, slices.Equal) {
+		t.Errorf("publish.yml's jobs by half are\n\t%q\nwant\n\t%q", got, want)
+	}
+}
+
+// NOTHING IS SIGNED BEFORE WHAT HOLDS IT HAS PASSED: the box's scan for the box,
+// and the gate and the scan for the rest. A job that signs and does not wait
+// for them publishes whatever was built, with no step red.
+// Mutation, red: drop `box-scan` from box-publish's needs, or `gate` or `scan`
+// from publish's.
+func TestNothingIsSignedBeforeWhatHoldsItHasPassed(t *testing.T) {
+	t.Parallel()
+	publish := every(t)["publish.yml"]
+	for name, holds := range map[string][]string{publishRest: {"gate", "scan"}, boxPublish: {"box-scan"}} {
+		for _, held := range holds {
+			if !publish.waitsFor(name, held) {
+				t.Errorf("publish.yml: job %s signs without waiting for %s", name, held)
+			}
+		}
+	}
+}
+
+// EVERY BUILD PUBLISHES THE BOX TOO, AND WAITS FOR IT ON A TAG ALONE: a tag is
+// never moved, so a release stops at a box that fails its scan before it has
+// published anything else, while on main such a box must not hold back a fix
+// of the operator's.
+// Mutation, red: drop main-build.yml's box job, make its publish job need it, or
+// drop `box` from the needs of release.yml's publish job.
+func TestEveryBuildPublishesTheBoxAndATagWaitsForIt(t *testing.T) {
+	t.Parallel()
+	all := every(t)
+	for file, c := range map[string]struct{ box, rest, waits bool }{
+		"main-build.yml":  {box: true, rest: true, waits: false},
+		"release.yml":     {box: true, rest: true, waits: true},
+		"box-rebuild.yml": {box: true},
+	} {
+		var box, rest []string
+		for name, j := range all[file].Jobs {
+			switch {
+			case j.Uses != publishCall:
+			case j.box():
+				box = append(box, name)
+			default:
+				rest = append(rest, name)
+			}
+		}
+		if (len(box) == 1) != c.box || (len(rest) == 1) != c.rest || len(box) > 1 || len(rest) > 1 {
+			t.Errorf("%s publishes the box in jobs %v and the rest in %v, want one each: %v, %v", file, box, rest, c.box, c.rest)
+			continue
+		}
+		if !c.rest {
+			continue
+		}
+		if waits := all[file].waitsFor(rest[0], box[0]); waits != c.waits {
+			t.Errorf("%s: job %s waits for %s: %v, want %v", file, rest[0], box[0], waits, c.waits)
+		}
+		if all[file].waitsFor(box[0], rest[0]) {
+			t.Errorf("%s: job %s waits for %s, so the operator's failure holds back the box", file, box[0], rest[0])
+		}
 	}
 }

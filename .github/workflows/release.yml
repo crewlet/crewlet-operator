@@ -1,13 +1,14 @@
 name: release
 
 # Publishes a release from a `v*` tag: publish.yml's build of the tagged
-# commit (the multi-arch manager image, signed and attested; the engine image
-# the release was tested against, tagged and signed; the Helm chart as an OCI
-# artifact), named by the tag, and then a GitHub Release with generated
-# notes, the engine it runs and the kustomize-rendered install.yaml. Nothing
-# is pushed, not even an untagged image, unless the tagged commit is on main;
-# nothing is published unless it passes `make check` and every image passes
-# the image scan by the digest it is published at. See RELEASING.md.
+# commit (the box base image, signed and attested; then the multi-arch manager
+# image, signed and attested; the engine image the release was tested against,
+# tagged and signed; the Helm chart as an OCI artifact), named by the tag, and
+# then a GitHub Release with generated notes, the engine it runs and the
+# kustomize-rendered install.yaml. Nothing is pushed, not even an untagged
+# image, unless the tagged commit is on main; each image is published only once
+# it passes the image scan by the digest it is published at, and nothing but
+# the box unless the commit passes `make check`. See RELEASING.md.
 #
 # The workflow's name is what docs-publish.yml watches; keep the two equal.
 #
@@ -56,14 +57,30 @@ jobs:
             exit 1
           fi
 
+  # The box base image, before the rest rather than beside it as on main: a tag
+  # is never moved, so a release whose box cannot pass its scan has to stop
+  # while it has published nothing, and be tagged again once the box can.
+  box:
+    name: box
+    needs: on-main
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    uses: ./.github/workflows/publish.yml
+    with:
+      box: true
+
   # The build itself, the same workflow every push to main runs
   # (main-build.yml): the engine kept, `make check` against it, the manager
   # image, the scan of both, then the signatures, the tags and the chart,
   # named from this tag. It gets the rights its jobs need, and waits for
-  # on-main before any of them can push.
+  # on-main before any of them can push, and for the box.
   publish:
     name: publish
-    needs: on-main
+    needs: [on-main, box]
     permissions:
       contents: read
       packages: write

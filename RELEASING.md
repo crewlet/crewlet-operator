@@ -8,6 +8,7 @@ tags, and there are two kinds; every push to `main` is published too, as a
 |---|---|---|
 | `vX.Y.Z` | the operator: image, Helm chart, GitHub Release | [`.github/workflows/release.yml`](.github/workflows/release.yml), calling [`publish.yml`](.github/workflows/publish.yml) |
 | `main` | a build of main: image, Helm chart, no Release | [`.github/workflows/main-build.yml`](.github/workflows/main-build.yml), calling [`publish.yml`](.github/workflows/publish.yml) |
+| `main`, daily | [the box base image](#the-box-base-image) alone, rebuilt | [`.github/workflows/box-rebuild.yml`](.github/workflows/box-rebuild.yml), calling [`publish.yml`](.github/workflows/publish.yml) |
 | `api/vX.Y.Z` | the Go module `github.com/crewlet/crewlet-operator/api` | the tag itself; Go's module proxy serves it |
 
 Nothing in the tree records a version, so there is no version bump to make and
@@ -15,15 +16,17 @@ nothing for a tag to disagree with: **the tag is the version.**
 
 ## The operator: `v*` tags
 
-`release.yml` checks the tag, calls `publish.yml` for the build (the
-`engine`, `gate`, `image`, `scan`, `publish` and `chart` jobs below, named
-from the tag), then creates the GitHub Release.
+`release.yml` checks the tag, calls `publish.yml` for the box base image, then
+again for the rest of the build (the `engine`, `gate`, `image`, `scan`,
+`publish` and `chart` jobs below), both named from the tag, then creates the
+GitHub Release.
 
 ```mermaid
 flowchart TD
     T["git push origin v0.2.0"] --> M
-    M["on main<br/>the tagged commit is on main, before anything is pushed"] --> E
-    M --> I
+    M["on main<br/>the tagged commit is on main, before anything is pushed"] --> B
+    B["box<br/>the box base image: built, scanned, signed, attested<br/>then tagged :v0.2.0"] --> E
+    B --> I
     E["engine<br/>ghcr.io/crewlet/crewlet:main resolved to a digest<br/>Crewlet's signature checked<br/>copied to ghcr.io/crewlet/crewlet-operator/engine<br/>tagged with its Crewlet commit"] --> G
     E --> V
     I["image<br/>buildx: linux/amd64 + linux/arm64<br/>the manager image pushed by digest, no tag"] --> V
@@ -49,6 +52,9 @@ What a release publishes:
   an EngineClass ([Installing](docs/guides/installing.md#engine-image)), and
   the operator orders its tag: a class moved back to an older release's
   engine is refused.
+- **The box base image** `ghcr.io/crewlet/crewlet-operator/box:vX.Y.Z`, for
+  both platforms, signed and attested like the operator's image
+  ([The box base image](#the-box-base-image)).
 - **The Helm chart** `oci://ghcr.io/crewlet/charts/crewlet-operator`, at
   version `X.Y.Z` (SemVer has no `v`) with appVersion `vX.Y.Z`. The chart's
   default image tag is empty, which means its appVersion, so a released chart
@@ -88,8 +94,9 @@ release, so one a failed release leaves behind claims nothing.
 The `gate` job publishes nothing: it fails the release unless `make check`
 passes on the tagged commit, against the Crewlet commit the `engine` job kept
 (`CREWLET_VERSION`). A tag on a commit that broke since it merged releases
-nothing, so a mistaken tag costs only its deletion. A tag pushed while Crewlet's
-`main` breaks the operator releases nothing either. Once Crewlet's `main` is
+nothing of the operator, only the box base image, which is out by then
+([If a release goes wrong](#if-a-release-goes-wrong)). Nor does a tag pushed
+while Crewlet's `main` breaks the operator. Once Crewlet's `main` is
 fixed, re-run all of the release's jobs, so that the `engine` job reads
 `main` again (re-running the failed `gate` alone tests the same engine); if
 the operator needed the fix instead, delete the tag and tag the commit that
@@ -97,7 +104,7 @@ carries it ([If a release goes wrong](#if-a-release-goes-wrong)).
 Once the gate passes, the `publish` job tags the kept engine with the
 release's version and signs it, and the Release's notes name it.
 
-The `image` job, beside them once `on-main` has passed, builds the manager
+The `image` job, beside them once the box is published, builds the manager
 image for both platforms and pushes it by digest with no tag, so it names
 nothing either, and one a failed release leaves behind claims nothing. The
 `scan` job publishes nothing: it holds every image to
@@ -138,7 +145,11 @@ cleared by a new image of Crewlet's `main`, whose build takes every Debian
 fix; then re-run all of the release's jobs, as for a failed `gate`. A finding
 in the manager image is cleared on `main` here: an indirect Go
 module is raised to the fixed release
-([CONTRIBUTING.md](CONTRIBUTING.md#latest-versions)). Neither has accepted
+([CONTRIBUTING.md](CONTRIBUTING.md#latest-versions)). The box base image has
+a scan of its own, with the same settings, in `publish.yml` and in `ci.yml`'s
+`box image scan` job: a finding in a Debian package is cleared by the next
+build, which takes every Debian fix, and one in Node.js or npm by the Node.js
+release that carries the fix (`box/Dockerfile`). None of these has accepted
 findings, so there is no ignore file of this repository's own; one would be a
 `.trivyignore.yaml` here, which the scan steps would name.
 
@@ -195,7 +206,8 @@ The workflows publish with the run's own `GITHUB_TOKEN`; there are no stored
 secrets. After the first build of main, two settings live in GitHub rather
 than in the tree:
 
-- make the `crewlet-operator` and `crewlet-operator/engine` container
+- make the `crewlet-operator`, `crewlet-operator/engine` and
+  `crewlet-operator/box` container
   packages and the `charts/crewlet-operator` package public, and link them
   to this repository (Package settings), so a pull needs no credentials;
 - protect `v*` and `api/v*` tags so only maintainers can create them.
@@ -221,18 +233,26 @@ to install the released image and chart.
 A tag that produced broken artifacts is not moved or reused: the image and
 chart may already have been pulled, and their signatures name the tag. Fix
 the problem on `main` and release the next patch version. If the workflow
-failed before publishing anything (a failed `on-main`, `gate` or `scan` publishes nothing; an
+failed before publishing anything of the operator (a failed `on-main`, `gate` or
+`scan` publishes nothing of it; an
 untagged image the `image` job pushed claims nothing), delete the tag
 (`git push --delete origin vX.Y.Z`), fix, and tag again. A `publish` job that
 failed before it tagged the image, on a lost signature for one, left the image
 public by its digest alone: re-run the job, which signs and attests again.
+The box base image is published first, so a release that fails after it leaves
+`box:vX.Y.Z` behind, signed for the tagged commit. It is good as a box image and
+claims nothing of the operator; the same version tagged again moves it to the
+new build's.
 
 ## Builds of main
 
 Every push to `main` runs `main-build.yml`, which calls `publish.yml` as a
 release does: the engine kept, `make check` against it, both images scanned
 by digest, then signed, attested and tagged, and the chart pushed and signed.
-A build that fails a gate publishes nothing under its own names. Builds run one at a
+Beside that it calls it for the box base image, and neither waits for the
+other: a finding in the box fails the box alone.
+A build that fails a gate publishes nothing of the operator under its own names,
+and its box base image all the same. Builds run one at a
 time in push order; a push that arrives while another already waits replaces
 it, and that commit gets no build of its own.
 
@@ -248,6 +268,7 @@ commit:
   Crewlet's own `main` images are deleted within the hour. It is no semantic
   version, so `DowngradeRefused` does not order it
   ([Engine image](docs/guides/installing.md#engine-image)).
+- **The box base image** `ghcr.io/crewlet/crewlet-operator/box:sha-<sha>`.
 - **The Helm chart** `oci://ghcr.io/crewlet/charts/crewlet-operator` at
   version `0.0.0-main.sha-<sha>`, appVersion `sha-<sha>`: a pre-release below
   every release, so `helm` never takes it for one, and deploying the `sha-`
@@ -268,6 +289,44 @@ cosign verify ghcr.io/crewlet/crewlet-operator:sha-<sha> \
 The engine copy and the chart (`ghcr.io/crewlet/charts/crewlet-operator:0.0.0-main.sha-<sha>`)
 verify the same way; `gh attestation verify` checks the image's provenance as
 for a release.
+
+## The box base image
+
+`ghcr.io/crewlet/crewlet-operator/box` is what an executor box needs besides a
+harness ([The box base image](docs/reference/box-pods.md#the-box-base-image)),
+built from `box/Dockerfile` for linux/amd64 and linux/arm64. It is the half of
+`publish.yml` a caller asks for with `box: true`: the `box` job builds it and
+pushes it by digest with no tag, `box-scan` holds that digest to
+[the image scan](#the-image-scan) on each platform, and `box-publish` signs it,
+attests it, checks both and tags it. `make check` reads nothing in it, so what
+holds it is the checks its Dockerfile runs on each platform and the scan;
+`ci.yml` runs both on every pull request, and `make test-e2e-box-pods` starts a
+harness in it.
+
+| Published by | Tag |
+|---|---|
+| a release | `vX.Y.Z` |
+| a push to `main` | `sha-<sha>` |
+| the daily rebuild | `sha-<sha>-<yyyymmdd>`, the day in UTC |
+
+The daily rebuild (`box-rebuild.yml`) builds `main`'s newest commit again, so
+Debian's security fixes reach the image within a day while `main` is quiet.
+That commit may have no build of its own: its push may have been replaced by a
+newer one while it waited, or may have failed `make check`. The rebuild
+does not look, since it takes nothing from the rest of a build. So a rebuild's
+tag says which `box/Dockerfile` it was built from, and nothing of an operator
+or an engine of that commit. GitHub stops the schedule of a repository nobody
+has pushed to for 60 days; enable the workflow again in the Actions tab.
+
+All three are signed by `publish.yml`, a rebuild at `refs/heads/main` as a
+build of main is, for the commit it was built from:
+
+```bash
+cosign verify ghcr.io/crewlet/crewlet-operator/box:sha-<sha>-<yyyymmdd> \
+  --certificate-identity 'https://github.com/crewlet/crewlet-operator/.github/workflows/publish.yml@refs/heads/main' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+gh attestation verify oci://ghcr.io/crewlet/crewlet-operator/box:sha-<sha>-<yyyymmdd> --repo crewlet/crewlet-operator
+```
 
 ## The API module: `api/v*` tags
 

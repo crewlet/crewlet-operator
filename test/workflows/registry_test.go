@@ -1,9 +1,11 @@
 package workflows
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +14,9 @@ import (
 // The scripts publish.yml reads back with what it pushed, a tag and an image's
 // signature and provenance, as its steps name them.
 const checkTag, checkSigned = "scripts/check-tag.sh", "scripts/check-signed.sh"
+
+// publish.yml's two jobs that sign and tag: the box, and everything else.
+const boxPublish, publishRest = "box-publish", "publish"
 
 // The programs of publish.yml's that ask a registry.
 const docker, helm, cosign, gh = "docker", "helm", "cosign", "gh"
@@ -258,26 +263,36 @@ func TestAnImageIsSignedOnlyWhereOneListHoldsBoth(t *testing.T) {
 	}
 }
 
-// THE IMAGE IS HELD TO ITS SIGNATURE AND ITS PROVENANCE by the step's own script:
-// what the registry lists first, then the commands a user verifies them with, at
-// this ref's identity. Each is run again on an error, up to five times, and a
-// signature that stays lost ends the step red.
+// THE MANAGER IMAGE AND THE BOX ARE EACH HELD TO THEIR SIGNATURE AND THEIR
+// PROVENANCE by the step's own script: what the registry lists first, then the
+// commands a user verifies them with, at this ref's identity. Each is run again
+// on an error, up to five times, and a signature that stays lost ends the step
+// red.
 // Mutation, red: drop any of the three or its retry, or verify the signature of
-// another workflow, ref or image.
+// another workflow, ref or image, in either job.
 func TestTheImageIsHeldToItsSignatureAndProvenance(t *testing.T) {
 	t.Parallel()
-	const image = "ghcr.io/example/operator@sha256:aaaa"
+	// Each job's own image, by a name and a digest of its own, so one that
+	// verifies the other's is seen.
+	images := map[string]string{
+		publishRest: "ghcr.io/example/operator@sha256:aaaa",
+		boxPublish:  "ghcr.io/example/operator/box@sha256:bbbb",
+	}
 	const workflow = "example/operator/.github/workflows/publish.yml"
-	const signed = "verify " + image + " --certificate-identity https://github.com/" + workflow +
+	const signed = "verify %s --certificate-identity https://github.com/" + workflow +
 		"@refs/tags/v1.2.3 --certificate-oidc-issuer https://token.actions.githubusercontent.com"
-	const attested = "attestation verify oci://" + image + " --repo example/operator --signer-workflow " + workflow +
+	const attested = "attestation verify oci://%s --repo example/operator --signer-workflow " + workflow +
 		" --source-ref refs/tags/v1.2.3"
-	script := filepath.Join(t.TempDir(), "step.sh")
-	if err := os.WriteFile(script, []byte(stepOf(t, "publish", checkSigned).Run), 0o600); err != nil {
-		t.Fatal(err)
+	scripts := map[string]string{}
+	for name := range images {
+		scripts[name] = filepath.Join(t.TempDir(), "step.sh")
+		if err := os.WriteFile(scripts[name], []byte(stepOf(t, name, checkSigned).Run), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	env := []string{
 		"IMAGE=ghcr.io/example/operator", "MANAGER_DIGEST=sha256:aaaa",
+		"BOX_IMAGE=ghcr.io/example/operator/box", "BOX_DIGEST=sha256:bbbb",
 		"GITHUB_REPOSITORY=example/operator", "GITHUB_REF=refs/tags/v1.2.3",
 	}
 	const verified = "verified"
@@ -301,54 +316,63 @@ func TestTheImageIsHeldToItsSignatureAndProvenance(t *testing.T) {
 		"a provenance that verifies late":  {both, ok, []string{notFound, verified}, true, 1, 2, 1, ""},
 		"a provenance that never verifies": {both, ok, failing, false, 1, 5, 4, lastError},
 	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			got := ask(t, map[string][]string{docker: c.docker, cosign: c.cosign, gh: c.gh}, env, "bash", "-e", script)
-			if (got.err == nil) != c.passes || !strings.Contains(got.last, c.says) {
-				t.Errorf("the step answered %v, saying %q: want it to pass: %v, with %q in it",
-					got.err, got.last, c.passes, c.says)
-			}
-			for program, want := range map[string][]string{
-				cosign:  slices.Repeat([]string{signed}, c.verifies),
-				gh:      slices.Repeat([]string{attested}, c.attests),
-				"sleep": pauses(c.pauses + 1),
-			} {
-				if !slices.Equal(got.runs[program], want) {
-					t.Errorf("%s was run with\n\t%q\nwant\n\t%q", program, got.runs[program], want)
+		for job, script := range scripts {
+			t.Run(job+"/"+name, func(t *testing.T) {
+				t.Parallel()
+				got := ask(t, map[string][]string{docker: c.docker, cosign: c.cosign, gh: c.gh}, env, "bash", "-e", script)
+				if (got.err == nil) != c.passes || !strings.Contains(got.last, c.says) {
+					t.Errorf("the step answered %v, saying %q: want it to pass: %v, with %q in it",
+						got.err, got.last, c.passes, c.says)
 				}
-			}
-		})
+				for program, want := range map[string][]string{
+					cosign:  slices.Repeat([]string{fmt.Sprintf(signed, images[job])}, c.verifies),
+					gh:      slices.Repeat([]string{fmt.Sprintf(attested, images[job])}, c.attests),
+					"sleep": pauses(c.pauses + 1),
+				} {
+					if !slices.Equal(got.runs[program], want) {
+						t.Errorf("%s was run with\n\t%q\nwant\n\t%q", program, got.runs[program], want)
+					}
+				}
+			})
+		}
 	}
 }
 
-// NOTHING POINTS AT AN IMAGE BEFORE IT IS SIGNED, and at the manager image before
-// its signature and its provenance hold: the check comes after both are written,
-// or it would pass before the second could drop the first. The chart and the
-// Release come after the publish job.
-// Mutation, red: move any of the steps past its neighbour, or tag the engine
-// before it is signed.
+// NOTHING POINTS AT AN IMAGE BEFORE IT IS SIGNED, and at the manager image or
+// the box before its signature and its provenance hold: the check comes after
+// both are written, or it would pass before the second could drop the first. The
+// chart and the Release come after the publish job.
+// Mutation, red: move any of the steps past its neighbour in either job, or tag
+// the engine before it is signed.
 func TestNothingPointsAtAnImageBeforeItsSignatureHolds(t *testing.T) {
 	t.Parallel()
-	steps := every(t)["publish.yml"].Jobs["publish"].Steps
-	only := func(part string) int {
+	jobs := every(t)["publish.yml"].Jobs
+	only := func(name, part string) int {
+		steps := jobs[name].Steps
 		holds := func(s step) bool { return strings.Contains(s.Run, part) || strings.HasPrefix(s.Uses, part) }
 		at := slices.IndexFunc(steps, holds)
 		if at < 0 || slices.ContainsFunc(steps[at+1:], holds) {
-			t.Fatalf("publish.yml: want exactly one step of job publish to hold %q", part)
+			t.Fatalf("publish.yml: want exactly one step of job %s to hold %q", name, part)
 		}
 		return at
 	}
-	order := []string{
-		`cosign sign --yes "${IMAGE}@`, "actions/attest@", checkSigned + " ", `imagetools create "${args[@]}" "${IMAGE}@`,
+	for name, order := range map[string][]string{
+		publishRest: {
+			`cosign sign --yes "${IMAGE}@`, "actions/attest@", checkSigned + " ", `imagetools create "${args[@]}" "${IMAGE}@`,
+		},
+		boxPublish: {
+			`cosign sign --yes "${BOX_IMAGE}@`, "actions/attest@", checkSigned + " ", `imagetools create --tag "${BOX_IMAGE}:`,
+		},
+	} {
+		at := make([]int, len(order))
+		for i, part := range order {
+			at[i] = only(name, part)
+		}
+		if !slices.IsSorted(at) {
+			t.Errorf("publish.yml's %s job has %q at steps %v, want them in that order", name, order, at)
+		}
 	}
-	at := make([]int, len(order))
-	for i, part := range order {
-		at[i] = only(part)
-	}
-	if !slices.IsSorted(at) {
-		t.Errorf("publish.yml's publish job has %q at steps %v, want them in that order", order, at)
-	}
-	engine := steps[only(`cosign sign --yes "${ENGINE_IMAGE}@`)].Run
+	engine := jobs[publishRest].Steps[only(publishRest, `cosign sign --yes "${ENGINE_IMAGE}@`)].Run
 	before, _, tagged := strings.Cut(engine, "imagetools create ")
 	if !tagged || !strings.Contains(before, "cosign sign ") {
 		t.Errorf("publish.yml: the engine is tagged before it is signed:\n%s", engine)
@@ -356,14 +380,14 @@ func TestNothingPointsAtAnImageBeforeItsSignatureHolds(t *testing.T) {
 }
 
 // PUBLISH.YML READS BACK WHAT IT TAGS, WITH A SCRIPT IT CHECKED OUT: the engine
-// job's copy and the publish job's tags, each after the push that made them. A
-// job that runs a script of the repository's without a checkout before it fails
-// first on a push to main, past the gate and the scan.
+// job's copy and the publishing jobs' tags, each after the push that made them.
+// A job that runs a script of the repository's without a checkout before it
+// fails first on a push to main, past the gate and the scan.
 // Mutation, red: drop the publish or the chart job's checkout, or any check.
 func TestPublishReadsBackWhatItTagsWithScriptsItCheckedOut(t *testing.T) {
 	t.Parallel()
 	publish := every(t)["publish.yml"]
-	for name, want := range map[string]int{"engine": 1, "publish": 2} {
+	for name, want := range map[string]int{"engine": 1, publishRest: 2, boxPublish: 1} {
 		var pushes int
 		for _, s := range publish.Jobs[name].Steps {
 			_, after, pushed := strings.Cut(s.Run, "docker buildx imagetools create ")
@@ -392,5 +416,55 @@ func TestPublishReadsBackWhatItTagsWithScriptsItCheckedOut(t *testing.T) {
 	}
 	if scripts == 0 {
 		t.Error("no job of publish.yml runs a script, so no checkout was checked")
+	}
+}
+
+// THE BOX IS TAGGED AS THE ENGINE IS, AND A REBUILD BY ITS DAY AS WELL, so the
+// tag of a push's own build stays on the box that build signed. It runs the
+// names job's own script, as GitHub does.
+// Mutation, red: drop the day, give it to a push, or tag a release's box by its
+// commit.
+func TestTheBoxIsTaggedAsTheEngineAndARebuildByItsDay(t *testing.T) {
+	t.Parallel()
+	script := filepath.Join(t.TempDir(), "step.sh")
+	if err := os.WriteFile(script, []byte(stepOf(t, "names", "box-tag=").Run), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const sha, short = "0123456789abcdef0123456789abcdef01234567", "sha-0123456789ab"
+	for name, c := range map[string]struct {
+		event, ref string
+		passes     bool
+		engine     string
+		box        string // the pattern its tag matches whole
+	}{
+		"a push to main": {onPush, "refs/heads/main", true, short, `^` + short + `$`},
+		"a schedule":     {onSchedule, "refs/heads/main", true, short, `^` + short + `-20[0-9]{6}$`},
+		"a release tag":  {onPush, "refs/tags/v1.2.3", true, "v1.2.3", `^v1\.2\.3$`},
+		"a branch":       {onSchedule, "refs/heads/feature", false, "", `^$`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			output := filepath.Join(t.TempDir(), "output")
+			got := ask(t, nil, []string{
+				"GITHUB_EVENT_NAME=" + c.event, "GITHUB_REF=" + c.ref, "GITHUB_REF_NAME=" + filepath.Base(c.ref),
+				"GITHUB_SHA=" + sha, "GITHUB_OUTPUT=" + output,
+			}, "bash", "-e", script)
+			if (got.err == nil) != c.passes {
+				t.Fatalf("the step answered %v, want it to pass: %v", got.err, c.passes)
+			}
+			raw, err := os.ReadFile(filepath.Clean(output))
+			if err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			tags := map[string]string{}
+			for line := range strings.Lines(string(raw)) {
+				key, value, _ := strings.Cut(strings.TrimSpace(line), "=")
+				tags[key] = value
+			}
+			if tags["engine-tag"] != c.engine || !regexp.MustCompile(c.box).MatchString(tags["box-tag"]) {
+				t.Errorf("the engine is tagged %q and the box %q, want %q and %s",
+					tags["engine-tag"], tags["box-tag"], c.engine, c.box)
+			}
+		})
 	}
 }

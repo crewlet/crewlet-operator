@@ -1,0 +1,41 @@
+name: box rebuild
+
+# Rebuilds the box base image every day from main's newest commit, so Debian's
+# security fixes reach it within a day while main is quiet: publish.yml's box
+# half, tagged `sha-<12 hex>-<yyyymmdd>`, scanned and signed as a push's is
+# (RELEASING.md, "The box base image").
+#
+# THE COMMIT MAY HAVE NO BUILD OF ITS OWN: main-build.yml drops a waiting push
+# when a newer one arrives, and its `make check` may have failed. Neither
+# matters here. The box is built from that commit's box/Dockerfile alone, takes
+# nothing from another image of the build, and its tag, with the day in it,
+# claims nothing of one.
+#
+# A schedule alone: it runs on the default branch at its newest commit, where a
+# dispatch could name any ref, and publish.yml signs only what main took.
+
+on:
+  schedule:
+    # Off the hour, when GitHub delays or drops fewer schedules.
+    - cron: "23 5 * * *"
+
+permissions: {}
+
+# Its own group: in main-build.yml's, a rebuild that waits would replace a push
+# that waits, and that commit would lose its build.
+concurrency:
+  group: box-rebuild
+  cancel-in-progress: false
+
+jobs:
+  box:
+    name: box
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    uses: ./.github/workflows/publish.yml
+    with:
+      box: true
