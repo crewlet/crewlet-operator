@@ -386,6 +386,10 @@ and every registration is one flush (`(*Queue).Serve` and `flush` in
 `internal/queue/jetstream/scatter.go`, and `(*Queue).Listen` in
 `internal/queue/jetstream/broadcast.go`). So a registration added below a
 function whose own code does not change still fails the test.
+That the start takes no other step is held by name: `bootSteps` lists what
+`New`, up to its `engine_recovered` line, `openNATS` and `openStream` hand
+their context on to, in order (`enginetest.Steps`), so a step the engine adds
+fails the test though no mirrored declaration moved.
 The listing the windows count, the join's of the fleet's positions, is read
 down the same way, to the certified listing it is and to the functions that
 bound that listing's waits: the positions register's walk of one class

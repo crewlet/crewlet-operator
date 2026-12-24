@@ -239,6 +239,9 @@ const (
 	//     since its writes cross no link;
 	//   - 50: four registrations of what the node answers, and one of what
 	//     it hears from the others (flushBudget each);
+	//   - 25: the read of what the process before it owed the fleet, a third
+	//     of the lease's 45 s term (takeOver), and the registration of the
+	//     orders the node takes (flushBudget);
 	//   - its admission (dataPodAdmissionSeconds, 70 s);
 	//   - 20: the estate service's registrations, one for each of its two
 	//     lanes, the shared one and the proposals', one after the other
@@ -290,7 +293,7 @@ const (
 	// store stopped answering. What the company configures waits for none of
 	// it: the engine takes the snapshot of the company's secrets, builds the
 	// company and restores its harnesses' logins after /health answers 200.
-	dataPodBootSeconds = 60 + 30 + 60 + 120 + 60 + 60 + 120 + 85 + 50 + dataPodAdmissionSeconds + 20 + 100 + 10 + 35 +
+	dataPodBootSeconds = 60 + 30 + 60 + 120 + 60 + 60 + 120 + 85 + 50 + 25 + dataPodAdmissionSeconds + 20 + 100 + 10 + 35 +
 		120 + 70 + dataPodJoinSeconds + 5 + 191 + 1
 	// dataPodNATSObjectsSeconds is the object store's step on the default
 	// backend: the broker's limit read (LookupBudget, 30 s), then the bucket

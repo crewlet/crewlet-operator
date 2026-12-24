@@ -1684,6 +1684,14 @@ const (
 	// the nats bucket's open go by that count, from the configuration they read
 	// anyway. They ask the broker nothing more, so no boot window moves.
 	refillCopiesRead = "v0.1.1-0.20261224191628-5614fcee1634"
+	// answersForNodeRead is crewlet/crewlet#3395's engine, read at its merge
+	// (9fe268e274), where a node keeps itself on the fleet's record of the nodes
+	// that take no work. Before it has recovered it reads what the process before
+	// it owed, bounded at a third of the lease's term, and registers for the
+	// orders it takes, one flush: 25 s more in every window. The record is a class
+	// of its own in the positions register, a small value read by its key, which
+	// no boot lists.
+	answersForNodeRead = "v0.1.1-0.20261224195949-9fe268e27499"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3847,6 +3855,36 @@ var mirrored = []mirror{
 		read:   peopleToldRead,
 	},
 	{
+		file: "internal/engine/away.go", name: "(*Engine).answerForNode",
+		against: bootWindows,
+		decides: "a node answers for itself in two steps, one after the other: what the process before it owed, and " +
+			"the orders it takes",
+		digest: "93e6b5fc12d54f8507bd30454903623ecec420d90e68e1143ce9376481183bcb",
+		read:   answersForNodeRead,
+	},
+	{
+		file: "internal/engine/away.go", name: "(*awayKept).takeOver",
+		against: bootWindows,
+		decides: "what the process before this one owed is one read, bounded at a third of the lease's term, and one that " +
+			"fails is no reason not to start",
+		digest: "12d71fbb363991a361b00175dfe20b6496b33f3674d79f07f93b45d31cf279c2",
+		read:   answersForNodeRead,
+	},
+	{
+		file: "internal/seat/seat.go", name: "SeatLeaseTTL",
+		against: bootWindows,
+		decides: "a lease stands for 45 s where the document names no other term, and the render names none",
+		digest:  "9768c5ec4cccf99d6952b6825afe2578a4106535a7d6a70bfd490c28490d1213",
+		read:    answersForNodeRead,
+	},
+	{
+		file: "internal/engine/fleetnodes.go", name: "(*Engine).serveNodeOrders",
+		against: bootWindows,
+		decides: "a node registers one subject for the orders it takes, one flush",
+		digest:  "c82eec768a797356160c51fe11fb34beeefba3fcee45a5b2028b11a1da4e5faa",
+		read:    answersForNodeRead,
+	},
+	{
 		file: "internal/engine/remote.go", name: "(*Engine).serveEstate",
 		against: bootWindows,
 		decides: "a data node registers its estate service, and hands it a git half only where the node has the " +
@@ -4734,8 +4772,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value",
-		digest: "b21fae3a0b0f055ee147a1e681223ace7b18baa57705bfcdee8ad81caedbd211",
-		read:   peopleToldRead,
+		digest: "4a14e1f3c1f94c7bbe2c4d068ad4fbfad55bc4729f35847c3a1ab8444b8d6eeb",
+		read:   answersForNodeRead,
 	},
 	{
 		file: settleGo, name: "runValue",
@@ -6090,6 +6128,61 @@ func TestMirroredEngineDeclarationsAreUnchanged(t *testing.T) {
 	for i := range mirrored {
 		if problem := mirrored[i].check(source, version); problem != "" {
 			t.Error(problem)
+		}
+	}
+}
+
+// bootSteps is every function the engine's start is laid out in, and the steps
+// each hands its context on to, in order: the list the boot windows add up. The
+// rows above hold what a step waits for, not that the start takes no other one.
+var bootSteps = []struct {
+	file, name, until string
+	steps             []string
+}{
+	{
+		file: "internal/engine/run.go", name: "New", until: "engine_recovered",
+		steps: []string{
+			"OpenBackends", "holdEstate", "sizedByTheMachine", "nodememory.Declared", "e.custody.Start",
+			"e.startDataView", "e.startAuthEvents", "e.armHistory", "e.armSteer", "e.armLiveRelay",
+			"e.armPresence", "e.handshake", "e.serveEstate", "e.takeCustody", "e.serveFleetBroker",
+			"e.answerForNode", "e.startCore", "e.startRoutedDirectory", "e.raiseObjectsAtBoot",
+		},
+	},
+	{
+		file: backendsGo, name: "openNATS",
+		steps: []string{
+			"streamConfig", "openStream", "undeclaredBrokerLimit", "attachCoordination", "openObjects",
+		},
+	},
+	{
+		file: backendsGo, name: "openStream",
+		steps: []string{
+			"jetstream.Open", "dialLeases", "jetstream.StartServer", "server.Client", "dialLeases",
+		},
+	},
+}
+
+// TestTheEnginesStartTakesTheStepsTheWindowsCount holds the boot windows to the
+// start they add up: a step the engine puts on it, or moves, is one somebody
+// reads for what it waits, since no row moves with a function nothing mirrors.
+func TestTheEnginesStartTakesTheStepsTheWindowsCount(t *testing.T) {
+	source, version := openSource(t, enginetest.Source(t)), enginetest.Version(t)
+	for _, boot := range bootSteps {
+		src, err := source.ReadFile(boot.file)
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		steps, err := enginetest.Steps(boot.file, src, boot.name, boot.until)
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		if !slices.Equal(steps, boot.steps) {
+			t.Errorf("%s %s, in crewlet %s, takes the steps\n%q\nand the boot windows were counted over\n%q\n"+
+				"Read what each step that is new or moved waits for, count it in each of %s, mirror what bounds it, "+
+				"then record the steps in bootSteps in %s",
+				boot.file, boot.name, version, steps, boot.steps, strings.Join(bootWindows, ", "), mirrorTable)
 		}
 	}
 }
