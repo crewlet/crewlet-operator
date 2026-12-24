@@ -37,7 +37,7 @@ handle, and model providers and tool servers by name.
 
 | Object | Becomes |
 |---|---|
-| `Company` | `name`, `mission`, `vision`, `policies`, `timezone`, `tracker`, `knowledge`, `inbox`, `atlas`, `diagnostics`, `chat`, `token_budget`, `providers.embeddings`, `providers.sandbox`, `providers.llm_order`, `providers.llm_fleets` (each of `spec.llm.fleets`), `integrations.check_interval_seconds`, `mcp_registry`, `seat_access_migrated` (every integration kind, so the engine acts on each Seat's `spec.integrations`), and one top-level key per `spec.engineConfig` entry |
+| `Company` | `name`, `mission`, `vision`, `policies`, `timezone`, `tracker`, `knowledge`, `inbox`, `atlas`, `diagnostics`, `chat`, `token_budget`, `providers.sandbox`, `providers.llm_order`, `providers.llm_fleets` (each of `spec.llm.fleets`), `integrations.check_interval_seconds`, `mcp_registry`, `seat_access_migrated` (every integration kind, so the engine acts on each Seat's `spec.integrations`), and one top-level key per `spec.engineConfig` entry |
 | `EngineClass` | `providers.llm.<name>` for each of its `platformLLMProviders`, when the Company sets `spec.llm.usePlatformProviders`; its `state_dir` is `/var/lib/crewlet/llm-harness-platform/<name>`, on the data volume |
 | `LLMProvider` | `providers.llm.<metadata.name>`; its `state_dir` is `/var/lib/crewlet/llm-harness/<loginName>`, on the data volume |
 | `MCPServer` | one entry of `mcp_servers`, named by its `metadata.name` |
@@ -325,12 +325,12 @@ last one is refused with `insufficient storage resources available`. A fresh
 node reserves what it keeps on the stream when it starts, and refuses to boot
 on a stream that cannot hold it
 ([the minimum room for a fresh node](https://github.com/crewlet/crewlet/blob/main/docs/guides/deployment.md#the-minimum-room-for-a-fresh-node)):
-the ceilings of its fourteen state logs, 9462349824 bytes at their smallest
+the ceilings of its thirteen state logs, 8388608000 bytes at their smallest
 (Gitlet's code log among them, which a node reserves whether or not the
 company hosts code), and, with the class's `objects.backend` `NATS` (the
 default), the object store's bucket beside them at a quarter of the stream,
-12616466431 bytes in all. So an EngineClass's `data.storage.size` is at
-least `16Gi`, whose three quarters is 12 GiB, or `12Gi` for a class that
+11184810666 bytes in all. So an EngineClass's `data.storage.size` is at
+least `14Gi`, whose three quarters is 10.5 GiB, or `11Gi` for a class that
 keeps its files in S3. That is the least that boots: the mailboxes and the
 coordination buckets grow into what is left. Nor does Crewlet start on more
 than 64 TiB, a guard against a unit mistake rather than a limit on the
@@ -361,10 +361,10 @@ pod's `crewlet.yaml` says the same.
 > **None of these credentials is an environment variable, on purpose.** Crewlet
 > resolves a `${NAME}` in the company document from its secret store and then
 > from its process environment, and it does so in fields that hold no
-> credential as well, such as an MCP server's `url` or an embeddings
-> provider's `base_url`. A credential in the engine's environment would be one anyone who
-> can write such a field, or hold the API's access token, could have the
-> engine send to a server of their choosing.
+> credential as well, such as an MCP server's `url` or a model's name. A
+> credential in the engine's environment would be one anyone who can write
+> such a field, or hold the API's access token, could have the engine send to
+> a server of their choosing.
 
 Every route of the engine's API needs a credential but its health probes,
 the vendors' webhooks and a sandbox's per-run endpoints: its reads include
@@ -561,8 +561,8 @@ that holds the reference:
 
 The last row is the operator's, not Crewlet's. Crewlet resolves a `${NAME}`
 from the engine's secret store and then its environment in many fields that
-hold no credential (an MCP server's `url`, an embeddings provider's
-`base_url`, a model's name, a skill variable), so a reference an object holds itself would name values that are
+hold no credential (an MCP server's `url`, a model's name, a skill
+variable), so a reference an object holds itself would name values that are
 not its own: the class's platform model keys in the store, or the engine's
 environment. The only references in a rendered document are the ones the
 operator writes for a Secret key the object references, and for a seat's
@@ -583,7 +583,7 @@ rendered document. Crewlet locates each problem by its path in the document
 object that rendered that part of it. A part (a Seat, Unit, LLMProvider,
 MCPServer, Integration or Schedule) reports `Applied=False` with the reason
 `Invalid` and the engine's own words; a place the Company renders itself (its
-own fields, `spec.embeddings`, `spec.sandbox` and its setup steps) is
+own fields, `spec.sandbox` and its setup steps) is
 reported only in the Company's `ConfigApplied=False Invalid` message, which
 carries every problem. The secret sync holds the
 document too, before the engine is asked: for a referenced value over the

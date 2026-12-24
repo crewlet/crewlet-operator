@@ -100,14 +100,10 @@ provider signs in with a key alone, `auth.apiKeySecretRef` or a model
 provider's key in `env`, never a subscription's login, which is one
 account's.
 
-### Embeddings and the code sandbox
+### The code sandbox
 
 ```yaml
 spec:                       # Company
-  embeddings:
-    type: OpenAI
-    model: text-embedding-3-large
-    apiKeySecretRef: {name: openai, key: apiKey}
   sandbox:
     setup:
       - name: npm

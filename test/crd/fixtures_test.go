@@ -154,8 +154,8 @@ var signInEnv = map[v1.Harness][]string{
 // Crewlet puts on a data pod's boot, and startupFloorS3 the least with files in
 // S3, whose bucket every boot probes (internal/controller's dataPodBootWindow).
 const (
-	startupFloor   = 1973
-	startupFloorS3 = 2113
+	startupFloor   = 1938
+	startupFloorS3 = 2078
 )
 
 // msgStartupFloorS3 is the API's refusal of a window under startupFloorS3.
@@ -186,8 +186,6 @@ const (
 	msgS3Backend                   = "s3 is required with backend S3 and not allowed otherwise"
 	msgReservedLabels              = "labels under crewlet.ai/ and app.kubernetes.io/ are the operator's own"
 	msgReservedAnnotations         = "annotations under crewlet.ai/ are the operator's own"
-	msgBaseURLRequired             = "baseURL is required for type OpenAICompatible"
-	msgBaseURLShape                = "baseURL must be an absolute http or https URL"
 	msgCompanyName                 = "a Company's name must be a DNS label of at most 47 characters"
 	msgMissionLength               = "mission can be at most 1024 characters"
 	msgMissionLine                 = "mission is one line"
@@ -233,8 +231,8 @@ const (
 	msgAccessSeatCredentials       = "access does not apply to a server with seatCredentials"
 	msgAccessSeatBoth              = "a Seat is both granted in seatRefs and left out in exceptSeatRefs"
 	msgThreeReplicas               = "Unsupported value: 3"
-	msgStorageFloor                = "size must be at least 12Gi"
-	msgStorageFloorNATS            = "data.storage.size must be at least 16Gi with objects.backend NATS"
+	msgStorageFloor                = "size must be at least 11Gi"
+	msgStorageFloorNATS            = "data.storage.size must be at least 14Gi with objects.backend NATS"
 	msgSetupFileTilde              = "path may not start with ~ followed by anything but a /"
 	msgSetupFileBlank              = "path may not be white space alone"
 	msgSetupFileAbsolute           = "path may not be absolute"
@@ -244,7 +242,6 @@ const (
 	msgContainerKey                = `should match '^[A-Z][A-Z0-9]{1,9}$'`
 	msgProviderKeyEnv              = "ANTHROPIC_API_KEY and OPENAI_API_KEY are model provider keys"
 	msgBlankModel                  = "model may not be white space alone"
-	msgBlankEmbeddingModel         = "refuses an embeddings provider that names no model"
 	msgSeatName                    = "without spec.handle the Seat's name is its handle"
 	msgHandleImmutable             = "the seat's handle is immutable"
 	msgAgentContact                = "contact and availability apply to Human seats only"

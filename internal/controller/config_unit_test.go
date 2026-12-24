@@ -186,9 +186,9 @@ func TestSecretRefsOfReadsTheSpecOnly(t *testing.T) {
 	c := &crewletaiv1alpha1.Company{}
 	c.Namespace = "ns"
 	c.Status.APIAccessSecretRef.Name = "nimbus-api-access"
-	c.Spec.Embeddings.APIKeySecretRef = crewletaiv1alpha1.SecretKeyReference{Name: "openai", Key: llmKey}
+	c.Spec.Runtime.Env = []crewletaiv1alpha1.EnvVar{{Name: "PLATFORM_TOKEN", ValueFrom: fromSecret("wiring", llmKey)}}
 	got := secretRefsOf(c)
-	want := []secretref.Key{{Namespace: "ns", Name: "openai", Key: llmKey}}
+	want := []secretref.Key{{Namespace: "ns", Name: "wiring", Key: llmKey}}
 	if !slices.Equal(got, want) {
 		t.Errorf("secretRefsOf() = %v, want %v", got, want)
 	}

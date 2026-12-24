@@ -175,16 +175,14 @@ func startupFailureThreshold(seconds int32) int32 {
 // the data. See DataPodSettings.StartupSeconds for the reasoning.
 const (
 	// dataPodStateLogs is how many state logs a data node runs: every domain
-	// in Crewlet's register, fourteen since Ask Crewlet's log, the chat log,
-	// the executor log, Gitlet's code log, the access log, the atlas log and
-	// the advisor log joined. The boot reads most of them together or under one window, which
-	// do not grow with the count, but its join and its admission read them
-	// one at a time.
+	// in Crewlet's register. The boot reads most of them together or under one
+	// window, which do not grow with the count, but its join and its admission
+	// read them one at a time.
 	// TestDataPodBootCountsTheEnginesStateLogs holds it to the replication
 	// loops a data node of the engine the suites run reports in /fleet, so a
 	// domain the register gains moves the window here, not on a boot that is
 	// cut short.
-	dataPodStateLogs = 14
+	dataPodStateLogs = 13
 	// dataPodAdmissionSeconds is its admission, a write and a read of each
 	// log's maintenance window, at the request term, 5 s, each (admit, all
 	// the boot's handshake does in the normal mode every engine pod runs
@@ -240,7 +238,7 @@ const (
 	//     since its writes cross no link;
 	//   - 50: four registrations of what the node answers, and one of what
 	//     it hears from the others (flushBudget each);
-	//   - its admission (dataPodAdmissionSeconds, 75 s);
+	//   - its admission (dataPodAdmissionSeconds, 70 s);
 	//   - 20: the estate service's registrations, one for each of its two
 	//     lanes, the shared one and the proposals', one after the other
 	//     (flushBudget each); a node with the gitlet role registers its git
@@ -258,15 +256,15 @@ const (
 	//     30 s), created (soloBudget, 30 s), read back where the create went
 	//     unanswered, and its facts read (ReadBack, 5 s, each). The broker's
 	//     room is read in the engine's own process, which asks nothing;
-	//   - the join (dataPodJoinSeconds, 541 s);
+	//   - the join (dataPodJoinSeconds, 511 s);
 	//   - 35: the window for a donor's offer, when the node is behind, and
 	//     the 30 s delete of the consumer a listing in it leaves (its ask
 	//     term);
 	//   - 191: each state log's consumer (soloSequenceBudget, 120 s) and the
 	//     two reads that verify the last one's checkpoint past that window,
-	//     of the log's state (30 s) and of its record (41 s). The vectors' and
-	//     the usage log can ask for two more, the oldest record since and
-	//     what the trim removed, but neither is started last;
+	//     of the log's state (30 s) and of its record (41 s). The usage log
+	//     can ask for two more, the oldest record since and what the trim
+	//     removed, but it is not started last;
 	//   - 1: the 25 ms polls of the library lock and the listeners.
 	// Those counts are the topology's: one data node, dataPodStateLogs logs.
 	// A log's stats, and the read of its state that verifies its checkpoint,

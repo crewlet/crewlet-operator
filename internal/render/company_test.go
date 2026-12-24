@@ -213,7 +213,6 @@ func TestCompanyEveryCredentialPosition(t *testing.T) {
 		{"providers.llm.claude-subscription.auth.token", "tenant-nimbus/claude-cli[oauthToken]"},
 		{"providers.llm.codex-subscription.auth.credential_bundle", "tenant-nimbus/codex-cli[bundle]"},
 		{"providers.llm.claude-subscription.env.CLAUDE_CODE_USE_PROXY", "tenant-nimbus/claude-cli[proxy]"},
-		{"providers.embeddings.api_key", "tenant-nimbus/embeddings[apiKey]"},
 		{"providers.sandbox.setup[0].files..git-credentials", "tenant-nimbus/company-sandbox[gitCredentials]"},
 		{"providers.sandbox.setup[0].env.NPM_TOKEN", "tenant-nimbus/company-sandbox[npmToken]"},
 		{"mcp_servers[2].env.LINEAR_API_KEY", "tenant-nimbus/linear[apiKey]"},

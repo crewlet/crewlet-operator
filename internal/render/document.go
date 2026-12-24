@@ -46,7 +46,6 @@ type knowledgeDoc struct {
 	Scope           []string `json:"scope,omitempty"`
 	SkillsContainer *string  `json:"skills_container,omitempty"`
 	RootSpace       string   `json:"root_space,omitempty"`
-	Vectors         *bool    `json:"vectors,omitempty"`
 }
 
 // signInDoc is the company's sign-in policy; each zero is left out, so the
@@ -108,11 +107,10 @@ type assistantInstructionsDoc struct {
 }
 
 type providersDoc struct {
-	LLM        map[string]llmProviderDoc `json:"llm,omitempty"`
-	LLMOrder   []string                  `json:"llm_order,omitempty"`
-	LLMFleets  map[string]llmFleetDoc    `json:"llm_fleets,omitempty"`
-	Embeddings *embeddingsDoc            `json:"embeddings,omitempty"`
-	Sandbox    *sandboxDoc               `json:"sandbox,omitempty"`
+	LLM       map[string]llmProviderDoc `json:"llm,omitempty"`
+	LLMOrder  []string                  `json:"llm_order,omitempty"`
+	LLMFleets map[string]llmFleetDoc    `json:"llm_fleets,omitempty"`
+	Sandbox   *sandboxDoc               `json:"sandbox,omitempty"`
 }
 
 type llmFleetDoc struct {
@@ -147,17 +145,6 @@ type llmAuthDoc struct {
 	Token            string `json:"token,omitempty"`
 	APIKey           string `json:"api_key,omitempty"`
 	CredentialBundle string `json:"credential_bundle,omitempty"`
-}
-
-type embeddingsDoc struct {
-	Type           string `json:"type"`
-	Model          string `json:"model"`
-	APIKey         string `json:"api_key,omitempty"`
-	BaseURL        string `json:"base_url,omitempty"`
-	Dimensions     int32  `json:"dimensions,omitempty"`
-	MaxInputTokens int32  `json:"max_input_tokens,omitempty"`
-	MaxBatchInputs int32  `json:"max_batch_inputs,omitempty"`
-	MaxBatchTokens int32  `json:"max_batch_tokens,omitempty"`
 }
 
 type sandboxDoc struct {

@@ -104,7 +104,6 @@ has a field that fills it with a reference.
 | `providers.llm.*.auth.credential_bundle` | `LLMProvider.spec.auth.credentialBundleSecretRef` | `SecretKeyReference` |
 | `providers.llm.*.env.*` | `LLMProvider.spec.env[].valueFrom.secretKeyRef` | one `SecretKeyReference` per variable |
 | `providers.llm.*.env.*`, for a model the platform provides | `EngineClass.spec.platformLLMProviders[].env[].valueFrom.secretKeyRef` | one `NamespacedSecretKeyReference` per variable |
-| `providers.embeddings.api_key` | `Company.spec.embeddings.apiKeySecretRef` | `SecretKeyReference` |
 | `providers.sandbox.setup[].files.*` | `Company.spec.sandbox.setup[].files[].valueFrom.secretKeyRef` | one `SecretKeyReference` per file |
 | `providers.sandbox.setup[].env.*` | `Company.spec.sandbox.setup[].env[].valueFrom.secretKeyRef` | one `SecretKeyReference` per variable |
 | `mcp_servers[].env.*` | `MCPServer.spec.env[].valueFrom.secretKeyRef` | one `SecretKeyReference` per variable |
@@ -346,12 +345,13 @@ document. The operator handles them without a field:
   Secret in the platform's namespace), and what is one company's own in
   `Company.spec.runtime.env` (from a Secret in its namespace), which is
   merged over the class's by name. Use `valueFrom` for anything sensitive.
-  Neither accepts `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`: Crewlet reads
-  those as the key of a provider that names none, which would make them
-  credentials outside the secret store, so a provider's key always comes
-  from its own Secret reference. That environment is the engine's alone: a
-  stdio tool server the engine starts is handed only the part of it
-  Crewlet's allowlist names, the proxy and TLS variables among it
+  Neither accepts `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`: each is a model
+  provider's key, which there would be a credential outside the secret store
+  (Crewlet reads the first as the key of a `ClaudeCode` provider that names
+  none), so a provider's key always comes from its own Secret reference.
+  That environment is the engine's alone: a stdio tool server the engine
+  starts is handed only the part of it Crewlet's allowlist names, the proxy
+  and TLS variables among it
   ([Stdio and HTTP](../guides/tool-servers.md#stdio-and-http)), and a
   harness that part and the variables its Crewlet profile passes
   through, so a setting a tool server reads goes in its `MCPServer`'s

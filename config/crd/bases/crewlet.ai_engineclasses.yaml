@@ -1323,7 +1323,7 @@ spec:
                       that hung.
 
                       It is at least every bound Crewlet puts on a data pod's boot, laid end
-                      to end, which a window may not cut short: 1973 seconds, or 2113 with
+                      to end, which a window may not cut short: 1938 seconds, or 2078 with
                       objects.backend S3, whose bucket every boot probes. A value an older
                       floor admitted, which the API server keeps until the field is written
                       again, gives way to those bounds. They are its waits
@@ -1349,7 +1349,7 @@ spec:
                       Changing it changes the data pods' template, which restarts them.
                     format: int32
                     maximum: 86400
-                    minimum: 1973
+                    minimum: 1938
                     type: integer
                   storage:
                     description: storage is the data volume each data pod gets.
@@ -1367,13 +1367,13 @@ spec:
                           stream.store_max_bytes: the stream reserves what a node keeps there up
                           front, and a fresh node refuses to boot on a share that cannot hold it
                           (Crewlet's engine.BrokerFloor, and its deployment guide's "minimum room
-                          for a fresh node"). Its fourteen state logs' ceilings at their smallest
+                          for a fresh node"). Its thirteen state logs' ceilings at their smallest
                           (Gitlet's code log among them, which a node reserves whether or not
-                          the company hosts code) come to 9462349824 bytes, so a volume must be
-                          at least 12Gi, whose share of 9Gi holds them. With objects.backend
+                          the company hosts code) come to 8388608000 bytes, so a volume must be
+                          at least 11Gi, whose share of 8.25Gi holds them. With objects.backend
                           NATS, the default, the object store's bucket reserves a quarter of the
-                          share beside them, 12616466431 bytes in all, so such a class must give
-                          at least 16Gi, whose share is 12Gi. A seat's executor sessions, with the
+                          share beside them, 11184810666 bytes in all, so such a class must give
+                          at least 14Gi, whose share is 10.5Gi. A seat's executor sessions, with the
                           saves they replaced, reach up to twice
                           Crewlet's max_bytes_per_seat, 128 MiB at its default, so twenty seats
                           fill that bucket alone, and every upload is refused from then on: put
@@ -1391,16 +1391,16 @@ spec:
                           from the disk, as both do where the limit is unset; and no engine pod
                           the operator runs builds a code cache, the one other step of a boot
                           that can refuse for want of free space, which only a node with the git
-                          role serving the company's code builds. So 16Gi's share of 12 GiB
-                          holds the 12616466431 bytes a fresh node reserves with about 256 MiB to
-                          spare, and 12Gi's of 9 GiB the 9462349824 of its logs with 192 MiB,
+                          role serving the company's code builds. So 14Gi's share of 10.5 GiB
+                          holds the 11184810666 bytes a fresh node reserves with about 85 MiB to
+                          spare, and 11Gi's of 8.25 GiB the 8388608000 of its logs with 448 MiB,
                           whatever filesystem the volume is made with. The disk still has to
                           hold that limit beside the node's own files, its store and the
                           store's snapshots: by mke2fs's default layout an ext4 filesystem
-                          leaves about 15.6 GiB of 16Gi free made with -m0, as Kubernetes makes
-                          it, and about 14.8 GiB with mke2fs's default 5% reserve for root, and
-                          of 12Gi about 11.7 GiB and 11.1 GiB (computed from that layout, not
-                          measured), so about 2.1 to 3.6 GiB beyond the stream's limit is
+                          leaves about 13.7 GiB of 14Gi free made with -m0, as Kubernetes makes
+                          it, and about 13.0 GiB with mke2fs's default 5% reserve for root, and
+                          of 11Gi about 10.7 GiB and 10.2 GiB (computed from that layout, not
+                          measured), so about 1.9 to 3.2 GiB beyond the stream's limit is
                           theirs. Backups, a donor's snapshot and the retention alarm read the
                           free space as they run, and refuse only their own work, never a boot.
 
@@ -1420,11 +1420,11 @@ spec:
                         pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
                         x-kubernetes-int-or-string: true
                         x-kubernetes-validations:
-                        - message: 'size must be at least 12Gi: three quarters of
+                        - message: 'size must be at least 11Gi: three quarters of
                             the volume is the engine''s event stream, and a fresh
-                            node of Crewlet reserves at least 9462349824 bytes of
+                            node of Crewlet reserves at least 8388608000 bytes of
                             it for its state logs'
-                          rule: '!quantity(string(self)).isLessThan(quantity(''12Gi''))'
+                          rule: '!quantity(string(self)).isLessThan(quantity(''11Gi''))'
                       storageClassName:
                         description: |-
                           storageClassName is the StorageClass of the data volumes. Unset uses
@@ -5868,18 +5868,18 @@ spec:
             - engine
             type: object
             x-kubernetes-validations:
-            - message: 'data.storage.size must be at least 16Gi with objects.backend
+            - message: 'data.storage.size must be at least 14Gi with objects.backend
                 NATS: three quarters of the volume is the engine''s event stream,
-                and a fresh node of Crewlet reserves at least 12616466431 bytes of
+                and a fresh node of Crewlet reserves at least 11184810666 bytes of
                 it for its state logs and the object store''s bucket'
               rule: (has(self.objects) && has(self.objects.backend) && self.objects.backend
-                == 'S3') || !has(self.data.storage.size) || !quantity(string(self.data.storage.size)).isLessThan(quantity('16Gi'))
-            - message: 'data.startupSeconds must be at least 2113 with objects.backend
+                == 'S3') || !has(self.data.storage.size) || !quantity(string(self.data.storage.size)).isLessThan(quantity('14Gi'))
+            - message: 'data.startupSeconds must be at least 2078 with objects.backend
                 S3: every boot of a data pod probes the bucket, and Crewlet''s bounds
-                on the boot then add up to 2113 seconds, which a shorter window can
+                on the boot then add up to 2078 seconds, which a shorter window can
                 cut short'
               rule: '!has(self.data.startupSeconds) || !has(self.objects) || !has(self.objects.backend)
-                || self.objects.backend != ''S3'' || self.data.startupSeconds >= 2113'
+                || self.objects.backend != ''S3'' || self.data.startupSeconds >= 2078'
             - message: 'networkPolicy Isolated with an Ingress needs ingress.controllerNamespaces:
                 without them the policy refuses everything the Ingress forwards'
               rule: self.networkPolicy.mode != 'Isolated' || ((!has(self.exposure.webhooks.ingress)

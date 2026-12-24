@@ -9,7 +9,6 @@ knowledge:
   - ENG
   - OPS
   skills_container: ""
-  vectors: false
 mcp_servers:
 - access: {}
   command: archive-mcp

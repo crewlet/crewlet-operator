@@ -22,10 +22,10 @@ page installs it on a cluster you run companies on. The
 - A CNI that enforces NetworkPolicy, for the isolation around each engine
   ([Exposure and network policy](exposure.md#network-policy)).
 - A default StorageClass, or the one your EngineClasses name, that provisions
-  `ReadWriteOnce` volumes of at least 16Gi (12Gi for an EngineClass that keeps
+  `ReadWriteOnce` volumes of at least 14Gi (11Gi for an EngineClass that keeps
   its files in S3). At that floor the engine has no room to hold what a run
   taught its harness while the data pod is down or upgrading: that memory is
-  lost and named on its run. From 18Gi (14Gi) it waits until the data pod can
+  lost and named on its run. From 16Gi (12Gi) it waits until the data pod can
   store it ([Harness memory that waits](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#harness-memory-that-waits-for-a-node)).
   The floor follows what a fresh engine node reserves on its
   event stream, so an operator that runs a newer engine can raise it: an

@@ -202,11 +202,10 @@ func HoldsReference(s string) bool { return reference.MatchString(s) }
 //
 // Crewlet resolves a ${NAME} in the company document from its secret store
 // and then from its process environment, and not only where a credential
-// goes: an MCP server's url, an embeddings provider's base_url, a model's
-// name, a skill variable. A reference anywhere else would let whoever writes
-// the object name any value the engine can resolve (the class's platform
-// model keys in its store, its environment) and have the engine send it where
-// they chose. Crewlet passes
+// goes: an MCP server's url, a model's name, a skill variable. A reference
+// anywhere else would let whoever writes the object name any value the engine
+// can resolve (the class's platform model keys in its store, its environment)
+// and have the engine send it where they chose. Crewlet passes
 // other strings on as written, such as a sandbox setup command, which the
 // sandbox's shell expands from the run's own environment; a reference is
 // refused there too, so that a field Crewlet starts expanding names nothing
@@ -462,7 +461,6 @@ func (r *renderer) company() companyDoc {
 			Scope:           spec.Knowledge.Scope,
 			SkillsContainer: spec.Knowledge.SkillsContainer,
 			RootSpace:       spec.Knowledge.RootSpace,
-			Vectors:         spec.Knowledge.Vectors,
 		},
 		Inbox:       inbox(spec.Inbox),
 		SignIn:      signInPolicy(spec.SignIn),
@@ -626,22 +624,6 @@ func (r *renderer) providersDoc() providersDoc {
 	}
 
 	doc.LLMFleets = r.llmFleets()
-
-	if e := spec.Embeddings; e.Model != "" {
-		doc.Embeddings = &embeddingsDoc{
-			Type:           embeddingProviderType(e.Type),
-			Model:          e.Model,
-			BaseURL:        e.BaseURL,
-			Dimensions:     e.Dimensions,
-			MaxInputTokens: e.MaxInputTokens,
-			MaxBatchInputs: e.MaxBatchInputs,
-			MaxBatchTokens: e.MaxBatchTokens,
-		}
-		if e.APIKeySecretRef.Name != "" {
-			doc.Embeddings.APIKey = r.secret(e.APIKeySecretRef.Name, e.APIKeySecretRef.Key)
-		}
-		r.source(Path{keyProviders, "embeddings"}, r.owner)
-	}
 
 	// Written for every company: Crewlet refuses one with an agent seat and a
 	// model provider whose document configures no box, and an engine pod has
