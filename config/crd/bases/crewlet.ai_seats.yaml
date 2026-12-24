@@ -1261,9 +1261,10 @@ spec:
                   intake:
                     description: |-
                       intake is the chain of the model that decides whether new work starts
-                      beside the seat's runs or waits for one to finish, for a seat whose
-                      spec.sandbox.concurrency is Auto: one bounded call a decision, so a
-                      cheap, fast model serves it. Crewlet's `intake`.
+                      beside the seat's runs, waits for one to finish or is part of what one
+                      of them is doing, for a seat whose spec.sandbox.concurrency is Auto: one
+                      bounded call a decision, so a cheap, fast model serves it. Crewlet's
+                      `intake`.
                     items:
                       description: |-
                         LLMProviderReference names a model provider: an LLMProvider in the
@@ -1708,10 +1709,10 @@ spec:
                       concurrency is how the seat takes on work related to none of the runs
                       it has, up to maxConcurrentRuns. Fixed starts another run whenever
                       there is room. Auto has the seat decide, while one of its runs works,
-                      whether to take each new piece of work on now or finish first, from
-                      what its runs work on and what is left of its token budgets and of its
-                      providers' limits: one call on spec.llm.intake a decision. Unset is
-                      Fixed. Crewlet's `concurrency`.
+                      whether to take each new piece of work on now, finish first, or give it
+                      to a run whose work it is part of, from what its runs work on and what
+                      is left of its token budgets and of its providers' limits: one call on
+                      spec.llm.intake a decision. Unset is Fixed. Crewlet's `concurrency`.
                     enum:
                     - Fixed
                     - Auto
