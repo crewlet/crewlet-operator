@@ -1705,6 +1705,14 @@ const (
 	// below one answer at a time, then one subscription and one flush. No pod has
 	// a stand-in, since its kubelet starts the engine again. No boot window moves.
 	failedOrdersRead = "v0.1.1-0.20261225040139-bddeab3c1d50"
+	// lostPeerRead is crewlet/crewlet#3337's engine, where a node left behind on a log
+	// that was built again evicts the peer that re-anchored it and is gone. Whose
+	// generation counts asks whether this node may go past each other node ahead
+	// (goneOn), which reads that node's row by its key and the log for its records,
+	// where it asked for the last eviction alone. A lone data node has no other to
+	// ask about and returns before any of it, and a log's start hands the runner the
+	// question, which its loop asks, never the boot. So no window moves.
+	lostPeerRead = "v0.1.1-0.20261225003314-6e662211e5eb"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3811,10 +3819,10 @@ var mirrored = []mirror{
 		file: "internal/engine/evicted.go", name: "(*stateLog).fleetGenerations",
 		against: bootWindows,
 		decides: "the join's generations are judged from the floors the join read, and read a log only where a row or " +
-			"a floor stands past this node's rows: its stats once, and whether each other node ahead is evicted. A " +
+			"a floor stands past this node's rows: its stats once, and whether it may go past each other node ahead. A " +
 			"lone data node has no other, and its own row is ahead only of a database older than its broker's store",
-		digest: "3356e51797328edd6cecc609af20f8fa6858216c3e1f57ddaae8d7744c131411",
-		read:   ownReanchorRead,
+		digest: "aa1cb4311f5e8be13beedeb87b154e2f12f2003c2443ed5d7d019cc34f125cc0",
+		read:   lostPeerRead,
 	},
 	{
 		file: "internal/engine/fleetbroker.go", name: "(*Engine).serveFleetBroker",
@@ -3981,8 +3989,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a log's start reads its stats, hands the runner the stream its rows are on and, on the usage log, " +
 			"the read of what the trim removed, attaches its consumer and verifies its checkpoint",
-		digest: "130cfa9a9b460ff5feef8581ec650f8aeb17ccc83020c343a23506004085e61f",
-		read:   ownReanchorRead,
+		digest: "dbc101ee3d8fa16162f56bfa7303299daf108bda502d64e3833f9df7e01e85bd",
+		read:   lostPeerRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).startLog",
