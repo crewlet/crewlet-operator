@@ -1628,6 +1628,12 @@ const (
 	// older one, for each log re-anchored since. dataPodJoinSeconds says why it
 	// is not counted. So no window moves.
 	ownReanchorRead = "v0.1.1-0.20261223141025-8d3bed416954"
+	// lostRecordRead is the engine of crewlet/crewlet#3015's first part, where a node
+	// whose log lost a record adopts a peer's snapshot. The join (replayable) reads
+	// what follows this node's rows on such a log, one read, only where the heartbeat
+	// of a running node had found it so. A boot has found nothing yet, and asks as it
+	// did, so no window moves.
+	lostRecordRead = "v0.1.1-0.20261224162236-a4bf1e6bf123"
 	// stoppedLaunchRead is crewlet/crewlet#3294's engine, read at its merge
 	// (b75aca9247). (*agentLauncher).launch moves by one value: a stop that
 	// came before the launch's job was recorded is no longer called the run's
@@ -3863,8 +3869,8 @@ var mirrored = []mirror{
 		decides: "the join lists the fleet's positions and reads every log's trim floor at once, then reads each " +
 			"log's stats and judges its floor, and what the trim removed, from that one read, and, where a log " +
 			"cannot replay, asks every log at once what the node's rows hold that it lost (undecided)",
-		digest: "561bf4553cc4793d09587cd9b277b61f544896e582025aa087b50e7b03106651",
-		read:   ownReanchorRead,
+		digest: "3375cd5a602fbaf09260d1377f7e7264799950f38454a3a56d6215ba93616678",
+		read:   lostRecordRead,
 	},
 	{
 		file: "internal/engine/adoptundecided.go", name: "askEveryLog",
