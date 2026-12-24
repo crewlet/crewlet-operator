@@ -523,8 +523,9 @@ jobs:
             org.opencontainers.image.version=${{ needs.names.outputs.box-tag }}
           sbom: true
 
-  # The scan job's settings, on the box. A job of its own, so nothing said of
-  # the box's findings reaches the scan of another image.
+  # The scan job's settings, on the box, but for the findings of npm's that
+  # box/.trivyignore.yaml accepts. A job of its own, so they are accepted in no
+  # other image.
   box-scan:
     name: box scan (${{ matrix.platform }})
     needs: box
@@ -536,6 +537,10 @@ jobs:
       matrix:
         platform: [linux/amd64, linux/arm64]
     steps:
+      # For the accepted findings.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -547,6 +552,7 @@ jobs:
           TRIVY_PLATFORM: ${{ matrix.platform }}
         with:
           image-ref: ${{ env.BOX_IMAGE }}@${{ needs.box.outputs.digest }}
+          trivyignores: box/.trivyignore.yaml
           scanners: vuln
           severity: HIGH,CRITICAL
           ignore-unfixed: true

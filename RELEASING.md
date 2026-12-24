@@ -149,9 +149,22 @@ module is raised to the fixed release
 a scan of its own, with the same settings, in `publish.yml` and in `ci.yml`'s
 `box image scan` job: a finding in a Debian package is cleared by the next
 build, which takes every Debian fix, and one in Node.js or npm by the Node.js
-release that carries the fix (`box/Dockerfile`). None of these has accepted
-findings, so there is no ignore file of this repository's own; one would be a
-`.trivyignore.yaml` here, which the scan steps would name.
+release that carries the fix (`box/Dockerfile`).
+
+Neither the engine nor the manager image has accepted findings. The box has:
+npm bundles its own `tar`, and no npm release carries one with the fixes yet,
+all but one of which are in a new major version alone, so a box with npm cannot
+pass without them.
+`box/.trivyignore.yaml` lists each by its id, at npm's copy alone, with the
+reason and a date it ends on, and only the two box scans name it, so any other
+finding in the box, and these in any other image, still fail. When a scan of
+the box fails, whether on a new finding or on that date:
+
+1. If a Node.js release has the fix, take it in `box/Dockerfile` and drop the
+   entries it clears, and the file with the last of them.
+2. If none has, read the advisory against how a box uses npm. Only where it
+   gives a package nothing the package's own code would not have, add or
+   extend the entry, by a month at most, in a pull request that says so.
 
 ### Cutting a release
 

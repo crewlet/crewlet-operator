@@ -192,8 +192,8 @@ jobs:
           cache: false
 
   # publish.yml's box scan, on this platform's box: a job of its own, as there,
-  # so nothing said of the box's findings reaches the manager image's scan, and
-  # with no Actions cache, as the scan above.
+  # so the findings accepted in the box (box/.trivyignore.yaml) are accepted
+  # nowhere else, and with no Actions cache, as the scan above.
   box-scan:
     name: box image scan
     runs-on: ubuntu-latest
@@ -210,6 +210,7 @@ jobs:
           TRIVY_IMAGE_SRC: docker
         with:
           image-ref: crewlet-box:scan
+          trivyignores: box/.trivyignore.yaml
           scanners: vuln
           severity: HIGH,CRITICAL
           ignore-unfixed: true

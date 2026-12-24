@@ -281,6 +281,40 @@ func TestEveryScanOfARegistryImageCanReadIt(t *testing.T) {
 	}
 }
 
+// THE BOX'S ACCEPTED FINDINGS ARE ACCEPTED IN THE BOX ALONE: its file names
+// npm's copy of tar by path, but a finding there says nothing of an image that
+// is not the box, so no other scan reads it, and both box scans do, or a pull
+// request would pass what its merge fails to publish.
+// Mutation, red: give the scan job's manager image step the box's
+// `trivyignores`, or drop it from either box scan.
+func TestOnlyTheBoxScansReadTheBoxsAcceptedFindings(t *testing.T) {
+	t.Parallel()
+	const accepted = "box/.trivyignore.yaml"
+	if _, err := os.Stat(filepath.Join(repoRoot(t), filepath.FromSlash(accepted))); err != nil {
+		t.Errorf("the box scans name a file that is not there: %v", err)
+	}
+	got := map[string]string{}
+	for file, w := range every(t) {
+		for name, j := range w.Jobs {
+			for _, s := range j.Steps {
+				if strings.HasPrefix(s.Uses, "aquasecurity/trivy-action@") {
+					got[file+" "+name+": "+s.Name] = s.With["trivyignores"]
+				}
+			}
+		}
+	}
+	want := map[string]string{
+		"ci.yml scan: scan the manager image":      "",
+		"ci.yml box-scan: scan the box":            accepted,
+		"publish.yml scan: scan the manager image": "",
+		"publish.yml scan: scan the engine":        "",
+		"publish.yml box-scan: scan the box":       accepted,
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("the image scans and the findings each accepts are\n\t%q\nwant\n\t%q", got, want)
+	}
+}
+
 // EVERY IMAGE SCAN HAS THE SAME SETTINGS, AND FAILS ON WHAT IT FINDS: without its
 // exit code a scan passes whatever it reports, and with settings of its own a
 // pull request passes what its merge fails to publish. What is published is
