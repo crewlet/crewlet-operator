@@ -1589,11 +1589,6 @@ const (
 	// purpose label's two values, which that reading counts boxes by, and labels
 	// every box pod as it did.
 	boxUseRead = "v0.1.1-0.20261223010234-d64eeba27c76"
-	// answeredLossRead is crewlet/crewlet#3222's engine, where
-	// (*Coordinator).carryOnLost also records on the run's row whether a lost
-	// job's model answered, before it carries the round on. What it returns, the
-	// box it carries on in and the session it continues are as they were.
-	answeredLossRead = "v0.1.1-0.20261223075313-5a46a0b91306"
 	// newestLeaseRead is crewlet/crewlet#3016's engine, read at its merge
 	// (a024cdb564), where a kept home goes to the launch of its seat's newest
 	// lease:
@@ -1666,6 +1661,11 @@ const (
 	// it had, and the key index a boot reads still fails on that answer at once,
 	// so no window moves.
 	leaderlessInfoRead = "v0.1.1-0.20261224115639-21dba63f29b7"
+	// readSpendRead is crewlet/crewlet#3390's engine, where a job's record keeps
+	// what a collection read it had spent. (*Coordinator).carryOnLost states that
+	// for a lost job whose box it cannot read, in place of an unknown spend. The
+	// box the round goes on in and the session it continues are as they were.
+	readSpendRead = "v0.1.1-0.20261224141823-925c0f3d16b1"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3039,8 +3039,8 @@ var mirrored = []mirror{
 		file: "internal/sandbox/lost.go", name: "(*Coordinator).carryOnLost",
 		against: directRunEnds,
 		decides: "a job lost with its host is never collected as the run's result: what it spent is read off its " +
-			"box where the box is left and its pod can read it, else its launch is published with its spend " +
-			"unknown, and the seat's turn resumes, with what this " +
+			"box where the box is left and its pod can read it, else it is what an earlier read of the job " +
+			"found, or unknown where there was none, and the seat's turn resumes, with what this " +
 			"returns, to carry its round on, in the kept box after its engine restarted — continuing the lost " +
 			"job's own session there where Crewlet kept it — and in a fresh box where the box went with its pod " +
 			"or its node, or is left on a pod that could not read the run's record off the coordination store " +
@@ -3048,8 +3048,8 @@ var mirrored = []mirror{
 			"of a job as it worked or as its pod drained, where it saved one, else the session the " +
 			"turn's conversation's last turn left where the turn has kept none of its own and its first launch " +
 			"was handed one, and a fresh session otherwise",
-		digest: "107c1ad84ad952931b4de1438fbfcead3a0742d5718b491eaacd91d4c4d24e4a",
-		read:   answeredLossRead,
+		digest: "6fd7366d63c6875a4ebfb9c152f9f0ad7ecb3250126c2f5b9d5393226a565ad1",
+		read:   readSpendRead,
 	},
 	{
 		file: "internal/sandbox/lost.go", name: "MaxRoundLosses",
