@@ -28,15 +28,6 @@ const (
 func TestAddressesInCompanies(t *testing.T) {
 	runCreateCases(t, company, []createCase[*v1.Company]{
 		{
-			name: "a user in the embeddings base URL is refused",
-			mutate: func(c *v1.Company) {
-				c.Spec.Embeddings = v1.EmbeddingSettings{
-					Type: v1.EmbeddingProviderOpenAICompatible, Model: "bge-m3", BaseURL: withUser + "embed.example",
-				}
-			},
-			want: "baseURL" + msgUserInfo,
-		},
-		{
 			name:   "a user in publicBaseURL is refused",
 			mutate: func(c *v1.Company) { c.Spec.Exposure.PublicBaseURL = withUser + "hooks.nimbus.example" },
 			want:   "publicBaseURL" + msgUserInfo,

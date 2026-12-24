@@ -186,8 +186,6 @@ const (
 	msgS3Backend                   = "s3 is required with backend S3 and not allowed otherwise"
 	msgReservedLabels              = "labels under crewlet.ai/ and app.kubernetes.io/ are the operator's own"
 	msgReservedAnnotations         = "annotations under crewlet.ai/ are the operator's own"
-	msgBaseURLRequired             = "baseURL is required for type OpenAICompatible"
-	msgBaseURLShape                = "baseURL must be an absolute http or https URL"
 	msgCompanyName                 = "a Company's name must be a DNS label of at most 47 characters"
 	msgMissionLength               = "mission can be at most 1024 characters"
 	msgMissionLine                 = "mission is one line"
@@ -244,7 +242,6 @@ const (
 	msgContainerKey                = `should match '^[A-Z][A-Z0-9]{1,9}$'`
 	msgProviderKeyEnv              = "ANTHROPIC_API_KEY and OPENAI_API_KEY are model provider keys"
 	msgBlankModel                  = "model may not be white space alone"
-	msgBlankEmbeddingModel         = "refuses an embeddings provider that names no model"
 	msgSeatName                    = "without spec.handle the Seat's name is its handle"
 	msgHandleImmutable             = "the seat's handle is immutable"
 	msgAgentContact                = "contact and availability apply to Human seats only"

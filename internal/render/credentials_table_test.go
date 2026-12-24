@@ -127,9 +127,6 @@ var credentialPositions = []credentialPosition{
 			Reference: "one `NamespacedSecretKeyReference` per variable", When: forPlatformModel,
 		},
 	}},
-	{Tier: tierCompany, Path: "providers.embeddings.api_key", Sources: []credentialSource{
-		{Field: "Company.spec.embeddings.apiKeySecretRef", Reference: oneKey},
-	}},
 	{Tier: tierCompany, Path: "providers.sandbox.setup[].files.*", Sources: []credentialSource{
 		{Field: "Company.spec.sandbox.setup[].files[].valueFrom.secretKeyRef", Reference: perFile},
 	}},

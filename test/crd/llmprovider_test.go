@@ -39,6 +39,12 @@ func TestLLMProviderValidation(t *testing.T) {
 			want:   msgBlankModel,
 		},
 		{
+			// A format character is not white space to Go, so the engine
+			// takes it as a model like any other.
+			name:   "a model Go does not count as white space is accepted",
+			mutate: func(p *v1.LLMProvider) { p.Spec.Model = "\u200b" },
+		},
+		{
 			name:   "a provider with no harness is refused",
 			mutate: func(p *v1.LLMProvider) { p.Spec.Harness = "" },
 			want:   "spec.harness: Required value",
