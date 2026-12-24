@@ -402,10 +402,10 @@ and `(*leaderReader).leaderFor` in the same file, `settledBucket.quiet` in
 there (`holding.of`, `holding.most`, the classes and each bucket's holding),
 and `(*Leader).Last` in `internal/jsapi`),
 and the watcher the pass reads, the bucket's own consumer
-(`settledBucket.Watch`, `settledBucket.watch` and `(*bucketWatcher).Stop` in
-`internal/coord/kv/bucketwatch.go`, and `API.Push` in
-`internal/jsapi/jsapi.go`). So a request added below that listing fails it
-too.
+(`settledBucket.Watch`, `settledBucket.watch`, `settledBucket.subscribe` and
+`(*bucketWatcher).Stop` in `internal/coord/kv/bucketwatch.go`, `MakeOwn` in
+`internal/jsprovision/hedge.go`, and `API.Push` in `internal/jsapi/jsapi.go`).
+So a request added below that listing fails it too.
 One bound is read against the operator's client of the engine's API: the
 most one value of the coordination store holds (`MaxValueBytes` in
 `internal/coord/values.go`), which bounds the largest company document the
