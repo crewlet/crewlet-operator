@@ -1439,8 +1439,8 @@ func TestRedirectsAreNotFollowed(t *testing.T) {
 // TestFleetReadsEachNodesAlarms pins the alarms the operator reports on the
 // Company to each node's row of the fleet: absent until the node has
 // evaluated its table, an empty list a real none, and each firing alarm with
-// when its node raised it. Those about a model or a tool server are the
-// fleet's, by its name, and absent until a node has judged them.
+// when its node raised it. Those about a model, a tool server or a node that
+// is down are the fleet's, by its name, and absent until a node has judged them.
 func TestFleetReadsEachNodesAlarms(t *testing.T) {
 	f := newFakeEngine(t)
 	f.handle("GET /fleet", answer(http.StatusOK, `{"this_node":"acme-data-0","nodes":[`+
