@@ -1346,13 +1346,13 @@ const (
 	// walk; only the decoding of a row moved into a helper. No request is
 	// added, so no window moves.
 	neededFieldsRead = "v0.1.1-0.20261223202127-263c8f82c308"
-	// standingPullRead is crewlet/crewlet#2316's engine, read at the head of
-	// its branch (c7b61638c8), where an attachment reads its consumer and its
-	// lane through standing pulls the queue lends it: attach still looks up,
-	// creates and reads back the consumer, then looks it up and reads it back
-	// again, and the pulls only subscribe inboxes, asking the broker nothing,
-	// so every request and bound the boot window counts holds.
-	standingPullRead = "v1.1.1-0.20261203055012-c7b61638c8c2"
+	// lostDeliveryRead is crewlet/crewlet#3602's engine, read at its merge
+	// (6d1ea4a57e), where a seat's node finds a message that was lost on its way to
+	// it. attach still looks up, creates and reads back the consumer, then looks it up
+	// and reads it back again, and its lane's too. It keeps what that last read
+	// answered and notes it in memory, asking the broker nothing more, so every
+	// request and bound the boot window counts holds.
+	lostDeliveryRead = "v0.1.1-0.20261225184842-6d1ea4a57e33"
 	// kubernetesBrowserRead is crewlet's 2a79ddab40 (crewlet/crewlet#2364),
 	// where a seat's browser may run in a kubernetes box: a launch hands
 	// browserLaunch its cell, whose chromium_sandbox it reads, and the fleet
@@ -1479,15 +1479,6 @@ const (
 	// it are as they were, and nothing more is asked of the broker, so no
 	// window moves.
 	joinAnswerRead = "v0.1.1-0.20261222084739-b615d31a39dc"
-	// runFinishingRead is crewlet/crewlet#2865's engine, read on main
-	// (500031e898), where a harness's own passes after a turn run on in the box
-	// while the turn resumes on its answer. (*Coordinator).carryOnLost records a
-	// lost job's charge as one mark (run.Charge) in place of three fields, and
-	// moved by that alone. (*Waiter).goneAfter also records lost the passes still
-	// running in a box on a pod gone for the host grace, and announces again an
-	// end recorded before the pod went, told when the runs it judges were
-	// listed. No grace, box or count the operator renders moves.
-	runFinishingRead = "v0.1.1-0.20261222113734-500031e898cd"
 	// harnessQueueRead is crewlet/crewlet#3041's engine, read on main
 	// (c4f46124e7), where harness memory no data node could store waits in a
 	// bucket of its own. startCore makes it once the logs have their room: a
@@ -1707,6 +1698,13 @@ const (
 	//     run before. What it can't read there is logged.
 	// So no boot window moves.
 	nodeJudgedRead = "v0.1.1-0.20261225161521-865f1c8b7e4b"
+	// seatHeldRead is crewlet/crewlet#3609's engine, read at its merge
+	// (7875e4554b), where a gone node's runs are recorded lost only once another
+	// node holds their agent's seat. goneAfter asks who does, and leaves them as
+	// they are where nobody else does or that can't be read. So a run is found
+	// lost no earlier than it was, and no grace, box or count the operator
+	// renders moves.
+	seatHeldRead = "v0.1.1-0.20261225192851-7875e4554b2c"
 	// failedEngineRead is crewlet/crewlet#3487's engine, where the process that
 	// stands in for an engine that can't run tells the rest of the fleet, over the
 	// broker's links as a leaf reaches it. So the poll awaitLinked ran is
@@ -3137,12 +3135,12 @@ var mirrored = []mirror{
 		file: "internal/sandbox/waiterhost.go", name: "(*Waiter).goneAfter",
 		against: directRunEnds,
 		decides: "a running job whose box is on the host of a node absent for the host grace " +
-			"(host_grace_seconds) is recorded lost (launch_node_gone), and its round carried on by the " +
-			"seat's next holder, and one whose node is back within it is not; a harness's own passes after a " +
+			"(host_grace_seconds) is recorded lost (launch_node_gone) once another node holds the agent's seat, " +
+			"which carries its round on, and one whose node is back before that is not; a harness's own passes after a " +
 			"turn that still run in such a box are recorded lost with it, and their end announced as for any " +
 			"passes that end, as is one recorded before the node went that nobody has collected",
-		digest: "eb74e9e003a75ee7603a9613b1263764d7330d222f7dc9e5a4cbb19b1b433dca",
-		read:   runFinishingRead,
+		digest: "a67b912c438c6915a5af562491b91ad0cc81d15b148e59e25debd1349b489fde",
+		read:   seatHeldRead,
 	},
 	{
 		file: "internal/sandbox/pending.go", name: "Holding",
@@ -4220,8 +4218,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "attaching a durable group looks up, creates and reads back its consumer, then looks it up and " +
 			"reads it back again, and an agent's inbox its lane's consumer too",
-		digest: "2de9389984e4424c78849ef6eebcec318cb8ec32623d4aa7c38a7e8d319d2021",
-		read:   standingPullRead,
+		digest: "3be03006e0211b1948e6e30bba04233911e8640539bcb7af3f76d7fc56e62601",
+		read:   lostDeliveryRead,
 	},
 	{
 		file: "internal/queue/jetstream/broadcast.go", name: "(*Queue).Listen",
