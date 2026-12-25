@@ -1346,13 +1346,13 @@ const (
 	// walk; only the decoding of a row moved into a helper. No request is
 	// added, so no window moves.
 	neededFieldsRead = "v0.1.1-0.20261223202127-263c8f82c308"
-	// standingPullRead is crewlet/crewlet#2316's engine, read at the head of
-	// its branch (c7b61638c8), where an attachment reads its consumer and its
-	// lane through standing pulls the queue lends it: attach still looks up,
-	// creates and reads back the consumer, then looks it up and reads it back
-	// again, and the pulls only subscribe inboxes, asking the broker nothing,
-	// so every request and bound the boot window counts holds.
-	standingPullRead = "v1.1.1-0.20261203055012-c7b61638c8c2"
+	// lostDeliveryRead is crewlet/crewlet#3602's engine, read at its merge
+	// (6d1ea4a57e), where a seat's node finds a message that was lost on its way to
+	// it. attach still looks up, creates and reads back the consumer, then looks it up
+	// and reads it back again, and its lane's too. It keeps what that last read
+	// answered and notes it in memory, asking the broker nothing more, so every
+	// request and bound the boot window counts holds.
+	lostDeliveryRead = "v0.1.1-0.20261225184842-6d1ea4a57e33"
 	// kubernetesBrowserRead is crewlet's 2a79ddab40 (crewlet/crewlet#2364),
 	// where a seat's browser may run in a kubernetes box: a launch hands
 	// browserLaunch its cell, whose chromium_sandbox it reads, and the fleet
@@ -4220,8 +4220,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "attaching a durable group looks up, creates and reads back its consumer, then looks it up and " +
 			"reads it back again, and an agent's inbox its lane's consumer too",
-		digest: "2de9389984e4424c78849ef6eebcec318cb8ec32623d4aa7c38a7e8d319d2021",
-		read:   standingPullRead,
+		digest: "3be03006e0211b1948e6e30bba04233911e8640539bcb7af3f76d7fc56e62601",
+		read:   lostDeliveryRead,
 	},
 	{
 		file: "internal/queue/jetstream/broadcast.go", name: "(*Queue).Listen",
