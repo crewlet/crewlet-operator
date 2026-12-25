@@ -2334,8 +2334,8 @@ var mirrored = []mirror{
 			"none, its default_max_turns as every run's round cap, uncapped where it names none, its " +
 			"commit_attribution, on unless false, as whether every run's own commits credit Crewlet, its " +
 			"setup steps as the setup every box is given, and its local block's kept_boxes_max_bytes as the " +
-			"node's kept boxes' budget, 32 GiB where it names none, their record kept under its state_dir beside " +
-			"the boxes; a company with no sandbox has none, and runs no executor",
+			"node's kept boxes' budget, held in an outage too, 32 GiB where it names none, their record kept under " +
+			"its state_dir beside the boxes; a company with no sandbox has none, and runs no executor",
 		digest: "fd23c4ff52874ca74fcc85db223f3e02d24fc067d0ece104a0374e2a22a11baf",
 		read:   keptRecordRead,
 	},
