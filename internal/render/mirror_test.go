@@ -1468,13 +1468,6 @@ const (
 	// data nodes and serves nothing. Only a data node registers its answerer,
 	// one flush, as before: no boot window the operator counts moves.
 	everyNodeHistoryRead = "v0.1.1-0.20261221082945-5b1f87053e1e"
-	// envSweepRead is crewlet/crewlet#2924's engine, read at the head of its
-	// branch (6b086e75ca), where (*Local).reattach sweeps the env files a
-	// killed exec left in a container box's records: the run's secrets, which
-	// no exec's own removal reaches any more. A box whose directory is gone is
-	// still ErrBoxGone, and one whose directory is there is read back with its
-	// job as it was: no lost run's carry-on moves.
-	envSweepRead = "v0.1.1-0.20261221173015-6b086e75cac4"
 	// joinAnswerRead is crewlet/crewlet#3009's engine, read on main with #2977
 	// and #3014 (b615d31a39), where a join that finds no snapshot says what the
 	// donors answered: collectOffers hands back which of them declined beside
@@ -1599,6 +1592,14 @@ const (
 	//     a cluster that does not answer. Nothing the operator renders is asked
 	//     for it.
 	newestLeaseRead = "v0.1.1-0.20261223163013-a024cdb5644d"
+	// boxVariablesRead is crewlet/crewlet#3568's engine, read at its merge
+	// (15c9cc545e), which hands every box a variable's value as it is:
+	//   - (*KubeBoxes).start refuses a variable not every box's shell hands on
+	//     before it makes the pod, and writes the others in the box's Secret as
+	//     it did. The pod, the Secret and the claim are made as they were.
+	//   - (*Local).reattach no longer sweeps the env files an exec left, which
+	//     no exec writes any more, and answers for a box as it did.
+	boxVariablesRead = "v0.1.1-0.20261225130556-15c9cc545e85"
 	// ownReanchorRead is crewlet/crewlet#3247's engine, where rows remember the
 	// record that opened their generation until they have read it. Asked what a
 	// node's rows hold, the logs' answers now also say which of them gave none
@@ -2986,8 +2987,8 @@ var mirrored = []mirror{
 			"pod on it before the Secret, and on a failed start disowns a taken claim its own pod owns or " +
 			"deletes a new one, which the box engine role's pod and claim rights " +
 			"and the box pods policy's claim rules allow",
-		digest: "4b0256453010f27402f2d084b5d465381b1c6af54c41004484d9c7339fa83b34",
-		read:   newestLeaseRead,
+		digest: "9e93807d03cd58753d489cb6cb7982aba808e4e15538db65c79ca9d544277469",
+		read:   boxVariablesRead,
 	},
 	{
 		file: kubeGo, name: "kubeBoxName",
@@ -3078,8 +3079,8 @@ var mirrored = []mirror{
 			"pod replaced with its sandboxes emptyDir is, so its lost run's round is carried on in a fresh box, " +
 			"and one whose directory is there is read back as it is, as every box of a pod whose engine's " +
 			"container alone restarted is, so the round is carried on in it",
-		digest: "4d1b9d0483585c9b89fa201164377d2833391949fdf23020180b508069c8da2f",
-		read:   envSweepRead,
+		digest: "497af5933f471965d5b74af649626ffe26dc229b2cf6fdc7503a56e37e7bff18",
+		read:   boxVariablesRead,
 	},
 	{
 		file: "internal/sandbox/local_witness.go", name: "jobEnd",
