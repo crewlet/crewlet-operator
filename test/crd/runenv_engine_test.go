@@ -62,7 +62,7 @@ func TestReservedRunVariablesFollowTheEngine(t *testing.T) {
 		crewletRefuses[i] = map[string]bool{}
 	}
 	for _, p := range validateProblems(t, in) {
-		place, name, ok := runEnvPlaceOf(p.Segments)
+		place, name, ok := envPlaceOf(runEnvPlaces, p.Segments)
 		if !ok {
 			t.Fatalf("crewlet validate refused the document elsewhere than this test expects (%s): %s",
 				render.PathOf(p.Segments), p.Message)
@@ -94,11 +94,10 @@ func TestReservedRunVariablesFollowTheEngine(t *testing.T) {
 	}
 }
 
-// runEnvPlaceOf is which of runEnvPlaces a refusal of crewlet validate at
-// path s is in, by its index, and the variable it names there: the place
-// whose crewlet path is s up to its last step, a map key naming the
-// variable.
-func runEnvPlaceOf(s []engine.Segment) (place int, name string, ok bool) {
+// envPlaceOf is which of places a refusal of crewlet validate at path s is
+// in, by its index, and the variable it names there: the place whose crewlet
+// path is s up to its last step, a map key naming the variable.
+func envPlaceOf(places []runEnvPlace, s []engine.Segment) (place int, name string, ok bool) {
 	if len(s) == 0 || s[len(s)-1].IsIndex {
 		return 0, "", false
 	}
@@ -110,7 +109,7 @@ func runEnvPlaceOf(s []engine.Segment) (place int, name string, ok bool) {
 		}
 	}
 	at := strings.Join(shape, ".")
-	for i, p := range runEnvPlaces {
+	for i, p := range places {
 		if p.crewlet == at {
 			return i, s[len(s)-1].Key, true
 		}

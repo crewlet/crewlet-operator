@@ -1490,7 +1490,9 @@ spec:
                                   CREWLET_GIT_ACCESS_FILE, CREWLET_GIT_URL, CREWLET_WORKSPACE,
                                   CREWLET_CHECK_REPO, CREWLET_CHECK_SHA, CREWLET_CHECK_BASE,
                                   CREWLET_CHECK_NAME, CREWLET_CHECK_ATTEMPT, CREWLET_CHECK_API or
-                                  CREWLET_CHECK_SUMMARY (Crewlet's ReservedSandboxEnv).
+                                  CREWLET_CHECK_SUMMARY (Crewlet's ReservedSandboxEnv). Nor may it be one bash or dash
+                                  keeps for itself, such as UID, RANDOM or SHLVL: not every box's shell
+                                  would hand a command the value (Crewlet's envref.Exported).
                                 maxLength: 128
                                 minLength: 1
                                 pattern: ^[A-Za-z_][A-Za-z0-9_]*$
@@ -1515,6 +1517,18 @@ spec:
                                     ''CREWLET_CHECK_SHA'', ''CREWLET_CHECK_BASE'',
                                     ''CREWLET_CHECK_NAME'', ''CREWLET_CHECK_ATTEMPT'',
                                     ''CREWLET_CHECK_API'', ''CREWLET_CHECK_SUMMARY''])'
+                                - message: bash or dash keeps this name for itself,
+                                    so a command in some boxes would not see the value
+                                    set here, and Crewlet refuses a company document
+                                    that sets it; give the variable another name
+                                  rule: '!(self in [''BASHOPTS'', ''BASHPID'', ''BASH_ALIASES'',
+                                    ''BASH_ARGC'', ''BASH_ARGV'', ''BASH_CMDS'', ''BASH_COMMAND'',
+                                    ''BASH_LINENO'', ''BASH_SOURCE'', ''BASH_SUBSHELL'',
+                                    ''BASH_VERSINFO'', ''DIRSTACK'', ''EPOCHREALTIME'',
+                                    ''EPOCHSECONDS'', ''EUID'', ''FUNCNAME'', ''GROUPS'',
+                                    ''HISTCMD'', ''LINENO'', ''OPTIND'', ''PPID'',
+                                    ''RANDOM'', ''SECONDS'', ''SHELLOPTS'', ''SHLVL'',
+                                    ''SRANDOM'', ''UID'', ''_''])'
                               valueFrom:
                                 description: valueFrom is the Secret key the value
                                   is read from.
