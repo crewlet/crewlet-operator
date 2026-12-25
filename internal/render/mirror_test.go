@@ -1469,6 +1469,14 @@ const (
 	// operator run is direct, which any engine on its host reads back, and the
 	// id lies beside the store on the pod's own volume: no copy moves.
 	engineIDRead = "v0.1.1-0.20261225143103-aa9fceea45a9"
+	// keptThroughOutageRead is crewlet/crewlet#3537's engine, read at its merge
+	// (e2c37a1108), where a conversation's box is kept while what restoring or
+	// sealing it needs does not answer. buildSandbox hands on a second budget,
+	// the one that holds in an outage too: kept_boxes_max_bytes where it is
+	// written, as the render writes it for every company with a seat to run,
+	// and none where it is not. (*agentLauncher).launch hands on whether its
+	// turn can wait for that box. Nothing else the operator renders follows.
+	keptThroughOutageRead = "v0.1.1-0.20261225203141-e2c37a11085d"
 	// joinAnswerRead is crewlet/crewlet#3009's engine, read on main with #2977
 	// and #3014 (b615d31a39), where a join that finds no snapshot says what the
 	// donors answered: collectOffers hands back which of them declined beside
@@ -1621,14 +1629,6 @@ const (
 	// and asks no artefact to cover a usage record a newer one replaced. The floors it
 	// judges by are the ones it read already. So no window moves.
 	usageGapRead = "v0.1.1-0.20261225003614-136367f0dcdd"
-	// toldAgainRead is crewlet/crewlet#3518's engine, read on main (84e68ae6cc),
-	// where a message a run read before its session restarted is told again once.
-	// (*agentLauncher).launch moves by one value: it hands on which of those
-	// messages the run's brief tells, so that its record can say from which
-	// launch on a session holds them. What the box is handed, where it runs and
-	// the sign-in are as they were, and nothing the operator renders follows from
-	// it.
-	toldAgainRead = "v0.1.1-0.20261225055955-84e68ae6cc3b"
 	// loginRulesRead is crewlet/crewlet#3269's engine, where a box a turn's
 	// relaunch continues in holds the login of the entry it runs on.
 	// newExecutorRun hands the harness's login paths each with the rule of the
@@ -2352,10 +2352,10 @@ var mirrored = []mirror{
 			"none, its default_max_turns as every run's round cap, uncapped where it names none, its " +
 			"commit_attribution, on unless false, as whether every run's own commits credit Crewlet, its " +
 			"setup steps as the setup every box is given, and its local block's kept_boxes_max_bytes as the " +
-			"node's kept boxes' budget, 32 GiB where it names none, their record kept under its state_dir beside " +
-			"the boxes; a company with no sandbox has none, and runs no executor",
-		digest: "8923facf1de95e3740342ad98030036f71a431ad9a1975a4f69d92ad03751a48",
-		read:   engineIDRead,
+			"node's kept boxes' budget, held in an outage too, 32 GiB where it names none, their record kept under " +
+			"its state_dir beside the boxes; a company with no sandbox has none, and runs no executor",
+		digest: "f7c6cc1d08f6ef88c91abd1079ac43898be4f6c833092c41f06205f665d9b47e",
+		read:   keptThroughOutageRead,
 	},
 	{
 		file: "internal/sandbox/keptbox.go", name: "keptFreeFloor",
@@ -2835,8 +2835,8 @@ var mirrored = []mirror{
 			"in repositories' own config for the member's harness (unread where the read fails, so it loads none), " +
 			"hands it the entry's workflows, and names a Copilot run its repositories' GitHub mirrors (none for one " +
 			"the seat may not read)",
-		digest: "10cbf673538aca118898bf25585c94fca2351bb7e191bb1a8967d679902eca28",
-		read:   toldAgainRead,
+		digest: "2f4eea219530e95bf773fb36d674613ba73691c320afe1bd2fec3b9f5966bb15",
+		read:   keptThroughOutageRead,
 	},
 	{
 		file: launchValuesGo, name: "(*Engine).launchGiven",
