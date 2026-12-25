@@ -80,8 +80,8 @@ jobs:
 
     steps:
       # A bump of anything under images/ is left to a person: no CI job builds
-      # a harness image, and a new harness release merges only once Crewlet's
-      # runner for it has been measured on it (CONTRIBUTING.md, "A Dependabot
+      # a harness image, so green checks say nothing of one, and the guide's
+      # copy of its Dockerfile moves with it (CONTRIBUTING.md, "A Dependabot
       # bump merges itself"). Dependabot names the branch
       # dependabot/<ecosystem>/<directory>/..., so one pattern covers every
       # image directory and ecosystem; it is a step, not the job's `if`,

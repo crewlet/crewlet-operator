@@ -62,11 +62,10 @@ updates:
     commit-message:
       prefix: "build(deps)"
 
-  # Codex moves with Dependabot: its bump pull request is the trigger to
-  # re-measure Crewlet's codex profile on the new release, which supports only
-  # the release it is written for, and it waits for that measurement rather
-  # than merging itself (dependabot-merge.yml). The lock's other packages are
-  # its platform packages, which move with it.
+  # Codex moves with Dependabot, and its bump waits for a person rather than
+  # merging itself (dependabot-merge.yml): the measuring is done by Crewlet's
+  # daily check of every harness's newest release. The lock's other packages
+  # are its platform packages, which move with it.
   - package-ecosystem: npm
     directory: "/images/codex"
     schedule:
@@ -74,11 +73,9 @@ updates:
     commit-message:
       prefix: "build(deps)"
 
-  # Copilot moves with Dependabot: its bump pull request is the trigger to
-  # measure the new release with Crewlet's Copilot runner, and it waits for
-  # that measurement rather than merging itself (dependabot-merge.yml). The
-  # lock's other package, detect-libc, is a transitive one, which only
-  # `dependency-type: all` brings into version updates.
+  # Copilot moves with Dependabot, and its bump waits for a person as Codex's
+  # does. The lock's other package, detect-libc, is a transitive one, which
+  # only `dependency-type: all` brings into version updates.
   - package-ecosystem: npm
     directory: "/images/copilot"
     schedule:
@@ -88,12 +85,9 @@ updates:
     allow:
       - dependency-type: all
 
-  # Kimi Code moves with Dependabot: Crewlet supports one release of it, so
-  # its bump pull request is the trigger to re-measure the new release
-  # against Crewlet's Kimi runner, and it waits for that measurement rather
-  # than merging itself (dependabot-merge.yml). The lock's other packages are
-  # transitive ones, which only `dependency-type: all` brings into version
-  # updates.
+  # Kimi Code moves with Dependabot, and its bump waits for a person as Codex's
+  # does. The lock's other packages are transitive ones, which only
+  # `dependency-type: all` brings into version updates.
   - package-ecosystem: npm
     directory: "/images/kimi-code"
     schedule:
@@ -103,10 +97,8 @@ updates:
     allow:
       - dependency-type: all
 
-  # Hermes Agent moves with Dependabot: Crewlet supports one release of it,
-  # so a new tag of Nous Research's image is the trigger to re-measure it
-  # against Crewlet's Hermes runner, and its pull request waits for that
-  # rather than merging itself (dependabot-merge.yml).
+  # Hermes Agent moves with Dependabot, by the tags of Nous Research's image,
+  # and its bump waits for a person as Codex's does.
   - package-ecosystem: docker
     directory: "/images/hermes"
     schedule:

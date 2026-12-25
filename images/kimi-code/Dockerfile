@@ -3,17 +3,18 @@ ARG ENGINE_IMAGE
 
 # Node.js and Kimi Code's package tree are fetched and checked here, with a
 # curl and an xz the engine image does not ship: only node and the tree leave
-# this stage.
+# this stage. node links libatomic, which the engine image's Debian does not
+# ship either, so both stages install it.
 FROM ${ENGINE_IMAGE} AS kimi
 ARG TARGETARCH
-# Crewlet's floor Node (NODE_FLOOR_VERSION and its SHA-256s in crewlet/crewlet's
-# scripts/node-pin.env), reused rather than pinned again: Kimi Code's own floor
-# is 22.19, and Crewlet's pin moves within 22 as releases land.
-ARG NODE_VERSION=22.23.5
-ARG NODE_SHA256_AMD64=cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8
-ARG NODE_SHA256_ARM64=2babb9eb5264860d540849f4b064a6fbdebcdc323657d9d382ce23d313fd5e09
+# The newest Node.js LTS release, with the SHA-256s of its SHASUMS256.txt: the
+# line Crewlet's daily check runs Kimi Code on. Crewlet's floor Node is older
+# than Kimi Code's own floor, 24.15.
+ARG NODE_VERSION=26.15.1
+ARG NODE_SHA256_AMD64=382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae
+ARG NODE_SHA256_ARM64=47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420
 USER root
-RUN apt-get update && apt-get install -y --no-install-recommends curl xz-utils
+RUN apt-get update && apt-get install -y --no-install-recommends curl libatomic1 xz-utils
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 WORKDIR /fetch
 RUN case "${TARGETARCH}" in \
@@ -37,5 +38,9 @@ RUN npm ci --omit=optional --ignore-scripts --no-audit --no-fund; \
     ln -s /opt/kimi-code/node_modules/@moonshot-ai/kimi-code/dist/main.mjs /out/kimi
 
 FROM ${ENGINE_IMAGE}
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=kimi --chown=0:0 /opt/kimi-code /opt/kimi-code
 COPY --from=kimi --chown=0:0 /out/ /usr/local/bin/
+USER crewlet

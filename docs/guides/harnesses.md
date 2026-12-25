@@ -66,6 +66,20 @@ session at its peak. A save waits while the container lacks that room
 (Crewlet's [A running job's session, saved as it
 works](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#a-running-jobs-session-saved-as-it-works)).
 
+### A newer release
+
+Each of Crewlet's runners states the oldest release it drives and runs any
+newer one, so an image may carry a release this guide does not name.
+[Crewlet's daily check](https://github.com/crewlet/crewlet/blob/main/CONTRIBUTING.md#every-harnesss-newest-release-is-checked-every-day)
+drives every harness's newest release as the engine does, and opens an issue
+there, `<harness>: its newest release fails the daily check`, for one that
+does not hold: look for it before you move a pin. What Crewlet reads only on
+the releases it was measured on, a run on another goes without, and says so.
+A session continues only in a box whose release is not older than the one that
+wrote it
+([Which release continues a session](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#which-release-continues-a-session)),
+so after a move back to an older one, runs start new sessions.
+
 ### Claude Code
 
 Anthropic's installer runs in a build stage of its own and only the binary it
@@ -130,15 +144,15 @@ spec:
 
 ### Codex
 
-Crewlet's codex profile is written for Codex CLI 0.171.0, npm's
-`@openai/codex`: its runner refuses an older release by name before the run
-starts, and runs a newer one with each run in a fresh session
+Crewlet's Codex runner drives Codex CLI 0.171.0 or later, npm's
+`@openai/codex`, and refuses a box with an older release by name before the
+run starts
 ([Where a seat's executor runs](#where-a-seats-executor-runs)). The package's
 launcher is a Node.js script that starts the build of one of its platform
 packages, a directory holding Codex's static musl binary and the files it
 finds beside itself, so the image needs only that directory, with `codex` on
 the `PATH`. The files live in `images/codex/` of this repository: a
-`package.json` naming the release exactly, 0.171.0, a `package-lock.json`
+`package.json` naming the release exactly, 0.180.0, a `package-lock.json`
 holding every package's integrity, and this Dockerfile:
 
 ```dockerfile
@@ -171,12 +185,9 @@ RUN case "${TARGETARCH}" in \
     tar -xJf node.tar.xz -C /opt/node --strip-components=1; \
     echo "${platform}/vendor/${target}" > /fetch/vendor
 ENV PATH=/opt/node/bin:${PATH}
-# package.json pins @openai/codex at 0.171.0, the one release Crewlet's codex
-# profile is written for: its runner refuses an older one and continues a
-# session only on that release. A bump needs the profile re-measured on the
-# new release first. npm ci installs exactly the lock, every package checked
-# against its integrity, and of the platform packages those of this machine's
-# CPU. Codex has no install scripts.
+# package.json pins @openai/codex at one release, and npm ci installs exactly
+# the lock: every package checked against its integrity, and of the platform
+# packages those of this machine's CPU. Codex has no install scripts.
 WORKDIR /opt/codex-npm
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund; \
@@ -209,7 +220,7 @@ docker run --rm --read-only --network none --user 10001:10001 --cap-drop ALL \
   --entrypoint /usr/local/bin/codex "$image" --version
 ```
 
-which passes when it prints `codex-cli 0.171.0`. The obvious alternatives are
+which passes when it prints `codex-cli 0.180.0`. The obvious alternatives are
 wrong:
 
 - **`npm install -g @openai/codex`** puts the Node.js launcher on the `PATH`,
@@ -227,10 +238,8 @@ wrong:
   read-only anyway.
 
 The directory adds about 425 MB to the image (the binary alone is 315 MB).
-Dependabot proposes each new Codex release, and that pull request is the
-trigger to re-measure Crewlet's codex profile on the release before it
-merges, as the profile supports only the release it is written for. Then
-name it in the class:
+Dependabot proposes each new Codex release ([A newer release](#a-newer-release)).
+Then name it in the class:
 
 ```yaml
 # EngineClass with-codex, excerpt
@@ -440,9 +449,8 @@ the run starts
 The package's loader starts the binary of one of its platform packages, a
 self-contained program that embeds its own Node.js, so the image needs only
 that binary as `copilot` on the `PATH`. The files live in `images/copilot/`
-of this repository: a `package.json` naming the release exactly, 1.0.129, the
-newest Crewlet has measured, a `package-lock.json` holding every package's
-integrity, and this Dockerfile:
+of this repository: a `package.json` naming the release exactly, 1.0.129, a
+`package-lock.json` holding every package's integrity, and this Dockerfile:
 
 ```dockerfile
 # The engine image you run, by digest.
@@ -525,8 +533,8 @@ The binary adds about 220 MB to the image. On its first call in a seat's
 home, Copilot also unpacks its package, about 236 MB, under that home's
 cache, once per seat: on the data volume, or on a seat pod's scratch volume
 (`scratchSizeLimit`) for each seat the pod holds. Dependabot proposes each
-new Copilot release, and that pull request is the trigger to measure the
-release with Crewlet's runner before it merges. Then name it in the class:
+new Copilot release ([A newer release](#a-newer-release)). Then name it in
+the class:
 
 ```yaml
 # EngineClass with-copilot, excerpt
@@ -539,24 +547,23 @@ spec:
 
 Grok Build is xAI's own harness, one static binary per platform from xAI's
 `unified` channel, not the same-named community package on npm. Crewlet's
-Grok runner runs exactly 2.0.15: a box with an older release is refused by
-name before the run starts, and a newer one runs but never continues a
-session, so pin 2.0.15
+Grok runner drives 2.0.15 or later: a box with an older release is refused by
+name before the run starts
 ([Crewlet's Grok Build runner](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#grok-build)).
 It runs Cursor's agent harness underneath: to run Cursor's agent, set
 `harness: Grok`.
 xAI serves each release by its version with its SHA-256 beside it; the
-SHA-256s below are the ones xAI publishes for 2.0.15, pinned so a changed file
-is refused. On its first run in a home the binary unpacks a 387 MB runtime
+SHA-256s below are the ones xAI publishes for 2.0.25, pinned so a changed file
+is refused. On its first run in a home the binary unpacks a 393 MB runtime
 into `~/.grok/runtime`; `GROK_AGENT_HOST_RUNTIME_DIR` names one unpacked
 ahead instead, which runs read-only. So the build stage fetches and checks the
 binary, unpacks the runtime once, and only those two leave it:
 
 ```dockerfile
-# The engine image you run, by digest, and Grok Build 2.0.15, the release the
-# runner runs, with the SHA-256 per architecture xAI publishes for it.
+# The engine image you run, by digest, and Grok Build 2.0.25, with the SHA-256
+# per architecture xAI publishes for it.
 ARG ENGINE_IMAGE
-ARG GROK_VERSION=2.0.15
+ARG GROK_VERSION=2.0.25
 
 # The fetch needs curl, which the engine image does not ship.
 FROM ${ENGINE_IMAGE} AS grok
@@ -565,8 +572,8 @@ USER root
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates
 RUN set -eu; \
     case "$(dpkg --print-architecture)" in \
-      amd64) a=x86_64; s=20ffe0ce67642d8e24092ec0e63d7ae0c3108c8aaf804f929066a63f583cf7cf ;; \
-      arm64) a=aarch64; s=97ab22d444ff3a30ec7ac54dd51b52eb6af8bc86679122c4d670be498efd8eb7 ;; \
+      amd64) a=x86_64; s=beab55874d800d0c12946f349f2508e83c64cf4773c03f377611dafcf30e6f6f ;; \
+      arm64) a=aarch64; s=c44083e5302bb9eae96ab6d2a8b6509d26e871dec356832dd3e60c4cbf7f4f0e ;; \
     esac; \
     curl -fsSL --retry 5 --retry-all-errors -o /grok "https://x.ai/cli/unified/agent-host-${GROK_VERSION}-linux-${a}"; \
     echo "$s  /grok" | sha256sum -c -; chmod 0755 /grok
@@ -585,7 +592,7 @@ COPY --from=grok /grok-runtime /opt/grok-runtime
 ENV GROK_AGENT_HOST_RUNTIME_DIR=/opt/grok-runtime
 ```
 
-The binary is about 325 MB and the runtime 387 MB. Build it from the engine
+The binary is about 340 MB and the runtime 393 MB. Build it from the engine
 image, and name it in the class:
 
 ```yaml
@@ -598,18 +605,18 @@ spec:
 ### Muse Code
 
 Muse Code is one static binary per platform, and Crewlet's Muse Code runner
-runs exactly 1.4.25: a box with an older release is refused, and a newer one
-runs but never continues a session, so pin 1.4.25. Meta's release manifest names each platform's file, its size
+drives 1.4.25 or later: a box with an older release is refused by name before
+the run starts. Meta's release manifest names each platform's file, its size
 and its SHA-256 by release, so a build stage fetches the binary and checks it,
 and only the binary leaves that stage; Meta's launcher script, which re-checks
 for updates, is not needed:
 
 ```dockerfile
-# The engine image you run, by digest, and Muse Code 1.4.25, the release the
-# runner runs, with its SHA-256 per architecture, from that release's manifest
+# The engine image you run, by digest, and Muse Code 1.5.5, with its SHA-256
+# per architecture, from that release's manifest
 # (https://lookaside.facebook.com/lookaside/muse/download/?channel=muse&version=<release>&file=manifest.json).
 ARG ENGINE_IMAGE
-ARG MUSE_VERSION=1.4.25-R9361.1
+ARG MUSE_VERSION=1.5.5-R11585.1
 
 # The fetch needs curl, which the engine image does not ship.
 FROM ${ENGINE_IMAGE} AS muse-code
@@ -618,8 +625,8 @@ USER root
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates
 RUN set -eu; \
     case "$(dpkg --print-architecture)" in \
-      amd64) f=muse-x86-linux; s=c1b728fb9732503c5e1869e3ad2f2c9bdb5b2638fb4cf398d6e2c46aa6d8f94a ;; \
-      arm64) f=muse-aarch64-linux; s=8fe089115ef137879fca46986d55edf18d5d3ab9cfdb6441c67e9d1807b4108a ;; \
+      amd64) f=muse-x86-linux; s=cd34211ca3e22a1847108c0ea2631a54f5e682b5c4ccda2312443685cde409af ;; \
+      arm64) f=muse-aarch64-linux; s=ca1f71034563d1542d8a0d3a78cf1f2ecc1aa9342fa2976de66de3f04e102a13 ;; \
     esac; \
     curl -fsSL --retry 5 --retry-all-errors -o /muse \
       "https://lookaside.facebook.com/lookaside/muse/download/?channel=muse&version=${MUSE_VERSION}&file=${f}"; \
@@ -629,7 +636,7 @@ FROM ${ENGINE_IMAGE}
 COPY --from=muse-code /muse /usr/local/bin/muse
 ```
 
-The binary is about 450 MB. Build it from the engine image, and name it in the
+The binary is about 563 MB. Build it from the engine image, and name it in the
 class:
 
 ```yaml
@@ -641,18 +648,16 @@ spec:
 
 ### Kimi Code
 
-Crewlet's Kimi Code runner drives Kimi Code CLI 2.7.2, npm's
-`@moonshot-ai/kimi-code`, the one release Crewlet supports: a box with an
-older release is refused by name before the run starts, and a newer one runs
-in sessions of its own alone, so a session continues only between boxes on
-2.7.2
+Crewlet's Kimi Code runner drives Kimi Code CLI 2.7.2 or later, npm's
+`@moonshot-ai/kimi-code`, and refuses a box with an older release by name
+before the run starts
 ([Crewlet's Kimi Code runner](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#kimi-code)).
-Kimi Code is a Node.js program with packages of its own (`ws`, `qrcode`,
-`chokidar`), and the runner drives it through a Node.js script of its own,
-so the image needs `node` (22.19 or newer, Kimi's own floor) and `kimi` on
-the `PATH`. The files live in `images/kimi-code/` of this repository: a
-`package.json` naming the release exactly, a `package-lock.json` holding
-every package's integrity, and this Dockerfile:
+Kimi Code is a Node.js program, and the runner drives it through a Node.js
+script of its own, so the image needs `node` (24.15 or newer, Kimi's own
+floor since 2.10.0) and `kimi` on the `PATH`. The files live in
+`images/kimi-code/` of this repository: a `package.json` naming the release
+exactly, 2.11.0, a `package-lock.json` holding every package's integrity, and
+this Dockerfile:
 
 ```dockerfile
 # The engine image you run, by digest.
@@ -660,17 +665,18 @@ ARG ENGINE_IMAGE
 
 # Node.js and Kimi Code's package tree are fetched and checked here, with a
 # curl and an xz the engine image does not ship: only node and the tree leave
-# this stage.
+# this stage. node links libatomic, which the engine image's Debian does not
+# ship either, so both stages install it.
 FROM ${ENGINE_IMAGE} AS kimi
 ARG TARGETARCH
-# Crewlet's floor Node (NODE_FLOOR_VERSION and its SHA-256s in crewlet/crewlet's
-# scripts/node-pin.env), reused rather than pinned again: Kimi Code's own floor
-# is 22.19, and Crewlet's pin moves within 22 as releases land.
-ARG NODE_VERSION=22.23.5
-ARG NODE_SHA256_AMD64=cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8
-ARG NODE_SHA256_ARM64=2babb9eb5264860d540849f4b064a6fbdebcdc323657d9d382ce23d313fd5e09
+# The newest Node.js LTS release, with the SHA-256s of its SHASUMS256.txt: the
+# line Crewlet's daily check runs Kimi Code on. Crewlet's floor Node is older
+# than Kimi Code's own floor, 24.15.
+ARG NODE_VERSION=26.15.1
+ARG NODE_SHA256_AMD64=382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae
+ARG NODE_SHA256_ARM64=47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420
 USER root
-RUN apt-get update && apt-get install -y --no-install-recommends curl xz-utils
+RUN apt-get update && apt-get install -y --no-install-recommends curl libatomic1 xz-utils
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 WORKDIR /fetch
 RUN case "${TARGETARCH}" in \
@@ -694,8 +700,12 @@ RUN npm ci --omit=optional --ignore-scripts --no-audit --no-fund; \
     ln -s /opt/kimi-code/node_modules/@moonshot-ai/kimi-code/dist/main.mjs /out/kimi
 
 FROM ${ENGINE_IMAGE}
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=kimi --chown=0:0 /opt/kimi-code /opt/kimi-code
 COPY --from=kimi --chown=0:0 /out/ /usr/local/bin/
+USER crewlet
 ```
 
 Build it with that directory as the context, from the engine image, or from
@@ -717,29 +727,29 @@ docker run --rm --read-only --network none --user 10001:10001 --cap-drop ALL \
   --entrypoint sh "$image" -c 'node --version && kimi --version'
 ```
 
-which prints `v22.23.5` and `2.7.2`. The obvious alternatives are wrong:
+which prints `v26.15.1` and `2.11.0`. The obvious alternatives are wrong:
 
-- **`npm install -g @moonshot-ai/kimi-code`** pins Kimi Code alone: its
-  packages float within their ranges, so two builds of one Dockerfile can
-  differ, and nothing checks what was fetched. `npm ci` installs exactly
-  the lock, each package checked against its integrity.
+- **`npm install -g @moonshot-ai/kimi-code`** installs whatever release is
+  newest that day, and nothing holds what was fetched to a recorded
+  integrity. `npm ci` installs exactly the lock.
 - **The optional clipboard addon**, `@mariozechner/clipboard`, is a native
   library for copying to a desktop's clipboard, which no seat's run has:
   `--omit=optional` leaves it out. `--ignore-scripts` skips Kimi Code's
   `postinstall`, which only migrates a Python `kimi` of the older line it
   finds on the `PATH`.
 - **Debian's own `nodejs`** is older than Kimi Code's floor, and would
-  move with the distribution rather than with a pin. The pin is Crewlet's
-  floor Node, `NODE_FLOOR_VERSION` in Crewlet's
-  [`scripts/node-pin.env`](https://github.com/crewlet/crewlet/blob/main/scripts/node-pin.env),
-  with its SHA-256s, reused rather than pinned again.
+  move with the distribution rather than with a pin.
+- **Crewlet's floor Node**, which the Codex and Copilot images build with, is
+  older than Kimi Code's floor too: npm only warns of it, so the image would
+  build. The pin is the newest LTS release instead, the line
+  [Crewlet's daily check](#a-newer-release) runs Kimi Code on, with the
+  SHA-256s Node.js publishes for it.
 
 Nothing under `/opt/kimi-code` or `/usr/local/bin` is written at run time:
 Kimi Code keeps its state under the home the engine gives each seat. Node.js
-and the package tree add about 180 MB to the image. Dependabot proposes
-each new Kimi Code release, and as Crewlet supports one release, that pull
-request is the trigger to re-measure it with Crewlet's runner before it
-merges. Then name it in the class:
+and the package tree add about 210 MB to the image. Dependabot proposes
+each new Kimi Code release ([A newer release](#a-newer-release)). Then name it
+in the class:
 
 ```yaml
 # EngineClass with-kimi-code, excerpt
@@ -750,9 +760,8 @@ spec:
 
 ### Hermes Agent
 
-Crewlet's Hermes runner drives Hermes Agent 0.23.3, the one release Crewlet
-supports: a box with an older release is refused by name before the run
-starts, and a newer one runs in sessions of its own alone
+Crewlet's Hermes runner drives Hermes Agent 0.23.3 or later, and refuses a box
+with an older release by name before the run starts
 ([Crewlet's Hermes Agent runner](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#hermes-agent)).
 Hermes is a Python application with its own interpreter, Node.js and tools,
 and PyPI's `hermes-agent` is not current. Nous Research's
@@ -764,13 +773,12 @@ repository:
 # The engine image you run, by digest.
 ARG ENGINE_IMAGE
 
-# Nous Research's own image of the one release Crewlet's Hermes runner
-# drives. Its /opt/hermes is a whole install, root-owned, with its own Python,
-# Node.js and tools under /opt/hermes/tools, which runs offline on a
-# read-only root as any user: an install.sh install instead serves only the
-# account that ran it, preparing each other home's dependencies from the
-# network at its first launch.
-FROM nousresearch/hermes-agent:v0.23.3@sha256:3e9fe4c6ef36490f43aa0d0d80f9df64e9c92a576eee3042f1a97c8813c05355 AS hermes
+# Nous Research's own image. Its /opt/hermes is a whole install, root-owned,
+# with its own Python, Node.js and tools under /opt/hermes/tools, which runs
+# offline on a read-only root as any user: an install.sh install instead
+# serves only the account that ran it, preparing each other home's
+# dependencies from the network at its first launch.
+FROM nousresearch/hermes-agent:v1.1.1@sha256:ddd4943cdf27b97202d3d045490bc4413cddfffd7d91ba7b04f06964b977ec6f AS hermes
 
 FROM ${ENGINE_IMAGE}
 USER root
@@ -804,17 +812,18 @@ docker run --rm --read-only --network none --user 10001:10001 --cap-drop ALL \
   --entrypoint /usr/local/bin/hermes "$image" --version
 ```
 
-which passes when its first line reads `Hermes Agent v0.23.3`. The obvious
+which passes when its first line reads `Hermes Agent v1.1.1`. The obvious
 alternative is wrong: Hermes's own `scripts/install.sh`, run as root, serves
 only the account that ran it. Under another account's home, the first launch
 prepares that home's own dependency environment, about 490 MB fetched from
 the network, and fails offline or on a read-only install.
 
 Nothing under `/opt/hermes` is written at run time: Hermes keeps its state
-under the home the engine gives each seat. The install adds about 790 MB to
-the image. Dependabot proposes each new tag of Nous Research's image, and as
-Crewlet supports one release, that pull request is the trigger to re-measure
-it with Crewlet's runner before it merges. Then name it in the class:
+under the home the engine gives each seat. The install adds about 3.1 GB to
+the image, 1.1 GB as pulled: Hermes's own Python packages, its speech
+libraries among them, a browser, `ffmpeg`, Python and Node.js. Dependabot
+proposes each new tag of Nous Research's image
+([A newer release](#a-newer-release)). Then name it in the class:
 
 ```yaml
 # EngineClass with-hermes, excerpt
@@ -894,7 +903,7 @@ spec:
 
 Antigravity CLI is Google's `agy`, one static binary per platform, which
 Google serves as a tarball per release build. Crewlet's Antigravity CLI runner
-runs exactly 1.5.30: a box with another release is refused by name before
+drives 1.5.30 or later: a box with an older release is refused by name before
 the run starts
 ([Crewlet's Antigravity CLI runner](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#antigravity-cli)).
 The tarball holds the binary as `antigravity`, which the image installs as
@@ -902,11 +911,11 @@ The tarball holds the binary as `antigravity`, which the image installs as
 of this repository:
 
 ```dockerfile
-# The engine image you run, by digest, and Antigravity CLI 1.5.30, the one
-# release Crewlet's runner drives, by the build its download is named for,
-# with the SHA-256 of each architecture's tarball.
+# The engine image you run, by digest, and Antigravity CLI 1.6.4, by the
+# build its download is named for, with the SHA-256 of each architecture's
+# tarball.
 ARG ENGINE_IMAGE
-ARG AGY_BUILD=1.5.30-6546581994995712
+ARG AGY_BUILD=1.6.4-4620199824064512
 
 # The fetch needs curl, which the engine image does not ship: only the binary
 # leaves this stage.
@@ -919,9 +928,9 @@ SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 WORKDIR /fetch
 RUN case "${TARGETARCH}" in \
       amd64) d=linux-x64; f=cli_linux_x64.tar.gz; \
-        s=716f4af3c71492cb6b42a71bce39cce7f861c301f6919ba5348c295adb036060 ;; \
+        s=67034c90fbd89a50bf474a1031c2aef8a4af9233ee9bab085a103636cd417ff0 ;; \
       arm64) d=linux-arm; f=cli_linux_arm64.tar.gz; \
-        s=7e03cd5ba796e4ee2c961e3085a1fe6561e7bb554e5f27f4c7535171c33ed192 ;; \
+        s=eeade1b2b4f13bb950c1eceea202ba3ed3476ddc09a356ee442c711293361564 ;; \
       *) echo "no Antigravity CLI build for ${TARGETARCH}" >&2; exit 1 ;; \
     esac; \
     curl -fsSL --retry 5 --retry-all-errors -o agy.tar.gz \
@@ -956,7 +965,7 @@ docker run --rm --read-only --network none --user 10001:10001 --cap-drop ALL \
   --entrypoint /usr/local/bin/agy "$image" --version
 ```
 
-which prints `1.5.30`. agy keeps its conversations and settings under the
+which prints `1.6.4`. agy keeps its conversations and settings under the
 home the engine gives each seat, and its updater is off, so nothing under
 `/usr/local/bin` is written at run time. Then name it in the class:
 
@@ -1416,32 +1425,26 @@ running (`defaultHoldCheckSeconds`), the commits' credit
 records why, and what was ruled out: Crewlet's `container` cell, a setting
 with one value to choose, and a class setting that forbids runs on the pod.
 
-A Codex run needs Codex CLI 0.171.0 or later in the engine image. Crewlet's
-runner refuses an older release by name before the run starts, and runs a
-newer one with each run in a fresh session, since a session continues only
-between boxes on 0.171.0
+A Codex run needs Codex CLI 0.171.0 or later in the engine image: Crewlet's
+runner refuses an older release by name before the run starts
 (Crewlet's [Codex](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#codex)).
 `crewlet llm doctor` holds the engine image's `codex` to the same rule. A
 Copilot run needs GitHub Copilot CLI 1.0.129 or later in the engine image:
 Crewlet's runner refuses an older release by name before the run starts
 ([Crewlet's Copilot runner](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#github-copilot-cli)).
-A Kimi Code run needs Kimi Code CLI 2.7.2, npm's `@moonshot-ai/kimi-code`,
-the one release Crewlet supports, and the `node` it runs on (22.19 or newer,
-Kimi's own floor) on the `PATH` beside it, in the engine image: Crewlet's
-runner drives it through a Node.js script of its own and refuses an older
-release, or a box with no `node`, by name before the run starts. A newer
-release runs, in sessions of its own alone, so a session continues only
-between boxes on 2.7.2
+A Kimi Code run needs Kimi Code CLI 2.7.2 or later, npm's
+`@moonshot-ai/kimi-code`, and the `node` it runs on (24.15 or newer from Kimi
+Code 2.10.0, its own floor) on the `PATH` beside it, in the engine image:
+Crewlet's runner drives it through a Node.js script of its own and refuses an
+older release, or a box with no `node`, by name before the run starts
 ([Crewlet's Kimi Code runner](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#kimi-code)).
-A Hermes run needs Hermes Agent 0.23.3, the one release Crewlet supports, in
-the engine image: Crewlet's runner refuses an older release by name before
-the run starts, and a newer one runs in sessions of its own alone
+A Hermes run needs Hermes Agent 0.23.3 or later in the engine image: Crewlet's
+runner refuses an older release by name before the run starts
 ([Crewlet's Hermes Agent runner](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#hermes-agent)).
-A Grok run needs Grok Build 2.0.15, xAI's own binary, in the engine image:
-Crewlet's runner refuses an older release by name before the run starts, and
-a newer one runs in sessions of its own alone
+A Grok run needs Grok Build 2.0.15 or later, xAI's own binary, in the engine
+image: Crewlet's runner refuses an older release by name before the run starts
 ([Crewlet's Grok Build runner](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#grok-build)).
-An OpenCode run needs OpenCode 2.3.2, the `@opencode/cli` package
+An OpenCode run needs OpenCode 2.3.2 or later, the `@opencode/cli` package
 (`opencode --version` prints `opencode v2.3.2`): Crewlet's runner ends a run
 at once in a box that has OpenCode 1.x, npm's `opencode-ai`, with `this box
 runs OpenCode 1.…; the opencode runner drives OpenCode 2 (the @opencode/cli

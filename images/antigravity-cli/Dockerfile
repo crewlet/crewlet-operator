@@ -1,8 +1,8 @@
-# The engine image you run, by digest, and Antigravity CLI 1.5.30, the one
-# release Crewlet's runner drives, by the build its download is named for,
-# with the SHA-256 of each architecture's tarball.
+# The engine image you run, by digest, and Antigravity CLI 1.6.4, by the
+# build its download is named for, with the SHA-256 of each architecture's
+# tarball.
 ARG ENGINE_IMAGE
-ARG AGY_BUILD=1.5.30-6546581994995712
+ARG AGY_BUILD=1.6.4-4620199824064512
 
 # The fetch needs curl, which the engine image does not ship: only the binary
 # leaves this stage.
@@ -15,9 +15,9 @@ SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 WORKDIR /fetch
 RUN case "${TARGETARCH}" in \
       amd64) d=linux-x64; f=cli_linux_x64.tar.gz; \
-        s=716f4af3c71492cb6b42a71bce39cce7f861c301f6919ba5348c295adb036060 ;; \
+        s=67034c90fbd89a50bf474a1031c2aef8a4af9233ee9bab085a103636cd417ff0 ;; \
       arm64) d=linux-arm; f=cli_linux_arm64.tar.gz; \
-        s=7e03cd5ba796e4ee2c961e3085a1fe6561e7bb554e5f27f4c7535171c33ed192 ;; \
+        s=eeade1b2b4f13bb950c1eceea202ba3ed3476ddc09a356ee442c711293361564 ;; \
       *) echo "no Antigravity CLI build for ${TARGETARCH}" >&2; exit 1 ;; \
     esac; \
     curl -fsSL --retry 5 --retry-all-errors -o agy.tar.gz \
