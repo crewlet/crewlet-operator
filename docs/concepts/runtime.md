@@ -417,8 +417,8 @@ Crewlet keeps it for its conversation's next turn (below).
   limits unset and every seat on the data pods, one seat keeps 10 GiB and two
   keep none: raise the limit to keep boxes for more, and give the node's disk
   the room, since kept boxes fill their budget. It holds in an outage too,
-  when a box past it cannot be sealed first: Crewlet passes only a budget
-  nobody wrote. A run parked on a question holds its box inside the same
+  when a box past it cannot be sealed first. Only a budget nobody wrote is
+  exceeded then. A run parked on a question holds its box inside the same
   budget, the engine evicting kept boxes to make room. A class with `boxPods`
   keeps no box.
 - **The box, not the run.** The volume bounds what a run writes inside its
