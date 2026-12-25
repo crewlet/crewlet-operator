@@ -902,6 +902,10 @@ func engineContainerBase(
 		// process; these are its arguments.
 		WithArgs(engineCommand, configFlag, configDir+"/"+configFile).
 		WithEnv(env...).
+		// What the binary prints last is why it ended: the pod's status says it
+		// for an engine that cannot start, and a preflight's is its condition's
+		// message.
+		WithTerminationMessagePolicy(corev1.TerminationMessageFallbackToLogsOnError).
 		WithSecurityContext(corev1ac.SecurityContext().
 			WithRunAsNonRoot(true).
 			WithAllowPrivilegeEscalation(false).

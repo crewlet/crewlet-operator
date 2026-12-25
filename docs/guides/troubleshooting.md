@@ -283,15 +283,17 @@ kubectl logs acme-data-0 -n acme | grep -E 'api_bound|engine_recovered|api_liste
   start it; the message says why. The engine keeps running the previous
   revision, and the Company reports `ConfigApplied=False ApplyFailed` (see
   [The engine did not apply a revision](#the-engine-did-not-apply-a-revision)).
-- **The pod restarts** (`kubectl get pod` shows restarts): the engine refused
-  its own configuration at boot, and the first lines of the previous log say
-  why (`kubectl logs acme-data-0 -n acme --previous`). Or its broker did not
+- **The pod restarts** (`kubectl get pod` shows restarts): the engine ended
+  with an error. `kubectl describe pod` shows the end of its log under `Last
+  State`, and the last line there, which begins with `crewlet:`, says why;
+  `kubectl logs acme-data-0 -n acme --previous` has all of it. Either the
+  engine refused its own configuration at boot, or its broker did not
   answer a request the boot waits on: the engine gives each up within a
   bound the startup window counts (a read of a state log, which it asks
   again while nobody answers and logs nothing for, after thirty seconds, or
   for a record thirty and the time its reply takes to be built and read, at
-  most eleven seconds more), and the previous log ends on `crewlet:` and the
-  request nobody answered, such as a state log's `read "…"'s state`. What
+  most eleven seconds more), and that line names the request
+  nobody answered, such as a state log's `read "…"'s state`. What
   the broker itself reported
   is in the previous log under `queue.nats.server`
   (`kubectl logs acme-data-0 -n acme --previous | grep queue.nats.server`;
