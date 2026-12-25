@@ -202,12 +202,15 @@ type SeatEnvVar struct {
 	// CREWLET_GIT_ACCESS_FILE, CREWLET_GIT_URL, CREWLET_WORKSPACE,
 	// CREWLET_CHECK_REPO, CREWLET_CHECK_SHA, CREWLET_CHECK_BASE,
 	// CREWLET_CHECK_NAME, CREWLET_CHECK_ATTEMPT, CREWLET_CHECK_API or
-	// CREWLET_CHECK_SUMMARY (Crewlet's ReservedSandboxEnv).
+	// CREWLET_CHECK_SUMMARY (Crewlet's ReservedSandboxEnv). Nor may it be one bash or dash
+	// keeps for itself, such as UID, RANDOM or SHLVL: not every box's shell
+	// would hand a command the value (Crewlet's envref.Exported).
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=128
 	// +kubebuilder:validation:Pattern=`^[A-Za-z_][A-Za-z0-9_]*$`
 	// +kubebuilder:validation:XValidation:rule="!(self in ['CREWLET_GIT_ACCESS_FILE', 'CREWLET_GIT_URL', 'CREWLET_WORKSPACE', 'CREWLET_CHECK_REPO', 'CREWLET_CHECK_SHA', 'CREWLET_CHECK_BASE', 'CREWLET_CHECK_NAME', 'CREWLET_CHECK_ATTEMPT', 'CREWLET_CHECK_API', 'CREWLET_CHECK_SUMMARY'])",message="CREWLET_GIT_ACCESS_FILE, CREWLET_GIT_URL, CREWLET_WORKSPACE, CREWLET_CHECK_REPO, CREWLET_CHECK_SHA, CREWLET_CHECK_BASE, CREWLET_CHECK_NAME, CREWLET_CHECK_ATTEMPT, CREWLET_CHECK_API and CREWLET_CHECK_SUMMARY are the engine's: Crewlet sets them in a box itself, as a box's credential on Gitlet (the engine's own git host) and the base its clones and pushes reach, the path of the box's workspace and what a check's box is told of the check it runs, and refuses a company document that sets one, since a value here would break a run's clones and pushes, have it look for its checkouts where they are not, or tell a check's command another check than the one it runs; remove it"
+	// +kubebuilder:validation:XValidation:rule="!(self in ['BASHOPTS', 'BASHPID', 'BASH_ALIASES', 'BASH_ARGC', 'BASH_ARGV', 'BASH_CMDS', 'BASH_COMMAND', 'BASH_LINENO', 'BASH_SOURCE', 'BASH_SUBSHELL', 'BASH_VERSINFO', 'DIRSTACK', 'EPOCHREALTIME', 'EPOCHSECONDS', 'EUID', 'FUNCNAME', 'GROUPS', 'HISTCMD', 'LINENO', 'OPTIND', 'PPID', 'RANDOM', 'SECONDS', 'SHELLOPTS', 'SHLVL', 'SRANDOM', 'UID', '_'])",message="bash or dash keeps this name for itself, so a command in some boxes would not see the value set here, and Crewlet refuses a company document that sets it; give the variable another name"
 	Name string `json:"name,omitempty"`
 
 	// valueFrom is where the value comes from.
@@ -220,11 +223,14 @@ type SeatEnvVar struct {
 // positions that use this type as a credential, so a literal value is not
 // accepted: the value always comes from a Secret.
 type SecretEnvVar struct {
-	// name is the variable's name.
+	// name is the variable's name. It may not be one bash or dash keeps for
+	// itself, such as UID, RANDOM or SHLVL: not every box's shell would hand
+	// a run's commands the value (Crewlet's envref.Exported).
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=128
 	// +kubebuilder:validation:Pattern=`^[A-Za-z_][A-Za-z0-9_]*$`
+	// +kubebuilder:validation:XValidation:rule="!(self in ['BASHOPTS', 'BASHPID', 'BASH_ALIASES', 'BASH_ARGC', 'BASH_ARGV', 'BASH_CMDS', 'BASH_COMMAND', 'BASH_LINENO', 'BASH_SOURCE', 'BASH_SUBSHELL', 'BASH_VERSINFO', 'DIRSTACK', 'EPOCHREALTIME', 'EPOCHSECONDS', 'EUID', 'FUNCNAME', 'GROUPS', 'HISTCMD', 'LINENO', 'OPTIND', 'PPID', 'RANDOM', 'SECONDS', 'SHELLOPTS', 'SHLVL', 'SRANDOM', 'UID', '_'])",message="bash or dash keeps this name for itself, so a command in some boxes would not see the value set here, and Crewlet refuses a company document that sets it; give the variable another name"
 	Name string `json:"name,omitempty"`
 
 	// valueFrom is the Secret key the value is read from.
@@ -238,11 +244,14 @@ type SecretEnvVar struct {
 // SecretEnvVar it takes no literal value, and like NamespacedSecretKeyReference
 // it is used only by the cluster-scoped EngineClass.
 type NamespacedSecretEnvVar struct {
-	// name is the variable's name.
+	// name is the variable's name. It may not be one bash or dash keeps for
+	// itself, such as UID, RANDOM or SHLVL: not every box's shell would hand
+	// a run's commands the value (Crewlet's envref.Exported).
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=128
 	// +kubebuilder:validation:Pattern=`^[A-Za-z_][A-Za-z0-9_]*$`
+	// +kubebuilder:validation:XValidation:rule="!(self in ['BASHOPTS', 'BASHPID', 'BASH_ALIASES', 'BASH_ARGC', 'BASH_ARGV', 'BASH_CMDS', 'BASH_COMMAND', 'BASH_LINENO', 'BASH_SOURCE', 'BASH_SUBSHELL', 'BASH_VERSINFO', 'DIRSTACK', 'EPOCHREALTIME', 'EPOCHSECONDS', 'EUID', 'FUNCNAME', 'GROUPS', 'HISTCMD', 'LINENO', 'OPTIND', 'PPID', 'RANDOM', 'SECONDS', 'SHELLOPTS', 'SHLVL', 'SRANDOM', 'UID', '_'])",message="bash or dash keeps this name for itself, so a command in some boxes would not see the value set here, and Crewlet refuses a company document that sets it; give the variable another name"
 	Name string `json:"name,omitempty"`
 
 	// valueFrom is the Secret key the value is read from.

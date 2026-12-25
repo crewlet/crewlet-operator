@@ -98,6 +98,26 @@ func TestToolServerLiteralsFollowTheEngine(t *testing.T) {
 // the Go source src of file.
 func stringSlice(t *testing.T, file string, src []byte, name string) []string {
 	t.Helper()
+	return literalsOf(t, file, src, name, func(elt ast.Expr) ast.Expr { return elt })
+}
+
+// setOf is the string literals that are keys of the map var name declares in
+// the Go source src of file.
+func setOf(t *testing.T, file string, src []byte, name string) []string {
+	t.Helper()
+	return literalsOf(t, file, src, name, func(elt ast.Expr) ast.Expr {
+		pair, ok := elt.(*ast.KeyValueExpr)
+		if !ok {
+			t.Fatalf("%s in %s is no map", name, file)
+		}
+		return pair.Key
+	})
+}
+
+// literalsOf is the string literal that of reads from each element of the
+// composite literal var name declares in the Go source src of file.
+func literalsOf(t *testing.T, file string, src []byte, name string, of func(ast.Expr) ast.Expr) []string {
+	t.Helper()
 	parsed := parseGo(t, file, src)
 	for _, decl := range parsed.Decls {
 		gen, ok := decl.(*ast.GenDecl)
@@ -115,7 +135,7 @@ func stringSlice(t *testing.T, file string, src []byte, name string) []string {
 			}
 			out := make([]string, 0, len(list.Elts))
 			for _, elt := range list.Elts {
-				out = append(out, stringValue(t, file, name, elt, nil))
+				out = append(out, stringValue(t, file, name, of(elt), nil))
 			}
 			return out
 		}

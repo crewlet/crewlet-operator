@@ -1461,14 +1461,14 @@ const (
 	// data nodes and serves nothing. Only a data node registers its answerer,
 	// one flush, as before: no boot window the operator counts moves.
 	everyNodeHistoryRead = "v0.1.1-0.20261221082945-5b1f87053e1e"
-	// engineIDRead is crewlet/crewlet#3557's engine, read at the head of its
-	// branch (821e980b49), where each box records which engine made it, by an id
+	// engineIDRead is crewlet/crewlet#3557's engine, read at its merge
+	// (aa9fceea45), where each box records which engine made it, by an id
 	// beside the node's store, and which container runtime holds its container.
 	// buildSandbox and localOptions hand that id on, and (*Local).reattach
 	// refuses a container box this node's runtime does not say it holds. Every
 	// operator run is direct, which any engine on its host reads back, and the
 	// id lies beside the store on the pod's own volume: no copy moves.
-	engineIDRead = "v0.1.1-0.20261225115921-821e980b4950"
+	engineIDRead = "v0.1.1-0.20261225143103-aa9fceea45a9"
 	// joinAnswerRead is crewlet/crewlet#3009's engine, read on main with #2977
 	// and #3014 (b615d31a39), where a join that finds no snapshot says what the
 	// donors answered: collectOffers hands back which of them declined beside
@@ -1593,6 +1593,14 @@ const (
 	//     a cluster that does not answer. Nothing the operator renders is asked
 	//     for it.
 	newestLeaseRead = "v0.1.1-0.20261223163013-a024cdb5644d"
+	// boxVariablesRead is crewlet/crewlet#3568's engine, read at its merge
+	// (15c9cc545e), which hands every box a variable's value as it is:
+	//   - (*KubeBoxes).start refuses a variable not every box's shell hands on
+	//     before it makes the pod, and writes the others in the box's Secret as
+	//     it did. The pod, the Secret and the claim are made as they were.
+	//   - (*Local).reattach no longer sweeps the env files an exec left, which
+	//     no exec writes any more, and answers for a box as it did.
+	boxVariablesRead = "v0.1.1-0.20261225130556-15c9cc545e85"
 	// ownReanchorRead is crewlet/crewlet#3247's engine, where rows remember the
 	// record that opened their generation until they have read it. Asked what a
 	// node's rows hold, the logs' answers now also say which of them gave none
@@ -1630,12 +1638,6 @@ const (
 	// the sign-in are as they were, and nothing the operator renders follows from
 	// it.
 	toldAgainRead = "v0.1.1-0.20261225055955-84e68ae6cc3b"
-	// personDevicesRead is crewlet/crewlet#3316's engine, read on main
-	// (66f53fbc82), where the browsers a person is told on are kept in the
-	// positions register. startCore builds what keeps them, which asks nothing
-	// of the broker, and the register gains their class, small values no boot
-	// reads. So no window moves.
-	personDevicesRead = "v0.1.1-0.20261223181235-66f53fbc8229"
 	// loginRulesRead is crewlet/crewlet#3269's engine, where a box a turn's
 	// relaunch continues in holds the login of the entry it runs on.
 	// newExecutorRun hands the harness's login paths each with the rule of the
@@ -1683,6 +1685,19 @@ const (
 	// of its own in the positions register, a small value read by its key, which
 	// no boot lists.
 	answersForNodeRead = "v0.1.1-0.20261224195949-9fe268e27499"
+	// startingAwayRead is crewlet/crewlet#3560's and #3569's engine, read at the
+	// second one's merge (17da86019c), where a node that starts is on the record of
+	// the nodes away whether it was told to restart or not, and that record is read
+	// beside a node's presence before the node is taken for gone:
+	//   - takeOver still makes one read, inside a third of the lease's term. One that
+	//     fails is logged, and the entry is written beside the boot.
+	//   - handshake asks for an earlier process's admission in a maintenance mode
+	//     alone. A pod without data looks for it once its boot goes on
+	//     (goOnSuperseding), in a loop of its own.
+	//   - startCore hands the eviction gate another reader, and asks it nothing.
+	//   - openNATS names the process in its broker's metadata.
+	// So no boot window moves.
+	startingAwayRead = "v0.1.1-0.20261225130716-17da86019cb0"
 	// failedEngineRead is crewlet/crewlet#3487's engine, where the process that
 	// stands in for an engine that can't run tells the rest of the fleet, over the
 	// broker's links as a leaf reaches it. So the poll awaitLinked ran is
@@ -1729,6 +1744,8 @@ const (
 	// engineFounderGo is where the engine issues, refuses and withdraws a
 	// founder seed, whose log lines troubleshootingMd names.
 	engineFounderGo = "internal/engine/founder.go"
+	// maintenanceModeGo is the engine's half of a capacity window at its boot.
+	maintenanceModeGo = "internal/engine/maintenance_mode.go"
 )
 
 // seatAccess is every operator file that copies a vendor's fixed set of what
@@ -2980,8 +2997,8 @@ var mirrored = []mirror{
 			"pod on it before the Secret, and on a failed start disowns a taken claim its own pod owns or " +
 			"deletes a new one, which the box engine role's pod and claim rights " +
 			"and the box pods policy's claim rules allow",
-		digest: "4b0256453010f27402f2d084b5d465381b1c6af54c41004484d9c7339fa83b34",
-		read:   newestLeaseRead,
+		digest: "9e93807d03cd58753d489cb6cb7982aba808e4e15538db65c79ca9d544277469",
+		read:   boxVariablesRead,
 	},
 	{
 		file: kubeGo, name: "kubeBoxName",
@@ -3072,7 +3089,7 @@ var mirrored = []mirror{
 			"pod replaced with its sandboxes emptyDir is, so its lost run's round is carried on in a fresh box, " +
 			"and one whose directory is there is read back as it is, as every box of a pod whose engine's " +
 			"container alone restarted is, so the round is carried on in it",
-		digest: "8f4f9a3bb40453a256e775172152285e18c6cb55c39c9f2e7e64361f5f66a481",
+		digest: "4f65e07b6e17cf789ac3a4e0a8920186ffe30c3e76b2b654612fb144b0695c7e",
 		read:   engineIDRead,
 	},
 	{
@@ -3760,8 +3777,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a data node starts its state logs, then makes the queue for harness memory of what they leave, " +
 			"before it reports itself recovered",
-		digest: "a6291fe742a1e45592a8cd298821dd544ec5889b923a2a7d7b0780e03bdfef3c",
-		read:   personDevicesRead,
+		digest: "64c14da7f11c2b4aebc12c0a63e2b56db913a4b1d5a47bc826bac503aec55346",
+		read:   startingAwayRead,
 	},
 	{
 		file: backendsGo, name: "(*Engine).keepHarnessPending",
@@ -3855,19 +3872,27 @@ var mirrored = []mirror{
 		read:   answerBudgetRead,
 	},
 	{
-		file: "internal/engine/maintenance_mode.go", name: "(*Engine).admit",
+		file: maintenanceModeGo, name: "(*Engine).admit",
 		against: bootWindows,
 		decides: "a data node's admission writes its record and reads each log's maintenance window",
 		digest:  "053e5edea1b55b86e8eb47fda76435d074ff5c1ae42b15c542d177293b116d20",
 		read:    bootBoundsRead,
 	},
 	{
-		file: "internal/engine/maintenance_mode.go", name: "(*Engine).handshake",
+		file: maintenanceModeGo, name: "(*Engine).handshake",
 		against: bootWindows,
-		decides: "a boot's half of the capacity window is admit alone in normal mode, every engine pod's: what " +
-			"supersedes a previous process's admission and acknowledges a window runs only in a maintenance mode",
-		digest: "7f7d99f653c446ba44eaf13aff9e3b3b44be2096844c46663c519eda87c49633",
-		read:   chatLogRead,
+		decides: "a boot's half of the capacity window is admit alone in normal mode, every engine pod's: it " +
+			"waits for what supersedes a previous process's admission and acknowledges a window only in a maintenance mode",
+		digest: "0c77a0fd9a6dbe5f8d513f501d57c54c8469ca2f6a2f716491968fa12dbc4bf5",
+		read:   startingAwayRead,
+	},
+	{
+		file: maintenanceModeGo, name: "(*Engine).goOnSuperseding",
+		against: bootWindows,
+		decides: "a node that may have left an earlier process's admission looks for it again beside its boot, which " +
+			"waits for none of it",
+		digest: "0724db4bafd24782fb67514f134eebc6f6a038cf14ccc115368d08354a3946c7",
+		read:   startingAwayRead,
 	},
 	{
 		file: "internal/engine/presence.go", name: "(*Engine).armPresence",
@@ -3882,16 +3907,16 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a node answers for itself in two steps, one after the other: what the process before it owed, and " +
 			"the orders it takes",
-		digest: "93e6b5fc12d54f8507bd30454903623ecec420d90e68e1143ce9376481183bcb",
-		read:   answersForNodeRead,
+		digest: "f498cffa943ca24f681741071b9ea43480eca55b8340889b67ca8445131c1f43",
+		read:   startingAwayRead,
 	},
 	{
 		file: "internal/engine/away.go", name: "(*awayKept).takeOver",
 		against: bootWindows,
 		decides: "what the process before this one owed is one read, bounded at a third of the lease's term, and one that " +
 			"fails is no reason not to start",
-		digest: "12d71fbb363991a361b00175dfe20b6496b33f3674d79f07f93b45d31cf279c2",
-		read:   answersForNodeRead,
+		digest: "e1664436d46839bb4b3fc1b2cbf934a9c171f0155fca0665cd2d15af53071b11",
+		read:   startingAwayRead,
 	},
 	{
 		file: "internal/seat/seat.go", name: "SeatLeaseTTL",
@@ -6192,7 +6217,7 @@ var bootSteps = []struct {
 			"OpenBackends", "holdEstate", "backends.Store.TakeUsageStart", "sizedByTheMachine", "nodememory.Declared",
 			"e.custody.Start", "e.startDataView", "e.startAuthEvents", "e.armHistory", "e.armSteer", "e.armLiveRelay",
 			"e.armPresence", "e.handshake", "e.serveEstate", "e.takeCustody", "e.serveFleetBroker",
-			"e.answerForNode", "e.startCore", "e.startRoutedDirectory", "e.raiseObjectsAtBoot",
+			"e.goOnSuperseding", "e.answerForNode", "e.startCore", "e.startRoutedDirectory", "e.raiseObjectsAtBoot",
 		},
 	},
 	{

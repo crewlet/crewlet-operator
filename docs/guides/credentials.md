@@ -135,6 +135,13 @@ companies is given `CREWLET_WORKSPACE` alone of them, but the names are
 Crewlet's all the same: a variable of your own, such as a token for another git host, takes
 another name.
 
+Nor may one of them, or a variable of a model provider's `env`, have a name
+`bash` or `dash` keeps for itself, such as `UID`, `RANDOM` or `SHLVL`: not
+every box's shell would hand a command the value
+(Crewlet's
+[Local sandboxes](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#local-sandboxes)).
+The API refuses it at the variable's name, as Crewlet refuses the document.
+
 A file's `path` is where the seat's box writes it, relative to the box's home
 (`.npmrc`, `.local/bin/tool`) or under `~/` (`~/.npmrc`). A box writes a file
 only inside its home, which Crewlet mints per box, so no absolute path names
