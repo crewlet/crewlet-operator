@@ -7,7 +7,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/onsi/ginkgo/v2 v2.39.1
-	github.com/onsi/gomega v1.47.1
+	github.com/onsi/gomega v1.47.2
 	go.yaml.in/yaml/v3 v3.0.6
 	k8s.io/api v0.37.4
 	k8s.io/apiextensions-apiserver v0.37.4
