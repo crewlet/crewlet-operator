@@ -1698,6 +1698,15 @@ const (
 	//   - openNATS names the process in its broker's metadata.
 	// So no boot window moves.
 	startingAwayRead = "v0.1.1-0.20261225130716-17da86019cb0"
+	// nodeJudgedRead is crewlet/crewlet#3582's engine, read at its merge
+	// (865f1c8b7e), where every data node raises an alarm about a node that should
+	// run and doesn't:
+	//   - takeOver still makes one read, inside a third of the lease's term, and
+	//     counts from it how many starts before this one failed.
+	//   - answerForNode first asks the files beside the store whether the node has
+	//     run before. What it can't read there is logged.
+	// So no boot window moves.
+	nodeJudgedRead = "v0.1.1-0.20261225161521-865f1c8b7e4b"
 	// failedEngineRead is crewlet/crewlet#3487's engine, where the process that
 	// stands in for an engine that can't run tells the rest of the fleet, over the
 	// broker's links as a leaf reaches it. So the poll awaitLinked ran is
@@ -3907,16 +3916,16 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a node answers for itself in two steps, one after the other: what the process before it owed, and " +
 			"the orders it takes",
-		digest: "f498cffa943ca24f681741071b9ea43480eca55b8340889b67ca8445131c1f43",
-		read:   startingAwayRead,
+		digest: "e57b118bd7b453af2ba59bd18efa06e1236b2539fd047b2ce283e2c9e804ed71",
+		read:   nodeJudgedRead,
 	},
 	{
 		file: "internal/engine/away.go", name: "(*awayKept).takeOver",
 		against: bootWindows,
 		decides: "what the process before this one owed is one read, bounded at a third of the lease's term, and one that " +
 			"fails is no reason not to start",
-		digest: "e1664436d46839bb4b3fc1b2cbf934a9c171f0155fca0665cd2d15af53071b11",
-		read:   startingAwayRead,
+		digest: "00664b58f65d29bcd4a0f94f31c596fd7045be2333fdd0818156a95413268510",
+		read:   nodeJudgedRead,
 	},
 	{
 		file: "internal/seat/seat.go", name: "SeatLeaseTTL",
