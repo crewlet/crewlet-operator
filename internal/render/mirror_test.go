@@ -1479,15 +1479,6 @@ const (
 	// it are as they were, and nothing more is asked of the broker, so no
 	// window moves.
 	joinAnswerRead = "v0.1.1-0.20261222084739-b615d31a39dc"
-	// runFinishingRead is crewlet/crewlet#2865's engine, read on main
-	// (500031e898), where a harness's own passes after a turn run on in the box
-	// while the turn resumes on its answer. (*Coordinator).carryOnLost records a
-	// lost job's charge as one mark (run.Charge) in place of three fields, and
-	// moved by that alone. (*Waiter).goneAfter also records lost the passes still
-	// running in a box on a pod gone for the host grace, and announces again an
-	// end recorded before the pod went, told when the runs it judges were
-	// listed. No grace, box or count the operator renders moves.
-	runFinishingRead = "v0.1.1-0.20261222113734-500031e898cd"
 	// harnessQueueRead is crewlet/crewlet#3041's engine, read on main
 	// (c4f46124e7), where harness memory no data node could store waits in a
 	// bucket of its own. startCore makes it once the logs have their room: a
@@ -1707,6 +1698,13 @@ const (
 	//     run before. What it can't read there is logged.
 	// So no boot window moves.
 	nodeJudgedRead = "v0.1.1-0.20261225161521-865f1c8b7e4b"
+	// seatHeldRead is crewlet/crewlet#3609's engine, read at its merge
+	// (7875e4554b), where a gone node's runs are recorded lost only once another
+	// node holds their agent's seat. goneAfter asks who does, and leaves them as
+	// they are where nobody else does or that can't be read. So a run is found
+	// lost no earlier than it was, and no grace, box or count the operator
+	// renders moves.
+	seatHeldRead = "v0.1.1-0.20261225192851-7875e4554b2c"
 	// failedEngineRead is crewlet/crewlet#3487's engine, where the process that
 	// stands in for an engine that can't run tells the rest of the fleet, over the
 	// broker's links as a leaf reaches it. So the poll awaitLinked ran is
@@ -3137,12 +3135,12 @@ var mirrored = []mirror{
 		file: "internal/sandbox/waiterhost.go", name: "(*Waiter).goneAfter",
 		against: directRunEnds,
 		decides: "a running job whose box is on the host of a node absent for the host grace " +
-			"(host_grace_seconds) is recorded lost (launch_node_gone), and its round carried on by the " +
-			"seat's next holder, and one whose node is back within it is not; a harness's own passes after a " +
+			"(host_grace_seconds) is recorded lost (launch_node_gone) once another node holds the agent's seat, " +
+			"which carries its round on, and one whose node is back before that is not; a harness's own passes after a " +
 			"turn that still run in such a box are recorded lost with it, and their end announced as for any " +
 			"passes that end, as is one recorded before the node went that nobody has collected",
-		digest: "eb74e9e003a75ee7603a9613b1263764d7330d222f7dc9e5a4cbb19b1b433dca",
-		read:   runFinishingRead,
+		digest: "a67b912c438c6915a5af562491b91ad0cc81d15b148e59e25debd1349b489fde",
+		read:   seatHeldRead,
 	},
 	{
 		file: "internal/sandbox/pending.go", name: "Holding",
