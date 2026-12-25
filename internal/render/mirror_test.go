@@ -1592,14 +1592,25 @@ const (
 	//     a cluster that does not answer. Nothing the operator renders is asked
 	//     for it.
 	newestLeaseRead = "v0.1.1-0.20261223163013-a024cdb5644d"
-	// boxVariablesRead is crewlet/crewlet#3568's engine, read at its merge
-	// (15c9cc545e), which hands every box a variable's value as it is:
-	//   - (*KubeBoxes).start refuses a variable not every box's shell hands on
-	//     before it makes the pod, and writes the others in the box's Secret as
-	//     it did. The pod, the Secret and the claim are made as they were.
-	//   - (*Local).reattach no longer sweeps the env files an exec left, which
-	//     no exec writes any more, and answers for a box as it did.
-	boxVariablesRead = "v0.1.1-0.20261225130556-15c9cc545e85"
+	// renewedLaunchRead is crewlet/crewlet#3631's engine, read at its merge
+	// (c0af0499b5), where a credential an integration issues is read again once
+	// the box runs, right before the job starts:
+	//   - (*Engine).launchGiven hands that second read on (launchRenewal), with
+	//     which of its values an integration issued and which files hold them. A
+	//     credential nobody answers for then stays while it is good, and one its
+	//     vendor or the company withdrew goes from the run. What the first read
+	//     gives is what it gave.
+	//   - (*Engine).launchValues issues in launchMint, which both reads run, and
+	//     which a row of its own holds now: what the running configuration no
+	//     longer names is decided there.
+	//   - (*Engine).runEnvironment closes git's counted entries
+	//     (GIT_CONFIG_COUNT) up over one left out, for git refuses every command
+	//     over a hole in them. Which values are left out stays as it was.
+	//   - (*KubeBoxes).start writes the box's Secret without what an integration
+	//     issued, which rides each command that needs it (Spec.boxEnv). The pod,
+	//     the Secret's shape and the claim are as they were.
+	// No key, layer or right the operator renders moves.
+	renewedLaunchRead = "v0.1.1-0.20261225214045-c0af0499b5f9"
 	// ownReanchorRead is crewlet/crewlet#3247's engine, where rows remember the
 	// record that opened their generation until they have read it. Asked what a
 	// node's rows hold, the logs' answers now also say which of them gave none
@@ -2506,9 +2517,9 @@ var mirrored = []mirror{
 			"the environment and never a gap, the variables naming them returned apart (homePaths); and the " +
 			"agent's own credentials an integration puts in its box take their names from every layer, a " +
 			"credential file its path from every step, each returned apart (credentials), scrubbed, and the " +
-			"run's gap where it resolves to nothing",
-		digest: "6604c440e286999351e94faadb49fc4b98cea3b20d806070d6246c7a9f40b767",
-		read:   launchValuesRead,
+			"run's gap where it resolves to nothing; and git's counted entries close up over one left out",
+		digest: "cd5f887bd50069457d1ee40074c80e7edc1c2fe710152ad4d38de356d80210fb",
+		read:   renewedLaunchRead,
 	},
 	{
 		file: toolCredentialsGo, name: "resolveServer",
@@ -2845,9 +2856,11 @@ var mirrored = []mirror{
 			"not issued within the read's one deadline, each logged, as is an integration credential withheld from a " +
 			"name the harness signs in by, and signs in under its providers.llm entry as entryNow answers it, or, " +
 			"where the seat's own sign-in resolves to nothing, turns the entry's cloud off or takes over the address " +
-			"the model's key serves, to no model, and is handed the names the entry brings (entryVars)",
-		digest: "2774490dbd909d08ff53f778346f45a712bb3a051dc3cbfdde6138daf5c63c9f",
-		read:   loginRulesRead,
+			"the model's key serves, to no model, and is handed the names the entry brings (entryVars); and once " +
+			"its box runs, what an integration issued is read again, an unanswered one staying while it is good and " +
+			"a withdrawn one going",
+		digest: "111622de98b1b75b74cc46957e32ed6c8f8ee0484c7f9fd19ebd96fd625f7f3e",
+		read:   renewedLaunchRead,
 	},
 	{
 		file: launchValuesGo, name: "entryNow",
@@ -2912,8 +2925,17 @@ var mirrored = []mirror{
 			"launch's waits are over, and one the seat's running configuration no longer names resolves to nothing, " +
 			"so what a Seat stops naming is withheld from a run still waiting to start, as is a tool server whose " +
 			"url, command or stdio environment changed meanwhile",
-		digest: "d65a731754d81c919416bc8ebdcc9dc56f87c75f4d902a0ca5dd636806dfd258",
-		read:   launchValuesRead,
+		digest: "78d6cebd17ff75a81f32cfacd55d4fa51fc2116c2af2e5f60ead5e2e3a8ca307",
+		read:   renewedLaunchRead,
+	},
+	{
+		file: launchValuesGo, name: "(*Engine).launchMint",
+		against: append([]string{renderCompanyGo, configOptionalGo}, executorBox...),
+		decides: "each read of a launch's values issues the seat's integration credentials as the running " +
+			"configuration has the seat, withdraws every name that configuration no longer gives it, and names each " +
+			"tool server it changed meanwhile (movedServers)",
+		digest: "25a44d3b10281bc20bed6c8bffec693db6d3a0a8b5ead6db9c03cbb52a0ff8ef",
+		read:   renewedLaunchRead,
 	},
 	{
 		file: "internal/sandbox/launch.go", name: "withTelemetry",
@@ -3004,8 +3026,8 @@ var mirrored = []mirror{
 			"pod on it before the Secret, and on a failed start disowns a taken claim its own pod owns or " +
 			"deletes a new one, which the box engine role's pod and claim rights " +
 			"and the box pods policy's claim rules allow",
-		digest: "9e93807d03cd58753d489cb6cb7982aba808e4e15538db65c79ca9d544277469",
-		read:   boxVariablesRead,
+		digest: "29cd83c66ae59504c19088eb19735191a06ce688b437be6b8ba19a140d3c4a2f",
+		read:   renewedLaunchRead,
 	},
 	{
 		file: kubeGo, name: "kubeBoxName",
