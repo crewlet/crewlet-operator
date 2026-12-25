@@ -1657,11 +1657,12 @@ const (
 	// 1341 s. The positions register gains the class of what each person has
 	// been told, a small value no boot reads.
 	peopleToldRead = "v0.1.1-0.20261223194702-63a1988b168e"
-	// readSpendRead is crewlet/crewlet#3390's engine, where a job's record keeps
-	// what a collection read it had spent. (*Coordinator).carryOnLost states that
-	// for a lost job whose box it cannot read, in place of an unknown spend. The
-	// box the round goes on in and the session it continues are as they were.
-	readSpendRead = "v0.1.1-0.20261224141823-925c0f3d16b1"
+	// lostRoundRead is crewlet/crewlet#3597's engine, read at its merge
+	// (fcd2ebe11b), where (*Coordinator).carryOnLost's read of a box on another
+	// node's host ends as this node drains (askPeer), and the next holder of the
+	// seat reads it. What a lost round spent, the box it goes on in and the session
+	// it continues are as they were. So no key, grace or right moves.
+	lostRoundRead = "v0.1.1-0.20261225221545-fcd2ebe11b73"
 	// ownConsumerRead is crewlet/crewlet#3420's engine, read at the head of its
 	// branch (9a8dc96ef3), where a consumer its maker alone reads is asked for as a
 	// read is (jsprovision.MakeOwn), once on a lone member and again beside the
@@ -3143,8 +3144,8 @@ var mirrored = []mirror{
 			"of a job as it worked or as its pod drained, where it saved one, else the session the " +
 			"turn's conversation's last turn left where the turn has kept none of its own and its first launch " +
 			"was handed one, and a fresh session otherwise",
-		digest: "6fd7366d63c6875a4ebfb9c152f9f0ad7ecb3250126c2f5b9d5393226a565ad1",
-		read:   readSpendRead,
+		digest: "4d71422bb101c8e11a6a484b63264182f0ccf41de7fd9aaa3fb89775a9100003",
+		read:   lostRoundRead,
 	},
 	{
 		file: "internal/sandbox/lost.go", name: "MaxRoundLosses",
