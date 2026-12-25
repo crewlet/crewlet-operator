@@ -1700,6 +1700,14 @@ const (
 	// of its own in the positions register, a small value read by its key, which
 	// no boot lists.
 	answersForNodeRead = "v0.1.1-0.20261224195949-9fe268e27499"
+	// failedEngineRead is crewlet/crewlet#3487's engine, where the process that
+	// stands in for an engine that can't run tells the rest of the fleet, over the
+	// broker's links as a leaf reaches it. So the poll awaitLinked ran is
+	// awaitAnswer's, which both call, its bounds the same. The record of the nodes
+	// away can be longer than a small value, and its reads are given its reply's
+	// crossing. A boot reads it inside a bound of its own (takeOver), so no boot
+	// window moves.
+	failedEngineRead = "v0.1.1-0.20261225015635-320bea9082ed"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -4199,10 +4207,17 @@ var mirrored = []mirror{
 	{
 		file: embeddedGo, name: "(*embeddedServer).awaitLinked",
 		against: bootWindows,
-		decides: "a leaf asks for the fleet's JetStream over its link in one account until clusterReadyTimeout, " +
-			"checking the deadline only before each ask",
-		digest: "da65f4676f0ad8522aaae9f5bb5a8cf7f4c30f9aa9659365a4de65a715d78a4d",
-		read:   leaseAccountRead,
+		decides: "a leaf asks for the fleet's JetStream over its link in one account, through awaitAnswer",
+		digest:  "904e69a512c6b23dc59d125212556cd089d646d41041a3bbbb5e0aa27ae79d4a",
+		read:    failedEngineRead,
+	},
+	{
+		file: embeddedGo, name: "(*embeddedServer).awaitAnswer",
+		against: bootWindows,
+		decides: "the fleet's JetStream is asked for until clusterReadyTimeout, the deadline checked only before " +
+			"each ask",
+		digest: "eac739c94a0dbd583cf7227672f52851fc0283412f16dd2698eb5ba07b32eaaf",
+		read:   failedEngineRead,
 	},
 	{
 		file: embeddedGo, name: "(*embeddedServer).connect",
@@ -4779,9 +4794,10 @@ var mirrored = []mirror{
 		file: settleGo, name: "positionsHolding",
 		against: bootWindows,
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
-			"them a small class read at the term, and a key none matches is a small value",
-		digest: "4a14e1f3c1f94c7bbe2c4d068ad4fbfad55bc4729f35847c3a1ab8444b8d6eeb",
-		read:   answersForNodeRead,
+			"them a small class read at the term, and a key none matches is a small value; the nodes away, which a " +
+			"boot reads inside takeOver's bound alone, are more",
+		digest: "958170ad177230a7b174d81c3f5e4ea88cca44e858860820f73713f2b5c7fe62",
+		read:   failedEngineRead,
 	},
 	{
 		file: settleGo, name: "runValue",
