@@ -820,9 +820,10 @@ the network, and fails offline or on a read-only install.
 
 Nothing under `/opt/hermes` is written at run time: Hermes keeps its state
 under the home the engine gives each seat. The install adds about 3.1 GB to
-the image, 1.1 GB as pulled. Dependabot proposes each new tag of Nous
-Research's image ([A newer release](#a-newer-release)). Then name it in the
-class:
+the image, 1.1 GB as pulled: Hermes's own Python packages, its speech
+libraries among them, a browser, `ffmpeg`, Python and Node.js. Dependabot
+proposes each new tag of Nous Research's image
+([A newer release](#a-newer-release)). Then name it in the class:
 
 ```yaml
 # EngineClass with-hermes, excerpt
