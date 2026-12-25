@@ -4805,7 +4805,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `name` _string_ | name is the variable's name. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^[A-Za-z_][A-Za-z0-9_]*$` <br />Required: \{\} <br /> |
+| `name` _string_ | name is the variable's name. It may not be one bash or dash keeps for<br />itself, such as UID, RANDOM or SHLVL: not every box's shell would hand<br />a run's commands the value (Crewlet's envref.Exported). |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^[A-Za-z_][A-Za-z0-9_]*$` <br />Required: \{\} <br /> |
 | `valueFrom` _[NamespacedSecretValueSource](#namespacedsecretvaluesource)_ | valueFrom is the Secret key the value is read from. |  | Required: \{\} <br /> |
 
 
@@ -5329,7 +5329,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `name` _string_ | name is the variable's name. It may not be one Crewlet sets in a box<br />itself, which Crewlet refuses in every company document:<br />CREWLET_GIT_ACCESS_FILE, CREWLET_GIT_URL, CREWLET_WORKSPACE,<br />CREWLET_CHECK_REPO, CREWLET_CHECK_SHA, CREWLET_CHECK_BASE,<br />CREWLET_CHECK_NAME, CREWLET_CHECK_ATTEMPT, CREWLET_CHECK_API or<br />CREWLET_CHECK_SUMMARY (Crewlet's ReservedSandboxEnv). |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^[A-Za-z_][A-Za-z0-9_]*$` <br />Required: \{\} <br /> |
+| `name` _string_ | name is the variable's name. It may not be one Crewlet sets in a box<br />itself, which Crewlet refuses in every company document:<br />CREWLET_GIT_ACCESS_FILE, CREWLET_GIT_URL, CREWLET_WORKSPACE,<br />CREWLET_CHECK_REPO, CREWLET_CHECK_SHA, CREWLET_CHECK_BASE,<br />CREWLET_CHECK_NAME, CREWLET_CHECK_ATTEMPT, CREWLET_CHECK_API or<br />CREWLET_CHECK_SUMMARY (Crewlet's ReservedSandboxEnv). Nor may it be one bash or dash<br />keeps for itself, such as UID, RANDOM or SHLVL: not every box's shell<br />would hand a command the value (Crewlet's envref.Exported). |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^[A-Za-z_][A-Za-z0-9_]*$` <br />Required: \{\} <br /> |
 | `valueFrom` _[SecretValueSource](#secretvaluesource)_ | valueFrom is the Secret key the value is read from. |  | Required: \{\} <br /> |
 
 
@@ -5851,7 +5851,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `name` _string_ | name is the variable's name. It may not be one Crewlet sets in a box<br />itself, which Crewlet refuses in every company document:<br />CREWLET_GIT_ACCESS_FILE, CREWLET_GIT_URL, CREWLET_WORKSPACE,<br />CREWLET_CHECK_REPO, CREWLET_CHECK_SHA, CREWLET_CHECK_BASE,<br />CREWLET_CHECK_NAME, CREWLET_CHECK_ATTEMPT, CREWLET_CHECK_API or<br />CREWLET_CHECK_SUMMARY (Crewlet's ReservedSandboxEnv). |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^[A-Za-z_][A-Za-z0-9_]*$` <br />Required: \{\} <br /> |
+| `name` _string_ | name is the variable's name. It may not be one Crewlet sets in a box<br />itself, which Crewlet refuses in every company document:<br />CREWLET_GIT_ACCESS_FILE, CREWLET_GIT_URL, CREWLET_WORKSPACE,<br />CREWLET_CHECK_REPO, CREWLET_CHECK_SHA, CREWLET_CHECK_BASE,<br />CREWLET_CHECK_NAME, CREWLET_CHECK_ATTEMPT, CREWLET_CHECK_API or<br />CREWLET_CHECK_SUMMARY (Crewlet's ReservedSandboxEnv). Nor may it be one bash or dash<br />keeps for itself, such as UID, RANDOM or SHLVL: not every box's shell<br />would hand a command the value (Crewlet's envref.Exported). |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^[A-Za-z_][A-Za-z0-9_]*$` <br />Required: \{\} <br /> |
 | `valueFrom` _[SeatCredentialSource](#seatcredentialsource)_ | valueFrom is where the value comes from. |  | MinProperties: 1 <br />Required: \{\} <br /> |
 
 
@@ -6292,7 +6292,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `name` _string_ | name is the variable's name. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^[A-Za-z_][A-Za-z0-9_]*$` <br />Required: \{\} <br /> |
+| `name` _string_ | name is the variable's name. It may not be one bash or dash keeps for<br />itself, such as UID, RANDOM or SHLVL: not every box's shell would hand<br />a run's commands the value (Crewlet's envref.Exported). |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^[A-Za-z_][A-Za-z0-9_]*$` <br />Required: \{\} <br /> |
 | `valueFrom` _[SecretValueSource](#secretvaluesource)_ | valueFrom is the Secret key the value is read from. |  | Required: \{\} <br /> |
 
 
