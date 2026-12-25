@@ -1712,7 +1712,7 @@ const (
 	// where it asked for the last eviction alone. A lone data node has no other to
 	// ask about and returns before any of it, and a log's start hands the runner the
 	// question, which its loop asks, never the boot. So no window moves.
-	lostPeerRead = "v0.1.1-0.20261225003314-6e662211e5eb"
+	lostPeerRead = "v0.1.1-0.20261225041840-4c0809ddaa29"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
