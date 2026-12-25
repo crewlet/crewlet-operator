@@ -1406,9 +1406,9 @@ spec:
                   hostGraceSeconds:
                     description: |-
                       hostGraceSeconds is how long an engine pod that launched boxes may be
-                      gone from the fleet, or its store silent, before the runs it launched
-                      are found lost (launch_node_gone) and the pod that holds each run's
-                      seat next carries its round on in a fresh run; it is also how old a
+                      gone from the fleet, or its store silent, before each run it launched
+                      whose seat another pod holds is found lost (launch_node_gone) and that
+                      pod carries its round on in a fresh run; it is also how old a
                       box left on a pod's sandboxes volume must be before the pod reclaims
                       it. It never stops a running job. Unset takes Crewlet's default of
                       900. Crewlet's `host_grace_seconds`.
