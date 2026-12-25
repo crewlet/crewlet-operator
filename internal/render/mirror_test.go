@@ -1248,17 +1248,6 @@ const (
 	// node-file transaction at start and nothing to refuse them, then
 	// register as before; no window moves.
 	memoryGuardRead = "v0.1.1-0.20261210235541-1bf0e4808881"
-	// servedArrivalRead is crewlet's main at 58a367c136, where
-	// crewlet/crewlet#2220 merged: Serve stamps each request its subscription
-	// delivers with its arrival and hands it to the registration's gate,
-	// which never parks the delivery: it starts the answer in a free slot or
-	// holds the request for one, up to what the client's own subscription
-	// buffer held (500,000 requests, 64 MiB), and drops the rest; a
-	// withdrawal shuts the gate first. Registering is as it was: a gate built
-	// in memory, refused only below one answer at a time, then one
-	// subscription and one flush within flushBudget, so every registration
-	// the windows count is still one flush.
-	servedArrivalRead = "v0.1.1-0.20261127021234-58a367c1369e"
 	// noE2BMergedRead is crewlet's main at 36b0f20b08, where
 	// crewlet/crewlet#1999 merged: the e2b cell is gone, so every run is
 	// direct or in a container on the node that launched it, the catalogue's
@@ -1708,6 +1697,22 @@ const (
 	// crossing. A boot reads it inside a bound of its own (takeOver), so no boot
 	// window moves.
 	failedEngineRead = "v0.1.1-0.20261225015635-320bea9082ed"
+	// failedOrdersRead is crewlet/crewlet#3522's engine, where what stands in for
+	// an engine that can't run takes the orders to its node as a running engine
+	// does. So the orders' one registration is nodeOrderDesk.serve's, and what
+	// (*Queue).Serve did to register is answerClient.serve's, which a queue and a
+	// stand-in's broker client both call: a gate built in memory, refused only
+	// below one answer at a time, then one subscription and one flush. No pod has
+	// a stand-in, since its kubelet starts the engine again. No boot window moves.
+	failedOrdersRead = "v0.1.1-0.20261225040139-bddeab3c1d50"
+	// lostPeerRead is crewlet/crewlet#3337's engine, where a node left behind on a log
+	// that was built again evicts the peer that re-anchored it and is gone. Whose
+	// generation counts asks whether this node may go past each other node ahead
+	// (goneOn), which reads that node's row by its key and the log for its records,
+	// where it asked for the last eviction alone. A lone data node has no other to
+	// ask about and returns before any of it, and a log's start hands the runner the
+	// question, which its loop asks, never the boot. So no window moves.
+	lostPeerRead = "v0.1.1-0.20261225041840-4c0809ddaa29"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2191,19 +2196,20 @@ var bootWindows = []string{
 // how many registrations a step makes is read down to the queue, for every
 // step that registers what a node answers: the steer answerer and the fleet
 // broker register in their step's own code (armSteer, serveFleetBroker);
-// the history answerer, the live relay and the presence answerer each
-// register one subject in the function their step calls (eventfan's Serve,
-// (*liveRelay).serve, presence's (*Hub).Start); the estate service
-// registers each of its lanes in turn (estate's Serve and lanes); what a node
-// hears from the others, who is using the dashboard, is one more beside its
-// presence answerer (presence's (*People).Start); and every registration is
-// one flush ((*Queue).Serve, (*Queue).Listen and flush). So a registration
-// added below a step, whose own code need not change for it, sends somebody
-// to the windows too. And the listing the windows count, the join's of the
-// fleet's positions, is read down to the certified listing it is, and that
-// listing to the functions that bound its waits: a class of the positions
-// register is one walk of the register ((*FleetStore).eachPositionKey and
-// the walk under a prefix it hands the class to, eachPositionPrefix), a
+// the history answerer, the live relay, the presence answerer and the orders
+// a node takes each register one subject in the function their step calls
+// (eventfan's Serve, (*liveRelay).serve, presence's (*Hub).Start,
+// nodeOrderDesk.serve); the estate service registers each of its lanes in
+// turn (estate's Serve and lanes); what a node hears from the others, who is
+// using the dashboard, is one more beside its presence answerer (presence's
+// (*People).Start); and every registration is one flush ((*Queue).Serve and
+// the answerClient.serve it runs, (*Queue).Listen, and flush). So a
+// registration added below a step, whose own code need not change for it,
+// sends somebody to the windows too. And the listing the windows count, the
+// join's of the fleet's positions, is read down to the certified listing it
+// is, and that listing to the functions that bound its waits: a class of the
+// positions register is one walk of the register ((*FleetStore).eachPositionKey
+// and the walk under a prefix it hands the class to, eachPositionPrefix), a
 // filtered walk of a fleet bucket one certified listing, its leader reader
 // addressed without a request ((*FleetStore).eachUnder, eachEntryUnder,
 // newLeaderReader), and a certified listing a pass begun after its key
@@ -3813,10 +3819,10 @@ var mirrored = []mirror{
 		file: "internal/engine/evicted.go", name: "(*stateLog).fleetGenerations",
 		against: bootWindows,
 		decides: "the join's generations are judged from the floors the join read, and read a log only where a row or " +
-			"a floor stands past this node's rows: its stats once, and whether each other node ahead is evicted. A " +
+			"a floor stands past this node's rows: its stats once, and whether it may go past each other node ahead. A " +
 			"lone data node has no other, and its own row is ahead only of a database older than its broker's store",
-		digest: "3356e51797328edd6cecc609af20f8fa6858216c3e1f57ddaae8d7744c131411",
-		read:   ownReanchorRead,
+		digest: "aa1cb4311f5e8be13beedeb87b154e2f12f2003c2443ed5d7d019cc34f125cc0",
+		read:   lostPeerRead,
 	},
 	{
 		file: "internal/engine/fleetbroker.go", name: "(*Engine).serveFleetBroker",
@@ -3896,9 +3902,16 @@ var mirrored = []mirror{
 	{
 		file: "internal/engine/fleetnodes.go", name: "(*Engine).serveNodeOrders",
 		against: bootWindows,
-		decides: "a node registers one subject for the orders it takes, one flush",
-		digest:  "c82eec768a797356160c51fe11fb34beeefba3fcee45a5b2028b11a1da4e5faa",
-		read:    answersForNodeRead,
+		decides: "a node has its orders taken by one desk, on its queue",
+		digest:  "ca3f5a284d3e25862caa414227eecf900bd1d6d713e2c252c999dd468888a82e",
+		read:    failedOrdersRead,
+	},
+	{
+		file: "internal/engine/fleetnodes.go", name: "nodeOrderDesk.serve",
+		against: bootWindows,
+		decides: "a desk registers one subject for the orders its node takes, one flush",
+		digest:  "b64b5c51998fb5e991d3eec59e297aa7ba28bfefbb415f2f0520de8e84db1db1",
+		read:    failedOrdersRead,
 	},
 	{
 		file: "internal/engine/remote.go", name: "(*Engine).serveEstate",
@@ -3976,8 +3989,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a log's start reads its stats, hands the runner the stream its rows are on and, on the usage log, " +
 			"the read of what the trim removed, attaches its consumer and verifies its checkpoint",
-		digest: "130cfa9a9b460ff5feef8581ec650f8aeb17ccc83020c343a23506004085e61f",
-		read:   ownReanchorRead,
+		digest: "dbc101ee3d8fa16162f56bfa7303299daf108bda502d64e3833f9df7e01e85bd",
+		read:   lostPeerRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).startLog",
@@ -4177,8 +4190,8 @@ var mirrored = []mirror{
 		file: "internal/queue/jetstream/broadcast.go", name: "(*Queue).Listen",
 		against: bootWindows,
 		decides: "registering what a node hears subscribes to its subject, then flushes the subscription once",
-		digest:  "c7a1aeb2d982215148e67cc93de53eef5f2f709020f808b8a84181a764a78c69",
-		read:    peopleToldRead,
+		digest:  "3b325c9248ea98ac74a6c8d4061de243e8b2ab5407440e9d4bd19a83f5494593",
+		read:    failedOrdersRead,
 	},
 	{
 		file: "internal/queue/jetstream/budget.go", name: "(*Queue).budget",
@@ -4330,16 +4343,23 @@ var mirrored = []mirror{
 	{
 		file: scatterGo, name: "(*Queue).Serve",
 		against: bootWindows,
-		decides: "registering what a node answers subscribes to its subject, then flushes the subscription once",
-		digest:  "eeb22b9a3f63b1d4b5d1d33ecf45d5c658b727d6b3b7313e04e81b304007de0e",
-		read:    servedArrivalRead,
+		decides: "registering what a node answers on its queue is one answerClient.serve, on the queue's own connection",
+		digest:  "ace27b9e70a2d5dd327c135ef6e19c4f00afc1836102fb4f496c562342040db5",
+		read:    failedOrdersRead,
 	},
 	{
-		file: scatterGo, name: "(*Queue).flush",
+		file: scatterGo, name: "answerClient.serve",
+		against: bootWindows,
+		decides: "registering what a node answers subscribes to its subject, then flushes the subscription once",
+		digest:  "d21ff0c9dda22970e84cfc04990bcfbbcbc4617dedb8f4fc11fb26f81ca51cdd",
+		read:    failedOrdersRead,
+	},
+	{
+		file: scatterGo, name: "flush",
 		against: bootWindows,
 		decides: "a flush waits for the broker's answer for at most flushBudget",
-		digest:  "8fa5c9ae81c1b7fac5457e1385c4925d19030696eb6017d0d608ff275fb7fe0e",
-		read:    gitLaneRead,
+		digest:  "5ab30023f40b999c29fdb7d34440bb4e9423c9e88e9489608e748f677013d03a",
+		read:    failedOrdersRead,
 	},
 	{
 		file: scatterGo, name: "flushBudget",

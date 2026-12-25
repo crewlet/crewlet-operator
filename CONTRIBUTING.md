@@ -374,16 +374,17 @@ term alone, so a data pod's writes are counted at it on the reading of
 How many registrations a step makes is read down to the queue, for every
 step that registers what a node answers: the steer answerer and the fleet
 broker register in their step's own code (`armSteer`, `serveFleetBroker`);
-the history answerer, the live relay and the presence answerer each
-register one subject in the function their step calls (`Serve` in
-`internal/eventfan/fanwire.go`, `(*liveRelay).serve` in
-`internal/engine/liverelay.go` and `(*Hub).Start` in
-`internal/presence/hub.go`); the estate service registers each of its lanes
-in turn (`Serve` and `lanes` in `internal/estate`), two on a data pod; what
-a node hears from the others, who is using the dashboard, is one more beside
-its presence answerer (`(*People).Start` in `internal/presence/people.go`);
-and every registration is one flush (`(*Queue).Serve` and `flush` in
-`internal/queue/jetstream/scatter.go`, and `(*Queue).Listen` in
+the history answerer, the live relay, the presence answerer and the orders a
+node takes each register one subject in the function their step calls
+(`Serve` in `internal/eventfan/fanwire.go`, `(*liveRelay).serve` in
+`internal/engine/liverelay.go`, `(*Hub).Start` in `internal/presence/hub.go`
+and `nodeOrderDesk.serve` in `internal/engine/fleetnodes.go`); the estate
+service registers each of its lanes in turn (`Serve` and `lanes` in
+`internal/estate`), two on a data pod; what a node hears from the others, who
+is using the dashboard, is one more beside its presence answerer
+(`(*People).Start` in `internal/presence/people.go`); and every registration
+is one flush (`(*Queue).Serve`, the `answerClient.serve` it runs and `flush`
+in `internal/queue/jetstream/scatter.go`, and `(*Queue).Listen` in
 `internal/queue/jetstream/broadcast.go`). So a registration added below a
 function whose own code does not change still fails the test.
 That the start takes no other step is held by name: `bootSteps` lists what
