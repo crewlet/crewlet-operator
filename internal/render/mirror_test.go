@@ -1708,6 +1708,17 @@ const (
 	// crossing. A boot reads it inside a bound of its own (takeOver), so no boot
 	// window moves.
 	failedEngineRead = "v0.1.1-0.20261225015635-320bea9082ed"
+	// keptUsageDaysRead is crewlet/crewlet#3510's engine, read at its merge
+	// (1010e727ce), where a node keeps the usage days only its rows hold and puts them
+	// back on the log. The join copies them into the node's own file once a peer's
+	// snapshot is in hand and before it replaces the rows, and a log's start hands the
+	// runner the same for a log that lost records, which its loop runs. Both read the
+	// node's own databases alone. It carries crewlet/crewlet#3337 too, where a node left
+	// behind on a log that was built again evicts the peer that re-anchored it and is
+	// gone: whose generation counts (fleetGenerations) asks whether this node may go
+	// past each other node ahead, from that node's row and records. A lone data node
+	// has no other to ask about. So no window moves.
+	keptUsageDaysRead = "v0.1.1-0.20261225050830-1010e727cebd"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3813,10 +3824,10 @@ var mirrored = []mirror{
 		file: "internal/engine/evicted.go", name: "(*stateLog).fleetGenerations",
 		against: bootWindows,
 		decides: "the join's generations are judged from the floors the join read, and read a log only where a row or " +
-			"a floor stands past this node's rows: its stats once, and whether each other node ahead is evicted. A " +
+			"a floor stands past this node's rows: its stats once, and whether it may go past each other node ahead. A " +
 			"lone data node has no other, and its own row is ahead only of a database older than its broker's store",
-		digest: "3356e51797328edd6cecc609af20f8fa6858216c3e1f57ddaae8d7744c131411",
-		read:   ownReanchorRead,
+		digest: "aa1cb4311f5e8be13beedeb87b154e2f12f2003c2443ed5d7d019cc34f125cc0",
+		read:   keptUsageDaysRead,
 	},
 	{
 		file: "internal/engine/fleetbroker.go", name: "(*Engine).serveFleetBroker",
@@ -3928,9 +3939,10 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a node's join reads whether its rows can replay, and asks for a donor only when they cannot and " +
 			"hold nothing a log lost, holding every offer against the logs before the first transfer, and keeps its " +
-			"rows, asking nothing more, where no donor that answered is shown to hold them",
-		digest: "35045566634cccacebfbd27d970cea245eb6cdf1b6da3bbab05d3ee2ad9d4a6b",
-		read:   lateRowsRead,
+			"rows, asking nothing more, where no donor that answered is shown to hold them. The usage days a " +
+			"snapshot lacks it keeps in its own file before it installs that",
+		digest: "77dce3e7631817f8437d4cf7c5042b3eaa0870c53d27ef43b1104aae0ff7990f",
+		read:   keptUsageDaysRead,
 	},
 	{
 		file: stateLogGo, name: "(*Engine).startStateLog",
@@ -3975,9 +3987,10 @@ var mirrored = []mirror{
 		file: stateLogGo, name: "(*stateLog).start",
 		against: bootWindows,
 		decides: "a log's start reads its stats, hands the runner the stream its rows are on and, on the usage log, " +
-			"the read of what the trim removed, attaches its consumer and verifies its checkpoint",
-		digest: "130cfa9a9b460ff5feef8581ec650f8aeb17ccc83020c343a23506004085e61f",
-		read:   ownReanchorRead,
+			"the read of what the trim removed and the keeping of what the log lost, attaches its consumer and " +
+			"verifies its checkpoint",
+		digest: "b8c8669bf852c9ab9aacd3858b3ad02559666ad57db8ed420330ec0115c16682",
+		read:   keptUsageDaysRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).startLog",
