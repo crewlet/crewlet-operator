@@ -1462,10 +1462,10 @@ const (
 	// one flush, as before: no boot window the operator counts moves.
 	everyNodeHistoryRead = "v0.1.1-0.20261221082945-5b1f87053e1e"
 	// engineIDRead is crewlet/crewlet#3557's engine, read at the head of its
-	// branch (85b375bcd7), where each box records which engine made it, by an id
+	// branch (821e980b49), where each box records which engine made it, by an id
 	// beside the node's store, and which container runtime holds its container.
 	// buildSandbox and localOptions hand that id on, and (*Local).reattach
-	// refuses a container box whose runtime this node does not drive. Every
+	// refuses a container box this node's runtime does not say it holds. Every
 	// operator run is direct, which any engine on its host reads back, and the
 	// id lies beside the store on the pod's own volume: no copy moves.
 	engineIDRead = "v0.1.1-0.20261225115921-821e980b4950"
