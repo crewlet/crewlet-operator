@@ -27,12 +27,9 @@ RUN case "${TARGETARCH}" in \
     tar -xJf node.tar.xz -C /opt/node --strip-components=1; \
     echo "${platform}/vendor/${target}" > /fetch/vendor
 ENV PATH=/opt/node/bin:${PATH}
-# package.json pins @openai/codex at 0.171.0, the one release Crewlet's codex
-# profile is written for: its runner refuses an older one and continues a
-# session only on that release. A bump needs the profile re-measured on the
-# new release first. npm ci installs exactly the lock, every package checked
-# against its integrity, and of the platform packages those of this machine's
-# CPU. Codex has no install scripts.
+# package.json pins @openai/codex at one release, and npm ci installs exactly
+# the lock: every package checked against its integrity, and of the platform
+# packages those of this machine's CPU. Codex has no install scripts.
 WORKDIR /opt/codex-npm
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund; \

@@ -1,6 +1,6 @@
-# The engine image you run, by digest, and Antigravity CLI 1.5.30, the one
-# release Crewlet's runner drives, by the build its download is named for,
-# with the SHA-256 of each architecture's tarball.
+# The engine image you run, by digest, and Antigravity CLI 1.5.30, by the
+# build its download is named for, with the SHA-256 of each architecture's
+# tarball.
 ARG ENGINE_IMAGE
 ARG AGY_BUILD=1.5.30-6546581994995712
 
