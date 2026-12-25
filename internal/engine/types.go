@@ -734,9 +734,9 @@ type Fleet struct {
 	Nodes []FleetNode
 
 	// Alarms are the alarms firing that are no node's: each is about what it
-	// names, such as a model or a tool server, which every data node judges,
-	// and is here once, the longest-standing first. Nil where no node has
-	// judged them yet, which is not the same as no alarm.
+	// names, such as a model, a tool server or a node that is down, which every
+	// data node judges, and is here once, the longest-standing first. Nil where
+	// no node has judged them yet, which is not the same as no alarm.
 	Alarms []FleetAlarm
 
 	// MoreAlarms is how many more of them fire than the engine names.
@@ -861,9 +861,9 @@ type FleetNode struct {
 	Apply ApplyRecord
 
 	// Alarms are the alarms firing on the node, the longest-standing first,
-	// as its own table last found them; one about a model or a tool server is
-	// the engine's (Fleet.Alarms). Nil where the node has not evaluated a table
-	// yet, which is not the same as no alarm.
+	// as its own table last found them; one about a model, a tool server or
+	// another node is the engine's (Fleet.Alarms). Nil where the node has not
+	// evaluated a table yet, which is not the same as no alarm.
 	Alarms []FleetAlarm
 }
 

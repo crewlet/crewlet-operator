@@ -1292,13 +1292,14 @@ its lease, and its `Ready` is `True` (`LeaseHeld`) while one does and `False`
 (`Unplaced`) while none does ([What each object
 reports](applying.md#what-each-object-reports)).
 
-`EngineHealthy` is every pod's own alarms, and the engine's own, such as one
-about a model or a tool server, which is on no pod, read from the engine's
-`GET /fleet` each time the config reconciler reaches it: `True` (`NoAlarms`),
-`False` (`Alarms`, with how many on how many pods, how many of the engine's
-own, and the one standing longest with its pod or what it is about) or
-`Unknown` (`AlarmsNotReported`, before every pod has evaluated them). `Ready`
-does not include it: an engine with an alarm still runs the company.
+`EngineHealthy` is every pod's own alarms, and the engine's own, which are on
+no pod, such as one about a model, a tool server or a pod that is down, read
+from the engine's `GET /fleet` each time the config reconciler reaches it:
+`True` (`NoAlarms`), `False` (`Alarms`, with how many on how many pods, how
+many of the engine's own, and the one standing longest with its pod or what it
+is about) or `Unknown` (`AlarmsNotReported`, before every pod has evaluated
+them). `Ready` does not include it: an engine with an alarm still runs the
+company.
 
 ---
 
