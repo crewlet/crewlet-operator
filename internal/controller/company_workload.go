@@ -193,16 +193,15 @@ const (
 	// in): the write crosses no link (dataPodBootSeconds).
 	dataPodAdmissionSeconds = 5 + 5*dataPodStateLogs
 	// dataPodJoinSeconds is the join's reads of where the fleet stands: a
-	// listing of the nodes' positions (75 s: 70 for a listing, whose key
+	// listing of the nodes' positions (45 s: 40 for a listing, whose key
 	// index is one page of the bucket's subjects at 5 s, read before its
-	// watch's consumer is created, a metadata write at its ask term, 30 s on
-	// a lone member (jsprovision.AskTerm, the push context's wait), then a
-	// 5 s idle pass and the stop of the watch's consumer, its delete at the
-	// same term; and 5 to read back its one row), every log's trim floor,
-	// each the one read of its key and all of them at once (5 s,
-	// readFloors), each log's stats at 30 s, and, when the node needs a
-	// donor's snapshot, what its rows hold that a log may have lost, every
-	// log asked at once and all of them inside 41 s (undecided,
+	// watch's consumer is asked for, once and for 30 s on a lone member
+	// (jsprovision.MakeOwn, at AskTerm), then a 5 s idle pass, with nothing
+	// waiting for that consumer's removal; and 5 to read back its one row),
+	// every log's trim floor, each the one read of its key and all of them
+	// at once (5 s, readFloors), each log's stats at 30 s, and, when the node
+	// needs a donor's snapshot, what its rows hold that a log may have lost,
+	// every log asked at once and all of them inside 41 s (undecided,
 	// statelog.WeighBudget), however much one is asked. Holding the
 	// offered snapshots against the logs, 41 s for all of them, is not
 	// counted: a company has one data pod, and a node answers for a snapshot
@@ -211,7 +210,7 @@ const (
 	// in the pod's own position row is past its database's (fleetGenerations):
 	// the row is in the broker's store, on the one volume the database is on,
 	// so a volume restored brings both back at one age.
-	dataPodJoinSeconds = 75 + 5 + 30*dataPodStateLogs + 41
+	dataPodJoinSeconds = 45 + 5 + 30*dataPodStateLogs + 41
 	// dataPodBootSeconds is every bound the engine puts on a data pod's
 	// boot but its object store's, each step waiting after the one before
 	// it on the boot's one goroutine, read from Crewlet's source (the
@@ -232,16 +231,17 @@ const (
 	//   - 120: the event stream's own streams (soloSequenceBudget);
 	//   - 60: a second connection, for coordination;
 	//   - 60: a third connection, for the leases, which crosses no link;
-	//   - 150: the coordination buckets, and the floor of each seat's fencing
-	//     epoch above its sandbox runs, a window of their own, 120 s, which
-	//     every read of a run's record ends by, and the 30 s delete of the
-	//     consumer the floor's listing of the runs leaves past it (its ask
-	//     term, which no window ends);
+	//   - 120: the coordination buckets, and the floor of each seat's fencing
+	//     epoch above its sandbox runs, a window of their own
+	//     (soloSequenceBudget), which every read of a run's record ends by;
 	//   - 85: the fleet's record of its object store, as on a seat pod
 	//     (seatPodBootSeconds), but with nothing for its record's crossings,
 	//     since its writes cross no link;
 	//   - 50: four registrations of what the node answers, and one of what
 	//     it hears from the others (flushBudget each);
+	//   - 25: the read of what the process before it owed the fleet, a third
+	//     of the lease's 45 s term (takeOver), and the registration of the
+	//     orders the node takes (flushBudget);
 	//   - its admission (dataPodAdmissionSeconds, 70 s);
 	//   - 20: the estate service's registrations, one for each of its two
 	//     lanes, the shared one and the proposals', one after the other
@@ -260,10 +260,8 @@ const (
 	//     30 s), created (soloBudget, 30 s), read back where the create went
 	//     unanswered, and its facts read (ReadBack, 5 s, each). The broker's
 	//     room is read in the engine's own process, which asks nothing;
-	//   - the join (dataPodJoinSeconds, 511 s);
-	//   - 35: the window for a donor's offer, when the node is behind, and
-	//     the 30 s delete of the consumer a listing in it leaves (its ask
-	//     term);
+	//   - the join (dataPodJoinSeconds, 481 s);
+	//   - 5: the window for a donor's offer, when the node is behind;
 	//   - 191: each state log's consumer (soloSequenceBudget, 120 s) and the
 	//     two reads that verify the last one's checkpoint past that window,
 	//     of the log's state (30 s) and of its record (41 s). The usage log
@@ -295,8 +293,8 @@ const (
 	// store stopped answering. What the company configures waits for none of
 	// it: the engine takes the snapshot of the company's secrets, builds the
 	// company and restores its harnesses' logins after /health answers 200.
-	dataPodBootSeconds = 60 + 30 + 60 + 120 + 60 + 60 + 150 + 85 + 50 + dataPodAdmissionSeconds + 20 + 100 + 10 + 35 +
-		120 + 70 + dataPodJoinSeconds + 35 + 191 + 1
+	dataPodBootSeconds = 60 + 30 + 60 + 120 + 60 + 60 + 120 + 85 + 50 + 25 + dataPodAdmissionSeconds + 20 + 100 + 10 + 35 +
+		120 + 70 + dataPodJoinSeconds + 5 + 191 + 1
 	// dataPodNATSObjectsSeconds is the object store's step on the default
 	// backend: the broker's limit read (LookupBudget, 30 s), then the bucket
 	// looked up (30 s), created (30 s, soloBudget), read back and bound

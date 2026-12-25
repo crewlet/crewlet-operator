@@ -82,13 +82,11 @@ const (
 	//   - 61: its lease link to a data pod and the fleet's JetStream
 	//     answering across it (awaitLeaseLink: clusterReadyTimeout, 60 s,
 	//     and an ask of a second);
-	//   - 315: the coordination buckets, and the floor of each seat's fencing
-	//     epoch above its sandbox runs, a window of their own, 300 s
+	//   - 300: the coordination buckets, and the floor of each seat's fencing
+	//     epoch above its sandbox runs, a window of their own
 	//     (clusterSequenceBudget), which every write among them and every
 	//     read of a run's record ends by, however long its bytes take to
-	//     cross the link, and the 15 s delete of the consumer the floor's
-	//     listing of the runs leaves past it (a leaf's ask term, which no
-	//     window ends);
+	//     cross the link;
 	//   - 85: the fleet's record of its object store (AgreeObjectBackend):
 	//     one attempt, a create of at most eight rounds of a settled update
 	//     and a leader read (createKey), each at the request term, 5 s
@@ -109,14 +107,17 @@ const (
 	//     preparing it on the scratch volume holds until it is done or gone
 	//     (tursoPrepareTimeout, a minute, polled every 25 ms);
 	//   - 30: two registrations of what the node answers, and one of what
-	//     it hears from the others, 10 s each (flushBudget).
+	//     it hears from the others, 10 s each (flushBudget);
+	//   - 25: the read of what the process before it owed the fleet, a third
+	//     of the lease's 45 s term (takeOver), and the registration of the
+	//     orders the node takes (flushBudget).
 	// Its object store's step is the crossings of the record the class's
 	// backend agrees (seatPodNATSRecordSeconds, seatPodS3RecordSeconds),
 	// then the event stream's bucket (seatPodNATSObjectsSeconds) or S3's
 	// probe (s3ProbeSeconds). Nothing on a seat pod's boot waits on what
 	// the company configures or grows with what it holds: the engine lists
 	// the company's secrets after /health answers 200.
-	seatPodBootSeconds = 60 + 61 + 300 + 60 + 60 + 61 + 315 + 85 + 61 + 30
+	seatPodBootSeconds = 60 + 61 + 300 + 60 + 60 + 61 + 300 + 85 + 61 + 30 + 25
 	// seatPodNATSRecordSeconds and seatPodS3RecordSeconds are what the
 	// leaf's link adds to the agreement of the object store's record (85 s
 	// above), by the record the class's backend writes. Each of createKey's

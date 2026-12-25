@@ -386,6 +386,10 @@ and every registration is one flush (`(*Queue).Serve` and `flush` in
 `internal/queue/jetstream/scatter.go`, and `(*Queue).Listen` in
 `internal/queue/jetstream/broadcast.go`). So a registration added below a
 function whose own code does not change still fails the test.
+That the start takes no other step is held by name: `bootSteps` lists what
+`New`, up to its `engine_recovered` line, `openNATS` and `openStream` hand
+their context on to, in order (`enginetest.Steps`), so a step the engine adds
+fails the test though no mirrored declaration moved.
 The listing the windows count, the join's of the fleet's positions, is read
 down the same way, to the certified listing it is and to the functions that
 bound that listing's waits: the positions register's walk of one class
@@ -402,10 +406,10 @@ and `(*leaderReader).leaderFor` in the same file, `settledBucket.quiet` in
 there (`holding.of`, `holding.most`, the classes and each bucket's holding),
 and `(*Leader).Last` in `internal/jsapi`),
 and the watcher the pass reads, the bucket's own consumer
-(`settledBucket.Watch`, `settledBucket.watch` and `(*bucketWatcher).Stop` in
-`internal/coord/kv/bucketwatch.go`, and `API.Push` in
-`internal/jsapi/jsapi.go`). So a request added below that listing fails it
-too.
+(`settledBucket.Watch`, `settledBucket.watch`, `settledBucket.subscribe` and
+`(*bucketWatcher).Stop` in `internal/coord/kv/bucketwatch.go`, `MakeOwn` in
+`internal/jsprovision/hedge.go`, and `API.Push` in `internal/jsapi/jsapi.go`).
+So a request added below that listing fails it too.
 One bound is read against the operator's client of the engine's API: the
 most one value of the coordination store holds (`MaxValueBytes` in
 `internal/coord/values.go`), which bounds the largest company document the
