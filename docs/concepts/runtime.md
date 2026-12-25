@@ -546,9 +546,10 @@ Where the new run starts turns on whether the box is still on the pod's
   the lost run had not pushed is gone.
 - **The pod does not come back** within the Company's
   `spec.sandbox.hostGraceSeconds` (15 minutes unless set), as when a
-  seat pool is scaled down or removed: the fleet records the run lost
-  (`launch_node_gone`), and the pod that holds the seat next carries the
-  round on in a box of its own.
+  seat pool is scaled down or removed: once another pod holds the seat, the
+  fleet records the run lost (`launch_node_gone`), and that pod carries the
+  round on in a box of its own. While none does, the run waits, and one whose
+  own pod is back first is carried on there, as a replaced pod's is.
 
 Either way, a harness still running its own passes after a turn that already
 answered (Crewlet's [A harness's own passes after the
