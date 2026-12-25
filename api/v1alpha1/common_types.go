@@ -364,11 +364,11 @@ const (
 	// document rendered from the Company and its children.
 	ConditionConfigApplied = "ConfigApplied"
 
-	// ConditionEngineHealthy reports whether any pod of the engine raises an
-	// alarm (each pod's own table, read off GET /fleet), such as backup_age,
-	// which says the engine has no recent verified backup and so trims none of
-	// its logs. It does not count towards Ready: an engine with an alarm still
-	// runs the company, but one whose logs reach their ceiling refuses ordinary
+	// ConditionEngineHealthy reports whether the engine raises an alarm, on any
+	// of its pods or of its own (read off GET /fleet), such as backup_age, which
+	// says the engine has no recent verified backup and so trims none of its
+	// logs. It does not count towards Ready: an engine with an alarm still runs
+	// the company, but one whose logs reach their ceiling refuses ordinary
 	// writes.
 	ConditionEngineHealthy = "EngineHealthy"
 
@@ -558,13 +558,13 @@ const (
 	// data.storage.size, at which the operator then creates its volume.
 	ReasonDataVolumeTooSmall = "DataVolumeTooSmall"
 
-	// ReasonNoAlarms is EngineHealthy=True: no pod of the engine raises an
-	// alarm.
+	// ReasonNoAlarms is EngineHealthy=True: the engine raises no alarm.
 	ReasonNoAlarms = "NoAlarms"
 
-	// ReasonAlarms is EngineHealthy=False: a pod of the engine raises
-	// alarms; the message says how many on how many pods and names the one
-	// standing longest and its pod.
+	// ReasonAlarms is EngineHealthy=False: the engine raises alarms; the
+	// message says how many on how many pods and how many of its own, such as
+	// one about a tool server that is down, and names the one standing longest
+	// with its pod or what it is about.
 	ReasonAlarms = "Alarms"
 
 	// ReasonAlarmsNotReported is EngineHealthy=Unknown: a pod has not

@@ -2358,8 +2358,10 @@ func operateServed(capabilities engine.OperateCapabilities, err error, class, se
 //
 // EVERY NODE, never the answering pod's own count: each node judges its own
 // alarms, a seat pod those it measures of itself, so one pod's /health would
-// miss every other pod's. A node that has not evaluated a table yet is one
-// not saying, never one with nothing firing.
+// miss every other pod's. Beside them are the engine's own, each about what it
+// names, such as a tool server, and on no node. A node that has not evaluated a
+// table yet, or an engine that has not judged those, is one not saying, never
+// one with nothing firing.
 func engineHealthy(fleet *engine.Fleet, err error) *metav1.Condition {
 	c := &metav1.Condition{Type: crewletaiv1alpha1.ConditionEngineHealthy}
 	if err != nil {
@@ -2367,32 +2369,44 @@ func engineHealthy(fleet *engine.Fleet, err error) *metav1.Condition {
 		c.Message = ended("The engine's fleet could not be read: " + err.Error())
 		return c
 	}
-	var nodes []engine.FleetNode
-	if fleet != nil {
-		nodes = fleet.Nodes
+	if fleet == nil {
+		fleet = &engine.Fleet{}
 	}
 	var silent []string
 	var worst engine.FleetAlarm
-	worstNode, count, firing := "", 0, map[string]bool{}
-	for i := range nodes {
-		n := &nodes[i]
+	where, onNodes, firing := "", 0, map[string]bool{}
+	longest := func(a engine.FleetAlarm, place string) {
+		if where == "" || a.Since.Before(worst.Since) {
+			worst, where = a, place
+		}
+	}
+	for i := range fleet.Nodes {
+		n := &fleet.Nodes[i]
 		if n.Alarms == nil {
 			silent = append(silent, n.ID)
 			continue
 		}
 		for _, a := range n.Alarms {
-			count++
+			onNodes++
 			firing[n.ID] = true
-			if worstNode == "" || a.Since.Before(worst.Since) {
-				worst, worstNode = a, n.ID
-			}
+			longest(a, "on "+n.ID)
 		}
 	}
+	for _, a := range fleet.Alarms {
+		longest(a, "for "+a.Name)
+	}
+	var raises []string
+	if onNodes > 0 {
+		raises = append(raises, fmt.Sprintf("%d alarm(s) on %d node(s)", onNodes, len(firing)))
+	}
+	if n := len(fleet.Alarms) + fleet.MoreAlarms; n > 0 {
+		raises = append(raises, fmt.Sprintf("%d alarm(s) of its own", n))
+	}
 	switch {
-	case count > 0:
+	case where != "":
 		c.Status, c.Reason = metav1.ConditionFalse, crewletaiv1alpha1.ReasonAlarms
-		c.Message = fmt.Sprintf("The engine raises %d alarm(s) on %d node(s); %s on %s has stood longest.",
-			count, len(firing), worst.Kind, worstNode)
+		c.Message = fmt.Sprintf("The engine raises %s; %s %s has stood longest.",
+			strings.Join(raises, " and "), worst.Kind, where)
 		switch worst.Kind {
 		case alarmBackupAge:
 			c.Message += " The engine trims its logs only behind a recent verified backup, and refuses " +
@@ -2402,7 +2416,7 @@ func engineHealthy(fleet *engine.Fleet, err error) *metav1.Condition {
 			c.Message += " Something holds the trim of a log, which refuses ordinary writes once it reaches its " +
 				"ceiling: `crewlet retention status` in the data pod names what."
 		}
-	case len(nodes) == 0 || len(silent) > 0:
+	case len(fleet.Nodes) == 0 || len(silent) > 0 || fleet.Alarms == nil:
 		c.Status, c.Reason = metav1.ConditionUnknown, crewletaiv1alpha1.ReasonAlarmsNotReported
 		c.Message = "The engine has not evaluated its alarms yet"
 		if len(silent) > 0 {
@@ -2411,7 +2425,7 @@ func engineHealthy(fleet *engine.Fleet, err error) *metav1.Condition {
 		c.Message += "."
 	default:
 		c.Status, c.Reason = metav1.ConditionTrue, crewletaiv1alpha1.ReasonNoAlarms
-		c.Message = "No node of the engine raises an alarm."
+		c.Message = "The engine raises no alarm."
 	}
 	return c
 }

@@ -1439,16 +1439,31 @@ func TestRedirectsAreNotFollowed(t *testing.T) {
 // TestFleetReadsEachNodesAlarms pins the alarms the operator reports on the
 // Company to each node's row of the fleet: absent until the node has
 // evaluated its table, an empty list a real none, and each firing alarm with
-// when its node raised it.
+// when its node raised it. Those about a model or a tool server are the
+// fleet's, by its name, and absent until a node has judged them.
 func TestFleetReadsEachNodesAlarms(t *testing.T) {
 	f := newFakeEngine(t)
 	f.handle("GET /fleet", answer(http.StatusOK, `{"this_node":"acme-data-0","nodes":[`+
 		`{"id":"acme-data-0","alarms":[]},`+
 		`{"id":"acme-pool-0","alarms":[{"kind":"objective_burn","since":"2026-11-25T09:00:00Z"},{"kind":"a_newer_kind","since":""}]},`+
-		`{"id":"acme-pool-1"}]}`))
+		`{"id":"acme-pool-1"}],"alarms":[{"kind":"mcp_server_failing","name":"linear","since":"2026-11-25T08:00:00Z",`+
+		`"about":"tool_server"},{"kind":"a_newer_kind","name":"x","since":""}],"alarms_more":3}`))
 	got, err := f.client().Fleet(context.Background())
 	if err != nil {
 		t.Fatal(err)
+	}
+	own := []engine.FleetAlarm{{Kind: "mcp_server_failing", Name: "linear",
+		Since: time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)}, {Kind: "a_newer_kind", Name: "x"}}
+	if !reflect.DeepEqual(got.Alarms, own) || got.MoreAlarms != 3 {
+		t.Errorf("the engine's own alarms = %#v and %d more, want %#v and 3", got.Alarms, got.MoreAlarms, own)
+	}
+	for body, judged := range map[string]bool{`{"nodes":[]}`: false, `{"nodes":[],"alarms":[]}`: true} {
+		quiet := newFakeEngine(t)
+		quiet.handle("GET /fleet", answer(http.StatusOK, body))
+		if got, err := quiet.client().Fleet(context.Background()); err != nil || len(got.Alarms) != 0 ||
+			(got.Alarms != nil) != judged {
+			t.Errorf("%s reads as %#v, %v; want none, judged: %t", body, got.Alarms, err, judged)
+		}
 	}
 	want := map[string][]engine.FleetAlarm{
 		"acme-data-0": {},
@@ -1461,10 +1476,13 @@ func TestFleetReadsEachNodesAlarms(t *testing.T) {
 		}
 	}
 
-	bad := newFakeEngine(t)
-	bad.handle("GET /fleet", answer(http.StatusOK, `{"nodes":[{"id":"n","alarms":[{"kind":"k","since":"yesterday"}]}]}`))
-	if _, err := bad.client().Fleet(context.Background()); err == nil || !strings.Contains(err.Error(), "yesterday") {
-		t.Errorf("an alarm dated %q read with error %v, want one naming it", "yesterday", err)
+	for _, body := range []string{`{"nodes":[{"id":"n","alarms":[{"kind":"k","since":"yesterday"}]}]}`,
+		`{"nodes":[],"alarms":[{"kind":"k","name":"linear","since":"yesterday"}]}`} {
+		bad := newFakeEngine(t)
+		bad.handle("GET /fleet", answer(http.StatusOK, body))
+		if _, err := bad.client().Fleet(context.Background()); err == nil || !strings.Contains(err.Error(), "yesterday") {
+			t.Errorf("an alarm dated %q read with error %v, want one naming it", "yesterday", err)
+		}
 	}
 }
 

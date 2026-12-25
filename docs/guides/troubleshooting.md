@@ -124,8 +124,8 @@ with your last change yet.
 | | False | `SeatPoolsNotAllowed` | The class does not allow seat pools, so the operator runs none, and the seats placed in them run nowhere. |
 | | False | `PoolCapacityExceeded` | The Shared pools' replicas alone pass the class's `seatPools.maxPods`; the operator keeps the seat pods as they are and starts none. Lower the replicas. |
 | | False | `Suspended` | The Company is suspended. |
-| `EngineHealthy` | True | `NoAlarms` | No pod of the engine raises an alarm. |
-| | False | `Alarms` | A pod of the engine raises alarms, a data pod or a seat pod; the message says how many on how many pods and names the one standing longest and its pod. `backup_age` means it has no recent verified backup and trims no log: see [Backups](../concepts/runtime.md#backups). `trim_blocked` means something else holds a log's trim, which `crewlet retention status` in the data pod names. `log_ceiling_short` on the log `executor` means the company's seats outgrow it: see [The executor log is too small for a week of turns](#the-executor-log-is-too-small-for-a-week-of-turns). |
+| `EngineHealthy` | True | `NoAlarms` | The engine raises no alarm. |
+| | False | `Alarms` | The engine raises alarms: on a data pod or a seat pod, or of its own, such as one about a model or a tool server. The message says how many of each and names the one standing longest with its pod, or with what it is about (`mcp_server_failing for linear`). `backup_age` means it has no recent verified backup and trims no log: see [Backups](../concepts/runtime.md#backups). `trim_blocked` means something else holds a log's trim, which `crewlet retention status` in the data pod names. `log_ceiling_short` on the log `executor` means the company's seats outgrow it: see [The executor log is too small for a week of turns](#the-executor-log-is-too-small-for-a-week-of-turns). |
 | | Unknown | `AlarmsNotReported` | A pod, named in the message, has not evaluated its alarms yet, or the engine's fleet could not be read. |
 | | Unknown | `OperateReadFailed` | Under a class whose `accessToken` is `None`, a read through the operate routes failed; the message names the route and the status it answered. See `OperateUnserved` below. |
 | `IdentityClaimed` | True | `PersonEnrolled` | A person has joined the company. Not part of `Ready`. |
@@ -1154,7 +1154,7 @@ engine raises `log_ceiling_short` on its executor log: at the rate the
 company's seats recorded their sessions over the last day, the log's byte
 ceiling holds less than the seven days of records the engine's trim always
 keeps, so the log fills however the trim runs. The condition's message names
-only the alarm standing longest and its pod, so read the data pod's log for
+only the alarm standing longest, so read the data pod's log for
 this one: an `alarm_raised` line with the alarm
 `log_ceiling_short` and the domain `executor`, whose `detail` is the
 measurement. The `remedy` beside it is the engine's own, which a company the

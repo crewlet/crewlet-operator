@@ -428,12 +428,14 @@ func TestEngineStateChangedSeesTheAddressTheRenderReads(t *testing.T) {
 }
 
 // TestEngineHealthyCountsEveryNodesAlarms pins the EngineHealthy condition to
-// every live node's alarms on the engine's fleet, a seat pod's among them:
-// unknown until each node has looked, naming the node whose alarm has stood
-// longest, and pointing at backups when that is what it raises, never when
-// something else holds a log's trim, which no backup would free. One pod's
-// /health counted that pod alone, so a seat pod's burning objective and a
-// second data pod's full volume never reached the Company.
+// every live node's alarms on the engine's fleet, a seat pod's among them, and
+// to the engine's own, each about what it names and on no node: unknown
+// until each node has looked and those are judged, naming the node whose alarm
+// has stood longest or what it is about, and pointing at backups when that is
+// what it raises, never when something else holds a log's trim, which no
+// backup would free. One pod's /health counted that pod alone, so a seat pod's
+// burning objective and a second data pod's full volume never reached the
+// Company.
 func TestEngineHealthyCountsEveryNodesAlarms(t *testing.T) {
 	since := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
 	data := func(alarms ...engine.FleetAlarm) engine.FleetNode {
@@ -445,6 +447,15 @@ func TestEngineHealthyCountsEveryNodesAlarms(t *testing.T) {
 	seatPod := func(alarms []engine.FleetAlarm) engine.FleetNode {
 		return engine.FleetNode{ID: "acme-pool-0", Alarms: alarms}
 	}
+	fleet := func(nodes ...engine.FleetNode) *engine.Fleet {
+		return &engine.Fleet{Nodes: nodes, Alarms: []engine.FleetAlarm{}}
+	}
+	about := func(f *engine.Fleet, more int, alarms ...engine.FleetAlarm) *engine.Fleet {
+		f.Alarms, f.MoreAlarms = alarms, more
+		return f
+	}
+	linear := engine.FleetAlarm{Kind: "mcp_server_failing", Name: "linear", Since: since}
+	claude := engine.FleetAlarm{Kind: "llm_sign_in_refused", Name: "claude", Since: since.Add(2 * time.Hour)}
 	for _, c := range []struct {
 		name    string
 		fleet   *engine.Fleet
@@ -458,41 +469,62 @@ func TestEngineHealthyCountsEveryNodesAlarms(t *testing.T) {
 			status: metav1.ConditionUnknown, reason: crewletaiv1alpha1.ReasonAlarmsNotReported, message: "connection refused",
 		},
 		{
-			name: "a seat pod not evaluated yet", fleet: &engine.Fleet{Nodes: []engine.FleetNode{data(), seatPod(nil)}},
+			name:   "no answer at all",
+			status: metav1.ConditionUnknown, reason: crewletaiv1alpha1.ReasonAlarmsNotReported, message: "not evaluated its alarms yet.",
+		},
+		{
+			name: "a seat pod not evaluated yet", fleet: fleet(data(), seatPod(nil)),
 			status: metav1.ConditionUnknown, reason: crewletaiv1alpha1.ReasonAlarmsNotReported, message: "on acme-pool-0",
 		},
 		{
-			name: "none anywhere", fleet: &engine.Fleet{Nodes: []engine.FleetNode{data(), seatPod([]engine.FleetAlarm{})}},
-			status: metav1.ConditionTrue, reason: crewletaiv1alpha1.ReasonNoAlarms, message: "No node",
+			name: "the engine's own not judged yet", fleet: about(fleet(data(), seatPod([]engine.FleetAlarm{})), 0),
+			status: metav1.ConditionUnknown, reason: crewletaiv1alpha1.ReasonAlarmsNotReported, message: "not evaluated its alarms yet.",
+		},
+		{
+			name: "none anywhere", fleet: fleet(data(), seatPod([]engine.FleetAlarm{})),
+			status: metav1.ConditionTrue, reason: crewletaiv1alpha1.ReasonNoAlarms, message: "raises no alarm",
 		},
 		{
 			name: "a seat pod's burn", status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonAlarms,
-			fleet: &engine.Fleet{Nodes: []engine.FleetNode{data(),
-				seatPod([]engine.FleetAlarm{{Kind: "objective_burn", Since: since}})}},
-			message: "1 alarm(s) on 1 node(s); objective_burn on acme-pool-0 has stood longest",
+			fleet:   fleet(data(), seatPod([]engine.FleetAlarm{{Kind: "objective_burn", Since: since}})),
+			message: "raises 1 alarm(s) on 1 node(s); objective_burn on acme-pool-0 has stood longest",
 		},
 		{
 			name: "the longest across nodes", status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonAlarms,
-			fleet: &engine.Fleet{Nodes: []engine.FleetNode{
-				data(engine.FleetAlarm{Kind: "volume_low", Since: since.Add(time.Hour)}),
-				seatPod([]engine.FleetAlarm{{Kind: "objective_burn", Since: since}}),
-			}},
-			message: "2 alarm(s) on 2 node(s); objective_burn on acme-pool-0 has stood longest",
+			fleet: fleet(data(engine.FleetAlarm{Kind: "volume_low", Since: since.Add(time.Hour)}),
+				seatPod([]engine.FleetAlarm{{Kind: "objective_burn", Since: since}})),
+			message: "raises 2 alarm(s) on 2 node(s); objective_burn on acme-pool-0 has stood longest",
+		},
+		{
+			name: "a tool server that is down", status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonAlarms,
+			fleet:   about(fleet(data(), seatPod([]engine.FleetAlarm{})), 0, linear),
+			message: "raises 1 alarm(s) of its own; mcp_server_failing for linear has stood longest",
+		},
+		{
+			name: "one of the engine's older than a node's", status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonAlarms,
+			fleet: about(fleet(data(engine.FleetAlarm{Kind: "backup_age", Since: since.Add(time.Hour)})), 3, linear, claude),
+			message: "raises 1 alarm(s) on 1 node(s) and 5 alarm(s) of its own; mcp_server_failing for linear has " +
+				"stood longest.",
+		},
+		{
+			name: "a node's older than one of the engine's", status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonAlarms,
+			fleet: about(fleet(data(engine.FleetAlarm{Kind: "volume_low", Since: since.Add(time.Hour)})), 0, claude),
+			message: "raises 1 alarm(s) on 1 node(s) and 1 alarm(s) of its own; volume_low on acme-data-0 has stood " +
+				"longest",
 		},
 		{
 			name: "a firing node outranks a silent one", status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonAlarms,
-			fleet: &engine.Fleet{Nodes: []engine.FleetNode{
-				data(engine.FleetAlarm{Kind: "objects_missing", Since: since}), seatPod(nil)}},
+			fleet:   fleet(data(engine.FleetAlarm{Kind: "objects_missing", Since: since}), seatPod(nil)),
 			message: "objects_missing on acme-data-0 has stood longest",
 		},
 		{
 			name: "no backup", status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonAlarms,
-			fleet:   &engine.Fleet{Nodes: []engine.FleetNode{data(engine.FleetAlarm{Kind: "backup_age", Since: since})}},
+			fleet:   fleet(data(engine.FleetAlarm{Kind: "backup_age", Since: since})),
 			message: "take one with `crewlet backup` in the data pod",
 		},
 		{
 			name: "a trim held by something else", status: metav1.ConditionFalse, reason: crewletaiv1alpha1.ReasonAlarms,
-			fleet:   &engine.Fleet{Nodes: []engine.FleetNode{data(engine.FleetAlarm{Kind: "trim_blocked", Since: since})}},
+			fleet:   fleet(data(engine.FleetAlarm{Kind: "trim_blocked", Since: since})),
 			message: "has stood longest. Something holds the trim of a log",
 		},
 	} {
