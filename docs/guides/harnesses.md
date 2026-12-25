@@ -553,17 +553,17 @@ name before the run starts
 It runs Cursor's agent harness underneath: to run Cursor's agent, set
 `harness: Grok`.
 xAI serves each release by its version with its SHA-256 beside it; the
-SHA-256s below are the ones xAI publishes for 2.0.15, pinned so a changed file
-is refused. On its first run in a home the binary unpacks a 387 MB runtime
+SHA-256s below are the ones xAI publishes for 2.0.25, pinned so a changed file
+is refused. On its first run in a home the binary unpacks a 393 MB runtime
 into `~/.grok/runtime`; `GROK_AGENT_HOST_RUNTIME_DIR` names one unpacked
 ahead instead, which runs read-only. So the build stage fetches and checks the
 binary, unpacks the runtime once, and only those two leave it:
 
 ```dockerfile
-# The engine image you run, by digest, and Grok Build 2.0.15, with the SHA-256
+# The engine image you run, by digest, and Grok Build 2.0.25, with the SHA-256
 # per architecture xAI publishes for it.
 ARG ENGINE_IMAGE
-ARG GROK_VERSION=2.0.15
+ARG GROK_VERSION=2.0.25
 
 # The fetch needs curl, which the engine image does not ship.
 FROM ${ENGINE_IMAGE} AS grok
@@ -572,8 +572,8 @@ USER root
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates
 RUN set -eu; \
     case "$(dpkg --print-architecture)" in \
-      amd64) a=x86_64; s=20ffe0ce67642d8e24092ec0e63d7ae0c3108c8aaf804f929066a63f583cf7cf ;; \
-      arm64) a=aarch64; s=97ab22d444ff3a30ec7ac54dd51b52eb6af8bc86679122c4d670be498efd8eb7 ;; \
+      amd64) a=x86_64; s=beab55874d800d0c12946f349f2508e83c64cf4773c03f377611dafcf30e6f6f ;; \
+      arm64) a=aarch64; s=c44083e5302bb9eae96ab6d2a8b6509d26e871dec356832dd3e60c4cbf7f4f0e ;; \
     esac; \
     curl -fsSL --retry 5 --retry-all-errors -o /grok "https://x.ai/cli/unified/agent-host-${GROK_VERSION}-linux-${a}"; \
     echo "$s  /grok" | sha256sum -c -; chmod 0755 /grok
@@ -592,7 +592,7 @@ COPY --from=grok /grok-runtime /opt/grok-runtime
 ENV GROK_AGENT_HOST_RUNTIME_DIR=/opt/grok-runtime
 ```
 
-The binary is about 325 MB and the runtime 387 MB. Build it from the engine
+The binary is about 340 MB and the runtime 393 MB. Build it from the engine
 image, and name it in the class:
 
 ```yaml
@@ -612,11 +612,11 @@ and only the binary leaves that stage; Meta's launcher script, which re-checks
 for updates, is not needed:
 
 ```dockerfile
-# The engine image you run, by digest, and Muse Code 1.4.25, with its SHA-256
+# The engine image you run, by digest, and Muse Code 1.5.5, with its SHA-256
 # per architecture, from that release's manifest
 # (https://lookaside.facebook.com/lookaside/muse/download/?channel=muse&version=<release>&file=manifest.json).
 ARG ENGINE_IMAGE
-ARG MUSE_VERSION=1.4.25-R9361.1
+ARG MUSE_VERSION=1.5.5-R11585.1
 
 # The fetch needs curl, which the engine image does not ship.
 FROM ${ENGINE_IMAGE} AS muse-code
@@ -625,8 +625,8 @@ USER root
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates
 RUN set -eu; \
     case "$(dpkg --print-architecture)" in \
-      amd64) f=muse-x86-linux; s=c1b728fb9732503c5e1869e3ad2f2c9bdb5b2638fb4cf398d6e2c46aa6d8f94a ;; \
-      arm64) f=muse-aarch64-linux; s=8fe089115ef137879fca46986d55edf18d5d3ab9cfdb6441c67e9d1807b4108a ;; \
+      amd64) f=muse-x86-linux; s=cd34211ca3e22a1847108c0ea2631a54f5e682b5c4ccda2312443685cde409af ;; \
+      arm64) f=muse-aarch64-linux; s=ca1f71034563d1542d8a0d3a78cf1f2ecc1aa9342fa2976de66de3f04e102a13 ;; \
     esac; \
     curl -fsSL --retry 5 --retry-all-errors -o /muse \
       "https://lookaside.facebook.com/lookaside/muse/download/?channel=muse&version=${MUSE_VERSION}&file=${f}"; \
@@ -636,7 +636,7 @@ FROM ${ENGINE_IMAGE}
 COPY --from=muse-code /muse /usr/local/bin/muse
 ```
 
-The binary is about 450 MB. Build it from the engine image, and name it in the
+The binary is about 563 MB. Build it from the engine image, and name it in the
 class:
 
 ```yaml
@@ -819,9 +819,10 @@ prepares that home's own dependency environment, about 490 MB fetched from
 the network, and fails offline or on a read-only install.
 
 Nothing under `/opt/hermes` is written at run time: Hermes keeps its state
-under the home the engine gives each seat. The install adds about 790 MB to
-the image. Dependabot proposes each new tag of Nous Research's image
-([A newer release](#a-newer-release)). Then name it in the class:
+under the home the engine gives each seat. The install adds about 3.1 GB to
+the image, 1.1 GB as pulled. Dependabot proposes each new tag of Nous
+Research's image ([A newer release](#a-newer-release)). Then name it in the
+class:
 
 ```yaml
 # EngineClass with-hermes, excerpt
@@ -909,11 +910,11 @@ The tarball holds the binary as `antigravity`, which the image installs as
 of this repository:
 
 ```dockerfile
-# The engine image you run, by digest, and Antigravity CLI 1.5.30, by the
+# The engine image you run, by digest, and Antigravity CLI 1.6.4, by the
 # build its download is named for, with the SHA-256 of each architecture's
 # tarball.
 ARG ENGINE_IMAGE
-ARG AGY_BUILD=1.5.30-6546581994995712
+ARG AGY_BUILD=1.6.4-4620199824064512
 
 # The fetch needs curl, which the engine image does not ship: only the binary
 # leaves this stage.
@@ -926,9 +927,9 @@ SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 WORKDIR /fetch
 RUN case "${TARGETARCH}" in \
       amd64) d=linux-x64; f=cli_linux_x64.tar.gz; \
-        s=716f4af3c71492cb6b42a71bce39cce7f861c301f6919ba5348c295adb036060 ;; \
+        s=67034c90fbd89a50bf474a1031c2aef8a4af9233ee9bab085a103636cd417ff0 ;; \
       arm64) d=linux-arm; f=cli_linux_arm64.tar.gz; \
-        s=7e03cd5ba796e4ee2c961e3085a1fe6561e7bb554e5f27f4c7535171c33ed192 ;; \
+        s=eeade1b2b4f13bb950c1eceea202ba3ed3476ddc09a356ee442c711293361564 ;; \
       *) echo "no Antigravity CLI build for ${TARGETARCH}" >&2; exit 1 ;; \
     esac; \
     curl -fsSL --retry 5 --retry-all-errors -o agy.tar.gz \
@@ -963,7 +964,7 @@ docker run --rm --read-only --network none --user 10001:10001 --cap-drop ALL \
   --entrypoint /usr/local/bin/agy "$image" --version
 ```
 
-which prints `1.5.30`. agy keeps its conversations and settings under the
+which prints `1.6.4`. agy keeps its conversations and settings under the
 home the engine gives each seat, and its updater is off, so nothing under
 `/usr/local/bin` is written at run time. Then name it in the class:
 
