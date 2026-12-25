@@ -290,9 +290,14 @@ const (
 	// recovery is not: 15 s for each batch of a seat pod's events this node
 	// kept and could not settle, which the custody keeper claims before it
 	// attaches: the one in hand at a crash, more only after the coordination
-	// store stopped answering. What the company configures waits for none of
-	// it: the engine takes the snapshot of the company's secrets, builds the
-	// company and restores its harnesses' logins after /health answers 200.
+	// store stopped answering. Nor is what the engine does in its own files,
+	// which no bound ends: the number each start takes for the usage rows it
+	// writes (TakeUsageStart), one small write and a synced file beside it, and
+	// a schema migration, 0.9 s on a 720 MiB file for the one that number came
+	// with. Both are inside the recovery's seconds. What the company configures
+	// waits for none of it: the engine takes the snapshot of the company's
+	// secrets, builds the company and restores its harnesses' logins after
+	// /health answers 200.
 	dataPodBootSeconds = 60 + 30 + 60 + 120 + 60 + 60 + 120 + 85 + 50 + 25 + dataPodAdmissionSeconds + 20 + 100 + 10 + 35 +
 		120 + 70 + dataPodJoinSeconds + 5 + 191 + 1
 	// dataPodNATSObjectsSeconds is the object store's step on the default

@@ -6195,8 +6195,8 @@ var bootSteps = []struct {
 	{
 		file: "internal/engine/run.go", name: "New", until: "engine_recovered",
 		steps: []string{
-			"OpenBackends", "holdEstate", "sizedByTheMachine", "nodememory.Declared", "e.custody.Start",
-			"e.startDataView", "e.startAuthEvents", "e.armHistory", "e.armSteer", "e.armLiveRelay",
+			"OpenBackends", "holdEstate", "backends.Store.TakeUsageStart", "sizedByTheMachine", "nodememory.Declared",
+			"e.custody.Start", "e.startDataView", "e.startAuthEvents", "e.armHistory", "e.armSteer", "e.armLiveRelay",
 			"e.armPresence", "e.handshake", "e.serveEstate", "e.takeCustody", "e.serveFleetBroker",
 			"e.answerForNode", "e.startCore", "e.startRoutedDirectory", "e.raiseObjectsAtBoot",
 		},
