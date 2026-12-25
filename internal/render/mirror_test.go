@@ -1713,6 +1713,13 @@ const (
 	// ask about and returns before any of it, and a log's start hands the runner the
 	// question, which its loop asks, never the boot. So no window moves.
 	lostPeerRead = "v0.1.1-0.20261225041840-4c0809ddaa29"
+	// keptUsageDaysRead is crewlet/crewlet#3510's engine, read at its merge
+	// (1010e727ce), where a node keeps the usage days only its rows hold and puts them
+	// back on the log. The join copies them into the node's own file once a peer's
+	// snapshot is in hand and before it replaces the rows, and a log's start hands the
+	// runner the same for a log that lost records, which its loop runs. Both read the
+	// node's own databases alone. So no window moves.
+	keptUsageDaysRead = "v0.1.1-0.20261225050830-1010e727cebd"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3941,9 +3948,10 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a node's join reads whether its rows can replay, and asks for a donor only when they cannot and " +
 			"hold nothing a log lost, holding every offer against the logs before the first transfer, and keeps its " +
-			"rows, asking nothing more, where no donor that answered is shown to hold them",
-		digest: "35045566634cccacebfbd27d970cea245eb6cdf1b6da3bbab05d3ee2ad9d4a6b",
-		read:   lateRowsRead,
+			"rows, asking nothing more, where no donor that answered is shown to hold them. The usage days a " +
+			"snapshot lacks it keeps in its own file before it installs that",
+		digest: "77dce3e7631817f8437d4cf7c5042b3eaa0870c53d27ef43b1104aae0ff7990f",
+		read:   keptUsageDaysRead,
 	},
 	{
 		file: stateLogGo, name: "(*Engine).startStateLog",
@@ -3988,9 +3996,10 @@ var mirrored = []mirror{
 		file: stateLogGo, name: "(*stateLog).start",
 		against: bootWindows,
 		decides: "a log's start reads its stats, hands the runner the stream its rows are on and, on the usage log, " +
-			"the read of what the trim removed, attaches its consumer and verifies its checkpoint",
-		digest: "dbc101ee3d8fa16162f56bfa7303299daf108bda502d64e3833f9df7e01e85bd",
-		read:   lostPeerRead,
+			"the read of what the trim removed and the keeping of what the log lost, attaches its consumer and " +
+			"verifies its checkpoint",
+		digest: "b8c8669bf852c9ab9aacd3858b3ad02559666ad57db8ed420330ec0115c16682",
+		read:   keptUsageDaysRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).startLog",
