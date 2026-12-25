@@ -1639,12 +1639,14 @@ const (
 	// and asks no artefact to cover a usage record a newer one replaced. The floors it
 	// judges by are the ones it read already. So no window moves.
 	usageGapRead = "v0.1.1-0.20261225003614-136367f0dcdd"
-	// meetWordsRead is crewlet/crewlet#3394's engine. (*agentLauncher).launch
-	// also puts on the run's record which messages of its meets no step of the
-	// last job read, which the new job's brief tells, and reports each read once
-	// the job has started. The box, what it is handed and the sign-in are as they
-	// were, and nothing the operator renders follows from it.
-	meetWordsRead = "v0.1.1-0.20261224154404-90a6ee032ce2"
+	// boxWaitRead is crewlet/crewlet#3484's engine, read on main
+	// (136367f0dc), where a launch that fails gives its conversation's kept box
+	// back. (*agentLauncher).launch moves by one value: it hands on how long the
+	// turn has waited for a box something else holds, which its opening and its
+	// launch share, 15 minutes at most. What the box is handed, where it runs and
+	// the sign-in are as they were, and nothing the operator renders follows from
+	// it.
+	boxWaitRead = "v0.1.1-0.20261225003614-136367f0dcdd"
 	// personDevicesRead is crewlet/crewlet#3316's engine, read on main
 	// (66f53fbc82), where the browsers a person is told on are kept in the
 	// positions register. startCore builds what keeps them, which asks nothing
@@ -2794,8 +2796,8 @@ var mirrored = []mirror{
 			"in repositories' own config for the member's harness (unread where the read fails, so it loads none), " +
 			"hands it the entry's workflows, and names a Copilot run its repositories' GitHub mirrors (none for one " +
 			"the seat may not read)",
-		digest: "435fe8e49fbf2501cfc1e6e6a2929b2227aafdb4e83f21328923ee7cff6d3eb9",
-		read:   meetWordsRead,
+		digest: "a8e995d7004fc2ad78ab66843554f216e7b780d35b142ed8aed8b6d51f3bc22b",
+		read:   boxWaitRead,
 	},
 	{
 		file: launchValuesGo, name: "(*Engine).launchGiven",
