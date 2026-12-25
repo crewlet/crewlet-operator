@@ -1743,6 +1743,8 @@ const (
 	// engineFounderGo is where the engine issues, refuses and withdraws a
 	// founder seed, whose log lines troubleshootingMd names.
 	engineFounderGo = "internal/engine/founder.go"
+	// maintenanceModeGo is the engine's half of a capacity window at its boot.
+	maintenanceModeGo = "internal/engine/maintenance_mode.go"
 )
 
 // seatAccess is every operator file that copies a vendor's fixed set of what
@@ -3869,14 +3871,14 @@ var mirrored = []mirror{
 		read:   answerBudgetRead,
 	},
 	{
-		file: "internal/engine/maintenance_mode.go", name: "(*Engine).admit",
+		file: maintenanceModeGo, name: "(*Engine).admit",
 		against: bootWindows,
 		decides: "a data node's admission writes its record and reads each log's maintenance window",
 		digest:  "053e5edea1b55b86e8eb47fda76435d074ff5c1ae42b15c542d177293b116d20",
 		read:    bootBoundsRead,
 	},
 	{
-		file: "internal/engine/maintenance_mode.go", name: "(*Engine).handshake",
+		file: maintenanceModeGo, name: "(*Engine).handshake",
 		against: bootWindows,
 		decides: "a boot's half of the capacity window is admit alone in normal mode, every engine pod's: it " +
 			"waits for what supersedes a previous process's admission and acknowledges a window only in a maintenance mode",
@@ -3884,7 +3886,7 @@ var mirrored = []mirror{
 		read:   startingAwayRead,
 	},
 	{
-		file: "internal/engine/maintenance_mode.go", name: "(*Engine).goOnSuperseding",
+		file: maintenanceModeGo, name: "(*Engine).goOnSuperseding",
 		against: bootWindows,
 		decides: "a node that may have left an earlier process's admission looks for it again beside its boot, which " +
 			"waits for none of it",
