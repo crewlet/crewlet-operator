@@ -1261,13 +1261,6 @@ const (
 	// no deadline (crewlet/crewlet#2010), neither of which the operator
 	// renders.
 	noE2BMergedRead = "v0.1.1-0.20261124091053-36b0f20b0812"
-	// homeCacheRead is crewlet's 441d273582 (crewlet/crewlet#2216), where a
-	// run's container box starts from its seat's cached home: buildSandbox and
-	// localOptions hand the local backend a meter for the cache's cuts, and
-	// runEnvironment marks the integrations' box files step as the launch's
-	// credentials, still written first and never cached. Every operator run
-	// is direct, which caches nothing, so no verdict the operator copies moves.
-	homeCacheRead = "v0.1.1-0.20261126223343-441d2735829d"
 	// sessionLoadsRead is crewlet's 7aadfc337f (crewlet/crewlet#2031), where a
 	// run loads what a person's session of its harness loads: the launch
 	// passes no names of the environment that signs the harness in, since the
@@ -1468,13 +1461,14 @@ const (
 	// data nodes and serves nothing. Only a data node registers its answerer,
 	// one flush, as before: no boot window the operator counts moves.
 	everyNodeHistoryRead = "v0.1.1-0.20261221082945-5b1f87053e1e"
-	// envSweepRead is crewlet/crewlet#2924's engine, read at the head of its
-	// branch (6b086e75ca), where (*Local).reattach sweeps the env files a
-	// killed exec left in a container box's records: the run's secrets, which
-	// no exec's own removal reaches any more. A box whose directory is gone is
-	// still ErrBoxGone, and one whose directory is there is read back with its
-	// job as it was: no lost run's carry-on moves.
-	envSweepRead = "v0.1.1-0.20261221173015-6b086e75cac4"
+	// engineIDRead is crewlet/crewlet#3557's engine, read at the head of its
+	// branch (85b375bcd7), where each box records which engine made it, by an id
+	// beside the node's store, and which container runtime holds its container.
+	// buildSandbox and localOptions hand that id on, and (*Local).reattach
+	// refuses a container box whose runtime this node does not drive. Every
+	// operator run is direct, which any engine on its host reads back, and the
+	// id lies beside the store on the pod's own volume: no copy moves.
+	engineIDRead = "v0.1.1-0.20261225100349-85b375bcd7af"
 	// joinAnswerRead is crewlet/crewlet#3009's engine, read on main with #2977
 	// and #3014 (b615d31a39), where a join that finds no snapshot says what the
 	// donors answered: collectOffers hands back which of them declined beside
@@ -2336,8 +2330,8 @@ var mirrored = []mirror{
 			"setup steps as the setup every box is given, and its local block's kept_boxes_max_bytes as the " +
 			"node's kept boxes' budget, 32 GiB where it names none, their record kept under its state_dir beside " +
 			"the boxes; a company with no sandbox has none, and runs no executor",
-		digest: "fd23c4ff52874ca74fcc85db223f3e02d24fc067d0ece104a0374e2a22a11baf",
-		read:   keptRecordRead,
+		digest: "8923facf1de95e3740342ad98030036f71a431ad9a1975a4f69d92ad03751a48",
+		read:   engineIDRead,
 	},
 	{
 		file: "internal/sandbox/keptbox.go", name: "keptFreeFloor",
@@ -3059,8 +3053,8 @@ var mirrored = []mirror{
 		against: directBox,
 		decides: "the local backend is handed the catalogue's local.state_dir as written, for NewLocal to place its " +
 			"boxes under, and the catalogue's host grace as its orphan reaper's cutoff",
-		digest: "7df712e0dc9ce17fa2268dab664cfd4148865a009b0bd46ba71795a92b9806b5",
-		read:   homeCacheRead,
+		digest: "47e3581e33a231e1d7dfd788817635a82eb5cdadbeec43dd49755d3dd3713c67",
+		read:   engineIDRead,
 	},
 	{
 		file: localBoxGo, name: "(*directBox).childEnv",
@@ -3078,8 +3072,8 @@ var mirrored = []mirror{
 			"pod replaced with its sandboxes emptyDir is, so its lost run's round is carried on in a fresh box, " +
 			"and one whose directory is there is read back as it is, as every box of a pod whose engine's " +
 			"container alone restarted is, so the round is carried on in it",
-		digest: "4d1b9d0483585c9b89fa201164377d2833391949fdf23020180b508069c8da2f",
-		read:   envSweepRead,
+		digest: "c38d82dd65ba96d2be67233eea25c0e25dcf45c115455cb3f46d1db66f5a19ae",
+		read:   engineIDRead,
 	},
 	{
 		file: "internal/sandbox/local_witness.go", name: "jobEnd",
