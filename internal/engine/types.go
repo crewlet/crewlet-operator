@@ -207,11 +207,15 @@ type ApplyRecord struct {
 	Boots string
 }
 
-// FleetAlarm is one alarm firing on a node, as its own alarm table found it:
-// the kind, such as backup_age or objective_burn, and when the node raised
-// it, on its own clock.
+// FleetAlarm is one alarm firing, as the alarm table of a node found it: the
+// kind, such as backup_age or objective_burn, and when the node raised it, on
+// its own clock.
 type FleetAlarm struct {
-	Kind  string
+	Kind string
+
+	// Name is what an alarm of the whole engine is about, such as the tool
+	// server that is down (Fleet.Alarms). Empty for one a node has.
+	Name  string
 	Since time.Time
 }
 
@@ -729,6 +733,15 @@ type Fleet struct {
 	// Nodes are the live nodes, by id.
 	Nodes []FleetNode
 
+	// Alarms are the alarms firing that are no node's: each is about what it
+	// names, such as a model or a tool server, which every data node judges,
+	// and is here once, the longest-standing first. Nil where no node has
+	// judged them yet, which is not the same as no alarm.
+	Alarms []FleetAlarm
+
+	// MoreAlarms is how many more of them fire than the engine names.
+	MoreAlarms int
+
 	// Seats are the agent seats some live node holds the lease of, by
 	// handle. A seat that is not here is held by no node: its messages wait
 	// for one.
@@ -848,9 +861,9 @@ type FleetNode struct {
 	Apply ApplyRecord
 
 	// Alarms are the alarms firing on the node, the longest-standing first,
-	// as its own table last found them: a data pod's whole table, a seat
-	// pod's the alarms it measures of itself. Nil where the node has not
-	// evaluated a table yet, which is not the same as no alarm.
+	// as its own table last found them; one about a model or a tool server is
+	// the engine's (Fleet.Alarms). Nil where the node has not evaluated a table
+	// yet, which is not the same as no alarm.
 	Alarms []FleetAlarm
 }
 

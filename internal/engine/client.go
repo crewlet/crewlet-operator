@@ -262,12 +262,12 @@ func (c *Client) fleet(ctx context.Context, path string) (Fleet, error) {
 			Status     string            `json:"config_status"`
 			Error      string            `json:"config_error"`
 			// Absent where the node has evaluated no table yet.
-			Alarms *[]struct {
-				Kind  string `json:"kind"`
-				Since string `json:"since"`
-			} `json:"alarms"`
+			Alarms *[]fleetAlarm `json:"alarms"`
 		} `json:"nodes"`
-		Seats []struct {
+		// Absent where no node has judged them yet.
+		Alarms     *[]fleetAlarm `json:"alarms"`
+		MoreAlarms int           `json:"alarms_more"`
+		Seats      []struct {
 			Handle     string `json:"handle"`
 			Node       string `json:"node"`
 			Epoch      int64  `json:"epoch"`
@@ -289,34 +289,29 @@ func (c *Client) fleet(ctx context.Context, path string) (Fleet, error) {
 	if err := c.call(ctx, request{method: http.MethodGet, path: path}, http.StatusOK, &answer); err != nil {
 		return Fleet{}, err
 	}
-	f := Fleet{ThisNode: answer.ThisNode, UnmannedRoles: answer.UnmannedRoles, TargetEpoch: answer.TargetEpoch}
+	f := Fleet{ThisNode: answer.ThisNode, UnmannedRoles: answer.UnmannedRoles, TargetEpoch: answer.TargetEpoch,
+		MoreAlarms: answer.MoreAlarms}
 	if a := answer.Activation; a != nil && a.RevisionID != "" {
 		f.Activation = &Activation{RevisionID: a.RevisionID, Epoch: a.Epoch}
 	}
+	own, err := alarmsOf(answer.Alarms)
+	if err != nil {
+		return Fleet{}, fmt.Errorf("GET %s: %w", path, err)
+	}
+	f.Alarms = own
 	for i := range answer.Nodes {
 		n := &answer.Nodes[i]
+		alarms, err := alarmsOf(n.Alarms)
+		if err != nil {
+			return Fleet{}, fmt.Errorf("GET %s: node %q: %w", path, n.ID, err)
+		}
 		node := FleetNode{
 			ID: n.ID, Roles: n.Roles, Broker: BrokerKind(n.Broker), Labels: n.Labels, Seats: n.Seats,
-			StateLogs: n.StateLogs,
+			StateLogs: n.StateLogs, Alarms: alarms,
 			Apply: ApplyRecord{
 				Epoch: n.Epoch, RevisionID: n.RevisionID, Status: ApplyStatus(n.Status), Error: n.Error, Serving: n.Serving,
 				Boots: n.Boots,
 			},
-		}
-		if n.Alarms != nil {
-			node.Alarms = make([]FleetAlarm, 0, len(*n.Alarms))
-			for _, a := range *n.Alarms {
-				alarm := FleetAlarm{Kind: a.Kind}
-				if a.Since != "" {
-					at, err := time.Parse(time.RFC3339Nano, a.Since)
-					if err != nil {
-						return Fleet{}, fmt.Errorf("GET %s: node %q: alarm %q: since %q is not an RFC 3339 time: %w", path,
-							n.ID, a.Kind, a.Since, err)
-					}
-					alarm.Since = at
-				}
-				node.Alarms = append(node.Alarms, alarm)
-			}
 		}
 		f.Nodes = append(f.Nodes, node)
 	}
@@ -336,6 +331,34 @@ func (c *Client) fleet(ctx context.Context, path string) (Fleet, error) {
 		f.Unplaceable = append(f.Unplaceable, u.Handle)
 	}
 	return f, nil
+}
+
+// fleetAlarm is one alarm as the engine's fleet lists it.
+type fleetAlarm struct {
+	Kind  string `json:"kind"`
+	Name  string `json:"name"`
+	Since string `json:"since"`
+}
+
+// alarmsOf is listed as the caller reads it: nil where the engine has not judged them, and
+// empty where it found none.
+func alarmsOf(listed *[]fleetAlarm) ([]FleetAlarm, error) {
+	if listed == nil {
+		return nil, nil
+	}
+	out := make([]FleetAlarm, 0, len(*listed))
+	for _, a := range *listed {
+		alarm := FleetAlarm{Kind: a.Kind, Name: a.Name}
+		if a.Since != "" {
+			at, err := time.Parse(time.RFC3339Nano, a.Since)
+			if err != nil {
+				return nil, fmt.Errorf("alarm %q: since %q is not an RFC 3339 time: %w", a.Kind, a.Since, err)
+			}
+			alarm.Since = at
+		}
+		out = append(out, alarm)
+	}
+	return out, nil
 }
 
 // ActiveConfig returns the fleet's company document, GET /config, redacted,
