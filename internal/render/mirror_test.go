@@ -1468,7 +1468,7 @@ const (
 	// refuses a container box whose runtime this node does not drive. Every
 	// operator run is direct, which any engine on its host reads back, and the
 	// id lies beside the store on the pod's own volume: no copy moves.
-	engineIDRead = "v0.1.1-0.20261225100349-85b375bcd7af"
+	engineIDRead = "v0.1.1-0.20261225115921-821e980b4950"
 	// joinAnswerRead is crewlet/crewlet#3009's engine, read on main with #2977
 	// and #3014 (b615d31a39), where a join that finds no snapshot says what the
 	// donors answered: collectOffers hands back which of them declined beside
@@ -3072,7 +3072,7 @@ var mirrored = []mirror{
 			"pod replaced with its sandboxes emptyDir is, so its lost run's round is carried on in a fresh box, " +
 			"and one whose directory is there is read back as it is, as every box of a pod whose engine's " +
 			"container alone restarted is, so the round is carried on in it",
-		digest: "c38d82dd65ba96d2be67233eea25c0e25dcf45c115455cb3f46d1db66f5a19ae",
+		digest: "8f4f9a3bb40453a256e775172152285e18c6cb55c39c9f2e7e64361f5f66a481",
 		read:   engineIDRead,
 	},
 	{
