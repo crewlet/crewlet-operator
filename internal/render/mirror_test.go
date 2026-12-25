@@ -1633,6 +1633,12 @@ const (
 	// subjects (subjectsPage) judges its answer in a function the new read shares, by
 	// the same rules, a member that knows no leader among them, and the same bound.
 	lostRecordRead = "v0.1.1-0.20261224172348-05bd3de72f70"
+	// usageGapRead is the engine of crewlet/crewlet#3485, where a node waits for usage
+	// days the trim removed. The join (replayable) takes what age may have removed from
+	// the instant beside each log's checkpoint, in the read of that row it made anyway,
+	// and asks no artefact to cover a usage record a newer one replaced. The floors it
+	// judges by are the ones it read already. So no window moves.
+	usageGapRead = "v0.1.1-0.20261225003614-136367f0dcdd"
 	// meetWordsRead is crewlet/crewlet#3394's engine. (*agentLauncher).launch
 	// also puts on the run's record which messages of its meets no step of the
 	// last job read, which the new job's brief tells, and reports each read once
@@ -3937,8 +3943,8 @@ var mirrored = []mirror{
 		decides: "the join lists the fleet's positions and reads every log's trim floor at once, then reads each " +
 			"log's stats and judges its floor, and what the trim removed, from that one read, and, where a log " +
 			"cannot replay, asks every log at once what the node's rows hold that it lost (undecided)",
-		digest: "6f3f37f656af9db5b3c89f022f8f8995b2466e8827cdbf65ec5a0f940fde35eb",
-		read:   lostRecordRead,
+		digest: "119ff15365bf7766b772a0ffd9701f31bb801d8be0dec8b1154dc1dc957727a3",
+		read:   usageGapRead,
 	},
 	{
 		file: "internal/engine/adoptundecided.go", name: "askEveryLog",
