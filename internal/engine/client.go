@@ -385,10 +385,9 @@ func alarmsOf(listed *[]fleetAlarm) ([]FleetAlarm, error) {
 // nothing compares.
 func (c *Client) ActiveConfig(ctx context.Context) (ActiveConfig, error) {
 	resp, err := c.roundTrip(ctx, request{
+		// JSON, the form the engine answers unless it is asked for YAML, and
+		// the one Revision's document has.
 		method: http.MethodGet, path: "/config",
-		// YAML, the form ApplyRequest.Document takes, so a caller can
-		// compare what it rendered with what is running.
-		query: url.Values{"format": {"yaml"}},
 	})
 	if err != nil {
 		return ActiveConfig{}, err
@@ -402,6 +401,9 @@ func (c *Client) ActiveConfig(ctx context.Context) (ActiveConfig, error) {
 	if revision == "" {
 		return ActiveConfig{}, fmt.Errorf("GET /config: the engine answered without an ETag naming the active revision; "+
 			"is %s a Crewlet engine, and not a proxy that strips headers?", c.baseURL)
+	}
+	if !json.Valid(resp.body) {
+		return ActiveConfig{}, fmt.Errorf("GET /config: the engine's %d answer is not the JSON this client reads", resp.status)
 	}
 	return ActiveConfig{RevisionID: revision, Document: resp.body}, nil
 }

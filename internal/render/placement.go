@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"slices"
 
-	"sigs.k8s.io/yaml"
-
 	"github.com/crewlet/crewlet-operator/api/v1alpha1"
 )
 
@@ -49,7 +47,7 @@ type placedRole struct {
 // units nested to any depth. what names the reading in its error.
 func documentRoles(document []byte, what string) ([]placedRole, error) {
 	var doc placedDoc
-	if err := yaml.Unmarshal(document, &doc); err != nil {
+	if err := decodeDocument(document, &doc); err != nil {
 		return nil, fmt.Errorf("reading the %s of a company document: %w", what, err)
 	}
 	roles := slices.Clone(doc.Roles)

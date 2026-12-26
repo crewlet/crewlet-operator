@@ -1205,8 +1205,11 @@ func TestAReloadWhoseAnswerIsLostIsTheOperatorsWhenItsReadBackFails(t *testing.T
 			if c.how == pending {
 				w.engine.land("r2")
 			}
-			r1 := w.engine.revisions[0].document
+			r1, err := w.engine.revisions[0].served()
 			w.engine.mu.Unlock()
+			if err != nil {
+				t.Fatal(err)
+			}
 			company = w.statusWritten()
 			got := company.Status.Config.Unconfirmed
 			if len(got) != 1 || got[0].RevisionID != "r2" || got[0].BaseRevisionID != "r1" ||

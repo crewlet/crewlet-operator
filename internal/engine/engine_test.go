@@ -314,7 +314,7 @@ func TestEngineApplyActivatesTheRevision(t *testing.T) {
 			return err
 		case active.RevisionID != applied.RevisionID:
 			t.Fatalf("active revision = %q, want the applied %q", active.RevisionID, applied.RevisionID)
-		case !strings.Contains(string(active.Document), "name: Acme"):
+		case !strings.Contains(string(active.Document), `"name":"Acme"`):
 			t.Fatalf("active document does not carry the company's name:\n%s", active.Document)
 		case health.AppliedEpoch < applied.Epoch:
 			return fmt.Errorf("applied epoch %d is behind the write's %d", health.AppliedEpoch, applied.Epoch)

@@ -195,7 +195,23 @@ func (r *CompanyReconciler) activeDocument(
 		log.Info("Preflight validates crewlet.yaml alone: the engine's document cannot be read", "reason", err.Error())
 		return ""
 	}
-	return string(active.Document)
+	return jsonAsYAML(active.Document)
+}
+
+// jsonAsYAML is document, which is JSON, with the characters JSON writes as
+// they are and YAML does not take, or takes for a line break, written as
+// escapes: the engine reads the file as YAML.
+func jsonAsYAML(document []byte) string {
+	var b strings.Builder
+	b.Grow(len(document))
+	for _, r := range string(document) {
+		if r >= 0x7f && r <= 0x9f || r == 0xfffe || r == 0xffff {
+			fmt.Fprintf(&b, `\u%04x`, r)
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 // startPreflight writes what the Job validates and the policy that cuts its
