@@ -1740,6 +1740,18 @@ const (
 	// up without waiting, and every client the engine builds says for whom. So what a
 	// listing, a watch and a request may take is as it was.
 	leftConsumersRead = "v0.1.1-0.20261226023955-46f1242d531c"
+	// listAsideRead is crewlet/crewlet#3672's engine, read at the head of its
+	// branch (4a0fc14b9b), where a clustered broker member that can't write its list
+	// of streams steps aside, and an acknowledged write proves a node's link to the
+	// broker:
+	//   - attachCoordination takes clients whose writes are judged once they are
+	//     acknowledged, in the node's own memory. It opens the same buckets and floors
+	//     the same epochs, each asked for as before.
+	//   - MakeOwn also gives up a consumer whose ask was refused for want of a leader.
+	//     It asks as often and as long as it did, and waits for no removal.
+	// A company's data pod is its broker's only member, which asks no other. So no
+	// boot window moves.
+	listAsideRead = "v0.1.1-0.20261226063527-4a0fc14b9b5d"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3755,8 +3767,8 @@ var mirrored = []mirror{
 		decides: "a consumer its maker alone reads is asked for as a read is (ReadBoundedWith), held to its timing's " +
 			"AskTerm where its caller set no deadline, another beside the first where none answered within OwnTerm, " +
 			"which on a lone member is all of AskTerm",
-		digest: "40259131898161764e52fb383593c2de513a1719133e82598b0bfc00d6f08838",
-		read:   leftConsumersRead,
+		digest: "1b8446839d4c42be5920ee7582239f47382fd241aab4c8833dad6fc82360d51d",
+		read:   listAsideRead,
 	},
 	{
 		file: backendsGo, name: "attachCoordination",
@@ -3766,8 +3778,8 @@ var mirrored = []mirror{
 			"one pass of their headers alone, under one sequence ceiling of their own, which every write among them " +
 			"ends by; the lease buckets' holds on the lease connection, gated on the data path; the fleet buckets " +
 			"and every lease read on the coordination connection",
-		digest: "6e9fef728d8172f3c56fd45e1e67bd7917112bfc9eb06f6bf31d863a3aa221ab",
-		read:   runStandingRead,
+		digest: "34460bc3fb258b0bf4ef6aa4224f918dd6685bf74b6ffbec70ff2214caafcc76",
+		read:   listAsideRead,
 	},
 	{
 		file: leftConsumersGo, name: "clearLeftConsumers",
