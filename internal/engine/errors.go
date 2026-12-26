@@ -544,9 +544,16 @@ type DocumentTooLargeError struct {
 
 	// Hint is the engine's remedy, when it gave one.
 	Hint string
+
+	// Unread is set for a document that was not sent, since this client reads
+	// no document of its size: the limit it is past.
+	Unread string
 }
 
 func (e *DocumentTooLargeError) Error() string {
+	if e.Unread != "" {
+		return "the company document was not sent, since the operator could not read it back: " + e.Unread
+	}
 	var b strings.Builder
 	b.WriteString("the engine refused the company document for its size (413 body_too_large): ")
 	if e.BodyBytes > 0 {

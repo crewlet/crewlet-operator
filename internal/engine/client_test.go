@@ -1373,19 +1373,6 @@ func TestBadBaseURLIsReportedByTheCall(t *testing.T) {
 	}
 }
 
-func TestOversizedAnswerIsRefused(t *testing.T) {
-	f := newFakeEngine(t)
-	f.handle("GET /integrations", func(w http.ResponseWriter, _ *http.Request) {
-		chunk := strings.Repeat("x", 1<<20)
-		for range 17 {
-			_, _ = io.WriteString(w, chunk)
-		}
-	})
-	if _, err := f.client().Integrations(context.Background()); err == nil || !strings.Contains(err.Error(), "larger than") {
-		t.Fatalf("Integrations() = %v, want the oversized answer refused", err)
-	}
-}
-
 func TestContextCancellationStopsTheCall(t *testing.T) {
 	f := newFakeEngine(t)
 	release := make(chan struct{})

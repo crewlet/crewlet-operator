@@ -54,19 +54,11 @@ import (
 // itself has given up on; waiting past it would only hold a reconcile worker.
 const DefaultTimeout = 30 * time.Second
 
-// maxResponseBytes bounds how much of an answer is read. The largest answer
-// this client asks for is the company document, which the engine stores only
-// where the activation's body that carries it to every node holds it, sealed
-// a third larger, in one value of the coordination store (crewlet's
-// coord.MaxValueBytes, 6,290,346 bytes; a refusal is a
-// *DocumentTooLargeError): about 4.5 MiB of document at most, larger than a
-// request's body may be, since a patch is merged onto the active document. The
-// margin covers its JSON or YAML rendering and the derived hierarchy beside a
-// refusal.
-const maxResponseBytes = 16 << 20
-
 // headerContentType is the header that says what a request's body is.
 const headerContentType = "Content-Type"
+
+// configPath is the route of the fleet's company document.
+const configPath = "/config"
 
 // secretName is the grammar the engine keys its secret store by: an
 // environment-variable name, because that is what a ${NAME} in the company
@@ -127,7 +119,8 @@ func New(baseURL, token string, opts ...Option) *Client {
 
 // NewHTTPClient returns the HTTP client a Client uses unless WithHTTPClient
 // gives it another: net/http's default transport with every phase of a
-// connection bounded, under DefaultTimeout for the whole request.
+// connection bounded, under DefaultTimeout for the whole request, and an
+// answer's headers held to 64 KiB (maxHeaderBytes).
 //
 // A caller that builds a Client per request, as a reconciler does for each
 // engine it reaches, passes one NewHTTPClient to all of them with
@@ -138,6 +131,7 @@ func NewHTTPClient() *http.Client {
 	transport.DialContext = (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext
 	transport.TLSHandshakeTimeout = 5 * time.Second
 	transport.ResponseHeaderTimeout = DefaultTimeout
+	transport.MaxResponseHeaderBytes = maxHeaderBytes
 	// One engine per Client, so a reconcile that makes several calls in a
 	// row reuses one connection rather than opening one per call.
 	transport.MaxIdleConnsPerHost = 4
@@ -386,8 +380,9 @@ func alarmsOf(listed *[]fleetAlarm) ([]FleetAlarm, error) {
 func (c *Client) ActiveConfig(ctx context.Context) (ActiveConfig, error) {
 	resp, err := c.roundTrip(ctx, request{
 		// JSON, the form the engine answers unless it is asked for YAML, and
-		// the one Revision's document has.
-		method: http.MethodGet, path: "/config",
+		// the one Revision's document has: its values are counted before
+		// anybody decodes it (checkValues).
+		method: http.MethodGet, path: configPath,
 	})
 	if err != nil {
 		return ActiveConfig{}, err
@@ -459,7 +454,9 @@ func (c *Client) Revision(ctx context.Context, id string) (Revision, error) {
 // *DocumentTooLargeError: sealed as the activation's body, the document is
 // past what one value of the engine's coordination store holds, whose sizes
 // the engine names, or req.Document is past what the engine reads of one
-// request, which it names no size for, so the error names the bytes sent. A
+// request, which it names no size for, so the error names the bytes sent. The
+// same error, naming the limit, is a document this client could not read back
+// (checkSent), which it does not send. A
 // dry run checks req.Summary as its write does, against what the activation
 // pointer carries, so one that is to decide what its write would carries the
 // write's. A stale req.IfMatch, or a write that lost a race with another
@@ -482,6 +479,11 @@ func (c *Client) ApplyConfig(ctx context.Context, req ApplyRequest) (ApplyResult
 		return ApplyResult{}, errors.New("apply the company document: IfMatch and CreateOnly are mutually exclusive: " +
 			"a write cannot require both a particular active revision and none at all")
 	}
+	if err := checkSent(req.Document); err != nil {
+		return ApplyResult{}, fmt.Errorf("PUT /config: %w", &DocumentTooLargeError{
+			DocumentBytes: len(req.Document), Unread: err.Error(),
+		})
+	}
 	header := http.Header{headerContentType: {"application/yaml"}}
 	if req.Summary != "" {
 		header.Set("X-Summary", req.Summary)
@@ -493,7 +495,7 @@ func (c *Client) ApplyConfig(ctx context.Context, req ApplyRequest) (ApplyResult
 	case req.CreateOnly:
 		header.Set("If-None-Match", "*")
 	}
-	r := request{method: http.MethodPut, path: "/config", header: header, body: req.Document}
+	r := request{method: http.MethodPut, path: configPath, header: header, body: req.Document}
 	if req.DryRun {
 		r.query = url.Values{"dry_run": {"true"}}
 		var checked struct {
@@ -774,7 +776,12 @@ func checkSecretName(name string) error {
 // holds, open, expired and redeemed alike, GET /iam/invitations?all=true page
 // by page. It reads no address: the operator only learns where an invitation
 // stands.
+//
+// The pages are read as one answer is: within DefaultTimeout together, and to
+// maxListEntries invitations, past which it fails.
 func (c *Client) Invitations(ctx context.Context) ([]Invitation, error) {
+	ctx, cancel := context.WithTimeout(ctx, DefaultTimeout)
+	defer cancel()
 	var out []Invitation
 	after := ""
 	for {
@@ -794,6 +801,10 @@ func (c *Client) Invitations(ctx context.Context) ([]Invitation, error) {
 		r := request{method: http.MethodGet, path: "/iam/invitations", query: query}
 		if err := c.call(ctx, r, http.StatusOK, &page); err != nil {
 			return nil, err
+		}
+		if len(out)+len(page.Invitations) > maxListEntries {
+			return nil, fmt.Errorf("GET /iam/invitations: the engine lists more than %d invitations, the most this client reads",
+				maxListEntries)
 		}
 		for _, row := range page.Invitations {
 			out = append(out, Invitation{ID: row.ID, Seat: row.Seat, State: row.State, ExpiresAt: row.ExpiresAt})
@@ -1280,7 +1291,8 @@ func (c *Client) call(ctx context.Context, r request, want int, out any) error {
 	return nil
 }
 
-// roundTrip sends r and reads the answer, whatever its status.
+// roundTrip sends r and reads the answer, whatever its status, held to the
+// limits of limits.go.
 //
 // Every error it returns names the method and path and never the body, which
 // for WriteSecret and PutSecrets is a credential.
@@ -1314,13 +1326,15 @@ func (c *Client) roundTrip(ctx context.Context, r request) (*response, error) {
 		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
-	if err != nil {
-		return nil, fmt.Errorf("%s %s: reading the engine's %d answer: %w", r.method, r.path, resp.StatusCode, err)
+	document := r.method == http.MethodGet && (r.path == configPath || strings.HasPrefix(r.path, "/config/revisions/"))
+	data, err := readAnswer(resp.Body, document)
+	if _, ok := errors.AsType[*limitError](err); ok && (resp.StatusCode < 200 || resp.StatusCode > 299) {
+		// A refusal still, of which the status and the headers are read.
+		return nil, fmt.Errorf("%s %s: %w (its answer is not read: %w)", r.method, r.path,
+			errorFromResponse(resp.StatusCode, resp.Header, nil), err)
 	}
-	if len(data) > maxResponseBytes {
-		return nil, fmt.Errorf("%s %s: the engine's %d answer is larger than %d bytes, more than any answer "+
-			"this client asks for", r.method, r.path, resp.StatusCode, maxResponseBytes)
+	if err != nil {
+		return nil, fmt.Errorf("%s %s: the engine's %d answer: %w", r.method, r.path, resp.StatusCode, err)
 	}
 	return &response{method: r.method, path: r.path, status: resp.StatusCode, header: resp.Header, body: data}, nil
 }

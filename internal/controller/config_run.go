@@ -1659,7 +1659,8 @@ func (run *configRun) invalid(err error) bool {
 // on the Company alone, since no one object is at fault, with the sizes the
 // engine named: the document as the engine stores it, its own encoding,
 // which can be larger than the YAML sent, the document sealed and the most a
-// value may be; or the bytes the operator sent.
+// value may be; or the bytes the operator sent. A document the engine client
+// did not send, for a limit of its own, is blocked the same way, with the limit.
 func (run *configRun) tooLarge(err error) bool {
 	tooLarge, ok := errors.AsType[*engine.DocumentTooLargeError](err)
 	if !ok {
@@ -1672,13 +1673,17 @@ func (run *configRun) tooLarge(err error) bool {
 			"to every node, past the %d one value of the engine's coordination store holds",
 			tooLarge.DocumentBytes, tooLarge.BodyBytes, tooLarge.MaxBodyBytes)
 	}
-	message := "The engine refused the rendered document for its size: " + refused + ". Make the company " +
+	why := "The engine refused the rendered document for its size: " + refused
+	if tooLarge.Unread != "" {
+		why = "The operator did not send the rendered document, since it could not read it back: " + tooLarge.Unread
+	}
+	message := why + ". Make the company " +
 		"document smaller: it carries the Company and every Seat, Unit, LLMProvider, MCPServer, Integration and " +
 		"Schedule of the company, so shorten their longest texts, or remove objects the company can do without. " +
 		"The engine stored nothing."
 	run.block(crewletaiv1alpha1.ReasonInvalid, message)
 	run.event(corev1.EventTypeWarning, crewletaiv1alpha1.ReasonInvalid, "DryRunConfig",
-		"The engine refused the rendered document; the revision it runs stays. %s", message)
+		"The rendered document is not applied; the revision the engine runs stays. %s", message)
 	return true
 }
 
