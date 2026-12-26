@@ -710,16 +710,6 @@ const (
 	// to the reader's bound, the client's DefaultTimeout, and makes no request
 	// more than the windows count for one.
 	subjectsSinceRead = "v0.1.1-0.20261109034042-f874e2a254d0"
-	// accessLogRead is crewlet's main at 1cd5de36c3, where a data node runs a
-	// twelfth state log, the access log (crewlet/crewlet#787): startCore opens
-	// its reader and writer (openAccess), which ask the broker nothing, and
-	// dataPodStateLogs counts it, so the boot's bounds come to 1501 seconds
-	// before the object store, where eleven logs took 1466. The boot rows read
-	// again here (attach, newQueueOn, Serve, ask, askTimed, page, hedge and
-	// natsobj's open) moved only local bookkeeping, a test seam, a request no
-	// longer sent past its deadline and a listing's own bound, so every
-	// request and bound the window counts holds.
-	accessLogRead = "v0.1.1-0.20261111193856-1cd5de36c3b8"
 	// writeCrossingRead is crewlet/crewlet#1092's engine, read at the head of
 	// its branch (c4d05adf36) before that change merged, where every boot row
 	// it moved, and every row that counts a write, was read again against the
@@ -1624,16 +1614,6 @@ const (
 	// older one, for each log re-anchored since. dataPodJoinSeconds says why it
 	// is not counted. So no window moves.
 	ownReanchorRead = "v0.1.1-0.20261223141025-8d3bed416954"
-	// lostRecordRead is the engine of crewlet/crewlet#3015's first part, where a node
-	// whose log lost a record adopts a peer's snapshot. The join (replayable) reads
-	// what follows this node's rows on such a log, one read, only where the heartbeat
-	// of a running node had found it so, which a boot has not. A node that needs a
-	// snapshot also asks for one past every record its own rows applied and a log lost
-	// since: one read of the leader more for a log that lost any, inside the 41 s that
-	// undecided has for every log at once. So no window moves. A page of a stream's
-	// subjects (subjectsPage) judges its answer in a function the new read shares, by
-	// the same rules, a member that knows no leader among them, and the same bound.
-	lostRecordRead = "v0.1.1-0.20261224172348-05bd3de72f70"
 	// usageGapRead is the engine of crewlet/crewlet#3485, where a node waits for usage
 	// days the trim removed. The join (replayable) takes what age may have removed from
 	// the instant beside each log's checkpoint, in the read of that row it made anyway,
@@ -1717,6 +1697,15 @@ const (
 	// lost no earlier than it was, and no grace, box or count the operator
 	// renders moves.
 	seatHeldRead = "v0.1.1-0.20261225192851-7875e4554b2c"
+	// ownCopyRead is crewlet/crewlet#3635's engine, read at its merge (bc1917f965),
+	// where a read of a stream's info no longer ends on an answer a member gave from
+	// its own copy, its group having no leader, but asks again as after a member's
+	// refusal. What a reply says is read inside the loop that asks (askWith), an
+	// info's by answerTo, which every page of a stream's subjects asks through and
+	// which holds it to the bound the page had. The windows count such a read at that
+	// bound, the client's DefaultTimeout, which a silent broker cost already. So no
+	// window moves.
+	ownCopyRead = "v0.1.1-0.20261225233921-bc1917f9654a"
 	// failedEngineRead is crewlet/crewlet#3487's engine, where the process that
 	// stands in for an engine that can't run tells the rest of the fleet, over the
 	// broker's links as a leaf reaches it. So the poll awaitLinked ran is
@@ -4513,8 +4502,8 @@ var mirrored = []mirror{
 		file: walkGo, name: "keysUnder",
 		against: bootWindows,
 		decides: "a pass's key index is one listing of the bucket's subjects from its leader",
-		digest:  "390fdd0fae2295dea55d380c4e12d71fa7443c26e05626c5d77dbad61c138012",
-		read:    hedgeCeilingRead,
+		digest:  "6750b01b51d384c4b9677f7a36705c5d0d7e0656e1f926e37b972eb6c0754a98",
+		read:    ownCopyRead,
 	},
 	{
 		file: jsapiLeaderGo, name: "(*Leader).get",
@@ -4610,33 +4599,33 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a leader request is asked through askWith on the read timing grown by the arrival it is handed " +
 			"(Timing.Arriving), its term and its ceiling, with the bound it is handed",
-		digest: "5b075989f4d29a8781df63a739ebc31ca7c62bf0b0f6577d3ead959e97d16807",
-		read:   arrivalRead,
+		digest: "0f0782529940a1ec46eb858471532f606b2bb2e00a66d0b7c8d603e2a57ae9f5",
+		read:   ownCopyRead,
 	},
 	{
 		file: jsapiListingGo, name: "askTimed",
 		against: bootWindows,
 		decides: "a leader request is asked through askWith at the term it is handed and the lookup ceiling, with " +
 			"the bound it is handed",
-		digest: "2dda8ee7f1ce438fa581bdb605678c2820e0078c6fb6fda99741c7165b820ca5",
-		read:   arrivalRead,
+		digest: "a2628dbf5e58a2c814aca6bfdb20509abb6107048c18952d321a1cf1cb63bfa2",
+		read:   ownCopyRead,
 	},
 	{
 		file: jsapiListingGo, name: "askWith",
 		against: bootWindows,
-		decides: "a leader request is asked again at its timing's term while nobody answers it or a member answers " +
-			"that its group has no leader, held to the bound it is handed where its caller set no deadline, and to " +
-			"its timing's ceiling (ReadBoundedWith)",
-		digest: "81c7c6ba59640b1c6f43138362b1d4f54ad74a195550d274753bc3f033a40f20",
-		read:   electionWaitRead,
+		decides: "a leader request is asked again at its timing's term while nobody answers it or its reply, as it is " +
+			"read, says that the group has no leader, held to the bound it is handed where its caller set no " +
+			"deadline, and to its timing's ceiling (ReadBoundedWith)",
+		digest: "4de155c367e7545210b80bedc89deba35effa6000822c63d3fb4060d39f313b0",
+		read:   ownCopyRead,
 	},
 	{
 		file: jsapiListingGo, name: "page",
 		against: bootWindows,
 		decides: "a page of a listing is one leader request, asked as askTimed asks it, with the term and the " +
 			"bound it is handed",
-		digest: "ec09e27d98f8a2578452b7c078968d3f6e9550df44874bcaa77a7788d00b0e6e",
-		read:   accessLogRead,
+		digest: "d253a2441b4eb3f31ae433945d70f5a5079671dd8dd4be1fbd3dfd88c5a98579",
+		read:   ownCopyRead,
 	},
 	{
 		file: jsapiListingGo, name: "sorted",
@@ -4657,15 +4646,23 @@ var mirrored = []mirror{
 		file: jsapiListingGo, name: "(*Leader).SubjectsSince",
 		against: bootWindows,
 		decides: "a listing of a stream's subjects asks its leader a page at a time (subjectsPage)",
-		digest:  "e15970dd3d422a22e4dc2555b23aed1deb22ed56d9c02dada1e97c26cbcda313",
-		read:    secondQuestionRead,
+		digest:  "3ac76f0c782a43b654c10ef4dd5fd411ad3580f63d2a40fe8068db377be92dc2",
+		read:    ownCopyRead,
 	},
 	{
 		file: jsapiListingGo, name: "(*Leader).subjectsPage",
 		against: bootWindows,
-		decides: "a page of a stream's subjects is held to the reader's bound, the client's DefaultTimeout",
-		digest:  "6499a5afddc98a958e4133f45911c15d596a4198caaac66e07c3844055f231ff",
-		read:    lostRecordRead,
+		decides: "a page of a stream's subjects is one read of its info, asked as answerTo asks it",
+		digest:  "ec3f7f1ab86a29be229f97fa97c7c313b327ca7e21f7f402ba596349d28728fd",
+		read:    ownCopyRead,
+	},
+	{
+		file: jsapiListingGo, name: "(*Leader).answerTo",
+		against: bootWindows,
+		decides: "a read of a stream's info, asked as askTimed asks it, is held to the reader's bound, the client's " +
+			"DefaultTimeout",
+		digest: "4457918345a6454a8a1d2f57084118f4065278b8ed3618e8c860555bbc442d20",
+		read:   ownCopyRead,
 	},
 	{
 		file: hedgeGo, name: "ReadWith",
