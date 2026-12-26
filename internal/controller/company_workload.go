@@ -234,6 +234,8 @@ const (
 	//   - 120: the coordination buckets, and the floor of each seat's fencing
 	//     epoch above its sandbox runs, a window of their own
 	//     (soloSequenceBudget), which every read of a run's record ends by;
+	//   - 5: the look for what the node's earlier processes left on the
+	//     broker's streams (leftConsumersBound);
 	//   - 85: the fleet's record of its object store, as on a seat pod
 	//     (seatPodBootSeconds), but with nothing for its record's crossings,
 	//     since its writes cross no link;
@@ -298,8 +300,8 @@ const (
 	// waits for none of it: the engine takes the snapshot of the company's
 	// secrets, builds the company and restores its harnesses' logins after
 	// /health answers 200.
-	dataPodBootSeconds = 60 + 30 + 60 + 120 + 60 + 60 + 120 + 85 + 50 + 25 + dataPodAdmissionSeconds + 20 + 100 + 10 + 35 +
-		120 + 70 + dataPodJoinSeconds + 5 + 191 + 1
+	dataPodBootSeconds = 60 + 30 + 60 + 120 + 60 + 60 + 120 + 5 + 85 + 50 + 25 + dataPodAdmissionSeconds + 20 + 100 +
+		10 + 35 + 120 + 70 + dataPodJoinSeconds + 5 + 191 + 1
 	// dataPodNATSObjectsSeconds is the object store's step on the default
 	// backend: the broker's limit read (LookupBudget, 30 s), then the bucket
 	// looked up (30 s), created (30 s, soloBudget), read back and bound

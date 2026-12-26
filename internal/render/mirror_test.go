@@ -564,6 +564,7 @@ const (
 	scatterGo         = "internal/queue/jetstream/scatter.go"
 	stateLogGo        = "internal/engine/statelog.go"
 	backendsGo        = "internal/engine/backends.go"
+	leftConsumersGo   = "internal/engine/leftconsumers.go"
 	walkGo            = "internal/coord/kv/walk.go"
 	positionsGo       = "internal/coord/kv/positions.go"
 	fleetGo           = "internal/coord/kv/fleet.go"
@@ -1729,6 +1730,16 @@ const (
 	// runner the same for a log that lost records, which its loop runs. Both read the
 	// node's own databases alone. So no window moves.
 	keptUsageDaysRead = "v0.1.1-0.20261225050830-1010e727cebd"
+	// leftConsumersRead is crewlet/crewlet#3656's engine, read at the head of its
+	// branch (46f1242d53), where a consumer that a node makes for itself alone says
+	// whose it is, and each start has the broker remove what the node's earlier
+	// processes left. That look is a step of its own, once the coordination buckets
+	// are open and before the object store is, and all of it ends within five seconds:
+	// so the data pod's floors go to 1878 and 2018 s, a seat pod's to 1299 and 1356 s.
+	// MakeOwn also hands on every ask that nobody answered, whose consumer is given
+	// up without waiting, and every client the engine builds says for whom. So what a
+	// listing, a watch and a request may take is as it was.
+	leftConsumersRead = "v0.1.1-0.20261226023955-46f1242d531c"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3718,8 +3729,8 @@ var mirrored = []mirror{
 		decides: "a watch's consumer is asked for as one its maker alone reads (MakeOwn), within the bucket's ask " +
 			"term or its caller's sooner deadline, each ask one subscription (settledBucket.subscribe) through its " +
 			"bucket's API (API.Push)",
-		digest: "7b9c8186a7510edc2087a9661e64e7791596e2e5ec7965d95acd90712e9db431",
-		read:   ownConsumerRead,
+		digest: "6cc833508dcaf5e9c902d3a6e3c6f392a4bdb40ce7472706541317609a8351a1",
+		read:   leftConsumersRead,
 	},
 	{
 		file: bucketWatchGo, name: "settledBucket.subscribe",
@@ -3727,8 +3738,8 @@ var mirrored = []mirror{
 		decides: "one ask for a watch is one ordered push consumer, given up when the ask ends unanswered, its " +
 			"heartbeat the beat it is handed: the bucket's quiet for its keys (settledBucket.quiet) for a watch, " +
 			"the pass's quiet (passQuiet) for a pass of headers alone",
-		digest: "c811a66324138d0c574cfd17f01a08dab0db435f639280688a1a5f7df016ad40",
-		read:   ownConsumerRead,
+		digest: "10a38e00a3c19b4354c26a9435b85a3cc7a42be7abd235784a3b7022f2c177da",
+		read:   leftConsumersRead,
 	},
 	{
 		file: bucketWatchGo, name: "(*bucketWatcher).Stop",
@@ -3744,8 +3755,8 @@ var mirrored = []mirror{
 		decides: "a consumer its maker alone reads is asked for as a read is (ReadBoundedWith), held to its timing's " +
 			"AskTerm where its caller set no deadline, another beside the first where none answered within OwnTerm, " +
 			"which on a lone member is all of AskTerm",
-		digest: "6830a76fe7bfd1e899aea64d31125eb2a55b0ea4fe27ece51b0fa0334cdbb7be",
-		read:   ownConsumerRead,
+		digest: "40259131898161764e52fb383593c2de513a1719133e82598b0bfc00d6f08838",
+		read:   leftConsumersRead,
 	},
 	{
 		file: backendsGo, name: "attachCoordination",
@@ -3757,6 +3768,22 @@ var mirrored = []mirror{
 			"and every lease read on the coordination connection",
 		digest: "6e9fef728d8172f3c56fd45e1e67bd7917112bfc9eb06f6bf31d863a3aa221ab",
 		read:   runStandingRead,
+	},
+	{
+		file: leftConsumersGo, name: "clearLeftConsumers",
+		against: bootWindows,
+		decides: "a start looks for what the node's earlier processes left on the broker's streams, asking first who " +
+			"holds the node's presence, within leftConsumersBound in all, waits for none of the removals, and goes on " +
+			"where the look fails",
+		digest: "b4be361281e1f5c86123a8f59738edcae9279be3586e747d10180569129e3e17",
+		read:   leftConsumersRead,
+	},
+	{
+		file: leftConsumersGo, name: "leftConsumersBound",
+		against: bootWindows,
+		decides: "that look ends within 5 s",
+		digest:  "af190f4e4102bff9fe001bae0f6c1163010bef47e775c2bfec2036e06526951b",
+		read:    leftConsumersRead,
 	},
 	{
 		file: backendsGo, name: "clusteredStream",
@@ -5017,8 +5044,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "every JetStream client the engine builds is given RequestTerm as its DefaultTimeout, on its own " +
 			"domain or another",
-		digest: "d30697a8a5596486a2a92e5066526a105df1f42721b8b94ac348260b9e5ef454",
-		read:   writeCrossingRead,
+		digest: "5aa54eea361eb6c869927e48f7454d45705d4726fe7736129fcc00f801e799e1",
+		read:   leftConsumersRead,
 	},
 	{
 		file: jsapiGo, name: "API.Push",
@@ -6241,7 +6268,8 @@ var bootSteps = []struct {
 	{
 		file: backendsGo, name: "openNATS",
 		steps: []string{
-			"streamConfig", "openStream", "undeclaredBrokerLimit", "attachCoordination", "openObjects",
+			"streamConfig", "openStream", "undeclaredBrokerLimit", "attachCoordination", "clearLeftConsumers",
+			"openObjects",
 		},
 	},
 	{

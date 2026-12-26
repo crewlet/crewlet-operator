@@ -87,6 +87,8 @@ const (
 	//     (clusterSequenceBudget), which every write among them and every
 	//     read of a run's record ends by, however long its bytes take to
 	//     cross the link;
+	//   - 5: the look for what the node's earlier processes left on the
+	//     broker's streams (leftConsumersBound);
 	//   - 85: the fleet's record of its object store (AgreeObjectBackend):
 	//     one attempt, a create of at most eight rounds of a settled update
 	//     and a leader read (createKey), each at the request term, 5 s
@@ -117,7 +119,7 @@ const (
 	// probe (s3ProbeSeconds). Nothing on a seat pod's boot waits on what
 	// the company configures or grows with what it holds: the engine lists
 	// the company's secrets after /health answers 200.
-	seatPodBootSeconds = 60 + 61 + 300 + 60 + 60 + 61 + 300 + 85 + 61 + 30 + 25
+	seatPodBootSeconds = 60 + 61 + 300 + 60 + 60 + 61 + 300 + 5 + 85 + 61 + 30 + 25
 	// seatPodNATSRecordSeconds and seatPodS3RecordSeconds are what the
 	// leaf's link adds to the agreement of the object store's record (85 s
 	// above), by the record the class's backend writes. Each of createKey's
