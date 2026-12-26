@@ -559,6 +559,11 @@ turn](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md
 has them recorded lost with the box: what they would have saved is gone, and
 the launch's spend is what its answer had spent.
 
+A run that had finished and been read is not lost: Crewlet keeps what it came
+to as it reads it, so the seat's turn goes on with that result whatever became
+of the box or its pod while the turn waited, for a budget or a model's limit
+say.
+
 A pod need not stop for its runs to be lost. Only the pod a box is on can
 read it back, and it reads the run's record off the coordination store first:
 one that stays up but cannot read that record for

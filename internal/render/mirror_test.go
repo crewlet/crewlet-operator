@@ -1623,12 +1623,6 @@ const (
 	// 1341 s. The positions register gains the class of what each person has
 	// been told, a small value no boot reads.
 	peopleToldRead = "v0.1.1-0.20261223194702-63a1988b168e"
-	// lostRoundRead is crewlet/crewlet#3597's engine, read at its merge
-	// (fcd2ebe11b), where (*Coordinator).carryOnLost's read of a box on another
-	// node's host ends as this node drains (askPeer), and the next holder of the
-	// seat reads it. What a lost round spent, the box it goes on in and the session
-	// it continues are as they were. So no key, grace or right moves.
-	lostRoundRead = "v0.1.1-0.20261225221545-fcd2ebe11b73"
 	// ownConsumerRead is crewlet/crewlet#3420's engine, read at the head of its
 	// branch (9a8dc96ef3), where a consumer its maker alone reads is asked for as a
 	// read is (jsprovision.MakeOwn), once on a lone member and again beside the
@@ -1699,6 +1693,14 @@ const (
 	// result. Where the run goes and what its box is given are the same, so nothing
 	// the operator renders moves.
 	parkLeaseRead = "v0.1.1-0.20261226031831-e159a72c1d8f"
+	// keptResultRead is crewlet/crewlet#3673's engine, read at its merge (a0ea38a266),
+	// where what a run came to is kept as its box is read, so a run whose turn still
+	// waits is not lost with its box or its pod. (*Coordinator).carryOnLost asks for a
+	// lost run's box and for what is kept of the run in one call (jobResult), where it
+	// kept beside the row what the box had spent alone. What a lost round spent, the box
+	// it goes on in and the session it continues are as they were. So no key, grace or
+	// right moves.
+	keptResultRead = "v0.1.1-0.20261226084028-a0ea38a266de"
 	// failedEngineRead is crewlet/crewlet#3487's engine, where the process that
 	// stands in for an engine that can't run tells the rest of the fleet, over the
 	// broker's links as a leaf reaches it. So the poll awaitLinked ran is
@@ -3147,8 +3149,8 @@ var mirrored = []mirror{
 			"of a job as it worked or as its pod drained, where it saved one, else the session the " +
 			"turn's conversation's last turn left where the turn has kept none of its own and its first launch " +
 			"was handed one, and a fresh session otherwise",
-		digest: "4d71422bb101c8e11a6a484b63264182f0ccf41de7fd9aaa3fb89775a9100003",
-		read:   lostRoundRead,
+		digest: "40ada7bfa839c37775e238a75344836b02072ee2954f37a83b041f114242d7ac",
+		read:   keptResultRead,
 	},
 	{
 		file: "internal/sandbox/lost.go", name: "MaxRoundLosses",
@@ -3162,7 +3164,8 @@ var mirrored = []mirror{
 		against: directRunEnds,
 		decides: "a running job whose box is on the host of a node absent for the host grace " +
 			"(host_grace_seconds) is recorded lost (launch_node_gone) once another node holds the agent's seat, " +
-			"which carries its round on, and one whose node is back before that is not; a harness's own passes after a " +
+			"which carries its round on, and one whose node is back before that is not, nor one whose result was " +
+			"read, which is kept and which its turn goes on with; a harness's own passes after a " +
 			"turn that still run in such a box are recorded lost with it, and their end announced as for any " +
 			"passes that end, as is one recorded before the node went that nobody has collected",
 		digest: "a67b912c438c6915a5af562491b91ad0cc81d15b148e59e25debd1349b489fde",
