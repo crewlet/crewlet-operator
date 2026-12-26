@@ -1429,12 +1429,6 @@ const (
 	holdCheckRead = "v0.1.1-0.20261217173628-dcc7373b06b8"
 	// holdCheckMaxRead is the same branch where it bounds the interval at a day.
 	holdCheckMaxRead = "v0.1.1-0.20261217190546-2dd0b45de388"
-	// electionWaitRead is crewlet/crewlet#2770's engine, read on its branch:
-	// a member's answer that its group has no leader (503, err_code 10008) is
-	// asked again as a request nobody answered is, inside the same bound and
-	// span, rather than taken as the answer. A fast no-responders already took
-	// that path, so no boot window's length or request count moves.
-	electionWaitRead = "v0.1.1-0.20261218054639-29dab5ac9fde"
 	// declaredEnvRead is crewlet/crewlet#2809's engine, read at the head of its
 	// branch merged with main (f826b0021a), where a launch's own layers merge in
 	// one declaration, declaredEnv, which runEnvironment resolves and a judgment
@@ -1531,15 +1525,6 @@ const (
 	// same fields with the same bounds: what it asks at boot does not move. The
 	// backups' own bucket is opened beside the schedule, and no boot waits for it.
 	backupCopiesRead = "v0.1.1-0.20261222221910-18db60ee4687"
-	// restoredStartRead is crewlet/crewlet#3108's engine, where a join also
-	// holds every offered snapshot against the logs before it fetches one, 41 s
-	// for all of them (statelog.WeighBudget). The boot window does not count
-	// that: a company runs one data pod, and a node answers for a snapshot only
-	// once its own join is over, so no boot here has an offer to weigh. Verifying
-	// a checkpoint can also ask the usage log for the oldest record since, and
-	// that is not the log started last, the one whose verification
-	// dataPodBootSeconds counts. So no window moves.
-	restoredStartRead = "v0.1.1-0.20261222230244-28a358570b7c"
 	// trimmedSinceRead is crewlet/crewlet#3147's engine, where the trim says when
 	// the newest record it removed was stored. Verifying a checkpoint of the
 	// usage log can also read that, the trim's row, and that is not the log
@@ -1554,7 +1539,11 @@ const (
 	// one record for each generation above its rows. Those reads follow each
 	// other, and all logs' share the 41 s the join already waited there for one
 	// (askEveryLog, statelog.WeighBudget), and once one log has settled it
-	// the others are waited for no longer than five of those. So no window moves.
+	// the others are waited for no longer than five of those. A join also holds
+	// every offered snapshot against the logs before it fetches one, 41 s for all
+	// of them. The boot window does not count that: a company runs one data pod,
+	// and a node answers for a snapshot only once its own join is over, so no boot
+	// here has an offer to weigh. So no window moves.
 	lateRowsRead = "v0.1.1-0.20261223074113-ae8a2471ae7b"
 	// boxUseRead is crewlet/crewlet#3152's engine, which shows what a company's
 	// boxes on Kubernetes use and how much of their quota is taken, the quota
@@ -1768,6 +1757,9 @@ const (
 	//     Across a link alone, a small question asked behind the record tells that its
 	//     answer was lost.
 	//   - connect dials its server through reached, on a member the server itself.
+	// A member's answer that its group has no leader (503, err_code 10008) is still
+	// asked again as a request nobody answered is, inside the same bound and span, a
+	// path a fast no-responders takes too, so it adds no length and no request.
 	// A data pod's own connection crosses no link, so a read of its record is given the
 	// same term and the same ceiling, 30 s and 10.67 s. No boot window moves.
 	lostAnswerRead = "v0.1.1-0.20261226094149-2c4d84cb95a2"
