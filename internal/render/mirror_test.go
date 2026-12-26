@@ -1675,13 +1675,6 @@ const (
 	// bound, the client's DefaultTimeout, which a silent broker cost already. So no
 	// window moves.
 	ownCopyRead = "v0.1.1-0.20261225233921-bc1917f9654a"
-	// parkLeaseRead is crewlet/crewlet#3660's engine, read at its merge (e159a72c1d),
-	// where a turn whose park the store did not take is parked again until it does.
-	// (*agentLauncher).launch hands its turn the lease the job was launched under
-	// beside the job, for the park to be written under, both off the launch's own
-	// result. Where the run goes and what its box is given are the same, so nothing
-	// the operator renders moves.
-	parkLeaseRead = "v0.1.1-0.20261226031831-e159a72c1d8f"
 	// keptResultRead is crewlet/crewlet#3673's engine, read at its merge (a0ea38a266),
 	// where what a run came to is kept as its box is read, so a run whose turn still
 	// waits is not lost with its box or its pod. (*Coordinator).carryOnLost asks for a
@@ -1763,6 +1756,20 @@ const (
 	// A data pod's own connection crosses no link, so a read of its record is given the
 	// same term and the same ceiling, 30 s and 10.67 s. No boot window moves.
 	lostAnswerRead = "v0.1.1-0.20261226094149-2c4d84cb95a2"
+	// addressRulesRead is crewlet/crewlet#3696's engine, read at its merge (832e5d3e74),
+	// where a launch holds the addresses in Hermes Agent's own settings files to the
+	// entry's. newExecutorRun reads from the harness's profile which files those are and
+	// how the harness is asked whose a provider's name is, and (*agentLauncher).launch
+	// hands both to the box's launch. A run's member, cell, login and environment are the
+	// same, and so is the lease a turn's park is written under (crewlet/crewlet#3660). So
+	// nothing the operator renders moves.
+	addressRulesRead = "v0.1.1-0.20261226145754-832e5d3e74bf"
+	// nodeSettingsRead is crewlet/crewlet#3701's engine, read at its merge (6185052a93),
+	// which works out a change of a node's settings and reads the file it would leave.
+	// ParseBootstrap's reading is readBootstrap's now, which that shares; ParseBootstrap
+	// adds the log's word on each reference nothing answered for, as it had it before.
+	// What is expanded, from where and before what is the same.
+	nodeSettingsRead = "v0.1.1-0.20261226145457-6185052a936f"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2466,11 +2473,13 @@ var mirrored = []mirror{
 			"OpenCode 2's export printed, as the run's credential files, which its direct box is seeded with, " +
 			"every path the harness keeps a login at, each with the rule of the file there, which a box continued " +
 			"in is held to its launch's login by, " +
+			"the harness's own files whose addresses are held to the entry's, with how it is asked whose a " +
+			"provider's name is, " +
 			"the entry's web_tools: denied, which its runner honours by handing its harness no web tool of " +
 			"its own, and the entry's workflows, which its runner honours by offering its harness's own " +
 			"workflows to a run with a turn cap",
-		digest: "d7c708b6ba2f660cb954b391c831977b3f4acbe6726a1b407ce9feb675e96dd2",
-		read:   loginRulesRead,
+		digest: "f4b6e5400520047608ca6983f5aa2533e4f37778b7d257e27b660adf6c0f3de9",
+		read:   addressRulesRead,
 	},
 	{
 		file: sandboxGo, name: "newExecutorEnv",
@@ -2862,8 +2871,8 @@ var mirrored = []mirror{
 			"in repositories' own config for the member's harness (unread where the read fails, so it loads none), " +
 			"hands it the entry's workflows, and names a Copilot run its repositories' GitHub mirrors (none for one " +
 			"the seat may not read)",
-		digest: "47a9db5edbb2b045d7f18f1437ffe930d89b07dfa290fbb68773d1e35a4aa6af",
-		read:   parkLeaseRead,
+		digest: "d9d37b1f7a202f5d81c0d9a6aa0b957ff2245feb280547bcd002773634cf37a2",
+		read:   addressRulesRead,
 	},
 	{
 		file: launchValuesGo, name: "(*Engine).launchGiven",
@@ -5314,12 +5323,12 @@ var mirrored = []mirror{
 		read:   referenceGrammarRead,
 	},
 	{
-		file: "internal/config/load.go", name: "ParseBootstrap",
+		file: "internal/config/load.go", name: "readBootstrap",
 		against: tierAExpansion,
 		decides: "a crewlet.yaml is expanded whole (Document), from the process environment when it is handed no " +
 			"resolver, before it is decoded and validated, so every rule judges a string as expanded",
-		digest: "378c2595eaaf8a06e4b5c904ee76198bb3ba05b00c747005e89750c4ad15db7d",
-		read:   referenceGrammarRead,
+		digest: "a026b3b1d2921b878942fd0fee1ba5a388d35f79db4455b359560166fc18212f",
+		read:   nodeSettingsRead,
 	},
 	{
 		file: "internal/envref/envref.go", name: "SealedName",
