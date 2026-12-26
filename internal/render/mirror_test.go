@@ -1770,11 +1770,12 @@ const (
 	// adds the log's word on each reference nothing answered for, as it had it before.
 	// What is expanded, from where and before what is the same.
 	nodeSettingsRead = "v0.1.1-0.20261226145457-6185052a936f"
-	// settingsChangedRead is crewlet/crewlet#3727's engine, read on its branch
-	// (665ba35c20), where the desk that takes a node's orders also says what the
-	// node's settings file holds, and changes that. Both come on the subject the
-	// orders come on, so a start registers no more than it did. No boot window moves.
-	settingsChangedRead = "v0.1.1-0.20261226172456-665ba35c20a9"
+	// settingsKeptRead is crewlet/crewlet#3733's engine, read on its branch
+	// (08eee7af17), where the desk that takes a node's orders also says what the
+	// node's settings file holds, changes that, and has a change stay that would
+	// otherwise be taken back. All of it comes on the subject the orders come on, so
+	// a start registers no more than it did. No boot window moves.
+	settingsKeptRead = "v0.1.1-0.20261226191714-08eee7af17b5"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -4003,10 +4004,10 @@ var mirrored = []mirror{
 	{
 		file: "internal/engine/fleetnodes.go", name: "(*Engine).serveNodeOrders",
 		against: bootWindows,
-		decides: "a node has its orders taken by one desk, on its queue, which also says what its settings file holds and " +
-			"changes it",
-		digest: "72c6b156c33b5b59a1ca458db58ae14453035285fc146240aab31cb3f63b050e",
-		read:   settingsChangedRead,
+		decides: "a node has its orders taken by one desk, on its queue, which also says what its settings file holds, " +
+			"changes it and has a change stay",
+		digest: "15e329e2ce5f026c695fc4952d70cd56c421e3d2af8123de3aad8e82a6385747",
+		read:   settingsKeptRead,
 	},
 	{
 		file: "internal/engine/fleetnodes.go", name: "nodeOrderDesk.serve",
