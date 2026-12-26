@@ -1764,6 +1764,12 @@ const (
 	// same, and so is the lease a turn's park is written under (crewlet/crewlet#3660). So
 	// nothing the operator renders moves.
 	addressRulesRead = "v0.1.1-0.20261226145754-832e5d3e74bf"
+	// nodeSettingsRead is crewlet/crewlet#3701's engine, read at its merge (6185052a93),
+	// which works out a change of a node's settings and reads the file it would leave.
+	// ParseBootstrap's reading is readBootstrap's now, which that shares; ParseBootstrap
+	// adds the log's word on each reference nothing answered for, as it had it before.
+	// What is expanded, from where and before what is the same.
+	nodeSettingsRead = "v0.1.1-0.20261226145457-6185052a936f"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -5317,12 +5323,12 @@ var mirrored = []mirror{
 		read:   referenceGrammarRead,
 	},
 	{
-		file: "internal/config/load.go", name: "ParseBootstrap",
+		file: "internal/config/load.go", name: "readBootstrap",
 		against: tierAExpansion,
 		decides: "a crewlet.yaml is expanded whole (Document), from the process environment when it is handed no " +
 			"resolver, before it is decoded and validated, so every rule judges a string as expanded",
-		digest: "378c2595eaaf8a06e4b5c904ee76198bb3ba05b00c747005e89750c4ad15db7d",
-		read:   referenceGrammarRead,
+		digest: "a026b3b1d2921b878942fd0fee1ba5a388d35f79db4455b359560166fc18212f",
+		read:   nodeSettingsRead,
 	},
 	{
 		file: "internal/envref/envref.go", name: "SealedName",
