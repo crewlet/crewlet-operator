@@ -1699,14 +1699,6 @@ const (
 	// below one answer at a time, then one subscription and one flush. No pod has
 	// a stand-in, since its kubelet starts the engine again. No boot window moves.
 	failedOrdersRead = "v0.1.1-0.20261225040139-bddeab3c1d50"
-	// lostPeerRead is crewlet/crewlet#3337's engine, where a node left behind on a log
-	// that was built again evicts the peer that re-anchored it and is gone. Whose
-	// generation counts asks whether this node may go past each other node ahead
-	// (goneOn), which reads that node's row by its key and the log for its records,
-	// where it asked for the last eviction alone. A lone data node has no other to
-	// ask about and returns before any of it, and a log's start hands the runner the
-	// question, which its loop asks, never the boot. So no window moves.
-	lostPeerRead = "v0.1.1-0.20261225041840-4c0809ddaa29"
 	// keptUsageDaysRead is crewlet/crewlet#3510's engine, read at its merge
 	// (1010e727ce), where a node keeps the usage days only its rows hold and puts them
 	// back on the log. The join copies them into the node's own file once a peer's
@@ -1776,6 +1768,14 @@ const (
 	// otherwise be taken back. All of it comes on the subject the orders come on, so
 	// a start registers no more than it did. No boot window moves.
 	settingsKeptRead = "v0.1.1-0.20261226191714-08eee7af17b5"
+	// replacedDatabaseRead is crewlet/crewlet#3729's engine, read at its merge (5beb30b0d3),
+	// where a node whose database was replaced re-anchors a log. Whose generation counts
+	// still asks whether this node may go past each other node ahead (goneOn), which reads
+	// that node's row by its key and the log for its records. A lone data node has no other
+	// to ask about and returns before any of it, and a log's start hands the runner the
+	// question, which its loop asks, never the boot. Both calls lost an argument that was
+	// always 0. So no window moves.
+	replacedDatabaseRead = "v0.1.1-0.20261226210850-5beb30b0d37a"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3915,8 +3915,8 @@ var mirrored = []mirror{
 		decides: "the join's generations are judged from the floors the join read, and read a log only where a row or " +
 			"a floor stands past this node's rows: its stats once, and whether it may go past each other node ahead. A " +
 			"lone data node has no other, and its own row is ahead only of a database older than its broker's store",
-		digest: "aa1cb4311f5e8be13beedeb87b154e2f12f2003c2443ed5d7d019cc34f125cc0",
-		read:   lostPeerRead,
+		digest: "5ea5d68888d35cd724dc74460ffc386388473c3e9d97c9b2ce66a97f712cbaa5",
+		read:   replacedDatabaseRead,
 	},
 	{
 		file: "internal/engine/fleetbroker.go", name: "(*Engine).serveFleetBroker",
@@ -4094,8 +4094,8 @@ var mirrored = []mirror{
 		decides: "a log's start reads its stats, hands the runner the stream its rows are on and, on the usage log, " +
 			"the read of what the trim removed and the keeping of what the log lost, attaches its consumer and " +
 			"verifies its checkpoint",
-		digest: "b8c8669bf852c9ab9aacd3858b3ad02559666ad57db8ed420330ec0115c16682",
-		read:   keptUsageDaysRead,
+		digest: "36bc5ece5f62f41fe9f3da998c75de5acceef66e9a21be129c221457bb87c0e9",
+		read:   replacedDatabaseRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).startLog",
@@ -6324,10 +6324,13 @@ var bootSteps = []struct {
 }{
 	{
 		file: "internal/engine/run.go", name: "New", until: "engine_recovered",
+		// refusedDuring (crewlet/crewlet#3495, read at its merge a2c7738169) is on the path of a start that
+		// failed: it asks the other members which of them refuses what a start asks for, 4 s at most
+		// (placeWait), and that start is over after it. So no window moves.
 		steps: []string{
 			"OpenBackends", "holdEstate", "backends.Store.TakeUsageStart", "sizedByTheMachine", "nodememory.Declared",
-			"e.custody.Start", "e.startDataView", "e.startAuthEvents", "e.armHistory", "e.armSteer", "e.armLiveRelay",
-			"e.armPresence", "e.handshake", "e.serveEstate", "e.takeCustody", "e.serveFleetBroker",
+			"e.custody.Start", "refusedDuring", "e.startDataView", "e.startAuthEvents", "e.armHistory", "e.armSteer",
+			"e.armLiveRelay", "e.armPresence", "e.handshake", "e.serveEstate", "e.takeCustody", "e.serveFleetBroker",
 			"e.goOnSuperseding", "e.answerForNode", "e.startCore", "e.startRoutedDirectory", "e.raiseObjectsAtBoot",
 		},
 	},
