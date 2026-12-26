@@ -104,7 +104,7 @@ dump() {
   k -n "$tenants" get company "$company" -o jsonpath='{range .status.conditions[*]}{.type}={.status} {.reason}: {.message}{"\n"}{end}' 2>&1 | show
   k get pods -A -o wide 2>&1 | show
   k -n "$tenants" get events --sort-by=.lastTimestamp 2>&1 | tail -20 | show
-  tail -60 "$engine_log" | cut -c1-400 | show
+  tail -60 "$engine_log" | show
   k -n "$manager_ns" logs deploy/crewlet-operator-controller-manager --tail=40 2>&1 | show
 }
 
