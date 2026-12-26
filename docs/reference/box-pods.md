@@ -60,7 +60,7 @@ other guard below is in place. The role:
 | Resources | Verbs | Why |
 |---|---|---|
 | `pods` | `get`, `list`, `watch`, `create`, `delete` | a box's life |
-| `pods/exec` | `create` | every command, read and write in a box |
+| `pods/exec` | `get`, `create` | every command, read and write in a box, over WebSocket, which an API server authorises as both |
 | `pods.metrics.k8s.io` | `list` | each box's CPU and memory, which the engine counts |
 | `resourcequotas` | `list` | how much of the boxes' quota is taken, which [a run waits on](#quota-refusals-and-the-box-limit) and the engine shows an admin |
 | `persistentvolumeclaims` | `get`, `list`, `create`, `update`, `delete` | each conversation's [kept home](#kept-homes) |

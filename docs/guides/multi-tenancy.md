@@ -489,16 +489,15 @@ still be rewritten in the secret store and picked up with a reload.
 Under a class that sets `spec.boxPods`, the engine pod also holds an API
 server token, scoped to the Company's namespace, that the tenant's code can
 read as well. It may create, read and delete pods there, exec into its box
-pods alone, create the Secrets they mount, and read the company's ceilings,
-and nothing else: no Secret read, no command in the engine's own pods, no
+pods alone, and read the company's ceilings,
+and nothing else: no Secret created or read, no command in the engine's own pods, no
 node, no binding, no ephemeral container, no other namespace. The operator's `crewlet-operator-box-pods` policy holds every pod
 the engine creates to the shape the class gives a box pod: the class's
 image, RuntimeClass, node selector, tolerations, size, finalizers and run
 time, the namespace's `default` ServiceAccount with no token mounted,
-`emptyDir` volumes and the box's own Secret only, no environment from a
+`emptyDir` volumes and no Secret, no environment from a
 Secret or a ConfigMap, the restricted Pod Security level and none of the
-node's namespaces; every Secret it creates to a box's; and every pod it
-deletes to a box. A tenant holding the token can still start boxes of that
+node's namespaces, and every pod it deletes to a box. A tenant holding the token can still start boxes of that
 shape, up to the box pods' quota, run commands in the boxes, reading each
 run's environment and credentials, and delete the boxes, its other agents'
 included. The

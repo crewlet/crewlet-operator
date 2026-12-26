@@ -64,8 +64,8 @@ backup pods (by `app.kubernetes.io/name: crewlet`, a component of `data`,
 `seats`, `preflight` or `backup`, and `crewlet.ai/company`), and a
 NetworkPolicy may select a company's box pods instead (by exactly
 `app.kubernetes.io/managed-by: crewlet` and `app.kubernetes.io/component:
-box`), and nothing else. Beside its own, it deletes only the pods and
-Secrets a company's engine started as boxes, by those two labels. It never creates, changes or deletes a
+box`), and nothing else. Beside its own, it deletes only the pods a
+company's engine started as boxes, by those two labels. It never creates, changes or deletes a
 namespace: where a company runs is the platform's to decide. Whoever takes
 over the manager's token therefore cannot mint a token for another
 ServiceAccount, run a pod on a node's terms, hold up every node drain with a
@@ -116,7 +116,7 @@ engine pod; and a ConfigMap is `crewlet-box-shape`.
 It writes no LimitRange and no other quota, RoleBinding or ConfigMap.
 
 Each engine pod then holds an API token that may create, delete and exec
-into pods and create Secrets in the Company's namespace, and read no Secret
+into pods in the Company's namespace, and neither create nor read a Secret
 there, and anything that runs in the engine pod can read it, a tenant's
 `Stdio` MCP server included. `crewlet-operator-box-pods` lets it exec only
 into a pod named as a box, `box-` and 12 lowercase hexadecimal digits,
@@ -125,7 +125,7 @@ which only a box pod may be, so it runs no command in the engine's own pods.
 pod with the box labels whoever creates it, a cluster administrator
 included, to the class's box shape: its RuntimeClass, image, nodes,
 tolerations, hard time limit, size and disk, no finalizers, no node named,
-no ServiceAccount token, no Secret but the box's own, no environment from a
+no ServiceAccount token, no Secret mounted, no environment from a
 Secret or a ConfigMap, and the restricted Pod Security level. It reads that
 shape from the ConfigMap `crewlet-box-shape` the operator writes in the
 Company's namespace before it grants the engine anything there, and leaves a

@@ -324,11 +324,11 @@ else
   bad "the engine's account and token: $token_volume"
 fi
 can() { k auth can-i "${as_engine[@]}" "$@" 2>/dev/null; }
-rights="$(can create pods -n "$tenants") $(can create pods -n default) $(can create pods --subresource=exec -n "$tenants") $(can create pods --subresource=exec -n default) $(can patch pods -n "$tenants") $(can get secrets -n "$tenants") $(can create secrets -n "$tenants")"
-if [ "$rights" = "yes no yes no no no no" ]; then
+rights="$(can create pods -n "$tenants") $(can create pods -n default) $(can get pods --subresource=exec -n "$tenants") $(can create pods --subresource=exec -n "$tenants") $(can get pods --subresource=exec -n default) $(can create pods --subresource=exec -n default) $(can patch pods -n "$tenants") $(can get secrets -n "$tenants") $(can create secrets -n "$tenants")"
+if [ "$rights" = "yes no yes yes no no no no no" ]; then
   ok "the engine may create and exec into pods in $tenants alone, and may not patch them, or read or create a Secret"
 else
-  bad "the engine's rights (create here, create elsewhere, exec here, exec elsewhere, patch, read a Secret, create one): $rights"
+  bad "the engine's rights (create here, create elsewhere, exec here as a get and as a create, elsewhere likewise, patch, read a Secret, create one): $rights"
 fi
 quota_rights="$(can list resourcequotas -n "$tenants") $(can update resourcequotas -n "$tenants") $(can list resourcequotas -n default)"
 if [ "$quota_rights" = "yes no no" ]; then

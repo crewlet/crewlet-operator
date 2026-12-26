@@ -19,11 +19,12 @@ rules:
 - apiGroups: [""]
   resources: [pods]
   verbs: [get, list, watch, create, delete]
-# The engine runs every command, read and write in a box over exec, which an
-# API server authorises as a create over WebSocket and SPDY alike.
+# The engine runs every command, read and write in a box over exec by
+# WebSocket: a GET, which an API server authorises as a get and, as it starts
+# a process, as a create too.
 - apiGroups: [""]
   resources: [pods/exec]
-  verbs: [create]
+  verbs: [get, create]
 # The box pods' resource metrics, which the engine lists to count each box's
 # CPU and memory.
 - apiGroups: [metrics.k8s.io]

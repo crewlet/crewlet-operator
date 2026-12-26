@@ -142,7 +142,7 @@ func TestTheEngineMayManageOnlyItsOwnBoxes(t *testing.T) {
 	for _, a := range []ask{
 		{ns, verbGet, pods, "", ""}, {ns, verbList, pods, "", ""}, {ns, verbWatch, pods, "", ""},
 		{ns, verbCreate, pods, "", ""}, {ns, verbDelete, pods, "", ""},
-		{ns, verbCreate, pods, subresourceExec, ""},
+		{ns, verbGet, pods, subresourceExec, ""}, {ns, verbCreate, pods, subresourceExec, ""},
 		{ns, verbGet, claims, "", ""}, {ns, verbList, claims, "", ""}, {ns, verbCreate, claims, "", ""},
 		{ns, verbUpdate, claims, "", ""}, {ns, verbDelete, claims, "", ""},
 	} {
@@ -152,7 +152,7 @@ func TestTheEngineMayManageOnlyItsOwnBoxes(t *testing.T) {
 	}
 	for _, a := range []ask{
 		{ns, verbUpdate, pods, "", ""}, {ns, verbPatch, pods, "", ""},
-		{ns, verbGet, pods, subresourceExec, ""}, {ns, verbCreate, pods, "attach", ""},
+		{ns, verbGet, pods, "attach", ""}, {ns, verbCreate, pods, "attach", ""},
 		{ns, verbCreate, pods, "portforward", ""}, {ns, verbPatch, pods, "ephemeralcontainers", ""},
 		{ns, verbUpdate, pods, "ephemeralcontainers", ""}, {ns, verbCreate, pods, "binding", ""},
 		{ns, verbPatch, pods, "status", ""},
@@ -169,7 +169,8 @@ func TestTheEngineMayManageOnlyItsOwnBoxes(t *testing.T) {
 		{ns, verbDelete, schema.GroupResource{Resource: "resourcequotas"}, "", boxesQuota},
 		{ns, verbDelete, schema.GroupResource{Group: "networking.k8s.io", Resource: "networkpolicies"}, "", ""},
 		{ns, verbCreate, schema.GroupResource{Resource: "serviceaccounts"}, serviceAccountToken, engineAccount},
-		{other, verbCreate, pods, "", ""}, {other, verbCreate, pods, subresourceExec, ""},
+		{other, verbCreate, pods, "", ""},
+		{other, verbGet, pods, subresourceExec, ""}, {other, verbCreate, pods, subresourceExec, ""},
 		{other, verbGet, secrets, "", "box-0123456789ab"},
 		{ns, verbWatch, claims, "", ""}, {ns, verbPatch, claims, "", ""}, {ns, verbUpdate, claims, subStatus, ""},
 		{ns, verbPatch, claims, subStatus, ""}, {other, verbCreate, claims, "", ""},

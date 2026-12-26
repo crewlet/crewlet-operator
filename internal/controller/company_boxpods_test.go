@@ -230,7 +230,7 @@ func TestTheBoxEngineRoleGrantsTheContractAlone(t *testing.T) {
 	const get, list, create, del = "get", "list", "create", "delete"
 	want := []rbacv1.PolicyRule{
 		{APIGroups: []string{""}, Resources: []string{"pods"}, Verbs: []string{get, list, "watch", create, del}},
-		{APIGroups: []string{""}, Resources: []string{"pods/exec"}, Verbs: []string{create}},
+		{APIGroups: []string{""}, Resources: []string{"pods/exec"}, Verbs: []string{get, create}},
 		{APIGroups: []string{"metrics.k8s.io"}, Resources: []string{"pods"}, Verbs: []string{list}},
 		{APIGroups: []string{""}, Resources: []string{"resourcequotas"}, Verbs: []string{list}},
 		{APIGroups: []string{""}, Resources: []string{"persistentvolumeclaims"},
