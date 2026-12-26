@@ -449,6 +449,7 @@ type bootstrapDoc struct {
 	Retention    retentionDoc     `json:"retention,omitzero"`
 	Backup       backupDoc        `json:"backup,omitzero"`
 	Dictation    dictationDoc     `json:"dictation,omitzero"`
+	Modules      modulesDoc       `json:"modules,omitzero"`
 	Operate      *operateDoc      `json:"operate,omitempty"`
 	PlatformMail *platformMailDoc `json:"platform_mail,omitempty"`
 	Logging      loggingDoc       `json:"logging"`
@@ -822,6 +823,12 @@ type dictationDoc struct {
 	IdleSeconds    int32  `json:"idle_seconds,omitempty"`
 }
 
+// modulesDoc is modules, from the class's spec.modules, left out as
+// dictationDoc is where the class says nothing.
+type modulesDoc struct {
+	Store string `json:"store,omitempty"`
+}
+
 // dictationOf is the data pods' dictation block. enabled is written only when
 // false: true is Crewlet's default, and writing it would restart every data
 // pod whose class turns nothing off.
@@ -881,7 +888,8 @@ const keyringKeyBytes = 32
 // The limits of the companies' sign-in policy are the class's (spec.signIn):
 // api.auth.limits and api.auth.accept_insecure, and so is the issuer of
 // api.auth.oidc, whose client is each Company's own. So is dictation
-// (spec.dictation), which only a node serving the API serves. The Company's
+// (spec.dictation), which only a node serving the API serves, and modules
+// (spec.modules), which only it offers. The Company's
 // founder seed is api.auth.founder, its link's digest alone. Where the class
 // sets spec.operate, the data pods serve the operate routes to its
 // allowedSources with OperateCredential, whose digest alone is written.
@@ -995,6 +1003,7 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 		Retention:    retentionDoc{BackupOwner: in.Class.Spec.Retention.BackupOwner},
 		Backup:       backupOf(in.Company, in.Class, in.Backups),
 		Dictation:    dictationOf(in.Class.Spec.Dictation),
+		Modules:      modulesDoc{Store: in.Class.Spec.Modules.Store},
 		Operate:      operate,
 		PlatformMail: mail,
 		Logging:      jsonLogs,

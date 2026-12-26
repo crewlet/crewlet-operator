@@ -944,6 +944,35 @@ func TestBootstrapLeavesAnUnsetDictationAsItWas(t *testing.T) {
 	}
 }
 
+// TestBootstrapModulesFollowTheClass writes where the class has the list of
+// modules read, and nothing where it says nothing: the block would restart
+// every company's data pod on the operator's upgrade.
+func TestBootstrapModulesFollowTheClass(t *testing.T) {
+	for _, store := range []string{"", "none", "registry.example.com/platform/modules"} {
+		t.Run(cmp.Or(store, "unset"), func(t *testing.T) {
+			in := bootstrapCases()[0].input(t)
+			in.Class.Spec.Modules.Store = store
+			doc, err := Bootstrap(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := map[string]any{}
+			for key, value := range flatten(t, doc.YAML) {
+				if strings.HasPrefix(key, "modules") {
+					got[key] = value
+				}
+			}
+			want := map[string]any{}
+			if store != "" {
+				want["modules.store"] = store
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("modules renders %v, want %v", got, want)
+			}
+		})
+	}
+}
+
 // TestBootstrapBackupFollowsTheClass writes each setting the class makes of the
 // engine's own backup schedule, and enabled only when it is off: by the class's
 // word, or because spec.backup has the operator take the backups and the class
@@ -1059,10 +1088,11 @@ func TestSeatPodsCarryNoBackupsOfTheirOwn(t *testing.T) {
 	}
 }
 
-// TestSeatPodsCarryNoDictation holds a seat pod's Tier A to the same document
-// whatever the class says about dictation: only a node that serves the API
-// serves it, and a difference would only restart every seat pod for nothing.
-func TestSeatPodsCarryNoDictation(t *testing.T) {
+// TestSeatPodsCarryNothingOfTheAPIs holds a seat pod's Tier A to the same
+// document whatever the class says about dictation and modules: only a node that
+// serves the API serves either, and a difference would only restart every seat
+// pod for nothing.
+func TestSeatPodsCarryNothingOfTheAPIs(t *testing.T) {
 	for _, c := range seatPodCases() {
 		t.Run(c.name, func(t *testing.T) {
 			in, _ := c.input(t)
@@ -1071,12 +1101,13 @@ func TestSeatPodsCarryNoDictation(t *testing.T) {
 				t.Fatal(err)
 			}
 			in.Class.Spec.Dictation = v1alpha1.DictationSettings{Enabled: new(false), MaxConcurrent: 8}
+			in.Class.Spec.Modules.Store = "none"
 			after, err := SeatPodBootstrap(in)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if after.Hash != before.Hash {
-				t.Errorf("a seat pod's crewlet.yaml follows the class's dictation:\n%s", after.YAML)
+				t.Errorf("a seat pod's crewlet.yaml follows the class's dictation or modules:\n%s", after.YAML)
 			}
 		})
 	}
