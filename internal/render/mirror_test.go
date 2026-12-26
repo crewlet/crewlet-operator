@@ -1754,6 +1754,23 @@ const (
 	// A company's data pod is its broker's only member, which asks no other. So no
 	// boot window moves.
 	listAsideRead = "v0.1.1-0.20261226063527-4a0fc14b9b5d"
+	// lostAnswerRead is crewlet/crewlet#3682's engine, read at the head of its branch
+	// (2c4d84cb95), where a read asks again for an answer lost with its connection or in
+	// an election:
+	//   - once its connection was made anew, hedge asks again immediately, then after
+	//     pauses of 2 s, doubling. Its span for asking begins afresh, and its context's
+	//     end stays the end. (*Queue).provisioning and askWith name that connection.
+	//   - ask takes the timing (*Leader).get builds, and a reader's arrival is kept as
+	//     its two parts. (*Leader).answerTo reads its answer through a function of its
+	//     own.
+	//   - (*DomainLog).At takes its timing from (*Leader).Timed, by the size
+	//     (*Queue).DomainLog keeps in place of an arrival, so recordArrival is gone.
+	//     Across a link alone, a small question asked behind the record tells that its
+	//     answer was lost.
+	//   - connect dials its server through reached, on a member the server itself.
+	// A data pod's own connection crosses no link, so a read of its record is given the
+	// same term and the same ceiling, 30 s and 10.67 s. No boot window moves.
+	lostAnswerRead = "v0.1.1-0.20261226094149-2c4d84cb95a2"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2182,10 +2199,10 @@ var bootWindows = []string{
 // value, it reads only inside the coordination buckets' window. A read of a
 // log's state is handed Lookup itself (ReadWith, with the queue's timing,
 // (*Queue).provisioning and Clustered.Timing), and a read of its record
-// Lookup and the time its reply takes to arrive (Timing.Arriving), both of
+// Lookup and the time its reply takes to arrive (Timing.Crossing), both of
 // which a boot's read waits out, its context having no deadline. That
-// arrival is fixed when the log is opened, for the largest message its
-// stream stores ((*Queue).recordArrival, (*Queue).largestMessage): its
+// arrival is counted for the largest message its stream stores, whose size is
+// fixed when the log is opened ((*Leader).Timed, (*Queue).largestMessage): its
 // handling in the engine's own processes at a second a mebibyte of its reply
 // (Arrival, Handling, HandlingPace, ReplyBytes, replyOverhead), and a
 // crossing at the connection's pace that a member's own connection, which
@@ -4164,6 +4181,15 @@ var mirrored = []mirror{
 		read:   arrivalRead,
 	},
 	{
+		file: jsprovisionGo, name: "Timing.Crossing",
+		against: bootWindows,
+		decides: "a read whose reply is handled and crosses a link is given both beyond its timing's read term and its " +
+			"lookup ceiling (Timing.Arriving), and asks the leader something behind its request only where there is " +
+			"a crossing, so never on a member's own connection",
+		digest: "f93301e35caf53dd606ab06ee55c9272ee9628c1e149ac6563143e1a6371f998",
+		read:   lostAnswerRead,
+	},
+	{
 		file: jsprovisionGo, name: "ReadBack",
 		against: bootWindows,
 		decides: "a create's read-back is bounded at 5 s",
@@ -4317,8 +4343,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a connection to the node's own broker is a handshake bounded by listenTimeout, then held to the " +
 			"contract",
-		digest: "ff4d828bd6f82c67e1bf9ad9d38e78383ca6fdc166f3f445c582d47f4ca815ea",
-		read:   leaseAccountRead,
+		digest: "247c4eb6219c5ffe440e5b49f1be4fe36a30e7be98d6a4fca91973bb3103687f",
+		read:   lostAnswerRead,
 	},
 	{
 		file: embeddedGo, name: "awaitBoot",
@@ -4416,9 +4442,10 @@ var mirrored = []mirror{
 	{
 		file: queueGo, name: "(*Queue).provisioning",
 		against: bootWindows,
-		decides: "the queue's reads, a log's among them, are asked on its topology's provisioning timing",
-		digest:  "07981e8d87b945d28d7b669e0c3dcef34857e4d6215d52bad800164a14320632",
-		read:    ownConsumerRead,
+		decides: "the queue's reads, a log's among them, are asked on its topology's provisioning timing, and hear of " +
+			"its connection's drops",
+		digest: "c1c1c5ffeb16fe5a318ce6e24fbf91cf75b3c348776e1d5826e69ffd2393bd74",
+		read:   lostAnswerRead,
 	},
 	{
 		file: scatterGo, name: "(*Queue).Serve",
@@ -4541,11 +4568,11 @@ var mirrored = []mirror{
 	{
 		file: jsapiLeaderGo, name: "(*Leader).get",
 		against: bootWindows,
-		decides: "a leader read is asked through ask with its reader's arrival, and its bound and that arrival, so " +
-			"one on a context with no deadline is held to the client's DefaultTimeout beside the arrival, none for " +
-			"a reader of small messages, and asked again inside it while nobody answers",
-		digest: "ea715677cbad8f91609124d829abee5c7f3a82251fd69e9205b7385a20b2f727",
-		read:   arrivalRead,
+		decides: "a leader read is asked through ask on the read timing given its reader's arrival (timed), and its " +
+			"bound and that arrival, so one on a context with no deadline is held to the client's DefaultTimeout " +
+			"beside the arrival, none for a reader of small messages, and asked again inside it while nobody answers",
+		digest: "ea5c99393f86a14110ffb834c7830ae679929d7eb69d4bdc05784cd1ffc56982",
+		read:   lostAnswerRead,
 	},
 	{
 		file: jsapiLeaderGo, name: "(*Leader).Last",
@@ -4573,8 +4600,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a read on a context with no deadline is held to its reader's bound beside its arrival, however " +
 			"many requests it takes",
-		digest: "23422a72e857341486efeebac299c8b02cc7cda312128110e3fa013e19b5019c",
-		read:   secondQuestionRead,
+		digest: "04d5399471de9c2060985657bbc6d75063ef0bdb6090707fb051c6fcf63a7451",
+		read:   lostAnswerRead,
 	},
 	{
 		file: jsapiLeaderGo, name: "NewLeader",
@@ -4583,6 +4610,29 @@ var mirrored = []mirror{
 			"is the read term and its ceiling the lookup ceiling",
 		digest: "139a30ffa98ca3a084bd261cd66d9e59752ffce0b015285f6ad272b0fe59bd96",
 		read:   arrivalRead,
+	},
+	{
+		file: jsapiLeaderGo, name: "(*Leader).arrival",
+		against: bootWindows,
+		decides: "a leader reader's arrival is its handling and its crossing, none for a reader of small messages",
+		digest:  "e00b106b36c326748328dd8b1c846fdd9908ba980729ec11dce3275fff7e7214",
+		read:    lostAnswerRead,
+	},
+	{
+		file: jsapiLeaderGo, name: "(*Leader).Timed",
+		against: bootWindows,
+		decides: "a read of one message that its caller asks itself, a log's of its record, is given that message's " +
+			"handling and its crossing at the connection's pace: on a member's own connection, which linkOf gives " +
+			"no pace, its handling alone",
+		digest: "8459c9da781ce92eb91a5170148d4d9f22d982c108a8eff95469a4520a921951",
+		read:   lostAnswerRead,
+	},
+	{
+		file: jsapiLeaderGo, name: "(*Leader).timed",
+		against: bootWindows,
+		decides: "a leader read's timing is grown by its reply's handling and crossing (Timing.Crossing)",
+		digest:  "97d2f99bd80e6c21b0116e95a2b6f5afa054d0d304dc491de1026984f7b1f7e1",
+		read:    lostAnswerRead,
 	},
 	{
 		file: jsapiLeaderGo, name: "Arrival",
@@ -4630,10 +4680,10 @@ var mirrored = []mirror{
 	{
 		file: jsapiListingGo, name: "ask",
 		against: bootWindows,
-		decides: "a leader request is asked through askWith on the read timing grown by the arrival it is handed " +
-			"(Timing.Arriving), its term and its ceiling, with the bound it is handed",
-		digest: "0f0782529940a1ec46eb858471532f606b2bb2e00a66d0b7c8d603e2a57ae9f5",
-		read:   ownCopyRead,
+		decides: "a leader request is asked through askWith on the timing it is handed, its term and its ceiling, with " +
+			"the bound it is handed",
+		digest: "b48b535b2f3db6cbadff5b6604a9ea5d4bb7d3905b91f2e480ab8ddda7734f54",
+		read:   lostAnswerRead,
 	},
 	{
 		file: jsapiListingGo, name: "askTimed",
@@ -4647,10 +4697,10 @@ var mirrored = []mirror{
 		file: jsapiListingGo, name: "askWith",
 		against: bootWindows,
 		decides: "a leader request is asked again at its timing's term while nobody answers it or its reply, as it is " +
-			"read, says that the group has no leader, held to the bound it is handed where its caller set no " +
-			"deadline, and to its timing's ceiling (ReadBoundedWith)",
-		digest: "4de155c367e7545210b80bedc89deba35effa6000822c63d3fb4060d39f313b0",
-		read:   ownCopyRead,
+			"read, says that the group has no leader, and once its connection was made anew, held to the bound it " +
+			"is handed where its caller set no deadline, and to its timing's ceiling (ReadBoundedWith)",
+		digest: "9911a92977ca2b79ad95fc8d11cc753bac4ceb1d6ccade89e60f9bd9dccd2350",
+		read:   lostAnswerRead,
 	},
 	{
 		file: jsapiListingGo, name: "page",
@@ -4694,8 +4744,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a read of a stream's info, asked as askTimed asks it, is held to the reader's bound, the client's " +
 			"DefaultTimeout",
-		digest: "4457918345a6454a8a1d2f57084118f4065278b8ed3618e8c860555bbc442d20",
-		read:   ownCopyRead,
+		digest: "8d45c4271fe021f67e2b308f9844e02329081a6fb5a94444b3c47c7e4a74fd89",
+		read:   lostAnswerRead,
 	},
 	{
 		file: hedgeGo, name: "ReadWith",
@@ -4718,11 +4768,12 @@ var mirrored = []mirror{
 	{
 		file: hedgeGo, name: "hedge",
 		against: bootWindows,
-		decides: "a read nobody answers, or that a member answers has no leader, is asked again, every request left " +
-			"waiting for its answer, until one is answered, its context ends, or the span it is asked for passes, " +
-			"after which the requests already out are waited for",
-		digest: "f9068180c6807a3fbacd58bc4ea3cdaeebe5c32215bb713be25000ebfa8f616f",
-		read:   electionWaitRead,
+		decides: "a read nobody answers, or that a member answers has no leader, or whose connection was made anew, is " +
+			"asked again, every request left waiting for its answer, until one is answered, its context ends, or " +
+			"the span it is asked for passes, which a connection made anew begins afresh and its context's end does " +
+			"not, after which the requests already out are waited for",
+		digest: "e41bf3ddc5821e3d0512980a9137449f1ec1c69acd728ddbadd1d2230f03db30",
+		read:   lostAnswerRead,
 	},
 	{
 		file: domainLogGo, name: "(*DomainLog).Stats",
@@ -4742,31 +4793,23 @@ var mirrored = []mirror{
 		file: domainLogGo, name: "(*DomainLog).At",
 		against: bootWindows,
 		decides: "a log's record at a sequence is read on its caller's context, on the queue's timing grown by the " +
-			"arrival of the log's largest record (Timing.Arriving), its term and its ceiling, which the leader's " +
+			"arrival of the log's largest record ((*Leader).Timed), its term and its ceiling, which the leader's " +
 			"second read of one it did not find ends by too, wherever the log reads nothing through its copies; " +
 			"across a leaf's link, a log opened to read through them probes the record's headers through a consumer " +
 			"and reads it from the leader, given that record's own arrival, or raw through a consumer on the " +
 			"leader's server, beside its crossing, and probes again, inside the same ceiling, for one the leader " +
 			"did not find",
-		digest: "8a5fa25a28b6a3dc10f6c84e15ce43867c17850ab0e7f6307c91abe0b2bbe8ce",
-		read:   secondQuestionRead,
+		digest: "be779ad0f47b75fdf624be0ca0198082fff032b7c433ebf33de66fc3811ce6e2",
+		read:   lostAnswerRead,
 	},
 	{
 		file: domainLogGo, name: "(*Queue).DomainLog",
 		against: bootWindows,
-		decides: "a log's open looks up the stream it provisioned, as it did, fixes the arrival of its largest " +
-			"record's reply (recordArrival), and opens the log to read through its copies, asking nothing more, " +
-			"only where a leader's read of its largest record does not reach the queue's connection (leaderCarries)",
-		digest: "3ff2315ae2d3f6268b9238bcf8ae6c6a2431e2bd43d41577c9a705d0b17a45e6",
-		read:   restoredStartRead,
-	},
-	{
-		file: domainLogGo, name: "(*Queue).recordArrival",
-		against: bootWindows,
-		decides: "a log's record read is given the arrival of the largest message its stream stores, at the " +
-			"connection's pace: on a member's own connection, which linkOf gives no pace, its handling alone",
-		digest: "16e33efd191f8ba643612a13e857c9bc8cd0b4f9b9674d2137760307bd72a42e",
-		read:   arrivalRead,
+		decides: "a log's open looks up the stream it provisioned, as it did, fixes the size of the largest record it " +
+			"may hold (largestMessage), and opens the log to read through its copies, asking nothing more, only " +
+			"where a leader's read of its largest record does not reach the queue's connection (leaderCarries)",
+		digest: "437e0d252b5e4ce45ee9c45c3e4b4821bf131a8d50b7df423010ec22ebee3b63",
+		read:   lostAnswerRead,
 	},
 	{
 		file: domainLogGo, name: "(*Queue).largestMessage",
