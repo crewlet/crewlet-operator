@@ -250,10 +250,11 @@ spec:
 
 ### OpenCode
 
-Crewlet drives OpenCode 2.3.2 only, npm's `@opencode/cli`: a box on an older
-release ends its run at once, naming the release, and one on a newer release
-runs, but its sessions start fresh and none continues in another box. npm's `opencode-ai` is
-OpenCode 1.x and rejects the `--standalone` every command of Crewlet's
+Crewlet drives OpenCode 2.3.2 or newer, npm's `@opencode/cli`: a box on an
+older release ends its run at once, naming the release, and a session
+continues in a box whose release is no older than the one that wrote it.
+npm's `opencode-ai` is OpenCode 1.x and rejects the `--standalone` every
+command of Crewlet's
 profile carries, so on it every call fails. The package's install script
 puts the binary of one of its platform packages in place, a self-contained
 program that needs no Node.js. This Dockerfile takes that binary straight
@@ -268,12 +269,12 @@ ARG ENGINE_IMAGE
 # image does not ship: only the binary leaves this stage.
 FROM ${ENGINE_IMAGE} AS opencode
 ARG TARGETARCH
-# The OpenCode release Crewlet drives, and each platform package's dist.integrity on npm's
+# npm's newest @opencode/cli, and each platform package's dist.integrity on npm's
 # registry. amd64 takes the baseline build, which runs on any x86-64 node: the
 # other needs AVX2, and the image runs on whichever node its pod lands on.
-ARG OPENCODE_VERSION=2.3.2
-ARG OPENCODE_INTEGRITY_AMD64=sha512-c8f1PimJ0dtKcF1sF7I+BSsySOH6HzmELqEfDTduzqBG2OzBH6g1sPwC/R5LhTf6kfG7FeLH5UFr9ZTTlcRdEw==
-ARG OPENCODE_INTEGRITY_ARM64=sha512-t44ZuW5CKaWiRSp4gWUDurMf4edyXw/SmUty1pRi827zda0T2RatKWj4LnMUewNCL05COLB1Ppg8RWicswhFaQ==
+ARG OPENCODE_VERSION=2.6.7
+ARG OPENCODE_INTEGRITY_AMD64=sha512-Eyx9g0Exkm1EukCL8FWOSwBVfuNxOUHBJz/hsJjizjj+oBD86utXfJ8cs9ucGoJ+vippZe3UfqFSaQS6+39RmA==
+ARG OPENCODE_INTEGRITY_ARM64=sha512-AorHS/AjYMOe28JI/EWBVpNLf7eQSMpU8sGf8rK8SENixtiKGtYxPRGdwPvNUVtyf+5tuVgiwmmOiZdiS4K1Ug==
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends curl
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
@@ -291,10 +292,11 @@ FROM ${ENGINE_IMAGE}
 COPY --from=opencode --chown=0:0 /fetch/opencode /usr/local/bin/opencode
 ```
 
-Pin the `@opencode/cli` release Crewlet's opencode profile is written for
-(OpenCode 2.3.2 today), not npm's newest: Crewlet refuses an older release,
-and on a newer one no session continues in another box. Take the
-`dist.integrity` of its `cli-linux-x64-baseline` and `cli-linux-arm64`
+Pin npm's newest `@opencode/cli`, no older than OpenCode 2.3.2, the floor of
+Crewlet's runner
+([OpenCode](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#opencode)),
+which runs any newer release. Take the `dist.integrity` of its
+`cli-linux-x64-baseline` and `cli-linux-arm64`
 packages at that version. The obvious alternatives are wrong:
 
 - **OpenCode's own installer**, `curl https://opencode.ai/v2/install`,
@@ -319,12 +321,11 @@ packages at that version. The obvious alternatives are wrong:
   (`OPENCODE_FILEWATCHER_DISABLE`), and the check below loads it anyway,
   since a provider's `env` can switch it back on.
 
-Crewlet judges whether a continued OpenCode session reaches the model whole,
-rather than compacted to a summary, only on the releases it has measured, in
-a box running the release that wrote the session. Any other release runs
-too, but every continuation of its sessions, like one whose image changed
-release while its turn ran, is told as one that may be a summary, with its
-task again
+Before a run continues an OpenCode session, Crewlet asks the box at how many
+tokens its OpenCode compacts one. A session it can't show to stay below that
+is told as one that may be a summary, with its task again. After an image
+moves to an older release than the one that wrote a session, that session is
+not continued
 ([Bring your own image](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#bring-your-own-image)).
 
 Build it from the engine image, or from another image of
@@ -1449,7 +1450,7 @@ An OpenCode run needs OpenCode 2.3.2 or later, the `@opencode/cli` package
 at once in a box that has OpenCode 1.x, npm's `opencode-ai`, with `this box
 runs OpenCode 1.…; the opencode runner drives OpenCode 2 (the @opencode/cli
 package)` in the run's report, and in one with an older 2.x with `this box
-runs OpenCode 2.…; the opencode runner supports OpenCode 2.3.2`
+runs OpenCode 2.…; the opencode runner supports OpenCode 2.3.2 or newer`
 ([Crewlet's OpenCode runner](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#opencode)).
 
 **A run is a process of the engine pod**, running as the engine's user

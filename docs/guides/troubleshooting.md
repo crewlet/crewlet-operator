@@ -1007,7 +1007,7 @@ kubectl logs acme-data-0 -n acme | grep -E 'harness_bundle_(restore_failed|withh
   `loginName`.
 - **Every call of an OpenCode provider fails, the harness rejecting
   `--standalone`.** The image has npm's `opencode-ai`, OpenCode 1.x, where
-  Crewlet drives OpenCode 2.3.2 alone ([OpenCode](harnesses.md#opencode)).
+  Crewlet drives OpenCode 2.3.2 or newer ([OpenCode](harnesses.md#opencode)).
 - **An OpenCode automation never fires during a seat's run.** A run's
   OpenCode configuration turns automations off (`experimental.automations:
   false`), above any `opencode.json` that turns them on, so neither a schedule
