@@ -439,6 +439,33 @@ func TestBootstrapPlacesTheDataPodInTheDataPool(t *testing.T) {
 	}
 }
 
+// TestEveryEnginesFileNamesTheOperatorAsItsWriter: an engine whose file names
+// nobody offers to change it, and the operator's next render takes the change
+// away again.
+func TestEveryEnginesFileNamesTheOperatorAsItsWriter(t *testing.T) {
+	documents := map[string][]byte{}
+	for _, c := range bootstrapCases() {
+		doc, err := Bootstrap(c.input(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		documents["the data pod's, "+c.name] = doc.YAML
+	}
+	for _, c := range seatPodCases() {
+		in, _ := c.input(t)
+		doc, err := SeatPodBootstrap(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		documents["a seat pod's, "+c.name] = doc.YAML
+	}
+	for name, document := range documents {
+		if got := flatten(t, document)["node.managed_by"]; got != "crewlet-operator" {
+			t.Errorf("%s: node.managed_by = %v, want crewlet-operator", name, got)
+		}
+	}
+}
+
 // TestBootstrapServesOutsidePartiesOnTheirOwnListener pins the data pod's
 // listeners: the admin API on APIPort and the routes outside parties call on
 // PublicPort, opened on every data pod whatever its class routes, so that a
