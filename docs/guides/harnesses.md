@@ -88,7 +88,7 @@ installed is kept:
 ```dockerfile
 # The engine image you run, by digest, and the Claude Code release to add.
 ARG ENGINE_IMAGE
-ARG CLAUDE_CODE_VERSION=2.1.330
+ARG CLAUDE_CODE_VERSION=2.1.358
 
 # The installer needs curl, which the engine image does not ship, and leaves a
 # download cache, a launcher and the build user's ~/.claude.json behind, none
@@ -117,7 +117,7 @@ JSON
 The installer checks the binary's SHA-256 against Anthropic's release manifest
 before it installs it, and a `CLAUDE_CODE_VERSION` that names no release fails
 the build. Updates are off because, left on, Claude Code would download each
-new release into each seat's home on the data volume, about 250 MB a copy that
+new release into each seat's home on the data volume, over 300 MB a copy that
 nothing runs: the engine runs the `claude` on its `PATH`.
 
 > **Keep the managed settings to that switch.** Every `claude` the image
