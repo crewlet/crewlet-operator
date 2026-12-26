@@ -557,6 +557,11 @@ reaches one is worth reporting
 engine's address may also be something else: check that a proxy or another
 Service has not taken it.
 
+Beside the fleet's revision, the operator reads up to 16 others that engine
+pods still run or start on, and follows up to 65,536 secret-store names of
+theirs. While a pod is on one past that, every value stays in the store, and
+`SecretsSynced` names the pod.
+
 ## Nobody can sign in
 
 A new company has nobody in it, and the engine signs nobody in until a person

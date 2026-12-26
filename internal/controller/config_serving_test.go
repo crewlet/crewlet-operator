@@ -2,11 +2,14 @@ package controller
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -657,6 +660,102 @@ func TestKeepServingJudgesAPodByWhatItCanBeRunning(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestKeepServingReadsSoManyRevisions holds keepServing to the revisions and
+// the names it reads beside the fleet's: a pod on a revision past either keeps
+// everything, and the pods before it keep what theirs reference.
+func TestKeepServingReadsSoManyRevisions(t *testing.T) {
+	const revisionLimit, nameLimit = 16, 65_536
+	// references is a document of n values of the store, those of no other
+	// from.
+	references := func(from, n int) []byte {
+		var b strings.Builder
+		b.WriteString("name: Acme\nmission: \"")
+		for i := range n {
+			b.WriteString("${" + secretsync.StoreName(secretref.Key{Namespace: "ns", Name: "s", Key: strconv.Itoa(from + i)}) + "}")
+		}
+		b.WriteString("\"\n")
+		return []byte(b.String())
+	}
+	for _, tc := range []struct {
+		name string
+		// documents are those of the revisions beside the fleet's, each run by
+		// a node of its own.
+		documents [][]byte
+		// kept is how many of them are kept, and why what is said of the rest.
+		kept int
+		why  string
+	}{
+		{
+			name: "revisions", kept: revisionLimit, why: "past the 16 the operator reads beside the fleet's",
+			documents: slices.Repeat([][]byte{references(0, 1)}, revisionLimit+1),
+		},
+		{
+			name: "names", kept: 1, why: "past the 65536 values the operator follows beside the fleet's",
+			documents: [][]byte{references(0, nameLimit), references(nameLimit, 1)},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newWithdrawal(t, runningRequires)
+			w.engine.mu.Lock()
+			serving := map[string]string{storeNode: "r1"}
+			var ids []string
+			first := w.engine.revisions[0]
+			w.engine.revisions = nil
+			for i, document := range tc.documents {
+				// In the order keepServing reads them.
+				ids = append(ids, fmt.Sprintf("p%02d", i))
+				w.engine.revisions = append(w.engine.revisions, storeRevision{id: ids[i], document: document})
+				serving["node-"+ids[i]] = ids[i]
+			}
+			w.engine.revisions = append(w.engine.revisions, first)
+			w.engine.serving = serving
+			w.engine.mu.Unlock()
+
+			desired := w.resolve(t)
+			desired.Keep("r1", storeNamesIn(w.run.doc.YAML)...)
+			if err := w.run.keepServing(context.Background(), w.client, &desired); err != nil {
+				t.Fatal(err)
+			}
+			if served := desired.Served(); !slices.Equal(served, ids[:tc.kept]) {
+				t.Errorf("keepServing keeps the revisions %v, want %v", served, ids[:tc.kept])
+			}
+			want := "node-" + ids[tc.kept] + " (it runs revision " + ids[tc.kept] + ", " + tc.why + ")"
+			if unread := desired.Unread(); !slices.Contains(unread, want) {
+				t.Errorf("keepServing says %q, want %q among them", unread, want)
+			}
+		})
+	}
+}
+
+// TestKeepServingQuotesSoMuchOfAnError holds what is said of a pod on a revision
+// the engine cannot answer to the first 500 characters of the engine's error.
+func TestKeepServingQuotesSoMuchOfAnError(t *testing.T) {
+	const quoted, before = 500, storeNode + " (it runs revision r1, which the engine could not answer: "
+	w := newWithdrawal(t, runningRequires)
+	w.engine.mu.Lock()
+	w.engine.revisions[0].unopened = func(string) string {
+		return `{"error":"unreadable_revision","detail":"` + strings.Repeat("é", 2*quoted) + `"}`
+	}
+	w.engine.activateOther(w.run.doc.YAML)
+	w.engine.serving = map[string]string{storeNode: "r1"}
+	w.engine.mu.Unlock()
+
+	desired := w.resolve(t)
+	desired.Keep("r2", storeNamesIn(w.run.doc.YAML)...)
+	if err := w.run.keepServing(context.Background(), w.client, &desired); err != nil {
+		t.Fatal(err)
+	}
+	for _, why := range desired.Unread() {
+		if said, ok := strings.CutPrefix(why, before); ok {
+			if n := utf8.RuneCountInString(strings.TrimSuffix(said, ")")); n != quoted {
+				t.Errorf("keepServing quotes %d characters of the error, want %d: %q", n, quoted, why)
+			}
+			return
+		}
+	}
+	t.Errorf("keepServing says %q, want what starts %q among them", desired.Unread(), before)
 }
 
 // TestAPodThatRunsNoCompanyHoldsNothingBack applies a document that lets go a
