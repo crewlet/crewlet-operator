@@ -117,7 +117,7 @@ JSON
 The installer checks the binary's SHA-256 against Anthropic's release manifest
 before it installs it, and a `CLAUDE_CODE_VERSION` that names no release fails
 the build. Updates are off because, left on, Claude Code would download each
-new release into each seat's home on the data volume, about 250 MB a copy that
+new release into each seat's home on the data volume, over 300 MB a copy that
 nothing runs: the engine runs the `claude` on its `PATH`.
 
 > **Keep the managed settings to that switch.** Every `claude` the image
