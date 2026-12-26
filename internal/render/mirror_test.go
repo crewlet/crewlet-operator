@@ -1561,27 +1561,6 @@ const (
 	// purpose label's two values, which that reading counts boxes by, and labels
 	// every box pod as it did.
 	boxUseRead = "v0.1.1-0.20261223010234-d64eeba27c76"
-	// newestLeaseRead is crewlet/crewlet#3016's engine, read at its merge
-	// (a024cdb564), where a kept home goes to the launch of its seat's newest
-	// lease:
-	//   - (*KubeBoxes).pod names that lease's epoch on a pod that mounts a
-	//     claim, in crewlet.ai/box-seat-epoch, which the policy admits as it
-	//     admits any annotation.
-	//   - (*KubeBoxes).start hands the epoch on as it makes the pod a taken
-	//     claim's owner, which writes it on the claim and refuses an older
-	//     lease, then ends every other pod on that home and waits until it is
-	//     gone. A failed start disowns a taken claim only where its own pod
-	//     owns it, and leaves that pod where it could not, for the collector
-	//     would delete the claim with it. The box engine role lets it list,
-	//     watch and delete pods, and the policy lets one box pod follow
-	//     another as the owner and the engine change the claim's
-	//     crewlet.ai/ annotations. It also keeps, in the engine alone, what
-	//     the cluster added to the pod it made (crewlet/crewlet#3198).
-	//   - (*agentLauncher).launch also hands over whether its pod drains, where
-	//     its turn's messages can go to another, which ends a wait for room or for
-	//     a cluster that does not answer. Nothing the operator renders is asked
-	//     for it.
-	newestLeaseRead = "v0.1.1-0.20261223163013-a024cdb5644d"
 	// renewedLaunchRead is crewlet/crewlet#3631's engine, read at its merge
 	// (c0af0499b5), where a credential an integration issues is read again once
 	// the box runs, right before the job starts:
@@ -1596,11 +1575,17 @@ const (
 	//   - (*Engine).runEnvironment closes git's counted entries
 	//     (GIT_CONFIG_COUNT) up over one left out, for git refuses every command
 	//     over a hole in them. Which values are left out stays as it was.
-	//   - (*KubeBoxes).start writes the box's Secret without what an integration
-	//     issued, which rides each command that needs it (Spec.boxEnv). The pod,
-	//     the Secret's shape and the claim are as they were.
 	// No key, layer or right the operator renders moves.
 	renewedLaunchRead = "v0.1.1-0.20261225214045-c0af0499b5f9"
+	// boxStdinRead is crewlet/crewlet#3650's engine, read at its merge
+	// (f5e0bc02af), whose box pods have no Secret beside them. A box's environment
+	// rides each command's stdin, as in its other cells:
+	//   - (*KubeBoxes).pod mounts no Secret. Its volumes are emptyDirs, and a kept
+	//     home's claim as it was.
+	//   - (*KubeBoxes).start creates the pod alone, so nothing it writes there
+	//     needs the Secret right the box engine role has given up here. The claim
+	//     is taken, owned and given back as it was.
+	boxStdinRead = "v0.1.1-0.20261226015800-f5e0bc02af63"
 	// ownReanchorRead is crewlet/crewlet#3247's engine, where rows remember the
 	// record that opened their generation until they have read it. Asked what a
 	// node's rows hold, the logs' answers now also say which of them gave none
@@ -2990,13 +2975,13 @@ var mirrored = []mirror{
 			"maxRunSeconds with HOME=/home/user, no port and no readiness probe), node selector and tolerations, " +
 			"no finalizers, activeDeadlineSeconds of maxRunSeconds, a grace period of 10 seconds, no node name, " +
 			"priority class or affinity, automountServiceAccountToken false under the default ServiceAccount, and " +
-			"emptyDir and Secret volumes, with as its home volume, while the class keeps homes, the claim its " +
+			"emptyDir volumes, with as its home volume, while the class keeps homes, the claim its " +
 			"crewlet.ai/box-claim annotation names (and, where it took a kept home, a crewlet.ai/box-took " +
 			"annotation naming the turn that left it) and a crewlet.ai/box-seat-epoch annotation naming the epoch " +
 			"of its seat's lease, both of which the policy admits as any annotation, which is the shape the box " +
 			"pods policy admits and nothing more",
-		digest: "c0f71a3e78d9e5a398e942a6f1fab597b03baeb4d7b05d678b3d2ac8e3dd7f41",
-		read:   newestLeaseRead,
+		digest: "8e57833fd0841ab59fa46c2e6fd6764cbd23ff6f9ac106f5bca85967981cfafa",
+		read:   boxStdinRead,
 	},
 	{
 		file: kubeGo, name: "(*KubeBoxes).labels",
@@ -3009,15 +2994,14 @@ var mirrored = []mirror{
 	{
 		file: kubeGo, name: "(*KubeBoxes).start",
 		against: boxStart,
-		decides: "the engine creates a box's pod and then its Secret, named as the pod, labelled as it, Opaque, " +
-			"immutable and owned by the pod alone, which the box pods policy holds every Secret the engine " +
-			"creates to; a home it keeps it claims before the pod, makes the pod the claim's one owner, neither " +
+		decides: "the engine creates a box's pod and no Secret, which the box engine role lets it make none of; " +
+			"a home it keeps it claims before the pod, makes the pod the claim's one owner, neither " +
 			"controller nor blocking, names the epoch of its seat's lease on a claim it takes and ends every other " +
-			"pod on it before the Secret, and on a failed start disowns a taken claim its own pod owns or " +
+			"pod on it before it runs anything there, and on a failed start disowns a taken claim its own pod owns or " +
 			"deletes a new one, which the box engine role's pod and claim rights " +
 			"and the box pods policy's claim rules allow",
-		digest: "29cd83c66ae59504c19088eb19735191a06ce688b437be6b8ba19a140d3c4a2f",
-		read:   renewedLaunchRead,
+		digest: "4c6b91ed404841d135d627367a06020b81d36edb550f9ba2ba9a9b8daa9fbbd5",
+		read:   boxStdinRead,
 	},
 	{
 		file: kubeGo, name: "kubeBoxName",

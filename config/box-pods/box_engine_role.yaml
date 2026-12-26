@@ -3,11 +3,11 @@
 # until the operator binds it there, with the RoleBinding crewlet-box-engine
 # whose one subject is the company's engine ServiceAccount. Nothing beyond
 # this: no attach, port-forward, ephemeral containers or logs, no patch or
-# update of a pod, no read, list, update or delete of a Secret, no ConfigMap,
-# and no watch or patch of a claim. RBAC cannot narrow these to the box pods:
-# the admission policy crewlet-operator-box-pods holds every pod, Secret and
-# claim the engine creates to a box's shape, every pod it deletes to a box,
-# and every claim it changes or deletes to a box home.
+# update of a pod, no Secret, no ConfigMap, and no watch or patch of a claim.
+# RBAC cannot narrow these to the box pods: the admission policy
+# crewlet-operator-box-pods holds every pod and claim the engine creates to a
+# box's shape, every pod it deletes to a box, and every claim it changes or
+# deletes to a box home.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -19,16 +19,12 @@ rules:
 - apiGroups: [""]
   resources: [pods]
   verbs: [get, list, watch, create, delete]
-# The engine runs every command, read and write in a box over exec, which an
-# API server authorises as a create over WebSocket and SPDY alike.
+# The engine runs every command, read and write in a box over exec by
+# WebSocket: a GET, which an API server authorises as a get and, as it starts
+# a process, as a create too.
 - apiGroups: [""]
   resources: [pods/exec]
-  verbs: [create]
-# Each box's run environment, which goes with its pod: the engine writes it
-# and never reads it back.
-- apiGroups: [""]
-  resources: [secrets]
-  verbs: [create]
+  verbs: [get, create]
 # The box pods' resource metrics, which the engine lists to count each box's
 # CPU and memory.
 - apiGroups: [metrics.k8s.io]

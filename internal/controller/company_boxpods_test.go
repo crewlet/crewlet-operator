@@ -138,14 +138,11 @@ func boxPod(name string, created time.Time, phase corev1.PodPhase) *corev1.Pod {
 
 // TestABoxPodThatFinishedOrNeverStartedIsSwept: in the Company's namespace, a box
 // pod that finished more than a day ago (25 hours, not 23), or is still
-// Pending fifteen minutes after its creation, is deleted by its UID, and so is
-// the Secret of every box pod that finished more than ten minutes ago (11
-// minutes, not 9); a running pod, a younger one,
-// one being deleted, and a pod or Secret of other labels are left, and no
-// finalizer is touched.
+// Pending fifteen minutes after its creation, is deleted by its UID; a running
+// pod, a younger one, one being deleted, and a pod of other labels are left, and
+// no finalizer is touched.
 //
-// Mutation: sweep by creation time alone, sweep running pods, delete a
-// finished pod with its Secret, keep the Secret to the pod's day, delete a pod
+// Mutation: sweep by creation time alone, sweep running pods, delete a pod
 // already being deleted, or list without the box labels, and this fails.
 func TestABoxPodThatFinishedOrNeverStartedIsSwept(t *testing.T) {
 	t.Parallel()
@@ -178,7 +175,7 @@ func TestABoxPodThatFinishedOrNeverStartedIsSwept(t *testing.T) {
 
 	pods := []*corev1.Pod{finishedLongAgo, finishedYesterday, finishedLately, finishedJustNow, failedUnstarted,
 		pendingLong, pendingLately, running, deleting, other}
-	objects := make([]client.Object, 0, 2*len(pods)+1)
+	objects := make([]client.Object, 0, len(pods))
 	for _, pod := range pods {
 		// The other labels' pod is as old as an expired one: only the
 		// sweep's selector keeps it.
@@ -186,20 +183,8 @@ func TestABoxPodThatFinishedOrNeverStartedIsSwept(t *testing.T) {
 			[]string{"finished-long-ago", "failed-unstarted", "pending-long", foreign}, pod.Name) {
 			t.Errorf("box pod %s expired = %v", pod.Name, boxPodExpired(pod, now))
 		}
-		secret := &corev1.Secret{
-			Namespace: boxPodsTestNamespace, Name: pod.Name, UID: types.UID("secret-" + pod.Name), Labels: pod.Labels,
-			OwnerReferences: []metav1.OwnerReference{{APIVersion: "v1", Kind: "Pod", Name: pod.Name, UID: pod.UID}},
-		}
-		objects = append(objects, pod, secret)
+		objects = append(objects, pod)
 	}
-	// A Secret of other labels that a finished box pod owns is not the
-	// engine's box Secret.
-	const notABoxSecret = "not-a-box-secret"
-	objects = append(objects, &corev1.Secret{
-		Namespace: boxPodsTestNamespace, Name: notABoxSecret, UID: "secret-" + notABoxSecret,
-		OwnerReferences: []metav1.OwnerReference{{APIVersion: "v1", Kind: "Pod", Name: finishedLately.Name,
-			UID: finishedLately.UID}},
-	})
 	cluster := fakeClient().WithObjects(objects...).Build()
 	r := &CompanyReconciler{Client: cluster, APIReader: cluster, Clock: func() time.Time { return now }}
 	if err := r.sweepBoxPods(context.Background(), boxPodsTestNamespace, true); err != nil {
@@ -221,26 +206,11 @@ func TestABoxPodThatFinishedOrNeverStartedIsSwept(t *testing.T) {
 		"pending-lately", "running"}; !slices.Equal(names, want) {
 		t.Errorf("after the sweep the namespace holds the pods %v, want %v", names, want)
 	}
-	secrets := &corev1.SecretList{}
-	if err := cluster.List(context.Background(), secrets, client.InNamespace(boxPodsTestNamespace)); err != nil {
-		t.Fatal(err)
-	}
-	names = names[:0]
-	for _, secret := range secrets.Items {
-		names = append(names, secret.Name)
-	}
-	slices.Sort(names)
-	// The fake client collects no garbage: the Secret of a Pending pod the
-	// sweep deleted goes with its pod in a cluster.
-	if want := []string{"finished-just-now", foreign, notABoxSecret, "pending-lately", "pending-long",
-		"running"}; !slices.Equal(names, want) {
-		t.Errorf("after the sweep the namespace holds the Secrets %v, want %v", names, want)
-	}
 }
 
 // TestTheBoxEngineRoleGrantsTheContractAlone holds the engine's ClusterRole
-// to the contract (Crewlet's kubernetes cell: pods, exec into them, its
-// per-run Secrets, the pods' metrics, the namespace's quotas, which it only
+// to the contract (Crewlet's kubernetes cell: pods, exec into them, the
+// pods' metrics, the namespace's quotas, which it only
 // lists, and its kept homes' claims, which it never watches or patches), and
 // the RoleBinding to one subject: the company's engine ServiceAccount, bound
 // in the Company's own namespace alone, owned by the Company.
@@ -260,8 +230,7 @@ func TestTheBoxEngineRoleGrantsTheContractAlone(t *testing.T) {
 	const get, list, create, del = "get", "list", "create", "delete"
 	want := []rbacv1.PolicyRule{
 		{APIGroups: []string{""}, Resources: []string{"pods"}, Verbs: []string{get, list, "watch", create, del}},
-		{APIGroups: []string{""}, Resources: []string{"pods/exec"}, Verbs: []string{create}},
-		{APIGroups: []string{""}, Resources: []string{"secrets"}, Verbs: []string{create}},
+		{APIGroups: []string{""}, Resources: []string{"pods/exec"}, Verbs: []string{get, create}},
 		{APIGroups: []string{"metrics.k8s.io"}, Resources: []string{"pods"}, Verbs: []string{list}},
 		{APIGroups: []string{""}, Resources: []string{"resourcequotas"}, Verbs: []string{list}},
 		{APIGroups: []string{""}, Resources: []string{"persistentvolumeclaims"},
@@ -355,8 +324,8 @@ func TestRemovingSaysWhatHoldsWhatIsLeft(t *testing.T) {
 		{"a pod a finalizer holds", []boxLeft{held}, boxPodsResync,
 			[]string{"Pod box-b (held by meter.example.com/usage)", "an administrator removes it"}, []string{"force-deletes"}},
 		{"both", []boxLeft{lost, held}, boxPodsResync, []string{"force-deletes it", "an administrator removes it"}, nil},
-		{"one not yet deleting", []boxLeft{held, {name: "Secret box-c"}}, boxPodsWithdrawPoll,
-			[]string{"Secret box-c."}, []string{"an administrator"}},
+		{"one not yet deleting", []boxLeft{held, {name: "Pod box-c"}}, boxPodsWithdrawPoll,
+			[]string{"Pod box-c."}, []string{"an administrator"}},
 	} {
 		got := removing(lead, tc.left, boxPodsTestNow)
 		if got.again != tc.again {

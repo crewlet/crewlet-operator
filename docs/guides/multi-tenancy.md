@@ -190,11 +190,11 @@ fixed, so one Company of a namespace may run box pods: a second reports
 `RuntimeReady=False` and `BoxesOpen=False` with `BoxEngineNotBound`, naming
 the Company that holds them.
 
-The engine's token, which code in an engine pod can read, may read every
-Secret of its namespace, since a box's Secret is named only when the engine
-makes it. In a namespace that holds one Company and nothing else, those are
-the Company's own Secrets, which the engine pod's code reaches anyway
-through the keyring and the secret store it holds. So run each Company that
+The engine's token, which code in an engine pod can read, reads no Secret,
+but it may start and delete pods of its namespace, run commands in them, and
+change and delete its claims. Admission holds it to the Company's boxes and
+their homes, and a namespace that holds one Company and nothing else leaves
+it nothing of anyone else's to reach. So run each Company that
 runs box pods in a namespace of its own, and keep the platform's Secrets
 and other workloads out of it
 ([The engine's account and its rights](../reference/box-pods.md#the-engines-account-and-its-rights)).
@@ -489,16 +489,15 @@ still be rewritten in the secret store and picked up with a reload.
 Under a class that sets `spec.boxPods`, the engine pod also holds an API
 server token, scoped to the Company's namespace, that the tenant's code can
 read as well. It may create, read and delete pods there, exec into its box
-pods alone, create the Secrets they mount, and read the company's ceilings,
-and nothing else: no Secret read, no command in the engine's own pods, no
+pods alone, and read the company's ceilings,
+and nothing else: no Secret created or read, no command in the engine's own pods, no
 node, no binding, no ephemeral container, no other namespace. The operator's `crewlet-operator-box-pods` policy holds every pod
 the engine creates to the shape the class gives a box pod: the class's
 image, RuntimeClass, node selector, tolerations, size, finalizers and run
 time, the namespace's `default` ServiceAccount with no token mounted,
-`emptyDir` volumes and the box's own Secret only, no environment from a
+`emptyDir` volumes and no Secret, no environment from a
 Secret or a ConfigMap, the restricted Pod Security level and none of the
-node's namespaces; every Secret it creates to a box's; and every pod it
-deletes to a box. A tenant holding the token can still start boxes of that
+node's namespaces, and every pod it deletes to a box. A tenant holding the token can still start boxes of that
 shape, up to the box pods' quota, run commands in the boxes, reading each
 run's environment and credentials, and delete the boxes, its other agents'
 included. The

@@ -10,9 +10,9 @@
 #   (a) a box inside the quota and the admission rules runs, and is given its
 #       disk;
 #   (b) a box past spec.boxLimit, or past its lease, is refused with a reason;
-#   (c) a box pod that asks for a privileged or host setting, mounts another
-#       Secret or takes its environment, and a Secret that is not a box's,
-#       are refused by admission, as the engine's own identity;
+#   (c) a box pod that asks for a privileged or host setting, mounts a
+#       Secret or takes its environment is refused by admission, as the
+#       engine's own identity, which may make no Secret at all;
 #   (d) the engine's usage counting reports the boxes on the Company;
 #   (e) the class keeps each conversation's home on a claim of kind's
 #       default class (local-path, WaitForFirstConsumer, Delete): the box's
@@ -104,7 +104,7 @@ dump() {
   k -n "$tenants" get company "$company" -o jsonpath='{range .status.conditions[*]}{.type}={.status} {.reason}: {.message}{"\n"}{end}' 2>&1 | show
   k get pods -A -o wide 2>&1 | show
   k -n "$tenants" get events --sort-by=.lastTimestamp 2>&1 | tail -20 | show
-  tail -60 "$engine_log" | cut -c1-400 | show
+  tail -60 "$engine_log" | show
   k -n "$manager_ns" logs deploy/crewlet-operator-controller-manager --tail=40 2>&1 | show
 }
 
@@ -324,11 +324,11 @@ else
   bad "the engine's account and token: $token_volume"
 fi
 can() { k auth can-i "${as_engine[@]}" "$@" 2>/dev/null; }
-rights="$(can create pods -n "$tenants") $(can create pods -n default) $(can create pods --subresource=exec -n "$tenants") $(can create pods --subresource=exec -n default) $(can patch pods -n "$tenants") $(can get secrets -n "$tenants")"
-if [ "$rights" = "yes no yes no no no" ]; then
-  ok "the engine may create and exec into pods in $tenants alone, and may not patch them or read a Secret"
+rights="$(can create pods -n "$tenants") $(can create pods -n default) $(can get pods --subresource=exec -n "$tenants") $(can create pods --subresource=exec -n "$tenants") $(can get pods --subresource=exec -n default) $(can create pods --subresource=exec -n default) $(can patch pods -n "$tenants") $(can get secrets -n "$tenants") $(can create secrets -n "$tenants")"
+if [ "$rights" = "yes no yes yes no no no no no" ]; then
+  ok "the engine may create and exec into pods in $tenants alone, and may not patch them, or read or create a Secret"
 else
-  bad "the engine's rights (create here, create elsewhere, exec here, exec elsewhere, patch, read a Secret): $rights"
+  bad "the engine's rights (create here, create elsewhere, exec here as a get and as a create, elsewhere likewise, patch, read a Secret, create one): $rights"
 fi
 quota_rights="$(can list resourcequotas -n "$tenants") $(can update resourcequotas -n "$tenants") $(can list resourcequotas -n default)"
 if [ "$quota_rights" = "yes no no" ]; then
@@ -421,6 +421,14 @@ if within 240 ready_box; then
   else
     bad "its shape differs from the class's"
   fi
+  # The run's environment rides the engine's exec: no Secret is made for a
+  # box, and the pod got ready without one.
+  if jq -e 'any(.spec.volumes[]; .secret or .projected) | not' "$work/box.json" >/dev/null &&
+    made="$(k -n "$tenants" get secrets -l app.kubernetes.io/component=box -o name)" && [ -z "$made" ]; then
+    ok "it got ready with no Secret, and the engine made none"
+  else
+    bad "a Secret of the box's: ${made:-$(jq -c '.spec.volumes' "$work/box.json")}"
+  fi
   # The engine drives the box over exec: its container only sleeps out the
   # deadline, and serves nothing.
   if jq -e '.spec.containers[0] | .command == ["sleep", "600"] and .env == [{"name": "HOME", "value": "/home/user"}] and
@@ -505,12 +513,9 @@ say "(c) A box pod with a privileged or host setting is refused, as the engine's
 if [ -s "$work/box.json" ]; then
   # The engine's own box pod, without what the API server filled in, under a
   # new name; each case changes one thing and is created as a server dry run.
-  # Its own Secret is renamed with it: admission takes a box pod's Secret only
-  # under the pod's own name, so the copy would be refused for that alone.
-  jq '.metadata.name as $was | del(.status, .metadata.uid, .metadata.resourceVersion, .metadata.creationTimestamp,
+  jq 'del(.status, .metadata.uid, .metadata.resourceVersion, .metadata.creationTimestamp,
       .metadata.managedFields, .metadata.generation, .metadata.namespace, .metadata.deletionTimestamp,
-      .metadata.deletionGracePeriodSeconds, .spec.nodeName, .spec.priority, .spec.preemptionPolicy) | .metadata.name = "box-000000000000"
-      | .spec.volumes |= (. // [] | map(if .secret.secretName == $was then .secret.secretName = "box-000000000000" else . end))' \
+      .metadata.deletionGracePeriodSeconds, .spec.nodeName, .spec.priority, .spec.preemptionPolicy) | .metadata.name = "box-000000000000"' \
     "$work/box.json" >"$work/base.json"
   try() { # patch: create the patched pod as the engine, as a server dry run
     jq --arg node "$node" "$1" "$work/base.json" | k "${as_engine[@]}" -n "$tenants" create --dry-run=server -f - 2>&1
@@ -532,7 +537,7 @@ if [ -s "$work/box.json" ]; then
    "patch": ".spec.hostNetwork = true"},
   {"what": "the node's process namespace", "refusal": "hostPID",
    "patch": ".spec.hostPID = true | .spec.shareProcessNamespace = false"},
-  {"what": "a host path", "refusal": "hostPath|the Secret of its own name alone",
+  {"what": "a host path", "refusal": "hostPath|emptyDir volumes alone",
    "patch": ".spec.volumes += [{\"name\": \"host\", \"hostPath\": {\"path\": \"/\"}}] | .spec.containers[0].volumeMounts += [{\"name\": \"host\", \"mountPath\": \"/host\"}]"},
   {"what": "a node of its choosing", "refusal": "names no node",
    "patch": ".spec.nodeName = $node"},
@@ -540,8 +545,8 @@ if [ -s "$work/box.json" ]; then
    "patch": ".spec.priorityClassName = \"system-node-critical\""},
   {"what": "a ServiceAccount token", "refusal": "automountServiceAccountToken false",
    "patch": ".spec.automountServiceAccountToken = true"},
-  {"what": "another Secret of the namespace mounted", "refusal": "the Secret of its own name alone",
-   "patch": ".spec.volumes = [.spec.volumes[] | if .secret then .secret.secretName = \"model-key\" else . end]"},
+  {"what": "a Secret of the namespace mounted", "refusal": "emptyDir volumes alone",
+   "patch": ".spec.volumes += [{\"name\": \"mounted\", \"secret\": {\"secretName\": \"model-key\"}}]"},
   {"what": "a Secret's environment", "refusal": "no environment from a Secret",
    "patch": ".spec.containers[0].envFrom = [{\"secretRef\": {\"name\": \"model-key\"}}]"},
   {"what": "a pod without the box labels", "refusal": "is a box pod",
@@ -563,15 +568,6 @@ EOF
       bad "$what: $out"
     fi
   done < <(jq -c '.[]' "$work/cases.json")
-  if out="$(k "${as_engine[@]}" -n "$tenants" create secret generic engine-made --from-literal=key=value \
-    --dry-run=server 2>&1)"; then
-    bad "a Secret that is not a box's: admitted"
-  elif grep -q "is a box's" <<<"$out"; then
-    ok "a Secret that is not a box's is refused"
-    sed -E 's/^Error from server \([A-Za-z]+\): //' <<<"$out" | show
-  else
-    bad "a Secret that is not a box's: $out"
-  fi
 else
   bad "no box pod of the engine's to vary: (a) found none"
 fi
@@ -764,7 +760,6 @@ k -n "$tenants" delete company "$company" --wait=false >/dev/null
 left() { # what is left of the Company, its boxes and their guards
   {
     k -n "$tenants" get pods -l app.kubernetes.io/component=box -o name
-    k -n "$tenants" get secrets -l app.kubernetes.io/component=box -o name
     k -n "$tenants" get pvc -l app.kubernetes.io/component=home -o name
     k -n "$tenants" get rolebinding,configmap,resourcequota,networkpolicy -o name |
       grep -E '/crewlet-(box-engine|box-shape|boxes|box-homes)$'
@@ -773,7 +768,7 @@ left() { # what is left of the Company, its boxes and their guards
 }
 withdrawn() { [ -z "$(left)" ]; }
 if within 300 withdrawn; then
-  ok "the Company, its box pods, their Secrets and homes, and their guards are gone"
+  ok "the Company, its box pods, their homes and their guards are gone"
 else
   bad "still there: $(left | paste -sd' ')"
 fi

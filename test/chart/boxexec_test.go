@@ -23,8 +23,8 @@ const ruleExec = "a company's engine execs into its box pods alone"
 const noHost = "does not have a host assigned"
 
 // execAs asks the API server to run a command in pod's box container as user,
-// or as the cluster's administrator where user is "", the way the engine's
-// SPDY fallback does (a POST of pods/exec), and returns its answer.
+// or as the cluster's administrator where user is "", by the request the
+// engine's WebSocket opens with (a GET of pods/exec), and returns its answer.
 func execAs(t *testing.T, user, ns, pod string) error {
 	t.Helper()
 	config := rest.CopyConfig(cfg)
@@ -35,7 +35,7 @@ func execAs(t *testing.T, user, ns, pod string) error {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return clients.CoreV1().RESTClient().Post().Namespace(ns).Resource("pods").Name(pod).SubResource("exec").
+	return clients.CoreV1().RESTClient().Get().Namespace(ns).Resource("pods").Name(pod).SubResource("exec").
 		VersionedParams(&corev1.PodExecOptions{Container: "box", Command: []string{"true"}, Stdout: true},
 			clientgoscheme.ParameterCodec).
 		Do(ctx).Error()
@@ -85,10 +85,7 @@ func TestTheEngineExecsIntoItsBoxesAlone(t *testing.T) {
 	boxShapeIn(t, as(t, managerUser), ns, class)
 	engine := bindBoxEngine(t, ns)
 	box := awaitDisk(t, engine, enginePod(ns, boxName, class))
-	data := enginePod(ns, "acme-data-0", class, func(p *corev1.Pod) {
-		p.Labels = nil
-		p.Spec.Volumes[0].Secret.SecretName = keyringSecret
-	})
+	data := enginePod(ns, "acme-data-0", class, func(p *corev1.Pod) { p.Labels = nil })
 	if err := admin.Create(ctx, data); err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +103,7 @@ func TestTheEngineExecsIntoItsBoxesAlone(t *testing.T) {
 	t.Run("lets another ServiceAccount granted exec into a pod that is no box", func(t *testing.T) {
 		const ops = "acme-ops"
 		role := &rbacv1.Role{Namespace: ns, Name: ops, Rules: []rbacv1.PolicyRule{{
-			APIGroups: []string{""}, Resources: []string{"pods/exec"}, Verbs: []string{verbCreate},
+			APIGroups: []string{""}, Resources: []string{"pods/exec"}, Verbs: []string{verbGet, verbCreate},
 		}}}
 		binding := &rbacv1.RoleBinding{
 			Namespace: ns, Name: ops,

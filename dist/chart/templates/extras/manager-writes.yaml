@@ -106,9 +106,8 @@ spec:
   - expression: request.operation == 'CREATE' || variables.wasManaged || (request.resource.resource
       == 'secrets' && request.operation == 'UPDATE' && object.?data.orValue({}) ==
       oldObject.?data.orValue({}) && object.?type == oldObject.?type) || (request.operation
-      == 'DELETE' && request.resource.resource in ['pods', 'secrets'] && variables.box)
-      || (request.operation == 'DELETE' && request.resource.resource == 'persistentvolumeclaims'
-      && variables.home)
+      == 'DELETE' && request.resource.resource == 'pods' && variables.box) || (request.operation
+      == 'DELETE' && request.resource.resource == 'persistentvolumeclaims' && variables.home)
     messageExpression: 'request.resource.resource + '' '' + request.namespace + ''/''
       + request.name + '': the operator changes or deletes only objects labelled app.kubernetes.io/managed-by=crewlet-operator'''
   - expression: request.resource.resource != 'secrets' || request.operation == 'DELETE'

@@ -49,8 +49,8 @@ const (
 	// engine states none.
 	BoxShapeDiskRequest = "diskRequest"
 	BoxShapeDiskLimit   = "diskLimit"
-	// BoxShapeEngine is the engine's ServiceAccount, whose every pod and
-	// Secret in the namespace must be a box's.
+	// BoxShapeEngine is the engine's ServiceAccount, whose every pod in
+	// the namespace must be a box's.
 	BoxShapeEngine = "engineServiceAccount"
 	// BoxShapeHomeClass and BoxShapeHomeSize are the StorageClass of every
 	// home claim the engine creates and the most storage, in bytes, it may

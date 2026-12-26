@@ -532,9 +532,12 @@ var _ = Describe("A Company's box pods", func() {
 		c := company(class.Name)
 		reconciled(c)
 		pod := boxPodIn(class)
-		Expect(k8sClient.Create(ctx, &corev1.Secret{Namespace: namespace, Name: pod.Name, Labels: pod.Labels})).To(Succeed())
-		unlabelled := &corev1.Secret{Namespace: namespace, Name: "someone-elses"}
-		Expect(k8sClient.Create(ctx, unlabelled)).To(Succeed())
+		// The engine makes no Secret, so one of a box's labels is somebody else's.
+		secrets := []*corev1.Secret{{Namespace: namespace, Name: pod.Name, Labels: pod.Labels},
+			{Namespace: namespace, Name: "someone-elses"}}
+		for _, secret := range secrets {
+			Expect(k8sClient.Create(ctx, secret)).To(Succeed())
+		}
 
 		updateLive(class, func(class *crewletaiv1alpha1.EngineClass) { class.Spec.BoxPods = crewletaiv1alpha1.BoxPodsSettings{} })
 		got := reconciled(c)
@@ -544,12 +547,14 @@ var _ = Describe("A Company's box pods", func() {
 		}{
 			{BoxEngineRole, &rbacv1.RoleBinding{}}, {boxShapeName, &corev1.ConfigMap{}},
 			{boxesQuotaName, &corev1.ResourceQuota{}}, {boxesPolicyName, &networkingv1.NetworkPolicy{}},
-			{pod.Name, &corev1.Pod{}}, {pod.Name, &corev1.Secret{}},
+			{pod.Name, &corev1.Pod{}},
 		} {
 			err := k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: gone.name}, gone.obj)
 			Expect(apierrors.IsNotFound(err)).To(BeTrue(), "%T %s is still there", gone.obj, gone.name)
 		}
-		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(unlabelled), unlabelled)).To(Succeed(), "a Secret the engine did not make was removed")
+		for _, secret := range secrets {
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(secret), secret)).To(Succeed(), "Secret %s was removed", secret.Name)
+		}
 		Expect(meta.FindStatusCondition(got.Status.Conditions, crewletaiv1alpha1.ConditionBoxesOpen)).To(BeNil())
 	})
 

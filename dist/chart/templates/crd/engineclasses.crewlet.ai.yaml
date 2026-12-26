@@ -514,9 +514,8 @@ spec:
                 description: |-
                   boxPods has each company's engine start its executor boxes as pods in
                   the Company's own namespace, instead of on the engine pods: the
-                  operator grants the engine the box pods and their per-run Secrets
-                  there, and an admission policy holds every box pod to the class's
-                  shape (ADR-0016, docs/reference/box-pods.md). One Company of a
+                  operator grants the engine the box pods there, and an admission
+                  policy holds every box pod to the class's shape (ADR-0016, docs/reference/box-pods.md). One Company of a
                   namespace may run box pods. Unset, boxes run in the engine pod.
                 properties:
                   apiServer:

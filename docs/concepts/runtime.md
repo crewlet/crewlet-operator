@@ -1875,16 +1875,15 @@ are fixed, so one Company of a namespace may run box pods; a second reports
   and size and the engine's ServiceAccount) into the ConfigMap
   `crewlet-box-shape`, first, which the admission policy
   `crewlet-operator-box-pods` reads to refuse any pod the engine creates, or
-  any pod with the box labels, that does not take it, any Secret the engine
-  creates that is not a box's, any claim it makes, changes or deletes that
-  is not a box home's, and any exec of
-  the engine's into a pod not named as a box: the engine's token, which code
+  any pod with the box labels, that does not take it, any claim it makes,
+  changes or deletes that is not a box home's, and any exec of the engine's
+  into a pod not named as a box: the engine's token, which code
   in an engine pod can read, starts nothing else and runs no command in the
   engine's own pods. The
   policy `crewlet-operator-box-disk` gives every box pod its disk from it.
 - **Rights.** Once the other guards are in place it binds the ClusterRole
-  `crewlet-box-engine` (pods, exec into them, the creation of their
-  per-run Secrets, their homes' claims and a list of the quotas) to the
+  `crewlet-box-engine` (pods, exec into them, their homes' claims and
+  a list of the quotas) to the
   engine's ServiceAccount with the RoleBinding `crewlet-box-engine`. The
   manager needs the box pods rights for it, which the chart's
   `boxPods.enabled` and `config/box-pods` install
@@ -1926,9 +1925,8 @@ are fixed, so one Company of a namespace may run box pods; a second reports
   [notice](https://github.com/crewlet/crewlet/blob/main/docs/guides/operate.md#notices)
   on the engine's limits record, through the operate routes, and removes it
   once the quota opens; `BoxesOpen` says whether they are told.
-- **Sweep.** It deletes what an engine that was away left: the Secret of a
-  box pod that finished more than ten minutes ago, the pod a day after it
-  finished, so the engine can still count it, and a pod still pending fifteen
+- **Sweep.** It deletes what an engine that was away left: a box pod a day after
+  it finished, so the engine can still count it, and a pod still pending fifteen
   minutes after its creation.
 
 The engine's token creates and deletes pods in the Company's namespace, and
@@ -1937,10 +1935,10 @@ its own with nothing else in it
 ([The engine's account and its rights](../reference/box-pods.md#the-engines-account-and-its-rights)).
 
 When the class stops setting `boxPods`, the operator withdraws the grant and
-deletes the box pods, their Secrets, its notice and its guards, the shape
-last; when the Company is deleted it deletes the box pods and their Secrets
-once the engine has stopped, and keeps the Company until no box pod is left. Neither ever removes a finalizer: an
-object a finalizer holds stays until the finalizer's owner releases it
+deletes the box pods, its notice and its guards, the shape last; when the
+Company is deleted it deletes the box pods once the engine has stopped, and
+keeps the Company until no box pod is left. Neither ever removes a
+finalizer: an object a finalizer holds stays until the finalizer's owner releases it
 (`BoxesOpen=False`, `BoxPodsNotWithdrawn`). Every name, label and verb the
 engine and admission rely on is in [Box pods](../reference/box-pods.md).
 
