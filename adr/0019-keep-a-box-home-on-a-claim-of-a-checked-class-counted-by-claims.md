@@ -34,7 +34,7 @@ StorageClasses, so it takes the class it is told on trust.
 
 Under [ADR-0016](0016-run-box-pods-in-the-companys-own-namespace.md) the
 engine's token, which anything in an engine pod can read, already creates
-pods and Secrets that only admission holds to a box. Claim rights are wider:
+pods that only admission holds to a box. Claim rights are wider:
 an update can give any claim of the namespace an owner, and the garbage
 collector then deletes it, the Company's data claim included. A
 StorageClass that binds early places a home where its box may not run, and

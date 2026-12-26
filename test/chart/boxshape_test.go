@@ -16,6 +16,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	nodev1 "k8s.io/api/node/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -26,7 +27,7 @@ import (
 	"github.com/crewlet/crewlet-operator/internal/render"
 )
 
-// The policies that hold every pod and Secret a company's engine creates to
+// The policies that hold every pod a company's engine creates to
 // its class's box shape, and give every box pod its disk, as the chart names
 // them for release crewlet-operator and config/box-pods names them, and what
 // the first says of each rule.
@@ -44,7 +45,7 @@ const (
 	ruleFinalizers   = "a box pod carries no finalizers"
 	ruleImage        = "every container of a box pod, init containers included, runs the class's image"
 	ruleAccount      = "a box pod runs as its namespace's default ServiceAccount"
-	ruleVolumes      = "a box pod's volumes are emptyDir volumes, the Secret of its own name alone, and as its home"
+	ruleVolumes      = "a box pod's volumes are emptyDir volumes alone, and as its home"
 	ruleEnv          = "a box pod takes no environment from a Secret, a ConfigMap or a file"
 	ruleHost         = "a box pod shares none of the node's namespaces"
 	rulePrivileged   = "a box pod's containers are not privileged and may not escalate"
@@ -56,7 +57,6 @@ const (
 	ruleAffinity     = "a box pod sets no pod affinity or anti-affinity"
 	ruleLimits       = "every container of a box pod is limited within the class's ceiling"
 	ruleDeletes      = "a company's engine deletes box pods alone"
-	ruleSecret       = "a Secret a company's engine creates is a box's"
 )
 
 // The kind of an admission policy, validating or mutating.
@@ -79,12 +79,8 @@ const (
 	boxRunSeconds     = 3600
 )
 
-// What the engine names in a box pod: the crewlet.ai/box-for of a run's box,
-// and the volume its Secret is mounted from.
-const (
-	boxForRun = "run"
-	runVolume = "run"
-)
+// boxForRun is the crewlet.ai/box-for the engine gives a run's box.
+const boxForRun = "run"
 
 // The box a spec makes, another of the engine's names, a Secret of the
 // company's that no box may mount, and the case of a name the engine does
@@ -128,7 +124,7 @@ func boxClass(runtimeClass string) *crewletv1alpha1.EngineClass {
 // mutate makes it what a subverted engine, or anyone else, would ask for.
 func enginePod(ns, name string, class *crewletv1alpha1.EngineClass, mutate ...func(*corev1.Pod)) *corev1.Pod {
 	s := &class.Spec.BoxPods
-	user, deadline, grace, mode := int64(10001), int64(s.MaxRunSeconds), int64(10), int32(0o440)
+	user, deadline, grace := int64(10001), int64(s.MaxRunSeconds), int64(10)
 	const home = "/home/user"
 	tolerations := make([]corev1.Toleration, 0, len(s.Tolerations))
 	for _, t := range s.Tolerations {
@@ -169,16 +165,12 @@ func enginePod(ns, name string, class *crewletv1alpha1.EngineClass, mutate ...fu
 					Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}},
 				},
 				VolumeMounts: []corev1.VolumeMount{
-					{Name: runVolume, MountPath: "/run/crewlet/box", ReadOnly: true},
 					{Name: "home", MountPath: home},
 					{Name: "tmp", MountPath: "/tmp"},
 					{Name: "state", MountPath: "/var/lib/crewlet"},
 				},
 			}},
-			Volumes: []corev1.Volume{
-				{Name: runVolume, Secret: &corev1.SecretVolumeSource{SecretName: name, DefaultMode: &mode}},
-				empty("home"), empty("tmp"), empty("state"),
-			},
+			Volumes: []corev1.Volume{empty("home"), empty("tmp"), empty("state")},
 		},
 	}
 	for _, m := range mutate {
@@ -187,21 +179,9 @@ func enginePod(ns, name string, class *crewletv1alpha1.EngineClass, mutate ...fu
 	return p
 }
 
-// engineSecret is the Secret the engine makes for its box pod, as
-// (*KubeBoxes).start writes it: named as the pod, labelled as it, Opaque,
-// immutable and owned by it; mutate makes it what a subverted engine would
-// ask for.
-func engineSecret(pod *corev1.Pod, mutate ...func(*corev1.Secret)) *corev1.Secret {
-	s := &corev1.Secret{
-		Namespace: pod.Namespace, Name: pod.Name, Labels: maps.Clone(pod.Labels),
-		OwnerReferences: []metav1.OwnerReference{{APIVersion: "v1", Kind: "Pod", Name: pod.Name, UID: pod.UID}},
-		Type:            corev1.SecretTypeOpaque, Immutable: new(true),
-		Data: map[string][]byte{"run": []byte("run-token")},
-	}
-	for _, m := range mutate {
-		m(s)
-	}
-	return s
+// secretVolume is a pod's volume of the Secret name, which no box may have.
+func secretVolume(name string) corev1.Volume {
+	return corev1.Volume{Name: "mounted", Secret: &corev1.SecretVolumeSource{SecretName: name}}
 }
 
 // runtimeClass creates, as the cluster's administrator, the RuntimeClass
@@ -392,10 +372,7 @@ func TestBoxPodsTakeTheClassShape(t *testing.T) {
 		mutate func(*corev1.Pod)
 		want   string
 	}{
-		caseAnotherName: {func(p *corev1.Pod) {
-			p.Name = "worker"
-			p.Spec.Volumes[0].Secret.SecretName = p.Name
-		}, ruleBoxName},
+		caseAnotherName:              {func(p *corev1.Pod) { p.Name = "worker" }, ruleBoxName},
 		"under another RuntimeClass": {func(p *corev1.Pod) { p.Spec.RuntimeClassName = nil }, ruleRuntimeClass},
 		"on a node of its choosing":  {func(p *corev1.Pod) { p.Spec.NodeName = "node-1" }, ruleNodeName},
 		"off the class's nodes":      {func(p *corev1.Pod) { p.Spec.NodeSelector = nil }, ruleNodeSelector},
@@ -462,12 +439,11 @@ func TestBoxPodsTakeTheClassShape(t *testing.T) {
 				}}},
 			})
 		}, ruleVolumes},
-		"with another Secret mounted": {func(p *corev1.Pod) {
-			p.Spec.Volumes = append(p.Spec.Volumes, corev1.Volume{Name: "mounted",
-				Secret: &corev1.SecretVolumeSource{SecretName: keyringSecret}})
+		"with a Secret mounted": {func(p *corev1.Pod) {
+			p.Spec.Volumes = append(p.Spec.Volumes, secretVolume(keyringSecret))
 		}, ruleVolumes},
-		"with another box's Secret mounted": {func(p *corev1.Pod) {
-			p.Spec.Volumes[0].Secret.SecretName = otherBoxName
+		"with a Secret of its own name mounted": {func(p *corev1.Pod) {
+			p.Spec.Volumes = append(p.Spec.Volumes, secretVolume(p.Name))
 		}, ruleVolumes},
 		"with a projected Secret": {func(p *corev1.Pod) {
 			p.Spec.Volumes = append(p.Spec.Volumes, corev1.Volume{Name: "mounted",
@@ -560,15 +536,14 @@ func TestBoxPodsTakeTheClassShape(t *testing.T) {
 	})
 }
 
-// TestTheEnginesPodsAndSecretsAreBoxes binds the box engine role to a
-// company's engine as the operator does and acts as the engine: its box pod
-// is given the class's disk and admitted, and so is the Secret it makes for
-// it; any other pod or Secret it creates is refused, and so is a delete of
-// a pod that is not a box.
+// TestTheEnginesPodsAreBoxes binds the box engine role to a company's engine as
+// the operator does and acts as the engine: its box pod is given the class's
+// disk and admitted; any other pod it creates is refused, every Secret, and a
+// delete of a pod that is not a box.
 //
 // Mutation: hold only pods with the box labels, as the policy did when the
 // boxes had a namespace of their own, and the engine runs any pod unlabelled.
-func TestTheEnginesPodsAndSecretsAreBoxes(t *testing.T) {
+func TestTheEnginesPodsAreBoxes(t *testing.T) {
 	ns := namespace(t, "bk-"+tenantName, nil).Name
 	runtimeClass(t, "bk-gvisor")
 	class := boxClass("bk-gvisor")
@@ -590,29 +565,6 @@ func TestTheEnginesPodsAndSecretsAreBoxes(t *testing.T) {
 			}
 		}
 	})
-	t.Run("admits the engine's Secret for its box pod", func(t *testing.T) {
-		expect(t, engine.Create(ctx, engineSecret(created)), "")
-	})
-	for name, mutate := range map[string]func(*corev1.Secret){
-		caseAnotherName:   func(s *corev1.Secret) { s.Name = keyringSecret },
-		"unlabelled":      func(s *corev1.Secret) { s.Labels = nil },
-		"of another type": func(s *corev1.Secret) { s.Type = "example.com/token" },
-		"that is mutable": func(s *corev1.Secret) { s.Immutable = nil },
-		"owned by nothing": func(s *corev1.Secret) {
-			s.OwnerReferences = nil
-		},
-		"owned by another pod": func(s *corev1.Secret) {
-			s.Name = otherBoxName
-		},
-		"owned by something besides its pod": func(s *corev1.Secret) {
-			s.OwnerReferences = append(s.OwnerReferences, metav1.OwnerReference{
-				APIVersion: "v1", Kind: "ConfigMap", Name: render.BoxShapeName, UID: created.UID})
-		},
-	} {
-		t.Run("refuses the engine a Secret "+name, func(t *testing.T) {
-			expect(t, engine.Create(ctx, engineSecret(created, mutate)), ruleSecret)
-		})
-	}
 	for name, c := range map[string]struct {
 		mutate func(*corev1.Pod)
 		want   string
@@ -621,12 +573,9 @@ func TestTheEnginesPodsAndSecretsAreBoxes(t *testing.T) {
 			delete(p.Labels, labelManagedBy)
 			delete(p.Labels, labelComponent)
 		}, ruleBoxLabels},
-		caseAnotherName: {func(p *corev1.Pod) {
-			p.Name = "acme-data-1"
-			p.Spec.Volumes[0].Secret.SecretName = p.Name
-		}, ruleBoxName},
-		"that mounts another Secret": {func(p *corev1.Pod) {
-			p.Spec.Volumes[0].Secret.SecretName = keyringSecret
+		caseAnotherName: {func(p *corev1.Pod) { p.Name = "acme-data-1" }, ruleBoxName},
+		"that mounts a Secret": {func(p *corev1.Pod) {
+			p.Spec.Volumes = append(p.Spec.Volumes, secretVolume(keyringSecret))
 		}, ruleVolumes},
 		"with a Secret's environment": {func(p *corev1.Pod) {
 			p.Spec.Containers[0].EnvFrom = []corev1.EnvFromSource{{SecretRef: &corev1.SecretEnvSource{Name: keyringSecret}}}
@@ -642,6 +591,14 @@ func TestTheEnginesPodsAndSecretsAreBoxes(t *testing.T) {
 			t.Fatal(err)
 		}
 		expect(t, engine.Delete(ctx, theirs), ruleDeletes)
+	})
+	t.Run("grants the engine no Secret, its box pod's name included", func(t *testing.T) {
+		for _, name := range []string{boxName, keyringSecret} {
+			if err := engine.Create(ctx, &corev1.Secret{Namespace: ns, Name: name}); !apierrors.IsForbidden(err) ||
+				!strings.Contains(err.Error(), "cannot create resource") {
+				t.Errorf("the engine's Secret %s: %v, want no right to create it", name, err)
+			}
+		}
 	})
 	t.Run("lets the engine delete its box pod", func(t *testing.T) {
 		expect(t, engine.Delete(ctx, created), "")

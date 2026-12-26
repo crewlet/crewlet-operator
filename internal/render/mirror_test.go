@@ -2990,7 +2990,7 @@ var mirrored = []mirror{
 			"maxRunSeconds with HOME=/home/user, no port and no readiness probe), node selector and tolerations, " +
 			"no finalizers, activeDeadlineSeconds of maxRunSeconds, a grace period of 10 seconds, no node name, " +
 			"priority class or affinity, automountServiceAccountToken false under the default ServiceAccount, and " +
-			"emptyDir and Secret volumes, with as its home volume, while the class keeps homes, the claim its " +
+			"emptyDir volumes, with as its home volume, while the class keeps homes, the claim its " +
 			"crewlet.ai/box-claim annotation names (and, where it took a kept home, a crewlet.ai/box-took " +
 			"annotation naming the turn that left it) and a crewlet.ai/box-seat-epoch annotation naming the epoch " +
 			"of its seat's lease, both of which the policy admits as any annotation, which is the shape the box " +
@@ -3009,11 +3009,10 @@ var mirrored = []mirror{
 	{
 		file: kubeGo, name: "(*KubeBoxes).start",
 		against: boxStart,
-		decides: "the engine creates a box's pod and then its Secret, named as the pod, labelled as it, Opaque, " +
-			"immutable and owned by the pod alone, which the box pods policy holds every Secret the engine " +
-			"creates to; a home it keeps it claims before the pod, makes the pod the claim's one owner, neither " +
+		decides: "the engine creates a box's pod and no Secret, which the box engine role lets it make none of; " +
+			"a home it keeps it claims before the pod, makes the pod the claim's one owner, neither " +
 			"controller nor blocking, names the epoch of its seat's lease on a claim it takes and ends every other " +
-			"pod on it before the Secret, and on a failed start disowns a taken claim its own pod owns or " +
+			"pod on it before it runs anything there, and on a failed start disowns a taken claim its own pod owns or " +
 			"deletes a new one, which the box engine role's pod and claim rights " +
 			"and the box pods policy's claim rules allow",
 		digest: "29cd83c66ae59504c19088eb19735191a06ce688b437be6b8ba19a140d3c4a2f",

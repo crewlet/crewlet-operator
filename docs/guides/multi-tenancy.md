@@ -190,11 +190,11 @@ fixed, so one Company of a namespace may run box pods: a second reports
 `RuntimeReady=False` and `BoxesOpen=False` with `BoxEngineNotBound`, naming
 the Company that holds them.
 
-The engine's token, which code in an engine pod can read, may read every
-Secret of its namespace, since a box's Secret is named only when the engine
-makes it. In a namespace that holds one Company and nothing else, those are
-the Company's own Secrets, which the engine pod's code reaches anyway
-through the keyring and the secret store it holds. So run each Company that
+The engine's token, which code in an engine pod can read, reads no Secret,
+but it may start and delete pods of its namespace, run commands in them, and
+change and delete its claims. Admission holds it to the Company's boxes and
+their homes, and a namespace that holds one Company and nothing else leaves
+it nothing of anyone else's to reach. So run each Company that
 runs box pods in a namespace of its own, and keep the platform's Secrets
 and other workloads out of it
 ([The engine's account and its rights](../reference/box-pods.md#the-engines-account-and-its-rights)).

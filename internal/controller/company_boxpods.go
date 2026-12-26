@@ -65,7 +65,7 @@ const (
 	componentBoxes = "boxes"
 	componentLabel = "app.kubernetes.io/component"
 
-	// The labels the engine sets on every box pod and Secret it creates.
+	// The labels the engine sets on every box pod it creates.
 	boxManagedBy = "crewlet"
 	boxComponent = "box"
 
@@ -83,12 +83,10 @@ const (
 	forbiddenRetry = time.Minute
 
 	// A finished box pod is removed this long after it finished, so an
-	// engine that was away can still count it from its record, and its
-	// Secret, which holds the run's environment, this long; one that never
+	// engine that was away can still count it from its record; one that never
 	// left Pending is removed this long after it was created.
-	boxFinishedTTL       = 24 * time.Hour
-	boxFinishedSecretTTL = 10 * time.Minute
-	boxPendingTTL        = 15 * time.Minute
+	boxFinishedTTL = 24 * time.Hour
+	boxPendingTTL  = 15 * time.Minute
 )
 
 // The token an engine pod of a class with box pods reaches the API server
@@ -135,8 +133,8 @@ func boxEngineURL(c *crewletaiv1alpha1.Company) string {
 	return fmt.Sprintf("http://%s.%s.svc:%d", engineServiceName(c), c.Namespace, render.PublicPort)
 }
 
-// boxLabels are the labels the engine sets on every box pod and Secret it
-// makes, and boxSelector selects them by.
+// boxLabels are the labels the engine sets on every box pod it makes, and
+// boxSelector selects them by.
 var (
 	boxLabels   = map[string]string{managedByLabel: boxManagedBy, componentLabel: boxComponent}
 	boxSelector = client.MatchingLabels(boxLabels)
@@ -444,7 +442,7 @@ type grantLeft struct {
 }
 
 // withdrawBoxEngine withdraws the engine's grant once its class has no box
-// pods, with the box pods and Secrets the engine made (removeBoxEngine), then
+// pods, with the box pods the engine made (removeBoxEngine), then
 // the operator's notice on the engine's limits record under class, and then
 // the other guards, the shape last. BoxesOpen and the shape are kept until a
 // fresh look finds nothing made under the grant left: without either there
@@ -456,7 +454,7 @@ func (r *CompanyReconciler) withdrawBoxEngine(
 		return grantLeft{}, nil
 	}
 	lead := fmt.Sprintf("The class has no box pods, so the operator removes what the Company's engine was granted "+
-		"and made in namespace %s (RoleBinding %s, its box pods, Secrets and home claims, and the box pods' guards) and its "+
+		"and made in namespace %s (RoleBinding %s, its box pods and home claims, and the box pods' guards) and its "+
 		"notice %s on the engine's limits record", c.Namespace, BoxEngineRole, boxesNoticeID)
 	left, err := r.removeBoxEngine(ctx, c, lead)
 	if err == nil && left.message == "" {
@@ -486,8 +484,7 @@ func (r *CompanyReconciler) withdrawBoxEngine(
 // releaseBoxes keeps a deleted Company until what its engine was granted and
 // made is gone, having removed it once the engine has stopped: a box pod
 // carries no owner reference to the Company, so the garbage collector would
-// leave it, and its Secret, running past the Company. It reports what is
-// left on BoxesOpen, and whether it keeps the Company. A Company whose
+// leave it running past the Company. It reports what is left on BoxesOpen, and whether it keeps the Company. A Company whose
 // namespace holds no shape of its own was never granted box pods: the shape
 // is written before the grant and removed only once nothing made under it
 // is left. The guards themselves go with the Company, by owner reference.
@@ -550,10 +547,10 @@ func (r *CompanyReconciler) keepDeleted(
 	return ctrl.Result{RequeueAfter: again}, nil
 }
 
-// removeBoxEngine deletes the engine's grant and the box pods and Secrets it
-// made, and says what a fresh look still finds,
-// after lead, which says why: zero once all is gone. A refusal of the
-// manager's rights is the caller's to report.
+// removeBoxEngine deletes the engine's grant and the box pods and home claims
+// it made, and says what a fresh look still finds, after lead, which says why:
+// zero once all is gone. A refusal of the manager's rights is the caller's to
+// report.
 func (r *CompanyReconciler) removeBoxEngine(ctx context.Context, c *crewletaiv1alpha1.Company, lead string) (grantLeft, error) {
 	left, err := r.boxPodsLeft(ctx, c, true)
 	if err == nil {
@@ -640,7 +637,7 @@ func (r *CompanyReconciler) deleteBoxObject(
 }
 
 // boxPodsLeft reads, from the API server, the Company's grant and every box
-// pod, Secret and home claim the engine made, deleting each where remove is
+// pod and home claim the engine made, deleting each where remove is
 // set (the grant first, so the engine makes nothing more), and names them. A
 // home claim has no owner once it is kept, so the garbage collector would
 // leave it, and its volume, past the grant. A
@@ -660,18 +657,6 @@ func (r *CompanyReconciler) boxPodsLeft(ctx context.Context, c *crewletaiv1alpha
 	}
 	for i := range pods.Items {
 		if err := drop("Pod", &pods.Items[i], pods.Items[i].Spec.NodeName); err != nil {
-			return nil, err
-		}
-	}
-	secrets := &metav1.PartialObjectMetadataList{}
-	secrets.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("SecretList"))
-	if err := r.APIReader.List(ctx, secrets, client.InNamespace(c.Namespace), boxSelector); err != nil {
-		return nil, fmt.Errorf("listing the box Secrets in %s: %w", c.Namespace, err)
-	}
-	for i := range secrets.Items {
-		obj := &secrets.Items[i]
-		obj.SetGroupVersionKind(secretGVK)
-		if err := drop(secretGVK.Kind, obj, ""); err != nil {
 			return nil, err
 		}
 	}
@@ -711,10 +696,8 @@ func (r *CompanyReconciler) dropControlled(
 }
 
 // sweepBoxPods deletes, in the namespace, the box pods whose engine left them
-// (boxPodExpired) and the Secrets of box pods that finished
-// boxFinishedSecretTTL ago, each by its UID, and, unless the engine keeps
-// homes (keepsHomes), every home claim it made (releaseBoxHomes). A deleted
-// pod's Secret goes with it, through its owner reference.
+// (boxPodExpired), each by its UID, and, unless the engine keeps homes
+// (keepsHomes), every home claim it made (releaseBoxHomes).
 func (r *CompanyReconciler) sweepBoxPods(ctx context.Context, namespace string, keepsHomes bool) error {
 	if !keepsHomes {
 		if err := r.releaseBoxHomes(ctx, namespace); err != nil {
@@ -726,40 +709,14 @@ func (r *CompanyReconciler) sweepBoxPods(ctx context.Context, namespace string, 
 		return fmt.Errorf("listing the box pods in %s: %w", namespace, err)
 	}
 	now := r.now()
-	finished := map[types.UID]bool{}
 	for i := range pods.Items {
 		pod := &pods.Items[i]
-		if boxPodFinished(pod) && now.Sub(boxPodFinishedAt(pod)) > boxFinishedSecretTTL {
-			finished[pod.UID] = true
-		}
 		if !boxPodExpired(pod, now) {
 			continue
 		}
 		uid := pod.UID
 		if err := client.IgnoreNotFound(r.Delete(ctx, pod, client.Preconditions{UID: &uid})); err != nil {
 			return fmt.Errorf("deleting box pod %s/%s: %w", namespace, pod.Name, err)
-		}
-	}
-	if len(finished) == 0 {
-		return nil
-	}
-	// Metadata alone: the sweep never reads a run's environment.
-	secrets := &metav1.PartialObjectMetadataList{}
-	secrets.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("SecretList"))
-	if err := r.APIReader.List(ctx, secrets, client.InNamespace(namespace), boxSelector); err != nil {
-		return fmt.Errorf("listing the box Secrets in %s: %w", namespace, err)
-	}
-	for i := range secrets.Items {
-		secret := &secrets.Items[i]
-		if !slices.ContainsFunc(secret.OwnerReferences, func(o metav1.OwnerReference) bool {
-			return o.APIVersion == "v1" && o.Kind == "Pod" && finished[o.UID]
-		}) {
-			continue
-		}
-		secret.SetGroupVersionKind(secretGVK)
-		uid := secret.UID
-		if err := client.IgnoreNotFound(r.Delete(ctx, secret, client.Preconditions{UID: &uid})); err != nil {
-			return fmt.Errorf("deleting box Secret %s/%s: %w", namespace, secret.Name, err)
 		}
 	}
 	return nil

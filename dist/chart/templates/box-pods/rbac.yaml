@@ -76,11 +76,6 @@ rules:
 - apiGroups: [""]
   resources: [pods/exec]
   verbs: [create]
-# Each box's run environment, which goes with its pod: the engine writes it
-# and never reads it back.
-- apiGroups: [""]
-  resources: [secrets]
-  verbs: [create]
 # The box pods' resource metrics, which the engine lists to count each box's
 # CPU and memory.
 - apiGroups: [metrics.k8s.io]

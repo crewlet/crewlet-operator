@@ -80,10 +80,9 @@ and no other cell, so no run lands on an engine pod, and renders no document
 before the boxes namespace exists.
 
 **The engine may manage its company's box pods and nothing else.** The
-ClusterRole `crewlet-box-engine` grants pods, exec into them, the creation of
-their Secrets and the reading of the pods' resource metrics and of the
-namespace's quotas, never `attach`, a pod's `patch`, a Secret's read or
-`update`, a quota's change or another namespace, and grants nothing until
+ClusterRole `crewlet-box-engine` grants pods, exec into them and the reading of the pods' resource metrics and of the
+namespace's quotas, never `attach`, a pod's `patch`, any right to a Secret,
+a quota's change or another namespace, and grants nothing until
 bound. The operator binds it in the boxes namespace alone to the engine's
 ServiceAccount, and gives the engine pods a projected token for it, bound to
 the pod and expiring within the hour. The manager may bind that ClusterRole
@@ -141,7 +140,7 @@ carries the box labels, no finalizers, the class's RuntimeClass, image
 more, such as what the RuntimeClass adds), an `activeDeadlineSeconds` above
 zero and at most the class's `maxRunSeconds`, a grace period of at most 30
 seconds, the namespace's `default` ServiceAccount with no token mounted, and
-`emptyDir` and Secret volumes only, and that names no node, shares none of
+`emptyDir` volumes only, and that names no node, shares none of
 the node's namespaces, takes neither system priority class and sets no pod
 affinity or anti-affinity. A pod tolerates only what the class lists, and
 the two `NoExecute` tolerations for not-ready and unreachable nodes the API
@@ -167,13 +166,11 @@ when its engine is gone.** Every box pod carries `activeDeadlineSeconds` from
 the class. The engine's box meter ends a box whose engine node has left the
 fleet, which is housekeeping rather than a bound. The engine deletes the pods
 it is done with or finds ended, once it has counted them; the operator
-deletes the Secret of a box pod that finished more than ten minutes ago, so a
-run's environment does not linger, the pod a day after it finished, so an
-engine that was away can still count it, and a pod still pending fifteen
-minutes after its creation.
+deletes a box pod a day after it finished, so an engine that was away can
+still count it, and a pod still pending fifteen minutes after its creation.
 
 **Nothing made under a grant outlives it.** When the class drops `boxPods`,
-the operator deletes the RoleBinding, then the box pods and Secrets by their
+the operator deletes the RoleBinding, then the box pods by their
 labels and UIDs, its ConfigMap and its notice on the engine's limits record,
 and keeps the grant's record on the namespace until a fresh look finds none
 of them. When a Company is deleted,
@@ -208,13 +205,13 @@ audit log. A
 field on the Company naming the image, the size or the quota would let
 whoever writes Company records choose what the class decides. Renewing a
 lease on the pod would need `patch` of pods, which would also let an engine
-change the labels the operator sweeps and withdraws its boxes by; renewing it on the box's Secret
-would need `update` of Secrets and a sweep keyed to a time the engine writes.
+change the labels the operator sweeps and withdraws its boxes by; renewing it on a Secret
+would need rights to Secrets and a sweep keyed to a time the engine writes.
 Instead the engine's box meter ends a box whose node has left the fleet, as
 the fleet's own roster says, and needs neither.
 
 A finalizer held by a usage meter would make the meter part of every box's
-end: while it did not run, deleted box pods, the run Secrets they own and a
+end: while it did not run, deleted box pods and a
 deleted Company would stay. Counting a box before its pod is deleted, from
 the pod's own record, gives the same guarantee and holds nothing.
 

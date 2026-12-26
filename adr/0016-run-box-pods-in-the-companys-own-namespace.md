@@ -13,7 +13,7 @@
   - `internal/render.TestBoxPodsPlaceEveryRunInTheKubernetesCell`
   - `internal/render.TestMirroredEngineDeclarationsAreUnchanged`, whose
     `(*KubeBoxes).start` entry fails when the engine changes what it does
-    with a box's Secret
+    to start a box
   - the controller suite's "A Company's box pods" specs, among them "lets one
     Company of a namespace run box pods, and holds the engine of a second
     until the first lets go" and "binds the engine only once the box shape
@@ -25,7 +25,7 @@
   - `test/chart.TestManagerIsolatesTheBoxPodsAlone`
   - `test/chart.TestManagerSweepsTheEnginesBoxesAlone`
   - `test/chart.TestBoxPodsTakeTheClassShape`
-  - `test/chart.TestTheEnginesPodsAndSecretsAreBoxes`
+  - `test/chart.TestTheEnginesPodsAreBoxes`
   - `test/chart.TestTheEngineExecsIntoItsBoxesAlone`, and
     `internal/render.TestMirroredEngineDeclarationsAreUnchanged`'s
     `kubeBoxName` entry, which fails when the engine names its box pods
@@ -92,13 +92,11 @@ the Company's namespace and holds every pod carrying the box labels, and
 every pod the engine's ServiceAccount creates, to the class's shape: the
 engine's labels and name, the RuntimeClass, image, node selector,
 tolerations and hard time limit; the default ServiceAccount with no token;
-`emptyDir` volumes and the one Secret named as the pod; no `envFrom` and no
+`emptyDir` volumes and no Secret; no `envFrom` and no
 `valueFrom` but `fieldRef` and `resourceFieldRef`; the restricted Pod
 Security checks, since the namespace holds the engine and cannot enforce
 that level for it alone; and limits within the class's ceiling and box
-disk. The engine may delete only box pods, and every Secret it creates is a
-box's: named as its pod, labelled as a box, `Opaque`, immutable and owned by
-that pod alone.
+disk. The engine may delete only box pods.
 
 **The engine's exec is held to its box pods by their name.** The engine
 runs every command in a box over `pods/exec` (ADR-0014), and RBAC grants
@@ -130,18 +128,18 @@ grant already made never waits again, and the shape is removed only after
 the binding, so the wait covers the one moment the shape is new.
 `parameterNotFoundAction: Deny` would close the gap, but it refuses every
 request the policy matches in a namespace without the shape: the policy
-matches every pod and Secret the engine creates and every pod with the box
+matches every pod the engine creates and every pod with the box
 labels, and nothing marks a namespace as one that runs box pods, since the
 operator no longer labels namespaces. Every Company of a class without box
-pods, and every namespace with no Company at all, would have its pods and
-Secrets refused.
+pods, and every namespace with no Company at all, would have its pods
+refused.
 
-**The engine creates Secrets and reads none.** The engine creates a box's
-Secret after its pod and never reads it back (`(*KubeBoxes).start`): it
-reaches a box it did not start by the pod alone. The box engine role grants
-`create` on Secrets and no `get`, `list` or `watch`, so the engine's token
-reads no Secret of the Company's namespace. A box gets no token and mounts
-only its own Secret, so the run's code reads no other.
+**The engine has no right to any Secret.** A run's environment rides the
+stdin of each command the engine runs in its box, and the engine reaches a
+box it did not start by the pod alone (`(*KubeBoxes).start`). The box engine
+role names no Secret, so the engine's token makes and reads none of the
+Company's namespace. A box gets no token and mounts no Secret, so the run's
+code reads none either.
 
 **Box limits are counted by a quota that counts the box pods alone.** A
 namespace-wide ResourceQuota or LimitRange would hold the engine's own pods
@@ -175,10 +173,10 @@ the platform's, with its volumes moved; the API is v1alpha1 and no release
 carried `PerCompany`'s boxes.
 
 The obvious alternative, keeping a boxes namespace beside the Company's,
-would keep the engine's Secrets out of the boxes' namespace by the
+would keep the Company's Secrets out of the boxes' namespace by the
 namespace's boundary. It also needs the operator to create that namespace,
 and the boxes gain nothing from it that the admission policy does not give:
-a box mounts no Secret but its own, holds no token and reaches no pod. The
+a box mounts no Secret, holds no token and reaches no pod. The
 engine's token reads no Secret in either place, and the namespace must still
 hold one Company and nothing of anyone else's, since its token creates and
 deletes pods there.

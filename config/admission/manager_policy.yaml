@@ -14,7 +14,7 @@
 # For a company's box pods (ADR-0016) it binds crewlet-box-engine to that
 # company's engine alone, keeps the box pods' quota, scoped to them, the
 # homes' quota, of one StorageClass's claims alone, and the box shape
-# ConfigMap, and deletes the engine's box pods, Secrets and home claims; it
+# ConfigMap, and deletes the engine's box pods and home claims; it
 # writes no other RoleBinding, ResourceQuota or ConfigMap. It
 # never writes a Namespace. It is in-tree admission (no webhook) and matches the manager's
 # ServiceAccount only. Reading every Secret stays possible: see
@@ -89,8 +89,8 @@ spec:
   - name: labels
     expression: >-
       request.operation == 'DELETE' ? oldObject.?metadata.?labels.orValue({}) : object.?metadata.?labels.orValue({})
-  # Whether it carries the labels the engine gives a box pod and its Secret,
-  # and a box's home claim.
+  # Whether it carries the labels the engine gives a box pod, and a
+  # box's home claim.
   - name: box
     expression: >-
       variables.labels[?'app.kubernetes.io/managed-by'].orValue('') == 'crewlet' &&
@@ -106,14 +106,13 @@ spec:
       ': the operator writes only objects labelled app.kubernetes.io/managed-by=crewlet-operator'
   # Adopting a Secret nobody controls (a keyring kept by an earlier Company)
   # labels it without touching its data.
-  # The pods and Secrets a company's engine made for its boxes are swept
-  # once they are done, and removed when the class drops boxPods; its home
-  # claims once it is not to keep homes.
+  # The pods a company's engine made for its boxes are swept once they are
+  # done, and removed when the class drops boxPods; its home claims once it is not to keep homes.
   - expression: >-
       request.operation == 'CREATE' || variables.wasManaged ||
       (request.resource.resource == 'secrets' && request.operation == 'UPDATE' &&
       object.?data.orValue({}) == oldObject.?data.orValue({}) && object.?type == oldObject.?type) ||
-      (request.operation == 'DELETE' && request.resource.resource in ['pods', 'secrets'] && variables.box) ||
+      (request.operation == 'DELETE' && request.resource.resource == 'pods' && variables.box) ||
       (request.operation == 'DELETE' && request.resource.resource == 'persistentvolumeclaims' && variables.home)
     messageExpression: >-
       request.resource.resource + ' ' + request.namespace + '/' + request.name +

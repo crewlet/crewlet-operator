@@ -111,16 +111,16 @@ func bindBoxEngine(t *testing.T, ns string) client.Client {
 
 // TestTheEngineMayManageOnlyItsOwnBoxes binds the box engine role as the
 // operator does and asks the API server what the company's engine may then
-// do: start, watch, exec into (a create alone) and remove pods, create
-// Secrets, and make, read, list, write and delete the claims of its box
-// homes, in the Company's namespace; and nothing more there or anywhere
-// else, no watch or patch of a claim or its status, no StorageClass or
-// PersistentVolume, no attach, port-forward, logs or change of a running pod (no update,
-// patch, binding to a node or ephemeral container, so a box pod keeps the
-// shape the box pods policy admitted), no read, list, watch, update or
-// delete of a Secret, no ConfigMap, the box shape the policy reads included,
-// and no grant of its own. RBAC cannot narrow exec to the box pods: the box
-// pods policy does (TestTheEngineExecsIntoItsBoxesAlone).
+// do: start, watch, exec into (a create alone) and remove pods, and make,
+// read, list, write and delete the claims of its box homes, in the
+// Company's namespace; and nothing more there or anywhere else, no watch or
+// patch of a claim or its status, no StorageClass or PersistentVolume, no
+// attach, port-forward, logs or change of a running pod (no update, patch,
+// binding to a node or ephemeral container, so a box pod keeps the shape the
+// box pods policy admitted), nothing at all of a Secret, no ConfigMap, the
+// box shape the policy reads included, and no grant of its own. RBAC cannot
+// narrow exec to the box pods: the box pods policy does
+// (TestTheEngineExecsIntoItsBoxesAlone).
 //
 // Mutation: grant the role secrets get, and the engine may read every
 // Secret of the namespace.
@@ -143,7 +143,6 @@ func TestTheEngineMayManageOnlyItsOwnBoxes(t *testing.T) {
 		{ns, verbGet, pods, "", ""}, {ns, verbList, pods, "", ""}, {ns, verbWatch, pods, "", ""},
 		{ns, verbCreate, pods, "", ""}, {ns, verbDelete, pods, "", ""},
 		{ns, verbCreate, pods, subresourceExec, ""},
-		{ns, verbCreate, secrets, "", ""},
 		{ns, verbGet, claims, "", ""}, {ns, verbList, claims, "", ""}, {ns, verbCreate, claims, "", ""},
 		{ns, verbUpdate, claims, "", ""}, {ns, verbDelete, claims, "", ""},
 	} {
@@ -158,7 +157,7 @@ func TestTheEngineMayManageOnlyItsOwnBoxes(t *testing.T) {
 		{ns, verbUpdate, pods, "ephemeralcontainers", ""}, {ns, verbCreate, pods, "binding", ""},
 		{ns, verbPatch, pods, "status", ""},
 		{ns, verbGet, pods, "log", ""}, {ns, verbCreate, pods, "eviction", ""},
-		{ns, verbGet, secrets, "", "box-0123456789ab"},
+		{ns, verbCreate, secrets, "", ""}, {ns, verbGet, secrets, "", "box-0123456789ab"},
 		{ns, verbList, secrets, "", ""}, {ns, verbWatch, secrets, "", ""},
 		{ns, verbDelete, secrets, "", ""}, {ns, verbUpdate, secrets, "", ""}, {ns, verbPatch, secrets, "", ""},
 		{ns, verbGet, configMaps, "", "kube-root-ca.crt"}, {ns, verbList, configMaps, "", ""},
@@ -413,8 +412,8 @@ func TestManagerIsolatesTheBoxPodsAlone(t *testing.T) {
 }
 
 // TestManagerSweepsTheEnginesBoxesAlone holds the manager, beside its own
-// objects, to deleting only the engine's box pods and Secrets (managed-by
-// crewlet, component box), which it sweeps once they are done and removes
+// objects, to deleting only the engine's box pods (managed-by crewlet,
+// component box), which it sweeps once they are done and removes
 // when the class drops boxPods, and its home claims (component home), which
 // it removes once the engine is not to keep homes.
 func TestManagerSweepsTheEnginesBoxesAlone(t *testing.T) {
@@ -449,18 +448,17 @@ func TestManagerSweepsTheEnginesBoxesAlone(t *testing.T) {
 		}
 		return c
 	}
-	t.Run("deletes the engine's box pod, Secret and home", func(t *testing.T) {
+	t.Run("deletes the engine's box pod and home", func(t *testing.T) {
 		expect(t, m.Delete(ctx, pod("box-0123456789ab", boxLabels)), "")
-		expect(t, m.Delete(ctx, secret("box-0123456789ab", boxLabels)), "")
 		expect(t, m.Delete(ctx, claim(homeClaimName, homeLabels)), "")
 	})
 	notABox := map[string]string{labelManagedBy: boxManagedBy, labelComponent: "data"}
 	for name, obj := range map[string]client.Object{
-		"the engine's other Secret": secret("engine-data", notABox),
-		"an unlabelled Secret":      secret("box-0123456789ac", nil),
-		"an unlabelled pod":         pod("unlabelled", nil),
-		"a claim that is no home":   claim("data-acme-data-0", notABox),
-		"an unlabelled claim":       claim("home-box-0123456789ac", nil),
+		"a Secret labelled a box": secret("engine-data", boxLabels),
+		"an unlabelled Secret":    secret("box-0123456789ac", nil),
+		"an unlabelled pod":       pod("unlabelled", nil),
+		"a claim that is no home": claim("data-acme-data-0", notABox),
+		"an unlabelled claim":     claim("home-box-0123456789ac", nil),
 	} {
 		t.Run("refuses to delete "+name, func(t *testing.T) {
 			expect(t, m.Delete(ctx, obj), changesOwnOnly)

@@ -398,7 +398,7 @@ const (
 	ReasonLimitExpired = "LimitExpired"
 	// ReasonBoxPodsNotWithdrawn is BoxesOpen=False once the class sets no
 	// boxPods, or the Company is deleted: the engine's grant, the box pods
-	// and Secrets it made, or the operator's notice on the engine's limits
+	// it made, or the operator's notice on the engine's limits
 	// record, are not all gone yet, or the operator may not remove them. A
 	// deleted Company is kept until they are gone.
 	ReasonBoxPodsNotWithdrawn = "BoxPodsNotWithdrawn"

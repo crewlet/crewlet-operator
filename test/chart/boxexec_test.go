@@ -85,10 +85,7 @@ func TestTheEngineExecsIntoItsBoxesAlone(t *testing.T) {
 	boxShapeIn(t, as(t, managerUser), ns, class)
 	engine := bindBoxEngine(t, ns)
 	box := awaitDisk(t, engine, enginePod(ns, boxName, class))
-	data := enginePod(ns, "acme-data-0", class, func(p *corev1.Pod) {
-		p.Labels = nil
-		p.Spec.Volumes[0].Secret.SecretName = keyringSecret
-	})
+	data := enginePod(ns, "acme-data-0", class, func(p *corev1.Pod) { p.Labels = nil })
 	if err := admin.Create(ctx, data); err != nil {
 		t.Fatal(err)
 	}

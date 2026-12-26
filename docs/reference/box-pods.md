@@ -5,7 +5,7 @@ own boxes as pods in the Company's namespace: Crewlet's `kubernetes` cell.
 The operator keeps every guard around the box pods there, from the class and
 the Company; the engine creates, drives and removes its box pods inside
 those guards and can change none of them. The operator's admission policies
-hold every pod, Secret and claim the engine creates to the class's shape, and the
+hold every pod and claim the engine creates to the class's shape, and the
 engine counts what its boxes use from the pods' own records; both rely on
 the same names, so every label, annotation, key and verb below is part of
 the contract.
@@ -61,16 +61,14 @@ other guard below is in place. The role:
 |---|---|---|
 | `pods` | `get`, `list`, `watch`, `create`, `delete` | a box's life |
 | `pods/exec` | `create` | every command, read and write in a box |
-| `secrets` | `create` | each box's Secret, which goes with its pod |
 | `pods.metrics.k8s.io` | `list` | each box's CPU and memory, which the engine counts |
 | `resourcequotas` | `list` | how much of the boxes' quota is taken, which [a run waits on](#quota-refusals-and-the-box-limit) and the engine shows an admin |
 | `persistentvolumeclaims` | `get`, `list`, `create`, `update`, `delete` | each conversation's [kept home](#kept-homes) |
 
 Nothing else: no `pods/attach`, `pods/portforward`,
 `pods/ephemeralcontainers`, `pods/binding`, `pods/log`, no `patch` or
-`update` of a pod, no `get`, `list`, `watch`, `update` or `delete` of a
-Secret, no `watch` or `patch` of a claim or its status, no StorageClass or
-PersistentVolume, no ServiceAccount token, no other namespace and no node.
+`update` of a pod, no Secret, no `watch` or `patch` of a claim or its
+status, no StorageClass or PersistentVolume, no ServiceAccount token, no other namespace and no node.
 The claim rights are granted whether or not the class keeps homes, since one
 ClusterRole is bound to every company's engine; the box pods policy refuses
 every claim the engine makes while the class keeps none. The engine can read the
@@ -82,12 +80,11 @@ the engine created.
 
 Anything that runs in an engine pod can read this token: a `Stdio` MCP
 server's command, a harness, and whatever an agent's tool calls have them
-do. RBAC lets it create any pod, Secret and claim of the namespace, change
+do. RBAC lets it create any pod and claim of the namespace, change
 and delete any claim, and exec into any pod of it, so the
 [box pods policy](#the-box-pods-policy) is what holds it: every pod the
 engine's ServiceAccount creates must be a box pod of the class's shape,
-mounting no Secret but its own, no claim but its home and no token, every
-Secret it creates must be a box's, every claim it creates, changes or
+mounting no Secret, no claim but its home and no token, every claim it creates, changes or
 deletes a box home, every pod it deletes a box pod, and every pod it execs
 into one named as a box, which only a box pod may be.
 
@@ -274,9 +271,8 @@ none here either.
 
 ## A box pod
 
-The engine creates a box as one pod and one Secret of the same name,
-`box-<12 lowercase hex>`, in the Company's namespace. The
-[box pods policy](#the-box-pods-policy) refuses a pod or a Secret that
+The engine creates a box as one pod, `box-<12 lowercase hex>`, in the Company's namespace. The
+[box pods policy](#the-box-pods-policy) refuses a pod that
 differs from this shape in what the class fixes; a platform's own admission
 may refuse more.
 
@@ -284,10 +280,10 @@ may refuse more.
 
 | Key | On | Value |
 |---|---|---|
-| label `app.kubernetes.io/managed-by` | pod, Secret | `crewlet` |
-| label `app.kubernetes.io/component` | pod, Secret | `box` |
-| label `crewlet.ai/box-owner` | pod, Secret | a label-safe digest of the engine node that drives the box |
-| label `crewlet.ai/box-for` | pod, Secret | `run` or `check` |
+| label `app.kubernetes.io/managed-by` | pod | `crewlet` |
+| label `app.kubernetes.io/component` | pod | `box` |
+| label `crewlet.ai/box-owner` | pod | a label-safe digest of the engine node that drives the box |
+| label `crewlet.ai/box-for` | pod | `run` or `check` |
 | annotation `crewlet.ai/box-owner` | pod | the node's own name |
 | annotation `crewlet.ai/box-turn` | pod | the run's turn, for a run |
 | annotation `crewlet.ai/box-check` | pod | the check attempt, for a check |
@@ -338,13 +334,10 @@ spec:
         readOnlyRootFilesystem: true
         capabilities: {drop: [ALL]}
       volumeMounts:
-        - {name: run, mountPath: /run/crewlet/box, readOnly: true}
         - {name: home, mountPath: /home/user}
         - {name: tmp, mountPath: /tmp}
         - {name: state, mountPath: /var/lib/crewlet}
   volumes:
-    - name: run
-      secret: {secretName: box-<hex>, defaultMode: 0440}   # group 10001 through fsGroup
     - {name: home, emptyDir: {}}
     - {name: tmp, emptyDir: {}}
     - {name: state, emptyDir: {}}
@@ -363,23 +356,14 @@ times), which the engine works in the box with over exec, beside the
 container's `/proc`, and the harnesses its seats run, and runs as user
 10001. Nothing of Crewlet goes in it.
 
-### The per-run Secret
-
-The engine creates it right after the pod, `immutable: true` and owned by the
-pod (an owner reference to its UID, without `blockOwnerDeletion`, so deleting
-the pod deletes it), and the kubelet starts the box only once it exists. It
-carries the pod's four labels, is `Opaque`, which the box pods policy holds
-every Secret the engine creates to, and holds one key, `env`: the run's
-environment, its credentials among it, as a file each command sources. The
-engine writes it and never reads it back; none of it is in the pod's spec.
-
 ### How the engine drives a box
 
 The Kubernetes API carries a box's life and every command in it. The pod's
 container only sleeps out its deadline; the engine runs each command, read
 and write in it as one `pods/exec` of the same `/bin/sh` argv, the script and
-a write's bytes on its stdin, so no command, path or credential reaches the
-API server's URL or audit log. The pod shares its process namespace, so its
+a write's bytes on its stdin, the run's environment ahead of them, so no
+command, path or credential reaches the API server's URL or audit log, and
+none of them is in the pod's spec or a Secret. The pod shares its process namespace, so its
 pause process reaps what a command leaves behind. Nothing connects to a box:
 the box calls its engine for tools, telemetry and git, as every box does.
 
@@ -513,7 +497,7 @@ as they are; a grant already made never waits again. Ten seconds is far
 beyond a watch's usual lag, but it is not a guarantee: an API server whose
 informer lags further, or an operator clock far ahead of the API server's,
 leaves the gap open. `parameterNotFoundAction: Deny` cannot close it: the
-policy matches every pod and Secret any engine creates and every pod with
+policy matches every pod any engine creates and every pod with
 the box labels, nothing marks the namespaces that run box pods (the
 operator labels no namespace), and Deny would refuse those requests in
 every namespace without a shape. [ADR-0016](../../adr/0016-run-box-pods-in-the-companys-own-namespace.md)
@@ -542,7 +526,7 @@ admitted only where:
 - it carries those two labels, by which the operator sweeps and withdraws
   it and its NetworkPolicy selects it;
 - it is named `box-` and 12 lowercase hexadecimal digits, as the engine
-  names one, which is the name of the one Secret it may mount;
+  names one;
 - its `runtimeClassName` is the class's;
 - it names no node (`spec.nodeName`), so the scheduler places it;
 - its `nodeSelector` holds the class's, and may hold more, such as the keys
@@ -562,10 +546,9 @@ admitted only where:
 - every container, init containers included, runs the class's image;
 - it runs as the namespace's `default` ServiceAccount (`serviceAccountName`
   unset or `default`) with `automountServiceAccountToken: false`;
-- its volumes are `emptyDir` volumes, a `secret` volume of the pod's own
-  name, and, named `home`, the box home claim (`home-box-` and 12 lowercase
+- its volumes are `emptyDir` volumes and, named `home`, the box home claim (`home-box-` and 12 lowercase
   hexadecimal digits) its `crewlet.ai/box-claim` annotation names, alone: no
-  other Secret, no projected volume, so no ServiceAccount token, no host
+  Secret, no projected volume, so no ServiceAccount token, no host
   path and no other claim;
 - no container takes its environment from a Secret, a ConfigMap or a file:
   no `envFrom`, and no `valueFrom` but `fieldRef` and `resourceFieldRef`;
@@ -594,10 +577,6 @@ Of the engine's other requests:
   every pod that takes such a name to a box (above): the engine runs no
   command in its data or seat pods, or in any other pod of the namespace.
   Anyone else's exec is not the policy's;
-- a Secret it creates is a box's: named as its box pod, `box-` and 12
-  hexadecimal digits, with the two labels, `Opaque` (another type, a
-  ServiceAccount token's say, would be filled in by Kubernetes),
-  `immutable`, and owned by that pod alone, so it goes with it;
 - a claim it changes is a box home, by its name and the two home labels,
   and it changes neither the claim's spec nor its finalizers, nor any label
   or annotation outside `crewlet.ai/`, and gives it one box pod as its
@@ -616,7 +595,7 @@ a new one made where its box runs, no owner, and the finalizer
 
 Only creation, deletion, the engine's exec and the engine's change of a
 claim are checked. The engine may not update, patch,
-bind or add ephemeral containers to a pod, or update a Secret, so a box pod
+bind or add ephemeral containers to a pod, so a box pod
 keeps the shape it was admitted with, and the parties that change a pod or
 a claim afterwards (the cluster's own controllers, the scheduler and the
 garbage collector) are never refused. Priority
@@ -660,16 +639,13 @@ refusal as a configuration error.
   newer pod of the same name is never touched, and logs
   `kubernetes_box_ended_pod_removed`. A pod whose node left, or that its node
   never removed, then goes within minutes of its end rather than at the
-  sweep, and its Secret goes with it.
+  sweep.
 - **Sweep.** For a box pod whose engine was away or could not count it, the
   operator deletes, in the Company's namespace and by the labels above and
-their UIDs, the Secret of a pod that finished (`Succeeded` or `Failed`) more than
-  ten minutes ago, the pod itself once it finished more than a day ago, and a
-  pod still `Pending` fifteen minutes after its creation. The pod is kept for
+  their UIDs, a pod that finished (`Succeeded` or `Failed`) more than a day
+  ago, and a pod still `Pending` fifteen minutes after its creation. The pod is kept for
   the day so an engine that comes back can still count it from its record,
-  which is all the count needs; its Secret goes sooner, so a run's
-  environment outlives its box by ten minutes at most. A deleted pod's Secret
-  goes with it.
+  which is all the count needs.
 
 ## Quota refusals and the box limit
 
@@ -764,7 +740,7 @@ alone.
 
 When the class stops setting `boxPods`, the operator withdraws the grant and
 removes what was made under it: the RoleBinding first, so the engine makes
-nothing more, then every pod and Secret in the Company's namespace with the
+nothing more, then every pod in the Company's namespace with the
 labels `app.kubernetes.io/managed-by: crewlet` and
 `app.kubernetes.io/component: box`, and every claim labelled
 `app.kubernetes.io/component: home` beside the first, each deleted by its
@@ -781,8 +757,8 @@ When a Company is deleted, the operator does the same once its engine has
 stopped, wherever its namespace holds the Company's `crewlet-box-shape`, and
 keeps the Company, through its finalizer, until a fresh look finds none of
 it left, reporting the same condition: a box pod carries no owner reference
-to the Company, so the garbage collector would leave it, and its Secret,
-running past the Company. The guards themselves go with the Company, by
+to the Company, so the garbage collector would leave it running
+past the Company. The guards themselves go with the Company, by
 their owner references. A namespace without the Company's shape was never
 granted, so no engine made a box there.
 
