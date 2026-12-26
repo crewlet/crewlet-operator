@@ -1691,6 +1691,13 @@ const (
 	// bound, the client's DefaultTimeout, which a silent broker cost already. So no
 	// window moves.
 	ownCopyRead = "v0.1.1-0.20261225233921-bc1917f9654a"
+	// parkLeaseRead is crewlet/crewlet#3660's engine, read at its merge (e159a72c1d),
+	// where a turn whose park the store did not take is parked again until it does.
+	// (*agentLauncher).launch hands its turn the lease the job was launched under
+	// beside the job, for the park to be written under, both off the launch's own
+	// result. Where the run goes and what its box is given are the same, so nothing
+	// the operator renders moves.
+	parkLeaseRead = "v0.1.1-0.20261226031831-e159a72c1d8f"
 	// failedEngineRead is crewlet/crewlet#3487's engine, where the process that
 	// stands in for an engine that can't run tells the rest of the fleet, over the
 	// broker's links as a leaf reaches it. So the poll awaitLinked ran is
@@ -2821,8 +2828,8 @@ var mirrored = []mirror{
 			"in repositories' own config for the member's harness (unread where the read fails, so it loads none), " +
 			"hands it the entry's workflows, and names a Copilot run its repositories' GitHub mirrors (none for one " +
 			"the seat may not read)",
-		digest: "2f4eea219530e95bf773fb36d674613ba73691c320afe1bd2fec3b9f5966bb15",
-		read:   keptThroughOutageRead,
+		digest: "47a9db5edbb2b045d7f18f1437ffe930d89b07dfa290fbb68773d1e35a4aa6af",
+		read:   parkLeaseRead,
 	},
 	{
 		file: launchValuesGo, name: "(*Engine).launchGiven",
