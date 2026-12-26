@@ -518,11 +518,17 @@ func digest(value string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// fileWriter is what every crewlet.yaml rendered here names as its writer. An
+// engine asked to change its own file then says to ask the operator, whose
+// next render would write over the change.
+const fileWriter = "crewlet-operator"
+
 type nodeDoc struct {
 	ID            string            `json:"id"`
 	Roles         []string          `json:"roles"`
 	Labels        map[string]string `json:"labels"`
 	MaxConcurrent int32             `json:"max_concurrent,omitempty"`
+	ManagedBy     string            `json:"managed_by"`
 }
 
 type apiDoc struct {
@@ -940,6 +946,8 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 			ID:     "${" + EnvNodeID + "}",
 			Roles:  []string{"data", "ingress", "seats", "workers"},
 			Labels: map[string]string{PoolLabel: v1alpha1.DataPool},
+
+			ManagedBy: fileWriter,
 		},
 		API: &apiDoc{
 			Host:           "0.0.0.0",
@@ -1113,6 +1121,7 @@ func SeatPodBootstrap(in *SeatPodInput) (*BootstrapDocument, error) {
 			Roles:         []string{"seats"},
 			Labels:        labels,
 			MaxConcurrent: in.Pool.MaxConcurrentTurns,
+			ManagedBy:     fileWriter,
 		},
 		API: &apiDoc{Host: "0.0.0.0", Port: APIPort},
 		Store: storeDoc{

@@ -9,6 +9,7 @@ node:
   id: ${CREWLET_NODE_ID}
   labels:
     crewlet.ai/seat: ${CREWLET_SEAT}
+  managed_by: crewlet-operator
   max_concurrent: 4
   roles:
   - seats

@@ -9,6 +9,7 @@ node:
   id: ${CREWLET_NODE_ID}
   labels:
     crewlet.ai/pool: general
+  managed_by: crewlet-operator
   roles:
   - seats
 retention:

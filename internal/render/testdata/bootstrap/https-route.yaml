@@ -29,6 +29,7 @@ node:
   id: ${CREWLET_NODE_ID}
   labels:
     crewlet.ai/pool: data
+  managed_by: crewlet-operator
   roles:
   - data
   - ingress
