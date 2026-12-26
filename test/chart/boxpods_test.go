@@ -35,7 +35,7 @@ const (
 	changesOwnOnly = "the operator changes or deletes only objects labelled app.kubernetes.io/managed-by=crewlet-operator"
 )
 
-// boxLabels are the labels the engine gives a box pod and its Secret.
+// boxLabels are the labels the engine gives a box pod.
 var boxLabels = map[string]string{labelManagedBy: boxManagedBy, labelComponent: boxComponent}
 
 // The labels the engine and the operator mark what they make with, the
