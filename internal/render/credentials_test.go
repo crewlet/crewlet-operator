@@ -294,24 +294,7 @@ const engineConfigRefusal = "engineConfig may not set"
 // states it.
 func engineConfigSchema(t *testing.T) *apiextensionsv1.JSONSchemaProps {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "..", "config", "crd", "bases", "crewlet.ai_companies.yaml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var crd apiextensionsv1.CustomResourceDefinition
-	if err := yaml.Unmarshal(data, &crd); err != nil {
-		t.Fatal(err)
-	}
-	var node *apiextensionsv1.JSONSchemaProps
-	for _, v := range crd.Spec.Versions {
-		if v.Name == "v1alpha1" {
-			spec := v.Schema.OpenAPIV3Schema.Properties["spec"]
-			engineConfig, ok := spec.Properties["engineConfig"]
-			if ok {
-				node = &engineConfig
-			}
-		}
-	}
+	node := crdField(crdSchemas(t), "Company.spec.engineConfig")
 	if node == nil {
 		t.Fatal("the Company CRD has no v1alpha1 spec.engineConfig")
 	}
@@ -453,55 +436,10 @@ func TestCredentialPositionsAreEachAnsweredOnce(t *testing.T) {
 // to the generated CRDs, so a renamed or removed field fails here rather than
 // leaving the table, and the page made from it, pointing at nothing.
 func TestCredentialFieldsAreTheAPIs(t *testing.T) {
-	files, err := filepath.Glob(filepath.Join("..", "..", "config", "crd", "bases", "*.yaml"))
-	if err != nil || len(files) == 0 {
-		t.Fatalf("the CRDs in config/crd/bases: %v", err)
-	}
-	schemas := map[string]*apiextensionsv1.JSONSchemaProps{}
-	for _, file := range files {
-		data, err := os.ReadFile(filepath.Clean(file))
-		if err != nil {
-			t.Fatal(err)
-		}
-		var crd apiextensionsv1.CustomResourceDefinition
-		if err := yaml.Unmarshal(data, &crd); err != nil {
-			t.Fatalf("%s: %v", file, err)
-		}
-		for _, v := range crd.Spec.Versions {
-			if v.Name == "v1alpha1" {
-				schemas[crd.Spec.Names.Kind] = v.Schema.OpenAPIV3Schema
-			}
-		}
-	}
-
+	schemas := crdSchemas(t)
 	for _, p := range credentialPositions {
 		for _, s := range p.Sources {
-			if s.Field == "" {
-				continue
-			}
-			kind, path, _ := strings.Cut(s.Field, ".")
-			node, ok := schemas[kind]
-			if !ok {
-				t.Errorf("%s: %s names kind %s, which no CRD defines", p.Path, s.Field, kind)
-				continue
-			}
-			for segment := range strings.SplitSeq(path, ".") {
-				name, list := strings.CutSuffix(segment, "[]")
-				child, ok := node.Properties[name]
-				if !ok {
-					node = nil
-					break
-				}
-				node = &child
-				if list {
-					if node.Items == nil || node.Items.Schema == nil {
-						node = nil
-						break
-					}
-					node = node.Items.Schema
-				}
-			}
-			if node == nil {
+			if s.Field != "" && crdField(schemas, s.Field) == nil {
 				t.Errorf("%s: the API has no field %s", p.Path, s.Field)
 			}
 		}

@@ -58,31 +58,72 @@ func preflightPolicyName(c *crewletaiv1alpha1.Company) string {
 	return c.Name + "-preflight"
 }
 
-// preflightGate is why the data pods may not move to image yet, or nil: under
-// the class's engine.preflight Required, a running Company moves to another
-// image only once that image has accepted the crewlet.yaml the moved pods
-// would read (config, rendered but not yet applied) and the company
-// document. The caller holds the pods back, StatefulSet and bootstrap Secret
-// alike, while it is not nil: holding the image alone would roll the old
-// pods onto a crewlet.yaml written for the new one. A first start has no
-// image to keep, and an image already refused (refused) is not run at all.
-// With no move to make, what earlier preflights left is deleted.
+// preflightGate is why the data pods may not start as they are now to run, or
+// nil. Two moves of a running Company are held until the image its pods would
+// run has accepted the crewlet.yaml they would read (config, rendered but not
+// yet applied) and the company document: one to another image, where the
+// class's engine.preflight is Required, and one to other engine settings
+// (spec.engine.settings), whatever it is, since the operator passes those on
+// without judging them (ADR-0020). The caller holds the pods back, StatefulSet
+// and bootstrap Secret alike, while it is not nil: holding the image alone
+// would roll the old pods onto a crewlet.yaml written for the new one. A first
+// start has no pods to keep, and where the image asked for is refused, image is
+// the one the pods run (dataImage), which judges their settings. With no move
+// to make, what earlier preflights left is deleted.
 func (r *CompanyReconciler) preflightGate(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass,
-	existing *appsv1.StatefulSet, image string, refused *imageRefusal, config []byte,
+	existing *appsv1.StatefulSet, image string, config []byte,
 ) (*imageRefusal, error) {
-	from := ""
-	if existing != nil {
-		from = runningImage(existing)
-	}
-	if refused != nil || from == "" || from == image || class.Spec.Engine.Preflight != crewletaiv1alpha1.PreflightRequired {
+	if existing == nil || runningImage(existing) == "" {
 		return nil, r.clearPreflights(ctx, c)
 	}
-	return r.preflight(ctx, c, class, image, config)
+	moves := preflightMoves{
+		image: runningImage(existing) != image && class.Spec.Engine.Preflight == crewletaiv1alpha1.PreflightRequired,
+	}
+	if existing.Spec.Template.Annotations[EngineSettingsAnnotation] != engineSettingsHash(class) {
+		moves.settingsOf = class.Name
+	}
+	if moves == (preflightMoves{}) {
+		return nil, r.clearPreflights(ctx, c)
+	}
+	return r.preflight(ctx, c, class, image, config, moves)
 }
 
-// preflight returns why the data pods wait for image, or nil once image has
-// passed.
+// preflightMoves is what a preflight judges before the data pods move to it.
+type preflightMoves struct {
+	// image is whether the pods move to another engine image.
+	image bool
+	// settingsOf is the class whose engine settings the pods move to, empty
+	// where they keep the ones they run with.
+	settingsOf string
+}
+
+// before says what waits for the preflight.
+func (m preflightMoves) before() string {
+	if m.settingsOf == "" {
+		return "before any data pod moves to it (the class's engine.preflight is Required)"
+	}
+	settings := fmt.Sprintf("the engine settings of EngineClass %s (spec.engine.settings)", m.settingsOf)
+	if m.image {
+		return "before any data pod moves to it and to " + settings
+	}
+	return "before any pod starts with " + settings
+}
+
+// repair says what clears a refusal.
+func (m preflightMoves) repair() string {
+	switch {
+	case m.settingsOf == "":
+		return "Correct the configuration, or move to an image that accepts it."
+	case m.image:
+		return "Correct the class's spec.engine.settings or the configuration, or move to an image that accepts it."
+	default:
+		return "Correct the class's spec.engine.settings, or the configuration."
+	}
+}
+
+// preflight returns why the data pods wait for image to judge the moves, or nil
+// once it has accepted them.
 //
 // The image is run as a Job of the namespace, under the engine's own
 // ServiceAccount with no token, on the class's nodes, with crewlet validate
@@ -100,6 +141,7 @@ func (r *CompanyReconciler) preflightGate(
 // time or lost its pod without an exit is started again.
 func (r *CompanyReconciler) preflight(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, image string, config []byte,
+	moves preflightMoves,
 ) (*imageRefusal, error) {
 	sum := sha256.Sum256(append([]byte(image+"\n"), config...))
 	name := fmt.Sprintf("%s-preflight-%s", c.Name, hex.EncodeToString(sum[:])[:10])
@@ -114,26 +156,26 @@ func (r *CompanyReconciler) preflight(
 		if err := r.startPreflight(ctx, c, class, name, image, config); err != nil {
 			return nil, err
 		}
-		return preflightRunning(image, ""), nil
+		return preflightRunning(image, moves, ""), nil
 	case err != nil:
 		return nil, fmt.Errorf("reading Job %s/%s: %w", c.Namespace, name, err)
 	}
 	if !job.DeletionTimestamp.IsZero() {
 		// A retry waits for the Job it replaces to go.
-		return preflightRunning(image, ""), nil
+		return preflightRunning(image, moves, ""), nil
 	}
 	if jobConditionTrue(job, batchv1.JobComplete) {
 		return nil, nil
 	}
 	failed := jobCondition(job, batchv1.JobFailed)
 	if failed == nil {
-		return preflightRunning(image, ""), nil
+		return preflightRunning(image, moves, ""), nil
 	}
 	if failed.Reason != batchv1.JobReasonPodFailurePolicy {
 		if err := r.deleteIfControlled(ctx, c, job, client.PropagationPolicy(metav1.DeletePropagationBackground)); err != nil {
 			return nil, err
 		}
-		return preflightRunning(image, fmt.Sprintf(" Its last attempt ended without a verdict (%s), and it runs again.", failed.Reason)), nil
+		return preflightRunning(image, moves, fmt.Sprintf(" Its last attempt ended without a verdict (%s), and it runs again.", failed.Reason)), nil
 	}
 	said, err := r.jobSaid(ctx, c, name)
 	if err != nil {
@@ -141,8 +183,8 @@ func (r *CompanyReconciler) preflight(
 	}
 	return &imageRefusal{
 		reason: crewletaiv1alpha1.ReasonPreflightFailed,
-		message: fmt.Sprintf("The engine image %s refused the company's configuration in its preflight (Job %s): %s "+
-			"Correct the configuration, or move to an image that accepts it.", image, name, said),
+		message: fmt.Sprintf("The engine image %s refused the company's configuration in its preflight (Job %s): %s %s",
+			image, name, said, moves.repair()),
 	}, nil
 }
 
@@ -163,11 +205,11 @@ func jobConditionTrue(job *batchv1.Job, t batchv1.JobConditionType) bool {
 
 // preflightRunning is the refusal while the preflight of image runs; more
 // says why it runs again, when it does.
-func preflightRunning(image, more string) *imageRefusal {
+func preflightRunning(image string, moves preflightMoves, more string) *imageRefusal {
 	return &imageRefusal{
 		reason: crewletaiv1alpha1.ReasonPreflightRunning,
-		message: fmt.Sprintf("The engine image %s is validating the company's configuration before any data pod moves to it "+
-			"(the class's engine.preflight is Required); the pods are held as they are meanwhile.%s", image, more),
+		message: fmt.Sprintf("The engine image %s is validating the company's configuration %s; the pods are held as they "+
+			"are meanwhile.%s", image, moves.before(), more),
 	}
 }
 

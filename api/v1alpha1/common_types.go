@@ -486,14 +486,15 @@ const (
 	// starting or failing their readiness checks.
 	ReasonPodsNotReady = "PodsNotReady"
 
-	// ReasonPreflightRunning is RuntimeReady=False while the engine image a
-	// Company moves to validates its configuration (engine.preflight
-	// Required); the data pods keep the image they run meanwhile.
+	// ReasonPreflightRunning is RuntimeReady=False while an engine image
+	// validates a Company's configuration before its pods start with it: with
+	// another image (engine.preflight Required), or with other engine settings
+	// (engine.settings). The pods are held as they are meanwhile.
 	ReasonPreflightRunning = "PreflightRunning"
 
-	// ReasonPreflightFailed is RuntimeReady=False when the engine image a
-	// Company moves to refused its configuration; the data pods keep the
-	// image they run, and the message carries what the image said.
+	// ReasonPreflightFailed is RuntimeReady=False when that image refused the
+	// configuration; the pods keep what they run, and the message carries what
+	// the image said.
 	ReasonPreflightFailed = "PreflightFailed"
 
 	// ReasonDowngradeRefused is RuntimeReady=False when the requested engine
@@ -1112,6 +1113,11 @@ const (
 	// command) included, except the references it writes itself, so a
 	// field Crewlet starts expanding later names none either. A credential
 	// is given with a Secret reference.
+	//
+	// It is also Accepted=False on an EngineClass, and RuntimeReady=False on
+	// each of its Companies, whose pods are held as they are, while one of the
+	// class's spec.engine.settings holds such a reference: Crewlet expands one
+	// in crewlet.yaml from its pod's environment at every start.
 	ReasonReferenceNotAllowed = "ReferenceNotAllowed"
 
 	// ReasonCycle is ResolvedRefs=False on a Unit whose parentRef chain

@@ -80,6 +80,11 @@ type bootstrapCase struct {
 	// platformMail is whether the data pod hands its platform mail to a
 	// relay, with testPlatformMail's key.
 	platformMail bool
+	// settings are the class's engine settings, and turns its
+	// data.maxConcurrentTurns, which a case rendered from another's input
+	// gives that input's class.
+	settings []v1alpha1.EngineSetting
+	turns    int32
 	// advisories are the advisories Crewlet's validator gives the Tier A,
 	// about a choice of the platform's that the render carries through.
 	advisories []advisory
@@ -98,6 +103,13 @@ var advisoryNoTrustedProxy = advisory{path: "api.trusted_proxies", says: "trusts
 // advisoryArtifactsSameSite is Crewlet's advisory on an artifact origin on the
 // dashboard's site, as a port-forwarded one is.
 var advisoryArtifactsSameSite = advisory{path: "api.artifacts.external_url", says: "same site as the dashboard"}
+
+// advisoryAcknowledgedBackups is Crewlet's advisory on a class that sets
+// stream.tracker_retention.backup_floor to operator: each log then grows until
+// somebody acknowledges a backup of it.
+var advisoryAcknowledgedBackups = advisory{
+	path: "stream.tracker_retention.backup_floor", says: "as far as a backup of that log has been acknowledged",
+}
 
 // nimbusAPI, nimbusHooks and nimbusArtifacts are the addresses of the cases
 // whose class routes them over HTTPS.
@@ -199,6 +211,13 @@ func bootstrapCases() []bootstrapCase {
 			name: "platform-mail", from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
 			external: nimbusAPI, public: nimbusHooks, platformMail: true,
 			advisories: []advisory{advisoryNoTrustedProxy},
+		},
+		// A class that gives every engine setting it may, and says how many
+		// turns its data pods run at once.
+		{
+			name: caseSettings, from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
+			settings: testSettings, turns: 12,
+			advisories: []advisory{advisoryAcknowledgedBackups},
 		},
 		// The defaults for an engine a minor older than the version
 		// table's newest keys: the tokens are written as themselves.
@@ -305,6 +324,8 @@ func (c *bootstrapCase) input(t *testing.T) *BootstrapInput {
 	if c.platformMail {
 		in.PlatformMail = testPlatformMail()
 	}
+	in.Class.Spec.Engine.Settings = c.settings
+	in.Class.Spec.Data.MaxConcurrentTurns = c.turns
 	in.Engine = c.engine
 	return in
 }

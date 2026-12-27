@@ -233,6 +233,39 @@ var _ = Describe("EngineClass controller", func() {
 		Expect(supported()).To(BeNil())
 	})
 
+	It("does not accept a class while one of its engine settings holds a reference, and says which", func() {
+		class := &crewletaiv1alpha1.EngineClass{
+			GenerateName: "settings-",
+			Spec: crewletaiv1alpha1.EngineClassSpec{
+				Engine: crewletaiv1alpha1.EngineSettings{Image: engineImageV020, Settings: []crewletaiv1alpha1.EngineSetting{
+					{Name: "stream.debug", Value: &crewletaiv1alpha1.EngineConfigValue{Raw: []byte(`true`)}},
+					{Name: "logging.level", Value: &crewletaiv1alpha1.EngineConfigValue{Raw: []byte(`"${LEVEL}"`)}},
+				}},
+				Data: crewletaiv1alpha1.DataPodSettings{
+					Storage: crewletaiv1alpha1.DataStorage{Size: new(resource.MustParse("16Gi"))},
+				},
+			},
+		}
+		Expect(k8sClient.Create(ctx, class)).To(Succeed())
+		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, class)).To(Succeed()) })
+		r := &EngineClassReconciler{Client: k8sClient, APIReader: k8sClient}
+		accepted := func() *metav1.Condition {
+			GinkgoHelper()
+			_, err := r.Reconcile(ctx, ctrl.Request{Name: class.Name})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(class), class)).To(Succeed())
+			return meta.FindStatusCondition(class.Status.Conditions, crewletaiv1alpha1.ConditionAccepted)
+		}
+		got := accepted()
+		Expect(got.Status).To(Equal(metav1.ConditionFalse))
+		Expect(got.Reason).To(Equal(crewletaiv1alpha1.ReasonReferenceNotAllowed))
+		Expect(got.Message).To(And(ContainSubstring("logging.level"), Not(ContainSubstring("stream.debug"))))
+
+		class.Spec.Engine.Settings[1].Value.Raw = []byte(`"debug"`)
+		Expect(k8sClient.Update(ctx, class)).To(Succeed())
+		Expect(accepted().Status).To(Equal(metav1.ConditionTrue))
+	})
+
 	It("reconciles a class that no longer exists", func() {
 		r := &EngineClassReconciler{Client: k8sClient, APIReader: k8sClient}
 		_, err := r.Reconcile(ctx, ctrl.Request{Name: "gone"})

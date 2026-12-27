@@ -1786,6 +1786,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `allowedReplicas` _integer array_ | allowedReplicas is the set of data-pod counts a Company of this class<br />may choose in spec.topology.data.replicas. v1alpha1 runs exactly one<br />data pod, so the only value admitted is 1; 3 and 5, a highly available<br />estate, are added when the operator can run them. | [1] | MaxItems: 1 <br />MinItems: 1 <br />items:Enum: [1] <br />Optional: \{\} <br /> |
+| `maxConcurrentTurns` _integer_ | maxConcurrentTurns is how many turn segments a data pod runs at once in<br />the engine: Crewlet's node.max_concurrent. Unset takes the engine's<br />default, 32. What a segment is, and what an executor run is not, is as<br />seatPools.defaults.maxConcurrentTurns says of a seat pod. A change<br />restarts each company's data pod. |  | Minimum: 1 <br />Optional: \{\} <br /> |
 | `resources` _[ResourceRequirements](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#resourcerequirements-v1-core)_ | resources are the compute resources of the engine container. Its<br />memory holds the engine, the harness processes its providers run in its<br />process (each provider's maxConcurrent of them, 120 to 630 MiB each),<br />the Direct executor runs of the seats it holds, each one harness and the<br />tools it starts, the stopped processes<br />of each Direct run parked on a person's question, which keep their<br />memory until the run resumes or its pause TTL expires, and, one at a<br />time, the export of a Direct OpenCode run's session Crewlet saves or<br />packs, up to about ten times the session at its peak; a save waits<br />while the container lacks the room. A run that takes the container<br />past its limit can take the engine with it. Crewlet keeps a line of the<br />container's memory for its Direct runs, and one of 3,048 MiB for the<br />processes that rebuild its sessions' stores, out of its own memory<br />limit, and does not start where the container cannot hold one run<br />beside its own lines. It starts a run only where the container has the<br />memory and the CPU for it beside those already there, by what the<br />agent's last runs used, and has the others wait: so these resources, not<br />a number of runs, say how much the pod takes on (Crewlet's deployment<br />guide, "How many runs a node takes"). |  | Optional: \{\} <br /> |
 | `storage` _[DataStorage](#datastorage)_ | storage is the data volume each data pod gets. |  | Required: \{\} <br /> |
 | `startupSeconds` _integer_ | startupSeconds is how long a data pod's engine may take, from its<br />start, to answer /health 200: the time it takes to recover what it holds<br />on its volume (the store, the event stream, the replicated estate) and<br />bring its broker up. Crewlet waits that recovery out rather than<br />bounding it, because it grows with the data, so the startup probe is<br />what bounds it: it allows at least this long from the container's<br />start, and less than ten seconds more. A boot that runs past it is<br />restarted and begins its recovery again, so err long: a window that is<br />too long costs nothing on a healthy boot, only the time to restart one<br />that hung.<br />It is at least every bound Crewlet puts on a data pod's boot, laid end<br />to end, which a window may not cut short: 1878 seconds, or 2018 with<br />objects.backend S3, whose bucket every boot probes. A value an older<br />floor admitted, which the API server keeps until the field is written<br />again, gives way to those bounds. They are its waits<br />for its own broker and store (provisioning the event stream, the<br />coordination buckets, the object store and the state logs, two minutes<br />a window on the broker of one member a data pod runs, and the requests<br />around them), never for a peer or a seat pod. One of them grows with<br />what the node holds and is left to the recovery's share, as the<br />recovery is: the claim of each batch of a seat pod's events the node<br />kept and could not settle, 15 s a batch. And a read of a state log's<br />state is counted at the 30 s Crewlet asks it for while the broker<br />answers none, past which it gives the read up, and a read of a record<br />at those 30 s and the time its reply takes to be built and read, at<br />most 11 s for the largest record a log holds, so no broker that never<br />answers holds a boot past the window. Unset derives it from<br />the data volume: that floor plus six seconds per GiB of the volume.<br />That is four times the second and a half per GiB Crewlet measured<br />recovering after a crash on a fast local disk, for volumes that are<br />network-attached; set this for disks slower than that. Nothing the<br />company configures counts: the engine answers /health once it has<br />recovered, and only then reads the company's secrets, starts its tool<br />servers and restores its harnesses' logins.<br />Changing it changes the data pods' template, which restarts them. |  | Maximum: 86400 <br />Minimum: 1878 <br />Optional: \{\} <br /> |
@@ -2170,7 +2171,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `allowedNamespaces` _[LabelSelector](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#labelselector-v1-meta)_ | allowedNamespaces selects, by their labels, the namespaces whose<br />Companies may run with this class, as a Gateway's<br />allowedRoutes.namespaces.selector does; a Company in any other<br />namespace is not accepted (Accepted=False, ClassNotAllowed). Unset, or<br />an empty selector, admits every namespace.<br />Running with a class is a privilege, and any subject that may write a<br />Company may name any class: the class carries the platform's Secrets<br />it references (platform model keys, telemetry headers, env values)<br />into each of its companies' namespaces and engines, its workload<br />identity onto the engine ServiceAccount, and its scheduling onto the<br />platform's nodes. A class with any of those should name the<br />namespaces it is for. To select namespaces by name, match the label<br />kubernetes.io/metadata.name, which the API server sets on every<br />namespace. |  | Optional: \{\} <br /> |
-| `engine` _[EngineSettings](#enginesettings)_ | engine is the engine image. |  | Required: \{\} <br /> |
+| `engine` _[EngineSettings](#enginesettings)_ | engine is the engine image, and the settings it runs with that have no<br />field of their own. |  | Required: \{\} <br /> |
 | `data` _[DataPodSettings](#datapodsettings)_ | data sizes the pods that hold each company's estate. |  | Required: \{\} <br /> |
 | `seatPools` _[SeatPoolSettings](#seatpoolsettings)_ | seatPools is whether each company may run seats on stateless pods of<br />its own, and how many. | \{ policy:Forbidden \} | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `stream` _[StreamSettings](#streamsettings)_ | stream is how each company's event stream runs. | \{ mode:Embedded \} | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -2210,7 +2211,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions has Accepted: whether the objects the class names in other<br />namespaces exist, which its schema cannot check. It is False with<br />SecretNotFound when a Secret or key the class references does not<br />exist, GatewayAPINotInstalled when it routes through Gateways on a<br />cluster without the Gateway API, and GatewayNotFound when a Gateway a<br />route names with its namespace does not exist. Companies of a class<br />that is not accepted still run,<br />and report what the problem does to them on their own conditions. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
+| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions has Accepted: whether the objects the class names in other<br />namespaces exist, and its engine settings hold no reference, which its<br />schema cannot check. It is False with<br />SecretNotFound when a Secret or key the class references does not<br />exist, GatewayAPINotInstalled when it routes through Gateways on a<br />cluster without the Gateway API, GatewayNotFound when a Gateway a<br />route names with its namespace does not exist, and ReferenceNotAllowed<br />when an engine setting holds a $\{NAME\} reference. Companies of a class<br />that is not accepted still run,<br />and report what the problem does to them on their own conditions. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `observedGeneration` _integer_ | observedGeneration is the metadata.generation this status describes. |  | Minimum: 1 <br />Optional: \{\} <br /> |
 
 
@@ -2243,6 +2244,7 @@ _Validation:_
 
 _Appears in:_
 - [EngineConfigEntry](#engineconfigentry)
+- [EngineSetting](#enginesetting)
 
 
 
@@ -2367,11 +2369,47 @@ _Appears in:_
 | `annotations` _object (keys:string, values:string)_ | annotations are added to the ServiceAccount, for a workload identity<br />that is bound through one: eks.amazonaws.com/role-arn for IRSA,<br />iam.gke.io/gcp-service-account for GKE Workload Identity. That is how<br />the engine reaches an S3 bucket when its Company names no<br />spec.objects.credentialsSecretRef. The same annotations go on every<br />company's ServiceAccount, so the identity is every tenant's: scope it<br />per tenant (a role per company, or a session policy limited to the<br />company's prefix), or give each Company keys of its own instead. |  | MaxProperties: 16 <br />Optional: \{\} <br /> |
 
 
+#### EngineSetting
+
+
+
+EngineSetting is one setting of the engine's crewlet.yaml, and its value.
+
+
+
+_Appears in:_
+- [EngineSettings](#enginesettings)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `name` _[EngineSettingName](#enginesettingname)_ | name is the setting's path in crewlet.yaml, as Crewlet spells it. |  | Enum: [api.auth.audit.changes api.auth.audit.sessions api.auth.limits.issuer_second_factor artifacts.limits.artifacts artifacts.limits.company_bytes artifacts.limits.data_bytes artifacts.limits.data_store_bytes artifacts.limits.pending_bytes artifacts.render.browser_url logging.level store.busy_timeout_seconds store.max_open_conns store.objects.nats_max_bytes stream.debug stream.tracker_retention.backup_floor stream.tracker_retention.backup_max_age stream.tracker_retention.min_age stream.tracker_retention.rejoin_window stream.tracker_retention.snapshot_interval] <br />Required: \{\} <br /> |
+| `value` _[EngineConfigValue](#engineconfigvalue)_ | value is the setting's value: a string, a number or a boolean, kept as<br />written. |  | Type:  <br />Required: \{\} <br /> |
+
+
+#### EngineSettingName
+
+_Underlying type:_ _string_
+
+EngineSettingName is the path of a setting that spec.engine.settings may
+give: one that is the platform's to choose and that every engine pod of a
+company may hold alike. A setting that the operator writes itself, that
+another field gives, or that takes a procedure to change on a company that
+runs is not among them (ADR-0020).
+
+_Validation:_
+- Enum: [api.auth.audit.changes api.auth.audit.sessions api.auth.limits.issuer_second_factor artifacts.limits.artifacts artifacts.limits.company_bytes artifacts.limits.data_bytes artifacts.limits.data_store_bytes artifacts.limits.pending_bytes artifacts.render.browser_url logging.level store.busy_timeout_seconds store.max_open_conns store.objects.nats_max_bytes stream.debug stream.tracker_retention.backup_floor stream.tracker_retention.backup_max_age stream.tracker_retention.min_age stream.tracker_retention.rejoin_window stream.tracker_retention.snapshot_interval]
+
+_Appears in:_
+- [EngineSetting](#enginesetting)
+
+
+
 #### EngineSettings
 
 
 
-EngineSettings is the engine image a class runs.
+EngineSettings is the engine image a class runs, and the settings it runs
+with that this API has no field for.
 
 
 
@@ -2384,7 +2422,8 @@ _Appears in:_
 | `imagePullPolicy` _[PullPolicy](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#pullpolicy-v1-core)_ | imagePullPolicy is the pull policy of the engine container. Unset<br />takes the Kubernetes default for the image reference. |  | Enum: [Always IfNotPresent Never] <br />Optional: \{\} <br /> |
 | `imagePullSecrets` _[LocalObjectReference](#localobjectreference) array_ | imagePullSecrets name Secrets in each Company's namespace that pull<br />the image. They are referenced, not copied: the platform puts them<br />into the tenant namespaces it creates. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `allowVersionOverride` _boolean_ | allowVersionOverride lets a Company of this class choose its own engine<br />version with spec.runtime.version. Off by default: the platform<br />usually decides which version a class's tenants run. |  | Optional: \{\} <br /> |
-| `preflight` _[PreflightMode](#preflightmode)_ | preflight is whether a Company's data pods move to another engine<br />image only once that image has accepted their configuration. Under<br />Required the operator first runs the new image as a Job that runs<br />crewlet validate on the pods' crewlet.yaml and the company document<br />the engine runs, reaching nothing; until it passes the pods keep the<br />image they run and RuntimeReady says why. A newer engine that would<br />refuse the configuration at boot is so stopped before any pod is<br />replaced. A Company's first start has no running image and is not<br />held. Off by default. | Disabled | Enum: [Required Disabled] <br />Optional: \{\} <br /> |
+| `preflight` _[PreflightMode](#preflightmode)_ | preflight is whether a Company's data pods move to another engine<br />image only once that image has accepted their configuration. Under<br />Required the operator first runs the new image as a Job that runs<br />crewlet validate on the pods' crewlet.yaml and the company document<br />the engine runs, reaching nothing; until it passes the pods keep the<br />image they run and RuntimeReady says why. A newer engine that would<br />refuse the configuration at boot is so stopped before any pod is<br />replaced. A Company's first start has no running image and is not<br />held. Off by default. A change of settings, below, is judged in the same<br />way whatever this says. | Disabled | Enum: [Required Disabled] <br />Optional: \{\} <br /> |
+| `settings` _[EngineSetting](#enginesetting) array_ | settings are settings of the engine's own file, crewlet.yaml, that this<br />API has no field for: each by the path Crewlet gives it, such as<br />logging.level, with its value. Every engine pod of the class's companies<br />runs with them, but for those under api., which are the data pods' alone.<br />docs/reference/engine-settings.md lists the names, and says where every<br />other setting of that file is given.<br />The operator does not judge a value; the engine does. When a class's<br />settings change, or a Company comes to a class with others, the engine<br />image first runs as preflight describes, whatever preflight says, and<br />until it has accepted the crewlet.yaml they make, the Company's pods keep<br />what they run and RuntimeReady says why. A Company's first start is not<br />held. The engine reads the file only at start, so a change restarts the<br />pods.<br />A value may not hold a $\{NAME\} reference, which Crewlet would expand from<br />each pod's environment at every start: the class is then not accepted,<br />and its companies' pods are held (ReferenceNotAllowed). |  | MaxItems: 64 <br />Optional: \{\} <br /> |
 
 
 #### EngineStatus

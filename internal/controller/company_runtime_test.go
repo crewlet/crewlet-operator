@@ -294,6 +294,58 @@ var _ = Describe("Company runtime", func() {
 		}
 		Expect(k8sClient.Status().Update(ctx, sts)).To(Succeed())
 	}
+	preflightJobs := func() []batchv1.Job {
+		GinkgoHelper()
+		jobs := &batchv1.JobList{}
+		Expect(k8sClient.List(ctx, jobs, client.InNamespace(namespace))).To(Succeed())
+		return jobs.Items
+	}
+	// preflightJob is the namespace's one preflight Job, which runs image.
+	preflightJob := func(image string) *batchv1.Job {
+		GinkgoHelper()
+		jobs := preflightJobs()
+		Expect(jobs).To(HaveLen(1))
+		Expect(jobs[0].Spec.Template.Spec.Containers).To(HaveLen(1))
+		Expect(jobs[0].Spec.Template.Spec.Containers[0].Image).To(Equal(image))
+		return &jobs[0]
+	}
+	// failPreflight, refusePreflight and passPreflight stand in for the Job
+	// controller and the kubelet: a preflight that ended for a reason, one
+	// whose image refused the configuration and said why, and one it accepted.
+	failPreflight := func(job *batchv1.Job, reason string) {
+		GinkgoHelper()
+		now := metav1.Now()
+		job.Status = batchv1.JobStatus{StartTime: &now, Failed: 1, Conditions: []batchv1.JobCondition{
+			{Type: batchv1.JobFailureTarget, Status: corev1.ConditionTrue, Reason: reason, LastTransitionTime: now},
+			{Type: batchv1.JobFailed, Status: corev1.ConditionTrue, Reason: reason, LastTransitionTime: now},
+		}}
+		Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
+	}
+	refusePreflight := func(job *batchv1.Job, said string) {
+		GinkgoHelper()
+		failPreflight(job, batchv1.JobReasonPodFailurePolicy)
+		image := job.Spec.Template.Spec.Containers[0].Image
+		pod := &corev1.Pod{
+			Namespace: namespace, Name: job.Name + "-x",
+			Labels: map[string]string{batchv1.JobNameLabel: job.Name},
+			Spec:   corev1.PodSpec{Containers: []corev1.Container{{Name: "preflight", Image: image}}},
+		}
+		Expect(k8sClient.Create(ctx, pod)).To(Succeed())
+		pod.Status.ContainerStatuses = []corev1.ContainerStatus{{
+			Name: "preflight", Image: image,
+			State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 1, Message: said}},
+		}}
+		Expect(k8sClient.Status().Update(ctx, pod)).To(Succeed())
+	}
+	passPreflight := func(job *batchv1.Job) {
+		GinkgoHelper()
+		now := metav1.Now()
+		job.Status = batchv1.JobStatus{StartTime: &now, CompletionTime: &now, Succeeded: 1, Conditions: []batchv1.JobCondition{
+			{Type: batchv1.JobSuccessCriteriaMet, Status: corev1.ConditionTrue, LastTransitionTime: now},
+			{Type: batchv1.JobComplete, Status: corev1.ConditionTrue, LastTransitionTime: now},
+		}}
+		Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
+	}
 	// expectedBootstrap is what render.Bootstrap makes of the Company and its
 	// class, with the keyring and tokens the Company's Secrets hold.
 	expectedBootstrap := func(company *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) *render.BootstrapDocument {
@@ -639,16 +691,11 @@ var _ = Describe("Company runtime", func() {
 		get(bootstrapAfter, bootstrapName)
 		Expect(bootstrapAfter.Data).To(Equal(bootstrapBefore.Data), "the old pods would restart onto the new crewlet.yaml")
 
-		jobs := &batchv1.JobList{}
-		Expect(k8sClient.List(ctx, jobs, client.InNamespace(namespace))).To(Succeed())
-		Expect(jobs.Items).To(HaveLen(1))
-		job := &jobs.Items[0]
+		job := preflightJob(engineImageV030)
 		ownedByCompany(job, company)
 		pod := job.Spec.Template.Spec
 		Expect(pod.ServiceAccountName).To(Equal(engineName), "the Job runs as the engine, which holds no Kubernetes token")
 		Expect(*pod.AutomountServiceAccountToken).To(BeFalse())
-		Expect(pod.Containers).To(HaveLen(1))
-		Expect(pod.Containers[0].Image).To(Equal(engineImageV030))
 		Expect(pod.Containers[0].Args).To(Equal([]string{"validate", configFlag, preflightDir + "/" + configFile}))
 		Expect(pod.Containers[0].Env).To(BeEmpty(), "validate reads no environment, so the Job is given none")
 		Expect(job.Spec.PodFailurePolicy).NotTo(BeNil(), "only validate's own exit may fail the preflight for good")
@@ -673,42 +720,18 @@ var _ = Describe("Company runtime", func() {
 		Expect(policy.Spec.Egress).To(BeEmpty())
 
 		By("running a preflight that ended without a verdict again")
-		now := metav1.Now()
 		firstUID := job.UID
-		job.Status = batchv1.JobStatus{StartTime: &now, Failed: 1, Conditions: []batchv1.JobCondition{
-			{Type: batchv1.JobFailureTarget, Status: corev1.ConditionTrue, Reason: batchv1.JobReasonDeadlineExceeded, LastTransitionTime: now},
-			{Type: batchv1.JobFailed, Status: corev1.ConditionTrue, Reason: batchv1.JobReasonDeadlineExceeded, LastTransitionTime: now},
-		}}
-		Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
+		failPreflight(job, batchv1.JobReasonDeadlineExceeded)
 		company = reconciled(company)
 		runtimeReady = condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
 		Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonPreflightRunning), "running out of time is no refusal")
 		Expect(runtimeReady.Message).To(ContainSubstring("runs again"))
 		company = reconciled(company)
-		Expect(k8sClient.List(ctx, jobs, client.InNamespace(namespace))).To(Succeed())
-		Expect(jobs.Items).To(HaveLen(1))
-		job = &jobs.Items[0]
+		job = preflightJob(engineImageV030)
 		Expect(job.UID).NotTo(Equal(firstUID), "the preflight was not started again")
 
 		By("holding the pods when the new image refuses the configuration")
-		job.Status = batchv1.JobStatus{StartTime: &now, Failed: 1, Conditions: []batchv1.JobCondition{
-			{Type: batchv1.JobFailureTarget, Status: corev1.ConditionTrue, Reason: batchv1.JobReasonPodFailurePolicy, LastTransitionTime: now},
-			{Type: batchv1.JobFailed, Status: corev1.ConditionTrue, Reason: batchv1.JobReasonPodFailurePolicy, LastTransitionTime: now},
-		}}
-		Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
-		refused := &corev1.Pod{
-			Namespace: namespace, Name: job.Name + "-x",
-			Labels: map[string]string{batchv1.JobNameLabel: job.Name},
-			Spec:   corev1.PodSpec{Containers: []corev1.Container{{Name: "preflight", Image: engineImageV030}}},
-		}
-		Expect(k8sClient.Create(ctx, refused)).To(Succeed())
-		refused.Status.ContainerStatuses = []corev1.ContainerStatus{{
-			Name: "preflight", Image: engineImageV030,
-			State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{
-				ExitCode: 1, Message: "store.max_open_files: out of range",
-			}},
-		}}
-		Expect(k8sClient.Status().Update(ctx, refused)).To(Succeed())
+		refusePreflight(job, "store.max_open_files: out of range")
 		company = reconciled(company)
 		runtimeReady = condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
 		Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonPreflightFailed))
@@ -719,20 +742,12 @@ var _ = Describe("Company runtime", func() {
 		updateClass(class, func(c *crewletaiv1alpha1.EngineClass) { c.Spec.Engine.Image = engineImageV030 + "-fixed" })
 		company = reconciled(company)
 		Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonPreflightRunning))
-		Expect(k8sClient.List(ctx, jobs, client.InNamespace(namespace))).To(Succeed())
-		Expect(jobs.Items).To(HaveLen(1), "the refused image's Job is deleted once another image is asked for")
-		job = &jobs.Items[0]
-		Expect(job.Spec.Template.Spec.Containers[0].Image).To(Equal(engineImageV030 + "-fixed"))
-		job.Status = batchv1.JobStatus{StartTime: &now, CompletionTime: &now, Succeeded: 1, Conditions: []batchv1.JobCondition{
-			{Type: batchv1.JobSuccessCriteriaMet, Status: corev1.ConditionTrue, LastTransitionTime: now},
-			{Type: batchv1.JobComplete, Status: corev1.ConditionTrue, LastTransitionTime: now},
-		}}
-		Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
+		Expect(preflightJobs()).To(HaveLen(1), "the refused image's Job is deleted once another image is asked for")
+		passPreflight(preflightJob(engineImageV030 + "-fixed"))
 		company = reconciled(company)
 		Expect(engine(statefulSet()).Image).To(Equal(engineImageV030 + "-fixed"))
 		reconciled(company)
-		Expect(k8sClient.List(ctx, jobs, client.InNamespace(namespace))).To(Succeed())
-		Expect(jobs.Items).To(BeEmpty(), "a passed preflight's Job is left behind")
+		Expect(preflightJobs()).To(BeEmpty(), "a passed preflight's Job is left behind")
 		absent(&corev1.Secret{}, preflightSecretName(company))
 		absent(&networkingv1.NetworkPolicy{}, preflightPolicyName(company))
 	})
@@ -744,9 +759,163 @@ var _ = Describe("Company runtime", func() {
 		updateClass(class, func(c *crewletaiv1alpha1.EngineClass) { c.Spec.Engine.Image = "ghcr.io/crewlet/crewlet:v0.3.0" })
 		reconciled(company)
 		Expect(engine(statefulSet()).Image).To(Equal("ghcr.io/crewlet/crewlet:v0.3.0"))
-		jobs := &batchv1.JobList{}
-		Expect(k8sClient.List(ctx, jobs, client.InNamespace(namespace))).To(Succeed())
-		Expect(jobs.Items).To(BeEmpty())
+		Expect(preflightJobs()).To(BeEmpty())
+	})
+
+	Context("the class's engine settings", func() {
+		// giving is a class that gives the engine these settings, each value
+		// in JSON, in this order.
+		giving := func(nameThenValue ...string) func(*crewletaiv1alpha1.EngineClass) {
+			return func(c *crewletaiv1alpha1.EngineClass) {
+				c.Spec.Engine.Settings = nil
+				for i := 0; i < len(nameThenValue); i += 2 {
+					c.Spec.Engine.Settings = append(c.Spec.Engine.Settings, crewletaiv1alpha1.EngineSetting{
+						Name:  crewletaiv1alpha1.EngineSettingName(nameThenValue[i]),
+						Value: &crewletaiv1alpha1.EngineConfigValue{Raw: []byte(nameThenValue[i+1])},
+					})
+				}
+			}
+		}
+		const level, busy = "logging.level", "store.busy_timeout_seconds"
+		// starting is the pods' template and the crewlet.yaml they start with.
+		starting := func() (corev1.PodTemplateSpec, string) {
+			GinkgoHelper()
+			bootstrap := &corev1.Secret{}
+			get(bootstrap, bootstrapName)
+			return statefulSet().Spec.Template, string(bootstrap.Data[configFile])
+		}
+
+		It("starts no pod of a running company with others before its engine has accepted them", func() {
+			class := newClass(giving(level, `"debug"`))
+			company := reconciled(newCompany(class.Name))
+			template, file := starting()
+			Expect(file).To(ContainSubstring("level: debug"))
+			Expect(preflightJobs()).To(BeEmpty(), "a first start has no pods to keep, and is not held")
+			rollOut()
+
+			By("keeping the pods and their crewlet.yaml while the image they run judges the new one")
+			updateClass(class, giving(level, `"loud"`))
+			company = reconciled(company)
+			runtimeReady := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonPreflightRunning), "engine.preflight is Disabled")
+			Expect(runtimeReady.Message).To(ContainSubstring("the engine settings of EngineClass " + class.Name))
+			job := preflightJob(engineImageV020)
+			judged := &corev1.Secret{}
+			get(judged, preflightSecretName(company))
+			Expect(string(judged.Data[configFile])).To(Equal(string(expectedBootstrap(company, class).YAML)))
+			Expect(string(judged.Data[configFile])).To(ContainSubstring("level: loud"))
+			held, heldFile := starting()
+			Expect(held).To(Equal(template), "the pods roll before the engine has judged the settings")
+			Expect(heldFile).To(Equal(file), "a pod that restarts would start with settings nothing has judged")
+
+			By("keeping them where the engine refuses a value, and saying what clears it")
+			refusePreflight(job, `logging.level: "loud" is no level`)
+			company = reconciled(company)
+			runtimeReady = condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonPreflightFailed))
+			Expect(runtimeReady.Message).To(ContainSubstring(`"loud" is no level`))
+			Expect(runtimeReady.Message).To(ContainSubstring("Correct the class's spec.engine.settings"))
+			held, heldFile = starting()
+			Expect(held).To(Equal(template))
+			Expect(heldFile).To(Equal(file))
+
+			By("starting them once it accepts")
+			updateClass(class, giving(level, `"info"`, busy, `7`))
+			company = reconciled(company)
+			passPreflight(preflightJob(engineImageV020))
+			company = reconciled(company)
+			template, file = starting()
+			Expect(file).To(And(ContainSubstring("level: info"), ContainSubstring("busy_timeout_seconds: 7")))
+			Expect(template.Annotations).To(HaveKeyWithValue(EngineSettingsAnnotation, engineSettingsHash(class)))
+			rollOut()
+			company = reconciled(company)
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonPodsReady))
+			Expect(preflightJobs()).To(BeEmpty(), "settings the engine has accepted are judged again")
+
+			By("judging nothing where the class lists the same settings in another order")
+			updateClass(class, giving(busy, `7`, level, `"info"`))
+			company = reconciled(company)
+			Expect(preflightJobs()).To(BeEmpty())
+			reordered, _ := starting()
+			Expect(reordered).To(Equal(template), "the order of a list restarts the engine")
+
+			By("judging nothing for a change of what the operator writes itself")
+			updateClass(class, func(c *crewletaiv1alpha1.EngineClass) { c.Spec.Retention.BackupOwner = "platform-oncall-2" })
+			company = reconciled(company)
+			Expect(preflightJobs()).To(BeEmpty())
+			_, file = starting()
+			Expect(file).To(ContainSubstring("platform-oncall-2"))
+			rollOut()
+
+			By("judging the file without them where the class takes them away")
+			updateClass(class, giving())
+			company = reconciled(company)
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonPreflightRunning))
+			passPreflight(preflightJob(engineImageV020))
+			reconciled(company)
+			template, file = starting()
+			Expect(file).NotTo(ContainSubstring("busy_timeout_seconds"))
+			Expect(template.Annotations).NotTo(HaveKey(EngineSettingsAnnotation))
+		})
+
+		It("has a new image judge new settings with it, and the one the pods keep where the new one is refused", func() {
+			const engineImageV030 = "ghcr.io/crewlet/crewlet:v0.3.0"
+			class := newClass()
+			company := reconciled(newCompany(class.Name))
+			rollOut()
+			company = reconciled(company)
+
+			By("moving to another image with other settings")
+			updateClass(class, func(c *crewletaiv1alpha1.EngineClass) {
+				c.Spec.Engine.Image = engineImageV030
+				giving(level, `"warn"`)(c)
+			})
+			company = reconciled(company)
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonPreflightRunning))
+			passPreflight(preflightJob(engineImageV030))
+			company = reconciled(company)
+			Expect(engine(statefulSet()).Image).To(Equal(engineImageV030))
+			rollOut()
+			company = reconciled(company)
+			Expect(company.Status.Engine.Version).To(Equal("v0.3.0"))
+
+			By("asking for an older image, which is refused, with other settings")
+			updateClass(class, func(c *crewletaiv1alpha1.EngineClass) {
+				c.Spec.Engine.Image = engineImageV020
+				giving(level, `"error"`)(c)
+			})
+			company = reconciled(company)
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonPreflightRunning))
+			passPreflight(preflightJob(engineImageV030))
+			company = reconciled(company)
+			Expect(condition(company, crewletaiv1alpha1.ConditionRuntimeReady).Reason).To(Equal(crewletaiv1alpha1.ReasonDowngradeRefused))
+			_, file := starting()
+			Expect(file).To(ContainSubstring("level: error"))
+			Expect(engine(statefulSet()).Image).To(Equal(engineImageV030))
+		})
+
+		It("holds the pods while one holds a reference, and says which", func() {
+			class := newClass(giving(level, `"${LEVEL}"`))
+			company := reconciled(newCompany(class.Name))
+			runtimeReady := condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonReferenceNotAllowed))
+			Expect(runtimeReady.Message).To(And(ContainSubstring(class.Name), ContainSubstring(level)))
+			absent(&appsv1.StatefulSet{}, dataName)
+
+			updateClass(class, giving(level, `"debug"`))
+			company = reconciled(company)
+			template, file := starting()
+			rollOut()
+
+			updateClass(class, giving(level, `"debug"`, busy, `"${BUSY}"`))
+			company = reconciled(company)
+			runtimeReady = condition(company, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonReferenceNotAllowed))
+			Expect(runtimeReady.Message).To(And(ContainSubstring(busy), Not(ContainSubstring(level))))
+			held, heldFile := starting()
+			Expect(held).To(Equal(template))
+			Expect(heldFile).To(Equal(file))
+		})
 	})
 
 	It("changes nothing on a second reconcile", func() {
