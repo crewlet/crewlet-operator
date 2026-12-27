@@ -221,9 +221,6 @@ var credentialPositions = []credentialPosition{
 	{Tier: tierCompany, Path: "integrations.confluence.webhook_token", Sources: []credentialSource{
 		{Field: "Integration.spec.confluence.webhookTokenSecretRef", Reference: oneKey},
 	}},
-	{Tier: tierCompany, Path: "integrations.cloudflare.provisioning.api_token", Sources: []credentialSource{
-		{Field: "Integration.spec.cloudflare.apiTokenSecretRef", Reference: oneKey},
-	}},
 	{Tier: tierCompany, Path: "integrations.digitalocean.atlas.token", Sources: []credentialSource{
 		{Field: "Integration.spec.digitalocean.atlasTokenSecretRef", Reference: oneKey},
 	}},

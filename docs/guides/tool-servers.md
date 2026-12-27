@@ -863,7 +863,6 @@ Crewlet looks for it.
 | Slack | [`slack-mcp-server`](https://www.npmjs.com/package/slack-mcp-server), from npm | none: a Go binary | `/usr/local/bin/slack-mcp-server` |
 | GitLab | [`glab`](https://gitlab.com/gitlab-org/cli), GitLab's CLI, as `glab mcp serve` | none: a Go binary | `/usr/local/bin/glab` |
 | GitHub | GitHub's remote server, `https://api.githubcopilot.com/mcp/` | none: `transport: HTTP` | nothing |
-| Cloudflare | Cloudflare's remote server, `https://mcp.cloudflare.com/mcp` | none: `transport: HTTP` | nothing |
 | DigitalOcean | DigitalOcean's remote MCP router, `https://mcp.digitalocean.com/mcp`, and doctl in its executor runs ([DigitalOcean](integrations.md#digitalocean)) | none: `transport: HTTP` | doctl, in the seat's box |
 | Scaleway | [`scw`](https://github.com/scaleway/scaleway-cli), Scaleway's CLI, as `scw mcp server serve` | none: a Go binary | `/usr/local/bin/scw` |
 | AWS | AWS's MCP Server, `https://aws-mcp.<region>.api.aws/mcp`, and the AWS CLI in its executor runs ([AWS](integrations.md#aws)) | none: `transport: HTTP` | the AWS CLI v2, in the seat's box |
@@ -882,7 +881,7 @@ The servers below write their settings out as values ([Settings and
 credentials](#settings-and-credentials)). Each seat's own credential reaches
 its instance of a server one of two ways, as [Connecting
 Integrations](integrations.md) shows for each vendor: where the engine
-provisions the vendor (GitLab under `provisioning: Engine`, Cloudflare,
+provisions the vendor (GitLab under `provisioning: Engine`,
 Scaleway, Google Cloud, an Atlassian organization) the engine hands the server
 the credential it minted or issued for the seat, and the Seat names none;
 everywhere else the seat gives its own Secret in its `spec.mcp`. AWS's server
@@ -903,7 +902,7 @@ spec:                       # MCPServer atlassian
     - {kind: Atlassian, field: Email, key: JIRA_USERNAME}
 ```
 
-Each entry names the integration (`Atlassian`, `Cloudflare`, `DigitalOcean`,
+Each entry names the integration (`Atlassian`, `DigitalOcean`,
 `GitHub`, `GitLab`, `GoogleCloud`, `Scaleway` or `Slack`), for Atlassian which
 of the account's two credentials (`Token` or `Email`) and for Scaleway which of
 its key's (`SecretKey` or `AccessKey`), the variable (Stdio) or header (HTTP)
@@ -1114,27 +1113,6 @@ instance an `Authorization` header with the installation token it issues for
 the seat's own GitHub App, narrowed to the seat's `permissions` and `repos`
 ([Slack and GitHub](integrations.md#slack-and-github); Crewlet's
 [GitHub](https://github.com/crewlet/crewlet/blob/main/docs/integrations/github.md#mcp-tools)).
-
-### Cloudflare
-
-```yaml
-apiVersion: crewlet.ai/v1alpha1
-kind: MCPServer
-metadata:
-  name: cloudflare
-spec:
-  companyRef: {name: acme}
-  transport: HTTP
-  shared: false
-  url: https://mcp.cloudflare.com/mcp
-```
-
-A remote server: nothing goes into the image. The engine recognises it by its
-address and sends each seat's instance an `Authorization: Bearer` header with
-the account API token it minted for the seat, at the seat's level
-([Cloudflare](integrations.md#cloudflare)). The server has no read-only mode
-of its own, so what an agent can do is what its token's permissions allow,
-and it refuses a token with an IP address filter, which the engine never sets.
 
 ### Scaleway
 

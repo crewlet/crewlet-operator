@@ -475,9 +475,6 @@ func (r *renderer) roleIntegrations(s *v1alpha1.Seat) roleIntegrationsDoc {
 			Enabled: *c.Enabled, SpaceRole: c.SpaceRole, Operations: c.Operations, Spaces: c.Spaces,
 		}
 	}
-	if c := &in.Cloudflare; c.Enabled != nil {
-		doc.Cloudflare = &roleCloudflareDoc{Enabled: *c.Enabled, Level: cloudflareLevel(c.Level)}
-	}
 	if d := &in.DigitalOcean; d.Enabled != nil {
 		doc.DigitalOcean = &roleDigitalOceanDoc{Enabled: *d.Enabled, Level: digitaloceanLevel(d.Level)}
 	}

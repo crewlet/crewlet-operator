@@ -326,8 +326,6 @@ func provisionedVendor(v v1alpha1.ProvisionedVendor) string {
 	switch v {
 	case v1alpha1.ProvisionedGitLab:
 		return VendorGitLab
-	case v1alpha1.ProvisionedCloudflare:
-		return VendorCloudflare
 	case v1alpha1.ProvisionedDigitalOcean:
 		return VendorDigitalOcean
 	case v1alpha1.ProvisionedScaleway:
@@ -340,9 +338,8 @@ func provisionedVendor(v v1alpha1.ProvisionedVendor) string {
 
 // The fields of the engine's own names for the credentials it mints.
 const (
-	sealedToken    = "TOKEN"
-	sealedEmail    = "EMAIL"
-	sealedAPIToken = "API_TOKEN"
+	sealedToken = "TOKEN"
+	sealedEmail = "EMAIL"
 	// sealedSecretKey and sealedAccessKey are a Scaleway API key's two
 	// values, its secret and the access key that names it.
 	sealedSecretKey = "SECRET_KEY"
@@ -357,8 +354,6 @@ func provisionedField(f v1alpha1.ProvisionedField) string {
 		return sealedToken
 	case v1alpha1.ProvisionedEmail:
 		return sealedEmail
-	case v1alpha1.ProvisionedAPIToken:
-		return sealedAPIToken
 	case v1alpha1.ProvisionedSecretKey:
 		return sealedSecretKey
 	case v1alpha1.ProvisionedAccessKey:
@@ -373,8 +368,6 @@ func seatCredentialKind(k v1alpha1.SeatCredentialKind) string {
 	switch k {
 	case v1alpha1.SeatCredentialAtlassian:
 		return VendorAtlassian
-	case v1alpha1.SeatCredentialCloudflare:
-		return VendorCloudflare
 	case v1alpha1.SeatCredentialDigitalOcean:
 		return VendorDigitalOcean
 	case v1alpha1.SeatCredentialGitHub:
@@ -391,7 +384,7 @@ func seatCredentialKind(k v1alpha1.SeatCredentialKind) string {
 	return ""
 }
 
-// The level names Cloudflare's, DigitalOcean's, Scaleway's, AWS's, Google
+// The level names DigitalOcean's, Scaleway's, AWS's, Google
 // Analytics', Google Ads', Search Console's, Google Play's, AdMob's, AdSense's,
 // App Store Connect's, Apple Ads' and Meta Ads' seats share in Crewlet, and read
 // is also how GitHub's API spells an app permission's level.
@@ -407,22 +400,6 @@ const (
 	identityOwn     = "own"
 	identityCompany = "company"
 )
-
-// cloudflareLevel maps onto a seat's Cloudflare level. Unset maps to nothing,
-// which Crewlet reads as read.
-func cloudflareLevel(l v1alpha1.CloudflareLevel) string {
-	switch l {
-	case v1alpha1.CloudflareLevelRead:
-		return levelRead
-	case v1alpha1.CloudflareLevelOperate:
-		return levelOperate
-	case v1alpha1.CloudflareLevelConfigure:
-		return "configure"
-	case v1alpha1.CloudflareLevelSecure:
-		return "secure"
-	}
-	return ""
-}
 
 // accessViewer is the least level as the engine spells a Google Cloud seat's.
 const accessViewer = "viewer"

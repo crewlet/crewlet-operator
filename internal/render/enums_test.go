@@ -19,20 +19,6 @@ func TestEveryRunConcurrencyMapsOntoTheEngines(t *testing.T) {
 	}
 }
 
-// EVERY CLOUDFLARE LEVEL A SEAT MAY NAME MAPS ONTO THE ENGINE'S, and unset onto
-// nothing, which the engine reads as read.
-func TestEveryCloudflareLevelMapsOntoTheEngines(t *testing.T) {
-	t.Parallel()
-	for level, want := range map[v1alpha1.CloudflareLevel]string{
-		v1alpha1.CloudflareLevelRead: levelRead, v1alpha1.CloudflareLevelOperate: levelOperate,
-		v1alpha1.CloudflareLevelConfigure: "configure", v1alpha1.CloudflareLevelSecure: "secure", "": "",
-	} {
-		if got := cloudflareLevel(level); got != want {
-			t.Errorf("level %q renders %q, want %q", level, got, want)
-		}
-	}
-}
-
 // EVERY DIGITALOCEAN LEVEL A SEAT MAY NAME MAPS ONTO THE ENGINE'S, and unset
 // onto nothing, which the engine reads as read.
 func TestEveryDigitalOceanLevelMapsOntoTheEngines(t *testing.T) {

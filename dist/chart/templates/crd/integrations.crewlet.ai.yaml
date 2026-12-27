@@ -43,7 +43,7 @@ spec:
       openAPIV3Schema:
         description: |-
           Integration connects a company to a vendor (Slack, GitHub, GitLab,
-          Jira, Confluence, Cloudflare, DigitalOcean,
+          Jira, Confluence, DigitalOcean,
           Scaleway, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
           vendor's webhooks, and, where the engine creates the seats' accounts,
           signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
@@ -672,59 +672,6 @@ spec:
                 - certificateAuthoritySecretRef
                 - homeRegion
                 - slug
-                type: object
-              cloudflare:
-                description: cloudflare connects a Cloudflare account.
-                properties:
-                  accountID:
-                    description: |-
-                      accountID is the Cloudflare account the agents' tokens are minted in,
-                      from the account's overview page. Crewlet's `provisioning.account_id`.
-                    maxLength: 32
-                    minLength: 32
-                    pattern: ^[0-9a-f]{32}$
-                    type: string
-                  apiTokenSecretRef:
-                    description: |-
-                      apiTokenSecretRef is the Secret key holding the provisioner token: an
-                      account API token with Account API Tokens Write, Account Settings
-                      Read, Zone Read and every permission group a seat level grants, since
-                      the engine grants an agent nothing it does not hold itself. Crewlet's
-                      `provisioning.api_token`, a credential position.
-                    properties:
-                      key:
-                        description: key is the key within the Secret's data.
-                        maxLength: 253
-                        minLength: 1
-                        pattern: ^[-._a-zA-Z0-9]+$
-                        type: string
-                      name:
-                        description: name is the metadata.name of the Secret.
-                        maxLength: 253
-                        minLength: 1
-                        type: string
-                    required:
-                    - key
-                    - name
-                    type: object
-                  zones:
-                    description: |-
-                      zones are the zones, by name as Cloudflare lists them (example.com),
-                      every agent's token is scoped to. Unset scopes each token to every
-                      zone in the account, zones added later included. A name the account
-                      does not have is reported by the engine and left out of every token.
-                      Crewlet's `provisioning.zones`.
-                    items:
-                      maxLength: 253
-                      minLength: 3
-                      pattern: ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$
-                      type: string
-                    maxItems: 128
-                    type: array
-                    x-kubernetes-list-type: set
-                required:
-                - accountID
-                - apiTokenSecretRef
                 type: object
               companyRef:
                 description: companyRef names the Company this integration belongs
@@ -2224,22 +2171,21 @@ spec:
             type: object
             x-kubernetes-validations:
             - message: exactly one vendor (slack, github, gitlab, jira, confluence,
-                cloudflare, digitalocean, scaleway, aws, googleCloud, googleAnalytics,
-                googleAds, searchConsole, googlePlay, admob, adsense, appStoreConnect,
-                appleAds, metaAds or atlassian) must be set
+                digitalocean, scaleway, aws, googleCloud, googleAnalytics, googleAds,
+                searchConsole, googlePlay, admob, adsense, appStoreConnect, appleAds,
+                metaAds or atlassian) must be set
               rule: '[has(self.slack), has(self.github), has(self.gitlab), has(self.jira),
-                has(self.confluence), has(self.cloudflare), has(self.digitalocean),
-                has(self.scaleway), has(self.aws), has(self.googleCloud), has(self.googleAnalytics),
-                has(self.googleAds), has(self.searchConsole), has(self.googlePlay),
-                has(self.admob), has(self.adsense), has(self.appStoreConnect), has(self.appleAds),
-                has(self.metaAds), has(self.atlassian)].filter(x, x).size() == 1'
+                has(self.confluence), has(self.digitalocean), has(self.scaleway),
+                has(self.aws), has(self.googleCloud), has(self.googleAnalytics), has(self.googleAds),
+                has(self.searchConsole), has(self.googlePlay), has(self.admob), has(self.adsense),
+                has(self.appStoreConnect), has(self.appleAds), has(self.metaAds),
+                has(self.atlassian)].filter(x, x).size() == 1'
             - message: an Integration's vendor cannot change; create another Integration
               rule: has(self.slack) == has(oldSelf.slack) && has(self.github) == has(oldSelf.github)
                 && has(self.gitlab) == has(oldSelf.gitlab) && has(self.jira) == has(oldSelf.jira)
-                && has(self.confluence) == has(oldSelf.confluence) && has(self.cloudflare)
-                == has(oldSelf.cloudflare) && has(self.digitalocean) == has(oldSelf.digitalocean)
-                && has(self.scaleway) == has(oldSelf.scaleway) && has(self.aws) ==
-                has(oldSelf.aws) && has(self.googleCloud) == has(oldSelf.googleCloud)
+                && has(self.confluence) == has(oldSelf.confluence) && has(self.digitalocean)
+                == has(oldSelf.digitalocean) && has(self.scaleway) == has(oldSelf.scaleway)
+                && has(self.aws) == has(oldSelf.aws) && has(self.googleCloud) == has(oldSelf.googleCloud)
                 && has(self.googleAnalytics) == has(oldSelf.googleAnalytics) && has(self.googleAds)
                 == has(oldSelf.googleAds) && has(self.searchConsole) == has(oldSelf.searchConsole)
                 && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob)
@@ -2247,24 +2193,23 @@ spec:
                 && has(self.appStoreConnect) == has(oldSelf.appStoreConnect) && has(self.appleAds)
                 == has(oldSelf.appleAds) && has(self.metaAds) == has(oldSelf.metaAds)
                 && has(self.atlassian) == has(oldSelf.atlassian)
-            - message: 'provisioning Engine applies to gitlab, cloudflare, digitalocean,
-                scaleway, aws, googleCloud and atlassian: the engine creates no account
-                and mints no credential at Slack, GitHub, Jira, Confluence, Google
-                Analytics, Google Ads, Search Console, Google Play, AdMob or AdSense,
-                and gives no seat one at App Store Connect, Apple Ads or Meta Ads,
-                where it makes every call itself'
+            - message: 'provisioning Engine applies to gitlab, digitalocean, scaleway,
+                aws, googleCloud and atlassian: the engine creates no account and
+                mints no credential at Slack, GitHub, Jira, Confluence, Google Analytics,
+                Google Ads, Search Console, Google Play, AdMob or AdSense, and gives
+                no seat one at App Store Connect, Apple Ads or Meta Ads, where it
+                makes every call itself'
               rule: '!has(self.provisioning) || self.provisioning != ''Engine'' ||
-                has(self.gitlab) || has(self.cloudflare) || has(self.digitalocean)
-                || has(self.scaleway) || has(self.aws) || has(self.googleCloud) ||
-                has(self.atlassian)'
-            - message: 'cloudflare, digitalocean, scaleway, aws, googleCloud and atlassian
-                need provisioning Engine: the engine holds each seat''s credential,
-                which it mints with the credential they reference, at DigitalOcean
-                seals from the token a person pastes, and at AWS and Google Cloud
-                issues at use'
-              rule: '!(has(self.cloudflare) || has(self.digitalocean) || has(self.scaleway)
-                || has(self.aws) || has(self.googleCloud) || has(self.atlassian))
-                || (has(self.provisioning) && self.provisioning == ''Engine'')'
+                has(self.gitlab) || has(self.digitalocean) || has(self.scaleway) ||
+                has(self.aws) || has(self.googleCloud) || has(self.atlassian)'
+            - message: 'digitalocean, scaleway, aws, googleCloud and atlassian need
+                provisioning Engine: the engine holds each seat''s credential, which
+                it mints with the credential they reference, at DigitalOcean seals
+                from the token a person pastes, and at AWS and Google Cloud issues
+                at use'
+              rule: '!(has(self.digitalocean) || has(self.scaleway) || has(self.aws)
+                || has(self.googleCloud) || has(self.atlassian)) || (has(self.provisioning)
+                && self.provisioning == ''Engine'')'
             - message: 'gitlab.engineProvisioning is required with provisioning Engine
                 and not allowed otherwise: it holds the administrator token the engine
                 creates the seats'' accounts with'
@@ -2352,7 +2297,7 @@ spec:
                   <publicBaseURL>/webhooks/<vendor> for GitHub, GitLab, Jira and
                   Confluence (a Data Center instance's; Confluence Cloud delivers to
                   <webhookURL>/<event>, a hook the engine registers per event).
-                  Slack, Cloudflare, DigitalOcean, Scaleway, AWS,
+                  Slack, DigitalOcean, Scaleway, AWS,
                   Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,
                   AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads and Atlassian have
                   none; Slack's and
