@@ -1741,6 +1741,16 @@ spec:
                     maximum: 2592000
                     minimum: 900
                     type: integer
+                  issuerGraceSeconds:
+                    description: |-
+                      issuerGraceSeconds is how long a session opened through the class's
+                      OpenID Connect issuer goes on while the issuer does not confirm it, past
+                      the hour in which it is asked, from none (0) to a day (86400). Unset is
+                      4 hours. Crewlet's `sign_in.issuer_grace_seconds`.
+                    format: int32
+                    maximum: 86400
+                    minimum: 0
+                    type: integer
                   minPasswordLength:
                     description: |-
                       minPasswordLength is the shortest password a person may set, from 12

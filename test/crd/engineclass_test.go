@@ -1760,7 +1760,7 @@ func TestEngineClassSignIn(t *testing.T) {
 			name: "limits inside Crewlet's ranges are accepted",
 			mutate: signIn(v1.SignInSettings{
 				MinPasswordLength: 16, MaxSessionLifetimeSeconds: 604800,
-				MaxIdleTimeoutSeconds: 3600, MaxStepUpSeconds: 900,
+				MaxIdleTimeoutSeconds: 3600, MaxStepUpSeconds: 900, MaxIssuerGraceSeconds: new(int32(0)),
 			}),
 		},
 		{
@@ -1782,6 +1782,11 @@ func TestEngineClassSignIn(t *testing.T) {
 			name:   "a longest step-up under five minutes is refused",
 			mutate: signIn(v1.SignInSettings{MaxStepUpSeconds: 299}),
 			want:   "spec.signIn.maxStepUpSeconds in body should be greater than or equal to 300",
+		},
+		{
+			name:   "a longest grace past a day is refused",
+			mutate: signIn(v1.SignInSettings{MaxIssuerGraceSeconds: new(int32(86401))}),
+			want:   "spec.signIn.maxIssuerGraceSeconds in body should be less than or equal to 86400",
 		},
 		{
 			name:   "Crewlet's own spelling is refused",

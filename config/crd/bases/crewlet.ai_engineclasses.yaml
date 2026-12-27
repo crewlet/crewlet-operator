@@ -5824,6 +5824,17 @@ spec:
                     maximum: 2592000
                     minimum: 900
                     type: integer
+                  maxIssuerGraceSeconds:
+                    description: |-
+                      maxIssuerGraceSeconds is the longest a company of the class may let a
+                      session opened through its OpenID Connect issuer go on while the issuer
+                      does not confirm it, from none (0) to a day (86400). Unset is a day. At
+                      less than 4 hours (14400), a company that sets no issuerGraceSeconds of
+                      its own is held to it. Crewlet's api.auth.limits.max_issuer_grace.
+                    format: int32
+                    maximum: 86400
+                    minimum: 0
+                    type: integer
                   maxSessionLifetimeSeconds:
                     description: |-
                       maxSessionLifetimeSeconds is the longest a company of the class may
@@ -5873,6 +5884,15 @@ spec:
                         of an issuer
                       rule: isURL(self) && url(self).getScheme() == 'https' && url(self).getHostname()
                         != '' && !self.contains('?') && !self.contains('#') && !self.contains('@')
+                  oidcOfflineAccess:
+                    description: |-
+                      oidcOfflineAccess asks the issuer for the offline_access scope at every
+                      sign-in, for an issuer that gives a refresh token only then: Crewlet asks
+                      the issuer about each session every hour, and needs one to ask with. With
+                      it, a session still ends once the person's account at the issuer is
+                      closed, but not at a sign-out there that Crewlet never heard of. Unset is
+                      false. Crewlet's api.auth.oidc.offline_access.
+                    type: boolean
                   secondFactor:
                     default: Required
                     description: |-
