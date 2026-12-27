@@ -1486,12 +1486,10 @@ type CompanySpec struct {
 	// It may not set what another field or object of this API owns: name,
 	// mission, vision, policies, timezone, tracker, knowledge, inbox, atlas, diagnostics, chat,
 	// token_budget, assistant, providers, integrations, mcp_registry,
-	// mcp_servers, roles, units or seat_access_migrated, which the operator
-	// writes with every integration kind so the engine acts on each Seat's
-	// spec.integrations. Every position Crewlet holds a credential in lives
-	// under one of those keys or under code, below, so engineConfig can never
-	// carry a credential: the API server refuses a Company whose engineConfig
-	// names one of them, before anything is stored.
+	// mcp_servers, roles or units. Every position Crewlet holds a credential
+	// in lives under one of those keys or under code, below, so engineConfig
+	// can never carry a credential: the API server refuses a Company whose
+	// engineConfig names one of them, before anything is stored.
 	//
 	// Nor may it set code, Gitlet's block. Gitlet, the engine's own git host,
 	// keeps the company's git repositories in the engine, and v1alpha1 does
@@ -1510,7 +1508,7 @@ type CompanySpec struct {
 	// +listType=map
 	// +listMapKey=name
 	// +kubebuilder:validation:MaxItems=64
-	// +kubebuilder:validation:XValidation:rule="self.all(e, !(e.name in ['name', 'mission', 'vision', 'policies', 'timezone', 'tracker', 'knowledge', 'inbox', 'atlas', 'diagnostics', 'chat', 'token_budget', 'assistant', 'providers', 'integrations', 'mcp_registry', 'mcp_servers', 'roles', 'units', 'seat_access_migrated', 'sign_in']))",message="engineConfig may not set name, mission, vision, policies, timezone, tracker, knowledge, inbox, atlas, diagnostics, chat, token_budget, assistant, providers, integrations, mcp_registry, mcp_servers, roles, units, seat_access_migrated or sign_in: those are fields and objects of this API, among them every block that holds a credential"
+	// +kubebuilder:validation:XValidation:rule="self.all(e, !(e.name in ['name', 'mission', 'vision', 'policies', 'timezone', 'tracker', 'knowledge', 'inbox', 'atlas', 'diagnostics', 'chat', 'token_budget', 'assistant', 'providers', 'integrations', 'mcp_registry', 'mcp_servers', 'roles', 'units', 'sign_in']))",message="engineConfig may not set name, mission, vision, policies, timezone, tracker, knowledge, inbox, atlas, diagnostics, chat, token_budget, assistant, providers, integrations, mcp_registry, mcp_servers, roles, units or sign_in: those are fields and objects of this API, among them every block that holds a credential"
 	// +kubebuilder:validation:XValidation:rule="self.all(e, e.name != 'code')",message="engineConfig may not set code: Gitlet, the engine's own git host, is not offered in v1alpha1, since no pod the operator runs has the gitlet role or the cache that serves a company's repositories, which nothing could clone or push, and its block holds credentials; remove the entry"
 	// +kubebuilder:validation:XValidation:rule="self.all(e, e.name != 'email')",message="engineConfig may not set email: the operator can't run agents' email yet, since nothing it makes for a company takes mail from other mail servers; remove the entry"
 	EngineConfig []EngineConfigEntry `json:"engineConfig,omitempty"`

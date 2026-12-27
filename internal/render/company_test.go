@@ -108,36 +108,6 @@ func (c companyCase) input(t *testing.T) *Input {
 	return &in
 }
 
-// TestEveryDocumentIsMigratedForSeatAccess holds every company document to
-// naming every integration kind in seat_access_migrated, a company with no
-// integration at all included: the engine acts on a kind's seat blocks only
-// where the list names it, and under Enforce its own migration cannot add
-// the list. TestContractCompany holds the engine to reading the key.
-func TestEveryDocumentIsMigratedForSeatAccess(t *testing.T) {
-	want := []any{
-		VendorAdMob, VendorAdSense, VendorAppStoreConnect, VendorAppleAds, VendorAtlassian, VendorAWS, VendorCloudflare,
-		VendorDigitalOcean, VendorGitHub, VendorGitLab, VendorGoogleAds, VendorGoogleAnalytics,
-		VendorGoogleCloud, VendorGooglePlay, VendorMetaAds, VendorScaleway, VendorSearchConsole,
-		VendorSlack, kindSSH,
-	}
-	for _, c := range companyCases() {
-		t.Run(c.name, func(t *testing.T) {
-			doc, err := Company(c.input(t))
-			if err != nil {
-				t.Fatal(err)
-			}
-			var tree map[string]any
-			if err := yaml.Unmarshal(doc.YAML, &tree); err != nil {
-				t.Fatal(err)
-			}
-			got, _ := tree[keySeatAccessMigrated].([]any)
-			if !slices.Equal(got, want) {
-				t.Errorf("seat_access_migrated is %v, want %v", got, want)
-			}
-		})
-	}
-}
-
 // TestCompanyGolden pins every case's document. A difference is either a
 // regression or an intended change, which -update records for review.
 func TestCompanyGolden(t *testing.T) {
@@ -404,14 +374,11 @@ func TestCompanyHashIsOfTheYAML(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The SHA-256 of the whole minimal document: its name, the boxes'
-	// catalogue every document carries, and every integration kind as one
-	// whose seats state their access per seat.
+	// The SHA-256 of the whole minimal document: its name and the boxes'
+	// catalogue every document carries.
 	const whole = "name: Tiny\nproviders:\n  sandbox:\n    default_run_in: direct\n    local:\n" +
-		"      state_dir: /var/lib/crewlet-sandboxes\nseat_access_migrated:\n- admob\n- adsense\n- app_store_connect\n- apple_ads\n- atlassian\n" +
-		"- aws\n- cloudflare\n- digitalocean\n- github\n- gitlab\n- google_ads\n- google_analytics\n" +
-		"- google_cloud\n- google_play\n- meta_ads\n- scaleway\n- search_console\n- slack\n- ssh\n"
-	if want := "bdd0733ba3120a06f31170304f7f767dbdfb50f4c25e4ad99ea07c76afb1fb1b"; doc.Hash != want || string(doc.YAML) != whole {
+		"      state_dir: /var/lib/crewlet-sandboxes\n"
+	if want := "978f9f84b8f6d907ea27c7883c83535e7d0aef2bc5d20845ac6bd376f9d53ca3"; doc.Hash != want || string(doc.YAML) != whole {
 		t.Fatalf("hash %s of %q, want %s", doc.Hash, doc.YAML, want)
 	}
 }
