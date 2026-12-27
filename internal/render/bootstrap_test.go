@@ -969,7 +969,7 @@ func TestBootstrapLeavesAnUnsetDictationAsItWas(t *testing.T) {
 // modules read, and nothing where it says nothing: the block would restart
 // every company's data pod on the operator's upgrade.
 func TestBootstrapModulesFollowTheClass(t *testing.T) {
-	for _, store := range []string{"", "none", "registry.example.com/platform/modules"} {
+	for _, store := range []string{"", crewletNone, "registry.example.com/platform/modules"} {
 		t.Run(cmp.Or(store, "unset"), func(t *testing.T) {
 			in := bootstrapCases()[0].input(t)
 			in.Class.Spec.Modules.Store = store
@@ -1122,7 +1122,7 @@ func TestSeatPodsCarryNothingOfTheAPIs(t *testing.T) {
 				t.Fatal(err)
 			}
 			in.Class.Spec.Dictation = v1alpha1.DictationSettings{Enabled: new(false), MaxConcurrent: 8}
-			in.Class.Spec.Modules.Store = "none"
+			in.Class.Spec.Modules.Store = crewletNone
 			after, err := SeatPodBootstrap(in)
 			if err != nil {
 				t.Fatal(err)
