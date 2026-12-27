@@ -138,6 +138,7 @@ has a field that fills it with a reference.
 | `integrations.adsense.oauth.client_secret` | `Integration.spec.adsense.oauth.clientSecretRef` | `SecretKeyReference` |
 | `integrations.google_analytics.oauth.client_secret` | `Integration.spec.googleAnalytics.oauth.clientSecretRef` | `SecretKeyReference` |
 | `integrations.google_play.oauth.client_secret` | `Integration.spec.googlePlay.oauth.clientSecretRef` | `SecretKeyReference` |
+| `integrations.*.settings.*` | `Integration.spec.module.settings[].secretKeyRef` | one `SecretKeyReference` per setting |
 | `integrations.apple_ads.connections.*.private_key` | `Integration.spec.appleAds.connections[].privateKeySecretRef` | `SecretKeyReference` |
 | `integrations.meta_ads.app_secret` | `Integration.spec.metaAds.appSecretSecretRef` | `SecretKeyReference` |
 | `integrations.meta_ads.read_token` | `Integration.spec.metaAds.readTokenSecretRef` | `SecretKeyReference` |
@@ -165,6 +166,15 @@ yours to keep in a Secret
 The other lists of variables in the table, a sandbox's, its setup steps' and a
 harness's, take no literal value.
 
+An agent's own credentials at a connected module are in no position of the
+document. A Seat names each under
+`spec.integrations.modules[].settings[].secretKeyRef`, and under `Enforce` the
+operator hands it to the engine, which asks the module's app whose it is and
+keeps it in its secret store under a name of its own
+([Modules](../guides/integrations.md#modules)). A value that is itself a
+`${NAME}` reference is not handed over: the engine would read the value it names
+and send that to the app.
+
 ## Not offered in v1alpha1
 
 | Crewlet position | Why it is not offered |
@@ -172,7 +182,6 @@ harness's, take no literal value.
 | `providers.sandbox.local.runtime_env.*` | Crewlet's `container` cell, the one this environment is for, is not offered: every seat's executor runs in Crewlet's `direct` cell, on the engine pod that holds the seat, or in its `kubernetes` cell where the class sets `spec.boxPods`, and `spec.engineConfig` may not set `providers`. |
 | `integrations.slack.app_config_token` | The operator's Slack seats are apps made outside the engine, whose credentials each Seat hands in from a Secret (`Seat.spec.integrations.slack.credentialsSecretRef`); the engine creating each agent's app, which this token is for, is not offered. |
 | `integrations.ssh.provisioning.certificate_authority`, `integrations.ssh.provisioning.next_certificate_authority` | Crewlet's SSH integration, whose certificate authority this is, is not offered: no Integration renders `integrations.ssh` and no Seat an SSH block, and `spec.engineConfig` may not set `integrations`, so no company document holds an `ssh` block. |
-| `integrations.*.settings.*` | Installed modules are not offered: no Integration connects one, so the operator renders no connection, whose settings these are, and `spec.engineConfig` may not set `integrations`, so no company document holds one. |
 | `code.checks.env.*`, `code.repos[].mirror_from.credential`, `code.repos[].mirror_to.credential`, `code.repos[].import.credential` | Gitlet, the engine's own git host, is not offered: no pod the operator runs has the `gitlet` role or the cache that serves a company's repositories, and `spec.engineConfig` may not set `code`, so no company document holds a `code` block. |
 
 ---

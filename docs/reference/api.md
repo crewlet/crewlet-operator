@@ -1397,6 +1397,27 @@ _Appears in:_
 | `url` _string_ | url is the address of a registry that speaks the MCP Registry v0.1 API;<br />Crewlet appends /v0.1/servers to it. An https address with no<br />credentials, query or fragment, a private host included: what the<br />registry answers is drafted into launch lines, so a plain http answer<br />would be one any network peer could rewrite. A result is only ever a<br />draft in Crewlet's add flow, marked as not reviewed, and Crewlet dials<br />nothing a listing names. Crewlet's `url`. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
 
+#### CompanyModule
+
+
+
+CompanyModule is one integration the company installs beside Crewlet's own:
+a package its author publishes, which every engine pod runs by its digest.
+Installing one connects nothing: an Integration with a module member does.
+
+
+
+_Appears in:_
+- [CompanySpec](#companyspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `name` _string_ | name is what the company calls the module: small letters, digits and<br />single underscores, beginning with a letter. An Integration names it<br />under module.name. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Required: \{\} <br /> |
+| `source` _string_ | source is the address the module was published to, in a public registry<br />and without a version, such as ghcr.io/acme/crewlet-stripe. Unset is a<br />module somebody added to the company as a file, whose package the<br />engine must hold already: it has nowhere to fetch it from. |  | MaxLength: 320 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `version` _string_ | version is the module's version, as its author numbers it (2.1.0). The<br />package has to say the same. |  | MaxLength: 40 <br />MinLength: 5 <br />Pattern: `^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.-]+)?$` <br />Required: \{\} <br /> |
+| `digest` _string_ | digest is the SHA-256 of the module's package, as sha256: and 64 hex<br />digits. The engine runs the package with this digest and no other. |  | MaxLength: 71 <br />MinLength: 71 <br />Pattern: `^sha256:[a-f0-9]\{64\}$` <br />Required: \{\} <br /> |
+
+
 #### CompanyObjects
 
 
@@ -1517,8 +1538,9 @@ _Appears in:_
 | `assistant` _[CompanyAssistant](#companyassistant)_ | assistant configures Ask Crewlet, which is off until its model is<br />set. Crewlet's `assistant`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `sandbox` _[SandboxSettings](#sandboxsettings)_ | sandbox tunes the boxes the company's agent seats' executors run in,<br />on the engine pods that hold the seats. Unset takes Crewlet's defaults:<br />the operator writes Crewlet's providers.sandbox for every company. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `integrations` _[CompanyIntegrationSettings](#companyintegrationsettings)_ | integrations is company-wide integration behaviour. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `modules` _[CompanyModule](#companymodule) array_ | modules are the integrations the company installs beside Crewlet's<br />own. The engine fetches each package, holds it to its digest and keeps<br />it; one it can't have refuses the change. An Integration with a module<br />member connects one. |  | MaxItems: 100 <br />Optional: \{\} <br /> |
 | `mcpRegistry` _[CompanyMCPRegistry](#companymcpregistry)_ | mcpRegistry is the community MCP registry Crewlet's Settings › MCP &<br />tools searches beside its curated catalogue when somebody adds a tool<br />server. Unset, there is no community search. Crewlet's `mcp_registry`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-| `engineConfig` _[EngineConfigEntry](#engineconfigentry) array_ | engineConfig is passed through into the company document as written,<br />for the engine's tuning blocks that have no field here: turn_engine,<br />scheduling, skill_variables, artifacts and the<br />notification_* settings, spelled as Crewlet spells them. Each entry is<br />one top-level key of the document and its value. The operator does not<br />interpret it; the engine validates it in the dry run before every<br />apply, and a refusal is reported on the Company.<br />It may not set what another field or object of this API owns: name,<br />mission, vision, policies, timezone, tracker, knowledge, inbox, atlas, diagnostics, chat,<br />token_budget, assistant, providers, integrations, mcp_registry,<br />mcp_servers, roles or units. Every position Crewlet holds a credential<br />in lives under one of those keys or under code, below, so engineConfig<br />can never carry a credential: the API server refuses a Company whose<br />engineConfig names one of them, before anything is stored.<br />Nor may it set code, Gitlet's block. Gitlet, the engine's own git host,<br />keeps the company's git repositories in the engine, and v1alpha1 does<br />not offer it: Gitlet serves them only from a node with the gitlet role and<br />a cache of them on its volume, and no pod the operator runs has either,<br />so a document that set code would declare repositories nothing can<br />clone or push. The block also holds credentials: a repository's import<br />and mirror credentials (code.repos[].import, mirror_from and mirror_to)<br />and the secrets its checks are given (code.checks.env).<br />Nor may it set email, agents' email: an address for every agent, at a<br />mail server inside the engine. The operator can't run it yet: other mail<br />servers reach that one at port 25 of a public address, which nothing the<br />operator makes for a company has. |  | MaxItems: 64 <br />Optional: \{\} <br /> |
+| `engineConfig` _[EngineConfigEntry](#engineconfigentry) array_ | engineConfig is passed through into the company document as written,<br />for the engine's tuning blocks that have no field here: turn_engine,<br />scheduling, skill_variables, artifacts and the<br />notification_* settings, spelled as Crewlet spells them. Each entry is<br />one top-level key of the document and its value. The operator does not<br />interpret it; the engine validates it in the dry run before every<br />apply, and a refusal is reported on the Company.<br />It may not set what another field or object of this API owns: name,<br />mission, vision, policies, timezone, tracker, knowledge, inbox, atlas, diagnostics, chat,<br />token_budget, assistant, providers, integrations, modules, mcp_registry,<br />mcp_servers, roles or units. Every position Crewlet holds a credential<br />in lives under one of those keys or under code, below, so engineConfig<br />can never carry a credential: the API server refuses a Company whose<br />engineConfig names one of them, before anything is stored.<br />Nor may it set code, Gitlet's block. Gitlet, the engine's own git host,<br />keeps the company's git repositories in the engine, and v1alpha1 does<br />not offer it: Gitlet serves them only from a node with the gitlet role and<br />a cache of them on its volume, and no pod the operator runs has either,<br />so a document that set code would declare repositories nothing can<br />clone or push. The block also holds credentials: a repository's import<br />and mirror credentials (code.repos[].import, mirror_from and mirror_to)<br />and the secrets its checks are given (code.checks.env).<br />Nor may it set email, agents' email: an address for every agent, at a<br />mail server inside the engine. The operator can't run it yet: other mail<br />servers reach that one at port 25 of a public address, which nothing the<br />operator makes for a company has. |  | MaxItems: 64 <br />Optional: \{\} <br /> |
 | `config` _[ConfigSettings](#configsettings)_ | config is how the operator manages the company's document. | \{ managementPolicy:Enforce \} | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `topology` _[CompanyTopology](#companytopology)_ | topology is how the engine is laid out in pods. | \{ data:map[replicas:1] \} | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `exposure` _[CompanyExposure](#companyexposure)_ | exposure overrides how the company is reached. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -3484,6 +3506,7 @@ _Appears in:_
 | `searchConsole` _[SearchConsoleIntegration](#searchconsoleintegration)_ | searchConsole connects a company's Google Search Console properties.<br />An empty block, \{\}, connects every property an agent's identity is<br />added to. |  | Optional: \{\} <br /> |
 | `googlePlay` _[GooglePlayIntegration](#googleplayintegration)_ | googlePlay connects a company's Google Play apps. An empty block, \{\},<br />connects every app an agent's identity is invited to. |  | Optional: \{\} <br /> |
 | `atlassian` _[AtlassianIntegration](#atlassianintegration)_ | atlassian connects an Atlassian Cloud organization. |  | Optional: \{\} <br /> |
+| `module` _[ModuleIntegration](#moduleintegration)_ | module connects an integration the company installed, one its<br />Company's spec.modules lists. |  | Optional: \{\} <br /> |
 
 
 #### IntegrationStatus
@@ -3502,7 +3525,7 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Accepted (the Company exists and has no other<br />Integration for the vendor), ResolvedRefs (every Secret key exists),<br />Applied (the integration is in the revision the engine runs) and<br />Healthy (the engine's own check of the vendor passes). |  | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `observedGeneration` _integer_ | observedGeneration is the metadata.generation this status describes. |  | Minimum: 1 <br />Optional: \{\} <br /> |
-| `webhookURL` _string_ | webhookURL is the company-wide URL the vendor delivers webhooks to,<br />when the company is exposed and the vendor has one:<br /><publicBaseURL>/webhooks/<vendor> for GitHub, GitLab, Jira and<br />Confluence (a Data Center instance's; Confluence Cloud delivers to<br /><webhookURL>/<event>, a hook the engine registers per event).<br />Slack, DigitalOcean, Scaleway, AWS,<br />Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,<br />AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads and Atlassian have<br />none; Slack's and<br />GitHub's per-seat URLs are in each Seat's status. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `webhookURL` _string_ | webhookURL is the company-wide URL the vendor delivers webhooks to,<br />when the company is exposed and the vendor has one:<br /><publicBaseURL>/webhooks/<vendor> for GitHub, GitLab, Jira and<br />Confluence (a Data Center instance's; Confluence Cloud delivers to<br /><webhookURL>/<event>, a hook the engine registers per event).<br />Slack, DigitalOcean, Scaleway, AWS,<br />Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,<br />AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads and Atlassian have<br />none; Slack's and<br />GitHub's per-seat URLs are in each Seat's status.<br />For a module it is <publicBaseURL>/webhooks/<connection>, where the app<br />delivers if the module takes events at all; one that gives each agent an<br />address of its own takes them at <webhookURL>/<handle>. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
 
 #### IssueReportsSettings
@@ -3900,6 +3923,8 @@ _Appears in:_
 - [GooglePlayIntegration](#googleplayintegration)
 - [MCPServerAccess](#mcpserveraccess)
 - [MetaAdsIntegration](#metaadsintegration)
+- [ModuleIntegration](#moduleintegration)
+- [ModuleSetting](#modulesetting)
 - [ScheduleTarget](#scheduletarget)
 - [SearchConsoleIntegration](#searchconsoleintegration)
 - [SeatSandbox](#seatsandbox)
@@ -4593,6 +4618,93 @@ _Appears in:_
 | `adAccounts` _string array_ | adAccounts are the IDs of the ad accounts the seat may touch, each<br />act_ and its digits, or its digits alone, which Crewlet reads as act_<br />and them; each once, in either spelling. They are among the<br />Integration's adAccounts where it lists them: the engine's dry run<br />refuses another. Required while the seat is on. Crewlet's<br />`ad_accounts`. |  | MaxItems: 200 <br />items:MaxLength: 24 <br />items:MinLength: 1 <br />items:Pattern: `^(act_)?[0-9]\{1,20\}$` <br />Optional: \{\} <br /> |
 | `businessResources` _boolean_ | businessResources lets the seat reach, within its level, what no ad<br />account owns (the business portfolio, Pages, Instagram accounts,<br />pixels, catalogs, apps, billing), and name it in a change. Unset is<br />false. Crewlet's `business_resources`. |  | Optional: \{\} <br /> |
 | `identity` _[MetaAdsIdentity](#metaadsidentity)_ | identity is whose identity the seat's calls go as: Own, its own system<br />user, or Company, the company's system user. Unset is Company.<br />Crewlet's `identity`. |  | Enum: [Own Company] <br />Optional: \{\} <br /> |
+
+
+#### ModuleIntegration
+
+
+
+ModuleIntegration connects one of the company's modules to an account at its
+app.
+
+
+
+_Appears in:_
+- [IntegrationSpec](#integrationspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `name` _string_ | name is the module this connects, by its name in the Company's<br />spec.modules. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Required: \{\} <br /> |
+| `connection` _string_ | connection is what the company calls this connection. Unset is the<br />module's own name. A second account at the same app is a second<br />Integration with a connection of its own. Seats name it under<br />spec.integrations.modules, its events arrive at<br />/webhooks/<connection>, and its tools are called <connection>_<tool>. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Optional: \{\} <br /> |
+| `settings` _[ModuleSetting](#modulesetting) array_ | settings are the answers to the module's form. One that is still<br />missing is no fault: some apps show their key only once they have the<br />connection's address. |  | MaxItems: 64 <br />Optional: \{\} <br /> |
+| `approverRefs` _[LocalObjectReference](#localobjectreference) array_ | approverRefs name the Human Seats asked first about a call the module<br />holds for an administrator's yes. Only an administrator answers one;<br />unset asks every administrator. Crewlet's `approvers`. |  | MaxItems: 32 <br />Optional: \{\} <br /> |
+
+
+#### ModuleSeatIntegration
+
+
+
+ModuleSeatIntegration is one agent's part in a connected module.
+
+
+
+_Appears in:_
+- [SeatIntegrations](#seatintegrations)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `connection` _string_ | connection is the connection's name: the Integration's<br />module.connection, or its module.name where it gives none. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Required: \{\} <br /> |
+| `enabled` _boolean_ | enabled turns the agent on or off there. |  | Required: \{\} <br /> |
+| `level` _string_ | level is what the agent may do there: one of the levels the module<br />has. Unset is the module's first, which is the least. |  | MaxLength: 200 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `scope` _string array_ | scope is what the agent is narrowed to, where the module has a scope,<br />such as the projects it may work on. Unset is what the module says an<br />agent without one reaches. |  | MaxItems: 500 <br />items:MaxLength: 256 <br />items:MinLength: 1 <br />Optional: \{\} <br /> |
+| `settings` _[ModuleSetting](#modulesetting) array_ | settings answer what the module asks about each agent. A secretKeyRef<br />here is the agent's own credential: it is never in the company<br />document. The operator hands it to the engine, which checks at the app<br />whose it is before it keeps it, and the Seat says what the engine<br />answered. |  | MaxItems: 64 <br />Optional: \{\} <br /> |
+
+
+#### ModuleSeatStatus
+
+
+
+ModuleSeatStatus is the last answer the engine gave about the credentials a
+Seat gives one connected module.
+
+
+
+_Appears in:_
+- [SeatIntegrationsStatus](#seatintegrationsstatus)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `connection` _string_ | connection is the connection's name. |  | MaxLength: 40 <br />MinLength: 1 <br />Required: \{\} <br /> |
+| `observed` _string_ | observed identifies the Secrets' versions that were handed over: a hash<br />of their names, keys, UIDs and resource versions, and of no value. |  | MaxLength: 64 <br />MinLength: 64 <br />Pattern: `^[a-f0-9]\{64\}$` <br />Optional: \{\} <br /> |
+| `observedGeneration` _integer_ | observedGeneration is the Seat's metadata.generation then. |  | Minimum: 1 <br />Optional: \{\} <br /> |
+| `askedAt` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#time-v1-meta)_ | askedAt is when the engine answered. |  | Optional: \{\} <br /> |
+| `storedAs` _string array_ | storedAs are the names the engine keeps the credentials under, once it<br />took them. |  | MaxItems: 64 <br />items:MaxLength: 512 <br />items:MinLength: 1 <br />Optional: \{\} <br /> |
+| `reason` _string_ | reason is why it did not: CredentialRefused or AppUnanswered. |  | MaxLength: 64 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `message` _string_ | message is the engine's account of it. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+
+
+#### ModuleSetting
+
+
+
+ModuleSetting is the answer to one question of a module's form. The module
+says which there are and what each may hold: the engine's dry run refuses an
+answer that doesn't fit, at the object that gives it.
+
+
+
+_Appears in:_
+- [ModuleIntegration](#moduleintegration)
+- [ModuleSeatIntegration](#moduleseatintegration)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `name` _string_ | name is the setting's name, as the module's form has it. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Required: \{\} <br /> |
+| `text` _string_ | text answers a question for words, an address or one of the module's<br />choices. A $\{NAME\} in it, or in list, keeps the object from being<br />applied: name a credential through secretKeyRef. |  | MaxLength: 4096 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `toggle` _boolean_ | toggle answers a question that is on or off. |  | Optional: \{\} <br /> |
+| `list` _string array_ | list answers a question for several texts. |  | MaxItems: 200 <br />MinItems: 1 <br />items:MaxLength: 512 <br />items:MinLength: 1 <br />Optional: \{\} <br /> |
+| `seatRef` _[LocalObjectReference](#localobjectreference)_ | seatRef answers a question for one of the company's agents with an<br />Agent Seat. |  | Optional: \{\} <br /> |
+| `secretKeyRef` _[SecretKeyReference](#secretkeyreference)_ | secretKeyRef answers a question for a credential with a Secret key. |  | Optional: \{\} <br /> |
 
 
 #### ModuleSettings
@@ -5558,17 +5670,14 @@ a letter or digit, at most 63 characters. The handle cannot change.
 
 SeatContact is how agents reach a person: their accounts on the company's
 surfaces, which tie what the person does there to their seat. It maps onto
-Crewlet's role `contact`, one field for each of its keys but one (below).
+Crewlet's role `contact`.
 
 Crewlet refuses two seats that claim one account, so a Seat claiming an
 account another Seat of the company already claims is reported as a
 Conflict. Each field is compared as Crewlet compares it: githubLogin and
 gitlabUsername without case, as GitHub and GitLab compare them;
-slackUserID and atlassianAccount exactly.
-
-Crewlet's `accounts`, the person's account at each app connected through a
-module, has no field here yet: what they do at such an app reaches the
-engine as a stranger's, and agents cannot mention them there.
+slackUserID, atlassianAccount and accounts exactly. The engine refuses two
+accounts that differ in case alone where the module says its app ignores it.
 
 _Validation:_
 - MinProperties: 1
@@ -5582,6 +5691,7 @@ _Appears in:_
 | `atlassianAccount` _string_ | atlassianAccount is the person's identity on the company's Jira and<br />Confluence, one value for both: their account id on Atlassian Cloud,<br />such as 557058:f58131cb-b67d-43c7-b30d-6b58d40bd077 and never their<br />email address, and their username on a Data Center instance, such as<br />jane.doe. Webhooks name the person by it, so it attributes what they do<br />there to their seat, and agents assign and mention them by it.<br />Crewlet's `atlassian_account_id`, which holds the username on Data<br />Center despite its name. Any value up to 255 characters without<br />whitespace is taken, since a Data Center username may hold almost any<br />character. Where the company reaches Jira or Confluence on Atlassian<br />Cloud, a value outside the form of an account id (letters, digits,<br />'_', '\|', ':' and '-', at most 128 characters) is applied and reported<br />on the Seat as ResolvedRefs=False with the reason NotAnAccountID. |  | MaxLength: 255 <br />MinLength: 1 <br />Pattern: `^\S+$` <br />Optional: \{\} <br /> |
 | `githubLogin` _string_ | githubLogin is the person's GitHub login. Crewlet's `github_login`. |  | MaxLength: 39 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9-]+$` <br />Optional: \{\} <br /> |
 | `gitlabUsername` _string_ | gitlabUsername is the person's GitLab username, written without the<br />@: assignments, review requests, mentions, and the sender an inbound<br />webhook is attributed by. Crewlet's `gitlab_username`. GitLab's own<br />rule for a username's form holds it: letters, digits, '_', '-' and<br />'.', at most 255 characters, not starting with '-' and not ending<br />with '.'. |  | MaxLength: 255 <br />MinLength: 1 <br />Pattern: `^([A-Za-z0-9_.][A-Za-z0-9_.-]*[A-Za-z0-9_-]\|[A-Za-z0-9_])$` <br />Optional: \{\} <br /> |
+| `accounts` _[SeatModuleAccount](#seatmoduleaccount) array_ | accounts are the person's accounts at the apps the company connected<br />through modules, one for each connection. Crewlet's `accounts`. The<br />module says what an account looks like at its app, so the engine<br />refuses one that doesn't fit, and any at an app that knows nobody by<br />an account. |  | MaxItems: 64 <br />MinItems: 1 <br />Optional: \{\} <br /> |
 
 
 #### SeatCredentialField
@@ -5712,13 +5822,15 @@ _Appears in:_
 | `googleAds` _[GoogleAdsSeatIntegration](#googleadsseatintegration)_ | googleAds is the seat's access to Google Ads accounts. |  | Optional: \{\} <br /> |
 | `searchConsole` _[SearchConsoleSeatIntegration](#searchconsoleseatintegration)_ | searchConsole is the seat's access to Search Console properties. |  | Optional: \{\} <br /> |
 | `googlePlay` _[GooglePlaySeatIntegration](#googleplayseatintegration)_ | googlePlay is the seat's access to Google Play apps. |  | Optional: \{\} <br /> |
+| `modules` _[ModuleSeatIntegration](#moduleseatintegration) array_ | modules is the seat's part in the modules the company connected, by<br />the connection's name. |  | MaxItems: 100 <br />Optional: \{\} <br /> |
 
 
 #### SeatIntegrationsStatus
 
 
 
-SeatIntegrationsStatus is the addresses a seat's vendor apps must use.
+SeatIntegrationsStatus is the addresses a seat's vendor apps must use, and
+what became of the credentials it gives the connected modules.
 
 _Validation:_
 - MinProperties: 1
@@ -5730,6 +5842,7 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `slack` _[SlackSeatStatus](#slackseatstatus)_ | slack is the Slack side of the seat. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `github` _[GitHubSeatStatus](#githubseatstatus)_ | github is the GitHub side of the seat. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `modules` _[ModuleSeatStatus](#moduleseatstatus) array_ | modules is what became of the credentials the Seat gives each<br />connected module. |  | MaxItems: 100 <br />Optional: \{\} <br /> |
 
 
 #### SeatKind
@@ -5775,6 +5888,23 @@ _Appears in:_
 | `default` _[LLMProviderReference](#llmproviderreference) array_ | default is the chain of every phase not set below, and of the seat's<br />executor, which does its work. Crewlet runs the executor as the<br />agentic run of the chain's first member that is not sitting out its<br />spent plan on the node, in a box on the engine pod that holds the seat,<br />and a launch falls back along the chain to the next member; every<br />harness the API offers runs one. Crewlet's `default`. |  | MaxItems: 8 <br />MinItems: 1 <br />Optional: \{\} <br /> |
 | `review` _[LLMProviderReference](#llmproviderreference) array_ | review is the chain of the reviewer that judges the executor's work.<br />Crewlet's `review`. |  | MaxItems: 8 <br />MinItems: 1 <br />Optional: \{\} <br /> |
 | `intake` _[LLMProviderReference](#llmproviderreference) array_ | intake is the chain of the model that decides whether new work starts<br />beside the seat's runs, waits for one to finish or is part of what one<br />of them is doing, for a seat whose spec.sandbox.concurrency is Auto: one<br />bounded call a decision, so a cheap, fast model serves it. Crewlet's<br />`intake`. |  | MaxItems: 8 <br />MinItems: 1 <br />Optional: \{\} <br /> |
+
+
+#### SeatModuleAccount
+
+
+
+SeatModuleAccount is a person's account at one connected module's app.
+
+
+
+_Appears in:_
+- [SeatContact](#seatcontact)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `connection` _string_ | connection is the connection's name: the Integration's<br />module.connection, or its module.name where it gives none. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Required: \{\} <br /> |
+| `account` _string_ | account is the person's account there, as the module asks for it. |  | MaxLength: 255 <br />MinLength: 1 <br />Pattern: `^\S(.*\S)?$` <br />Required: \{\} <br /> |
 
 
 #### SeatPauseStatus
@@ -6062,7 +6192,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Accepted (the Company exists, and no other Seat has the<br />handle, the email or a contact account; Conflict names the other),<br />ResolvedRefs (the unit, the providers, the tool servers and every<br />Secret key exist), Applied (the seat is in the revision the engine<br />runs), and on an Agent seat Ready and, once the engine runs it, Paused<br />(whether the engine holds it paused, and whether that is what<br />spec.paused asks). Ready is True, LeaseHeld, while an engine node holds<br />the seat's lease and runs it, naming the provider its executor runs on<br />and the pod it runs in; False while none does (Unplaced, or<br />PoolNotFound). |  | MaxItems: 8 <br />Optional: \{\} <br /> |
+| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Accepted (the Company exists, and no other Seat has the<br />handle, the email or a contact account; Conflict names the other),<br />ResolvedRefs (the unit, the providers, the tool servers and every<br />Secret key exist), Applied (the seat is in the revision the engine<br />runs), and on an Agent seat Ready and, once the engine runs it, Paused<br />(whether the engine holds it paused, and whether that is what<br />spec.paused asks). Ready is True, LeaseHeld, while an engine node holds<br />the seat's lease and runs it, naming the provider its executor runs on<br />and the pod it runs in; False while none does (Unplaced, or<br />PoolNotFound). A Seat that gives a connected module a credential has<br />SignedIn too: whether the engine took it. |  | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `observedGeneration` _integer_ | observedGeneration is the metadata.generation this status describes. |  | Minimum: 1 <br />Optional: \{\} <br /> |
 | `handle` _string_ | handle is the seat's handle: spec.handle, or the metadata.name. |  | MaxLength: 63 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `seatID` _string_ | seatID is the seat's identity in the engine, derived from the company<br />name and the handle, so that callers need not derive it themselves.<br />Unset for a Human seat, which the engine does not run and gives no<br />identity, and for a seat whose handle another Seat derives too. |  | MaxLength: 36 <br />MinLength: 36 <br />Optional: \{\} <br /> |
@@ -6137,6 +6267,7 @@ _Appears in:_
 - [HarnessAuth](#harnessauth)
 - [JiraIntegration](#jiraintegration)
 - [MetaAdsIntegration](#metaadsintegration)
+- [ModuleSetting](#modulesetting)
 - [ScalewayIntegration](#scalewayintegration)
 - [SeatCredentialSource](#seatcredentialsource)
 - [SecretValueSource](#secretvaluesource)

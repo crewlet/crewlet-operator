@@ -2149,7 +2149,7 @@ func TestEngineClassOperate(t *testing.T) {
 		{name: "a block with host bits set is refused", mutate: operate("10.0.0.7/8"), want: msgSources},
 		{name: "every IPv4 address is refused", mutate: operate("0.0.0.0/0"), want: msgSources},
 		{name: "every IPv6 address is refused", mutate: operate("::/0"), want: msgSources},
-		{name: "a repeated block is refused", mutate: operate("10.244.0.0/16", "10.244.0.0/16"), want: "Duplicate value"},
+		{name: "a repeated block is refused", mutate: operate("10.244.0.0/16", "10.244.0.0/16"), want: msgDuplicate},
 		{
 			name:   "a grant beside a Gateway API route without trusted proxies is refused",
 			mutate: routed(gatewayAPI, nil),

@@ -221,6 +221,34 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 			want:   []refusal{{KindSeat, seatAna, "document units[0].children[0].roles[0].goal", v1alpha1.ReasonReferenceNotAllowed}},
 		},
 		{
+			name: "a module's setting names a variable of the engine",
+			mutate: func(in *Input) {
+				withModule(in, &v1alpha1.ModuleSetting{Name: "team", Text: "a ${HOME}"})
+			},
+			want: []refusal{{KindIntegration, connectionPager, "document integrations.pager.settings.team",
+				v1alpha1.ReasonReferenceNotAllowed}},
+		},
+		{
+			name: "a module's setting lists a variable of the engine",
+			mutate: func(in *Input) {
+				withModule(in, &v1alpha1.ModuleSetting{Name: "teams", List: []string{"platform", "${HOME}"}})
+			},
+			want: []refusal{{KindIntegration, connectionPager, "document integrations.pager.settings.teams[1]",
+				v1alpha1.ReasonReferenceNotAllowed}},
+		},
+		{
+			name: "a seat's own setting at a module names a variable of the engine",
+			mutate: func(in *Input) {
+				seat(in, seatAna).Spec.Integrations.Modules = []v1alpha1.ModuleSeatIntegration{{
+					Connection: connectionPager, Enabled: new(true),
+					Settings: []v1alpha1.ModuleSetting{{Name: "team", Text: "${HOME}"}},
+				}}
+			},
+			want: []refusal{{KindSeat, seatAna,
+				"document units[0].children[0].roles[0].integrations.pager.settings.team",
+				v1alpha1.ReasonReferenceNotAllowed}},
+		},
+		{
 			name:   "a schedule's seat is missing",
 			mutate: func(in *Input) { schedule(in, scheduleCIHealth).Spec.Target.SeatRef.Name = "bob" },
 			want:   []refusal{{KindSchedule, scheduleCIHealth, "spec.target.seatRef.name", v1alpha1.ReasonRefNotFound}},
@@ -753,4 +781,17 @@ func claudeCodeProvider() v1alpha1.LLMProvider {
 			},
 		},
 	}
+}
+
+// connectionPager is the connection withModule makes, and its Integration.
+const connectionPager = "pager"
+
+// withModule connects a module with one setting.
+func withModule(in *Input, setting *v1alpha1.ModuleSetting) {
+	in.Integrations = append(in.Integrations, v1alpha1.Integration{
+		Name: connectionPager,
+		Spec: v1alpha1.IntegrationSpec{Module: v1alpha1.ModuleIntegration{
+			Name: connectionPager, Settings: []v1alpha1.ModuleSetting{*setting},
+		}},
+	})
 }

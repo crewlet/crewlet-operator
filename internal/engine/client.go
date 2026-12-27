@@ -65,8 +65,12 @@ const DefaultTimeout = 30 * time.Second
 // refusal.
 const maxResponseBytes = 16 << 20
 
-// headerContentType is the header that says what a request's body is.
-const headerContentType = "Content-Type"
+// headerContentType is the header that says what a request's body is, and
+// contentJSON its value for a JSON one.
+const (
+	headerContentType = "Content-Type"
+	contentJSON       = "application/json"
+)
 
 // secretName is the grammar the engine keys its secret store by: an
 // environment-variable name, because that is what a ${NAME} in the company
@@ -703,12 +707,48 @@ func (c *Client) PutSecrets(ctx context.Context, values map[string][]byte, defer
 	}
 	if err := c.call(ctx, request{
 		method: http.MethodPut, path: "/secrets",
-		header: http.Header{headerContentType: {"application/json"}},
+		header: http.Header{headerContentType: {contentJSON}},
 		body:   encoded,
 	}, http.StatusOK, &answer); err != nil {
 		return SecretsWritten{}, err
 	}
 	return SecretsWritten{Names: answer.Names, ReadBy: answer.ReadBy, Reload: answer.Reload.reload()}, nil
+}
+
+// SaveSeatCredentials hands the engine what the seat with the handle signs in
+// with at a connected module (POST /setup/integrations/{connection}/inputs),
+// by the module's setting each answers, and returns the names it keeps them
+// under. The engine asks the app whose they are first. It answers a credential
+// it does not take, and an app that gave no answer, with an *APIError whose
+// Code is CodeInvalidInput, and keeps nothing then. Nothing this returns
+// contains a value.
+func (c *Client) SaveSeatCredentials(
+	ctx context.Context, connection, handle string, values map[string][]byte,
+) ([]string, error) {
+	body := struct {
+		Seat    string            `json:"seat"`
+		Values  map[string]string `json:"values"`
+		Summary string            `json:"summary"`
+	}{Seat: handle, Values: make(map[string]string, len(values)), Summary: "Credentials from the Seat's Secrets"}
+	for setting, value := range values {
+		if !utf8.Valid(value) {
+			return nil, fmt.Errorf("the value for %s is not UTF-8, which a JSON body cannot carry unchanged", setting)
+		}
+		body.Values[setting] = string(value)
+	}
+	// Strings and a map of them encode without fail.
+	encoded, _ := json.Marshal(body)
+	var answer struct {
+		Secrets []string `json:"wrote_secrets"`
+	}
+	if err := c.call(ctx, request{
+		method: http.MethodPost, path: "/setup/integrations/" + url.PathEscape(connection) + "/inputs",
+		header: http.Header{headerContentType: {contentJSON}},
+		body:   encoded,
+	}, http.StatusCreated, &answer); err != nil {
+		return nil, err
+	}
+	return answer.Secrets, nil
 }
 
 // reloadAnswer is the engine's `reload` in the answer of a write through
@@ -1143,7 +1183,7 @@ func (c *Client) SetLimits(ctx context.Context, l *Limits) (Limits, error) {
 	}
 	var answer limitsAnswer
 	if err := c.call(ctx, request{method: http.MethodPut, path: operatePrefix + "limits",
-		header: http.Header{headerContentType: {"application/json"}}, body: body}, http.StatusOK, &answer); err != nil {
+		header: http.Header{headerContentType: {contentJSON}}, body: body}, http.StatusOK, &answer); err != nil {
 		return Limits{}, err
 	}
 	return answer.limits(), nil
@@ -1300,7 +1340,7 @@ func (c *Client) roundTrip(ctx context.Context, r request) (*response, error) {
 		return nil, fmt.Errorf("%s %s: %w", r.method, r.path, err)
 	}
 	maps.Copy(req.Header, r.header)
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", contentJSON)
 	req.Header.Set("User-Agent", "crewlet-operator")
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)

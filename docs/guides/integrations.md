@@ -4,10 +4,12 @@ An Integration connects a company to one vendor: Slack, GitHub, GitLab, Jira,
 Confluence, DigitalOcean, Scaleway, AWS, Google Cloud,
 Google
 Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, App Store
-Connect, Apple Ads, Meta Ads, or an Atlassian Cloud organization.
+Connect, Apple Ads, Meta Ads, or an Atlassian Cloud organization. It also
+connects a [module](#modules): an integration somebody published, which the
+company installs.
 
 Each renders one block of Crewlet's `integrations`, and a company has at
-most one per vendor. Crewlet's SSH integration, through which agents reach the
+most one per vendor, and any number of modules. Crewlet's SSH integration, through which agents reach the
 company's servers with certificates the engine signs, is not offered in
 v1alpha1: no Integration or Seat renders it, and `engineConfig` may not set
 `integrations`
@@ -342,6 +344,7 @@ exact address its vendor delivers to, `<publicBaseURL>/webhooks/<vendor>`:
 | Google Ads | none: agents reach it through the engine's own tools | nobody |
 | Search Console | none: agents reach it through the engine's own tools | nobody |
 | Google Play | none: agents reach it through the engine's own tools | nobody |
+| A module | `status.webhookURL`, `<publicBaseURL>/webhooks/<connection>`, and per agent, where the module gives each agent an app of its own, `<webhookURL>/<handle>` | the engine where the module registers its webhook; you otherwise |
 
 Without a public address an Integration whose vendor delivers webhooks
 reports `Healthy=False NotExposed`; the Atlassian organization needs none. The
@@ -1687,6 +1690,70 @@ instance of it the installation token it issues for the seat's app, narrowed
 to the seat's `permissions` and `repos`
 ([GitHub's server](tool-servers.md#github)).
 
+## Modules
+
+A module is an integration published as a package, by Crewlet or by anybody
+else ([Crewlet's Modules](https://github.com/crewlet/crewlet/blob/main/docs/getting-started/configuration.md#modules)).
+The Company installs it, by its address, version and digest. The engine runs
+the package with that digest and no other:
+
+```yaml
+apiVersion: crewlet.ai/v1alpha1
+kind: Company
+metadata: {name: acme}
+spec:
+  companyName: Acme
+  modules:
+    - name: pager
+      source: ghcr.io/example/crewlet-pager
+      version: 2.1.0
+      digest: sha256:1f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a7988
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Integration
+metadata: {name: acme-pager}
+spec:
+  companyRef: {name: acme}
+  module:
+    name: pager
+    settings:
+      - {name: region, text: eu}
+      - {name: api_key, secretKeyRef: {name: acme-pager, key: apiKey}}
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Seat
+metadata: {name: ana}
+spec:
+  companyRef: {name: acme}
+  integrations:
+    modules:
+      - connection: pager
+        enabled: true
+        level: responder
+        settings:
+          - {name: token, secretKeyRef: {name: ana-pager, key: token}}
+```
+
+The module decides which settings, levels and scopes there are. The engine's
+dry run refuses an answer that doesn't fit, and the object that gives it says
+so. Each setting is answered by one of `text`, `toggle`, `list`, `seatRef` (one
+of the company's agents) or `secretKeyRef`.
+
+A connection is called after its module. For a second account at the same app,
+create a second Integration and give it a `module.connection` of its own; Seats
+name that. The name cannot change later. It may not be the name of one of the
+engine's own integrations, such as `slack`.
+
+A Seat's `secretKeyRef` is what that agent alone signs in with. It is never in
+the company document: once the engine runs the revision that connects the agent,
+the operator hands the value over, and the engine asks the app whose it is
+before it keeps it. The Seat's `SignedIn` condition says what came of it
+([Seat conditions](troubleshooting.md#conditions-and-reasons)). When you write a
+new value into the Secret, it is handed over again.
+
+The operator hands over agents' credentials only under the `Enforce`
+management policy.
+
 ## A person's accounts
 
 The engine creates no account for a person. A Human seat is tied to the
@@ -1710,6 +1777,7 @@ every Human seat is reached without a contact. The fields:
 | `atlassianAccount` | Jira and Confluence | on Atlassian Cloud, the account id, such as `557058:f58131cb-b67d-43c7-b30d-6b58d40bd077` or `5b10ac8d82e05b22cc7d4ef5`, never the email address; on Data Center, the username, such as `jane.doe` | on Cloud, the `accountId` of Jira's `GET /rest/api/3/myself` called as the person, or of `GET /rest/api/3/user/search?query=<email address>`; on Data Center, the `name` of Jira's `GET /rest/api/2/myself`, or the `username` of Confluence's `GET /rest/api/user/current` |
 | `githubLogin` | GitHub | the login, such as `jane-founder` | the person's profile address, `https://github.com/<login>` |
 | `gitlabUsername` | GitLab | the username, without the `@` | the person's GitLab profile, after the `@` |
+| `accounts` | each app connected through a [module](#modules) | a `connection`, by its name, and the person's `account` there | the module's page says what its app calls one |
 
 ```yaml
 apiVersion: crewlet.ai/v1alpha1
@@ -1723,12 +1791,16 @@ spec:
   contact:
     atlassianAccount: 557058:f58131cb-b67d-43c7-b30d-6b58d40bd077
     gitlabUsername: jane-doe
+    accounts:
+      - {connection: pager, account: P-1042}
 ```
 
 Each value is checked in its platform's own form when the Seat is written: a
 Slack member id in lowercase, a GitHub login with an `_` or longer than 39
 characters, and a GitLab username that starts with `-` or ends with `.` are
-refused.
+refused. What an account at a module's app looks like is the module's to say,
+so the engine's dry run checks that one, and refuses any at an app whose module
+knows nobody by an account: `Invalid` on the Seat.
 
 An Atlassian account takes any value of up to 255 characters without
 whitespace or `${`, since a Data Center username may hold almost any
@@ -1773,12 +1845,9 @@ One account belongs to one person: a Seat claiming an account another Seat
 of the company claims reports `Accepted=False` with the reason `Conflict`,
 naming the other, and holds the company's document until one of them gives
 it up. GitHub logins and GitLab usernames are compared without case, as
-those platforms compare them; Slack member ids and
-Atlassian accounts exactly.
-
-Crewlet's `accounts`, the person's account at each app connected through a
-module, has no field on a Seat yet: what they do at such an app reaches the
-engine as a stranger's, and agents cannot mention them there.
+those platforms compare them; Slack member ids, Atlassian accounts and accounts
+at modules exactly. Where a module says that its app ignores case, the engine
+refuses two that differ in case alone.
 
 [Humans in the Org Chart](https://github.com/crewlet/crewlet/blob/main/docs/concepts/humans-in-the-org.md)
 describes what Crewlet does with each account.

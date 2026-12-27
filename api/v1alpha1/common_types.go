@@ -434,6 +434,13 @@ const (
 	// paused: True while it does, whoever paused it.
 	ConditionPaused = "Paused"
 
+	// ConditionSignedIn reports whether the engine took every credential a
+	// Seat gives a connected module (a secretKeyRef under
+	// spec.integrations.modules). A Seat that gives none has no such
+	// condition, and neither has one under the Observe or the Seed policy,
+	// where the operator hands none over.
+	ConditionSignedIn = "SignedIn"
+
 	// ConditionHealthy reports what the engine says about an integration:
 	// whether its credentials work and its webhooks are registered.
 	ConditionHealthy = "Healthy"
@@ -1139,6 +1146,27 @@ const (
 	// ReasonSeatRunning is Paused=False: the engine runs the seat, as
 	// spec.paused asks or, with it unset, because nobody has it paused.
 	ReasonSeatRunning = "SeatRunning"
+
+	// ReasonCredentialsTaken is SignedIn=True: the engine checked each of the
+	// seat's credentials at its app, and keeps it sealed.
+	ReasonCredentialsTaken = "CredentialsTaken"
+
+	// ReasonCredentialRefused is SignedIn=False when a credential can't be
+	// used: the app refuses it, another agent or the company signs in with
+	// it, its account has other access than the seat, or the Secret holds
+	// nothing or a ${NAME} reference. The message is the engine's where the
+	// engine refused it. The operator asks again once the Seat or the Secret
+	// changes, and every hour, since access can change at the app alone.
+	ReasonCredentialRefused = "CredentialRefused" //nolint:gosec // G101: a condition reason, which holds no credential.
+
+	// ReasonAppUnanswered is SignedIn=False when the app gave the engine no
+	// answer about a credential. The operator asks again every five minutes.
+	ReasonAppUnanswered = "AppUnanswered"
+
+	// ReasonCredentialsWaiting is SignedIn=Unknown while the operator has not
+	// handed over the seat's credentials: the engine does not run the
+	// connection yet, or did not answer.
+	ReasonCredentialsWaiting = "CredentialsWaiting"
 
 	// ReasonPauseNotManaged is Paused=True or False when the seat's pause
 	// differs from spec.paused and the Company's management policy is

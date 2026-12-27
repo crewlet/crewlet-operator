@@ -94,6 +94,34 @@ type advisory struct{ path, says string }
 // tenant's is.
 var advisoryNoHumanSeat = advisory{path: keyRoles, says: "no `kind: human` seats"}
 
+// advisoryModuleUnread is what crewlet validate says of a module added as a
+// file: only the company's nodes hold it, so no setting of it is checked there.
+// TestDiffContract has a node check them.
+func advisoryModuleUnread(name string) advisory {
+	return advisory{path: "modules." + name, says: "was added as a file"}
+}
+
+// TestContractOfflineFetchesNoModule holds the engine to what a preflight needs
+// of it: its pod reaches nothing, so a module that has a registry to come from
+// is an advisory there and refuses no image.
+func TestContractOfflineFetchesNoModule(t *testing.T) {
+	c := companyCaseNamed(t, caseModules)
+	in := c.input(t)
+	module := &in.Company.Spec.Modules[0]
+	module.Source = testModuleSource
+	doc, err := Company(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := slices.Clone(c.advisories)
+	i := slices.Index(want, advisoryModuleUnread(module.Name))
+	if i < 0 {
+		t.Fatalf("no advisory at module %s in %v", module.Name, want)
+	}
+	want[i].says = "was not fetched"
+	validate(t, nil, want, "-offline", "-tier", "company", write(t, "company.yaml", doc.YAML))
+}
+
 // advisoryNoUnitChannel is Crewlet's advisory on a company on Chatlet, the
 // chat of one that declares no Slack, whose units name no
 // channel (config.channelAdvisories): each channel a unit names is a room

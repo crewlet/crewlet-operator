@@ -75,6 +75,9 @@ type part struct {
 	// no seat of, whose Paused condition goes.
 	pause     *pauseVerdict
 	pauseGone bool
+	// signIns are what the reconcile found about the credentials a Seat gives
+	// the connected modules, read only once it looked (signInsRead).
+	signIns []signIn
 	// executor is what the render found about an agent Seat's executor,
 	// nil for a seat whose executor chain resolves to nothing or holds no
 	// harness that runs it (each refused on its own); read only once the

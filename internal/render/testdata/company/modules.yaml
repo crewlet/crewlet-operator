@@ -1,0 +1,70 @@
+integrations:
+  pager:
+    approvers:
+    - founder
+    settings:
+      api_key: ${K8S_PAGER_API_KEY_TXSFC7YYV5R4}
+      first_responder: on-call
+      region: eu
+      teams:
+      - platform
+      - payments
+      wake_at_night: false
+  pager_us:
+    module: pager
+modules:
+  orders:
+    digest: sha256:0a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f6071
+    version: 0.3.0
+  pager:
+    digest: sha256:1f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a7988
+    version: 2.1.0
+name: Orbit
+providers:
+  llm:
+    claude:
+      auth:
+        api_key: ${K8S_ANTHROPIC_API_KEY_NP33B5LRRKLS}
+        mode: api-key
+      harness: claude-code
+      model: claude-sonnet-5
+      state_dir: /var/lib/crewlet/llm-harness/claude
+  llm_order:
+  - claude
+  sandbox:
+    default_run_in: direct
+    local:
+      kept_boxes_max_bytes: 0
+      state_dir: /var/lib/crewlet-sandboxes
+roles:
+- contact:
+    accounts:
+      pager: P-1042
+  handle: founder
+  kind: human
+  name: Founder
+- goal: Answer the pages at night.
+  handle: on-call
+  integrations:
+    pager:
+      enabled: true
+      level: responder
+      settings:
+        signature: Sent by the on-call agent
+    pager_us:
+      enabled: true
+  kind: agent
+  name: on-call
+  placement:
+    labels:
+      crewlet.ai/pool: data
+- goal: Report the week's incidents.
+  handle: reporter
+  integrations:
+    pager:
+      enabled: false
+  kind: agent
+  name: reporter
+  placement:
+    labels:
+      crewlet.ai/pool: data
