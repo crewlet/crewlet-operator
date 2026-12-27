@@ -11,9 +11,9 @@ import (
 
 // The messages of the rules over the vendors the engine can provision.
 const (
-	msgEngineVendors = "provisioning Engine applies to gitlab, digitalocean, " +
-		"scaleway, aws, googleCloud and atlassian"
-	msgEngineRequired = "digitalocean, scaleway, aws, googleCloud and atlassian " +
+	msgEngineVendors = "provisioning Engine applies to gitlab, " +
+		"aws, googleCloud and atlassian"
+	msgEngineRequired = "aws, googleCloud and atlassian " +
 		"need provisioning " +
 		"Engine"
 	msgGitLabEngine     = "gitlab.engineProvisioning is required with provisioning Engine and not allowed otherwise"
@@ -69,7 +69,7 @@ const (
 // will not apply.
 const nameUpperCaseURL = "a url with an upper-case scheme is refused"
 
-// The case name, the refusals and the zone the DigitalOcean and AWS cases repeat.
+// The case name, the refusals and the zone the AWS cases repeat.
 const (
 	externalRefused = "provisioning External is refused"
 	engineRefused   = "provisioning Engine is refused"
@@ -82,7 +82,6 @@ const (
 	// engineOwn is the engine's spelling of an Own identity, which the API
 	// refuses.
 	engineOwn            = "own"
-	doTeamRefused        = "spec.digitalocean.team: Invalid value"
 	nimbusZone           = "nimbus.example"
 	awsSlugRefused       = "spec.aws.slug: Invalid value"
 	awsConnectionRefused = "spec.aws.connection: Invalid value"
@@ -226,9 +225,6 @@ const (
 	gitlabGroup  = "nimbus-platform"
 	gitlabServer = "gitlab"
 	gitlabToken  = "GITLAB_TOKEN"
-	// The two variables the scw CLI reads a Scaleway key's values from.
-	scwSecretKey = "SCW_SECRET_KEY" //nolint:gosec // G101: a variable's name, which holds no credential.
-	scwAccessKey = "SCW_ACCESS_KEY"
 	siteCloudID  = "4f3e2d1c-0b9a"
 )
 
@@ -276,23 +272,6 @@ func jiraMember(s *v1.IntegrationSpec) {
 func confluenceMember(s *v1.IntegrationSpec) {
 	s.Confluence = v1.ConfluenceIntegration{CloudID: siteCloudID, TokenSecretRef: secretKey("confluence", "token")}
 }
-
-func digitaloceanMember(s *v1.IntegrationSpec) {
-	s.DigitalOcean = v1.DigitalOceanIntegration{Team: "Nimbus Production"}
-}
-
-func scalewayMember(s *v1.IntegrationSpec) {
-	s.Scaleway = v1.ScalewayIntegration{
-		OrganizationID: scalewayOrg, AccessKey: "SCWPROVISIONERKEY001",
-		SecretKeySecretRef: secretKey("scaleway", "secretKey"),
-	}
-}
-
-// The Scaleway Organization and a project of it the Scaleway cases name.
-const (
-	scalewayOrg     = "11111111-2222-4333-8444-555555555555"
-	scalewayProject = "aaaaaaaa-0000-4000-8000-000000000001"
-)
 
 func awsMember(s *v1.IntegrationSpec) {
 	s.AWS = v1.AWSIntegration{
@@ -627,73 +606,6 @@ func TestIntegrationVendors(t *testing.T) {
 					name:   "a siteURL naming a variable of the engine is refused",
 					mutate: func(i *v1.Integration) { i.Spec.Confluence.SiteURL = "https://${WIKI_HOST}" },
 					want:   "siteURL" + msgReference,
-				},
-			},
-		},
-		{
-			name: "DigitalOcean", member: digitaloceanMember, engine: true,
-			cases: []createCase[*v1.Integration]{
-				{
-					name:   externalRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-					want:   msgEngineRequired,
-				},
-				{
-					name: "a token for the atlas is accepted",
-					mutate: func(i *v1.Integration) {
-						i.Spec.DigitalOcean.AtlasTokenSecretRef = secretKey("digitalocean", "atlasToken")
-					},
-				},
-				{
-					name:   "a team with a leading space is refused",
-					mutate: func(i *v1.Integration) { i.Spec.DigitalOcean.Team = " Nimbus" },
-					want:   doTeamRefused,
-				},
-				{
-					name:   "a team on two lines is refused",
-					mutate: func(i *v1.Integration) { i.Spec.DigitalOcean.Team = "Nimbus\nProduction" },
-					want:   doTeamRefused,
-				},
-				{
-					name:   "a team naming a variable of the engine is refused",
-					mutate: func(i *v1.Integration) { i.Spec.DigitalOcean.Team = "${DO_TEAM}" },
-					want:   doTeamRefused,
-				},
-			},
-		},
-		{
-			name: "Scaleway", member: scalewayMember, engine: true,
-			cases: []createCase[*v1.Integration]{
-				{
-					name:   externalRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-					want:   msgEngineRequired,
-				},
-				{
-					name:   "an Organization ID that is no UUID is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Scaleway.OrganizationID = companyName },
-					want:   "spec.scaleway.organizationID: Invalid value",
-				},
-				{
-					name: "an Organization ID in capitals is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.Scaleway.OrganizationID = "AAAAAAAA-2222-4333-8444-555555555555"
-					},
-					want: "spec.scaleway.organizationID: Invalid value",
-				},
-				{
-					name:   "an access key that is no Scaleway access key is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Scaleway.AccessKey = "scwprovisionerkey001" },
-					want:   "spec.scaleway.accessKey: Invalid value",
-				},
-				{
-					name:   "the atlas application switched on is accepted",
-					mutate: func(i *v1.Integration) { i.Spec.Scaleway.Atlas = new(true) },
-				},
-				{
-					name:   "no provisioner secret key is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Scaleway.SecretKeySecretRef = v1.SecretKeyReference{} },
-					want:   "spec.scaleway.secretKeySecretRef: Required value",
 				},
 			},
 		},
@@ -2346,38 +2258,8 @@ func TestProvisionedCredentials(t *testing.T) {
 						{Name: gitlabToken, ValueFrom: gitlabMinted},
 						{Name: envJiraToken, ValueFrom: provisioned(v1.ProvisionedAtlassian, v1.ProvisionedToken)},
 						{Name: "JIRA_USERNAME", ValueFrom: provisioned(v1.ProvisionedAtlassian, v1.ProvisionedEmail)},
-						{Name: "DIGITALOCEAN_ACCESS_TOKEN", ValueFrom: provisioned(v1.ProvisionedDigitalOcean, v1.ProvisionedToken)},
-						{Name: scwSecretKey, ValueFrom: provisioned(v1.ProvisionedScaleway, v1.ProvisionedSecretKey)},
-						{Name: scwAccessKey, ValueFrom: provisioned(v1.ProvisionedScaleway, v1.ProvisionedAccessKey)},
 					}}
 				},
-			},
-			{
-				name: "a Scaleway credential other than its key's two values is refused",
-				mutate: func(s *v1.Seat) {
-					s.Spec.Sandbox = v1.SeatSandbox{Env: []v1.SeatEnvVar{
-						{Name: scwSecretKey, ValueFrom: provisioned(v1.ProvisionedScaleway, v1.ProvisionedToken)},
-					}}
-				},
-				want: msgProvisionedField,
-			},
-			{
-				name: "a key's secret claimed of another vendor is refused",
-				mutate: func(s *v1.Seat) {
-					s.Spec.Sandbox = v1.SeatSandbox{Env: []v1.SeatEnvVar{
-						{Name: scwSecretKey, ValueFrom: provisioned(v1.ProvisionedGitLab, v1.ProvisionedSecretKey)},
-					}}
-				},
-				want: msgProvisionedField,
-			},
-			{
-				name: "a DigitalOcean credential other than its token is refused",
-				mutate: func(s *v1.Seat) {
-					s.Spec.Sandbox = v1.SeatSandbox{Env: []v1.SeatEnvVar{
-						{Name: "DIGITALOCEAN_ACCESS_TOKEN", ValueFrom: provisioned(v1.ProvisionedDigitalOcean, v1.ProvisionedEmail)},
-					}}
-				},
-				want: msgProvisionedField,
 			},
 			{
 				name: "a credential the engine does not mint for the vendor is refused",
@@ -2436,10 +2318,6 @@ func TestSeatIntegrationAccess(t *testing.T) {
 					Confluence: v1.ConfluenceSeatIntegration{
 						Enabled: on, SpaceRole: spaceRoleID, Spaces: []string{spaceENG, "~ana"},
 					},
-					DigitalOcean: v1.DigitalOceanSeatIntegration{Enabled: on, Level: v1.DigitalOceanLevelAdminister},
-					Scaleway: v1.ScalewaySeatIntegration{
-						Enabled: on, Level: v1.ScalewayLevelAdminister, Projects: []string{scalewayProject},
-					},
 					AWS: v1.AWSSeatIntegration{Enabled: on, Level: v1.AWSLevelAdminister},
 					GoogleCloud: v1.GoogleCloudSeatIntegration{
 						Enabled: on, Level: v1.GoogleCloudLevelAdminister,
@@ -2497,18 +2375,10 @@ func TestSeatIntegrationAccess(t *testing.T) {
 			want: "a seat that is on GitLab needs its role",
 		},
 		{
-			name: "a seat on DigitalOcean and AWS at the vendors' least access is accepted",
+			name: "a seat on AWS at the vendor's least access is accepted",
 			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.DigitalOcean = v1.DigitalOceanSeatIntegration{Enabled: on}
 				s.Spec.Integrations.AWS = v1.AWSSeatIntegration{Enabled: on}
 			},
-		},
-		{
-			name: "a DigitalOcean level in the engine's spelling is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.DigitalOcean = v1.DigitalOceanSeatIntegration{Enabled: on, Level: engineOperate}
-			},
-			want: `spec.integrations.digitalocean.level: Unsupported value: "operate"`,
 		},
 		{
 			name: "an AWS level in the engine's spelling is refused",
@@ -2521,44 +2391,6 @@ func TestSeatIntegrationAccess(t *testing.T) {
 			name:   "an AWS block without enabled is refused",
 			mutate: func(s *v1.Seat) { s.Spec.Integrations.AWS = v1.AWSSeatIntegration{Level: v1.AWSLevelRead} },
 			want:   "spec.integrations.aws.enabled: Required value",
-		},
-		{
-			name: "a seat on Scaleway in no project is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.Scaleway = v1.ScalewaySeatIntegration{Enabled: on}
-			},
-			want: "projects is required while the seat is on",
-		},
-		{
-			name: "a seat off Scaleway names no project",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.Scaleway = v1.ScalewaySeatIntegration{Enabled: new(false)}
-			},
-		},
-		{
-			name: "a Scaleway project that is no project ID is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.Scaleway = v1.ScalewaySeatIntegration{Enabled: on, Projects: []string{"web"}}
-			},
-			want: "spec.integrations.scaleway.projects[0]: Invalid value",
-		},
-		{
-			name: "a Scaleway project listed twice is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.Scaleway = v1.ScalewaySeatIntegration{
-					Enabled: on, Projects: []string{scalewayProject, scalewayProject},
-				}
-			},
-			want: "spec.integrations.scaleway.projects[1]: Duplicate value",
-		},
-		{
-			name: "a Scaleway level in the engine's spelling is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.Scaleway = v1.ScalewaySeatIntegration{
-					Enabled: on, Level: "administer", Projects: []string{scalewayProject},
-				}
-			},
-			want: `spec.integrations.scaleway.level: Unsupported value: "administer"`,
 		},
 		{
 			name: "a seat on Google Cloud at its least access is accepted",

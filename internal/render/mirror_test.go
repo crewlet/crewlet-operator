@@ -1365,9 +1365,10 @@ const (
 	// and Integration fields that copied it; and where resolveServer hands a
 	// tool server its own values and the seat's alone.
 	noDatadogRead = "v0.1.1-0.20261227134900-21d3643a5297"
-	// noCloudflareRead is where Lanes, SeatCredentialKinds and seatFields lose
-	// Cloudflare too, an installed module since.
-	noCloudflareRead = "v0.1.1-0.20261227162811-dbccad1d2db7"
+	// noScalewayRead is where Lanes, SeatCredentialKinds and seatFields lose
+	// Cloudflare, DigitalOcean and Scaleway too, and scopeRequiredLanes
+	// Scaleway, each an installed module since.
+	noScalewayRead = "v0.1.1-0.20261227195042-fd688749d7d1"
 	// fleetStampsRead is crewlet/crewlet#2519's head, where the tool bridge's
 	// Build and BuildOtelReceiver each take the fleet's clock their tokens are
 	// minted and judged by (crewlet's internal/fleettime): it changes no
@@ -5278,20 +5279,20 @@ var mirrored = []mirror{
 		file: "internal/seataccess/seataccess.go", name: "Lanes",
 		against: []string{renderCompanyGo, seatTypesGo},
 		decides: "a seat holds per-seat access on the lanes slack, jira, confluence, github, gitlab, " +
-			"digitalocean, scaleway, aws, google_cloud, ssh, meta_ads, app_store_connect, " +
+			"aws, google_cloud, ssh, meta_ads, app_store_connect, " +
 			"apple_ads, google_analytics, admob, adsense, google_ads and google_play, with search_console, " +
 			"Search Console's sibling lane; no Seat " +
 			"renders an ssh block, as v1alpha1 does not offer the SSH integration",
-		digest: "70847b0a0a7d2b22af2b34688ebc8dca74c9e5eb9bdad23baeeb9918abe3ad22",
-		read:   noCloudflareRead,
+		digest: "b7bff67f971648b1c6956c82608eb5ab99b81c750115780beb08693dedf1cc7c",
+		read:   noScalewayRead,
 	},
 	{
 		file: toolBindingGo, name: "SeatCredentialKinds",
 		against: []string{mcpServerTypesGo, renderEnumsGo, toolServersMd},
-		decides: "a tool server reads the seat credential of atlassian, digitalocean, " +
-			"github, gitlab, google_cloud, scaleway or slack",
-		digest: "041825cec0f4683ec1e4a9a7facadd678201eda7908f05a02195e54028ac0f7c",
-		read:   noCloudflareRead,
+		decides: "a tool server reads the seat credential of atlassian, " +
+			"github, gitlab, google_cloud or slack",
+		digest: "43e5201f2644d88cd9846e19eb3486da83449dfa9c68125ff775359679d9ef32",
+		read:   noScalewayRead,
 	},
 	{
 		file: toolBindingGo, name: "SeatToolFields",
@@ -5308,10 +5309,9 @@ var mirrored = []mirror{
 		file: "internal/config/seatcredentialrules.go", name: "seatFields",
 		against: []string{mcpServerTypesGo, commonTypesGo, renderEnumsGo, toolServersMd},
 		decides: "each integration's seat credential is one field, but an Atlassian account's two, TOKEN and EMAIL, " +
-			"and a Scaleway key's two, SECRET_KEY and ACCESS_KEY, so seat_credentials names a field for those two " +
-			"alone and a seat's box reads both of each as provisioned values",
-		digest: "78280420048d0e937f643458587adcc8eef2787eeafe82e5d57073ef3e1f5589",
-		read:   noCloudflareRead,
+			"so seat_credentials names a field for that one alone and a seat's box reads both as provisioned values",
+		digest: "398cb448f814c3d2d82f6fe2d078592d9d03381a653a6ad988d4a6c2847fed4e",
+		read:   noScalewayRead,
 	},
 	{
 		file: envrefGo, name: "NameGrammar",
@@ -5386,28 +5386,13 @@ var mirrored = []mirror{
 		read:   seatAccessRead,
 	},
 	{
-		file: "internal/config/scaleway.go", name: "ScalewayLevels",
-		against: seatAccess,
-		decides: "a seat's Scaleway policy grants read, operate or administer, least access first, an unset " +
-			"level reading as read",
-		digest: "0b88f29680bce3bfd891c3d99700b318dc47f771b08973f61d397e67ea67fd37",
-		read:   scalewayRead,
-	},
-	{
 		file: roleAccessGo, name: "scopeRequiredLanes",
 		against: []string{seatTypesGo, integrationsMd},
-		decides: "a seat that is on at scaleway or google_cloud must name at least one project, which the " +
-			"ScalewaySeatIntegration and GoogleCloudSeatIntegration projects rules require, and one on at ssh at " +
+		decides: "a seat that is on at google_cloud must name at least one project, which the " +
+			"GoogleCloudSeatIntegration projects rule requires, and one on at ssh at " +
 			"least one host, which no Seat renders, as v1alpha1 does not offer the SSH integration",
-		digest: "e94376902988bfd9c61ac33ddff54d429a9477631948ead4a06b1f9416394913",
-		read:   adMobRead,
-	},
-	{
-		file: "internal/config/digitalocean.go", name: "DigitalOceanLevels",
-		against: seatAccess,
-		decides: "a seat's DigitalOcean token holds read, operate or administer, an unset level reading as read",
-		digest:  "9d441c01ee5f28233d66610ec5e024812fbcac096fcc48edc29d46019367419f",
-		read:    digitaloceanRead,
+		digest: "9857de86cee09103b8c29639275f38d9c8dc00cd883b2ccf2c2379a093253a66",
+		read:   noScalewayRead,
 	},
 	{
 		file: "internal/config/aws.go", name: "AWSLevels",

@@ -258,7 +258,7 @@ const (
 	msgStdioOnly                   = "args and env apply to transport Stdio only"
 	msgHTTPURL                     = "url is required with transport HTTP and not allowed with Stdio"
 	msgOneVendor                   = "exactly one member (slack, github, gitlab, jira, " +
-		"confluence, digitalocean, scaleway, aws, googleCloud, googleAnalytics, " +
+		"confluence, aws, googleCloud, googleAnalytics, " +
 		"googleAds, searchConsole, googlePlay, admob, adsense, appStoreConnect, appleAds, metaAds, atlassian or module) " +
 		"must be set"
 	msgCompanyRefFrozen = "companyRef is immutable"

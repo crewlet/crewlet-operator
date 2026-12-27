@@ -174,7 +174,6 @@ const (
 	vendorAtlassian = "atlassian"
 	fieldToken      = "TOKEN"
 	fieldEmail      = "EMAIL"
-	fieldSecretKey  = "SECRET_KEY"
 	handleAB        = "a-b"
 )
 
@@ -227,7 +226,7 @@ func TestProvisionedNamesDoNotCollide(t *testing.T) {
 func TestProvisionedNameIsDeterministic(t *testing.T) {
 	for _, c := range []struct{ vendor, field, handle, want string }{
 		{vendorGitLab, fieldToken, seatAna, "GITLAB_TOKEN_ANA"},
-		{"scaleway", fieldSecretKey, "sre-lead", "SCALEWAY_SECRET_KEY_SRE_LEAD"},
+		{vendorAtlassian, fieldEmail, "sre-lead", "ATLASSIAN_EMAIL_SRE_LEAD"},
 	} {
 		if got := ProvisionedName(c.vendor, c.field, c.handle); got != c.want {
 			t.Errorf("ProvisionedName(%q, %q, %q) = %q, want %q", c.vendor, c.field, c.handle, got, c.want)
