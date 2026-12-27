@@ -173,6 +173,7 @@ const (
 	vendorGitLab    = "gitlab"
 	vendorAtlassian = "atlassian"
 	fieldToken      = "TOKEN"
+	fieldEmail      = "EMAIL"
 	handleAB        = "a-b"
 )
 
@@ -185,9 +186,9 @@ const (
 func TestProvisionedNameIsTheEnginesAlone(t *testing.T) {
 	for _, c := range []struct{ vendor, field, handle string }{
 		{vendorGitLab, fieldToken, seatAna},
-		{vendorAtlassian, "EMAIL", "sre-lead"},
-		{"scaleway", "SECRET_KEY", "k8s"},
-		{"cloudflare", "API_TOKEN", strings.Repeat("a", 63)},
+		{vendorAtlassian, fieldEmail, "sre-lead"},
+		{vendorGitLab, fieldToken, "k8s"},
+		{vendorGitLab, fieldToken, strings.Repeat("a", 63)},
 	} {
 		got := ProvisionedName(c.vendor, c.field, c.handle)
 		if !storeGrammar.MatchString(got) {
@@ -209,7 +210,7 @@ func TestProvisionedNamesDoNotCollide(t *testing.T) {
 	pairs := [][2][3]string{
 		{{vendorGitLab, fieldToken, handleAB}, {vendorGitLab, fieldToken, "a--b"}},
 		{{vendorGitLab, fieldToken, "ab"}, {vendorGitLab, fieldToken, handleAB}},
-		{{vendorAtlassian, fieldToken, seatAna}, {vendorAtlassian, "EMAIL", seatAna}},
+		{{vendorAtlassian, fieldToken, seatAna}, {vendorAtlassian, fieldEmail, seatAna}},
 	}
 	for _, p := range pairs {
 		x, y := ProvisionedName(p[0][0], p[0][1], p[0][2]), ProvisionedName(p[1][0], p[1][1], p[1][2])
@@ -225,7 +226,7 @@ func TestProvisionedNamesDoNotCollide(t *testing.T) {
 func TestProvisionedNameIsDeterministic(t *testing.T) {
 	for _, c := range []struct{ vendor, field, handle, want string }{
 		{vendorGitLab, fieldToken, seatAna, "GITLAB_TOKEN_ANA"},
-		{"scaleway", "SECRET_KEY", "sre-lead", "SCALEWAY_SECRET_KEY_SRE_LEAD"},
+		{vendorAtlassian, fieldEmail, "sre-lead", "ATLASSIAN_EMAIL_SRE_LEAD"},
 	} {
 		if got := ProvisionedName(c.vendor, c.field, c.handle); got != c.want {
 			t.Errorf("ProvisionedName(%q, %q, %q) = %q, want %q", c.vendor, c.field, c.handle, got, c.want)

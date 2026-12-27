@@ -1,0 +1,20 @@
+# A module the sample company installs and connects to nothing.
+format: 1
+name: orders
+version: 0.3.0
+title: Acme Orders
+summary: Reads the orders of a shop.
+category: work
+hosts: [api.orders.example.com]
+company:
+  settings:
+    api_key: {kind: secret, label: API key}
+auth:
+  company:
+    headers: {X-Api-Key: "{company.api_key}"}
+tools:
+  order:
+    about: One order.
+    as: company
+    args: {id: {about: The order's id}}
+    get: https://api.orders.example.com/orders/{args.id}

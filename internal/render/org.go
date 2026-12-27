@@ -100,6 +100,14 @@ func (r *renderer) duplicateSeats() {
 			})
 		}
 	}
+	for _, name := range contactConnections(seats) {
+		for _, g := range groupBy(seats, func(s *v1alpha1.Seat) string { return moduleClaim(&s.Spec.Contact, name) }) {
+			conflict(&r.errs, KindSeat, g, "spec.contact."+contactModules, func(others string) string {
+				return fmt.Sprintf("claims the account %q at %s, as %s does. An inbound message reaches only one of the "+
+					"seats that claim an account, so give each Seat its own", g.key, name, others)
+			})
+		}
+	}
 }
 
 // group is the objects that share one key.
@@ -475,15 +483,6 @@ func (r *renderer) roleIntegrations(s *v1alpha1.Seat) roleIntegrationsDoc {
 			Enabled: *c.Enabled, SpaceRole: c.SpaceRole, Operations: c.Operations, Spaces: c.Spaces,
 		}
 	}
-	if c := &in.Cloudflare; c.Enabled != nil {
-		doc.Cloudflare = &roleCloudflareDoc{Enabled: *c.Enabled, Level: cloudflareLevel(c.Level)}
-	}
-	if d := &in.DigitalOcean; d.Enabled != nil {
-		doc.DigitalOcean = &roleDigitalOceanDoc{Enabled: *d.Enabled, Level: digitaloceanLevel(d.Level)}
-	}
-	if sc := &in.Scaleway; sc.Enabled != nil {
-		doc.Scaleway = &roleScalewayDoc{Enabled: *sc.Enabled, Level: scalewayLevel(sc.Level), Projects: sc.Projects}
-	}
 	if a := &in.AWS; a.Enabled != nil {
 		doc.AWS = &roleAWSDoc{Enabled: *a.Enabled, Level: awsLevel(a.Level)}
 	}
@@ -529,6 +528,7 @@ func (r *renderer) roleIntegrations(s *v1alpha1.Seat) roleIntegrationsDoc {
 	if gp := &in.GooglePlay; gp.Enabled != nil {
 		doc.GooglePlay = &roleGooglePlayDoc{Enabled: *gp.Enabled, Level: googlePlayLevel(gp.Level), Apps: gp.Apps}
 	}
+	doc.Connections = r.roleConnections(s)
 	return doc
 }
 

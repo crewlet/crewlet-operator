@@ -600,123 +600,6 @@ type ConfluenceSeatIntegration struct {
 	Spaces []string `json:"spaces,omitempty"`
 }
 
-// CloudflareLevel is what a seat's Cloudflare token may do. It maps onto
-// Crewlet's level (Read `read`, Operate `operate`, Configure `configure`, Secure
-// `secure`). Read reads zones, zone settings, DNS, cache rules, transform rules,
-// firewall, WAF rules, IP lists, SSL and analytics; Operate adds purging the
-// cache and editing cache rules; Configure adds editing transform rules,
-// compression rules and every zone setting, the SSL mode and security level
-// included; Secure adds editing WAF rules and IP lists.
-// +kubebuilder:validation:Enum=Read;Operate;Configure;Secure
-type CloudflareLevel string
-
-// The Cloudflare levels.
-const (
-	CloudflareLevelRead      CloudflareLevel = "Read"
-	CloudflareLevelOperate   CloudflareLevel = "Operate"
-	CloudflareLevelConfigure CloudflareLevel = "Configure"
-	CloudflareLevelSecure    CloudflareLevel = "Secure"
-)
-
-// CloudflareSeatIntegration is a seat's own account API token on Cloudflare. It
-// maps onto Crewlet's role integrations.cloudflare and needs the company's
-// Cloudflare Integration, under which the engine mints the token at the
-// seat's level on the company's zones, rolls it before it expires and hands
-// it to the seat's Cloudflare tool server itself.
-type CloudflareSeatIntegration struct {
-	// enabled is whether the seat has its own Cloudflare token. False
-	// deletes the token at Cloudflare; true again mints a new one.
-	// Crewlet's `enabled`.
-	// +required
-	Enabled *bool `json:"enabled,omitempty"`
-
-	// level is what the token may do. Unset is Read. Crewlet's `level`.
-	// +optional
-	Level CloudflareLevel `json:"level,omitempty"`
-}
-
-// DigitalOceanLevel is what a seat's DigitalOcean token may do in the
-// company's team, a fixed set of DigitalOcean's custom scopes. It maps onto
-// Crewlet's level (Read `read`, Operate `operate`, Administer `administer`),
-// least access first. Administer adds access that can outlive the token
-// (cluster credentials, database passwords, consoles), so the engine asks for
-// a fresh step-up before granting it.
-// +kubebuilder:validation:Enum=Read;Operate;Administer
-type DigitalOceanLevel string
-
-// The DigitalOcean levels.
-const (
-	DigitalOceanLevelRead       DigitalOceanLevel = "Read"
-	DigitalOceanLevelOperate    DigitalOceanLevel = "Operate"
-	DigitalOceanLevelAdminister DigitalOceanLevel = "Administer"
-)
-
-// DigitalOceanSeatIntegration is a seat's own personal access token on
-// DigitalOcean. It maps onto Crewlet's role integrations.digitalocean and
-// needs the company's DigitalOcean Integration. A person creates the token in
-// DigitalOcean's control panel and pastes it on the dashboard; the engine
-// proves its scopes against the seat's level and seals it.
-type DigitalOceanSeatIntegration struct {
-	// enabled is whether the seat has its own DigitalOcean token. False clears
-	// its sealed token at once and revokes it at DigitalOcean. Crewlet's
-	// `enabled`.
-	// +required
-	Enabled *bool `json:"enabled,omitempty"`
-
-	// level is the set of scopes the token must hold. Unset is Read.
-	// Crewlet's `level`.
-	// +optional
-	Level DigitalOceanLevel `json:"level,omitempty"`
-}
-
-// ScalewayLevel is what a seat's Scaleway policy grants on its projects. It
-// maps onto Crewlet's level (Read `read`, Operate `operate`, Administer
-// `administer`), least access first. Read reads servers, storage, networks,
-// DNS and databases, and the audit trail; Operate adds restarting servers and
-// changing firewalls, IPs, load balancers and private networks; Administer
-// adds creating and changing servers, disks, databases, Kubernetes and the
-// registry, which can leave access behind in them, and granting it needs a
-// fresh sign-in on the dashboard.
-// +kubebuilder:validation:Enum=Read;Operate;Administer
-type ScalewayLevel string
-
-// The Scaleway levels.
-const (
-	ScalewayLevelRead       ScalewayLevel = "Read"
-	ScalewayLevelOperate    ScalewayLevel = "Operate"
-	ScalewayLevelAdminister ScalewayLevel = "Administer"
-)
-
-// ScalewaySeatIntegration is a seat's own IAM application on Scaleway. It maps
-// onto Crewlet's role integrations.scaleway and needs the company's Scaleway
-// Integration, under which the engine makes the application with one policy
-// granting the seat's level on its projects, mints its API key and replaces
-// the key before it expires.
-// +kubebuilder:validation:XValidation:rule="!self.enabled || (has(self.projects) && size(self.projects) > 0)",message="projects is required while the seat is on: a Scaleway agent in no project can reach nothing",fieldPath=".projects"
-type ScalewaySeatIntegration struct {
-	// enabled is whether the seat has its own Scaleway application. False
-	// deletes its keys, its policy and the application; true again makes new
-	// ones. Crewlet's `enabled`.
-	// +required
-	Enabled *bool `json:"enabled,omitempty"`
-
-	// level is what the seat's policy grants on its projects. Unset is Read.
-	// Crewlet's `level`.
-	// +optional
-	Level ScalewayLevel `json:"level,omitempty"`
-
-	// projects are the Scaleway project IDs the seat's policy grants its
-	// level on, each a project of the Organization: the engine reports one
-	// it does not have. Required while the seat is on. Crewlet's `projects`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=128
-	// +kubebuilder:validation:items:MinLength=36
-	// +kubebuilder:validation:items:MaxLength=36
-	// +kubebuilder:validation:items:Pattern=`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`
-	Projects []string `json:"projects,omitempty"`
-}
-
 // AWSLevel is what a seat's IAM role may do in the company's account. It maps
 // onto Crewlet's level (Read `read`, Operate `operate`, Administer
 // `administer`), least access first; a level attaches its own policy and
@@ -1375,18 +1258,6 @@ type SeatIntegrations struct {
 	// +optional
 	Confluence ConfluenceSeatIntegration `json:"confluence,omitzero"`
 
-	// cloudflare is the seat's own account API token on Cloudflare.
-	// +optional
-	Cloudflare CloudflareSeatIntegration `json:"cloudflare,omitzero"`
-
-	// digitalocean is the seat's own personal access token on DigitalOcean.
-	// +optional
-	DigitalOcean DigitalOceanSeatIntegration `json:"digitalocean,omitzero"`
-
-	// scaleway is the seat's own IAM application on Scaleway.
-	// +optional
-	Scaleway ScalewaySeatIntegration `json:"scaleway,omitzero"`
-
 	// aws is the seat's own IAM role on AWS.
 	// +optional
 	AWS AWSSeatIntegration `json:"aws,omitzero"`
@@ -1432,21 +1303,26 @@ type SeatIntegrations struct {
 	// googlePlay is the seat's access to Google Play apps.
 	// +optional
 	GooglePlay GooglePlaySeatIntegration `json:"googlePlay,omitzero"`
+
+	// modules is the seat's part in the modules the company connected, by
+	// the connection's name.
+	// +optional
+	// +listType=map
+	// +listMapKey=connection
+	// +kubebuilder:validation:MaxItems=100
+	Modules []ModuleSeatIntegration `json:"modules,omitempty"`
 }
 
 // SeatContact is how agents reach a person: their accounts on the company's
 // surfaces, which tie what the person does there to their seat. It maps onto
-// Crewlet's role `contact`, one field for each of its keys but one (below).
+// Crewlet's role `contact`.
 //
 // Crewlet refuses two seats that claim one account, so a Seat claiming an
 // account another Seat of the company already claims is reported as a
 // Conflict. Each field is compared as Crewlet compares it: githubLogin and
 // gitlabUsername without case, as GitHub and GitLab compare them;
-// slackUserID and atlassianAccount exactly.
-//
-// Crewlet's `accounts`, the person's account at each app connected through a
-// module, has no field here yet: what they do at such an app reaches the
-// engine as a stranger's, and agents cannot mention them there.
+// slackUserID, atlassianAccount and accounts exactly. The engine refuses two
+// accounts that differ in case alone where the module says its app ignores it.
 // +kubebuilder:validation:MinProperties=1
 type SeatContact struct {
 	// slackUserID is the person's Slack member id, such as U0123ABCD.
@@ -1495,6 +1371,18 @@ type SeatContact struct {
 	// +kubebuilder:validation:MaxLength=255
 	// +kubebuilder:validation:Pattern=`^([A-Za-z0-9_.][A-Za-z0-9_.-]*[A-Za-z0-9_-]|[A-Za-z0-9_])$`
 	GitLabUsername string `json:"gitlabUsername,omitempty"`
+
+	// accounts are the person's accounts at the apps the company connected
+	// through modules, one for each connection. Crewlet's `accounts`. The
+	// module says what an account looks like at its app, so the engine
+	// refuses one that doesn't fit, and any at an app that knows nobody by
+	// an account.
+	// +optional
+	// +listType=map
+	// +listMapKey=connection
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=64
+	Accounts []SeatModuleAccount `json:"accounts,omitempty"`
 }
 
 // SeatSpec is one seat of a company: an AI agent or a person. It renders to
@@ -1622,9 +1510,9 @@ type SeatSpec struct {
 	// of slack-mcp-server, which no other seat may share. They are merged
 	// over its unit's, per variable. One entry per server, keyed by its
 	// name. A credential of a vendor the engine provisions for the company
-	// (GitLab under provisioning Engine, Cloudflare, Scaleway, Google Cloud,
-	// an Atlassian organization) is never given here: the engine hands the seat's own to that vendor's server itself, and refuses
-	// one given here, which the engine's dry run reports as Invalid on the
+	// (GitLab under provisioning Engine, Google Cloud, an Atlassian
+	// organization) is never given here: the engine hands the seat's own to
+	// that vendor's server itself, and refuses one given here, which the engine's dry run reports as Invalid on the
 	// Seat. A credential given here is the seat's alone: Crewlet refuses a
 	// Secret key another seat or an Integration names too. An entry holds
 	// values for a server that reaches the seat (the MCPServer's access) and
@@ -1834,7 +1722,8 @@ type SeatPauseStatus struct {
 	StopRunning *bool `json:"stopRunning,omitempty"`
 }
 
-// SeatIntegrationsStatus is the addresses a seat's vendor apps must use.
+// SeatIntegrationsStatus is the addresses a seat's vendor apps must use, and
+// what became of the credentials it gives the connected modules.
 // +kubebuilder:validation:MinProperties=1
 type SeatIntegrationsStatus struct {
 	// slack is the Slack side of the seat.
@@ -1844,6 +1733,14 @@ type SeatIntegrationsStatus struct {
 	// github is the GitHub side of the seat.
 	// +optional
 	GitHub GitHubSeatStatus `json:"github,omitzero"`
+
+	// modules is what became of the credentials the Seat gives each
+	// connected module.
+	// +optional
+	// +listType=map
+	// +listMapKey=connection
+	// +kubebuilder:validation:MaxItems=100
+	Modules []ModuleSeatStatus `json:"modules,omitempty"`
 }
 
 // SeatStatus is what the operator observed about a Seat.
@@ -1858,7 +1755,8 @@ type SeatStatus struct {
 	// spec.paused asks). Ready is True, LeaseHeld, while an engine node holds
 	// the seat's lease and runs it, naming the provider its executor runs on
 	// and the pod it runs in; False while none does (Unplaced, or
-	// PoolNotFound).
+	// PoolNotFound). A Seat that gives a connected module a credential has
+	// SignedIn too: whether the engine took it.
 	// +optional
 	// +listType=map
 	// +listMapKey=type

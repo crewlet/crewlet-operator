@@ -31,6 +31,9 @@ type companyCase struct {
 	advisories []advisory
 }
 
+// caseModules is the company case that connects installed modules.
+const caseModules = "modules"
+
 // caseLLMFleets is the company case whose seats and assistant run on fleets.
 const caseLLMFleets = "llm-fleets"
 
@@ -55,7 +58,7 @@ func companyCases() []companyCase {
 		{name: "github-minimal", advisories: agentsAlone},
 		{name: "platform-providers", advisories: with([]advisory{advisoryNoHumanSeat}, role0)},
 		{name: "platform-providers-off", advisories: agentsAlone},
-		{name: "secret-positions", advisories: with(agentsAlone, unitRole0)},
+		{name: "secret-positions", advisories: with(append(slices.Clone(agentsAlone), advisoryModuleUnread("pager")), unitRole0)},
 		{name: "harnesses", advisories: with(agentsAlone, role0)},
 		{name: "opencode-executor", advisories: with(agentsAlone, role0)},
 		{name: "copilot-executor", advisories: with(agentsAlone, role0)},
@@ -79,6 +82,7 @@ func companyCases() []companyCase {
 		{name: caseGoogleAds, advisories: with(nil, role0)},
 		{name: caseSearchConsole, advisories: with(nil, role0)},
 		{name: caseGooglePlay, advisories: with(nil, role0)},
+		{name: caseModules, advisories: with([]advisory{advisoryModuleUnread("orders"), advisoryModuleUnread("pager")}, role1)},
 	}
 }
 
@@ -209,9 +213,6 @@ func TestCompanyEveryCredentialPosition(t *testing.T) {
 		{"integrations.confluence.token", "tenant-nimbus/confluence[token]"},
 		{"integrations.confluence.webhook_secret", "tenant-nimbus/confluence[webhookSecret]"},
 		{"integrations.confluence.webhook_token", "tenant-nimbus/confluence[webhookToken]"},
-		{"integrations.cloudflare.provisioning.api_token", "tenant-nimbus/cloudflare[apiToken]"},
-		{"integrations.digitalocean.atlas.token", "tenant-nimbus/digitalocean[atlasToken]"},
-		{"integrations.scaleway.provisioning.secret_key", "tenant-nimbus/scaleway[secretKey]"},
 		{"integrations.aws.provisioning.certificate_authority", "tenant-nimbus/aws[certificateAuthority]"},
 		{"integrations.google_cloud.provisioning.federation_key", "tenant-nimbus/google-cloud[federationKey]"},
 		{"integrations.google_cloud.sign_in_client.client_secret", "tenant-nimbus/google-sign-in[clientSecret]"},
@@ -226,14 +227,11 @@ func TestCompanyEveryCredentialPosition(t *testing.T) {
 		{"integrations.meta_ads.admin_token", "tenant-nimbus/meta-ads[adminToken]"},
 		{"integrations.meta_ads.admin_system_user_token", "tenant-nimbus/meta-ads[adminSystemUserToken]"},
 		{"integrations.atlassian.api_key", "tenant-nimbus/atlassian[apiKey]"},
+		{"integrations.pager.settings.api_key", "tenant-nimbus/pager[apiKey]"},
 	}
 	// The seats' provisioned credentials, named as the engine seals them.
 	provisioned := []struct{ path, vendor, field, handle string }{
 		{"units[0].roles[0].sandbox.env.GITLAB_TOKEN", VendorGitLab, sealedToken, optionalSeat},
-		{"units[0].roles[0].sandbox.env.CLOUDFLARE_API_TOKEN", VendorCloudflare, sealedAPIToken, optionalSeat},
-		{"units[0].roles[0].sandbox.env.DIGITALOCEAN_ACCESS_TOKEN", VendorDigitalOcean, sealedToken, optionalSeat},
-		{"units[0].roles[0].sandbox.env.SCW_SECRET_KEY", VendorScaleway, sealedSecretKey, optionalSeat},
-		{"units[0].roles[0].sandbox.env.SCW_ACCESS_KEY", VendorScaleway, sealedAccessKey, optionalSeat},
 	}
 	byKey := map[string]secretref.Key{}
 	for _, k := range doc.Refs {

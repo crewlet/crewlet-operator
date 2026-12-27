@@ -221,6 +221,34 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 			want:   []refusal{{KindSeat, seatAna, "document units[0].children[0].roles[0].goal", v1alpha1.ReasonReferenceNotAllowed}},
 		},
 		{
+			name: "a module's setting names a variable of the engine",
+			mutate: func(in *Input) {
+				withModule(in, &v1alpha1.ModuleSetting{Name: "team", Text: "a ${HOME}"})
+			},
+			want: []refusal{{KindIntegration, connectionPager, "document integrations.pager.settings.team",
+				v1alpha1.ReasonReferenceNotAllowed}},
+		},
+		{
+			name: "a module's setting lists a variable of the engine",
+			mutate: func(in *Input) {
+				withModule(in, &v1alpha1.ModuleSetting{Name: "teams", List: []string{"platform", "${HOME}"}})
+			},
+			want: []refusal{{KindIntegration, connectionPager, "document integrations.pager.settings.teams[1]",
+				v1alpha1.ReasonReferenceNotAllowed}},
+		},
+		{
+			name: "a seat's own setting at a module names a variable of the engine",
+			mutate: func(in *Input) {
+				seat(in, seatAna).Spec.Integrations.Modules = []v1alpha1.ModuleSeatIntegration{{
+					Connection: connectionPager, Enabled: new(true),
+					Settings: []v1alpha1.ModuleSetting{{Name: "team", Text: "${HOME}"}},
+				}}
+			},
+			want: []refusal{{KindSeat, seatAna,
+				"document units[0].children[0].roles[0].integrations.pager.settings.team",
+				v1alpha1.ReasonReferenceNotAllowed}},
+		},
+		{
 			name:   "a schedule's seat is missing",
 			mutate: func(in *Input) { schedule(in, scheduleCIHealth).Spec.Target.SeatRef.Name = "bob" },
 			want:   []refusal{{KindSchedule, scheduleCIHealth, "spec.target.seatRef.name", v1alpha1.ReasonRefNotFound}},
@@ -483,13 +511,13 @@ func reportedCases() []reportedCase {
 			name: "a seat names a provisioned credential of a vendor the company has no integration of", fn: fnSeatCredential,
 			input: sampleCompany,
 			mutate: func(in *Input) {
-				seat(in, seatAna).Spec.Sandbox.Env = []v1alpha1.SeatEnvVar{{Name: "SCW_SECRET_KEY",
+				seat(in, seatAna).Spec.Sandbox.Env = []v1alpha1.SeatEnvVar{{Name: "JIRA_API_TOKEN",
 					ValueFrom: v1alpha1.SeatCredentialSource{Provisioned: v1alpha1.ProvisionedCredential{
-						Vendor: v1alpha1.ProvisionedScaleway, Field: v1alpha1.ProvisionedSecretKey,
+						Vendor: v1alpha1.ProvisionedAtlassian, Field: v1alpha1.ProvisionedToken,
 					}}}}
 			},
 			want:   []reportedFinding{{KindSeat, seatAna, "spec.sandbox.env[0].valueFrom", v1alpha1.ReasonNoProvisioner}},
-			writes: "SCW_SECRET_KEY: ${SCALEWAY_SECRET_KEY_ANA}",
+			writes: "JIRA_API_TOKEN: ${ATLASSIAN_TOKEN_ANA}",
 		},
 		{
 			// Jira and Confluence on Cloud name a person by account id: the
@@ -753,4 +781,17 @@ func claudeCodeProvider() v1alpha1.LLMProvider {
 			},
 		},
 	}
+}
+
+// connectionPager is the connection withModule makes, and its Integration.
+const connectionPager = "pager"
+
+// withModule connects a module with one setting.
+func withModule(in *Input, setting *v1alpha1.ModuleSetting) {
+	in.Integrations = append(in.Integrations, v1alpha1.Integration{
+		Name: connectionPager,
+		Spec: v1alpha1.IntegrationSpec{Module: v1alpha1.ModuleIntegration{
+			Name: connectionPager, Settings: []v1alpha1.ModuleSetting{*setting},
+		}},
+	})
 }

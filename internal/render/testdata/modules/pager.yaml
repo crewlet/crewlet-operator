@@ -1,0 +1,46 @@
+# The module the sample companies connect: a setting of every kind, and levels
+# for each agent.
+format: 1
+name: pager
+version: 2.1.0
+title: Acme Pager
+summary: Pages an agent, which answers as itself.
+category: work
+hosts: ["{company.region}.pager.example.com"]
+company:
+  settings:
+    api_key: {kind: secret, label: API key}
+    region: {kind: choice, label: Region, default: eu, options: [eu, us]}
+    wake_at_night: {kind: toggle, label: Wake somebody at night}
+    teams: {kind: list, label: Teams, optional: true}
+    first_responder: {kind: agent, label: Who is paged first, optional: true}
+  check:
+    get: https://{company.region}.pager.example.com/account
+agent:
+  settings:
+    token: {kind: secret, label: Token}
+    signature: {kind: text, label: Signature, optional: true}
+  check:
+    get: https://{company.region}.pager.example.com/me
+    account: {id: user.id, name: user.name}
+    level: user.role
+  access:
+    levels:
+      - {value: reader, label: Reader, note: Reads incidents., is: observer}
+      - {value: responder, label: Responder, note: Answers incidents., is: [responder, manager]}
+people: {label: Pager user ID, ignore_case: true, mention: "@{id}"}
+auth:
+  company:
+    headers: {X-Api-Key: "{company.api_key}"}
+  agent:
+    headers: {Authorization: "Bearer {agent.token}"}
+tools:
+  incidents:
+    about: The incidents that are open.
+    post: https://{company.region}.pager.example.com/search
+    writes: false
+    json:
+      teams: "{company.teams}"
+      first: "{company.first_responder}"
+      night: "{company.wake_at_night}"
+      signature: "{agent.signature}"

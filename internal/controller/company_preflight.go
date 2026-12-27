@@ -33,8 +33,8 @@ const (
 	preflightDocument  = "company.yaml"
 	preflightDir       = "/etc/crewlet-preflight"
 	preflightContainer = "preflight"
-	// preflightDeadlineSeconds bounds a run: crewlet validate reaches
-	// nothing, so only pulling the image takes long.
+	// preflightDeadlineSeconds bounds a run: crewlet validate -offline
+	// reaches nothing, so only pulling the image takes long.
 	preflightDeadlineSeconds = 600
 	// preflightBackoffLimit allows a pod lost for a reason the pod failure
 	// policy does not name (an eviction without a disruption condition).
@@ -254,7 +254,9 @@ func (r *CompanyReconciler) startPreflight(
 		return err
 	}
 	data := map[string][]byte{configFile: config}
-	args := []string{"validate", configFlag, preflightDir + "/" + configFile}
+	// OFFLINE, since the policy cuts the pod off: the company's modules are
+	// then warnings, where a fetch that fails would refuse the image.
+	args := []string{"validate", "-offline", configFlag, preflightDir + "/" + configFile}
 	if document := r.activeDocument(ctx, c, class); document != "" {
 		data[preflightDocument] = []byte(document)
 		args = append(args, "-company", preflightDir+"/"+preflightDocument)

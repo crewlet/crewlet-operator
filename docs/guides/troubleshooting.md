@@ -239,6 +239,11 @@ conditions. `kubectl get engineclasses` shows it.
 | | True or False | `PauseNotManaged` | The seat's pause differs from `spec.paused`, and the Company's policy is `Observe` or `Seed`, under which the operator changes no pause. |
 | | Unknown | `PauseUnknown` | The engine may or may not have recorded the operator's pause or resume, or did not answer; the operator asks again in ten seconds. |
 | | Unknown | `PauseRefused` | The engine refused the operator's pause or resume; the message is the engine's. The operator asks again in ten seconds: a refusal for contention passes by itself. |
+| `SignedIn` (agent Seat) | True | `CredentialsTaken` | The engine keeps the credentials the Seat gives its connected modules. |
+| | False | `CredentialRefused` | The app refused the credential, it belongs to another agent or to the company, or it is no credential at all; the message says which. Write the right value into the Secret. The operator asks again then, once the Seat changes, or in an hour. |
+| | False | `AppUnanswered` | The module's app did not answer the engine, so the credential is not kept. The operator asks again in five minutes. |
+| | False | `SecretNotFound` | The Secret, or its key, does not exist. |
+| | Unknown | `CredentialsWaiting` | The engine does not run the revision that connects the seat yet, or could not be asked; the message says which. |
 | `Ready` (agent Seat) | True | `LeaseHeld` | An engine pod holds the seat and runs it; `status.placement.node` names the pod. The message says so when the pod is not one of the seat's StatefulSet yet: the engine moves it there once it runs the revision that places it. It names the provider and the harness the seat's executor runs on, the pod its box is on, the providers a launch falls back to, and any in its chain that never run it. |
 | | False | `Unplaced` | No engine pod holds the seat; its messages wait. The message says why: the seat is not in the revision the engine runs yet (see `Applied`); its pool runs no pod (see the Company's `SeatsPlaced`, and [A seat runs nowhere](#a-seat-runs-nowhere)); or a pod that may run it is up and the engine has not claimed it yet, which takes seconds. |
 | | False | `PoolNotFound` | No engine pod holds the seat, and none can: its pool is not one the Company declares, so no pod carries the label it is pinned to (see `ResolvedRefs`). |

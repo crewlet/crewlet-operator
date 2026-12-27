@@ -863,9 +863,6 @@ Crewlet looks for it.
 | Slack | [`slack-mcp-server`](https://www.npmjs.com/package/slack-mcp-server), from npm | none: a Go binary | `/usr/local/bin/slack-mcp-server` |
 | GitLab | [`glab`](https://gitlab.com/gitlab-org/cli), GitLab's CLI, as `glab mcp serve` | none: a Go binary | `/usr/local/bin/glab` |
 | GitHub | GitHub's remote server, `https://api.githubcopilot.com/mcp/` | none: `transport: HTTP` | nothing |
-| Cloudflare | Cloudflare's remote server, `https://mcp.cloudflare.com/mcp` | none: `transport: HTTP` | nothing |
-| DigitalOcean | DigitalOcean's remote MCP router, `https://mcp.digitalocean.com/mcp`, and doctl in its executor runs ([DigitalOcean](integrations.md#digitalocean)) | none: `transport: HTTP` | doctl, in the seat's box |
-| Scaleway | [`scw`](https://github.com/scaleway/scaleway-cli), Scaleway's CLI, as `scw mcp server serve` | none: a Go binary | `/usr/local/bin/scw` |
 | AWS | AWS's MCP Server, `https://aws-mcp.<region>.api.aws/mcp`, and the AWS CLI in its executor runs ([AWS](integrations.md#aws)) | none: `transport: HTTP` | the AWS CLI v2, in the seat's box |
 | Google Cloud | Google's managed remote servers, one per product ([below](#google-cloud)) | none: `transport: HTTP` | nothing; the Google Cloud CLI in the seat's box, where its runs use it |
 | Google Analytics | none: the engine's own tools, and Crewlet refuses Google's Analytics MCP server while the integration is on ([Google Analytics](integrations.md#google-analytics)) | none | nothing |
@@ -879,15 +876,15 @@ Crewlet looks for it.
 | Google Play | none: the engine's own tools ([Google Play](integrations.md#google-play)) | none | nothing |
 
 The servers below write their settings out as values ([Settings and
-credentials](#settings-and-credentials)). Each seat's own credential reaches
-its instance of a server one of two ways, as [Connecting
+credentials](#settings-and-credentials)). Each seat's own credential reaches its
+instance of a server one of two ways, as [Connecting
 Integrations](integrations.md) shows for each vendor: where the engine
-provisions the vendor (GitLab under `provisioning: Engine`, Cloudflare,
-Scaleway, Google Cloud, an Atlassian organization) the engine hands the server
-the credential it minted or issued for the seat, and the Seat names none;
-everywhere else the seat gives its own Secret in its `spec.mcp`. AWS's server
-is the exception to both: the engine signs each request to it with the seat's
-own session and hands it no credential at all ([AWS](#aws)).
+provisions the vendor (GitLab under `provisioning: Engine`, Google Cloud, an
+Atlassian organization) the engine hands the server the credential it minted or
+issued for the seat, and the Seat names none; everywhere else the seat gives its
+own Secret in its `spec.mcp`. AWS's server is the exception to both: the engine
+signs each request to it with the seat's own session and hands it no credential
+at all ([AWS](#aws)).
 
 The engine knows which variable or header each server below reads a seat's
 credential under, by its command or its address. A per-seat server it does
@@ -903,15 +900,14 @@ spec:                       # MCPServer atlassian
     - {kind: Atlassian, field: Email, key: JIRA_USERNAME}
 ```
 
-Each entry names the integration (`Atlassian`, `Cloudflare`, `DigitalOcean`,
-`GitHub`, `GitLab`, `GoogleCloud`, `Scaleway` or `Slack`), for Atlassian which
-of the account's two credentials (`Token` or `Email`) and for Scaleway which of
-its key's (`SecretKey` or `AccessKey`), the variable (Stdio) or header (HTTP)
-the server reads it under, and an optional `prefix` such as `"Bearer "`. It
-names no credential: the engine gives each seat's instance that seat's own. A
-shared server acts as no seat and takes none. Such a server, declared or
-recognised, reaches the agent seats on at its integration and takes no `access`
-([Choosing which agents get a server](#choosing-which-agents-get-a-server)).
+Each entry names the integration (`Atlassian`, `GitHub`, `GitLab`, `GoogleCloud`
+or `Slack`), for Atlassian which of the account's two credentials (`Token` or
+`Email`), the variable (Stdio) or header (HTTP) the server reads it under, and
+an optional `prefix` such as `"Bearer "`. It names no credential: the engine
+gives each seat's instance that seat's own. A shared server acts as no seat and
+takes none. Such a server, declared or recognised, reaches the agent seats on at
+its integration and takes no `access` ([Choosing which agents get a
+server](#choosing-which-agents-get-a-server)).
 
 ### Jira and Confluence
 
@@ -1114,54 +1110,6 @@ instance an `Authorization` header with the installation token it issues for
 the seat's own GitHub App, narrowed to the seat's `permissions` and `repos`
 ([Slack and GitHub](integrations.md#slack-and-github); Crewlet's
 [GitHub](https://github.com/crewlet/crewlet/blob/main/docs/integrations/github.md#mcp-tools)).
-
-### Cloudflare
-
-```yaml
-apiVersion: crewlet.ai/v1alpha1
-kind: MCPServer
-metadata:
-  name: cloudflare
-spec:
-  companyRef: {name: acme}
-  transport: HTTP
-  shared: false
-  url: https://mcp.cloudflare.com/mcp
-```
-
-A remote server: nothing goes into the image. The engine recognises it by its
-address and sends each seat's instance an `Authorization: Bearer` header with
-the account API token it minted for the seat, at the seat's level
-([Cloudflare](integrations.md#cloudflare)). The server has no read-only mode
-of its own, so what an agent can do is what its token's permissions allow,
-and it refuses a token with an IP address filter, which the engine never sets.
-
-### Scaleway
-
-```yaml
-apiVersion: crewlet.ai/v1alpha1
-kind: MCPServer
-metadata:
-  name: scaleway
-spec:
-  companyRef: {name: acme}
-  transport: Stdio
-  shared: false
-  command: /usr/local/bin/scw
-  args: [mcp, server, serve, "namespaces=account,audit-trail,block,cockpit,dns,instance,ipam,k8s,lb,object,rdb,redis,registry,vpc,vpc-gw"]
-  env:
-    - {name: SCW_DISABLE_CHECK_VERSION, value: "true"}
-```
-
-The engine image carries the `scw` binary at the release Crewlet pins, checked
-against its published SHA-256 (Crewlet's
-[Scaleway page](https://github.com/crewlet/crewlet/blob/main/docs/integrations/scaleway.md#the-agents-scaleway-tools)
-names both). The engine recognises the server by its command and hands each
-seat's instance the API key it minted for the seat as `SCW_SECRET_KEY` and
-`SCW_ACCESS_KEY`, at the seat's level on its projects
-([Scaleway](integrations.md#scaleway)). The `namespaces=` filter serves the
-products the levels reach and nothing else, and the server has no project of
-its own, so an agent names the project in a command that needs one.
 
 ### AWS
 

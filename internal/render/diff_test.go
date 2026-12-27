@@ -3,6 +3,8 @@ package render
 import (
 	"bytes"
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -280,16 +282,35 @@ func TestDiffContract(t *testing.T) {
 	}
 }
 
+// addModules gives the engine e every module in's company installs, as a file,
+// and the company the digests e has them under.
+func addModules(t *testing.T, e *enginetest.Engine, in *Input) {
+	t.Helper()
+	for i := range in.Company.Spec.Modules {
+		m := &in.Company.Spec.Modules[i]
+		definition, err := os.ReadFile(filepath.Join("testdata", "modules", m.Name+".yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.Digest = e.AddModule(t, definition)
+	}
+}
+
+// contractSummary is what the tests on a real engine say of their applies.
+const contractSummary = "contract test"
+
 // roundTrips applies the document rendered from in to a real engine and fails
 // where Diff reads the document the engine then serves as differing from it.
 func roundTrips(t *testing.T, in *Input) {
 	t.Helper()
+	e := enginetest.Start(t)
+	addModules(t, e, in)
 	doc, err := Company(in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := enginetest.Start(t).Client()
-	active := applyAndRead(t, client, engine.ApplyRequest{Document: doc.YAML, Summary: "contract test", CreateOnly: true})
+	client := e.Client()
+	active := applyAndRead(t, client, engine.ApplyRequest{Document: doc.YAML, Summary: contractSummary, CreateOnly: true})
 	got, err := Diff(doc.YAML, active.Document)
 	if err != nil {
 		t.Fatal(err)
@@ -310,7 +331,7 @@ func TestDiffFindsAnEditMadeThroughTheEngine(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := enginetest.Start(t).Client()
-	first := applyAndRead(t, client, engine.ApplyRequest{Document: doc.YAML, Summary: "contract test", CreateOnly: true})
+	first := applyAndRead(t, client, engine.ApplyRequest{Document: doc.YAML, Summary: contractSummary, CreateOnly: true})
 
 	edited := bytes.Replace(first.Document, []byte("goal: Keep CI green and deploys boring."), []byte("goal: Ship faster."), 1)
 	if bytes.Equal(edited, first.Document) {

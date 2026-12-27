@@ -1331,3 +1331,102 @@ func TestEngineLimitsWithholdFeatures(t *testing.T) {
 		t.Errorf("a write of none = %v and %q, %v; want both cleared", cleared.Withheld, cleared.PlanPage, err)
 	}
 }
+
+// pagerModule is an installed module whose agents sign in with a token of
+// their own. It has no check, so the engine takes a token without asking
+// anybody.
+const pagerModule = `format: 1
+name: pager
+version: 0.1.0
+title: Acme Pager
+summary: Pages an agent, which answers as itself.
+category: work
+hosts: [api.pager.example.com]
+agent:
+  settings:
+    token: {kind: secret, label: Token}
+auth:
+  agent:
+    headers: {Authorization: "Bearer {agent.token}"}
+tools:
+  incident:
+    about: The incident that is open.
+    get: https://api.pager.example.com/incident
+`
+
+// TestTheOperatorHandsOverAnAgentsCredential holds SaveSeatCredentials to the
+// engine: on a document only the operator's token may write, that token saves
+// what an agent signs in with at a connected module, again when the credential
+// is rotated, and the document stays as it was. The engine names the operator
+// as who wrote the value, by which a later reconcile knows it for its own.
+func TestTheOperatorHandsOverAnAgentsCredential(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	e := enginetest.Start(t, enginetest.WithCompanyWriters(enginetest.OperatorTokenID))
+	client := e.Client()
+	if _, err := client.ApplyConfig(ctx, engine.ApplyRequest{
+		Document: []byte(enginetest.MinimalCompany), Summary: "enginetest: the company", CreateOnly: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	document := enginetest.MinimalCompany + fmt.Sprintf(`    integrations:
+      pager:
+        enabled: true
+integrations:
+  pager: {}
+modules:
+  pager:
+    version: 0.1.0
+    digest: %s
+`, e.AddModule(t, []byte(pagerModule)))
+	active, err := client.ActiveConfig(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.ApplyConfig(ctx, engine.ApplyRequest{
+		Document: []byte(document), Summary: "enginetest: connect the module", IfMatch: active.RevisionID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	connected, err := client.ActiveConfig(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, token := range []string{"pager-token-1", "pager-token-2"} {
+		var names []string
+		// A node takes the credential once it has applied the revision that
+		// connects the agent.
+		eventually(t, "the engine takes the agent's credential", func() (err error) {
+			names, err = client.SaveSeatCredentials(ctx, "pager", "ana", map[string][]byte{"token": []byte(token)})
+			return err
+		})
+		if len(names) != 1 {
+			t.Fatalf("the engine keeps the credential as %v, want one name", names)
+		}
+		listed, err := client.ListSecrets(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(listed, func(s engine.SecretInfo) bool { return s.Name == names[0] })
+		if i < 0 || listed[i].OperatorID != engine.TokenLogin(enginetest.OperatorTokenID) {
+			t.Fatalf("the engine lists %+v, want %s written by the operator's token", listed, names[0])
+		}
+	}
+	after, err := client.ActiveConfig(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Another revision, since every node reads the new value by applying the
+	// document again, and the same document: a difference would be drift.
+	if !bytes.Equal(after.Document, connected.Document) {
+		t.Errorf("saving a credential changed the document from\n%s\nto\n%s", connected.Document, after.Document)
+	}
+
+	var refused *engine.APIError
+	_, err = client.SaveSeatCredentials(ctx, "pager", "nobody", map[string][]byte{"token": []byte("pager-token-3")})
+	if !errors.As(err, &refused) || refused.Code != engine.CodeInvalidInput {
+		t.Errorf("a credential for an agent the company does not have = %v, want %s", err, engine.CodeInvalidInput)
+	}
+}
