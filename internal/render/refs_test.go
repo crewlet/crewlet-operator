@@ -17,6 +17,9 @@ import (
 // fieldBoxServer is the field of the first server a Seat's box is given.
 const fieldBoxServer = "spec.sandbox.mcpServerRefs[0].name"
 
+// serverAsana is a tool server no object declares.
+const serverAsana = "asana"
+
 // TestCompanyRefusesWhatItCannotRender covers every reference between
 // objects the API server cannot check, each broken on its own in an
 // otherwise valid company. Each refusal must name the object and the field
@@ -131,8 +134,8 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 		{
 			name: "a unit's tool server is missing",
 			mutate: func(in *Input) {
-				unit(in, unitPlatform).Spec.MCP = []v1alpha1.MCPCredentials{{Name: "asana", Env: []v1alpha1.MCPCredentialValue{{
-					Name: "ASANA_TOKEN", ValueFrom: v1alpha1.SecretValueSource{SecretKeyRef: v1alpha1.SecretKeyReference{Name: "asana", Key: "token"}},
+				unit(in, unitPlatform).Spec.MCP = []v1alpha1.MCPCredentials{{Name: serverAsana, Env: []v1alpha1.MCPCredentialValue{{
+					Name: "ASANA_TOKEN", ValueFrom: v1alpha1.SecretValueSource{SecretKeyRef: v1alpha1.SecretKeyReference{Name: serverAsana, Key: "accessToken"}},
 				}}}}
 			},
 			want: []refusal{{KindUnit, unitPlatform, "spec.mcp[0].name", v1alpha1.ReasonRefNotFound}},
@@ -140,8 +143,8 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 		{
 			name: "a limit's tool server is missing",
 			mutate: func(in *Input) {
-				unit(in, unitPlatform).Spec.MCPLimits = []v1alpha1.MCPLimit{{Name: "asana", Enabled: new(false)}}
-				seat(in, seatAna).Spec.MCPLimits = []v1alpha1.MCPLimit{{Name: "asana", Enabled: new(false)}}
+				unit(in, unitPlatform).Spec.MCPLimits = []v1alpha1.MCPLimit{{Name: serverAsana, Enabled: new(false)}}
+				seat(in, seatAna).Spec.MCPLimits = []v1alpha1.MCPLimit{{Name: serverAsana, Enabled: new(false)}}
 			},
 			want: []refusal{
 				{KindSeat, seatAna, "spec.mcpLimits[0].name", v1alpha1.ReasonRefNotFound},
