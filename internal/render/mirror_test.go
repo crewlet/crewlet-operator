@@ -1801,6 +1801,15 @@ const (
 	// What an integration of the engine's own puts there is what it was, and no key, layer
 	// or right the operator renders moves.
 	issuedBoxRead = "v0.1.1-0.20261227142114-0676377039f0"
+	// boxGitRead is the engine of crewlet/crewlet#3934, read on its branch (db134d80ba),
+	// where an installed app may sign git in at its host in its agents' boxes:
+	//   - (*Engine).runEnvironment says which hosts git signs in to, each by a file of an
+	//     integration's that is there or that the poll writes, and puts whom the commits
+	//     there are by, and what the run is told of it, in the step of those files.
+	//   - (*Engine).launchGiven hands those hosts on.
+	// What an integration of the engine's own puts in a box is what it was, and no key,
+	// layer or right the operator renders moves.
+	boxGitRead = "v0.1.1-0.20261227184500-db134d80ba41"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2583,9 +2592,10 @@ var mirrored = []mirror{
 			"credential file its path from every step, each returned apart (credentials), scrubbed, and the " +
 			"run's gap where it resolves to nothing; and what an installed app's connection puts there is left out " +
 			"whole, and logged, while the agent still needs something at it; and git's counted entries close up over " +
-			"one left out",
-		digest: "76642fed248ea73a2f432d7dcd3c9be0ec346b8c7fa04d854c312c64e431f226",
-		read:   moduleBoxRead,
+			"one left out; and a host that git signs in to with one of those files is returned apart (gitHosts), " +
+			"with whom the commits there are by",
+		digest: "6e97404874109b0686d56a9ba7047842854101634ebb0f6e5727c3dd30ce99ce",
+		read:   boxGitRead,
 	},
 	{
 		file: toolCredentialsGo, name: "resolveServer",
@@ -2925,8 +2935,8 @@ var mirrored = []mirror{
 			"the model's key serves, to no model, and is handed the names the entry brings (entryVars); and once " +
 			"its box runs, what an integration issued is read again, an unanswered one staying while it is good and " +
 			"a withdrawn one going",
-		digest: "b50ab0302c1a29acf47ee492412eab921a63fd58bccc7a38386bd704b7524802",
-		read:   issuedBoxRead,
+		digest: "20d821b67fda0bcfa45ddef7c687913ee161197d72db7f12564287d18c28bdd7",
+		read:   boxGitRead,
 	},
 	{
 		file: launchValuesGo, name: "entryNow",
