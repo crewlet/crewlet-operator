@@ -141,6 +141,48 @@ spec:
                   dashboard as their seat, and nothing is warned.
                 minProperties: 1
                 properties:
+                  accounts:
+                    description: |-
+                      accounts are the person's accounts at the apps the company connected
+                      through modules, one for each connection. Crewlet's `accounts`. The
+                      module says what an account looks like at its app, so the engine
+                      refuses one that doesn't fit, and any at an app that knows nobody by
+                      an account.
+                    items:
+                      description: SeatModuleAccount is a person's account at one
+                        connected module's app.
+                      properties:
+                        account:
+                          description: account is the person's account there, as the
+                            module asks for it.
+                          maxLength: 255
+                          minLength: 1
+                          pattern: ^\S(.*\S)?$
+                          type: string
+                          x-kubernetes-validations:
+                          - message: 'account may not hold ${: the engine reads a
+                              ${NAME} there as a reference, resolved from its own
+                              secret store and environment, which hold credentials
+                              that are not this object''s to name'
+                            rule: '!self.contains(''${'')'
+                        connection:
+                          description: |-
+                            connection is the connection's name: the Integration's
+                            module.connection, or its module.name where it gives none.
+                          maxLength: 40
+                          minLength: 1
+                          pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
+                          type: string
+                      required:
+                      - account
+                      - connection
+                      type: object
+                    maxItems: 64
+                    minItems: 1
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - connection
+                    x-kubernetes-list-type: map
                   atlassianAccount:
                     description: |-
                       atlassianAccount is the person's identity on the company's Jira and

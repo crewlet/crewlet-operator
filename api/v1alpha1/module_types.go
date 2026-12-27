@@ -169,6 +169,25 @@ type ModuleSeatIntegration struct {
 	Settings []ModuleSetting `json:"settings,omitempty"`
 }
 
+// SeatModuleAccount is a person's account at one connected module's app.
+type SeatModuleAccount struct {
+	// connection is the connection's name: the Integration's
+	// module.connection, or its module.name where it gives none.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=40
+	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`
+	Connection string `json:"connection,omitempty"`
+
+	// account is the person's account there, as the module asks for it.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=255
+	// +kubebuilder:validation:Pattern=`^\S(.*\S)?$`
+	// +kubebuilder:validation:XValidation:rule="!self.contains('${')",message="account may not hold ${: the engine reads a ${NAME} there as a reference, resolved from its own secret store and environment, which hold credentials that are not this object's to name"
+	Account string `json:"account,omitempty"`
+}
+
 // ModuleSeatStatus is the last answer the engine gave about the credentials a
 // Seat gives one connected module.
 type ModuleSeatStatus struct {

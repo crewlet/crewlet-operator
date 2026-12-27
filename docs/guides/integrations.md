@@ -1826,6 +1826,7 @@ every Human seat is reached without a contact. The fields:
 | `atlassianAccount` | Jira and Confluence | on Atlassian Cloud, the account id, such as `557058:f58131cb-b67d-43c7-b30d-6b58d40bd077` or `5b10ac8d82e05b22cc7d4ef5`, never the email address; on Data Center, the username, such as `jane.doe` | on Cloud, the `accountId` of Jira's `GET /rest/api/3/myself` called as the person, or of `GET /rest/api/3/user/search?query=<email address>`; on Data Center, the `name` of Jira's `GET /rest/api/2/myself`, or the `username` of Confluence's `GET /rest/api/user/current` |
 | `githubLogin` | GitHub | the login, such as `jane-founder` | the person's profile address, `https://github.com/<login>` |
 | `gitlabUsername` | GitLab | the username, without the `@` | the person's GitLab profile, after the `@` |
+| `accounts` | each app connected through a [module](#modules) | a `connection`, by its name, and the person's `account` there | the module's page says what its app calls one |
 
 ```yaml
 apiVersion: crewlet.ai/v1alpha1
@@ -1839,12 +1840,16 @@ spec:
   contact:
     atlassianAccount: 557058:f58131cb-b67d-43c7-b30d-6b58d40bd077
     gitlabUsername: jane-doe
+    accounts:
+      - {connection: pager, account: P-1042}
 ```
 
 Each value is checked in its platform's own form when the Seat is written: a
 Slack member id in lowercase, a GitHub login with an `_` or longer than 39
 characters, and a GitLab username that starts with `-` or ends with `.` are
-refused.
+refused. What an account at a module's app looks like is the module's to say,
+so the engine's dry run checks that one, and refuses any at an app whose module
+knows nobody by an account: `Invalid` on the Seat.
 
 An Atlassian account takes any value of up to 255 characters without
 whitespace or `${`, since a Data Center username may hold almost any
@@ -1889,8 +1894,9 @@ One account belongs to one person: a Seat claiming an account another Seat
 of the company claims reports `Accepted=False` with the reason `Conflict`,
 naming the other, and holds the company's document until one of them gives
 it up. GitHub logins and GitLab usernames are compared without case, as
-those platforms compare them; Slack member ids and
-Atlassian accounts exactly.
+those platforms compare them; Slack member ids, Atlassian accounts and accounts
+at modules exactly. Where a module says that its app ignores case, the engine
+refuses two that differ in case alone.
 
 [Humans in the Org Chart](https://github.com/crewlet/crewlet/blob/main/docs/concepts/humans-in-the-org.md)
 describes what Crewlet does with each account.

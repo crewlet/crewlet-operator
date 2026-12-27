@@ -299,6 +299,26 @@ func TestSeatValidation(t *testing.T) {
 			}),
 		},
 		{
+			name: "accounts at two connected modules are accepted",
+			mutate: asHuman(contactOnly(&v1.SeatContact{Accounts: []v1.SeatModuleAccount{
+				{Connection: "pager", Account: "Jane Doe"}, {Connection: "pager_us", Account: "P-1042"},
+			}})),
+		},
+		{
+			name: "two accounts at one connected module are refused",
+			mutate: asHuman(contactOnly(&v1.SeatContact{Accounts: []v1.SeatModuleAccount{
+				{Connection: "pager", Account: "P-1"}, {Connection: "pager", Account: "P-2"},
+			}})),
+			want: "Duplicate value",
+		},
+		{
+			name: "an account at a module written as a reference is refused",
+			mutate: asHuman(contactOnly(&v1.SeatContact{Accounts: []v1.SeatModuleAccount{
+				{Connection: "pager", Account: "${JANE_PAGER}"},
+			}})),
+			want: "account may not hold ${",
+		},
+		{
 			name:   "a Slack member id in lowercase is refused",
 			mutate: asHuman(contactOnly(&v1.SeatContact{SlackUserID: "u0founder"})),
 			want:   msgSlackUserID,

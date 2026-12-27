@@ -1444,13 +1444,14 @@ type SeatIntegrations struct {
 
 // SeatContact is how agents reach a person: their accounts on the company's
 // surfaces, which tie what the person does there to their seat. It maps onto
-// Crewlet's role `contact`, one field for each of its keys but one (below).
+// Crewlet's role `contact`.
 //
 // Crewlet refuses two seats that claim one account, so a Seat claiming an
 // account another Seat of the company already claims is reported as a
 // Conflict. Each field is compared as Crewlet compares it: githubLogin and
 // gitlabUsername without case, as GitHub and GitLab compare them;
-// slackUserID and atlassianAccount exactly.
+// slackUserID, atlassianAccount and accounts exactly. The engine refuses two
+// accounts that differ in case alone where the module says its app ignores it.
 // +kubebuilder:validation:MinProperties=1
 type SeatContact struct {
 	// slackUserID is the person's Slack member id, such as U0123ABCD.
@@ -1499,6 +1500,18 @@ type SeatContact struct {
 	// +kubebuilder:validation:MaxLength=255
 	// +kubebuilder:validation:Pattern=`^([A-Za-z0-9_.][A-Za-z0-9_.-]*[A-Za-z0-9_-]|[A-Za-z0-9_])$`
 	GitLabUsername string `json:"gitlabUsername,omitempty"`
+
+	// accounts are the person's accounts at the apps the company connected
+	// through modules, one for each connection. Crewlet's `accounts`. The
+	// module says what an account looks like at its app, so the engine
+	// refuses one that doesn't fit, and any at an app that knows nobody by
+	// an account.
+	// +optional
+	// +listType=map
+	// +listMapKey=connection
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=64
+	Accounts []SeatModuleAccount `json:"accounts,omitempty"`
 }
 
 // SeatSpec is one seat of a company: an AI agent or a person. It renders to

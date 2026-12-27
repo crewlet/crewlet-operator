@@ -5746,13 +5746,14 @@ a letter or digit, at most 63 characters. The handle cannot change.
 
 SeatContact is how agents reach a person: their accounts on the company's
 surfaces, which tie what the person does there to their seat. It maps onto
-Crewlet's role `contact`, one field for each of its keys but one (below).
+Crewlet's role `contact`.
 
 Crewlet refuses two seats that claim one account, so a Seat claiming an
 account another Seat of the company already claims is reported as a
 Conflict. Each field is compared as Crewlet compares it: githubLogin and
 gitlabUsername without case, as GitHub and GitLab compare them;
-slackUserID and atlassianAccount exactly.
+slackUserID, atlassianAccount and accounts exactly. The engine refuses two
+accounts that differ in case alone where the module says its app ignores it.
 
 _Validation:_
 - MinProperties: 1
@@ -5766,6 +5767,7 @@ _Appears in:_
 | `atlassianAccount` _string_ | atlassianAccount is the person's identity on the company's Jira and<br />Confluence, one value for both: their account id on Atlassian Cloud,<br />such as 557058:f58131cb-b67d-43c7-b30d-6b58d40bd077 and never their<br />email address, and their username on a Data Center instance, such as<br />jane.doe. Webhooks name the person by it, so it attributes what they do<br />there to their seat, and agents assign and mention them by it.<br />Crewlet's `atlassian_account_id`, which holds the username on Data<br />Center despite its name. Any value up to 255 characters without<br />whitespace is taken, since a Data Center username may hold almost any<br />character. Where the company reaches Jira or Confluence on Atlassian<br />Cloud, a value outside the form of an account id (letters, digits,<br />'_', '\|', ':' and '-', at most 128 characters) is applied and reported<br />on the Seat as ResolvedRefs=False with the reason NotAnAccountID. |  | MaxLength: 255 <br />MinLength: 1 <br />Pattern: `^\S+$` <br />Optional: \{\} <br /> |
 | `githubLogin` _string_ | githubLogin is the person's GitHub login. Crewlet's `github_login`. |  | MaxLength: 39 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9-]+$` <br />Optional: \{\} <br /> |
 | `gitlabUsername` _string_ | gitlabUsername is the person's GitLab username, written without the<br />@: assignments, review requests, mentions, and the sender an inbound<br />webhook is attributed by. Crewlet's `gitlab_username`. GitLab's own<br />rule for a username's form holds it: letters, digits, '_', '-' and<br />'.', at most 255 characters, not starting with '-' and not ending<br />with '.'. |  | MaxLength: 255 <br />MinLength: 1 <br />Pattern: `^([A-Za-z0-9_.][A-Za-z0-9_.-]*[A-Za-z0-9_-]\|[A-Za-z0-9_])$` <br />Optional: \{\} <br /> |
+| `accounts` _[SeatModuleAccount](#seatmoduleaccount) array_ | accounts are the person's accounts at the apps the company connected<br />through modules, one for each connection. Crewlet's `accounts`. The<br />module says what an account looks like at its app, so the engine<br />refuses one that doesn't fit, and any at an app that knows nobody by<br />an account. |  | MaxItems: 64 <br />MinItems: 1 <br />Optional: \{\} <br /> |
 
 
 #### SeatCredentialField
@@ -5964,6 +5966,23 @@ _Appears in:_
 | `default` _[LLMProviderReference](#llmproviderreference) array_ | default is the chain of every phase not set below, and of the seat's<br />executor, which does its work. Crewlet runs the executor as the<br />agentic run of the chain's first member that is not sitting out its<br />spent plan on the node, in a box on the engine pod that holds the seat,<br />and a launch falls back along the chain to the next member; every<br />harness the API offers runs one. Crewlet's `default`. |  | MaxItems: 8 <br />MinItems: 1 <br />Optional: \{\} <br /> |
 | `review` _[LLMProviderReference](#llmproviderreference) array_ | review is the chain of the reviewer that judges the executor's work.<br />Crewlet's `review`. |  | MaxItems: 8 <br />MinItems: 1 <br />Optional: \{\} <br /> |
 | `intake` _[LLMProviderReference](#llmproviderreference) array_ | intake is the chain of the model that decides whether new work starts<br />beside the seat's runs, waits for one to finish or is part of what one<br />of them is doing, for a seat whose spec.sandbox.concurrency is Auto: one<br />bounded call a decision, so a cheap, fast model serves it. Crewlet's<br />`intake`. |  | MaxItems: 8 <br />MinItems: 1 <br />Optional: \{\} <br /> |
+
+
+#### SeatModuleAccount
+
+
+
+SeatModuleAccount is a person's account at one connected module's app.
+
+
+
+_Appears in:_
+- [SeatContact](#seatcontact)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `connection` _string_ | connection is the connection's name: the Integration's<br />module.connection, or its module.name where it gives none. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Required: \{\} <br /> |
+| `account` _string_ | account is the person's account there, as the module asks for it. |  | MaxLength: 255 <br />MinLength: 1 <br />Pattern: `^\S(.*\S)?$` <br />Required: \{\} <br /> |
 
 
 #### SeatPauseStatus

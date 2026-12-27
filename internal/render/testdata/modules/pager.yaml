@@ -28,6 +28,7 @@ agent:
     levels:
       - {value: reader, label: Reader, note: Reads incidents., is: observer}
       - {value: responder, label: Responder, note: Answers incidents., is: [responder, manager]}
+people: {label: Pager user ID, ignore_case: true}
 auth:
   company:
     headers: {X-Api-Key: "{company.api_key}"}

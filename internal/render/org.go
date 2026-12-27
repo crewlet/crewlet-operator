@@ -100,6 +100,14 @@ func (r *renderer) duplicateSeats() {
 			})
 		}
 	}
+	for _, name := range contactConnections(seats) {
+		for _, g := range groupBy(seats, func(s *v1alpha1.Seat) string { return moduleClaim(&s.Spec.Contact, name) }) {
+			conflict(&r.errs, KindSeat, g, "spec.contact."+contactModules, func(others string) string {
+				return fmt.Sprintf("claims the account %q at %s, as %s does. An inbound message reaches only one of the "+
+					"seats that claim an account, so give each Seat its own", g.key, name, others)
+			})
+		}
+	}
 }
 
 // group is the objects that share one key.

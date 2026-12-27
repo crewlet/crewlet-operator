@@ -565,7 +565,7 @@ type roleDoc struct {
 	Handle               string                       `json:"handle"`
 	Kind                 string                       `json:"kind"`
 	Email                string                       `json:"email,omitempty"`
-	Contact              map[string]string            `json:"contact,omitempty"`
+	Contact              map[string]any               `json:"contact,omitempty"`
 	Availability         string                       `json:"availability,omitempty"`
 	Goal                 string                       `json:"goal,omitempty"`
 	Backstory            string                       `json:"backstory,omitempty"`

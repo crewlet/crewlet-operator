@@ -37,7 +37,10 @@ providers:
       kept_boxes_max_bytes: 0
       state_dir: /var/lib/crewlet-sandboxes
 roles:
-- handle: founder
+- contact:
+    accounts:
+      pager: P-1042
+  handle: founder
   kind: human
   name: Founder
 - goal: Answer the pages at night.

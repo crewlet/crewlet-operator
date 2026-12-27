@@ -282,11 +282,10 @@ func TestDiffContract(t *testing.T) {
 	}
 }
 
-// roundTrips applies the document rendered from in to a real engine and fails
-// where Diff reads the document the engine then serves as differing from it.
-func roundTrips(t *testing.T, in *Input) {
+// addModules gives the engine e every module in's company installs, as a file,
+// and the company the digests e has them under.
+func addModules(t *testing.T, e *enginetest.Engine, in *Input) {
 	t.Helper()
-	e := enginetest.Start(t)
 	for i := range in.Company.Spec.Modules {
 		m := &in.Company.Spec.Modules[i]
 		definition, err := os.ReadFile(filepath.Join("testdata", "modules", m.Name+".yaml"))
@@ -295,6 +294,14 @@ func roundTrips(t *testing.T, in *Input) {
 		}
 		m.Digest = e.AddModule(t, definition)
 	}
+}
+
+// roundTrips applies the document rendered from in to a real engine and fails
+// where Diff reads the document the engine then serves as differing from it.
+func roundTrips(t *testing.T, in *Input) {
+	t.Helper()
+	e := enginetest.Start(t)
+	addModules(t, e, in)
 	doc, err := Company(in)
 	if err != nil {
 		t.Fatal(err)

@@ -79,6 +79,10 @@ spec:
     name: orbit
   kind: Human
   displayName: Founder
+  contact:
+    accounts:
+      - connection: pager
+        account: P-1042
 ---
 apiVersion: crewlet.ai/v1alpha1
 kind: Seat
