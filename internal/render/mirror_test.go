@@ -1700,13 +1700,6 @@ const (
 	// below one answer at a time, then one subscription and one flush. No pod has
 	// a stand-in, since its kubelet starts the engine again. No boot window moves.
 	failedOrdersRead = "v0.1.1-0.20261225040139-bddeab3c1d50"
-	// keptUsageDaysRead is crewlet/crewlet#3510's engine, read at its merge
-	// (1010e727ce), where a node keeps the usage days only its rows hold and puts them
-	// back on the log. The join copies them into the node's own file once a peer's
-	// snapshot is in hand and before it replaces the rows, and a log's start hands the
-	// runner the same for a log that lost records, which its loop runs. Both read the
-	// node's own databases alone. So no window moves.
-	keptUsageDaysRead = "v0.1.1-0.20261225050830-1010e727cebd"
 	// leftConsumersRead is crewlet/crewlet#3656's engine, read at the head of its
 	// branch (46f1242d53), where a consumer that a node makes for itself alone says
 	// whose it is, and each start has the broker remove what the node's earlier
@@ -1810,6 +1803,19 @@ const (
 	// What an integration of the engine's own puts in a box is what it was, and no key,
 	// layer or right the operator renders moves.
 	boxGitRead = "v0.1.1-0.20261227184500-db134d80ba41"
+	// readFurtherRead is the engine of crewlet/crewlet#3967, read on its branch (5a5a072d3d),
+	// where a node remembers how far it had read each log and refuses one that ends before
+	// that, until an operator decides:
+	//   - startStateLog reads what the node's own database, its row in the coordination
+	//     store and its newest snapshot's manifest say of that, once it has joined and
+	//     under the consumers' ceiling, which now begins before that read.
+	//   - (*stateLog).start judges each log by it before it verifies the checkpoint, with
+	//     four reads of the broker at most, under the same ceiling.
+	//   - join hands what an installation needs to one function, which the way back to the
+	//     node's own snapshot shares, and does what it did. It still keeps the usage days
+	//     only its rows hold (crewlet/crewlet#3510) by its own databases alone.
+	// So no boot window moves.
+	readFurtherRead = "v0.1.1-0.20261227222849-5a5a072d3de3"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -4091,16 +4097,17 @@ var mirrored = []mirror{
 			"hold nothing a log lost, holding every offer against the logs before the first transfer, and keeps its " +
 			"rows, asking nothing more, where no donor that answered is shown to hold them. The usage days a " +
 			"snapshot lacks it keeps in its own file before it installs that",
-		digest: "77dce3e7631817f8437d4cf7c5042b3eaa0870c53d27ef43b1104aae0ff7990f",
-		read:   keptUsageDaysRead,
+		digest: "1148861eae7ba15be9d324cb06a219fd118ebe8e015e69d5ecf2513f0fc17db4",
+		read:   readFurtherRead,
 	},
 	{
 		file: stateLogGo, name: "(*Engine).startStateLog",
 		against: bootWindows,
 		decides: "the state logs read their ceilings, are provisioned under one sequence ceiling, which the node's " +
-			"record of the fields its build reads shares, joined, and started under another",
-		digest: "aff47a19afea0a09b590ef83cd298734e728e785e8044102021de400578d575f",
-		read:   silentNodeRead,
+			"record of the fields its build reads shares, joined, and started under another, which the read of how " +
+			"far the node had read each log shares",
+		digest: "528ac7e88d6d6b595887aded855f586b61a8212e6c16a85965815555e6d69b18",
+		read:   readFurtherRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).provisionAll",
@@ -4137,10 +4144,10 @@ var mirrored = []mirror{
 		file: stateLogGo, name: "(*stateLog).start",
 		against: bootWindows,
 		decides: "a log's start reads its stats, hands the runner the stream its rows are on and, on the usage log, " +
-			"the read of what the trim removed and the keeping of what the log lost, attaches its consumer and " +
-			"verifies its checkpoint",
-		digest: "61af52bb4a611cd3d11d3b90cada71eb636a1ccf22bf5e2cd5b4896e2a98d9c3",
-		read:   chatSendersRead,
+			"the read of what the trim removed and the keeping of what the log lost, judges whether the log " +
+			"lost what the node had read, attaches its consumer and verifies its checkpoint",
+		digest: "cf1005d3aceb561f653ec8de9ab8f0b7b4e7d1229dccab2699d3b11213d0e4b0",
+		read:   readFurtherRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).startLog",
