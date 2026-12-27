@@ -54,9 +54,13 @@ A Company is looked at again when:
 > engine that takes much of its time over every request may not be asked in it
 > for what comes after the document: its usage totals, a hold or withheld
 > features, and the seats' pauses, of which the ones that differ from
-> `spec.paused` go first. And once a third of a look's time is over, it doesn't
-> read a revision other than the fleet's that a pod still runs, and deletes no
-> value from the secret store while one does (step 3).
+> `spec.paused` go first. The agents' own credentials at connected modules come
+> last, in an order that changes from look to look: the engine asks each
+> module's app about them, and an app that doesn't answer takes time too. A Seat
+> the look didn't get to keeps what it said of its pause and its credentials. And
+> once a third of a look's time is over, it doesn't read a revision other than
+> the fleet's that a pod still runs, and deletes no value from the secret store
+> while one does (step 3).
 
 > **Changes are coalesced.** A platform that provisions a company writes its
 > objects one request at a time, and each revision is a permanent entry in the
@@ -733,7 +737,7 @@ takes no work for a person that a pause could hold.
 | every part | `Applied` | `True`, `InRevision`, naming the revision, with the generation that revision was rendered from as its `observedGeneration`, once the engine has applied it. `False` with the part's own problem (`Invalid`, `RefNotFound`, a Seat's `PerSeatNotAllowed`, `PoolCapacityExceeded`, `HarnessAuthNotPortable`, or `SeatHeld` when it turns a held human seat into an agent's, ...), a Seat's `PlacementPending` while it stays where it runs until a pod of the pool it moves to is ready (or for good, while the Company does not declare that pool), `Blocked` when another object keeps the document from being applied, `Applying` while the engine applies the revision, or `ApplyFailed` when it did not. A part whose current generation already runs keeps `True` meanwhile: only what changed is held back. |
 | Seat (agent) | `Ready` | Whether the seat runs: see [A Seat's `Ready` condition](#a-seats-ready-condition). A Human seat has none. |
 | Seat (Agent) | `Paused` | Whether the engine holds the seat paused, once it runs the seat: `True`, `SeatPaused`, naming who paused it, when and why; `False`, `SeatRunning`; with `PauseNotManaged` instead when the pause differs from `spec.paused` under `Observe` or `Seed`. `Unknown`, `PauseUnknown`, while a pause or resume the engine may or may not have recorded is retried; `Unknown`, `PauseRefused`, with the engine's words when it refused one, which is asked for again ten seconds later. None while the engine runs no seat of the Seat's (not in its revision, or a handle another Seat derives too). |
-| Seat (Agent) | `SignedIn` | Whether the engine took the credentials the Seat gives its connected modules: `True`, `CredentialsTaken`; `False`, `CredentialRefused`, with the engine's words, asked again in an hour or once the Seat or its Secret changes; `False`, `AppUnanswered`, asked again in five minutes; `False`, `SecretNotFound`; `Unknown`, `CredentialsWaiting`, until the engine runs the revision that connects the seat, or while it can't be asked. None on a Seat that gives a module no credential, nor under `Observe` or `Seed`. Not part of `Ready`. |
+| Seat (Agent) | `SignedIn` | Whether the engine took the credentials the Seat gives its connected modules: `True`, `CredentialsTaken`; `False`, `CredentialRefused`, with the engine's words, asked again in an hour or once the Seat or its Secret changes; `False`, `AppUnanswered`, asked again in five minutes; `False`, `SecretNotFound`; `Unknown`, `CredentialsWaiting`, until the engine runs the revision that connects the seat, or while it can't be asked. A look that the engine failed before, or whose time was over first, leaves it as it was, or says `CredentialsWaiting` where the Seat has none yet. None on a Seat that gives a module no credential, nor under `Observe` or `Seed`. Not part of `Ready`. |
 | Integration | `Healthy` | The engine's own verdict on the vendor: `True`, `CheckPassed`, when it reports the tool connected; `False`, `CheckFailed`, with the engine's reason otherwise; `False`, `NotExposed` while the Company has no public address, since no webhook can reach the engine. |
 
 Besides the conditions:

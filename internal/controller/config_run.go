@@ -329,7 +329,10 @@ func (run *configRun) reconcile(ctx context.Context) (ctrl.Result, error) {
 	}
 	result = run.limitsLookResync(run.usageResync(result))
 	// Whatever became of the document: a pause is not in it (see
-	// syncPauses).
+	// syncPauses), and neither are the credentials of the agents' own (see
+	// syncSignIns). The pauses go first: the engine asks an app about each
+	// credential, and apps that give no answer can take all that is left of
+	// the look, which a pause somebody asked for must not wait behind.
 	eng := run.eng
 	if eng == nil {
 		// The document did not get as far as the engine (an object of it
@@ -341,7 +344,7 @@ func (run *configRun) reconcile(ctx context.Context) (ctrl.Result, error) {
 		}
 		eng = run.within(eng)
 	}
-	return run.syncPauses(ctx, eng, run.syncSignIns(ctx, eng, result)), nil
+	return run.syncSignIns(ctx, eng, run.syncPauses(ctx, eng, result)), nil
 }
 
 // engineRuns reports whether the Company has an engine to talk to: it is

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -151,7 +152,7 @@ func slowCompany(t *testing.T, engines EngineResolver) (*CompanyConfigReconciler
 		CompanyRef: crewletaiv1alpha1.CompanyReference{Name: name}, Goal: "Answer every question."}}
 	key := &corev1.Secret{Namespace: namespace, Name: slowCompanyKey, Data: map[string][]byte{llmKey: []byte("k1")}}
 	b := fakeClient().WithObjects(class, company, provider, seat, key).
-		WithStatusSubresource(company, provider, seat)
+		WithStatusSubresource(company, provider, seat, &crewletaiv1alpha1.Integration{})
 	for _, list := range partLists() {
 		b = b.WithIndex(itemsOfKind(list), companyRefIndex, indexCompanyRef)
 	}
@@ -564,6 +565,131 @@ func TestAnActivationBehindTheWriteIsNotSomebodys(t *testing.T) {
 	reconcileOnce(t, w)
 	if recorded := drained(w.events); !told(recorded, "Activated") || warned(recorded, crewletaiv1alpha1.ReasonDrifted) {
 		t.Errorf("events %q, want the change written, and the operator's own document not reported as somebody's", recorded)
+	}
+}
+
+// askedModule is an installed module whose agents sign in with a token of their
+// own.
+const askedModule = `format: 1
+name: pager
+version: 0.1.0
+title: Acme Pager
+summary: Pages an agent, which answers as itself.
+category: work
+hosts: [api.pager.example.com]
+agent:
+  settings:
+    token: {kind: secret, label: Token}
+auth:
+  agent:
+    headers: {Authorization: "Bearer {agent.token}"}
+tools:
+  incident:
+    about: The incident that is open.
+    get: https://api.pager.example.com/incident
+`
+
+// TestAPauseGoesBeforeTheCredentials pauses a Seat and writes a new value into
+// the Secret it signs in to a module with, whose app then gives no answer: the
+// engine asks the app before it answers the operator, so the credential takes
+// all that is left of a look, and of each one after it. The pause goes through
+// all the same, and SignedIn stays what it was.
+//
+// Mutation: hand over the credentials before the pauses, and this fails.
+func TestAPauseGoesBeforeTheCredentials(t *testing.T) {
+	t.Parallel()
+	e := enginetest.Start(t)
+	front := newSlowEngine(t, e.URL)
+	var silent atomic.Bool
+	var handed atomic.Int32
+	front.before = func(r *http.Request) {
+		if r.URL.Path != "/setup/integrations/"+signInPager+"/inputs" {
+			return
+		}
+		handed.Add(1)
+		if silent.Load() {
+			// Read, or the server does not see that the sender has gone.
+			_, _ = io.Copy(io.Discard, r.Body)
+			<-r.Context().Done()
+		}
+	}
+	front.answers(everyRequest)
+	r, cluster, req := slowCompany(t, &slowEngines{at: e, url: front.URL, http: engine.NewHTTPClient()})
+
+	company, seat := &crewletaiv1alpha1.Company{}, &crewletaiv1alpha1.Seat{}
+	ana := types.NamespacedName{Namespace: req.Namespace, Name: seatAna}
+	get := func(key types.NamespacedName, obj client.Object) {
+		t.Helper()
+		if err := cluster.Get(t.Context(), key, obj); err != nil {
+			t.Fatal(err)
+		}
+	}
+	get(req.NamespacedName, company)
+	get(ana, seat)
+	company.Spec.Modules = []crewletaiv1alpha1.CompanyModule{{Name: signInPager, Version: "0.1.0", Digest: e.AddModule(t, []byte(askedModule))}}
+	seat.Spec.Integrations.Modules = []crewletaiv1alpha1.ModuleSeatIntegration{{Connection: signInPager, Enabled: new(true),
+		Settings: []crewletaiv1alpha1.ModuleSetting{{Name: signInKey, SecretKeyRef: crewletaiv1alpha1.SecretKeyReference{Name: signInSecret, Key: signInKey}}}}}
+	token := &corev1.Secret{Namespace: req.Namespace, Name: signInSecret, Data: map[string][]byte{signInKey: []byte(signInValue)}}
+	connection := &crewletaiv1alpha1.Integration{Namespace: req.Namespace, Name: signInPager, Generation: 1, Spec: crewletaiv1alpha1.IntegrationSpec{
+		CompanyRef: crewletaiv1alpha1.CompanyReference{Name: req.Name}, Module: crewletaiv1alpha1.ModuleIntegration{Name: signInPager}}}
+	for _, err := range []error{cluster.Update(t.Context(), company), cluster.Update(t.Context(), seat),
+		cluster.Create(t.Context(), token), cluster.Create(t.Context(), connection)} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	look := func() {
+		t.Helper()
+		if _, err := r.Reconcile(t.Context(), req); err != nil {
+			t.Fatal(err)
+		}
+		get(ana, seat)
+	}
+	condition := func(kind string) metav1.ConditionStatus {
+		if c := meta.FindStatusCondition(seat.Status.Conditions, kind); c != nil {
+			return c.Status
+		}
+		return ""
+	}
+	// Until a look has nothing left to do: the engine activates its document
+	// again for the credential it took.
+	settled := func() bool {
+		asked := handed.Load()
+		look()
+		return handed.Load() == asked && condition(crewletaiv1alpha1.ConditionSignedIn) == metav1.ConditionTrue &&
+			configAppliedNow(t, cluster, req.NamespacedName).Status == metav1.ConditionTrue
+	}
+	for i := 0; !settled(); i++ {
+		if i == 50 {
+			t.Fatalf("the Seat's conditions stay %+v, and ConfigApplied %+v; want it signed in", seat.Status.Conditions,
+				configAppliedNow(t, cluster, req.NamespacedName))
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	before := *meta.FindStatusCondition(seat.Status.Conditions, crewletaiv1alpha1.ConditionSignedIn)
+
+	seat.Spec.Paused = new(true)
+	token.Data[signInKey] = []byte("pager-token-2")
+	for _, err := range []error{cluster.Update(t.Context(), seat), cluster.Update(t.Context(), token)} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	silent.Store(true)
+	handed.Store(0)
+	r.lookTimeout, r.slowAfter = 5*time.Second, 4*time.Second
+	for i := range 2 {
+		look()
+		if int(handed.Load()) != i+1 {
+			t.Fatalf("after look %d the credential was handed over %d times; want once in each, or the test proves nothing", i, handed.Load())
+		}
+		if condition(crewletaiv1alpha1.ConditionPaused) != metav1.ConditionTrue {
+			t.Errorf("after look %d the Seat's Paused is %+v, want True", i,
+				meta.FindStatusCondition(seat.Status.Conditions, crewletaiv1alpha1.ConditionPaused))
+		}
+		if now := meta.FindStatusCondition(seat.Status.Conditions, crewletaiv1alpha1.ConditionSignedIn); now == nil || *now != before {
+			t.Errorf("after look %d the Seat's SignedIn is %+v, want what it was, %+v", i, now, before)
+		}
 	}
 }
 
