@@ -1792,7 +1792,7 @@ _Appears in:_
 | `storage` _[DataStorage](#datastorage)_ | storage is the data volume each data pod gets. |  | Required: \{\} <br /> |
 | `startupSeconds` _integer_ | startupSeconds is how long a data pod's engine may take, from its<br />start, to answer /health 200: the time it takes to recover what it holds<br />on its volume (the store, the event stream, the replicated estate) and<br />bring its broker up. Crewlet waits that recovery out rather than<br />bounding it, because it grows with the data, so the startup probe is<br />what bounds it: it allows at least this long from the container's<br />start, and less than ten seconds more. A boot that runs past it is<br />restarted and begins its recovery again, so err long: a window that is<br />too long costs nothing on a healthy boot, only the time to restart one<br />that hung.<br />It is at least every bound Crewlet puts on a data pod's boot, laid end<br />to end, which a window may not cut short: 1878 seconds, or 2018 with<br />objects.backend S3, whose bucket every boot probes. A value an older<br />floor admitted, which the API server keeps until the field is written<br />again, gives way to those bounds. They are its waits<br />for its own broker and store (provisioning the event stream, the<br />coordination buckets, the object store and the state logs, two minutes<br />a window on the broker of one member a data pod runs, and the requests<br />around them), never for a peer or a seat pod. One of them grows with<br />what the node holds and is left to the recovery's share, as the<br />recovery is: the claim of each batch of a seat pod's events the node<br />kept and could not settle, 15 s a batch. And a read of a state log's<br />state is counted at the 30 s Crewlet asks it for while the broker<br />answers none, past which it gives the read up, and a read of a record<br />at those 30 s and the time its reply takes to be built and read, at<br />most 11 s for the largest record a log holds, so no broker that never<br />answers holds a boot past the window. Unset derives it from<br />the data volume: that floor plus six seconds per GiB of the volume.<br />That is four times the second and a half per GiB Crewlet measured<br />recovering after a crash on a fast local disk, for volumes that are<br />network-attached; set this for disks slower than that. Nothing the<br />company configures counts: the engine answers /health once it has<br />recovered, and only then reads the company's secrets, starts its tool<br />servers and restores its harnesses' logins.<br />Changing it changes the data pods' template, which restarts them. |  | Maximum: 86400 <br />Minimum: 1878 <br />Optional: \{\} <br /> |
 | `terminationGracePeriodSeconds` _integer_ | terminationGracePeriodSeconds is how long a data pod may take to stop.<br />The engine finishes the turn segments it runs in its own process<br />before it exits (a seat's launch, the collection of its run, the<br />review) and puts no bound on that itself; after<br />them, on a pod that runs seats, as a data pod does, its own stop can<br />take about 141 s more, its sandbox coordinator's records among it, so<br />Crewlet asks for a pod's longest segment plus 150 s, plus its preStop<br />sleep, which Kubernetes counts inside the grace. So the default is 455<br />seconds: a long segment of five minutes, those 150 s and the data<br />pod's 5 s preStop sleep, rather than the Kubernetes default of thirty<br />seconds, which covers none of it. Beside its wait for turns the drain<br />saves the session of each Direct run whose session moved, for at most<br />30 s, which the segment holds wherever it is 30 s or more. A seat's<br />executor run is not waited for: a Direct one on the pod is a process<br />of it and ends with it, its box with the pod's sandboxes volume, and<br />Crewlet carries its round on in a fresh run once the pod is back,<br />continuing its newest save where one landed. | 455 | Maximum: 3600 <br />Minimum: 30 <br />Optional: \{\} <br /> |
-| `scratchSizeLimit` _[Quantity](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#quantity-resource-api)_ | scratchSizeLimit caps the emptyDir a data pod keeps its /tmp and HOME<br />on: what the processes the engine runs on the pod write off its data<br />volume, the packages and files of the stdio tool servers it starts<br />(a launcher such as npx or uvx installs a server under HOME), git's<br />and their scratch files, the sockets of its tool sessions, and what a<br />seat's Direct executor run writes outside its box. Crewlet points a<br />run's temporary directories into its box but confines it to nothing<br />else, so a command that names /tmp or the engine's home outright<br />writes here. A pod that writes more is evicted, with every run and<br />turn on it and the company's API; its data volume is untouched. Unset<br />is 10Gi.<br />It holds the executor sessions Crewlet keeps, too, unless a company turns<br />them off (turn_engine.conversation_session.enabled: false in its<br />spec.engineConfig): a run's session waits here, sealed, from the run's<br />collection until its upload to the object store is done, and so does<br />each save of a run's session as it works and as the pod drains, four at<br />most at once. Each is a sealed text of 48 MiB at most, and each large<br />payload it keeps apart (a PDF or an image a run read) sealed beside it,<br />94 MiB at most together, beside the spool its scrub keeps the session in<br />as it reads it, which it gives back as the seal writes, and Crewlet<br />holds them all to one room of 481 MiB a pod, the four<br />saves and one more session at their bound. It rebuilds the SQLite<br />stores a session keeps (Antigravity CLI's, Grok Build's) here too, in<br />a room of 800 MiB a pod, so the two rooms come to 1281 MiB. A run's last<br />session that finds no room within a minute is not kept, and the turn's<br />next launch continues its newest kept one. A launch that continues a<br />session streams it from the object store into its box and spools none<br />of it here. The 10Gi default holds those rooms beside the rest with<br />plenty to spare; the 1361Mi minimum holds them beside the files of a few<br />small processes, not a tool server's packages. Neither counts the temporary database and sort<br />spill the store writes under /tmp as it copies itself for a snapshot or a<br />backup, which grow with the store: give a class whose data pods hold a<br />large store room for them.<br />It does not hold the live output of the harnesses the engine runs on<br />the pod: Crewlet captures each one's output into files on the data<br />volume, unlinked as the harness starts, 64 MiB of room as a call starts<br />and up to 128 MiB while it runs, and bounds them itself.<br />It bounds and reserves as sandboxSizeLimit does, and the<br />ephemeral-storage limit in resources bounds the two together with the<br />container's own writes. Changing it changes the data pods' template,<br />which restarts them. |  | Optional: \{\} <br /> |
+| `scratchSizeLimit` _[Quantity](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#quantity-resource-api)_ | scratchSizeLimit caps the emptyDir a data pod keeps its /tmp and HOME<br />on: what the processes the engine runs on the pod write off its data<br />volume, the packages and files of the stdio tool servers it starts<br />(a launcher such as npx or uvx installs a server under HOME), git's<br />and their scratch files, the sockets of its tool sessions, and what a<br />seat's Direct executor run writes outside its box. Crewlet points a<br />run's temporary directories into its box but confines it to nothing<br />else, so a command that names /tmp or the engine's home outright<br />writes here. A pod that writes more is evicted, with every run and<br />turn on it and the company's API; its data volume is untouched. Unset<br />is 10Gi.<br />It holds the executor sessions Crewlet keeps, too, unless a company turns<br />them off (turn_engine.conversation_session.enabled: false in its<br />spec.engineConfig): a run's session waits here, sealed, from the run's<br />collection until its upload to the object store is done, and so does<br />each save of a run's session as it works and as the pod drains, four at<br />most at once. Each is a sealed text of 48 MiB at most, and each large<br />payload it keeps apart (a PDF or an image a run read) sealed beside it,<br />94 MiB at most together, beside the spool its scrub keeps the session in<br />as it reads it, which it gives back as the seal writes, and Crewlet<br />holds them all to one room of 481 MiB a pod, the four<br />saves and one more session at their bound. It rebuilds the SQLite<br />stores a session keeps (Antigravity CLI's, Grok Build's) here too, in<br />a room of 800 MiB a pod, so the two rooms come to 1281 MiB. A run's last<br />session that finds no room within a minute is not kept, and the turn's<br />next launch continues its newest kept one. A launch that continues a<br />session streams it from the object store into its box and spools none<br />of it here. The 10Gi default holds those rooms beside the rest with<br />plenty to spare; the 1425Mi minimum holds them beside the files of a few<br />small processes, not a tool server's packages. Neither counts the temporary database and sort<br />spill the store writes under /tmp as it copies itself for a snapshot or a<br />backup, which grow with the store: give a class whose data pods hold a<br />large store room for them.<br />It does not hold the live output of the harnesses the engine runs on<br />the pod: Crewlet captures each one's output into files on the data<br />volume, unlinked as the harness starts, 64 MiB of room as a call starts<br />and up to 128 MiB while it runs, and bounds them itself.<br />It bounds and reserves as sandboxSizeLimit does, and the<br />ephemeral-storage limit in resources bounds the two together with the<br />container's own writes. Changing it changes the data pods' template,<br />which restarts them. |  | Optional: \{\} <br /> |
 | `sandboxSizeLimit` _[Quantity](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#quantity-resource-api)_ | sandboxSizeLimit caps the emptyDir a data pod keeps its sandboxes in,<br />at /var/lib/crewlet-sandboxes: the boxes Crewlet makes on the pod<br />itself for the executor runs it places there (its direct cell, under<br />Crewlet's providers.sandbox.local.state_dir): one for each run of an<br />agent seat of the pod, up to the Seat's maxConcurrentRuns (two unless<br />set, and no fixed number for a Seat whose concurrency is Auto and that<br />sets none), and one for each run parked on a person's question, which frees<br />its place for the seat's next run and keeps its box, its processes<br />stopped, until it resumes or its pause TTL expires (the Seat's<br />pauseTTLSeconds, else the Company's spec.sandbox.defaultPauseTTLSeconds,<br />1800 seconds unless set; 0 removes the box at once). A box holds the<br />run's checkout, its harness's home and temporary files, whatever the<br />run installs and builds, and an OpenCode save's staging, the session's<br />export and its gzip, one at a time. A pod whose boxes write more is<br />evicted, with every run and turn on it; its data volume is untouched.<br />Unset is 20Gi. It bounds the boxes alone: what a run writes outside its<br />box counts against scratchSizeLimit, or, under /var/lib/crewlet,<br />against the data volume.<br />A box is removed when its run ends, or kept, stopped, for its<br />conversation's next turn (Crewlet's kept boxes), within a budget the<br />operator renders as Crewlet's<br />providers.sandbox.local.kept_boxes_max_bytes: this limit less 5 GiB, the<br />largest box Crewlet measured rounded up, for each run the pod's seats<br />may hold at once, their maxConcurrentRuns together as if every seat of<br />the data pods ran on one. Crewlet holds every node to one budget, so it<br />is the least of the company's engine pods that run a seat, this one's<br />and seatPools.defaults.sandboxSizeLimit's; at most 16 TiB, and 0,<br />keeping no box, below 5 GiB or where one of those pods runs a Seat held<br />to no number of runs, which no limit is sure to hold. With both limits<br />unset and every seat on the data pods, one seat keeps 10 GiB and two<br />keep none. The engine reads<br />the node's disk, not this limit, so the budget is what keeps its kept<br />boxes from evicting the pod; a run parked on a question shares it.<br />It bounds the boxes and reserves nothing: the scheduler places the<br />pod by the ephemeral-storage request in resources, and an<br />ephemeral-storage limit there bounds the container's own writes and<br />every emptyDir of the pod together, so give it room for this one.<br />Changing it changes the data pods' template, which restarts them. |  | Optional: \{\} <br /> |
 
 
@@ -2466,72 +2466,6 @@ _Appears in:_
 | `name` _string_ | name is the variable's name. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^[A-Za-z_][A-Za-z0-9_]*$` <br />Required: \{\} <br /> |
 | `value` _string_ | value is the variable's literal value. An empty string is a valid<br />value, which is why the field is a pointer. |  | MaxLength: 4096 <br />Optional: \{\} <br /> |
 | `valueFrom` _[SecretValueSource](#secretvaluesource)_ | valueFrom reads the value from a Secret key in the Company's namespace. |  | Optional: \{\} <br /> |
-
-
-#### ExpoIntegration
-
-
-
-ExpoIntegration connects a company's Expo account, on which each agent Seat
-whose spec.integrations.expo is enabled has its own robot user. Expo lets no
-token create robots, so a person adds each one at Expo and pastes its access
-token on the dashboard, and the engine checks the robot's role against the
-seat's level and seals the token. It maps onto Crewlet's integrations.expo,
-so the Integration's provisioning is Engine and it holds no agent's
-credential. Expo delivers nothing to the engine: the Integration has no
-webhook.
-
-
-
-_Appears in:_
-- [IntegrationSpec](#integrationspec)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `accountName` _string_ | accountName is the Expo account or organization the robots act for, as<br />it appears in expo.dev/accounts/<name>. Crewlet's<br />`provisioning.account_name`. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^[^@/\s$][^/\s$]*$` <br />Required: \{\} <br /> |
-| `atlasTokenSecretRef` _[SecretKeyReference](#secretkeyreference)_ | atlasTokenSecretRef is the Secret key holding the access token of a<br />robot user made for the company's atlas alone, with the Viewer role,<br />which the engine reads the account's projects and their latest builds<br />with. The engine refuses a robot with any other role and any seat's<br />own robot. Unset reads nothing at Expo for the atlas. Crewlet's<br />`atlas.token`, a credential position. |  | Optional: \{\} <br /> |
-
-
-#### ExpoLevel
-
-_Underlying type:_ _string_
-
-ExpoLevel is the Expo role a seat's robot user holds on the company's
-account. It maps onto Crewlet's level (Viewer `viewer`, Runner `runner`, Developer
-`developer`, ReleaseManager `release_manager`), least access first.
-
-_Validation:_
-- Enum: [Viewer Runner Developer ReleaseManager]
-
-_Appears in:_
-- [ExpoSeatIntegration](#exposeatintegration)
-
-| Field | Description |
-| --- | --- |
-| `Viewer` |  |
-| `Runner` |  |
-| `Developer` |  |
-| `ReleaseManager` |  |
-
-
-#### ExpoSeatIntegration
-
-
-
-ExpoSeatIntegration is a seat's own robot user on Expo. It maps onto
-Crewlet's role integrations.expo and needs the company's Expo Integration. A
-person adds the robot at Expo and pastes its access token on the dashboard;
-the engine checks that the robot holds the seat's level and seals the token.
-
-
-
-_Appears in:_
-- [SeatIntegrations](#seatintegrations)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `enabled` _boolean_ | enabled is whether the seat has its own Expo robot user. False clears<br />its sealed token at once and asks a person to delete the robot at Expo.<br />Crewlet's `enabled`. |  | Required: \{\} <br /> |
-| `level` _[ExpoLevel](#expolevel)_ | level is the Expo role the robot must hold on the account. Unset is<br />Viewer. Crewlet's `level`. |  | Enum: [Viewer Runner Developer ReleaseManager] <br />Optional: \{\} <br /> |
 
 
 #### ExposureSettings
@@ -3620,7 +3554,7 @@ _Appears in:_
 
 
 Integration connects a company to a vendor (Slack, GitHub, GitLab,
-Jira, Confluence, Datadog, Cloudflare, Expo, DigitalOcean,
+Jira, Confluence, Datadog, Cloudflare, DigitalOcean,
 Scaleway, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
 vendor's webhooks, and, where the engine creates the seats' accounts,
 signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
@@ -3673,9 +3607,8 @@ administrator credential. Under Engine the engine creates them, from the
 administrator credential the vendor member references, and seats name the
 credentials it mints as provisioned values. The engine can create accounts
 at GitLab, Datadog, Cloudflare, Scaleway, Google Cloud and Atlassian,
-holds each Expo seat's robot token and each DigitalOcean seat's personal
-access token, which a person pastes, and makes each AWS seat's IAM
-role, whose session it issues at use; Datadog, Cloudflare, Expo,
+holds each DigitalOcean seat's personal access token, which a person pastes, and makes each AWS seat's IAM
+role, whose session it issues at use; Datadog, Cloudflare,
 DigitalOcean, Scaleway, AWS, Google Cloud and Atlassian are always
 provisioned by the engine, and Slack, GitHub, Jira, Confluence, Google
 Analytics, Google Ads, Search Console, Google Play, AdMob and AdSense never
@@ -3702,7 +3635,6 @@ _Appears in:_
 | `confluence` _[ConfluenceIntegration](#confluenceintegration)_ | confluence connects Confluence. |  | Optional: \{\} <br /> |
 | `datadog` _[DatadogIntegration](#datadogintegration)_ | datadog connects Datadog. |  | Optional: \{\} <br /> |
 | `cloudflare` _[CloudflareIntegration](#cloudflareintegration)_ | cloudflare connects a Cloudflare account. |  | Optional: \{\} <br /> |
-| `expo` _[ExpoIntegration](#expointegration)_ | expo connects an Expo account. |  | Optional: \{\} <br /> |
 | `digitalocean` _[DigitalOceanIntegration](#digitaloceanintegration)_ | digitalocean connects a DigitalOcean team. |  | Optional: \{\} <br /> |
 | `scaleway` _[ScalewayIntegration](#scalewayintegration)_ | scaleway connects a Scaleway Organization. |  | Optional: \{\} <br /> |
 | `aws` _[AWSIntegration](#awsintegration)_ | aws connects an AWS account. |  | Optional: \{\} <br /> |
@@ -3735,7 +3667,7 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Accepted (the Company exists and has no other<br />Integration for the vendor), ResolvedRefs (every Secret key exists),<br />Applied (the integration is in the revision the engine runs) and<br />Healthy (the engine's own check of the vendor passes). |  | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `observedGeneration` _integer_ | observedGeneration is the metadata.generation this status describes. |  | Minimum: 1 <br />Optional: \{\} <br /> |
-| `webhookURL` _string_ | webhookURL is the company-wide URL the vendor delivers webhooks to,<br />when the company is exposed and the vendor has one:<br /><publicBaseURL>/webhooks/<vendor> for GitHub, GitLab, Jira,<br />Confluence (a Data Center instance's; Confluence Cloud delivers to<br /><webhookURL>/<event>, a hook the engine registers per event) and<br />Datadog. Slack, Cloudflare, Expo, DigitalOcean, Scaleway, AWS,<br />Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,<br />AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads and Atlassian have<br />none; Slack's and<br />GitHub's per-seat URLs are in each Seat's status. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `webhookURL` _string_ | webhookURL is the company-wide URL the vendor delivers webhooks to,<br />when the company is exposed and the vendor has one:<br /><publicBaseURL>/webhooks/<vendor> for GitHub, GitLab, Jira,<br />Confluence (a Data Center instance's; Confluence Cloud delivers to<br /><webhookURL>/<event>, a hook the engine registers per event) and<br />Datadog. Slack, Cloudflare, DigitalOcean, Scaleway, AWS,<br />Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,<br />AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads and Atlassian have<br />none; Slack's and<br />GitHub's per-seat URLs are in each Seat's status. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
 
 #### IssueReportsSettings
@@ -4413,7 +4345,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `kind` _[SeatCredentialKind](#seatcredentialkind)_ | kind is the integration whose seat credential the server reads.<br />Crewlet's `kind`. |  | Enum: [Atlassian Cloudflare Datadog DigitalOcean Expo GitHub GitLab GoogleCloud Scaleway Slack] <br />Required: \{\} <br /> |
+| `kind` _[SeatCredentialKind](#seatcredentialkind)_ | kind is the integration whose seat credential the server reads.<br />Crewlet's `kind`. |  | Enum: [Atlassian Cloudflare Datadog DigitalOcean GitHub GitLab GoogleCloud Scaleway Slack] <br />Required: \{\} <br /> |
 | `field` _[SeatCredentialField](#seatcredentialfield)_ | field is which of the account's credentials: an Atlassian account's<br />Token or Email, a Scaleway key's SecretKey or AccessKey. Unset is the<br />integration's credential itself, an Atlassian account's Token or a<br />Scaleway key's SecretKey. Crewlet's `field`. |  | Enum: [Token Email SecretKey AccessKey] <br />Optional: \{\} <br /> |
 | `key` _string_ | key is the variable (Stdio) or header (HTTP) the server reads it<br />under, which the server's transport decides. Crewlet's `key`. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9!#$%&'*+.^_\|~-]+$` <br />Required: \{\} <br /> |
 | `prefix` _string_ | prefix is text the value follows, such as "Bearer " for an<br />Authorization header. Crewlet's `prefix`. |  | MaxLength: 32 <br />MinLength: 1 <br />Optional: \{\} <br /> |
@@ -5190,9 +5122,8 @@ Integration with provisioning Engine (GitLab, Datadog, Cloudflare,
 Scaleway, Atlassian) makes the seat's account at the vendor, mints the account's
 credential, and seals it in the engine's own secret store under a name the
 engine gives it for the seat, `<VENDOR>_<FIELD>_<HANDLE>`, such as
-GITLAB_TOKEN_ANA. At Expo a person makes the seat's robot and pastes its
-token, and at DigitalOcean a person makes the seat's personal access token
-and pastes it; the engine checks each and seals it under the same kind of
+GITLAB_TOKEN_ANA. At DigitalOcean a person makes the seat's personal access
+token and pastes it; the engine checks it and seals it under the same kind of
 name. The engine hands it to the vendor's tool server itself;
 naming it here hands it to the seat's executor runs too, such as the GitLab
 token git uses in the seat's box. Nothing but the engine ever writes that
@@ -5206,7 +5137,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `vendor` _[ProvisionedVendor](#provisionedvendor)_ | vendor is the vendor whose account the credential is of. |  | Enum: [GitLab Datadog Cloudflare Expo DigitalOcean Scaleway Atlassian] <br />Required: \{\} <br /> |
+| `vendor` _[ProvisionedVendor](#provisionedvendor)_ | vendor is the vendor whose account the credential is of. |  | Enum: [GitLab Datadog Cloudflare DigitalOcean Scaleway Atlassian] <br />Required: \{\} <br /> |
 | `field` _[ProvisionedField](#provisionedfield)_ | field is which of the account's credentials. |  | Enum: [Token Email AppKey APIToken SecretKey AccessKey] <br />Required: \{\} <br /> |
 
 
@@ -5242,11 +5173,11 @@ _Underlying type:_ _string_
 ProvisionedVendor is a vendor whose seat accounts the engine creates, under
 an Integration with provisioning Engine. It maps onto the vendor's name in
 the engine's own name for a credential it mints (GitLab is `gitlab`,
-Datadog `datadog`, Cloudflare `cloudflare`, Expo `expo`, DigitalOcean
-`digitalocean`, Scaleway `scaleway`, Atlassian `atlassian`).
+Datadog `datadog`, Cloudflare `cloudflare`, DigitalOcean `digitalocean`,
+Scaleway `scaleway`, Atlassian `atlassian`).
 
 _Validation:_
-- Enum: [GitLab Datadog Cloudflare Expo DigitalOcean Scaleway Atlassian]
+- Enum: [GitLab Datadog Cloudflare DigitalOcean Scaleway Atlassian]
 
 _Appears in:_
 - [ProvisionedCredential](#provisionedcredential)
@@ -5256,7 +5187,6 @@ _Appears in:_
 | `GitLab` |  |
 | `Datadog` |  |
 | `Cloudflare` |  |
-| `Expo` |  |
 | `DigitalOcean` |  |
 | `Scaleway` |  |
 | `Atlassian` |  |
@@ -5854,11 +5784,11 @@ _Underlying type:_ _string_
 SeatCredentialKind is an integration whose per-seat credential a tool
 server can read. It maps onto Crewlet's seat_credentials[].kind (Atlassian
 is `atlassian`, Cloudflare `cloudflare`, Datadog `datadog`, DigitalOcean
-`digitalocean`, Expo `expo`, GitHub `github`, GitLab `gitlab`, GoogleCloud
+`digitalocean`, GitHub `github`, GitLab `gitlab`, GoogleCloud
 `google_cloud`, Scaleway `scaleway`, Slack `slack`).
 
 _Validation:_
-- Enum: [Atlassian Cloudflare Datadog DigitalOcean Expo GitHub GitLab GoogleCloud Scaleway Slack]
+- Enum: [Atlassian Cloudflare Datadog DigitalOcean GitHub GitLab GoogleCloud Scaleway Slack]
 
 _Appears in:_
 - [MCPSeatCredential](#mcpseatcredential)
@@ -5869,7 +5799,6 @@ _Appears in:_
 | `Cloudflare` |  |
 | `Datadog` |  |
 | `DigitalOcean` |  |
-| `Expo` |  |
 | `GitHub` |  |
 | `GitLab` |  |
 | `GoogleCloud` |  |
@@ -5943,7 +5872,6 @@ _Appears in:_
 | `confluence` _[ConfluenceSeatIntegration](#confluenceseatintegration)_ | confluence is the seat's access on Confluence. |  | Optional: \{\} <br /> |
 | `datadog` _[DatadogSeatIntegration](#datadogseatintegration)_ | datadog is the seat's service account on Datadog. |  | Optional: \{\} <br /> |
 | `cloudflare` _[CloudflareSeatIntegration](#cloudflareseatintegration)_ | cloudflare is the seat's own account API token on Cloudflare. |  | Optional: \{\} <br /> |
-| `expo` _[ExpoSeatIntegration](#exposeatintegration)_ | expo is the seat's own robot user on Expo. |  | Optional: \{\} <br /> |
 | `digitalocean` _[DigitalOceanSeatIntegration](#digitaloceanseatintegration)_ | digitalocean is the seat's own personal access token on DigitalOcean. |  | Optional: \{\} <br /> |
 | `scaleway` _[ScalewaySeatIntegration](#scalewayseatintegration)_ | scaleway is the seat's own IAM application on Scaleway. |  | Optional: \{\} <br /> |
 | `aws` _[AWSSeatIntegration](#awsseatintegration)_ | aws is the seat's own IAM role on AWS. |  | Optional: \{\} <br /> |
@@ -6131,7 +6059,7 @@ _Appears in:_
 | `maxConcurrentTurns` _integer_ | maxConcurrentTurns is how many turn segments one seat pod runs at once<br />in the engine (the launch of a seat's executor, the collection of its<br />run and the review): Crewlet's<br />node.max_concurrent. Unset takes the engine's default, 32. A seat runs<br />one turn at a time, so a pod never runs more at once than it holds<br />seats; and an executor run is not a segment, as its turn gives the<br />place back while the run works. How many Direct ones a pod runs is<br />what its resources have room for. |  | Minimum: 1 <br />Optional: \{\} <br /> |
 | `resources` _[ResourceRequirements](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#resourcerequirements-v1-core)_ | resources are the compute resources of every seat pod's engine<br />container, sized as data.resources says of a data pod's: the engine,<br />its providers' harness processes, the Direct executor runs of the seats<br />it holds, as many as fit, the stopped processes of each Direct run<br />parked on a person's question, and, one at a time, the export of a<br />Direct OpenCode run's session Crewlet saves or packs, up to about ten<br />times the session at its peak; a save waits while the container lacks<br />the room. Unset sets none, and each pod then takes on as many Direct<br />runs as its whole machine has room for, whatever else runs there. |  | Optional: \{\} <br /> |
 | `terminationGracePeriodSeconds` _integer_ | terminationGracePeriodSeconds is how long a seat pod may take to stop.<br />A seat pod finishes the turn segments it runs in its own process<br />before it exits, with no bound of its own, and its own stop can take<br />about 145 s after them, so unset is 450 seconds: a long segment of five<br />minutes and the 150 s Crewlet asks for beside it on a pod that runs<br />seats, as for a data pod less its 5 s preStop sleep, which a seat pod<br />has none of, rather than the Kubernetes default of thirty seconds.<br />Beside its wait for turns the drain saves the session of each Direct<br />run whose session moved, for at most 30 s, which the segment holds<br />wherever it is 30 s or more. A seat's executor run is not waited for:<br />a Direct one on the pod ends with it, its box with the pod's sandboxes<br />volume, and Crewlet carries its round on in a fresh run, continuing its<br />newest save where one landed. |  | Maximum: 3600 <br />Minimum: 30 <br />Optional: \{\} <br /> |
-| `scratchSizeLimit` _[Quantity](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#quantity-resource-api)_ | scratchSizeLimit caps the emptyDir a seat pod keeps its scratch store in,<br />and its /tmp and HOME: a store the engine deletes at every start, its<br />native library (about 20 MB, extracted at every start), and what the<br />processes it runs write outside a box, as data.scratchSizeLimit says of a<br />data pod, the stdio tool servers' packages and files and what a seat's<br />Direct executor run writes to /tmp or the engine's home outright among<br />them; and the executor sessions Crewlet keeps and saves of the pod's<br />runs while each is uploaded, and the session stores it rebuilds, held to<br />rooms of 1281 MiB a pod, as data.scratchSizeLimit says. The 1361Mi minimum<br />holds the library and those rooms beside a small scratch store and the<br />files of a few small processes, not a tool server's packages.<br />A pod that writes more is evicted, with every run and turn on it. Unset<br />is 10Gi.<br />It does not count the live output of the harnesses the engine runs on<br />the pod, which the volume holds beside what it counts: Crewlet captures<br />each one's output into files there and unlinks them as the harness<br />starts, 64 MiB of room as a call starts and up to 128 MiB while it runs,<br />for each of a provider's maxConcurrent processes, and the kubelet,<br />which measures the volume by the files it finds, counts none of it.<br />Crewlet bounds them itself; give the node's disk room for them above<br />the limit. |  | Optional: \{\} <br /> |
+| `scratchSizeLimit` _[Quantity](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#quantity-resource-api)_ | scratchSizeLimit caps the emptyDir a seat pod keeps its scratch store in,<br />and its /tmp and HOME: a store the engine deletes at every start, its<br />native library (about 20 MB, extracted at every start), and what the<br />processes it runs write outside a box, as data.scratchSizeLimit says of a<br />data pod, the stdio tool servers' packages and files and what a seat's<br />Direct executor run writes to /tmp or the engine's home outright among<br />them; and the executor sessions Crewlet keeps and saves of the pod's<br />runs while each is uploaded, and the session stores it rebuilds, held to<br />rooms of 1281 MiB a pod, as data.scratchSizeLimit says; and the copy the<br />engine keeps of its own log to answer from, 64 MiB at most. The 1425Mi<br />minimum holds the library, those rooms and the log beside a small scratch<br />store and the files of a few small processes, not a tool server's packages.<br />A pod that writes more is evicted, with every run and turn on it. Unset<br />is 10Gi.<br />It does not count the live output of the harnesses the engine runs on<br />the pod, which the volume holds beside what it counts: Crewlet captures<br />each one's output into files there and unlinks them as the harness<br />starts, 64 MiB of room as a call starts and up to 128 MiB while it runs,<br />for each of a provider's maxConcurrent processes, and the kubelet,<br />which measures the volume by the files it finds, counts none of it.<br />Crewlet bounds them itself; give the node's disk room for them above<br />the limit. |  | Optional: \{\} <br /> |
 | `sandboxSizeLimit` _[Quantity](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#quantity-resource-api)_ | sandboxSizeLimit caps the emptyDir every seat pod keeps its sandboxes<br />in, at /var/lib/crewlet-sandboxes, apart from its scratch volume: the<br />boxes Crewlet makes on the pod itself for the executor runs it places<br />there, as data.sandboxSizeLimit says of a data pod: one for each run of<br />a seat the pod holds, up to its maxConcurrentRuns, and one for each run<br />parked on a person's question. A box holds an OpenCode save's staging<br />too, the session's export and its gzip, one at a time. A pod whose<br />boxes write more is evicted, with every run and turn on it. Unset is<br />20Gi. It bounds the boxes alone: what a run writes outside its box<br />counts against scratchSizeLimit. The boxes Crewlet keeps for their<br />conversations' next turns are held to it as data.sandboxSizeLimit says:<br />this limit less 5 GiB for each run a seat pod's seats may hold at once,<br />all of a Shared pool's seats counted on each of its pods and a PerSeat<br />pod's own seat on it, is a candidate for the company's one budget. |  | Optional: \{\} <br /> |
 
 
@@ -6279,7 +6207,7 @@ _Appears in:_
 | `manages` _[ManagedReference](#managedreference) array_ | manages names the seats and units this seat manages; a unit stands<br />for every seat in it and below it. Crewlet's `manages`, which names a<br />Seat by its handle and a Unit by its metadata.name, the Unit's key; a<br />key that is also a seat's handle reads as the seat, so a Unit named so<br />is refused here as a Conflict. |  | MaxItems: 64 <br />Optional: \{\} <br /> |
 | `tokenBudget` _[TokenBudget](#tokenbudget)_ | tokenBudget caps the tokens this seat may spend per window, on top of<br />the Company's caps. Crewlet refuses a window below<br />turn_engine.executor_min_budget_tokens (Crewlet's default unless the<br />Company's spec.engineConfig sets turn_engine) on an Agent seat: an<br />executor launch needs that much of the window left, so the seat would<br />never launch one. The refusal comes from the engine's dry run, Invalid<br />on the Seat. Crewlet's `token_budget`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `llm` _[SeatLLM](#seatllm)_ | llm is the model providers the seat runs on. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-| `mcp` _[MCPCredentials](#mcpcredentials) array_ | mcp are the seat's own tool-server credentials, which make it act as<br />itself on each server, and its own settings, such as the channel cache<br />of slack-mcp-server, which no other seat may share. They are merged<br />over its unit's, per variable. One entry per server, keyed by its<br />name. A credential of a vendor the engine provisions for the company<br />(GitLab under provisioning Engine, Datadog, Cloudflare,<br />Expo, Scaleway, Google Cloud, an Atlassian organization) is never given here: the<br />engine hands the seat's own to that vendor's server itself, and refuses<br />one given here, which the engine's dry run reports as Invalid on the<br />Seat. A credential given here is the seat's alone: Crewlet refuses a<br />Secret key another seat or an Integration names too. An entry holds<br />values for a server that reaches the seat (the MCPServer's access) and<br />grants nothing: one for a server that does not reach it is refused the<br />same way, unless the server is named github, gitlab, datadog,<br />atlassian, jira or confluence, which Crewlet reads itself. Crewlet's<br />`mcp_env`, a credential position. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+| `mcp` _[MCPCredentials](#mcpcredentials) array_ | mcp are the seat's own tool-server credentials, which make it act as<br />itself on each server, and its own settings, such as the channel cache<br />of slack-mcp-server, which no other seat may share. They are merged<br />over its unit's, per variable. One entry per server, keyed by its<br />name. A credential of a vendor the engine provisions for the company<br />(GitLab under provisioning Engine, Datadog, Cloudflare,<br />Scaleway, Google Cloud, an Atlassian organization) is never given here: the<br />engine hands the seat's own to that vendor's server itself, and refuses<br />one given here, which the engine's dry run reports as Invalid on the<br />Seat. A credential given here is the seat's alone: Crewlet refuses a<br />Secret key another seat or an Integration names too. An entry holds<br />values for a server that reaches the seat (the MCPServer's access) and<br />grants nothing: one for a server that does not reach it is refused the<br />same way, unless the server is named github, gitlab, datadog,<br />atlassian, jira or confluence, which Crewlet reads itself. Crewlet's<br />`mcp_env`, a credential position. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 | `mcpLimits` _[MCPLimit](#mcplimit) array_ | mcpLimits narrow the tool servers granted to this seat: a server<br />turned off for it, a tool held at Approve or Blocked. One entry per<br />server, keyed by its name. They never widen a grant: the seat is held<br />to the strictest of its own limits, every enclosing unit's and the<br />MCPServer's own. Agent seats only. Crewlet's `mcp_limits`, which the<br />engine lets the seat's lead narrow and only an administrator lift. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 | `sandbox` _[SeatSandbox](#seatsandbox)_ | sandbox is the seat's own settings for its executor's box, which runs<br />whether or not it is set. Unset takes the Company's spec.sandbox alone.<br />Agent seats only. Crewlet's `sandbox`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `placement` _[SeatPlacement](#seatplacement)_ | placement is where the seat runs. Unset runs it in the Company's<br />spec.topology.defaultSeatPool. |  | Optional: \{\} <br /> |
@@ -6376,7 +6304,6 @@ _Appears in:_
 - [ConfluenceIntegration](#confluenceintegration)
 - [DatadogIntegration](#datadogintegration)
 - [DigitalOceanIntegration](#digitaloceanintegration)
-- [ExpoIntegration](#expointegration)
 - [GitHubIntegration](#githubintegration)
 - [GitLabEngineProvisioning](#gitlabengineprovisioning)
 - [GitLabIntegration](#gitlabintegration)

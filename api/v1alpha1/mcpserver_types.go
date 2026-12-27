@@ -207,9 +207,9 @@ type MCPHeader struct {
 // SeatCredentialKind is an integration whose per-seat credential a tool
 // server can read. It maps onto Crewlet's seat_credentials[].kind (Atlassian
 // is `atlassian`, Cloudflare `cloudflare`, Datadog `datadog`, DigitalOcean
-// `digitalocean`, Expo `expo`, GitHub `github`, GitLab `gitlab`, GoogleCloud
+// `digitalocean`, GitHub `github`, GitLab `gitlab`, GoogleCloud
 // `google_cloud`, Scaleway `scaleway`, Slack `slack`).
-// +kubebuilder:validation:Enum=Atlassian;Cloudflare;Datadog;DigitalOcean;Expo;GitHub;GitLab;GoogleCloud;Scaleway;Slack
+// +kubebuilder:validation:Enum=Atlassian;Cloudflare;Datadog;DigitalOcean;GitHub;GitLab;GoogleCloud;Scaleway;Slack
 type SeatCredentialKind string
 
 // The seat credential kinds.
@@ -218,7 +218,6 @@ const (
 	SeatCredentialCloudflare   SeatCredentialKind = "Cloudflare"
 	SeatCredentialDatadog      SeatCredentialKind = "Datadog"
 	SeatCredentialDigitalOcean SeatCredentialKind = "DigitalOcean"
-	SeatCredentialExpo         SeatCredentialKind = "Expo"
 	SeatCredentialGitHub       SeatCredentialKind = "GitHub"
 	SeatCredentialGitLab       SeatCredentialKind = "GitLab"
 	SeatCredentialGoogleCloud  SeatCredentialKind = "GoogleCloud"

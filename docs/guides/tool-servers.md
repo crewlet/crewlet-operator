@@ -865,7 +865,6 @@ Crewlet looks for it.
 | GitHub | GitHub's remote server, `https://api.githubcopilot.com/mcp/` | none: `transport: HTTP` | nothing |
 | Datadog | none named ([below](#datadog)) | — | — |
 | Cloudflare | Cloudflare's remote server, `https://mcp.cloudflare.com/mcp` | none: `transport: HTTP` | nothing |
-| Expo | none: an agent uses Expo through the EAS CLI in its executor runs ([Expo](integrations.md#expo)) | none | the EAS CLI, in the seat's box |
 | DigitalOcean | DigitalOcean's remote MCP router, `https://mcp.digitalocean.com/mcp`, and doctl in its executor runs ([DigitalOcean](integrations.md#digitalocean)) | none: `transport: HTTP` | doctl, in the seat's box |
 | Scaleway | [`scw`](https://github.com/scaleway/scaleway-cli), Scaleway's CLI, as `scw mcp server serve` | none: a Go binary | `/usr/local/bin/scw` |
 | AWS | AWS's MCP Server, `https://aws-mcp.<region>.api.aws/mcp`, and the AWS CLI in its executor runs ([AWS](integrations.md#aws)) | none: `transport: HTTP` | the AWS CLI v2, in the seat's box |
@@ -907,7 +906,7 @@ spec:                       # MCPServer atlassian
 ```
 
 Each entry names the integration (`Atlassian`, `Cloudflare`, `Datadog`,
-`DigitalOcean`, `Expo`, `GitHub`, `GitLab`, `GoogleCloud`, `Scaleway` or
+`DigitalOcean`, `GitHub`, `GitLab`, `GoogleCloud`, `Scaleway` or
 `Slack`), for Atlassian which of the account's two credentials (`Token` or
 `Email`) and for Scaleway which of its key's (`SecretKey` or `AccessKey`), the
 variable (Stdio) or

@@ -11,9 +11,9 @@ import (
 
 // The messages of the rules over the vendors the engine can provision.
 const (
-	msgEngineVendors = "provisioning Engine applies to gitlab, datadog, cloudflare, expo, " +
+	msgEngineVendors = "provisioning Engine applies to gitlab, datadog, cloudflare, " +
 		"digitalocean, scaleway, aws, googleCloud and atlassian"
-	msgEngineRequired = "datadog, cloudflare, expo, digitalocean, scaleway, aws, googleCloud and atlassian " +
+	msgEngineRequired = "datadog, cloudflare, digitalocean, scaleway, aws, googleCloud and atlassian " +
 		"need provisioning " +
 		"Engine"
 	msgGitLabEngine     = "gitlab.engineProvisioning is required with provisioning Engine and not allowed otherwise"
@@ -59,7 +59,7 @@ const (
 // will not apply.
 const nameUpperCaseURL = "a url with an upper-case scheme is refused"
 
-// The case name, the refusals and the zone the Cloudflare, Expo, DigitalOcean
+// The case name, the refusals and the zone the Cloudflare, DigitalOcean
 // and AWS cases repeat.
 const (
 	externalRefused = "provisioning External is refused"
@@ -73,7 +73,6 @@ const (
 	// engineOwn is the engine's spelling of an Own identity, which the API
 	// refuses.
 	engineOwn            = "own"
-	expoAccountRefused   = "spec.expo.accountName: Invalid value"
 	doTeamRefused        = "spec.digitalocean.team: Invalid value"
 	nimbusZone           = "nimbus.example"
 	awsSlugRefused       = "spec.aws.slug: Invalid value"
@@ -275,10 +274,6 @@ func cloudflareMember(s *v1.IntegrationSpec) {
 	s.Cloudflare = v1.CloudflareIntegration{
 		AccountID: "0123456789abcdef0123456789abcdef", APITokenSecretRef: secretKey("cloudflare", "apiToken"),
 	}
-}
-
-func expoMember(s *v1.IntegrationSpec) {
-	s.Expo = v1.ExpoIntegration{AccountName: companyName}
 }
 
 func digitaloceanMember(s *v1.IntegrationSpec) {
@@ -715,37 +710,6 @@ func TestIntegrationVendors(t *testing.T) {
 					name:   "no provisioner token is refused",
 					mutate: func(i *v1.Integration) { i.Spec.Cloudflare.APITokenSecretRef = v1.SecretKeyReference{} },
 					want:   "spec.cloudflare.apiTokenSecretRef: Required value",
-				},
-			},
-		},
-		{
-			name: "Expo", member: expoMember, engine: true,
-			cases: []createCase[*v1.Integration]{
-				{
-					name:   externalRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-					want:   msgEngineRequired,
-				},
-				{
-					name:   "an account name with an @ is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Expo.AccountName = "@nimbus" },
-					want:   expoAccountRefused,
-				},
-				{
-					name:   "an account name with a slash is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Expo.AccountName = "accounts/nimbus" },
-					want:   expoAccountRefused,
-				},
-				{
-					name:   "an account name naming a variable of the engine is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Expo.AccountName = "${EXPO_ACCOUNT}" },
-					want:   expoAccountRefused,
-				},
-				{
-					name: "a token for the atlas is accepted",
-					mutate: func(i *v1.Integration) {
-						i.Spec.Expo.AtlasTokenSecretRef = secretKey("expo", "atlasToken")
-					},
 				},
 			},
 		},
@@ -2423,7 +2387,6 @@ func TestProvisionedCredentials(t *testing.T) {
 						{Name: "JIRA_USERNAME", ValueFrom: provisioned(v1.ProvisionedAtlassian, v1.ProvisionedEmail)},
 						{Name: "DD_APP_KEY", ValueFrom: provisioned(v1.ProvisionedDatadog, v1.ProvisionedAppKey)},
 						{Name: "CLOUDFLARE_API_TOKEN", ValueFrom: provisioned(v1.ProvisionedCloudflare, v1.ProvisionedAPIToken)},
-						{Name: "EXPO_TOKEN", ValueFrom: provisioned(v1.ProvisionedExpo, v1.ProvisionedToken)},
 						{Name: "DIGITALOCEAN_ACCESS_TOKEN", ValueFrom: provisioned(v1.ProvisionedDigitalOcean, v1.ProvisionedToken)},
 						{Name: scwSecretKey, ValueFrom: provisioned(v1.ProvisionedScaleway, v1.ProvisionedSecretKey)},
 						{Name: scwAccessKey, ValueFrom: provisioned(v1.ProvisionedScaleway, v1.ProvisionedAccessKey)},
@@ -2462,15 +2425,6 @@ func TestProvisionedCredentials(t *testing.T) {
 				mutate: func(s *v1.Seat) {
 					s.Spec.Sandbox = v1.SeatSandbox{Env: []v1.SeatEnvVar{
 						{Name: "DIGITALOCEAN_ACCESS_TOKEN", ValueFrom: provisioned(v1.ProvisionedDigitalOcean, v1.ProvisionedAPIToken)},
-					}}
-				},
-				want: msgProvisionedField,
-			},
-			{
-				name: "an Expo credential other than its token is refused",
-				mutate: func(s *v1.Seat) {
-					s.Spec.Sandbox = v1.SeatSandbox{Env: []v1.SeatEnvVar{
-						{Name: "EXPO_TOKEN", ValueFrom: provisioned(v1.ProvisionedExpo, v1.ProvisionedAPIToken)},
 					}}
 				},
 				want: msgProvisionedField,
@@ -2534,7 +2488,6 @@ func TestSeatIntegrationAccess(t *testing.T) {
 					},
 					Datadog:      v1.DatadogSeatIntegration{Enabled: on, Role: datadogRoleID},
 					Cloudflare:   v1.CloudflareSeatIntegration{Enabled: on, Level: v1.CloudflareLevelOperate},
-					Expo:         v1.ExpoSeatIntegration{Enabled: on, Level: v1.ExpoLevelReleaseManager},
 					DigitalOcean: v1.DigitalOceanSeatIntegration{Enabled: on, Level: v1.DigitalOceanLevelAdminister},
 					Scaleway: v1.ScalewaySeatIntegration{
 						Enabled: on, Level: v1.ScalewayLevelAdminister, Projects: []string{scalewayProject},
@@ -2600,10 +2553,9 @@ func TestSeatIntegrationAccess(t *testing.T) {
 			want: "a seat that is on GitLab needs its role",
 		},
 		{
-			name: "a seat on Cloudflare, Expo, DigitalOcean and AWS at the vendors' least access is accepted",
+			name: "a seat on Cloudflare, DigitalOcean and AWS at the vendors' least access is accepted",
 			mutate: func(s *v1.Seat) {
 				s.Spec.Integrations.Cloudflare = v1.CloudflareSeatIntegration{Enabled: on}
-				s.Spec.Integrations.Expo = v1.ExpoSeatIntegration{Enabled: on}
 				s.Spec.Integrations.DigitalOcean = v1.DigitalOceanSeatIntegration{Enabled: on}
 				s.Spec.Integrations.AWS = v1.AWSSeatIntegration{Enabled: on}
 			},
@@ -2633,13 +2585,6 @@ func TestSeatIntegrationAccess(t *testing.T) {
 				s.Spec.Integrations.Cloudflare = v1.CloudflareSeatIntegration{Enabled: on, Level: "Admin"}
 			},
 			want: `spec.integrations.cloudflare.level: Unsupported value: "Admin"`,
-		},
-		{
-			name: "an Expo level in the engine's spelling is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.Expo = v1.ExpoSeatIntegration{Enabled: on, Level: "release_manager"}
-			},
-			want: `spec.integrations.expo.level: Unsupported value: "release_manager"`,
 		},
 		{
 			name: "a seat on Scaleway in no project is refused",
