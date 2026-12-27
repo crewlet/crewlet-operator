@@ -81,9 +81,6 @@ const (
 	notOfferedSSH = "Crewlet's SSH integration, whose certificate authority this is, is not offered: no " +
 		"Integration renders `integrations.ssh` and no Seat an SSH block, and `spec.engineConfig` may not set " +
 		"`integrations`, so no company document holds an `ssh` block."
-	notOfferedModules = "Installed modules are not offered: no Integration connects one, so the operator renders no " +
-		"connection, whose settings these are, and `spec.engineConfig` may not set `integrations`, so no company " +
-		"document holds one."
 )
 
 // The references a covered position's sources take.
@@ -92,6 +89,7 @@ const (
 	perVariable  = "one `SecretKeyReference` per variable"
 	perHeader    = "one `SecretKeyReference` per header"
 	perEnvOrHead = "one `SecretKeyReference` per variable or header"
+	perSetting   = "one `SecretKeyReference` per setting"
 	oneKey       = "`SecretKeyReference`"
 	// provisioned is a seat's credential the engine mints into its own
 	// store, which no Secret holds.
@@ -251,6 +249,9 @@ var credentialPositions = []credentialPosition{
 	{Tier: tierCompany, Path: "integrations.google_play.oauth.client_secret", Sources: []credentialSource{
 		{Field: "Integration.spec.googlePlay.oauth.clientSecretRef", Reference: oneKey},
 	}},
+	{Tier: tierCompany, Path: "integrations.*.settings.*", Sources: []credentialSource{
+		{Field: "Integration.spec.module.settings[].secretKeyRef", Reference: perSetting},
+	}},
 	{Tier: tierCompany, Path: "integrations.apple_ads.connections.*.private_key", Sources: []credentialSource{
 		{Field: "Integration.spec.appleAds.connections[].privateKeySecretRef", Reference: oneKey},
 	}},
@@ -274,7 +275,6 @@ var credentialPositions = []credentialPosition{
 	}},
 	{Tier: tierCompany, Path: "integrations.ssh.provisioning.certificate_authority", Unsupported: notOfferedSSH},
 	{Tier: tierCompany, Path: "integrations.ssh.provisioning.next_certificate_authority", Unsupported: notOfferedSSH},
-	{Tier: tierCompany, Path: "integrations.*.settings.*", Unsupported: notOfferedModules},
 	{Tier: tierCompany, Path: "code.checks.env.*", Unsupported: notOfferedGitlet},
 	{Tier: tierCompany, Path: "code.repos[].mirror_from.credential", Unsupported: notOfferedGitlet},
 	{Tier: tierCompany, Path: "code.repos[].mirror_to.credential", Unsupported: notOfferedGitlet},

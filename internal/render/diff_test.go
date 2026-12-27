@@ -3,6 +3,8 @@ package render
 import (
 	"bytes"
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -284,11 +286,20 @@ func TestDiffContract(t *testing.T) {
 // where Diff reads the document the engine then serves as differing from it.
 func roundTrips(t *testing.T, in *Input) {
 	t.Helper()
+	e := enginetest.Start(t)
+	for i := range in.Company.Spec.Modules {
+		m := &in.Company.Spec.Modules[i]
+		definition, err := os.ReadFile(filepath.Join("testdata", "modules", m.Name+".yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.Digest = e.AddModule(t, definition)
+	}
 	doc, err := Company(in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := enginetest.Start(t).Client()
+	client := e.Client()
 	active := applyAndRead(t, client, engine.ApplyRequest{Document: doc.YAML, Summary: "contract test", CreateOnly: true})
 	got, err := Diff(doc.YAML, active.Document)
 	if err != nil {

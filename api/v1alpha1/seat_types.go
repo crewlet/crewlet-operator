@@ -1432,6 +1432,14 @@ type SeatIntegrations struct {
 	// googlePlay is the seat's access to Google Play apps.
 	// +optional
 	GooglePlay GooglePlaySeatIntegration `json:"googlePlay,omitzero"`
+
+	// modules is the seat's part in the modules the company connected, by
+	// the connection's name.
+	// +optional
+	// +listType=map
+	// +listMapKey=connection
+	// +kubebuilder:validation:MaxItems=100
+	Modules []ModuleSeatIntegration `json:"modules,omitempty"`
 }
 
 // SeatContact is how agents reach a person: their accounts on the company's
@@ -1830,7 +1838,8 @@ type SeatPauseStatus struct {
 	StopRunning *bool `json:"stopRunning,omitempty"`
 }
 
-// SeatIntegrationsStatus is the addresses a seat's vendor apps must use.
+// SeatIntegrationsStatus is the addresses a seat's vendor apps must use, and
+// what became of the credentials it gives the connected modules.
 // +kubebuilder:validation:MinProperties=1
 type SeatIntegrationsStatus struct {
 	// slack is the Slack side of the seat.
@@ -1840,6 +1849,14 @@ type SeatIntegrationsStatus struct {
 	// github is the GitHub side of the seat.
 	// +optional
 	GitHub GitHubSeatStatus `json:"github,omitzero"`
+
+	// modules is what became of the credentials the Seat gives each
+	// connected module.
+	// +optional
+	// +listType=map
+	// +listMapKey=connection
+	// +kubebuilder:validation:MaxItems=100
+	Modules []ModuleSeatStatus `json:"modules,omitempty"`
 }
 
 // SeatStatus is what the operator observed about a Seat.
@@ -1854,7 +1871,8 @@ type SeatStatus struct {
 	// spec.paused asks). Ready is True, LeaseHeld, while an engine node holds
 	// the seat's lease and runs it, naming the provider its executor runs on
 	// and the pod it runs in; False while none does (Unplaced, or
-	// PoolNotFound).
+	// PoolNotFound). A Seat that gives a connected module a credential has
+	// SignedIn too: whether the engine took it.
 	// +optional
 	// +listType=map
 	// +listMapKey=type

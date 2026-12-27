@@ -3,10 +3,12 @@
 An Integration connects a company to one vendor: Slack, GitHub, GitLab, Jira,
 Confluence, Cloudflare, DigitalOcean, Scaleway, AWS, Google Cloud, Google
 Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, App Store
-Connect, Apple Ads, Meta Ads, or an Atlassian Cloud organization.
+Connect, Apple Ads, Meta Ads, or an Atlassian Cloud organization. It also
+connects a [module](#modules): an integration somebody published, which the
+company installs.
 
 Each renders one block of Crewlet's `integrations`, and a company has at
-most one per vendor. Crewlet's SSH integration, through which agents reach the
+most one per vendor, and any number of modules. Crewlet's SSH integration, through which agents reach the
 company's servers with certificates the engine signs, is not offered in
 v1alpha1: no Integration or Seat renders it, and `engineConfig` may not set
 `integrations`
@@ -350,6 +352,7 @@ exact address its vendor delivers to, `<publicBaseURL>/webhooks/<vendor>`:
 | Google Ads | none: agents reach it through the engine's own tools | nobody |
 | Search Console | none: agents reach it through the engine's own tools | nobody |
 | Google Play | none: agents reach it through the engine's own tools | nobody |
+| A module | `status.webhookURL`, `<publicBaseURL>/webhooks/<connection>`, and per agent, where the module gives each agent an app of its own, `<webhookURL>/<handle>` | the engine where the module registers its webhook; you otherwise |
 
 Without a public address an Integration whose vendor delivers webhooks
 reports `Healthy=False NotExposed`; the Atlassian organization needs none. The
@@ -1735,6 +1738,70 @@ own remote one, which needs nothing in the image; the engine hands the seat's
 instance of it the installation token it issues for the seat's app, narrowed
 to the seat's `permissions` and `repos`
 ([GitHub's server](tool-servers.md#github)).
+
+## Modules
+
+A module is an integration published as a package, by Crewlet or by anybody
+else ([Crewlet's Modules](https://github.com/crewlet/crewlet/blob/main/docs/getting-started/configuration.md#modules)).
+The Company installs it, by its address, version and digest. The engine runs
+the package with that digest and no other:
+
+```yaml
+apiVersion: crewlet.ai/v1alpha1
+kind: Company
+metadata: {name: acme}
+spec:
+  companyName: Acme
+  modules:
+    - name: pager
+      source: ghcr.io/example/crewlet-pager
+      version: 2.1.0
+      digest: sha256:1f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a7988
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Integration
+metadata: {name: acme-pager}
+spec:
+  companyRef: {name: acme}
+  module:
+    name: pager
+    settings:
+      - {name: region, text: eu}
+      - {name: api_key, secretKeyRef: {name: acme-pager, key: apiKey}}
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Seat
+metadata: {name: ana}
+spec:
+  companyRef: {name: acme}
+  integrations:
+    modules:
+      - connection: pager
+        enabled: true
+        level: responder
+        settings:
+          - {name: token, secretKeyRef: {name: ana-pager, key: token}}
+```
+
+The module decides which settings, levels and scopes there are. The engine's
+dry run refuses an answer that doesn't fit, and the object that gives it says
+so. Each setting is answered by one of `text`, `toggle`, `list`, `seatRef` (one
+of the company's agents) or `secretKeyRef`.
+
+A connection is called after its module. For a second account at the same app,
+create a second Integration and give it a `module.connection` of its own; Seats
+name that. The name cannot change later. It may not be the name of one of the
+engine's own integrations, such as `slack`.
+
+A Seat's `secretKeyRef` is what that agent alone signs in with. It is never in
+the company document: once the engine runs the revision that connects the agent,
+the operator hands the value over, and the engine asks the app whose it is
+before it keeps it. The Seat's `SignedIn` condition says what came of it
+([Seat conditions](troubleshooting.md#conditions-and-reasons)). When you write a
+new value into the Secret, it is handed over again.
+
+The operator hands over agents' credentials only under the `Enforce`
+management policy.
 
 ## A person's accounts
 

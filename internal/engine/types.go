@@ -488,10 +488,16 @@ type OperateCapabilities struct {
 // POST /operate/v1/backup.
 const FeatureBackup = "operate.backup"
 
+// CodeInvalidInput is what the engine answers a credential it does not take for
+// a connected module (SaveSeatCredentials): with 502 where the app gave it no
+// answer, and with another status where the credential is at fault.
+const CodeInvalidInput = "invalid_input"
+
 // The codes of POST /operate/v1/backup's refusals a caller acts on.
 const (
 	// CodeBackupRunning is a backup asked for while another runs on the node.
 	CodeBackupRunning = "backup_running"
+
 	// CodeBackupLimit is a backup refused because the operate backup
 	// directory holds its limit of backups not yet moved away.
 	CodeBackupLimit = "backup_limit"

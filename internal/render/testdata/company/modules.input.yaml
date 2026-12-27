@@ -1,0 +1,122 @@
+# A company that added two modules as files (testdata/modules), which the
+# engine checks without a registry: one connected twice for two accounts at the
+# same app, the second under a name of its own, and one connected to nothing. The on-call agent works on
+# both accounts and holds a credential of its own at the first, which the
+# document never holds; the reporter's part is off.
+apiVersion: crewlet.ai/v1alpha1
+kind: Company
+metadata:
+  name: orbit
+spec:
+  engineClassName: basic
+  companyName: Orbit
+  modules:
+    - name: pager
+      version: 2.1.0
+      digest: sha256:1f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a7988
+    - name: orders
+      version: 0.3.0
+      digest: sha256:0a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f6071
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: LLMProvider
+metadata:
+  name: claude
+spec:
+  companyRef:
+    name: orbit
+  harness: ClaudeCode
+  model: claude-sonnet-5
+  auth:
+    mode: APIKey
+    apiKeySecretRef:
+      name: anthropic
+      key: apiKey
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Integration
+metadata:
+  name: pager
+spec:
+  companyRef:
+    name: orbit
+  module:
+    name: pager
+    approverRefs:
+      - name: founder
+    settings:
+      - name: api_key
+        secretKeyRef:
+          name: pager
+          key: apiKey
+      - name: region
+        text: eu
+      - name: wake_at_night
+        toggle: false
+      - name: teams
+        list: [platform, payments]
+      - name: first_responder
+        seatRef:
+          name: on-call
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Integration
+metadata:
+  name: pager-us
+spec:
+  companyRef:
+    name: orbit
+  module:
+    name: pager
+    connection: pager_us
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Seat
+metadata:
+  name: founder
+spec:
+  companyRef:
+    name: orbit
+  kind: Human
+  displayName: Founder
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Seat
+metadata:
+  name: on-call
+spec:
+  companyRef:
+    name: orbit
+  goal: Answer the pages at night.
+  integrations:
+    modules:
+      - connection: pager
+        enabled: true
+        level: responder
+        settings:
+          - name: token
+            secretKeyRef:
+              name: on-call-pager
+              key: token
+          - name: signature
+            text: Sent by the on-call agent
+      - connection: pager_us
+        enabled: true
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Seat
+metadata:
+  name: reporter
+spec:
+  companyRef:
+    name: orbit
+  goal: Report the week's incidents.
+  integrations:
+    modules:
+      - connection: pager
+        enabled: false
+        settings:
+          - name: token
+            secretKeyRef:
+              name: reporter-pager
+              key: token

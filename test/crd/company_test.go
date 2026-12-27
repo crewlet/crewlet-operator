@@ -1091,7 +1091,7 @@ func TestCompanyMCPRegistryValidation(t *testing.T) {
 func TestCompanyEngineConfigReservedKeys(t *testing.T) {
 	reserved := []string{
 		"name", "mission", "vision", "policies", "timezone", "tracker", "knowledge", "inbox", "diagnostics", "chat",
-		"token_budget", "assistant", "providers", "integrations", "mcp_registry", "mcp_servers", "roles",
+		"token_budget", "assistant", "providers", "integrations", "modules", "mcp_registry", "mcp_servers", "roles",
 		"units",
 	}
 	const (
