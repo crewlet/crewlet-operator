@@ -79,6 +79,9 @@ type Document struct {
 	// engine's provisioning fills rather than the operator, sorted and
 	// without duplicates: the names of the seats' provisioned credentials.
 	Provisioned []string
+	// SeatSecrets are the agents' own credentials at the connected modules,
+	// in the order rendered. The document holds none of them.
+	SeatSecrets []SeatSecret
 	// Sources map each part of the document to the object it was rendered
 	// from; see Attribute.
 	Sources []Source
@@ -112,6 +115,7 @@ func Company(in *Input) (*Document, error) {
 		Optional:    r.optional(),
 		StartValues: r.markStarted(),
 		Provisioned: slices.Sorted(maps.Keys(r.provisioned)),
+		SeatSecrets: r.seatSecrets,
 		Sources:     r.sources,
 	}
 
@@ -271,6 +275,7 @@ func checkReferences(doc *Document, company ObjectRef, encoded, probe []byte) er
 const (
 	keyProviders    = "providers"
 	keyIntegrations = "integrations"
+	keyModules      = "modules"
 	keyMCPServers   = "mcp_servers"
 	keyRoles        = "roles"
 	keyUnits        = "units"
@@ -309,6 +314,7 @@ type renderer struct {
 	required    map[secretref.Key]struct{}
 	starts      []StartValue
 	provisioned map[string]struct{}
+	seatSecrets []SeatSecret
 	sources     []Source
 	errs        refErrors
 }
@@ -479,6 +485,7 @@ func (r *renderer) company() companyDoc {
 	doc.Providers = r.providersDoc()
 	doc.Assistant = r.assistant()
 	doc.Integrations = r.integrations()
+	doc.Modules = r.modules()
 	if url := spec.MCPRegistry.URL; url != "" {
 		doc.MCPRegistry = &mcpRegistryDoc{URL: url}
 	}
@@ -835,10 +842,21 @@ func (r *renderer) integrations() integrationsDoc {
 	claimed := map[string]string{}
 	for _, in := range sortedByName(r.in.Integrations) {
 		vendor := Vendor(in)
-		// Each vendor is one block of Crewlet's integrations, so a second
-		// Integration for it would replace the first. The one that sorts
-		// first by name keeps the block.
+		if in.Spec.Module.Name != "" && ownIntegrations[vendor] {
+			r.errs.add(HarmsBeyond, KindIntegration, in.Name, "spec.module.connection", v1alpha1.ReasonConflict, ownName(vendor))
+			continue
+		}
+		// Each vendor, and each connection to a module, is one block of
+		// Crewlet's integrations, so a second Integration for it would
+		// replace the first. The one that sorts first by name keeps the
+		// block.
 		if other, taken := claimed[vendor]; taken {
+			if in.Spec.Module.Name != "" {
+				r.errs.add(HarmsBeyond, KindIntegration, in.Name, "spec.module.connection", v1alpha1.ReasonConflict, fmt.Sprintf(
+					"Integration %s already makes connection %s for Company %s: give a second account at the same app a connection name of its own",
+					other, vendor, r.in.Company.Name))
+				continue
+			}
 			r.errs.add(HarmsBeyond, KindIntegration, in.Name, "spec."+vendor, v1alpha1.ReasonConflict, fmt.Sprintf(
 				"Integration %s already connects %s for Company %s: a company has one Integration per vendor", other, vendor, r.in.Company.Name))
 			continue
@@ -858,7 +876,6 @@ const (
 	VendorGitLab       = "gitlab"
 	VendorJira         = "jira"
 	VendorConfluence   = "confluence"
-	VendorCloudflare   = "cloudflare"
 	VendorDigitalOcean = "digitalocean"
 	VendorScaleway     = "scaleway"
 	VendorAWS          = "aws"
@@ -893,10 +910,13 @@ const (
 )
 
 // Vendor is the vendor an Integration connects: the key of the block of
-// Crewlet's integrations it renders. The API admits exactly one member.
+// Crewlet's integrations it renders, which for a module is the connection's
+// name. The API admits exactly one member.
 func Vendor(in *v1alpha1.Integration) string {
 	spec := &in.Spec
 	switch {
+	case spec.Module.Name != "":
+		return ConnectionName(&spec.Module)
 	case spec.Slack != nil:
 		return VendorSlack
 	case spec.GitLab.URL != "":
@@ -905,8 +925,6 @@ func Vendor(in *v1alpha1.Integration) string {
 		return VendorJira
 	case spec.Confluence.TokenSecretRef.Name != "":
 		return VendorConfluence
-	case spec.Cloudflare.AccountID != "":
-		return VendorCloudflare
 	case spec.DigitalOcean.Team != "":
 		return VendorDigitalOcean
 	case spec.Scaleway.OrganizationID != "":
@@ -942,6 +960,10 @@ func Vendor(in *v1alpha1.Integration) string {
 // integration renders one Integration's block into doc.
 func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 	spec := &in.Spec
+	if spec.Module.Name != "" {
+		r.connection(doc, in)
+		return
+	}
 	ref := r.secretRef
 	switch Vendor(in) {
 	case VendorSlack:
@@ -1009,16 +1031,6 @@ func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 			Token:         ref(c.TokenSecretRef),
 			WebhookSecret: ref(c.WebhookSecretRef),
 			WebhookToken:  ref(c.WebhookTokenSecretRef),
-		}
-	case VendorCloudflare:
-		c := &spec.Cloudflare
-		doc.Cloudflare = &cloudflareDoc{
-			Enabled: true,
-			Provisioning: cloudflareProvisioningDoc{
-				AccountID: c.AccountID,
-				APIToken:  ref(c.APITokenSecretRef),
-				Zones:     c.Zones,
-			},
 		}
 	case VendorDigitalOcean:
 		doc.DigitalOcean = &digitaloceanDoc{

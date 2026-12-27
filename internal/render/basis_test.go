@@ -35,6 +35,8 @@ var (
 	fnIntegrations      = nameOf((*renderer).integrations)
 	fnGrowthApprovers   = nameOf((*renderer).growthApprovers)
 	fnApprovers         = nameOf((*renderer).approvers)
+	fnRoleConnections   = nameOf((*renderer).roleConnections)
+	fnAnswer            = nameOf((*renderer).answer)
 	fnMcpEnv            = nameOf((*renderer).mcpEnv)
 	fnMcpLimits         = nameOf((*renderer).mcpLimits)
 	fnMcpOptionalKeys   = nameOf((*renderer).mcpOptionalKeys)
@@ -103,6 +105,14 @@ var findings = []struct {
 			"the Company does not use, which is the tenant's setting and not the class's policy"},
 	{site{fnIntegrations, HarmsBeyond, v1alpha1.ReasonConflict},
 		"one block per vendor: a new Integration would displace the running one"},
+	{site{fnIntegrations, HarmsBeyond, v1alpha1.ReasonConflict},
+		"one block per connection: a second Integration of the name would displace the running one"},
+	{site{fnIntegrations, HarmsBeyond, v1alpha1.ReasonConflict},
+		"a connection called what one of the engine's own integrations is would displace that one's block"},
+	{site{fnRoleConnections, HarmsBeyond, v1alpha1.ReasonConflict},
+		"a seat's part in a connection called what one of the engine's own integrations is would displace its part there"},
+	{site{fnAnswer, HarmsBeyond, v1alpha1.ReasonRefNotFound},
+		"a module's setting would name whichever seat takes the handle later"},
 	{site{fnGrowthApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
 		"an App Store Connect, Apple Ads or Meta Ads approver naming no seat, who is no person's seat"},
 	{site{fnApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound}, "a growth integration's approver naming no seat"},

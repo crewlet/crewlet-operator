@@ -40,7 +40,7 @@ spec:
       openAPIV3Schema:
         description: |-
           Integration connects a company to a vendor (Slack, GitHub, GitLab,
-          Jira, Confluence, Cloudflare, DigitalOcean,
+          Jira, Confluence, DigitalOcean,
           Scaleway, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
           vendor's webhooks, and, where the engine creates the seats' accounts,
           signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
@@ -669,59 +669,6 @@ spec:
                 - certificateAuthoritySecretRef
                 - homeRegion
                 - slug
-                type: object
-              cloudflare:
-                description: cloudflare connects a Cloudflare account.
-                properties:
-                  accountID:
-                    description: |-
-                      accountID is the Cloudflare account the agents' tokens are minted in,
-                      from the account's overview page. Crewlet's `provisioning.account_id`.
-                    maxLength: 32
-                    minLength: 32
-                    pattern: ^[0-9a-f]{32}$
-                    type: string
-                  apiTokenSecretRef:
-                    description: |-
-                      apiTokenSecretRef is the Secret key holding the provisioner token: an
-                      account API token with Account API Tokens Write, Account Settings
-                      Read, Zone Read and every permission group a seat level grants, since
-                      the engine grants an agent nothing it does not hold itself. Crewlet's
-                      `provisioning.api_token`, a credential position.
-                    properties:
-                      key:
-                        description: key is the key within the Secret's data.
-                        maxLength: 253
-                        minLength: 1
-                        pattern: ^[-._a-zA-Z0-9]+$
-                        type: string
-                      name:
-                        description: name is the metadata.name of the Secret.
-                        maxLength: 253
-                        minLength: 1
-                        type: string
-                    required:
-                    - key
-                    - name
-                    type: object
-                  zones:
-                    description: |-
-                      zones are the zones, by name as Cloudflare lists them (example.com),
-                      every agent's token is scoped to. Unset scopes each token to every
-                      zone in the account, zones added later included. A name the account
-                      does not have is reported by the engine and left out of every token.
-                      Crewlet's `provisioning.zones`.
-                    items:
-                      maxLength: 253
-                      minLength: 3
-                      pattern: ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$
-                      type: string
-                    maxItems: 128
-                    type: array
-                    x-kubernetes-list-type: set
-                required:
-                - accountID
-                - apiTokenSecretRef
                 type: object
               companyRef:
                 description: companyRef names the Company this integration belongs
@@ -2056,6 +2003,149 @@ spec:
                 - message: 'adminSystemUserTokenSecretRef needs businessID: the business
                     portfolio agents'' own system users are made in'
                   rule: '!has(self.adminSystemUserTokenSecretRef) || has(self.businessID)'
+              module:
+                description: |-
+                  module connects an integration the company installed, one its
+                  Company's spec.modules lists.
+                properties:
+                  approverRefs:
+                    description: |-
+                      approverRefs name the Human Seats asked first about a call the module
+                      holds for an administrator's yes. Only an administrator answers one;
+                      unset asks every administrator. Crewlet's `approvers`.
+                    items:
+                      description: |-
+                        LocalObjectReference names another object of the kind the referring field
+                        documents, in the referring object's own namespace.
+                      properties:
+                        name:
+                          description: name is the metadata.name of the referenced
+                            object.
+                          maxLength: 253
+                          minLength: 1
+                          type: string
+                      required:
+                      - name
+                      type: object
+                    maxItems: 32
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - name
+                    x-kubernetes-list-type: map
+                  connection:
+                    description: |-
+                      connection is what the company calls this connection. Unset is the
+                      module's own name. A second account at the same app is a second
+                      Integration with a connection of its own. Seats name it under
+                      spec.integrations.modules, its events arrive at
+                      /webhooks/<connection>, and its tools are called <connection>_<tool>.
+                    maxLength: 40
+                    minLength: 1
+                    pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
+                    type: string
+                  name:
+                    description: |-
+                      name is the module this connects, by its name in the Company's
+                      spec.modules.
+                    maxLength: 40
+                    minLength: 1
+                    pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
+                    type: string
+                  settings:
+                    description: |-
+                      settings are the answers to the module's form. One that is still
+                      missing is no fault: some apps show their key only once they have the
+                      connection's address.
+                    items:
+                      description: |-
+                        ModuleSetting is the answer to one question of a module's form. The module
+                        says which there are and what each may hold: the engine's dry run refuses an
+                        answer that doesn't fit, at the object that gives it.
+                      properties:
+                        list:
+                          description: list answers a question for several texts.
+                          items:
+                            maxLength: 512
+                            minLength: 1
+                            type: string
+                          maxItems: 200
+                          minItems: 1
+                          type: array
+                          x-kubernetes-list-type: set
+                        name:
+                          description: name is the setting's name, as the module's
+                            form has it.
+                          maxLength: 40
+                          minLength: 1
+                          pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
+                          type: string
+                        seatRef:
+                          description: |-
+                            seatRef answers a question for one of the company's agents with an
+                            Agent Seat.
+                          properties:
+                            name:
+                              description: name is the metadata.name of the referenced
+                                object.
+                              maxLength: 253
+                              minLength: 1
+                              type: string
+                          required:
+                          - name
+                          type: object
+                        secretKeyRef:
+                          description: secretKeyRef answers a question for a credential
+                            with a Secret key.
+                          properties:
+                            key:
+                              description: key is the key within the Secret's data.
+                              maxLength: 253
+                              minLength: 1
+                              pattern: ^[-._a-zA-Z0-9]+$
+                              type: string
+                            name:
+                              description: name is the metadata.name of the Secret.
+                              maxLength: 253
+                              minLength: 1
+                              type: string
+                          required:
+                          - key
+                          - name
+                          type: object
+                        text:
+                          description: |-
+                            text answers a question for words, an address or one of the module's
+                            choices. A ${NAME} in it, or in list, keeps the object from being
+                            applied: name a credential through secretKeyRef.
+                          maxLength: 4096
+                          minLength: 1
+                          type: string
+                        toggle:
+                          description: toggle answers a question that is on or off.
+                          type: boolean
+                      required:
+                      - name
+                      type: object
+                      x-kubernetes-validations:
+                      - message: exactly one of text, toggle, list, seatRef or secretKeyRef
+                          must be set
+                        rule: '[has(self.text), has(self.toggle), has(self.list),
+                          has(self.seatRef), has(self.secretKeyRef)].filter(x, x).size()
+                          == 1'
+                    maxItems: 64
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - name
+                    x-kubernetes-list-type: map
+                required:
+                - name
+                type: object
+                x-kubernetes-validations:
+                - message: 'the connection''s name (connection, or name where that
+                    is unset) is immutable: what the engine keeps for a connection
+                    is under it'
+                  rule: '(has(self.connection) ? self.connection : self.name) == (has(oldSelf.connection)
+                    ? oldSelf.connection : oldSelf.name)'
               provisioning:
                 description: |-
                   provisioning is who creates the seats' accounts at the vendor. Unset
@@ -2220,53 +2310,55 @@ spec:
             - companyRef
             type: object
             x-kubernetes-validations:
-            - message: exactly one vendor (slack, github, gitlab, jira, confluence,
-                cloudflare, digitalocean, scaleway, aws, googleCloud, googleAnalytics,
-                googleAds, searchConsole, googlePlay, admob, adsense, appStoreConnect,
-                appleAds, metaAds or atlassian) must be set
+            - message: exactly one member (slack, github, gitlab, jira, confluence,
+                digitalocean, scaleway, aws, googleCloud, googleAnalytics, googleAds,
+                searchConsole, googlePlay, admob, adsense, appStoreConnect, appleAds,
+                metaAds, atlassian or module) must be set
               rule: '[has(self.slack), has(self.github), has(self.gitlab), has(self.jira),
-                has(self.confluence), has(self.cloudflare), has(self.digitalocean),
-                has(self.scaleway), has(self.aws), has(self.googleCloud), has(self.googleAnalytics),
-                has(self.googleAds), has(self.searchConsole), has(self.googlePlay),
-                has(self.admob), has(self.adsense), has(self.appStoreConnect), has(self.appleAds),
-                has(self.metaAds), has(self.atlassian)].filter(x, x).size() == 1'
+                has(self.confluence), has(self.digitalocean), has(self.scaleway),
+                has(self.aws), has(self.googleCloud), has(self.googleAnalytics), has(self.googleAds),
+                has(self.searchConsole), has(self.googlePlay), has(self.admob), has(self.adsense),
+                has(self.appStoreConnect), has(self.appleAds), has(self.metaAds),
+                has(self.atlassian), has(self.module)].filter(x, x).size() == 1'
             - message: an Integration's vendor cannot change; create another Integration
               rule: has(self.slack) == has(oldSelf.slack) && has(self.github) == has(oldSelf.github)
                 && has(self.gitlab) == has(oldSelf.gitlab) && has(self.jira) == has(oldSelf.jira)
-                && has(self.confluence) == has(oldSelf.confluence) && has(self.cloudflare)
-                == has(oldSelf.cloudflare) && has(self.digitalocean) == has(oldSelf.digitalocean)
-                && has(self.scaleway) == has(oldSelf.scaleway) && has(self.aws) ==
-                has(oldSelf.aws) && has(self.googleCloud) == has(oldSelf.googleCloud)
+                && has(self.confluence) == has(oldSelf.confluence) && has(self.digitalocean)
+                == has(oldSelf.digitalocean) && has(self.scaleway) == has(oldSelf.scaleway)
+                && has(self.aws) == has(oldSelf.aws) && has(self.googleCloud) == has(oldSelf.googleCloud)
                 && has(self.googleAnalytics) == has(oldSelf.googleAnalytics) && has(self.googleAds)
                 == has(oldSelf.googleAds) && has(self.searchConsole) == has(oldSelf.searchConsole)
                 && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob)
                 == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense)
                 && has(self.appStoreConnect) == has(oldSelf.appStoreConnect) && has(self.appleAds)
                 == has(oldSelf.appleAds) && has(self.metaAds) == has(oldSelf.metaAds)
-                && has(self.atlassian) == has(oldSelf.atlassian)
-            - message: 'provisioning Engine applies to gitlab, cloudflare, digitalocean,
-                scaleway, aws, googleCloud and atlassian: the engine creates no account
-                and mints no credential at Slack, GitHub, Jira, Confluence, Google
-                Analytics, Google Ads, Search Console, Google Play, AdMob or AdSense,
-                and gives no seat one at App Store Connect, Apple Ads or Meta Ads,
-                where it makes every call itself'
+                && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module)
+                == has(oldSelf.module)
+            - message: 'provisioning Engine applies to gitlab, digitalocean, scaleway,
+                aws, googleCloud and atlassian: the engine creates no account and
+                mints no credential at Slack, GitHub, Jira, Confluence, Google Analytics,
+                Google Ads, Search Console, Google Play, AdMob or AdSense, and gives
+                no seat one at App Store Connect, Apple Ads or Meta Ads, where it
+                makes every call itself'
               rule: '!has(self.provisioning) || self.provisioning != ''Engine'' ||
-                has(self.gitlab) || has(self.cloudflare) || has(self.digitalocean)
-                || has(self.scaleway) || has(self.aws) || has(self.googleCloud) ||
-                has(self.atlassian)'
-            - message: 'cloudflare, digitalocean, scaleway, aws, googleCloud and atlassian
-                need provisioning Engine: the engine holds each seat''s credential,
-                which it mints with the credential they reference, at DigitalOcean
-                seals from the token a person pastes, and at AWS and Google Cloud
-                issues at use'
-              rule: '!(has(self.cloudflare) || has(self.digitalocean) || has(self.scaleway)
-                || has(self.aws) || has(self.googleCloud) || has(self.atlassian))
-                || (has(self.provisioning) && self.provisioning == ''Engine'')'
+                has(self.gitlab) || has(self.digitalocean) || has(self.scaleway) ||
+                has(self.aws) || has(self.googleCloud) || has(self.atlassian)'
+            - message: 'digitalocean, scaleway, aws, googleCloud and atlassian need
+                provisioning Engine: the engine holds each seat''s credential, which
+                it mints with the credential they reference, at DigitalOcean seals
+                from the token a person pastes, and at AWS and Google Cloud issues
+                at use'
+              rule: '!(has(self.digitalocean) || has(self.scaleway) || has(self.aws)
+                || has(self.googleCloud) || has(self.atlassian)) || (has(self.provisioning)
+                && self.provisioning == ''Engine'')'
             - message: 'gitlab.engineProvisioning is required with provisioning Engine
                 and not allowed otherwise: it holds the administrator token the engine
                 creates the seats'' accounts with'
               rule: '!has(self.gitlab) || has(self.gitlab.engineProvisioning) == (has(self.provisioning)
                 && self.provisioning == ''Engine'')'
+            - message: 'leave provisioning out with module: the module itself says
+                who makes its agents'' accounts'
+              rule: '!has(self.module) || !has(self.provisioning)'
           status:
             description: status is the integration's observed state.
             minProperties: 1
@@ -2349,11 +2441,14 @@ spec:
                   <publicBaseURL>/webhooks/<vendor> for GitHub, GitLab, Jira and
                   Confluence (a Data Center instance's; Confluence Cloud delivers to
                   <webhookURL>/<event>, a hook the engine registers per event).
-                  Slack, Cloudflare, DigitalOcean, Scaleway, AWS,
+                  Slack, DigitalOcean, Scaleway, AWS,
                   Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,
                   AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads and Atlassian have
                   none; Slack's and
                   GitHub's per-seat URLs are in each Seat's status.
+                  For a module it is <publicBaseURL>/webhooks/<connection>, where the app
+                  delivers if the module takes events at all; one that gives each agent an
+                  address of its own takes them at <webhookURL>/<handle>.
                 maxLength: 2048
                 minLength: 1
                 type: string
