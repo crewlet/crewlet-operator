@@ -188,7 +188,6 @@ type integrationsDoc struct {
 	GitLab               *gitlabDoc          `json:"gitlab,omitempty"`
 	Jira                 *jiraDoc            `json:"jira,omitempty"`
 	Confluence           *confluenceDoc      `json:"confluence,omitempty"`
-	Datadog              *datadogDoc         `json:"datadog,omitempty"`
 	Cloudflare           *cloudflareDoc      `json:"cloudflare,omitempty"`
 	DigitalOcean         *digitaloceanDoc    `json:"digitalocean,omitempty"`
 	Scaleway             *scalewayDoc        `json:"scaleway,omitempty"`
@@ -243,22 +242,6 @@ type confluenceDoc struct {
 	Token         string `json:"token"`
 	WebhookSecret string `json:"webhook_secret,omitempty"`
 	WebhookToken  string `json:"webhook_token,omitempty"`
-}
-
-type datadogDoc struct {
-	Enabled      bool                   `json:"enabled"`
-	WebhookToken string                 `json:"webhook_token"`
-	RouteTo      string                 `json:"route_to"`
-	WebhookName  string                 `json:"webhook_name,omitempty"`
-	HandleTag    string                 `json:"handle_tag,omitempty"`
-	Provisioning datadogProvisioningDoc `json:"provisioning"`
-}
-
-type datadogProvisioningDoc struct {
-	Site        string `json:"site"`
-	APIKey      string `json:"api_key"`
-	AppKey      string `json:"app_key"`
-	EmailDomain string `json:"email_domain,omitempty"`
 }
 
 type cloudflareDoc struct {
@@ -655,7 +638,6 @@ type roleIntegrationsDoc struct {
 	GitLab          *roleGitLabDoc          `json:"gitlab,omitempty"`
 	Jira            *roleJiraDoc            `json:"jira,omitempty"`
 	Confluence      *roleConfluenceDoc      `json:"confluence,omitempty"`
-	Datadog         *roleDatadogDoc         `json:"datadog,omitempty"`
 	Cloudflare      *roleCloudflareDoc      `json:"cloudflare,omitempty"`
 	DigitalOcean    *roleDigitalOceanDoc    `json:"digitalocean,omitempty"`
 	Scaleway        *roleScalewayDoc        `json:"scaleway,omitempty"`
@@ -707,11 +689,6 @@ type roleConfluenceDoc struct {
 	SpaceRole  string   `json:"space_role,omitempty"`
 	Operations []string `json:"operations,omitempty"`
 	Spaces     []string `json:"spaces,omitempty"`
-}
-
-type roleDatadogDoc struct {
-	Enabled bool   `json:"enabled"`
-	Role    string `json:"role,omitempty"`
 }
 
 type roleCloudflareDoc struct {

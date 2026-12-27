@@ -206,17 +206,16 @@ type MCPHeader struct {
 
 // SeatCredentialKind is an integration whose per-seat credential a tool
 // server can read. It maps onto Crewlet's seat_credentials[].kind (Atlassian
-// is `atlassian`, Cloudflare `cloudflare`, Datadog `datadog`, DigitalOcean
+// is `atlassian`, Cloudflare `cloudflare`, DigitalOcean
 // `digitalocean`, GitHub `github`, GitLab `gitlab`, GoogleCloud
 // `google_cloud`, Scaleway `scaleway`, Slack `slack`).
-// +kubebuilder:validation:Enum=Atlassian;Cloudflare;Datadog;DigitalOcean;GitHub;GitLab;GoogleCloud;Scaleway;Slack
+// +kubebuilder:validation:Enum=Atlassian;Cloudflare;DigitalOcean;GitHub;GitLab;GoogleCloud;Scaleway;Slack
 type SeatCredentialKind string
 
 // The seat credential kinds.
 const (
 	SeatCredentialAtlassian    SeatCredentialKind = "Atlassian"
 	SeatCredentialCloudflare   SeatCredentialKind = "Cloudflare"
-	SeatCredentialDatadog      SeatCredentialKind = "Datadog"
 	SeatCredentialDigitalOcean SeatCredentialKind = "DigitalOcean"
 	SeatCredentialGitHub       SeatCredentialKind = "GitHub"
 	SeatCredentialGitLab       SeatCredentialKind = "GitLab"
@@ -526,7 +525,7 @@ type MCPServerSpec struct {
 	// entry or spec.sandbox.mcpServerRefs entry for a server that does not
 	// reach the seat, and a Unit's spec.mcp entry for one that reaches none
 	// of the Unit's own agent seats, except an entry for a server named
-	// github, gitlab, datadog, atlassian, jira or confluence, which Crewlet
+	// github, gitlab, atlassian, jira or confluence, which Crewlet
 	// reads itself. A server with seatCredentials, or one Crewlet recognises
 	// by its command or address as reading a vendor's per-seat credential,
 	// reaches the agent seats that are on at that vendor's integration
@@ -675,8 +674,8 @@ type MCPServerSpec struct {
 	// one it minted for the seat's account, or the one the Seat hands in
 	// for an integration it does not provision. Unset, a server the engine
 	// recognises by its command or address (glab mcp serve, slack-mcp-server,
-	// mcp-atlassian, GitHub's and Datadog's remote servers) reads what the engine knows it reads; a declaration replaces
-	// that. A shared server reads none. A server that reads one reaches the
+	// mcp-atlassian, GitHub's remote server) reads what the engine knows it
+	// reads; a declaration replaces that. A shared server reads none. A server that reads one reaches the
 	// agent seats that are on at its integration
 	// (spec.integrations.<vendor>.enabled, where Jira and Confluence are
 	// Atlassian's) and takes no access. Crewlet's `seat_credentials`.

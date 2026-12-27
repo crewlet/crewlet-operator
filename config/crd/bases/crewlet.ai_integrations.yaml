@@ -40,7 +40,7 @@ spec:
       openAPIV3Schema:
         description: |-
           Integration connects a company to a vendor (Slack, GitHub, GitLab,
-          Jira, Confluence, Datadog, Cloudflare, DigitalOcean,
+          Jira, Confluence, Cloudflare, DigitalOcean,
           Scaleway, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
           vendor's webhooks, and, where the engine creates the seats' accounts,
           signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
@@ -874,158 +874,6 @@ spec:
                 x-kubernetes-validations:
                 - message: 'url and cloudID are two ways to name one site: give one'
                   rule: '!(has(self.url) && has(self.cloudID))'
-              datadog:
-                description: datadog connects Datadog.
-                properties:
-                  apiKeySecretRef:
-                    description: |-
-                      apiKeySecretRef is the Secret key holding an API key of the
-                      organization, which says which organization a call is for. Crewlet's
-                      `provisioning.api_key`, a credential position.
-                    properties:
-                      key:
-                        description: key is the key within the Secret's data.
-                        maxLength: 253
-                        minLength: 1
-                        pattern: ^[-._a-zA-Z0-9]+$
-                        type: string
-                      name:
-                        description: name is the metadata.name of the Secret.
-                        maxLength: 253
-                        minLength: 1
-                        type: string
-                    required:
-                    - key
-                    - name
-                    type: object
-                  appKeySecretRef:
-                    description: |-
-                      appKeySecretRef is the Secret key holding an application key, which
-                      says which user acts: one allowed to manage webhooks and service
-                      accounts. Crewlet's `provisioning.app_key`, a credential position.
-                    properties:
-                      key:
-                        description: key is the key within the Secret's data.
-                        maxLength: 253
-                        minLength: 1
-                        pattern: ^[-._a-zA-Z0-9]+$
-                        type: string
-                      name:
-                        description: name is the metadata.name of the Secret.
-                        maxLength: 253
-                        minLength: 1
-                        type: string
-                    required:
-                    - key
-                    - name
-                    type: object
-                  emailDomain:
-                    description: |-
-                      emailDomain is the domain the service accounts' addresses are built
-                      under; Datadog requires an address and never writes to it. Unset
-                      takes Crewlet's default, agents.crewlet.invalid. Crewlet's
-                      `provisioning.email_domain`.
-                    maxLength: 253
-                    minLength: 1
-                    pattern: ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$
-                    type: string
-                  handleTag:
-                    description: |-
-                      handleTag is the monitor tag key whose value names the seat an alert
-                      wakes, such as crewlet:sre-lead. Unset is crewlet. Crewlet's
-                      `handle_tag`.
-                    maxLength: 128
-                    minLength: 1
-                    pattern: ^[a-z][a-z0-9_./-]*$
-                    type: string
-                  routeTo:
-                    description: |-
-                      routeTo is where an alert goes whose monitor names no seat.
-                      Crewlet's `route_to`.
-                    minProperties: 1
-                    properties:
-                      dismiss:
-                        description: |-
-                          dismiss wakes nobody: only monitors that name a seat reach an agent,
-                          and the rest stay with whatever Datadog already does about them.
-                          Crewlet's `route_to: none`.
-                        type: boolean
-                      seatRef:
-                        description: |-
-                          seatRef names the agent Seat, in this namespace, the alert wakes.
-                          Crewlet's `route_to`, as the seat's handle.
-                        properties:
-                          name:
-                            description: name is the metadata.name of the referenced
-                              object.
-                            maxLength: 253
-                            minLength: 1
-                            type: string
-                        required:
-                        - name
-                        type: object
-                    type: object
-                    x-kubernetes-validations:
-                    - message: 'give exactly one of seatRef and dismiss: true'
-                      rule: has(self.seatRef) != (has(self.dismiss) && self.dismiss)
-                  site:
-                    description: |-
-                      site is the region the organization, and so its keys, are in.
-                      Crewlet's `provisioning.site`.
-                    enum:
-                    - US1
-                    - US3
-                    - US5
-                    - EU1
-                    - AP1
-                    - AP2
-                    - US1FED
-                    type: string
-                  webhookName:
-                    description: |-
-                      webhookName is the name of the webhook the engine keeps at Datadog,
-                      and so the handle monitors write: @webhook-<name>. Unset is crewlet.
-                      Crewlet's `webhook_name`.
-                    maxLength: 128
-                    minLength: 1
-                    pattern: ^[^ @,]+$
-                    type: string
-                    x-kubernetes-validations:
-                    - message: 'webhookName may not hold a ${NAME} reference: the
-                        operator refuses every one it did not write, since in many
-                        fields the engine resolves one from its own secret store and
-                        environment, which hold credentials that are not this object''s
-                        to name'
-                      rule: '!self.matches(''[$][{][A-Za-z_][A-Za-z0-9_]*[}]'')'
-                  webhookTokenSecretRef:
-                    description: |-
-                      webhookTokenSecretRef is the Secret key holding the token every
-                      delivery carries in its X-Crewlet-Token header: at least 26
-                      characters, random. Datadog signs nothing, so this token is the whole
-                      of the check. Crewlet's `webhook_token`, a credential position.
-                    properties:
-                      key:
-                        description: key is the key within the Secret's data.
-                        maxLength: 253
-                        minLength: 1
-                        pattern: ^[-._a-zA-Z0-9]+$
-                        type: string
-                      name:
-                        description: name is the metadata.name of the Secret.
-                        maxLength: 253
-                        minLength: 1
-                        type: string
-                    required:
-                    - key
-                    - name
-                    type: object
-                required:
-                - apiKeySecretRef
-                - appKeySecretRef
-                - routeTo
-                - site
-                - webhookTokenSecretRef
-                type: object
               digitalocean:
                 description: digitalocean connects a DigitalOcean team.
                 properties:
@@ -2373,11 +2221,11 @@ spec:
             type: object
             x-kubernetes-validations:
             - message: exactly one vendor (slack, github, gitlab, jira, confluence,
-                datadog, cloudflare, digitalocean, scaleway, aws, googleCloud, googleAnalytics,
+                cloudflare, digitalocean, scaleway, aws, googleCloud, googleAnalytics,
                 googleAds, searchConsole, googlePlay, admob, adsense, appStoreConnect,
                 appleAds, metaAds or atlassian) must be set
               rule: '[has(self.slack), has(self.github), has(self.gitlab), has(self.jira),
-                has(self.confluence), has(self.datadog), has(self.cloudflare), has(self.digitalocean),
+                has(self.confluence), has(self.cloudflare), has(self.digitalocean),
                 has(self.scaleway), has(self.aws), has(self.googleCloud), has(self.googleAnalytics),
                 has(self.googleAds), has(self.searchConsole), has(self.googlePlay),
                 has(self.admob), has(self.adsense), has(self.appStoreConnect), has(self.appleAds),
@@ -2385,36 +2233,35 @@ spec:
             - message: an Integration's vendor cannot change; create another Integration
               rule: has(self.slack) == has(oldSelf.slack) && has(self.github) == has(oldSelf.github)
                 && has(self.gitlab) == has(oldSelf.gitlab) && has(self.jira) == has(oldSelf.jira)
-                && has(self.confluence) == has(oldSelf.confluence) && has(self.datadog)
-                == has(oldSelf.datadog) && has(self.cloudflare) == has(oldSelf.cloudflare)
-                && has(self.digitalocean) == has(oldSelf.digitalocean) && has(self.scaleway)
-                == has(oldSelf.scaleway) && has(self.aws) == has(oldSelf.aws) && has(self.googleCloud)
-                == has(oldSelf.googleCloud) && has(self.googleAnalytics) == has(oldSelf.googleAnalytics)
-                && has(self.googleAds) == has(oldSelf.googleAds) && has(self.searchConsole)
-                == has(oldSelf.searchConsole) && has(self.googlePlay) == has(oldSelf.googlePlay)
-                && has(self.admob) == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense)
+                && has(self.confluence) == has(oldSelf.confluence) && has(self.cloudflare)
+                == has(oldSelf.cloudflare) && has(self.digitalocean) == has(oldSelf.digitalocean)
+                && has(self.scaleway) == has(oldSelf.scaleway) && has(self.aws) ==
+                has(oldSelf.aws) && has(self.googleCloud) == has(oldSelf.googleCloud)
+                && has(self.googleAnalytics) == has(oldSelf.googleAnalytics) && has(self.googleAds)
+                == has(oldSelf.googleAds) && has(self.searchConsole) == has(oldSelf.searchConsole)
+                && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob)
+                == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense)
                 && has(self.appStoreConnect) == has(oldSelf.appStoreConnect) && has(self.appleAds)
                 == has(oldSelf.appleAds) && has(self.metaAds) == has(oldSelf.metaAds)
                 && has(self.atlassian) == has(oldSelf.atlassian)
-            - message: 'provisioning Engine applies to gitlab, datadog, cloudflare,
-                digitalocean, scaleway, aws, googleCloud and atlassian: the engine
-                creates no account and mints no credential at Slack, GitHub, Jira,
-                Confluence, Google Analytics, Google Ads, Search Console, Google Play,
-                AdMob or AdSense, and gives no seat one at App Store Connect, Apple
-                Ads or Meta Ads, where it makes every call itself'
+            - message: 'provisioning Engine applies to gitlab, cloudflare, digitalocean,
+                scaleway, aws, googleCloud and atlassian: the engine creates no account
+                and mints no credential at Slack, GitHub, Jira, Confluence, Google
+                Analytics, Google Ads, Search Console, Google Play, AdMob or AdSense,
+                and gives no seat one at App Store Connect, Apple Ads or Meta Ads,
+                where it makes every call itself'
               rule: '!has(self.provisioning) || self.provisioning != ''Engine'' ||
-                has(self.gitlab) || has(self.datadog) || has(self.cloudflare) || has(self.digitalocean)
+                has(self.gitlab) || has(self.cloudflare) || has(self.digitalocean)
                 || has(self.scaleway) || has(self.aws) || has(self.googleCloud) ||
                 has(self.atlassian)'
-            - message: 'datadog, cloudflare, digitalocean, scaleway, aws, googleCloud
-                and atlassian need provisioning Engine: the engine holds each seat''s
-                credential, which it mints with the credential they reference, at
-                DigitalOcean seals from the token a person pastes, and at AWS and
-                Google Cloud issues at use'
-              rule: '!(has(self.datadog) || has(self.cloudflare) || has(self.digitalocean)
-                || has(self.scaleway) || has(self.aws) || has(self.googleCloud) ||
-                has(self.atlassian)) || (has(self.provisioning) && self.provisioning
-                == ''Engine'')'
+            - message: 'cloudflare, digitalocean, scaleway, aws, googleCloud and atlassian
+                need provisioning Engine: the engine holds each seat''s credential,
+                which it mints with the credential they reference, at DigitalOcean
+                seals from the token a person pastes, and at AWS and Google Cloud
+                issues at use'
+              rule: '!(has(self.cloudflare) || has(self.digitalocean) || has(self.scaleway)
+                || has(self.aws) || has(self.googleCloud) || has(self.atlassian))
+                || (has(self.provisioning) && self.provisioning == ''Engine'')'
             - message: 'gitlab.engineProvisioning is required with provisioning Engine
                 and not allowed otherwise: it holds the administrator token the engine
                 creates the seats'' accounts with'
@@ -2499,10 +2346,10 @@ spec:
                 description: |-
                   webhookURL is the company-wide URL the vendor delivers webhooks to,
                   when the company is exposed and the vendor has one:
-                  <publicBaseURL>/webhooks/<vendor> for GitHub, GitLab, Jira,
+                  <publicBaseURL>/webhooks/<vendor> for GitHub, GitLab, Jira and
                   Confluence (a Data Center instance's; Confluence Cloud delivers to
-                  <webhookURL>/<event>, a hook the engine registers per event) and
-                  Datadog. Slack, Cloudflare, DigitalOcean, Scaleway, AWS,
+                  <webhookURL>/<event>, a hook the engine registers per event).
+                  Slack, Cloudflare, DigitalOcean, Scaleway, AWS,
                   Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,
                   AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads and Atlassian have
                   none; Slack's and
