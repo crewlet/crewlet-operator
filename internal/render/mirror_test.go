@@ -161,6 +161,9 @@ const (
 	// mcpNamesGo is where the engine holds a tool server's name, tool
 	// prefix, value keys and address to what every client can use.
 	mcpNamesGo = "internal/config/mcpnames.go"
+	// privateHostGo is where the engine says which hosts are on no public
+	// network.
+	privateHostGo = "internal/httpx/privatehost.go"
 	// mcpToolsGo is where the engine sets each tool of a server at a level,
 	// and refuses a sandbox listing of a server that holds a tool back.
 	mcpToolsGo = "internal/config/mcptools.go"
@@ -606,15 +609,12 @@ const (
 	// ${NAME} in one, so a rendered server's url is the literal Crewlet
 	// dials, and every box that scopes the server is given it.
 	entryRulesRead = "v0.1.1-0.20261101172218-1ecc48d5ca08"
-	// serverHealthRead is crewlet/crewlet#554's engine, read on crewlet's main
-	// where it merged (2f52194d02), which keeps each MCP server's health.
-	// startSharedServers now stamps when each shared server's outcome began
-	// before it replaces the outcomes, so a server's page can say how long it
-	// has been serving or down. Which servers it starts, and with which
-	// values, is as it was. It also exports privateHost as MCPPrivateHost, the
-	// one reading a server's page shares with MCPAddressProblem, which now
-	// calls it by that name; neither rule moved, so the render's copies hold.
-	serverHealthRead = "v0.1.1-0.20261102002330-2f52194d0262"
+	// privateHostRead is crewlet/crewlet#3844's engine, read on crewlet's main
+	// where it merged (93b23e10c6). The rule for a host on no public network
+	// moved, as it was, from MCPPrivateHost to httpx.PrivateHost, which the
+	// atlas reads too, and MCPAddressProblem calls it by that name. Neither
+	// rule changed, so the render's copies hold.
+	privateHostRead = "v0.1.1-0.20261227074530-93b23e10c635"
 	// mcpAccessRead is crewlet/crewlet#586's engine, read on crewlet's main
 	// where it merged (60028e53a8), where an MCP server reaches an agent
 	// seat through one grant on its entry (ADR-0076). mcp_servers[].access
@@ -2791,17 +2791,17 @@ var mirrored = []mirror{
 		file: mcpNamesGo, name: "MCPAddressProblem",
 		against: []string{mcpServerTypesGo},
 		decides: "a tool server's url is https, or plain http to a host on no public network, with no user in it",
-		digest:  "1da77eba150454d25a97504c9a7c4d6f6f8e90eab98016065af51e3a8fab13e7",
-		read:    serverHealthRead,
+		digest:  "cb91ae707a84e6705d39ee5be609af0fcf3aaa4a4ba8aeda07f0b4cc9df4f071",
+		read:    privateHostRead,
 	},
 	{
-		file: mcpNamesGo, name: "MCPPrivateHost",
+		file: privateHostGo, name: "PrivateHost",
 		against: []string{mcpServerTypesGo},
 		decides: "a host on no public network is an address httpx.Public does not route, a one-label name, " +
 			"localhost, or a name under .localhost, .local, .home.arpa or .internal; the API accepts the loopback, " +
 			"private, link-local and shared (RFC 6598) ones of those addresses and refuses the rest",
-		digest: "1495bb79fe2b2de1183690c3ac04945d0e38b4f48e6f51cdc72fb3b0e374a978",
-		read:   serverHealthRead,
+		digest: "7df79de1d23b5088db7a09bea5b3da24066e0e3e9fe579bbe988459c954db2de",
+		read:   privateHostRead,
 	},
 	{
 		file: mcpConfigGo, name: "breaksALine",
