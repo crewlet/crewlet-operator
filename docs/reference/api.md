@@ -5642,6 +5642,10 @@ Conflict. Each field is compared as Crewlet compares it: githubLogin and
 gitlabUsername without case, as GitHub and GitLab compare them;
 slackUserID and atlassianAccount exactly.
 
+Crewlet's `accounts`, the person's account at each app connected through a
+module, has no field here yet: what they do at such an app reaches the
+engine as a stranger's, and agents cannot mention them there.
+
 _Validation:_
 - MinProperties: 1
 
