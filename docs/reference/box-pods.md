@@ -138,8 +138,9 @@ none.
   accepts too, whose engine runs on.
 - **NetworkPolicy** `crewlet-boxes`, which selects the box pods by
   `app.kubernetes.io/managed-by: crewlet` and `app.kubernetes.io/component:
-  box`. It admits nothing to a box, its engine included: the engine drives
-  each box through the API server's `pods/exec`. It lets a box reach the
+  box`, all but those that Ask Crewlet answers in (below). It admits nothing
+  to a box, its engine included: the engine drives each box through the API
+  server's `pods/exec`. It lets a box reach the
   cluster's DNS on port 53 (`boxPods.dns`, by default
   the pods labelled `k8s-app=kube-dns` in `kube-system`), its engine's
   public port, and addresses outside the cluster, and nothing else: no
@@ -159,6 +160,15 @@ none.
   unset, 6443 on a kubeadm or kind cluster), the addresses and port the
   `kubernetes` Service's EndpointSlice lists, since a NetworkPolicy sees a
   packet after the Service's address is translated.
+- **NetworkPolicy** `crewlet-question-boxes`, which selects the box pods that
+  Ask Crewlet answers in (`crewlet.ai/box-for: question`) and lets them reach
+  nothing. The engine carries what such a box says to its model and to the
+  engine's tools over `pods/exec`, and gives it no work before it has shown,
+  from inside, that nothing answers it. A pod may do what any policy that
+  selects it allows. So `crewlet-boxes` leaves these out, and a policy of the
+  platform's own that lets every pod of the namespace out, to the cluster's
+  DNS for example, opens them: Ask Crewlet then answers without a box, and
+  the engine logs `assistant_box_not_made` with what answered.
 - **ResourceQuota** `crewlet-box-homes`, only while the class sets
   `boxPods.homes`: the number of claims of the homes' StorageClass in the
   namespace ([Kept homes](#kept-homes)).
@@ -283,7 +293,7 @@ may refuse more.
 | label `app.kubernetes.io/managed-by` | pod | `crewlet` |
 | label `app.kubernetes.io/component` | pod | `box` |
 | label `crewlet.ai/box-owner` | pod | a label-safe digest of the engine node that drives the box |
-| label `crewlet.ai/box-for` | pod | `run` or `check` |
+| label `crewlet.ai/box-for` | pod | `run`, `check`, or `question` for an answer of Ask Crewlet's |
 | annotation `crewlet.ai/box-owner` | pod | the node's own name |
 | annotation `crewlet.ai/box-turn` | pod | the run's turn, for a run |
 | annotation `crewlet.ai/box-check` | pod | the check attempt, for a check |

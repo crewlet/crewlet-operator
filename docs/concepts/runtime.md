@@ -1933,7 +1933,8 @@ are fixed, so one Company of a namespace may run box pods; a second reports
   drive their boxes through it alone: the NetworkPolicy `crewlet-boxes`
   admits nothing to a box. A box reaches the cluster's DNS, its engine's
   public port and addresses outside the cluster, and nothing else of the
-  engine's, never another box or the API server.
+  engine's, never another box or the API server. One that Ask Crewlet answers
+  in reaches nothing at all (`crewlet-question-boxes`).
 - **Quota and limit.** The ResourceQuota `crewlet-boxes`, `boxPods.quota`
   scoped to pods with a hard time limit (`Terminating`), which every box pod
   has and no engine pod does, bounds the boxes together and never the

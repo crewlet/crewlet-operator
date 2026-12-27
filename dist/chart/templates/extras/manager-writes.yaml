@@ -137,11 +137,15 @@ spec:
       ''crewlet'' && variables.podSelector[?''app.kubernetes.io/component''].orValue('''')
       in [''data'', ''seats'', ''preflight'', ''backup''] && variables.podSelector[?''crewlet.ai/company''].orValue('''')
       != '''') || variables.podSelector == {''app.kubernetes.io/managed-by'': ''crewlet'',
-      ''app.kubernetes.io/component'': ''box''}))'
+      ''app.kubernetes.io/component'': ''box'', ''crewlet.ai/box-for'': ''question''}))
+      || (variables.podSelector == {''app.kubernetes.io/managed-by'': ''crewlet'',
+      ''app.kubernetes.io/component'': ''box''} && object.spec.podSelector.?matchExpressions.orValue([]).all(e,
+      e.key == ''crewlet.ai/box-for'' && e.operator == ''NotIn'' && e.values == [''question'']))'
     message: 'the operator''s NetworkPolicies select only a company''s engine or backup
       pods: a podSelector of app.kubernetes.io/name=crewlet, app.kubernetes.io/component
       data, seats, preflight or backup and crewlet.ai/company; or the box pods: app.kubernetes.io/managed-by=crewlet
-      and app.kubernetes.io/component=box'
+      and app.kubernetes.io/component=box, all but those whose crewlet.ai/box-for
+      is question, or those alone'
   - expression: request.resource.resource != 'resourcequotas' || (request.name ==
       'crewlet-boxes' && (request.operation == 'DELETE' || (object.spec.?scopes.orValue([])
       == ['Terminating'] && !has(object.spec.scopeSelector)))) || (request.name ==

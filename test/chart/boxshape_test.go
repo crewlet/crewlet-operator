@@ -179,6 +179,28 @@ func enginePod(ns, name string, class *crewletv1alpha1.EngineClass, mutate ...fu
 	return p
 }
 
+// forQuestion makes an engine's box pod one that Ask Crewlet answers in, as
+// crewlet's internal/sandbox/kube_closed.go, (*KubeBoxes).closedPod, writes it:
+// nobody's run, which waits for one command of the engine's and keeps its files
+// in memory.
+func forQuestion(p *corev1.Pod) {
+	p.Labels[labelBoxFor] = boxForQuestion
+	p.Annotations = map[string]string{"crewlet.ai/box-owner": "node-a"}
+	p.Spec.TerminationGracePeriodSeconds = new(int64(1))
+	box := &p.Spec.Containers[0]
+	box.Command, box.WorkingDir, box.Env = []string{"/bin/sh", "-c", "exec cat /var/lib/crewlet/held"}, "/tmp", nil
+	cpu, memory := resource.MustParse("250m"), resource.MustParse("512Mi")
+	box.Resources.Requests = corev1.ResourceList{corev1.ResourceCPU: cpu, corev1.ResourceMemory: memory}
+	box.Resources.Limits[corev1.ResourceMemory] = memory
+	p.Spec.Volumes, box.VolumeMounts = nil, nil
+	for i, dir := range []string{"/var/lib/crewlet", "/tmp", "/work"} {
+		name := "files-" + strconv.Itoa(i)
+		p.Spec.Volumes = append(p.Spec.Volumes, corev1.Volume{Name: name, EmptyDir: &corev1.EmptyDirVolumeSource{
+			Medium: corev1.StorageMediumMemory, SizeLimit: new(resource.MustParse("64Mi"))}})
+		box.VolumeMounts = append(box.VolumeMounts, corev1.VolumeMount{Name: name, MountPath: dir})
+	}
+}
+
 // secretVolume is a pod's volume of the Secret name, which no box may have.
 func secretVolume(name string) corev1.Volume {
 	return corev1.Volume{Name: "mounted", Secret: &corev1.SecretVolumeSource{SecretName: name}}
@@ -336,6 +358,9 @@ func TestBoxPodsTakeTheClassShape(t *testing.T) {
 		got := admitted(t, pod())
 		t.Logf("as admitted: serviceAccountName %q, tolerations %+v, nodeSelector %v",
 			got.Spec.ServiceAccountName, got.Spec.Tolerations, got.Spec.NodeSelector)
+	})
+	t.Run("admits the box pod that Ask Crewlet answers in", func(t *testing.T) {
+		admitted(t, pod(forQuestion))
 	})
 	t.Run("admits the node selector and the node-lifecycle tolerations admission adds", func(t *testing.T) {
 		admitted(t, pod(func(p *corev1.Pod) {
