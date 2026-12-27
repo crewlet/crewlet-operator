@@ -1122,6 +1122,16 @@ spec:
                     minItems: 1
                     type: array
                     x-kubernetes-list-type: set
+                  maxConcurrentTurns:
+                    description: |-
+                      maxConcurrentTurns is how many turn segments a data pod runs at once in
+                      the engine: Crewlet's node.max_concurrent. Unset takes the engine's
+                      default, 32. What a segment is, and what an executor run is not, is as
+                      seatPools.defaults.maxConcurrentTurns says of a seat pod. A change
+                      restarts each company's data pod.
+                    format: int32
+                    minimum: 1
+                    type: integer
                   resources:
                     description: |-
                       resources are the compute resources of the engine container. Its
@@ -1536,7 +1546,9 @@ spec:
                   rule: '(has(self.idleSeconds) ? self.idleSeconds : 15) <= (has(self.sessionSeconds)
                     ? self.sessionSeconds : 300)'
               engine:
-                description: engine is the engine image.
+                description: |-
+                  engine is the engine image, and the settings it runs with that have no
+                  field of their own.
                 properties:
                   allowVersionOverride:
                     description: |-
@@ -1598,11 +1610,74 @@ spec:
                       image they run and RuntimeReady says why. A newer engine that would
                       refuse the configuration at boot is so stopped before any pod is
                       replaced. A Company's first start has no running image and is not
-                      held. Off by default.
+                      held. Off by default. A change of settings, below, is judged in the same
+                      way whatever this says.
                     enum:
                     - Required
                     - Disabled
                     type: string
+                  settings:
+                    description: |-
+                      settings are settings of the engine's own file, crewlet.yaml, that this
+                      API has no field for: each by the path Crewlet gives it, such as
+                      logging.level, with its value. Every engine pod of the class's companies
+                      runs with them, but for those under api., which are the data pods' alone.
+                      docs/reference/engine-settings.md lists the names, and says where every
+                      other setting of that file is given.
+
+                      The operator does not judge a value; the engine does. When a class's
+                      settings change, or a Company comes to a class with others, the engine
+                      image first runs as preflight describes, whatever preflight says, and
+                      until it has accepted the crewlet.yaml they make, the Company's pods keep
+                      what they run and RuntimeReady says why. A Company's first start is not
+                      held. The engine reads the file only at start, so a change restarts the
+                      pods.
+
+                      A value may not hold a ${NAME} reference, which Crewlet would expand from
+                      each pod's environment at every start: the class is then not accepted,
+                      and its companies' pods are held (ReferenceNotAllowed).
+                    items:
+                      description: EngineSetting is one setting of the engine's crewlet.yaml,
+                        and its value.
+                      properties:
+                        name:
+                          description: name is the setting's path in crewlet.yaml,
+                            as Crewlet spells it.
+                          enum:
+                          - api.auth.audit.changes
+                          - api.auth.audit.sessions
+                          - api.auth.limits.issuer_second_factor
+                          - artifacts.limits.artifacts
+                          - artifacts.limits.company_bytes
+                          - artifacts.limits.data_bytes
+                          - artifacts.limits.data_store_bytes
+                          - artifacts.limits.pending_bytes
+                          - artifacts.render.browser_url
+                          - logging.level
+                          - store.busy_timeout_seconds
+                          - store.max_open_conns
+                          - store.objects.nats_max_bytes
+                          - stream.debug
+                          - stream.tracker_retention.backup_floor
+                          - stream.tracker_retention.backup_max_age
+                          - stream.tracker_retention.min_age
+                          - stream.tracker_retention.rejoin_window
+                          - stream.tracker_retention.snapshot_interval
+                          type: string
+                        value:
+                          description: |-
+                            value is the setting's value: a string, a number or a boolean, kept as
+                            written.
+                          x-kubernetes-preserve-unknown-fields: true
+                      required:
+                      - name
+                      - value
+                      type: object
+                    maxItems: 64
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - name
+                    x-kubernetes-list-type: map
                 required:
                 - image
                 type: object
@@ -5969,11 +6044,13 @@ spec:
               conditions:
                 description: |-
                   conditions has Accepted: whether the objects the class names in other
-                  namespaces exist, which its schema cannot check. It is False with
+                  namespaces exist, and its engine settings hold no reference, which its
+                  schema cannot check. It is False with
                   SecretNotFound when a Secret or key the class references does not
                   exist, GatewayAPINotInstalled when it routes through Gateways on a
-                  cluster without the Gateway API, and GatewayNotFound when a Gateway a
-                  route names with its namespace does not exist. Companies of a class
+                  cluster without the Gateway API, GatewayNotFound when a Gateway a
+                  route names with its namespace does not exist, and ReferenceNotAllowed
+                  when an engine setting holds a ${NAME} reference. Companies of a class
                   that is not accepted still run,
                   and report what the problem does to them on their own conditions.
                 items:

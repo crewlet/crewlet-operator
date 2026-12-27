@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"sigs.k8s.io/yaml"
+
+	"github.com/crewlet/crewlet-operator/api/v1alpha1"
 )
 
 // seatPoolsInput is the company that runs seats in every kind of place, whose
@@ -27,6 +29,8 @@ type seatPodCase struct {
 	// seat is the seat a PerSeat pool's pods run.
 	seat    string
 	objects *S3Credentials
+	// settings are the class's engine settings, given to the input's class.
+	settings []v1alpha1.EngineSetting
 }
 
 func seatPodCases() []seatPodCase {
@@ -39,14 +43,17 @@ func seatPodCases() []seatPodCase {
 		{name: "per-seat", file: seatPoolsInput, pool: poolIsolated, seat: seatAna},
 		// The object store's keys, as the data pods have them.
 		{name: "s3", file: filepath.Join("testdata", "seatpod", "s3.input.yaml"), pool: poolGeneral, objects: &testObjects},
+		// Every engine setting a class may give, as the data pods have them.
+		{name: caseSettings, file: seatPoolsInput, pool: poolGeneral, settings: testSettings},
 	}
 }
 
 // input is the case's seat pod input, with its pool planned from the
 // company's Seats, and the input of the company's data pods.
-func (c seatPodCase) input(t *testing.T) (*SeatPodInput, *BootstrapInput) {
+func (c *seatPodCase) input(t *testing.T) (*SeatPodInput, *BootstrapInput) {
 	t.Helper()
 	o := load(t, c.file)
+	o.class.Spec.Engine.Settings = c.settings
 	topology, err := PlanTopology(o.company, o.class, o.input.Seats)
 	if err != nil {
 		t.Fatal(err)

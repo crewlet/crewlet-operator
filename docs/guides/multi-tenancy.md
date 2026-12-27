@@ -34,10 +34,12 @@ The platform's administrators install the operator
 `EngineClass` (a tier here has nothing to do with Crewlet's Tier A and Tier B
 configuration): the engine image, the size of a company's data pod and
 volume, how webhooks reach it, limits on seats and tool servers, and the
-model providers the platform offers. A class is cluster-scoped and
-references the platform's own Secrets in the platform's namespace. Tenants cannot read those Secrets, but
-every value a class gives an engine reaches the tenant: see
-[What a tenant can read](#what-a-tenant-can-read).
+model providers the platform offers. A setting of the engine that has no field
+of its own, such as its log level, goes on the class [by
+name](../reference/engine-settings.md). A class is cluster-scoped and
+references the platform's own Secrets in the platform's namespace. Tenants
+cannot read those Secrets, but every value a class gives an engine reaches the
+tenant: see [What a tenant can read](#what-a-tenant-can-read).
 
 ```yaml
 apiVersion: crewlet.ai/v1alpha1

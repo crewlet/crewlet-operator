@@ -56,6 +56,7 @@ How the operator turns objects into a running engine, one part per page:
 ## Reference
 
 - **[API Reference](reference/api.md)** — Every kind and field of `crewlet.ai/v1alpha1`, generated from the API types with `make api-docs`
+- **[Engine Settings](reference/engine-settings.md)** — Every setting of an engine pod's `crewlet.yaml` and where it is given: a field, the operator, or by name on the class
 - **[Box Pods](reference/box-pods.md)** — What the operator and an engine that starts its own boxes agree on: the Company's namespace, the engine's role and token, the guards it cannot change, the pod it creates, how a box ends, ceilings, and what a withdrawal or a deleted Company removes
 
 For working on the operator itself, see [CONTRIBUTING.md](../CONTRIBUTING.md);

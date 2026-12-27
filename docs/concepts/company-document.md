@@ -275,7 +275,10 @@ The data pod holds the company's estate, serves the API on port 8080
 which every data pod opens, whatever its class routes), and, while the
 company has an artifact origin, artifacts on port 8082 (`api.artifacts`), runs
 the background workers and runs the seats placed in `data` (`node.roles:
-[data, ingress, seats, workers]`, `node.labels: {crewlet.ai/pool: data}`).
+[data, ingress, seats, workers]`, `node.labels: {crewlet.ai/pool: data}`),
+as many of their turn segments at once as the class's
+`data.maxConcurrentTurns` says (`node.max_concurrent`, left to the engine's
+default of 32 when it says nothing).
 Its `crewlet.yaml` is shaped for a company that adds seat pods, so that
 adding them moves nothing on the data pod's disk: coordination is Crewlet's
 replicated `embedded-kv`, and the event stream is persisted on the data
@@ -458,6 +461,10 @@ company reached otherwise (`RuntimeReady=False PlatformMailLinksNotHTTPS`). An e
 declare `platform_mail` refuses to start on a `crewlet.yaml` that has it, so
 a class that relays mail needs an engine that reads the block.
 
+What the class gives by name (`spec.engine.settings`) stands in the file where
+its name says, as written. [Engine Settings](../reference/engine-settings.md)
+lists those names, and where every other setting of the file comes from.
+
 ---
 
 ## A seat pod's `crewlet.yaml`
@@ -482,7 +489,9 @@ token and no `public` listener: a node without the `ingress` role serves
 only `/health` and `/ready` on its `api.port`, which the pod's probes ask,
 and refuses every other route as an unknown one. Nobody signs in or
 dictates on it, so nothing of the class's `spec.signIn` or `spec.dictation`
-reaches it either. Without the port the
+reaches it either, nor what `spec.engine.settings` gives under `api.`; the
+class's other settings by name are in it as in the data pod's. Without the
+port the
 engine would bind nothing, and nothing could tell a seat pod that has joined
 the fleet from one still starting ([Seat pools](runtime.md#seat-pools)).
 
