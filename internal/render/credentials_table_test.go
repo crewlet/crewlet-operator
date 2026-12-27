@@ -81,6 +81,9 @@ const (
 	notOfferedSSH = "Crewlet's SSH integration, whose certificate authority this is, is not offered: no " +
 		"Integration renders `integrations.ssh` and no Seat an SSH block, and `spec.engineConfig` may not set " +
 		"`integrations`, so no company document holds an `ssh` block."
+	notOfferedModules = "Installed modules are not offered: no Integration connects one, so the operator renders no " +
+		"connection, whose settings these are, and `spec.engineConfig` may not set `integrations`, so no company " +
+		"document holds one."
 )
 
 // The references a covered position's sources take.
@@ -283,6 +286,7 @@ var credentialPositions = []credentialPosition{
 	}},
 	{Tier: tierCompany, Path: "integrations.ssh.provisioning.certificate_authority", Unsupported: notOfferedSSH},
 	{Tier: tierCompany, Path: "integrations.ssh.provisioning.next_certificate_authority", Unsupported: notOfferedSSH},
+	{Tier: tierCompany, Path: "integrations.*.settings.*", Unsupported: notOfferedModules},
 	{Tier: tierCompany, Path: "code.checks.env.*", Unsupported: notOfferedGitlet},
 	{Tier: tierCompany, Path: "code.repos[].mirror_from.credential", Unsupported: notOfferedGitlet},
 	{Tier: tierCompany, Path: "code.repos[].mirror_to.credential", Unsupported: notOfferedGitlet},
