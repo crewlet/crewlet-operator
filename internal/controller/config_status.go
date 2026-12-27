@@ -38,6 +38,8 @@ func (run *configRun) writeStatus(ctx context.Context) error {
 	}
 	if err := run.patchCompanyStatus(ctx); err != nil {
 		errs = append(errs, err)
+	} else {
+		run.recorded = true
 	}
 	return errors.Join(errs...)
 }

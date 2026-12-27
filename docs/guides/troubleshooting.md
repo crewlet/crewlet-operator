@@ -173,7 +173,7 @@ with your last change yet.
 | | False | `Drifted` | Under `Observe`, the engine runs another document; the message names the places that differ. |
 | | False | `Applying` | The operator activated the revision and the engine has not applied it yet; it runs the previous one meanwhile. Usually gone within seconds; it turns into `ApplyFailed` when the engine fails the revision or has not applied it 72 seconds after the write, or after the operator found it running where it adopts a revision it did not write. |
 | | False | `ApplyFailed` | The engine's first data pod, the one the operator reaches, did not apply the revision: it keeps running the one it ran before, and starts on the one its volume names if it restarts, the same one unless the engine is still moving it (the message says which), and the engine's secret store keeps every value of either meanwhile. The message carries the engine's status, its posture (`isolated` on a single node, `shed` or `stuck` beside peers that applied it) and its own account of the failure; see [The engine did not apply a revision](#the-engine-did-not-apply-a-revision). |
-| | False | `EngineUnavailable` | The operator cannot reach the engine, the engine does not know its token, or the engine answered `503`: it asked to be asked again later (it is starting, cannot read the coordination store that holds the fleet's revision, or met a condition of its own that clears, such as a store busy with other writes), met something on its side that waiting doesn't clear, or stored the operator's write and couldn't confirm activating it. Looked at again every ten seconds, or sooner when the engine says when, and a write it couldn't confirm is not sent again until a read shows it did not land; see [The operator cannot reach the engine](#the-operator-cannot-reach-the-engine). |
+| | False | `EngineUnavailable` | The operator cannot reach the engine, the engine does not know its token, or the engine answered `503`: it asked to be asked again later (it is starting, cannot read the coordination store that holds the fleet's revision, or met a condition of its own that clears, such as a store busy with other writes), met something on its side that waiting doesn't clear, or stored the operator's write and couldn't confirm activating it. Looked at again every ten seconds, or sooner when the engine says when, or five minutes after a look that took longer than thirty seconds, and a write it couldn't confirm is not sent again until a read shows it did not land; see [The operator cannot reach the engine](#the-operator-cannot-reach-the-engine). |
 | | False | `WriteRefused` | The engine refuses the operator's own token a change to the document (`403 config_managed`): its `api.auth.company_writers` names other tokens. See [The engine refuses a change to the document](#the-engine-refuses-a-change-to-the-document). |
 | | False | `NotGranted` | The engine knows the operator's token and will not let it make a request the operator needs (`403`): the token lacks the grant the message names, or the engine's identity directory binds it to a seat the company no longer has. See [The engine refuses a change to the document](#the-engine-refuses-a-change-to-the-document). |
 | | False | `SeatHeld` | The document takes a human seat out of the company, or makes it an agent's, while a person, a service account or an open invitation holds it in the engine (`409 seat_held`). The message names each seat and what holds it; the engine keeps running the revision it runs. See [The engine refuses a change to the document](#the-engine-refuses-a-change-to-the-document). |
@@ -231,8 +231,8 @@ conditions. `kubectl get engineclasses` shows it.
 | `Paused` (Agent Seat) | True | `SeatPaused` | The engine holds the seat paused: it starts no new turn and its mail waits. The message and `status.pause` say who paused it, when and why. To let it work, set `spec.paused: false` (or, with `spec.paused` unset, resume it in the engine's dashboard). |
 | | False | `SeatRunning` | The engine runs the seat. |
 | | True or False | `PauseNotManaged` | The seat's pause differs from `spec.paused`, and the Company's policy is `Observe` or `Seed`, under which the operator changes no pause. |
-| | Unknown | `PauseUnknown` | The engine may or may not have recorded the operator's pause or resume, or did not answer; the operator asks again in ten seconds. |
-| | Unknown | `PauseRefused` | The engine refused the operator's pause or resume; the message is the engine's. The operator asks again in ten seconds: a refusal for contention passes by itself. |
+| | Unknown | `PauseUnknown` | The engine may or may not have recorded the operator's pause or resume, or did not answer; the operator asks again in ten seconds, or five minutes after a look that took longer than thirty. |
+| | Unknown | `PauseRefused` | The engine refused the operator's pause or resume; the message is the engine's. The operator asks again in ten seconds, or five minutes after a look that took longer than thirty: a refusal for contention passes by itself. |
 | `Ready` (agent Seat) | True | `LeaseHeld` | An engine pod holds the seat and runs it; `status.placement.node` names the pod. The message says so when the pod is not one of the seat's StatefulSet yet: the engine moves it there once it runs the revision that places it. It names the provider and the harness the seat's executor runs on, the pod its box is on, the providers a launch falls back to, and any in its chain that never run it. |
 | | False | `Unplaced` | No engine pod holds the seat; its messages wait. The message says why: the seat is not in the revision the engine runs yet (see `Applied`); its pool runs no pod (see the Company's `SeatsPlaced`, and [A seat runs nowhere](#a-seat-runs-nowhere)); or a pod that may run it is up and the engine has not claimed it yet, which takes seconds. |
 | | False | `PoolNotFound` | No engine pod holds the seat, and none can: its pool is not one the Company declares, so no pod carries the label it is pinned to (see `ResolvedRefs`). |
@@ -482,6 +482,13 @@ requests to `http://<company>-data-0.<company>-data.<namespace>.svc:8080` fail:
   with a `Retry-After` the operator follows, so `ConfigApplied` turns once
   the boot is over. One that never ends is
   [The data pod is not ready](#the-data-pod-is-not-ready).
+- The engine takes a connection and is slow, or never answers. Each request
+  is given thirty seconds and one look at the company three minutes, so that
+  the other companies' changes don't wait longer than that for this one. The
+  message says so where the look's time was too short, and when the next one
+  comes: five minutes after a look that took longer than thirty seconds, or
+  once an object of the company changes. Read in the data pod's log what holds
+  the engine up, and check whether it has the CPU and memory it needs.
 - The engine cannot read its coordination store, which holds the activation
   pointer naming the fleet's revision: `GET /config` answers
   `503 unavailable`, with a `Retry-After` the operator follows, rather than a
@@ -642,7 +649,8 @@ while something in the engine's identity directory holds that seat. A person
 holds a human seat for as long as they are in the company, an open invitation
 holds the seat it invites to, and a service account may be bound to one. The
 engine keeps running the revision it runs, and the operator tries again every
-ten seconds. When it removes a value from the store meanwhile, the value of a
+ten seconds, or five minutes after a look that took longer than thirty. When it
+removes a value from the store meanwhile, the value of a
 deleted Secret that revision lets go without, it activates that revision
 again so that the engine reads the store without it, as for any document the
 engine refuses (step 3 of
@@ -713,7 +721,8 @@ again when they restart, the revision they applied before it, which may read
 any value the store holds; the sync after the write removes what the
 replacement lets go. So under `Enforce`, `RevisionUnreadable` reports a
 revision without a seal only where one lands after the operator's read, until
-its next look ten seconds on replaces it. Under `Seed` and `Observe`, which
+its next look, ten seconds on or five minutes after a slow one, replaces it.
+Under `Seed` and `Observe`, which
 write no document over the fleet's revision, it stays reported: an admin of
 the company replaces it with a whole document, or the Company's
 `managementPolicy` is set to `Enforce`, under which the operator replaces it

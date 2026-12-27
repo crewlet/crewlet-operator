@@ -16,9 +16,11 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
+	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
+	"github.com/crewlet/crewlet-operator/internal/engine"
 )
 
 // driftCheckInterval is how often the config reconciler looks at a Company's
@@ -33,6 +35,32 @@ const driftCheckInterval = 5 * time.Minute
 // the usual cause, and nothing the operator watches says when it answers:
 // the pod is not ready, and does not become ready, until it has a document.
 const engineRetryInterval = 10 * time.Second
+
+// One worker looks at every Company, so what one engine takes of a look, every
+// other Company's changes wait for. More workers would only take more slow
+// engines to hold up, so the look is bounded instead.
+const (
+	// engineLookTimeout is how long one look may take of a Company's engine:
+	// every request of it is over by then (engine.Client.Until), however many
+	// there are, and what was done stays done. Only the requests end, so the
+	// look still writes its status. To change the document takes five
+	// requests one after another (the document, the fleet, the secret store's
+	// listing, the dry run, the write), each at most engine.DefaultTimeout, so
+	// a slow engine that answers them gets its document: in the look after the
+	// one that wrote the values it reads, where there were any.
+	engineLookTimeout = lookRequests * engine.DefaultTimeout
+
+	// lookRequests is how many requests, each as long as one may take, fit in
+	// a look.
+	lookRequests = 6
+
+	// slowLook is the longest a look may take and be followed by another as
+	// soon as what it found asks for: past it the next one comes at the resync
+	// interval, whatever it found, or once an object of the Company changes.
+	// It is one request that got no answer. An engine whose pod is starting
+	// refuses the connection at once, so it is still looked at again soon.
+	slowLook = engine.DefaultTimeout
+)
 
 // CompanyConfigReconciler keeps the company document a Company's engine runs
 // equal to what the Company and its parts (Units, Seats, LLMProviders,
@@ -85,6 +113,9 @@ type CompanyConfigReconciler struct {
 	// now is the clock the apply deadline is measured with; nil is the
 	// wall clock.
 	now func() time.Time
+	// lookTimeout and slowAfter are engineLookTimeout and slowLook where
+	// they are zero.
+	lookTimeout, slowAfter time.Duration
 }
 
 // Writes are patches, never updates. Secrets are read with get (values,
@@ -140,14 +171,28 @@ func (r *CompanyConfigReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 	if err != nil {
 		return ctrl.Result{}, err
 	}
-	run := &configRun{CompanyConfigReconciler: r, company: company, parts: parts}
+	run := &configRun{CompanyConfigReconciler: r, company: company, parts: parts, began: time.Now()}
 	result, err := run.reconcile(ctx)
+	// Before the status is written, which says when the next look comes.
+	slow := run.slow()
+	if slow {
+		run.restateWaits()
+	}
 	if statusErr := run.writeStatus(ctx); statusErr != nil {
 		if err == nil {
 			err = statusErr
 		} else {
 			err = fmt.Errorf("%w; and %w", err, statusErr)
 		}
+	}
+	if slow || !run.recorded && run.tookLong() {
+		// Whatever the look found, the API server failing included: nothing
+		// shortens the wait after it. Nor is a change followed soon that the
+		// status does not hold, by which the next look knows it (slow).
+		if err != nil {
+			logf.FromContext(ctx).Error(err, "A slow look at a Company's engine failed", "nextLook", r.resyncInterval())
+		}
+		return ctrl.Result{RequeueAfter: r.resyncInterval()}, nil
 	}
 	if err != nil {
 		return result, err

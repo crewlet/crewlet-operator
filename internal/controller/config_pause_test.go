@@ -3,10 +3,13 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -50,6 +53,11 @@ const (
 )
 
 func (f *pauseEngine) client(t *testing.T) *engine.Client {
+	t.Helper()
+	return f.clientWith(t)
+}
+
+func (f *pauseEngine) clientWith(t *testing.T, opts ...engine.Option) *engine.Client {
 	t.Helper()
 	server := mcp.NewServer(&mcp.Implementation{Name: "fake", Version: "1"}, nil)
 	tool := func(name string, paused bool) {
@@ -117,7 +125,7 @@ func (f *pauseEngine) client(t *testing.T) *engine.Client {
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return engine.New(srv.URL, "test-bearer-value-0123456789")
+	return engine.New(srv.URL, "test-bearer-value-0123456789", opts...)
 }
 
 // pauseRun is a reconcile of one Company under Enforce, whose one agent Seat,
@@ -247,4 +255,104 @@ func TestAPauseReasonIsQuotedAsWrittenOnce(t *testing.T) {
 			}
 		}
 	}
+}
+
+// pausesOf gives run a Seat for each of handles, in that order, whose
+// spec.paused is want, and returns their parts by handle.
+func pausesOf(run *configRun, handles []string, want bool) map[string]*part {
+	parts := map[string]*part{}
+	run.parts = nil
+	for _, handle := range handles {
+		p := newPart(&crewletaiv1alpha1.Seat{Namespace: "ns", Name: handle, Generation: 2,
+			Spec: crewletaiv1alpha1.SeatSpec{Paused: new(want)}})
+		run.parts, parts[handle] = append(run.parts, p), p
+	}
+	return parts
+}
+
+// TestAPauseJustAskedForGoesFirst holds the calls to the seats the roster shows
+// other than as asked, and only then the others, which it asks for all the
+// same: a look can run out of time over the pauses of a large company.
+//
+// Mutation: call in the order of the Seats, or skip those in place, or ask for
+// those in the same order each time, and this fails.
+func TestAPauseJustAskedForGoesFirst(t *testing.T) {
+	f := &pauseEngine{roster: map[string]bool{seatAna: true, "bo": true, "cy": false},
+		record: map[string]bool{seatAna: true, "bo": true, "cy": false}}
+	eng := f.client(t)
+	second := map[string]bool{}
+	// One order in all of forty is a chance of one in 2^39.
+	for range 40 {
+		f.calls = nil
+		run, _ := pauseRun(nil)
+		pausesOf(run, []string{seatAna, "bo", "cy"}, true)
+		run.syncPauses(context.Background(), eng, ctrl.Result{})
+		if len(f.calls) != 3 || f.calls[0] != "pause_seat cy" ||
+			!slices.Contains(f.calls, "pause_seat "+seatAna) || !slices.Contains(f.calls, "pause_seat bo") {
+			t.Fatalf("the calls are %v, want cy's first, and each of the others'", f.calls)
+		}
+		second[f.calls[1]] = true
+	}
+	if len(second) != 2 {
+		t.Errorf("the pauses in place are asked for in one order: %v", second)
+	}
+}
+
+// TestASeatTheLookHasNoTimeForKeepsItsPause cuts a look at its second pause: the
+// seat of that call says it may not have reached the engine, and when the next
+// look comes, and the one after it is left as it was.
+//
+// Mutation: ask for the pauses left once the time is over, or let the condition
+// name a wait a slow look doesn't keep, and this fails.
+func TestASeatTheLookHasNoTimeForKeepsItsPause(t *testing.T) {
+	f := &pauseEngine{roster: map[string]bool{seatAna: false, "bo": true, "cy": true},
+		record: map[string]bool{"bo": true, "cy": true}}
+	held := &heldTool{}
+	hc := engine.NewHTTPClient()
+	held.next, hc.Transport = hc.Transport, held
+	eng := f.clientWith(t, engine.WithHTTPClient(hc))
+	run, _ := pauseRun(nil)
+	parts := pausesOf(run, []string{seatAna, "bo", "cy"}, true)
+	run.began, run.lookTimeout, run.slowAfter = time.Now(), time.Second, time.Millisecond
+
+	run.syncPauses(context.Background(), run.within(eng), ctrl.Result{})
+	run.restateWaits()
+	if p := parts[seatAna].pause; p == nil || p.status != metav1.ConditionTrue {
+		t.Errorf("the verdict before the look's end is %+v, want the pause the engine took", p)
+	}
+	cut, left := parts["bo"], parts["cy"]
+	if cut.pause == nil {
+		cut, left = left, cut
+	}
+	if p := cut.pause; p == nil || p.reason != crewletaiv1alpha1.ReasonPauseUnknown ||
+		!strings.Contains(p.message, "tries again in 5m0s") || !strings.Contains(p.message, engine.ErrOutOfTime.Error()) {
+		t.Errorf("the verdict at the look's end is %+v, want PauseUnknown that names the next look", p)
+	}
+	if left.pause != nil || left.pauseGone {
+		t.Errorf("the verdict after the look's end is %+v, gone %t; want none", left.pause, left.pauseGone)
+	}
+}
+
+// heldTool answers the first tool call, and none after it.
+type heldTool struct {
+	calls atomic.Int32
+	next  http.RoundTripper
+}
+
+func (h *heldTool) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.GetBody != nil {
+		body, err := r.GetBody()
+		if err != nil {
+			return nil, err
+		}
+		sent, err := io.ReadAll(body)
+		if err != nil {
+			return nil, err
+		}
+		if strings.Contains(string(sent), `"method":"tools/call"`) && h.calls.Add(1) > 1 {
+			<-r.Context().Done()
+			return nil, r.Context().Err()
+		}
+	}
+	return h.next.RoundTrip(r)
 }

@@ -41,6 +41,23 @@ A Company is looked at again when:
   gives a pod others' seats one after another, and a seat whose pod was killed
   waits out its 45-second lease first.
 
+> **One look at a company takes three minutes at most.** The operator looks at
+> one company after another, so while an engine is slow or doesn't answer, the
+> changes of every other company wait. So every request one look makes of the
+> engine is over three minutes after the look began, and after a look that took
+> longer than thirty seconds the next one comes five minutes later, or once an
+> object of the company changes. Only a change that was just written is looked at
+> again soon, to see it applied. What a look did before its time was over stays
+> done, and the next one goes on from what it finds, so an engine that is slow
+> and answers still gets its document. The Company says it in
+> `ConfigApplied=False EngineUnavailable`, with when the next look comes. An
+> engine that takes much of its time over every request may not be asked in it
+> for what comes after the document: its usage totals, a hold or withheld
+> features, and the seats' pauses, of which the ones that differ from
+> `spec.paused` go first. And once a third of a look's time is over, it doesn't
+> read a revision other than the fleet's that a pod still runs, and deletes no
+> value from the secret store while one does (step 3).
+
 > **Changes are coalesced.** A platform that provisions a company writes its
 > objects one request at a time, and each revision is a permanent entry in the
 > engine's history and a rebuild of every seat. So after a change to a part or
@@ -461,8 +478,9 @@ answer, or answers that it cannot read the fleet's coordination store, which
 holds the activation pointer (`GET /config` answers `503` then), the Company
 reports `ConfigApplied=False` with the reason `EngineUnavailable`, and the
 operator tries again every ten seconds, or sooner where the engine's
-`Retry-After` says so. Because
-the address is the cluster's DNS name of the pod, an operator running outside
+`Retry-After` says so, or five minutes after a look that took longer than
+thirty seconds. Because the address is the cluster's DNS name of the pod, an
+operator running outside
 the cluster (`make run`) cannot reach any engine. When the engine answers but
 cannot open the fleet's revision, sealed under a key its keyring lacks or in a
 form its build does not read, the Company reports `RevisionUnreadable`
@@ -686,8 +704,9 @@ person's question stays parked behind the pause.
 The engine knows no seat it does not run, so a Seat created with
 `paused: true` is paused once the revision that adds it is applied: the
 operator looks again every two seconds while the engine applies it, and
-pauses the seat on the first look that finds it. In the seconds between, the
-seat runs: a Seat created again under a handle whose durable inbox kept
+pauses the seat on the first look that finds it. Where the engine is slow to
+answer, it looks again once soon after the write, and every five minutes then.
+In the time between, the seat runs: a Seat created again under a handle whose durable inbox kept
 messages can start on them before the pause lands. Pause it in the engine's
 dashboard first, or create it with `paused: true` in a revision that holds
 nothing else back, where that matters.

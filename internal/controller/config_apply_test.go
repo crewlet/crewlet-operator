@@ -337,6 +337,53 @@ func TestConfigAppliedNeedsTheEnginesHealth(t *testing.T) {
 	}
 }
 
+// TestAWriteNotSeenAppliedKeepsItsVerdict fails the look behind a write, or
+// behind the read that found one running, before the engine said that it applied
+// it: the next look, which finds the document in sync, reports that write's own
+// verdict, with the Applied event.
+//
+// Mutation: remember it for neither, or for one alone, and this fails.
+func TestAWriteNotSeenAppliedKeepsItsVerdict(t *testing.T) {
+	written := time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
+	cl := (&fakeEngine{health: health("ok", "serve", 2), fleet: fleet(2, "r2", "ok", "")}).client(t)
+	for _, c := range []struct {
+		name string
+		made func(*configRun)
+		cut  func(*configRun)
+	}{
+		{"written, its health not read", func(run *configRun) { run.wrote = true }, func(run *configRun) {
+			run.verifyApplied(t.Context(), cl, engine.Health{}, engine.ErrOutOfTime, ctrl.Result{})
+		}},
+		{"found running, its health not read", func(run *configRun) { run.confirmed = "r2" }, func(run *configRun) {
+			run.verifyApplied(t.Context(), cl, engine.Health{}, engine.ErrOutOfTime, ctrl.Result{})
+		}},
+		{"written, and the look failed", func(run *configRun) { run.wrote = true }, func(run *configRun) {
+			run.engineFailed(t.Context(), cl, engine.ErrOutOfTime)
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			run, _ := verifyRun(written, written, crewletaiv1alpha1.ReasonDriftCorrected, nil)
+			run.config = run.company.Status.Config.DeepCopy()
+			c.made(run)
+			c.cut(run)
+			if run.configApplied.Reason != crewletaiv1alpha1.ReasonEngineUnavailable || run.applied.kind != appliedUnknown {
+				t.Fatalf("the look says %+v, and %v of the parts; want EngineUnavailable, and nothing", run.configApplied, run.applied)
+			}
+			next, log := verifyRun(written, written, crewletaiv1alpha1.ReasonApplied, run.configApplied)
+			next.CompanyConfigReconciler = run.CompanyConfigReconciler
+			next.Recorder = log
+			h, err := cl.Health(t.Context())
+			next.verifyApplied(t.Context(), cl, h, err, ctrl.Result{})
+			if got := next.configApplied; got.Status != metav1.ConditionTrue || got.Reason != crewletaiv1alpha1.ReasonDriftCorrected {
+				t.Errorf("the next look says %+v, want the write's DriftCorrected", got)
+			}
+			if events := log.of("acme"); len(events) != 1 || !strings.Contains(events[0], "The engine applied revision r2") {
+				t.Errorf("the next look's events are %q, want one that the engine applied r2", events)
+			}
+		})
+	}
+}
+
 // TestTheToolsAreReadOnlyForAnIntegration: a company with no Integration has
 // no Healthy condition to decide, so the reconcile does not ask its engine
 // for the tools; one with an Integration does, and keeps the verdict.

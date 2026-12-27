@@ -160,8 +160,8 @@ type enginePod struct {
 // keeps nothing of its own. A pod whose revisions it does not know, a pod the
 // fleet does not list that may need a value among them (judgeUnlisted), and
 // one whose revision the engine cannot answer or that is past what is read of
-// them (maxServedRevisions, maxServedNames), keep everything, as does a fleet
-// it cannot read. Its error is the API server's.
+// them (maxServedRevisions, maxServedNames, tookThird), keep everything, as does
+// a fleet it cannot read. Its error is the API server's.
 func (run *configRun) keepServing(ctx context.Context, eng *engine.Client, desired *secretsync.Desired) error {
 	pods, err := run.enginePods(ctx)
 	if err != nil {
@@ -243,6 +243,10 @@ func (run *configRun) keepServing(ctx context.Context, eng *engine.Client, desir
 		}
 		if read == maxServedRevisions {
 			unread(revision, fmt.Sprintf("past the %d the operator reads beside the fleet's", maxServedRevisions))
+			continue
+		}
+		if run.tookThird() {
+			unread(revision, "which the operator had no time left to read in this look")
 			continue
 		}
 		read++

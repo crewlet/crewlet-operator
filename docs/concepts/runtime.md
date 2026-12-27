@@ -1611,7 +1611,8 @@ stays up, people still sign in, and nothing is lost.
   why.
 - **When it is looked at:** at every new generation of the Company, and
   every five minutes after (bringing back a hold a restore or another
-  writer changed); a look that fails is made again within 30 seconds.
+  writer changed); a look that fails is made again within 30 seconds, or
+  after five minutes where it took longer than that.
 
 `status.hold` is the hold the engine last reported, unset where it holds
 nothing. It stays as last reported while the operator cannot reach the
@@ -1681,7 +1682,7 @@ operate guide says, feature by feature, what is kept and what is enforced.
   by any other means is brought back to the Company at the next look.
 - **When it is looked at:** with the hold, at every new generation of the
   Company and every five minutes after; a look that fails is made again
-  within 30 seconds.
+  within 30 seconds, or after five minutes where it took longer than that.
 
 `status.withheld` and `status.planPage` are what the engine last reported,
 in the engine's order and in this API's spelling (a feature a later engine

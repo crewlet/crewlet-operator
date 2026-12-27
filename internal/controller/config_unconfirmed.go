@@ -162,13 +162,11 @@ func (run *configRun) unconfirmed(storedID string, write writeAttempt, err error
 		// runs a revision nobody can read, which the write would replace.
 		stored += fmt.Sprintf(", which would replace revision %s, stored without a seal,", write.base)
 	}
-	run.configApplied = &metav1.Condition{
-		Type: crewletaiv1alpha1.ConditionConfigApplied, Status: metav1.ConditionFalse,
-		Reason: crewletaiv1alpha1.ReasonEngineUnavailable,
-		Message: ended(fmt.Sprintf("The engine stored the rendered document as %s and could not confirm that it "+
+	run.engineUnavailable(retry, func(after time.Duration) string {
+		return fmt.Sprintf("The engine stored the rendered document as %s and could not confirm that it "+
 			"activated it, so it may run it or may not. The operator reads which revision the engine runs before it writes "+
-			"again, in %s: %s", stored, retry, err)),
-	}
+			"again, in %s: %s", stored, after, err)
+	})
 	return retry
 }
 

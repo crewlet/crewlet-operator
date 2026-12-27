@@ -43,6 +43,19 @@ type configRun struct {
 	company *crewletaiv1alpha1.Company
 	class   *crewletaiv1alpha1.EngineClass
 	parts   []*part
+	// began is when the look began, zero for one without a limit on its time.
+	began time.Time
+	// waits rewrite what the look says of when the next one comes, for one
+	// that comes later than was known when it was said (restateWaits).
+	waits []func(after time.Duration)
+	// recorded is whether the Company's status holds what the look decided of
+	// it.
+	recorded bool
+	// reactivated is the engine's own activation of base again at the secret
+	// sync, the revision it ran before, until the reconcile records it: nil
+	// for none.
+	reactivated *engine.Reload
+	base        *engine.ActiveConfig
 	// eng is the client of the Company's engine, once resolved.
 	eng *engine.Client
 	doc *render.Document
@@ -225,6 +238,72 @@ type appliedVerdict struct {
 	message string
 }
 
+// within is eng, one of the look's clients, with every request of it over
+// when the look's time is (engineLookTimeout).
+func (run *configRun) within(eng *engine.Client) *engine.Client {
+	if eng == nil || run.began.IsZero() {
+		return eng
+	}
+	return eng.Until(run.began.Add(run.lookLimit()))
+}
+
+// lookLimit is lookTimeout, or engineLookTimeout when unset.
+func (r *CompanyConfigReconciler) lookLimit() time.Duration {
+	return cmp.Or(r.lookTimeout, engineLookTimeout)
+}
+
+// outOfTime reports whether the look's time at the engine is over.
+func (run *configRun) outOfTime() bool {
+	return !run.began.IsZero() && time.Since(run.began) >= run.lookLimit()
+}
+
+// write sends req, a write of the document, where the look has the time left
+// that one request may take. Cut by the look's end it may land all the same, and
+// nothing would say that it was the operator's.
+func (run *configRun) write(ctx context.Context, eng *engine.Client, req engine.ApplyRequest) (engine.ApplyResult, error) {
+	if limit := run.lookLimit(); !run.began.IsZero() && time.Since(run.began) > limit-limit/lookRequests {
+		return engine.ApplyResult{}, fmt.Errorf("writing the document, which is left to the next look: %w", engine.ErrOutOfTime)
+	}
+	return eng.ApplyConfig(ctx, req)
+}
+
+// tookThird reports whether a third of the look's time is over. The rest is what
+// a change of the document may need after the revisions the pods run are read
+// (keepServing): the store's listing, the values, the dry run and the write.
+func (run *configRun) tookThird() bool {
+	return !run.began.IsZero() && time.Since(run.began) > run.lookLimit()/3
+}
+
+// tookLong reports whether the look has taken longer than slowLook.
+func (run *configRun) tookLong() bool {
+	return !run.began.IsZero() && time.Since(run.began) > cmp.Or(run.slowAfter, slowLook)
+}
+
+// slow reports whether the look has taken longer than slowLook, so that the
+// next one comes at the resync interval.
+//
+// But for a look that activated a change of the Company's objects or Secrets,
+// which is one of the applied hash: the next one finds whether the engine
+// applied it, and pauses a Seat the change added, which works until then. One
+// change is followed so once, however often its document is written. A document
+// that holds a moving seat's pin (holdMoves) is not the one the objects ask for
+// yet, and is not followed so.
+func (run *configRun) slow() bool {
+	if !run.tookLong() {
+		return false
+	}
+	changed := run.wrote && !run.holding && run.recordedConfig().AppliedHash != run.company.Status.Config.AppliedHash
+	return !changed
+}
+
+// restateWaits has the status say when the next look comes after a slow one:
+// what it says was decided when something failed, before the look was over.
+func (run *configRun) restateWaits() {
+	for _, restate := range run.waits {
+		restate(run.resyncInterval())
+	}
+}
+
 // reconcile decides the Company's and its parts' conditions and, as the
 // management policy allows, writes the document and its Secret values into
 // the engine, and its seats' pauses. An error is one to retry with backoff:
@@ -256,6 +335,7 @@ func (run *configRun) reconcile(ctx context.Context) (ctrl.Result, error) {
 			logf.FromContext(ctx).V(1).Info("No engine to read the seats' pauses from", "error", resolveErr.Error())
 			return result, nil
 		}
+		eng = run.within(eng)
 	}
 	return run.syncPauses(ctx, eng, result), nil
 }
@@ -352,6 +432,12 @@ func (run *configRun) reconcileDocument(ctx context.Context) (ctrl.Result, error
 	result, err := run.converge(ctx, eng)
 	if err != nil {
 		if isAPIServerError(err) {
+			if run.wrote {
+				// Written, and not seen applied either (applyUnseen): the
+				// Company says what it said before.
+				run.applyUnseen()
+				run.configApplied = nil
+			}
 			return ctrl.Result{}, err
 		}
 		result := run.engineFailed(ctx, eng, err)
@@ -472,7 +558,7 @@ func (run *configRun) convergeOnce(ctx context.Context, eng *engine.Client) (ctr
 	run.fleet, run.fleetErr = nil, nil
 	// A confirmation is of the revision the read runs: another one runs once
 	// the reconcile starts over.
-	run.confirmed = ""
+	run.confirmed, run.reactivated, run.base = "", nil, nil
 	active, err := activeConfig(ctx, eng)
 	run.active, run.unsealed = nil, ""
 	if revision, ok := engine.Unsealed(err); ok && run.policy() == crewletaiv1alpha1.ManagementPolicyEnforce {
@@ -652,6 +738,7 @@ func (run *configRun) enforce(
 	// sync below keeps for the running revision goes after the apply.
 	defer run.tellKept()
 	state, pushed, err := run.sync(ctx, eng, pushing, state, stateRef)
+	run.reactivated, run.base = pushed.Reload, active
 	if err != nil {
 		return ctrl.Result{}, err
 	}
@@ -762,7 +849,7 @@ func (run *configRun) enforce(
 	default:
 		req.CreateOnly = true
 	}
-	applied, err := eng.ApplyConfig(ctx, req)
+	applied, err := run.write(ctx, eng, req)
 	if err != nil {
 		return run.writeFailed(ctx, eng, err, run.writeAttemptOf(req, hash, drifted, diffs), active, pushed.Reload,
 			pushed.ReloadAction, state, stateRef)
@@ -809,6 +896,7 @@ func (run *configRun) cleanUp(
 		return ctrl.Result{}, err
 	}
 	state, synced, err := run.sync(ctx, eng, pushing, state, stateRef)
+	run.reactivated, run.base = synced.Reload, after
 	if err != nil {
 		return ctrl.Result{}, err
 	}
@@ -1755,6 +1843,13 @@ func (run *configRun) block(reason, message string) {
 // answer now. It reads the fleet for the Seats' placement, and returns when to
 // look at the engine again (engineRetry).
 func (run *configRun) engineFailed(ctx context.Context, eng *engine.Client, err error) ctrl.Result {
+	run.applyUnseen()
+	if r := run.reactivated; r != nil && r.Landed() && run.base != nil &&
+		run.recordedConfig().RevisionID != r.RevisionID {
+		// The operator's document still, as a revision nothing records yet:
+		// the next look finds it running and would take it for somebody's.
+		run.reloadUnconfirmed(run.base, r.RevisionID)
+	}
 	if !run.writeRefused(err) && !run.notGranted(err) && !run.seatHeld(err) && !run.revisionUnreadable(err) {
 		run.unavailable(err)
 	}
@@ -1782,7 +1877,11 @@ func (run *configRun) engineFailed(ctx context.Context, eng *engine.Client, err 
 // (reactivate), which the engine refuses so should the running document,
 // sealed, be past what one value holds; a refusal of the rendered document is
 // settled without a look on a timer (refusedByEngine). Anything else is asked again as retryAfter says.
+// After a slow look all of them wait for the resync interval (slowLook).
 func (run *configRun) engineRetry(err error) time.Duration {
+	if run.slow() {
+		return run.resyncInterval()
+	}
 	if _, ok := engine.Unsealed(err); ok && run.policy() == crewletaiv1alpha1.ManagementPolicyEnforce {
 		return engineRetryInterval
 	}
@@ -1883,23 +1982,38 @@ func (run *configRun) unsealedRemedy() string {
 	}
 }
 
-// unavailable records an engine that could not be reached, or that failed a
-// request for a reason of its own.
+// unavailable records an engine that could not be reached, that failed a
+// request for a reason of its own, or that was too slow for what the look still
+// had to do (engineLookTimeout).
 func (run *configRun) unavailable(err error) {
-	message := fmt.Sprintf("The operator's request to the company's engine failed, and it tries again in %s: %s",
-		retryAfter(err), err)
-	if engine.Waitless(err) {
-		// The engine says waiting won't change what it met, so a promise
-		// of a retry in ten seconds would contradict the words it quotes:
-		// the operator asks again only because nothing else tells it that
-		// somebody has cleared it.
-		message = fmt.Sprintf("The engine answered that waiting won't clear what it met, so somebody has to clear it "+
-			"in the engine; the operator asks again every %s until then: %s", engineRetryInterval, err)
-	}
-	run.configApplied = &metav1.Condition{
+	run.engineUnavailable(retryAfter(err), func(after time.Duration) string {
+		switch {
+		case errors.Is(err, engine.ErrOutOfTime):
+			return fmt.Sprintf("The company's engine was too slow for the operator to finish its look at it within %s, the "+
+				"longest one look takes. What was done stays done, and the operator looks again in %s, or once an object "+
+				"of the company changes: %s", run.lookLimit(), after, err)
+		case engine.Waitless(err):
+			// The engine says waiting won't change what it met, so a promise
+			// of a retry in ten seconds would contradict the words it quotes:
+			// the operator asks again only because nothing else tells it that
+			// somebody has cleared it.
+			return fmt.Sprintf("The engine answered that waiting won't clear what it met, so somebody has to clear it "+
+				"in the engine; the operator asks again every %s until then: %s", after, err)
+		}
+		return fmt.Sprintf("The operator's request to the company's engine failed, and it tries again in %s: %s", after, err)
+	})
+}
+
+// engineUnavailable is ConfigApplied=False EngineUnavailable with the message
+// said gives for how soon the next look comes: after, or later where the look
+// turns out slow.
+func (run *configRun) engineUnavailable(after time.Duration, said func(after time.Duration) string) {
+	condition := &metav1.Condition{
 		Type: crewletaiv1alpha1.ConditionConfigApplied, Status: metav1.ConditionFalse,
-		Reason: crewletaiv1alpha1.ReasonEngineUnavailable, Message: ended(message),
+		Reason: crewletaiv1alpha1.ReasonEngineUnavailable, Message: ended(said(after)),
 	}
+	run.configApplied = condition
+	run.waits = append(run.waits, func(after time.Duration) { condition.Message = ended(said(after)) })
 }
 
 // retryAfter is how soon the reconcile asks a Company's engine again after
@@ -2228,6 +2342,7 @@ func (run *configRun) readHealth(ctx context.Context, eng *engine.Client) (engin
 // through the operate routes, with the credential the operator minted.
 func (run *configRun) engine(ctx context.Context) (*engine.Client, error) {
 	eng, err := run.Engines.Engine(ctx, run.company, run.class)
+	eng = run.within(eng)
 	if err != nil || run.class == nil || render.PublishesAccessToken(run.class) {
 		return eng, err
 	}
@@ -2247,6 +2362,7 @@ func (run *configRun) engine(ctx context.Context) (*engine.Client, error) {
 func (run *configRun) operate(ctx context.Context) (*engine.Client, error) {
 	if !run.opResolved {
 		run.op, run.opErr = run.Engines.Operate(ctx, run.company, run.class)
+		run.op = run.within(run.op)
 		run.opResolved = true
 	}
 	return run.op, run.opErr

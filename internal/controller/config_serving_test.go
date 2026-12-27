@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -756,6 +757,42 @@ func TestKeepServingQuotesSoMuchOfAnError(t *testing.T) {
 		}
 	}
 	t.Errorf("keepServing says %q, want what starts %q among them", desired.Unread(), before)
+}
+
+// TestRevisionsAreNotReadLateInALook leaves the time a change of the document
+// may need to it: past a third of the look's, a pod on another revision than the
+// fleet's keeps everything, and its revision is not read.
+//
+// Mutation: read it whatever the time, and this fails.
+func TestRevisionsAreNotReadLateInALook(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		took time.Duration
+		read bool
+	}{
+		{"early", engineLookTimeout/3 - 20*time.Second, true},
+		{"late", engineLookTimeout/3 + time.Second, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := newWithdrawal(t, runningRequires)
+			w.engine.mu.Lock()
+			w.engine.activateOther(w.run.doc.YAML)
+			w.engine.serving = map[string]string{storeNode: "r1"}
+			w.engine.mu.Unlock()
+			w.run.began = time.Now().Add(-c.took)
+			desired := w.resolve(t)
+			desired.Keep("r2", storeNamesIn(w.run.doc.YAML)...)
+			if err := w.run.keepServing(t.Context(), w.client, &desired); err != nil {
+				t.Fatal(err)
+			}
+			const why = storeNode + " (it runs revision r1, which the operator had no time left to read in this look)"
+			if read, kept := slices.Equal(desired.Served(), []string{"r1"}), slices.Contains(desired.Unread(), why); read != c.read ||
+				kept == c.read {
+				t.Errorf("keepServing keeps the revisions %v, and everything for %q; want r1 read: %t",
+					desired.Served(), desired.Unread(), c.read)
+			}
+		})
+	}
 }
 
 // TestAPodThatRunsNoCompanyHoldsNothingBack applies a document that lets go a

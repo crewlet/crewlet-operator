@@ -1,9 +1,12 @@
 package controller
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2"
+	"slices"
 	"strings"
 	"time"
 
@@ -45,6 +48,9 @@ type pauseVerdict struct {
 	// pause is the pause the engine holds; zero when it holds none, or when
 	// the reconcile could not tell.
 	pause engine.SeatPause
+	// said is message for how soon the call is made again, nil where it names
+	// no wait.
+	said func(after time.Duration) string
 }
 
 // syncPauses reconciles the pause of every agent Seat of the company and
@@ -60,6 +66,13 @@ type pauseVerdict struct {
 // of a Seat that does not own it, and to tell which seats the engine runs at
 // all: a seat it does not run has no pause to take. A roster that cannot be
 // read leaves those Seats' Paused conditions as they were.
+//
+// A call takes several requests, and a company may have many Seats that own
+// their pause. So the seats the roster shows other than as asked come first: a
+// pause just asked for doesn't wait behind those in place. The others come in
+// an order of chance, so that a look cut short is not cut before the same ones
+// each time. A Seat the look has no time left for (engineLookTimeout) keeps its
+// Paused condition as it was.
 func (run *configRun) syncPauses(ctx context.Context, eng *engine.Client, result ctrl.Result) ctrl.Result {
 	pauses, rosterErr := eng.SeatPauses(ctx)
 	if rosterErr != nil {
@@ -72,7 +85,17 @@ func (run *configRun) syncPauses(ctx context.Context, eng *engine.Client, result
 			retry = d
 		}
 	}
-	for _, p := range run.parts {
+	changing := func(p *part) int {
+		seat, ok := p.obj.(*crewletaiv1alpha1.Seat)
+		if ok && enforce && !asAsked(seat, pauses[render.SeatHandle(seat)]) {
+			return 0
+		}
+		return 1
+	}
+	parts := slices.Clone(run.parts)
+	rand.Shuffle(len(parts), func(i, j int) { parts[i], parts[j] = parts[j], parts[i] }) //nolint:gosec // an order, not a secret
+	slices.SortStableFunc(parts, func(a, b *part) int { return cmp.Compare(changing(a), changing(b)) })
+	for _, p := range parts {
 		seat, ok := p.obj.(*crewletaiv1alpha1.Seat)
 		if !ok || seat.Spec.Kind == crewletaiv1alpha1.SeatKindHuman {
 			continue
@@ -103,10 +126,15 @@ func (run *configRun) syncPauses(ctx context.Context, eng *engine.Client, result
 					// No revision that adds the seat is on its way.
 				}
 			}
+		case owned && run.outOfTime():
+			// Not asked: the seat keeps what its Seat last said of it.
 		case owned:
 			verdict, again := run.syncPause(ctx, eng, seat, state)
 			p.pause = &verdict
 			soon(again)
+			if verdict.said != nil {
+				run.waits = append(run.waits, func(after time.Duration) { verdict.message = verdict.said(after) })
+			}
 		case rosterErr != nil:
 		default:
 			verdict, _ := run.syncPause(ctx, eng, seat, state)
@@ -124,6 +152,14 @@ func (run *configRun) syncPauses(ctx context.Context, eng *engine.Client, result
 	return result
 }
 
+// asAsked reports whether state is the pause seat asks for, as every pause is
+// for one that asks for none.
+func asAsked(seat *crewletaiv1alpha1.Seat, state engine.SeatPause) bool {
+	want := seat.Spec.Paused
+	stop := seat.Spec.StopRunning != nil && *seat.Spec.StopRunning
+	return want == nil || *want == state.Paused && (!*want || !stop || state.StopRunning)
+}
+
 // syncPause decides one seat's pause: for a Seat that owns its pause, from
 // the engine's answer to the call that makes it so; otherwise from state, the
 // roster's account of it. again is how soon to look once more, zero for the
@@ -138,7 +174,7 @@ func (run *configRun) syncPause(
 		return reported(state), 0
 	case run.policy() != crewletaiv1alpha1.ManagementPolicyEnforce:
 		v := reported(state)
-		if *want != state.Paused || (*want && stop && !state.StopRunning) {
+		if !asAsked(seat, state) {
 			v.reason = crewletaiv1alpha1.ReasonPauseNotManaged
 			v.message += fmt.Sprintf(" spec.paused asks for it to be %s; under the Company's %s policy the operator changes no pause.",
 				pausedWord(*want, stop), run.policy())
@@ -154,30 +190,32 @@ func (run *configRun) syncPause(
 	} else {
 		answer, err = eng.ResumeSeat(ctx, handle)
 	}
+	// unsettled is a pause the call did not settle, asked for again soon.
+	unsettled := func(reason string, said func(after time.Duration) string) (pauseVerdict, time.Duration) {
+		return pauseVerdict{status: metav1.ConditionUnknown, reason: reason, message: said(engineRetryInterval),
+			said: said}, engineRetryInterval
+	}
 	var refused *engine.ToolError
 	switch {
 	case errors.Is(err, engine.ErrOutcomeUnknown):
-		return pauseVerdict{
-			status: metav1.ConditionUnknown, reason: crewletaiv1alpha1.ReasonPauseUnknown,
-			message: ended(fmt.Sprintf("The engine may or may not have recorded the operator's %s of the seat; the operator asks again in %s: %s",
-				changeWord(*want), engineRetryInterval, err)),
-		}, engineRetryInterval
+		return unsettled(crewletaiv1alpha1.ReasonPauseUnknown, func(after time.Duration) string {
+			return ended(fmt.Sprintf("The engine may or may not have recorded the operator's %s of the seat; the operator "+
+				"asks again in %s: %s", changeWord(*want), after, err))
+		})
 	case errors.As(err, &refused):
 		// A refusal is often contention (the record lost to other writers
 		// several times in a row), which the next call wins: a brake asked
 		// for is asked for again soon rather than at the next resync.
-		return pauseVerdict{
-			status: metav1.ConditionUnknown, reason: crewletaiv1alpha1.ReasonPauseRefused,
-			message: ended(fmt.Sprintf("The engine refused the operator's %s of the seat, which it asks for again in %s: %s",
-				changeWord(*want), engineRetryInterval, refused.Message)),
-		}, engineRetryInterval
+		return unsettled(crewletaiv1alpha1.ReasonPauseRefused, func(after time.Duration) string {
+			return ended(fmt.Sprintf("The engine refused the operator's %s of the seat, which it asks for again in %s: %s",
+				changeWord(*want), after, refused.Message))
+		})
 	case err != nil:
 		logf.FromContext(ctx).V(1).Info("Failed to change a seat's pause", "seat", seat.Name, "error", err.Error())
-		return pauseVerdict{
-			status: metav1.ConditionUnknown, reason: crewletaiv1alpha1.ReasonPauseUnknown,
-			message: ended(fmt.Sprintf("The operator's %s of the seat may not have reached the engine; it tries again in %s: %s",
-				changeWord(*want), engineRetryInterval, err)),
-		}, engineRetryInterval
+		return unsettled(crewletaiv1alpha1.ReasonPauseUnknown, func(after time.Duration) string {
+			return ended(fmt.Sprintf("The operator's %s of the seat may not have reached the engine; it tries again in %s: %s",
+				changeWord(*want), after, err))
+		})
 	}
 	if answer.Changed {
 		run.recordPause(seat, state, answer.SeatPause, *want)

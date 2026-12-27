@@ -899,8 +899,9 @@ const (
 	// Enforce the operator replaces it with the rendered document as it reads
 	// it, recording a Warning event of this reason, and reports this there
 	// only for one that lands after that read, until its next look replaces
-	// it, ten seconds on; while the rendered document is held, the hold's own
-	// reason is reported and the revision stays. Under Seed and Observe, which
+	// it, ten seconds on or five minutes after a look at a slow engine; while
+	// the rendered document is held, the hold's own reason is reported and the
+	// revision stays. Under Seed and Observe, which
 	// write no such document, this is reported for as long as the engine runs
 	// it. The message names the revision and carries the engine's account and
 	// remedy.
