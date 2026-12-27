@@ -483,13 +483,13 @@ func reportedCases() []reportedCase {
 			name: "a seat names a provisioned credential of a vendor the company has no integration of", fn: fnSeatCredential,
 			input: sampleCompany,
 			mutate: func(in *Input) {
-				seat(in, seatAna).Spec.Sandbox.Env = []v1alpha1.SeatEnvVar{{Name: "SCW_SECRET_KEY",
+				seat(in, seatAna).Spec.Sandbox.Env = []v1alpha1.SeatEnvVar{{Name: "JIRA_API_TOKEN",
 					ValueFrom: v1alpha1.SeatCredentialSource{Provisioned: v1alpha1.ProvisionedCredential{
-						Vendor: v1alpha1.ProvisionedScaleway, Field: v1alpha1.ProvisionedSecretKey,
+						Vendor: v1alpha1.ProvisionedAtlassian, Field: v1alpha1.ProvisionedToken,
 					}}}}
 			},
 			want:   []reportedFinding{{KindSeat, seatAna, "spec.sandbox.env[0].valueFrom", v1alpha1.ReasonNoProvisioner}},
-			writes: "SCW_SECRET_KEY: ${SCALEWAY_SECRET_KEY_ANA}",
+			writes: "JIRA_API_TOKEN: ${ATLASSIAN_TOKEN_ANA}",
 		},
 		{
 			// Jira and Confluence on Cloud name a person by account id: the

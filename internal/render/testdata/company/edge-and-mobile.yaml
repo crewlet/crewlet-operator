@@ -11,19 +11,11 @@ integrations:
       - eu-west-1
       - us-east-1
       slug: orbit
-  digitalocean:
-    enabled: true
-    provisioning:
-      team: Orbit Production
 mcp_servers:
 - name: aws
   shared: false
   transport: http
   url: https://aws-mcp.eu-west-1.api.aws/mcp
-- name: digitalocean
-  shared: false
-  transport: http
-  url: https://mcp.digitalocean.com/mcp
 name: Orbit
 providers:
   llm:
@@ -45,7 +37,7 @@ roles:
 - goal: Build and release the mobile app.
   handle: mobile
   integrations:
-    digitalocean:
+    aws:
       enabled: false
   kind: agent
   name: mobile
@@ -56,8 +48,6 @@ roles:
   handle: reviewer
   integrations:
     aws:
-      enabled: true
-    digitalocean:
       enabled: true
   kind: agent
   name: reviewer
@@ -70,9 +60,6 @@ roles:
     aws:
       enabled: true
       level: operate
-    digitalocean:
-      enabled: true
-      level: administer
   kind: agent
   name: sre
   placement:

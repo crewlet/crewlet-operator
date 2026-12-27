@@ -1841,76 +1841,6 @@ _Appears in:_
 | `idleSeconds` _integer_ | idleSeconds ends a dictation that sent no audio for this long, from 1<br />to 300, and no longer than sessionSeconds. Unset is 15, so a<br />sessionSeconds under 15 needs an idleSeconds too. Crewlet's<br />dictation.idle_seconds. |  | Maximum: 300 <br />Minimum: 1 <br />Optional: \{\} <br /> |
 
 
-#### DigitalOceanIntegration
-
-
-
-DigitalOceanIntegration connects a company's DigitalOcean team, in which each
-agent Seat whose spec.integrations.digitalocean is enabled has its own
-personal access token. DigitalOcean lets no API create a token, so a person
-creates each one in the control panel and pastes it on the dashboard, and the
-engine proves its scopes against the seat's level, seals it, and revokes it
-itself when the seat is turned off or its token replaced. It maps onto
-Crewlet's integrations.digitalocean, so the Integration's provisioning is
-Engine and it holds no agent's credential. DigitalOcean delivers nothing to
-the engine: the Integration has no webhook.
-
-
-
-_Appears in:_
-- [IntegrationSpec](#integrationspec)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `team` _string_ | team is the team the tokens act in, by its name as the control panel's<br />team menu shows it, on one line with no leading or trailing space.<br />Crewlet's `provisioning.team`. |  | MaxLength: 255 <br />MinLength: 1 <br />Pattern: `^[^\s$]([^\r\n\t$]*[^\s$])?$` <br />Required: \{\} <br /> |
-| `atlasTokenSecretRef` _[SecretKeyReference](#secretkeyreference)_ | atlasTokenSecretRef is the Secret key holding a personal access token<br />made for the company's atlas alone, with read scopes only, which the<br />engine reads the team's Droplets, clusters, databases, load balancers,<br />domains, apps and buckets with. The engine refuses a token it proves<br />able to change anything and any seat's own token. Unset reads nothing<br />at DigitalOcean for the atlas. Crewlet's `atlas.token`, a credential<br />position. |  | Optional: \{\} <br /> |
-
-
-#### DigitalOceanLevel
-
-_Underlying type:_ _string_
-
-DigitalOceanLevel is what a seat's DigitalOcean token may do in the
-company's team, a fixed set of DigitalOcean's custom scopes. It maps onto
-Crewlet's level (Read `read`, Operate `operate`, Administer `administer`),
-least access first. Administer adds access that can outlive the token
-(cluster credentials, database passwords, consoles), so the engine asks for
-a fresh step-up before granting it.
-
-_Validation:_
-- Enum: [Read Operate Administer]
-
-_Appears in:_
-- [DigitalOceanSeatIntegration](#digitaloceanseatintegration)
-
-| Field | Description |
-| --- | --- |
-| `Read` |  |
-| `Operate` |  |
-| `Administer` |  |
-
-
-#### DigitalOceanSeatIntegration
-
-
-
-DigitalOceanSeatIntegration is a seat's own personal access token on
-DigitalOcean. It maps onto Crewlet's role integrations.digitalocean and
-needs the company's DigitalOcean Integration. A person creates the token in
-DigitalOcean's control panel and pastes it on the dashboard; the engine
-proves its scopes against the seat's level and seals it.
-
-
-
-_Appears in:_
-- [SeatIntegrations](#seatintegrations)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `enabled` _boolean_ | enabled is whether the seat has its own DigitalOcean token. False clears<br />its sealed token at once and revokes it at DigitalOcean. Crewlet's<br />`enabled`. |  | Required: \{\} <br /> |
-| `level` _[DigitalOceanLevel](#digitaloceanlevel)_ | level is the set of scopes the token must hold. Unset is Read.<br />Crewlet's `level`. |  | Enum: [Read Operate Administer] <br />Optional: \{\} <br /> |
-
-
 #### EngineBackupOffsite
 
 
@@ -3391,8 +3321,7 @@ _Appears in:_
 
 
 Integration connects a company to a vendor (Slack, GitHub, GitLab,
-Jira, Confluence, DigitalOcean,
-Scaleway, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
+Jira, Confluence, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
 vendor's webhooks, and, where the engine creates the seats' accounts,
 signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
 as its own Slack app or its GitLab token, are on the Seat.
@@ -3443,10 +3372,8 @@ comes from a Secret its Seat references; the Integration then holds no
 administrator credential. Under Engine the engine creates them, from the
 administrator credential the vendor member references, and seats name the
 credentials it mints as provisioned values. The engine can create accounts
-at GitLab, Scaleway, Google Cloud and Atlassian, holds each
-DigitalOcean seat's personal access token, which a person pastes, and makes
-each AWS seat's IAM role, whose session it issues at use; DigitalOcean,
-Scaleway, AWS, Google Cloud and Atlassian are always
+at GitLab, Google Cloud and Atlassian, and makes each AWS seat's IAM role,
+whose session it issues at use; AWS, Google Cloud and Atlassian are always
 provisioned by the engine, and Slack, GitHub, Jira, Confluence, Google
 Analytics, Google Ads, Search Console, Google Play, AdMob and AdSense never
 are (the engine mints no credential there; a seat of a Google growth product
@@ -3470,8 +3397,6 @@ _Appears in:_
 | `gitlab` _[GitLabIntegration](#gitlabintegration)_ | gitlab connects GitLab. |  | Optional: \{\} <br /> |
 | `jira` _[JiraIntegration](#jiraintegration)_ | jira connects Jira. |  | Optional: \{\} <br /> |
 | `confluence` _[ConfluenceIntegration](#confluenceintegration)_ | confluence connects Confluence. |  | Optional: \{\} <br /> |
-| `digitalocean` _[DigitalOceanIntegration](#digitaloceanintegration)_ | digitalocean connects a DigitalOcean team. |  | Optional: \{\} <br /> |
-| `scaleway` _[ScalewayIntegration](#scalewayintegration)_ | scaleway connects a Scaleway Organization. |  | Optional: \{\} <br /> |
 | `aws` _[AWSIntegration](#awsintegration)_ | aws connects an AWS account. |  | Optional: \{\} <br /> |
 | `googleCloud` _[GoogleCloudIntegration](#googlecloudintegration)_ | googleCloud connects a company's Google Cloud. |  | Optional: \{\} <br /> |
 | `googleAnalytics` _[GoogleAnalyticsIntegration](#googleanalyticsintegration)_ | googleAnalytics connects a company's Google Analytics 4 properties.<br />An empty block, \{\}, connects every property an agent's identity is<br />added to. |  | Optional: \{\} <br /> |
@@ -3502,7 +3427,7 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Accepted (the Company exists and has no other<br />Integration for the vendor), ResolvedRefs (every Secret key exists),<br />Applied (the integration is in the revision the engine runs) and<br />Healthy (the engine's own check of the vendor passes). |  | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `observedGeneration` _integer_ | observedGeneration is the metadata.generation this status describes. |  | Minimum: 1 <br />Optional: \{\} <br /> |
-| `webhookURL` _string_ | webhookURL is the company-wide URL the vendor delivers webhooks to,<br />when the company is exposed and the vendor has one:<br /><publicBaseURL>/webhooks/<vendor> for GitHub, GitLab, Jira and<br />Confluence (a Data Center instance's; Confluence Cloud delivers to<br /><webhookURL>/<event>, a hook the engine registers per event).<br />Slack, DigitalOcean, Scaleway, AWS,<br />Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,<br />AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads and Atlassian have<br />none; Slack's and<br />GitHub's per-seat URLs are in each Seat's status. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `webhookURL` _string_ | webhookURL is the company-wide URL the vendor delivers webhooks to,<br />when the company is exposed and the vendor has one:<br /><publicBaseURL>/webhooks/<vendor> for GitHub, GitLab, Jira and<br />Confluence (a Data Center instance's; Confluence Cloud delivers to<br /><webhookURL>/<event>, a hook the engine registers per event).<br />Slack, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,<br />AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads and Atlassian have<br />none; Slack's and<br />GitHub's per-seat URLs are in each Seat's status. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
 
 #### IssueReportsSettings
@@ -4179,8 +4104,8 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `kind` _[SeatCredentialKind](#seatcredentialkind)_ | kind is the integration whose seat credential the server reads.<br />Crewlet's `kind`. |  | Enum: [Atlassian DigitalOcean GitHub GitLab GoogleCloud Scaleway Slack] <br />Required: \{\} <br /> |
-| `field` _[SeatCredentialField](#seatcredentialfield)_ | field is which of the account's credentials: an Atlassian account's<br />Token or Email, a Scaleway key's SecretKey or AccessKey. Unset is the<br />integration's credential itself, an Atlassian account's Token or a<br />Scaleway key's SecretKey. Crewlet's `field`. |  | Enum: [Token Email SecretKey AccessKey] <br />Optional: \{\} <br /> |
+| `kind` _[SeatCredentialKind](#seatcredentialkind)_ | kind is the integration whose seat credential the server reads.<br />Crewlet's `kind`. |  | Enum: [Atlassian GitHub GitLab GoogleCloud Slack] <br />Required: \{\} <br /> |
+| `field` _[SeatCredentialField](#seatcredentialfield)_ | field is which of the account's credentials: an Atlassian account's<br />Token or Email. Unset is the integration's credential itself, an<br />Atlassian account's Token. Crewlet's `field`. |  | Enum: [Token Email] <br />Optional: \{\} <br /> |
 | `key` _string_ | key is the variable (Stdio) or header (HTTP) the server reads it<br />under, which the server's transport decides. Crewlet's `key`. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9!#$%&'*+.^_\|~-]+$` <br />Required: \{\} <br /> |
 | `prefix` _string_ | prefix is text the value follows, such as "Bearer " for an<br />Authorization header. Crewlet's `prefix`. |  | MaxLength: 32 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
@@ -4952,12 +4877,10 @@ _Appears in:_
 
 
 ProvisionedCredential is one of a seat's credentials the engine mints: an
-Integration with provisioning Engine (GitLab, Scaleway, Atlassian) makes the
-seat's account at the vendor, mints the account's credential, and seals it in
-the engine's own secret store under a name the engine gives it for the seat,
-`<VENDOR>_<FIELD>_<HANDLE>`, such as GITLAB_TOKEN_ANA. At DigitalOcean a
-person makes the seat's personal access token and pastes it; the engine
-checks it and seals it under the same kind of name. The engine hands it to
+Integration with provisioning Engine (GitLab, Atlassian) makes the seat's
+account at the vendor, mints the account's credential, and seals it in the
+engine's own secret store under a name the engine gives it for the seat,
+`<VENDOR>_<FIELD>_<HANDLE>`, such as GITLAB_TOKEN_ANA. The engine hands it to
 the vendor's tool server itself; naming it here hands it to the seat's
 executor runs too, such as the GitLab token git uses in the seat's box.
 Nothing but the engine ever writes that store entry: the operator pushes no
@@ -4970,8 +4893,8 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `vendor` _[ProvisionedVendor](#provisionedvendor)_ | vendor is the vendor whose account the credential is of. |  | Enum: [GitLab DigitalOcean Scaleway Atlassian] <br />Required: \{\} <br /> |
-| `field` _[ProvisionedField](#provisionedfield)_ | field is which of the account's credentials. |  | Enum: [Token Email SecretKey AccessKey] <br />Required: \{\} <br /> |
+| `vendor` _[ProvisionedVendor](#provisionedvendor)_ | vendor is the vendor whose account the credential is of. |  | Enum: [GitLab Atlassian] <br />Required: \{\} <br /> |
+| `field` _[ProvisionedField](#provisionedfield)_ | field is which of the account's credentials. |  | Enum: [Token Email] <br />Required: \{\} <br /> |
 
 
 #### ProvisionedField
@@ -4980,10 +4903,10 @@ _Underlying type:_ _string_
 
 ProvisionedField is one credential the engine mints for a seat's account at
 a vendor. It maps onto the field in the engine's own name for it (Token is
-`TOKEN`, Email `EMAIL`, SecretKey `SECRET_KEY`, AccessKey `ACCESS_KEY`).
+`TOKEN`, Email `EMAIL`).
 
 _Validation:_
-- Enum: [Token Email SecretKey AccessKey]
+- Enum: [Token Email]
 
 _Appears in:_
 - [ProvisionedCredential](#provisionedcredential)
@@ -4992,8 +4915,6 @@ _Appears in:_
 | --- | --- |
 | `Token` |  |
 | `Email` |  |
-| `SecretKey` | SecretKey is an API key's secret, and AccessKey the identifier that<br />names it: Scaleway's scw CLI reads both.<br /> |
-| `AccessKey` |  |
 
 
 #### ProvisionedVendor
@@ -5003,10 +4924,10 @@ _Underlying type:_ _string_
 ProvisionedVendor is a vendor whose seat accounts the engine creates, under
 an Integration with provisioning Engine. It maps onto the vendor's name in
 the engine's own name for a credential it mints (GitLab is `gitlab`,
-DigitalOcean `digitalocean`, Scaleway `scaleway`, Atlassian `atlassian`).
+Atlassian `atlassian`).
 
 _Validation:_
-- Enum: [GitLab DigitalOcean Scaleway Atlassian]
+- Enum: [GitLab Atlassian]
 
 _Appears in:_
 - [ProvisionedCredential](#provisionedcredential)
@@ -5014,8 +4935,6 @@ _Appears in:_
 | Field | Description |
 | --- | --- |
 | `GitLab` |  |
-| `DigitalOcean` |  |
-| `Scaleway` |  |
 | `Atlassian` |  |
 
 
@@ -5236,84 +5155,6 @@ _Appears in:_
 | `optionalKeys` _string array_ | optionalKeys names variables of env, and paths of files, whose value<br />may go missing. A seat's executor run starts without a value that does<br />not resolve, a Secret that does not exist, holds no such key or holds<br />an empty value, whether or not it is listed here: the run is the<br />seat's turn itself, and refusing it would fail every message the seat<br />could answer meanwhile. Unlisted, the engine logs each such value as a<br />gap of the run (sandbox_env_unresolved), and the operator reports an<br />empty one on the object that gives it; listed, the variable is left<br />out of the run and the file is not written, quietly, as an absence<br />that is expected. A missing Secret or key under one is then no failure<br />of the object's references and holds nothing back. Under the Enforce<br />policy the operator also takes the value it pushed for it out of the<br />engine's secret store, and has the engine read the store again whether<br />or not the document can be applied, so no run starts with a deleted<br />Secret's value, but in a revision the engine runs that reads the key as<br />required (one from before the key was listed) or whose reading the<br />operator does not know (another document somebody else activated),<br />which keeps the value until the next document runs, and that one is<br />activated once with it and at once again without it; a Secret key that<br />is also read where it is required holds the document while it is<br />missing, and keeps the value it had in a revision the engine runs that<br />requires it too until the document applies. A later step's variable of<br />the same name wins over this one's, and the Seat's spec.sandbox.env<br />over every step's, and the list beside the value that wins is the one<br />that counts for it; a file is the step's own. Crewlet's<br />`optional_keys`. |  | MaxItems: 48 <br />items:MaxLength: 1024 <br />items:MinLength: 1 <br />Optional: \{\} <br /> |
 | `brief` _string_ | brief tells the executor's harness what this step made true about its<br />box. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `timeoutSeconds` _integer_ | timeoutSeconds caps each command of the step. |  | Minimum: 1 <br />Optional: \{\} <br /> |
-
-
-#### ScalewayIntegration
-
-
-
-ScalewayIntegration connects a company's Scaleway Organization, in which the
-engine makes one IAM application, with one policy at that seat's level on
-its projects and its own API key, for each agent Seat whose
-spec.integrations.scaleway is enabled, through the provisioner key. It maps
-onto Crewlet's integrations.scaleway, so the Integration's provisioning is
-Engine. Scaleway delivers nothing to the engine: the Integration has no
-webhook.
-
-The provisioner key can mint keys for, and grant anything to, any
-application in the Organization: an API key has no attribute naming its
-application, so no Scaleway condition can keep it to the agents'. Give it a
-short expiry and rotate it.
-
-
-
-_Appears in:_
-- [IntegrationSpec](#integrationspec)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `organizationID` _string_ | organizationID is the Organization the agents' applications are made<br />in, from the Organization settings. Crewlet's<br />`provisioning.organization_id`. |  | MaxLength: 36 <br />MinLength: 36 <br />Pattern: `^[0-9a-f]\{8\}-[0-9a-f]\{4\}-[0-9a-f]\{4\}-[0-9a-f]\{4\}-[0-9a-f]\{12\}$` <br />Required: \{\} <br /> |
-| `accessKey` _string_ | accessKey is the provisioner API key's access key, which names the key<br />and grants nothing alone. Crewlet's `provisioning.access_key`. |  | MaxLength: 20 <br />MinLength: 20 <br />Pattern: `^SCW[A-Z0-9]\{17\}$` <br />Required: \{\} <br /> |
-| `secretKeySecretRef` _[SecretKeyReference](#secretkeyreference)_ | secretKeySecretRef is the Secret key holding the provisioner key's<br />secret: an API key of an IAM application holding IAMApplicationManager,<br />IAMPolicyManager and ProjectReadOnly on the Organization. Crewlet's<br />`provisioning.secret_key`, a credential position. |  | Required: \{\} <br /> |
-| `atlas` _boolean_ | atlas has the engine make one more IAM application, named for the<br />atlas, with read-only permission sets on every project and its own<br />API key, and read the Organization's servers, clusters, databases,<br />load balancers, bucket names, DNS zones, containers and functions<br />under it. Unset is false; false deletes the application, its policy<br />and its key. The engine seals that key itself, so there is no Secret<br />to reference. Crewlet's `atlas`. |  | Optional: \{\} <br /> |
-
-
-#### ScalewayLevel
-
-_Underlying type:_ _string_
-
-ScalewayLevel is what a seat's Scaleway policy grants on its projects. It
-maps onto Crewlet's level (Read `read`, Operate `operate`, Administer
-`administer`), least access first. Read reads servers, storage, networks,
-DNS and databases, and the audit trail; Operate adds restarting servers and
-changing firewalls, IPs, load balancers and private networks; Administer
-adds creating and changing servers, disks, databases, Kubernetes and the
-registry, which can leave access behind in them, and granting it needs a
-fresh sign-in on the dashboard.
-
-_Validation:_
-- Enum: [Read Operate Administer]
-
-_Appears in:_
-- [ScalewaySeatIntegration](#scalewayseatintegration)
-
-| Field | Description |
-| --- | --- |
-| `Read` |  |
-| `Operate` |  |
-| `Administer` |  |
-
-
-#### ScalewaySeatIntegration
-
-
-
-ScalewaySeatIntegration is a seat's own IAM application on Scaleway. It maps
-onto Crewlet's role integrations.scaleway and needs the company's Scaleway
-Integration, under which the engine makes the application with one policy
-granting the seat's level on its projects, mints its API key and replaces
-the key before it expires.
-
-
-
-_Appears in:_
-- [SeatIntegrations](#seatintegrations)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `enabled` _boolean_ | enabled is whether the seat has its own Scaleway application. False<br />deletes its keys, its policy and the application; true again makes new<br />ones. Crewlet's `enabled`. |  | Required: \{\} <br /> |
-| `level` _[ScalewayLevel](#scalewaylevel)_ | level is what the seat's policy grants on its projects. Unset is Read.<br />Crewlet's `level`. |  | Enum: [Read Operate Administer] <br />Optional: \{\} <br /> |
-| `projects` _string array_ | projects are the Scaleway project IDs the seat's policy grants its<br />level on, each a project of the Organization: the engine reports one<br />it does not have. Required while the seat is on. Crewlet's `projects`. |  | MaxItems: 128 <br />items:MaxLength: 36 <br />items:MinLength: 36 <br />items:Pattern: `^[0-9a-f]\{8\}-[0-9a-f]\{4\}-[0-9a-f]\{4\}-[0-9a-f]\{4\}-[0-9a-f]\{12\}$` <br />Optional: \{\} <br /> |
 
 
 #### Schedule
@@ -5589,13 +5430,11 @@ _Appears in:_
 _Underlying type:_ _string_
 
 SeatCredentialField is which of a seat's credentials at an integration whose
-account holds two: an Atlassian account's Token or Email, a Scaleway API
-key's SecretKey or AccessKey. It maps onto Crewlet's seat_credentials[].field
-(Token `TOKEN`, Email `EMAIL`, SecretKey `SECRET_KEY`, AccessKey
-`ACCESS_KEY`).
+account holds two: an Atlassian account's Token or Email. It maps onto
+Crewlet's seat_credentials[].field (Token `TOKEN`, Email `EMAIL`).
 
 _Validation:_
-- Enum: [Token Email SecretKey AccessKey]
+- Enum: [Token Email]
 
 _Appears in:_
 - [MCPSeatCredential](#mcpseatcredential)
@@ -5604,8 +5443,6 @@ _Appears in:_
 | --- | --- |
 | `Token` |  |
 | `Email` |  |
-| `SecretKey` |  |
-| `AccessKey` |  |
 
 
 #### SeatCredentialKind
@@ -5614,12 +5451,11 @@ _Underlying type:_ _string_
 
 SeatCredentialKind is an integration whose per-seat credential a tool
 server can read. It maps onto Crewlet's seat_credentials[].kind (Atlassian
-is `atlassian`, DigitalOcean `digitalocean`,
-GitHub `github`, GitLab `gitlab`, GoogleCloud
-`google_cloud`, Scaleway `scaleway`, Slack `slack`).
+is `atlassian`, GitHub `github`, GitLab `gitlab`, GoogleCloud
+`google_cloud`, Slack `slack`).
 
 _Validation:_
-- Enum: [Atlassian DigitalOcean GitHub GitLab GoogleCloud Scaleway Slack]
+- Enum: [Atlassian GitHub GitLab GoogleCloud Slack]
 
 _Appears in:_
 - [MCPSeatCredential](#mcpseatcredential)
@@ -5627,11 +5463,9 @@ _Appears in:_
 | Field | Description |
 | --- | --- |
 | `Atlassian` |  |
-| `DigitalOcean` |  |
 | `GitHub` |  |
 | `GitLab` |  |
 | `GoogleCloud` |  |
-| `Scaleway` |  |
 | `Slack` |  |
 
 
@@ -5699,8 +5533,6 @@ _Appears in:_
 | `gitlab` _[GitLabSeatIntegration](#gitlabseatintegration)_ | gitlab is the seat's account and access on GitLab. |  | Optional: \{\} <br /> |
 | `jira` _[JiraSeatIntegration](#jiraseatintegration)_ | jira is the seat's access on Jira. |  | Optional: \{\} <br /> |
 | `confluence` _[ConfluenceSeatIntegration](#confluenceseatintegration)_ | confluence is the seat's access on Confluence. |  | Optional: \{\} <br /> |
-| `digitalocean` _[DigitalOceanSeatIntegration](#digitaloceanseatintegration)_ | digitalocean is the seat's own personal access token on DigitalOcean. |  | Optional: \{\} <br /> |
-| `scaleway` _[ScalewaySeatIntegration](#scalewayseatintegration)_ | scaleway is the seat's own IAM application on Scaleway. |  | Optional: \{\} <br /> |
 | `aws` _[AWSSeatIntegration](#awsseatintegration)_ | aws is the seat's own IAM role on AWS. |  | Optional: \{\} <br /> |
 | `googleCloud` _[GoogleCloudSeatIntegration](#googlecloudseatintegration)_ | googleCloud is the seat's own service account on Google Cloud. |  | Optional: \{\} <br /> |
 | `googleAnalytics` _[GoogleAnalyticsSeatIntegration](#googleanalyticsseatintegration)_ | googleAnalytics is the seat's access to Google Analytics 4 properties. |  | Optional: \{\} <br /> |
@@ -6034,7 +5866,7 @@ _Appears in:_
 | `manages` _[ManagedReference](#managedreference) array_ | manages names the seats and units this seat manages; a unit stands<br />for every seat in it and below it. Crewlet's `manages`, which names a<br />Seat by its handle and a Unit by its metadata.name, the Unit's key; a<br />key that is also a seat's handle reads as the seat, so a Unit named so<br />is refused here as a Conflict. |  | MaxItems: 64 <br />Optional: \{\} <br /> |
 | `tokenBudget` _[TokenBudget](#tokenbudget)_ | tokenBudget caps the tokens this seat may spend per window, on top of<br />the Company's caps. Crewlet refuses a window below<br />turn_engine.executor_min_budget_tokens (Crewlet's default unless the<br />Company's spec.engineConfig sets turn_engine) on an Agent seat: an<br />executor launch needs that much of the window left, so the seat would<br />never launch one. The refusal comes from the engine's dry run, Invalid<br />on the Seat. Crewlet's `token_budget`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `llm` _[SeatLLM](#seatllm)_ | llm is the model providers the seat runs on. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-| `mcp` _[MCPCredentials](#mcpcredentials) array_ | mcp are the seat's own tool-server credentials, which make it act as<br />itself on each server, and its own settings, such as the channel cache<br />of slack-mcp-server, which no other seat may share. They are merged<br />over its unit's, per variable. One entry per server, keyed by its<br />name. A credential of a vendor the engine provisions for the company<br />(GitLab under provisioning Engine, Scaleway, Google Cloud,<br />an Atlassian organization) is never given here: the engine hands the seat's own to that vendor's server itself, and refuses<br />one given here, which the engine's dry run reports as Invalid on the<br />Seat. A credential given here is the seat's alone: Crewlet refuses a<br />Secret key another seat or an Integration names too. An entry holds<br />values for a server that reaches the seat (the MCPServer's access) and<br />grants nothing: one for a server that does not reach it is refused the<br />same way, unless the server is named github, gitlab,<br />atlassian, jira or confluence, which Crewlet reads itself. Crewlet's<br />`mcp_env`, a credential position. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
+| `mcp` _[MCPCredentials](#mcpcredentials) array_ | mcp are the seat's own tool-server credentials, which make it act as<br />itself on each server, and its own settings, such as the channel cache<br />of slack-mcp-server, which no other seat may share. They are merged<br />over its unit's, per variable. One entry per server, keyed by its<br />name. A credential of a vendor the engine provisions for the company<br />(GitLab under provisioning Engine, Google Cloud, an Atlassian<br />organization) is never given here: the engine hands the seat's own to<br />that vendor's server itself, and refuses one given here, which the engine's dry run reports as Invalid on the<br />Seat. A credential given here is the seat's alone: Crewlet refuses a<br />Secret key another seat or an Integration names too. An entry holds<br />values for a server that reaches the seat (the MCPServer's access) and<br />grants nothing: one for a server that does not reach it is refused the<br />same way, unless the server is named github, gitlab,<br />atlassian, jira or confluence, which Crewlet reads itself. Crewlet's<br />`mcp_env`, a credential position. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 | `mcpLimits` _[MCPLimit](#mcplimit) array_ | mcpLimits narrow the tool servers granted to this seat: a server<br />turned off for it, a tool held at Approve or Blocked. One entry per<br />server, keyed by its name. They never widen a grant: the seat is held<br />to the strictest of its own limits, every enclosing unit's and the<br />MCPServer's own. Agent seats only. Crewlet's `mcp_limits`, which the<br />engine lets the seat's lead narrow and only an administrator lift. |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 | `sandbox` _[SeatSandbox](#seatsandbox)_ | sandbox is the seat's own settings for its executor's box, which runs<br />whether or not it is set. Unset takes the Company's spec.sandbox alone.<br />Agent seats only. Crewlet's `sandbox`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `placement` _[SeatPlacement](#seatplacement)_ | placement is where the seat runs. Unset runs it in the Company's<br />spec.topology.defaultSeatPool. |  | Optional: \{\} <br /> |
@@ -6128,7 +5960,6 @@ _Appears in:_
 - [AppleAdsConnection](#appleadsconnection)
 - [AtlassianIntegration](#atlassianintegration)
 - [ConfluenceIntegration](#confluenceintegration)
-- [DigitalOceanIntegration](#digitaloceanintegration)
 - [GitHubIntegration](#githubintegration)
 - [GitLabEngineProvisioning](#gitlabengineprovisioning)
 - [GitLabIntegration](#gitlabintegration)
@@ -6137,7 +5968,6 @@ _Appears in:_
 - [HarnessAuth](#harnessauth)
 - [JiraIntegration](#jiraintegration)
 - [MetaAdsIntegration](#metaadsintegration)
-- [ScalewayIntegration](#scalewayintegration)
 - [SeatCredentialSource](#seatcredentialsource)
 - [SecretValueSource](#secretvaluesource)
 

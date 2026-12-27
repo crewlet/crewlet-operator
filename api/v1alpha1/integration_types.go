@@ -439,84 +439,6 @@ type ConfluenceIntegration struct {
 	WebhookTokenSecretRef SecretKeyReference `json:"webhookTokenSecretRef,omitzero"`
 }
 
-// DigitalOceanIntegration connects a company's DigitalOcean team, in which each
-// agent Seat whose spec.integrations.digitalocean is enabled has its own
-// personal access token. DigitalOcean lets no API create a token, so a person
-// creates each one in the control panel and pastes it on the dashboard, and the
-// engine proves its scopes against the seat's level, seals it, and revokes it
-// itself when the seat is turned off or its token replaced. It maps onto
-// Crewlet's integrations.digitalocean, so the Integration's provisioning is
-// Engine and it holds no agent's credential. DigitalOcean delivers nothing to
-// the engine: the Integration has no webhook.
-type DigitalOceanIntegration struct {
-	// team is the team the tokens act in, by its name as the control panel's
-	// team menu shows it, on one line with no leading or trailing space.
-	// Crewlet's `provisioning.team`.
-	// +required
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=255
-	// +kubebuilder:validation:Pattern=`^[^\s$]([^\r\n\t$]*[^\s$])?$`
-	Team string `json:"team,omitempty"`
-
-	// atlasTokenSecretRef is the Secret key holding a personal access token
-	// made for the company's atlas alone, with read scopes only, which the
-	// engine reads the team's Droplets, clusters, databases, load balancers,
-	// domains, apps and buckets with. The engine refuses a token it proves
-	// able to change anything and any seat's own token. Unset reads nothing
-	// at DigitalOcean for the atlas. Crewlet's `atlas.token`, a credential
-	// position.
-	// +optional
-	AtlasTokenSecretRef SecretKeyReference `json:"atlasTokenSecretRef,omitzero"`
-}
-
-// ScalewayIntegration connects a company's Scaleway Organization, in which the
-// engine makes one IAM application, with one policy at that seat's level on
-// its projects and its own API key, for each agent Seat whose
-// spec.integrations.scaleway is enabled, through the provisioner key. It maps
-// onto Crewlet's integrations.scaleway, so the Integration's provisioning is
-// Engine. Scaleway delivers nothing to the engine: the Integration has no
-// webhook.
-//
-// The provisioner key can mint keys for, and grant anything to, any
-// application in the Organization: an API key has no attribute naming its
-// application, so no Scaleway condition can keep it to the agents'. Give it a
-// short expiry and rotate it.
-type ScalewayIntegration struct {
-	// organizationID is the Organization the agents' applications are made
-	// in, from the Organization settings. Crewlet's
-	// `provisioning.organization_id`.
-	// +required
-	// +kubebuilder:validation:MinLength=36
-	// +kubebuilder:validation:MaxLength=36
-	// +kubebuilder:validation:Pattern=`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`
-	OrganizationID string `json:"organizationID,omitempty"`
-
-	// accessKey is the provisioner API key's access key, which names the key
-	// and grants nothing alone. Crewlet's `provisioning.access_key`.
-	// +required
-	// +kubebuilder:validation:MinLength=20
-	// +kubebuilder:validation:MaxLength=20
-	// +kubebuilder:validation:Pattern=`^SCW[A-Z0-9]{17}$`
-	AccessKey string `json:"accessKey,omitempty"`
-
-	// secretKeySecretRef is the Secret key holding the provisioner key's
-	// secret: an API key of an IAM application holding IAMApplicationManager,
-	// IAMPolicyManager and ProjectReadOnly on the Organization. Crewlet's
-	// `provisioning.secret_key`, a credential position.
-	// +required
-	SecretKeySecretRef SecretKeyReference `json:"secretKeySecretRef,omitzero"`
-
-	// atlas has the engine make one more IAM application, named for the
-	// atlas, with read-only permission sets on every project and its own
-	// API key, and read the Organization's servers, clusters, databases,
-	// load balancers, bucket names, DNS zones, containers and functions
-	// under it. Unset is false; false deletes the application, its policy
-	// and its key. The engine seals that key itself, so there is no Secret
-	// to reference. Crewlet's `atlas`.
-	// +optional
-	Atlas *bool `json:"atlas,omitempty"`
-}
-
 // AWSIntegration connects a company's AWS account, in which the engine gives
 // each agent Seat whose spec.integrations.aws is enabled its own IAM role, at
 // that seat's level, through the provisioner role of one CloudFormation stack
@@ -1352,10 +1274,8 @@ type AtlassianIntegration struct {
 // administrator credential. Under Engine the engine creates them, from the
 // administrator credential the vendor member references, and seats name the
 // credentials it mints as provisioned values. The engine can create accounts
-// at GitLab, Scaleway, Google Cloud and Atlassian, holds each
-// DigitalOcean seat's personal access token, which a person pastes, and makes
-// each AWS seat's IAM role, whose session it issues at use; DigitalOcean,
-// Scaleway, AWS, Google Cloud and Atlassian are always
+// at GitLab, Google Cloud and Atlassian, and makes each AWS seat's IAM role,
+// whose session it issues at use; AWS, Google Cloud and Atlassian are always
 // provisioned by the engine, and Slack, GitHub, Jira, Confluence, Google
 // Analytics, Google Ads, Search Console, Google Play, AdMob and AdSense never
 // are (the engine mints no credential there; a seat of a Google growth product
@@ -1364,10 +1284,10 @@ type AtlassianIntegration struct {
 // Connect, Apple Ads and Meta Ads are neither: the engine makes every call
 // itself and mints no seat credential there (an App Store Connect agent signs
 // with its own key, which a person hands in on the engine's dashboard).
-// +kubebuilder:validation:XValidation:rule="[has(self.slack), has(self.github), has(self.gitlab), has(self.jira), has(self.confluence), has(self.digitalocean), has(self.scaleway), has(self.aws), has(self.googleCloud), has(self.googleAnalytics), has(self.googleAds), has(self.searchConsole), has(self.googlePlay), has(self.admob), has(self.adsense), has(self.appStoreConnect), has(self.appleAds), has(self.metaAds), has(self.atlassian)].filter(x, x).size() == 1",message="exactly one vendor (slack, github, gitlab, jira, confluence, digitalocean, scaleway, aws, googleCloud, googleAnalytics, googleAds, searchConsole, googlePlay, admob, adsense, appStoreConnect, appleAds, metaAds or atlassian) must be set"
-// +kubebuilder:validation:XValidation:rule="has(self.slack) == has(oldSelf.slack) && has(self.github) == has(oldSelf.github) && has(self.gitlab) == has(oldSelf.gitlab) && has(self.jira) == has(oldSelf.jira) && has(self.confluence) == has(oldSelf.confluence) && has(self.digitalocean) == has(oldSelf.digitalocean) && has(self.scaleway) == has(oldSelf.scaleway) && has(self.aws) == has(oldSelf.aws) && has(self.googleCloud) == has(oldSelf.googleCloud) && has(self.googleAnalytics) == has(oldSelf.googleAnalytics) && has(self.googleAds) == has(oldSelf.googleAds) && has(self.searchConsole) == has(oldSelf.searchConsole) && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob) == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense) && has(self.appStoreConnect) == has(oldSelf.appStoreConnect) && has(self.appleAds) == has(oldSelf.appleAds) && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian)",message="an Integration's vendor cannot change; create another Integration"
-// +kubebuilder:validation:XValidation:rule="!has(self.provisioning) || self.provisioning != 'Engine' || has(self.gitlab) || has(self.digitalocean) || has(self.scaleway) || has(self.aws) || has(self.googleCloud) || has(self.atlassian)",message="provisioning Engine applies to gitlab, digitalocean, scaleway, aws, googleCloud and atlassian: the engine creates no account and mints no credential at Slack, GitHub, Jira, Confluence, Google Analytics, Google Ads, Search Console, Google Play, AdMob or AdSense, and gives no seat one at App Store Connect, Apple Ads or Meta Ads, where it makes every call itself"
-// +kubebuilder:validation:XValidation:rule="!(has(self.digitalocean) || has(self.scaleway) || has(self.aws) || has(self.googleCloud) || has(self.atlassian)) || (has(self.provisioning) && self.provisioning == 'Engine')",message="digitalocean, scaleway, aws, googleCloud and atlassian need provisioning Engine: the engine holds each seat's credential, which it mints with the credential they reference, at DigitalOcean seals from the token a person pastes, and at AWS and Google Cloud issues at use"
+// +kubebuilder:validation:XValidation:rule="[has(self.slack), has(self.github), has(self.gitlab), has(self.jira), has(self.confluence), has(self.aws), has(self.googleCloud), has(self.googleAnalytics), has(self.googleAds), has(self.searchConsole), has(self.googlePlay), has(self.admob), has(self.adsense), has(self.appStoreConnect), has(self.appleAds), has(self.metaAds), has(self.atlassian)].filter(x, x).size() == 1",message="exactly one vendor (slack, github, gitlab, jira, confluence, aws, googleCloud, googleAnalytics, googleAds, searchConsole, googlePlay, admob, adsense, appStoreConnect, appleAds, metaAds or atlassian) must be set"
+// +kubebuilder:validation:XValidation:rule="has(self.slack) == has(oldSelf.slack) && has(self.github) == has(oldSelf.github) && has(self.gitlab) == has(oldSelf.gitlab) && has(self.jira) == has(oldSelf.jira) && has(self.confluence) == has(oldSelf.confluence) && has(self.aws) == has(oldSelf.aws) && has(self.googleCloud) == has(oldSelf.googleCloud) && has(self.googleAnalytics) == has(oldSelf.googleAnalytics) && has(self.googleAds) == has(oldSelf.googleAds) && has(self.searchConsole) == has(oldSelf.searchConsole) && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob) == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense) && has(self.appStoreConnect) == has(oldSelf.appStoreConnect) && has(self.appleAds) == has(oldSelf.appleAds) && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian)",message="an Integration's vendor cannot change; create another Integration"
+// +kubebuilder:validation:XValidation:rule="!has(self.provisioning) || self.provisioning != 'Engine' || has(self.gitlab) || has(self.aws) || has(self.googleCloud) || has(self.atlassian)",message="provisioning Engine applies to gitlab, aws, googleCloud and atlassian: the engine creates no account and mints no credential at Slack, GitHub, Jira, Confluence, Google Analytics, Google Ads, Search Console, Google Play, AdMob or AdSense, and gives no seat one at App Store Connect, Apple Ads or Meta Ads, where it makes every call itself"
+// +kubebuilder:validation:XValidation:rule="!(has(self.aws) || has(self.googleCloud) || has(self.atlassian)) || (has(self.provisioning) && self.provisioning == 'Engine')",message="aws, googleCloud and atlassian need provisioning Engine: the engine holds each seat's credential, which it mints with the credential they reference, and at AWS and Google Cloud issues at use"
 // +kubebuilder:validation:XValidation:rule="!has(self.gitlab) || has(self.gitlab.engineProvisioning) == (has(self.provisioning) && self.provisioning == 'Engine')",message="gitlab.engineProvisioning is required with provisioning Engine and not allowed otherwise: it holds the administrator token the engine creates the seats' accounts with"
 type IntegrationSpec struct {
 	// companyRef names the Company this integration belongs to. Immutable.
@@ -1399,14 +1319,6 @@ type IntegrationSpec struct {
 	// confluence connects Confluence.
 	// +optional
 	Confluence ConfluenceIntegration `json:"confluence,omitzero"`
-
-	// digitalocean connects a DigitalOcean team.
-	// +optional
-	DigitalOcean DigitalOceanIntegration `json:"digitalocean,omitzero"`
-
-	// scaleway connects a Scaleway Organization.
-	// +optional
-	Scaleway ScalewayIntegration `json:"scaleway,omitzero"`
 
 	// aws connects an AWS account.
 	// +optional
@@ -1490,8 +1402,7 @@ type IntegrationStatus struct {
 	// <publicBaseURL>/webhooks/<vendor> for GitHub, GitLab, Jira and
 	// Confluence (a Data Center instance's; Confluence Cloud delivers to
 	// <webhookURL>/<event>, a hook the engine registers per event).
-	// Slack, DigitalOcean, Scaleway, AWS,
-	// Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,
+	// Slack, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,
 	// AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads and Atlassian have
 	// none; Slack's and
 	// GitHub's per-seat URLs are in each Seat's status.
@@ -1502,8 +1413,7 @@ type IntegrationStatus struct {
 }
 
 // Integration connects a company to a vendor (Slack, GitHub, GitLab,
-// Jira, Confluence, DigitalOcean,
-// Scaleway, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
+// Jira, Confluence, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
 // vendor's webhooks, and, where the engine creates the seats' accounts,
 // signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
 // as its own Slack app or its GitLab token, are on the Seat.

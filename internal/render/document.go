@@ -185,8 +185,6 @@ type integrationsDoc struct {
 	GitLab               *gitlabDoc          `json:"gitlab,omitempty"`
 	Jira                 *jiraDoc            `json:"jira,omitempty"`
 	Confluence           *confluenceDoc      `json:"confluence,omitempty"`
-	DigitalOcean         *digitaloceanDoc    `json:"digitalocean,omitempty"`
-	Scaleway             *scalewayDoc        `json:"scaleway,omitempty"`
 	AWS                  *awsDoc             `json:"aws,omitempty"`
 	GoogleCloud          *googleCloudDoc     `json:"google_cloud,omitempty"`
 	GoogleAnalytics      *googleAnalyticsDoc `json:"google_analytics,omitempty"`
@@ -238,34 +236,6 @@ type confluenceDoc struct {
 	Token         string `json:"token"`
 	WebhookSecret string `json:"webhook_secret,omitempty"`
 	WebhookToken  string `json:"webhook_token,omitempty"`
-}
-
-// atlasTokenDoc is the atlas's own credential at a vendor whose company half
-// holds none: DigitalOcean's `atlas` block.
-type atlasTokenDoc struct {
-	Token string `json:"token"`
-}
-
-type digitaloceanDoc struct {
-	Enabled      bool                        `json:"enabled"`
-	Provisioning digitaloceanProvisioningDoc `json:"provisioning"`
-	Atlas        *atlasTokenDoc              `json:"atlas,omitempty"`
-}
-
-type digitaloceanProvisioningDoc struct {
-	Team string `json:"team"`
-}
-
-type scalewayDoc struct {
-	Enabled      bool                    `json:"enabled"`
-	Provisioning scalewayProvisioningDoc `json:"provisioning"`
-	Atlas        bool                    `json:"atlas,omitempty"`
-}
-
-type scalewayProvisioningDoc struct {
-	OrganizationID string `json:"organization_id"`
-	AccessKey      string `json:"access_key"`
-	SecretKey      string `json:"secret_key"`
 }
 
 type awsDoc struct {
@@ -623,8 +593,6 @@ type roleIntegrationsDoc struct {
 	GitLab          *roleGitLabDoc          `json:"gitlab,omitempty"`
 	Jira            *roleJiraDoc            `json:"jira,omitempty"`
 	Confluence      *roleConfluenceDoc      `json:"confluence,omitempty"`
-	DigitalOcean    *roleDigitalOceanDoc    `json:"digitalocean,omitempty"`
-	Scaleway        *roleScalewayDoc        `json:"scaleway,omitempty"`
 	AWS             *roleAWSDoc             `json:"aws,omitempty"`
 	GoogleCloud     *roleGoogleCloudDoc     `json:"google_cloud,omitempty"`
 	GoogleAnalytics *roleGoogleAnalyticsDoc `json:"google_analytics,omitempty"`
@@ -673,17 +641,6 @@ type roleConfluenceDoc struct {
 	SpaceRole  string   `json:"space_role,omitempty"`
 	Operations []string `json:"operations,omitempty"`
 	Spaces     []string `json:"spaces,omitempty"`
-}
-
-type roleDigitalOceanDoc struct {
-	Enabled bool   `json:"enabled"`
-	Level   string `json:"level,omitempty"`
-}
-
-type roleScalewayDoc struct {
-	Enabled  bool     `json:"enabled"`
-	Level    string   `json:"level,omitempty"`
-	Projects []string `json:"projects,omitempty"`
 }
 
 type roleAWSDoc struct {

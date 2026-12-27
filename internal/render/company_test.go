@@ -209,8 +209,6 @@ func TestCompanyEveryCredentialPosition(t *testing.T) {
 		{"integrations.confluence.token", "tenant-nimbus/confluence[token]"},
 		{"integrations.confluence.webhook_secret", "tenant-nimbus/confluence[webhookSecret]"},
 		{"integrations.confluence.webhook_token", "tenant-nimbus/confluence[webhookToken]"},
-		{"integrations.digitalocean.atlas.token", "tenant-nimbus/digitalocean[atlasToken]"},
-		{"integrations.scaleway.provisioning.secret_key", "tenant-nimbus/scaleway[secretKey]"},
 		{"integrations.aws.provisioning.certificate_authority", "tenant-nimbus/aws[certificateAuthority]"},
 		{"integrations.google_cloud.provisioning.federation_key", "tenant-nimbus/google-cloud[federationKey]"},
 		{"integrations.google_cloud.sign_in_client.client_secret", "tenant-nimbus/google-sign-in[clientSecret]"},
@@ -229,9 +227,6 @@ func TestCompanyEveryCredentialPosition(t *testing.T) {
 	// The seats' provisioned credentials, named as the engine seals them.
 	provisioned := []struct{ path, vendor, field, handle string }{
 		{"units[0].roles[0].sandbox.env.GITLAB_TOKEN", VendorGitLab, sealedToken, optionalSeat},
-		{"units[0].roles[0].sandbox.env.DIGITALOCEAN_ACCESS_TOKEN", VendorDigitalOcean, sealedToken, optionalSeat},
-		{"units[0].roles[0].sandbox.env.SCW_SECRET_KEY", VendorScaleway, sealedSecretKey, optionalSeat},
-		{"units[0].roles[0].sandbox.env.SCW_ACCESS_KEY", VendorScaleway, sealedAccessKey, optionalSeat},
 	}
 	byKey := map[string]secretref.Key{}
 	for _, k := range doc.Refs {

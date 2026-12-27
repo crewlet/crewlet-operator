@@ -853,14 +853,12 @@ func (r *renderer) integrations() integrationsDoc {
 // The vendors an Integration connects, by the key of Crewlet's integrations
 // block each is.
 const (
-	VendorSlack        = "slack"
-	VendorGitHub       = "github"
-	VendorGitLab       = "gitlab"
-	VendorJira         = "jira"
-	VendorConfluence   = "confluence"
-	VendorDigitalOcean = "digitalocean"
-	VendorScaleway     = "scaleway"
-	VendorAWS          = "aws"
+	VendorSlack      = "slack"
+	VendorGitHub     = "github"
+	VendorGitLab     = "gitlab"
+	VendorJira       = "jira"
+	VendorConfluence = "confluence"
+	VendorAWS        = "aws"
 	// VendorGoogleCloud is spelled with an underscore, as Crewlet's
 	// integrations block and its seat credential kind spell it; a tool
 	// server named after it spells it google-cloud.
@@ -904,10 +902,6 @@ func Vendor(in *v1alpha1.Integration) string {
 		return VendorJira
 	case spec.Confluence.TokenSecretRef.Name != "":
 		return VendorConfluence
-	case spec.DigitalOcean.Team != "":
-		return VendorDigitalOcean
-	case spec.Scaleway.OrganizationID != "":
-		return VendorScaleway
 	case spec.AWS.Slug != "":
 		return VendorAWS
 	case spec.GoogleCloud.IdentityProject != "":
@@ -1006,23 +1000,6 @@ func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 			Token:         ref(c.TokenSecretRef),
 			WebhookSecret: ref(c.WebhookSecretRef),
 			WebhookToken:  ref(c.WebhookTokenSecretRef),
-		}
-	case VendorDigitalOcean:
-		doc.DigitalOcean = &digitaloceanDoc{
-			Enabled:      true,
-			Provisioning: digitaloceanProvisioningDoc{Team: spec.DigitalOcean.Team},
-			Atlas:        atlasToken(ref(spec.DigitalOcean.AtlasTokenSecretRef)),
-		}
-	case VendorScaleway:
-		sc := &spec.Scaleway
-		doc.Scaleway = &scalewayDoc{
-			Enabled: true,
-			Provisioning: scalewayProvisioningDoc{
-				OrganizationID: sc.OrganizationID,
-				AccessKey:      sc.AccessKey,
-				SecretKey:      ref(sc.SecretKeySecretRef),
-			},
-			Atlas: sc.Atlas != nil && *sc.Atlas,
 		}
 	case VendorAWS:
 		a := &spec.AWS
@@ -1519,16 +1496,6 @@ func sortedByName[T any, P interface {
 
 func sortedKeys(set map[secretref.Key]struct{}) []secretref.Key {
 	return slices.SortedFunc(maps.Keys(set), secretref.Compare)
-}
-
-// atlasToken is a vendor's `atlas` block holding the pointer to the atlas's
-// own token, or nil where the Integration references none: the engine reads
-// an absent block as no read of the vendor for the atlas.
-func atlasToken(pointer string) *atlasTokenDoc {
-	if pointer == "" {
-		return nil
-	}
-	return &atlasTokenDoc{Token: pointer}
 }
 
 // signInPolicy is Crewlet's sign_in block from the company's spec.signIn, every
