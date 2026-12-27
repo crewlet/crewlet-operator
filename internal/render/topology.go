@@ -82,7 +82,8 @@ const (
 // a launcher such as npx or uvx installs under HOME, a few hundred MiB each,
 // so a dozen of them come to a few GiB; their and git's scratch files under
 // /tmp, and the sockets of the tool sessions; a seat pod's scratch store, a
-// copy of its seats' memory and working rows, and the library of about 20 MB.
+// copy of its seats' memory and working rows, the copy of its log that Crewlet
+// answers from (engineLogBytes), and the library of about 20 MB.
 // And what a seat's Direct executor run writes outside its box: Crewlet points
 // a box's temporary directories into it (TMPDIR, TMP, TEMP, CLAUDE_CODE_TMPDIR)
 // and confines the run to nothing else, so a command that names /tmp outright,
@@ -134,8 +135,9 @@ const DefaultScratchSizeLimit = "10Gi"
 // seatPools.defaults.scratchSizeLimit): the least whole MiB that holds the
 // engine's native library (engineLibraryBytes), the room every session spool
 // of the engine's process shares (engineSpoolRoomBytes), the room its store
-// rebuilds share (engineRebuildRoomBytes) and scratchRestBytes beside them.
-// 20 MB + 481.17 MiB + 800 MiB + 60 MiB is 1360.24 MiB, so 1361Mi.
+// rebuilds share (engineRebuildRoomBytes), the engine's copy of its log
+// (engineLogBytes) and scratchRestBytes beside them.
+// 20 MB + 481.17 MiB + 800 MiB + 64 MiB + 60 MiB is 1424.24 MiB, so 1425Mi.
 //
 // It does not hold the temporary database and sort spill the engine's store
 // writes under TMPDIR, /tmp here, as it copies itself for a snapshot or a
@@ -143,7 +145,7 @@ const DefaultScratchSizeLimit = "10Gi"
 // internal/statelog/snapshot.go): they grow with the store, which no floor
 // knows, so a class whose data pods hold a large store gives them room above
 // it, as the 10Gi default does.
-const MinScratchSizeLimit = "1361Mi"
+const MinScratchSizeLimit = "1425Mi"
 
 const (
 	// engineLibraryBytes is the native library a seat pod's engine extracts
@@ -164,6 +166,11 @@ const (
 	// frame headers and StoreLogMaxBytes: 256 MiB + 2 x 272 MiB, 800 MiB.
 	// The mirror table holds its parts.
 	engineRebuildRoomBytes = 838_860_800
+	// engineLogBytes is what a seat pod's engine keeps of its own log beside
+	// its scratch store, to answer from (Crewlet's internal/nodelog): one file
+	// and backups rotated ones, fileMB each. A data pod's is on its data
+	// volume. The mirror table holds the two.
+	engineLogBytes = 64 << 20
 	// scratchRestBytes is what the floor leaves beside the library and the
 	// room: a seat pod's scratch store as it starts, git's and the processes'
 	// scratch files and the tool sessions' sockets. Not a tool server's

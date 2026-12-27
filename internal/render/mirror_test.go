@@ -1769,12 +1769,6 @@ const (
 	// adds the log's word on each reference nothing answered for, as it had it before.
 	// What is expanded, from where and before what is the same.
 	nodeSettingsRead = "v0.1.1-0.20261226145457-6185052a936f"
-	// settingsKeptRead is crewlet/crewlet#3733's engine, read on its branch
-	// (08eee7af17), where the desk that takes a node's orders also says what the
-	// node's settings file holds, changes that, and has a change stay that would
-	// otherwise be taken back. All of it comes on the subject the orders come on, so
-	// a start registers no more than it did. No boot window moves.
-	settingsKeptRead = "v0.1.1-0.20261226191714-08eee7af17b5"
 	// replacedDatabaseRead is crewlet/crewlet#3729's engine, read at its merge (5beb30b0d3),
 	// where a node whose database was replaced re-anchors a log. Whose generation counts
 	// still asks whether this node may go past each other node ahead (goneOn), which reads
@@ -1793,6 +1787,13 @@ const (
 	//     read of the node's own database, inside the recovery's seconds as each such read.
 	// So no boot window moves.
 	chatSendersRead = "v0.1.1-0.20261227051341-1ebb79264a69"
+	// nodeLogRead is crewlet/crewlet#3876's engine, read at its merge (893f2014ef),
+	// where every node keeps a copy of its own log beside its store. The desk that
+	// takes a node's orders says what the node logged, as it says what its settings
+	// file holds, changes that, and has a change stay that would otherwise be taken
+	// back (crewlet/crewlet#3733). All of it comes on the subject the orders come on,
+	// so a start registers no more than it did. No boot window moves.
+	nodeLogRead = "v0.1.1-0.20261227131922-893f2014ef2b"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2027,6 +2028,14 @@ const spoolRoomGo = "internal/sandbox/spoolroom.go"
 // rebuildRoomGo is where the sandbox coordinator holds every session store
 // rebuild of its process to one room.
 const rebuildRoomGo = "internal/sandbox/rebuildroom.go"
+
+// nodeLogGo is where an engine keeps the copy of its log that it answers from.
+const nodeLogGo = "internal/nodelog/nodelog.go"
+
+// nodeLogRoom is every operator file that copies how much of a seat pod's
+// scratch volume that log takes, 64 MiB, which the volume's floor
+// (MinScratchSizeLimit) holds.
+var nodeLogRoom = []string{engineClassGo, topologyGo, companyWorkloadGo, runtimeMd}
 
 // scrubSpoolGo is where a take's scrub spool is written and drained.
 const scrubSpoolGo = "internal/sandbox/executor/scrubspool.go"
@@ -4024,9 +4033,9 @@ var mirrored = []mirror{
 		file: "internal/engine/fleetnodes.go", name: "(*Engine).serveNodeOrders",
 		against: bootWindows,
 		decides: "a node has its orders taken by one desk, on its queue, which also says what its settings file holds, " +
-			"changes it and has a change stay",
-		digest: "15e329e2ce5f026c695fc4952d70cd56c421e3d2af8123de3aad8e82a6385747",
-		read:   settingsKeptRead,
+			"changes it and has a change stay, and says what the node logged",
+		digest: "7212f77000ae1f7f23afce365dce262e2d52bc1f9468696d0899fd42ee943084",
+		read:   nodeLogRead,
 	},
 	{
 		file: "internal/engine/fleetnodes.go", name: "nodeOrderDesk.serve",
@@ -6056,6 +6065,20 @@ var mirrored = []mirror{
 		decides: "a rebuilt copy's log is held to 4 MiB",
 		digest:  "a8a420451fecd12a815bf59f80a28e6baec43550c2b3f3c1a0fefe77b42f0cd6",
 		read:    rebuildRoomRead,
+	},
+	{
+		file: nodeLogGo, name: "fileMB",
+		against: nodeLogRoom,
+		decides: "each file of the copy an engine keeps of its log is 8 MiB at most",
+		digest:  "49ebb8f8a4a0ede570a9d88fa7658f56cc66721201b3592f8727b38c711d02bf",
+		read:    nodeLogRead,
+	},
+	{
+		file: nodeLogGo, name: "backups",
+		against: nodeLogRoom,
+		decides: "seven older files of it stay beside the one being written, eight in all, engineLogBytes",
+		digest:  "32065119fb76d6aeff8cac11ed412ce3bdb487489a2b9158c8ced1da792312b5",
+		read:    nodeLogRead,
 	},
 	{
 		file: rebuildRoomGo, name: "(*rebuildRoom).reserve",
