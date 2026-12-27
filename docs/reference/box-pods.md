@@ -130,9 +130,12 @@ none.
   for boxes that request up to the ceiling; a `limits.*` entry smaller than
   one ceiling refuses every box, so every run waits for room that no box's
   end can free. A box pod that ended may be kept for up to a day (Sweep,
-  below), which a quota on `pods` does not count. Where the Company sets a
-  box limit (below), the operator sets `pods` to the boxes it admits, never
-  more than the class's, and to `0` while it admits none or has lapsed:
+  below), which a quota on `pods` does not count. Ask Crewlet's boxes do
+  count: one for each answer, and one that an engine pod keeps ready for ten
+  minutes after a question, or once somebody opens Ask Crewlet, and gives up
+  within half a minute where the quota has no room left. Where the Company
+  sets a box limit (below), the operator sets `pods` to the boxes it admits,
+  never more than the class's, and to `0` while it admits none or has lapsed:
   Kubernetes then refuses every box past it, and boxes already running
   finish. It does so for a Company its class no longer
   accepts too, whose engine runs on.
