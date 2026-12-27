@@ -37,13 +37,13 @@ handle, and model providers and tool servers by name.
 
 | Object | Becomes |
 |---|---|
-| `Company` | `name`, `mission`, `vision`, `policies`, `timezone`, `tracker`, `knowledge`, `inbox`, `atlas`, `diagnostics`, `chat`, `token_budget`, `providers.sandbox`, `providers.llm_order`, `providers.llm_fleets` (each of `spec.llm.fleets`), `integrations.check_interval_seconds`, `mcp_registry`, `seat_access_migrated` (every integration kind, so the engine acts on each Seat's `spec.integrations`), and one top-level key per `spec.engineConfig` entry |
+| `Company` | `name`, `mission`, `vision`, `policies`, `timezone`, `tracker`, `knowledge`, `inbox`, `atlas`, `diagnostics`, `chat`, `token_budget`, `providers.sandbox`, `providers.llm_order`, `providers.llm_fleets` (each of `spec.llm.fleets`), `integrations.check_interval_seconds`, `modules`, `mcp_registry`, and one top-level key per `spec.engineConfig` entry |
 | `EngineClass` | `providers.llm.<name>` for each of its `platformLLMProviders`, when the Company sets `spec.llm.usePlatformProviders`; its `state_dir` is `/var/lib/crewlet/llm-harness-platform/<name>`, on the data volume |
 | `LLMProvider` | `providers.llm.<metadata.name>`; its `state_dir` is `/var/lib/crewlet/llm-harness/<loginName>`, on the data volume |
 | `MCPServer` | one entry of `mcp_servers`, named by its `metadata.name` |
-| `Integration` | one of `integrations.slack`, `github`, `gitlab`, `jira`, `confluence`, `datadog`, `cloudflare`, `expo`, `digitalocean`, `scaleway`, `aws`, `google_cloud`, `google_analytics`, `google_ads`, `search_console`, `google_play`, `admob`, `adsense` and `atlassian`; a Seat it names (Datadog's `routeTo`, Google Analytics', Google Ads', Search Console's, Google Play's, AdMob's and AdSense's `approverRefs`) by the seat's handle |
+| `Integration` | one of `integrations.slack`, `github`, `gitlab`, `jira`, `confluence`, `digitalocean`, `scaleway`, `aws`, `google_cloud`, `google_analytics`, `google_ads`, `search_console`, `google_play`, `admob`, `adsense` and `atlassian`, or a module's connection, by its name; a Seat it names (Google Analytics', Google Ads', Search Console's, Google Play's, AdMob's and AdSense's `approverRefs`) by the seat's handle |
 | `Unit` | one entry of `units`, or of its parent's `children` |
-| `Seat` | one entry of its Unit's `roles`, or of the top-level `roles` when it has no Unit; its `spec.integrations` are the role's `integrations`, one block per vendor, each with its `enabled` |
+| `Seat` | one entry of its Unit's `roles`, or of the top-level `roles` when it has no Unit; its `spec.integrations` are the role's `integrations`, one block per vendor or connected module, each with its `enabled`, and without the credentials it gives a module, which the operator hands to the engine apart |
 | `Schedule` | one entry of the `schedules` of the Seat's role or the Unit it targets, named by its `metadata.name` |
 
 Where the engine is reached is not part of the document: the engine reads its
@@ -171,6 +171,15 @@ writes none. A seat's access on GitHub is its
 `spec.integrations.github.permissions`, the permissions its GitHub App is
 registered with.
 
+### Email
+
+Agents' email, an address for every agent at a mail server inside the engine
+(its top-level `email` block), is not offered in v1alpha1, and the API refuses a
+`spec.engineConfig` entry named `email`, whether it turns email on or not. Other
+mail servers reach that one at port 25 of a public address, which nothing the
+operator makes for a company has. A Seat has no field for its own limits on
+email (Crewlet's `email_budget`) either.
+
 ### Schedules
 
 A Schedule is written into the entry of what it targets: a Seat's role, or a
@@ -275,7 +284,10 @@ The data pod holds the company's estate, serves the API on port 8080
 which every data pod opens, whatever its class routes), and, while the
 company has an artifact origin, artifacts on port 8082 (`api.artifacts`), runs
 the background workers and runs the seats placed in `data` (`node.roles:
-[data, ingress, seats, workers]`, `node.labels: {crewlet.ai/pool: data}`).
+[data, ingress, seats, workers]`, `node.labels: {crewlet.ai/pool: data}`),
+as many of their turn segments at once as the class's
+`data.maxConcurrentTurns` says (`node.max_concurrent`, left to the engine's
+default of 32 when it says nothing).
 Its `crewlet.yaml` is shaped for a company that adds seat pods, so that
 adding them moves nothing on the data pod's disk: coordination is Crewlet's
 replicated `embedded-kv`, and the event stream is persisted on the data
@@ -418,7 +430,8 @@ Voice dictation is the class's too (`spec.dictation`), rendered as
 `idle_seconds`, as written. `enabled: false` is written; `true`, the
 default, and every field left unset are left out, so a class that says
 nothing about dictation restarts no data pod ([Voice
-dictation](runtime.md#voice-dictation)).
+dictation](runtime.md#voice-dictation)). So is where the list of modules on
+offer is read (`spec.modules.store`), rendered as `modules.store`.
 
 The Company's founder seed (`spec.founder`) is `api.auth.founder`: the seat
 as written, and from the Secret it names, the address, the link's id and the
@@ -458,6 +471,10 @@ company reached otherwise (`RuntimeReady=False PlatformMailLinksNotHTTPS`). An e
 declare `platform_mail` refuses to start on a `crewlet.yaml` that has it, so
 a class that relays mail needs an engine that reads the block.
 
+What the class gives by name (`spec.engine.settings`) stands in the file where
+its name says, as written. [Engine Settings](../reference/engine-settings.md)
+lists those names, and where every other setting of the file comes from.
+
 ---
 
 ## A seat pod's `crewlet.yaml`
@@ -482,7 +499,9 @@ token and no `public` listener: a node without the `ingress` role serves
 only `/health` and `/ready` on its `api.port`, which the pod's probes ask,
 and refuses every other route as an unknown one. Nobody signs in or
 dictates on it, so nothing of the class's `spec.signIn` or `spec.dictation`
-reaches it either. Without the port the
+reaches it either, nor what `spec.engine.settings` gives under `api.`; the
+class's other settings by name are in it as in the data pod's. Without the
+port the
 engine would bind nothing, and nothing could tell a seat pod that has joined
 the fleet from one still starting ([Seat pools](runtime.md#seat-pools)).
 
@@ -556,9 +575,10 @@ that holds the reference:
 | `Seat` | a `spec.mcp` entry spells a header unlike the Seat's Unit spells it for the same HTTP server (`authorization` beside `Authorization`): Crewlet lays the unit's values under the member's by the name as written, and the server would be sent either | `Conflict` (on `Accepted`) | Engine |
 | `Seat` | its `spec.sandbox.mcpServerRefs` names an MCPServer not every tool of which runs at `Allow` (`spec.tools` sets no `default: Allow`, or holds a tool back): a sandbox reaches a server whole, past the engine, so a tool held back would be reached there, or one at `Approve` called without asking | `Conflict` (on `Accepted`) | Engine |
 | `Seat` | a `sandbox.mcpServerRefs` entry names an MCPServer the company signs in to with OAuth (`spec.oauth`), by a person's grant or as a service identity, turned off or not: a box is handed a server's credentials once, at its launch, and could not have a new access token when one runs out, so Crewlet refuses the entry, and the box reaches the server's tools through its tool bridge instead | `Conflict` (on `Accepted`) | Engine |
-| `Integration` | another Integration of the company, earlier by name, connects the same vendor: a new one would displace the running one | `Conflict` | Harm |
-| `Integration` | Datadog's `routeTo.seatRef` names a Seat that does not exist, or a Human seat | `RefNotFound`, `HumanSeat` | Engine |
-| `Integration` | Google Analytics', Google Ads', Search Console's, Google Play's, AdMob's or AdSense's `approverRefs` names a Seat that does not exist, or an Agent seat: only a person is asked to approve an agent's held acts | `RefNotFound`, `AgentSeat` | Engine |
+| `Integration` | another Integration of the company, earlier by name, connects the same vendor, or gives a module the same connection name: a new one would displace the running one | `Conflict` | Harm |
+| `Integration`, `Seat` | a module's connection is named like one of the engine's own integrations, whose block it would be read as | `Conflict` | Harm |
+| `Integration`, `Seat` | a module setting's `seatRef` names a Seat that does not exist: the answer would go to whichever seat takes the name later | `RefNotFound` | Harm |
+| `Integration` | Google Analytics', Google Ads', Search Console's, Google Play's, AdMob's, AdSense's or a module's `approverRefs` names a Seat that does not exist, or an Agent seat: only a person is asked to approve an agent's held acts | `RefNotFound`, `AgentSeat` | Engine |
 | `Integration` | App Store Connect's, Apple Ads' or Meta Ads' `approverRefs` names a Seat that does not exist: Crewlet asks only a person's seat first, and the asks would go to whichever seat took the name as its handle later | `RefNotFound` | Engine |
 | `MCPServer` | `access.unitRefs`, `access.seatRefs` or `access.exceptSeatRefs` names a Unit or a Seat that does not exist, or a Human seat: Crewlet refuses a grant naming what its chart does not hold, which would reach whichever object takes the name later, and a person, who runs no tools | `RefNotFound`, `HumanSeat` | Engine |
 | `Schedule` | `target.seatRef` or `target.unitRef` names a Seat or Unit that does not exist: a schedule is written inside the entry of what runs it, so the document has no place for it | `RefNotFound` | Engine |

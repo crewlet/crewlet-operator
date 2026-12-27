@@ -439,172 +439,6 @@ type ConfluenceIntegration struct {
 	WebhookTokenSecretRef SecretKeyReference `json:"webhookTokenSecretRef,omitzero"`
 }
 
-// DatadogSite is the Datadog region a company's organization is in. It maps
-// onto Crewlet's provisioning.site, the region's host name (US1 is
-// datadoghq.com, US3 us3.datadoghq.com, US5 us5.datadoghq.com, EU1
-// datadoghq.eu, AP1 ap1.datadoghq.com, AP2 ap2.datadoghq.com, US1FED
-// ddog-gov.com).
-// +kubebuilder:validation:Enum=US1;US3;US5;EU1;AP1;AP2;US1FED
-type DatadogSite string
-
-// The Datadog sites.
-const (
-	DatadogSiteUS1    DatadogSite = "US1"
-	DatadogSiteUS3    DatadogSite = "US3"
-	DatadogSiteUS5    DatadogSite = "US5"
-	DatadogSiteEU1    DatadogSite = "EU1"
-	DatadogSiteAP1    DatadogSite = "AP1"
-	DatadogSiteAP2    DatadogSite = "AP2"
-	DatadogSiteUS1FED DatadogSite = "US1FED"
-)
-
-// DatadogRouteTo is where an alert goes whose monitor names no seat.
-// +kubebuilder:validation:XValidation:rule="has(self.seatRef) != (has(self.dismiss) && self.dismiss)",message="give exactly one of seatRef and dismiss: true"
-// +kubebuilder:validation:MinProperties=1
-type DatadogRouteTo struct {
-	// seatRef names the agent Seat, in this namespace, the alert wakes.
-	// Crewlet's `route_to`, as the seat's handle.
-	// +optional
-	SeatRef LocalObjectReference `json:"seatRef,omitzero"`
-
-	// dismiss wakes nobody: only monitors that name a seat reach an agent,
-	// and the rest stay with whatever Datadog already does about them.
-	// Crewlet's `route_to: none`.
-	// +optional
-	Dismiss *bool `json:"dismiss,omitempty"`
-}
-
-// DatadogIntegration turns Datadog on for a company: a firing monitor wakes
-// the seat its tags name. It maps onto Crewlet's integrations.datadog. The
-// engine registers the webhook at Datadog itself and creates a service
-// account for each agent Seat whose spec.integrations.datadog is enabled,
-// with the role that block names, so the Integration's provisioning is
-// Engine.
-type DatadogIntegration struct {
-	// webhookTokenSecretRef is the Secret key holding the token every
-	// delivery carries in its X-Crewlet-Token header: at least 26
-	// characters, random. Datadog signs nothing, so this token is the whole
-	// of the check. Crewlet's `webhook_token`, a credential position.
-	// +required
-	WebhookTokenSecretRef SecretKeyReference `json:"webhookTokenSecretRef,omitzero"`
-
-	// routeTo is where an alert goes whose monitor names no seat.
-	// Crewlet's `route_to`.
-	// +required
-	RouteTo DatadogRouteTo `json:"routeTo,omitzero"`
-
-	// site is the region the organization, and so its keys, are in.
-	// Crewlet's `provisioning.site`.
-	// +required
-	Site DatadogSite `json:"site,omitempty"`
-
-	// apiKeySecretRef is the Secret key holding an API key of the
-	// organization, which says which organization a call is for. Crewlet's
-	// `provisioning.api_key`, a credential position.
-	// +required
-	APIKeySecretRef SecretKeyReference `json:"apiKeySecretRef,omitzero"`
-
-	// appKeySecretRef is the Secret key holding an application key, which
-	// says which user acts: one allowed to manage webhooks and service
-	// accounts. Crewlet's `provisioning.app_key`, a credential position.
-	// +required
-	AppKeySecretRef SecretKeyReference `json:"appKeySecretRef,omitzero"`
-
-	// emailDomain is the domain the service accounts' addresses are built
-	// under; Datadog requires an address and never writes to it. Unset
-	// takes Crewlet's default, agents.crewlet.invalid. Crewlet's
-	// `provisioning.email_domain`.
-	// +optional
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=253
-	// +kubebuilder:validation:Pattern=`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`
-	EmailDomain string `json:"emailDomain,omitempty"`
-
-	// webhookName is the name of the webhook the engine keeps at Datadog,
-	// and so the handle monitors write: @webhook-<name>. Unset is crewlet.
-	// Crewlet's `webhook_name`.
-	// +optional
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=128
-	// +kubebuilder:validation:Pattern=`^[^ @,]+$`
-	// +kubebuilder:validation:XValidation:rule="!self.matches('[$][{][A-Za-z_][A-Za-z0-9_]*[}]')",message="webhookName may not hold a ${NAME} reference: the operator refuses every one it did not write, since in many fields the engine resolves one from its own secret store and environment, which hold credentials that are not this object's to name"
-	WebhookName string `json:"webhookName,omitempty"`
-
-	// handleTag is the monitor tag key whose value names the seat an alert
-	// wakes, such as crewlet:sre-lead. Unset is crewlet. Crewlet's
-	// `handle_tag`.
-	// +optional
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=128
-	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9_./-]*$`
-	HandleTag string `json:"handleTag,omitempty"`
-}
-
-// CloudflareIntegration connects a company's Cloudflare account, in which the
-// engine mints one account API token for each agent Seat whose
-// spec.integrations.cloudflare is enabled, at that seat's level, through the
-// provisioner token. It maps onto Crewlet's integrations.cloudflare, so the
-// Integration's provisioning is Engine. Cloudflare delivers nothing to the
-// engine: the Integration has no webhook.
-type CloudflareIntegration struct {
-	// accountID is the Cloudflare account the agents' tokens are minted in,
-	// from the account's overview page. Crewlet's `provisioning.account_id`.
-	// +required
-	// +kubebuilder:validation:MinLength=32
-	// +kubebuilder:validation:MaxLength=32
-	// +kubebuilder:validation:Pattern=`^[0-9a-f]{32}$`
-	AccountID string `json:"accountID,omitempty"`
-
-	// apiTokenSecretRef is the Secret key holding the provisioner token: an
-	// account API token with Account API Tokens Write, Account Settings
-	// Read, Zone Read and every permission group a seat level grants, since
-	// the engine grants an agent nothing it does not hold itself. Crewlet's
-	// `provisioning.api_token`, a credential position.
-	// +required
-	APITokenSecretRef SecretKeyReference `json:"apiTokenSecretRef,omitzero"`
-
-	// zones are the zones, by name as Cloudflare lists them (example.com),
-	// every agent's token is scoped to. Unset scopes each token to every
-	// zone in the account, zones added later included. A name the account
-	// does not have is reported by the engine and left out of every token.
-	// Crewlet's `provisioning.zones`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=128
-	// +kubebuilder:validation:items:MinLength=3
-	// +kubebuilder:validation:items:MaxLength=253
-	// +kubebuilder:validation:items:Pattern=`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`
-	Zones []string `json:"zones,omitempty"`
-}
-
-// ExpoIntegration connects a company's Expo account, on which each agent Seat
-// whose spec.integrations.expo is enabled has its own robot user. Expo lets no
-// token create robots, so a person adds each one at Expo and pastes its access
-// token on the dashboard, and the engine checks the robot's role against the
-// seat's level and seals the token. It maps onto Crewlet's integrations.expo,
-// so the Integration's provisioning is Engine and it holds no agent's
-// credential. Expo delivers nothing to the engine: the Integration has no
-// webhook.
-type ExpoIntegration struct {
-	// accountName is the Expo account or organization the robots act for, as
-	// it appears in expo.dev/accounts/<name>. Crewlet's
-	// `provisioning.account_name`.
-	// +required
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=128
-	// +kubebuilder:validation:Pattern=`^[^@/\s$][^/\s$]*$`
-	AccountName string `json:"accountName,omitempty"`
-
-	// atlasTokenSecretRef is the Secret key holding the access token of a
-	// robot user made for the company's atlas alone, with the Viewer role,
-	// which the engine reads the account's projects and their latest builds
-	// with. The engine refuses a robot with any other role and any seat's
-	// own robot. Unset reads nothing at Expo for the atlas. Crewlet's
-	// `atlas.token`, a credential position.
-	// +optional
-	AtlasTokenSecretRef SecretKeyReference `json:"atlasTokenSecretRef,omitzero"`
-}
-
 // DigitalOceanIntegration connects a company's DigitalOcean team, in which each
 // agent Seat whose spec.integrations.digitalocean is enabled has its own
 // personal access token. DigitalOcean lets no API create a token, so a person
@@ -1518,11 +1352,10 @@ type AtlassianIntegration struct {
 // administrator credential. Under Engine the engine creates them, from the
 // administrator credential the vendor member references, and seats name the
 // credentials it mints as provisioned values. The engine can create accounts
-// at GitLab, Datadog, Cloudflare, Scaleway, Google Cloud and Atlassian,
-// holds each Expo seat's robot token and each DigitalOcean seat's personal
-// access token, which a person pastes, and makes each AWS seat's IAM
-// role, whose session it issues at use; Datadog, Cloudflare, Expo,
-// DigitalOcean, Scaleway, AWS, Google Cloud and Atlassian are always
+// at GitLab, Scaleway, Google Cloud and Atlassian, holds each
+// DigitalOcean seat's personal access token, which a person pastes, and makes
+// each AWS seat's IAM role, whose session it issues at use; DigitalOcean,
+// Scaleway, AWS, Google Cloud and Atlassian are always
 // provisioned by the engine, and Slack, GitHub, Jira, Confluence, Google
 // Analytics, Google Ads, Search Console, Google Play, AdMob and AdSense never
 // are (the engine mints no credential there; a seat of a Google growth product
@@ -1531,11 +1364,12 @@ type AtlassianIntegration struct {
 // Connect, Apple Ads and Meta Ads are neither: the engine makes every call
 // itself and mints no seat credential there (an App Store Connect agent signs
 // with its own key, which a person hands in on the engine's dashboard).
-// +kubebuilder:validation:XValidation:rule="[has(self.slack), has(self.github), has(self.gitlab), has(self.jira), has(self.confluence), has(self.datadog), has(self.cloudflare), has(self.expo), has(self.digitalocean), has(self.scaleway), has(self.aws), has(self.googleCloud), has(self.googleAnalytics), has(self.googleAds), has(self.searchConsole), has(self.googlePlay), has(self.admob), has(self.adsense), has(self.appStoreConnect), has(self.appleAds), has(self.metaAds), has(self.atlassian)].filter(x, x).size() == 1",message="exactly one vendor (slack, github, gitlab, jira, confluence, datadog, cloudflare, expo, digitalocean, scaleway, aws, googleCloud, googleAnalytics, googleAds, searchConsole, googlePlay, admob, adsense, appStoreConnect, appleAds, metaAds or atlassian) must be set"
-// +kubebuilder:validation:XValidation:rule="has(self.slack) == has(oldSelf.slack) && has(self.github) == has(oldSelf.github) && has(self.gitlab) == has(oldSelf.gitlab) && has(self.jira) == has(oldSelf.jira) && has(self.confluence) == has(oldSelf.confluence) && has(self.datadog) == has(oldSelf.datadog) && has(self.cloudflare) == has(oldSelf.cloudflare) && has(self.expo) == has(oldSelf.expo) && has(self.digitalocean) == has(oldSelf.digitalocean) && has(self.scaleway) == has(oldSelf.scaleway) && has(self.aws) == has(oldSelf.aws) && has(self.googleCloud) == has(oldSelf.googleCloud) && has(self.googleAnalytics) == has(oldSelf.googleAnalytics) && has(self.googleAds) == has(oldSelf.googleAds) && has(self.searchConsole) == has(oldSelf.searchConsole) && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob) == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense) && has(self.appStoreConnect) == has(oldSelf.appStoreConnect) && has(self.appleAds) == has(oldSelf.appleAds) && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian)",message="an Integration's vendor cannot change; create another Integration"
-// +kubebuilder:validation:XValidation:rule="!has(self.provisioning) || self.provisioning != 'Engine' || has(self.gitlab) || has(self.datadog) || has(self.cloudflare) || has(self.expo) || has(self.digitalocean) || has(self.scaleway) || has(self.aws) || has(self.googleCloud) || has(self.atlassian)",message="provisioning Engine applies to gitlab, datadog, cloudflare, expo, digitalocean, scaleway, aws, googleCloud and atlassian: the engine creates no account and mints no credential at Slack, GitHub, Jira, Confluence, Google Analytics, Google Ads, Search Console, Google Play, AdMob or AdSense, and gives no seat one at App Store Connect, Apple Ads or Meta Ads, where it makes every call itself"
-// +kubebuilder:validation:XValidation:rule="!(has(self.datadog) || has(self.cloudflare) || has(self.expo) || has(self.digitalocean) || has(self.scaleway) || has(self.aws) || has(self.googleCloud) || has(self.atlassian)) || (has(self.provisioning) && self.provisioning == 'Engine')",message="datadog, cloudflare, expo, digitalocean, scaleway, aws, googleCloud and atlassian need provisioning Engine: the engine holds each seat's credential, which it mints with the credential they reference, at Expo and DigitalOcean seals from the token a person pastes, and at AWS and Google Cloud issues at use"
+// +kubebuilder:validation:XValidation:rule="[has(self.slack), has(self.github), has(self.gitlab), has(self.jira), has(self.confluence), has(self.digitalocean), has(self.scaleway), has(self.aws), has(self.googleCloud), has(self.googleAnalytics), has(self.googleAds), has(self.searchConsole), has(self.googlePlay), has(self.admob), has(self.adsense), has(self.appStoreConnect), has(self.appleAds), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x, x).size() == 1",message="exactly one member (slack, github, gitlab, jira, confluence, digitalocean, scaleway, aws, googleCloud, googleAnalytics, googleAds, searchConsole, googlePlay, admob, adsense, appStoreConnect, appleAds, metaAds, atlassian or module) must be set"
+// +kubebuilder:validation:XValidation:rule="has(self.slack) == has(oldSelf.slack) && has(self.github) == has(oldSelf.github) && has(self.gitlab) == has(oldSelf.gitlab) && has(self.jira) == has(oldSelf.jira) && has(self.confluence) == has(oldSelf.confluence) && has(self.digitalocean) == has(oldSelf.digitalocean) && has(self.scaleway) == has(oldSelf.scaleway) && has(self.aws) == has(oldSelf.aws) && has(self.googleCloud) == has(oldSelf.googleCloud) && has(self.googleAnalytics) == has(oldSelf.googleAnalytics) && has(self.googleAds) == has(oldSelf.googleAds) && has(self.searchConsole) == has(oldSelf.searchConsole) && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob) == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense) && has(self.appStoreConnect) == has(oldSelf.appStoreConnect) && has(self.appleAds) == has(oldSelf.appleAds) && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module) == has(oldSelf.module)",message="an Integration's vendor cannot change; create another Integration"
+// +kubebuilder:validation:XValidation:rule="!has(self.provisioning) || self.provisioning != 'Engine' || has(self.gitlab) || has(self.digitalocean) || has(self.scaleway) || has(self.aws) || has(self.googleCloud) || has(self.atlassian)",message="provisioning Engine applies to gitlab, digitalocean, scaleway, aws, googleCloud and atlassian: the engine creates no account and mints no credential at Slack, GitHub, Jira, Confluence, Google Analytics, Google Ads, Search Console, Google Play, AdMob or AdSense, and gives no seat one at App Store Connect, Apple Ads or Meta Ads, where it makes every call itself"
+// +kubebuilder:validation:XValidation:rule="!(has(self.digitalocean) || has(self.scaleway) || has(self.aws) || has(self.googleCloud) || has(self.atlassian)) || (has(self.provisioning) && self.provisioning == 'Engine')",message="digitalocean, scaleway, aws, googleCloud and atlassian need provisioning Engine: the engine holds each seat's credential, which it mints with the credential they reference, at DigitalOcean seals from the token a person pastes, and at AWS and Google Cloud issues at use"
 // +kubebuilder:validation:XValidation:rule="!has(self.gitlab) || has(self.gitlab.engineProvisioning) == (has(self.provisioning) && self.provisioning == 'Engine')",message="gitlab.engineProvisioning is required with provisioning Engine and not allowed otherwise: it holds the administrator token the engine creates the seats' accounts with"
+// +kubebuilder:validation:XValidation:rule="!has(self.module) || !has(self.provisioning)",message="leave provisioning out with module: the module itself says who makes its agents' accounts"
 type IntegrationSpec struct {
 	// companyRef names the Company this integration belongs to. Immutable.
 	// +required
@@ -1566,18 +1400,6 @@ type IntegrationSpec struct {
 	// confluence connects Confluence.
 	// +optional
 	Confluence ConfluenceIntegration `json:"confluence,omitzero"`
-
-	// datadog connects Datadog.
-	// +optional
-	Datadog DatadogIntegration `json:"datadog,omitzero"`
-
-	// cloudflare connects a Cloudflare account.
-	// +optional
-	Cloudflare CloudflareIntegration `json:"cloudflare,omitzero"`
-
-	// expo connects an Expo account.
-	// +optional
-	Expo ExpoIntegration `json:"expo,omitzero"`
 
 	// digitalocean connects a DigitalOcean team.
 	// +optional
@@ -1644,6 +1466,11 @@ type IntegrationSpec struct {
 	// atlassian connects an Atlassian Cloud organization.
 	// +optional
 	Atlassian AtlassianIntegration `json:"atlassian,omitzero"`
+
+	// module connects an integration the company installed, one its
+	// Company's spec.modules lists.
+	// +optional
+	Module ModuleIntegration `json:"module,omitzero"`
 }
 
 // IntegrationStatus is what the operator observed about an Integration.
@@ -1666,14 +1493,17 @@ type IntegrationStatus struct {
 
 	// webhookURL is the company-wide URL the vendor delivers webhooks to,
 	// when the company is exposed and the vendor has one:
-	// <publicBaseURL>/webhooks/<vendor> for GitHub, GitLab, Jira,
+	// <publicBaseURL>/webhooks/<vendor> for GitHub, GitLab, Jira and
 	// Confluence (a Data Center instance's; Confluence Cloud delivers to
-	// <webhookURL>/<event>, a hook the engine registers per event) and
-	// Datadog. Slack, Cloudflare, Expo, DigitalOcean, Scaleway, AWS,
+	// <webhookURL>/<event>, a hook the engine registers per event).
+	// Slack, DigitalOcean, Scaleway, AWS,
 	// Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,
 	// AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads and Atlassian have
 	// none; Slack's and
 	// GitHub's per-seat URLs are in each Seat's status.
+	// For a module it is <publicBaseURL>/webhooks/<connection>, where the app
+	// delivers if the module takes events at all; one that gives each agent an
+	// address of its own takes them at <webhookURL>/<handle>.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=2048
@@ -1681,7 +1511,7 @@ type IntegrationStatus struct {
 }
 
 // Integration connects a company to a vendor (Slack, GitHub, GitLab,
-// Jira, Confluence, Datadog, Cloudflare, Expo, DigitalOcean,
+// Jira, Confluence, DigitalOcean,
 // Scaleway, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
 // vendor's webhooks, and, where the engine creates the seats' accounts,
 // signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such

@@ -2,8 +2,10 @@ package render
 
 import (
 	"fmt"
+	"maps"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/crewlet/crewlet-operator/api/v1alpha1"
@@ -41,8 +43,17 @@ func (a contactAccount) claim(c *v1alpha1.SeatContact) string {
 // reports on.
 const contactAtlassian = "atlassianAccount"
 
-// contactAccounts is every field of SeatContact, in the order of Crewlet's
-// own table of them. One table writes the contact and finds the seats that
+// contactModules is the field of the accounts at connected modules, and
+// contactModulesKey Crewlet's name for it. Whether an app compares accounts
+// without case is its module's to say, so two seats' claims are compared
+// exactly here and the engine refuses the rest.
+const (
+	contactModules    = "accounts"
+	contactModulesKey = "accounts"
+)
+
+// contactAccounts is every field of SeatContact that holds one account, in the
+// order of Crewlet's own table of them. One table writes the contact and finds the seats that
 // claim one account, so neither can miss a field the other has.
 var contactAccounts = []contactAccount{
 	{field: "slackUserID", key: "slack_user_id", value: func(c *v1alpha1.SeatContact) string { return c.SlackUserID }},
@@ -55,19 +66,49 @@ var contactAccounts = []contactAccount{
 	}},
 }
 
-// contact is Crewlet's role contact for c, keyed as contactAccounts says, or
-// nil when c names no account.
-func contact(c *v1alpha1.SeatContact) map[string]string {
-	var doc map[string]string
+// contact is Crewlet's role contact for c, keyed as contactAccounts says and
+// with the accounts at modules under their connections' names, or nil when c
+// names no account.
+func contact(c *v1alpha1.SeatContact) map[string]any {
+	doc := map[string]any{}
 	for _, a := range contactAccounts {
 		if v := a.value(c); v != "" {
-			if doc == nil {
-				doc = map[string]string{}
-			}
 			doc[a.key] = v
 		}
 	}
+	if len(c.Accounts) > 0 {
+		accounts := make(map[string]string, len(c.Accounts))
+		for _, a := range c.Accounts {
+			accounts[a.Connection] = a.Account
+		}
+		doc[contactModulesKey] = accounts
+	}
+	if len(doc) == 0 {
+		return nil
+	}
 	return doc
+}
+
+// moduleClaim is the account c claims at connection, or "" for none.
+func moduleClaim(c *v1alpha1.SeatContact, connection string) string {
+	for _, a := range c.Accounts {
+		if a.Connection == connection {
+			return a.Account
+		}
+	}
+	return ""
+}
+
+// contactConnections are the connections at which any of seats has an account,
+// sorted.
+func contactConnections(seats []*v1alpha1.Seat) []string {
+	names := map[string]bool{}
+	for _, s := range seats {
+		for _, a := range s.Spec.Contact.Accounts {
+			names[a.Connection] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(names))
 }
 
 // cloudAccountID is the form of an Atlassian Cloud account id, the

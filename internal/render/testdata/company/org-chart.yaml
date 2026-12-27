@@ -80,30 +80,9 @@ roles:
   manages:
   - rnd
   name: Wile E.
-seat_access_migrated:
-- admob
-- adsense
-- app_store_connect
-- apple_ads
-- atlassian
-- aws
-- cloudflare
-- datadog
-- digitalocean
-- expo
-- github
-- gitlab
-- google_ads
-- google_analytics
-- google_cloud
-- google_play
-- meta_ads
-- scaleway
-- search_console
-- slack
-- ssh
 sign_in:
   idle_timeout_seconds: 3600
+  issuer_grace_seconds: 0
   min_password_length: 14
   session_lifetime_seconds: 259200
   step_up_seconds: 900

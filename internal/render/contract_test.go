@@ -94,6 +94,34 @@ type advisory struct{ path, says string }
 // tenant's is.
 var advisoryNoHumanSeat = advisory{path: keyRoles, says: "no `kind: human` seats"}
 
+// advisoryModuleUnread is what crewlet validate says of a module added as a
+// file: only the company's nodes hold it, so no setting of it is checked there.
+// TestDiffContract has a node check them.
+func advisoryModuleUnread(name string) advisory {
+	return advisory{path: "modules." + name, says: "was added as a file"}
+}
+
+// TestContractOfflineFetchesNoModule holds the engine to what a preflight needs
+// of it: its pod reaches nothing, so a module that has a registry to come from
+// is an advisory there and refuses no image.
+func TestContractOfflineFetchesNoModule(t *testing.T) {
+	c := companyCaseNamed(t, caseModules)
+	in := c.input(t)
+	module := &in.Company.Spec.Modules[0]
+	module.Source = testModuleSource
+	doc, err := Company(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := slices.Clone(c.advisories)
+	i := slices.Index(want, advisoryModuleUnread(module.Name))
+	if i < 0 {
+		t.Fatalf("no advisory at module %s in %v", module.Name, want)
+	}
+	want[i].says = "was not fetched"
+	validate(t, nil, want, "-offline", "-tier", "company", write(t, "company.yaml", doc.YAML))
+}
+
 // advisoryNoUnitChannel is Crewlet's advisory on a company on Chatlet, the
 // chat of one that declares no Slack, whose units name no
 // channel (config.channelAdvisories): each channel a unit names is a room
@@ -1387,12 +1415,15 @@ func TestContractSignInLimitsReachTheEngine(t *testing.T) {
 // TestContractIssuerSignInReachesTheEngine starts the engine on a data pod's
 // crewlet.yaml naming an issuer and the Company's client: Crewlet accepts the
 // block, says it signs people in through an issuer (/auth/config), and holds
-// every session to the week an issuer allows (sign_in_policy) with no limit
-// written. The issuer is never read at start, so none needs to answer here.
+// every session to the week an issuer allows (sign_in_policy) with no limit on
+// it written, and to the class's longest grace. The issuer is never read at
+// start, so none needs to answer here.
 func TestContractIssuerSignInReachesTheEngine(t *testing.T) {
 	in := bootstrapCases()[0].input(t)
 	in.ExternalURL = nimbusAPI
 	in.Class.Spec.SignIn.OIDCIssuer = "https://id.example.com"
+	in.Class.Spec.SignIn.OIDCOfflineAccess = new(true)
+	in.Class.Spec.SignIn.MaxIssuerGraceSeconds = new(int32(7200))
 	in.Company.Spec.SignIn.OIDCClientID = "acme-crewlet"
 	e, tierA := startDataPod(t, in)
 	get := func(path, token string, into any) {
@@ -1423,11 +1454,15 @@ func TestContractIssuerSignInReachesTheEngine(t *testing.T) {
 	var policy struct {
 		Limits struct {
 			MaxSessionLifetimeSeconds int64 `json:"max_session_lifetime_seconds"`
+			MaxIssuerGraceSeconds     int64 `json:"max_issuer_grace_seconds"`
 		} `json:"limits"`
 	}
 	get("/query/sign_in_policy", in.Tokens.Operator, &policy)
 	if policy.Limits.MaxSessionLifetimeSeconds != 604800 {
 		t.Errorf("the engine holds sessions to %d seconds with an issuer, want 604800", policy.Limits.MaxSessionLifetimeSeconds)
+	}
+	if policy.Limits.MaxIssuerGraceSeconds != 7200 {
+		t.Errorf("the engine lets a company's grace be %d seconds, want the class's 7200", policy.Limits.MaxIssuerGraceSeconds)
 	}
 }
 

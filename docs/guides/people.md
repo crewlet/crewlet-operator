@@ -189,12 +189,25 @@ names a client its class gives no issuer, or that people reach over plain
 running what they ran: Crewlet signs people in through an issuer only over
 https. With an issuer, a session lives at most 7 days: the class's
 `maxSessionLifetimeSeconds` may be no more than `604800`, and unset it is the
-engine's 7 days. The engine reads both values only at start, so a change
-restarts the data pod. People link their accounts by joining through an
-invitation or from their own Account page, through the engine's routes: the
-dashboard's screens for either are not served yet. Crewlet's
+engine's 7 days. The engine reads the class's values and the client only at
+start, so a change restarts the data pod. People link their accounts by joining
+through an invitation or from their own Account page, through the engine's
+routes: the dashboard's screens for either are not served yet. Crewlet's
 [Signing in through an issuer](https://github.com/crewlet/crewlet/blob/main/docs/concepts/identity-and-access.md#signing-in-through-an-issuer)
 describes the rest.
+
+Crewlet asks the issuer about each of these sessions every hour, and ends one
+the issuer no longer stands behind. Three settings go with it:
+
+- **`oidcOfflineAccess`** on the class: set it to `true` where your issuer gives
+  a refresh token only for the `offline_access` scope. Without a refresh token
+  Crewlet cannot ask, and a session ends an hour and the grace after its
+  sign-in.
+- **`issuerGraceSeconds`** on the Company: how long a session goes on past that
+  hour while the issuer does not confirm it, 4 hours where unset. `0` is no
+  grace at all.
+- **`maxIssuerGraceSeconds`** on the class: the longest a Company may set it to,
+  a day where unset.
 
 ## The first person
 

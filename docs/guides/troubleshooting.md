@@ -75,6 +75,8 @@ with your last change yet.
 | | False | `PodsNotReady` | The data pod is missing, starting or failing its readiness check. See [The data pod is not ready](#the-data-pod-is-not-ready). |
 | | False | `Suspended` | `spec.suspend` is set, and the engine's pods are stopped. |
 | | False | `Suspending` | `spec.suspend` is set, and the seat pods are still stopping; the data pod stops once they have. Seat pods finish the turn segments they run in their own process first, for up to their grace period; a seat's `Direct` executor run on one ends with it. |
+| | False | `PreflightRunning` | The engine image is validating the company's configuration before a pod starts with it: other engine settings (the class's `spec.engine.settings`), or another image under `engine.preflight: Required`. The pods are held as they are meanwhile, and it clears on its own ([Changes, versions and suspension](../concepts/runtime.md#changes-versions-and-suspension)). Where it stays, `kubectl describe pod -l app.kubernetes.io/component=preflight` says why, usually an image that cannot be pulled. |
+| | False | `PreflightFailed` | That image refused the configuration; the message has what it said. The pods keep what they run until the class's `spec.engine.settings`, the configuration or the image changes. |
 | | False | `DowngradeRefused` | The image asked for is an older version than the data was last written by; the engine migrates forward only. The pod keeps the newer image; every other change still applies. |
 | | False | `VersionOverrideNotAllowed` | `spec.runtime.version` is set and the class's `engine.allowVersionOverride` is not. |
 | | False | `KeyringInvalid` | The `<company>-keyring` Secret is not a keyring the engine can open. The operator never rewrites it: repair it from a backup, keeping the key ids, and set `crewlet.ai/active-key-id` to the key that seals new writes. The pod is held as it is. |
@@ -89,6 +91,7 @@ with your last change yet.
 | | False | `PreviousCompanyObjects` | The keyring or tokens Secret of an earlier Company of the same name, deleted with `deletionPolicy: Delete`, has not been removed by the garbage collector yet. The pod starts once it is gone; nothing to do unless it stays, in which case check that the garbage collector runs. |
 | | False | `NameConflict` | An object the operator writes for the Company (a Service, Secret, ConfigMap, ServiceAccount, StatefulSet, PodDisruptionBudget or NetworkPolicy named after it) exists and is someone else's. The message names it. The operator never changes or adopts it: rename or delete it, or give the Company another name. The pod is held as it is. |
 | | False | `SecretNotFound` | A Secret the pods are given values from is missing: one the class references (telemetry headers, `podTemplate.spec.env`) in the platform's namespace, the Company's own keys for its files' bucket (`spec.objects.credentialsSecretRef`) or its backups' (`spec.engineBackup.credentialsSecretRef`), or its founder seed (`spec.founder.invitationSecretRef`), or that Secret holds no value under a key the seed needs. The pod is held as it is. |
+| | False | `ReferenceNotAllowed` | An engine setting of the class (`spec.engine.settings`) holds a `${NAME}` reference, which Crewlet would replace from the pod's environment at every start. The message names it: give the value itself, on the class. The pod is held as it is. |
 | | False | `ObjectCredentialsInvalid` | A key of the Company's `spec.objects.credentialsSecretRef` holds a `${NAME}` reference. The operator writes the object store's keys into the engine's `crewlet.yaml` as they are, and Crewlet replaces every reference there with a value of the pod's environment, so the engine would reach the bucket with another key. The message names the Secret and the key, never the value: issue a key without one. The pod is held as it is. |
 | | False | `BackupCredentialsInvalid` | The same, of a key of the Company's `spec.engineBackup.credentialsSecretRef`, which reaches the bucket its backups are copied to. The pod is held as it is. |
 | | False | `APITokensInvalid` | `<company>-api-tokens`, as a platform supplied it, lacks a token (`operator`, and `access` unless the class's `accessToken` is `None`) or holds one shorter than 43 characters or outside base64, base64url and hex. Repair it, or delete it to have the operator generate it. The pod is held as it is. |
@@ -154,6 +157,7 @@ with your last change yet.
 | | True | `NoneWithheld` | `spec.withheld` is not set and the engine withholds nothing; its plan page is `spec.planPage`'s. |
 | | False | `WithheldUnserved` | The operator cannot write `spec.withheld` or `spec.planPage`, or clear what `status.withheld` and `status.planPage` still report: the class sets no `spec.operate` (the engine keeps what it withholds), or the engine does not announce `operate.withheld` (an earlier engine, which withholds nothing). Grant the operate routes, or run an engine that serves withheld features. |
 | | Unknown | `WithheldPending` | The features could not be written, or cleared, yet: the engine does not run or is rolling out (`RuntimeReady`), it does not serve its operate routes to the operator (`OperateServed`), or the limits write failed, as when the engine refused it or other writers changed the record before each of three writes, or the engine answered features or a plan page other than those written. The message says why; the operator tries again within 30 seconds. |
+| `BackupCurrent` | any | `Current`, `Stale`, `NeverShipped`, `NotYetShipped`, `Unsupported` | Whether the newest backup shipped off the volume is recent enough for the class's `backup.maxAgeSeconds`. [Backups](../concepts/runtime.md#backups) says when each is reported. Only while the class sets `spec.backup`. Not part of `Ready`. |
 | `BoxesOpen` | True | `NoLimit` | The class sets `spec.boxPods` and the Company sets no `spec.boxLimit`: the class's `boxPods.quota` alone bounds its boxes. Only while the class sets `spec.boxPods`, and after that, or once the Company is deleted, until what the engine was granted and made in the Company's namespace is gone. Not part of `Ready`. |
 | | True | `WithinLimit` | `spec.boxLimit` is current: the quota's `pods` is the limit's `pods`, never more than the class's, or the class's alone where the limit names none. A run may still wait for room ([Quota refusals and the box limit](../reference/box-pods.md#quota-refusals-and-the-box-limit)). |
 | | False | `LimitReached` | `spec.boxLimit` sets `pods: 0`: the operator holds the quota at `pods: 0` until whatever writes the limit admits boxes again or removes it. Boxes already running finish. The message also says whether the company's members are shown why on the dashboard. |
@@ -182,14 +186,16 @@ with your last change yet.
 ### EngineClass
 
 `Accepted` checks what the class's schema cannot: that the objects it names
-in other namespaces exist. It is advisory; Companies of a class that is not
+in other namespaces exist, and that no engine setting holds a reference. It is
+advisory; Companies of a class that is not
 accepted still run, and report what the problem does to them on their own
 conditions. `kubectl get engineclasses` shows it.
 
 | Condition | Status | Reason | What it means, and what to do |
 |---|---|---|---|
-| `Accepted` | True | `Valid` | Every Secret, Secret key and Gateway the class names exists. |
+| `Accepted` | True | `Valid` | Every Secret, Secret key and Gateway the class names exists, and no engine setting holds a reference. |
 | | False | `SecretNotFound` | A Secret the class references (a platform model provider's key, the telemetry headers, a pod environment value) does not exist or lacks the key; the message names each, never a value. Create it in the namespace the reference names. |
+| | False | `ReferenceNotAllowed` | An engine setting (`spec.engine.settings`) holds a `${NAME}` reference; the message names it. Give the value itself: until then the pods of the class's companies are held as they are. |
 | | False | `GatewayAPINotInstalled` | The class routes through Gateways, and the cluster had no Gateway API when the operator started. Install it and restart the operator. |
 | | False | `GatewayNotFound` | A Gateway a route names with its namespace does not exist. A `parentRef` without a namespace is in each Company's namespace and is not checked here. |
 | `AccessTokenModeSupported` | True | `EngineVersionsSupported` | The class publishes no access token, its engine image is v1.1.0 or later (or a tag that is no version), and no Company may name another. Only on a class whose `accessToken` is `None`. |
@@ -207,7 +213,7 @@ conditions. `kubectl get engineclasses` shows it.
 | | False | `RefNotFound` | It references an object that does not exist (a Unit, a Seat, an LLMProvider, an MCPServer); the message names it. |
 | | False | `Cycle` | A Unit's `parentRef` chain leads back to itself. |
 | | False | `PoolNotFound` | A Seat's `spec.placement.pool` is neither `data` nor one of its Company's `spec.topology.seatPools`. The seat is applied all the same, pinned to the label `crewlet.ai/undeclared-pool`, which no pod carries: it runs nowhere (`Ready=False`, `PoolNotFound`), or keeps running where it ran (`Applied=False`, `PlacementPending`), until the Company declares the pool or the Seat names another. Nothing else is held. |
-| | False | `HumanSeat` | A Schedule's `target.seatRef` or a Datadog Integration's `routeTo.seatRef` names a Human seat, for whom the engine runs no turn, which holds the document. Name an Agent seat (a Schedule may target the person's unit with `fanOut: Each`). |
+| | False | `HumanSeat` | A Schedule's `target.seatRef` names a Human seat, for whom the engine runs no turn, which holds the document. Name an Agent seat (a Schedule may target the person's unit with `fanOut: Each`). |
 | | False | `AgentSeat` | A Google Analytics, Google Ads, Search Console, Google Play, AdMob or AdSense Integration's `approverRefs` names an Agent seat, which holds the document: only a person is asked to approve an agent's held acts. Name Human seats alone. |
 | | False | `NoProvisioner` | A Seat's `spec.sandbox.env` names a credential the engine mints at a vendor, and its company has no Integration of that vendor with `provisioning: Engine`, so nothing mints the value: the seat's executor runs start without it. The seat is applied all the same, and gets the value once the vendor's Integration provisions. Give the value from a Secret, or provision the vendor with the engine ([Connecting integrations](integrations.md#who-creates-the-seats-accounts)). |
 | | False | `NotAnAccountID` | A person's Seat sets `contact.atlassianAccount` to something that is no Atlassian account id, such as an email address, while its company reaches Jira or Confluence on Atlassian Cloud, which names a person by account id alone: what the person does there reaches no seat, and an agent's mention of them names nobody. The message names each product on Cloud. The seat is applied all the same. Give the person's account id ([A person's accounts](integrations.md#a-persons-accounts)). |
@@ -233,6 +239,11 @@ conditions. `kubectl get engineclasses` shows it.
 | | True or False | `PauseNotManaged` | The seat's pause differs from `spec.paused`, and the Company's policy is `Observe` or `Seed`, under which the operator changes no pause. |
 | | Unknown | `PauseUnknown` | The engine may or may not have recorded the operator's pause or resume, or did not answer; the operator asks again in ten seconds, or five minutes after a look that took longer than thirty. |
 | | Unknown | `PauseRefused` | The engine refused the operator's pause or resume; the message is the engine's. The operator asks again in ten seconds, or five minutes after a look that took longer than thirty: a refusal for contention passes by itself. |
+| `SignedIn` (agent Seat) | True | `CredentialsTaken` | The engine keeps the credentials the Seat gives its connected modules. |
+| | False | `CredentialRefused` | The app refused the credential, it belongs to another agent or to the company, or it is no credential at all; the message says which. Write the right value into the Secret. The operator asks again then, once the Seat changes, or in an hour. |
+| | False | `AppUnanswered` | The module's app did not answer the engine, so the credential is not kept. The operator asks again in five minutes. |
+| | False | `SecretNotFound` | The Secret, or its key, does not exist. |
+| | Unknown | `CredentialsWaiting` | The engine does not run the revision that connects the seat yet, or could not be asked; the message says which. |
 | `Ready` (agent Seat) | True | `LeaseHeld` | An engine pod holds the seat and runs it; `status.placement.node` names the pod. The message says so when the pod is not one of the seat's StatefulSet yet: the engine moves it there once it runs the revision that places it. It names the provider and the harness the seat's executor runs on, the pod its box is on, the providers a launch falls back to, and any in its chain that never run it. |
 | | False | `Unplaced` | No engine pod holds the seat; its messages wait. The message says why: the seat is not in the revision the engine runs yet (see `Applied`); its pool runs no pod (see the Company's `SeatsPlaced`, and [A seat runs nowhere](#a-seat-runs-nowhere)); or a pod that may run it is up and the engine has not claimed it yet, which takes seconds. |
 | | False | `PoolNotFound` | No engine pod holds the seat, and none can: its pool is not one the Company declares, so no pod carries the label it is pinned to (see `ResolvedRefs`). |
@@ -287,7 +298,9 @@ kubectl logs acme-data-0 -n acme | grep -E 'api_bound|engine_recovered|api_liste
   with an error. `kubectl describe pod` shows the end of its log under `Last
   State`, and the last line there, which begins with `crewlet:`, says why;
   `kubectl logs acme-data-0 -n acme --previous` has all of it. Either the
-  engine refused its own configuration at boot, or its broker did not
+  engine refused its own configuration at boot (on a company's first start,
+  perhaps a value of the class's `spec.engine.settings`, which nothing has
+  judged before it), or its broker did not
   answer a request the boot waits on: the engine gives each up within a
   bound the startup window counts (a read of a state log, which it asks
   again while nobody answers and logs nothing for, after thirty seconds, or
@@ -1124,7 +1137,7 @@ kubectl logs acme-data-0 -n acme | grep -E 'harness_bundle_(restore_failed|withh
   saves while each is uploaded, each a sealed text of 48 MiB at most, and
   each large payload it keeps apart sealed beside it, 94 MiB at most
   together, in one room of 481 MiB a pod, and rebuilds the SQLite stores
-  they keep in another of 800 MiB, which the 1361Mi minimum holds: an eviction at a
+  they keep in another of 800 MiB, which the 1425Mi minimum holds: an eviction at a
   limit near the minimum is the rest, the processes' files or the
   temporary files a data pod's store writes as it copies itself, for each
   backup or snapshot, which grow with the store. A run's session Crewlet found no room

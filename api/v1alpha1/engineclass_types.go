@@ -12,7 +12,8 @@ import (
 // none or several, a Company without spec.engineClassName is not accepted.
 const DefaultEngineClassAnnotation = "crewlet.ai/is-default-class"
 
-// EngineSettings is the engine image a class runs.
+// EngineSettings is the engine image a class runs, and the settings it runs
+// with that this API has no field for.
 // +kubebuilder:validation:XValidation:rule="!has(self.allowVersionOverride) || !self.allowVersionOverride || !self.image.contains('@')",message="allowVersionOverride needs an image by tag: a Company's spec.runtime.version replaces the tag, and an image pinned by digest has none"
 type EngineSettings struct {
 	// image is the Crewlet engine image, by tag or by digest, for example
@@ -54,11 +55,56 @@ type EngineSettings struct {
 	// image they run and RuntimeReady says why. A newer engine that would
 	// refuse the configuration at boot is so stopped before any pod is
 	// replaced. A Company's first start has no running image and is not
-	// held. Off by default.
+	// held. Off by default. A change of settings, below, is judged in the same
+	// way whatever this says.
 	// +optional
 	// +default="Disabled"
 	Preflight PreflightMode `json:"preflight,omitempty"`
+
+	// settings are settings of the engine's own file, crewlet.yaml, that this
+	// API has no field for: each by the path Crewlet gives it, such as
+	// logging.level, with its value. Every engine pod of the class's companies
+	// runs with them, but for those under api., which are the data pods' alone.
+	// docs/reference/engine-settings.md lists the names, and says where every
+	// other setting of that file is given.
+	//
+	// The operator does not judge a value; the engine does. When a class's
+	// settings change, or a Company comes to a class with others, the engine
+	// image first runs as preflight describes, whatever preflight says, and
+	// until it has accepted the crewlet.yaml they make, the Company's pods keep
+	// what they run and RuntimeReady says why. A Company's first start is not
+	// held. The engine reads the file only at start, so a change restarts the
+	// pods.
+	//
+	// A value may not hold a ${NAME} reference, which Crewlet would expand from
+	// each pod's environment at every start: the class is then not accepted,
+	// and its companies' pods are held (ReferenceNotAllowed).
+	// +optional
+	// +listType=map
+	// +listMapKey=name
+	// +kubebuilder:validation:MaxItems=64
+	Settings []EngineSetting `json:"settings,omitempty"`
 }
+
+// EngineSetting is one setting of the engine's crewlet.yaml, and its value.
+type EngineSetting struct {
+	// name is the setting's path in crewlet.yaml, as Crewlet spells it.
+	// +required
+	Name EngineSettingName `json:"name,omitempty"`
+
+	// value is the setting's value: a string, a number or a boolean, kept as
+	// written.
+	// +required
+	Value *EngineConfigValue `json:"value,omitempty"`
+}
+
+// EngineSettingName is the path of a setting that spec.engine.settings may
+// give: one that is the platform's to choose and that every engine pod of a
+// company may hold alike. A setting that the operator writes itself, that
+// another field gives, or that takes a procedure to change on a company that
+// runs is not among them (ADR-0020).
+// +kubebuilder:validation:Enum=api.auth.audit.changes;api.auth.audit.sessions;api.auth.limits.issuer_second_factor;artifacts.limits.artifacts;artifacts.limits.company_bytes;artifacts.limits.data_bytes;artifacts.limits.data_store_bytes;artifacts.limits.pending_bytes;artifacts.render.browser_url;logging.level;store.busy_timeout_seconds;store.max_open_conns;store.objects.nats_max_bytes;stream.debug;stream.tracker_retention.backup_floor;stream.tracker_retention.backup_max_age;stream.tracker_retention.min_age;stream.tracker_retention.rejoin_window;stream.tracker_retention.snapshot_interval
+type EngineSettingName string
 
 // PreflightMode is whether an engine image is validated before a Company's
 // data pods move to it.
@@ -161,6 +207,15 @@ type DataPodSettings struct {
 	// +kubebuilder:validation:items:Enum=1
 	// +default=[1]
 	AllowedReplicas []int32 `json:"allowedReplicas,omitempty"`
+
+	// maxConcurrentTurns is how many turn segments a data pod runs at once in
+	// the engine: Crewlet's node.max_concurrent. Unset takes the engine's
+	// default, 32. What a segment is, and what an executor run is not, is as
+	// seatPools.defaults.maxConcurrentTurns says of a seat pod. A change
+	// restarts each company's data pod.
+	// +optional
+	// +kubebuilder:validation:Minimum=1
+	MaxConcurrentTurns int32 `json:"maxConcurrentTurns,omitempty"`
 
 	// resources are the compute resources of the engine container. Its
 	// memory holds the engine, the harness processes its providers run in its
@@ -281,7 +336,7 @@ type DataPodSettings struct {
 	// next launch continues its newest kept one. A launch that continues a
 	// session streams it from the object store into its box and spools none
 	// of it here. The 10Gi default holds those rooms beside the rest with
-	// plenty to spare; the 1361Mi minimum holds them beside the files of a few
+	// plenty to spare; the 1425Mi minimum holds them beside the files of a few
 	// small processes, not a tool server's packages. Neither counts the temporary database and sort
 	// spill the store writes under /tmp as it copies itself for a snapshot or a
 	// backup, which grow with the store: give a class whose data pods hold a
@@ -297,7 +352,7 @@ type DataPodSettings struct {
 	// container's own writes. Changing it changes the data pods' template,
 	// which restarts them.
 	// +optional
-	// +kubebuilder:validation:XValidation:rule="!quantity(string(self)).isLessThan(quantity('1361Mi'))",message="scratchSizeLimit must be at least 1361Mi: the executor sessions the engine keeps and saves wait there for their upload, and the session stores they keep are rebuilt there, in rooms of 1281 MiB, beside the files of the processes it runs on the pod, its stdio tool servers among them, and the pod is evicted when they write more"
+	// +kubebuilder:validation:XValidation:rule="!quantity(string(self)).isLessThan(quantity('1425Mi'))",message="scratchSizeLimit must be at least 1425Mi: the executor sessions the engine keeps and saves wait there for their upload, and the session stores they keep are rebuilt there, in rooms of 1281 MiB, beside the files of the processes it runs on the pod, its stdio tool servers among them, and the pod is evicted when they write more"
 	ScratchSizeLimit *resource.Quantity `json:"scratchSizeLimit,omitempty"`
 
 	// sandboxSizeLimit caps the emptyDir a data pod keeps its sandboxes in,
@@ -418,9 +473,10 @@ type SeatPoolDefaults struct {
 	// Direct executor run writes to /tmp or the engine's home outright among
 	// them; and the executor sessions Crewlet keeps and saves of the pod's
 	// runs while each is uploaded, and the session stores it rebuilds, held to
-	// rooms of 1281 MiB a pod, as data.scratchSizeLimit says. The 1361Mi minimum
-	// holds the library and those rooms beside a small scratch store and the
-	// files of a few small processes, not a tool server's packages.
+	// rooms of 1281 MiB a pod, as data.scratchSizeLimit says; and the copy the
+	// engine keeps of its own log to answer from, 64 MiB at most. The 1425Mi
+	// minimum holds the library, those rooms and the log beside a small scratch
+	// store and the files of a few small processes, not a tool server's packages.
 	// A pod that writes more is evicted, with every run and turn on it. Unset
 	// is 10Gi.
 	//
@@ -433,7 +489,7 @@ type SeatPoolDefaults struct {
 	// Crewlet bounds them itself; give the node's disk room for them above
 	// the limit.
 	// +optional
-	// +kubebuilder:validation:XValidation:rule="!quantity(string(self)).isLessThan(quantity('1361Mi'))",message="scratchSizeLimit must be at least 1361Mi: the engine extracts its native library of about 20 MB there at every start, and the executor sessions it keeps and saves wait there for their upload, and the session stores they keep are rebuilt there, in rooms of 1281 MiB, beside its scratch store and the files of the processes it runs"
+	// +kubebuilder:validation:XValidation:rule="!quantity(string(self)).isLessThan(quantity('1425Mi'))",message="scratchSizeLimit must be at least 1425Mi: the engine extracts its native library of about 20 MB there at every start, and the executor sessions it keeps and saves wait there for their upload, and the session stores they keep are rebuilt there, in rooms of 1281 MiB, beside its scratch store, 64 MiB of its log and the files of the processes it runs"
 	ScratchSizeLimit *resource.Quantity `json:"scratchSizeLimit,omitempty"`
 
 	// sandboxSizeLimit caps the emptyDir every seat pod keeps its sandboxes
@@ -1696,6 +1752,16 @@ type SignInSettings struct {
 	// +kubebuilder:validation:Maximum=86400
 	MaxStepUpSeconds int32 `json:"maxStepUpSeconds,omitempty"`
 
+	// maxIssuerGraceSeconds is the longest a company of the class may let a
+	// session opened through its OpenID Connect issuer go on while the issuer
+	// does not confirm it, from none (0) to a day (86400). Unset is a day. At
+	// less than 4 hours (14400), a company that sets no issuerGraceSeconds of
+	// its own is held to it. Crewlet's api.auth.limits.max_issuer_grace.
+	// +optional
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=86400
+	MaxIssuerGraceSeconds *int32 `json:"maxIssuerGraceSeconds,omitempty"`
+
 	// oidcIssuer is the OpenID Connect issuer a company of the class may sign
 	// people in through, exactly as its ID tokens name it: an https URL with
 	// no query, fragment or user information, in printable ASCII (an
@@ -1711,6 +1777,15 @@ type SignInSettings struct {
 	// +kubebuilder:validation:Pattern=`^[!-~]+$`
 	// +kubebuilder:validation:XValidation:rule="isURL(self) && url(self).getScheme() == 'https' && url(self).getHostname() != '' && !self.contains('?') && !self.contains('#') && !self.contains('@')",message="oidcIssuer must be an https URL with a host and no query, fragment or user information, as OpenID Connect requires of an issuer"
 	OIDCIssuer string `json:"oidcIssuer,omitempty"`
+
+	// oidcOfflineAccess asks the issuer for the offline_access scope at every
+	// sign-in, for an issuer that gives a refresh token only then: Crewlet asks
+	// the issuer about each session every hour, and needs one to ask with. With
+	// it, a session still ends once the person's account at the issuer is
+	// closed, but not at a sign-out there that Crewlet never heard of. Unset is
+	// false. Crewlet's api.auth.oidc.offline_access.
+	// +optional
+	OIDCOfflineAccess *bool `json:"oidcOfflineAccess,omitempty"`
 }
 
 // DictationSettings is how each company's data pod serves voice dictation from
@@ -1767,6 +1842,26 @@ type DictationSettings struct {
 	IdleSeconds int32 `json:"idleSeconds,omitempty"`
 }
 
+// ModuleSettings is where each company's data pod looks for the integrations
+// its Integrations page offers to install: Crewlet's Tier A `modules`. What a
+// company installed is in its own document and needs none of this. A seat pod
+// offers none.
+// +kubebuilder:validation:MinProperties=1
+type ModuleSettings struct {
+	// store is the container registry address of the signed list of modules
+	// on offer, or none to offer no list: a module is then installed by its
+	// address or as a file. Unset is Crewlet's own list,
+	// ghcr.io/crewlet/integrations/store. Name a copy of it where the pods
+	// cannot reach that; the copy keeps its signature, which the engine
+	// checks. Crewlet's modules.store.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=512
+	// +kubebuilder:validation:Pattern=`^(none|[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]{1,5})?/[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*(/[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*)*(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?)$`
+	// +kubebuilder:validation:XValidation:rule="size(self.substring(self.indexOf('/') + 1).split(':')[0]) <= 255",message="store may name a repository of at most 255 characters after the registry's host, the most a registry takes"
+	Store string `json:"store,omitempty"`
+}
+
 // EngineClassSpec is the defaults and guard rails a platform sets once for
 // every Company that names the class, the way a StorageClass does for volumes.
 // The data volume's floor and the data pods' startup window follow where the
@@ -1810,7 +1905,8 @@ type EngineClassSpec struct {
 	// +optional
 	AllowedNamespaces *metav1.LabelSelector `json:"allowedNamespaces,omitempty"`
 
-	// engine is the engine image.
+	// engine is the engine image, and the settings it runs with that have no
+	// field of their own.
 	// +required
 	Engine EngineSettings `json:"engine,omitzero"`
 
@@ -1905,6 +2001,12 @@ type EngineClassSpec struct {
 	// start, so a change restarts each company's data pod.
 	// +optional
 	Dictation DictationSettings `json:"dictation,omitzero"`
+
+	// modules is where each company's data pod looks for the integrations on
+	// offer. Unset, it reads Crewlet's own list. The engine reads it only at
+	// start, so a change restarts each company's data pod.
+	// +optional
+	Modules ModuleSettings `json:"modules,omitzero"`
 
 	// operate grants the operator each company engine's operate routes:
 	// Crewlet's Tier A operate block. Unset, the engine serves no operate
@@ -2076,11 +2178,13 @@ type VaultKeyring struct {
 // +kubebuilder:validation:MinProperties=1
 type EngineClassStatus struct {
 	// conditions has Accepted: whether the objects the class names in other
-	// namespaces exist, which its schema cannot check. It is False with
+	// namespaces exist, and its engine settings hold no reference, which its
+	// schema cannot check. It is False with
 	// SecretNotFound when a Secret or key the class references does not
 	// exist, GatewayAPINotInstalled when it routes through Gateways on a
-	// cluster without the Gateway API, and GatewayNotFound when a Gateway a
-	// route names with its namespace does not exist. Companies of a class
+	// cluster without the Gateway API, GatewayNotFound when a Gateway a
+	// route names with its namespace does not exist, and ReferenceNotAllowed
+	// when an engine setting holds a ${NAME} reference. Companies of a class
 	// that is not accepted still run,
 	// and report what the problem does to them on their own conditions.
 	// +optional

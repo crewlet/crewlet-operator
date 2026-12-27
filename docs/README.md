@@ -43,7 +43,7 @@ How the operator turns objects into a running engine, one part per page:
 ## Guides
 
 - **[Supplying Credentials](guides/credentials.md)** — Write the Secret for each credential, rotate it without a restart, and find out why one did not arrive
-- **[Connecting Integrations](guides/integrations.md)** — Slack, GitHub, GitLab, Jira, Confluence, Datadog, Cloudflare, Expo, DigitalOcean, Scaleway, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads and an Atlassian organization: each Integration, the seats' own credentials and the accounts the engine creates
+- **[Connecting Integrations](guides/integrations.md)** — Slack, GitHub, GitLab, Jira, Confluence, DigitalOcean, Scaleway, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads and an Atlassian organization: each Integration, the seats' own credentials and the accounts the engine creates
 - **[Running Tool Servers](guides/tool-servers.md)** — `MCPServer` objects: an engine image with each stdio server installed, the server each integration's agents use, and how to tell that one did not start
 - **[Running Seats on a Harness](guides/harnesses.md)** — every model is a harness: an engine image with the harness, a subscription login or a key in a pod, and where a seat's executor runs, on the engine pod that holds it
 - **[Exposure and Network Policy](guides/exposure.md)** — The public listener and the webhook routes through a Gateway, an Ingress or your own proxy, the internal API route, the dashboard's address and the policy around each engine
@@ -56,6 +56,7 @@ How the operator turns objects into a running engine, one part per page:
 ## Reference
 
 - **[API Reference](reference/api.md)** — Every kind and field of `crewlet.ai/v1alpha1`, generated from the API types with `make api-docs`
+- **[Engine Settings](reference/engine-settings.md)** — Every setting of an engine pod's `crewlet.yaml` and where it is given: a field, the operator, or by name on the class
 - **[Box Pods](reference/box-pods.md)** — What the operator and an engine that starts its own boxes agree on: the Company's namespace, the engine's role and token, the guards it cannot change, the pod it creates, how a box ends, ceilings, and what a withdrawal or a deleted Company removes
 
 For working on the operator itself, see [CONTRIBUTING.md](../CONTRIBUTING.md);

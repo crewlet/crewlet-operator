@@ -72,8 +72,8 @@ const (
 	// scratchVolume is every engine pod's writable volume for the engine
 	// and what it runs outside a box, under the class's scratchSizeLimit
 	// (render.ScratchSizeLimitOf): its /tmp and HOME, each a subPath of it,
-	// and on a seat pod its scratch store and native library under
-	// render.DataDir besides. /tmp is the engine's TMPDIR on a read-only
+	// and on a seat pod its scratch store, its copy of its log and its native
+	// library under render.DataDir besides. /tmp is the engine's TMPDIR on a read-only
 	// root, where the processes it starts write their scratch files, where
 	// it makes the directory of the sockets a harness it runs on the pod
 	// reaches its seat's tools through, in every phase but the executor's,
@@ -124,6 +124,13 @@ const LeafListenerAnnotation = "crewlet.ai/leaf-listener"
 
 // leafListenerOpen is LeafListenerAnnotation's value.
 const leafListenerOpen = "open"
+
+// EngineSettingsAnnotation holds the hash of the class's engine settings
+// (spec.engine.settings) that a data pod starts with, and is missing where the
+// class gives none. It is how the operator knows that a Company's pods are
+// about to start with others, which its engine has then to accept first
+// (preflightGate).
+const EngineSettingsAnnotation = "crewlet.ai/engine-settings-hash"
 
 // The environment variables the operator sets on the engine beyond those
 // render.Bootstrap lists.
@@ -426,7 +433,7 @@ func bootstrapData(platform map[string][]byte, doc *render.BootstrapDocument) ma
 	return data
 }
 
-// hashOf is the hex-encoded SHA-256 of a Secret's data, its keys in order.
+// hashOf is the hex-encoded SHA-256 of what data holds, its keys in order.
 func hashOf(data map[string][]byte) string {
 	h := sha256.New()
 	for _, key := range slices.Sorted(maps.Keys(data)) {
@@ -435,6 +442,21 @@ func hashOf(data map[string][]byte) string {
 		h.Write(data[key])
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// engineSettingsHash is EngineSettingsAnnotation's value for a class, "" for
+// one that gives no engine settings. The order they are listed in is no part
+// of it.
+func engineSettingsHash(class *crewletaiv1alpha1.EngineClass) string {
+	settings := class.Spec.Engine.Settings
+	if len(settings) == 0 {
+		return ""
+	}
+	values := make(map[string][]byte, len(settings))
+	for _, setting := range settings {
+		values[string(setting.Name)] = setting.Value.Raw
+	}
+	return hashOf(values)
 }
 
 // applyServiceAccount writes the engine's ServiceAccount. The engine does not
@@ -632,6 +654,9 @@ func podTemplate(
 			sandboxesVolumeOf(render.SandboxSizeLimitOf(class.Spec.Data.SandboxSizeLimit)),
 		)
 	labels, annotations := enginePodMetadata(class, labelsFor(c, componentData), w.bootstrapHash)
+	if hash := engineSettingsHash(class); hash != "" {
+		annotations[EngineSettingsAnnotation] = hash
+	}
 	if render.LeafOpen(c, class) {
 		annotations[LeafListenerAnnotation] = leafListenerOpen
 		// The seat pods' leaf links end here, and a mesh's sidecar must

@@ -157,6 +157,10 @@ type configRun struct {
 	// far as resolving the parts' references to other objects, and to
 	// Secret keys, so that their ResolvedRefs condition says something.
 	objectsChecked, secretsChecked bool
+
+	// signInsRead is whether the reconcile got as far as the credentials the
+	// Seats give the connected modules (syncSignIns).
+	signInsRead bool
 	// applied is what the reconcile found about the parts' Applied
 	// condition.
 	applied appliedVerdict
@@ -337,7 +341,7 @@ func (run *configRun) reconcile(ctx context.Context) (ctrl.Result, error) {
 		}
 		eng = run.within(eng)
 	}
-	return run.syncPauses(ctx, eng, result), nil
+	return run.syncPauses(ctx, eng, run.syncSignIns(ctx, eng, result)), nil
 }
 
 // engineRuns reports whether the Company has an engine to talk to: it is
