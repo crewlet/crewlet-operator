@@ -87,23 +87,3 @@ roles:
   handle: maya
   kind: human
   name: Maya Chen
-seat_access_migrated:
-- admob
-- adsense
-- app_store_connect
-- apple_ads
-- atlassian
-- aws
-- cloudflare
-- digitalocean
-- github
-- gitlab
-- google_ads
-- google_analytics
-- google_cloud
-- google_play
-- meta_ads
-- scaleway
-- search_console
-- slack
-- ssh
