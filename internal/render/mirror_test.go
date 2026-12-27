@@ -1784,6 +1784,16 @@ const (
 	// question, which its loop asks, never the boot. Both calls lost an argument that was
 	// always 0. So no window moves.
 	replacedDatabaseRead = "v0.1.1-0.20261226210850-5beb30b0d37a"
+	// chatSendersRead is crewlet/crewlet#3828's engine, read at its merge (1ebb79264a),
+	// where who a chat message comes from is read off another data node while this one's
+	// copy of the accounts is out of service:
+	//   - startCore hands the party registry the directory that asks so, and asks it
+	//     nothing. The first registry is built with the company, once the engine has
+	//     recovered, which is past the window.
+	//   - (*stateLog).start reads which record its rows lack as it builds the runner: one
+	//     read of the node's own database, inside the recovery's seconds as each such read.
+	// So no boot window moves.
+	chatSendersRead = "v0.1.1-0.20261227051341-1ebb79264a69"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -3861,8 +3871,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a data node starts its state logs, then makes the queue for harness memory of what they leave, " +
 			"before it reports itself recovered",
-		digest: "64c14da7f11c2b4aebc12c0a63e2b56db913a4b1d5a47bc826bac503aec55346",
-		read:   startingAwayRead,
+		digest: "415aa4d1a4c0c0d9ef40ef3c693491dd202e914756cc39e0787e0e724128b903",
+		read:   chatSendersRead,
 	},
 	{
 		file: backendsGo, name: "(*Engine).keepHarnessPending",
@@ -4102,8 +4112,8 @@ var mirrored = []mirror{
 		decides: "a log's start reads its stats, hands the runner the stream its rows are on and, on the usage log, " +
 			"the read of what the trim removed and the keeping of what the log lost, attaches its consumer and " +
 			"verifies its checkpoint",
-		digest: "36bc5ece5f62f41fe9f3da998c75de5acceef66e9a21be129c221457bb87c0e9",
-		read:   replacedDatabaseRead,
+		digest: "61af52bb4a611cd3d11d3b90cada71eb636a1ccf22bf5e2cd5b4896e2a98d9c3",
+		read:   chatSendersRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).startLog",
