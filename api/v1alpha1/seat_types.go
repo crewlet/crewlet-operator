@@ -660,37 +660,6 @@ type CloudflareSeatIntegration struct {
 	Level CloudflareLevel `json:"level,omitempty"`
 }
 
-// ExpoLevel is the Expo role a seat's robot user holds on the company's
-// account. It maps onto Crewlet's level (Viewer `viewer`, Runner `runner`, Developer
-// `developer`, ReleaseManager `release_manager`), least access first.
-// +kubebuilder:validation:Enum=Viewer;Runner;Developer;ReleaseManager
-type ExpoLevel string
-
-// The Expo levels.
-const (
-	ExpoLevelViewer         ExpoLevel = "Viewer"
-	ExpoLevelRunner         ExpoLevel = "Runner"
-	ExpoLevelDeveloper      ExpoLevel = "Developer"
-	ExpoLevelReleaseManager ExpoLevel = "ReleaseManager"
-)
-
-// ExpoSeatIntegration is a seat's own robot user on Expo. It maps onto
-// Crewlet's role integrations.expo and needs the company's Expo Integration. A
-// person adds the robot at Expo and pastes its access token on the dashboard;
-// the engine checks that the robot holds the seat's level and seals the token.
-type ExpoSeatIntegration struct {
-	// enabled is whether the seat has its own Expo robot user. False clears
-	// its sealed token at once and asks a person to delete the robot at Expo.
-	// Crewlet's `enabled`.
-	// +required
-	Enabled *bool `json:"enabled,omitempty"`
-
-	// level is the Expo role the robot must hold on the account. Unset is
-	// Viewer. Crewlet's `level`.
-	// +optional
-	Level ExpoLevel `json:"level,omitempty"`
-}
-
 // DigitalOceanLevel is what a seat's DigitalOcean token may do in the
 // company's team, a fixed set of DigitalOcean's custom scopes. It maps onto
 // Crewlet's level (Read `read`, Operate `operate`, Administer `administer`),
@@ -1439,10 +1408,6 @@ type SeatIntegrations struct {
 	// +optional
 	Cloudflare CloudflareSeatIntegration `json:"cloudflare,omitzero"`
 
-	// expo is the seat's own robot user on Expo.
-	// +optional
-	Expo ExpoSeatIntegration `json:"expo,omitzero"`
-
 	// digitalocean is the seat's own personal access token on DigitalOcean.
 	// +optional
 	DigitalOcean DigitalOceanSeatIntegration `json:"digitalocean,omitzero"`
@@ -1683,7 +1648,7 @@ type SeatSpec struct {
 	// over its unit's, per variable. One entry per server, keyed by its
 	// name. A credential of a vendor the engine provisions for the company
 	// (GitLab under provisioning Engine, Datadog, Cloudflare,
-	// Expo, Scaleway, Google Cloud, an Atlassian organization) is never given here: the
+	// Scaleway, Google Cloud, an Atlassian organization) is never given here: the
 	// engine hands the seat's own to that vendor's server itself, and refuses
 	// one given here, which the engine's dry run reports as Invalid on the
 	// Seat. A credential given here is the seat's alone: Crewlet refuses a

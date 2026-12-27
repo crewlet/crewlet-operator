@@ -1,12 +1,12 @@
-# A company on Cloudflare, Expo, DigitalOcean and AWS: the engine mints each
+# A company on Cloudflare, DigitalOcean and AWS: the engine mints each
 # agent seat that is on Cloudflare its own account API token on the company's
-# two zones, holds the token a person pastes for each seat's Expo robot and
-# each seat's DigitalOcean personal access token, and gives each one on AWS
+# two zones, holds the DigitalOcean personal access token a person pastes for
+# each seat, and gives each one on AWS
 # its own IAM role through the company's stack, whose session it issues at
 # use. The SRE seat tunes the zones' caching and CDN settings, administers the
 # DigitalOcean team with doctl in its box and operates the AWS account, the
 # reviewer reads at Cloudflare's, DigitalOcean's and AWS's default level, and
-# the mobile seat releases builds with the EAS CLI in its box. Cloudflare's
+# the mobile seat is off at Cloudflare. Cloudflare's
 # and DigitalOcean's own servers reach each seat on its token, and AWS's on
 # requests the engine signs as the seat's role, each recognised by its
 # address.
@@ -84,17 +84,6 @@ spec:
 apiVersion: crewlet.ai/v1alpha1
 kind: Integration
 metadata:
-  name: expo
-spec:
-  companyRef:
-    name: orbit
-  provisioning: Engine
-  expo:
-    accountName: orbit
----
-apiVersion: crewlet.ai/v1alpha1
-kind: Integration
-metadata:
   name: digitalocean
 spec:
   companyRef:
@@ -166,8 +155,5 @@ spec:
     name: orbit
   goal: Build and release the mobile app.
   integrations:
-    expo:
-      enabled: true
-      level: ReleaseManager
     cloudflare:
       enabled: false

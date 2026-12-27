@@ -728,7 +728,6 @@ spec:
                       - Cloudflare
                       - Datadog
                       - DigitalOcean
-                      - Expo
                       - GitHub
                       - GitLab
                       - GoogleCloud

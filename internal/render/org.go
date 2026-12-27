@@ -481,9 +481,6 @@ func (r *renderer) roleIntegrations(s *v1alpha1.Seat) roleIntegrationsDoc {
 	if c := &in.Cloudflare; c.Enabled != nil {
 		doc.Cloudflare = &roleCloudflareDoc{Enabled: *c.Enabled, Level: cloudflareLevel(c.Level)}
 	}
-	if e := &in.Expo; e.Enabled != nil {
-		doc.Expo = &roleExpoDoc{Enabled: *e.Enabled, Level: expoLevel(e.Level)}
-	}
 	if d := &in.DigitalOcean; d.Enabled != nil {
 		doc.DigitalOcean = &roleDigitalOceanDoc{Enabled: *d.Enabled, Level: digitaloceanLevel(d.Level)}
 	}

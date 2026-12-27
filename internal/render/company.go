@@ -518,7 +518,7 @@ func atlas(s v1alpha1.AtlasSettings) atlasDoc {
 // add the list, cannot write the document.
 var seatAccessKinds = []string{
 	VendorAdMob, VendorAdSense, VendorAppStoreConnect, VendorAppleAds, VendorAtlassian, VendorAWS, VendorCloudflare,
-	VendorDatadog, VendorDigitalOcean, VendorExpo, VendorGitHub, VendorGitLab, VendorGoogleAds, VendorGoogleAnalytics,
+	VendorDatadog, VendorDigitalOcean, VendorGitHub, VendorGitLab, VendorGoogleAds, VendorGoogleAnalytics,
 	VendorGoogleCloud, VendorGooglePlay, VendorMetaAds, VendorScaleway, VendorSearchConsole,
 	VendorSlack, kindSSH,
 }
@@ -881,7 +881,6 @@ const (
 	VendorConfluence   = "confluence"
 	VendorDatadog      = "datadog"
 	VendorCloudflare   = "cloudflare"
-	VendorExpo         = "expo"
 	VendorDigitalOcean = "digitalocean"
 	VendorScaleway     = "scaleway"
 	VendorAWS          = "aws"
@@ -932,8 +931,6 @@ func Vendor(in *v1alpha1.Integration) string {
 		return VendorDatadog
 	case spec.Cloudflare.AccountID != "":
 		return VendorCloudflare
-	case spec.Expo.AccountName != "":
-		return VendorExpo
 	case spec.DigitalOcean.Team != "":
 		return VendorDigitalOcean
 	case spec.Scaleway.OrganizationID != "":
@@ -1061,15 +1058,6 @@ func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 				APIToken:  ref(c.APITokenSecretRef),
 				Zones:     c.Zones,
 			},
-		}
-	case VendorExpo:
-		e := &spec.Expo
-		doc.Expo = &expoDoc{
-			Enabled: true,
-			Provisioning: expoProvisioningDoc{
-				AccountName: e.AccountName,
-			},
-			Atlas: atlasToken(ref(e.AtlasTokenSecretRef)),
 		}
 	case VendorDigitalOcean:
 		doc.DigitalOcean = &digitaloceanDoc{
