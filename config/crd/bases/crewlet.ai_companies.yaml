@@ -509,6 +509,11 @@ spec:
                   clone or push. The block also holds credentials: a repository's import
                   and mirror credentials (code.repos[].import, mirror_from and mirror_to)
                   and the secrets its checks are given (code.checks.env).
+
+                  Nor may it set email, agents' email: an address for every agent, at a
+                  mail server inside the engine. The operator can't run it yet: other mail
+                  servers reach that one at port 25 of a public address, which nothing the
+                  operator makes for a company has.
                 items:
                   description: |-
                     EngineConfigEntry is one top-level key of the company document that
@@ -551,6 +556,10 @@ spec:
                     repositories, which nothing could clone or push, and its block
                     holds credentials; remove the entry'
                   rule: self.all(e, e.name != 'code')
+                - message: 'engineConfig may not set email: the operator can''t run
+                    agents'' email yet, since nothing it makes for a company takes
+                    mail from other mail servers; remove the entry'
+                  rule: self.all(e, e.name != 'email')
               exposure:
                 description: exposure overrides how the company is reached.
                 minProperties: 1
