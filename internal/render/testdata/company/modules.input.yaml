@@ -106,6 +106,12 @@ spec:
             text: Sent by the on-call agent
       - connection: pager_us
         enabled: true
+        permissions:
+          - name: schedules
+            level: Read
+          - name: incidents
+            level: Write
+        scope: [platform]
 ---
 apiVersion: crewlet.ai/v1alpha1
 kind: Seat

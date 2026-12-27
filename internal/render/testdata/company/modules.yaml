@@ -53,6 +53,11 @@ roles:
         signature: Sent by the on-call agent
     pager_us:
       enabled: true
+      permissions:
+        incidents: write
+        schedules: read
+      scope:
+      - platform
   kind: agent
   name: on-call
   placement:

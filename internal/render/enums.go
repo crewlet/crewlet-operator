@@ -202,6 +202,17 @@ func gitHubPermission(p v1alpha1.GitHubPermission) string {
 	return ""
 }
 
+// modulePermissionLevel maps onto Crewlet's level of a module's permission.
+func modulePermissionLevel(l v1alpha1.ModulePermissionLevel) string {
+	switch l {
+	case v1alpha1.ModulePermissionRead:
+		return levelRead
+	case v1alpha1.ModulePermissionWrite:
+		return "write"
+	}
+	return ""
+}
+
 func objectBackend(b v1alpha1.ObjectBackend) string {
 	switch b {
 	case v1alpha1.ObjectBackendNATS, "":

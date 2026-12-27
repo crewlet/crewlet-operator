@@ -3227,6 +3227,26 @@ func TestASeatsPartInAModule(t *testing.T) {
 			}),
 		},
 		{
+			name: "an agent with permissions one by one is accepted",
+			mutate: with(v1.ModuleSeatIntegration{Connection: modulePager, Enabled: new(true), Permissions: []v1.ModulePermission{
+				{Name: "incidents", Level: v1.ModulePermissionWrite}, {Name: "schedules", Level: v1.ModulePermissionRead},
+			}}),
+		},
+		{
+			name: "a permission twice is refused",
+			mutate: with(v1.ModuleSeatIntegration{Connection: modulePager, Enabled: new(true), Permissions: []v1.ModulePermission{
+				{Name: "incidents", Level: v1.ModulePermissionWrite}, {Name: "incidents", Level: v1.ModulePermissionRead},
+			}}),
+			want: "spec.integrations.modules[0].permissions[1]: Duplicate value",
+		},
+		{
+			name: "a permission at another level than the two is refused",
+			mutate: with(v1.ModuleSeatIntegration{Connection: modulePager, Enabled: new(true), Permissions: []v1.ModulePermission{
+				{Name: "incidents", Level: "Admin"},
+			}}),
+			want: "spec.integrations.modules[0].permissions[0].level: Unsupported value",
+		},
+		{
 			name:   "an entry that does not say on or off is refused",
 			mutate: with(v1.ModuleSeatIntegration{Connection: modulePager}),
 			want:   "spec.integrations.modules[0].enabled: Required value",

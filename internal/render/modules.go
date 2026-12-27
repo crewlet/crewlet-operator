@@ -28,10 +28,11 @@ type connectionDoc struct {
 
 // roleConnectionDoc is a seat's part in a connected module.
 type roleConnectionDoc struct {
-	Enabled  bool           `json:"enabled"`
-	Level    string         `json:"level,omitempty"`
-	Scope    []string       `json:"scope,omitempty"`
-	Settings map[string]any `json:"settings,omitempty"`
+	Enabled     bool              `json:"enabled"`
+	Level       string            `json:"level,omitempty"`
+	Permissions map[string]string `json:"permissions,omitempty"`
+	Scope       []string          `json:"scope,omitempty"`
+	Settings    map[string]any    `json:"settings,omitempty"`
 }
 
 // MarshalJSON writes the connections beside the engine's own integrations.
@@ -152,7 +153,7 @@ func (r *renderer) roleConnections(s *v1alpha1.Seat) map[string]roleConnectionDo
 			r.errs.add(HarmsBeyond, KindSeat, s.Name, at+".connection", v1alpha1.ReasonConflict, ownName(m.Connection))
 			continue
 		}
-		part := roleConnectionDoc{Enabled: m.Enabled != nil && *m.Enabled, Level: m.Level, Scope: m.Scope}
+		part := roleConnectionDoc{Enabled: m.Enabled != nil && *m.Enabled, Level: m.Level, Permissions: modulePermissions(m.Permissions), Scope: m.Scope}
 		for j := range m.Settings {
 			set := &m.Settings[j]
 			field := fmt.Sprintf("%s.settings[%d]", at, j)
@@ -175,6 +176,19 @@ func (r *renderer) roleConnections(s *v1alpha1.Seat) map[string]roleConnectionDo
 			out = map[string]roleConnectionDoc{}
 		}
 		out[m.Connection] = part
+	}
+	return out
+}
+
+// modulePermissions is a list of permissions as the map Crewlet takes, nil for
+// none.
+func modulePermissions(held []v1alpha1.ModulePermission) map[string]string {
+	if len(held) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(held))
+	for _, p := range held {
+		out[p.Name] = modulePermissionLevel(p.Level)
 	}
 	return out
 }
