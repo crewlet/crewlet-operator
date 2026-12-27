@@ -465,8 +465,10 @@ Crewlet keeps it for its conversation's next turn (below).
   that continues a session streams it from the object store into its box,
   and spools none of it. A class's `scratchSizeLimit` holds those rooms above
   what its tool servers and runs write there: the 10Gi default with plenty
-  to spare, and the 1361Mi minimum beside the files of a few small processes,
-  not a tool server's packages. Neither counts the temporary database and
+  to spare, and the 1425Mi minimum beside a seat pod's [copy of its
+  log](https://github.com/crewlet/crewlet/blob/main/docs/guides/fleet.md#what-a-node-logged),
+  64 MiB at most, and the files of a few small processes, not a tool server's
+  packages. Neither counts the temporary database and
   sort spill a data pod's store writes in `/tmp` as it copies itself for a
   snapshot or a backup, which grow with the store: give a class whose data
   pods hold a large store room for them.
