@@ -79,6 +79,9 @@ type Document struct {
 	// engine's provisioning fills rather than the operator, sorted and
 	// without duplicates: the names of the seats' provisioned credentials.
 	Provisioned []string
+	// SeatSecrets are the agents' own credentials at the connected modules,
+	// in the order rendered. The document holds none of them.
+	SeatSecrets []SeatSecret
 	// Sources map each part of the document to the object it was rendered
 	// from; see Attribute.
 	Sources []Source
@@ -112,6 +115,7 @@ func Company(in *Input) (*Document, error) {
 		Optional:    r.optional(),
 		StartValues: r.markStarted(),
 		Provisioned: slices.Sorted(maps.Keys(r.provisioned)),
+		SeatSecrets: r.seatSecrets,
 		Sources:     r.sources,
 	}
 
@@ -271,6 +275,7 @@ func checkReferences(doc *Document, company ObjectRef, encoded, probe []byte) er
 const (
 	keyProviders    = "providers"
 	keyIntegrations = "integrations"
+	keyModules      = "modules"
 	keyMCPServers   = "mcp_servers"
 	keyRoles        = "roles"
 	keyUnits        = "units"
@@ -309,6 +314,7 @@ type renderer struct {
 	required    map[secretref.Key]struct{}
 	starts      []StartValue
 	provisioned map[string]struct{}
+	seatSecrets []SeatSecret
 	sources     []Source
 	errs        refErrors
 }
@@ -479,13 +485,13 @@ func (r *renderer) company() companyDoc {
 	doc.Providers = r.providersDoc()
 	doc.Assistant = r.assistant()
 	doc.Integrations = r.integrations()
+	doc.Modules = r.modules()
 	if url := spec.MCPRegistry.URL; url != "" {
 		doc.MCPRegistry = &mcpRegistryDoc{URL: url}
 	}
 	doc.MCPServers = r.mcpServers()
 	doc.Roles, doc.Units = r.org()
 	r.waiveChromiumSandbox(&doc)
-	doc.SeatAccessMigrated = seatAccessKinds
 	return doc
 }
 
@@ -507,26 +513,6 @@ func atlas(s v1alpha1.AtlasSettings) atlasDoc {
 	return atlasDoc{RetentionDays: s.RetentionSeconds / secondsPerDay, RefreshIntervalSeconds: s.RefreshIntervalSeconds,
 		AgentRecords: s.AgentRecords, OwnerWakes: s.OwnerWakes}
 }
-
-// seatAccessKinds is every integration kind whose per-seat access Crewlet
-// manages (its seataccess.Kinds, which the mirror table fingerprints), in the
-// sorted order the engine writes them. The engine acts on a kind's seat blocks
-// only where the document names the kind in seat_access_migrated, its guard
-// against reading a document from before per-seat access as every seat off.
-// The operator renders that schema natively, so every document names every
-// kind; and under the Enforce policy the engine's own migration, which would
-// add the list, cannot write the document.
-var seatAccessKinds = []string{
-	VendorAdMob, VendorAdSense, VendorAppStoreConnect, VendorAppleAds, VendorAtlassian, VendorAWS, VendorCloudflare,
-	VendorDatadog, VendorDigitalOcean, VendorExpo, VendorGitHub, VendorGitLab, VendorGoogleAds, VendorGoogleAnalytics,
-	VendorGoogleCloud, VendorGooglePlay, VendorMetaAds, VendorScaleway, VendorSearchConsole,
-	VendorSlack, kindSSH,
-}
-
-// kindSSH is Crewlet's SSH integration kind. v1alpha1 offers no SSH
-// Integration and renders no seat an SSH block, so naming the kind states
-// what every seat holds there: nothing.
-const kindSSH = "ssh"
 
 func tokenBudget(b v1alpha1.TokenBudget) tokenBudgetDoc {
 	return tokenBudgetDoc{Day: b.Day, Week: b.Week, Month: b.Month}
@@ -856,10 +842,21 @@ func (r *renderer) integrations() integrationsDoc {
 	claimed := map[string]string{}
 	for _, in := range sortedByName(r.in.Integrations) {
 		vendor := Vendor(in)
-		// Each vendor is one block of Crewlet's integrations, so a second
-		// Integration for it would replace the first. The one that sorts
-		// first by name keeps the block.
+		if in.Spec.Module.Name != "" && ownIntegrations[vendor] {
+			r.errs.add(HarmsBeyond, KindIntegration, in.Name, "spec.module.connection", v1alpha1.ReasonConflict, ownName(vendor))
+			continue
+		}
+		// Each vendor, and each connection to a module, is one block of
+		// Crewlet's integrations, so a second Integration for it would
+		// replace the first. The one that sorts first by name keeps the
+		// block.
 		if other, taken := claimed[vendor]; taken {
+			if in.Spec.Module.Name != "" {
+				r.errs.add(HarmsBeyond, KindIntegration, in.Name, "spec.module.connection", v1alpha1.ReasonConflict, fmt.Sprintf(
+					"Integration %s already makes connection %s for Company %s: give a second account at the same app a connection name of its own",
+					other, vendor, r.in.Company.Name))
+				continue
+			}
 			r.errs.add(HarmsBeyond, KindIntegration, in.Name, "spec."+vendor, v1alpha1.ReasonConflict, fmt.Sprintf(
 				"Integration %s already connects %s for Company %s: a company has one Integration per vendor", other, vendor, r.in.Company.Name))
 			continue
@@ -879,9 +876,6 @@ const (
 	VendorGitLab       = "gitlab"
 	VendorJira         = "jira"
 	VendorConfluence   = "confluence"
-	VendorDatadog      = "datadog"
-	VendorCloudflare   = "cloudflare"
-	VendorExpo         = "expo"
 	VendorDigitalOcean = "digitalocean"
 	VendorScaleway     = "scaleway"
 	VendorAWS          = "aws"
@@ -916,10 +910,13 @@ const (
 )
 
 // Vendor is the vendor an Integration connects: the key of the block of
-// Crewlet's integrations it renders. The API admits exactly one member.
+// Crewlet's integrations it renders, which for a module is the connection's
+// name. The API admits exactly one member.
 func Vendor(in *v1alpha1.Integration) string {
 	spec := &in.Spec
 	switch {
+	case spec.Module.Name != "":
+		return ConnectionName(&spec.Module)
 	case spec.Slack != nil:
 		return VendorSlack
 	case spec.GitLab.URL != "":
@@ -928,12 +925,6 @@ func Vendor(in *v1alpha1.Integration) string {
 		return VendorJira
 	case spec.Confluence.TokenSecretRef.Name != "":
 		return VendorConfluence
-	case spec.Datadog.WebhookTokenSecretRef.Name != "":
-		return VendorDatadog
-	case spec.Cloudflare.AccountID != "":
-		return VendorCloudflare
-	case spec.Expo.AccountName != "":
-		return VendorExpo
 	case spec.DigitalOcean.Team != "":
 		return VendorDigitalOcean
 	case spec.Scaleway.OrganizationID != "":
@@ -969,6 +960,10 @@ func Vendor(in *v1alpha1.Integration) string {
 // integration renders one Integration's block into doc.
 func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 	spec := &in.Spec
+	if spec.Module.Name != "" {
+		r.connection(doc, in)
+		return
+	}
 	ref := r.secretRef
 	switch Vendor(in) {
 	case VendorSlack:
@@ -1036,40 +1031,6 @@ func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 			Token:         ref(c.TokenSecretRef),
 			WebhookSecret: ref(c.WebhookSecretRef),
 			WebhookToken:  ref(c.WebhookTokenSecretRef),
-		}
-	case VendorDatadog:
-		d := &spec.Datadog
-		doc.Datadog = &datadogDoc{
-			Enabled:      true,
-			WebhookToken: ref(d.WebhookTokenSecretRef),
-			RouteTo:      r.datadogRouteTo(in),
-			WebhookName:  d.WebhookName,
-			HandleTag:    d.HandleTag,
-			Provisioning: datadogProvisioningDoc{
-				Site:        datadogSite(d.Site),
-				APIKey:      ref(d.APIKeySecretRef),
-				AppKey:      ref(d.AppKeySecretRef),
-				EmailDomain: d.EmailDomain,
-			},
-		}
-	case VendorCloudflare:
-		c := &spec.Cloudflare
-		doc.Cloudflare = &cloudflareDoc{
-			Enabled: true,
-			Provisioning: cloudflareProvisioningDoc{
-				AccountID: c.AccountID,
-				APIToken:  ref(c.APITokenSecretRef),
-				Zones:     c.Zones,
-			},
-		}
-	case VendorExpo:
-		e := &spec.Expo
-		doc.Expo = &expoDoc{
-			Enabled: true,
-			Provisioning: expoProvisioningDoc{
-				AccountName: e.AccountName,
-			},
-			Atlas: atlasToken(ref(e.AtlasTokenSecretRef)),
 		}
 	case VendorDigitalOcean:
 		doc.DigitalOcean = &digitaloceanDoc{
@@ -1294,29 +1255,6 @@ func (r *renderer) approvers(in *v1alpha1.Integration, member string, refs []v1a
 		}
 	}
 	return out
-}
-
-// datadogRouteTo renders a Datadog Integration's route_to: the handle of the
-// seat an alert naming no seat wakes, or Crewlet's `none`. Crewlet refuses a
-// route_to naming no seat, or a person, on every write.
-func (r *renderer) datadogRouteTo(in *v1alpha1.Integration) string {
-	route := in.Spec.Datadog.RouteTo
-	if route.Dismiss != nil && *route.Dismiss {
-		return crewletNone
-	}
-	const field = "spec.datadog.routeTo.seatRef.name"
-	name := route.SeatRef.Name
-	s := r.seats[name]
-	switch {
-	case s == nil:
-		r.errs.notFound(EngineRefuses, KindIntegration, in.Name, field, r.noSeat(name))
-		return ""
-	case s.Spec.Kind == v1alpha1.SeatKindHuman:
-		r.errs.add(EngineRefuses, KindIntegration, in.Name, field, v1alpha1.ReasonHumanSeat, fmt.Sprintf(
-			"names Seat %s, a Human seat, and the engine runs no turn for a person: route the alert to an Agent seat", name))
-		return ""
-	}
-	return SeatHandle(s)
 }
 
 // noSeat is the message of a reference to a Seat that does not exist.

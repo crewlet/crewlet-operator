@@ -129,11 +129,6 @@ has a field that fills it with a reference.
 | `integrations.confluence.token` | `Integration.spec.confluence.tokenSecretRef` | `SecretKeyReference` |
 | `integrations.confluence.webhook_secret` | `Integration.spec.confluence.webhookSecretRef` | `SecretKeyReference` |
 | `integrations.confluence.webhook_token` | `Integration.spec.confluence.webhookTokenSecretRef` | `SecretKeyReference` |
-| `integrations.datadog.webhook_token` | `Integration.spec.datadog.webhookTokenSecretRef` | `SecretKeyReference` |
-| `integrations.datadog.provisioning.api_key` | `Integration.spec.datadog.apiKeySecretRef` | `SecretKeyReference` |
-| `integrations.datadog.provisioning.app_key` | `Integration.spec.datadog.appKeySecretRef` | `SecretKeyReference` |
-| `integrations.cloudflare.provisioning.api_token` | `Integration.spec.cloudflare.apiTokenSecretRef` | `SecretKeyReference` |
-| `integrations.expo.atlas.token` | `Integration.spec.expo.atlasTokenSecretRef` | `SecretKeyReference` |
 | `integrations.digitalocean.atlas.token` | `Integration.spec.digitalocean.atlasTokenSecretRef` | `SecretKeyReference` |
 | `integrations.scaleway.provisioning.secret_key` | `Integration.spec.scaleway.secretKeySecretRef` | `SecretKeyReference` |
 | `integrations.aws.provisioning.certificate_authority` | `Integration.spec.aws.certificateAuthoritySecretRef` | `SecretKeyReference` |
@@ -143,6 +138,7 @@ has a field that fills it with a reference.
 | `integrations.adsense.oauth.client_secret` | `Integration.spec.adsense.oauth.clientSecretRef` | `SecretKeyReference` |
 | `integrations.google_analytics.oauth.client_secret` | `Integration.spec.googleAnalytics.oauth.clientSecretRef` | `SecretKeyReference` |
 | `integrations.google_play.oauth.client_secret` | `Integration.spec.googlePlay.oauth.clientSecretRef` | `SecretKeyReference` |
+| `integrations.*.settings.*` | `Integration.spec.module.settings[].secretKeyRef` | one `SecretKeyReference` per setting |
 | `integrations.apple_ads.connections.*.private_key` | `Integration.spec.appleAds.connections[].privateKeySecretRef` | `SecretKeyReference` |
 | `integrations.meta_ads.app_secret` | `Integration.spec.metaAds.appSecretSecretRef` | `SecretKeyReference` |
 | `integrations.meta_ads.read_token` | `Integration.spec.metaAds.readTokenSecretRef` | `SecretKeyReference` |
@@ -170,6 +166,15 @@ yours to keep in a Secret
 The other lists of variables in the table, a sandbox's, its setup steps' and a
 harness's, take no literal value.
 
+An agent's own credentials at a connected module are in no position of the
+document. A Seat names each under
+`spec.integrations.modules[].settings[].secretKeyRef`, and under `Enforce` the
+operator hands it to the engine, which asks the module's app whose it is and
+keeps it in its secret store under a name of its own
+([Modules](../guides/integrations.md#modules)). A value that is itself a
+`${NAME}` reference is not handed over: the engine would read the value it names
+and send that to the app.
+
 ## Not offered in v1alpha1
 
 | Crewlet position | Why it is not offered |
@@ -177,71 +182,67 @@ harness's, take no literal value.
 | `providers.sandbox.local.runtime_env.*` | Crewlet's `container` cell, the one this environment is for, is not offered: every seat's executor runs in Crewlet's `direct` cell, on the engine pod that holds the seat, or in its `kubernetes` cell where the class sets `spec.boxPods`, and `spec.engineConfig` may not set `providers`. |
 | `integrations.slack.app_config_token` | The operator's Slack seats are apps made outside the engine, whose credentials each Seat hands in from a Secret (`Seat.spec.integrations.slack.credentialsSecretRef`); the engine creating each agent's app, which this token is for, is not offered. |
 | `integrations.ssh.provisioning.certificate_authority`, `integrations.ssh.provisioning.next_certificate_authority` | Crewlet's SSH integration, whose certificate authority this is, is not offered: no Integration renders `integrations.ssh` and no Seat an SSH block, and `spec.engineConfig` may not set `integrations`, so no company document holds an `ssh` block. |
-| `integrations.*.settings.*` | Installed modules are not offered: no Integration connects one, so the operator renders no connection, whose settings these are, and `spec.engineConfig` may not set `integrations`, so no company document holds one. |
 | `code.checks.env.*`, `code.repos[].mirror_from.credential`, `code.repos[].mirror_to.credential`, `code.repos[].import.credential` | Gitlet, the engine's own git host, is not offered: no pod the operator runs has the `gitlet` role or the cache that serves a company's repositories, and `spec.engineConfig` may not set `code`, so no company document holds a `code` block. |
 
 ---
 
 ## Credentials the engine provisions
 
-An `Integration` with `provisioning: Engine` (GitLab, Datadog, Cloudflare,
-Expo, DigitalOcean, Scaleway, Google Cloud and an Atlassian organization) has the engine create the
+An `Integration` with `provisioning: Engine` (GitLab, DigitalOcean, Scaleway,
+Google Cloud and an Atlassian organization) has the engine create the
 account of each agent seat that is on the vendor (its Seat's
 `spec.integrations`), with the administrator credential the Integration
-references, and mint the account's credential itself. At Cloudflare the
-account is the seat's own account API token, and at Scaleway an IAM
-application whose API key is two values, a `SecretKey` and the `AccessKey`
-that names it. At Expo, which lets no token
-create robot users, a person adds the seat's robot and pastes its access token
-on the dashboard, and the engine checks and seals it, so the Integration
-references no credential. DigitalOcean is the same: no API creates a token,
-so a person creates the seat's personal access token and pastes it, and the
-engine proves its scopes, seals it, and revokes it itself when the seat is
-turned off. At AWS the account is the seat's own IAM role, which the engine
-makes with the certificate authority the Integration references; the seat's
-session is issued whenever a run or a tool needs it and never sealed, so
-there is nothing for a Seat to name. At Google Cloud the account is a service
-account, and the engine seals no credential for it: it issues the account's
-access token at use, for an hour, as `GOOGLE_CLOUD_ACCESS_TOKEN_<HANDLE>`, and
-writes it into the seat's box as a file the Google Cloud CLI reads, so no Seat
-names it. That value never exists in a Secret, and no document says
-where it goes: the engine seals it under a name it derives for the seat,
-`<VENDOR>_<FIELD>_<HANDLE>` (see [below](#names-in-the-engines-secret-store)),
-and hands it to the vendor's tool server and its own tools itself, under the
-variable or header each reads. So a seat on a vendor the engine provisions
-names no credential of that vendor, in `spec.mcp` or in `spec.integrations`,
-and Crewlet refuses one there: the refusal comes from the engine's dry run,
-`Invalid` on the Seat.
+references, and mint the account's credential itself. At Scaleway the account
+is an IAM application whose
+API key is two values, a `SecretKey` and
+the `AccessKey` that names it. At
+DigitalOcean, where no API creates a token, a person creates the seat's
+personal access token and pastes it on the dashboard, and the engine proves its
+scopes, seals it, and revokes it itself when the seat is turned off, so the
+Integration references no credential. At AWS the account is the seat's own IAM
+role, which the engine makes with the certificate authority the Integration
+references; the seat's session is issued whenever a run or a tool needs it and
+never sealed, so there is nothing for a Seat to name. At Google Cloud the
+account is a service account, and the engine seals no credential for it: it
+issues the account's access token at use, for an hour, as
+`GOOGLE_CLOUD_ACCESS_TOKEN_<HANDLE>`, and writes it into the seat's box as a
+file the Google Cloud CLI reads, so no Seat names it. That value never exists
+in a Secret, and no document says where it goes: the engine seals it under a
+name it derives for the seat, `<VENDOR>_<FIELD>_<HANDLE>` (see
+[below](#names-in-the-engines-secret-store)), and hands it to the vendor's tool
+server and its own tools itself, under the variable or header each reads. So a
+seat on a vendor the engine provisions names no credential of that vendor, in
+`spec.mcp` or in `spec.integrations`, and Crewlet refuses one there: the
+refusal comes from the engine's dry run, `Invalid` on the Seat.
 
 A seat's executor runs get no tool server's environment. The credentials an
-integration's own CLIs read in the box (GitLab's, Expo's and DigitalOcean's
-token, Scaleway's key, GitHub's app token) are not named: the engine puts them
-in an agent's box itself while the seat is on, and a provisioned line under
-the same name is ignored for it and reported as an advisory ([An agent's own
-integration
+integration's own CLIs read in the box (GitLab's and DigitalOcean's token,
+Scaleway's key, GitHub's app token) are not named: the engine puts them in an
+agent's box itself while the seat is on, and a provisioned line under the same
+name is ignored for it and reported as an advisory ([An agent's own integration
 credentials](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#an-agents-own-integration-credentials)).
-Any other value they need, such as the Datadog application key a CLI in the
-box reads, is named in the seat's `spec.sandbox.env` as **provisioned**, by
-the vendor and the field:
+Any other value they need, such as the Atlassian token a CLI in the box reads,
+is named in the seat's `spec.sandbox.env` as **provisioned**, by the vendor and
+the field:
 
 ```yaml
 spec:
   sandbox:
     env:
-      - name: DD_APP_KEY
+      - name: JIRA_API_TOKEN
         valueFrom:
           provisioned:
-            vendor: Datadog     # GitLab Token, Atlassian Token or Email, Datadog AppKey, Cloudflare APIToken, Expo or DigitalOcean Token, Scaleway SecretKey or AccessKey
-            field: AppKey
+            vendor: Atlassian   # GitLab Token, Atlassian Token or Email, DigitalOcean Token, Scaleway SecretKey or AccessKey
+            field: Token
 ```
 
 It renders as a reference to the engine's own entry for it,
-`${DATADOG_APP_KEY_<HANDLE>}`, which the engine fills, heals on every reconcile
-pass and rotates; the operator never writes or deletes it. While the
-company has no Integration of the vendor with `provisioning: Engine`, nothing
-mints the value: the seat is applied with the reference all the same, its
-executor runs start without it, and the Seat reports `ResolvedRefs=False`
-with reason `NoProvisioner` (which holds nothing else back).
+`${ATLASSIAN_TOKEN_<HANDLE>}`, which the engine fills, heals on every reconcile
+pass and rotates; the operator never writes or deletes it. While the company
+has no Integration of the vendor with `provisioning: Engine`, nothing mints the
+value: the seat is applied with the reference all the same, its executor runs
+start without it, and the Seat reports `ResolvedRefs=False` with reason
+`NoProvisioner` (which holds nothing else back).
 
 Under `provisioning: External`, the default, the Integration holds no
 administrator credential, the engine creates nothing at the vendor, and every

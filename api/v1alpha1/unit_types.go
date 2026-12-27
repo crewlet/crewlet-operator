@@ -276,7 +276,7 @@ type UnitSpec struct {
 	// MCPServer's access) and grants nothing: one for a server that reaches
 	// none of the unit's own agent seats is refused by the engine's dry run,
 	// reported as Invalid on the Unit, unless the server is named github,
-	// gitlab, datadog, atlassian, jira or confluence, which Crewlet reads
+	// gitlab, atlassian, jira or confluence, which Crewlet reads
 	// itself.
 	// +optional
 	// +listType=map

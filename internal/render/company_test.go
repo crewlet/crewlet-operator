@@ -31,6 +31,9 @@ type companyCase struct {
 	advisories []advisory
 }
 
+// caseModules is the company case that connects installed modules.
+const caseModules = "modules"
+
 // caseLLMFleets is the company case whose seats and assistant run on fleets.
 const caseLLMFleets = "llm-fleets"
 
@@ -55,7 +58,7 @@ func companyCases() []companyCase {
 		{name: "github-minimal", advisories: agentsAlone},
 		{name: "platform-providers", advisories: with([]advisory{advisoryNoHumanSeat}, role0)},
 		{name: "platform-providers-off", advisories: agentsAlone},
-		{name: "secret-positions", advisories: with(agentsAlone, unitRole0)},
+		{name: "secret-positions", advisories: with(append(slices.Clone(agentsAlone), advisoryModuleUnread("pager")), unitRole0)},
 		{name: "harnesses", advisories: with(agentsAlone, role0)},
 		{name: "opencode-executor", advisories: with(agentsAlone, role0)},
 		{name: "copilot-executor", advisories: with(agentsAlone, role0)},
@@ -79,6 +82,7 @@ func companyCases() []companyCase {
 		{name: caseGoogleAds, advisories: with(nil, role0)},
 		{name: caseSearchConsole, advisories: with(nil, role0)},
 		{name: caseGooglePlay, advisories: with(nil, role0)},
+		{name: caseModules, advisories: with([]advisory{advisoryModuleUnread("orders"), advisoryModuleUnread("pager")}, role1)},
 	}
 }
 
@@ -106,36 +110,6 @@ func (c companyCase) input(t *testing.T) *Input {
 	}
 	in := load(t, files...).input
 	return &in
-}
-
-// TestEveryDocumentIsMigratedForSeatAccess holds every company document to
-// naming every integration kind in seat_access_migrated, a company with no
-// integration at all included: the engine acts on a kind's seat blocks only
-// where the list names it, and under Enforce its own migration cannot add
-// the list. TestContractCompany holds the engine to reading the key.
-func TestEveryDocumentIsMigratedForSeatAccess(t *testing.T) {
-	want := []any{
-		VendorAdMob, VendorAdSense, VendorAppStoreConnect, VendorAppleAds, VendorAtlassian, VendorAWS, VendorCloudflare,
-		VendorDatadog, VendorDigitalOcean, VendorExpo, VendorGitHub, VendorGitLab, VendorGoogleAds, VendorGoogleAnalytics,
-		VendorGoogleCloud, VendorGooglePlay, VendorMetaAds, VendorScaleway, VendorSearchConsole,
-		VendorSlack, kindSSH,
-	}
-	for _, c := range companyCases() {
-		t.Run(c.name, func(t *testing.T) {
-			doc, err := Company(c.input(t))
-			if err != nil {
-				t.Fatal(err)
-			}
-			var tree map[string]any
-			if err := yaml.Unmarshal(doc.YAML, &tree); err != nil {
-				t.Fatal(err)
-			}
-			got, _ := tree[keySeatAccessMigrated].([]any)
-			if !slices.Equal(got, want) {
-				t.Errorf("seat_access_migrated is %v, want %v", got, want)
-			}
-		})
-	}
 }
 
 // TestCompanyGolden pins every case's document. A difference is either a
@@ -239,11 +213,6 @@ func TestCompanyEveryCredentialPosition(t *testing.T) {
 		{"integrations.confluence.token", "tenant-nimbus/confluence[token]"},
 		{"integrations.confluence.webhook_secret", "tenant-nimbus/confluence[webhookSecret]"},
 		{"integrations.confluence.webhook_token", "tenant-nimbus/confluence[webhookToken]"},
-		{"integrations.datadog.webhook_token", "tenant-nimbus/datadog[webhookToken]"},
-		{"integrations.datadog.provisioning.api_key", "tenant-nimbus/datadog[apiKey]"},
-		{"integrations.datadog.provisioning.app_key", "tenant-nimbus/datadog[appKey]"},
-		{"integrations.cloudflare.provisioning.api_token", "tenant-nimbus/cloudflare[apiToken]"},
-		{"integrations.expo.atlas.token", "tenant-nimbus/expo[atlasToken]"},
 		{"integrations.digitalocean.atlas.token", "tenant-nimbus/digitalocean[atlasToken]"},
 		{"integrations.scaleway.provisioning.secret_key", "tenant-nimbus/scaleway[secretKey]"},
 		{"integrations.aws.provisioning.certificate_authority", "tenant-nimbus/aws[certificateAuthority]"},
@@ -260,12 +229,11 @@ func TestCompanyEveryCredentialPosition(t *testing.T) {
 		{"integrations.meta_ads.admin_token", "tenant-nimbus/meta-ads[adminToken]"},
 		{"integrations.meta_ads.admin_system_user_token", "tenant-nimbus/meta-ads[adminSystemUserToken]"},
 		{"integrations.atlassian.api_key", "tenant-nimbus/atlassian[apiKey]"},
+		{"integrations.pager.settings.api_key", "tenant-nimbus/pager[apiKey]"},
 	}
 	// The seats' provisioned credentials, named as the engine seals them.
 	provisioned := []struct{ path, vendor, field, handle string }{
 		{"units[0].roles[0].sandbox.env.GITLAB_TOKEN", VendorGitLab, sealedToken, optionalSeat},
-		{"units[0].roles[0].sandbox.env.CLOUDFLARE_API_TOKEN", VendorCloudflare, sealedAPIToken, optionalSeat},
-		{"units[0].roles[0].sandbox.env.EXPO_TOKEN", VendorExpo, sealedToken, optionalSeat},
 		{"units[0].roles[0].sandbox.env.DIGITALOCEAN_ACCESS_TOKEN", VendorDigitalOcean, sealedToken, optionalSeat},
 		{"units[0].roles[0].sandbox.env.SCW_SECRET_KEY", VendorScaleway, sealedSecretKey, optionalSeat},
 		{"units[0].roles[0].sandbox.env.SCW_ACCESS_KEY", VendorScaleway, sealedAccessKey, optionalSeat},
@@ -409,14 +377,11 @@ func TestCompanyHashIsOfTheYAML(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The SHA-256 of the whole minimal document: its name, the boxes'
-	// catalogue every document carries, and every integration kind as one
-	// whose seats state their access per seat.
+	// The SHA-256 of the whole minimal document: its name and the boxes'
+	// catalogue every document carries.
 	const whole = "name: Tiny\nproviders:\n  sandbox:\n    default_run_in: direct\n    local:\n" +
-		"      state_dir: /var/lib/crewlet-sandboxes\nseat_access_migrated:\n- admob\n- adsense\n- app_store_connect\n- apple_ads\n- atlassian\n" +
-		"- aws\n- cloudflare\n- datadog\n- digitalocean\n- expo\n- github\n- gitlab\n- google_ads\n- google_analytics\n" +
-		"- google_cloud\n- google_play\n- meta_ads\n- scaleway\n- search_console\n- slack\n- ssh\n"
-	if want := "361cf8826de52a624fb4eb0dfb642d482a4d16d796f4b4a7aa7a7d02a3283782"; doc.Hash != want || string(doc.YAML) != whole {
+		"      state_dir: /var/lib/crewlet-sandboxes\n"
+	if want := "978f9f84b8f6d907ea27c7883c83535e7d0aef2bc5d20845ac6bd376f9d53ca3"; doc.Hash != want || string(doc.YAML) != whole {
 		t.Fatalf("hash %s of %q, want %s", doc.Hash, doc.YAML, want)
 	}
 }

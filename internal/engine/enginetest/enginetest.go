@@ -285,6 +285,41 @@ func (e *Engine) AddPerson(t T, email, seat string) string {
 	}
 }
 
+// AddModule packs a module's definition, a module.yaml, with the engine under
+// test, adds the package to e as a file, and returns its digest, which a
+// company document names it by.
+func (e *Engine) AddModule(t T, definition []byte) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, content := range map[string]string{
+		"module.yaml": string(definition),
+		"logo.svg":    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M2 2h12v12H2z"/></svg>`,
+		"README.md":   "# A module of a test\n",
+		"LICENSE":     "MIT License\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+			t.Fatalf("writing the module: %v", err)
+		}
+	}
+	archive := filepath.Join(t.TempDir(), "module.tar.gz")
+	out, err := exec.Command(Binary(t), "module", "pack", dir, "-o", archive).CombinedOutput()
+	if err != nil {
+		t.Fatalf("crewlet module pack: %v\n%s", err, out)
+	}
+	packed, err := os.ReadFile(archive) //nolint:gosec // G304: the archive packed above.
+	if err != nil {
+		t.Fatalf("reading the packed module: %v", err)
+	}
+	status, answer, err := e.call(http.MethodPost, "/modules", packed)
+	if err != nil {
+		t.Fatalf("POST /modules: %v", err)
+	}
+	if status != http.StatusOK {
+		t.Fatalf("POST /modules answered %d: %s", status, answer)
+	}
+	return fmt.Sprintf("sha256:%x", sha256.Sum256(packed))
+}
+
 // call sends one request to the engine with the operator token and returns
 // its status and body.
 func (e *Engine) call(method, path string, body []byte) (int, []byte, error) {

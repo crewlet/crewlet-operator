@@ -7,29 +7,27 @@ package render
 // copy of it frozen into the operator.
 
 type companyDoc struct {
-	Name         string          `json:"name"`
-	Mission      string          `json:"mission,omitempty"`
-	Vision       string          `json:"vision,omitempty"`
-	Policies     []string        `json:"policies,omitempty"`
-	Timezone     string          `json:"timezone,omitempty"`
-	Tracker      trackerDoc      `json:"tracker,omitzero"`
-	Knowledge    knowledgeDoc    `json:"knowledge,omitzero"`
-	Inbox        inboxDoc        `json:"inbox,omitzero"`
-	SignIn       signInDoc       `json:"sign_in,omitzero"`
-	Atlas        atlasDoc        `json:"atlas,omitzero"`
-	Diagnostics  diagnosticsDoc  `json:"diagnostics,omitzero"`
-	Chat         chatDoc         `json:"chat,omitzero"`
-	TokenBudget  tokenBudgetDoc  `json:"token_budget,omitzero"`
-	Assistant    assistantDoc    `json:"assistant,omitzero"`
-	Providers    providersDoc    `json:"providers,omitzero"`
-	Integrations integrationsDoc `json:"integrations,omitzero"`
-	MCPRegistry  *mcpRegistryDoc `json:"mcp_registry,omitempty"`
-	MCPServers   []mcpServerDoc  `json:"mcp_servers,omitempty"`
-	Roles        []roleDoc       `json:"roles,omitempty"`
-	Units        []unitDoc       `json:"units,omitempty"`
-	// SeatAccessMigrated is every integration kind whose per-seat access
-	// the document states in the seats' own blocks (seatAccessKinds).
-	SeatAccessMigrated []string `json:"seat_access_migrated,omitempty"`
+	Name         string               `json:"name"`
+	Mission      string               `json:"mission,omitempty"`
+	Vision       string               `json:"vision,omitempty"`
+	Policies     []string             `json:"policies,omitempty"`
+	Timezone     string               `json:"timezone,omitempty"`
+	Tracker      trackerDoc           `json:"tracker,omitzero"`
+	Knowledge    knowledgeDoc         `json:"knowledge,omitzero"`
+	Inbox        inboxDoc             `json:"inbox,omitzero"`
+	SignIn       signInDoc            `json:"sign_in,omitzero"`
+	Atlas        atlasDoc             `json:"atlas,omitzero"`
+	Diagnostics  diagnosticsDoc       `json:"diagnostics,omitzero"`
+	Chat         chatDoc              `json:"chat,omitzero"`
+	TokenBudget  tokenBudgetDoc       `json:"token_budget,omitzero"`
+	Assistant    assistantDoc         `json:"assistant,omitzero"`
+	Providers    providersDoc         `json:"providers,omitzero"`
+	Integrations integrationsDoc      `json:"integrations,omitzero"`
+	Modules      map[string]moduleDoc `json:"modules,omitempty"`
+	MCPRegistry  *mcpRegistryDoc      `json:"mcp_registry,omitempty"`
+	MCPServers   []mcpServerDoc       `json:"mcp_servers,omitempty"`
+	Roles        []roleDoc            `json:"roles,omitempty"`
+	Units        []unitDoc            `json:"units,omitempty"`
 }
 
 // mcpRegistryDoc is the community MCP registry, from spec.mcpRegistry.
@@ -188,9 +186,6 @@ type integrationsDoc struct {
 	GitLab               *gitlabDoc          `json:"gitlab,omitempty"`
 	Jira                 *jiraDoc            `json:"jira,omitempty"`
 	Confluence           *confluenceDoc      `json:"confluence,omitempty"`
-	Datadog              *datadogDoc         `json:"datadog,omitempty"`
-	Cloudflare           *cloudflareDoc      `json:"cloudflare,omitempty"`
-	Expo                 *expoDoc            `json:"expo,omitempty"`
 	DigitalOcean         *digitaloceanDoc    `json:"digitalocean,omitempty"`
 	Scaleway             *scalewayDoc        `json:"scaleway,omitempty"`
 	AWS                  *awsDoc             `json:"aws,omitempty"`
@@ -206,6 +201,8 @@ type integrationsDoc struct {
 	GooglePlay           *googlePlayDoc      `json:"google_play,omitempty"`
 	Atlassian            *atlassianDoc       `json:"atlassian,omitempty"`
 	CheckIntervalSeconds int32               `json:"check_interval_seconds,omitempty"`
+	// Connections are the connected modules, by the connection's name.
+	Connections map[string]connectionDoc `json:"-"`
 }
 
 type gitlabDoc struct {
@@ -246,47 +243,10 @@ type confluenceDoc struct {
 	WebhookToken  string `json:"webhook_token,omitempty"`
 }
 
-type datadogDoc struct {
-	Enabled      bool                   `json:"enabled"`
-	WebhookToken string                 `json:"webhook_token"`
-	RouteTo      string                 `json:"route_to"`
-	WebhookName  string                 `json:"webhook_name,omitempty"`
-	HandleTag    string                 `json:"handle_tag,omitempty"`
-	Provisioning datadogProvisioningDoc `json:"provisioning"`
-}
-
-type datadogProvisioningDoc struct {
-	Site        string `json:"site"`
-	APIKey      string `json:"api_key"`
-	AppKey      string `json:"app_key"`
-	EmailDomain string `json:"email_domain,omitempty"`
-}
-
-type cloudflareDoc struct {
-	Enabled      bool                      `json:"enabled"`
-	Provisioning cloudflareProvisioningDoc `json:"provisioning"`
-}
-
-type cloudflareProvisioningDoc struct {
-	AccountID string   `json:"account_id"`
-	APIToken  string   `json:"api_token"`
-	Zones     []string `json:"zones,omitempty"`
-}
-
-type expoDoc struct {
-	Enabled      bool                `json:"enabled"`
-	Provisioning expoProvisioningDoc `json:"provisioning"`
-	Atlas        *atlasTokenDoc      `json:"atlas,omitempty"`
-}
-
 // atlasTokenDoc is the atlas's own credential at a vendor whose company half
-// holds none: Expo's and DigitalOcean's `atlas` block.
+// holds none: DigitalOcean's `atlas` block.
 type atlasTokenDoc struct {
 	Token string `json:"token"`
-}
-
-type expoProvisioningDoc struct {
-	AccountName string `json:"account_name"`
 }
 
 type digitaloceanDoc struct {
@@ -593,7 +553,7 @@ type roleDoc struct {
 	Handle               string                       `json:"handle"`
 	Kind                 string                       `json:"kind"`
 	Email                string                       `json:"email,omitempty"`
-	Contact              map[string]string            `json:"contact,omitempty"`
+	Contact              map[string]any               `json:"contact,omitempty"`
 	Availability         string                       `json:"availability,omitempty"`
 	Goal                 string                       `json:"goal,omitempty"`
 	Backstory            string                       `json:"backstory,omitempty"`
@@ -666,9 +626,6 @@ type roleIntegrationsDoc struct {
 	GitLab          *roleGitLabDoc          `json:"gitlab,omitempty"`
 	Jira            *roleJiraDoc            `json:"jira,omitempty"`
 	Confluence      *roleConfluenceDoc      `json:"confluence,omitempty"`
-	Datadog         *roleDatadogDoc         `json:"datadog,omitempty"`
-	Cloudflare      *roleCloudflareDoc      `json:"cloudflare,omitempty"`
-	Expo            *roleExpoDoc            `json:"expo,omitempty"`
 	DigitalOcean    *roleDigitalOceanDoc    `json:"digitalocean,omitempty"`
 	Scaleway        *roleScalewayDoc        `json:"scaleway,omitempty"`
 	AWS             *roleAWSDoc             `json:"aws,omitempty"`
@@ -682,6 +639,8 @@ type roleIntegrationsDoc struct {
 	GoogleAds       *roleGoogleAdsDoc       `json:"google_ads,omitempty"`
 	SearchConsole   *roleSearchConsoleDoc   `json:"search_console,omitempty"`
 	GooglePlay      *roleGooglePlayDoc      `json:"google_play,omitempty"`
+	// Connections are the seat's part in the connected modules.
+	Connections map[string]roleConnectionDoc `json:"-"`
 }
 
 type roleSlackDoc struct {
@@ -719,21 +678,6 @@ type roleConfluenceDoc struct {
 	SpaceRole  string   `json:"space_role,omitempty"`
 	Operations []string `json:"operations,omitempty"`
 	Spaces     []string `json:"spaces,omitempty"`
-}
-
-type roleDatadogDoc struct {
-	Enabled bool   `json:"enabled"`
-	Role    string `json:"role,omitempty"`
-}
-
-type roleCloudflareDoc struct {
-	Enabled bool   `json:"enabled"`
-	Level   string `json:"level,omitempty"`
-}
-
-type roleExpoDoc struct {
-	Enabled bool   `json:"enabled"`
-	Level   string `json:"level,omitempty"`
 }
 
 type roleDigitalOceanDoc struct {

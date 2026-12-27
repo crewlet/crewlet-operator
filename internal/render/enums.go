@@ -44,8 +44,7 @@ func unitType(t v1alpha1.UnitType) string {
 	return ""
 }
 
-// crewletNone is how Crewlet spells the absence of a backend, and a Datadog
-// route_to that wakes nobody.
+// crewletNone is how Crewlet spells the absence of a backend.
 const crewletNone = "none"
 
 func trackerBackend(b v1alpha1.TrackerBackend) string {
@@ -309,27 +308,6 @@ func gitLabAccountOwner(o v1alpha1.GitLabAccountOwner) string {
 	return ""
 }
 
-// datadogSite maps a region onto the host name Crewlet names it by.
-func datadogSite(s v1alpha1.DatadogSite) string {
-	switch s {
-	case v1alpha1.DatadogSiteUS1:
-		return "datadoghq.com"
-	case v1alpha1.DatadogSiteUS3:
-		return "us3.datadoghq.com"
-	case v1alpha1.DatadogSiteUS5:
-		return "us5.datadoghq.com"
-	case v1alpha1.DatadogSiteEU1:
-		return "datadoghq.eu"
-	case v1alpha1.DatadogSiteAP1:
-		return "ap1.datadoghq.com"
-	case v1alpha1.DatadogSiteAP2:
-		return "ap2.datadoghq.com"
-	case v1alpha1.DatadogSiteUS1FED:
-		return "ddog-gov.com"
-	}
-	return ""
-}
-
 // secondFactor maps onto Crewlet's api.auth.limits.second_factor. Required and
 // unset map to nothing, Crewlet's own reading of an absent limit (apiAuthDoc).
 func secondFactor(f v1alpha1.SecondFactor) string {
@@ -348,12 +326,6 @@ func provisionedVendor(v v1alpha1.ProvisionedVendor) string {
 	switch v {
 	case v1alpha1.ProvisionedGitLab:
 		return VendorGitLab
-	case v1alpha1.ProvisionedDatadog:
-		return VendorDatadog
-	case v1alpha1.ProvisionedCloudflare:
-		return VendorCloudflare
-	case v1alpha1.ProvisionedExpo:
-		return VendorExpo
 	case v1alpha1.ProvisionedDigitalOcean:
 		return VendorDigitalOcean
 	case v1alpha1.ProvisionedScaleway:
@@ -366,10 +338,8 @@ func provisionedVendor(v v1alpha1.ProvisionedVendor) string {
 
 // The fields of the engine's own names for the credentials it mints.
 const (
-	sealedToken    = "TOKEN"
-	sealedEmail    = "EMAIL"
-	sealedAppKey   = "APP_KEY"
-	sealedAPIToken = "API_TOKEN"
+	sealedToken = "TOKEN"
+	sealedEmail = "EMAIL"
 	// sealedSecretKey and sealedAccessKey are a Scaleway API key's two
 	// values, its secret and the access key that names it.
 	sealedSecretKey = "SECRET_KEY"
@@ -384,10 +354,6 @@ func provisionedField(f v1alpha1.ProvisionedField) string {
 		return sealedToken
 	case v1alpha1.ProvisionedEmail:
 		return sealedEmail
-	case v1alpha1.ProvisionedAppKey:
-		return sealedAppKey
-	case v1alpha1.ProvisionedAPIToken:
-		return sealedAPIToken
 	case v1alpha1.ProvisionedSecretKey:
 		return sealedSecretKey
 	case v1alpha1.ProvisionedAccessKey:
@@ -402,14 +368,8 @@ func seatCredentialKind(k v1alpha1.SeatCredentialKind) string {
 	switch k {
 	case v1alpha1.SeatCredentialAtlassian:
 		return VendorAtlassian
-	case v1alpha1.SeatCredentialCloudflare:
-		return VendorCloudflare
-	case v1alpha1.SeatCredentialDatadog:
-		return VendorDatadog
 	case v1alpha1.SeatCredentialDigitalOcean:
 		return VendorDigitalOcean
-	case v1alpha1.SeatCredentialExpo:
-		return VendorExpo
 	case v1alpha1.SeatCredentialGitHub:
 		return VendorGitHub
 	case v1alpha1.SeatCredentialGitLab:
@@ -424,7 +384,7 @@ func seatCredentialKind(k v1alpha1.SeatCredentialKind) string {
 	return ""
 }
 
-// The level names Cloudflare's, DigitalOcean's, Scaleway's, AWS's, Google
+// The level names DigitalOcean's, Scaleway's, AWS's, Google
 // Analytics', Google Ads', Search Console's, Google Play's, AdMob's, AdSense's,
 // App Store Connect's, Apple Ads' and Meta Ads' seats share in Crewlet, and read
 // is also how GitHub's API spells an app permission's level.
@@ -441,41 +401,8 @@ const (
 	identityCompany = "company"
 )
 
-// cloudflareLevel maps onto a seat's Cloudflare level. Unset maps to nothing,
-// which Crewlet reads as read.
-func cloudflareLevel(l v1alpha1.CloudflareLevel) string {
-	switch l {
-	case v1alpha1.CloudflareLevelRead:
-		return levelRead
-	case v1alpha1.CloudflareLevelOperate:
-		return levelOperate
-	case v1alpha1.CloudflareLevelConfigure:
-		return "configure"
-	case v1alpha1.CloudflareLevelSecure:
-		return "secure"
-	}
-	return ""
-}
-
-// accessViewer is the least level as the engine spells an Expo seat's and a
-// Google Cloud seat's.
+// accessViewer is the least level as the engine spells a Google Cloud seat's.
 const accessViewer = "viewer"
-
-// expoLevel maps onto a seat's Expo level. Unset maps to nothing, which
-// Crewlet reads as viewer.
-func expoLevel(l v1alpha1.ExpoLevel) string {
-	switch l {
-	case v1alpha1.ExpoLevelViewer:
-		return accessViewer
-	case v1alpha1.ExpoLevelRunner:
-		return "runner"
-	case v1alpha1.ExpoLevelDeveloper:
-		return "developer"
-	case v1alpha1.ExpoLevelReleaseManager:
-		return "release_manager"
-	}
-	return ""
-}
 
 // digitaloceanLevel maps onto a seat's DigitalOcean level. Unset maps to
 // nothing, which Crewlet reads as read.

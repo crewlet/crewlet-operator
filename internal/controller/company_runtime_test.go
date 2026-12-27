@@ -696,7 +696,7 @@ var _ = Describe("Company runtime", func() {
 		pod := job.Spec.Template.Spec
 		Expect(pod.ServiceAccountName).To(Equal(engineName), "the Job runs as the engine, which holds no Kubernetes token")
 		Expect(*pod.AutomountServiceAccountToken).To(BeFalse())
-		Expect(pod.Containers[0].Args).To(Equal([]string{"validate", configFlag, preflightDir + "/" + configFile}))
+		Expect(pod.Containers[0].Args).To(Equal([]string{"validate", "-offline", configFlag, preflightDir + "/" + configFile}))
 		Expect(pod.Containers[0].Env).To(BeEmpty(), "validate reads no environment, so the Job is given none")
 		Expect(job.Spec.PodFailurePolicy).NotTo(BeNil(), "only validate's own exit may fail the preflight for good")
 		Expect(job.Spec.TTLSecondsAfterFinished).NotTo(BeNil())

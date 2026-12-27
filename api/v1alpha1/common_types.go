@@ -118,17 +118,13 @@ type SecretValueSource struct {
 // ProvisionedVendor is a vendor whose seat accounts the engine creates, under
 // an Integration with provisioning Engine. It maps onto the vendor's name in
 // the engine's own name for a credential it mints (GitLab is `gitlab`,
-// Datadog `datadog`, Cloudflare `cloudflare`, Expo `expo`, DigitalOcean
-// `digitalocean`, Scaleway `scaleway`, Atlassian `atlassian`).
-// +kubebuilder:validation:Enum=GitLab;Datadog;Cloudflare;Expo;DigitalOcean;Scaleway;Atlassian
+// DigitalOcean `digitalocean`, Scaleway `scaleway`, Atlassian `atlassian`).
+// +kubebuilder:validation:Enum=GitLab;DigitalOcean;Scaleway;Atlassian
 type ProvisionedVendor string
 
 // The provisioned vendors.
 const (
 	ProvisionedGitLab       ProvisionedVendor = "GitLab"
-	ProvisionedDatadog      ProvisionedVendor = "Datadog"
-	ProvisionedCloudflare   ProvisionedVendor = "Cloudflare"
-	ProvisionedExpo         ProvisionedVendor = "Expo"
 	ProvisionedDigitalOcean ProvisionedVendor = "DigitalOcean"
 	ProvisionedScaleway     ProvisionedVendor = "Scaleway"
 	ProvisionedAtlassian    ProvisionedVendor = "Atlassian"
@@ -136,17 +132,14 @@ const (
 
 // ProvisionedField is one credential the engine mints for a seat's account at
 // a vendor. It maps onto the field in the engine's own name for it (Token is
-// `TOKEN`, Email `EMAIL`, AppKey `APP_KEY`, APIToken `API_TOKEN`, SecretKey
-// `SECRET_KEY`, AccessKey `ACCESS_KEY`).
-// +kubebuilder:validation:Enum=Token;Email;AppKey;APIToken;SecretKey;AccessKey
+// `TOKEN`, Email `EMAIL`, SecretKey `SECRET_KEY`, AccessKey `ACCESS_KEY`).
+// +kubebuilder:validation:Enum=Token;Email;SecretKey;AccessKey
 type ProvisionedField string
 
 // The provisioned fields.
 const (
-	ProvisionedToken    ProvisionedField = "Token"
-	ProvisionedEmail    ProvisionedField = "Email"
-	ProvisionedAppKey   ProvisionedField = "AppKey"
-	ProvisionedAPIToken ProvisionedField = "APIToken"
+	ProvisionedToken ProvisionedField = "Token"
+	ProvisionedEmail ProvisionedField = "Email"
 	// SecretKey is an API key's secret, and AccessKey the identifier that
 	// names it: Scaleway's scw CLI reads both.
 	ProvisionedSecretKey ProvisionedField = "SecretKey"
@@ -154,19 +147,17 @@ const (
 )
 
 // ProvisionedCredential is one of a seat's credentials the engine mints: an
-// Integration with provisioning Engine (GitLab, Datadog, Cloudflare,
-// Scaleway, Atlassian) makes the seat's account at the vendor, mints the account's
-// credential, and seals it in the engine's own secret store under a name the
-// engine gives it for the seat, `<VENDOR>_<FIELD>_<HANDLE>`, such as
-// GITLAB_TOKEN_ANA. At Expo a person makes the seat's robot and pastes its
-// token, and at DigitalOcean a person makes the seat's personal access token
-// and pastes it; the engine checks each and seals it under the same kind of
-// name. The engine hands it to the vendor's tool server itself;
-// naming it here hands it to the seat's executor runs too, such as the GitLab
-// token git uses in the seat's box. Nothing but the engine ever writes that
-// store entry: the operator pushes no value into it and deletes none it finds
-// there (ADR-0004).
-// +kubebuilder:validation:XValidation:rule="self.vendor in ['GitLab', 'Expo', 'DigitalOcean'] ? self.field == 'Token' : self.vendor == 'Atlassian' ? self.field in ['Token', 'Email'] : self.vendor == 'Datadog' ? self.field == 'AppKey' : self.vendor == 'Cloudflare' ? self.field == 'APIToken' : self.field in ['SecretKey', 'AccessKey']",message="the engine mints a GitLab account's Token, an Atlassian account's Token and Email, a Datadog account's AppKey, a Cloudflare seat's APIToken, a Scaleway seat's SecretKey and AccessKey, an Expo robot's Token and a DigitalOcean seat's Token"
+// Integration with provisioning Engine (GitLab, Scaleway, Atlassian) makes the
+// seat's account at the vendor, mints the account's credential, and seals it in
+// the engine's own secret store under a name the engine gives it for the seat,
+// `<VENDOR>_<FIELD>_<HANDLE>`, such as GITLAB_TOKEN_ANA. At DigitalOcean a
+// person makes the seat's personal access token and pastes it; the engine
+// checks it and seals it under the same kind of name. The engine hands it to
+// the vendor's tool server itself; naming it here hands it to the seat's
+// executor runs too, such as the GitLab token git uses in the seat's box.
+// Nothing but the engine ever writes that store entry: the operator pushes no
+// value into it and deletes none it finds there (ADR-0004).
+// +kubebuilder:validation:XValidation:rule="self.vendor in ['GitLab', 'DigitalOcean'] ? self.field == 'Token' : self.vendor == 'Atlassian' ? self.field in ['Token', 'Email'] : self.field in ['SecretKey', 'AccessKey']",message="the engine mints a GitLab account's Token, an Atlassian account's Token and Email, a Scaleway seat's SecretKey and AccessKey and a DigitalOcean seat's Token"
 type ProvisionedCredential struct {
 	// vendor is the vendor whose account the credential is of.
 	// +required
@@ -442,6 +433,13 @@ const (
 	// ConditionPaused reports whether the engine holds an agent seat
 	// paused: True while it does, whoever paused it.
 	ConditionPaused = "Paused"
+
+	// ConditionSignedIn reports whether the engine took every credential a
+	// Seat gives a connected module (a secretKeyRef under
+	// spec.integrations.modules). A Seat that gives none has no such
+	// condition, and neither has one under the Observe or the Seed policy,
+	// where the operator hands none over.
+	ConditionSignedIn = "SignedIn"
 
 	// ConditionHealthy reports what the engine says about an integration:
 	// whether its credentials work and its webhooks are registered.
@@ -1128,8 +1126,7 @@ const (
 	// target.seatRef names a Human seat: the engine runs no turn for a
 	// person, so the schedule could never fire, and refuses it. Target an
 	// Agent seat, or the person's unit with fanOut Each. It is also
-	// ResolvedRefs=False on an Integration whose Datadog routeTo.seatRef
-	// names a Human seat, and on an MCPServer whose access.seatRefs or
+	// ResolvedRefs=False on an MCPServer whose access.seatRefs or
 	// access.exceptSeatRefs names one, which the engine refuses as well: a
 	// person runs no tools.
 	ReasonHumanSeat = "HumanSeat"
@@ -1149,6 +1146,27 @@ const (
 	// ReasonSeatRunning is Paused=False: the engine runs the seat, as
 	// spec.paused asks or, with it unset, because nobody has it paused.
 	ReasonSeatRunning = "SeatRunning"
+
+	// ReasonCredentialsTaken is SignedIn=True: the engine checked each of the
+	// seat's credentials at its app, and keeps it sealed.
+	ReasonCredentialsTaken = "CredentialsTaken"
+
+	// ReasonCredentialRefused is SignedIn=False when a credential can't be
+	// used: the app refuses it, another agent or the company signs in with
+	// it, its account has other access than the seat, or the Secret holds
+	// nothing or a ${NAME} reference. The message is the engine's where the
+	// engine refused it. The operator asks again once the Seat or the Secret
+	// changes, and every hour, since access can change at the app alone.
+	ReasonCredentialRefused = "CredentialRefused" //nolint:gosec // G101: a condition reason, which holds no credential.
+
+	// ReasonAppUnanswered is SignedIn=False when the app gave the engine no
+	// answer about a credential. The operator asks again every five minutes.
+	ReasonAppUnanswered = "AppUnanswered"
+
+	// ReasonCredentialsWaiting is SignedIn=Unknown while the operator has not
+	// handed over the seat's credentials: the engine does not run the
+	// connection yet, or did not answer.
+	ReasonCredentialsWaiting = "CredentialsWaiting"
 
 	// ReasonPauseNotManaged is Paused=True or False when the seat's pause
 	// differs from spec.paused and the Company's management policy is

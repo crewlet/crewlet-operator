@@ -11,14 +11,13 @@ import (
 
 // The messages of the rules over the vendors the engine can provision.
 const (
-	msgEngineVendors = "provisioning Engine applies to gitlab, datadog, cloudflare, expo, " +
-		"digitalocean, scaleway, aws, googleCloud and atlassian"
-	msgEngineRequired = "datadog, cloudflare, expo, digitalocean, scaleway, aws, googleCloud and atlassian " +
+	msgEngineVendors = "provisioning Engine applies to gitlab, digitalocean, " +
+		"scaleway, aws, googleCloud and atlassian"
+	msgEngineRequired = "digitalocean, scaleway, aws, googleCloud and atlassian " +
 		"need provisioning " +
 		"Engine"
 	msgGitLabEngine     = "gitlab.engineProvisioning is required with provisioning Engine and not allowed otherwise"
 	msgOneSite          = "url and cloudID are two ways to name one site: give one"
-	msgRouteTo          = "give exactly one of seatRef and dismiss: true"
 	msgSeatSource       = "exactly one of secretKeyRef and provisioned must be set"
 	msgProvisionedField = "the engine mints a GitLab account's Token"
 	msgURLScheme        = "url must be an absolute URL starting with http:// or https://"
@@ -42,6 +41,17 @@ const (
 	approverListedTwice = "an approver listed twice is refused"
 )
 
+// modulePager is the module the cases connect, and settingRegion a question of
+// its form.
+const (
+	modulePager   = "pager"
+	modulePagerUS = "pager_us"
+	settingRegion = "region"
+)
+
+// msgOneAnswer refuses a module's setting with no answer or two.
+const msgOneAnswer = "exactly one of text, toggle, list, seatRef or secretKeyRef must be set"
+
 // The cases every growth Integration repeats: provisioning External, which is
 // its only provisioning, and an approver named twice, beside secondApprover,
 // the other approver its fullest case names.
@@ -59,8 +69,7 @@ const (
 // will not apply.
 const nameUpperCaseURL = "a url with an upper-case scheme is refused"
 
-// The case name, the refusals and the zone the Cloudflare, Expo, DigitalOcean
-// and AWS cases repeat.
+// The case name, the refusals and the zone the DigitalOcean and AWS cases repeat.
 const (
 	externalRefused = "provisioning External is refused"
 	engineRefused   = "provisioning Engine is refused"
@@ -73,7 +82,6 @@ const (
 	// engineOwn is the engine's spelling of an Own identity, which the API
 	// refuses.
 	engineOwn            = "own"
-	expoAccountRefused   = "spec.expo.accountName: Invalid value"
 	doTeamRefused        = "spec.digitalocean.team: Invalid value"
 	nimbusZone           = "nimbus.example"
 	awsSlugRefused       = "spec.aws.slug: Invalid value"
@@ -238,6 +246,14 @@ func vendorIntegration(member func(*v1.IntegrationSpec), engine bool) func(names
 	}
 }
 
+func moduleMember(s *v1.IntegrationSpec) {
+	s.Module = v1.ModuleIntegration{Name: modulePager}
+}
+
+func moduleSetting(setting *v1.ModuleSetting) func(*v1.Integration) {
+	return func(i *v1.Integration) { i.Spec.Module.Settings = []v1.ModuleSetting{*setting} }
+}
+
 func gitlabMember(s *v1.IntegrationSpec) {
 	s.GitLab = v1.GitLabIntegration{
 		URL:              "https://gitlab.example.com",
@@ -259,26 +275,6 @@ func jiraMember(s *v1.IntegrationSpec) {
 
 func confluenceMember(s *v1.IntegrationSpec) {
 	s.Confluence = v1.ConfluenceIntegration{CloudID: siteCloudID, TokenSecretRef: secretKey("confluence", "token")}
-}
-
-func datadogMember(s *v1.IntegrationSpec) {
-	s.Datadog = v1.DatadogIntegration{
-		WebhookTokenSecretRef: secretKey("datadog", "webhookToken"),
-		RouteTo:               v1.DatadogRouteTo{SeatRef: v1.LocalObjectReference{Name: seatHandle}},
-		Site:                  v1.DatadogSiteEU1,
-		APIKeySecretRef:       secretKey("datadog", "apiKey"),
-		AppKeySecretRef:       secretKey("datadog", "appKey"),
-	}
-}
-
-func cloudflareMember(s *v1.IntegrationSpec) {
-	s.Cloudflare = v1.CloudflareIntegration{
-		AccountID: "0123456789abcdef0123456789abcdef", APITokenSecretRef: secretKey("cloudflare", "apiToken"),
-	}
-}
-
-func expoMember(s *v1.IntegrationSpec) {
-	s.Expo = v1.ExpoIntegration{AccountName: companyName}
 }
 
 func digitaloceanMember(s *v1.IntegrationSpec) {
@@ -631,121 +627,6 @@ func TestIntegrationVendors(t *testing.T) {
 					name:   "a siteURL naming a variable of the engine is refused",
 					mutate: func(i *v1.Integration) { i.Spec.Confluence.SiteURL = "https://${WIKI_HOST}" },
 					want:   "siteURL" + msgReference,
-				},
-			},
-		},
-		{
-			name: "Datadog", member: datadogMember, engine: true,
-			cases: []createCase[*v1.Integration]{
-				{
-					name: "dismissing alerts that name no seat, with every setting",
-					mutate: func(i *v1.Integration) {
-						d := &i.Spec.Datadog
-						d.RouteTo = v1.DatadogRouteTo{Dismiss: new(true)}
-						d.EmailDomain = "agents.nimbus.example"
-						d.WebhookName = "nimbus"
-						d.HandleTag = "owner"
-					},
-				},
-				{
-					name:   "a route to a seat and dismissal at once are refused",
-					mutate: func(i *v1.Integration) { i.Spec.Datadog.RouteTo.Dismiss = new(true) },
-					want:   msgRouteTo,
-				},
-				{
-					name:   "a route to nobody is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Datadog.RouteTo = v1.DatadogRouteTo{Dismiss: new(false)} },
-					want:   msgRouteTo,
-				},
-				{
-					name:   externalRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-					want:   msgEngineRequired,
-				},
-				{
-					name:   "a region Datadog does not serve is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Datadog.Site = "datadoghq.com" },
-					want:   `Unsupported value: "datadoghq.com"`,
-				},
-				{
-					name:   "a tag key with a colon is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Datadog.HandleTag = "team:owner" },
-					want:   "spec.datadog.handleTag: Invalid value",
-				},
-				{
-					name:   "a webhook name with an @ is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Datadog.WebhookName = "@webhook-crewlet" },
-					want:   "spec.datadog.webhookName: Invalid value",
-				},
-				{
-					name:   "a webhook name naming a variable of the engine is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Datadog.WebhookName = "crewlet-${HOOK}" },
-					want:   "webhookName" + msgReference,
-				},
-			},
-		},
-		{
-			name: "Cloudflare", member: cloudflareMember, engine: true,
-			cases: []createCase[*v1.Integration]{
-				{
-					name:   "scoped to zones",
-					mutate: func(i *v1.Integration) { i.Spec.Cloudflare.Zones = []string{nimbusZone, "status.nimbus.example"} },
-				},
-				{
-					name:   externalRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-					want:   msgEngineRequired,
-				},
-				{
-					name:   "an account ID that is no Cloudflare account ID is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Cloudflare.AccountID = "0123456789ABCDEF0123456789ABCDEF" },
-					want:   "spec.cloudflare.accountID: Invalid value",
-				},
-				{
-					name:   "a zone with a scheme is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Cloudflare.Zones = []string{"https://nimbus.example"} },
-					want:   "spec.cloudflare.zones[0]: Invalid value",
-				},
-				{
-					name:   "a zone listed twice is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Cloudflare.Zones = []string{nimbusZone, nimbusZone} },
-					want:   "spec.cloudflare.zones[1]: Duplicate value",
-				},
-				{
-					name:   "no provisioner token is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Cloudflare.APITokenSecretRef = v1.SecretKeyReference{} },
-					want:   "spec.cloudflare.apiTokenSecretRef: Required value",
-				},
-			},
-		},
-		{
-			name: "Expo", member: expoMember, engine: true,
-			cases: []createCase[*v1.Integration]{
-				{
-					name:   externalRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-					want:   msgEngineRequired,
-				},
-				{
-					name:   "an account name with an @ is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Expo.AccountName = "@nimbus" },
-					want:   expoAccountRefused,
-				},
-				{
-					name:   "an account name with a slash is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Expo.AccountName = "accounts/nimbus" },
-					want:   expoAccountRefused,
-				},
-				{
-					name:   "an account name naming a variable of the engine is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Expo.AccountName = "${EXPO_ACCOUNT}" },
-					want:   expoAccountRefused,
-				},
-				{
-					name: "a token for the atlas is accepted",
-					mutate: func(i *v1.Integration) {
-						i.Spec.Expo.AtlasTokenSecretRef = secretKey("expo", "atlasToken")
-					},
 				},
 			},
 		},
@@ -2176,6 +2057,50 @@ func TestIntegrationVendors(t *testing.T) {
 			},
 		},
 		{
+			name: "a module", member: moduleMember,
+			cases: []createCase[*v1.Integration]{
+				{
+					name: "with an answer of every kind, a connection and an approver",
+					mutate: func(i *v1.Integration) {
+						i.Spec.Module.Connection = modulePagerUS
+						i.Spec.Module.ApproverRefs = []v1.LocalObjectReference{{Name: secondApprover}}
+						i.Spec.Module.Settings = []v1.ModuleSetting{
+							{Name: settingRegion, Text: "us"},
+							{Name: "wake_at_night", Toggle: new(false)},
+							{Name: "teams", List: []string{unitName}},
+							{Name: "first_responder", SeatRef: v1.LocalObjectReference{Name: "on-call"}},
+							{Name: "api_key", SecretKeyRef: secretKey(modulePager, "apiKey")},
+						}
+					},
+				},
+				{
+					name:   "a second answer to one question is refused",
+					mutate: moduleSetting(&v1.ModuleSetting{Name: settingRegion, Text: "us", List: []string{"eu"}}),
+					want:   msgOneAnswer,
+				},
+				{
+					name:   "a setting with no answer is refused",
+					mutate: moduleSetting(&v1.ModuleSetting{Name: settingRegion}),
+					want:   msgOneAnswer,
+				},
+				{
+					name:   "a connection with a dash is refused",
+					mutate: func(i *v1.Integration) { i.Spec.Module.Connection = "pager-us" },
+					want:   "spec.module.connection: Invalid value",
+				},
+				{
+					name:   "a provisioning is refused",
+					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
+					want:   "leave provisioning out with module",
+				},
+				{
+					name:   secondVendorRefused,
+					mutate: func(i *v1.Integration) { jiraMember(&i.Spec) },
+					want:   msgOneVendor,
+				},
+			},
+		},
+		{
 			name: "Slack", member: func(s *v1.IntegrationSpec) { s.Slack = &v1.SlackIntegration{} },
 			cases: []createCase[*v1.Integration]{
 				{
@@ -2421,9 +2346,6 @@ func TestProvisionedCredentials(t *testing.T) {
 						{Name: gitlabToken, ValueFrom: gitlabMinted},
 						{Name: envJiraToken, ValueFrom: provisioned(v1.ProvisionedAtlassian, v1.ProvisionedToken)},
 						{Name: "JIRA_USERNAME", ValueFrom: provisioned(v1.ProvisionedAtlassian, v1.ProvisionedEmail)},
-						{Name: "DD_APP_KEY", ValueFrom: provisioned(v1.ProvisionedDatadog, v1.ProvisionedAppKey)},
-						{Name: "CLOUDFLARE_API_TOKEN", ValueFrom: provisioned(v1.ProvisionedCloudflare, v1.ProvisionedAPIToken)},
-						{Name: "EXPO_TOKEN", ValueFrom: provisioned(v1.ProvisionedExpo, v1.ProvisionedToken)},
 						{Name: "DIGITALOCEAN_ACCESS_TOKEN", ValueFrom: provisioned(v1.ProvisionedDigitalOcean, v1.ProvisionedToken)},
 						{Name: scwSecretKey, ValueFrom: provisioned(v1.ProvisionedScaleway, v1.ProvisionedSecretKey)},
 						{Name: scwAccessKey, ValueFrom: provisioned(v1.ProvisionedScaleway, v1.ProvisionedAccessKey)},
@@ -2443,16 +2365,7 @@ func TestProvisionedCredentials(t *testing.T) {
 				name: "a key's secret claimed of another vendor is refused",
 				mutate: func(s *v1.Seat) {
 					s.Spec.Sandbox = v1.SeatSandbox{Env: []v1.SeatEnvVar{
-						{Name: scwSecretKey, ValueFrom: provisioned(v1.ProvisionedCloudflare, v1.ProvisionedSecretKey)},
-					}}
-				},
-				want: msgProvisionedField,
-			},
-			{
-				name: "a Cloudflare credential other than its API token is refused",
-				mutate: func(s *v1.Seat) {
-					s.Spec.Sandbox = v1.SeatSandbox{Env: []v1.SeatEnvVar{
-						{Name: "CLOUDFLARE_API_TOKEN", ValueFrom: provisioned(v1.ProvisionedCloudflare, v1.ProvisionedToken)},
+						{Name: scwSecretKey, ValueFrom: provisioned(v1.ProvisionedGitLab, v1.ProvisionedSecretKey)},
 					}}
 				},
 				want: msgProvisionedField,
@@ -2461,16 +2374,7 @@ func TestProvisionedCredentials(t *testing.T) {
 				name: "a DigitalOcean credential other than its token is refused",
 				mutate: func(s *v1.Seat) {
 					s.Spec.Sandbox = v1.SeatSandbox{Env: []v1.SeatEnvVar{
-						{Name: "DIGITALOCEAN_ACCESS_TOKEN", ValueFrom: provisioned(v1.ProvisionedDigitalOcean, v1.ProvisionedAPIToken)},
-					}}
-				},
-				want: msgProvisionedField,
-			},
-			{
-				name: "an Expo credential other than its token is refused",
-				mutate: func(s *v1.Seat) {
-					s.Spec.Sandbox = v1.SeatSandbox{Env: []v1.SeatEnvVar{
-						{Name: "EXPO_TOKEN", ValueFrom: provisioned(v1.ProvisionedExpo, v1.ProvisionedAPIToken)},
+						{Name: "DIGITALOCEAN_ACCESS_TOKEN", ValueFrom: provisioned(v1.ProvisionedDigitalOcean, v1.ProvisionedEmail)},
 					}}
 				},
 				want: msgProvisionedField,
@@ -2532,9 +2436,6 @@ func TestSeatIntegrationAccess(t *testing.T) {
 					Confluence: v1.ConfluenceSeatIntegration{
 						Enabled: on, SpaceRole: spaceRoleID, Spaces: []string{spaceENG, "~ana"},
 					},
-					Datadog:      v1.DatadogSeatIntegration{Enabled: on, Role: datadogRoleID},
-					Cloudflare:   v1.CloudflareSeatIntegration{Enabled: on, Level: v1.CloudflareLevelOperate},
-					Expo:         v1.ExpoSeatIntegration{Enabled: on, Level: v1.ExpoLevelReleaseManager},
 					DigitalOcean: v1.DigitalOceanSeatIntegration{Enabled: on, Level: v1.DigitalOceanLevelAdminister},
 					Scaleway: v1.ScalewaySeatIntegration{
 						Enabled: on, Level: v1.ScalewayLevelAdminister, Projects: []string{scalewayProject},
@@ -2585,25 +2486,19 @@ func TestSeatIntegrationAccess(t *testing.T) {
 					GitLab:     v1.GitLabSeatIntegration{Enabled: off, AccessLevel: v1.GitLabOwner},
 					Jira:       v1.JiraSeatIntegration{Enabled: off},
 					Confluence: v1.ConfluenceSeatIntegration{Enabled: off},
-					Datadog:    v1.DatadogSeatIntegration{Enabled: off, Role: datadogRoleID},
 				}
 			},
 		},
 		{
 			name: "a seat on a vendor without the access it holds there is refused",
 			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations = v1.SeatIntegrations{
-					GitLab:  v1.GitLabSeatIntegration{Enabled: on},
-					Datadog: v1.DatadogSeatIntegration{Enabled: on},
-				}
+				s.Spec.Integrations = v1.SeatIntegrations{GitLab: v1.GitLabSeatIntegration{Enabled: on}}
 			},
 			want: "a seat that is on GitLab needs its role",
 		},
 		{
-			name: "a seat on Cloudflare, Expo, DigitalOcean and AWS at the vendors' least access is accepted",
+			name: "a seat on DigitalOcean and AWS at the vendors' least access is accepted",
 			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.Cloudflare = v1.CloudflareSeatIntegration{Enabled: on}
-				s.Spec.Integrations.Expo = v1.ExpoSeatIntegration{Enabled: on}
 				s.Spec.Integrations.DigitalOcean = v1.DigitalOceanSeatIntegration{Enabled: on}
 				s.Spec.Integrations.AWS = v1.AWSSeatIntegration{Enabled: on}
 			},
@@ -2626,20 +2521,6 @@ func TestSeatIntegrationAccess(t *testing.T) {
 			name:   "an AWS block without enabled is refused",
 			mutate: func(s *v1.Seat) { s.Spec.Integrations.AWS = v1.AWSSeatIntegration{Level: v1.AWSLevelRead} },
 			want:   "spec.integrations.aws.enabled: Required value",
-		},
-		{
-			name: "a Cloudflare level the engine does not offer is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.Cloudflare = v1.CloudflareSeatIntegration{Enabled: on, Level: "Admin"}
-			},
-			want: `spec.integrations.cloudflare.level: Unsupported value: "Admin"`,
-		},
-		{
-			name: "an Expo level in the engine's spelling is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.Expo = v1.ExpoSeatIntegration{Enabled: on, Level: "release_manager"}
-			},
-			want: `spec.integrations.expo.level: Unsupported value: "release_manager"`,
 		},
 		{
 			name: "a seat on Scaleway in no project is refused",
@@ -3334,11 +3215,6 @@ func TestSeatIntegrationAccess(t *testing.T) {
 			want: "spec.integrations.googlePlay.enabled: Required value",
 		},
 		{
-			name:   "a seat on Datadog without a role is refused",
-			mutate: func(s *v1.Seat) { s.Spec.Integrations.Datadog = v1.DatadogSeatIntegration{Enabled: on} },
-			want:   "a seat that is on Datadog needs the role its service account holds",
-		},
-		{
 			name: "a seat on Jira and Confluence with product access only is accepted",
 			mutate: func(s *v1.Seat) {
 				s.Spec.Integrations.Jira = v1.JiraSeatIntegration{Enabled: on}
@@ -3394,13 +3270,6 @@ func TestSeatIntegrationAccess(t *testing.T) {
 			want: "spec.integrations.gitlab.projects[0]: Invalid value",
 		},
 		{
-			name: "a Datadog role naming a variable of the engine is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.Datadog = v1.DatadogSeatIntegration{Enabled: on, Role: "${DATADOG_ROLE}"}
-			},
-			want: "spec.integrations.datadog.role: Invalid value",
-		},
-		{
 			name: "a Jira project role that is no id is refused",
 			mutate: func(s *v1.Seat) {
 				s.Spec.Integrations.Jira = v1.JiraSeatIntegration{Enabled: on, ProjectRole: "Developers"}
@@ -3453,8 +3322,6 @@ const (
 	// and spaceENG a Confluence space's key.
 	envJiraToken = "JIRA_API_TOKEN" //nolint:gosec // G101: a variable's name, which holds no credential.
 	spaceENG     = "ENG"
-	// datadogRoleID is a role id as Datadog's GET /api/v2/roles returns one.
-	datadogRoleID = "4f0e2b3c-1a2b-11ef-9c2b-da7ad0900002"
 	// spaceRoleID is a space role id as Confluence's space roles return one.
 	spaceRoleID = "b3f1c2d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
 )
@@ -3475,6 +3342,70 @@ func TestTrackerAndKnowledgeBackends(t *testing.T) {
 			name:   "a tracker the engine does not run is refused",
 			mutate: func(c *v1.Company) { c.Spec.Tracker.Backend = "Linear" },
 			want:   `Unsupported value: "Linear"`,
+		},
+	})
+}
+
+// TestAConnectionsNameIsImmutable: the engine keeps a connection's credentials
+// under its name, so a renamed one would be a connection with none.
+func TestAConnectionsNameIsImmutable(t *testing.T) {
+	const frozen = "is immutable: what the engine keeps for a connection is under it"
+	runUpdateCases(t, vendorIntegration(moduleMember, false), []updateCase[*v1.Integration]{
+		{
+			name:   "its settings can change",
+			mutate: moduleSetting(&v1.ModuleSetting{Name: settingRegion, Text: "us"}),
+		},
+		{
+			name:   "the name it had by default can be written out",
+			mutate: func(i *v1.Integration) { i.Spec.Module.Connection = modulePager },
+		},
+		{
+			name:   "a connection cannot be renamed",
+			mutate: func(i *v1.Integration) { i.Spec.Module.Connection = modulePagerUS },
+			want:   frozen,
+		},
+		{
+			name:   "a connection named after its module cannot take another module",
+			mutate: func(i *v1.Integration) { i.Spec.Module.Name = "orders" },
+			want:   frozen,
+		},
+		{
+			name: "a module cannot become Jira",
+			mutate: func(i *v1.Integration) {
+				i.Spec.Module = v1.ModuleIntegration{}
+				jiraMember(&i.Spec)
+			},
+			want: msgVendorFrozen,
+		},
+	})
+}
+
+// TestASeatsPartInAModule holds a Seat's entries under
+// spec.integrations.modules.
+func TestASeatsPartInAModule(t *testing.T) {
+	with := func(modules ...v1.ModuleSeatIntegration) func(*v1.Seat) {
+		return func(s *v1.Seat) { s.Spec.Integrations.Modules = modules }
+	}
+	runCreateCases(t, seat, []createCase[*v1.Seat]{
+		{
+			name: "an agent with a level, a scope and a credential of its own is accepted",
+			mutate: with(v1.ModuleSeatIntegration{
+				Connection: modulePager, Enabled: new(true), Level: "responder", Scope: []string{unitName},
+				Settings: []v1.ModuleSetting{{Name: "token", SecretKeyRef: secretKey("ana-pager", "token")}},
+			}),
+		},
+		{
+			name:   "an entry that does not say on or off is refused",
+			mutate: with(v1.ModuleSeatIntegration{Connection: modulePager}),
+			want:   "spec.integrations.modules[0].enabled: Required value",
+		},
+		{
+			name: "one connection twice is refused",
+			mutate: with(
+				v1.ModuleSeatIntegration{Connection: modulePager, Enabled: new(true)},
+				v1.ModuleSeatIntegration{Connection: modulePager, Enabled: new(false)},
+			),
+			want: "spec.integrations.modules[1]: Duplicate value",
 		},
 	})
 }
