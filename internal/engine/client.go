@@ -73,6 +73,46 @@ type Client struct {
 	// operate, when set, reads the engine's health, fleet and integrations
 	// through its operate routes (ReadingThrough).
 	operate *Client
+	// end is when every request of c is over, answered or not, zero for no
+	// end but each request's own (Until).
+	end time.Time
+}
+
+// Until returns a copy of c whose requests are all over by end, answered or
+// not: one under way then ends with ErrOutOfTime, and one made later is not
+// sent. Each keeps its own DefaultTimeout besides. It is how a caller bounds
+// what one engine takes of its time by more than one request at once, while its
+// own context, and what else it does under it, goes on.
+func (c *Client) Until(end time.Time) *Client {
+	until := *c
+	until.end = end
+	return &until
+}
+
+// bounded is ctx ending at c.end with the cause ErrOutOfTime.
+func (c *Client) bounded(ctx context.Context) (context.Context, context.CancelFunc) {
+	if c.end.IsZero() {
+		return ctx, func() {}
+	}
+	return context.WithDeadlineCause(ctx, c.end, ErrOutOfTime)
+}
+
+// outOfTime is err, which ended what was asked of the engine, as ErrOutOfTime
+// where the client's time is over: the transport reports that in words of its
+// own, as it does a request that took too long by itself. The clock says it, and
+// not a context, since those of one call reach the same end one after another. A
+// refusal is an answer, whatever ended after it.
+func (c *Client) outOfTime(what string, err error) error {
+	if err == nil || c.end.IsZero() || time.Now().Before(c.end) {
+		return err
+	}
+	if _, refused := errors.AsType[*ToolError](err); refused {
+		return err
+	}
+	if _, refused := errors.AsType[*APIError](err); refused {
+		return err
+	}
+	return fmt.Errorf("%s: %w", what, ErrOutOfTime)
 }
 
 // ReadingThrough returns a copy of c that reads the engine's health, fleet and
@@ -1292,11 +1332,23 @@ func (c *Client) call(ctx context.Context, r request, want int, out any) error {
 }
 
 // roundTrip sends r and reads the answer, whatever its status, held to the
-// limits of limits.go.
+// limits of limits.go, and to the time the client has (Until).
 //
 // Every error it returns names the method and path and never the body, which
 // for WriteSecret and PutSecrets is a credential.
 func (c *Client) roundTrip(ctx context.Context, r request) (*response, error) {
+	ctx, cancel := c.bounded(ctx)
+	defer cancel()
+	err := ctx.Err()
+	var resp *response
+	if err == nil {
+		resp, err = c.exchange(ctx, r)
+	}
+	return resp, c.outOfTime(r.method+" "+r.path, err)
+}
+
+// exchange is roundTrip under ctx alone.
+func (c *Client) exchange(ctx context.Context, r request) (*response, error) {
 	target, err := url.Parse(c.baseURL + r.path)
 	if err != nil {
 		return nil, fmt.Errorf("engine URL %q: %w", c.baseURL, err)

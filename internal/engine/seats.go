@@ -228,6 +228,15 @@ func (c *Client) pauseTool(ctx context.Context, tool string, args map[string]any
 // session held between reconciles would be state the engine can lose on any
 // restart, which the client would then have to notice and re-establish.
 func (c *Client) callTool(ctx context.Context, tool string, args map[string]any) (string, error) {
+	ctx, cancel := c.bounded(ctx)
+	defer cancel()
+	answer, err := c.toolSession(ctx, tool, args)
+	return answer, c.outOfTime(OperatorMCPPath+" "+tool, err)
+}
+
+// toolSession is callTool under ctx, which the request that ends the session
+// is not made under: bearer holds that one to the client's time.
+func (c *Client) toolSession(ctx context.Context, tool string, args map[string]any) (string, error) {
 	endpoint, err := url.Parse(c.baseURL + OperatorMCPPath)
 	if err != nil {
 		return "", fmt.Errorf("engine URL %q: %w", c.baseURL, err)
@@ -236,7 +245,7 @@ func (c *Client) callTool(ctx context.Context, tool string, args map[string]any)
 		return "", fmt.Errorf("engine URL %q: want an http or https URL", c.baseURL)
 	}
 	hc := *c.http
-	hc.Transport = &bearer{token: c.token, next: transportOf(c.http)}
+	hc.Transport = &bearer{client: c, next: transportOf(c.http)}
 	transport := &mcp.StreamableClientTransport{
 		Endpoint: endpoint.String(), HTTPClient: &hc,
 		// Request and answer only: the operator listens for nothing the
@@ -273,10 +282,11 @@ func (c *Client) callTool(ctx context.Context, tool string, args map[string]any)
 
 // bearer authenticates every request of an MCP session with the client's
 // token, as roundTrip does each of the client's own, and holds the session to
-// maxToolRequests and every answer to maxToolAnswerBytes.
+// maxToolRequests, every answer to maxToolAnswerBytes, and every request to the
+// time the client has (Until).
 type bearer struct {
-	token string
-	next  http.RoundTripper
+	client *Client
+	next   http.RoundTripper
 	// sent is how many requests the session has sent.
 	sent atomic.Int32
 }
@@ -288,10 +298,19 @@ func (b *bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 		return nil, pastLimit("the session of one tool call takes more than %d requests, the most this client sends in one", maxToolRequests)
 	}
-	r = r.Clone(r.Context())
+	// Until the answer is read whole, below.
+	ctx, cancel := b.client.bounded(r.Context())
+	defer cancel()
+	if ctx.Err() != nil {
+		if r.Body != nil {
+			_ = r.Body.Close()
+		}
+		return nil, context.Cause(ctx)
+	}
+	r = r.Clone(ctx)
 	r.Header.Set("User-Agent", "crewlet-operator")
-	if b.token != "" {
-		r.Header.Set("Authorization", "Bearer "+b.token)
+	if b.client.token != "" {
+		r.Header.Set("Authorization", "Bearer "+b.client.token)
 	}
 	resp, err := b.next.RoundTrip(r)
 	if err != nil {

@@ -126,6 +126,12 @@ var (
 	// record again and write from what it holds, which keeps that writer's
 	// limits and notices.
 	ErrStaleVersion = errors.New("the engine's limits record changed since it was read")
+
+	// ErrOutOfTime is a request ended, or not sent, because the time the
+	// caller gave all of its requests together was over (Client.Until). As
+	// after any request without an answer, the engine may have done what one
+	// under way asked for.
+	ErrOutOfTime = errors.New("the time the operator gives the engine in one go was over")
 )
 
 // The engine's error codes this package maps onto a sentinel. Every refusal the
