@@ -1,11 +1,8 @@
-# A company on DigitalOcean and AWS: the engine holds the DigitalOcean personal
-# access token a person pastes for each seat, and gives each one on AWS its own
-# IAM role through the company's stack, whose session it issues at use. The SRE
-# seat administers the DigitalOcean team with doctl in its box and operates the
-# AWS account, the reviewer reads at both vendors' default level, and the mobile
-# seat is off at DigitalOcean. DigitalOcean's own server reaches each seat on its
-# token, and AWS's on requests the engine signs as the seat's role, each
-# recognised by its address.
+# A company on AWS: the engine gives each seat on it its own IAM role through the
+# company's stack, whose session it issues at use. The SRE seat operates the
+# account, the reviewer reads at the default level, and the mobile seat is off.
+# AWS's own server, recognised by its address, reaches each seat on requests the
+# engine signs as the seat's role.
 apiVersion: crewlet.ai/v1alpha1
 kind: Company
 metadata:
@@ -32,17 +29,6 @@ spec:
 apiVersion: crewlet.ai/v1alpha1
 kind: MCPServer
 metadata:
-  name: digitalocean
-spec:
-  companyRef:
-    name: orbit
-  transport: HTTP
-  shared: false
-  url: https://mcp.digitalocean.com/mcp
----
-apiVersion: crewlet.ai/v1alpha1
-kind: MCPServer
-metadata:
   name: aws
 spec:
   companyRef:
@@ -50,17 +36,6 @@ spec:
   transport: HTTP
   shared: false
   url: https://aws-mcp.eu-west-1.api.aws/mcp
----
-apiVersion: crewlet.ai/v1alpha1
-kind: Integration
-metadata:
-  name: digitalocean
-spec:
-  companyRef:
-    name: orbit
-  provisioning: Engine
-  digitalocean:
-    team: Orbit Production
 ---
 apiVersion: crewlet.ai/v1alpha1
 kind: Integration
@@ -90,9 +65,6 @@ spec:
     name: orbit
   goal: Keep the servers up and the bill small.
   integrations:
-    digitalocean:
-      enabled: true
-      level: Administer
     aws:
       enabled: true
       level: Operate
@@ -106,8 +78,6 @@ spec:
     name: orbit
   goal: Review a server change before it is made.
   integrations:
-    digitalocean:
-      enabled: true
     aws:
       enabled: true
 ---
@@ -120,5 +90,5 @@ spec:
     name: orbit
   goal: Build and release the mobile app.
   integrations:
-    digitalocean:
+    aws:
       enabled: false

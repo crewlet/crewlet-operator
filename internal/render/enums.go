@@ -326,10 +326,6 @@ func provisionedVendor(v v1alpha1.ProvisionedVendor) string {
 	switch v {
 	case v1alpha1.ProvisionedGitLab:
 		return VendorGitLab
-	case v1alpha1.ProvisionedDigitalOcean:
-		return VendorDigitalOcean
-	case v1alpha1.ProvisionedScaleway:
-		return VendorScaleway
 	case v1alpha1.ProvisionedAtlassian:
 		return VendorAtlassian
 	}
@@ -340,10 +336,6 @@ func provisionedVendor(v v1alpha1.ProvisionedVendor) string {
 const (
 	sealedToken = "TOKEN"
 	sealedEmail = "EMAIL"
-	// sealedSecretKey and sealedAccessKey are a Scaleway API key's two
-	// values, its secret and the access key that names it.
-	sealedSecretKey = "SECRET_KEY"
-	sealedAccessKey = "ACCESS_KEY"
 )
 
 // provisionedField maps onto the field in the engine's own name for a
@@ -354,10 +346,6 @@ func provisionedField(f v1alpha1.ProvisionedField) string {
 		return sealedToken
 	case v1alpha1.ProvisionedEmail:
 		return sealedEmail
-	case v1alpha1.ProvisionedSecretKey:
-		return sealedSecretKey
-	case v1alpha1.ProvisionedAccessKey:
-		return sealedAccessKey
 	}
 	return ""
 }
@@ -368,24 +356,19 @@ func seatCredentialKind(k v1alpha1.SeatCredentialKind) string {
 	switch k {
 	case v1alpha1.SeatCredentialAtlassian:
 		return VendorAtlassian
-	case v1alpha1.SeatCredentialDigitalOcean:
-		return VendorDigitalOcean
 	case v1alpha1.SeatCredentialGitHub:
 		return VendorGitHub
 	case v1alpha1.SeatCredentialGitLab:
 		return VendorGitLab
 	case v1alpha1.SeatCredentialGoogleCloud:
 		return VendorGoogleCloud
-	case v1alpha1.SeatCredentialScaleway:
-		return VendorScaleway
 	case v1alpha1.SeatCredentialSlack:
 		return VendorSlack
 	}
 	return ""
 }
 
-// The level names DigitalOcean's, Scaleway's, AWS's, Google
-// Analytics', Google Ads', Search Console's, Google Play's, AdMob's, AdSense's,
+// The level names AWS's, Google Analytics', Google Ads', Search Console's, Google Play's, AdMob's, AdSense's,
 // App Store Connect's, Apple Ads' and Meta Ads' seats share in Crewlet, and read
 // is also how GitHub's API spells an app permission's level.
 const (
@@ -403,20 +386,6 @@ const (
 
 // accessViewer is the least level as the engine spells a Google Cloud seat's.
 const accessViewer = "viewer"
-
-// digitaloceanLevel maps onto a seat's DigitalOcean level. Unset maps to
-// nothing, which Crewlet reads as read.
-func digitaloceanLevel(l v1alpha1.DigitalOceanLevel) string {
-	switch l {
-	case v1alpha1.DigitalOceanLevelRead:
-		return levelRead
-	case v1alpha1.DigitalOceanLevelOperate:
-		return levelOperate
-	case v1alpha1.DigitalOceanLevelAdminister:
-		return levelAdminister
-	}
-	return ""
-}
 
 // awsLevel maps onto a seat's AWS level. Unset maps to nothing, which Crewlet
 // reads as read.
@@ -601,24 +570,6 @@ func seatCredentialField(f v1alpha1.SeatCredentialField) string {
 		return sealedToken
 	case v1alpha1.SeatCredentialEmail:
 		return sealedEmail
-	case v1alpha1.SeatCredentialSecretKey:
-		return sealedSecretKey
-	case v1alpha1.SeatCredentialAccessKey:
-		return sealedAccessKey
-	}
-	return ""
-}
-
-// scalewayLevel maps onto a seat's Scaleway level. Unset maps to nothing,
-// which Crewlet reads as read.
-func scalewayLevel(l v1alpha1.ScalewayLevel) string {
-	switch l {
-	case v1alpha1.ScalewayLevelRead:
-		return levelRead
-	case v1alpha1.ScalewayLevelOperate:
-		return levelOperate
-	case v1alpha1.ScalewayLevelAdminister:
-		return levelAdminister
 	}
 	return ""
 }
