@@ -60,6 +60,7 @@ copy with the setting changed, named in the Company's `spec.engineClassName`.
 | `api.auth.company_writers` | `Company.spec.config.managementPolicy` |
 | `api.auth.founder.*` | `Company.spec.founder` |
 | `api.auth.oidc.issuer` | `EngineClass.spec.signIn.oidcIssuer` |
+| `api.auth.oidc.offline_access` | `EngineClass.spec.signIn.oidcOfflineAccess` |
 | `api.auth.oidc.client_id` | `Company.spec.signIn.oidcClientID` |
 | `api.auth.accept_insecure` | `EngineClass.spec.signIn.acceptInsecure` |
 | `api.auth.limits.second_factor` | `EngineClass.spec.signIn.secondFactor` |
@@ -67,6 +68,7 @@ copy with the setting changed, named in the Company's `spec.engineClassName`.
 | `api.auth.limits.max_session_lifetime` | `EngineClass.spec.signIn.maxSessionLifetimeSeconds` |
 | `api.auth.limits.max_idle_timeout` | `EngineClass.spec.signIn.maxIdleTimeoutSeconds` |
 | `api.auth.limits.max_step_up` | `EngineClass.spec.signIn.maxStepUpSeconds` |
+| `api.auth.limits.max_issuer_grace` | `EngineClass.spec.signIn.maxIssuerGraceSeconds` |
 | `api.auth.limits.issuer_second_factor` | By name |
 | `api.auth.audit.sessions`, `api.auth.audit.changes` | By name |
 | `artifacts.limits.*` | By name |
@@ -79,6 +81,7 @@ copy with the setting changed, named in the Company's `spec.engineClassName`.
 | `logging.level` | By name |
 | `logging.format` | The operator's: `json` |
 | `logging.stderr`, `logging.file.*` | Crewlet's default: every line goes to the pod's log, and to no file |
+| `modules.store` | `EngineClass.spec.modules.store` |
 | `node.id`, `node.labels`, `node.roles`, `node.managed_by` | The operator's |
 | `node.max_concurrent` | `EngineClass.spec.data.maxConcurrentTurns` for a data pod; `Company.spec.topology.seatPools[].maxConcurrentTurns`, or `EngineClass.spec.seatPools.defaults.maxConcurrentTurns`, for a seat pod |
 | `node.boxes.*` | Crewlet's default: all that the pod's `EngineClass.spec.data.resources` or `EngineClass.spec.seatPools.defaults.resources` leave the boxes |

@@ -184,6 +184,15 @@ type CompanySignInSettings struct {
 	// +kubebuilder:validation:Maximum=86400
 	StepUpSeconds int32 `json:"stepUpSeconds,omitempty"`
 
+	// issuerGraceSeconds is how long a session opened through the class's
+	// OpenID Connect issuer goes on while the issuer does not confirm it, past
+	// the hour in which it is asked, from none (0) to a day (86400). Unset is
+	// 4 hours. Crewlet's `sign_in.issuer_grace_seconds`.
+	// +optional
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=86400
+	IssuerGraceSeconds *int32 `json:"issuerGraceSeconds,omitempty"`
+
 	// oidcClientID is this company's client at the OpenID Connect issuer its
 	// class names (EngineClass spec.signIn.oidcIssuer): a public client with
 	// no secret, whose one redirect URI is the company's

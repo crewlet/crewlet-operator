@@ -618,9 +618,9 @@ refusal as a configuration error.
 ## How a box ends
 
 - **Its node left.** The engine's box meter ends a box whose engine node has
-  been gone from the fleet for the host grace plus a minute, paused or not:
-  it counts the box to its end and deletes its pod, which frees its room in
-  the quota.
+  run no engine for the host grace plus a minute, paused or not, a node whose
+  starts keep failing included: it counts the box to its end and deletes its
+  pod, which frees its room in the quota.
 - **Hard time limit.** `activeDeadlineSeconds` ends a box at
   `max_run_seconds` after it started, paused or not, so the most a box can use
   is known when it starts. With the quota, it is the bound that holds whatever

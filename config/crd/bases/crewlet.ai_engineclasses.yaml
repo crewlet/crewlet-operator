@@ -3027,6 +3027,31 @@ spec:
                     minimum: 0
                     type: integer
                 type: object
+              modules:
+                description: |-
+                  modules is where each company's data pod looks for the integrations on
+                  offer. Unset, it reads Crewlet's own list. The engine reads it only at
+                  start, so a change restarts each company's data pod.
+                minProperties: 1
+                properties:
+                  store:
+                    description: |-
+                      store is the container registry address of the signed list of modules
+                      on offer, or none to offer no list: a module is then installed by its
+                      address or as a file. Unset is Crewlet's own list,
+                      ghcr.io/crewlet/integrations/store. Name a copy of it where the pods
+                      cannot reach that; the copy keeps its signature, which the engine
+                      checks. Crewlet's modules.store.
+                    maxLength: 512
+                    minLength: 1
+                    pattern: ^(none|[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]{1,5})?/[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*(/[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*)*(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?)$
+                    type: string
+                    x-kubernetes-validations:
+                    - message: store may name a repository of at most 255 characters
+                        after the registry's host, the most a registry takes
+                      rule: size(self.substring(self.indexOf('/') + 1).split(':')[0])
+                        <= 255
+                type: object
               networkPolicy:
                 default:
                   mode: Isolated
@@ -5799,6 +5824,17 @@ spec:
                     maximum: 2592000
                     minimum: 900
                     type: integer
+                  maxIssuerGraceSeconds:
+                    description: |-
+                      maxIssuerGraceSeconds is the longest a company of the class may let a
+                      session opened through its OpenID Connect issuer go on while the issuer
+                      does not confirm it, from none (0) to a day (86400). Unset is a day. At
+                      less than 4 hours (14400), a company that sets no issuerGraceSeconds of
+                      its own is held to it. Crewlet's api.auth.limits.max_issuer_grace.
+                    format: int32
+                    maximum: 86400
+                    minimum: 0
+                    type: integer
                   maxSessionLifetimeSeconds:
                     description: |-
                       maxSessionLifetimeSeconds is the longest a company of the class may
@@ -5848,6 +5884,15 @@ spec:
                         of an issuer
                       rule: isURL(self) && url(self).getScheme() == 'https' && url(self).getHostname()
                         != '' && !self.contains('?') && !self.contains('#') && !self.contains('@')
+                  oidcOfflineAccess:
+                    description: |-
+                      oidcOfflineAccess asks the issuer for the offline_access scope at every
+                      sign-in, for an issuer that gives a refresh token only then: Crewlet asks
+                      the issuer about each session every hour, and needs one to ask with. With
+                      it, a session still ends once the person's account at the issuer is
+                      closed, but not at a sign-out there that Crewlet never heard of. Unset is
+                      false. Crewlet's api.auth.oidc.offline_access.
+                    type: boolean
                   secondFactor:
                     default: Required
                     description: |-

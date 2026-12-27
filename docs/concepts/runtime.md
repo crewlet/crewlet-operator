@@ -639,6 +639,24 @@ data volume. The API holds each field to Crewlet's bounds, an `idleSeconds`
 no longer than `sessionSeconds` (each read at its default when unset), and
 `recognizerDir` to 4096 bytes.
 
+### The modules on offer
+
+A company's Integrations page offers modules from a signed list, the store,
+which the data pod reads from a container registry over https
+([Crewlet's Modules](https://github.com/crewlet/crewlet/blob/main/docs/getting-started/configuration.md#modules)).
+The class's `spec.modules.store` names where, for every company of the class,
+rendered as the data pod's `modules.store`:
+
+| `store` | What is offered |
+|---|---|
+| unset | Crewlet's own list, `ghcr.io/crewlet/integrations/store` |
+| an address, `registry.example.com/platform/modules` | your copy of it, which keeps its signature |
+| `none` | no list: a module is installed by its address or as a file |
+
+The engine reads it only at start, so a change restarts each company's data
+pod. What a company installed is in its own document and in its object store,
+and needs neither the list nor a registry.
+
 ---
 
 ## Seat pools

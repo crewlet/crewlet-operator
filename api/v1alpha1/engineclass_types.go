@@ -1751,6 +1751,16 @@ type SignInSettings struct {
 	// +kubebuilder:validation:Maximum=86400
 	MaxStepUpSeconds int32 `json:"maxStepUpSeconds,omitempty"`
 
+	// maxIssuerGraceSeconds is the longest a company of the class may let a
+	// session opened through its OpenID Connect issuer go on while the issuer
+	// does not confirm it, from none (0) to a day (86400). Unset is a day. At
+	// less than 4 hours (14400), a company that sets no issuerGraceSeconds of
+	// its own is held to it. Crewlet's api.auth.limits.max_issuer_grace.
+	// +optional
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=86400
+	MaxIssuerGraceSeconds *int32 `json:"maxIssuerGraceSeconds,omitempty"`
+
 	// oidcIssuer is the OpenID Connect issuer a company of the class may sign
 	// people in through, exactly as its ID tokens name it: an https URL with
 	// no query, fragment or user information, in printable ASCII (an
@@ -1766,6 +1776,15 @@ type SignInSettings struct {
 	// +kubebuilder:validation:Pattern=`^[!-~]+$`
 	// +kubebuilder:validation:XValidation:rule="isURL(self) && url(self).getScheme() == 'https' && url(self).getHostname() != '' && !self.contains('?') && !self.contains('#') && !self.contains('@')",message="oidcIssuer must be an https URL with a host and no query, fragment or user information, as OpenID Connect requires of an issuer"
 	OIDCIssuer string `json:"oidcIssuer,omitempty"`
+
+	// oidcOfflineAccess asks the issuer for the offline_access scope at every
+	// sign-in, for an issuer that gives a refresh token only then: Crewlet asks
+	// the issuer about each session every hour, and needs one to ask with. With
+	// it, a session still ends once the person's account at the issuer is
+	// closed, but not at a sign-out there that Crewlet never heard of. Unset is
+	// false. Crewlet's api.auth.oidc.offline_access.
+	// +optional
+	OIDCOfflineAccess *bool `json:"oidcOfflineAccess,omitempty"`
 }
 
 // DictationSettings is how each company's data pod serves voice dictation from
@@ -1820,6 +1839,26 @@ type DictationSettings struct {
 	// +kubebuilder:validation:Minimum=1
 	// +kubebuilder:validation:Maximum=300
 	IdleSeconds int32 `json:"idleSeconds,omitempty"`
+}
+
+// ModuleSettings is where each company's data pod looks for the integrations
+// its Integrations page offers to install: Crewlet's Tier A `modules`. What a
+// company installed is in its own document and needs none of this. A seat pod
+// offers none.
+// +kubebuilder:validation:MinProperties=1
+type ModuleSettings struct {
+	// store is the container registry address of the signed list of modules
+	// on offer, or none to offer no list: a module is then installed by its
+	// address or as a file. Unset is Crewlet's own list,
+	// ghcr.io/crewlet/integrations/store. Name a copy of it where the pods
+	// cannot reach that; the copy keeps its signature, which the engine
+	// checks. Crewlet's modules.store.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=512
+	// +kubebuilder:validation:Pattern=`^(none|[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]{1,5})?/[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*(/[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*)*(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?)$`
+	// +kubebuilder:validation:XValidation:rule="size(self.substring(self.indexOf('/') + 1).split(':')[0]) <= 255",message="store may name a repository of at most 255 characters after the registry's host, the most a registry takes"
+	Store string `json:"store,omitempty"`
 }
 
 // EngineClassSpec is the defaults and guard rails a platform sets once for
@@ -1961,6 +2000,12 @@ type EngineClassSpec struct {
 	// start, so a change restarts each company's data pod.
 	// +optional
 	Dictation DictationSettings `json:"dictation,omitzero"`
+
+	// modules is where each company's data pod looks for the integrations on
+	// offer. Unset, it reads Crewlet's own list. The engine reads it only at
+	// start, so a change restarts each company's data pod.
+	// +optional
+	Modules ModuleSettings `json:"modules,omitzero"`
 
 	// operate grants the operator each company engine's operate routes:
 	// Crewlet's Tier A operate block. Unset, the engine serves no operate

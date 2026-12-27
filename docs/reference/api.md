@@ -1548,6 +1548,7 @@ _Appears in:_
 | `sessionLifetimeSeconds` _integer_ | sessionLifetimeSeconds is the longest a session lives from sign-in,<br />however it is used, from an hour (3600) to 30 days (2592000). Unset is<br />7 days. A shorter value ends a live session at its next request; a<br />longer one reaches only sessions signed in after it. Crewlet's<br />`sign_in.session_lifetime_seconds`. |  | Maximum: 2.592e+06 <br />Minimum: 3600 <br />Optional: \{\} <br /> |
 | `idleTimeoutSeconds` _integer_ | idleTimeoutSeconds is how long a session lives unused before its<br />person signs in again, from 15 minutes (900) to 30 days (2592000).<br />Unset is 12 hours. Crewlet's `sign_in.idle_timeout_seconds`. |  | Maximum: 2.592e+06 <br />Minimum: 900 <br />Optional: \{\} <br /> |
 | `stepUpSeconds` _integer_ | stepUpSeconds is how long one proof of identity authorises sensitive<br />changes before it is asked for again, from 5 minutes (300) to a day<br />(86400). Unset is an hour. Crewlet's `sign_in.step_up_seconds`. |  | Maximum: 86400 <br />Minimum: 300 <br />Optional: \{\} <br /> |
+| `issuerGraceSeconds` _integer_ | issuerGraceSeconds is how long a session opened through the class's<br />OpenID Connect issuer goes on while the issuer does not confirm it, past<br />the hour in which it is asked, from none (0) to a day (86400). Unset is<br />4 hours. Crewlet's `sign_in.issuer_grace_seconds`. |  | Maximum: 86400 <br />Minimum: 0 <br />Optional: \{\} <br /> |
 | `oidcClientID` _string_ | oidcClientID is this company's client at the OpenID Connect issuer its<br />class names (EngineClass spec.signIn.oidcIssuer): a public client with<br />no secret, whose one redirect URI is the company's<br />status.endpoints.dashboardBaseURL followed by /auth/oidc/callback. Set,<br />people the company links to the issuer sign in through it; unset, nobody<br />does. Not the company document's: Crewlet's api.auth.oidc.client_id in<br />the data pod's crewlet.yaml, so a change restarts the data pod. |  | MaxLength: 255 <br />MinLength: 1 <br />Pattern: `^[!-~]+$` <br />Optional: \{\} <br /> |
 
 
@@ -2189,6 +2190,7 @@ _Appears in:_
 | `retention` _[RetentionSettings](#retentionsettings)_ | retention is who answers for backups. |  | Optional: \{\} <br /> |
 | `signIn` _[SignInSettings](#signinsettings)_ | signIn are the limits each company's own sign-in policy is held<br />within. Unset, every company requires a second factor, as Crewlet does<br />by default, and may set its other values anywhere in Crewlet's ranges. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `dictation` _[DictationSettings](#dictationsettings)_ | dictation is how each company's data pod serves voice dictation.<br />Unset, it serves it on Crewlet's defaults. The engine reads it only at<br />start, so a change restarts each company's data pod. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `modules` _[ModuleSettings](#modulesettings)_ | modules is where each company's data pod looks for the integrations on<br />offer. Unset, it reads Crewlet's own list. The engine reads it only at<br />start, so a change restarts each company's data pod. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `operate` _[OperateSettings](#operatesettings)_ | operate grants the operator each company engine's operate routes:<br />Crewlet's Tier A operate block. Unset, the engine serves no operate<br />route. The engine reads it only at start, so a change restarts each<br />company's data pod. |  | Optional: \{\} <br /> |
 | `accessToken` _[AccessTokenPolicy](#accesstokenpolicy)_ | accessToken is whether each company's engine gets a token for its<br />consumers beside the operator's own: Publish, the default, mints one<br />and publishes it with the API's address in the Secret the Company's<br />status.apiAccessSecretRef names; None mints and publishes none, so no<br />bearer token but the operator's opens the engine's API, and the<br />company's first person comes from its founder seed (spec.founder).<br />The operator then reads each engine's health, fleet and integrations<br />through the operate routes, so None needs spec.operate. Crewlet's<br />api.auth.tokens. A change restarts each company's data pod. | Publish | Enum: [Publish None] <br />Optional: \{\} <br /> |
 | `keyring` _[KeyringSettings](#keyringsettings)_ | keyring is where each company's engine keyring is kept. Unset, or<br />source Secret, it is the Secret <company>-keyring holding the keys,<br />which the operator renders into the engine's crewlet.yaml (Crewlet's<br />secrets.keys). Source Vault keeps each key only as Vault transit<br />ciphertext, which the engine unwraps at start (Crewlet's<br />secrets.vault). The engine reads it only at start, so a change<br />restarts each company's pods. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -4827,6 +4829,26 @@ _Appears in:_
 | `identity` _[MetaAdsIdentity](#metaadsidentity)_ | identity is whose identity the seat's calls go as: Own, its own system<br />user, or Company, the company's system user. Unset is Company.<br />Crewlet's `identity`. |  | Enum: [Own Company] <br />Optional: \{\} <br /> |
 
 
+#### ModuleSettings
+
+
+
+ModuleSettings is where each company's data pod looks for the integrations
+its Integrations page offers to install: Crewlet's Tier A `modules`. What a
+company installed is in its own document and needs none of this. A seat pod
+offers none.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [EngineClassSpec](#engineclassspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `store` _string_ | store is the container registry address of the signed list of modules<br />on offer, or none to offer no list: a module is then installed by its<br />address or as a file. Unset is Crewlet's own list,<br />ghcr.io/crewlet/integrations/store. Name a copy of it where the pods<br />cannot reach that; the copy keeps its signature, which the engine<br />checks. Crewlet's modules.store. |  | MaxLength: 512 <br />MinLength: 1 <br />Pattern: `^(none\|[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]\{1,5\})?/[a-z0-9]+((\.\|_\|__\|-+)[a-z0-9]+)*(/[a-z0-9]+((\.\|_\|__\|-+)[a-z0-9]+)*)*(:[A-Za-z0-9_][A-Za-z0-9._-]\{0,127\})?)$` <br />Optional: \{\} <br /> |
+
+
 #### NamespacedSecretEnvVar
 
 
@@ -6445,7 +6467,9 @@ _Appears in:_
 | `maxSessionLifetimeSeconds` _integer_ | maxSessionLifetimeSeconds is the longest a company of the class may<br />let a session live from sign-in, from an hour (3600) to 30 days<br />(2592000). Unset is 30 days. Crewlet's<br />api.auth.limits.max_session_lifetime. |  | Maximum: 2.592e+06 <br />Minimum: 3600 <br />Optional: \{\} <br /> |
 | `maxIdleTimeoutSeconds` _integer_ | maxIdleTimeoutSeconds is the longest a company of the class may let a<br />session sit unused, from 15 minutes (900) to 30 days (2592000). Unset<br />is 30 days. Crewlet's api.auth.limits.max_idle_timeout. |  | Maximum: 2.592e+06 <br />Minimum: 900 <br />Optional: \{\} <br /> |
 | `maxStepUpSeconds` _integer_ | maxStepUpSeconds is the longest a company of the class may let one<br />proof of identity authorise sensitive changes, from 5 minutes (300) to<br />a day (86400). Unset is a day. Crewlet's api.auth.limits.max_step_up. |  | Maximum: 86400 <br />Minimum: 300 <br />Optional: \{\} <br /> |
+| `maxIssuerGraceSeconds` _integer_ | maxIssuerGraceSeconds is the longest a company of the class may let a<br />session opened through its OpenID Connect issuer go on while the issuer<br />does not confirm it, from none (0) to a day (86400). Unset is a day. At<br />less than 4 hours (14400), a company that sets no issuerGraceSeconds of<br />its own is held to it. Crewlet's api.auth.limits.max_issuer_grace. |  | Maximum: 86400 <br />Minimum: 0 <br />Optional: \{\} <br /> |
 | `oidcIssuer` _string_ | oidcIssuer is the OpenID Connect issuer a company of the class may sign<br />people in through, exactly as its ID tokens name it: an https URL with<br />no query, fragment or user information, in printable ASCII (an<br />internationalized host in its ASCII form). A company signs in through it<br />once its own spec.signIn.oidcClientID names its client there, and is<br />trusted for which person is at the keyboard and nothing else: the<br />company's people, seats and permissions stay its own. With it, a session<br />lives at most 7 days (maxSessionLifetimeSeconds 604800 at most, and the<br />engine's default). Crewlet's api.auth.oidc.issuer. |  | MaxLength: 2048 <br />MinLength: 9 <br />Pattern: `^[!-~]+$` <br />Optional: \{\} <br /> |
+| `oidcOfflineAccess` _boolean_ | oidcOfflineAccess asks the issuer for the offline_access scope at every<br />sign-in, for an issuer that gives a refresh token only then: Crewlet asks<br />the issuer about each session every hour, and needs one to ask with. With<br />it, a session still ends once the person's account at the issuer is<br />closed, but not at a sign-out there that Crewlet never heard of. Unset is<br />false. Crewlet's api.auth.oidc.offline_access. |  | Optional: \{\} <br /> |
 
 
 #### SlackIntegration

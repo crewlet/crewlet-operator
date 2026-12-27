@@ -449,6 +449,7 @@ type bootstrapDoc struct {
 	Retention    retentionDoc     `json:"retention,omitzero"`
 	Backup       backupDoc        `json:"backup,omitzero"`
 	Dictation    dictationDoc     `json:"dictation,omitzero"`
+	Modules      modulesDoc       `json:"modules,omitzero"`
 	Operate      *operateDoc      `json:"operate,omitempty"`
 	PlatformMail *platformMailDoc `json:"platform_mail,omitempty"`
 	Logging      loggingDoc       `json:"logging"`
@@ -578,11 +579,12 @@ type apiAuthDoc struct {
 	OIDC           *apiOIDCDoc   `json:"oidc,omitempty"`
 }
 
-// apiOIDCDoc is api.auth.oidc: the OpenID Connect issuer the class names and
-// the company's own client at it.
+// apiOIDCDoc is api.auth.oidc: the OpenID Connect issuer the class names, what
+// it is asked for, and the company's own client at it.
 type apiOIDCDoc struct {
-	Issuer   string `json:"issuer"`
-	ClientID string `json:"client_id"`
+	Issuer        string `json:"issuer"`
+	ClientID      string `json:"client_id"`
+	OfflineAccess bool   `json:"offline_access,omitempty"`
 }
 
 // apiLimitsDoc is api.auth.limits, the class's bounds on its companies'
@@ -593,6 +595,7 @@ type apiLimitsDoc struct {
 	MaxSessionLifetime string `json:"max_session_lifetime,omitempty"`
 	MaxIdleTimeout     string `json:"max_idle_timeout,omitempty"`
 	MaxStepUp          string `json:"max_step_up,omitempty"`
+	MaxIssuerGrace     string `json:"max_issuer_grace,omitempty"`
 }
 
 type apiTokenDoc struct {
@@ -822,6 +825,12 @@ type dictationDoc struct {
 	IdleSeconds    int32  `json:"idle_seconds,omitempty"`
 }
 
+// modulesDoc is modules, from the class's spec.modules, left out as
+// dictationDoc is where the class says nothing.
+type modulesDoc struct {
+	Store string `json:"store,omitempty"`
+}
+
 // dictationOf is the data pods' dictation block. enabled is written only when
 // false: true is Crewlet's default, and writing it would restart every data
 // pod whose class turns nothing off.
@@ -881,7 +890,8 @@ const keyringKeyBytes = 32
 // The limits of the companies' sign-in policy are the class's (spec.signIn):
 // api.auth.limits and api.auth.accept_insecure, and so is the issuer of
 // api.auth.oidc, whose client is each Company's own. So is dictation
-// (spec.dictation), which only a node serving the API serves. The Company's
+// (spec.dictation), which only a node serving the API serves, and modules
+// (spec.modules), which only it offers. The Company's
 // founder seed is api.auth.founder, its link's digest alone. Where the class
 // sets spec.operate, the data pods serve the operate routes to its
 // allowedSources with OperateCredential, whose digest alone is written. What
@@ -998,6 +1008,7 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 		Retention:    retentionDoc{BackupOwner: in.Class.Spec.Retention.BackupOwner},
 		Backup:       backupOf(in.Company, in.Class, in.Backups),
 		Dictation:    dictationOf(in.Class.Spec.Dictation),
+		Modules:      modulesDoc{Store: in.Class.Spec.Modules.Store},
 		Operate:      operate,
 		PlatformMail: mail,
 		Logging:      jsonLogs,
@@ -1380,7 +1391,9 @@ func issuerOf(in *BootstrapInput) (*apiOIDCDoc, error) {
 		return nil, fmt.Errorf("%w: Company %s sets spec.signIn.oidcClientID, and api.external_url is %s",
 			ErrIssuerSignInRefused, in.Company.Name, in.ExternalURL)
 	}
-	return &apiOIDCDoc{Issuer: issuer, ClientID: client}, nil
+	offline := in.Class.Spec.SignIn.OIDCOfflineAccess
+	return &apiOIDCDoc{Issuer: issuer, ClientID: client,
+		OfflineAccess: offline != nil && *offline}, nil
 }
 
 // signInLimits is api.auth.limits from the class's spec.signIn, nil where it
@@ -1393,6 +1406,10 @@ func signInLimits(s v1alpha1.SignInSettings) *apiLimitsDoc {
 		MaxSessionLifetime: seconds(s.MaxSessionLifetimeSeconds),
 		MaxIdleTimeout:     seconds(s.MaxIdleTimeoutSeconds),
 		MaxStepUp:          seconds(s.MaxStepUpSeconds),
+	}
+	// Its zero is a limit, no grace at all, so only unset is left out.
+	if s.MaxIssuerGraceSeconds != nil {
+		l.MaxIssuerGrace = strconv.Itoa(int(*s.MaxIssuerGraceSeconds)) + "s"
 	}
 	if l == (apiLimitsDoc{}) {
 		return nil

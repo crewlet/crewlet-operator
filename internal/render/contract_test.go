@@ -1387,12 +1387,15 @@ func TestContractSignInLimitsReachTheEngine(t *testing.T) {
 // TestContractIssuerSignInReachesTheEngine starts the engine on a data pod's
 // crewlet.yaml naming an issuer and the Company's client: Crewlet accepts the
 // block, says it signs people in through an issuer (/auth/config), and holds
-// every session to the week an issuer allows (sign_in_policy) with no limit
-// written. The issuer is never read at start, so none needs to answer here.
+// every session to the week an issuer allows (sign_in_policy) with no limit on
+// it written, and to the class's longest grace. The issuer is never read at
+// start, so none needs to answer here.
 func TestContractIssuerSignInReachesTheEngine(t *testing.T) {
 	in := bootstrapCases()[0].input(t)
 	in.ExternalURL = nimbusAPI
 	in.Class.Spec.SignIn.OIDCIssuer = "https://id.example.com"
+	in.Class.Spec.SignIn.OIDCOfflineAccess = new(true)
+	in.Class.Spec.SignIn.MaxIssuerGraceSeconds = new(int32(7200))
 	in.Company.Spec.SignIn.OIDCClientID = "acme-crewlet"
 	e, tierA := startDataPod(t, in)
 	get := func(path, token string, into any) {
@@ -1423,11 +1426,15 @@ func TestContractIssuerSignInReachesTheEngine(t *testing.T) {
 	var policy struct {
 		Limits struct {
 			MaxSessionLifetimeSeconds int64 `json:"max_session_lifetime_seconds"`
+			MaxIssuerGraceSeconds     int64 `json:"max_issuer_grace_seconds"`
 		} `json:"limits"`
 	}
 	get("/query/sign_in_policy", in.Tokens.Operator, &policy)
 	if policy.Limits.MaxSessionLifetimeSeconds != 604800 {
 		t.Errorf("the engine holds sessions to %d seconds with an issuer, want 604800", policy.Limits.MaxSessionLifetimeSeconds)
+	}
+	if policy.Limits.MaxIssuerGraceSeconds != 7200 {
+		t.Errorf("the engine lets a company's grace be %d seconds, want the class's 7200", policy.Limits.MaxIssuerGraceSeconds)
 	}
 }
 
