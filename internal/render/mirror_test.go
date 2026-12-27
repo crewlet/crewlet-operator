@@ -629,6 +629,12 @@ const (
 	// seat is granted. The render follows it: markStarted starts a seat's
 	// instance and box by reaches, and the API's access renders the grant.
 	mcpAccessRead = "v0.1.1-0.20261102112847-60028e53a804"
+	// moduleLanesRead is crewlet/crewlet#3767's engine, read at its merge
+	// (0456a4a643), where a seat's lanes are Crewlet's own and then the
+	// connections of installed modules the seat names. The render writes none of
+	// those, and a server reading a vendor's per-seat credential is granted by
+	// Crewlet's own lanes alone, so whom the render finds it reaches still holds.
+	moduleLanesRead = "v0.1.1-0.20261227014222-0456a4a6430e"
 	// mcpAccessGo is where the engine decides whom a tool server reaches.
 	mcpAccessGo = "internal/config/mcpaccess.go"
 	// toolApprovalRead is crewlet/crewlet#591's engine, read on crewlet's main
@@ -1659,13 +1665,15 @@ const (
 	//     run before. What it can't read there is logged.
 	// So no boot window moves.
 	nodeJudgedRead = "v0.1.1-0.20261225161521-865f1c8b7e4b"
-	// seatHeldRead is crewlet/crewlet#3609's engine, read at its merge
-	// (7875e4554b), where a gone node's runs are recorded lost only once another
-	// node holds their agent's seat. goneAfter asks who does, and leaves them as
-	// they are where nobody else does or that can't be read. So a run is found
-	// lost no earlier than it was, and no grace, box or count the operator
-	// renders moves.
-	seatHeldRead = "v0.1.1-0.20261225192851-7875e4554b2c"
+	// silentNodeRead is crewlet/crewlet#3759's engine, read at its merge
+	// (d0eb478357), where a node is given up once no engine has run on it for the
+	// host grace, counted from the rows every node writes in the coordination
+	// store. goneAfter asks for that count and keeps none of its own, so the grace
+	// is the one hostGraceSeconds sets, and a node whose starts keep failing counts
+	// as gone too. startStateLog hands the state log whether the start it is part
+	// of is over, a value in memory its heartbeat writes on the node's row, so
+	// no boot window moves.
+	silentNodeRead = "v0.1.1-0.20261227020810-d0eb478357af"
 	// ownCopyRead is crewlet/crewlet#3635's engine, read at its merge (bc1917f965),
 	// where a read of a stream's info no longer ends on an answer a member gave from
 	// its own copy, its group having no leader, but asks again as after a member's
@@ -2623,8 +2631,8 @@ var mirrored = []mirror{
 		against: []string{renderOptionalGo, mcpServerTypesGo},
 		decides: "an agent seat's lanes are the integrations it is on at (roles[].integrations.<lane>.enabled true), " +
 			"which a server reading a vendor's per-seat credential is granted by",
-		digest: "d204f143399fa25cdf09eabec42dd4b472dd87ace95dd07f20bbb1b6fecaea62",
-		read:   mcpAccessRead,
+		digest: "a9ddb6885d604e916b88ca82115b62b93c9907696af986f198dd8ddbbe614595",
+		read:   moduleLanesRead,
 	},
 	{
 		file: orgGo, name: "(*Organization).inheritMCPEnv",
@@ -3186,14 +3194,14 @@ var mirrored = []mirror{
 	{
 		file: "internal/sandbox/waiterhost.go", name: "(*Waiter).goneAfter",
 		against: directRunEnds,
-		decides: "a running job whose box is on the host of a node absent for the host grace " +
+		decides: "a running job whose box is on the host of a node that has run no engine for the host grace " +
 			"(host_grace_seconds) is recorded lost (launch_node_gone) once another node holds the agent's seat, " +
 			"which carries its round on, and one whose node is back before that is not, nor one whose result was " +
 			"read, which is kept and which its turn goes on with; a harness's own passes after a " +
 			"turn that still run in such a box are recorded lost with it, and their end announced as for any " +
 			"passes that end, as is one recorded before the node went that nobody has collected",
-		digest: "a67b912c438c6915a5af562491b91ad0cc81d15b148e59e25debd1349b489fde",
-		read:   seatHeldRead,
+		digest: "499360b349b05928358782a0d65f03527943f5aad8dfccae7e9bdcff2ec18b98",
+		read:   silentNodeRead,
 	},
 	{
 		file: "internal/sandbox/pending.go", name: "Holding",
@@ -4054,8 +4062,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the state logs read their ceilings, are provisioned under one sequence ceiling, which the node's " +
 			"record of the fields its build reads shares, joined, and started under another",
-		digest: "42d5b3fae3dfe41822b40d6cd5c7c3c54b06ad5d9bddacdbc1fd8924a93f7e55",
-		read:   joinAnswerRead,
+		digest: "aff47a19afea0a09b590ef83cd298734e728e785e8044102021de400578d575f",
+		read:   silentNodeRead,
 	},
 	{
 		file: stateLogGo, name: "(*stateLog).provisionAll",
