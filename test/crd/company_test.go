@@ -245,6 +245,16 @@ func TestCompanyValidation(t *testing.T) {
 			want:   "spec.signIn.stepUpSeconds in body should be less than or equal to 86400",
 		},
 		{
+			// Its zero is a setting: no grace alone is a block.
+			name:   "a sign-in policy of no grace is accepted",
+			mutate: func(c *v1.Company) { c.Spec.SignIn = v1.CompanySignInSettings{IssuerGraceSeconds: new(int32(0))} },
+		},
+		{
+			name:   "a grace past a day is refused",
+			mutate: func(c *v1.Company) { c.Spec.SignIn.IssuerGraceSeconds = new(int32(secondsPerDay + 1)) },
+			want:   "spec.signIn.issuerGraceSeconds in body should be less than or equal to 86400",
+		},
+		{
 			name:   "a client at the issuer is accepted",
 			mutate: func(c *v1.Company) { c.Spec.SignIn.OIDCClientID = oidcClient },
 		},
