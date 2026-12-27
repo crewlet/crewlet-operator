@@ -45,6 +45,7 @@ const (
 // its form.
 const (
 	modulePager   = "pager"
+	modulePagerUS = "pager_us"
 	settingRegion = "region"
 )
 
@@ -2102,7 +2103,7 @@ func TestIntegrationVendors(t *testing.T) {
 				{
 					name: "with an answer of every kind, a connection and an approver",
 					mutate: func(i *v1.Integration) {
-						i.Spec.Module.Connection = "pager_us"
+						i.Spec.Module.Connection = modulePagerUS
 						i.Spec.Module.ApproverRefs = []v1.LocalObjectReference{{Name: secondApprover}}
 						i.Spec.Module.Settings = []v1.ModuleSetting{
 							{Name: settingRegion, Text: "us"},
@@ -3420,7 +3421,7 @@ func TestAConnectionsNameIsImmutable(t *testing.T) {
 		},
 		{
 			name:   "a connection cannot be renamed",
-			mutate: func(i *v1.Integration) { i.Spec.Module.Connection = "pager_us" },
+			mutate: func(i *v1.Integration) { i.Spec.Module.Connection = modulePagerUS },
 			want:   frozen,
 		},
 		{

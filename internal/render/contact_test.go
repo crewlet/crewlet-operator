@@ -233,7 +233,7 @@ func TestContractAModuleAccountIsOnePersons(t *testing.T) {
 		t.Fatalf("one account at two connections is refused: %v", err)
 	}
 	client := e.Client()
-	active := applyAndRead(t, client, engine.ApplyRequest{Document: doc.YAML, Summary: "contract test", CreateOnly: true})
+	active := applyAndRead(t, client, engine.ApplyRequest{Document: doc.YAML, Summary: contractSummary, CreateOnly: true})
 
 	var twice map[string]any
 	if err := yaml.Unmarshal(doc.YAML, &twice); err != nil {

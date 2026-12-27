@@ -296,6 +296,9 @@ func addModules(t *testing.T, e *enginetest.Engine, in *Input) {
 	}
 }
 
+// contractSummary is what the tests on a real engine say of their applies.
+const contractSummary = "contract test"
+
 // roundTrips applies the document rendered from in to a real engine and fails
 // where Diff reads the document the engine then serves as differing from it.
 func roundTrips(t *testing.T, in *Input) {
@@ -307,7 +310,7 @@ func roundTrips(t *testing.T, in *Input) {
 		t.Fatal(err)
 	}
 	client := e.Client()
-	active := applyAndRead(t, client, engine.ApplyRequest{Document: doc.YAML, Summary: "contract test", CreateOnly: true})
+	active := applyAndRead(t, client, engine.ApplyRequest{Document: doc.YAML, Summary: contractSummary, CreateOnly: true})
 	got, err := Diff(doc.YAML, active.Document)
 	if err != nil {
 		t.Fatal(err)
@@ -328,7 +331,7 @@ func TestDiffFindsAnEditMadeThroughTheEngine(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := enginetest.Start(t).Client()
-	first := applyAndRead(t, client, engine.ApplyRequest{Document: doc.YAML, Summary: "contract test", CreateOnly: true})
+	first := applyAndRead(t, client, engine.ApplyRequest{Document: doc.YAML, Summary: contractSummary, CreateOnly: true})
 
 	edited := bytes.Replace(first.Document, []byte("goal: Keep CI green and deploys boring."), []byte("goal: Ship faster."), 1)
 	if bytes.Equal(edited, first.Document) {
