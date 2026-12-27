@@ -171,6 +171,15 @@ writes none. A seat's access on GitHub is its
 `spec.integrations.github.permissions`, the permissions its GitHub App is
 registered with.
 
+### Email
+
+Agents' email, an address for every agent at a mail server inside the engine
+(its top-level `email` block), is not offered in v1alpha1, and the API refuses a
+`spec.engineConfig` entry named `email`, whether it turns email on or not. Other
+mail servers reach that one at port 25 of a public address, which nothing the
+operator makes for a company has. A Seat has no field for its own limits on
+email (Crewlet's `email_budget`) either.
+
 ### Schedules
 
 A Schedule is written into the entry of what it targets: a Seat's role, or a
