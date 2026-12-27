@@ -1788,12 +1788,15 @@ const (
 	// So no boot window moves.
 	chatSendersRead = "v0.1.1-0.20261227051341-1ebb79264a69"
 	// nodeLogRead is crewlet/crewlet#3876's engine, read at its merge (893f2014ef),
-	// where every node keeps a copy of its own log beside its store. The desk that
-	// takes a node's orders says what the node logged, as it says what its settings
-	// file holds, changes that, and has a change stay that would otherwise be taken
-	// back (crewlet/crewlet#3733). All of it comes on the subject the orders come on,
-	// so a start registers no more than it did. No boot window moves.
+	// where every node keeps a copy of its own log beside its store.
 	nodeLogRead = "v0.1.1-0.20261227131922-893f2014ef2b"
+	// nodeLooksRead is crewlet/crewlet#3886's engine, read at its merge (2bc841baaf),
+	// where the desk that takes a node's orders says what goes on inside the node, its
+	// log (crewlet/crewlet#3876) and what runs on its machine, as it says what its
+	// settings file holds, changes that, and has a change stay that would otherwise be
+	// taken back (crewlet/crewlet#3733). All of it comes on the subject the orders come
+	// on, so a start registers no more than it did. No boot window moves.
+	nodeLooksRead = "v0.1.1-0.20261227151145-2bc841baafb6"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -4033,9 +4036,9 @@ var mirrored = []mirror{
 		file: "internal/engine/fleetnodes.go", name: "(*Engine).serveNodeOrders",
 		against: bootWindows,
 		decides: "a node has its orders taken by one desk, on its queue, which also says what its settings file holds, " +
-			"changes it and has a change stay, and says what the node logged",
-		digest: "7212f77000ae1f7f23afce365dce262e2d52bc1f9468696d0899fd42ee943084",
-		read:   nodeLogRead,
+			"changes it and has a change stay, and says what goes on inside the node",
+		digest: "1c5fabf9bc1520737b33f1b9c7dfeba843740f303f97df34db2a3e089436d1b7",
+		read:   nodeLooksRead,
 	},
 	{
 		file: "internal/engine/fleetnodes.go", name: "nodeOrderDesk.serve",
