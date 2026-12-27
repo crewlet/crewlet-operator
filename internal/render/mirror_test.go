@@ -629,6 +629,12 @@ const (
 	// seat is granted. The render follows it: markStarted starts a seat's
 	// instance and box by reaches, and the API's access renders the grant.
 	mcpAccessRead = "v0.1.1-0.20261102112847-60028e53a804"
+	// moduleLanesRead is crewlet/crewlet#3767's engine, read at its merge
+	// (0456a4a643), where a seat's lanes are Crewlet's own and then the
+	// connections of installed modules the seat names. The render writes none of
+	// those, and a server reading a vendor's per-seat credential is granted by
+	// Crewlet's own lanes alone, so whom the render finds it reaches still holds.
+	moduleLanesRead = "v0.1.1-0.20261227014222-0456a4a6430e"
 	// mcpAccessGo is where the engine decides whom a tool server reaches.
 	mcpAccessGo = "internal/config/mcpaccess.go"
 	// toolApprovalRead is crewlet/crewlet#591's engine, read on crewlet's main
@@ -2625,8 +2631,8 @@ var mirrored = []mirror{
 		against: []string{renderOptionalGo, mcpServerTypesGo},
 		decides: "an agent seat's lanes are the integrations it is on at (roles[].integrations.<lane>.enabled true), " +
 			"which a server reading a vendor's per-seat credential is granted by",
-		digest: "d204f143399fa25cdf09eabec42dd4b472dd87ace95dd07f20bbb1b6fecaea62",
-		read:   mcpAccessRead,
+		digest: "a9ddb6885d604e916b88ca82115b62b93c9907696af986f198dd8ddbbe614595",
+		read:   moduleLanesRead,
 	},
 	{
 		file: orgGo, name: "(*Organization).inheritMCPEnv",
