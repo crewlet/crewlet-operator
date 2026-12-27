@@ -681,9 +681,6 @@ const (
 	// where it merged (de2691420d): the Scaleway integration, its seat lane,
 	// the two values its tool reads and the projects a seat on it must name.
 	scalewayRead = "v0.1.1-0.20261104001706-de2691420d43"
-	// cloudflareSecureRead is crewlet/crewlet#687's engine, read on crewlet's
-	// main where it merged (d244711fad): Cloudflare's secure level.
-	cloudflareSecureRead = "v0.1.1-0.20261106093443-d244711fad8d"
 	// digitaloceanRead is crewlet/crewlet#632's engine, read on crewlet's main
 	// where it merged (ca806e577e) and again at e49a3efa1c, where
 	// crewlet/crewlet#641 is in main too: a person creates each agent's personal
@@ -1368,6 +1365,9 @@ const (
 	// and Integration fields that copied it; and where resolveServer hands a
 	// tool server its own values and the seat's alone.
 	noDatadogRead = "v0.1.1-0.20261227134900-21d3643a5297"
+	// noCloudflareRead is where Lanes, SeatCredentialKinds and seatFields lose
+	// Cloudflare too, an installed module since.
+	noCloudflareRead = "v0.1.1-0.20261227162811-dbccad1d2db7"
 	// fleetStampsRead is crewlet/crewlet#2519's head, where the tool bridge's
 	// Build and BuildOtelReceiver each take the fleet's clock their tokens are
 	// minted and judged by (crewlet's internal/fleettime): it changes no
@@ -5278,20 +5278,20 @@ var mirrored = []mirror{
 		file: "internal/seataccess/seataccess.go", name: "Lanes",
 		against: []string{renderCompanyGo, seatTypesGo},
 		decides: "a seat holds per-seat access on the lanes slack, jira, confluence, github, gitlab, " +
-			"cloudflare, digitalocean, scaleway, aws, google_cloud, ssh, meta_ads, app_store_connect, " +
+			"digitalocean, scaleway, aws, google_cloud, ssh, meta_ads, app_store_connect, " +
 			"apple_ads, google_analytics, admob, adsense, google_ads and google_play, with search_console, " +
 			"Search Console's sibling lane; no Seat " +
 			"renders an ssh block, as v1alpha1 does not offer the SSH integration",
-		digest: "dd9f6622eaa3620a98d3068dc2b9cee3d42bf89696312c22114d194a1c7de78b",
-		read:   noDatadogRead,
+		digest: "70847b0a0a7d2b22af2b34688ebc8dca74c9e5eb9bdad23baeeb9918abe3ad22",
+		read:   noCloudflareRead,
 	},
 	{
 		file: toolBindingGo, name: "SeatCredentialKinds",
 		against: []string{mcpServerTypesGo, renderEnumsGo, toolServersMd},
-		decides: "a tool server reads the seat credential of atlassian, cloudflare, digitalocean, " +
+		decides: "a tool server reads the seat credential of atlassian, digitalocean, " +
 			"github, gitlab, google_cloud, scaleway or slack",
-		digest: "fb918d7ea1458eaa825b0b4d5ea33578b2538a949985a46b6387dd223775296f",
-		read:   noDatadogRead,
+		digest: "041825cec0f4683ec1e4a9a7facadd678201eda7908f05a02195e54028ac0f7c",
+		read:   noCloudflareRead,
 	},
 	{
 		file: toolBindingGo, name: "SeatToolFields",
@@ -5310,8 +5310,8 @@ var mirrored = []mirror{
 		decides: "each integration's seat credential is one field, but an Atlassian account's two, TOKEN and EMAIL, " +
 			"and a Scaleway key's two, SECRET_KEY and ACCESS_KEY, so seat_credentials names a field for those two " +
 			"alone and a seat's box reads both of each as provisioned values",
-		digest: "d95484e0f20a73acce84cf4d318238d27484c9b82eed4b3693dccca826f85da0",
-		read:   noDatadogRead,
+		digest: "78280420048d0e937f643458587adcc8eef2787eeafe82e5d57073ef3e1f5589",
+		read:   noCloudflareRead,
 	},
 	{
 		file: envrefGo, name: "NameGrammar",
@@ -5384,14 +5384,6 @@ var mirrored = []mirror{
 			"or Owner (50), by the integer GitLab's Members API takes, and neither Security Manager nor Minimal Access",
 		digest: "cf643b0d20691a83511683191dd8a37260d52748266d439cfc03ea06e8077af2",
 		read:   seatAccessRead,
-	},
-	{
-		file: "internal/config/cloudflare.go", name: "CloudflareLevels",
-		against: seatAccess,
-		decides: "a seat's Cloudflare token is minted at read, operate, configure or secure, an unset level " +
-			"reading as read",
-		digest: "634478733c053552e31cdbcaaa2e4fc246a04ff181c5ea20be9f06316e3345b2",
-		read:   cloudflareSecureRead,
 	},
 	{
 		file: "internal/config/scaleway.go", name: "ScalewayLevels",

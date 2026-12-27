@@ -31,7 +31,7 @@ git uses in the seat's box.
 
 A seat names a credential the engine mints, in its `spec.sandbox.env`, as
 `provisioned: {vendor, field}` (`v1alpha1.ProvisionedCredential`): GitLab's
-Token, Atlassian's Token and Email, and Cloudflare's APIToken. The renderer
+Token and Atlassian's Token and Email among them. The renderer
 writes it as `${secretsync.ProvisionedName(vendor, field, handle)}`, a copy of
 the engine's own derivation (envref's `SealedName`), which the mirror table
 fingerprints, so a change to the engine's naming fails the operator's next run

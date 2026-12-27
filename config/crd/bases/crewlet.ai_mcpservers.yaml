@@ -725,7 +725,6 @@ spec:
                         Crewlet's `kind`.
                       enum:
                       - Atlassian
-                      - Cloudflare
                       - DigitalOcean
                       - GitHub
                       - GitLab

@@ -11,9 +11,9 @@ import (
 
 // The messages of the rules over the vendors the engine can provision.
 const (
-	msgEngineVendors = "provisioning Engine applies to gitlab, cloudflare, " +
-		"digitalocean, scaleway, aws, googleCloud and atlassian"
-	msgEngineRequired = "cloudflare, digitalocean, scaleway, aws, googleCloud and atlassian " +
+	msgEngineVendors = "provisioning Engine applies to gitlab, digitalocean, " +
+		"scaleway, aws, googleCloud and atlassian"
+	msgEngineRequired = "digitalocean, scaleway, aws, googleCloud and atlassian " +
 		"need provisioning " +
 		"Engine"
 	msgGitLabEngine     = "gitlab.engineProvisioning is required with provisioning Engine and not allowed otherwise"
@@ -58,8 +58,7 @@ const (
 // will not apply.
 const nameUpperCaseURL = "a url with an upper-case scheme is refused"
 
-// The case name, the refusals and the zone the Cloudflare, DigitalOcean
-// and AWS cases repeat.
+// The case name, the refusals and the zone the DigitalOcean and AWS cases repeat.
 const (
 	externalRefused = "provisioning External is refused"
 	engineRefused   = "provisioning Engine is refused"
@@ -257,12 +256,6 @@ func jiraMember(s *v1.IntegrationSpec) {
 
 func confluenceMember(s *v1.IntegrationSpec) {
 	s.Confluence = v1.ConfluenceIntegration{CloudID: siteCloudID, TokenSecretRef: secretKey("confluence", "token")}
-}
-
-func cloudflareMember(s *v1.IntegrationSpec) {
-	s.Cloudflare = v1.CloudflareIntegration{
-		AccountID: "0123456789abcdef0123456789abcdef", APITokenSecretRef: secretKey("cloudflare", "apiToken"),
-	}
 }
 
 func digitaloceanMember(s *v1.IntegrationSpec) {
@@ -615,40 +608,6 @@ func TestIntegrationVendors(t *testing.T) {
 					name:   "a siteURL naming a variable of the engine is refused",
 					mutate: func(i *v1.Integration) { i.Spec.Confluence.SiteURL = "https://${WIKI_HOST}" },
 					want:   "siteURL" + msgReference,
-				},
-			},
-		},
-		{
-			name: "Cloudflare", member: cloudflareMember, engine: true,
-			cases: []createCase[*v1.Integration]{
-				{
-					name:   "scoped to zones",
-					mutate: func(i *v1.Integration) { i.Spec.Cloudflare.Zones = []string{nimbusZone, "status.nimbus.example"} },
-				},
-				{
-					name:   externalRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-					want:   msgEngineRequired,
-				},
-				{
-					name:   "an account ID that is no Cloudflare account ID is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Cloudflare.AccountID = "0123456789ABCDEF0123456789ABCDEF" },
-					want:   "spec.cloudflare.accountID: Invalid value",
-				},
-				{
-					name:   "a zone with a scheme is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Cloudflare.Zones = []string{"https://nimbus.example"} },
-					want:   "spec.cloudflare.zones[0]: Invalid value",
-				},
-				{
-					name:   "a zone listed twice is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Cloudflare.Zones = []string{nimbusZone, nimbusZone} },
-					want:   "spec.cloudflare.zones[1]: Duplicate value",
-				},
-				{
-					name:   "no provisioner token is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Cloudflare.APITokenSecretRef = v1.SecretKeyReference{} },
-					want:   "spec.cloudflare.apiTokenSecretRef: Required value",
 				},
 			},
 		},
@@ -2324,7 +2283,6 @@ func TestProvisionedCredentials(t *testing.T) {
 						{Name: gitlabToken, ValueFrom: gitlabMinted},
 						{Name: envJiraToken, ValueFrom: provisioned(v1.ProvisionedAtlassian, v1.ProvisionedToken)},
 						{Name: "JIRA_USERNAME", ValueFrom: provisioned(v1.ProvisionedAtlassian, v1.ProvisionedEmail)},
-						{Name: "CLOUDFLARE_API_TOKEN", ValueFrom: provisioned(v1.ProvisionedCloudflare, v1.ProvisionedAPIToken)},
 						{Name: "DIGITALOCEAN_ACCESS_TOKEN", ValueFrom: provisioned(v1.ProvisionedDigitalOcean, v1.ProvisionedToken)},
 						{Name: scwSecretKey, ValueFrom: provisioned(v1.ProvisionedScaleway, v1.ProvisionedSecretKey)},
 						{Name: scwAccessKey, ValueFrom: provisioned(v1.ProvisionedScaleway, v1.ProvisionedAccessKey)},
@@ -2344,16 +2302,7 @@ func TestProvisionedCredentials(t *testing.T) {
 				name: "a key's secret claimed of another vendor is refused",
 				mutate: func(s *v1.Seat) {
 					s.Spec.Sandbox = v1.SeatSandbox{Env: []v1.SeatEnvVar{
-						{Name: scwSecretKey, ValueFrom: provisioned(v1.ProvisionedCloudflare, v1.ProvisionedSecretKey)},
-					}}
-				},
-				want: msgProvisionedField,
-			},
-			{
-				name: "a Cloudflare credential other than its API token is refused",
-				mutate: func(s *v1.Seat) {
-					s.Spec.Sandbox = v1.SeatSandbox{Env: []v1.SeatEnvVar{
-						{Name: "CLOUDFLARE_API_TOKEN", ValueFrom: provisioned(v1.ProvisionedCloudflare, v1.ProvisionedToken)},
+						{Name: scwSecretKey, ValueFrom: provisioned(v1.ProvisionedGitLab, v1.ProvisionedSecretKey)},
 					}}
 				},
 				want: msgProvisionedField,
@@ -2362,7 +2311,7 @@ func TestProvisionedCredentials(t *testing.T) {
 				name: "a DigitalOcean credential other than its token is refused",
 				mutate: func(s *v1.Seat) {
 					s.Spec.Sandbox = v1.SeatSandbox{Env: []v1.SeatEnvVar{
-						{Name: "DIGITALOCEAN_ACCESS_TOKEN", ValueFrom: provisioned(v1.ProvisionedDigitalOcean, v1.ProvisionedAPIToken)},
+						{Name: "DIGITALOCEAN_ACCESS_TOKEN", ValueFrom: provisioned(v1.ProvisionedDigitalOcean, v1.ProvisionedEmail)},
 					}}
 				},
 				want: msgProvisionedField,
@@ -2424,7 +2373,6 @@ func TestSeatIntegrationAccess(t *testing.T) {
 					Confluence: v1.ConfluenceSeatIntegration{
 						Enabled: on, SpaceRole: spaceRoleID, Spaces: []string{spaceENG, "~ana"},
 					},
-					Cloudflare:   v1.CloudflareSeatIntegration{Enabled: on, Level: v1.CloudflareLevelOperate},
 					DigitalOcean: v1.DigitalOceanSeatIntegration{Enabled: on, Level: v1.DigitalOceanLevelAdminister},
 					Scaleway: v1.ScalewaySeatIntegration{
 						Enabled: on, Level: v1.ScalewayLevelAdminister, Projects: []string{scalewayProject},
@@ -2486,9 +2434,8 @@ func TestSeatIntegrationAccess(t *testing.T) {
 			want: "a seat that is on GitLab needs its role",
 		},
 		{
-			name: "a seat on Cloudflare, DigitalOcean and AWS at the vendors' least access is accepted",
+			name: "a seat on DigitalOcean and AWS at the vendors' least access is accepted",
 			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.Cloudflare = v1.CloudflareSeatIntegration{Enabled: on}
 				s.Spec.Integrations.DigitalOcean = v1.DigitalOceanSeatIntegration{Enabled: on}
 				s.Spec.Integrations.AWS = v1.AWSSeatIntegration{Enabled: on}
 			},
@@ -2511,13 +2458,6 @@ func TestSeatIntegrationAccess(t *testing.T) {
 			name:   "an AWS block without enabled is refused",
 			mutate: func(s *v1.Seat) { s.Spec.Integrations.AWS = v1.AWSSeatIntegration{Level: v1.AWSLevelRead} },
 			want:   "spec.integrations.aws.enabled: Required value",
-		},
-		{
-			name: "a Cloudflare level the engine does not offer is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.Cloudflare = v1.CloudflareSeatIntegration{Enabled: on, Level: "Admin"}
-			},
-			want: `spec.integrations.cloudflare.level: Unsupported value: "Admin"`,
 		},
 		{
 			name: "a seat on Scaleway in no project is refused",
