@@ -685,10 +685,6 @@ const (
 	// cloudflareSecureRead is crewlet/crewlet#687's engine, read on crewlet's
 	// main where it merged (d244711fad): Cloudflare's secure level.
 	cloudflareSecureRead = "v0.1.1-0.20261106093443-d244711fad8d"
-	// expoHandoffRead is crewlet/crewlet#610's engine, read on crewlet's main
-	// where it merged (d5caf82907): a person sets up each agent's Expo robot,
-	// and the levels name the Expo role it must hold. ExpoLevels kept its digest.
-	expoHandoffRead = "v0.1.1-0.20261103143303-d5caf82907bd"
 	// digitaloceanRead is crewlet/crewlet#632's engine, read on crewlet's main
 	// where it merged (ca806e577e) and again at e49a3efa1c, where
 	// crewlet/crewlet#641 is in main too: a person creates each agent's personal
@@ -1378,9 +1374,10 @@ const (
 	// kubeBoxName names every box pod box- and 12 lowercase hexadecimal
 	// digits, and the engine execs into a pod it reached by such a name alone.
 	boxExecRead = "v0.1.1-0.20261209064243-10adb8555a05"
-	// noMattermostRead is where Lanes, SeatCredentialKinds and seatFields
-	// lose Mattermost, with the Seat and Integration fields that copied it.
-	noMattermostRead = "v0.1.1-0.20261210113559-06853338d459"
+	// noExpoRead is where Lanes, SeatCredentialKinds and seatFields lose Expo,
+	// an installed module since, with the Seat and Integration fields that
+	// copied it.
+	noExpoRead = "v0.1.1-0.20261227125019-d7cb7069051c"
 	// fleetStampsRead is crewlet/crewlet#2519's head, where the tool bridge's
 	// Build and BuildOtelReceiver each take the fleet's clock their tokens are
 	// minted and judged by (crewlet's internal/fleettime): it changes no
@@ -5289,20 +5286,20 @@ var mirrored = []mirror{
 		file: "internal/seataccess/seataccess.go", name: "Lanes",
 		against: []string{renderCompanyGo, seatTypesGo},
 		decides: "a seat holds per-seat access on the lanes slack, jira, confluence, github, gitlab, " +
-			"datadog, cloudflare, expo, digitalocean, scaleway, aws, google_cloud, ssh, meta_ads, app_store_connect, " +
+			"datadog, cloudflare, digitalocean, scaleway, aws, google_cloud, ssh, meta_ads, app_store_connect, " +
 			"apple_ads, google_analytics, admob, adsense, google_ads and google_play, whose kinds (atlassian for jira " +
 			"and confluence) seat_access_migrated names, with search_console, Search Console's sibling lane; no Seat " +
 			"renders an ssh block, as v1alpha1 does not offer the SSH integration",
-		digest: "29e3ddb96ee560fd8ccde2a6e71335e2b8751c805cf5e61c17797d66000c643d",
-		read:   noMattermostRead,
+		digest: "f048291225c42c993d9a27fc093b44f9097ca29532ac85622a73e5417d556696",
+		read:   noExpoRead,
 	},
 	{
 		file: toolBindingGo, name: "SeatCredentialKinds",
 		against: []string{mcpServerTypesGo, renderEnumsGo, toolServersMd},
-		decides: "a tool server reads the seat credential of atlassian, cloudflare, datadog, digitalocean, expo, " +
+		decides: "a tool server reads the seat credential of atlassian, cloudflare, datadog, digitalocean, " +
 			"github, gitlab, google_cloud, scaleway or slack",
-		digest: "74c26c26bbc9d719d3350c8068a249c9615b5417b2502a5da749dfcc8de15bdf",
-		read:   noMattermostRead,
+		digest: "2bc9987d567f1fb2f3744cf23ae9b9019c6c665dcfaf128fc562c73f8858fcbd",
+		read:   noExpoRead,
 	},
 	{
 		file: toolBindingGo, name: "SeatToolFields",
@@ -5321,8 +5318,8 @@ var mirrored = []mirror{
 		decides: "each integration's seat credential is one field, but an Atlassian account's two, TOKEN and EMAIL, " +
 			"and a Scaleway key's two, SECRET_KEY and ACCESS_KEY, so seat_credentials names a field for those two " +
 			"alone and a seat's box reads both of each as provisioned values",
-		digest: "627190416a271ea9da6d8b277765c23a4d579d9acaf2942e9e60c0c311b220b6",
-		read:   noMattermostRead,
+		digest: "6f4fcd0692c6a0aa9d232e7fb01f8aace11e1c9762e3f08d3b898e5fc8628586",
+		read:   noExpoRead,
 	},
 	{
 		file: envrefGo, name: "NameGrammar",
@@ -5420,14 +5417,6 @@ var mirrored = []mirror{
 			"least one host, which no Seat renders, as v1alpha1 does not offer the SSH integration",
 		digest: "e94376902988bfd9c61ac33ddff54d429a9477631948ead4a06b1f9416394913",
 		read:   adMobRead,
-	},
-	{
-		file: "internal/config/expo.go", name: "ExpoLevels",
-		against: seatAccess,
-		decides: "a seat's Expo robot user holds viewer, runner, developer or release_manager, an unset level " +
-			"reading as viewer",
-		digest: "0bd7e5dfbab3b52882c70397f497d2be7331c107c46ba1a0161119040c2e6614",
-		read:   expoHandoffRead,
 	},
 	{
 		file: "internal/config/digitalocean.go", name: "DigitalOceanLevels",

@@ -133,7 +133,6 @@ has a field that fills it with a reference.
 | `integrations.datadog.provisioning.api_key` | `Integration.spec.datadog.apiKeySecretRef` | `SecretKeyReference` |
 | `integrations.datadog.provisioning.app_key` | `Integration.spec.datadog.appKeySecretRef` | `SecretKeyReference` |
 | `integrations.cloudflare.provisioning.api_token` | `Integration.spec.cloudflare.apiTokenSecretRef` | `SecretKeyReference` |
-| `integrations.expo.atlas.token` | `Integration.spec.expo.atlasTokenSecretRef` | `SecretKeyReference` |
 | `integrations.digitalocean.atlas.token` | `Integration.spec.digitalocean.atlasTokenSecretRef` | `SecretKeyReference` |
 | `integrations.scaleway.provisioning.secret_key` | `Integration.spec.scaleway.secretKeySecretRef` | `SecretKeyReference` |
 | `integrations.aws.provisioning.certificate_authority` | `Integration.spec.aws.certificateAuthoritySecretRef` | `SecretKeyReference` |
@@ -185,22 +184,19 @@ harness's, take no literal value.
 ## Credentials the engine provisions
 
 An `Integration` with `provisioning: Engine` (GitLab, Datadog, Cloudflare,
-Expo, DigitalOcean, Scaleway, Google Cloud and an Atlassian organization) has the engine create the
-account of each agent seat that is on the vendor (its Seat's
+DigitalOcean, Scaleway, Google Cloud and an Atlassian organization) has the
+engine create the account of each agent seat that is on the vendor (its Seat's
 `spec.integrations`), with the administrator credential the Integration
 references, and mint the account's credential itself. At Cloudflare the
 account is the seat's own account API token, and at Scaleway an IAM
 application whose API key is two values, a `SecretKey` and the `AccessKey`
-that names it. At Expo, which lets no token
-create robot users, a person adds the seat's robot and pastes its access token
-on the dashboard, and the engine checks and seals it, so the Integration
-references no credential. DigitalOcean is the same: no API creates a token,
-so a person creates the seat's personal access token and pastes it, and the
+that names it. At DigitalOcean, where no API creates a token, a person creates
+the seat's personal access token and pastes it on the dashboard, and the
 engine proves its scopes, seals it, and revokes it itself when the seat is
-turned off. At AWS the account is the seat's own IAM role, which the engine
-makes with the certificate authority the Integration references; the seat's
-session is issued whenever a run or a tool needs it and never sealed, so
-there is nothing for a Seat to name. At Google Cloud the account is a service
+turned off, so the Integration references no credential. At AWS the account is
+the seat's own IAM role, which the engine makes with the certificate authority
+the Integration references; the seat's session is issued whenever a run or a
+tool needs it and never sealed, so there is nothing for a Seat to name. At Google Cloud the account is a service
 account, and the engine seals no credential for it: it issues the account's
 access token at use, for an hour, as `GOOGLE_CLOUD_ACCESS_TOKEN_<HANDLE>`, and
 writes it into the seat's box as a file the Google Cloud CLI reads, so no Seat
@@ -214,7 +210,7 @@ and Crewlet refuses one there: the refusal comes from the engine's dry run,
 `Invalid` on the Seat.
 
 A seat's executor runs get no tool server's environment. The credentials an
-integration's own CLIs read in the box (GitLab's, Expo's and DigitalOcean's
+integration's own CLIs read in the box (GitLab's and DigitalOcean's
 token, Scaleway's key, GitHub's app token) are not named: the engine puts them
 in an agent's box itself while the seat is on, and a provisioned line under
 the same name is ignored for it and reported as an advisory ([An agent's own
@@ -231,7 +227,7 @@ spec:
       - name: DD_APP_KEY
         valueFrom:
           provisioned:
-            vendor: Datadog     # GitLab Token, Atlassian Token or Email, Datadog AppKey, Cloudflare APIToken, Expo or DigitalOcean Token, Scaleway SecretKey or AccessKey
+            vendor: Datadog     # GitLab Token, Atlassian Token or Email, Datadog AppKey, Cloudflare APIToken, DigitalOcean Token, Scaleway SecretKey or AccessKey
             field: AppKey
 ```
 

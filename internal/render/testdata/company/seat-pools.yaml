@@ -59,7 +59,6 @@ seat_access_migrated:
 - cloudflare
 - datadog
 - digitalocean
-- expo
 - github
 - gitlab
 - google_ads

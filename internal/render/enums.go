@@ -352,8 +352,6 @@ func provisionedVendor(v v1alpha1.ProvisionedVendor) string {
 		return VendorDatadog
 	case v1alpha1.ProvisionedCloudflare:
 		return VendorCloudflare
-	case v1alpha1.ProvisionedExpo:
-		return VendorExpo
 	case v1alpha1.ProvisionedDigitalOcean:
 		return VendorDigitalOcean
 	case v1alpha1.ProvisionedScaleway:
@@ -408,8 +406,6 @@ func seatCredentialKind(k v1alpha1.SeatCredentialKind) string {
 		return VendorDatadog
 	case v1alpha1.SeatCredentialDigitalOcean:
 		return VendorDigitalOcean
-	case v1alpha1.SeatCredentialExpo:
-		return VendorExpo
 	case v1alpha1.SeatCredentialGitHub:
 		return VendorGitHub
 	case v1alpha1.SeatCredentialGitLab:
@@ -457,25 +453,8 @@ func cloudflareLevel(l v1alpha1.CloudflareLevel) string {
 	return ""
 }
 
-// accessViewer is the least level as the engine spells an Expo seat's and a
-// Google Cloud seat's.
+// accessViewer is the least level as the engine spells a Google Cloud seat's.
 const accessViewer = "viewer"
-
-// expoLevel maps onto a seat's Expo level. Unset maps to nothing, which
-// Crewlet reads as viewer.
-func expoLevel(l v1alpha1.ExpoLevel) string {
-	switch l {
-	case v1alpha1.ExpoLevelViewer:
-		return accessViewer
-	case v1alpha1.ExpoLevelRunner:
-		return "runner"
-	case v1alpha1.ExpoLevelDeveloper:
-		return "developer"
-	case v1alpha1.ExpoLevelReleaseManager:
-		return "release_manager"
-	}
-	return ""
-}
 
 // digitaloceanLevel maps onto a seat's DigitalOcean level. Unset maps to
 // nothing, which Crewlet reads as read.

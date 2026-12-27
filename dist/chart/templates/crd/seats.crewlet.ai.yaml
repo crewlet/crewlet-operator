@@ -570,28 +570,6 @@ spec:
                     required:
                     - enabled
                     type: object
-                  expo:
-                    description: expo is the seat's own robot user on Expo.
-                    properties:
-                      enabled:
-                        description: |-
-                          enabled is whether the seat has its own Expo robot user. False clears
-                          its sealed token at once and asks a person to delete the robot at Expo.
-                          Crewlet's `enabled`.
-                        type: boolean
-                      level:
-                        description: |-
-                          level is the Expo role the robot must hold on the account. Unset is
-                          Viewer. Crewlet's `level`.
-                        enum:
-                        - Viewer
-                        - Runner
-                        - Developer
-                        - ReleaseManager
-                        type: string
-                    required:
-                    - enabled
-                    type: object
                   github:
                     description: github is the seat's identity and access on GitHub.
                     properties:
@@ -1384,7 +1362,7 @@ spec:
                   over its unit's, per variable. One entry per server, keyed by its
                   name. A credential of a vendor the engine provisions for the company
                   (GitLab under provisioning Engine, Datadog, Cloudflare,
-                  Expo, Scaleway, Google Cloud, an Atlassian organization) is never given here: the
+                  Scaleway, Google Cloud, an Atlassian organization) is never given here: the
                   engine hands the seat's own to that vendor's server itself, and refuses
                   one given here, which the engine's dry run reports as Invalid on the
                   Seat. A credential given here is the seat's alone: Crewlet refuses a
@@ -1833,7 +1811,6 @@ spec:
                                   - GitLab
                                   - Datadog
                                   - Cloudflare
-                                  - Expo
                                   - DigitalOcean
                                   - Scaleway
                                   - Atlassian
@@ -1846,9 +1823,9 @@ spec:
                               - message: the engine mints a GitLab account's Token,
                                   an Atlassian account's Token and Email, a Datadog
                                   account's AppKey, a Cloudflare seat's APIToken,
-                                  a Scaleway seat's SecretKey and AccessKey, an Expo
-                                  robot's Token and a DigitalOcean seat's Token
-                                rule: 'self.vendor in [''GitLab'', ''Expo'', ''DigitalOcean'']
+                                  a Scaleway seat's SecretKey and AccessKey and a
+                                  DigitalOcean seat's Token
+                                rule: 'self.vendor in [''GitLab'', ''DigitalOcean'']
                                   ? self.field == ''Token'' : self.vendor == ''Atlassian''
                                   ? self.field in [''Token'', ''Email''] : self.vendor
                                   == ''Datadog'' ? self.field == ''AppKey'' : self.vendor
