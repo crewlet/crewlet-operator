@@ -726,7 +726,10 @@ reason, and its body the limit's ceilings and when their figures were read:
   are shown why. They are not where the class sets no `spec.operate`, the
   engine announces no `operate.notices`, or the record already holds six
   notices of other writers, the most it takes; nor until the engine runs
-  (`RuntimeReady`) or its record can be written.
+  (`RuntimeReady`) or its record can be written. An engine has ninety seconds
+  for all that one look asks of it for the notice. After a look that took
+  longer than thirty and failed, it is asked for the same notice again five
+  minutes later; the limit is judged each minute all the same.
 
 The engine reads the quota before a message starts a run, and one whose box
 the quota has no room for [waits on its agent's

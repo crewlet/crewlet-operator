@@ -109,6 +109,9 @@ type CompanyReconciler struct {
 	// (boxesNotices()).
 	noticeLooks *boxesNotices
 	noticesOnce sync.Once
+	// noticeTimeout and slowNotice are boxesNoticeTimeout and slowLook where
+	// they are zero.
+	noticeTimeout, slowNotice time.Duration
 }
 
 // Writes use server-side apply or patch, never update, so no rule grants

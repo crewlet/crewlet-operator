@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -43,8 +44,16 @@ const (
 	// operator last found there before it is read again: a restore brings
 	// back the record a backup held, and another writer may drop the notice.
 	// It is the period the operator reads the engine's usage totals on
-	// (usageTotalsInterval), one more small read of the same routes.
+	// (usageTotalsInterval), one more small read of the same routes. A look
+	// at the record that failed after longer than slowLook is not made again
+	// before it either, for the same notice: an engine that is slow or does not
+	// answer would otherwise hold a worker at most of its Company's looks.
 	boxesNoticeRecheck = usageTotalsInterval
+
+	// boxesNoticeTimeout is how long one look may take of the engine, all of
+	// its requests together: as long as the three it usually takes (the
+	// capabilities, the record and the write) may take apart.
+	boxesNoticeTimeout = 3 * engine.DefaultTimeout
 )
 
 // boxesNoticeHeld is the second sentence of every notice's body.
@@ -153,7 +162,8 @@ type boxesNoticeState struct {
 }
 
 // boxesNotices are, per Company, the last look at its notice that reached
-// the engine: in memory, so an operator that restarts reads each record once.
+// the engine, or that took long and failed: in memory, so an operator that
+// restarts reads each record once.
 type boxesNotices struct {
 	mu   sync.Mutex
 	last map[types.UID]boxesNoticeState
@@ -221,7 +231,7 @@ func (r *CompanyReconciler) recordBoxes(
 // to want, removing it for nil, through the operate routes class grants, and
 // says what became of it. A look that reached the engine is not repeated for
 // the same notice within boxesNoticeRecheck; one that failed is tried on the
-// next look.
+// next look, unless it took long (boxesNoticeRecheck).
 func (r *CompanyReconciler) keepBoxesNotice(
 	ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, want *engine.Notice,
 ) boxesNoticeState {
@@ -242,11 +252,16 @@ func (r *CompanyReconciler) keepBoxesNotice(
 		state.why = "the operator reaches the engine's limits record once the engine runs (RuntimeReady)"
 		return state
 	}
+	began := time.Now()
 	done, why, err := r.writeBoxesNotice(ctx, c, class, want)
 	if err != nil {
 		logf.FromContext(ctx).V(1).Info("Failed to keep the boxes notice on the engine's limits record",
 			"error", err.Error())
 		state.why = "the engine's limits record could not be written: " + err.Error()
+		if time.Since(began) > cmp.Or(r.slowNotice, slowLook) {
+			state.until = now.Add(boxesNoticeRecheck)
+			r.boxesNotices().remember(c.UID, state)
+		}
 		return state
 	}
 	state.done, state.why, state.until = done, why, now.Add(boxesNoticeRecheck)
@@ -267,6 +282,7 @@ func (r *CompanyReconciler) writeBoxesNotice(
 	if err != nil {
 		return false, "", err
 	}
+	op = op.Until(time.Now().Add(cmp.Or(r.noticeTimeout, boxesNoticeTimeout)))
 	capabilities, err := op.OperateCapabilities(ctx)
 	if err != nil {
 		return false, "", err
