@@ -33,7 +33,6 @@ var (
 	fnProvidersDoc      = nameOf((*renderer).providersDoc)
 	fnProvider          = nameOf((*renderer).provider)
 	fnIntegrations      = nameOf((*renderer).integrations)
-	fnDatadogRouteTo    = nameOf((*renderer).datadogRouteTo)
 	fnGrowthApprovers   = nameOf((*renderer).growthApprovers)
 	fnApprovers         = nameOf((*renderer).approvers)
 	fnMcpEnv            = nameOf((*renderer).mcpEnv)
@@ -104,8 +103,6 @@ var findings = []struct {
 			"the Company does not use, which is the tenant's setting and not the class's policy"},
 	{site{fnIntegrations, HarmsBeyond, v1alpha1.ReasonConflict},
 		"one block per vendor: a new Integration would displace the running one"},
-	{site{fnDatadogRouteTo, EngineRefuses, v1alpha1.ReasonRefNotFound}, "route_to naming no seat"},
-	{site{fnDatadogRouteTo, EngineRefuses, v1alpha1.ReasonHumanSeat}, "route_to naming a person"},
 	{site{fnGrowthApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
 		"an App Store Connect, Apple Ads or Meta Ads approver naming no seat, who is no person's seat"},
 	{site{fnApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound}, "a growth integration's approver naming no seat"},
@@ -811,22 +808,6 @@ func engineCases(t *testing.T) []engineCase {
 			at:      "access.except[0]", says: "a person runs no tools",
 		},
 		{
-			name: "datadog routes alerts to no seat", site: site{fnDatadogRouteTo, EngineRefuses, v1alpha1.ReasonRefNotFound},
-			input:   sampleCompany,
-			mutate:  func(in *Input) { routeDatadog(in, missing) },
-			refused: "Integration/datadog spec.datadog.routeTo.seatRef.name",
-			write:   func(t *testing.T, doc map[string]any) { datadogIn(t, doc)["route_to"] = missing },
-			at:      "route_to",
-		},
-		{
-			name: "datadog routes alerts to a person", site: site{fnDatadogRouteTo, EngineRefuses, v1alpha1.ReasonHumanSeat},
-			input:   sampleCompany,
-			mutate:  func(in *Input) { routeDatadog(in, seatJane) },
-			refused: "Integration/datadog spec.datadog.routeTo.seatRef.name",
-			write:   func(t *testing.T, doc map[string]any) { datadogIn(t, doc)["route_to"] = seatJane },
-			at:      "route_to",
-		},
-		{
 			name: "google analytics routes held acts to no seat", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
 			input:   sampleCompany,
 			mutate:  func(in *Input) { withGoogleAnalytics(in, missing) },
@@ -1095,7 +1076,6 @@ func TestContractEngineRefusesWhatItHolds(t *testing.T) {
 		covered[c.site] = true
 		t.Run(c.name, func(t *testing.T) {
 			in := companyCaseNamed(t, c.input).input(t)
-			withDatadog(in)
 			base, err := Company(in)
 			if err != nil {
 				t.Fatalf("the unbroken input is refused: %v", err)
@@ -1212,13 +1192,6 @@ func scheduleHasNoPlace(t *testing.T) {
 	}
 }
 
-// withDatadog gives the sample company Datadog, routing alerts to the CTO.
-func withDatadog(in *Input) {
-	if !slices.ContainsFunc(in.Integrations, func(i v1alpha1.Integration) bool { return i.Name == VendorDatadog }) {
-		in.Integrations = append(in.Integrations, datadogIntegration(seatCTO))
-	}
-}
-
 // withAppStoreConnect connects the sample company's App Store Connect team,
 // whose asks go to Jane, a person, first.
 func withAppStoreConnect(in *Input) {
@@ -1280,7 +1253,6 @@ func withMetaAds(in *Input) {
 func integrationBlock(t *testing.T, with func(*Input), vendor string) map[string]any {
 	t.Helper()
 	in := companyCaseNamed(t, sampleCompany).input(t)
-	withDatadog(in)
 	with(in)
 	doc, err := Company(in)
 	if err != nil {
@@ -1295,12 +1267,6 @@ func integrationBlock(t *testing.T, with func(*Input), vendor string) map[string
 		t.Fatalf("the render writes no %s block", vendor)
 	}
 	return block
-}
-
-// routeDatadog routes the sample company's Datadog alerts to the Seat named.
-func routeDatadog(in *Input, name string) {
-	withDatadog(in)
-	integration(in, VendorDatadog).Spec.Datadog.RouteTo.SeatRef.Name = name
 }
 
 // roleIn is the role entry of handle in a decoded document, at the top level
@@ -1356,17 +1322,6 @@ func unitHolding(t *testing.T, doc map[string]any, handle string) map[string]any
 		t.Fatalf("no unit of the document holds %s", handle)
 	}
 	return unit
-}
-
-// datadogIn is the datadog block of a decoded document.
-func datadogIn(t *testing.T, doc map[string]any) map[string]any {
-	t.Helper()
-	integrations, _ := doc[keyIntegrations].(map[string]any)
-	block, ok := integrations[VendorDatadog].(map[string]any)
-	if !ok {
-		t.Fatal("the document has no datadog block")
-	}
-	return block
 }
 
 // TestTheTestEngineNamesTheTokensAsTheRenderDoes: the engine every suite runs

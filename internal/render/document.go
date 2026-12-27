@@ -188,9 +188,7 @@ type integrationsDoc struct {
 	GitLab               *gitlabDoc          `json:"gitlab,omitempty"`
 	Jira                 *jiraDoc            `json:"jira,omitempty"`
 	Confluence           *confluenceDoc      `json:"confluence,omitempty"`
-	Datadog              *datadogDoc         `json:"datadog,omitempty"`
 	Cloudflare           *cloudflareDoc      `json:"cloudflare,omitempty"`
-	Expo                 *expoDoc            `json:"expo,omitempty"`
 	DigitalOcean         *digitaloceanDoc    `json:"digitalocean,omitempty"`
 	Scaleway             *scalewayDoc        `json:"scaleway,omitempty"`
 	AWS                  *awsDoc             `json:"aws,omitempty"`
@@ -246,22 +244,6 @@ type confluenceDoc struct {
 	WebhookToken  string `json:"webhook_token,omitempty"`
 }
 
-type datadogDoc struct {
-	Enabled      bool                   `json:"enabled"`
-	WebhookToken string                 `json:"webhook_token"`
-	RouteTo      string                 `json:"route_to"`
-	WebhookName  string                 `json:"webhook_name,omitempty"`
-	HandleTag    string                 `json:"handle_tag,omitempty"`
-	Provisioning datadogProvisioningDoc `json:"provisioning"`
-}
-
-type datadogProvisioningDoc struct {
-	Site        string `json:"site"`
-	APIKey      string `json:"api_key"`
-	AppKey      string `json:"app_key"`
-	EmailDomain string `json:"email_domain,omitempty"`
-}
-
 type cloudflareDoc struct {
 	Enabled      bool                      `json:"enabled"`
 	Provisioning cloudflareProvisioningDoc `json:"provisioning"`
@@ -273,20 +255,10 @@ type cloudflareProvisioningDoc struct {
 	Zones     []string `json:"zones,omitempty"`
 }
 
-type expoDoc struct {
-	Enabled      bool                `json:"enabled"`
-	Provisioning expoProvisioningDoc `json:"provisioning"`
-	Atlas        *atlasTokenDoc      `json:"atlas,omitempty"`
-}
-
 // atlasTokenDoc is the atlas's own credential at a vendor whose company half
-// holds none: Expo's and DigitalOcean's `atlas` block.
+// holds none: DigitalOcean's `atlas` block.
 type atlasTokenDoc struct {
 	Token string `json:"token"`
-}
-
-type expoProvisioningDoc struct {
-	AccountName string `json:"account_name"`
 }
 
 type digitaloceanDoc struct {
@@ -666,9 +638,7 @@ type roleIntegrationsDoc struct {
 	GitLab          *roleGitLabDoc          `json:"gitlab,omitempty"`
 	Jira            *roleJiraDoc            `json:"jira,omitempty"`
 	Confluence      *roleConfluenceDoc      `json:"confluence,omitempty"`
-	Datadog         *roleDatadogDoc         `json:"datadog,omitempty"`
 	Cloudflare      *roleCloudflareDoc      `json:"cloudflare,omitempty"`
-	Expo            *roleExpoDoc            `json:"expo,omitempty"`
 	DigitalOcean    *roleDigitalOceanDoc    `json:"digitalocean,omitempty"`
 	Scaleway        *roleScalewayDoc        `json:"scaleway,omitempty"`
 	AWS             *roleAWSDoc             `json:"aws,omitempty"`
@@ -721,17 +691,7 @@ type roleConfluenceDoc struct {
 	Spaces     []string `json:"spaces,omitempty"`
 }
 
-type roleDatadogDoc struct {
-	Enabled bool   `json:"enabled"`
-	Role    string `json:"role,omitempty"`
-}
-
 type roleCloudflareDoc struct {
-	Enabled bool   `json:"enabled"`
-	Level   string `json:"level,omitempty"`
-}
-
-type roleExpoDoc struct {
 	Enabled bool   `json:"enabled"`
 	Level   string `json:"level,omitempty"`
 }

@@ -95,9 +95,7 @@ seat_access_migrated:
 - atlassian
 - aws
 - cloudflare
-- datadog
 - digitalocean
-- expo
 - github
 - gitlab
 - google_ads

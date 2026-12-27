@@ -116,7 +116,7 @@ func (c companyCase) input(t *testing.T) *Input {
 func TestEveryDocumentIsMigratedForSeatAccess(t *testing.T) {
 	want := []any{
 		VendorAdMob, VendorAdSense, VendorAppStoreConnect, VendorAppleAds, VendorAtlassian, VendorAWS, VendorCloudflare,
-		VendorDatadog, VendorDigitalOcean, VendorExpo, VendorGitHub, VendorGitLab, VendorGoogleAds, VendorGoogleAnalytics,
+		VendorDigitalOcean, VendorGitHub, VendorGitLab, VendorGoogleAds, VendorGoogleAnalytics,
 		VendorGoogleCloud, VendorGooglePlay, VendorMetaAds, VendorScaleway, VendorSearchConsole,
 		VendorSlack, kindSSH,
 	}
@@ -239,11 +239,7 @@ func TestCompanyEveryCredentialPosition(t *testing.T) {
 		{"integrations.confluence.token", "tenant-nimbus/confluence[token]"},
 		{"integrations.confluence.webhook_secret", "tenant-nimbus/confluence[webhookSecret]"},
 		{"integrations.confluence.webhook_token", "tenant-nimbus/confluence[webhookToken]"},
-		{"integrations.datadog.webhook_token", "tenant-nimbus/datadog[webhookToken]"},
-		{"integrations.datadog.provisioning.api_key", "tenant-nimbus/datadog[apiKey]"},
-		{"integrations.datadog.provisioning.app_key", "tenant-nimbus/datadog[appKey]"},
 		{"integrations.cloudflare.provisioning.api_token", "tenant-nimbus/cloudflare[apiToken]"},
-		{"integrations.expo.atlas.token", "tenant-nimbus/expo[atlasToken]"},
 		{"integrations.digitalocean.atlas.token", "tenant-nimbus/digitalocean[atlasToken]"},
 		{"integrations.scaleway.provisioning.secret_key", "tenant-nimbus/scaleway[secretKey]"},
 		{"integrations.aws.provisioning.certificate_authority", "tenant-nimbus/aws[certificateAuthority]"},
@@ -265,7 +261,6 @@ func TestCompanyEveryCredentialPosition(t *testing.T) {
 	provisioned := []struct{ path, vendor, field, handle string }{
 		{"units[0].roles[0].sandbox.env.GITLAB_TOKEN", VendorGitLab, sealedToken, optionalSeat},
 		{"units[0].roles[0].sandbox.env.CLOUDFLARE_API_TOKEN", VendorCloudflare, sealedAPIToken, optionalSeat},
-		{"units[0].roles[0].sandbox.env.EXPO_TOKEN", VendorExpo, sealedToken, optionalSeat},
 		{"units[0].roles[0].sandbox.env.DIGITALOCEAN_ACCESS_TOKEN", VendorDigitalOcean, sealedToken, optionalSeat},
 		{"units[0].roles[0].sandbox.env.SCW_SECRET_KEY", VendorScaleway, sealedSecretKey, optionalSeat},
 		{"units[0].roles[0].sandbox.env.SCW_ACCESS_KEY", VendorScaleway, sealedAccessKey, optionalSeat},
@@ -414,9 +409,9 @@ func TestCompanyHashIsOfTheYAML(t *testing.T) {
 	// whose seats state their access per seat.
 	const whole = "name: Tiny\nproviders:\n  sandbox:\n    default_run_in: direct\n    local:\n" +
 		"      state_dir: /var/lib/crewlet-sandboxes\nseat_access_migrated:\n- admob\n- adsense\n- app_store_connect\n- apple_ads\n- atlassian\n" +
-		"- aws\n- cloudflare\n- datadog\n- digitalocean\n- expo\n- github\n- gitlab\n- google_ads\n- google_analytics\n" +
+		"- aws\n- cloudflare\n- digitalocean\n- github\n- gitlab\n- google_ads\n- google_analytics\n" +
 		"- google_cloud\n- google_play\n- meta_ads\n- scaleway\n- search_console\n- slack\n- ssh\n"
-	if want := "361cf8826de52a624fb4eb0dfb642d482a4d16d796f4b4a7aa7a7d02a3283782"; doc.Hash != want || string(doc.YAML) != whole {
+	if want := "bdd0733ba3120a06f31170304f7f767dbdfb50f4c25e4ad99ea07c76afb1fb1b"; doc.Hash != want || string(doc.YAML) != whole {
 		t.Fatalf("hash %s of %q, want %s", doc.Hash, doc.YAML, want)
 	}
 }

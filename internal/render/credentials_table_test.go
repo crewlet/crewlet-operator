@@ -221,20 +221,8 @@ var credentialPositions = []credentialPosition{
 	{Tier: tierCompany, Path: "integrations.confluence.webhook_token", Sources: []credentialSource{
 		{Field: "Integration.spec.confluence.webhookTokenSecretRef", Reference: oneKey},
 	}},
-	{Tier: tierCompany, Path: "integrations.datadog.webhook_token", Sources: []credentialSource{
-		{Field: "Integration.spec.datadog.webhookTokenSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.datadog.provisioning.api_key", Sources: []credentialSource{
-		{Field: "Integration.spec.datadog.apiKeySecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.datadog.provisioning.app_key", Sources: []credentialSource{
-		{Field: "Integration.spec.datadog.appKeySecretRef", Reference: oneKey},
-	}},
 	{Tier: tierCompany, Path: "integrations.cloudflare.provisioning.api_token", Sources: []credentialSource{
 		{Field: "Integration.spec.cloudflare.apiTokenSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.expo.atlas.token", Sources: []credentialSource{
-		{Field: "Integration.spec.expo.atlasTokenSecretRef", Reference: oneKey},
 	}},
 	{Tier: tierCompany, Path: "integrations.digitalocean.atlas.token", Sources: []credentialSource{
 		{Field: "Integration.spec.digitalocean.atlasTokenSecretRef", Reference: oneKey},

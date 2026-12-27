@@ -186,7 +186,7 @@ func TestProvisionedNameIsTheEnginesAlone(t *testing.T) {
 	for _, c := range []struct{ vendor, field, handle string }{
 		{vendorGitLab, fieldToken, seatAna},
 		{vendorAtlassian, "EMAIL", "sre-lead"},
-		{"datadog", "APP_KEY", "k8s"},
+		{"scaleway", "SECRET_KEY", "k8s"},
 		{"cloudflare", "API_TOKEN", strings.Repeat("a", 63)},
 	} {
 		got := ProvisionedName(c.vendor, c.field, c.handle)
@@ -225,7 +225,7 @@ func TestProvisionedNamesDoNotCollide(t *testing.T) {
 func TestProvisionedNameIsDeterministic(t *testing.T) {
 	for _, c := range []struct{ vendor, field, handle, want string }{
 		{vendorGitLab, fieldToken, seatAna, "GITLAB_TOKEN_ANA"},
-		{"datadog", "APP_KEY", "sre-lead", "DATADOG_APP_KEY_SRE_LEAD"},
+		{"scaleway", "SECRET_KEY", "sre-lead", "SCALEWAY_SECRET_KEY_SRE_LEAD"},
 	} {
 		if got := ProvisionedName(c.vendor, c.field, c.handle); got != c.want {
 			t.Errorf("ProvisionedName(%q, %q, %q) = %q, want %q", c.vendor, c.field, c.handle, got, c.want)

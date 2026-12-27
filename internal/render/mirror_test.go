@@ -685,10 +685,6 @@ const (
 	// cloudflareSecureRead is crewlet/crewlet#687's engine, read on crewlet's
 	// main where it merged (d244711fad): Cloudflare's secure level.
 	cloudflareSecureRead = "v0.1.1-0.20261106093443-d244711fad8d"
-	// expoHandoffRead is crewlet/crewlet#610's engine, read on crewlet's main
-	// where it merged (d5caf82907): a person sets up each agent's Expo robot,
-	// and the levels name the Expo role it must hold. ExpoLevels kept its digest.
-	expoHandoffRead = "v0.1.1-0.20261103143303-d5caf82907bd"
 	// digitaloceanRead is crewlet/crewlet#632's engine, read on crewlet's main
 	// where it merged (ca806e577e) and again at e49a3efa1c, where
 	// crewlet/crewlet#641 is in main too: a person creates each agent's personal
@@ -1280,11 +1276,7 @@ const (
 	// shows and what each loss asks of the operator.
 	notContinuedRead = "v0.1.1-0.20261124105503-c23dca0d6c84"
 	// orgKeyRead is crewlet's main at a3092c9f35, where crewlet/crewlet#2091
-	// merged: a recognised per-seat server (Datadog's) is handed
-	// its integration's own value beside each seat's credential, and one of
-	// those that resolves to nothing holds the server back as any value does,
-	// but is offered to no provision command (resolveServer); and
-	// startSharedServers keeps when a shared server went down across a
+	// merged: startSharedServers keeps when a shared server went down across a
 	// restart. Which servers start, and with which values the operator
 	// renders, is as it was, so the render's copies hold; a server signed in
 	// to with OAuth, for which the operator renders no oauth block, is held
@@ -1378,9 +1370,11 @@ const (
 	// kubeBoxName names every box pod box- and 12 lowercase hexadecimal
 	// digits, and the engine execs into a pod it reached by such a name alone.
 	boxExecRead = "v0.1.1-0.20261209064243-10adb8555a05"
-	// noMattermostRead is where Lanes, SeatCredentialKinds and seatFields
-	// lose Mattermost, with the Seat and Integration fields that copied it.
-	noMattermostRead = "v0.1.1-0.20261210113559-06853338d459"
+	// noDatadogRead is where Lanes, SeatCredentialKinds and seatFields lose
+	// Datadog, an installed module since, as Expo was before it, with the Seat
+	// and Integration fields that copied it; and where resolveServer hands a
+	// tool server its own values and the seat's alone.
+	noDatadogRead = "v0.1.1-0.20261227134900-21d3643a5297"
 	// fleetStampsRead is crewlet/crewlet#2519's head, where the tool bridge's
 	// Build and BuildOtelReceiver each take the fleet's clock their tokens are
 	// minted and judged by (crewlet's internal/fleettime): it changes no
@@ -1794,12 +1788,15 @@ const (
 	// So no boot window moves.
 	chatSendersRead = "v0.1.1-0.20261227051341-1ebb79264a69"
 	// nodeLogRead is crewlet/crewlet#3876's engine, read at its merge (893f2014ef),
-	// where every node keeps a copy of its own log beside its store. The desk that
-	// takes a node's orders says what the node logged, as it says what its settings
-	// file holds, changes that, and has a change stay that would otherwise be taken
-	// back (crewlet/crewlet#3733). All of it comes on the subject the orders come on,
-	// so a start registers no more than it did. No boot window moves.
+	// where every node keeps a copy of its own log beside its store.
 	nodeLogRead = "v0.1.1-0.20261227131922-893f2014ef2b"
+	// nodeLooksRead is crewlet/crewlet#3886's engine, read at its merge (2bc841baaf),
+	// where the desk that takes a node's orders says what goes on inside the node, its
+	// log (crewlet/crewlet#3876) and what runs on its machine, as it says what its
+	// settings file holds, changes that, and has a change stay that would otherwise be
+	// taken back (crewlet/crewlet#3733). All of it comes on the subject the orders come
+	// on, so a start registers no more than it did. No boot window moves.
+	nodeLooksRead = "v0.1.1-0.20261227151145-2bc841baafb6"
 	// issuedBoxRead is the engine of crewlet/crewlet#3898, read on its branch (0676377039),
 	// where an installed app puts in its agents' boxes what its vendor issues for a while,
 	// as an integration of the engine's own does:
@@ -2605,8 +2602,8 @@ var mirrored = []mirror{
 			"where the server's optional_keys lists its key, whichever layer wrote it, and holds the server back " +
 			"otherwise; and a url that resolves to nothing holds it back whatever optional_keys says (and, for a " +
 			"server signed in to with OAuth, which the operator does not render, its client secret too)",
-		digest: "fafc4f74c06d710a850c5ca8ffea385c8be4257dd4d0783d4277059a41fa549b",
-		read:   orgKeyRead,
+		digest: "4bbbc9ef6bbe9d2f83a692b07b352845e65dd8bb5dba034141922c77851fce31",
+		read:   noDatadogRead,
 	},
 	{
 		file: toolCredentialsGo, name: "(*refGap).hold",
@@ -4049,9 +4046,9 @@ var mirrored = []mirror{
 		file: "internal/engine/fleetnodes.go", name: "(*Engine).serveNodeOrders",
 		against: bootWindows,
 		decides: "a node has its orders taken by one desk, on its queue, which also says what its settings file holds, " +
-			"changes it and has a change stay, and says what the node logged",
-		digest: "7212f77000ae1f7f23afce365dce262e2d52bc1f9468696d0899fd42ee943084",
-		read:   nodeLogRead,
+			"changes it and has a change stay, and says what goes on inside the node",
+		digest: "1c5fabf9bc1520737b33f1b9c7dfeba843740f303f97df34db2a3e089436d1b7",
+		read:   nodeLooksRead,
 	},
 	{
 		file: "internal/engine/fleetnodes.go", name: "nodeOrderDesk.serve",
@@ -5299,20 +5296,20 @@ var mirrored = []mirror{
 		file: "internal/seataccess/seataccess.go", name: "Lanes",
 		against: []string{renderCompanyGo, seatTypesGo},
 		decides: "a seat holds per-seat access on the lanes slack, jira, confluence, github, gitlab, " +
-			"datadog, cloudflare, expo, digitalocean, scaleway, aws, google_cloud, ssh, meta_ads, app_store_connect, " +
+			"cloudflare, digitalocean, scaleway, aws, google_cloud, ssh, meta_ads, app_store_connect, " +
 			"apple_ads, google_analytics, admob, adsense, google_ads and google_play, whose kinds (atlassian for jira " +
 			"and confluence) seat_access_migrated names, with search_console, Search Console's sibling lane; no Seat " +
 			"renders an ssh block, as v1alpha1 does not offer the SSH integration",
-		digest: "29e3ddb96ee560fd8ccde2a6e71335e2b8751c805cf5e61c17797d66000c643d",
-		read:   noMattermostRead,
+		digest: "dd9f6622eaa3620a98d3068dc2b9cee3d42bf89696312c22114d194a1c7de78b",
+		read:   noDatadogRead,
 	},
 	{
 		file: toolBindingGo, name: "SeatCredentialKinds",
 		against: []string{mcpServerTypesGo, renderEnumsGo, toolServersMd},
-		decides: "a tool server reads the seat credential of atlassian, cloudflare, datadog, digitalocean, expo, " +
+		decides: "a tool server reads the seat credential of atlassian, cloudflare, digitalocean, " +
 			"github, gitlab, google_cloud, scaleway or slack",
-		digest: "74c26c26bbc9d719d3350c8068a249c9615b5417b2502a5da749dfcc8de15bdf",
-		read:   noMattermostRead,
+		digest: "fb918d7ea1458eaa825b0b4d5ea33578b2538a949985a46b6387dd223775296f",
+		read:   noDatadogRead,
 	},
 	{
 		file: toolBindingGo, name: "SeatToolFields",
@@ -5331,8 +5328,8 @@ var mirrored = []mirror{
 		decides: "each integration's seat credential is one field, but an Atlassian account's two, TOKEN and EMAIL, " +
 			"and a Scaleway key's two, SECRET_KEY and ACCESS_KEY, so seat_credentials names a field for those two " +
 			"alone and a seat's box reads both of each as provisioned values",
-		digest: "627190416a271ea9da6d8b277765c23a4d579d9acaf2942e9e60c0c311b220b6",
-		read:   noMattermostRead,
+		digest: "d95484e0f20a73acce84cf4d318238d27484c9b82eed4b3693dccca826f85da0",
+		read:   noDatadogRead,
 	},
 	{
 		file: envrefGo, name: "NameGrammar",
@@ -5430,14 +5427,6 @@ var mirrored = []mirror{
 			"least one host, which no Seat renders, as v1alpha1 does not offer the SSH integration",
 		digest: "e94376902988bfd9c61ac33ddff54d429a9477631948ead4a06b1f9416394913",
 		read:   adMobRead,
-	},
-	{
-		file: "internal/config/expo.go", name: "ExpoLevels",
-		against: seatAccess,
-		decides: "a seat's Expo robot user holds viewer, runner, developer or release_manager, an unset level " +
-			"reading as viewer",
-		digest: "0bd7e5dfbab3b52882c70397f497d2be7331c107c46ba1a0161119040c2e6614",
-		read:   expoHandoffRead,
 	},
 	{
 		file: "internal/config/digitalocean.go", name: "DigitalOceanLevels",

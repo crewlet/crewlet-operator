@@ -600,31 +600,6 @@ type ConfluenceSeatIntegration struct {
 	Spaces []string `json:"spaces,omitempty"`
 }
 
-// DatadogSeatIntegration is a seat's service account on Datadog. It maps onto
-// Crewlet's role integrations.datadog and needs the company's Datadog
-// Integration, under which the engine creates the account with the role and
-// mints its application key.
-// +kubebuilder:validation:XValidation:rule="!self.enabled || has(self.role)",message="a seat that is on Datadog needs the role its service account holds: give role, a role id as GET /api/v2/roles lists it",fieldPath=".role"
-type DatadogSeatIntegration struct {
-	// enabled is whether the seat is on Datadog. False disables the service
-	// account and deletes its key; Datadog never erases a user, so its
-	// history keeps its author. Crewlet's `enabled`.
-	// +required
-	Enabled *bool `json:"enabled,omitempty"`
-
-	// role is the Datadog role the account holds, by its id
-	// (GET /api/v2/roles): a managed role, such as Datadog Read Only Role,
-	// or a custom one. The engine checks it against the organization's
-	// roles on every pass, and reports one that no longer exists rather than
-	// falling back to another. Required while the seat is on. Crewlet's
-	// `role`.
-	// +optional
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=64
-	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9][A-Za-z0-9-]*$`
-	Role string `json:"role,omitempty"`
-}
-
 // CloudflareLevel is what a seat's Cloudflare token may do. It maps onto
 // Crewlet's level (Read `read`, Operate `operate`, Configure `configure`, Secure
 // `secure`). Read reads zones, zone settings, DNS, cache rules, transform rules,
@@ -658,37 +633,6 @@ type CloudflareSeatIntegration struct {
 	// level is what the token may do. Unset is Read. Crewlet's `level`.
 	// +optional
 	Level CloudflareLevel `json:"level,omitempty"`
-}
-
-// ExpoLevel is the Expo role a seat's robot user holds on the company's
-// account. It maps onto Crewlet's level (Viewer `viewer`, Runner `runner`, Developer
-// `developer`, ReleaseManager `release_manager`), least access first.
-// +kubebuilder:validation:Enum=Viewer;Runner;Developer;ReleaseManager
-type ExpoLevel string
-
-// The Expo levels.
-const (
-	ExpoLevelViewer         ExpoLevel = "Viewer"
-	ExpoLevelRunner         ExpoLevel = "Runner"
-	ExpoLevelDeveloper      ExpoLevel = "Developer"
-	ExpoLevelReleaseManager ExpoLevel = "ReleaseManager"
-)
-
-// ExpoSeatIntegration is a seat's own robot user on Expo. It maps onto
-// Crewlet's role integrations.expo and needs the company's Expo Integration. A
-// person adds the robot at Expo and pastes its access token on the dashboard;
-// the engine checks that the robot holds the seat's level and seals the token.
-type ExpoSeatIntegration struct {
-	// enabled is whether the seat has its own Expo robot user. False clears
-	// its sealed token at once and asks a person to delete the robot at Expo.
-	// Crewlet's `enabled`.
-	// +required
-	Enabled *bool `json:"enabled,omitempty"`
-
-	// level is the Expo role the robot must hold on the account. Unset is
-	// Viewer. Crewlet's `level`.
-	// +optional
-	Level ExpoLevel `json:"level,omitempty"`
 }
 
 // DigitalOceanLevel is what a seat's DigitalOcean token may do in the
@@ -1431,17 +1375,9 @@ type SeatIntegrations struct {
 	// +optional
 	Confluence ConfluenceSeatIntegration `json:"confluence,omitzero"`
 
-	// datadog is the seat's service account on Datadog.
-	// +optional
-	Datadog DatadogSeatIntegration `json:"datadog,omitzero"`
-
 	// cloudflare is the seat's own account API token on Cloudflare.
 	// +optional
 	Cloudflare CloudflareSeatIntegration `json:"cloudflare,omitzero"`
-
-	// expo is the seat's own robot user on Expo.
-	// +optional
-	Expo ExpoSeatIntegration `json:"expo,omitzero"`
 
 	// digitalocean is the seat's own personal access token on DigitalOcean.
 	// +optional
@@ -1682,15 +1618,14 @@ type SeatSpec struct {
 	// of slack-mcp-server, which no other seat may share. They are merged
 	// over its unit's, per variable. One entry per server, keyed by its
 	// name. A credential of a vendor the engine provisions for the company
-	// (GitLab under provisioning Engine, Datadog, Cloudflare,
-	// Expo, Scaleway, Google Cloud, an Atlassian organization) is never given here: the
-	// engine hands the seat's own to that vendor's server itself, and refuses
+	// (GitLab under provisioning Engine, Cloudflare, Scaleway, Google Cloud,
+	// an Atlassian organization) is never given here: the engine hands the seat's own to that vendor's server itself, and refuses
 	// one given here, which the engine's dry run reports as Invalid on the
 	// Seat. A credential given here is the seat's alone: Crewlet refuses a
 	// Secret key another seat or an Integration names too. An entry holds
 	// values for a server that reaches the seat (the MCPServer's access) and
 	// grants nothing: one for a server that does not reach it is refused the
-	// same way, unless the server is named github, gitlab, datadog,
+	// same way, unless the server is named github, gitlab,
 	// atlassian, jira or confluence, which Crewlet reads itself. Crewlet's
 	// `mcp_env`, a credential position.
 	// +optional

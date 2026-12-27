@@ -518,7 +518,7 @@ func atlas(s v1alpha1.AtlasSettings) atlasDoc {
 // add the list, cannot write the document.
 var seatAccessKinds = []string{
 	VendorAdMob, VendorAdSense, VendorAppStoreConnect, VendorAppleAds, VendorAtlassian, VendorAWS, VendorCloudflare,
-	VendorDatadog, VendorDigitalOcean, VendorExpo, VendorGitHub, VendorGitLab, VendorGoogleAds, VendorGoogleAnalytics,
+	VendorDigitalOcean, VendorGitHub, VendorGitLab, VendorGoogleAds, VendorGoogleAnalytics,
 	VendorGoogleCloud, VendorGooglePlay, VendorMetaAds, VendorScaleway, VendorSearchConsole,
 	VendorSlack, kindSSH,
 }
@@ -879,9 +879,7 @@ const (
 	VendorGitLab       = "gitlab"
 	VendorJira         = "jira"
 	VendorConfluence   = "confluence"
-	VendorDatadog      = "datadog"
 	VendorCloudflare   = "cloudflare"
-	VendorExpo         = "expo"
 	VendorDigitalOcean = "digitalocean"
 	VendorScaleway     = "scaleway"
 	VendorAWS          = "aws"
@@ -928,12 +926,8 @@ func Vendor(in *v1alpha1.Integration) string {
 		return VendorJira
 	case spec.Confluence.TokenSecretRef.Name != "":
 		return VendorConfluence
-	case spec.Datadog.WebhookTokenSecretRef.Name != "":
-		return VendorDatadog
 	case spec.Cloudflare.AccountID != "":
 		return VendorCloudflare
-	case spec.Expo.AccountName != "":
-		return VendorExpo
 	case spec.DigitalOcean.Team != "":
 		return VendorDigitalOcean
 	case spec.Scaleway.OrganizationID != "":
@@ -1037,21 +1031,6 @@ func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 			WebhookSecret: ref(c.WebhookSecretRef),
 			WebhookToken:  ref(c.WebhookTokenSecretRef),
 		}
-	case VendorDatadog:
-		d := &spec.Datadog
-		doc.Datadog = &datadogDoc{
-			Enabled:      true,
-			WebhookToken: ref(d.WebhookTokenSecretRef),
-			RouteTo:      r.datadogRouteTo(in),
-			WebhookName:  d.WebhookName,
-			HandleTag:    d.HandleTag,
-			Provisioning: datadogProvisioningDoc{
-				Site:        datadogSite(d.Site),
-				APIKey:      ref(d.APIKeySecretRef),
-				AppKey:      ref(d.AppKeySecretRef),
-				EmailDomain: d.EmailDomain,
-			},
-		}
 	case VendorCloudflare:
 		c := &spec.Cloudflare
 		doc.Cloudflare = &cloudflareDoc{
@@ -1061,15 +1040,6 @@ func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 				APIToken:  ref(c.APITokenSecretRef),
 				Zones:     c.Zones,
 			},
-		}
-	case VendorExpo:
-		e := &spec.Expo
-		doc.Expo = &expoDoc{
-			Enabled: true,
-			Provisioning: expoProvisioningDoc{
-				AccountName: e.AccountName,
-			},
-			Atlas: atlasToken(ref(e.AtlasTokenSecretRef)),
 		}
 	case VendorDigitalOcean:
 		doc.DigitalOcean = &digitaloceanDoc{
@@ -1294,29 +1264,6 @@ func (r *renderer) approvers(in *v1alpha1.Integration, member string, refs []v1a
 		}
 	}
 	return out
-}
-
-// datadogRouteTo renders a Datadog Integration's route_to: the handle of the
-// seat an alert naming no seat wakes, or Crewlet's `none`. Crewlet refuses a
-// route_to naming no seat, or a person, on every write.
-func (r *renderer) datadogRouteTo(in *v1alpha1.Integration) string {
-	route := in.Spec.Datadog.RouteTo
-	if route.Dismiss != nil && *route.Dismiss {
-		return crewletNone
-	}
-	const field = "spec.datadog.routeTo.seatRef.name"
-	name := route.SeatRef.Name
-	s := r.seats[name]
-	switch {
-	case s == nil:
-		r.errs.notFound(EngineRefuses, KindIntegration, in.Name, field, r.noSeat(name))
-		return ""
-	case s.Spec.Kind == v1alpha1.SeatKindHuman:
-		r.errs.add(EngineRefuses, KindIntegration, in.Name, field, v1alpha1.ReasonHumanSeat, fmt.Sprintf(
-			"names Seat %s, a Human seat, and the engine runs no turn for a person: route the alert to an Agent seat", name))
-		return ""
-	}
-	return SeatHandle(s)
 }
 
 // noSeat is the message of a reference to a Seat that does not exist.

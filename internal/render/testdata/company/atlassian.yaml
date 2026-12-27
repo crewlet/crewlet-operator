@@ -6,17 +6,6 @@ integrations:
     email: admin@helix.example
     token: ${K8S_CONFLUENCE_ADMIN_TOKEN_I5YZ7WBJFFIM}
     webhook_token: ${K8S_CONFLUENCE_ADMIN_WEBHOOK_TOKEN_4RJM7KLAIPPX}
-  datadog:
-    enabled: true
-    handle_tag: owner
-    provisioning:
-      api_key: ${K8S_DATADOG_API_KEY_R2XMCNZGWCGX}
-      app_key: ${K8S_DATADOG_APP_KEY_IIXGXLWMGXWV}
-      email_domain: agents.helix.example
-      site: us5.datadoghq.com
-    route_to: none
-    webhook_name: helix
-    webhook_token: ${K8S_DATADOG_WEBHOOK_TOKEN_RVSQWVNFN224}
   jira:
     email: admin@helix.example
     token: ${K8S_JIRA_ADMIN_TOKEN_JLX3NMD54PB2}
@@ -67,7 +56,7 @@ roles:
   handle: lena
   kind: human
   name: Lena Ortiz
-- goal: Triage the issues and the alerts nobody owns yet.
+- goal: Triage the issues nobody owns yet.
   handle: triage
   integrations:
     confluence:
@@ -75,9 +64,6 @@ roles:
       space_role: 8f3b6c1e-2d4a-4e5f-9a0b-1c2d3e4f5a6b
       spaces:
       - OPS
-    datadog:
-      enabled: true
-      role: 4f0e2b3c-1a2b-11ef-9c2b-da7ad0900002
     jira:
       enabled: true
       project_role: "10101"
@@ -98,9 +84,7 @@ seat_access_migrated:
 - atlassian
 - aws
 - cloudflare
-- datadog
 - digitalocean
-- expo
 - github
 - gitlab
 - google_ads

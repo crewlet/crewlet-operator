@@ -1,10 +1,9 @@
 # Connecting Integrations
 
-An Integration connects a company to one vendor: Slack, GitHub, GitLab,
-Jira, Confluence, Datadog, Cloudflare, Expo, DigitalOcean, Scaleway, AWS,
-Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,
-AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads, or an Atlassian Cloud
-organization.
+An Integration connects a company to one vendor: Slack, GitHub, GitLab, Jira,
+Confluence, Cloudflare, DigitalOcean, Scaleway, AWS, Google Cloud, Google
+Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, App Store
+Connect, Apple Ads, Meta Ads, or an Atlassian Cloud organization.
 
 Each renders one block of Crewlet's `integrations`, and a company has at
 most one per vendor. Crewlet's SSH integration, through which agents reach the
@@ -54,75 +53,70 @@ vendor's server and shows its `MCPServer`.
 | `External` (the default) | made by someone else: a person, or a platform's own flow | no administrator credential, so the engine creates, changes and removes nothing at the vendor | a Secret its Seat references, the seat's alone |
 | `Engine` | made by the engine for each seat that is on the vendor, at the access its Seat names, and healed on every reconcile pass | the administrator credential the engine makes them with | minted by the engine into its own store, under a name it gives it for the seat; the Seat names none |
 
-The engine can create accounts at GitLab, Datadog, Cloudflare, Scaleway and
-Google Cloud, and in an Atlassian Cloud organization, it holds
-each Expo seat's robot token and each DigitalOcean seat's personal access
-token, and it makes each AWS seat's IAM role: `Engine` on Slack, GitHub, Jira,
-Confluence, Google Analytics, Google Ads, Search Console, Google Play, AdMob or
-AdSense is refused, since the engine mints no credential there (an agent of a Google
-growth product signs in as the identity the Google Cloud Integration makes it,
-and every AdMob or AdSense call goes as the grant a person signs in with).
-Datadog,
-Cloudflare, Expo, DigitalOcean, Scaleway, AWS, Google Cloud and Atlassian take
-`Engine` only: the engine creates the seats' accounts (at Cloudflare, each
-seat's own account API token; at Scaleway, an IAM application; at AWS, each
-seat's role; at Google Cloud, a service account) with the credential they
-reference whenever it holds it. Expo lets no token create robot users, and
-DigitalOcean no API create a token, so there a person creates each seat's
-credential and pastes it, and the Integration holds no credential. At AWS the
-engine stores no seat credential at all: it issues each seat's session when a
-run or a tool needs it. At Google Cloud the engine seals no seat credential
-either: it issues each seat's access token at use, for an hour. App Store
-Connect, Apple Ads and Meta Ads take neither mode's credentials: no Secret
-holds a seat's credential there, since the engine makes every call itself,
-with the company's keys or tokens, or with a Meta Ads seat's own where its
-`identity` is `Own`, and at App Store Connect always with the agent's own team
-key, which a person hands in on the engine's dashboard. So their Integrations
-leave `provisioning` unset and `Engine` is refused ([App Store Connect](#app-store-connect),
-[Apple Ads](#apple-ads), [Meta Ads](#meta-ads)).
+The engine can create accounts at GitLab, Cloudflare, Scaleway and Google
+Cloud, and in an Atlassian Cloud organization, it holds each DigitalOcean
+seat's personal access token, and it makes each AWS seat's IAM role: `Engine`
+on Slack, GitHub, Jira, Confluence, Google Analytics, Google Ads, Search
+Console, Google Play, AdMob or AdSense is refused, since the engine mints no
+credential there (an agent of a Google growth product signs in as the identity
+the Google Cloud Integration makes it, and every AdMob or AdSense call goes as
+the grant a person signs in with). Cloudflare, DigitalOcean, Scaleway, AWS,
+Google Cloud and Atlassian take `Engine` only: the engine creates the seats'
+accounts (at Cloudflare, each seat's own account API token; at Scaleway, an IAM
+application; at AWS, each seat's role; at Google Cloud, a service account) with
+the credential they reference whenever it holds it. DigitalOcean lets no API
+create a token, so there a person creates each seat's credential and pastes it,
+and the Integration holds no credential. At AWS the engine stores no seat
+credential at all: it issues each seat's session when a run or a tool needs it.
+At Google Cloud the engine seals no seat credential either: it issues each
+seat's access token at use, for an hour. App Store Connect, Apple Ads and Meta
+Ads take neither mode's credentials: no Secret holds a seat's credential there,
+since the engine makes every call itself, with the company's keys or tokens, or
+with a Meta Ads seat's own where its `identity` is `Own`, and at App Store
+Connect always with the agent's own team key, which a person hands in on the
+engine's dashboard. So their Integrations leave `provisioning` unset and
+`Engine` is refused ([App Store Connect](#app-store-connect), [Apple
+Ads](#apple-ads), [Meta Ads](#meta-ads)).
 
-> **Caution: an administrator credential is readable by everything the
-> company runs.** Under `Engine` the Integration's administrator token or
-> organization keys go into the company's secret store, which every engine pod
-> of the company opens (the data pod and each seat pod hold its keyring), and
-> so does every process that runs as the engine: its stdio MCP servers, a
-> harness, the code a seat runs. A seat steered by a prompt injection, or a
-> compromised MCP package, is then one step from administering the vendor.
-> Give the provisioner the narrowest credential it accepts: a GitLab group
-> Owner's token rather than an instance administrator's, an Atlassian API key
-> scoped to the organization's user management, Datadog keys of a service
-> account limited to what provisioning needs, a Cloudflare account API token
-> holding only the permissions an agent level grants and Account API Tokens
-> Write. A Scaleway provisioner key cannot be narrowed that way: it can mint
-> keys for, and grant anything to, any application in the Organization, so
-> give it a short expiry and rotate it ([Scaleway](#scaleway)). Google Cloud's
-> federation key acts as its provisioner, whose grants the Cloud Shell blocks
-> hold to the agents' levels ([Google Cloud](#google-cloud)).
-> [Credential Positions](../concepts/credentials.md) says where each one goes.
+> **Caution: an administrator credential is readable by everything the company
+> runs.** Under `Engine` the Integration's administrator token or key goes into
+> the company's secret store, which every engine pod of the company opens (the
+> data pod and each seat pod hold its keyring), and so does every process that
+> runs as the engine: its stdio MCP servers, a harness, the code a seat runs. A
+> seat steered by a prompt injection, or a compromised MCP package, is then one
+> step from administering the vendor. Give the provisioner the narrowest
+> credential it accepts: a GitLab group Owner's token rather than an instance
+> administrator's, an Atlassian API key scoped to the organization's user
+> management, a Cloudflare account API token holding only the permissions an
+> agent level grants and Account API Tokens Write. A Scaleway provisioner key
+> cannot be narrowed that way: it can mint keys for, and grant anything to, any
+> application in the Organization, so give it a short expiry and rotate it
+> ([Scaleway](#scaleway)). Google Cloud's federation key acts as its
+> provisioner, whose grants the Cloud Shell blocks hold to the agents' levels
+> ([Google Cloud](#google-cloud)). [Credential
+> Positions](../concepts/credentials.md) says where each one goes.
 
 Under `Engine` the engine hands the seat's credential to the vendor's tool
 server and its own tools itself, so a Seat names none of that vendor's, and
-Crewlet refuses one it names ([An agent's access](#an-agents-access)). A
-seat's executor runs get no tool server's environment. The credentials an
-integration's own CLIs read in the box (GitLab's, Expo's and DigitalOcean's
-token, Scaleway's key, GitHub's app token) are not named: the engine puts them
-in an agent's box itself while the seat is on, and a provisioned line under
-the same name is ignored for it and reported as an advisory ([An agent's own
-integration
+Crewlet refuses one it names ([An agent's access](#an-agents-access)). A seat's
+executor runs get no tool server's environment. The credentials an
+integration's own CLIs read in the box (GitLab's and DigitalOcean's token,
+Scaleway's key, GitHub's app token) are not named: the engine puts them in an
+agent's box itself while the seat is on, and a provisioned line under the same
+name is ignored for it and reported as an advisory ([An agent's own integration
 credentials](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#an-agents-own-integration-credentials)).
 GitHub's app token is the one exception on a seat whose executor runs on
 `Copilot`: it would reach the box as `GITHUB_TOKEN`, which signs Copilot in
 ahead of its own login, so the engine withholds it there and reports an
 advisory at the seat, and the agent's `git` and `gh` read the token from the
-file the engine writes for them
-([Where a seat's executor runs](harnesses.md#where-a-seats-executor-runs)).
-Any other value they need, such as the Datadog application key a CLI in the
-box reads, is named in the seat's `spec.sandbox.env` as **provisioned**, by
-the vendor and the field:
+file the engine writes for them ([Where a seat's executor
+runs](harnesses.md#where-a-seats-executor-runs)). Any other value they need,
+such as the Atlassian token a CLI in the box reads, is named in the seat's
+`spec.sandbox.env` as **provisioned**, by the vendor and the field:
 
 ```yaml
 valueFrom:
-  provisioned: {vendor: Datadog, field: AppKey}   # the engine's DATADOG_APP_KEY_<HANDLE>
+  provisioned: {vendor: Atlassian, field: Token}   # the engine's ATLASSIAN_TOKEN_<HANDLE>
 ```
 
 While the company has no Integration of that vendor with
@@ -143,9 +137,6 @@ it did.
 ```yaml
 spec:                       # Seat sre
   integrations:
-    datadog:
-      enabled: true
-      role: 4f0e2b3c-1a2b-11ef-9c2b-da7ad0900002   # a role id from GET /api/v2/roles
     github:
       enabled: true
       permissions: {contents: Read, issues: Write, pullRequests: Write}
@@ -165,9 +156,6 @@ spec:                       # Seat sre
     cloudflare:
       enabled: true
       level: Operate                               # unset is Read
-    expo:
-      enabled: true
-      level: Developer                             # unset is Viewer
     digitalocean:
       enabled: true
       level: Operate                               # unset is Read
@@ -220,49 +208,45 @@ spec:                       # Seat sre
       apps: ["com.acme.app"]
 ```
 
-- **`enabled` is a stored setting, and every block states it.** A vendor
-  with no block is off for the seat, which is how a new agent starts. `false`
-  turns the seat off and keeps its account at the vendor: disabled where the
-  vendor can disable one (Datadog, GitLab, a suspended GitHub installation),
-  and on Jira and Confluence taken out of its project roles or space access
-  with its token narrowed, its product access kept. Its history keeps its
-  author and turning it back on needs nobody (but on Slack, where a
-  person approves the app's install again). Cloudflare keeps no history for
-  a seat's token, so there `false` deletes it, and turning the seat back on
-  mints a new one. Scaleway keeps no history for an application either, so
-  there `false` deletes the seat's keys, its policy and its application. At
-  Expo `false` clears the seat's token at once and asks a
-  person to delete its robot at Expo. At DigitalOcean `false` clears the
-  seat's token at once and the engine revokes it there. At AWS `false`
+- **`enabled` is a stored setting, and every block states it.** A vendor with
+  no block is off for the seat, which is how a new agent starts. `false` turns
+  the seat off and keeps its account at the vendor: disabled where the vendor
+  can disable one (GitLab, a suspended GitHub installation), and on Jira and
+  Confluence taken out of its project roles or space access with its token
+  narrowed, its product access kept. Its history keeps its author and turning
+  it back on needs nobody (but on Slack, where a person approves the app's
+  install again). Cloudflare keeps no history for a seat's token, so there
+  `false` deletes it, and turning the seat back on mints a new one. Scaleway
+  keeps no history for an application either, so there `false` deletes the
+  seat's keys, its policy and its application. At DigitalOcean `false` clears
+  the seat's token at once and the engine revokes it there. At AWS `false`
   attaches AWS's `AWSDenyAll` policy to the seat's role and detaches its
   levels; the role and its CloudTrail history stay. At Google Cloud `false`
-  disables the seat's service account and removes its roles from every
-  project; the account and its audit history stay. At Google Analytics,
-  Google Ads, Search Console and Google Play `false` takes the seat's access away at once, and turns its
-  Google growth identity off once no other Google growth product is on for
-  it. At AdMob and AdSense `false` takes the seat's access away at once; the
-  company's sign-in, which every seat shares, stays. At App Store Connect
-  `false` stops the engine making the seat's calls and clears the agent's own
-  key, which the engine's dashboard then asks you to revoke at Apple. At Apple
-  Ads and Meta Ads no Secret holds a key or token of the seat's, so `false`
-  stops the engine making its calls, and gives up a Meta Ads seat's own
-  identity where its `identity` is `Own`. Removing the
-  account is a separate, confirmed action in the engine's dashboard, offered
-  only while the seat is off.
+  disables the seat's service account and removes its roles from every project;
+  the account and its audit history stay. At Google Analytics, Google Ads,
+  Search Console and Google Play `false` takes the seat's access away at once,
+  and turns its Google growth identity off once no other Google growth product
+  is on for it. At AdMob and AdSense `false` takes the seat's access away at
+  once; the company's sign-in, which every seat shares, stays. At App Store
+  Connect `false` stops the engine making the seat's calls and clears the
+  agent's own key, which the engine's dashboard then asks you to revoke at
+  Apple. At Apple Ads and Meta Ads no Secret holds a key or token of the
+  seat's, so `false` stops the engine making its calls, and gives up a Meta Ads
+  seat's own identity where its `identity` is `Own`. Removing the account is a
+  separate, confirmed action in the engine's dashboard, offered only while the
+  seat is off.
 - **Access is in the vendor's own terms.** Each field takes the identifier
   the vendor's API takes, shown in the engine's dashboard under the vendor's
   exact name:
 
   | Vendor | Access | Scope |
   |---|---|---|
-  | Datadog | `role`: a role id, managed (Datadog Read Only Role, Standard, Admin) or custom | none |
   | GitHub | `permissions`: Contents, Issues, Pull requests, Checks, Actions, Deployments and Workflows, each `Read` or `Write`; unset is No access | `repos`, the repositories the seat's tokens are narrowed to, within the Integration's `provisioning.repos` where it lists them |
   | GitLab | `accessLevel`: Guest, Planner, Reporter, Developer, Maintainer or Owner; or `memberRoleID`, a custom role on Ultimate | `projects`, within the Integration's `engineProvisioning.projects` where it lists them; unset is the whole group |
   | Jira | `projectRole`: a project role id of the site; what it may do is each project's permission scheme | `projects`, by key, among those a Unit's or a Seat's `spec.project` names |
   | Confluence | `spaceRole`: a space role id, where the site has role-based access; `operations` (`read:space`, `create:page`) where it does not | `spaces`, by key, among those a Unit's or a Seat's `spec.space` names |
   | Slack | none: the bot token scopes of the app's manifest | none: the channels the bot is invited to |
   | Cloudflare | `level`: `Read` (zone, DNS, cache, transform rule, firewall, WAF rule, IP list, SSL and analytics reads), `Operate` (Read, plus purging the cache and editing cache rules), `Configure` (Operate, plus editing transform rules, compression rules and every zone setting, the SSL mode and security level included) or `Secure` (Configure, plus editing WAF rules and IP lists); unset is `Read` | none: the zones the Integration lists, or every zone in the account |
-  | Expo | `level`: `Viewer`, `Runner`, `Developer` or `ReleaseManager`, least access first; unset is `Viewer` | none: the Integration's account |
   | DigitalOcean | `level`: `Read` (reads Droplets, volumes, networking, DNS, databases, Kubernetes, apps and monitoring), `Operate` (Read, plus creating, changing and deleting them) or `Administer` (Operate, plus cluster credentials, database passwords and consoles, which can outlive the token, so the dashboard asks for a fresh sign-in); unset is `Read` | none: the Integration's team |
   | Scaleway | `level`: `Read` (servers, storage, networks, DNS, databases and the audit trail), `Operate` (Read, plus restarting servers and changing firewalls, IPs, load balancers and private networks) or `Administer` (Operate, plus creating and changing servers, disks, databases, Kubernetes and the registry); unset is `Read` | `projects`, the Organization's project IDs its policy grants the level on, at least one while the seat is on |
   | AWS | `level`: `Read` (describe and list, with no object, parameter or secret contents), `Operate` (Read, plus starting, stopping, scaling, invoking and S3 object reads and writes) or `Administer` (Operate, plus managing those services whole, which can leave access behind, so the dashboard asks for a fresh sign-in); unset is `Read` | none: the Integration's account, in its `regions` |
@@ -277,69 +261,65 @@ spec:                       # Seat sre
   | Search Console | `level`: `Read` (search performance, sitemaps, URL inspection and verification, nothing changed), `Operate` (Read, plus submitting and removing sitemaps and Indexing API notifications) or `Administer` (Operate, plus asking an administrator to approve adding or removing a property, verifying a site and changing its owners); unset is `Read` | `sites`, each a URL prefix with its trailing slash or `sc-domain:` and a domain, within the Integration's `sites` where it lists them; at least one while the seat is on |
   | Google Play | `level`: `Read` (reviews, listings, releases, products, vitals and reports, nothing changed), `Operate` (Read, plus draft releases, halted rollouts, tester groups and draft products made at once, and asking an administrator to approve each review reply, listing change, release, price and refund) or `Administer` (Operate, plus asking an administrator to approve user, access, key, deletion and other irreversible changes); unset is `Read` | `apps`, by package name, within the Integration's `apps` where it lists them; at least one while the seat is on |
 
-  While a seat is on, its access is required: a Datadog `role`, and a GitLab
-  `accessLevel` or `memberRoleID`; a Jira
-  `projectRole` where the seat lists `projects`, and a Confluence `spaceRole`
-  or `operations` where it lists `spaces` (with neither, the seat holds the
-  product's access alone); a Cloudflare, Expo, DigitalOcean, Scaleway, AWS,
-  Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,
-  AdMob, AdSense, App Store Connect, Apple Ads or Meta Ads `level` may be left unset, which is
-  the vendor's least access, and a Scaleway or Google Cloud seat names at
-  least one of its `projects`, a Google Analytics seat one of its
-  `properties`, a Google Ads seat one of its `customers`, a Search Console
-  seat one of its `sites`, a Google Play seat one of its `apps`, an AdMob or
-  AdSense seat one of its `accounts`, an App Store Connect seat one of its
-  `apps`, and an Apple Ads or Meta Ads seat
-  one of its `adAccounts`, since an empty list is none, never every one. A
-  fixed set (GitLab's roles, GitHub's permissions and
-  levels, Cloudflare's, Expo's, DigitalOcean's, Scaleway's, AWS's, Google
-  Cloud's, Google Analytics', Google Ads', Search Console's, Google Play's, AdMob's,
-  AdSense's, App Store Connect's, Apple Ads' and Meta Ads' levels) is checked
-  when
-  the Seat is written, and so is each required field; a scope outside the
-  company's reach is refused by the engine's dry run, `Invalid` on the Seat. A role read live from the
-  vendor (Datadog's roles, Jira's project roles, Confluence's space roles,
-  GitLab's custom roles) is checked by the engine on every pass, and one the
-  vendor no longer has is reported, never replaced by another.
-- **The Seat is where access changes.** Under the Company's `Enforce`
-  policy the engine's dashboard shows each agent's access read-only, like
-  the rest of the document ([Applying](../concepts/applying.md#enforce-the-default)),
-  and its "Keep the vendor's setting" and "Keep off" offers are changes to
-  the Seat; "Turn back on", which acts at the vendor, still runs. Whoever may write a Seat grants any role it names, the
-  administration ones included (Datadog Admin Role, GitLab Maintainer or
-  Owner, Jira Administrators, Confluence Admin,
-  GitHub Contents or Workflows at `Write`, Scaleway `Administer`, Google Cloud
-  `Operator` and `Administer`, Google Analytics, Google Ads, Search Console,
-  Google Play, AdMob and AdSense `Operate` and `Administer`), which the dashboard gates
+  While a seat is on, its access is required: a GitLab `accessLevel` or
+  `memberRoleID`; a Jira `projectRole` where the seat lists `projects`, and a
+  Confluence `spaceRole` or `operations` where it lists `spaces` (with neither,
+  the seat holds the product's access alone); a Cloudflare, DigitalOcean,
+  Scaleway, AWS, Google Cloud, Google Analytics, Google Ads, Search Console,
+  Google Play, AdMob, AdSense, App Store Connect, Apple Ads or Meta Ads `level`
+  may be left unset, which is the vendor's least access, and a Scaleway or
+  Google Cloud seat names at least one of its `projects`, a Google Analytics
+  seat one of its `properties`, a Google Ads seat one of its `customers`, a
+  Search Console seat one of its `sites`, a Google Play seat one of its `apps`,
+  an AdMob or AdSense seat one of its `accounts`, an App Store Connect seat one
+  of its `apps`, and an Apple Ads or Meta Ads seat one of its `adAccounts`,
+  since an empty list is none, never every one. A fixed set (GitLab's roles,
+  GitHub's permissions and levels, Cloudflare's, DigitalOcean's, Scaleway's,
+  AWS's, Google Cloud's, Google Analytics', Google Ads', Search Console's,
+  Google Play's, AdMob's, AdSense's, App Store Connect's, Apple Ads' and Meta
+  Ads' levels) is checked when the Seat is written, and so is each required
+  field; a scope outside the company's reach is refused by the engine's dry
+  run, `Invalid` on the Seat. A role read live from the vendor (Jira's project
+  roles, Confluence's space roles, GitLab's custom roles) is checked by the
+  engine on every pass, and one the vendor no longer has is reported, never
+  replaced by another.
+- **The Seat is where access changes.** Under the Company's `Enforce` policy
+  the engine's dashboard shows each agent's access read-only, like the rest of
+  the document ([Applying](../concepts/applying.md#enforce-the-default)), and
+  its "Keep the vendor's setting" and "Keep off" offers are changes to the
+  Seat; "Turn back on", which acts at the vendor, still runs. Whoever may write
+  a Seat grants any role it names, the administration ones included (GitLab
+  Maintainer or Owner, Jira Administrators, Confluence Admin, GitHub Contents
+  or Workflows at `Write`, Scaleway `Administer`, Google Cloud `Operator` and
+  `Administer`, Google Analytics, Google Ads, Search Console, Google Play,
+  AdMob and AdSense `Operate` and `Administer`), which the dashboard gates
   behind a fresh sign-in: hold the Seat to the same review with RBAC.
-- **A credential is the engine's where the engine provisions the vendor,
-  and the seat's own Secret where it does not.** Under an Integration with
-  `provisioning: Engine` (GitLab, Datadog, Cloudflare, Expo,
-  DigitalOcean, Scaleway, Google Cloud, an Atlassian organization), the engine
-  mints the seat's credential, seals it under a name it gives it for the seat
-  (such as `GITLAB_TOKEN_SRE`; at Google Cloud it issues the token at use
-  instead, and seals none), and hands it to
-  the vendor's per-seat tool server itself, under the variable or header the
-  server reads. At AWS it seals nothing: it issues the seat's session at use
-  and signs each request to AWS's server with it. The Seat names none, in `spec.mcp` or in
-  `spec.integrations`, and Crewlet refuses one it names there: the refusal
-  comes from the engine's dry run, `Invalid` on the Seat. At Google Analytics,
-  Google Ads, Search Console and Google Play there is no credential to name: the seat signs
-  in as its Google growth identity, whose tokens the engine mints inside itself
-  at use. At AdMob and AdSense there is none either: every seat's call goes as
-  the company's sign-in, which the engine seals itself. For every other
-  vendor (Slack, GitHub, and GitLab, Jira and Confluence under
-  `External`) the seat's credential is a Secret its Seat references, in
-  `spec.integrations` or `spec.mcp`, and the Secret key is the seat's alone:
-  Crewlet refuses one another seat or an Integration names too. There
-  `enabled` turns the seat's own tools on and off, and the engine reports
-  its access as managed outside Crewlet. At Apple Ads and Meta Ads no Seat
-  references a credential at all: the engine makes each call with the
-  company's keys or tokens, or, for a Meta Ads seat whose `identity` is
-  `Own`, with the seat's own, which the engine keeps itself. At App Store
-  Connect no Secret holds one either: the engine signs each call with the
-  agent's own team key, which a person hands in on the engine's dashboard and
-  the engine seals.
+- **A credential is the engine's where the engine provisions the vendor, and
+  the seat's own Secret where it does not.** Under an Integration with
+  `provisioning: Engine` (GitLab, Cloudflare, DigitalOcean, Scaleway, Google
+  Cloud, an Atlassian organization), the engine mints the seat's credential,
+  seals it under a name it gives it for the seat (such as `GITLAB_TOKEN_SRE`;
+  at Google Cloud it issues the token at use instead, and seals none), and
+  hands it to the vendor's per-seat tool server itself, under the variable or
+  header the server reads. At AWS it seals nothing: it issues the seat's
+  session at use and signs each request to AWS's server with it. The Seat names
+  none, in `spec.mcp` or in `spec.integrations`, and Crewlet refuses one it
+  names there: the refusal comes from the engine's dry run, `Invalid` on the
+  Seat. At Google Analytics, Google Ads, Search Console and Google Play there
+  is no credential to name: the seat signs in as its Google growth identity,
+  whose tokens the engine mints inside itself at use. At AdMob and AdSense
+  there is none either: every seat's call goes as the company's sign-in, which
+  the engine seals itself. For every other vendor (Slack, GitHub, and GitLab,
+  Jira and Confluence under `External`) the seat's credential is a Secret its
+  Seat references, in `spec.integrations` or `spec.mcp`, and the Secret key is
+  the seat's alone: Crewlet refuses one another seat or an Integration names
+  too. There `enabled` turns the seat's own tools on and off, and the engine
+  reports its access as managed outside Crewlet. At Apple Ads and Meta Ads no
+  Seat references a credential at all: the engine makes each call with the
+  company's keys or tokens, or, for a Meta Ads seat whose `identity` is `Own`,
+  with the seat's own, which the engine keeps itself. At App Store Connect no
+  Secret holds one either: the engine signs each call with the agent's own team
+  key, which a person hands in on the engine's dashboard and the engine seals.
 
 ## Where webhooks arrive
 
@@ -355,10 +335,8 @@ exact address its vendor delivers to, `<publicBaseURL>/webhooks/<vendor>`:
 | GitLab | `status.webhookURL` | the engine under `Engine`; you under `External` |
 | Jira | `status.webhookURL` | the engine, with the administrator token |
 | Confluence | `status.webhookURL` (Data Center), `status.webhookURL/<event>` (Cloud) | the engine, with the administrator token |
-| Datadog | `status.webhookURL` | the engine, with the organization's keys |
 | Atlassian | none: the organization is where accounts are made | — |
 | Cloudflare | none: the engine only mints the seats' tokens | nobody |
-| Expo | none: the engine only checks the seats' robot tokens | nobody |
 | DigitalOcean | none: the engine only checks the seats' tokens | nobody |
 | Scaleway | none: the engine only makes the seats' applications | nobody |
 | AWS | none: the engine only makes the seats' roles | nobody |
@@ -537,47 +515,6 @@ spec:                       # Seat lead
 A Data Center deployment has no organization: leave this Integration out
 and give each seat its token from a Secret.
 
-## Datadog
-
-```yaml
-apiVersion: crewlet.ai/v1alpha1
-kind: Integration
-metadata:
-  name: datadog
-spec:
-  companyRef: {name: acme}
-  provisioning: Engine
-  datadog:
-    webhookTokenSecretRef: {name: acme-datadog, key: webhookToken}   # 26+ random characters
-    routeTo:
-      seatRef: {name: sre-lead}       # or dismiss: true
-    site: EU1
-    apiKeySecretRef: {name: acme-datadog, key: apiKey}
-    appKeySecretRef: {name: acme-datadog, key: appKey}
-```
-
-The engine registers the webhook at Datadog with the organization's keys, so
-monitors name it as `@webhook-crewlet` (`webhookName`). An alert wakes the
-seat its monitor's `crewlet:<handle>` tag names (`handleTag`), and
-`routeTo` the one an alert naming nobody wakes; a Human seat cannot be one.
-The engine also creates a service account for every agent seat that is on
-Datadog, with the role its Seat names by id, and mints the account's
-application key:
-
-```yaml
-spec:                       # Seat sre
-  integrations:
-    datadog:
-      enabled: true
-      role: 4f0e2b3c-1a2b-11ef-9c2b-da7ad0900002   # GET /api/v2/roles
-```
-
-It seals the key under a name it gives it for the seat, `DATADOG_APP_KEY_<HANDLE>`,
-and hands it to the seat's instance of the per-seat `MCPServer` named
-`datadog` as `DD_APPLICATION_KEY`, the header Datadog's remote server reads,
-beside the organization's API key from `provisioning`, the same for every
-seat, as `DD_API_KEY` ([Datadog's server](tool-servers.md#datadog)).
-
 ## Cloudflare
 
 ```yaml
@@ -618,60 +555,6 @@ for `wrangler`, names it in `spec.sandbox.env` as
 `provisioned: {vendor: Cloudflare, field: APIToken}`. Crewlet's
 [Cloudflare page](https://github.com/crewlet/crewlet/blob/main/docs/integrations/cloudflare.md)
 lists the permission groups each level grants.
-
-## Expo
-
-```yaml
-apiVersion: crewlet.ai/v1alpha1
-kind: Integration
-metadata:
-  name: expo
-spec:
-  companyRef: {name: acme}
-  provisioning: Engine
-  expo:
-    accountName: acme                                    # expo.dev/accounts/acme
-```
-
-The Integration holds no agent's credential. Expo refuses robot creation to every
-token, so for each agent seat that is on Expo, a person adds a robot user on
-the account's access tokens page at the role the seat's level names, creates
-its access token, and pastes it on the seat's row of the Expo card's
-**Agents** tab. The engine checks that the token is a robot's, that the robot
-holds that role on the account and that no other seat holds it, then seals
-it. When the level changes, the row asks the person to change the robot's role
-at Expo. When the seat is turned off, the engine clears its token at once and
-the row asks the person to delete the robot:
-
-```yaml
-spec:                       # Seat mobile
-  integrations:
-    expo:
-      enabled: true
-      level: Developer
-```
-
-The engine seals the token as `EXPO_TOKEN_<HANDLE>` and puts it in the seat's
-box as `EXPO_TOKEN`, the variable the EAS CLI reads, with no line on the Seat. Crewlet's
-[Expo page](https://github.com/crewlet/crewlet/blob/main/docs/integrations/expo.md)
-says what each level may do.
-
-To have the company's atlas show the account's projects and their latest
-builds, give it a view-only robot of its own. It is optional and no seat uses
-it. Add a robot named `crewlet-atlas` with the Viewer role at Expo, put its
-access token in a Secret, and reference it:
-
-```yaml
-spec:                       # Integration expo
-  expo:
-    accountName: acme
-    atlasTokenSecretRef: {name: expo, key: atlasToken}
-```
-
-The engine refuses a robot with any other role, and any seat's own robot, and
-reads nothing until the robot is a Viewer. Crewlet's
-[Expo page](https://github.com/crewlet/crewlet/blob/main/docs/integrations/expo.md#let-the-atlas-read-the-account)
-says what is read and how to undo it.
 
 ## DigitalOcean
 
