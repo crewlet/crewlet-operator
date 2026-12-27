@@ -1825,6 +1825,10 @@ it up. GitHub logins and GitLab usernames are compared without case, as
 those platforms compare them; Slack member ids and
 Atlassian accounts exactly.
 
+Crewlet's `accounts`, the person's account at each app connected through a
+module, has no field on a Seat yet: what they do at such an app reaches the
+engine as a stranger's, and agents cannot mention them there.
+
 [Humans in the Org Chart](https://github.com/crewlet/crewlet/blob/main/docs/concepts/humans-in-the-org.md)
 describes what Crewlet does with each account.
 
