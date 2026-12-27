@@ -1567,6 +1567,19 @@ const (
 	//     over a hole in them. Which values are left out stays as it was.
 	// No key, layer or right the operator renders moves.
 	renewedLaunchRead = "v0.1.1-0.20261225214045-c0af0499b5f9"
+	// moduleBoxRead is crewlet/crewlet#3801's engine, where a connection to an
+	// installed app puts variables and files in its agents' boxes as an
+	// integration does:
+	//   - (*Engine).runEnvironment has each such value fill itself. One whose
+	//     agent still needs something there is left out and logged, never the
+	//     run's gap, and one may name the box's home, its credential's too.
+	//   - newExecutorEnv lays a credential that names the box's home over every
+	//     layer, or withholds it under a sign-in's name, as it does any other.
+	//   - (*Engine).launchGiven names the folder of the box that is the launch's
+	//     own, and logs what was left out.
+	// What an integration of the engine's own puts there is what it was, and no
+	// key, layer or right the operator renders moves.
+	moduleBoxRead = "v0.1.1-0.20261227031353-217e535f3a2a"
 	// boxStdinRead is crewlet/crewlet#3650's engine, read at its merge
 	// (f5e0bc02af), whose box pods have no Secret beside them. A box's environment
 	// rides each command's stdin, as in its other cells:
@@ -1595,14 +1608,6 @@ const (
 	// and asks no artefact to cover a usage record a newer one replaced. The floors it
 	// judges by are the ones it read already. So no window moves.
 	usageGapRead = "v0.1.1-0.20261225003614-136367f0dcdd"
-	// loginRulesRead is crewlet/crewlet#3269's engine, where a box a turn's
-	// relaunch continues in holds the login of the entry it runs on.
-	// newExecutorRun hands the harness's login paths each with the rule of the
-	// file there, and newExecutorEnv and launchGiven name which variables of the
-	// run the entry itself brings, so that the launch takes out an address of
-	// theirs that a login file in the box names and the entry does not. No
-	// variable, path or credential file the operator renders for moves.
-	loginRulesRead = "v0.1.1-0.20261223195241-540f776378a6"
 	// peopleToldRead is crewlet/crewlet#3320's engine, read at its merge
 	// (63a1988b16), where a person is told on their own devices what comes to
 	// wait on them. armPresence also starts every node's listener for who is
@@ -2499,8 +2504,8 @@ var mirrored = []mirror{
 			"seat sets for its tools (SignIns.Regional); and which of its names are the entry's own, set by " +
 			"neither the seat nor an integration (entryVars), whose addresses a launch holds the box's login " +
 			"files to",
-		digest: "73bdc9a18c5d91c8dc162806c7d82d383842a005b9ac203dce5a0bfb405b970c",
-		read:   loginRulesRead,
+		digest: "66429ca6e0b1d6356177d61351d75b765c911ef662a1f6e9f7c421ea189bc083",
+		read:   moduleBoxRead,
 	},
 	{
 		file: sandboxGo, name: "entryEnv",
@@ -2548,9 +2553,11 @@ var mirrored = []mirror{
 			"the environment and never a gap, the variables naming them returned apart (homePaths); and the " +
 			"agent's own credentials an integration puts in its box take their names from every layer, a " +
 			"credential file its path from every step, each returned apart (credentials), scrubbed, and the " +
-			"run's gap where it resolves to nothing; and git's counted entries close up over one left out",
-		digest: "cd5f887bd50069457d1ee40074c80e7edc1c2fe710152ad4d38de356d80210fb",
-		read:   renewedLaunchRead,
+			"run's gap where it resolves to nothing; and what an installed app's connection puts there is left out " +
+			"whole, and logged, while the agent still needs something at it; and git's counted entries close up over " +
+			"one left out",
+		digest: "76642fed248ea73a2f432d7dcd3c9be0ec346b8c7fa04d854c312c64e431f226",
+		read:   moduleBoxRead,
 	},
 	{
 		file: toolCredentialsGo, name: "resolveServer",
@@ -2890,8 +2897,8 @@ var mirrored = []mirror{
 			"the model's key serves, to no model, and is handed the names the entry brings (entryVars); and once " +
 			"its box runs, what an integration issued is read again, an unanswered one staying while it is good and " +
 			"a withdrawn one going",
-		digest: "111622de98b1b75b74cc46957e32ed6c8f8ee0484c7f9fd19ebd96fd625f7f3e",
-		read:   renewedLaunchRead,
+		digest: "865fedd08a15825ccd16e59b7b6a13a5e4281a49a87f46fabc38f3bae5e9610d",
+		read:   moduleBoxRead,
 	},
 	{
 		file: launchValuesGo, name: "entryNow",
