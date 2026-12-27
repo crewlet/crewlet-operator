@@ -186,7 +186,6 @@ type integrationsDoc struct {
 	GitLab               *gitlabDoc          `json:"gitlab,omitempty"`
 	Jira                 *jiraDoc            `json:"jira,omitempty"`
 	Confluence           *confluenceDoc      `json:"confluence,omitempty"`
-	Cloudflare           *cloudflareDoc      `json:"cloudflare,omitempty"`
 	DigitalOcean         *digitaloceanDoc    `json:"digitalocean,omitempty"`
 	Scaleway             *scalewayDoc        `json:"scaleway,omitempty"`
 	AWS                  *awsDoc             `json:"aws,omitempty"`
@@ -242,17 +241,6 @@ type confluenceDoc struct {
 	Token         string `json:"token"`
 	WebhookSecret string `json:"webhook_secret,omitempty"`
 	WebhookToken  string `json:"webhook_token,omitempty"`
-}
-
-type cloudflareDoc struct {
-	Enabled      bool                      `json:"enabled"`
-	Provisioning cloudflareProvisioningDoc `json:"provisioning"`
-}
-
-type cloudflareProvisioningDoc struct {
-	AccountID string   `json:"account_id"`
-	APIToken  string   `json:"api_token"`
-	Zones     []string `json:"zones,omitempty"`
 }
 
 // atlasTokenDoc is the atlas's own credential at a vendor whose company half
@@ -638,7 +626,6 @@ type roleIntegrationsDoc struct {
 	GitLab          *roleGitLabDoc          `json:"gitlab,omitempty"`
 	Jira            *roleJiraDoc            `json:"jira,omitempty"`
 	Confluence      *roleConfluenceDoc      `json:"confluence,omitempty"`
-	Cloudflare      *roleCloudflareDoc      `json:"cloudflare,omitempty"`
 	DigitalOcean    *roleDigitalOceanDoc    `json:"digitalocean,omitempty"`
 	Scaleway        *roleScalewayDoc        `json:"scaleway,omitempty"`
 	AWS             *roleAWSDoc             `json:"aws,omitempty"`
@@ -691,11 +678,6 @@ type roleConfluenceDoc struct {
 	SpaceRole  string   `json:"space_role,omitempty"`
 	Operations []string `json:"operations,omitempty"`
 	Spaces     []string `json:"spaces,omitempty"`
-}
-
-type roleCloudflareDoc struct {
-	Enabled bool   `json:"enabled"`
-	Level   string `json:"level,omitempty"`
 }
 
 type roleDigitalOceanDoc struct {

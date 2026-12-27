@@ -423,8 +423,6 @@ func seatOnAt(seat *v1alpha1.Seat, kind v1alpha1.SeatCredentialKind) bool {
 	switch kind {
 	case v1alpha1.SeatCredentialAtlassian:
 		return on(in.Jira.Enabled) || on(in.Confluence.Enabled)
-	case v1alpha1.SeatCredentialCloudflare:
-		return on(in.Cloudflare.Enabled)
 	case v1alpha1.SeatCredentialDigitalOcean:
 		return on(in.DigitalOcean.Enabled)
 	case v1alpha1.SeatCredentialGitHub:

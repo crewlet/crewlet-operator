@@ -473,28 +473,6 @@ spec:
                     required:
                     - enabled
                     type: object
-                  cloudflare:
-                    description: cloudflare is the seat's own account API token on
-                      Cloudflare.
-                    properties:
-                      enabled:
-                        description: |-
-                          enabled is whether the seat has its own Cloudflare token. False
-                          deletes the token at Cloudflare; true again mints a new one.
-                          Crewlet's `enabled`.
-                        type: boolean
-                      level:
-                        description: level is what the token may do. Unset is Read.
-                          Crewlet's `level`.
-                        enum:
-                        - Read
-                        - Operate
-                        - Configure
-                        - Secure
-                        type: string
-                    required:
-                    - enabled
-                    type: object
                   confluence:
                     description: confluence is the seat's access on Confluence.
                     properties:
@@ -1511,7 +1489,7 @@ spec:
                   of slack-mcp-server, which no other seat may share. They are merged
                   over its unit's, per variable. One entry per server, keyed by its
                   name. A credential of a vendor the engine provisions for the company
-                  (GitLab under provisioning Engine, Cloudflare, Scaleway, Google Cloud,
+                  (GitLab under provisioning Engine, Scaleway, Google Cloud,
                   an Atlassian organization) is never given here: the engine hands the seat's own to that vendor's server itself, and refuses
                   one given here, which the engine's dry run reports as Invalid on the
                   Seat. A credential given here is the seat's alone: Crewlet refuses a
@@ -1948,7 +1926,6 @@ spec:
                                   enum:
                                   - Token
                                   - Email
-                                  - APIToken
                                   - SecretKey
                                   - AccessKey
                                   type: string
@@ -1957,7 +1934,6 @@ spec:
                                     the credential is of.
                                   enum:
                                   - GitLab
-                                  - Cloudflare
                                   - DigitalOcean
                                   - Scaleway
                                   - Atlassian
@@ -1968,14 +1944,13 @@ spec:
                               type: object
                               x-kubernetes-validations:
                               - message: the engine mints a GitLab account's Token,
-                                  an Atlassian account's Token and Email, a Cloudflare
-                                  seat's APIToken, a Scaleway seat's SecretKey and
-                                  AccessKey and a DigitalOcean seat's Token
+                                  an Atlassian account's Token and Email, a Scaleway
+                                  seat's SecretKey and AccessKey and a DigitalOcean
+                                  seat's Token
                                 rule: 'self.vendor in [''GitLab'', ''DigitalOcean'']
                                   ? self.field == ''Token'' : self.vendor == ''Atlassian''
-                                  ? self.field in [''Token'', ''Email''] : self.vendor
-                                  == ''Cloudflare'' ? self.field == ''APIToken'' :
-                                  self.field in [''SecretKey'', ''AccessKey'']'
+                                  ? self.field in [''Token'', ''Email''] : self.field
+                                  in [''SecretKey'', ''AccessKey'']'
                             secretKeyRef:
                               description: secretKeyRef selects the Secret key that
                                 holds the value.

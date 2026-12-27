@@ -129,7 +129,6 @@ has a field that fills it with a reference.
 | `integrations.confluence.token` | `Integration.spec.confluence.tokenSecretRef` | `SecretKeyReference` |
 | `integrations.confluence.webhook_secret` | `Integration.spec.confluence.webhookSecretRef` | `SecretKeyReference` |
 | `integrations.confluence.webhook_token` | `Integration.spec.confluence.webhookTokenSecretRef` | `SecretKeyReference` |
-| `integrations.cloudflare.provisioning.api_token` | `Integration.spec.cloudflare.apiTokenSecretRef` | `SecretKeyReference` |
 | `integrations.digitalocean.atlas.token` | `Integration.spec.digitalocean.atlasTokenSecretRef` | `SecretKeyReference` |
 | `integrations.scaleway.provisioning.secret_key` | `Integration.spec.scaleway.secretKeySecretRef` | `SecretKeyReference` |
 | `integrations.aws.provisioning.certificate_authority` | `Integration.spec.aws.certificateAuthoritySecretRef` | `SecretKeyReference` |
@@ -189,13 +188,14 @@ and send that to the app.
 
 ## Credentials the engine provisions
 
-An `Integration` with `provisioning: Engine` (GitLab, Cloudflare, DigitalOcean,
-Scaleway, Google Cloud and an Atlassian organization) has the engine create the
+An `Integration` with `provisioning: Engine` (GitLab, DigitalOcean, Scaleway,
+Google Cloud and an Atlassian organization) has the engine create the
 account of each agent seat that is on the vendor (its Seat's
 `spec.integrations`), with the administrator credential the Integration
-references, and mint the account's credential itself. At Cloudflare the account
-is the seat's own account API token, and at Scaleway an IAM application whose
-API key is two values, a `SecretKey` and the `AccessKey` that names it. At
+references, and mint the account's credential itself. At Scaleway the account
+is an IAM application whose
+API key is two values, a `SecretKey` and
+the `AccessKey` that names it. At
 DigitalOcean, where no API creates a token, a person creates the seat's
 personal access token and pastes it on the dashboard, and the engine proves its
 scopes, seals it, and revokes it itself when the seat is turned off, so the
@@ -232,7 +232,7 @@ spec:
       - name: JIRA_API_TOKEN
         valueFrom:
           provisioned:
-            vendor: Atlassian   # GitLab Token, Atlassian Token or Email, Cloudflare APIToken, DigitalOcean Token, Scaleway SecretKey or AccessKey
+            vendor: Atlassian   # GitLab Token, Atlassian Token or Email, DigitalOcean Token, Scaleway SecretKey or AccessKey
             field: Token
 ```
 

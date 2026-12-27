@@ -876,7 +876,6 @@ const (
 	VendorGitLab       = "gitlab"
 	VendorJira         = "jira"
 	VendorConfluence   = "confluence"
-	VendorCloudflare   = "cloudflare"
 	VendorDigitalOcean = "digitalocean"
 	VendorScaleway     = "scaleway"
 	VendorAWS          = "aws"
@@ -926,8 +925,6 @@ func Vendor(in *v1alpha1.Integration) string {
 		return VendorJira
 	case spec.Confluence.TokenSecretRef.Name != "":
 		return VendorConfluence
-	case spec.Cloudflare.AccountID != "":
-		return VendorCloudflare
 	case spec.DigitalOcean.Team != "":
 		return VendorDigitalOcean
 	case spec.Scaleway.OrganizationID != "":
@@ -1034,16 +1031,6 @@ func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 			Token:         ref(c.TokenSecretRef),
 			WebhookSecret: ref(c.WebhookSecretRef),
 			WebhookToken:  ref(c.WebhookTokenSecretRef),
-		}
-	case VendorCloudflare:
-		c := &spec.Cloudflare
-		doc.Cloudflare = &cloudflareDoc{
-			Enabled: true,
-			Provisioning: cloudflareProvisioningDoc{
-				AccountID: c.AccountID,
-				APIToken:  ref(c.APITokenSecretRef),
-				Zones:     c.Zones,
-			},
 		}
 	case VendorDigitalOcean:
 		doc.DigitalOcean = &digitaloceanDoc{

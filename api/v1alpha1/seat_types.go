@@ -600,41 +600,6 @@ type ConfluenceSeatIntegration struct {
 	Spaces []string `json:"spaces,omitempty"`
 }
 
-// CloudflareLevel is what a seat's Cloudflare token may do. It maps onto
-// Crewlet's level (Read `read`, Operate `operate`, Configure `configure`, Secure
-// `secure`). Read reads zones, zone settings, DNS, cache rules, transform rules,
-// firewall, WAF rules, IP lists, SSL and analytics; Operate adds purging the
-// cache and editing cache rules; Configure adds editing transform rules,
-// compression rules and every zone setting, the SSL mode and security level
-// included; Secure adds editing WAF rules and IP lists.
-// +kubebuilder:validation:Enum=Read;Operate;Configure;Secure
-type CloudflareLevel string
-
-// The Cloudflare levels.
-const (
-	CloudflareLevelRead      CloudflareLevel = "Read"
-	CloudflareLevelOperate   CloudflareLevel = "Operate"
-	CloudflareLevelConfigure CloudflareLevel = "Configure"
-	CloudflareLevelSecure    CloudflareLevel = "Secure"
-)
-
-// CloudflareSeatIntegration is a seat's own account API token on Cloudflare. It
-// maps onto Crewlet's role integrations.cloudflare and needs the company's
-// Cloudflare Integration, under which the engine mints the token at the
-// seat's level on the company's zones, rolls it before it expires and hands
-// it to the seat's Cloudflare tool server itself.
-type CloudflareSeatIntegration struct {
-	// enabled is whether the seat has its own Cloudflare token. False
-	// deletes the token at Cloudflare; true again mints a new one.
-	// Crewlet's `enabled`.
-	// +required
-	Enabled *bool `json:"enabled,omitempty"`
-
-	// level is what the token may do. Unset is Read. Crewlet's `level`.
-	// +optional
-	Level CloudflareLevel `json:"level,omitempty"`
-}
-
 // DigitalOceanLevel is what a seat's DigitalOcean token may do in the
 // company's team, a fixed set of DigitalOcean's custom scopes. It maps onto
 // Crewlet's level (Read `read`, Operate `operate`, Administer `administer`),
@@ -1375,10 +1340,6 @@ type SeatIntegrations struct {
 	// +optional
 	Confluence ConfluenceSeatIntegration `json:"confluence,omitzero"`
 
-	// cloudflare is the seat's own account API token on Cloudflare.
-	// +optional
-	Cloudflare CloudflareSeatIntegration `json:"cloudflare,omitzero"`
-
 	// digitalocean is the seat's own personal access token on DigitalOcean.
 	// +optional
 	DigitalOcean DigitalOceanSeatIntegration `json:"digitalocean,omitzero"`
@@ -1639,7 +1600,7 @@ type SeatSpec struct {
 	// of slack-mcp-server, which no other seat may share. They are merged
 	// over its unit's, per variable. One entry per server, keyed by its
 	// name. A credential of a vendor the engine provisions for the company
-	// (GitLab under provisioning Engine, Cloudflare, Scaleway, Google Cloud,
+	// (GitLab under provisioning Engine, Scaleway, Google Cloud,
 	// an Atlassian organization) is never given here: the engine hands the seat's own to that vendor's server itself, and refuses
 	// one given here, which the engine's dry run reports as Invalid on the
 	// Seat. A credential given here is the seat's alone: Crewlet refuses a
