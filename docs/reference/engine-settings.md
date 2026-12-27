@@ -81,6 +81,7 @@ copy with the setting changed, named in the Company's `spec.engineClassName`.
 | `logging.level` | By name |
 | `logging.format` | The operator's: `json` |
 | `logging.stderr`, `logging.file.*` | Crewlet's default: every line goes to the pod's log, and to no file |
+| `modules.store` | `EngineClass.spec.modules.store` |
 | `node.id`, `node.labels`, `node.roles`, `node.managed_by` | The operator's |
 | `node.max_concurrent` | `EngineClass.spec.data.maxConcurrentTurns` for a data pod; `Company.spec.topology.seatPools[].maxConcurrentTurns`, or `EngineClass.spec.seatPools.defaults.maxConcurrentTurns`, for a seat pod |
 | `node.boxes.*` | Crewlet's default: all that the pod's `EngineClass.spec.data.resources` or `EngineClass.spec.seatPools.defaults.resources` leave the boxes |
