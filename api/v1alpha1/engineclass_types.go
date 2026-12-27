@@ -1751,6 +1751,16 @@ type SignInSettings struct {
 	// +kubebuilder:validation:Maximum=86400
 	MaxStepUpSeconds int32 `json:"maxStepUpSeconds,omitempty"`
 
+	// maxIssuerGraceSeconds is the longest a company of the class may let a
+	// session opened through its OpenID Connect issuer go on while the issuer
+	// does not confirm it, from none (0) to a day (86400). Unset is a day. At
+	// less than 4 hours (14400), a company that sets no issuerGraceSeconds of
+	// its own is held to it. Crewlet's api.auth.limits.max_issuer_grace.
+	// +optional
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=86400
+	MaxIssuerGraceSeconds *int32 `json:"maxIssuerGraceSeconds,omitempty"`
+
 	// oidcIssuer is the OpenID Connect issuer a company of the class may sign
 	// people in through, exactly as its ID tokens name it: an https URL with
 	// no query, fragment or user information, in printable ASCII (an
@@ -1766,6 +1776,15 @@ type SignInSettings struct {
 	// +kubebuilder:validation:Pattern=`^[!-~]+$`
 	// +kubebuilder:validation:XValidation:rule="isURL(self) && url(self).getScheme() == 'https' && url(self).getHostname() != '' && !self.contains('?') && !self.contains('#') && !self.contains('@')",message="oidcIssuer must be an https URL with a host and no query, fragment or user information, as OpenID Connect requires of an issuer"
 	OIDCIssuer string `json:"oidcIssuer,omitempty"`
+
+	// oidcOfflineAccess asks the issuer for the offline_access scope at every
+	// sign-in, for an issuer that gives a refresh token only then: Crewlet asks
+	// the issuer about each session every hour, and needs one to ask with. With
+	// it, a session still ends once the person's account at the issuer is
+	// closed, but not at a sign-out there that Crewlet never heard of. Unset is
+	// false. Crewlet's api.auth.oidc.offline_access.
+	// +optional
+	OIDCOfflineAccess *bool `json:"oidcOfflineAccess,omitempty"`
 }
 
 // DictationSettings is how each company's data pod serves voice dictation from

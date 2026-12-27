@@ -792,16 +792,21 @@ func TestBootstrapSignsInThroughTheIssuerTheClassNames(t *testing.T) {
 	for _, c := range []struct {
 		name, issuer, client, external string
 		rendered, refused              bool
+		offline                        *bool
 	}{
 		{name: "neither"},
 		{name: "the class's issuer alone", issuer: issuer},
 		{name: "both, over https", issuer: issuer, client: client, external: nimbusAPI, rendered: true},
+		{name: "both, with offline access", issuer: issuer, client: client, external: nimbusAPI, rendered: true, offline: new(true)},
+		{name: "both, with offline access off", issuer: issuer, client: client, external: nimbusAPI, rendered: true, offline: new(false)},
+		{name: "offline access and no client", issuer: issuer, offline: new(true)},
 		{name: "a client with no issuer on the class", client: client, external: nimbusAPI, refused: true},
 		{name: "both, over plain http", issuer: issuer, client: client, refused: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			in := bootstrapCases()[0].input(t)
 			in.Class.Spec.SignIn.OIDCIssuer = c.issuer
+			in.Class.Spec.SignIn.OIDCOfflineAccess = c.offline
 			in.Company.Spec.SignIn.OIDCClientID = c.client
 			in.ExternalURL = cmp.Or(c.external, in.ExternalURL)
 			doc, err := Bootstrap(in)
@@ -824,6 +829,13 @@ func TestBootstrapSignsInThroughTheIssuerTheClassNames(t *testing.T) {
 			}
 			if got := leaves["api.auth.oidc.client_id"]; got != wantClient {
 				t.Errorf("api.auth.oidc.client_id = %v, want %v", got, wantClient)
+			}
+			wantOffline := any(nil)
+			if c.rendered && c.offline != nil && *c.offline {
+				wantOffline = true
+			}
+			if got := leaves["api.auth.oidc.offline_access"]; got != wantOffline {
+				t.Errorf("api.auth.oidc.offline_access = %v, want %v", got, wantOffline)
 			}
 		})
 	}
@@ -857,10 +869,11 @@ func TestBootstrapLeavesAnUnsetSignInAsItWas(t *testing.T) {
 
 // TestBootstrapSignInLimitsFollowTheClass writes each limit the class sets
 // under api.auth.limits, its durations in the seconds the class states them
-// in, and leaves out each it does not set.
+// in, and leaves out each it does not set. A longest grace of none is set.
 func TestBootstrapSignInLimitsFollowTheClass(t *testing.T) {
 	in := bootstrapCases()[0].input(t)
-	in.Class.Spec.SignIn = v1alpha1.SignInSettings{MinPasswordLength: 14, MaxSessionLifetimeSeconds: 604800, MaxStepUpSeconds: 900}
+	in.Class.Spec.SignIn = v1alpha1.SignInSettings{MinPasswordLength: 14, MaxSessionLifetimeSeconds: 604800, MaxStepUpSeconds: 900,
+		MaxIssuerGraceSeconds: new(int32(0))}
 	doc, err := Bootstrap(in)
 	if err != nil {
 		t.Fatal(err)
@@ -870,6 +883,7 @@ func TestBootstrapSignInLimitsFollowTheClass(t *testing.T) {
 		"api.auth.limits.min_password_length":  float64(14),
 		"api.auth.limits.max_session_lifetime": "604800s",
 		"api.auth.limits.max_step_up":          "900s",
+		"api.auth.limits.max_issuer_grace":     "0s",
 		"api.auth.limits.max_idle_timeout":     nil,
 		"api.auth.limits.second_factor":        nil,
 	} {

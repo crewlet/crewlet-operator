@@ -56,6 +56,8 @@ type signInDoc struct {
 	SessionLifetimeSeconds int32 `json:"session_lifetime_seconds,omitempty"`
 	IdleTimeoutSeconds     int32 `json:"idle_timeout_seconds,omitempty"`
 	StepUpSeconds          int32 `json:"step_up_seconds,omitempty"`
+	// IssuerGraceSeconds is a pointer: 0 is a setting, no grace at all.
+	IssuerGraceSeconds *int32 `json:"issuer_grace_seconds,omitempty"`
 }
 
 type inboxDoc struct {

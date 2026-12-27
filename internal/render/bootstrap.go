@@ -578,11 +578,12 @@ type apiAuthDoc struct {
 	OIDC           *apiOIDCDoc   `json:"oidc,omitempty"`
 }
 
-// apiOIDCDoc is api.auth.oidc: the OpenID Connect issuer the class names and
-// the company's own client at it.
+// apiOIDCDoc is api.auth.oidc: the OpenID Connect issuer the class names, what
+// it is asked for, and the company's own client at it.
 type apiOIDCDoc struct {
-	Issuer   string `json:"issuer"`
-	ClientID string `json:"client_id"`
+	Issuer        string `json:"issuer"`
+	ClientID      string `json:"client_id"`
+	OfflineAccess bool   `json:"offline_access,omitempty"`
 }
 
 // apiLimitsDoc is api.auth.limits, the class's bounds on its companies'
@@ -593,6 +594,7 @@ type apiLimitsDoc struct {
 	MaxSessionLifetime string `json:"max_session_lifetime,omitempty"`
 	MaxIdleTimeout     string `json:"max_idle_timeout,omitempty"`
 	MaxStepUp          string `json:"max_step_up,omitempty"`
+	MaxIssuerGrace     string `json:"max_issuer_grace,omitempty"`
 }
 
 type apiTokenDoc struct {
@@ -1380,7 +1382,9 @@ func issuerOf(in *BootstrapInput) (*apiOIDCDoc, error) {
 		return nil, fmt.Errorf("%w: Company %s sets spec.signIn.oidcClientID, and api.external_url is %s",
 			ErrIssuerSignInRefused, in.Company.Name, in.ExternalURL)
 	}
-	return &apiOIDCDoc{Issuer: issuer, ClientID: client}, nil
+	offline := in.Class.Spec.SignIn.OIDCOfflineAccess
+	return &apiOIDCDoc{Issuer: issuer, ClientID: client,
+		OfflineAccess: offline != nil && *offline}, nil
 }
 
 // signInLimits is api.auth.limits from the class's spec.signIn, nil where it
@@ -1393,6 +1397,10 @@ func signInLimits(s v1alpha1.SignInSettings) *apiLimitsDoc {
 		MaxSessionLifetime: seconds(s.MaxSessionLifetimeSeconds),
 		MaxIdleTimeout:     seconds(s.MaxIdleTimeoutSeconds),
 		MaxStepUp:          seconds(s.MaxStepUpSeconds),
+	}
+	// Its zero is a limit, no grace at all, so only unset is left out.
+	if s.MaxIssuerGraceSeconds != nil {
+		l.MaxIssuerGrace = strconv.Itoa(int(*s.MaxIssuerGraceSeconds)) + "s"
 	}
 	if l == (apiLimitsDoc{}) {
 		return nil
