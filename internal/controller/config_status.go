@@ -90,7 +90,9 @@ func (run *configRun) decide(p *part, vendors map[string]bool, units map[string]
 		o.Status.Handle = handle
 		o.Status.SeatID = ""
 		o.Status.Placement = crewletaiv1alpha1.SeatPlacementStatus{}
+		modules := o.Status.Integrations.Modules
 		o.Status.Integrations = crewletaiv1alpha1.SeatIntegrationsStatus{}
+		run.decideSignIns(p, o, modules)
 		// Crewlet derives an agent id for an Agent seat only (a Human seat
 		// has none, not a zero one), and only an Agent seat may have
 		// vendor apps of its own. A handle two Seats derive is neither
@@ -125,7 +127,7 @@ func (run *configRun) decide(p *part, vendors map[string]bool, units map[string]
 	case *crewletaiv1alpha1.Integration:
 		vendor := render.Vendor(o)
 		o.Status.WebhookURL = ""
-		if base != "" && companyWebhook(vendor) {
+		if base != "" && (companyWebhook(vendor) || o.Spec.Module.Name != "") {
 			o.Status.WebhookURL = base + "/webhooks/" + vendor
 		}
 		run.decideHealthy(p, vendor, base)
@@ -199,7 +201,7 @@ func (run *configRun) decideApplied(p *part) {
 // where accounts are made, not a source of events.
 func companyWebhook(vendor string) bool {
 	switch vendor {
-	case render.VendorGitHub, render.VendorGitLab, render.VendorJira, render.VendorConfluence, render.VendorDatadog:
+	case render.VendorGitHub, render.VendorGitLab, render.VendorJira, render.VendorConfluence:
 		return true
 	}
 	return false

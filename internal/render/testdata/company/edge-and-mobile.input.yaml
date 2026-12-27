@@ -1,15 +1,11 @@
-# A company on Cloudflare, Expo, DigitalOcean and AWS: the engine mints each
-# agent seat that is on Cloudflare its own account API token on the company's
-# two zones, holds the token a person pastes for each seat's Expo robot and
-# each seat's DigitalOcean personal access token, and gives each one on AWS
-# its own IAM role through the company's stack, whose session it issues at
-# use. The SRE seat tunes the zones' caching and CDN settings, administers the
-# DigitalOcean team with doctl in its box and operates the AWS account, the
-# reviewer reads at Cloudflare's, DigitalOcean's and AWS's default level, and
-# the mobile seat releases builds with the EAS CLI in its box. Cloudflare's
-# and DigitalOcean's own servers reach each seat on its token, and AWS's on
-# requests the engine signs as the seat's role, each recognised by its
-# address.
+# A company on DigitalOcean and AWS: the engine holds the DigitalOcean personal
+# access token a person pastes for each seat, and gives each one on AWS its own
+# IAM role through the company's stack, whose session it issues at use. The SRE
+# seat administers the DigitalOcean team with doctl in its box and operates the
+# AWS account, the reviewer reads at both vendors' default level, and the mobile
+# seat is off at DigitalOcean. DigitalOcean's own server reaches each seat on its
+# token, and AWS's on requests the engine signs as the seat's role, each
+# recognised by its address.
 apiVersion: crewlet.ai/v1alpha1
 kind: Company
 metadata:
@@ -36,17 +32,6 @@ spec:
 apiVersion: crewlet.ai/v1alpha1
 kind: MCPServer
 metadata:
-  name: cloudflare
-spec:
-  companyRef:
-    name: orbit
-  transport: HTTP
-  shared: false
-  url: https://mcp.cloudflare.com/mcp
----
-apiVersion: crewlet.ai/v1alpha1
-kind: MCPServer
-metadata:
   name: digitalocean
 spec:
   companyRef:
@@ -65,32 +50,6 @@ spec:
   transport: HTTP
   shared: false
   url: https://aws-mcp.eu-west-1.api.aws/mcp
----
-apiVersion: crewlet.ai/v1alpha1
-kind: Integration
-metadata:
-  name: cloudflare
-spec:
-  companyRef:
-    name: orbit
-  provisioning: Engine
-  cloudflare:
-    accountID: 023e105f4ecef8ad9ca31a8372d0c353
-    apiTokenSecretRef:
-      name: cloudflare
-      key: apiToken
-    zones: [orbit.example, status.orbit.example]
----
-apiVersion: crewlet.ai/v1alpha1
-kind: Integration
-metadata:
-  name: expo
-spec:
-  companyRef:
-    name: orbit
-  provisioning: Engine
-  expo:
-    accountName: orbit
 ---
 apiVersion: crewlet.ai/v1alpha1
 kind: Integration
@@ -129,11 +88,8 @@ metadata:
 spec:
   companyRef:
     name: orbit
-  goal: Keep the edge fast and the cache fresh.
+  goal: Keep the servers up and the bill small.
   integrations:
-    cloudflare:
-      enabled: true
-      level: Configure
     digitalocean:
       enabled: true
       level: Administer
@@ -148,10 +104,8 @@ metadata:
 spec:
   companyRef:
     name: orbit
-  goal: Review DNS and cache settings before they change.
+  goal: Review a server change before it is made.
   integrations:
-    cloudflare:
-      enabled: true
     digitalocean:
       enabled: true
     aws:
@@ -166,8 +120,5 @@ spec:
     name: orbit
   goal: Build and release the mobile app.
   integrations:
-    expo:
-      enabled: true
-      level: ReleaseManager
-    cloudflare:
+    digitalocean:
       enabled: false

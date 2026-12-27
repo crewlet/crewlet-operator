@@ -245,6 +245,16 @@ func TestCompanyValidation(t *testing.T) {
 			want:   "spec.signIn.stepUpSeconds in body should be less than or equal to 86400",
 		},
 		{
+			// Its zero is a setting: no grace alone is a block.
+			name:   "a sign-in policy of no grace is accepted",
+			mutate: func(c *v1.Company) { c.Spec.SignIn = v1.CompanySignInSettings{IssuerGraceSeconds: new(int32(0))} },
+		},
+		{
+			name:   "a grace past a day is refused",
+			mutate: func(c *v1.Company) { c.Spec.SignIn.IssuerGraceSeconds = new(int32(secondsPerDay + 1)) },
+			want:   "spec.signIn.issuerGraceSeconds in body should be less than or equal to 86400",
+		},
+		{
 			name:   "a client at the issuer is accepted",
 			mutate: func(c *v1.Company) { c.Spec.SignIn.OIDCClientID = oidcClient },
 		},
@@ -1081,14 +1091,15 @@ func TestCompanyMCPRegistryValidation(t *testing.T) {
 func TestCompanyEngineConfigReservedKeys(t *testing.T) {
 	reserved := []string{
 		"name", "mission", "vision", "policies", "timezone", "tracker", "knowledge", "inbox", "diagnostics", "chat",
-		"token_budget", "assistant", "providers", "integrations", "mcp_registry", "mcp_servers", "roles",
+		"token_budget", "assistant", "providers", "integrations", "modules", "mcp_registry", "mcp_servers", "roles",
 		"units",
 	}
 	const (
 		msgReservedKey = "engineConfig may not set name, mission"
 		msgGitlet      = "engineConfig may not set code: Gitlet, the engine's own git host, is not offered in v1alpha1"
+		msgEmail       = "engineConfig may not set email: the operator can't run agents' email yet"
 	)
-	cases := make([]createCase[*v1.Company], 0, len(reserved)+6)
+	cases := make([]createCase[*v1.Company], 0, len(reserved)+9)
 	cases = append(cases, createCase[*v1.Company]{
 		name: "an unreserved key is accepted", mutate: engineConfig("scheduling", `{"enabled":false}`),
 	})
@@ -1129,6 +1140,25 @@ func TestCompanyEngineConfigReservedKeys(t *testing.T) {
 				c.Spec.EngineConfig = append(engineConfigOf("scheduling"), engineConfigOf("code")...)
 			},
 			want: msgGitlet,
+		},
+		// Nothing the operator makes takes mail, so agents' email is held off
+		// the same way, turned on or not.
+		createCase[*v1.Company]{
+			name:   "email is refused",
+			mutate: engineConfig("email", `{"enabled":true,"domain":"agents.example.com"}`),
+			want:   msgEmail,
+		},
+		createCase[*v1.Company]{
+			name:   "email is refused while it is off too",
+			mutate: engineConfig("email", `{"domain":"agents.example.com"}`),
+			want:   msgEmail,
+		},
+		createCase[*v1.Company]{
+			name: "email is refused beside a key that is accepted",
+			mutate: func(c *v1.Company) {
+				c.Spec.EngineConfig = append(engineConfigOf("scheduling"), engineConfigOf("email")...)
+			},
+			want: msgEmail,
 		},
 	)
 	runCreateCases(t, company, cases)
@@ -1450,7 +1480,7 @@ func TestCompanyUsageTotalsStatus(t *testing.T) {
 		{name: "a negative total is refused", mutate: func(u *v1.UsageTotalsStatus) { u.Meters[1].Total = new(int64(-1)) },
 			want: "status.usageTotals.meters[1].total"},
 		{name: "a meter listed twice is refused", mutate: func(u *v1.UsageTotalsStatus) { u.Meters[1].Name = "agent_runs" },
-			want: "Duplicate value"},
+			want: msgDuplicate},
 		{name: "agents and an elision are stored", mutate: func(u *v1.UsageTotalsStatus) {
 			u.Agents = []v1.UsageAgent{{AgentID: "3f1c9a52-7d0e-5b8a-8f47-2a6d1e9b7c40", BusySeconds: new(int64(0))}}
 			u.AgentsElided = 3

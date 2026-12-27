@@ -28,6 +28,7 @@ spec:
     sessionLifetimeSeconds: 259200
     idleTimeoutSeconds: 3600
     stepUpSeconds: 900
+    issuerGraceSeconds: 0
   tokenBudget:
     day: 1000000
     week: 5000000

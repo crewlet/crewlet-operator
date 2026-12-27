@@ -80,6 +80,11 @@ type bootstrapCase struct {
 	// platformMail is whether the data pod hands its platform mail to a
 	// relay, with testPlatformMail's key.
 	platformMail bool
+	// settings are the class's engine settings, and turns its
+	// data.maxConcurrentTurns, which a case rendered from another's input
+	// gives that input's class.
+	settings []v1alpha1.EngineSetting
+	turns    int32
 	// advisories are the advisories Crewlet's validator gives the Tier A,
 	// about a choice of the platform's that the render carries through.
 	advisories []advisory
@@ -98,6 +103,13 @@ var advisoryNoTrustedProxy = advisory{path: "api.trusted_proxies", says: "trusts
 // advisoryArtifactsSameSite is Crewlet's advisory on an artifact origin on the
 // dashboard's site, as a port-forwarded one is.
 var advisoryArtifactsSameSite = advisory{path: "api.artifacts.external_url", says: "same site as the dashboard"}
+
+// advisoryAcknowledgedBackups is Crewlet's advisory on a class that sets
+// stream.tracker_retention.backup_floor to operator: each log then grows until
+// somebody acknowledges a backup of it.
+var advisoryAcknowledgedBackups = advisory{
+	path: "stream.tracker_retention.backup_floor", says: "as far as a backup of that log has been acknowledged",
+}
 
 // nimbusAPI, nimbusHooks and nimbusArtifacts are the addresses of the cases
 // whose class routes them over HTTPS.
@@ -199,6 +211,13 @@ func bootstrapCases() []bootstrapCase {
 			name: "platform-mail", from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
 			external: nimbusAPI, public: nimbusHooks, platformMail: true,
 			advisories: []advisory{advisoryNoTrustedProxy},
+		},
+		// A class that gives every engine setting it may, and says how many
+		// turns its data pods run at once.
+		{
+			name: caseSettings, from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
+			settings: testSettings, turns: 12,
+			advisories: []advisory{advisoryAcknowledgedBackups},
 		},
 		// The defaults for an engine a minor older than the version
 		// table's newest keys: the tokens are written as themselves.
@@ -305,6 +324,8 @@ func (c *bootstrapCase) input(t *testing.T) *BootstrapInput {
 	if c.platformMail {
 		in.PlatformMail = testPlatformMail()
 	}
+	in.Class.Spec.Engine.Settings = c.settings
+	in.Class.Spec.Data.MaxConcurrentTurns = c.turns
 	in.Engine = c.engine
 	return in
 }
@@ -771,16 +792,21 @@ func TestBootstrapSignsInThroughTheIssuerTheClassNames(t *testing.T) {
 	for _, c := range []struct {
 		name, issuer, client, external string
 		rendered, refused              bool
+		offline                        *bool
 	}{
 		{name: "neither"},
 		{name: "the class's issuer alone", issuer: issuer},
 		{name: "both, over https", issuer: issuer, client: client, external: nimbusAPI, rendered: true},
+		{name: "both, with offline access", issuer: issuer, client: client, external: nimbusAPI, rendered: true, offline: new(true)},
+		{name: "both, with offline access off", issuer: issuer, client: client, external: nimbusAPI, rendered: true, offline: new(false)},
+		{name: "offline access and no client", issuer: issuer, offline: new(true)},
 		{name: "a client with no issuer on the class", client: client, external: nimbusAPI, refused: true},
 		{name: "both, over plain http", issuer: issuer, client: client, refused: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			in := bootstrapCases()[0].input(t)
 			in.Class.Spec.SignIn.OIDCIssuer = c.issuer
+			in.Class.Spec.SignIn.OIDCOfflineAccess = c.offline
 			in.Company.Spec.SignIn.OIDCClientID = c.client
 			in.ExternalURL = cmp.Or(c.external, in.ExternalURL)
 			doc, err := Bootstrap(in)
@@ -803,6 +829,13 @@ func TestBootstrapSignsInThroughTheIssuerTheClassNames(t *testing.T) {
 			}
 			if got := leaves["api.auth.oidc.client_id"]; got != wantClient {
 				t.Errorf("api.auth.oidc.client_id = %v, want %v", got, wantClient)
+			}
+			wantOffline := any(nil)
+			if c.rendered && c.offline != nil && *c.offline {
+				wantOffline = true
+			}
+			if got := leaves["api.auth.oidc.offline_access"]; got != wantOffline {
+				t.Errorf("api.auth.oidc.offline_access = %v, want %v", got, wantOffline)
 			}
 		})
 	}
@@ -836,10 +869,11 @@ func TestBootstrapLeavesAnUnsetSignInAsItWas(t *testing.T) {
 
 // TestBootstrapSignInLimitsFollowTheClass writes each limit the class sets
 // under api.auth.limits, its durations in the seconds the class states them
-// in, and leaves out each it does not set.
+// in, and leaves out each it does not set. A longest grace of none is set.
 func TestBootstrapSignInLimitsFollowTheClass(t *testing.T) {
 	in := bootstrapCases()[0].input(t)
-	in.Class.Spec.SignIn = v1alpha1.SignInSettings{MinPasswordLength: 14, MaxSessionLifetimeSeconds: 604800, MaxStepUpSeconds: 900}
+	in.Class.Spec.SignIn = v1alpha1.SignInSettings{MinPasswordLength: 14, MaxSessionLifetimeSeconds: 604800, MaxStepUpSeconds: 900,
+		MaxIssuerGraceSeconds: new(int32(0))}
 	doc, err := Bootstrap(in)
 	if err != nil {
 		t.Fatal(err)
@@ -849,6 +883,7 @@ func TestBootstrapSignInLimitsFollowTheClass(t *testing.T) {
 		"api.auth.limits.min_password_length":  float64(14),
 		"api.auth.limits.max_session_lifetime": "604800s",
 		"api.auth.limits.max_step_up":          "900s",
+		"api.auth.limits.max_issuer_grace":     "0s",
 		"api.auth.limits.max_idle_timeout":     nil,
 		"api.auth.limits.second_factor":        nil,
 	} {
@@ -941,6 +976,35 @@ func TestBootstrapLeavesAnUnsetDictationAsItWas(t *testing.T) {
 		if strings.HasPrefix(key, "dictation") {
 			t.Errorf("a class that says nothing about dictation renders %s", key)
 		}
+	}
+}
+
+// TestBootstrapModulesFollowTheClass writes where the class has the list of
+// modules read, and nothing where it says nothing: the block would restart
+// every company's data pod on the operator's upgrade.
+func TestBootstrapModulesFollowTheClass(t *testing.T) {
+	for _, store := range []string{"", crewletNone, "registry.example.com/platform/modules"} {
+		t.Run(cmp.Or(store, "unset"), func(t *testing.T) {
+			in := bootstrapCases()[0].input(t)
+			in.Class.Spec.Modules.Store = store
+			doc, err := Bootstrap(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := map[string]any{}
+			for key, value := range flatten(t, doc.YAML) {
+				if strings.HasPrefix(key, "modules") {
+					got[key] = value
+				}
+			}
+			want := map[string]any{}
+			if store != "" {
+				want["modules.store"] = store
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("modules renders %v, want %v", got, want)
+			}
+		})
 	}
 }
 
@@ -1059,10 +1123,11 @@ func TestSeatPodsCarryNoBackupsOfTheirOwn(t *testing.T) {
 	}
 }
 
-// TestSeatPodsCarryNoDictation holds a seat pod's Tier A to the same document
-// whatever the class says about dictation: only a node that serves the API
-// serves it, and a difference would only restart every seat pod for nothing.
-func TestSeatPodsCarryNoDictation(t *testing.T) {
+// TestSeatPodsCarryNothingOfTheAPIs holds a seat pod's Tier A to the same
+// document whatever the class says about dictation and modules: only a node that
+// serves the API serves either, and a difference would only restart every seat
+// pod for nothing.
+func TestSeatPodsCarryNothingOfTheAPIs(t *testing.T) {
 	for _, c := range seatPodCases() {
 		t.Run(c.name, func(t *testing.T) {
 			in, _ := c.input(t)
@@ -1071,12 +1136,13 @@ func TestSeatPodsCarryNoDictation(t *testing.T) {
 				t.Fatal(err)
 			}
 			in.Class.Spec.Dictation = v1alpha1.DictationSettings{Enabled: new(false), MaxConcurrent: 8}
+			in.Class.Spec.Modules.Store = crewletNone
 			after, err := SeatPodBootstrap(in)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if after.Hash != before.Hash {
-				t.Errorf("a seat pod's crewlet.yaml follows the class's dictation:\n%s", after.YAML)
+				t.Errorf("a seat pod's crewlet.yaml follows the class's dictation or modules:\n%s", after.YAML)
 			}
 		})
 	}

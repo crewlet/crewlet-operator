@@ -138,6 +138,48 @@ spec:
                   dashboard as their seat, and nothing is warned.
                 minProperties: 1
                 properties:
+                  accounts:
+                    description: |-
+                      accounts are the person's accounts at the apps the company connected
+                      through modules, one for each connection. Crewlet's `accounts`. The
+                      module says what an account looks like at its app, so the engine
+                      refuses one that doesn't fit, and any at an app that knows nobody by
+                      an account.
+                    items:
+                      description: SeatModuleAccount is a person's account at one
+                        connected module's app.
+                      properties:
+                        account:
+                          description: account is the person's account there, as the
+                            module asks for it.
+                          maxLength: 255
+                          minLength: 1
+                          pattern: ^\S(.*\S)?$
+                          type: string
+                          x-kubernetes-validations:
+                          - message: 'account may not hold ${: the engine reads a
+                              ${NAME} there as a reference, resolved from its own
+                              secret store and environment, which hold credentials
+                              that are not this object''s to name'
+                            rule: '!self.contains(''${'')'
+                        connection:
+                          description: |-
+                            connection is the connection's name: the Integration's
+                            module.connection, or its module.name where it gives none.
+                          maxLength: 40
+                          minLength: 1
+                          pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
+                          type: string
+                      required:
+                      - account
+                      - connection
+                      type: object
+                    maxItems: 64
+                    minItems: 1
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - connection
+                    x-kubernetes-list-type: map
                   atlassianAccount:
                     description: |-
                       atlassianAccount is the person's identity on the company's Jira and
@@ -428,28 +470,6 @@ spec:
                     required:
                     - enabled
                     type: object
-                  cloudflare:
-                    description: cloudflare is the seat's own account API token on
-                      Cloudflare.
-                    properties:
-                      enabled:
-                        description: |-
-                          enabled is whether the seat has its own Cloudflare token. False
-                          deletes the token at Cloudflare; true again mints a new one.
-                          Crewlet's `enabled`.
-                        type: boolean
-                      level:
-                        description: level is what the token may do. Unset is Read.
-                          Crewlet's `level`.
-                        enum:
-                        - Read
-                        - Operate
-                        - Configure
-                        - Secure
-                        type: string
-                    required:
-                    - enabled
-                    type: object
                   confluence:
                     description: confluence is the seat's access on Confluence.
                     properties:
@@ -515,36 +535,6 @@ spec:
                       rule: '!self.enabled || has(self.spaceRole) || (has(self.operations)
                         && size(self.operations) > 0) || !has(self.spaces) || size(self.spaces)
                         == 0'
-                  datadog:
-                    description: datadog is the seat's service account on Datadog.
-                    properties:
-                      enabled:
-                        description: |-
-                          enabled is whether the seat is on Datadog. False disables the service
-                          account and deletes its key; Datadog never erases a user, so its
-                          history keeps its author. Crewlet's `enabled`.
-                        type: boolean
-                      role:
-                        description: |-
-                          role is the Datadog role the account holds, by its id
-                          (GET /api/v2/roles): a managed role, such as Datadog Read Only Role,
-                          or a custom one. The engine checks it against the organization's
-                          roles on every pass, and reports one that no longer exists rather than
-                          falling back to another. Required while the seat is on. Crewlet's
-                          `role`.
-                        maxLength: 64
-                        minLength: 1
-                        pattern: ^[A-Za-z0-9][A-Za-z0-9-]*$
-                        type: string
-                    required:
-                    - enabled
-                    type: object
-                    x-kubernetes-validations:
-                    - fieldPath: .role
-                      message: 'a seat that is on Datadog needs the role its service
-                        account holds: give role, a role id as GET /api/v2/roles lists
-                        it'
-                      rule: '!self.enabled || has(self.role)'
                   digitalocean:
                     description: digitalocean is the seat's own personal access token
                       on DigitalOcean.
@@ -563,28 +553,6 @@ spec:
                         - Read
                         - Operate
                         - Administer
-                        type: string
-                    required:
-                    - enabled
-                    type: object
-                  expo:
-                    description: expo is the seat's own robot user on Expo.
-                    properties:
-                      enabled:
-                        description: |-
-                          enabled is whether the seat has its own Expo robot user. False clears
-                          its sealed token at once and asks a person to delete the robot at Expo.
-                          Crewlet's `enabled`.
-                        type: boolean
-                      level:
-                        description: |-
-                          level is the Expo role the robot must hold on the account. Unset is
-                          Viewer. Crewlet's `level`.
-                        enum:
-                        - Viewer
-                        - Runner
-                        - Developer
-                        - ReleaseManager
                         type: string
                     required:
                     - enabled
@@ -1087,6 +1055,144 @@ spec:
                         Ads agent given no ad account can reach nothing'
                       rule: '!self.enabled || (has(self.adAccounts) && size(self.adAccounts)
                         > 0)'
+                  modules:
+                    description: |-
+                      modules is the seat's part in the modules the company connected, by
+                      the connection's name.
+                    items:
+                      description: ModuleSeatIntegration is one agent's part in a
+                        connected module.
+                      properties:
+                        connection:
+                          description: |-
+                            connection is the connection's name: the Integration's
+                            module.connection, or its module.name where it gives none.
+                          maxLength: 40
+                          minLength: 1
+                          pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
+                          type: string
+                        enabled:
+                          description: enabled turns the agent on or off there.
+                          type: boolean
+                        level:
+                          description: |-
+                            level is what the agent may do there: one of the levels the module
+                            has. Unset is the module's first, which is the least.
+                          maxLength: 200
+                          minLength: 1
+                          type: string
+                        scope:
+                          description: |-
+                            scope is what the agent is narrowed to, where the module has a scope,
+                            such as the projects it may work on. Unset is what the module says an
+                            agent without one reaches.
+                          items:
+                            maxLength: 256
+                            minLength: 1
+                            type: string
+                          maxItems: 500
+                          type: array
+                          x-kubernetes-list-type: set
+                        settings:
+                          description: |-
+                            settings answer what the module asks about each agent. A secretKeyRef
+                            here is the agent's own credential: it is never in the company
+                            document. The operator hands it to the engine, which checks at the app
+                            whose it is before it keeps it, and the Seat says what the engine
+                            answered.
+                          items:
+                            description: |-
+                              ModuleSetting is the answer to one question of a module's form. The module
+                              says which there are and what each may hold: the engine's dry run refuses an
+                              answer that doesn't fit, at the object that gives it.
+                            properties:
+                              list:
+                                description: list answers a question for several texts.
+                                items:
+                                  maxLength: 512
+                                  minLength: 1
+                                  type: string
+                                maxItems: 200
+                                minItems: 1
+                                type: array
+                                x-kubernetes-list-type: set
+                              name:
+                                description: name is the setting's name, as the module's
+                                  form has it.
+                                maxLength: 40
+                                minLength: 1
+                                pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
+                                type: string
+                              seatRef:
+                                description: |-
+                                  seatRef answers a question for one of the company's agents with an
+                                  Agent Seat.
+                                properties:
+                                  name:
+                                    description: name is the metadata.name of the
+                                      referenced object.
+                                    maxLength: 253
+                                    minLength: 1
+                                    type: string
+                                required:
+                                - name
+                                type: object
+                              secretKeyRef:
+                                description: secretKeyRef answers a question for a
+                                  credential with a Secret key.
+                                properties:
+                                  key:
+                                    description: key is the key within the Secret's
+                                      data.
+                                    maxLength: 253
+                                    minLength: 1
+                                    pattern: ^[-._a-zA-Z0-9]+$
+                                    type: string
+                                  name:
+                                    description: name is the metadata.name of the
+                                      Secret.
+                                    maxLength: 253
+                                    minLength: 1
+                                    type: string
+                                required:
+                                - key
+                                - name
+                                type: object
+                              text:
+                                description: |-
+                                  text answers a question for words, an address or one of the module's
+                                  choices. A ${NAME} in it, or in list, keeps the object from being
+                                  applied: name a credential through secretKeyRef.
+                                maxLength: 4096
+                                minLength: 1
+                                type: string
+                              toggle:
+                                description: toggle answers a question that is on
+                                  or off.
+                                type: boolean
+                            required:
+                            - name
+                            type: object
+                            x-kubernetes-validations:
+                            - message: exactly one of text, toggle, list, seatRef
+                                or secretKeyRef must be set
+                              rule: '[has(self.text), has(self.toggle), has(self.list),
+                                has(self.seatRef), has(self.secretKeyRef)].filter(x,
+                                x).size() == 1'
+                          maxItems: 64
+                          type: array
+                          x-kubernetes-list-map-keys:
+                          - name
+                          x-kubernetes-list-type: map
+                      required:
+                      - connection
+                      - enabled
+                      type: object
+                    maxItems: 100
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - connection
+                    x-kubernetes-list-type: map
                   scaleway:
                     description: scaleway is the seat's own IAM application on Scaleway.
                     properties:
@@ -1380,15 +1486,14 @@ spec:
                   of slack-mcp-server, which no other seat may share. They are merged
                   over its unit's, per variable. One entry per server, keyed by its
                   name. A credential of a vendor the engine provisions for the company
-                  (GitLab under provisioning Engine, Datadog, Cloudflare,
-                  Expo, Scaleway, Google Cloud, an Atlassian organization) is never given here: the
-                  engine hands the seat's own to that vendor's server itself, and refuses
+                  (GitLab under provisioning Engine, Scaleway, Google Cloud,
+                  an Atlassian organization) is never given here: the engine hands the seat's own to that vendor's server itself, and refuses
                   one given here, which the engine's dry run reports as Invalid on the
                   Seat. A credential given here is the seat's alone: Crewlet refuses a
                   Secret key another seat or an Integration names too. An entry holds
                   values for a server that reaches the seat (the MCPServer's access) and
                   grants nothing: one for a server that does not reach it is refused the
-                  same way, unless the server is named github, gitlab, datadog,
+                  same way, unless the server is named github, gitlab,
                   atlassian, jira or confluence, which Crewlet reads itself. Crewlet's
                   `mcp_env`, a credential position.
                 items:
@@ -1818,8 +1923,6 @@ spec:
                                   enum:
                                   - Token
                                   - Email
-                                  - AppKey
-                                  - APIToken
                                   - SecretKey
                                   - AccessKey
                                   type: string
@@ -1828,9 +1931,6 @@ spec:
                                     the credential is of.
                                   enum:
                                   - GitLab
-                                  - Datadog
-                                  - Cloudflare
-                                  - Expo
                                   - DigitalOcean
                                   - Scaleway
                                   - Atlassian
@@ -1841,16 +1941,13 @@ spec:
                               type: object
                               x-kubernetes-validations:
                               - message: the engine mints a GitLab account's Token,
-                                  an Atlassian account's Token and Email, a Datadog
-                                  account's AppKey, a Cloudflare seat's APIToken,
-                                  a Scaleway seat's SecretKey and AccessKey, an Expo
-                                  robot's Token and a DigitalOcean seat's Token
-                                rule: 'self.vendor in [''GitLab'', ''Expo'', ''DigitalOcean'']
+                                  an Atlassian account's Token and Email, a Scaleway
+                                  seat's SecretKey and AccessKey and a DigitalOcean
+                                  seat's Token
+                                rule: 'self.vendor in [''GitLab'', ''DigitalOcean'']
                                   ? self.field == ''Token'' : self.vendor == ''Atlassian''
-                                  ? self.field in [''Token'', ''Email''] : self.vendor
-                                  == ''Datadog'' ? self.field == ''AppKey'' : self.vendor
-                                  == ''Cloudflare'' ? self.field == ''APIToken'' :
-                                  self.field in [''SecretKey'', ''AccessKey'']'
+                                  ? self.field in [''Token'', ''Email''] : self.field
+                                  in [''SecretKey'', ''AccessKey'']'
                             secretKeyRef:
                               description: secretKeyRef selects the Secret key that
                                 holds the value.
@@ -2412,7 +2509,8 @@ spec:
                   spec.paused asks). Ready is True, LeaseHeld, while an engine node holds
                   the seat's lease and runs it, naming the provider its executor runs on
                   and the pod it runs in; False while none does (Unplaced, or
-                  PoolNotFound).
+                  PoolNotFound). A Seat that gives a connected module a credential has
+                  SignedIn too: whether the engine took it.
                 items:
                   description: Condition contains details for one aspect of the current
                     state of this API Resource.
@@ -2497,6 +2595,68 @@ spec:
                         minLength: 1
                         type: string
                     type: object
+                  modules:
+                    description: |-
+                      modules is what became of the credentials the Seat gives each
+                      connected module.
+                    items:
+                      description: |-
+                        ModuleSeatStatus is the last answer the engine gave about the credentials a
+                        Seat gives one connected module.
+                      properties:
+                        askedAt:
+                          description: askedAt is when the engine answered.
+                          format: date-time
+                          type: string
+                        connection:
+                          description: connection is the connection's name.
+                          maxLength: 40
+                          minLength: 1
+                          type: string
+                        message:
+                          description: message is the engine's account of it.
+                          maxLength: 2048
+                          minLength: 1
+                          type: string
+                        observed:
+                          description: |-
+                            observed identifies the Secrets' versions that were handed over: a hash
+                            of their names, keys, UIDs and resource versions, and of no value.
+                          maxLength: 64
+                          minLength: 64
+                          pattern: ^[a-f0-9]{64}$
+                          type: string
+                        observedGeneration:
+                          description: observedGeneration is the Seat's metadata.generation
+                            then.
+                          format: int64
+                          minimum: 1
+                          type: integer
+                        reason:
+                          description: 'reason is why it did not: CredentialRefused
+                            or AppUnanswered.'
+                          maxLength: 64
+                          minLength: 1
+                          type: string
+                        storedAs:
+                          description: |-
+                            storedAs are the names the engine keeps the credentials under, once it
+                            took them.
+                          items:
+                            maxLength: 512
+                            minLength: 1
+                            type: string
+                          maxItems: 64
+                          type: array
+                          x-kubernetes-list-type: set
+                      required:
+                      - connection
+                      type: object
+                    maxItems: 100
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - connection
+                    x-kubernetes-list-type: map
                   slack:
                     description: slack is the Slack side of the seat.
                     minProperties: 1

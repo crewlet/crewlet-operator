@@ -67,25 +67,3 @@ roles:
   placement:
     labels:
       crewlet.ai/pool: data
-seat_access_migrated:
-- admob
-- adsense
-- app_store_connect
-- apple_ads
-- atlassian
-- aws
-- cloudflare
-- datadog
-- digitalocean
-- expo
-- github
-- gitlab
-- google_ads
-- google_analytics
-- google_cloud
-- google_play
-- meta_ads
-- scaleway
-- search_console
-- slack
-- ssh

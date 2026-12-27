@@ -29,14 +29,18 @@ import (
 // EngineClassReconciler writes an EngineClass's status: its Accepted
 // condition and observedGeneration. The class's schema checks each field on
 // its own; what it cannot check is whether the objects the class names in
-// other namespaces exist, which matters before any Company runs with the
-// class, since a Company would then fail on it in every tenant namespace at
-// once. So Accepted is False when
+// other namespaces exist, and what the values of its engine settings, which
+// the schema gives no type, hold. Both matter before any Company runs with
+// the class, since a Company would then fail on it in every tenant namespace
+// at once. So Accepted is False when
 //
 //   - a Secret the class references (a platform model provider's API key,
 //     the telemetry headers, a pod environment value) does not exist, or
 //     lacks the key referenced: SecretNotFound. Only names and keys are read
 //     into the condition, never a value;
+//   - an engine setting (spec.engine.settings) holds a ${NAME} reference:
+//     ReferenceNotAllowed. Whether the engine takes a value is its own to say,
+//     per Company (preflightGate);
 //   - the class routes through Gateways and the cluster has no Gateway API:
 //     GatewayAPINotInstalled;
 //   - a Gateway a route attaches to, named with its namespace, does not
@@ -81,7 +85,8 @@ func (r *EngineClassReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 	}
 	accepted := metav1.Condition{
 		Type: crewletaiv1alpha1.ConditionAccepted, Status: metav1.ConditionTrue, Reason: crewletaiv1alpha1.ReasonValid,
-		Message: "Every Secret and Gateway the class names exists.", ObservedGeneration: class.Generation,
+		Message:            "Every Secret and Gateway the class names exists, and no engine setting holds a reference.",
+		ObservedGeneration: class.Generation,
 	}
 	if len(findings) > 0 {
 		accepted.Status, accepted.Reason, accepted.Message = metav1.ConditionFalse, reason, bounded(sentences(findings))
@@ -168,6 +173,14 @@ func (r *EngineClassReconciler) check(ctx context.Context, class *crewletaiv1alp
 		}
 	}
 
+	holding, err := render.SettingReferences(class.Spec.Engine.Settings)
+	if err != nil {
+		return "", nil, err
+	}
+	if len(holding) > 0 {
+		found(crewletaiv1alpha1.ReasonReferenceNotAllowed, settingReferencesFinding(holding))
+	}
+
 	parents := gatewayParents(class)
 	if len(parents) > 0 && !r.GatewayAPI {
 		found(crewletaiv1alpha1.ReasonGatewayAPINotInstalled,
@@ -190,6 +203,13 @@ func (r *EngineClassReconciler) check(ctx context.Context, class *crewletaiv1alp
 		}
 	}
 	return reason, findings, nil
+}
+
+// settingReferencesFinding says which of a class's engine settings hold a
+// ${NAME} reference.
+func settingReferencesFinding(names []string) string {
+	return fmt.Sprintf("the engine settings (spec.engine.settings) hold a ${NAME} reference in %s, which the engine would "+
+		"expand from its pod's environment: give the value itself", strings.Join(names, ", "))
 }
 
 // gatewayGVK is the kind the class's routes attach to, read as metadata.

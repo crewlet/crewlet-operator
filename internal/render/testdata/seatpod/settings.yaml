@@ -1,0 +1,53 @@
+api:
+  host: 0.0.0.0
+  port: 8080
+artifacts:
+  limits:
+    artifacts: 1000
+    company_bytes: 2147483648
+    data_bytes: 1073741824
+    data_store_bytes: 67108864
+    pending_bytes: 134217728
+  render:
+    browser_url: http://chromium.tools.svc:9222
+coordination:
+  type: embedded-kv
+logging:
+  format: json
+  level: debug
+node:
+  id: ${CREWLET_NODE_ID}
+  labels:
+    crewlet.ai/pool: general
+  managed_by: crewlet-operator
+  max_concurrent: 4
+  roles:
+  - seats
+retention:
+  backup_owner: platform-oncall
+secrets:
+  active_key_id: k1
+  keys:
+  - id: k1
+    material: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+store:
+  busy_timeout_seconds: 7.5
+  max_open_conns: 16
+  objects:
+    backend: nats
+    nats_max_bytes: 4294967296
+  path: /var/lib/crewlet/store/crewlet.db
+  scratch: true
+stream:
+  debug: true
+  leaf:
+    urls:
+    - nats-leaf://nimbus-data-0.nimbus-data.tenant-nimbus.svc:7422
+  replicas: 1
+  tracker_retention:
+    backup_floor: operator
+    backup_max_age: 48h
+    min_age: 240h
+    rejoin_window: 1h
+    snapshot_interval: 2h
+  type: embedded

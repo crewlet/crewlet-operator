@@ -98,14 +98,14 @@ spec:                       # MCPServer linear
   reaches gets a process of its own, and no other seat does. A box a seat's
   `spec.sandbox.mcpServerRefs` lists is given the server only where it
   reaches the seat.
-- **A Seat's or a Unit's `spec.mcp` holds values and grants nothing.** An
-  entry for a server that does not reach the Seat, or that reaches none of
-  the Unit's own agent seats, is refused, and so is a `mcpServerRefs` entry
-  for one: a change to a grant fails the change that would leave an entry
-  that reads like one, so the entry goes, or the grant takes the seat in, in
-  the same change. A server turned off is held to the same rule. An entry for
-  a server named `github`, `gitlab`, `datadog`, `atlassian`, `jira` or
-  `confluence` is the engine's to read as well and is not held to it.
+- **A Seat's or a Unit's `spec.mcp` holds values and grants nothing.** An entry
+  for a server that does not reach the Seat, or that reaches none of the Unit's
+  own agent seats, is refused, and so is a `mcpServerRefs` entry for one: a
+  change to a grant fails the change that would leave an entry that reads like
+  one, so the entry goes, or the grant takes the seat in, in the same change. A
+  server turned off is held to the same rule. An entry for a server named
+  `github`, `gitlab`, `atlassian`, `jira` or `confluence` is the engine's to
+  read as well and is not held to it.
 - **A server reading a vendor's per-seat credential is granted by the
   integration instead**: the agent seats on at it
   (`spec.integrations.<vendor>.enabled` on the Seat, Jira's or Confluence's
@@ -122,7 +122,7 @@ holds it:
 | `access` beside `seatCredentials`; a Seat both in `seatRefs` and in `exceptSeatRefs`; a name listed twice | the API server, when the MCPServer is applied | the apply's error |
 | `access` naming a Unit or a Seat that does not exist, or a Human seat, which includes removing a Seat or a Unit a grant still names | the operator, which holds the company's document, as Crewlet refuses it | `ResolvedRefs=False`, `RefNotFound` or `HumanSeat`, on the MCPServer |
 | `access` on a server the engine recognises as reading a vendor's per-seat credential, which declares no `seatCredentials` | the engine's dry run | `Applied=False Invalid` on the MCPServer |
-| a remote server the engine recognises by its address (GitHub's, Linear's or Datadog's, among others) whose required header nothing sends: not its `headers`, not its integration, and not the `spec.mcp` of any agent seat it reaches. One signed in to with OAuth, and a `Stdio` server, are not judged | the engine's dry run | `Applied=False Invalid` on the MCPServer |
+| a remote server the engine recognises by its address (GitHub's or Linear's, among others) whose required header nothing sends: not its `headers`, not its integration, and not the `spec.mcp` of any agent seat it reaches. One signed in to with OAuth, and a `Stdio` server, are not judged | the engine's dry run | `Applied=False Invalid` on the MCPServer |
 | a Seat's `spec.mcp` or `mcpServerRefs` entry for a server that does not reach it, or a Unit's `spec.mcp` entry for one that reaches none of its own agent seats | the engine's dry run | `Applied=False Invalid` on the Seat or the Unit |
 
 So take a Seat or a Unit out of every grant before deleting it: until then
@@ -863,9 +863,6 @@ Crewlet looks for it.
 | Slack | [`slack-mcp-server`](https://www.npmjs.com/package/slack-mcp-server), from npm | none: a Go binary | `/usr/local/bin/slack-mcp-server` |
 | GitLab | [`glab`](https://gitlab.com/gitlab-org/cli), GitLab's CLI, as `glab mcp serve` | none: a Go binary | `/usr/local/bin/glab` |
 | GitHub | GitHub's remote server, `https://api.githubcopilot.com/mcp/` | none: `transport: HTTP` | nothing |
-| Datadog | none named ([below](#datadog)) | — | — |
-| Cloudflare | Cloudflare's remote server, `https://mcp.cloudflare.com/mcp` | none: `transport: HTTP` | nothing |
-| Expo | none: an agent uses Expo through the EAS CLI in its executor runs ([Expo](integrations.md#expo)) | none | the EAS CLI, in the seat's box |
 | DigitalOcean | DigitalOcean's remote MCP router, `https://mcp.digitalocean.com/mcp`, and doctl in its executor runs ([DigitalOcean](integrations.md#digitalocean)) | none: `transport: HTTP` | doctl, in the seat's box |
 | Scaleway | [`scw`](https://github.com/scaleway/scaleway-cli), Scaleway's CLI, as `scw mcp server serve` | none: a Go binary | `/usr/local/bin/scw` |
 | AWS | AWS's MCP Server, `https://aws-mcp.<region>.api.aws/mcp`, and the AWS CLI in its executor runs ([AWS](integrations.md#aws)) | none: `transport: HTTP` | the AWS CLI v2, in the seat's box |
@@ -880,17 +877,16 @@ Crewlet looks for it.
 | Search Console | none: the engine's own tools ([Search Console](integrations.md#search-console)) | none | nothing |
 | Google Play | none: the engine's own tools ([Google Play](integrations.md#google-play)) | none | nothing |
 
-The servers below write their settings out as values
-([Settings and credentials](#settings-and-credentials)). Each seat's own
-credential reaches its instance of a server one of two ways, as
-[Connecting Integrations](integrations.md) shows for each vendor: where the
-engine provisions the vendor (GitLab under `provisioning: Engine`,
-Datadog, Cloudflare, Scaleway, Google Cloud, an Atlassian
-organization) the engine hands the server the credential it minted or issued
-for the seat, and the Seat names none; everywhere else the seat gives its own
-Secret in its `spec.mcp`. AWS's server is the exception to both: the engine
-signs each request to it with the seat's own session and hands it no
-credential at all ([AWS](#aws)).
+The servers below write their settings out as values ([Settings and
+credentials](#settings-and-credentials)). Each seat's own credential reaches
+its instance of a server one of two ways, as [Connecting
+Integrations](integrations.md) shows for each vendor: where the engine
+provisions the vendor (GitLab under `provisioning: Engine`,
+Scaleway, Google Cloud, an Atlassian organization) the engine hands the server
+the credential it minted or issued for the seat, and the Seat names none;
+everywhere else the seat gives its own Secret in its `spec.mcp`. AWS's server
+is the exception to both: the engine signs each request to it with the seat's
+own session and hands it no credential at all ([AWS](#aws)).
 
 The engine knows which variable or header each server below reads a seat's
 credential under, by its command or its address. A per-seat server it does
@@ -906,16 +902,15 @@ spec:                       # MCPServer atlassian
     - {kind: Atlassian, field: Email, key: JIRA_USERNAME}
 ```
 
-Each entry names the integration (`Atlassian`, `Cloudflare`, `Datadog`,
-`DigitalOcean`, `Expo`, `GitHub`, `GitLab`, `GoogleCloud`, `Scaleway` or
-`Slack`), for Atlassian which of the account's two credentials (`Token` or
-`Email`) and for Scaleway which of its key's (`SecretKey` or `AccessKey`), the
-variable (Stdio) or
-header (HTTP) the server reads it under, and an optional `prefix` such as
-`"Bearer "`. It names no credential: the engine gives each seat's instance
-that seat's own. A shared server acts as no seat and takes none. Such a server, declared or
-recognised, reaches the agent seats on at its integration and takes no
-`access` ([Choosing which agents get a server](#choosing-which-agents-get-a-server)).
+Each entry names the integration (`Atlassian`, `DigitalOcean`,
+`GitHub`, `GitLab`, `GoogleCloud`, `Scaleway` or `Slack`), for Atlassian which
+of the account's two credentials (`Token` or `Email`) and for Scaleway which of
+its key's (`SecretKey` or `AccessKey`), the variable (Stdio) or header (HTTP)
+the server reads it under, and an optional `prefix` such as `"Bearer "`. It
+names no credential: the engine gives each seat's instance that seat's own. A
+shared server acts as no seat and takes none. Such a server, declared or
+recognised, reaches the agent seats on at its integration and takes no `access`
+([Choosing which agents get a server](#choosing-which-agents-get-a-server)).
 
 ### Jira and Confluence
 
@@ -1118,39 +1113,6 @@ instance an `Authorization` header with the installation token it issues for
 the seat's own GitHub App, narrowed to the seat's `permissions` and `repos`
 ([Slack and GitHub](integrations.md#slack-and-github); Crewlet's
 [GitHub](https://github.com/crewlet/crewlet/blob/main/docs/integrations/github.md#mcp-tools)).
-
-### Datadog
-
-Crewlet names no Datadog tool server. The engine hands each seat's instance
-of the per-seat `MCPServer` named `datadog` the application key it minted
-for the seat, as `DD_APPLICATION_KEY` ([Datadog](integrations.md#datadog)),
-and the organization's API key from the Datadog Integration's provisioning
-API key, as `DD_API_KEY`: Datadog's remote server
-(`https://mcp.datadoghq.com/v1/mcp` on US1, over `transport: HTTP`) reads
-both as headers and refuses either alone. A `DD_API_KEY` header the server
-sets itself is sent instead. Name the server `datadog`, give it
-`shared: false`, and, for a stdio server, install it in the image as above.
-
-### Cloudflare
-
-```yaml
-apiVersion: crewlet.ai/v1alpha1
-kind: MCPServer
-metadata:
-  name: cloudflare
-spec:
-  companyRef: {name: acme}
-  transport: HTTP
-  shared: false
-  url: https://mcp.cloudflare.com/mcp
-```
-
-A remote server: nothing goes into the image. The engine recognises it by its
-address and sends each seat's instance an `Authorization: Bearer` header with
-the account API token it minted for the seat, at the seat's level
-([Cloudflare](integrations.md#cloudflare)). The server has no read-only mode
-of its own, so what an agent can do is what its token's permissions allow,
-and it refuses a token with an IP address filter, which the engine never sets.
 
 ### Scaleway
 

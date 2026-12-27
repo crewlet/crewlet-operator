@@ -19,13 +19,9 @@ import (
 var typedKeys = []string{
 	"name", "mission", "vision", "policies", "timezone", "tracker", "knowledge", "inbox", "atlas", "diagnostics", "chat",
 	"token_budget",
-	"assistant", keyProviders, keyIntegrations, "mcp_registry", keyMCPServers, keyRoles, keyUnits,
-	keySeatAccessMigrated, "sign_in",
+	"assistant", keyProviders, keyIntegrations, keyModules, "mcp_registry", keyMCPServers, keyRoles, keyUnits,
+	"sign_in",
 }
-
-// keySeatAccessMigrated is the document's list of the integration kinds whose
-// per-seat access its seats' blocks state (seatAccessKinds).
-const keySeatAccessMigrated = "seat_access_migrated"
 
 // identityKeys are the keys that name an element of a list of mappings in a
 // company document: a role's handle, a unit's id, a tool server's or a setup
@@ -163,6 +159,8 @@ const (
 	keyMCPEnv  = "mcp_env"
 	keyEnv     = "env"
 	keyHeaders = "headers"
+	// keySettings holds the answers to a connected module's form.
+	keySettings = "settings"
 )
 
 // redacted is what the engine serves in place of a value it holds at a
@@ -174,16 +172,27 @@ const redacted = "__redacted__"
 // which the engine serves as it holds it.
 var wholeReference = regexp.MustCompile(`^\$\{[A-Za-z_][A-Za-z0-9_]*\}$`)
 
+// WholeReference reports whether value is one ${VAR} reference and nothing
+// else, which the engine takes for a pointer into its secret store wherever it
+// takes a credential.
+func WholeReference(value string) bool {
+	return wholeReference.MatchString(strings.TrimSpace(value))
+}
+
 // settingServedRedacted reports whether p is where the render writes a tool
 // server's setting out as a literal while the engine holds every value there
 // as a credential, and serves one redacted: a value of a tool server's env or
-// headers, or of a role's or a unit's mcp_env.
+// headers, or of a role's or a unit's mcp_env. So does the answer to a
+// connected module's form, on a node that has not read the module yet and so
+// can't tell which of its answers is a credential.
 func settingServedRedacted(p Path) bool {
 	n := len(p)
 	switch {
 	case n >= 3 && p[n-3] == keyMCPEnv:
 		return true
 	case n == 4 && p[0] == keyMCPServers && (p[2] == keyEnv || p[2] == keyHeaders):
+		return true
+	case n >= 4 && p[0] == keyIntegrations && p[2] == keySettings:
 		return true
 	}
 	return false

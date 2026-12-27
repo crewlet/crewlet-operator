@@ -244,6 +244,11 @@ an annotation written to a Secret restarts nothing. A Secret the Company's own
 `runtime.env` references is read the same way, but the operator does not
 watch it: restart the pod after changing one.
 
+Where the class gives engine settings, the template also carries
+`crewlet.ai/engine-settings-hash`, the hash of those the pod starts with: the
+engine image judges others before a pod starts with them ([Changes, versions and
+suspension](#changes-versions-and-suspension)).
+
 ### Out of a service mesh's capture
 
 A seat pod dials two leaf links to a data pod's port 7422, the data link its
@@ -460,8 +465,10 @@ Crewlet keeps it for its conversation's next turn (below).
   that continues a session streams it from the object store into its box,
   and spools none of it. A class's `scratchSizeLimit` holds those rooms above
   what its tool servers and runs write there: the 10Gi default with plenty
-  to spare, and the 1361Mi minimum beside the files of a few small processes,
-  not a tool server's packages. Neither counts the temporary database and
+  to spare, and the 1425Mi minimum beside a seat pod's [copy of its
+  log](https://github.com/crewlet/crewlet/blob/main/docs/guides/fleet.md#what-a-node-logged),
+  64 MiB at most, and the files of a few small processes, not a tool server's
+  packages. Neither counts the temporary database and
   sort spill a data pod's store writes in `/tmp` as it copies itself for a
   snapshot or a backup, which grow with the store: give a class whose data
   pods hold a large store room for them.
@@ -633,6 +640,24 @@ a relative path, which is resolved against `/var/lib/crewlet/store` on the
 data volume. The API holds each field to Crewlet's bounds, an `idleSeconds`
 no longer than `sessionSeconds` (each read at its default when unset), and
 `recognizerDir` to 4096 bytes.
+
+### The modules on offer
+
+A company's Integrations page offers modules from a signed list, the store,
+which the data pod reads from a container registry over https
+([Crewlet's Modules](https://github.com/crewlet/crewlet/blob/main/docs/getting-started/configuration.md#modules)).
+The class's `spec.modules.store` names where, for every company of the class,
+rendered as the data pod's `modules.store`:
+
+| `store` | What is offered |
+|---|---|
+| unset | Crewlet's own list, `ghcr.io/crewlet/integrations/store` |
+| an address, `registry.example.com/platform/modules` | your copy of it, which keeps its signature |
+| `none` | no list: a module is installed by its address or as a file |
+
+The engine reads it only at start, so a change restarts each company's data
+pod. What a company installed is in its own document and in its object store,
+and needs neither the list nor a registry.
 
 ---
 
@@ -952,30 +977,33 @@ moving forward, or tags its copies with versions
 `spec.runtime.version` on a class without `allowVersionOverride` is refused
 the same way, with `VersionOverrideNotAllowed`.
 
-A class with `engine.preflight: Required` moves a running company to another
-image only once that image has accepted its configuration. Before anything of
-the data pod changes, the operator runs the new image as a Job,
-`<company>-preflight-<hash>`, named after the image and the new
-`crewlet.yaml`, which runs `crewlet validate` on the `crewlet.yaml` the moved
-pod would read and on the company document the engine runs (its redacted
-copy, read from the engine's API once, when the Job starts). Both are in the
-Secret `<company>-preflight`, whose `crewlet.yaml` is what the bootstrap
-Secret beside it will hold. `crewlet validate` reads no environment and dials
-nothing, so the Job runs as the engine's ServiceAccount with no token, on
-the class's nodes, with no environment, and the NetworkPolicy
+A running company moves to other engine settings (`spec.engine.settings`,
+[Engine Settings](../reference/engine-settings.md)) only once its engine image
+has accepted the `crewlet.yaml` they make, and, under a class with
+`engine.preflight: Required`, to another image only once that image has accepted
+its configuration. Before anything of the data pod changes, the operator runs
+the image the pod is to run as a Job, `<company>-preflight-<hash>`, named after
+the image and the new `crewlet.yaml`, which runs `crewlet validate -offline` on the
+`crewlet.yaml` the pod would read and on the company document the engine runs
+(its redacted copy, read from the engine's API once, when the Job starts). Both
+are in the Secret `<company>-preflight`, whose `crewlet.yaml` is what the
+bootstrap Secret beside it will hold. `crewlet validate -offline` reads no
+environment and dials nothing: it checks everything but the company's modules,
+which come from a registry. So the Job runs as the engine's ServiceAccount with no token,
+on the class's nodes, with no environment, and the NetworkPolicy
 `<company>-preflight` admits no connection to or from its pod. Meanwhile
-`RuntimeReady` is `False` with the reason `PreflightRunning`, and the data
-pod, its template and its bootstrap Secret stay exactly as they are, so the
-running engine never restarts onto a `crewlet.yaml` written for the new
-image. A refusal, a non-zero exit of `crewlet validate`, reports
-`PreflightFailed` with what the image said, and holds the pod until the
-configuration or the image changes, which runs a new Job and deletes the old
-ones. A Job that ends without a verdict (it ran out of time, or its pod was
-taken away) runs again. A pass rolls the pod, and once no move waits the
-operator deletes the Jobs, the Secret and the policy. An engine that cannot
-be reached, or runs no document yet, has its `crewlet.yaml` validated alone,
-so that an engine that is down never keeps the image that would fix it. A
-company's first start has no image to keep and is not held.
+`RuntimeReady` is `False` with the reason `PreflightRunning`, and the data pod,
+its template and its bootstrap Secret stay exactly as they are, so the running
+engine never restarts onto a `crewlet.yaml` that has not been judged. A refusal,
+a non-zero exit of `crewlet validate`, reports `PreflightFailed` with what the
+image said, and holds the pod until the settings, the configuration or the image
+changes, which runs a new Job and deletes the old ones. A Job that ends without
+a verdict (it ran out of time, or its pod was taken away) runs again. A pass
+rolls the pod, and once no move waits the operator deletes the Jobs, the Secret
+and the policy. An engine that cannot be reached, or runs no document yet, has
+its `crewlet.yaml` validated alone, so that an engine that is down never keeps
+the image that would fix it. A company's first start has no pod to keep and is
+not held.
 
 `spec.suspend: true` scales the StatefulSet to zero and keeps the volume claim
 (the StatefulSet's retention policy keeps claims on scale-down whatever
@@ -1000,7 +1028,8 @@ class references, or the Company's founder seed Secret or one of its keys,
 that is missing (`SecretNotFound`), a founder seed the engine would refuse
 or never admit (`FounderSeedInvalid`), an object-store key of
 the Company's that holds a `${NAME}` reference Crewlet would replace from the
-pod's environment (`ObjectCredentialsInvalid`), or a class that lets
+pod's environment (`ObjectCredentialsInvalid`), an engine setting of the class
+that holds one (`ReferenceNotAllowed`), or a class that lets
 people sign in with a password alone at an address Crewlet does not read as
 loopback without acknowledging it (`InsecureSignInNotAcknowledged`; Crewlet
 refuses to start so, [Two-step

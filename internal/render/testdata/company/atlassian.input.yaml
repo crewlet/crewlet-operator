@@ -2,9 +2,8 @@
 # knowledge base, both on sites the engine discovers through the
 # organization, where it creates the account of each agent seat that is on
 # Jira or Confluence and mints the token its own tools sign in with.
-# Datadog alerts that name no seat are dismissed. The triage agent holds a
-# Jira project role, a Confluence space role and a Datadog role, each by the
-# id the vendor lists it under. Its founder is a person, tied to her
+# The triage agent holds a Jira project role and a Confluence space role, each
+# by the id the vendor lists it under. Its founder is a person, tied to her
 # Atlassian Cloud account id.
 apiVersion: crewlet.ai/v1alpha1
 kind: Company
@@ -101,38 +100,13 @@ spec:
       key: webhookToken
 ---
 apiVersion: crewlet.ai/v1alpha1
-kind: Integration
-metadata:
-  name: datadog
-spec:
-  companyRef:
-    name: helix
-  provisioning: Engine
-  datadog:
-    webhookTokenSecretRef:
-      name: datadog
-      key: webhookToken
-    routeTo:
-      dismiss: true
-    site: US5
-    apiKeySecretRef:
-      name: datadog
-      key: apiKey
-    appKeySecretRef:
-      name: datadog
-      key: appKey
-    emailDomain: agents.helix.example
-    webhookName: helix
-    handleTag: owner
----
-apiVersion: crewlet.ai/v1alpha1
 kind: Seat
 metadata:
   name: triage
 spec:
   companyRef:
     name: helix
-  goal: Triage the issues and the alerts nobody owns yet.
+  goal: Triage the issues nobody owns yet.
   project: OPS
   space: OPS
   integrations:
@@ -144,9 +118,6 @@ spec:
       enabled: true
       spaceRole: 8f3b6c1e-2d4a-4e5f-9a0b-1c2d3e4f5a6b
       spaces: [OPS]
-    datadog:
-      enabled: true
-      role: 4f0e2b3c-1a2b-11ef-9c2b-da7ad0900002
 ---
 apiVersion: crewlet.ai/v1alpha1
 kind: Seat

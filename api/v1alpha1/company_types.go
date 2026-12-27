@@ -184,6 +184,15 @@ type CompanySignInSettings struct {
 	// +kubebuilder:validation:Maximum=86400
 	StepUpSeconds int32 `json:"stepUpSeconds,omitempty"`
 
+	// issuerGraceSeconds is how long a session opened through the class's
+	// OpenID Connect issuer goes on while the issuer does not confirm it, past
+	// the hour in which it is asked, from none (0) to a day (86400). Unset is
+	// 4 hours. Crewlet's `sign_in.issuer_grace_seconds`.
+	// +optional
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=86400
+	IssuerGraceSeconds *int32 `json:"issuerGraceSeconds,omitempty"`
+
 	// oidcClientID is this company's client at the OpenID Connect issuer its
 	// class names (EngineClass spec.signIn.oidcIssuer): a public client with
 	// no secret, whose one redirect URI is the company's
@@ -1460,6 +1469,16 @@ type CompanySpec struct {
 	// +optional
 	Integrations CompanyIntegrationSettings `json:"integrations,omitzero"`
 
+	// modules are the integrations the company installs beside Crewlet's
+	// own. The engine fetches each package, holds it to its digest and keeps
+	// it; one it can't have refuses the change. An Integration with a module
+	// member connects one.
+	// +optional
+	// +listType=map
+	// +listMapKey=name
+	// +kubebuilder:validation:MaxItems=100
+	Modules []CompanyModule `json:"modules,omitempty"`
+
 	// mcpRegistry is the community MCP registry Crewlet's Settings › MCP &
 	// tools searches beside its curated catalogue when somebody adds a tool
 	// server. Unset, there is no community search. Crewlet's `mcp_registry`.
@@ -1476,13 +1495,11 @@ type CompanySpec struct {
 	//
 	// It may not set what another field or object of this API owns: name,
 	// mission, vision, policies, timezone, tracker, knowledge, inbox, atlas, diagnostics, chat,
-	// token_budget, assistant, providers, integrations, mcp_registry,
-	// mcp_servers, roles, units or seat_access_migrated, which the operator
-	// writes with every integration kind so the engine acts on each Seat's
-	// spec.integrations. Every position Crewlet holds a credential in lives
-	// under one of those keys or under code, below, so engineConfig can never
-	// carry a credential: the API server refuses a Company whose engineConfig
-	// names one of them, before anything is stored.
+	// token_budget, assistant, providers, integrations, modules, mcp_registry,
+	// mcp_servers, roles or units. Every position Crewlet holds a credential
+	// in lives under one of those keys or under code, below, so engineConfig
+	// can never carry a credential: the API server refuses a Company whose
+	// engineConfig names one of them, before anything is stored.
 	//
 	// Nor may it set code, Gitlet's block. Gitlet, the engine's own git host,
 	// keeps the company's git repositories in the engine, and v1alpha1 does
@@ -1492,12 +1509,18 @@ type CompanySpec struct {
 	// clone or push. The block also holds credentials: a repository's import
 	// and mirror credentials (code.repos[].import, mirror_from and mirror_to)
 	// and the secrets its checks are given (code.checks.env).
+	//
+	// Nor may it set email, agents' email: an address for every agent, at a
+	// mail server inside the engine. The operator can't run it yet: other mail
+	// servers reach that one at port 25 of a public address, which nothing the
+	// operator makes for a company has.
 	// +optional
 	// +listType=map
 	// +listMapKey=name
 	// +kubebuilder:validation:MaxItems=64
-	// +kubebuilder:validation:XValidation:rule="self.all(e, !(e.name in ['name', 'mission', 'vision', 'policies', 'timezone', 'tracker', 'knowledge', 'inbox', 'atlas', 'diagnostics', 'chat', 'token_budget', 'assistant', 'providers', 'integrations', 'mcp_registry', 'mcp_servers', 'roles', 'units', 'seat_access_migrated', 'sign_in']))",message="engineConfig may not set name, mission, vision, policies, timezone, tracker, knowledge, inbox, atlas, diagnostics, chat, token_budget, assistant, providers, integrations, mcp_registry, mcp_servers, roles, units, seat_access_migrated or sign_in: those are fields and objects of this API, among them every block that holds a credential"
+	// +kubebuilder:validation:XValidation:rule="self.all(e, !(e.name in ['name', 'mission', 'vision', 'policies', 'timezone', 'tracker', 'knowledge', 'inbox', 'atlas', 'diagnostics', 'chat', 'token_budget', 'assistant', 'providers', 'integrations', 'modules', 'mcp_registry', 'mcp_servers', 'roles', 'units', 'sign_in']))",message="engineConfig may not set name, mission, vision, policies, timezone, tracker, knowledge, inbox, atlas, diagnostics, chat, token_budget, assistant, providers, integrations, modules, mcp_registry, mcp_servers, roles, units or sign_in: those are fields and objects of this API, among them every block that holds a credential"
 	// +kubebuilder:validation:XValidation:rule="self.all(e, e.name != 'code')",message="engineConfig may not set code: Gitlet, the engine's own git host, is not offered in v1alpha1, since no pod the operator runs has the gitlet role or the cache that serves a company's repositories, which nothing could clone or push, and its block holds credentials; remove the entry"
+	// +kubebuilder:validation:XValidation:rule="self.all(e, e.name != 'email')",message="engineConfig may not set email: the operator can't run agents' email yet, since nothing it makes for a company takes mail from other mail servers; remove the entry"
 	EngineConfig []EngineConfigEntry `json:"engineConfig,omitempty"`
 
 	// config is how the operator manages the company's document.

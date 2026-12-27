@@ -1260,8 +1260,8 @@ func TestEngineClassSeatPools(t *testing.T) {
 			mutate: pools(v1.SeatPoolSettings{Policy: v1.SeatPoolsAllowed, AllowPerSeat: new(true)}),
 			want:   msgPoolsCapped,
 		},
-		{name: "a scratch limit of 1361Mi is accepted", mutate: scratch("1361Mi")},
-		{name: "a scratch limit under 1361Mi is refused", mutate: scratch("1360Mi"), want: msgScratchFloor},
+		{name: "a scratch limit of 1425Mi is accepted", mutate: scratch("1425Mi")},
+		{name: "a scratch limit under 1425Mi is refused", mutate: scratch("1424Mi"), want: msgScratchFloor},
 		{
 			name: "a grace period under 30 seconds is refused",
 			mutate: pools(v1.SeatPoolSettings{
@@ -1302,7 +1302,7 @@ func TestEngineClassSandboxes(t *testing.T) {
 }
 
 // TestEngineClassDataScratch holds the limit on a data pod's scratch volume,
-// its /tmp and HOME, to the 1361Mi the engine's session rooms and the
+// its /tmp and HOME, to the 1425Mi the engine's session rooms and the
 // processes it runs there need at the least, in binary and decimal units
 // alike, with the data pods' own message rather than a seat pod's.
 func TestEngineClassDataScratch(t *testing.T) {
@@ -1310,11 +1310,11 @@ func TestEngineClassDataScratch(t *testing.T) {
 		return func(c *v1.EngineClass) { c.Spec.Data.ScratchSizeLimit = new(resource.MustParse(size)) }
 	}
 	runCreateCases(t, engineClass, []createCase[*v1.EngineClass]{
-		{name: "a data pod's limit of 1361Mi is accepted", mutate: data("1361Mi")},
-		{name: "a data pod's limit of 1361Mi in bytes is accepted", mutate: data("1427111936")},
+		{name: "a data pod's limit of 1425Mi is accepted", mutate: data("1425Mi")},
+		{name: "a data pod's limit of 1425Mi in bytes is accepted", mutate: data("1494220800")},
 		{name: "a data pod's limit of 100Gi is accepted", mutate: data("100Gi")},
-		{name: "a data pod's limit under 1361Mi is refused", mutate: data("1360Mi"), want: msgDataScratchFloor},
-		{name: "a data pod's limit of 1361M, under 1361Mi, is refused", mutate: data("1361M"), want: msgDataScratchFloor},
+		{name: "a data pod's limit under 1425Mi is refused", mutate: data("1424Mi"), want: msgDataScratchFloor},
+		{name: "a data pod's limit of 1425M, under 1425Mi, is refused", mutate: data("1425M"), want: msgDataScratchFloor},
 		{name: "a data pod's limit of zero is refused", mutate: data("0"), want: msgDataScratchFloor},
 	})
 }
@@ -1760,7 +1760,7 @@ func TestEngineClassSignIn(t *testing.T) {
 			name: "limits inside Crewlet's ranges are accepted",
 			mutate: signIn(v1.SignInSettings{
 				MinPasswordLength: 16, MaxSessionLifetimeSeconds: 604800,
-				MaxIdleTimeoutSeconds: 3600, MaxStepUpSeconds: 900,
+				MaxIdleTimeoutSeconds: 3600, MaxStepUpSeconds: 900, MaxIssuerGraceSeconds: new(int32(0)),
 			}),
 		},
 		{
@@ -1782,6 +1782,11 @@ func TestEngineClassSignIn(t *testing.T) {
 			name:   "a longest step-up under five minutes is refused",
 			mutate: signIn(v1.SignInSettings{MaxStepUpSeconds: 299}),
 			want:   "spec.signIn.maxStepUpSeconds in body should be greater than or equal to 300",
+		},
+		{
+			name:   "a longest grace past a day is refused",
+			mutate: signIn(v1.SignInSettings{MaxIssuerGraceSeconds: new(int32(86401))}),
+			want:   "spec.signIn.maxIssuerGraceSeconds in body should be less than or equal to 86400",
 		},
 		{
 			name:   "Crewlet's own spelling is refused",
@@ -2144,7 +2149,7 @@ func TestEngineClassOperate(t *testing.T) {
 		{name: "a block with host bits set is refused", mutate: operate("10.0.0.7/8"), want: msgSources},
 		{name: "every IPv4 address is refused", mutate: operate("0.0.0.0/0"), want: msgSources},
 		{name: "every IPv6 address is refused", mutate: operate("::/0"), want: msgSources},
-		{name: "a repeated block is refused", mutate: operate("10.244.0.0/16", "10.244.0.0/16"), want: "Duplicate value"},
+		{name: "a repeated block is refused", mutate: operate("10.244.0.0/16", "10.244.0.0/16"), want: msgDuplicate},
 		{
 			name:   "a grant beside a Gateway API route without trusted proxies is refused",
 			mutate: routed(gatewayAPI, nil),

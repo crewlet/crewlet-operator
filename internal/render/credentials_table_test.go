@@ -89,6 +89,7 @@ const (
 	perVariable  = "one `SecretKeyReference` per variable"
 	perHeader    = "one `SecretKeyReference` per header"
 	perEnvOrHead = "one `SecretKeyReference` per variable or header"
+	perSetting   = "one `SecretKeyReference` per setting"
 	oneKey       = "`SecretKeyReference`"
 	// provisioned is a seat's credential the engine mints into its own
 	// store, which no Secret holds.
@@ -218,21 +219,6 @@ var credentialPositions = []credentialPosition{
 	{Tier: tierCompany, Path: "integrations.confluence.webhook_token", Sources: []credentialSource{
 		{Field: "Integration.spec.confluence.webhookTokenSecretRef", Reference: oneKey},
 	}},
-	{Tier: tierCompany, Path: "integrations.datadog.webhook_token", Sources: []credentialSource{
-		{Field: "Integration.spec.datadog.webhookTokenSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.datadog.provisioning.api_key", Sources: []credentialSource{
-		{Field: "Integration.spec.datadog.apiKeySecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.datadog.provisioning.app_key", Sources: []credentialSource{
-		{Field: "Integration.spec.datadog.appKeySecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.cloudflare.provisioning.api_token", Sources: []credentialSource{
-		{Field: "Integration.spec.cloudflare.apiTokenSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.expo.atlas.token", Sources: []credentialSource{
-		{Field: "Integration.spec.expo.atlasTokenSecretRef", Reference: oneKey},
-	}},
 	{Tier: tierCompany, Path: "integrations.digitalocean.atlas.token", Sources: []credentialSource{
 		{Field: "Integration.spec.digitalocean.atlasTokenSecretRef", Reference: oneKey},
 	}},
@@ -259,6 +245,9 @@ var credentialPositions = []credentialPosition{
 	}},
 	{Tier: tierCompany, Path: "integrations.google_play.oauth.client_secret", Sources: []credentialSource{
 		{Field: "Integration.spec.googlePlay.oauth.clientSecretRef", Reference: oneKey},
+	}},
+	{Tier: tierCompany, Path: "integrations.*.settings.*", Sources: []credentialSource{
+		{Field: "Integration.spec.module.settings[].secretKeyRef", Reference: perSetting},
 	}},
 	{Tier: tierCompany, Path: "integrations.apple_ads.connections.*.private_key", Sources: []credentialSource{
 		{Field: "Integration.spec.appleAds.connections[].privateKeySecretRef", Reference: oneKey},
