@@ -15,19 +15,19 @@ var scratchFloorRule = regexp.MustCompile(`^!quantity\(string\(self\)\)\.isLessT
 // scratch volume, a data pod's and a seat pod's, read from the generated CRD
 // rather than restated, to MinScratchSizeLimit, and that to the least whole
 // MiB that holds the engine's native library, the room every session spool of
-// its process shares and the room its store rebuilds share
-// (engineSpoolRoomBytes and engineRebuildRoomBytes, which the mirror table
-// holds to the engine's spoolRoomBytes and rebuildRoomBytes) and
-// scratchRestBytes beside them: a floor under it is a volume the engine's
-// rooms alone can fill to an eviction, and one over it refuses a limit the
-// engine runs on.
+// its process shares, the room its store rebuilds share and its copy of its log
+// (engineSpoolRoomBytes, engineRebuildRoomBytes and engineLogBytes, which the
+// mirror table holds to the engine's) and scratchRestBytes beside them: a floor
+// under it is a volume the engine alone can fill to an eviction, and one over it
+// refuses a limit the engine runs on.
 func TestTheScratchFloorHoldsTheEnginesRooms(t *testing.T) {
 	floor := resource.MustParse(MinScratchSizeLimit)
-	holds := int64(engineLibraryBytes + engineSpoolRoomBytes + engineRebuildRoomBytes + scratchRestBytes)
+	holds := int64(engineLibraryBytes + engineSpoolRoomBytes + engineRebuildRoomBytes + engineLogBytes + scratchRestBytes)
 	if least := (holds + 1<<20 - 1) >> 20 << 20; floor.Value() != least {
 		t.Errorf("MinScratchSizeLimit is %s, %d bytes; the least whole MiB that holds the library (%d), the "+
-			"spool room (%d), the rebuild room (%d) and the rest (%d) is %d", MinScratchSizeLimit, floor.Value(),
-			engineLibraryBytes, engineSpoolRoomBytes, engineRebuildRoomBytes, scratchRestBytes, least)
+			"spool room (%d), the rebuild room (%d), the log (%d) and the rest (%d) is %d", MinScratchSizeLimit,
+			floor.Value(), engineLibraryBytes, engineSpoolRoomBytes, engineRebuildRoomBytes, engineLogBytes,
+			scratchRestBytes, least)
 	}
 
 	var limits []any

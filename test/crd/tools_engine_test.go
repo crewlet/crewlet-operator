@@ -42,9 +42,9 @@ var literalSettings = []string{
 // of a literal value to how the engine reads a credential's name, which the
 // engine itself never applies to a tool server's values: it takes any literal
 // there and masks it as a credential. Every name the engine reads a seat's
-// tool credential under (GitLab's and GitHub's CredentialKeys, and the Atlassian token keys of tokenKeys), and every word of its
-// credentialWords, alone, as a part of a variable's name and as a part of a
-// header's, is refused a literal value on a Seat's and a Unit's spec.mcp and,
+// tool credential under (GitLab's and GitHub's CredentialKeys, and the
+// Atlassian token keys of tokenKeys), and every word of its credentialWords,
+// alone, as a part of a variable's name and as a part of a header's, is refused a literal value on a Seat's and a Unit's spec.mcp and,
 // where its grammar fits, an MCPServer's env and headers; the settings of
 // literalSettings are taken. An engine change that reads a credential under a
 // name the rule lets through fails here until the API follows it.
