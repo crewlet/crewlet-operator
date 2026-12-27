@@ -1,0 +1,76 @@
+api:
+  auth:
+    admin: serve
+    audit:
+      changes: 8760h
+      sessions: 2160h
+    company_writers:
+    - operator
+    limits:
+      issuer_second_factor: everyone
+    tokens:
+    - grants:
+      - admin
+      id: operator
+      token_sha256: 6a692ca388c9cb1fa572857ae3906f16e50e534cca06bae0077fbbcc774f3e36
+    - grants:
+      - admin
+      id: access
+      token_sha256: 2623f5543fc257332aee2eee755403df780ad79c49ff89f99ac17e8f00d32831
+  external_url: http://localhost:8080
+  host: 0.0.0.0
+  port: 8080
+  public:
+    external_url: http://nimbus-engine.tenant-nimbus.svc:8081
+    port: 8081
+artifacts:
+  limits:
+    artifacts: 1000
+    company_bytes: 2147483648
+    data_bytes: 1073741824
+    data_store_bytes: 67108864
+    pending_bytes: 134217728
+  render:
+    browser_url: http://chromium.tools.svc:9222
+coordination:
+  type: embedded-kv
+logging:
+  format: json
+  level: debug
+node:
+  id: ${CREWLET_NODE_ID}
+  labels:
+    crewlet.ai/pool: data
+  managed_by: crewlet-operator
+  max_concurrent: 12
+  roles:
+  - data
+  - ingress
+  - seats
+  - workers
+retention:
+  backup_owner: platform-oncall
+secrets:
+  active_key_id: k1
+  keys:
+  - id: k1
+    material: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+store:
+  busy_timeout_seconds: 7.5
+  max_open_conns: 16
+  objects:
+    backend: nats
+    nats_max_bytes: 4294967296
+  path: /var/lib/crewlet/store/crewlet.db
+stream:
+  debug: true
+  replicas: 1
+  store_dir: /var/lib/crewlet/stream
+  store_max_bytes: 12884901888
+  tracker_retention:
+    backup_floor: operator
+    backup_max_age: 48h
+    min_age: 240h
+    rejoin_window: 1h
+    snapshot_interval: 2h
+  type: embedded

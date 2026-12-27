@@ -75,8 +75,8 @@ with your last change yet.
 | | False | `PodsNotReady` | The data pod is missing, starting or failing its readiness check. See [The data pod is not ready](#the-data-pod-is-not-ready). |
 | | False | `Suspended` | `spec.suspend` is set, and the engine's pods are stopped. |
 | | False | `Suspending` | `spec.suspend` is set, and the seat pods are still stopping; the data pod stops once they have. Seat pods finish the turn segments they run in their own process first, for up to their grace period; a seat's `Direct` executor run on one ends with it. |
-| | False | `PreflightRunning` | The engine image the company moves to is validating its configuration, under the class's `engine.preflight: Required`. The pods are held as they are meanwhile, and it clears on its own ([Changes, versions and suspension](../concepts/runtime.md#changes-versions-and-suspension)). Where it stays, `kubectl describe pod -l app.kubernetes.io/component=preflight` says why, usually an image that cannot be pulled. |
-| | False | `PreflightFailed` | That image refused the configuration; the message has what it said. The pods keep the image they run until the configuration or the image changes. |
+| | False | `PreflightRunning` | The engine image is validating the company's configuration before a pod starts with it: other engine settings (the class's `spec.engine.settings`), or another image under `engine.preflight: Required`. The pods are held as they are meanwhile, and it clears on its own ([Changes, versions and suspension](../concepts/runtime.md#changes-versions-and-suspension)). Where it stays, `kubectl describe pod -l app.kubernetes.io/component=preflight` says why, usually an image that cannot be pulled. |
+| | False | `PreflightFailed` | That image refused the configuration; the message has what it said. The pods keep what they run until the class's `spec.engine.settings`, the configuration or the image changes. |
 | | False | `DowngradeRefused` | The image asked for is an older version than the data was last written by; the engine migrates forward only. The pod keeps the newer image; every other change still applies. |
 | | False | `VersionOverrideNotAllowed` | `spec.runtime.version` is set and the class's `engine.allowVersionOverride` is not. |
 | | False | `KeyringInvalid` | The `<company>-keyring` Secret is not a keyring the engine can open. The operator never rewrites it: repair it from a backup, keeping the key ids, and set `crewlet.ai/active-key-id` to the key that seals new writes. The pod is held as it is. |
@@ -91,6 +91,7 @@ with your last change yet.
 | | False | `PreviousCompanyObjects` | The keyring or tokens Secret of an earlier Company of the same name, deleted with `deletionPolicy: Delete`, has not been removed by the garbage collector yet. The pod starts once it is gone; nothing to do unless it stays, in which case check that the garbage collector runs. |
 | | False | `NameConflict` | An object the operator writes for the Company (a Service, Secret, ConfigMap, ServiceAccount, StatefulSet, PodDisruptionBudget or NetworkPolicy named after it) exists and is someone else's. The message names it. The operator never changes or adopts it: rename or delete it, or give the Company another name. The pod is held as it is. |
 | | False | `SecretNotFound` | A Secret the pods are given values from is missing: one the class references (telemetry headers, `podTemplate.spec.env`) in the platform's namespace, the Company's own keys for its files' bucket (`spec.objects.credentialsSecretRef`) or its backups' (`spec.engineBackup.credentialsSecretRef`), or its founder seed (`spec.founder.invitationSecretRef`), or that Secret holds no value under a key the seed needs. The pod is held as it is. |
+| | False | `ReferenceNotAllowed` | An engine setting of the class (`spec.engine.settings`) holds a `${NAME}` reference, which Crewlet would replace from the pod's environment at every start. The message names it: give the value itself, on the class. The pod is held as it is. |
 | | False | `ObjectCredentialsInvalid` | A key of the Company's `spec.objects.credentialsSecretRef` holds a `${NAME}` reference. The operator writes the object store's keys into the engine's `crewlet.yaml` as they are, and Crewlet replaces every reference there with a value of the pod's environment, so the engine would reach the bucket with another key. The message names the Secret and the key, never the value: issue a key without one. The pod is held as it is. |
 | | False | `BackupCredentialsInvalid` | The same, of a key of the Company's `spec.engineBackup.credentialsSecretRef`, which reaches the bucket its backups are copied to. The pod is held as it is. |
 | | False | `APITokensInvalid` | `<company>-api-tokens`, as a platform supplied it, lacks a token (`operator`, and `access` unless the class's `accessToken` is `None`) or holds one shorter than 43 characters or outside base64, base64url and hex. Repair it, or delete it to have the operator generate it. The pod is held as it is. |
@@ -185,14 +186,16 @@ with your last change yet.
 ### EngineClass
 
 `Accepted` checks what the class's schema cannot: that the objects it names
-in other namespaces exist. It is advisory; Companies of a class that is not
+in other namespaces exist, and that no engine setting holds a reference. It is
+advisory; Companies of a class that is not
 accepted still run, and report what the problem does to them on their own
 conditions. `kubectl get engineclasses` shows it.
 
 | Condition | Status | Reason | What it means, and what to do |
 |---|---|---|---|
-| `Accepted` | True | `Valid` | Every Secret, Secret key and Gateway the class names exists. |
+| `Accepted` | True | `Valid` | Every Secret, Secret key and Gateway the class names exists, and no engine setting holds a reference. |
 | | False | `SecretNotFound` | A Secret the class references (a platform model provider's key, the telemetry headers, a pod environment value) does not exist or lacks the key; the message names each, never a value. Create it in the namespace the reference names. |
+| | False | `ReferenceNotAllowed` | An engine setting (`spec.engine.settings`) holds a `${NAME}` reference; the message names it. Give the value itself: until then the pods of the class's companies are held as they are. |
 | | False | `GatewayAPINotInstalled` | The class routes through Gateways, and the cluster had no Gateway API when the operator started. Install it and restart the operator. |
 | | False | `GatewayNotFound` | A Gateway a route names with its namespace does not exist. A `parentRef` without a namespace is in each Company's namespace and is not checked here. |
 | `AccessTokenModeSupported` | True | `EngineVersionsSupported` | The class publishes no access token, its engine image is v1.1.0 or later (or a tag that is no version), and no Company may name another. Only on a class whose `accessToken` is `None`. |
@@ -290,7 +293,9 @@ kubectl logs acme-data-0 -n acme | grep -E 'api_bound|engine_recovered|api_liste
   with an error. `kubectl describe pod` shows the end of its log under `Last
   State`, and the last line there, which begins with `crewlet:`, says why;
   `kubectl logs acme-data-0 -n acme --previous` has all of it. Either the
-  engine refused its own configuration at boot, or its broker did not
+  engine refused its own configuration at boot (on a company's first start,
+  perhaps a value of the class's `spec.engine.settings`, which nothing has
+  judged before it), or its broker did not
   answer a request the boot waits on: the engine gives each up within a
   bound the startup window counts (a read of a state log, which it asks
   again while nobody answers and logs nothing for, after thirty seconds, or

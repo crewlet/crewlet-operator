@@ -334,7 +334,7 @@ func (r *CompanyReconciler) runWorkload(
 		return value(gated), err
 	}
 
-	if held, err := r.preflightGate(ctx, c, class, existing, image, refusal, bootstrap.YAML); held != nil {
+	if held, err := r.preflightGate(ctx, c, class, existing, image, bootstrap.YAML); held != nil {
 		return holdBack(held.reason, held.message)
 	} else if err != nil {
 		return metav1.Condition{}, err
@@ -870,6 +870,12 @@ func bootstrapRefusal(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.Eng
 			c.Namespace, c.Spec.Founder.InvitationSecretRef.Name, strings.Join(invalid.Problems, "; "),
 			crewletaiv1alpha1.FounderEmailKey, crewletaiv1alpha1.FounderInvitationIDKey,
 			crewletaiv1alpha1.FounderSecretKey), true
+	}
+	if holding, ok := errors.AsType[*render.SettingReferenceError](err); ok {
+		// The engine would expand the reference at every start, so the
+		// pods keep the crewlet.yaml they run.
+		return crewletaiv1alpha1.ReasonReferenceNotAllowed, fmt.Sprintf("In EngineClass %s, %s. The pods are held as "+
+			"they are.", class.Name, settingReferencesFinding(holding.Names)), true
 	}
 	if errors.Is(err, render.ErrKeyringInvalid) {
 		keyring := in.keyring

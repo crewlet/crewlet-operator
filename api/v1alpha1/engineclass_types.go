@@ -12,7 +12,8 @@ import (
 // none or several, a Company without spec.engineClassName is not accepted.
 const DefaultEngineClassAnnotation = "crewlet.ai/is-default-class"
 
-// EngineSettings is the engine image a class runs.
+// EngineSettings is the engine image a class runs, and the settings it runs
+// with that this API has no field for.
 // +kubebuilder:validation:XValidation:rule="!has(self.allowVersionOverride) || !self.allowVersionOverride || !self.image.contains('@')",message="allowVersionOverride needs an image by tag: a Company's spec.runtime.version replaces the tag, and an image pinned by digest has none"
 type EngineSettings struct {
 	// image is the Crewlet engine image, by tag or by digest, for example
@@ -54,11 +55,56 @@ type EngineSettings struct {
 	// image they run and RuntimeReady says why. A newer engine that would
 	// refuse the configuration at boot is so stopped before any pod is
 	// replaced. A Company's first start has no running image and is not
-	// held. Off by default.
+	// held. Off by default. A change of settings, below, is judged in the same
+	// way whatever this says.
 	// +optional
 	// +default="Disabled"
 	Preflight PreflightMode `json:"preflight,omitempty"`
+
+	// settings are settings of the engine's own file, crewlet.yaml, that this
+	// API has no field for: each by the path Crewlet gives it, such as
+	// logging.level, with its value. Every engine pod of the class's companies
+	// runs with them, but for those under api., which are the data pods' alone.
+	// docs/reference/engine-settings.md lists the names, and says where every
+	// other setting of that file is given.
+	//
+	// The operator does not judge a value; the engine does. When a class's
+	// settings change, or a Company comes to a class with others, the engine
+	// image first runs as preflight describes, whatever preflight says, and
+	// until it has accepted the crewlet.yaml they make, the Company's pods keep
+	// what they run and RuntimeReady says why. A Company's first start is not
+	// held. The engine reads the file only at start, so a change restarts the
+	// pods.
+	//
+	// A value may not hold a ${NAME} reference, which Crewlet would expand from
+	// each pod's environment at every start: the class is then not accepted,
+	// and its companies' pods are held (ReferenceNotAllowed).
+	// +optional
+	// +listType=map
+	// +listMapKey=name
+	// +kubebuilder:validation:MaxItems=64
+	Settings []EngineSetting `json:"settings,omitempty"`
 }
+
+// EngineSetting is one setting of the engine's crewlet.yaml, and its value.
+type EngineSetting struct {
+	// name is the setting's path in crewlet.yaml, as Crewlet spells it.
+	// +required
+	Name EngineSettingName `json:"name,omitempty"`
+
+	// value is the setting's value: a string, a number or a boolean, kept as
+	// written.
+	// +required
+	Value *EngineConfigValue `json:"value,omitempty"`
+}
+
+// EngineSettingName is the path of a setting that spec.engine.settings may
+// give: one that is the platform's to choose and that every engine pod of a
+// company may hold alike. A setting that the operator writes itself, that
+// another field gives, or that takes a procedure to change on a company that
+// runs is not among them (ADR-0020).
+// +kubebuilder:validation:Enum=api.auth.audit.changes;api.auth.audit.sessions;api.auth.limits.issuer_second_factor;artifacts.limits.artifacts;artifacts.limits.company_bytes;artifacts.limits.data_bytes;artifacts.limits.data_store_bytes;artifacts.limits.pending_bytes;artifacts.render.browser_url;logging.level;store.busy_timeout_seconds;store.max_open_conns;store.objects.nats_max_bytes;stream.debug;stream.tracker_retention.backup_floor;stream.tracker_retention.backup_max_age;stream.tracker_retention.min_age;stream.tracker_retention.rejoin_window;stream.tracker_retention.snapshot_interval
+type EngineSettingName string
 
 // PreflightMode is whether an engine image is validated before a Company's
 // data pods move to it.
@@ -161,6 +207,15 @@ type DataPodSettings struct {
 	// +kubebuilder:validation:items:Enum=1
 	// +default=[1]
 	AllowedReplicas []int32 `json:"allowedReplicas,omitempty"`
+
+	// maxConcurrentTurns is how many turn segments a data pod runs at once in
+	// the engine: Crewlet's node.max_concurrent. Unset takes the engine's
+	// default, 32. What a segment is, and what an executor run is not, is as
+	// seatPools.defaults.maxConcurrentTurns says of a seat pod. A change
+	// restarts each company's data pod.
+	// +optional
+	// +kubebuilder:validation:Minimum=1
+	MaxConcurrentTurns int32 `json:"maxConcurrentTurns,omitempty"`
 
 	// resources are the compute resources of the engine container. Its
 	// memory holds the engine, the harness processes its providers run in its
@@ -1810,7 +1865,8 @@ type EngineClassSpec struct {
 	// +optional
 	AllowedNamespaces *metav1.LabelSelector `json:"allowedNamespaces,omitempty"`
 
-	// engine is the engine image.
+	// engine is the engine image, and the settings it runs with that have no
+	// field of their own.
 	// +required
 	Engine EngineSettings `json:"engine,omitzero"`
 
@@ -2076,11 +2132,13 @@ type VaultKeyring struct {
 // +kubebuilder:validation:MinProperties=1
 type EngineClassStatus struct {
 	// conditions has Accepted: whether the objects the class names in other
-	// namespaces exist, which its schema cannot check. It is False with
+	// namespaces exist, and its engine settings hold no reference, which its
+	// schema cannot check. It is False with
 	// SecretNotFound when a Secret or key the class references does not
 	// exist, GatewayAPINotInstalled when it routes through Gateways on a
-	// cluster without the Gateway API, and GatewayNotFound when a Gateway a
-	// route names with its namespace does not exist. Companies of a class
+	// cluster without the Gateway API, GatewayNotFound when a Gateway a
+	// route names with its namespace does not exist, and ReferenceNotAllowed
+	// when an engine setting holds a ${NAME} reference. Companies of a class
 	// that is not accepted still run,
 	// and report what the problem does to them on their own conditions.
 	// +optional

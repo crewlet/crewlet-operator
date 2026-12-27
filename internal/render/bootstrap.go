@@ -884,7 +884,9 @@ const keyringKeyBytes = 32
 // (spec.dictation), which only a node serving the API serves. The Company's
 // founder seed is api.auth.founder, its link's digest alone. Where the class
 // sets spec.operate, the data pods serve the operate routes to its
-// allowedSources with OperateCredential, whose digest alone is written.
+// allowedSources with OperateCredential, whose digest alone is written. What
+// the class sets of the file itself (spec.engine.settings) is in it at its own
+// places.
 //
 // It fails when an address is missing (ErrNoAddress); when the class grants
 // the operate routes and no credential is given (ErrNoOperateCredential), the
@@ -897,7 +899,8 @@ const keyringKeyBytes = 32
 // class lets people sign in with a password alone at an ExternalURL that is
 // not on loopback without acknowledging it (ErrSignInNotAcknowledged); when
 // the Company names a client at an issuer its class does not name, or at an
-// address that is not https (ErrIssuerSignInRefused); and
+// address that is not https (ErrIssuerSignInRefused); when an engine setting
+// of the class holds a ${NAME} reference (a *SettingReferenceError); and
 // when the keyring cannot be used (ErrKeyringInvalid): no keys, an active key
 // it does not hold, an id that is not a valid key id, or material that is not
 // base64 of 32 bytes.
@@ -943,11 +946,11 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 			// The pod's name, stable across restarts in a StatefulSet, is
 			// the node's identity: everything the node registers under
 			// its id would be orphaned by an id that changed.
-			ID:     "${" + EnvNodeID + "}",
-			Roles:  []string{"data", "ingress", "seats", "workers"},
-			Labels: map[string]string{PoolLabel: v1alpha1.DataPool},
-
-			ManagedBy: fileWriter,
+			ID:            "${" + EnvNodeID + "}",
+			Roles:         []string{"data", "ingress", "seats", "workers"},
+			Labels:        map[string]string{PoolLabel: v1alpha1.DataPool},
+			MaxConcurrent: in.Class.Spec.Data.MaxConcurrentTurns,
+			ManagedBy:     fileWriter,
 		},
 		API: &apiDoc{
 			Host:           "0.0.0.0",
@@ -1002,7 +1005,7 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 	if LeafOpen(in.Company, in.Class) {
 		doc.Stream.Leaf = &leafDoc{Port: LeafPort}
 	}
-	return encodeBootstrap(&doc, []corev1.EnvVar{nodeIDEnv()}, files)
+	return encodeBootstrap(&doc, in.Class.Spec.Engine.Settings, []corev1.EnvVar{nodeIDEnv()}, files)
 }
 
 // LeafOpen reports whether a company's data pods open the leaf listener its
@@ -1087,8 +1090,12 @@ type SeatPodInput struct {
 // the document holds the keyring and the object store's keys as values, and
 // is kept in a Secret.
 //
-// It fails when the keyring cannot be used, as Bootstrap does, when no data
-// member is given, and when Seat does not match the pool's mode.
+// The class's engine settings are in it as in the data pods', but for the API's
+// (seatPodSettings).
+//
+// It fails when the keyring or an engine setting cannot be used, as Bootstrap
+// does, when no data member is given, and when Seat does not match the pool's
+// mode.
 func SeatPodBootstrap(in *SeatPodInput) (*BootstrapDocument, error) {
 	keyring, files, err := keyringOf(in.Keyring)
 	if err != nil {
@@ -1142,7 +1149,7 @@ func SeatPodBootstrap(in *SeatPodInput) (*BootstrapDocument, error) {
 		Retention:    retentionDoc{BackupOwner: in.Class.Spec.Retention.BackupOwner},
 		Logging:      jsonLogs,
 	}
-	return encodeBootstrap(&doc, env, files)
+	return encodeBootstrap(&doc, seatPodSettings(in.Class), env, files)
 }
 
 // nodeIDEnv gives an engine container its pod's name, its node id.
@@ -1183,10 +1190,16 @@ func s3Of(c *v1alpha1.Company, s3 *v1alpha1.S3BucketSettings, creds *S3Credentia
 	return doc
 }
 
-// encodeBootstrap encodes a Tier A, with the environment and files it refers
-// to. The hash covers the files too, so a new wrapped entry rolls the pods.
-func encodeBootstrap(doc *bootstrapDoc, env []corev1.EnvVar, files []BootstrapFile) (*BootstrapDocument, error) {
+// encodeBootstrap encodes a Tier A, the class's engine settings in it, with the
+// environment and files it refers to. The hash covers the files too, so a new
+// wrapped entry rolls the pods.
+func encodeBootstrap(
+	doc *bootstrapDoc, settings []v1alpha1.EngineSetting, env []corev1.EnvVar, files []BootstrapFile,
+) (*BootstrapDocument, error) {
 	encoded, err := json.Marshal(doc)
+	if err == nil {
+		encoded, err = withSettings(encoded, settings)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("encoding the bootstrap document: %w", err)
 	}
