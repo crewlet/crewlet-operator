@@ -1790,6 +1790,16 @@ const (
 	// taken back (crewlet/crewlet#3733). All of it comes on the subject the orders come
 	// on, so a start registers no more than it did. No boot window moves.
 	nodeLooksRead = "v0.1.1-0.20261227151145-2bc841baafb6"
+	// issuedBoxRead is the engine of crewlet/crewlet#3898, read on its branch (0676377039),
+	// where an installed app puts in its agents' boxes what its vendor issues for a while,
+	// as an integration of the engine's own does:
+	//   - (*Engine).launchMint issues through issueAll, which the refresh of a running
+	//     box's files shares: the same names, side by side, within the same deadline.
+	//   - (*Engine).launchGiven hands on each part of a credential that is several values
+	//     as issued, beside all of it, and a file may hold more than one.
+	// What an integration of the engine's own puts there is what it was, and no key, layer
+	// or right the operator renders moves.
+	issuedBoxRead = "v0.1.1-0.20261227142114-0676377039f0"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2914,8 +2924,8 @@ var mirrored = []mirror{
 			"the model's key serves, to no model, and is handed the names the entry brings (entryVars); and once " +
 			"its box runs, what an integration issued is read again, an unanswered one staying while it is good and " +
 			"a withdrawn one going",
-		digest: "865fedd08a15825ccd16e59b7b6a13a5e4281a49a87f46fabc38f3bae5e9610d",
-		read:   moduleBoxRead,
+		digest: "b50ab0302c1a29acf47ee492412eab921a63fd58bccc7a38386bd704b7524802",
+		read:   issuedBoxRead,
 	},
 	{
 		file: launchValuesGo, name: "entryNow",
@@ -2989,8 +2999,8 @@ var mirrored = []mirror{
 		decides: "each read of a launch's values issues the seat's integration credentials as the running " +
 			"configuration has the seat, withdraws every name that configuration no longer gives it, and names each " +
 			"tool server it changed meanwhile (movedServers)",
-		digest: "25a44d3b10281bc20bed6c8bffec693db6d3a0a8b5ead6db9c03cbb52a0ff8ef",
-		read:   renewedLaunchRead,
+		digest: "30de89fa9aa2acf4f0393db0c646cb32e9ae90408e09d8a8b70ffca6fee9dd7e",
+		read:   issuedBoxRead,
 	},
 	{
 		file: "internal/sandbox/launch.go", name: "withTelemetry",
