@@ -198,6 +198,18 @@ func TestARefusalPastALimitIsStillARefusal(t *testing.T) {
 	}
 }
 
+// TestAnAnswerPastALimitIsNoRefusal: the engine answered 200, so what the client
+// did not read of it is no refusal of the engine's.
+func TestAnAnswerPastALimitIsNoRefusal(t *testing.T) {
+	f := newFakeEngine(t)
+	f.handle("GET /fleet", answer(http.StatusOK, padded(`{"this_node":"`, answerLimit+1)))
+	_, err := f.client().Fleet(context.Background())
+	if _, refused := errors.AsType[*engine.APIError](err); err == nil || refused ||
+		!strings.Contains(err.Error(), strconv.Itoa(answerLimit)) {
+		t.Errorf("Fleet() = %#v, want an error that names the limit and is no *APIError", err)
+	}
+}
+
 // TestADocumentIsSentWhereItCanBeReadBack sends a document at what the client
 // reads back of one, with room for what the engine fills in, and none past it.
 func TestADocumentIsSentWhereItCanBeReadBack(t *testing.T) {
@@ -224,6 +236,9 @@ func TestADocumentIsSentWhereItCanBeReadBack(t *testing.T) {
 			case !c.sent && (!ok || tooLarge.Unread == "" || f.requests() != 0):
 				t.Errorf("ApplyConfig() = %v after %d requests, want a *DocumentTooLargeError naming the limit, and nothing sent",
 					err, f.requests())
+			case !c.sent && tooLarge.Error() != "the company document was not sent, since the operator could not read it back: "+
+				tooLarge.Unread:
+				t.Errorf("ApplyConfig() says %q, want it to say why the document was not sent", tooLarge)
 			}
 		})
 	}
