@@ -1579,7 +1579,7 @@ const (
 	//     own, and logs what was left out.
 	// What an integration of the engine's own puts there is what it was, and no
 	// key, layer or right the operator renders moves.
-	moduleBoxRead = "v0.1.1-0.20261227031353-217e535f3a2a"
+	moduleBoxRead = "v0.1.1-0.20261227052101-7acf88529e94"
 	// boxStdinRead is crewlet/crewlet#3650's engine, read at its merge
 	// (f5e0bc02af), whose box pods have no Secret beside them. A box's environment
 	// rides each command's stdin, as in its other cells:
