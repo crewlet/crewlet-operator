@@ -118,46 +118,38 @@ type SecretValueSource struct {
 // ProvisionedVendor is a vendor whose seat accounts the engine creates, under
 // an Integration with provisioning Engine. It maps onto the vendor's name in
 // the engine's own name for a credential it mints (GitLab is `gitlab`,
-// DigitalOcean `digitalocean`, Scaleway `scaleway`, Atlassian `atlassian`).
-// +kubebuilder:validation:Enum=GitLab;DigitalOcean;Scaleway;Atlassian
+// Atlassian `atlassian`).
+// +kubebuilder:validation:Enum=GitLab;Atlassian
 type ProvisionedVendor string
 
 // The provisioned vendors.
 const (
-	ProvisionedGitLab       ProvisionedVendor = "GitLab"
-	ProvisionedDigitalOcean ProvisionedVendor = "DigitalOcean"
-	ProvisionedScaleway     ProvisionedVendor = "Scaleway"
-	ProvisionedAtlassian    ProvisionedVendor = "Atlassian"
+	ProvisionedGitLab    ProvisionedVendor = "GitLab"
+	ProvisionedAtlassian ProvisionedVendor = "Atlassian"
 )
 
 // ProvisionedField is one credential the engine mints for a seat's account at
 // a vendor. It maps onto the field in the engine's own name for it (Token is
-// `TOKEN`, Email `EMAIL`, SecretKey `SECRET_KEY`, AccessKey `ACCESS_KEY`).
-// +kubebuilder:validation:Enum=Token;Email;SecretKey;AccessKey
+// `TOKEN`, Email `EMAIL`).
+// +kubebuilder:validation:Enum=Token;Email
 type ProvisionedField string
 
 // The provisioned fields.
 const (
 	ProvisionedToken ProvisionedField = "Token"
 	ProvisionedEmail ProvisionedField = "Email"
-	// SecretKey is an API key's secret, and AccessKey the identifier that
-	// names it: Scaleway's scw CLI reads both.
-	ProvisionedSecretKey ProvisionedField = "SecretKey"
-	ProvisionedAccessKey ProvisionedField = "AccessKey"
 )
 
 // ProvisionedCredential is one of a seat's credentials the engine mints: an
-// Integration with provisioning Engine (GitLab, Scaleway, Atlassian) makes the
-// seat's account at the vendor, mints the account's credential, and seals it in
-// the engine's own secret store under a name the engine gives it for the seat,
-// `<VENDOR>_<FIELD>_<HANDLE>`, such as GITLAB_TOKEN_ANA. At DigitalOcean a
-// person makes the seat's personal access token and pastes it; the engine
-// checks it and seals it under the same kind of name. The engine hands it to
+// Integration with provisioning Engine (GitLab, Atlassian) makes the seat's
+// account at the vendor, mints the account's credential, and seals it in the
+// engine's own secret store under a name the engine gives it for the seat,
+// `<VENDOR>_<FIELD>_<HANDLE>`, such as GITLAB_TOKEN_ANA. The engine hands it to
 // the vendor's tool server itself; naming it here hands it to the seat's
 // executor runs too, such as the GitLab token git uses in the seat's box.
 // Nothing but the engine ever writes that store entry: the operator pushes no
 // value into it and deletes none it finds there (ADR-0004).
-// +kubebuilder:validation:XValidation:rule="self.vendor in ['GitLab', 'DigitalOcean'] ? self.field == 'Token' : self.vendor == 'Atlassian' ? self.field in ['Token', 'Email'] : self.field in ['SecretKey', 'AccessKey']",message="the engine mints a GitLab account's Token, an Atlassian account's Token and Email, a Scaleway seat's SecretKey and AccessKey and a DigitalOcean seat's Token"
+// +kubebuilder:validation:XValidation:rule="self.vendor == 'GitLab' ? self.field == 'Token' : self.field in ['Token', 'Email']",message="the engine mints a GitLab account's Token and an Atlassian account's Token and Email"
 type ProvisionedCredential struct {
 	// vendor is the vendor whose account the credential is of.
 	// +required

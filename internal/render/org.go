@@ -483,12 +483,6 @@ func (r *renderer) roleIntegrations(s *v1alpha1.Seat) roleIntegrationsDoc {
 			Enabled: *c.Enabled, SpaceRole: c.SpaceRole, Operations: c.Operations, Spaces: c.Spaces,
 		}
 	}
-	if d := &in.DigitalOcean; d.Enabled != nil {
-		doc.DigitalOcean = &roleDigitalOceanDoc{Enabled: *d.Enabled, Level: digitaloceanLevel(d.Level)}
-	}
-	if sc := &in.Scaleway; sc.Enabled != nil {
-		doc.Scaleway = &roleScalewayDoc{Enabled: *sc.Enabled, Level: scalewayLevel(sc.Level), Projects: sc.Projects}
-	}
 	if a := &in.AWS; a.Enabled != nil {
 		doc.AWS = &roleAWSDoc{Enabled: *a.Enabled, Level: awsLevel(a.Level)}
 	}
