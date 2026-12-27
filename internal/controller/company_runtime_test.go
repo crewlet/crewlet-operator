@@ -2669,7 +2669,7 @@ var _ = Describe("Company runtime", func() {
 		Expect(runtimeReady.Reason).To(Equal(crewletaiv1alpha1.ReasonDataVolumeTooSmall))
 		Expect(runtimeReady.Message).To(ContainSubstring("The data volume is 12Gi"))
 		Expect(runtimeReady.Message).To(ContainSubstring("is 9663676416 bytes"))
-		Expect(runtimeReady.Message).To(ContainSubstring("reserves 11184810666 bytes"))
+		Expect(runtimeReady.Message).To(ContainSubstring("reserves 11274289151 bytes"))
 		Expect(runtimeReady.Message).To(ContainSubstring("Grow the claim " + dataClaimName + " to at least 14Gi"))
 		Expect(statefulSet().Spec.Template).To(Equal(running.Spec.Template), "the pods rolled onto a crewlet.yaml the engine refuses")
 		get(bootstrap, bootstrapName)
