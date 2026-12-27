@@ -1350,9 +1350,6 @@ func ExpandTemplate(template string, c *v1alpha1.Company) string {
 	).Replace(template)
 }
 
-// signInLimits is api.auth.limits from the class's spec.signIn, nil where it
-// sets no limit Crewlet would not apply anyway. Each duration is written in
-// the seconds the API states it in, which Crewlet's duration reader takes.
 // issuerOf is api.auth.oidc for a Company whose spec.signIn.oidcClientID names
 // its client at the issuer its class names, or nil for one that signs nobody
 // in through an issuer. A client named with no issuer on the class, or at an
@@ -1373,6 +1370,9 @@ func issuerOf(in *BootstrapInput) (*apiOIDCDoc, error) {
 	return &apiOIDCDoc{Issuer: issuer, ClientID: client}, nil
 }
 
+// signInLimits is api.auth.limits from the class's spec.signIn, nil where it
+// sets no limit Crewlet would not apply anyway. Each duration is written in
+// the seconds the API states it in, which Crewlet's duration reader takes.
 func signInLimits(s v1alpha1.SignInSettings) *apiLimitsDoc {
 	l := apiLimitsDoc{
 		SecondFactor:       secondFactor(s.SecondFactor),
