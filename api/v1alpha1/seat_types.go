@@ -1303,21 +1303,26 @@ type SeatIntegrations struct {
 	// googlePlay is the seat's access to Google Play apps.
 	// +optional
 	GooglePlay GooglePlaySeatIntegration `json:"googlePlay,omitzero"`
+
+	// modules is the seat's part in the modules the company connected, by
+	// the connection's name.
+	// +optional
+	// +listType=map
+	// +listMapKey=connection
+	// +kubebuilder:validation:MaxItems=100
+	Modules []ModuleSeatIntegration `json:"modules,omitempty"`
 }
 
 // SeatContact is how agents reach a person: their accounts on the company's
 // surfaces, which tie what the person does there to their seat. It maps onto
-// Crewlet's role `contact`, one field for each of its keys but one (below).
+// Crewlet's role `contact`.
 //
 // Crewlet refuses two seats that claim one account, so a Seat claiming an
 // account another Seat of the company already claims is reported as a
 // Conflict. Each field is compared as Crewlet compares it: githubLogin and
 // gitlabUsername without case, as GitHub and GitLab compare them;
-// slackUserID and atlassianAccount exactly.
-//
-// Crewlet's `accounts`, the person's account at each app connected through a
-// module, has no field here yet: what they do at such an app reaches the
-// engine as a stranger's, and agents cannot mention them there.
+// slackUserID, atlassianAccount and accounts exactly. The engine refuses two
+// accounts that differ in case alone where the module says its app ignores it.
 // +kubebuilder:validation:MinProperties=1
 type SeatContact struct {
 	// slackUserID is the person's Slack member id, such as U0123ABCD.
@@ -1366,6 +1371,18 @@ type SeatContact struct {
 	// +kubebuilder:validation:MaxLength=255
 	// +kubebuilder:validation:Pattern=`^([A-Za-z0-9_.][A-Za-z0-9_.-]*[A-Za-z0-9_-]|[A-Za-z0-9_])$`
 	GitLabUsername string `json:"gitlabUsername,omitempty"`
+
+	// accounts are the person's accounts at the apps the company connected
+	// through modules, one for each connection. Crewlet's `accounts`. The
+	// module says what an account looks like at its app, so the engine
+	// refuses one that doesn't fit, and any at an app that knows nobody by
+	// an account.
+	// +optional
+	// +listType=map
+	// +listMapKey=connection
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=64
+	Accounts []SeatModuleAccount `json:"accounts,omitempty"`
 }
 
 // SeatSpec is one seat of a company: an AI agent or a person. It renders to
@@ -1705,7 +1722,8 @@ type SeatPauseStatus struct {
 	StopRunning *bool `json:"stopRunning,omitempty"`
 }
 
-// SeatIntegrationsStatus is the addresses a seat's vendor apps must use.
+// SeatIntegrationsStatus is the addresses a seat's vendor apps must use, and
+// what became of the credentials it gives the connected modules.
 // +kubebuilder:validation:MinProperties=1
 type SeatIntegrationsStatus struct {
 	// slack is the Slack side of the seat.
@@ -1715,6 +1733,14 @@ type SeatIntegrationsStatus struct {
 	// github is the GitHub side of the seat.
 	// +optional
 	GitHub GitHubSeatStatus `json:"github,omitzero"`
+
+	// modules is what became of the credentials the Seat gives each
+	// connected module.
+	// +optional
+	// +listType=map
+	// +listMapKey=connection
+	// +kubebuilder:validation:MaxItems=100
+	Modules []ModuleSeatStatus `json:"modules,omitempty"`
 }
 
 // SeatStatus is what the operator observed about a Seat.
@@ -1729,7 +1755,8 @@ type SeatStatus struct {
 	// spec.paused asks). Ready is True, LeaseHeld, while an engine node holds
 	// the seat's lease and runs it, naming the provider its executor runs on
 	// and the pod it runs in; False while none does (Unplaced, or
-	// PoolNotFound).
+	// PoolNotFound). A Seat that gives a connected module a credential has
+	// SignedIn too: whether the engine took it.
 	// +optional
 	// +listType=map
 	// +listMapKey=type

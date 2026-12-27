@@ -299,6 +299,12 @@ administrator credentials the engine creates the seats' accounts with are each a
 `SecretKeyReference` of the vendor's `Integration`; [Connecting
 integrations](integrations.md) shows every one.
 
+A [module's](integrations.md#modules) credentials are `secretKeyRef` settings,
+the company's on its `Integration` and an agent's own on its Seat, under
+`spec.integrations.modules[].settings`. The engine asks the app about an agent's
+own before it keeps it, so a refused one leaves the agent with the last one
+that worked, and the Seat's `SignedIn` condition gives the reason.
+
 ### Credentials the engine provisions
 
 Under an `Integration` with `provisioning: Engine`, the engine creates the

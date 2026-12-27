@@ -983,12 +983,13 @@ has accepted the `crewlet.yaml` they make, and, under a class with
 `engine.preflight: Required`, to another image only once that image has accepted
 its configuration. Before anything of the data pod changes, the operator runs
 the image the pod is to run as a Job, `<company>-preflight-<hash>`, named after
-the image and the new `crewlet.yaml`, which runs `crewlet validate` on the
+the image and the new `crewlet.yaml`, which runs `crewlet validate -offline` on the
 `crewlet.yaml` the pod would read and on the company document the engine runs
 (its redacted copy, read from the engine's API once, when the Job starts). Both
 are in the Secret `<company>-preflight`, whose `crewlet.yaml` is what the
-bootstrap Secret beside it will hold. `crewlet validate` reads no environment
-and dials nothing, so the Job runs as the engine's ServiceAccount with no token,
+bootstrap Secret beside it will hold. `crewlet validate -offline` reads no
+environment and dials nothing: it checks everything but the company's modules,
+which come from a registry. So the Job runs as the engine's ServiceAccount with no token,
 on the class's nodes, with no environment, and the NetworkPolicy
 `<company>-preflight` admits no connection to or from its pod. Meanwhile
 `RuntimeReady` is `False` with the reason `PreflightRunning`, and the data pod,

@@ -498,7 +498,7 @@ spec:
 
                   It may not set what another field or object of this API owns: name,
                   mission, vision, policies, timezone, tracker, knowledge, inbox, atlas, diagnostics, chat,
-                  token_budget, assistant, providers, integrations, mcp_registry,
+                  token_budget, assistant, providers, integrations, modules, mcp_registry,
                   mcp_servers, roles or units. Every position Crewlet holds a credential
                   in lives under one of those keys or under code, below, so engineConfig
                   can never carry a credential: the API server refuses a Company whose
@@ -546,13 +546,13 @@ spec:
                 x-kubernetes-validations:
                 - message: 'engineConfig may not set name, mission, vision, policies,
                     timezone, tracker, knowledge, inbox, atlas, diagnostics, chat,
-                    token_budget, assistant, providers, integrations, mcp_registry,
+                    token_budget, assistant, providers, integrations, modules, mcp_registry,
                     mcp_servers, roles, units or sign_in: those are fields and objects
                     of this API, among them every block that holds a credential'
                   rule: self.all(e, !(e.name in ['name', 'mission', 'vision', 'policies',
                     'timezone', 'tracker', 'knowledge', 'inbox', 'atlas', 'diagnostics',
                     'chat', 'token_budget', 'assistant', 'providers', 'integrations',
-                    'mcp_registry', 'mcp_servers', 'roles', 'units', 'sign_in']))
+                    'modules', 'mcp_registry', 'mcp_servers', 'roles', 'units', 'sign_in']))
                 - message: 'engineConfig may not set code: Gitlet, the engine''s own
                     git host, is not offered in v1alpha1, since no pod the operator
                     runs has the gitlet role or the cache that serves a company''s
@@ -1137,6 +1137,62 @@ spec:
                   rule: oldSelf.hasValue() || !self.trim().matches('[\n\r\v\f\u0085\u2028\u2029]')
                 - message: 'mission is one line: every seat reads it inline'
                   rule: oldSelf.trim() == self.trim() || !self.trim().matches('[\n\r\v\f\u0085\u2028\u2029]')
+              modules:
+                description: |-
+                  modules are the integrations the company installs beside Crewlet's
+                  own. The engine fetches each package, holds it to its digest and keeps
+                  it; one it can't have refuses the change. An Integration with a module
+                  member connects one.
+                items:
+                  description: |-
+                    CompanyModule is one integration the company installs beside Crewlet's own:
+                    a package its author publishes, which every engine pod runs by its digest.
+                    Installing one connects nothing: an Integration with a module member does.
+                  properties:
+                    digest:
+                      description: |-
+                        digest is the SHA-256 of the module's package, as sha256: and 64 hex
+                        digits. The engine runs the package with this digest and no other.
+                      maxLength: 71
+                      minLength: 71
+                      pattern: ^sha256:[a-f0-9]{64}$
+                      type: string
+                    name:
+                      description: |-
+                        name is what the company calls the module: small letters, digits and
+                        single underscores, beginning with a letter. An Integration names it
+                        under module.name.
+                      maxLength: 40
+                      minLength: 1
+                      pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
+                      type: string
+                    source:
+                      description: |-
+                        source is the address the module was published to, in a public registry
+                        and without a version, such as ghcr.io/acme/crewlet-stripe. Unset is a
+                        module somebody added to the company as a file, whose package the
+                        engine must hold already: it has nowhere to fetch it from.
+                      maxLength: 320
+                      minLength: 1
+                      type: string
+                    version:
+                      description: |-
+                        version is the module's version, as its author numbers it (2.1.0). The
+                        package has to say the same.
+                      maxLength: 40
+                      minLength: 5
+                      pattern: ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.-]+)?$
+                      type: string
+                  required:
+                  - digest
+                  - name
+                  - version
+                  type: object
+                maxItems: 100
+                type: array
+                x-kubernetes-list-map-keys:
+                - name
+                x-kubernetes-list-type: map
               objects:
                 description: objects is the company's own access to its class's object
                   store.

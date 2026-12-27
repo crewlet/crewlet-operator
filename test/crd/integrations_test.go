@@ -41,6 +41,17 @@ const (
 	approverListedTwice = "an approver listed twice is refused"
 )
 
+// modulePager is the module the cases connect, and settingRegion a question of
+// its form.
+const (
+	modulePager   = "pager"
+	modulePagerUS = "pager_us"
+	settingRegion = "region"
+)
+
+// msgOneAnswer refuses a module's setting with no answer or two.
+const msgOneAnswer = "exactly one of text, toggle, list, seatRef or secretKeyRef must be set"
+
 // The cases every growth Integration repeats: provisioning External, which is
 // its only provisioning, and an approver named twice, beside secondApprover,
 // the other approver its fullest case names.
@@ -229,6 +240,14 @@ func vendorIntegration(member func(*v1.IntegrationSpec), engine bool) func(names
 		}
 		return i
 	}
+}
+
+func moduleMember(s *v1.IntegrationSpec) {
+	s.Module = v1.ModuleIntegration{Name: modulePager}
+}
+
+func moduleSetting(setting *v1.ModuleSetting) func(*v1.Integration) {
+	return func(i *v1.Integration) { i.Spec.Module.Settings = []v1.ModuleSetting{*setting} }
 }
 
 func gitlabMember(s *v1.IntegrationSpec) {
@@ -1950,6 +1969,50 @@ func TestIntegrationVendors(t *testing.T) {
 			},
 		},
 		{
+			name: "a module", member: moduleMember,
+			cases: []createCase[*v1.Integration]{
+				{
+					name: "with an answer of every kind, a connection and an approver",
+					mutate: func(i *v1.Integration) {
+						i.Spec.Module.Connection = modulePagerUS
+						i.Spec.Module.ApproverRefs = []v1.LocalObjectReference{{Name: secondApprover}}
+						i.Spec.Module.Settings = []v1.ModuleSetting{
+							{Name: settingRegion, Text: "us"},
+							{Name: "wake_at_night", Toggle: new(false)},
+							{Name: "teams", List: []string{unitName}},
+							{Name: "first_responder", SeatRef: v1.LocalObjectReference{Name: "on-call"}},
+							{Name: "api_key", SecretKeyRef: secretKey(modulePager, "apiKey")},
+						}
+					},
+				},
+				{
+					name:   "a second answer to one question is refused",
+					mutate: moduleSetting(&v1.ModuleSetting{Name: settingRegion, Text: "us", List: []string{"eu"}}),
+					want:   msgOneAnswer,
+				},
+				{
+					name:   "a setting with no answer is refused",
+					mutate: moduleSetting(&v1.ModuleSetting{Name: settingRegion}),
+					want:   msgOneAnswer,
+				},
+				{
+					name:   "a connection with a dash is refused",
+					mutate: func(i *v1.Integration) { i.Spec.Module.Connection = "pager-us" },
+					want:   "spec.module.connection: Invalid value",
+				},
+				{
+					name:   "a provisioning is refused",
+					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
+					want:   "leave provisioning out with module",
+				},
+				{
+					name:   secondVendorRefused,
+					mutate: func(i *v1.Integration) { jiraMember(&i.Spec) },
+					want:   msgOneVendor,
+				},
+			},
+		},
+		{
 			name: "Slack", member: func(s *v1.IntegrationSpec) { s.Slack = &v1.SlackIntegration{} },
 			cases: []createCase[*v1.Integration]{
 				{
@@ -3111,6 +3174,70 @@ func TestTrackerAndKnowledgeBackends(t *testing.T) {
 			name:   "a tracker the engine does not run is refused",
 			mutate: func(c *v1.Company) { c.Spec.Tracker.Backend = "Linear" },
 			want:   `Unsupported value: "Linear"`,
+		},
+	})
+}
+
+// TestAConnectionsNameIsImmutable: the engine keeps a connection's credentials
+// under its name, so a renamed one would be a connection with none.
+func TestAConnectionsNameIsImmutable(t *testing.T) {
+	const frozen = "is immutable: what the engine keeps for a connection is under it"
+	runUpdateCases(t, vendorIntegration(moduleMember, false), []updateCase[*v1.Integration]{
+		{
+			name:   "its settings can change",
+			mutate: moduleSetting(&v1.ModuleSetting{Name: settingRegion, Text: "us"}),
+		},
+		{
+			name:   "the name it had by default can be written out",
+			mutate: func(i *v1.Integration) { i.Spec.Module.Connection = modulePager },
+		},
+		{
+			name:   "a connection cannot be renamed",
+			mutate: func(i *v1.Integration) { i.Spec.Module.Connection = modulePagerUS },
+			want:   frozen,
+		},
+		{
+			name:   "a connection named after its module cannot take another module",
+			mutate: func(i *v1.Integration) { i.Spec.Module.Name = "orders" },
+			want:   frozen,
+		},
+		{
+			name: "a module cannot become Jira",
+			mutate: func(i *v1.Integration) {
+				i.Spec.Module = v1.ModuleIntegration{}
+				jiraMember(&i.Spec)
+			},
+			want: msgVendorFrozen,
+		},
+	})
+}
+
+// TestASeatsPartInAModule holds a Seat's entries under
+// spec.integrations.modules.
+func TestASeatsPartInAModule(t *testing.T) {
+	with := func(modules ...v1.ModuleSeatIntegration) func(*v1.Seat) {
+		return func(s *v1.Seat) { s.Spec.Integrations.Modules = modules }
+	}
+	runCreateCases(t, seat, []createCase[*v1.Seat]{
+		{
+			name: "an agent with a level, a scope and a credential of its own is accepted",
+			mutate: with(v1.ModuleSeatIntegration{
+				Connection: modulePager, Enabled: new(true), Level: "responder", Scope: []string{unitName},
+				Settings: []v1.ModuleSetting{{Name: "token", SecretKeyRef: secretKey("ana-pager", "token")}},
+			}),
+		},
+		{
+			name:   "an entry that does not say on or off is refused",
+			mutate: with(v1.ModuleSeatIntegration{Connection: modulePager}),
+			want:   "spec.integrations.modules[0].enabled: Required value",
+		},
+		{
+			name: "one connection twice is refused",
+			mutate: with(
+				v1.ModuleSeatIntegration{Connection: modulePager, Enabled: new(true)},
+				v1.ModuleSeatIntegration{Connection: modulePager, Enabled: new(false)},
+			),
+			want: "spec.integrations.modules[1]: Duplicate value",
 		},
 	})
 }

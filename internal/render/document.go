@@ -7,26 +7,27 @@ package render
 // copy of it frozen into the operator.
 
 type companyDoc struct {
-	Name         string          `json:"name"`
-	Mission      string          `json:"mission,omitempty"`
-	Vision       string          `json:"vision,omitempty"`
-	Policies     []string        `json:"policies,omitempty"`
-	Timezone     string          `json:"timezone,omitempty"`
-	Tracker      trackerDoc      `json:"tracker,omitzero"`
-	Knowledge    knowledgeDoc    `json:"knowledge,omitzero"`
-	Inbox        inboxDoc        `json:"inbox,omitzero"`
-	SignIn       signInDoc       `json:"sign_in,omitzero"`
-	Atlas        atlasDoc        `json:"atlas,omitzero"`
-	Diagnostics  diagnosticsDoc  `json:"diagnostics,omitzero"`
-	Chat         chatDoc         `json:"chat,omitzero"`
-	TokenBudget  tokenBudgetDoc  `json:"token_budget,omitzero"`
-	Assistant    assistantDoc    `json:"assistant,omitzero"`
-	Providers    providersDoc    `json:"providers,omitzero"`
-	Integrations integrationsDoc `json:"integrations,omitzero"`
-	MCPRegistry  *mcpRegistryDoc `json:"mcp_registry,omitempty"`
-	MCPServers   []mcpServerDoc  `json:"mcp_servers,omitempty"`
-	Roles        []roleDoc       `json:"roles,omitempty"`
-	Units        []unitDoc       `json:"units,omitempty"`
+	Name         string               `json:"name"`
+	Mission      string               `json:"mission,omitempty"`
+	Vision       string               `json:"vision,omitempty"`
+	Policies     []string             `json:"policies,omitempty"`
+	Timezone     string               `json:"timezone,omitempty"`
+	Tracker      trackerDoc           `json:"tracker,omitzero"`
+	Knowledge    knowledgeDoc         `json:"knowledge,omitzero"`
+	Inbox        inboxDoc             `json:"inbox,omitzero"`
+	SignIn       signInDoc            `json:"sign_in,omitzero"`
+	Atlas        atlasDoc             `json:"atlas,omitzero"`
+	Diagnostics  diagnosticsDoc       `json:"diagnostics,omitzero"`
+	Chat         chatDoc              `json:"chat,omitzero"`
+	TokenBudget  tokenBudgetDoc       `json:"token_budget,omitzero"`
+	Assistant    assistantDoc         `json:"assistant,omitzero"`
+	Providers    providersDoc         `json:"providers,omitzero"`
+	Integrations integrationsDoc      `json:"integrations,omitzero"`
+	Modules      map[string]moduleDoc `json:"modules,omitempty"`
+	MCPRegistry  *mcpRegistryDoc      `json:"mcp_registry,omitempty"`
+	MCPServers   []mcpServerDoc       `json:"mcp_servers,omitempty"`
+	Roles        []roleDoc            `json:"roles,omitempty"`
+	Units        []unitDoc            `json:"units,omitempty"`
 }
 
 // mcpRegistryDoc is the community MCP registry, from spec.mcpRegistry.
@@ -198,6 +199,8 @@ type integrationsDoc struct {
 	GooglePlay           *googlePlayDoc      `json:"google_play,omitempty"`
 	Atlassian            *atlassianDoc       `json:"atlassian,omitempty"`
 	CheckIntervalSeconds int32               `json:"check_interval_seconds,omitempty"`
+	// Connections are the connected modules, by the connection's name.
+	Connections map[string]connectionDoc `json:"-"`
 }
 
 type gitlabDoc struct {
@@ -520,7 +523,7 @@ type roleDoc struct {
 	Handle               string                       `json:"handle"`
 	Kind                 string                       `json:"kind"`
 	Email                string                       `json:"email,omitempty"`
-	Contact              map[string]string            `json:"contact,omitempty"`
+	Contact              map[string]any               `json:"contact,omitempty"`
 	Availability         string                       `json:"availability,omitempty"`
 	Goal                 string                       `json:"goal,omitempty"`
 	Backstory            string                       `json:"backstory,omitempty"`
@@ -604,6 +607,8 @@ type roleIntegrationsDoc struct {
 	GoogleAds       *roleGoogleAdsDoc       `json:"google_ads,omitempty"`
 	SearchConsole   *roleSearchConsoleDoc   `json:"search_console,omitempty"`
 	GooglePlay      *roleGooglePlayDoc      `json:"google_play,omitempty"`
+	// Connections are the seat's part in the connected modules.
+	Connections map[string]roleConnectionDoc `json:"-"`
 }
 
 type roleSlackDoc struct {

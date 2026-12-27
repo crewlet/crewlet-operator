@@ -1091,7 +1091,7 @@ func TestCompanyMCPRegistryValidation(t *testing.T) {
 func TestCompanyEngineConfigReservedKeys(t *testing.T) {
 	reserved := []string{
 		"name", "mission", "vision", "policies", "timezone", "tracker", "knowledge", "inbox", "diagnostics", "chat",
-		"token_budget", "assistant", "providers", "integrations", "mcp_registry", "mcp_servers", "roles",
+		"token_budget", "assistant", "providers", "integrations", "modules", "mcp_registry", "mcp_servers", "roles",
 		"units",
 	}
 	const (
@@ -1480,7 +1480,7 @@ func TestCompanyUsageTotalsStatus(t *testing.T) {
 		{name: "a negative total is refused", mutate: func(u *v1.UsageTotalsStatus) { u.Meters[1].Total = new(int64(-1)) },
 			want: "status.usageTotals.meters[1].total"},
 		{name: "a meter listed twice is refused", mutate: func(u *v1.UsageTotalsStatus) { u.Meters[1].Name = "agent_runs" },
-			want: "Duplicate value"},
+			want: msgDuplicate},
 		{name: "agents and an elision are stored", mutate: func(u *v1.UsageTotalsStatus) {
 			u.Agents = []v1.UsageAgent{{AgentID: "3f1c9a52-7d0e-5b8a-8f47-2a6d1e9b7c40", BusySeconds: new(int64(0))}}
 			u.AgentsElided = 3

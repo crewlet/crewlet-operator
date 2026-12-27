@@ -22,25 +22,21 @@ import (
 	"github.com/crewlet/crewlet-operator/internal/engine/enginetest"
 )
 
-// contactNotOffered are the keys of Crewlet's role contact no field of
-// SeatContact writes, each with why. SeatContact's doc comment says the same
-// to whoever reads the API.
-var contactNotOffered = map[string]string{
-	"accounts": "the person's account at each app connected through a module, by the connection's name: " +
-		"SeatContact has a field for each surface the operator knows by name, and no list yet",
-}
-
 // janeAccount is the account the tests claim for the sample company's
 // founder, on whichever surface.
 const janeAccount = "jane.founder"
 
-// contactFields are SeatContact's fields by their JSON names.
+// contactFields are SeatContact's fields of one account by their JSON names:
+// every one but the list of those at modules.
 func contactFields(t *testing.T) []string {
 	t.Helper()
 	typ := reflect.TypeFor[v1alpha1.SeatContact]()
 	fields := make([]string, 0, typ.NumField())
 	for f := range typ.Fields() {
 		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if name == contactModules {
+			continue
+		}
 		if name == "" || f.Type.Kind() != reflect.String {
 			t.Fatalf("SeatContact.%s is not a string field with a JSON name; contactAccounts has no row for it", f.Name)
 		}
@@ -81,7 +77,7 @@ func TestContactAccountsAreSeatContact(t *testing.T) {
 		if got := a.value(&c); got != janeAccount {
 			t.Errorf("%s: the row reads %q from a contact that sets only %s", a.field, got, a.field)
 		}
-		if got, want := contact(&c), map[string]string{a.key: janeAccount}; !maps.Equal(got, want) {
+		if got, want := contact(&c), map[string]any{a.key: janeAccount}; !maps.Equal(got, want) {
 			t.Errorf("%s: the contact is written as %v, want %v", a.field, got, want)
 		}
 	}
@@ -120,11 +116,10 @@ func TestContactAccountsNameTheirCrewletKey(t *testing.T) {
 }
 
 // TestContactKeysAreTheEngines holds the keys the render writes a contact
-// under, and the ones it offers no field for, to the engine's schema of a
-// role's contact, in both directions: a key Crewlet adds fails here until
-// SeatContact has a field for it or contactNotOffered says why not, and a
-// key it drops fails here rather than refusing every Human seat that sets
-// the field.
+// under to the engine's schema of a role's contact, in both directions: a
+// key Crewlet adds fails here until SeatContact has a field for it, or a
+// reason not to beside this test, and a key it drops fails here rather than
+// refusing every Human seat that sets the field.
 func TestContactKeysAreTheEngines(t *testing.T) {
 	schema := engineSchema(t, tierCompany)
 	defs, _ := schema["$defs"].(map[string]any)
@@ -139,16 +134,13 @@ func TestContactKeysAreTheEngines(t *testing.T) {
 	properties, _ := def["properties"].(map[string]any)
 	engineKeys := slices.Sorted(maps.Keys(properties))
 
-	keys := slices.Collect(maps.Keys(contactNotOffered))
+	keys := append(make([]string, 0, len(contactAccounts)+1), contactModulesKey)
 	for _, a := range contactAccounts {
-		if _, ok := contactNotOffered[a.key]; ok {
-			t.Errorf("%s is written by spec.contact.%s and listed as not offered", a.key, a.field)
-		}
 		keys = append(keys, a.key)
 	}
 	slices.Sort(keys)
 	if !slices.Equal(keys, engineKeys) {
-		t.Errorf("the engine's role contact has the keys %v; SeatContact writes or declines %v", engineKeys, keys)
+		t.Errorf("the engine's role contact has the keys %v; SeatContact writes %v", engineKeys, keys)
 	}
 }
 
@@ -219,6 +211,57 @@ func TestContractContactAccountsCompareAsTheEngine(t *testing.T) {
 					"document: %v", a.key, value, other, renderRefuses, refused)
 			}
 		})
+	}
+}
+
+// TestContractAModuleAccountIsOnePersons holds the accounts at modules to the
+// engine: it takes one account at two connections, and refuses two seats' one
+// at the same, which the render refuses first and names both seats of.
+func TestContractAModuleAccountIsOnePersons(t *testing.T) {
+	const founder, second = "founder", "second"
+	in := companyCaseNamed(t, caseModules).input(t)
+	e := enginetest.Start(t)
+	addModules(t, e, in)
+	twin := seat(in, founder).DeepCopy()
+	twin.Name, twin.Spec.DisplayName = second, "Second"
+	claimed := seat(in, founder).Spec.Contact.Accounts[0]
+	twin.Spec.Contact.Accounts = []v1alpha1.SeatModuleAccount{{Connection: "pager_us", Account: claimed.Account}}
+	in.Seats = append(in.Seats, *twin)
+
+	doc, err := Company(in)
+	if err != nil {
+		t.Fatalf("one account at two connections is refused: %v", err)
+	}
+	client := e.Client()
+	active := applyAndRead(t, client, engine.ApplyRequest{Document: doc.YAML, Summary: contractSummary, CreateOnly: true})
+
+	var twice map[string]any
+	if err := yaml.Unmarshal(doc.YAML, &twice); err != nil {
+		t.Fatal(err)
+	}
+	roleIn(twice, second)["contact"] = map[string]any{contactModulesKey: map[string]any{claimed.Connection: claimed.Account}}
+	written, err := yaml.Marshal(twice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = client.ApplyConfig(t.Context(), engine.ApplyRequest{Document: written, DryRun: true, IfMatch: active.RevisionID})
+	verr, refused := errors.AsType[*engine.ValidationError](err)
+	if !refused || !slices.ContainsFunc(verr.Problems, func(p engine.Problem) bool {
+		return strings.HasSuffix(p.Path, ".contact.accounts."+claimed.Connection)
+	}) {
+		t.Errorf("the engine's dry run of two seats with one account answered %v, want a refusal at it", err)
+	}
+
+	seat(in, second).Spec.Contact.Accounts[0].Connection = claimed.Connection
+	_, err = Company(in)
+	var held []string
+	for _, r := range RefErrors(err) {
+		if r.Field == "spec.contact.accounts" && r.Reason == v1alpha1.ReasonConflict {
+			held = append(held, r.Name)
+		}
+	}
+	if !slices.Equal(held, []string{founder, second}) {
+		t.Errorf("the render refuses %v for the account both claim, want both seats: %v", held, err)
 	}
 }
 

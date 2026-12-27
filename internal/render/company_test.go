@@ -31,6 +31,9 @@ type companyCase struct {
 	advisories []advisory
 }
 
+// caseModules is the company case that connects installed modules.
+const caseModules = "modules"
+
 // caseLLMFleets is the company case whose seats and assistant run on fleets.
 const caseLLMFleets = "llm-fleets"
 
@@ -55,7 +58,7 @@ func companyCases() []companyCase {
 		{name: "github-minimal", advisories: agentsAlone},
 		{name: "platform-providers", advisories: with([]advisory{advisoryNoHumanSeat}, role0)},
 		{name: "platform-providers-off", advisories: agentsAlone},
-		{name: "secret-positions", advisories: with(agentsAlone, unitRole0)},
+		{name: "secret-positions", advisories: with(append(slices.Clone(agentsAlone), advisoryModuleUnread("pager")), unitRole0)},
 		{name: "harnesses", advisories: with(agentsAlone, role0)},
 		{name: "opencode-executor", advisories: with(agentsAlone, role0)},
 		{name: "copilot-executor", advisories: with(agentsAlone, role0)},
@@ -79,6 +82,7 @@ func companyCases() []companyCase {
 		{name: caseGoogleAds, advisories: with(nil, role0)},
 		{name: caseSearchConsole, advisories: with(nil, role0)},
 		{name: caseGooglePlay, advisories: with(nil, role0)},
+		{name: caseModules, advisories: with([]advisory{advisoryModuleUnread("orders"), advisoryModuleUnread("pager")}, role1)},
 	}
 }
 
@@ -223,6 +227,7 @@ func TestCompanyEveryCredentialPosition(t *testing.T) {
 		{"integrations.meta_ads.admin_token", "tenant-nimbus/meta-ads[adminToken]"},
 		{"integrations.meta_ads.admin_system_user_token", "tenant-nimbus/meta-ads[adminSystemUserToken]"},
 		{"integrations.atlassian.api_key", "tenant-nimbus/atlassian[apiKey]"},
+		{"integrations.pager.settings.api_key", "tenant-nimbus/pager[apiKey]"},
 	}
 	// The seats' provisioned credentials, named as the engine seals them.
 	provisioned := []struct{ path, vendor, field, handle string }{
