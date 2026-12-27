@@ -43,8 +43,7 @@ spec:
       openAPIV3Schema:
         description: |-
           Integration connects a company to a vendor (Slack, GitHub, GitLab,
-          Jira, Confluence, DigitalOcean,
-          Scaleway, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
+          Jira, Confluence, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
           vendor's webhooks, and, where the engine creates the seats' accounts,
           signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
           as its own Slack app or its GitLab token, are on the Seat.
@@ -824,46 +823,6 @@ spec:
                 x-kubernetes-validations:
                 - message: 'url and cloudID are two ways to name one site: give one'
                   rule: '!(has(self.url) && has(self.cloudID))'
-              digitalocean:
-                description: digitalocean connects a DigitalOcean team.
-                properties:
-                  atlasTokenSecretRef:
-                    description: |-
-                      atlasTokenSecretRef is the Secret key holding a personal access token
-                      made for the company's atlas alone, with read scopes only, which the
-                      engine reads the team's Droplets, clusters, databases, load balancers,
-                      domains, apps and buckets with. The engine refuses a token it proves
-                      able to change anything and any seat's own token. Unset reads nothing
-                      at DigitalOcean for the atlas. Crewlet's `atlas.token`, a credential
-                      position.
-                    properties:
-                      key:
-                        description: key is the key within the Secret's data.
-                        maxLength: 253
-                        minLength: 1
-                        pattern: ^[-._a-zA-Z0-9]+$
-                        type: string
-                      name:
-                        description: name is the metadata.name of the Secret.
-                        maxLength: 253
-                        minLength: 1
-                        type: string
-                    required:
-                    - key
-                    - name
-                    type: object
-                  team:
-                    description: |-
-                      team is the team the tokens act in, by its name as the control panel's
-                      team menu shows it, on one line with no leading or trailing space.
-                      Crewlet's `provisioning.team`.
-                    maxLength: 255
-                    minLength: 1
-                    pattern: ^[^\s$]([^\r\n\t$]*[^\s$])?$
-                    type: string
-                required:
-                - team
-                type: object
               github:
                 description: github connects GitHub.
                 properties:
@@ -2157,63 +2116,6 @@ spec:
                 - External
                 - Engine
                 type: string
-              scaleway:
-                description: scaleway connects a Scaleway Organization.
-                properties:
-                  accessKey:
-                    description: |-
-                      accessKey is the provisioner API key's access key, which names the key
-                      and grants nothing alone. Crewlet's `provisioning.access_key`.
-                    maxLength: 20
-                    minLength: 20
-                    pattern: ^SCW[A-Z0-9]{17}$
-                    type: string
-                  atlas:
-                    description: |-
-                      atlas has the engine make one more IAM application, named for the
-                      atlas, with read-only permission sets on every project and its own
-                      API key, and read the Organization's servers, clusters, databases,
-                      load balancers, bucket names, DNS zones, containers and functions
-                      under it. Unset is false; false deletes the application, its policy
-                      and its key. The engine seals that key itself, so there is no Secret
-                      to reference. Crewlet's `atlas`.
-                    type: boolean
-                  organizationID:
-                    description: |-
-                      organizationID is the Organization the agents' applications are made
-                      in, from the Organization settings. Crewlet's
-                      `provisioning.organization_id`.
-                    maxLength: 36
-                    minLength: 36
-                    pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
-                    type: string
-                  secretKeySecretRef:
-                    description: |-
-                      secretKeySecretRef is the Secret key holding the provisioner key's
-                      secret: an API key of an IAM application holding IAMApplicationManager,
-                      IAMPolicyManager and ProjectReadOnly on the Organization. Crewlet's
-                      `provisioning.secret_key`, a credential position.
-                    properties:
-                      key:
-                        description: key is the key within the Secret's data.
-                        maxLength: 253
-                        minLength: 1
-                        pattern: ^[-._a-zA-Z0-9]+$
-                        type: string
-                      name:
-                        description: name is the metadata.name of the Secret.
-                        maxLength: 253
-                        minLength: 1
-                        type: string
-                    required:
-                    - key
-                    - name
-                    type: object
-                required:
-                - accessKey
-                - organizationID
-                - secretKeySecretRef
-                type: object
               searchConsole:
                 description: |-
                   searchConsole connects a company's Google Search Console properties.
@@ -2314,21 +2216,20 @@ spec:
             type: object
             x-kubernetes-validations:
             - message: exactly one member (slack, github, gitlab, jira, confluence,
-                digitalocean, scaleway, aws, googleCloud, googleAnalytics, googleAds,
-                searchConsole, googlePlay, admob, adsense, appStoreConnect, appleAds,
-                metaAds, atlassian or module) must be set
+                aws, googleCloud, googleAnalytics, googleAds, searchConsole, googlePlay,
+                admob, adsense, appStoreConnect, appleAds, metaAds, atlassian or module)
+                must be set
               rule: '[has(self.slack), has(self.github), has(self.gitlab), has(self.jira),
-                has(self.confluence), has(self.digitalocean), has(self.scaleway),
-                has(self.aws), has(self.googleCloud), has(self.googleAnalytics), has(self.googleAds),
-                has(self.searchConsole), has(self.googlePlay), has(self.admob), has(self.adsense),
-                has(self.appStoreConnect), has(self.appleAds), has(self.metaAds),
-                has(self.atlassian), has(self.module)].filter(x, x).size() == 1'
+                has(self.confluence), has(self.aws), has(self.googleCloud), has(self.googleAnalytics),
+                has(self.googleAds), has(self.searchConsole), has(self.googlePlay),
+                has(self.admob), has(self.adsense), has(self.appStoreConnect), has(self.appleAds),
+                has(self.metaAds), has(self.atlassian), has(self.module)].filter(x,
+                x).size() == 1'
             - message: an Integration's vendor cannot change; create another Integration
               rule: has(self.slack) == has(oldSelf.slack) && has(self.github) == has(oldSelf.github)
                 && has(self.gitlab) == has(oldSelf.gitlab) && has(self.jira) == has(oldSelf.jira)
-                && has(self.confluence) == has(oldSelf.confluence) && has(self.digitalocean)
-                == has(oldSelf.digitalocean) && has(self.scaleway) == has(oldSelf.scaleway)
-                && has(self.aws) == has(oldSelf.aws) && has(self.googleCloud) == has(oldSelf.googleCloud)
+                && has(self.confluence) == has(oldSelf.confluence) && has(self.aws)
+                == has(oldSelf.aws) && has(self.googleCloud) == has(oldSelf.googleCloud)
                 && has(self.googleAnalytics) == has(oldSelf.googleAnalytics) && has(self.googleAds)
                 == has(oldSelf.googleAds) && has(self.searchConsole) == has(oldSelf.searchConsole)
                 && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob)
@@ -2337,23 +2238,18 @@ spec:
                 == has(oldSelf.appleAds) && has(self.metaAds) == has(oldSelf.metaAds)
                 && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module)
                 == has(oldSelf.module)
-            - message: 'provisioning Engine applies to gitlab, digitalocean, scaleway,
-                aws, googleCloud and atlassian: the engine creates no account and
-                mints no credential at Slack, GitHub, Jira, Confluence, Google Analytics,
-                Google Ads, Search Console, Google Play, AdMob or AdSense, and gives
-                no seat one at App Store Connect, Apple Ads or Meta Ads, where it
-                makes every call itself'
+            - message: 'provisioning Engine applies to gitlab, aws, googleCloud and
+                atlassian: the engine creates no account and mints no credential at
+                Slack, GitHub, Jira, Confluence, Google Analytics, Google Ads, Search
+                Console, Google Play, AdMob or AdSense, and gives no seat one at App
+                Store Connect, Apple Ads or Meta Ads, where it makes every call itself'
               rule: '!has(self.provisioning) || self.provisioning != ''Engine'' ||
-                has(self.gitlab) || has(self.digitalocean) || has(self.scaleway) ||
-                has(self.aws) || has(self.googleCloud) || has(self.atlassian)'
-            - message: 'digitalocean, scaleway, aws, googleCloud and atlassian need
-                provisioning Engine: the engine holds each seat''s credential, which
-                it mints with the credential they reference, at DigitalOcean seals
-                from the token a person pastes, and at AWS and Google Cloud issues
-                at use'
-              rule: '!(has(self.digitalocean) || has(self.scaleway) || has(self.aws)
-                || has(self.googleCloud) || has(self.atlassian)) || (has(self.provisioning)
-                && self.provisioning == ''Engine'')'
+                has(self.gitlab) || has(self.aws) || has(self.googleCloud) || has(self.atlassian)'
+            - message: 'aws, googleCloud and atlassian need provisioning Engine: the
+                engine holds each seat''s credential, which it mints with the credential
+                they reference, and at AWS and Google Cloud issues at use'
+              rule: '!(has(self.aws) || has(self.googleCloud) || has(self.atlassian))
+                || (has(self.provisioning) && self.provisioning == ''Engine'')'
             - message: 'gitlab.engineProvisioning is required with provisioning Engine
                 and not allowed otherwise: it holds the administrator token the engine
                 creates the seats'' accounts with'
@@ -2444,8 +2340,7 @@ spec:
                   <publicBaseURL>/webhooks/<vendor> for GitHub, GitLab, Jira and
                   Confluence (a Data Center instance's; Confluence Cloud delivers to
                   <webhookURL>/<event>, a hook the engine registers per event).
-                  Slack, DigitalOcean, Scaleway, AWS,
-                  Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,
+                  Slack, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,
                   AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads and Atlassian have
                   none; Slack's and
                   GitHub's per-seat URLs are in each Seat's status.
