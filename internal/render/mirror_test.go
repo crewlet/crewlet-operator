@@ -597,8 +597,7 @@ const (
 	// and refuses a level outside the vendor's fixed set.
 	seatAccessRead = "v0.1.1-0.20261030031001-d520e92d60f7"
 	// seatAccessMergedRead is the engine with every part of per-seat access
-	// merged, which adds Deployments to a seat's GitHub App permissions and
-	// the seat_access_migrated gate on each kind.
+	// merged, which adds Deployments to a seat's GitHub App permissions.
 	seatAccessMergedRead = "v0.1.1-0.20261030052257-47501efd9917"
 	// entryRulesRead is crewlet#534's engine, read on crewlet's main where it
 	// merged (1ecc48d5ca), which holds an MCP server's name, tool prefix, url
@@ -1065,55 +1064,52 @@ const (
 	// that session, and sandboxMCP gives no box a server so bound.
 	awsRead = "v0.1.1-0.20261104025523-e82e43fc7023"
 	// googleCloudRead is crewlet's Google Cloud integration, read on crewlet's
-	// main where crewlet/crewlet#645 merged (992ae3f944), after #641, #632,
-	// #631 and #643: each agent seat's own service account, granted its level
-	// on the projects it names, with an access token the engine issues at use
-	// and seals nowhere. Google Cloud joins the lanes, so seat_access_migrated
-	// names google_cloud, and the seat credential kinds, whose one field,
-	// ACCESS_TOKEN, a tool server reads. The shapes the API's patterns copy
-	// are compiled at first use there, their patterns unchanged. Lanes,
-	// which AWS (#643) moved too, is read again with this repository's AWS
-	// mirror (#84).
+	// main where crewlet/crewlet#645 merged (992ae3f944), after #641, #632, #631
+	// and #643: each agent seat's own service account, granted its level on the
+	// projects it names, with an access token the engine issues at use and seals
+	// nowhere. Google Cloud joins the lanes and the seat credential kinds, whose
+	// one field, ACCESS_TOKEN, a tool server reads. The shapes the API's patterns
+	// copy are compiled at first use there, their patterns unchanged. Lanes,
+	// which AWS (#643) moved too, is read again with this repository's AWS mirror
+	// (#84).
 	googleCloudRead = "v0.1.1-0.20261104035040-992ae3f94420"
 	// googleAnalyticsRead is crewlet's Google Analytics 4 integration, read on
 	// crewlet's main at a9860da817, the merge that lands it
-	// (crewlet/crewlet#1802) with AdMob, Apple Ads and Meta Ads: each agent
-	// seat reaches the company's properties as its own Google growth
-	// identity, at one of three levels. Google Analytics joins the lanes, so
-	// seat_access_migrated names google_analytics, and a seat on at it names a
-	// property, as every growth lane's does.
+	// (crewlet/crewlet#1802) with AdMob, Apple Ads and Meta Ads: each agent seat
+	// reaches the company's properties as its own Google growth identity, at one
+	// of three levels. Google Analytics joins the lanes, and a seat on at it
+	// names a property, as every growth lane's does.
 	googleAnalyticsRead = "v0.1.1-0.20261122121850-a9860da8174f"
 	// adMobRead is crewlet's AdMob integration, read on crewlet's main at the
-	// same merge, which lands it (crewlet/crewlet#1873): every agent seat
-	// reaches the company's publisher accounts through the one grant a person
-	// signs in with, as the company's own OAuth client, at one of three
-	// levels. AdMob joins the lanes, so seat_access_migrated names admob, and a
-	// seat on at it names an account, as every growth lane's does.
+	// same merge, which lands it (crewlet/crewlet#1873): every agent seat reaches
+	// the company's publisher accounts through the one grant a person signs in
+	// with, as the company's own OAuth client, at one of three levels. AdMob
+	// joins the lanes, and a seat on at it names an account, as every growth
+	// lane's does.
 	adMobRead = googleAnalyticsRead
 	// adSenseRead is crewlet's AdSense integration, read on crewlet's main at
 	// 839759fe42, the merge that lands it (crewlet/crewlet#1894) with Google
 	// Ads, Search Console and Google Play: a lane of its own, and AdMob's
 	// publisher ID shape and check shared with it.
 	adSenseRead = "v0.1.1-0.20261122154439-839759fe422c"
-	// googleAdsRead is crewlet's Google Ads integration, read on crewlet's
-	// main at 839759fe42, the merge that lands it (crewlet/crewlet#1826) with
-	// Search Console, Google Play and AdSense: each agent seat reaches the company's accounts
-	// as its own Google growth identity, at one of three levels, its spend held
-	// to each account's caps. Google Ads joins the lanes, so
-	// seat_access_migrated names google_ads, and a seat on at it names an
-	// account, as every growth lane's does.
+	// googleAdsRead is crewlet's Google Ads integration, read on crewlet's main
+	// at 839759fe42, the merge that lands it (crewlet/crewlet#1826) with Search
+	// Console, Google Play and AdSense: each agent seat reaches the company's
+	// accounts as its own Google growth identity, at one of three levels, its
+	// spend held to each account's caps. Google Ads joins the lanes, and a seat
+	// on at it names an account, as every growth lane's does.
 	googleAdsRead = "v0.1.1-0.20261122154439-839759fe422c"
 	// searchConsoleRead is crewlet's Search Console integration, read on
-	// crewlet's main at the same merge (crewlet/crewlet#1846): each agent seat reaches the company's properties as its own
-	// Google growth identity, at one of three levels. Search Console joins
-	// the lanes, so seat_access_migrated names search_console, and a seat on
-	// at it names a site, as every growth lane's does.
+	// crewlet's main at the same merge (crewlet/crewlet#1846): each agent seat
+	// reaches the company's properties as its own Google growth identity, at one
+	// of three levels. Search Console joins the lanes, and a seat on at it names
+	// a site, as every growth lane's does.
 	searchConsoleRead = googleAdsRead
-	// googlePlayRead is crewlet's Google Play integration, read on crewlet's
-	// main at the same merge (crewlet/crewlet#1865): each agent seat reaches the company's
-	// apps as its own Google growth identity, at one of three levels. Google
-	// Play joins the lanes, so seat_access_migrated names google_play, and a
-	// seat on at it names an app, as every growth lane's does.
+	// googlePlayRead is crewlet's Google Play integration, read on crewlet's main
+	// at the same merge (crewlet/crewlet#1865): each agent seat reaches the
+	// company's apps as its own Google growth identity, at one of three levels.
+	// Google Play joins the lanes, and a seat on at it names an app, as every
+	// growth lane's does.
 	googlePlayRead = googleAdsRead
 	// googleSignInRead is crewlet/crewlet#2142's engine, read at the head of
 	// its branch (76e2d26583) before it merged: google_cloud names
@@ -1160,39 +1156,36 @@ const (
 	// enabled block needs; its publisher ID shape and check are in adMobGo.
 	adSenseGo = "internal/config/adsense.go"
 	// appStoreConnectRead is crewlet's App Store Connect integration, read on
-	// crewlet's main at 23fac08c10, the merge of crewlet/crewlet#1794 that
-	// adds it: the app_store_connect block and seat lane, whose agents must
-	// name apps. It joins the lanes, so seat_access_migrated names
-	// app_store_connect, and no seat credential kind, since the engine seals
-	// each agent's own key. Its seat levels are every growth lane's, and the
-	// shapes the API's patterns copy are compiled at first use, in
-	// appStoreConnectGo and growthGo.
+	// crewlet's main at 23fac08c10, the merge of crewlet/crewlet#1794 that adds
+	// it: the app_store_connect block and seat lane, whose agents must name apps.
+	// It joins the lanes and no seat credential kind, since the engine seals each
+	// agent's own key. Its seat levels are every growth lane's, and the shapes
+	// the API's patterns copy are compiled at first use, in appStoreConnectGo and
+	// growthGo.
 	appStoreConnectRead = "v0.1.1-0.20261121190018-23fac08c105f"
 	appStoreConnectGo   = "internal/config/appstoreconnect.go"
 	growthGo            = "internal/config/growth.go"
 	growthClassGo       = "internal/growth/class.go"
-	// appleAdsRead is crewlet's Apple Ads integration, read on crewlet's main
-	// at a9860da817, the merge that lands it (crewlet/crewlet#1821) beside the
-	// Meta Ads, Google Analytics and AdMob lanes: the apple_ads block and seat
-	// lane, whose agents must name ad accounts. It joins the lanes, so
-	// seat_access_migrated names apple_ads, and no seat credential kind,
-	// since the engine makes every call. Its seat levels are every growth
-	// lane's, and its spend caps the growth framework's, whose shapes
-	// growthMoneyGo states.
+	// appleAdsRead is crewlet's Apple Ads integration, read on crewlet's main at
+	// a9860da817, the merge that lands it (crewlet/crewlet#1821) beside the Meta
+	// Ads, Google Analytics and AdMob lanes: the apple_ads block and seat lane,
+	// whose agents must name ad accounts. It joins the lanes and no seat
+	// credential kind, since the engine makes every call. Its seat levels are
+	// every growth lane's, and its spend caps the growth framework's, whose
+	// shapes growthMoneyGo states.
 	appleAdsRead  = "v0.1.1-0.20261122121850-a9860da8174f"
 	appleAdsGo    = "internal/config/appleads.go"
 	growthMoneyGo = "internal/growth/money.go"
 	// metaAdsRead is crewlet's Meta Ads integration, read on crewlet's main at
-	// a9860da817, the merge that lands it (crewlet/crewlet#1851) beside the
-	// Apple Ads, Google Analytics and AdMob lanes: the meta_ads block and
-	// seat lane, whose agents
-	// must name ad accounts. It joins the lanes, so seat_access_migrated
-	// names meta_ads, and no seat credential kind, since the engine makes
-	// every call. Its seat levels are every growth lane's, its spend caps the
-	// growth framework's, whose shapes growthMoneyGo states, and its ad
-	// accounts Meta's act_ and digits, bare digits read as act_ and them. The
-	// tokens it renews are sealed under growth/, a namespace of the engine's
-	// own, which no name of the operator's (K8S_ and no slash) can enter.
+	// a9860da817, the merge that lands it (crewlet/crewlet#1851) beside the Apple
+	// Ads, Google Analytics and AdMob lanes: the meta_ads block and seat lane,
+	// whose agents must name ad accounts. It joins the lanes and no seat
+	// credential kind, since the engine makes every call. Its seat levels are
+	// every growth lane's, its spend caps the growth framework's, whose shapes
+	// growthMoneyGo states, and its ad accounts Meta's act_ and digits, bare
+	// digits read as act_ and them. The tokens it renews are sealed under
+	// growth/, a namespace of the engine's own, which no name of the operator's
+	// (K8S_ and no slash) can enter.
 	metaAdsRead = "v0.1.1-0.20261122121850-a9860da8174f"
 	metaAdsGo   = "internal/config/metaads.go"
 	// metaAdsIdentityRead is crewlet/crewlet#1961, which gives a Meta Ads
@@ -5282,23 +5275,12 @@ var mirrored = []mirror{
 		read:   metadataTermRead,
 	},
 	{
-		file: "internal/seataccess/seataccess.go", name: "Kinds",
-		against: []string{renderCompanyGo},
-		decides: "the integration kinds whose per-seat access the engine manages, each of which an operator " +
-			"document names in seat_access_migrated (seatAccessKinds): the kind of each of Lanes, once",
-		digest: "1f2dab9b9537b12d69e4e8f480d005042edab86e2879dfb9860223158a894bb4",
-		read:   seatAccessMergedRead,
-	},
-	{
-		// KINDS IS DERIVED FROM LANES, so a lane added moves this digest and
-		// not that one: without it, the table could not tell that a kind was
-		// added to seat_access_migrated.
 		file: "internal/seataccess/seataccess.go", name: "Lanes",
 		against: []string{renderCompanyGo, seatTypesGo},
 		decides: "a seat holds per-seat access on the lanes slack, jira, confluence, github, gitlab, " +
 			"cloudflare, digitalocean, scaleway, aws, google_cloud, ssh, meta_ads, app_store_connect, " +
-			"apple_ads, google_analytics, admob, adsense, google_ads and google_play, whose kinds (atlassian for jira " +
-			"and confluence) seat_access_migrated names, with search_console, Search Console's sibling lane; no Seat " +
+			"apple_ads, google_analytics, admob, adsense, google_ads and google_play, with search_console, " +
+			"Search Console's sibling lane; no Seat " +
 			"renders an ssh block, as v1alpha1 does not offer the SSH integration",
 		digest: "dd9f6622eaa3620a98d3068dc2b9cee3d42bf89696312c22114d194a1c7de78b",
 		read:   noDatadogRead,

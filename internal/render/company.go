@@ -485,7 +485,6 @@ func (r *renderer) company() companyDoc {
 	doc.MCPServers = r.mcpServers()
 	doc.Roles, doc.Units = r.org()
 	r.waiveChromiumSandbox(&doc)
-	doc.SeatAccessMigrated = seatAccessKinds
 	return doc
 }
 
@@ -507,26 +506,6 @@ func atlas(s v1alpha1.AtlasSettings) atlasDoc {
 	return atlasDoc{RetentionDays: s.RetentionSeconds / secondsPerDay, RefreshIntervalSeconds: s.RefreshIntervalSeconds,
 		AgentRecords: s.AgentRecords, OwnerWakes: s.OwnerWakes}
 }
-
-// seatAccessKinds is every integration kind whose per-seat access Crewlet
-// manages (its seataccess.Kinds, which the mirror table fingerprints), in the
-// sorted order the engine writes them. The engine acts on a kind's seat blocks
-// only where the document names the kind in seat_access_migrated, its guard
-// against reading a document from before per-seat access as every seat off.
-// The operator renders that schema natively, so every document names every
-// kind; and under the Enforce policy the engine's own migration, which would
-// add the list, cannot write the document.
-var seatAccessKinds = []string{
-	VendorAdMob, VendorAdSense, VendorAppStoreConnect, VendorAppleAds, VendorAtlassian, VendorAWS, VendorCloudflare,
-	VendorDigitalOcean, VendorGitHub, VendorGitLab, VendorGoogleAds, VendorGoogleAnalytics,
-	VendorGoogleCloud, VendorGooglePlay, VendorMetaAds, VendorScaleway, VendorSearchConsole,
-	VendorSlack, kindSSH,
-}
-
-// kindSSH is Crewlet's SSH integration kind. v1alpha1 offers no SSH
-// Integration and renders no seat an SSH block, so naming the kind states
-// what every seat holds there: nothing.
-const kindSSH = "ssh"
 
 func tokenBudget(b v1alpha1.TokenBudget) tokenBudgetDoc {
 	return tokenBudgetDoc{Day: b.Day, Week: b.Week, Month: b.Month}

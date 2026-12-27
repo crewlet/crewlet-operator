@@ -19,12 +19,8 @@ var typedKeys = []string{
 	"name", "mission", "vision", "policies", "timezone", "tracker", "knowledge", "inbox", "atlas", "diagnostics", "chat",
 	"token_budget",
 	"assistant", keyProviders, keyIntegrations, "mcp_registry", keyMCPServers, keyRoles, keyUnits,
-	keySeatAccessMigrated, "sign_in",
+	"sign_in",
 }
-
-// keySeatAccessMigrated is the document's list of the integration kinds whose
-// per-seat access its seats' blocks state (seatAccessKinds).
-const keySeatAccessMigrated = "seat_access_migrated"
 
 // identityKeys are the keys that name an element of a list of mappings in a
 // company document: a role's handle, a unit's id, a tool server's or a setup
