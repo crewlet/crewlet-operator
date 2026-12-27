@@ -199,7 +199,7 @@ func (run *configRun) decideApplied(p *part) {
 // where accounts are made, not a source of events.
 func companyWebhook(vendor string) bool {
 	switch vendor {
-	case render.VendorGitHub, render.VendorGitLab, render.VendorJira, render.VendorConfluence, render.VendorDatadog:
+	case render.VendorGitHub, render.VendorGitLab, render.VendorJira, render.VendorConfluence:
 		return true
 	}
 	return false

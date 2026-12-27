@@ -49,7 +49,6 @@ func adSenseApprovedBy(handle string) func(*testing.T, map[string]any) {
 	return func(t *testing.T, doc map[string]any) {
 		t.Helper()
 		in := companyCaseNamed(t, sampleCompany).input(t)
-		withDatadog(in)
 		withAdSense(in, seatJane)
 		rendered := renderTree(t, in)
 		from, _ := rendered[keyIntegrations].(map[string]any)

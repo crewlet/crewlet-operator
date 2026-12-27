@@ -1276,11 +1276,7 @@ const (
 	// shows and what each loss asks of the operator.
 	notContinuedRead = "v0.1.1-0.20261124105503-c23dca0d6c84"
 	// orgKeyRead is crewlet's main at a3092c9f35, where crewlet/crewlet#2091
-	// merged: a recognised per-seat server (Datadog's) is handed
-	// its integration's own value beside each seat's credential, and one of
-	// those that resolves to nothing holds the server back as any value does,
-	// but is offered to no provision command (resolveServer); and
-	// startSharedServers keeps when a shared server went down across a
+	// merged: startSharedServers keeps when a shared server went down across a
 	// restart. Which servers start, and with which values the operator
 	// renders, is as it was, so the render's copies hold; a server signed in
 	// to with OAuth, for which the operator renders no oauth block, is held
@@ -1374,10 +1370,11 @@ const (
 	// kubeBoxName names every box pod box- and 12 lowercase hexadecimal
 	// digits, and the engine execs into a pod it reached by such a name alone.
 	boxExecRead = "v0.1.1-0.20261209064243-10adb8555a05"
-	// noExpoRead is where Lanes, SeatCredentialKinds and seatFields lose Expo,
-	// an installed module since, with the Seat and Integration fields that
-	// copied it.
-	noExpoRead = "v0.1.1-0.20261227125019-d7cb7069051c"
+	// noDatadogRead is where Lanes, SeatCredentialKinds and seatFields lose
+	// Datadog, an installed module since, as Expo was before it, with the Seat
+	// and Integration fields that copied it; and where resolveServer hands a
+	// tool server its own values and the seat's alone.
+	noDatadogRead = "v0.1.1-0.20261227134900-21d3643a5297"
 	// fleetStampsRead is crewlet/crewlet#2519's head, where the tool bridge's
 	// Build and BuildOtelReceiver each take the fleet's clock their tokens are
 	// minted and judged by (crewlet's internal/fleettime): it changes no
@@ -2595,8 +2592,8 @@ var mirrored = []mirror{
 			"where the server's optional_keys lists its key, whichever layer wrote it, and holds the server back " +
 			"otherwise; and a url that resolves to nothing holds it back whatever optional_keys says (and, for a " +
 			"server signed in to with OAuth, which the operator does not render, its client secret too)",
-		digest: "fafc4f74c06d710a850c5ca8ffea385c8be4257dd4d0783d4277059a41fa549b",
-		read:   orgKeyRead,
+		digest: "4bbbc9ef6bbe9d2f83a692b07b352845e65dd8bb5dba034141922c77851fce31",
+		read:   noDatadogRead,
 	},
 	{
 		file: toolCredentialsGo, name: "(*refGap).hold",
@@ -5289,20 +5286,20 @@ var mirrored = []mirror{
 		file: "internal/seataccess/seataccess.go", name: "Lanes",
 		against: []string{renderCompanyGo, seatTypesGo},
 		decides: "a seat holds per-seat access on the lanes slack, jira, confluence, github, gitlab, " +
-			"datadog, cloudflare, digitalocean, scaleway, aws, google_cloud, ssh, meta_ads, app_store_connect, " +
+			"cloudflare, digitalocean, scaleway, aws, google_cloud, ssh, meta_ads, app_store_connect, " +
 			"apple_ads, google_analytics, admob, adsense, google_ads and google_play, whose kinds (atlassian for jira " +
 			"and confluence) seat_access_migrated names, with search_console, Search Console's sibling lane; no Seat " +
 			"renders an ssh block, as v1alpha1 does not offer the SSH integration",
-		digest: "f048291225c42c993d9a27fc093b44f9097ca29532ac85622a73e5417d556696",
-		read:   noExpoRead,
+		digest: "dd9f6622eaa3620a98d3068dc2b9cee3d42bf89696312c22114d194a1c7de78b",
+		read:   noDatadogRead,
 	},
 	{
 		file: toolBindingGo, name: "SeatCredentialKinds",
 		against: []string{mcpServerTypesGo, renderEnumsGo, toolServersMd},
-		decides: "a tool server reads the seat credential of atlassian, cloudflare, datadog, digitalocean, " +
+		decides: "a tool server reads the seat credential of atlassian, cloudflare, digitalocean, " +
 			"github, gitlab, google_cloud, scaleway or slack",
-		digest: "2bc9987d567f1fb2f3744cf23ae9b9019c6c665dcfaf128fc562c73f8858fcbd",
-		read:   noExpoRead,
+		digest: "fb918d7ea1458eaa825b0b4d5ea33578b2538a949985a46b6387dd223775296f",
+		read:   noDatadogRead,
 	},
 	{
 		file: toolBindingGo, name: "SeatToolFields",
@@ -5321,8 +5318,8 @@ var mirrored = []mirror{
 		decides: "each integration's seat credential is one field, but an Atlassian account's two, TOKEN and EMAIL, " +
 			"and a Scaleway key's two, SECRET_KEY and ACCESS_KEY, so seat_credentials names a field for those two " +
 			"alone and a seat's box reads both of each as provisioned values",
-		digest: "6f4fcd0692c6a0aa9d232e7fb01f8aace11e1c9762e3f08d3b898e5fc8628586",
-		read:   noExpoRead,
+		digest: "d95484e0f20a73acce84cf4d318238d27484c9b82eed4b3693dccca826f85da0",
+		read:   noDatadogRead,
 	},
 	{
 		file: envrefGo, name: "NameGrammar",

@@ -118,15 +118,14 @@ type SecretValueSource struct {
 // ProvisionedVendor is a vendor whose seat accounts the engine creates, under
 // an Integration with provisioning Engine. It maps onto the vendor's name in
 // the engine's own name for a credential it mints (GitLab is `gitlab`,
-// Datadog `datadog`, Cloudflare `cloudflare`, DigitalOcean `digitalocean`,
+// Cloudflare `cloudflare`, DigitalOcean `digitalocean`,
 // Scaleway `scaleway`, Atlassian `atlassian`).
-// +kubebuilder:validation:Enum=GitLab;Datadog;Cloudflare;DigitalOcean;Scaleway;Atlassian
+// +kubebuilder:validation:Enum=GitLab;Cloudflare;DigitalOcean;Scaleway;Atlassian
 type ProvisionedVendor string
 
 // The provisioned vendors.
 const (
 	ProvisionedGitLab       ProvisionedVendor = "GitLab"
-	ProvisionedDatadog      ProvisionedVendor = "Datadog"
 	ProvisionedCloudflare   ProvisionedVendor = "Cloudflare"
 	ProvisionedDigitalOcean ProvisionedVendor = "DigitalOcean"
 	ProvisionedScaleway     ProvisionedVendor = "Scaleway"
@@ -135,16 +134,15 @@ const (
 
 // ProvisionedField is one credential the engine mints for a seat's account at
 // a vendor. It maps onto the field in the engine's own name for it (Token is
-// `TOKEN`, Email `EMAIL`, AppKey `APP_KEY`, APIToken `API_TOKEN`, SecretKey
-// `SECRET_KEY`, AccessKey `ACCESS_KEY`).
-// +kubebuilder:validation:Enum=Token;Email;AppKey;APIToken;SecretKey;AccessKey
+// `TOKEN`, Email `EMAIL`, APIToken `API_TOKEN`, SecretKey `SECRET_KEY`,
+// AccessKey `ACCESS_KEY`).
+// +kubebuilder:validation:Enum=Token;Email;APIToken;SecretKey;AccessKey
 type ProvisionedField string
 
 // The provisioned fields.
 const (
 	ProvisionedToken    ProvisionedField = "Token"
 	ProvisionedEmail    ProvisionedField = "Email"
-	ProvisionedAppKey   ProvisionedField = "AppKey"
 	ProvisionedAPIToken ProvisionedField = "APIToken"
 	// SecretKey is an API key's secret, and AccessKey the identifier that
 	// names it: Scaleway's scw CLI reads both.
@@ -153,8 +151,8 @@ const (
 )
 
 // ProvisionedCredential is one of a seat's credentials the engine mints: an
-// Integration with provisioning Engine (GitLab, Datadog, Cloudflare,
-// Scaleway, Atlassian) makes the seat's account at the vendor, mints the account's
+// Integration with provisioning Engine (GitLab, Cloudflare, Scaleway,
+// Atlassian) makes the seat's account at the vendor, mints the account's
 // credential, and seals it in the engine's own secret store under a name the
 // engine gives it for the seat, `<VENDOR>_<FIELD>_<HANDLE>`, such as
 // GITLAB_TOKEN_ANA. At DigitalOcean a person makes the seat's personal access
@@ -164,7 +162,7 @@ const (
 // token git uses in the seat's box. Nothing but the engine ever writes that
 // store entry: the operator pushes no value into it and deletes none it finds
 // there (ADR-0004).
-// +kubebuilder:validation:XValidation:rule="self.vendor in ['GitLab', 'DigitalOcean'] ? self.field == 'Token' : self.vendor == 'Atlassian' ? self.field in ['Token', 'Email'] : self.vendor == 'Datadog' ? self.field == 'AppKey' : self.vendor == 'Cloudflare' ? self.field == 'APIToken' : self.field in ['SecretKey', 'AccessKey']",message="the engine mints a GitLab account's Token, an Atlassian account's Token and Email, a Datadog account's AppKey, a Cloudflare seat's APIToken, a Scaleway seat's SecretKey and AccessKey and a DigitalOcean seat's Token"
+// +kubebuilder:validation:XValidation:rule="self.vendor in ['GitLab', 'DigitalOcean'] ? self.field == 'Token' : self.vendor == 'Atlassian' ? self.field in ['Token', 'Email'] : self.vendor == 'Cloudflare' ? self.field == 'APIToken' : self.field in ['SecretKey', 'AccessKey']",message="the engine mints a GitLab account's Token, an Atlassian account's Token and Email, a Cloudflare seat's APIToken, a Scaleway seat's SecretKey and AccessKey and a DigitalOcean seat's Token"
 type ProvisionedCredential struct {
 	// vendor is the vendor whose account the credential is of.
 	// +required
@@ -1126,8 +1124,7 @@ const (
 	// target.seatRef names a Human seat: the engine runs no turn for a
 	// person, so the schedule could never fire, and refuses it. Target an
 	// Agent seat, or the person's unit with fanOut Each. It is also
-	// ResolvedRefs=False on an Integration whose Datadog routeTo.seatRef
-	// names a Human seat, and on an MCPServer whose access.seatRefs or
+	// ResolvedRefs=False on an MCPServer whose access.seatRefs or
 	// access.exceptSeatRefs names one, which the engine refuses as well: a
 	// person runs no tools.
 	ReasonHumanSeat = "HumanSeat"

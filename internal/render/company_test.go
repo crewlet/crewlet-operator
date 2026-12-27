@@ -116,7 +116,7 @@ func (c companyCase) input(t *testing.T) *Input {
 func TestEveryDocumentIsMigratedForSeatAccess(t *testing.T) {
 	want := []any{
 		VendorAdMob, VendorAdSense, VendorAppStoreConnect, VendorAppleAds, VendorAtlassian, VendorAWS, VendorCloudflare,
-		VendorDatadog, VendorDigitalOcean, VendorGitHub, VendorGitLab, VendorGoogleAds, VendorGoogleAnalytics,
+		VendorDigitalOcean, VendorGitHub, VendorGitLab, VendorGoogleAds, VendorGoogleAnalytics,
 		VendorGoogleCloud, VendorGooglePlay, VendorMetaAds, VendorScaleway, VendorSearchConsole,
 		VendorSlack, kindSSH,
 	}
@@ -239,9 +239,6 @@ func TestCompanyEveryCredentialPosition(t *testing.T) {
 		{"integrations.confluence.token", "tenant-nimbus/confluence[token]"},
 		{"integrations.confluence.webhook_secret", "tenant-nimbus/confluence[webhookSecret]"},
 		{"integrations.confluence.webhook_token", "tenant-nimbus/confluence[webhookToken]"},
-		{"integrations.datadog.webhook_token", "tenant-nimbus/datadog[webhookToken]"},
-		{"integrations.datadog.provisioning.api_key", "tenant-nimbus/datadog[apiKey]"},
-		{"integrations.datadog.provisioning.app_key", "tenant-nimbus/datadog[appKey]"},
 		{"integrations.cloudflare.provisioning.api_token", "tenant-nimbus/cloudflare[apiToken]"},
 		{"integrations.digitalocean.atlas.token", "tenant-nimbus/digitalocean[atlasToken]"},
 		{"integrations.scaleway.provisioning.secret_key", "tenant-nimbus/scaleway[secretKey]"},
@@ -412,9 +409,9 @@ func TestCompanyHashIsOfTheYAML(t *testing.T) {
 	// whose seats state their access per seat.
 	const whole = "name: Tiny\nproviders:\n  sandbox:\n    default_run_in: direct\n    local:\n" +
 		"      state_dir: /var/lib/crewlet-sandboxes\nseat_access_migrated:\n- admob\n- adsense\n- app_store_connect\n- apple_ads\n- atlassian\n" +
-		"- aws\n- cloudflare\n- datadog\n- digitalocean\n- github\n- gitlab\n- google_ads\n- google_analytics\n" +
+		"- aws\n- cloudflare\n- digitalocean\n- github\n- gitlab\n- google_ads\n- google_analytics\n" +
 		"- google_cloud\n- google_play\n- meta_ads\n- scaleway\n- search_console\n- slack\n- ssh\n"
-	if want := "9e520d2cbe4029201dc2e964ff17071255fe5e6b64c97da0c323020a3d41d2c7"; doc.Hash != want || string(doc.YAML) != whole {
+	if want := "bdd0733ba3120a06f31170304f7f767dbdfb50f4c25e4ad99ea07c76afb1fb1b"; doc.Hash != want || string(doc.YAML) != whole {
 		t.Fatalf("hash %s of %q, want %s", doc.Hash, doc.YAML, want)
 	}
 }

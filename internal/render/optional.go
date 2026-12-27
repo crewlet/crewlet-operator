@@ -251,7 +251,7 @@ const fieldOptionalKeys = "spec.optionalKeys"
 // members' (inheritMCPEnv), and a seat's whole block over the server's
 // (resolveServer). A block for a server that does not reach its seat starts
 // nothing: Crewlet refuses the document that holds one, unless it reads the
-// block itself (a server named github, gitlab, datadog, atlassian, jira or
+// block itself (a server named github, gitlab, atlassian, jira or
 // confluence).
 //
 // A seat's executor run, which every agent seat whose executor can launch
@@ -425,8 +425,6 @@ func seatOnAt(seat *v1alpha1.Seat, kind v1alpha1.SeatCredentialKind) bool {
 		return on(in.Jira.Enabled) || on(in.Confluence.Enabled)
 	case v1alpha1.SeatCredentialCloudflare:
 		return on(in.Cloudflare.Enabled)
-	case v1alpha1.SeatCredentialDatadog:
-		return on(in.Datadog.Enabled)
 	case v1alpha1.SeatCredentialDigitalOcean:
 		return on(in.DigitalOcean.Enabled)
 	case v1alpha1.SeatCredentialGitHub:

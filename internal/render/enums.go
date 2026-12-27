@@ -44,8 +44,7 @@ func unitType(t v1alpha1.UnitType) string {
 	return ""
 }
 
-// crewletNone is how Crewlet spells the absence of a backend, and a Datadog
-// route_to that wakes nobody.
+// crewletNone is how Crewlet spells the absence of a backend.
 const crewletNone = "none"
 
 func trackerBackend(b v1alpha1.TrackerBackend) string {
@@ -309,27 +308,6 @@ func gitLabAccountOwner(o v1alpha1.GitLabAccountOwner) string {
 	return ""
 }
 
-// datadogSite maps a region onto the host name Crewlet names it by.
-func datadogSite(s v1alpha1.DatadogSite) string {
-	switch s {
-	case v1alpha1.DatadogSiteUS1:
-		return "datadoghq.com"
-	case v1alpha1.DatadogSiteUS3:
-		return "us3.datadoghq.com"
-	case v1alpha1.DatadogSiteUS5:
-		return "us5.datadoghq.com"
-	case v1alpha1.DatadogSiteEU1:
-		return "datadoghq.eu"
-	case v1alpha1.DatadogSiteAP1:
-		return "ap1.datadoghq.com"
-	case v1alpha1.DatadogSiteAP2:
-		return "ap2.datadoghq.com"
-	case v1alpha1.DatadogSiteUS1FED:
-		return "ddog-gov.com"
-	}
-	return ""
-}
-
 // secondFactor maps onto Crewlet's api.auth.limits.second_factor. Required and
 // unset map to nothing, Crewlet's own reading of an absent limit (apiAuthDoc).
 func secondFactor(f v1alpha1.SecondFactor) string {
@@ -348,8 +326,6 @@ func provisionedVendor(v v1alpha1.ProvisionedVendor) string {
 	switch v {
 	case v1alpha1.ProvisionedGitLab:
 		return VendorGitLab
-	case v1alpha1.ProvisionedDatadog:
-		return VendorDatadog
 	case v1alpha1.ProvisionedCloudflare:
 		return VendorCloudflare
 	case v1alpha1.ProvisionedDigitalOcean:
@@ -366,7 +342,6 @@ func provisionedVendor(v v1alpha1.ProvisionedVendor) string {
 const (
 	sealedToken    = "TOKEN"
 	sealedEmail    = "EMAIL"
-	sealedAppKey   = "APP_KEY"
 	sealedAPIToken = "API_TOKEN"
 	// sealedSecretKey and sealedAccessKey are a Scaleway API key's two
 	// values, its secret and the access key that names it.
@@ -382,8 +357,6 @@ func provisionedField(f v1alpha1.ProvisionedField) string {
 		return sealedToken
 	case v1alpha1.ProvisionedEmail:
 		return sealedEmail
-	case v1alpha1.ProvisionedAppKey:
-		return sealedAppKey
 	case v1alpha1.ProvisionedAPIToken:
 		return sealedAPIToken
 	case v1alpha1.ProvisionedSecretKey:
@@ -402,8 +375,6 @@ func seatCredentialKind(k v1alpha1.SeatCredentialKind) string {
 		return VendorAtlassian
 	case v1alpha1.SeatCredentialCloudflare:
 		return VendorCloudflare
-	case v1alpha1.SeatCredentialDatadog:
-		return VendorDatadog
 	case v1alpha1.SeatCredentialDigitalOcean:
 		return VendorDigitalOcean
 	case v1alpha1.SeatCredentialGitHub:
