@@ -1501,12 +1501,18 @@ type CompanySpec struct {
 	// clone or push. The block also holds credentials: a repository's import
 	// and mirror credentials (code.repos[].import, mirror_from and mirror_to)
 	// and the secrets its checks are given (code.checks.env).
+	//
+	// Nor may it set email, agents' email: an address for every agent, at a
+	// mail server inside the engine. The operator can't run it yet: other mail
+	// servers reach that one at port 25 of a public address, which nothing the
+	// operator makes for a company has.
 	// +optional
 	// +listType=map
 	// +listMapKey=name
 	// +kubebuilder:validation:MaxItems=64
 	// +kubebuilder:validation:XValidation:rule="self.all(e, !(e.name in ['name', 'mission', 'vision', 'policies', 'timezone', 'tracker', 'knowledge', 'inbox', 'atlas', 'diagnostics', 'chat', 'token_budget', 'assistant', 'providers', 'integrations', 'mcp_registry', 'mcp_servers', 'roles', 'units', 'seat_access_migrated', 'sign_in']))",message="engineConfig may not set name, mission, vision, policies, timezone, tracker, knowledge, inbox, atlas, diagnostics, chat, token_budget, assistant, providers, integrations, mcp_registry, mcp_servers, roles, units, seat_access_migrated or sign_in: those are fields and objects of this API, among them every block that holds a credential"
 	// +kubebuilder:validation:XValidation:rule="self.all(e, e.name != 'code')",message="engineConfig may not set code: Gitlet, the engine's own git host, is not offered in v1alpha1, since no pod the operator runs has the gitlet role or the cache that serves a company's repositories, which nothing could clone or push, and its block holds credentials; remove the entry"
+	// +kubebuilder:validation:XValidation:rule="self.all(e, e.name != 'email')",message="engineConfig may not set email: the operator can't run agents' email yet, since nothing it makes for a company takes mail from other mail servers; remove the entry"
 	EngineConfig []EngineConfigEntry `json:"engineConfig,omitempty"`
 
 	// config is how the operator manages the company's document.
