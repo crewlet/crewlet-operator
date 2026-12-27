@@ -131,8 +131,8 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 		{
 			name: "a unit's tool server is missing",
 			mutate: func(in *Input) {
-				unit(in, unitPlatform).Spec.MCP = []v1alpha1.MCPCredentials{{Name: "datadog", Env: []v1alpha1.MCPCredentialValue{{
-					Name: "DD_API_KEY", ValueFrom: v1alpha1.SecretValueSource{SecretKeyRef: v1alpha1.SecretKeyReference{Name: "dd", Key: "apiKey"}},
+				unit(in, unitPlatform).Spec.MCP = []v1alpha1.MCPCredentials{{Name: "asana", Env: []v1alpha1.MCPCredentialValue{{
+					Name: "ASANA_TOKEN", ValueFrom: v1alpha1.SecretValueSource{SecretKeyRef: v1alpha1.SecretKeyReference{Name: "asana", Key: "token"}},
 				}}}}
 			},
 			want: []refusal{{KindUnit, unitPlatform, "spec.mcp[0].name", v1alpha1.ReasonRefNotFound}},
@@ -242,20 +242,6 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 			},
 			want: []refusal{{KindSchedule, scheduleCIHealth, "document units[0].children[0].roles[0].schedules[0].task",
 				v1alpha1.ReasonReferenceNotAllowed}},
-		},
-		{
-			name: "datadog routes alerts to a seat that does not exist",
-			mutate: func(in *Input) {
-				in.Integrations = append(in.Integrations, datadogIntegration("sre"))
-			},
-			want: []refusal{{KindIntegration, VendorDatadog, "spec.datadog.routeTo.seatRef.name", v1alpha1.ReasonRefNotFound}},
-		},
-		{
-			name: "datadog routes alerts to a person",
-			mutate: func(in *Input) {
-				in.Integrations = append(in.Integrations, datadogIntegration(seatJane))
-			},
-			want: []refusal{{KindIntegration, VendorDatadog, "spec.datadog.routeTo.seatRef.name", v1alpha1.ReasonHumanSeat}},
 		},
 		{
 			name:   "google analytics routes held acts to a seat that does not exist",
@@ -494,13 +480,13 @@ func reportedCases() []reportedCase {
 			name: "a seat names a provisioned credential of a vendor the company has no integration of", fn: fnSeatCredential,
 			input: sampleCompany,
 			mutate: func(in *Input) {
-				seat(in, seatAna).Spec.Sandbox.Env = []v1alpha1.SeatEnvVar{{Name: "DD_APP_KEY",
+				seat(in, seatAna).Spec.Sandbox.Env = []v1alpha1.SeatEnvVar{{Name: "SCW_SECRET_KEY",
 					ValueFrom: v1alpha1.SeatCredentialSource{Provisioned: v1alpha1.ProvisionedCredential{
-						Vendor: v1alpha1.ProvisionedDatadog, Field: v1alpha1.ProvisionedAppKey,
+						Vendor: v1alpha1.ProvisionedScaleway, Field: v1alpha1.ProvisionedSecretKey,
 					}}}}
 			},
 			want:   []reportedFinding{{KindSeat, seatAna, "spec.sandbox.env[0].valueFrom", v1alpha1.ReasonNoProvisioner}},
-			writes: "DD_APP_KEY: ${DATADOG_APP_KEY_ANA}",
+			writes: "SCW_SECRET_KEY: ${SCALEWAY_SECRET_KEY_ANA}",
 		},
 		{
 			// Jira and Confluence on Cloud name a person by account id: the
@@ -761,29 +747,6 @@ func claudeCodeProvider() v1alpha1.LLMProvider {
 			LLMProviderSettings: v1alpha1.LLMProviderSettings{Harness: v1alpha1.HarnessClaudeCode, Model: modelSonnet},
 			Auth: v1alpha1.HarnessAuth{
 				TokenSecretRef: v1alpha1.SecretKeyReference{Name: providerClaudeCode, Key: "oauthToken"},
-			},
-		},
-	}
-}
-
-// datadogIntegration is Datadog for the sample company, routing alerts that
-// name no seat to the Seat named route.
-func datadogIntegration(route string) v1alpha1.Integration {
-	key := func(k string) v1alpha1.SecretKeyReference {
-		return v1alpha1.SecretKeyReference{Name: "datadog", Key: k}
-	}
-	return v1alpha1.Integration{
-		Namespace: testNamespace,
-		Name:      VendorDatadog,
-		Spec: v1alpha1.IntegrationSpec{
-			CompanyRef:   v1alpha1.CompanyReference{Name: sampleCompany},
-			Provisioning: v1alpha1.IntegrationProvisioningEngine,
-			Datadog: v1alpha1.DatadogIntegration{
-				WebhookTokenSecretRef: key("webhookToken"),
-				RouteTo:               v1alpha1.DatadogRouteTo{SeatRef: v1alpha1.LocalObjectReference{Name: route}},
-				Site:                  v1alpha1.DatadogSiteUS1,
-				APIKeySecretRef:       key("apiKey"),
-				AppKeySecretRef:       key("appKey"),
 			},
 		},
 	}
