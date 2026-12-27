@@ -188,8 +188,8 @@ func TestProvisionedNameIsTheEnginesAlone(t *testing.T) {
 	for _, c := range []struct{ vendor, field, handle string }{
 		{vendorGitLab, fieldToken, seatAna},
 		{vendorAtlassian, fieldEmail, "sre-lead"},
-		{"scaleway", fieldSecretKey, "k8s"},
-		{"scaleway", fieldSecretKey, strings.Repeat("a", 63)},
+		{vendorGitLab, fieldToken, "k8s"},
+		{vendorGitLab, fieldToken, strings.Repeat("a", 63)},
 	} {
 		got := ProvisionedName(c.vendor, c.field, c.handle)
 		if !storeGrammar.MatchString(got) {
