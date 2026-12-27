@@ -1841,6 +1841,26 @@ type DictationSettings struct {
 	IdleSeconds int32 `json:"idleSeconds,omitempty"`
 }
 
+// ModuleSettings is where each company's data pod looks for the integrations
+// its Integrations page offers to install: Crewlet's Tier A `modules`. What a
+// company installed is in its own document and needs none of this. A seat pod
+// offers none.
+// +kubebuilder:validation:MinProperties=1
+type ModuleSettings struct {
+	// store is the container registry address of the signed list of modules
+	// on offer, or none to offer no list: a module is then installed by its
+	// address or as a file. Unset is Crewlet's own list,
+	// ghcr.io/crewlet/integrations/store. Name a copy of it where the pods
+	// cannot reach that; the copy keeps its signature, which the engine
+	// checks. Crewlet's modules.store.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=512
+	// +kubebuilder:validation:Pattern=`^(none|[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]{1,5})?/[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*(/[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*)*(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?)$`
+	// +kubebuilder:validation:XValidation:rule="size(self.substring(self.indexOf('/') + 1).split(':')[0]) <= 255",message="store may name a repository of at most 255 characters after the registry's host, the most a registry takes"
+	Store string `json:"store,omitempty"`
+}
+
 // EngineClassSpec is the defaults and guard rails a platform sets once for
 // every Company that names the class, the way a StorageClass does for volumes.
 // The data volume's floor and the data pods' startup window follow where the
@@ -1980,6 +2000,12 @@ type EngineClassSpec struct {
 	// start, so a change restarts each company's data pod.
 	// +optional
 	Dictation DictationSettings `json:"dictation,omitzero"`
+
+	// modules is where each company's data pod looks for the integrations on
+	// offer. Unset, it reads Crewlet's own list. The engine reads it only at
+	// start, so a change restarts each company's data pod.
+	// +optional
+	Modules ModuleSettings `json:"modules,omitzero"`
 
 	// operate grants the operator each company engine's operate routes:
 	// Crewlet's Tier A operate block. Unset, the engine serves no operate

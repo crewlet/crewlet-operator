@@ -2190,6 +2190,7 @@ _Appears in:_
 | `retention` _[RetentionSettings](#retentionsettings)_ | retention is who answers for backups. |  | Optional: \{\} <br /> |
 | `signIn` _[SignInSettings](#signinsettings)_ | signIn are the limits each company's own sign-in policy is held<br />within. Unset, every company requires a second factor, as Crewlet does<br />by default, and may set its other values anywhere in Crewlet's ranges. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `dictation` _[DictationSettings](#dictationsettings)_ | dictation is how each company's data pod serves voice dictation.<br />Unset, it serves it on Crewlet's defaults. The engine reads it only at<br />start, so a change restarts each company's data pod. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `modules` _[ModuleSettings](#modulesettings)_ | modules is where each company's data pod looks for the integrations on<br />offer. Unset, it reads Crewlet's own list. The engine reads it only at<br />start, so a change restarts each company's data pod. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `operate` _[OperateSettings](#operatesettings)_ | operate grants the operator each company engine's operate routes:<br />Crewlet's Tier A operate block. Unset, the engine serves no operate<br />route. The engine reads it only at start, so a change restarts each<br />company's data pod. |  | Optional: \{\} <br /> |
 | `accessToken` _[AccessTokenPolicy](#accesstokenpolicy)_ | accessToken is whether each company's engine gets a token for its<br />consumers beside the operator's own: Publish, the default, mints one<br />and publishes it with the API's address in the Secret the Company's<br />status.apiAccessSecretRef names; None mints and publishes none, so no<br />bearer token but the operator's opens the engine's API, and the<br />company's first person comes from its founder seed (spec.founder).<br />The operator then reads each engine's health, fleet and integrations<br />through the operate routes, so None needs spec.operate. Crewlet's<br />api.auth.tokens. A change restarts each company's data pod. | Publish | Enum: [Publish None] <br />Optional: \{\} <br /> |
 | `keyring` _[KeyringSettings](#keyringsettings)_ | keyring is where each company's engine keyring is kept. Unset, or<br />source Secret, it is the Secret <company>-keyring holding the keys,<br />which the operator renders into the engine's crewlet.yaml (Crewlet's<br />secrets.keys). Source Vault keeps each key only as Vault transit<br />ciphertext, which the engine unwraps at start (Crewlet's<br />secrets.vault). The engine reads it only at start, so a change<br />restarts each company's pods. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -4826,6 +4827,26 @@ _Appears in:_
 | `adAccounts` _string array_ | adAccounts are the IDs of the ad accounts the seat may touch, each<br />act_ and its digits, or its digits alone, which Crewlet reads as act_<br />and them; each once, in either spelling. They are among the<br />Integration's adAccounts where it lists them: the engine's dry run<br />refuses another. Required while the seat is on. Crewlet's<br />`ad_accounts`. |  | MaxItems: 200 <br />items:MaxLength: 24 <br />items:MinLength: 1 <br />items:Pattern: `^(act_)?[0-9]\{1,20\}$` <br />Optional: \{\} <br /> |
 | `businessResources` _boolean_ | businessResources lets the seat reach, within its level, what no ad<br />account owns (the business portfolio, Pages, Instagram accounts,<br />pixels, catalogs, apps, billing), and name it in a change. Unset is<br />false. Crewlet's `business_resources`. |  | Optional: \{\} <br /> |
 | `identity` _[MetaAdsIdentity](#metaadsidentity)_ | identity is whose identity the seat's calls go as: Own, its own system<br />user, or Company, the company's system user. Unset is Company.<br />Crewlet's `identity`. |  | Enum: [Own Company] <br />Optional: \{\} <br /> |
+
+
+#### ModuleSettings
+
+
+
+ModuleSettings is where each company's data pod looks for the integrations
+its Integrations page offers to install: Crewlet's Tier A `modules`. What a
+company installed is in its own document and needs none of this. A seat pod
+offers none.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [EngineClassSpec](#engineclassspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `store` _string_ | store is the container registry address of the signed list of modules<br />on offer, or none to offer no list: a module is then installed by its<br />address or as a file. Unset is Crewlet's own list,<br />ghcr.io/crewlet/integrations/store. Name a copy of it where the pods<br />cannot reach that; the copy keeps its signature, which the engine<br />checks. Crewlet's modules.store. |  | MaxLength: 512 <br />MinLength: 1 <br />Pattern: `^(none\|[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]\{1,5\})?/[a-z0-9]+((\.\|_\|__\|-+)[a-z0-9]+)*(/[a-z0-9]+((\.\|_\|__\|-+)[a-z0-9]+)*)*(:[A-Za-z0-9_][A-Za-z0-9._-]\{0,127\})?)$` <br />Optional: \{\} <br /> |
 
 
 #### NamespacedSecretEnvVar

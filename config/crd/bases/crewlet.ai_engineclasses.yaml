@@ -3027,6 +3027,31 @@ spec:
                     minimum: 0
                     type: integer
                 type: object
+              modules:
+                description: |-
+                  modules is where each company's data pod looks for the integrations on
+                  offer. Unset, it reads Crewlet's own list. The engine reads it only at
+                  start, so a change restarts each company's data pod.
+                minProperties: 1
+                properties:
+                  store:
+                    description: |-
+                      store is the container registry address of the signed list of modules
+                      on offer, or none to offer no list: a module is then installed by its
+                      address or as a file. Unset is Crewlet's own list,
+                      ghcr.io/crewlet/integrations/store. Name a copy of it where the pods
+                      cannot reach that; the copy keeps its signature, which the engine
+                      checks. Crewlet's modules.store.
+                    maxLength: 512
+                    minLength: 1
+                    pattern: ^(none|[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]{1,5})?/[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*(/[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*)*(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?)$
+                    type: string
+                    x-kubernetes-validations:
+                    - message: store may name a repository of at most 255 characters
+                        after the registry's host, the most a registry takes
+                      rule: size(self.substring(self.indexOf('/') + 1).split(':')[0])
+                        <= 255
+                type: object
               networkPolicy:
                 default:
                   mode: Isolated
