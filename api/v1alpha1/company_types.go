@@ -294,6 +294,56 @@ const (
 	ChatNone ChatBackend = "None"
 )
 
+// WorkingStatus is when a seat shows that it is working on a chat message. It
+// maps onto Crewlet's chat.typing_status (Always is `always`, Addressed is
+// `addressed`).
+// +kubebuilder:validation:Enum=Always;Addressed
+type WorkingStatus string
+
+// The working-status modes.
+const (
+	// WorkingStatusAlways shows it on every turn a chat message started.
+	WorkingStatusAlways WorkingStatus = "Always"
+	// WorkingStatusAddressed shows it only when a person is plausibly
+	// waiting on the seat: a direct message, a mention of it by name, and
+	// on Slack a thread it is in because it was named there,
+	// on Chatlet a reply in a thread it started or a person's message in a
+	// unit's room that reached nobody else and so falls to it as the unit's
+	// lead. Never a message it reached through a room-wide address, or only
+	// by having spoken in the thread before.
+	WorkingStatusAddressed WorkingStatus = "Addressed"
+)
+
+// StatusPhrases replaces the words a seat's working indicator shows. Each line
+// completes the sentence "<seat> is …", and one line is picked per phase.
+// Each list maps onto the same-named list of Crewlet's chat.status_phrases.
+// +kubebuilder:validation:MinProperties=1
+type StatusPhrases struct {
+	// execute is shown while the seat works.
+	// +optional
+	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=32
+	// +kubebuilder:validation:items:MinLength=1
+	// +kubebuilder:validation:items:MaxLength=256
+	Execute []string `json:"execute,omitempty"`
+
+	// review is shown while the reviewer judges the seat's work.
+	// +optional
+	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=32
+	// +kubebuilder:validation:items:MinLength=1
+	// +kubebuilder:validation:items:MaxLength=256
+	Review []string `json:"review,omitempty"`
+
+	// default is shown in any phase without lines of its own.
+	// +optional
+	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=32
+	// +kubebuilder:validation:items:MinLength=1
+	// +kubebuilder:validation:items:MaxLength=256
+	Default []string `json:"default,omitempty"`
+}
+
 // ChatletSettings is the policy of Chatlet. It maps onto Crewlet's
 // chat.chatlet.
 // +kubebuilder:validation:MinProperties=1
@@ -315,16 +365,11 @@ type ChatletSettings struct {
 	// `default_channel_private`.
 	// +optional
 	DefaultChannelPrivate *bool `json:"defaultChannelPrivate,omitempty"`
-
-	// typingStatus is when a seat shows in a room that it is working on a
-	// message. Unset takes Crewlet's default, Always. Crewlet's
-	// `typing_status`.
-	// +optional
-	TypingStatus WorkingStatus `json:"typingStatus,omitempty"`
 }
 
-// ChatSettings is which chat surface a company runs and the policy of
-// Chatlet. It maps onto Crewlet's chat block.
+// ChatSettings is which chat surface a company runs, how a seat shows there
+// that it is working, and the policy of Chatlet. It maps onto Crewlet's chat
+// block.
 // +kubebuilder:validation:XValidation:rule="!has(self.chatlet) || !has(self.backend) || self.backend == 'Chatlet'",message="chatlet applies to backend Chatlet only, or to no backend, which Crewlet derives Chatlet for a company with no Slack"
 // +kubebuilder:validation:MinProperties=1
 type ChatSettings struct {
@@ -337,6 +382,17 @@ type ChatSettings struct {
 	// live in two places.
 	// +optional
 	Backend ChatBackend `json:"backend,omitempty"`
+
+	// typingStatus is when a seat shows that it is working on a chat message,
+	// on whichever chat the company runs. Unset takes Crewlet's default,
+	// Always. Crewlet's `typing_status`.
+	// +optional
+	TypingStatus WorkingStatus `json:"typingStatus,omitempty"`
+
+	// statusPhrases replaces the words the working indicator shows.
+	// Crewlet's `status_phrases`.
+	// +optional
+	StatusPhrases StatusPhrases `json:"statusPhrases,omitzero"`
 
 	// chatlet is the policy of Chatlet: for backend Chatlet, or for no
 	// backend on a company Crewlet derives Chatlet for. On a company whose

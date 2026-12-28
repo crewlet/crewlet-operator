@@ -1,13 +1,14 @@
+chat:
+  status_phrases:
+    default:
+    - thinking...
+    execute:
+    - working on it...
+    review:
+    - double-checking...
+  typing_status: always
 integrations:
-  slack:
-    status_phrases:
-      default:
-      - thinking...
-      execute:
-      - working on it...
-      review:
-      - double-checking...
-    typing_status: always
+  slack: {}
 name: Chatty
 providers:
   sandbox:

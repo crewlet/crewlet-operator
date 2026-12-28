@@ -1,3 +1,5 @@
+chat:
+  typing_status: addressed
 integrations:
   github:
     enabled: true
@@ -6,8 +8,7 @@ integrations:
       org_webhook: auto
     token: ${K8S_NIMBUS_GITHUB_ORG_TOKEN_O4ARELY4DZXZ}
     webhook_secret: ${K8S_NIMBUS_GITHUB_WEBHOOK_SECRET_H2I5AHRDL2VE}
-  slack:
-    typing_status: addressed
+  slack: {}
 knowledge:
   backend: doclet
 mcp_servers:
