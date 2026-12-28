@@ -523,7 +523,7 @@ var _ = Describe("Company config", Ordered, func() {
 		Expect(nimbus.Status.Config.AppliedHash).NotTo(BeEmpty())
 		Expect(nimbus.Status.Config.AppliedAt).NotTo(BeNil())
 		Expect(nimbus.Status.Config.Objects).To(Equal(crewletaiv1alpha1.AppliedObjectCounts{
-			Units: new(int32(2)), Seats: new(int32(3)), LLMProviders: new(int32(2)), MCPServers: new(int32(3)), Integrations: new(int32(3)),
+			Units: new(int32(2)), Seats: new(int32(3)), LLMProviders: new(int32(2)), MCPServers: new(int32(2)), Integrations: new(int32(2)),
 			Schedules: new(int32(2)),
 		}))
 		Expect(conditionOf(nimbus, crewletaiv1alpha1.ConditionSecretsSynced)(Default).Reason).To(Equal(crewletaiv1alpha1.ReasonSynced))

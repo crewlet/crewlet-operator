@@ -42,11 +42,11 @@ spec:
     schema:
       openAPIV3Schema:
         description: |-
-          Integration connects a company to a vendor (Slack, GitHub, GitLab,
+          Integration connects a company to a vendor (Slack, GitHub,
           Jira, Confluence, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
           vendor's webhooks, and, where the engine creates the seats' accounts,
           signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
-          as its own Slack app or its GitLab token, are on the Seat.
+          as its own Slack app, are on the Seat.
         properties:
           apiVersion:
             description: |-
@@ -858,172 +858,6 @@ spec:
                 - message: 'provisioning needs tokenSecretRef: without an organization
                     token the engine registers no webhooks'
                   rule: '!has(self.provisioning) || has(self.tokenSecretRef)'
-              gitlab:
-                description: gitlab connects GitLab.
-                properties:
-                  engineProvisioning:
-                    description: |-
-                      engineProvisioning is how the engine creates the seats' accounts.
-                      Required with provisioning Engine, and not allowed with External.
-                    properties:
-                      accountOwner:
-                        description: |-
-                          accountOwner is where the service accounts are created. Unset is
-                          Group. Crewlet's `mode`.
-                        enum:
-                        - Group
-                        - Instance
-                        type: string
-                      adminTokenSecretRef:
-                        description: |-
-                          adminTokenSecretRef is the Secret key holding a personal access token
-                          with the api scope of an Owner of the group (of an instance
-                          administrator, for accountOwner Instance), which creates and removes
-                          the service accounts. Crewlet's `admin_token`, a credential position.
-                        properties:
-                          key:
-                            description: key is the key within the Secret's data.
-                            maxLength: 253
-                            minLength: 1
-                            pattern: ^[-._a-zA-Z0-9]+$
-                            type: string
-                          name:
-                            description: name is the metadata.name of the Secret.
-                            maxLength: 253
-                            minLength: 1
-                            type: string
-                        required:
-                        - key
-                        - name
-                        type: object
-                      group:
-                        description: |-
-                          group is the top-level group, by its path, the service accounts join
-                          and the webhook is registered on. Crewlet's `group`.
-                        maxLength: 255
-                        minLength: 1
-                        pattern: ^[A-Za-z0-9_.][A-Za-z0-9_./-]*$
-                        type: string
-                      groupWebhook:
-                        description: |-
-                          groupWebhook is whether one group hook replaces the per-project ones.
-                          Unset is Auto. Crewlet's `group_webhook`.
-                        enum:
-                        - Auto
-                        - Require
-                        - Never
-                        type: string
-                      projects:
-                        description: |-
-                          projects are the projects, by path, a seat's spec.integrations.gitlab
-                          projects may name, and the ones the webhook is registered on one by
-                          one when no group hook is. Crewlet's `projects`.
-                        items:
-                          maxLength: 255
-                          minLength: 1
-                          pattern: ^[A-Za-z0-9_.][A-Za-z0-9_./-]*$
-                          type: string
-                        maxItems: 128
-                        type: array
-                        x-kubernetes-list-type: set
-                      usernamePrefix:
-                        description: |-
-                          usernamePrefix is put before each seat's handle to form its account's
-                          username, for a group shared with people. Crewlet's
-                          `username_prefix`.
-                        maxLength: 32
-                        minLength: 1
-                        pattern: ^[A-Za-z0-9_.-]+$
-                        type: string
-                    required:
-                    - adminTokenSecretRef
-                    - group
-                    type: object
-                  signingSecretRef:
-                    description: |-
-                      signingSecretRef is the Secret key holding the signing token every
-                      webhook delivery is verified against: whsec_ followed by the standard
-                      base64 of 32 bytes, the only form GitLab signs with (its "Generate
-                      signing token" button makes one). Crewlet's `signing_secret`, a
-                      credential position.
-                    properties:
-                      key:
-                        description: key is the key within the Secret's data.
-                        maxLength: 253
-                        minLength: 1
-                        pattern: ^[-._a-zA-Z0-9]+$
-                        type: string
-                      name:
-                        description: name is the metadata.name of the Secret.
-                        maxLength: 253
-                        minLength: 1
-                        type: string
-                    required:
-                    - key
-                    - name
-                    type: object
-                  tokenSecretRef:
-                    description: |-
-                      tokenSecretRef is the Secret key holding a personal access token with
-                      the read_api scope, which the engine reads an issue's or merge
-                      request's participants with, so that everyone in a thread hears its
-                      activity. Unset routes to the people a delivery names only. Crewlet's
-                      `token`, a credential position.
-                    properties:
-                      key:
-                        description: key is the key within the Secret's data.
-                        maxLength: 253
-                        minLength: 1
-                        pattern: ^[-._a-zA-Z0-9]+$
-                        type: string
-                      name:
-                        description: name is the metadata.name of the Secret.
-                        maxLength: 253
-                        minLength: 1
-                        type: string
-                    required:
-                    - key
-                    - name
-                    type: object
-                  url:
-                    description: |-
-                      url is the instance's base URL, such as https://gitlab.com. Crewlet's
-                      `url`.
-                    maxLength: 2048
-                    minLength: 1
-                    type: string
-                    x-kubernetes-validations:
-                    - message: url must be an absolute URL starting with http:// or
-                        https://
-                      rule: isURL(self) && (self.startsWith('http://') || self.startsWith('https://'))
-                    - message: 'url may not hold a user name or password: a credential
-                        is named through a Secret, never written into an address'
-                      rule: '!self.matches(''^[^:/?#]+://[^/?#]*@'')'
-                    - message: 'url may not hold a ${NAME} reference: the operator
-                        refuses every one it did not write, since in many fields the
-                        engine resolves one from its own secret store and environment,
-                        which hold credentials that are not this object''s to name'
-                      rule: '!self.matches(''[$][{][A-Za-z_][A-Za-z0-9_]*[}]'')'
-                  webhookName:
-                    description: |-
-                      webhookName is the name of the hooks the engine registers, which is
-                      how it tells its own from others on the instance: two deployments
-                      watching one instance need two names. Unset is crewlet. Crewlet's
-                      `webhook_name`.
-                    maxLength: 255
-                    minLength: 1
-                    type: string
-                    x-kubernetes-validations:
-                    - message: 'webhookName may not hold a ${NAME} reference: the
-                        operator refuses every one it did not write, since in many
-                        fields the engine resolves one from its own secret store and
-                        environment, which hold credentials that are not this object''s
-                        to name'
-                      rule: '!self.matches(''[$][{][A-Za-z_][A-Za-z0-9_]*[}]'')'
-                required:
-                - signingSecretRef
-                - url
-                type: object
               googleAds:
                 description: |-
                   googleAds connects a company's Google Ads accounts. An empty block,
@@ -2121,43 +1955,37 @@ spec:
             - companyRef
             type: object
             x-kubernetes-validations:
-            - message: exactly one member (slack, github, gitlab, jira, confluence,
-                aws, googleCloud, googleAnalytics, googleAds, searchConsole, googlePlay,
-                admob, adsense, appleAds, metaAds, atlassian or module) must be set
-              rule: '[has(self.slack), has(self.github), has(self.gitlab), has(self.jira),
-                has(self.confluence), has(self.aws), has(self.googleCloud), has(self.googleAnalytics),
-                has(self.googleAds), has(self.searchConsole), has(self.googlePlay),
-                has(self.admob), has(self.adsense), has(self.appleAds), has(self.metaAds),
-                has(self.atlassian), has(self.module)].filter(x, x).size() == 1'
+            - message: exactly one member (slack, github, jira, confluence, aws, googleCloud,
+                googleAnalytics, googleAds, searchConsole, googlePlay, admob, adsense,
+                appleAds, metaAds, atlassian or module) must be set
+              rule: '[has(self.slack), has(self.github), has(self.jira), has(self.confluence),
+                has(self.aws), has(self.googleCloud), has(self.googleAnalytics), has(self.googleAds),
+                has(self.searchConsole), has(self.googlePlay), has(self.admob), has(self.adsense),
+                has(self.appleAds), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x,
+                x).size() == 1'
             - message: an Integration's vendor cannot change; create another Integration
               rule: has(self.slack) == has(oldSelf.slack) && has(self.github) == has(oldSelf.github)
-                && has(self.gitlab) == has(oldSelf.gitlab) && has(self.jira) == has(oldSelf.jira)
-                && has(self.confluence) == has(oldSelf.confluence) && has(self.aws)
-                == has(oldSelf.aws) && has(self.googleCloud) == has(oldSelf.googleCloud)
-                && has(self.googleAnalytics) == has(oldSelf.googleAnalytics) && has(self.googleAds)
-                == has(oldSelf.googleAds) && has(self.searchConsole) == has(oldSelf.searchConsole)
-                && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob)
-                == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense)
+                && has(self.jira) == has(oldSelf.jira) && has(self.confluence) ==
+                has(oldSelf.confluence) && has(self.aws) == has(oldSelf.aws) && has(self.googleCloud)
+                == has(oldSelf.googleCloud) && has(self.googleAnalytics) == has(oldSelf.googleAnalytics)
+                && has(self.googleAds) == has(oldSelf.googleAds) && has(self.searchConsole)
+                == has(oldSelf.searchConsole) && has(self.googlePlay) == has(oldSelf.googlePlay)
+                && has(self.admob) == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense)
                 && has(self.appleAds) == has(oldSelf.appleAds) && has(self.metaAds)
                 == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian)
                 && has(self.module) == has(oldSelf.module)
-            - message: 'provisioning Engine applies to gitlab, aws, googleCloud and
-                atlassian: the engine creates no account and mints no credential at
-                Slack, GitHub, Jira, Confluence, Google Analytics, Google Ads, Search
-                Console, Google Play, AdMob or AdSense, and gives no seat one at Apple
-                Ads or Meta Ads, where it makes every call itself'
+            - message: 'provisioning Engine applies to aws, googleCloud and atlassian:
+                the engine creates no account and mints no credential at Slack, GitHub,
+                Jira, Confluence, Google Analytics, Google Ads, Search Console, Google
+                Play, AdMob or AdSense, and gives no seat one at Apple Ads or Meta
+                Ads, where it makes every call itself'
               rule: '!has(self.provisioning) || self.provisioning != ''Engine'' ||
-                has(self.gitlab) || has(self.aws) || has(self.googleCloud) || has(self.atlassian)'
+                has(self.aws) || has(self.googleCloud) || has(self.atlassian)'
             - message: 'aws, googleCloud and atlassian need provisioning Engine: the
                 engine holds each seat''s credential, which it mints with the credential
                 they reference, and at AWS and Google Cloud issues at use'
               rule: '!(has(self.aws) || has(self.googleCloud) || has(self.atlassian))
                 || (has(self.provisioning) && self.provisioning == ''Engine'')'
-            - message: 'gitlab.engineProvisioning is required with provisioning Engine
-                and not allowed otherwise: it holds the administrator token the engine
-                creates the seats'' accounts with'
-              rule: '!has(self.gitlab) || has(self.gitlab.engineProvisioning) == (has(self.provisioning)
-                && self.provisioning == ''Engine'')'
             - message: 'leave provisioning out with module: the module itself says
                 who makes its agents'' accounts'
               rule: '!has(self.module) || !has(self.provisioning)'
@@ -2240,7 +2068,7 @@ spec:
                 description: |-
                   webhookURL is the company-wide URL the vendor delivers webhooks to,
                   when the company is exposed and the vendor has one:
-                  <publicBaseURL>/webhooks/<vendor> for GitHub, GitLab, Jira and
+                  <publicBaseURL>/webhooks/<vendor> for GitHub, Jira and
                   Confluence (a Data Center instance's; Confluence Cloud delivers to
                   <webhookURL>/<event>, a hook the engine registers per event).
                   Slack, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,

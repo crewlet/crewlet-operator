@@ -58,7 +58,7 @@ func companyCases() []companyCase {
 		{name: "github-minimal", advisories: agentsAlone},
 		{name: "platform-providers", advisories: with([]advisory{advisoryNoHumanSeat}, role0)},
 		{name: "platform-providers-off", advisories: agentsAlone},
-		{name: "secret-positions", advisories: with(append(slices.Clone(agentsAlone), advisoryModuleUnread("pager")), unitRole0)},
+		{name: caseSecretPositions, advisories: with(append(slices.Clone(agentsAlone), advisoryModuleUnread("pager")), unitRole0)},
 		{name: "harnesses", advisories: with(agentsAlone, role0)},
 		{name: "opencode-executor", advisories: with(agentsAlone, role0)},
 		{name: "copilot-executor", advisories: with(agentsAlone, role0)},
@@ -177,7 +177,7 @@ func TestCompanyRefsAreExactlyThePointers(t *testing.T) {
 // fills it from, so a position that loses its reference, or renders
 // anything else, fails by name rather than as a golden diff.
 func TestCompanyEveryCredentialPosition(t *testing.T) {
-	doc, err := Company(companyCaseNamed(t, "secret-positions").input(t))
+	doc, err := Company(companyCaseNamed(t, caseSecretPositions).input(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,10 +190,10 @@ func TestCompanyEveryCredentialPosition(t *testing.T) {
 		{"providers.llm.claude-subscription.env.CLAUDE_CODE_USE_PROXY", "tenant-nimbus/claude-cli[proxy]"},
 		{"providers.sandbox.setup[0].files..git-credentials", "tenant-nimbus/company-sandbox[gitCredentials]"},
 		{"providers.sandbox.setup[0].env.NPM_TOKEN", "tenant-nimbus/company-sandbox[npmToken]"},
-		{"mcp_servers[2].env.LINEAR_API_KEY", "tenant-nimbus/linear[apiKey]"},
+		{"mcp_servers[1].env.LINEAR_API_KEY", "tenant-nimbus/linear[apiKey]"},
 		{"mcp_servers[0].headers.X-Org", "tenant-nimbus/github-mcp[org]"},
-		{"mcp_servers[3].oauth.client_secret", "tenant-nimbus/tickets-oauth[clientSecret]"},
-		{"mcp_servers[4].oauth.client_secret", "tenant-nimbus/vendor-oauth[clientSecret]"},
+		{"mcp_servers[2].oauth.client_secret", "tenant-nimbus/tickets-oauth[clientSecret]"},
+		{"mcp_servers[3].oauth.client_secret", "tenant-nimbus/vendor-oauth[clientSecret]"},
 		{"units[0].mcp_env.linear.LINEAR_TEAM_TOKEN", "tenant-nimbus/engineering-linear[token]"},
 		{"units[0].children[0].mcp_env.linear.LINEAR_TEAM_TOKEN", "tenant-nimbus/platform-linear[token]"},
 		{"units[0].roles[0].mcp_env.linear.LINEAR_TEAM_TOKEN", "tenant-nimbus/coder-linear[token]"},
@@ -206,9 +206,6 @@ func TestCompanyEveryCredentialPosition(t *testing.T) {
 		{"units[0].roles[0].integrations.github.webhook_secret", "tenant-nimbus/coder-github-app[webhookSecret]"},
 		{githubWebhookSecret, "tenant-nimbus/github-org[webhookSecret]"},
 		{"integrations.github.token", "tenant-nimbus/github-org[token]"},
-		{"integrations.gitlab.signing_secret", "tenant-nimbus/gitlab[signingSecret]"},
-		{"integrations.gitlab.token", "tenant-nimbus/gitlab[readToken]"},
-		{"integrations.gitlab.provisioning.admin_token", "tenant-nimbus/gitlab-admin[token]"},
 		{"integrations.jira.token", "tenant-nimbus/jira[token]"},
 		{"integrations.jira.webhook_secret", "tenant-nimbus/jira[webhookSecret]"},
 		{"integrations.confluence.token", "tenant-nimbus/confluence[token]"},
@@ -232,7 +229,7 @@ func TestCompanyEveryCredentialPosition(t *testing.T) {
 	}
 	// The seats' provisioned credentials, named as the engine seals them.
 	provisioned := []struct{ path, vendor, field, handle string }{
-		{"units[0].roles[0].sandbox.env.GITLAB_TOKEN", VendorGitLab, sealedToken, optionalSeat},
+		{"units[0].roles[0].sandbox.env.JIRA_API_TOKEN", VendorAtlassian, sealedToken, optionalSeat},
 	}
 	byKey := map[string]secretref.Key{}
 	for _, k := range doc.Refs {

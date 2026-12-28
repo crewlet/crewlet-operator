@@ -113,124 +113,6 @@ const (
 	IntegrationProvisioningEngine IntegrationProvisioning = "Engine"
 )
 
-// GitLabAccountOwner is where the engine creates the seats' GitLab service
-// accounts. It maps onto Crewlet's provisioning mode (Group is `group`,
-// Instance is `instance`).
-// +kubebuilder:validation:Enum=Group;Instance
-type GitLabAccountOwner string
-
-// The GitLab account owners.
-const (
-	// GitLabAccountOwnerGroup creates them under the group, which is all
-	// GitLab.com offers.
-	GitLabAccountOwnerGroup GitLabAccountOwner = "Group"
-	// GitLabAccountOwnerInstance creates them on a self-managed instance
-	// itself, with an instance administrator's token.
-	GitLabAccountOwnerInstance GitLabAccountOwner = "Instance"
-)
-
-// GitLabEngineProvisioning is how the engine provisions the seats' GitLab
-// accounts under provisioning Engine. It maps onto Crewlet's
-// integrations.gitlab.provisioning: for each agent Seat whose
-// spec.integrations.gitlab is enabled, the engine creates a service account,
-// makes it a member of the group, or of the seat's projects, at the seat's
-// role, mints its token into an entry of its secret store it names for the
-// seat, and registers the webhook. Each seat's role and projects are on its
-// Seat.
-type GitLabEngineProvisioning struct {
-	// group is the top-level group, by its path, the service accounts join
-	// and the webhook is registered on. Crewlet's `group`.
-	// +required
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=255
-	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9_.][A-Za-z0-9_./-]*$`
-	Group string `json:"group,omitempty"`
-
-	// adminTokenSecretRef is the Secret key holding a personal access token
-	// with the api scope of an Owner of the group (of an instance
-	// administrator, for accountOwner Instance), which creates and removes
-	// the service accounts. Crewlet's `admin_token`, a credential position.
-	// +required
-	AdminTokenSecretRef SecretKeyReference `json:"adminTokenSecretRef,omitzero"`
-
-	// accountOwner is where the service accounts are created. Unset is
-	// Group. Crewlet's `mode`.
-	// +optional
-	AccountOwner GitLabAccountOwner `json:"accountOwner,omitempty"`
-
-	// usernamePrefix is put before each seat's handle to form its account's
-	// username, for a group shared with people. Crewlet's
-	// `username_prefix`.
-	// +optional
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=32
-	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9_.-]+$`
-	UsernamePrefix string `json:"usernamePrefix,omitempty"`
-
-	// projects are the projects, by path, a seat's spec.integrations.gitlab
-	// projects may name, and the ones the webhook is registered on one by
-	// one when no group hook is. Crewlet's `projects`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=128
-	// +kubebuilder:validation:items:MinLength=1
-	// +kubebuilder:validation:items:MaxLength=255
-	// +kubebuilder:validation:items:Pattern=`^[A-Za-z0-9_.][A-Za-z0-9_./-]*$`
-	Projects []string `json:"projects,omitempty"`
-
-	// groupWebhook is whether one group hook replaces the per-project ones.
-	// Unset is Auto. Crewlet's `group_webhook`.
-	// +optional
-	GroupWebhook ContainerWebhookMode `json:"groupWebhook,omitempty"`
-}
-
-// GitLabIntegration turns GitLab on for a company: webhooks from a GitLab
-// instance wake the seats they concern. It maps onto Crewlet's
-// integrations.gitlab. Each seat's GitLab account and access are in its
-// Seat's spec.integrations.gitlab.
-type GitLabIntegration struct {
-	// url is the instance's base URL, such as https://gitlab.com. Crewlet's
-	// `url`.
-	// +required
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=2048
-	// +kubebuilder:validation:XValidation:rule="isURL(self) && (self.startsWith('http://') || self.startsWith('https://'))",message="url must be an absolute URL starting with http:// or https://"
-	// +kubebuilder:validation:XValidation:rule="!self.matches('^[^:/?#]+://[^/?#]*@')",message="url may not hold a user name or password: a credential is named through a Secret, never written into an address"
-	// +kubebuilder:validation:XValidation:rule="!self.matches('[$][{][A-Za-z_][A-Za-z0-9_]*[}]')",message="url may not hold a ${NAME} reference: the operator refuses every one it did not write, since in many fields the engine resolves one from its own secret store and environment, which hold credentials that are not this object's to name"
-	URL string `json:"url,omitempty"`
-
-	// signingSecretRef is the Secret key holding the signing token every
-	// webhook delivery is verified against: whsec_ followed by the standard
-	// base64 of 32 bytes, the only form GitLab signs with (its "Generate
-	// signing token" button makes one). Crewlet's `signing_secret`, a
-	// credential position.
-	// +required
-	SigningSecretRef SecretKeyReference `json:"signingSecretRef,omitzero"`
-
-	// tokenSecretRef is the Secret key holding a personal access token with
-	// the read_api scope, which the engine reads an issue's or merge
-	// request's participants with, so that everyone in a thread hears its
-	// activity. Unset routes to the people a delivery names only. Crewlet's
-	// `token`, a credential position.
-	// +optional
-	TokenSecretRef SecretKeyReference `json:"tokenSecretRef,omitzero"`
-
-	// webhookName is the name of the hooks the engine registers, which is
-	// how it tells its own from others on the instance: two deployments
-	// watching one instance need two names. Unset is crewlet. Crewlet's
-	// `webhook_name`.
-	// +optional
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=255
-	// +kubebuilder:validation:XValidation:rule="!self.matches('[$][{][A-Za-z_][A-Za-z0-9_]*[}]')",message="webhookName may not hold a ${NAME} reference: the operator refuses every one it did not write, since in many fields the engine resolves one from its own secret store and environment, which hold credentials that are not this object's to name"
-	WebhookName string `json:"webhookName,omitempty"`
-
-	// engineProvisioning is how the engine creates the seats' accounts.
-	// Required with provisioning Engine, and not allowed with External.
-	// +optional
-	EngineProvisioning GitLabEngineProvisioning `json:"engineProvisioning,omitzero"`
-}
-
 // JiraIntegration turns Jira on for a company: webhooks from a Jira site wake
 // the seats they concern, and the company may run Jira as its tracker (the
 // Company's spec.tracker.backend Jira). It maps onto Crewlet's
@@ -1163,7 +1045,7 @@ type AtlassianIntegration struct {
 // administrator credential. Under Engine the engine creates them, from the
 // administrator credential the vendor member references, and seats name the
 // credentials it mints as provisioned values. The engine can create accounts
-// at GitLab, Google Cloud and Atlassian, and makes each AWS seat's IAM role,
+// at Google Cloud and Atlassian, and makes each AWS seat's IAM role,
 // whose session it issues at use; AWS, Google Cloud and Atlassian are always
 // provisioned by the engine, and Slack, GitHub, Jira, Confluence, Google
 // Analytics, Google Ads, Search Console, Google Play, AdMob and AdSense never
@@ -1172,11 +1054,10 @@ type AtlassianIntegration struct {
 // AdMob or AdSense call goes as the grant a person signs in with). Apple Ads
 // and Meta Ads are neither: the engine makes every call itself and mints no
 // seat credential there.
-// +kubebuilder:validation:XValidation:rule="[has(self.slack), has(self.github), has(self.gitlab), has(self.jira), has(self.confluence), has(self.aws), has(self.googleCloud), has(self.googleAnalytics), has(self.googleAds), has(self.searchConsole), has(self.googlePlay), has(self.admob), has(self.adsense), has(self.appleAds), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x, x).size() == 1",message="exactly one member (slack, github, gitlab, jira, confluence, aws, googleCloud, googleAnalytics, googleAds, searchConsole, googlePlay, admob, adsense, appleAds, metaAds, atlassian or module) must be set"
-// +kubebuilder:validation:XValidation:rule="has(self.slack) == has(oldSelf.slack) && has(self.github) == has(oldSelf.github) && has(self.gitlab) == has(oldSelf.gitlab) && has(self.jira) == has(oldSelf.jira) && has(self.confluence) == has(oldSelf.confluence) && has(self.aws) == has(oldSelf.aws) && has(self.googleCloud) == has(oldSelf.googleCloud) && has(self.googleAnalytics) == has(oldSelf.googleAnalytics) && has(self.googleAds) == has(oldSelf.googleAds) && has(self.searchConsole) == has(oldSelf.searchConsole) && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob) == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense) && has(self.appleAds) == has(oldSelf.appleAds) && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module) == has(oldSelf.module)",message="an Integration's vendor cannot change; create another Integration"
-// +kubebuilder:validation:XValidation:rule="!has(self.provisioning) || self.provisioning != 'Engine' || has(self.gitlab) || has(self.aws) || has(self.googleCloud) || has(self.atlassian)",message="provisioning Engine applies to gitlab, aws, googleCloud and atlassian: the engine creates no account and mints no credential at Slack, GitHub, Jira, Confluence, Google Analytics, Google Ads, Search Console, Google Play, AdMob or AdSense, and gives no seat one at Apple Ads or Meta Ads, where it makes every call itself"
+// +kubebuilder:validation:XValidation:rule="[has(self.slack), has(self.github), has(self.jira), has(self.confluence), has(self.aws), has(self.googleCloud), has(self.googleAnalytics), has(self.googleAds), has(self.searchConsole), has(self.googlePlay), has(self.admob), has(self.adsense), has(self.appleAds), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x, x).size() == 1",message="exactly one member (slack, github, jira, confluence, aws, googleCloud, googleAnalytics, googleAds, searchConsole, googlePlay, admob, adsense, appleAds, metaAds, atlassian or module) must be set"
+// +kubebuilder:validation:XValidation:rule="has(self.slack) == has(oldSelf.slack) && has(self.github) == has(oldSelf.github) && has(self.jira) == has(oldSelf.jira) && has(self.confluence) == has(oldSelf.confluence) && has(self.aws) == has(oldSelf.aws) && has(self.googleCloud) == has(oldSelf.googleCloud) && has(self.googleAnalytics) == has(oldSelf.googleAnalytics) && has(self.googleAds) == has(oldSelf.googleAds) && has(self.searchConsole) == has(oldSelf.searchConsole) && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob) == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense) && has(self.appleAds) == has(oldSelf.appleAds) && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module) == has(oldSelf.module)",message="an Integration's vendor cannot change; create another Integration"
+// +kubebuilder:validation:XValidation:rule="!has(self.provisioning) || self.provisioning != 'Engine' || has(self.aws) || has(self.googleCloud) || has(self.atlassian)",message="provisioning Engine applies to aws, googleCloud and atlassian: the engine creates no account and mints no credential at Slack, GitHub, Jira, Confluence, Google Analytics, Google Ads, Search Console, Google Play, AdMob or AdSense, and gives no seat one at Apple Ads or Meta Ads, where it makes every call itself"
 // +kubebuilder:validation:XValidation:rule="!(has(self.aws) || has(self.googleCloud) || has(self.atlassian)) || (has(self.provisioning) && self.provisioning == 'Engine')",message="aws, googleCloud and atlassian need provisioning Engine: the engine holds each seat's credential, which it mints with the credential they reference, and at AWS and Google Cloud issues at use"
-// +kubebuilder:validation:XValidation:rule="!has(self.gitlab) || has(self.gitlab.engineProvisioning) == (has(self.provisioning) && self.provisioning == 'Engine')",message="gitlab.engineProvisioning is required with provisioning Engine and not allowed otherwise: it holds the administrator token the engine creates the seats' accounts with"
 // +kubebuilder:validation:XValidation:rule="!has(self.module) || !has(self.provisioning)",message="leave provisioning out with module: the module itself says who makes its agents' accounts"
 type IntegrationSpec struct {
 	// companyRef names the Company this integration belongs to. Immutable.
@@ -1196,10 +1077,6 @@ type IntegrationSpec struct {
 	// github connects GitHub.
 	// +optional
 	GitHub GitHubIntegration `json:"github,omitzero"`
-
-	// gitlab connects GitLab.
-	// +optional
-	GitLab GitLabIntegration `json:"gitlab,omitzero"`
 
 	// jira connects Jira.
 	// +optional
@@ -1289,7 +1166,7 @@ type IntegrationStatus struct {
 
 	// webhookURL is the company-wide URL the vendor delivers webhooks to,
 	// when the company is exposed and the vendor has one:
-	// <publicBaseURL>/webhooks/<vendor> for GitHub, GitLab, Jira and
+	// <publicBaseURL>/webhooks/<vendor> for GitHub, Jira and
 	// Confluence (a Data Center instance's; Confluence Cloud delivers to
 	// <webhookURL>/<event>, a hook the engine registers per event).
 	// Slack, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,
@@ -1304,11 +1181,11 @@ type IntegrationStatus struct {
 	WebhookURL string `json:"webhookURL,omitempty"`
 }
 
-// Integration connects a company to a vendor (Slack, GitHub, GitLab,
+// Integration connects a company to a vendor (Slack, GitHub,
 // Jira, Confluence, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
 // vendor's webhooks, and, where the engine creates the seats' accounts,
 // signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
-// as its own Slack app or its GitLab token, are on the Seat.
+// as its own Slack app, are on the Seat.
 //
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status

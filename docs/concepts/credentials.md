@@ -121,9 +121,6 @@ has a field that fills it with a reference.
 | `roles[].integrations.github.webhook_secret` | `Seat.spec.integrations.github.app.credentialsSecretRef` | `SecretReference`, key `webhookSecret` (`GitHubAppWebhookSecretKey`) |
 | `integrations.github.webhook_secret` | `Integration.spec.github.webhookSecretRef` | `SecretKeyReference` |
 | `integrations.github.token` | `Integration.spec.github.tokenSecretRef` | `SecretKeyReference` |
-| `integrations.gitlab.signing_secret` | `Integration.spec.gitlab.signingSecretRef` | `SecretKeyReference` |
-| `integrations.gitlab.token` | `Integration.spec.gitlab.tokenSecretRef` | `SecretKeyReference` |
-| `integrations.gitlab.provisioning.admin_token` | `Integration.spec.gitlab.engineProvisioning.adminTokenSecretRef` | `SecretKeyReference` |
 | `integrations.jira.token` | `Integration.spec.jira.tokenSecretRef` | `SecretKeyReference` |
 | `integrations.jira.webhook_secret` | `Integration.spec.jira.webhookSecretRef` | `SecretKeyReference` |
 | `integrations.confluence.token` | `Integration.spec.confluence.tokenSecretRef` | `SecretKeyReference` |
@@ -186,19 +183,19 @@ and send that to the app.
 
 ## Credentials the engine provisions
 
-An `Integration` with `provisioning: Engine` (GitLab, Google Cloud and an
-Atlassian organization) has the engine create the account of each agent seat
-that is on the vendor (its Seat's `spec.integrations`), with the administrator
-credential the Integration references, and mint the account's credential itself.
-At AWS the account is the seat's own IAM role, which the engine makes with the
-certificate authority the Integration references; the seat's session is issued
-whenever a run or a tool needs it and never sealed, so there is nothing for a
-Seat to name. At Google Cloud the account is a service account, and the engine
-seals no credential for it: it issues the account's access token at use, for an
-hour, as `GOOGLE_CLOUD_ACCESS_TOKEN_<HANDLE>`, and writes it into the seat's box
-as a file the Google Cloud CLI reads, so no Seat names it. That value never
-exists in a Secret, and no document says where it goes: the engine seals it
-under a name it derives for the seat, `<VENDOR>_<FIELD>_<HANDLE>` (see
+An `Integration` with `provisioning: Engine` (Google Cloud and an Atlassian
+organization) has the engine create the account of each agent seat that is on
+the vendor (its Seat's `spec.integrations`), with the administrator credential
+the Integration references, and mint the account's credential itself. At AWS the
+account is the seat's own IAM role, which the engine makes with the certificate
+authority the Integration references; the seat's session is issued whenever a
+run or a tool needs it and never sealed, so there is nothing for a Seat to name.
+At Google Cloud the account is a service account, and the engine seals no
+credential for it: it issues the account's access token at use, for an hour, as
+`GOOGLE_CLOUD_ACCESS_TOKEN_<HANDLE>`, and writes it into the seat's box as a
+file the Google Cloud CLI reads, so no Seat names it. That value never exists in
+a Secret, and no document says where it goes: the engine seals it under a name
+it derives for the seat, `<VENDOR>_<FIELD>_<HANDLE>` (see
 [below](#names-in-the-engines-secret-store)), and hands it to the vendor's tool
 server and its own tools itself, under the variable or header each reads. So a
 seat on a vendor the engine provisions names no credential of that vendor, in
@@ -206,9 +203,9 @@ seat on a vendor the engine provisions names no credential of that vendor, in
 comes from the engine's dry run, `Invalid` on the Seat.
 
 A seat's executor runs get no tool server's environment. The credentials an
-integration's own CLIs read in the box (GitLab's token, GitHub's app token) are
-not named: the engine puts them in an agent's box itself while the seat is on,
-and a provisioned line under the same name is ignored for it and reported as an
+integration's own CLIs read in the box (GitHub's app token) are not named: the
+engine puts them in an agent's box itself while the seat is on, and a
+provisioned line under the same name is ignored for it and reported as an
 advisory ([An agent's own integration
 credentials](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#an-agents-own-integration-credentials)).
 Any other value they need, such as the Atlassian token a CLI in the box reads,
@@ -222,7 +219,7 @@ spec:
       - name: JIRA_API_TOKEN
         valueFrom:
           provisioned:
-            vendor: Atlassian   # GitLab Token, Atlassian Token or Email
+            vendor: Atlassian   # its Token or Email
             field: Token
 ```
 
@@ -414,12 +411,12 @@ heals, and the operator never writes or deletes:
 ```
 
 The vendor, the field and the seat's handle are upper-cased and joined by
-underscores, every character but letters, digits and underscores turned into
-an underscore: GitLab's token for the seat `sre-lead` is
-`GITLAB_TOKEN_SRE_LEAD`. The engine seals the credential under that name and
-no other, and a seat keeps its handle for life, so the entry is the same
-across every render, reconcile and restart of the operator. It never starts
-with `K8S_`, so the operator never takes it for one of its own.
+underscores, every character but letters, digits and underscores turned into an
+underscore: Atlassian's token for the seat `sre-lead` is
+`ATLASSIAN_TOKEN_SRE_LEAD`. The engine seals the credential under that name and
+no other, and a seat keeps its handle for life, so the entry is the same across
+every render, reconcile and restart of the operator. It never starts with
+`K8S_`, so the operator never takes it for one of its own.
 
 The engine's listing carries names, never values, so to know which values
 changed the operator keeps a fingerprint of each value it wrote, in a Secret

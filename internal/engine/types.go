@@ -417,7 +417,7 @@ const (
 // IntegrationStatus is the engine's verdict on one tool (Slack, GitHub, the
 // Atlassian suite, ...), with the surfaces of it the company document turns on.
 type IntegrationStatus struct {
-	// Key names the tool: slack, atlassian, github or gitlab.
+	// Key names the tool: slack, atlassian or github.
 	Key string
 
 	// State is the engine's verdict.

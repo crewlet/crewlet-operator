@@ -59,6 +59,7 @@ const (
 	envOpenAIKey    = "OPENAI_API_KEY"
 	envProxy        = "HTTPS_PROXY"
 	envBaseURL      = "ANTHROPIC_BASE_URL"
+	envGitHubToken  = "GITHUB_TOKEN" //nolint:gosec // G101: a variable's name, which holds no credential.
 )
 
 // kimiModel is a model Kimi Code serves on a metered key.
@@ -147,7 +148,7 @@ var signInEnv = map[v1.Harness][]string{
 		"CLAUDE_CODE_USE_ANTHROPIC_AWS", "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
 		"CLAUDE_CODE_USE_MANTLE", "CLAUDE_CODE_USE_GATEWAY",
 	},
-	v1.HarnessCopilot: {"GH_TOKEN", "GITHUB_TOKEN"},
+	v1.HarnessCopilot: {"GH_TOKEN", envGitHubToken},
 }
 
 // startupFloor is the least data.startupSeconds the API admits, every bound
@@ -253,11 +254,10 @@ const (
 	msgGitHubLogin                 = "spec.contact.githubLogin in body should match"
 	msgAtlassianAccount            = "spec.contact.atlassianAccount in body should match"
 	msgAtlassianReference          = "atlassianAccount may not hold ${"
-	msgGitLabUsername              = "spec.contact.gitlabUsername in body should match"
 	msgStdioCommand                = "command is required with transport Stdio and not allowed with HTTP"
 	msgStdioOnly                   = "args and env apply to transport Stdio only"
 	msgHTTPURL                     = "url is required with transport HTTP and not allowed with Stdio"
-	msgOneVendor                   = "exactly one member (slack, github, gitlab, jira, " +
+	msgOneVendor                   = "exactly one member (slack, github, jira, " +
 		"confluence, aws, googleCloud, googleAnalytics, " +
 		"googleAds, searchConsole, googlePlay, admob, adsense, appleAds, metaAds, atlassian or module) " +
 		"must be set"

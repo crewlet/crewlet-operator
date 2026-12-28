@@ -61,9 +61,6 @@ var contactAccounts = []contactAccount{
 		return c.AtlassianAccount
 	}},
 	{field: "githubLogin", key: "github_login", fold: true, value: func(c *v1alpha1.SeatContact) string { return c.GitHubLogin }},
-	{field: "gitlabUsername", key: "gitlab_username", fold: true, value: func(c *v1alpha1.SeatContact) string {
-		return c.GitLabUsername
-	}},
 }
 
 // contact is Crewlet's role contact for c, keyed as contactAccounts says and

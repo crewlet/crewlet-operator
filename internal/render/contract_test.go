@@ -879,7 +879,7 @@ func TestContractWebhookPrefixIsThePublicListeners(t *testing.T) {
 	e, _ := startDataPodWithPublic(t, bootstrapCases()[0].input(t))
 	deliver := func(base string) (int, string) {
 		t.Helper()
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, base+WebhookPrefix+"gitlab", strings.NewReader("{}"))
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, base+WebhookPrefix+VendorGitHub, strings.NewReader("{}"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -895,10 +895,10 @@ func TestContractWebhookPrefixIsThePublicListeners(t *testing.T) {
 		return resp.StatusCode, string(body)
 	}
 	if status, body := deliver(fmt.Sprintf("http://127.0.0.1:%d", e.Ports.Extra[0])); status == http.StatusNotFound {
-		t.Errorf("POST %sgitlab on the public listener = %d %s, want a webhook route that judges the delivery", WebhookPrefix, status, body)
+		t.Errorf("POST %sgithub on the public listener = %d %s, want a webhook route that judges the delivery", WebhookPrefix, status, body)
 	}
 	if status, body := deliver(e.URL); status != http.StatusNotFound {
-		t.Errorf("POST %sgitlab on the API port = %d %s, want 404: the public listener alone serves it", WebhookPrefix, status, body)
+		t.Errorf("POST %sgithub on the API port = %d %s, want 404: the public listener alone serves it", WebhookPrefix, status, body)
 	}
 }
 
@@ -1483,14 +1483,13 @@ func TestContractVendorURLsAreReadAsWritten(t *testing.T) {
 		set               func(*v1alpha1.IntegrationSpec)
 	}{
 		{VendorGitHub, "integrations.github.url", func(s *v1alpha1.IntegrationSpec) { s.GitHub.URL = "HTTPS://github.example.com" }},
-		{VendorGitLab, "integrations.gitlab.url", func(s *v1alpha1.IntegrationSpec) { s.GitLab.URL = "HTTPS://gitlab.example.com" }},
 		{VendorJira, "integrations.jira.url", func(s *v1alpha1.IntegrationSpec) { s.Jira.URL = "HTTP://jira.example.com" }},
 		{VendorJira, "integrations.jira.site_url", func(s *v1alpha1.IntegrationSpec) { s.Jira.SiteURL = "HTTPS://jira.example.com" }},
 		{VendorConfluence, "integrations.confluence.url", func(s *v1alpha1.IntegrationSpec) { s.Confluence.URL = "HTTPS://wiki.example.com" }},
 		{VendorConfluence, "integrations.confluence.site_url", func(s *v1alpha1.IntegrationSpec) { s.Confluence.SiteURL = "HTTPS://wiki.example.com" }},
 	} {
 		t.Run(c.path, func(t *testing.T) {
-			in := companyCaseNamed(t, "secret-positions").input(t)
+			in := companyCaseNamed(t, caseSecretPositions).input(t)
 			i := slices.IndexFunc(in.Integrations, func(i v1alpha1.Integration) bool { return i.Name == c.integration })
 			if i < 0 {
 				t.Fatalf("the case has no Integration named %s", c.integration)
@@ -2556,7 +2555,7 @@ func awaitApplied(t *testing.T, client *engine.Client, applied engine.ApplyResul
 // None is a guess that drifts: a profile with a longer prefix lowers
 // Crewlet's bound, and the first case here goes red until the API follows.
 func TestContractMCPServerEntryRulesAreTheEngines(t *testing.T) {
-	const caseName = "secret-positions"
+	const caseName = caseSecretPositions
 	tierA, err := Bootstrap(bootstrapCases()[0].input(t))
 	if err != nil {
 		t.Fatal(err)
