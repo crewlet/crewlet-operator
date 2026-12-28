@@ -2,6 +2,7 @@ package render
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -776,4 +777,23 @@ func withModule(in *Input, setting *v1alpha1.ModuleSetting) {
 			Name: connectionPager, Settings: []v1alpha1.ModuleSetting{*setting},
 		}},
 	})
+}
+
+// TestARefusedIntegrationIsNamedAtItsOwnMember holds the field a second
+// Integration for one vendor is refused at to the API's own: Crewlet's key for
+// a vendor is not how the API spells its member.
+func TestARefusedIntegrationIsNamedAtItsOwnMember(t *testing.T) {
+	members := map[string]bool{}
+	for f := range reflect.TypeFor[v1alpha1.IntegrationSpec]().Fields() {
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		members[name] = true
+	}
+	for vendor := range ownIntegrations {
+		if vendor == "check_interval_seconds" {
+			continue
+		}
+		if got := integrationMember(vendor); !members[got] {
+			t.Errorf("%s is named as spec.%s, which an Integration does not have", vendor, got)
+		}
+	}
 }

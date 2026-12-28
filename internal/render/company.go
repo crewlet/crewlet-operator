@@ -864,7 +864,7 @@ func (r *renderer) integrations() integrationsDoc {
 					other, vendor, r.in.Company.Name))
 				continue
 			}
-			r.errs.add(HarmsBeyond, KindIntegration, in.Name, "spec."+vendor, v1alpha1.ReasonConflict, fmt.Sprintf(
+			r.errs.add(HarmsBeyond, KindIntegration, in.Name, "spec."+integrationMember(vendor), v1alpha1.ReasonConflict, fmt.Sprintf(
 				"Integration %s already connects %s for Company %s: a company has one Integration per vendor", other, vendor, r.in.Company.Name))
 			continue
 		}
@@ -942,6 +942,16 @@ func Vendor(in *v1alpha1.Integration) string {
 		return VendorGooglePlay
 	}
 	return VendorAtlassian
+}
+
+// integrationMember is the member of an Integration's spec that connects vendor:
+// its key in Crewlet's integrations, spelled as the API spells a field.
+func integrationMember(vendor string) string {
+	words := strings.Split(vendor, "_")
+	for i, w := range words[1:] {
+		words[i+1] = strings.ToUpper(w[:1]) + w[1:]
+	}
+	return strings.Join(words, "")
 }
 
 // integration renders one Integration's block into doc.
