@@ -139,6 +139,7 @@ func TestCompanyEmail(t *testing.T) {
 		msgIncomplete = "email can't be on without domain, serverName, contact, postmasterRef, " +
 			"checks.model and checks.secondModel"
 		msgSameName   = "serverName is the domain itself"
+		msgOutgoing   = "outgoingName is serverName or the domain"
 		msgContact    = "contact must be an https address anybody can open"
 		msgFooter     = "footer may not hold a ${NAME} reference"
 		msgNeverSend  = "neverSend may not hold a ${NAME} reference"
@@ -194,6 +195,22 @@ func TestCompanyEmail(t *testing.T) {
 			name:   "a server named as the domain is refused",
 			mutate: companyEmail(func(e *v1.CompanyEmail) { e.ServerName = mailDomain }),
 			want:   msgSameName,
+		},
+		{
+			name:   "a server that sends by the name others write to is refused",
+			mutate: companyEmail(func(e *v1.CompanyEmail) { e.OutgoingName = mailServer }),
+			want:   msgOutgoing,
+		},
+		{
+			name:   "a server that sends by the domain's name is refused",
+			mutate: companyEmail(func(e *v1.CompanyEmail) { e.OutgoingName = mailDomain }),
+			want:   msgOutgoing,
+		},
+		{
+			name: "a name to send by stands before the other two",
+			mutate: func(c *v1.Company) {
+				c.Spec.Email = v1.CompanyEmail{OutgoingName: "out.agents.example.com"}
+			},
 		},
 		{
 			name: "a domain that leaves no room for the longest handle is refused",

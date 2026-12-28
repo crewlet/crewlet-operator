@@ -90,6 +90,7 @@ type EmailAnnotation string
 // +kubebuilder:validation:MinProperties=1
 // +kubebuilder:validation:XValidation:rule="!has(self.enabled) || !self.enabled || (has(self.domain) && has(self.serverName) && has(self.contact) && has(self.postmasterRef) && has(self.checks) && has(self.checks.model) && has(self.checks.secondModel))",message="email can't be on without domain, serverName, contact, postmasterRef, checks.model and checks.secondModel"
 // +kubebuilder:validation:XValidation:rule="!has(self.domain) || !has(self.serverName) || self.domain != self.serverName",message="serverName is the domain itself: give the mail server a name of its own, such as mx.agents.example.com"
+// +kubebuilder:validation:XValidation:rule="!has(self.outgoingName) || ((!has(self.serverName) || self.outgoingName != self.serverName) && (!has(self.domain) || self.outgoingName != self.domain))",message="outgoingName is serverName or the domain: leave it out where the mail server sends from the address it takes email at, and give another address a name of its own, such as out.agents.example.com"
 type CompanyEmail struct {
 	// enabled is the one switch of agents' email. Unset or false, no agent has an
 	// address, and nothing takes or sends an email. Turning it on or off restarts
@@ -123,8 +124,8 @@ type CompanyEmail struct {
 	// sends, such as out.agents.example.com, where that is another address than
 	// the one mail comes in at. In a cluster it usually is: a pod's connections
 	// leave from its node's address or a gateway's, not from the load
-	// balancer's. That address's reverse name is this one. Unset, serverName.
-	// Crewlet's `outgoing_name`.
+	// balancer's. That address's reverse name is this one, so it is neither
+	// serverName nor the domain. Unset, serverName. Crewlet's `outgoing_name`.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=253

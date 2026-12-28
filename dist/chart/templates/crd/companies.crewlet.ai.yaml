@@ -704,8 +704,8 @@ spec:
                       sends, such as out.agents.example.com, where that is another address than
                       the one mail comes in at. In a cluster it usually is: a pod's connections
                       leave from its node's address or a gateway's, not from the load
-                      balancer's. That address's reverse name is this one. Unset, serverName.
-                      Crewlet's `outgoing_name`.
+                      balancer's. That address's reverse name is this one, so it is neither
+                      serverName nor the domain. Unset, serverName. Crewlet's `outgoing_name`.
                     maxLength: 253
                     minLength: 1
                     pattern: ^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
@@ -953,6 +953,12 @@ spec:
                     a name of its own, such as mx.agents.example.com'
                   rule: '!has(self.domain) || !has(self.serverName) || self.domain
                     != self.serverName'
+                - message: 'outgoingName is serverName or the domain: leave it out
+                    where the mail server sends from the address it takes email at,
+                    and give another address a name of its own, such as out.agents.example.com'
+                  rule: '!has(self.outgoingName) || ((!has(self.serverName) || self.outgoingName
+                    != self.serverName) && (!has(self.domain) || self.outgoingName
+                    != self.domain))'
               engineBackup:
                 description: |-
                   engineBackup is the company's own access to the bucket its class has its
