@@ -1551,13 +1551,14 @@ type SeatSpec struct {
 	// engine as theirs. It applies to Human seats only, and is optional: a
 	// person who works only through the engine's dashboard has no account to
 	// name, and signs in on the seat through the engine's own identity
-	// directory. On a company that talks on Slack (a Slack Integration, or a
-	// seat's Slack app) the engine warns of a Human seat with no slackUserID,
-	// since nothing addressed to it there reaches anybody; a GitHub, GitLab
-	// or Atlassian account does not count, and the operator records the
-	// warning as an EngineWarnings event on the Company. On Chatlet, which a
-	// company without Slack talks on, the person reads the rooms on the
-	// dashboard as their seat, and nothing is warned.
+	// directory. On a company that talks on a vendor's chat the engine warns
+	// of a Human seat with no account there (slackUserID on Slack, one of
+	// accounts on an installed module's), since nothing addressed to it there
+	// reaches anybody; an account anywhere else does not count, and the
+	// operator records the warning as an EngineWarnings event on the Company.
+	// On Chatlet, which a company connected to no other chat talks on, the
+	// person reads the rooms on the dashboard as their seat, and nothing is
+	// warned.
 	// +optional
 	Contact SeatContact `json:"contact,omitzero"`
 
