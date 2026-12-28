@@ -72,7 +72,6 @@ func companyCases() []companyCase {
 		{name: caseAdMob, advisories: with(nil, role0)},
 		{name: caseAdSense, advisories: with(nil, role0)},
 		{name: caseGoogleSignIn, advisories: with(nil, role0)},
-		{name: caseAppleAds, advisories: with(nil, role0)},
 		{name: caseMetaAds, advisories: with(nil, role0)},
 		{name: caseGooglePlay, advisories: with(nil, role0)},
 		{name: caseModules, advisories: with([]advisory{
@@ -207,7 +206,6 @@ func TestCompanyEveryCredentialPosition(t *testing.T) {
 		{"integrations.admob.oauth.client_secret", "tenant-nimbus/google-oauth[clientSecret]"},
 		{"integrations.adsense.oauth.client_secret", "tenant-nimbus/adsense-oauth[clientSecret]"},
 		{"integrations.google_play.oauth.client_secret", "tenant-nimbus/google-play-oauth[clientSecret]"},
-		{"integrations.apple_ads.connections.main.private_key", "tenant-nimbus/apple-ads[privateKey]"},
 		{"integrations.meta_ads.app_secret", "tenant-nimbus/meta-ads[appSecret]"},
 		{"integrations.meta_ads.read_token", "tenant-nimbus/meta-ads[readToken]"},
 		{"integrations.meta_ads.operate_token", "tenant-nimbus/meta-ads[operateToken]"},

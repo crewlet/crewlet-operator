@@ -195,7 +195,6 @@ type integrationsDoc struct {
 	GoogleCloud          *googleCloudDoc `json:"google_cloud,omitempty"`
 	AdMob                *adMobDoc       `json:"admob,omitempty"`
 	AdSense              *adSenseDoc     `json:"adsense,omitempty"`
-	AppleAds             *appleAdsDoc    `json:"apple_ads,omitempty"`
 	MetaAds              *metaAdsDoc     `json:"meta_ads,omitempty"`
 	GooglePlay           *googlePlayDoc  `json:"google_play,omitempty"`
 	Atlassian            *atlassianDoc   `json:"atlassian,omitempty"`
@@ -259,24 +258,6 @@ type adSenseDoc struct {
 type googleOAuthClientDoc struct {
 	ClientID     string `json:"client_id"`
 	ClientSecret string `json:"client_secret"`
-}
-
-// appleAdsDoc holds each API user's private key as a reference, the one
-// credential position of the block: no seat holds a key or a token.
-type appleAdsDoc struct {
-	Enabled     bool                             `json:"enabled"`
-	Approvers   []string                         `json:"approvers,omitempty"`
-	AdAccounts  []string                         `json:"ad_accounts,omitempty"`
-	Connections map[string]appleAdsConnectionDoc `json:"connections"`
-	Spend       *growthSpendDoc                  `json:"spend,omitempty"`
-}
-
-type appleAdsConnectionDoc struct {
-	OrgID      string `json:"org_id,omitempty"`
-	ClientID   string `json:"client_id"`
-	TeamID     string `json:"team_id"`
-	KeyID      string `json:"key_id"`
-	PrivateKey string `json:"private_key"`
 }
 
 type growthSpendDoc struct {
@@ -503,7 +484,6 @@ type roleIntegrationsDoc struct {
 	GoogleCloud *roleGoogleCloudDoc `json:"google_cloud,omitempty"`
 	AdMob       *roleAdMobDoc       `json:"admob,omitempty"`
 	AdSense     *roleAdSenseDoc     `json:"adsense,omitempty"`
-	AppleAds    *roleAppleAdsDoc    `json:"apple_ads,omitempty"`
 	MetaAds     *roleMetaAdsDoc     `json:"meta_ads,omitempty"`
 	GooglePlay  *roleGooglePlayDoc  `json:"google_play,omitempty"`
 	// Connections are the seat's part in the connected modules.
@@ -545,12 +525,6 @@ type roleAdSenseDoc struct {
 	Enabled  bool     `json:"enabled"`
 	Level    string   `json:"level,omitempty"`
 	Accounts []string `json:"accounts,omitempty"`
-}
-
-type roleAppleAdsDoc struct {
-	Enabled    bool     `json:"enabled"`
-	Level      string   `json:"level,omitempty"`
-	AdAccounts []string `json:"ad_accounts,omitempty"`
 }
 
 type roleMetaAdsDoc struct {

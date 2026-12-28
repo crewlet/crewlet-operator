@@ -398,112 +398,6 @@ type GrowthSpend struct {
 	Accounts []GrowthSpendCap `json:"accounts,omitempty"`
 }
 
-// AppleAdsIntegration connects a company's Apple Ads organizations through the
-// Apple Ads Platform API. The engine holds each API user's private key and
-// makes every call for the agents through Crewlet's own tools. No seat holds a
-// key or a token and no account is made for one. It maps onto Crewlet's
-// integrations.apple_ads, which it turns on. Apple Ads delivers nothing to the
-// engine: the Integration has no webhook.
-// +kubebuilder:validation:XValidation:rule="!has(self.spend) || !has(self.spend.accounts) || self.spend.accounts.all(a, a.account.matches('^[0-9]{1,20}$'))",message="spend.accounts caps an Apple Ads ad account by its ID, its digits"
-// +kubebuilder:validation:XValidation:rule="!has(self.spend) || !has(self.spend.accounts) || !has(self.adAccounts) || self.spend.accounts.all(a, a.account in self.adAccounts)",message="spend.accounts may cap only an ad account adAccounts lists: cap an ad account agents may be given"
-type AppleAdsIntegration struct {
-	// approverRefs name the Human Seats asked first about a spend, a
-	// creative or an account change an agent asks for. Only an
-	// administrator answers, at a fresh sign-in; unset asks every
-	// administrator. Crewlet's `approvers`, which names a Seat by its handle;
-	// the engine's dry run refuses an Agent seat.
-	// +optional
-	// +listType=map
-	// +listMapKey=name
-	// +kubebuilder:validation:MaxItems=32
-	ApproverRefs []LocalObjectReference `json:"approverRefs,omitempty"`
-
-	// adAccounts are the IDs, each the ad account's digits, of the ad
-	// accounts agents may be given; every Seat's adAccounts are among them.
-	// Unset is every ad account the connections' API users reach. Crewlet's
-	// `ad_accounts`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=200
-	// +kubebuilder:validation:items:MinLength=1
-	// +kubebuilder:validation:items:MaxLength=20
-	// +kubebuilder:validation:items:Pattern=`^[0-9]+$`
-	AdAccounts []string `json:"adAccounts,omitempty"`
-
-	// connections are the API users the engine signs in as, each under its
-	// name. Crewlet's `connections`, a mapping keyed by the name.
-	// +required
-	// +listType=map
-	// +listMapKey=name
-	// +kubebuilder:validation:MinItems=1
-	// +kubebuilder:validation:MaxItems=16
-	// +kubebuilder:validation:XValidation:rule="self.all(c, self.exists_one(d, d.clientID == c.clientID))",message="each connection is its own API user: a clientID is in two connections"
-	Connections []AppleAdsConnection `json:"connections,omitempty"`
-
-	// spend caps each ad account's daily capacity, in its own currency. An
-	// ad account without both caps refuses every spend call. Crewlet's
-	// `spend`.
-	// +optional
-	Spend GrowthSpend `json:"spend,omitzero"`
-}
-
-// AppleAdsConnection is one Apple Ads API user: its organization, the client
-// credentials Apple shows under Account Settings, API, and its private key.
-// It maps onto one entry of Crewlet's connections.
-type AppleAdsConnection struct {
-	// name is the connection's id: lowercase letters, digits and hyphens,
-	// starting with a letter. Crewlet's key of the entry in `connections`.
-	// +required
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=32
-	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9-]{0,31}$`
-	Name string `json:"name,omitempty"`
-
-	// orgID is the organization's ID, its digits, shown beside the account
-	// name in Apple Ads. When set, the engine checks that the API user
-	// answers it. Crewlet's `org_id`.
-	// +optional
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=20
-	// +kubebuilder:validation:Pattern=`^[0-9]+$`
-	OrgID string `json:"orgID,omitempty"`
-
-	// clientID is the API user's client ID, SEARCHADS. followed by an
-	// identifier, shown under Account Settings, API once its public key is
-	// uploaded. No two connections share one. Crewlet's `client_id`.
-	// +required
-	// +kubebuilder:validation:MinLength=11
-	// +kubebuilder:validation:MaxLength=74
-	// +kubebuilder:validation:Pattern=`^SEARCHADS\.[0-9A-Za-z-]+$`
-	ClientID string `json:"clientID,omitempty"`
-
-	// teamID is the API user's team ID, SEARCHADS. followed by an
-	// identifier, shown beside the client ID. Crewlet's `team_id`.
-	// +required
-	// +kubebuilder:validation:MinLength=11
-	// +kubebuilder:validation:MaxLength=74
-	// +kubebuilder:validation:Pattern=`^SEARCHADS\.[0-9A-Za-z-]+$`
-	TeamID string `json:"teamID,omitempty"`
-
-	// keyID is the uploaded public key's ID, shown beside the client ID: one
-	// word, as Apple shows it. Crewlet's `key_id`.
-	// +required
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=128
-	// +kubebuilder:validation:Pattern=`^[^\s]+$`
-	// +kubebuilder:validation:XValidation:rule="!self.matches('[$][{][A-Za-z_][A-Za-z0-9_]*[}]')",message="keyID may not hold a ${NAME} reference: the operator refuses every one it did not write, since in many fields the engine resolves one from its own secret store and environment, which hold credentials that are not this object's to name"
-	KeyID string `json:"keyID,omitempty"`
-
-	// privateKeySecretRef is the Secret key holding the API user's private
-	// key whose public half was uploaded: the PEM block from BEGIN EC
-	// PRIVATE KEY to END EC PRIVATE KEY that openssl ecparam wrote, or the
-	// same P-256 key as one PKCS#8 block. Apple keeps no copy. No other field
-	// of the company may reference the same Secret key: the engine's dry run
-	// refuses one. Crewlet's `private_key`, a credential position.
-	// +required
-	PrivateKeySecretRef SecretKeyReference `json:"privateKeySecretRef,omitzero"`
-}
-
 // MetaAdsIntegration connects a company's Meta ad accounts through Meta's
 // Marketing API, with the company's own Meta app. The engine holds one system
 // user's tokens from that app and makes every call for the agents through
@@ -710,11 +604,10 @@ type AtlassianIntegration struct {
 // Jira and Confluence someone else does, and each seat's credentials come
 // from Secrets its Seat references. A seat on Google Play
 // signs in as the identity the Google Cloud Integration makes it, every AdMob
-// or AdSense call goes as the grant a person signs in with, and at Apple Ads
-// and Meta Ads the engine makes every call itself. A module says it of its own
-// app.
-// +kubebuilder:validation:XValidation:rule="[has(self.slack), has(self.jira), has(self.confluence), has(self.googleCloud), has(self.googlePlay), has(self.admob), has(self.adsense), has(self.appleAds), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x, x).size() == 1",message="exactly one member (slack, jira, confluence, googleCloud, googlePlay, admob, adsense, appleAds, metaAds, atlassian or module) must be set"
-// +kubebuilder:validation:XValidation:rule="has(self.slack) == has(oldSelf.slack) && has(self.jira) == has(oldSelf.jira) && has(self.confluence) == has(oldSelf.confluence) && has(self.googleCloud) == has(oldSelf.googleCloud) && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob) == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense) && has(self.appleAds) == has(oldSelf.appleAds) && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module) == has(oldSelf.module)",message="an Integration's vendor cannot change; create another Integration"
+// or AdSense call goes as the grant a person signs in with, and at Meta Ads the
+// engine makes every call itself. A module says it of its own app.
+// +kubebuilder:validation:XValidation:rule="[has(self.slack), has(self.jira), has(self.confluence), has(self.googleCloud), has(self.googlePlay), has(self.admob), has(self.adsense), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x, x).size() == 1",message="exactly one member (slack, jira, confluence, googleCloud, googlePlay, admob, adsense, metaAds, atlassian or module) must be set"
+// +kubebuilder:validation:XValidation:rule="has(self.slack) == has(oldSelf.slack) && has(self.jira) == has(oldSelf.jira) && has(self.confluence) == has(oldSelf.confluence) && has(self.googleCloud) == has(oldSelf.googleCloud) && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob) == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense) && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module) == has(oldSelf.module)",message="an Integration's vendor cannot change; create another Integration"
 type IntegrationSpec struct {
 	// companyRef names the Company this integration belongs to. Immutable.
 	// +required
@@ -748,10 +641,6 @@ type IntegrationSpec struct {
 	// signInClient.
 	// +optional
 	AdSense *AdSenseIntegration `json:"adsense,omitempty"`
-
-	// appleAds connects a company's Apple Ads organizations.
-	// +optional
-	AppleAds AppleAdsIntegration `json:"appleAds,omitzero"`
 
 	// metaAds connects a company's Meta ad accounts.
 	// +optional
@@ -795,7 +684,7 @@ type IntegrationStatus struct {
 	// <publicBaseURL>/webhooks/<vendor> for Jira and Confluence (a Data Center instance's; Confluence Cloud delivers to
 	// <webhookURL>/<event>, a hook the engine registers per event).
 	// Slack, Google Cloud, Google Play,
-	// AdMob, AdSense, Apple Ads, Meta Ads and Atlassian have none; Slack's
+	// AdMob, AdSense, Meta Ads and Atlassian have none; Slack's
 	// per-seat URLs are in each Seat's status.
 	// For a module it is <publicBaseURL>/webhooks/<connection>, where the app
 	// delivers if the module takes events at all; one that gives each agent an
@@ -806,7 +695,7 @@ type IntegrationStatus struct {
 	WebhookURL string `json:"webhookURL,omitempty"`
 }
 
-// Integration connects a company to a vendor (Slack, Jira, Confluence, Google Cloud, Google Play, AdMob, AdSense, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
+// Integration connects a company to a vendor (Slack, Jira, Confluence, Google Cloud, Google Play, AdMob, AdSense, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
 // vendor's webhooks, and, where the engine creates the seats' accounts,
 // signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
 // as its own Slack app, are on the Seat.

@@ -61,20 +61,6 @@ func TestEveryAdSenseLevelMapsOntoTheEngines(t *testing.T) {
 	}
 }
 
-// EVERY APPLE ADS LEVEL A SEAT MAY NAME MAPS ONTO THE ENGINE'S, and unset onto
-// nothing, which the engine reads as read.
-func TestEveryAppleAdsLevelMapsOntoTheEngines(t *testing.T) {
-	t.Parallel()
-	for level, want := range map[v1alpha1.AppleAdsLevel]string{
-		v1alpha1.AppleAdsLevelRead: levelRead, v1alpha1.AppleAdsLevelOperate: levelOperate,
-		v1alpha1.AppleAdsLevelAdminister: levelAdminister, "": "",
-	} {
-		if got := appleAdsLevel(level); got != want {
-			t.Errorf("level %q renders %q, want %q", level, got, want)
-		}
-	}
-}
-
 // EVERY META ADS LEVEL A SEAT MAY NAME MAPS ONTO THE ENGINE'S, and unset onto
 // nothing, which the engine reads as read.
 func TestEveryMetaAdsLevelMapsOntoTheEngines(t *testing.T) {

@@ -204,9 +204,6 @@ var credentialPositions = []credentialPosition{
 	{Tier: tierCompany, Path: "integrations.*.settings.*", Sources: []credentialSource{
 		{Field: "Integration.spec.module.settings[].secretKeyRef", Reference: perSetting},
 	}},
-	{Tier: tierCompany, Path: "integrations.apple_ads.connections.*.private_key", Sources: []credentialSource{
-		{Field: "Integration.spec.appleAds.connections[].privateKeySecretRef", Reference: oneKey},
-	}},
 	{Tier: tierCompany, Path: "integrations.meta_ads.app_secret", Sources: []credentialSource{
 		{Field: "Integration.spec.metaAds.appSecretSecretRef", Reference: oneKey},
 	}},

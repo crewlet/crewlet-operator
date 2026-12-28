@@ -1,7 +1,7 @@
 # Connecting Integrations
 
 An Integration connects a company to one vendor: Slack, Jira, Confluence, Google
-Cloud, Google Play, AdMob, AdSense, Apple Ads, Meta Ads, or an Atlassian Cloud
+Cloud, Google Play, AdMob, AdSense, Meta Ads, or an Atlassian Cloud
 organization. It also connects a [module](#modules): an integration somebody
 published, which the company installs.
 
@@ -57,7 +57,7 @@ seat's credential comes from:
 | Slack, and Jira or Confluence without an Atlassian organization | made by someone else: a person, or a platform's own flow | a Secret its Seat references, the seat's alone |
 | Google Play | the identity the Google Cloud Integration makes it | none to name: it signs in as that identity |
 | AdMob, AdSense | none | none: every call goes as the grant a person signs in with |
-| Apple Ads, Meta Ads | none, but a Meta Ads seat's own where its `identity` is `Own` | none in a Secret: the engine makes every call itself ([Apple Ads](#apple-ads), [Meta Ads](#meta-ads)) |
+| Meta Ads | none, but a seat's own where its `identity` is `Own` | none in a Secret: the engine makes every call itself ([Meta Ads](#meta-ads)) |
 | A module | the module says it | the module says it ([Modules](#modules)) |
 
 Where the engine makes the accounts, it makes one for each seat that is on the
@@ -136,10 +136,6 @@ spec:                       # Seat sre
       enabled: true
       level: Operate                               # unset is Read
       accounts: ["pub-2345678901234567"]
-    appleAds:
-      enabled: true
-      level: Operate                               # unset is Read
-      adAccounts: ["123456789"]
     metaAds:
       enabled: true
       level: Operate                               # unset is Read
@@ -161,11 +157,11 @@ spec:                       # Seat sre
   and its audit history stay. At Google Play `false` takes the seat's access
   away at once, and turns its Google growth identity off. At AdMob and AdSense
   `false` takes the seat's access away at once; the company's sign-in, which
-  every seat shares, stays. At Apple Ads and Meta Ads no Secret holds a key or
-  token of the seat's, so `false` stops the engine making its calls, and gives
-  up a Meta Ads seat's own identity where its `identity` is `Own`. Removing the
-  account is a separate, confirmed action in the engine's dashboard, offered
-  only while the seat is off.
+  every seat shares, stays. At Meta Ads no Secret holds a token of the seat's,
+  so `false` stops the engine making its calls, and gives up the seat's own
+  identity where its `identity` is `Own`. Removing the account is a separate,
+  confirmed action in the engine's dashboard, offered only while the seat is
+  off.
 - **Access is in the vendor's own terms.** Each field takes the identifier
   the vendor's API takes, shown in the engine's dashboard under the vendor's
   exact name:
@@ -178,24 +174,23 @@ spec:                       # Seat sre
   | Google Cloud | `level`: `Viewer` (read the project, Compute, GKE, Cloud Run, Cloud SQL, DNS, buckets, metrics and logs, and call Google's MCP tools), `Operator` (Viewer, plus restarting and scaling VMs, pods and Cloud SQL, running Cloud Run jobs, editing alerting and reading and writing Cloud Storage objects) or `Administer` (Operator, plus managing VMs, networks, firewalls, clusters, Cloud SQL, DNS and buckets); unset is `Viewer` | `projects`, by project ID, each one prepared for Crewlet; at least one while the seat is on |
   | AdMob | `level`: `Read` (accounts, apps, ad units, mediation and the reports, nothing changed), `Operate` (Read, plus creating apps, ad units and mappings and changing mediation groups and A/B experiments, at once and recorded) or `Administer` (Operate, plus asking an administrator to approve each change that cannot be undone, such as linking an app to its store listing or removing a mediation line); unset is `Read` | `accounts`, by publisher ID, within the Integration's `accounts` where it lists them; at least one while the seat is on |
   | AdSense | `level`: `Read` (accounts, sites, ad clients, ad units, channels, alerts, policy issues, payments, ad code and the reports, nothing changed), `Operate` (Read, plus creating ad units and custom channels and renaming, archiving or turning them on, at once and recorded, and asking an administrator to approve each change visitors see, a live ad unit's size or type or a platform site's review) or `Administer` (Operate, plus asking an administrator to approve each change that cannot be undone or sets up accounts, such as deleting a custom channel or moving a site to another revenue group); unset is `Read` | `accounts`, by publisher ID, within the Integration's `accounts` where it lists them; at least one while the seat is on |
-  | Apple Ads | `level`: `Read` (campaigns, ad groups, keywords, ads, creatives and reports), `Operate` (Read, plus, at once, a change that raises no spend and publishes nothing, such as a pause or a lowered budget or bid, and asking an administrator for any spend or creative customers see) or `Administer` (Operate, plus asking for ad account changes and deletes); unset is `Read` | `adAccounts`, by ID, among the Integration's `adAccounts` where it lists them, at least one while the seat is on |
   | Meta Ads | `level`: `Read` (ad accounts, campaigns, ad sets, ads, creatives, audiences and insights), `Operate` (Read, plus, at once, a change that raises no spend and shows nobody anything new, such as a pause or a lowered budget or bid, and asking an administrator for any spend or anything customers see) or `Administer` (Operate, plus asking for account changes and deletes); unset is `Read` | `adAccounts`, each `act_` and its digits or its digits alone, among the Integration's `adAccounts` where it lists them, at least one while the seat is on; `businessResources: true` for what no ad account owns; `identity: Own` for calls as the seat's own system user, unset or `Company` the company's |
   | Google Play | `level`: `Read` (reviews, listings, releases, products, vitals and reports, nothing changed), `Operate` (Read, plus draft releases, halted rollouts, tester groups and draft products made at once, and asking an administrator to approve each review reply, listing change, release, price and refund) or `Administer` (Operate, plus asking an administrator to approve user, access, key, deletion and other irreversible changes); unset is `Read` | `apps`, by package name, within the Integration's `apps` where it lists them; at least one while the seat is on |
 
   While a seat is on, its access is required: a Jira `projectRole` where the
   seat lists `projects`, and a Confluence `spaceRole` or `operations` where it
   lists `spaces` (with neither, the seat holds the product's access alone); a
-  Google Cloud, Google Play, AdMob, AdSense, Apple Ads or Meta Ads `level` may
-  be left unset, which is the vendor's least access, and a Google Cloud seat
-  names at least one of its `projects`, a Google Play seat one of its `apps`, an
-  AdMob or AdSense seat one of its `accounts`, and an Apple Ads or Meta Ads seat
-  one of its `adAccounts`, since an empty list is none, never every one. A fixed
-  set (Google Cloud's, Google Play's, AdMob's, AdSense's, Apple Ads' and Meta
-  Ads' levels) is checked when the Seat is written, and so is each required
-  field; a scope outside the company's reach is refused by the engine's dry run,
-  `Invalid` on the Seat. A role read live from the vendor (Jira's project roles,
-  Confluence's space roles) is checked by the engine on every pass, and one the
-  vendor no longer has is reported, never replaced by another.
+  Google Cloud, Google Play, AdMob, AdSense or Meta Ads `level` may be left
+  unset, which is the vendor's least access, and a Google Cloud seat names at
+  least one of its `projects`, a Google Play seat one of its `apps`, an AdMob or
+  AdSense seat one of its `accounts`, and a Meta Ads seat one of its
+  `adAccounts`, since an empty list is none, never every one. A fixed set
+  (Google Cloud's, Google Play's, AdMob's, AdSense's and Meta Ads' levels) is
+  checked when the Seat is written, and so is each required field; a scope
+  outside the company's reach is refused by the engine's dry run, `Invalid` on
+  the Seat. A role read live from the vendor (Jira's project roles, Confluence's
+  space roles) is checked by the engine on every pass, and one the vendor no
+  longer has is reported, never replaced by another.
 - **The Seat is where access changes.** Under the Company's `Enforce` policy the
   engine's dashboard shows each agent's access read-only, like the rest of the
   document ([Applying](../concepts/applying.md#enforce-the-default)), and its
@@ -223,10 +218,9 @@ spec:                       # Seat sre
   `spec.mcp`, and the Secret key is the seat's alone: Crewlet refuses one
   another seat or an Integration names too. There `enabled` turns the seat's own
   tools on and off, and the engine reports its access as managed outside
-  Crewlet. At Apple Ads and Meta Ads no Seat references a credential at all: the
-  engine makes each call with the company's keys or tokens, or, for a Meta Ads
-  seat whose `identity` is `Own`, with the seat's own, which the engine keeps
-  itself.
+  Crewlet. At Meta Ads no Seat references a credential at all: the engine makes
+  each call with the company's tokens, or, for a seat whose `identity` is `Own`,
+  with the seat's own, which the engine keeps itself.
 
 ## Where webhooks arrive
 
@@ -244,7 +238,6 @@ exact address its vendor delivers to, `<publicBaseURL>/webhooks/<vendor>`:
 | Google Cloud | none: the engine only makes the seats' service accounts and issues their tokens | nobody |
 | AdMob | none: agents reach it through the engine's own tools, and only the sign-in returns to the public address ([AdMob](#admob)) | nobody |
 | AdSense | none: agents reach it through the engine's own tools, and only the sign-in returns to the public address ([AdSense](#adsense)) | nobody |
-| Apple Ads | none: the engine only makes the agents' calls | nobody |
 | Meta Ads | none: the engine only makes the agents' calls | nobody |
 | Google Play | none: agents reach it through the engine's own tools | nobody |
 | A module | `status.webhookURL`, `<publicBaseURL>/webhooks/<connection>`, and per agent, where the module gives each agent an app of its own, `<webhookURL>/<handle>` | the engine where the module registers its webhook; you otherwise |
@@ -656,93 +649,6 @@ The agents reach AdSense through the engine's own tools, so it needs no
 [AdSense page](https://github.com/crewlet/crewlet/blob/main/docs/integrations/adsense.md)
 lists every tool and method, what each level may do, and which methods Google
 enables per project.
-
-## Apple Ads
-
-```yaml
-apiVersion: crewlet.ai/v1alpha1
-kind: Integration
-metadata:
-  name: apple-ads
-spec:
-  companyRef: {name: acme}
-  appleAds:
-    approverRefs: [{name: founder}]             # optional: Human Seats asked first
-    adAccounts: ["123456789"]                   # optional: the ad accounts agents may be given
-    connections:
-      - name: main                              # the API user's connection id
-        orgID: "987654321"                      # optional: the engine checks the user answers it
-        clientID: SEARCHADS.aeb3ef5f-0c5a-4f2a-99c8-fca83f25a9e1
-        teamID: SEARCHADS.aeb3ef5f-0c5a-4f2a-99c8-fca83f25a9e1
-        keyID: a273d0d3-4d9e-458c-a173-0db8619ca7d7
-        privateKeySecretRef: {name: acme-apple-ads, key: main}
-    spend:                                      # optional: without both caps every spend is refused
-      accounts:
-        - {account: "123456789", currency: USD, perChange: "50.00", daily: "300.00"}
-```
-
-No agent ever holds an Apple Ads key or token. The engine keeps each API user's
-private key, signs its client secret with it, and makes every call for the
-agents through its own tools, through the connection whose user reaches the
-call's ad account. No seat has an account or a credential there. Setting it up:
-
-1. An account administrator invites an API user in Apple Ads (**Account
-   Settings**, **User Management**), with the role agents need on each ad
-   account. Apple sets roles in its own interface alone; the engine reads
-   them and refuses a call the role on that ad account cannot make.
-2. Make the user's key pair, and put the private key straight into the
-   Secret the Integration references, leaving no copy behind:
-
-   ```sh
-   openssl ecparam -genkey -name prime256v1 -noout -out private-key.pem
-   openssl ec -in private-key.pem -pubout -out public-key.pem
-   kubectl create secret generic acme-apple-ads --from-file=main=private-key.pem
-   rm private-key.pem
-   ```
-
-3. Signed in as that user, paste `public-key.pem` under **Account Settings**,
-   **API**. Apple then shows its client ID, team ID and key ID.
-4. List the user under `connections`, with the three IDs, the Secret key of
-   its private key and, optionally, the organization's ID.
-
-A company may connect several API users, each under its own `name`; the API
-refuses one client ID in two connections. A private key's Secret key may be
-referenced by its own connection alone: the engine's dry run refuses the same
-Secret key anywhere else in the company, `Invalid` on the object that names
-it, since that would hand the key to something other than the engine's own
-calls. Like the administrator credentials above, the keys sit in the
-company's secret store, which every engine pod of the company opens.
-
-A spend, a creative customers see, an ad account change and a delete are held
-for an administrator, who answers at a fresh sign-in, never a delegate.
-`approverRefs` names the people asked first, unset every administrator. The
-engine's dry run refuses an Agent seat there, and a Seat that does not exist
-holds the document, `RefNotFound` on the Integration. Before anybody is
-asked, a spend passes the caps of its ad account: it may add at most
-`perChange` to the account's daily capacity, the daily budgets of its enabled
-campaigns that have not ended, and leave it at most `daily`, each a decimal
-amount in the account's own currency, which `currency` must equal where it is
-set, or every spend on the account is refused. An ad account without both
-caps refuses every spend; reads, operate changes and pausing still work. Caps
-name an ad account by its ID, among `adAccounts` where the Integration lists
-them, and the engine's dry run refuses a `perChange` above `daily`.
-
-For each agent seat, its Seat names its level and the ad accounts it may
-touch:
-
-```yaml
-spec:                       # Seat growth-lead
-  integrations:
-    appleAds:
-      enabled: true
-      level: Operate
-      adAccounts: ["123456789"]
-```
-
-Crewlet's
-[Apple Ads page](https://github.com/crewlet/crewlet/blob/main/docs/integrations/apple-ads.md)
-lists what each Apple role and each level may do, the agents' tools, how a
-change is classed, and the limits Apple sets.
 
 ## Meta Ads
 
