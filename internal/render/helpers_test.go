@@ -93,6 +93,14 @@ const caseMetaAds = "meta-ads"
 // approver.
 const secondApproverAt = "approvers[1]"
 
+// The keys of a growth block's approvers, a seat's level and an OAuth client's
+// ID.
+const (
+	keyApprovers     = "approvers"
+	keyLevel         = "level"
+	keyOAuthClientID = "client_id"
+)
+
 // openRouter names the Secret, and the key in it, that hold an OpenRouter
 // key.
 const openRouter = "openrouter"
@@ -231,17 +239,21 @@ const (
 // that is no person's seat.
 const growthApproverSays = "is not a person's seat"
 
+// sampleGoogleCloud names the Google Cloud Integration withGoogleCloud adds,
+// and the Secret its federation key is in.
+const sampleGoogleCloud = "nimbus-cloud"
+
 // withGoogleCloud connects the sample company to Google Cloud, whose identity
 // a Google product signs in through.
 func withGoogleCloud(in *Input) {
 	in.Integrations = append(in.Integrations, v1alpha1.Integration{
 		Namespace: testNamespace,
-		Name:      "nimbus-cloud",
+		Name:      sampleGoogleCloud,
 		Spec: v1alpha1.IntegrationSpec{
 			CompanyRef: v1alpha1.CompanyReference{Name: sampleCompany},
 			GoogleCloud: v1alpha1.GoogleCloudIntegration{
 				IdentityProject:        "nimbus-crewlet-id",
-				FederationKeySecretRef: v1alpha1.SecretKeyReference{Name: "nimbus-cloud", Key: "federationKey"},
+				FederationKeySecretRef: v1alpha1.SecretKeyReference{Name: sampleGoogleCloud, Key: "federationKey"},
 			},
 		},
 	})
@@ -259,14 +271,4 @@ func renderTree(t *testing.T, in *Input) map[string]any {
 		t.Fatal(err)
 	}
 	return tree
-}
-
-// renderYAML is tree as YAML, for a failure's message.
-func renderYAML(t *testing.T, tree map[string]any) string {
-	t.Helper()
-	out, err := yaml.Marshal(tree)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(out)
 }

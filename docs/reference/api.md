@@ -117,170 +117,6 @@ _Appears in:_
 | `None` | AccessTokenNone mints no access token and publishes none: the engine<br />knows the operator's own token alone.<br /> |
 
 
-#### AdMobIntegration
-
-
-
-AdMobIntegration lets agent seats read and change the company's AdMob app
-monetization through the engine's tools. Google refuses service accounts at
-AdMob, so a person who manages the AdMob account signs in with Google once,
-on the engine's dashboard, as the company's own OAuth client: its oauth, or
-else the Google Cloud Integration's signInClient. The engine seals and renews
-that grant and makes every agent's call through it, held to the seat's level
-and accounts. It maps onto Crewlet's integrations.admob, which it turns on,
-and needs no Google Cloud Integration where it names its own oauth. The grant
-never reaches the document: the one credential here is the OAuth client's
-secret. The engine creates nothing at AdMob for a seat and AdMob delivers
-nothing to the engine, so the Integration has no webhook. An empty block is a
-setting of its own: every account, signed in as signInClient.
-
-
-
-_Appears in:_
-- [IntegrationSpec](#integrationspec)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `oauth` _[GoogleOAuthClient](#googleoauthclient)_ | oauth is the OAuth client the AdMob sign-in alone is made as, a Web<br />application in a Google Cloud project the company controls, in place of<br />the Google Cloud Integration's signInClient. Unset, AdMob signs in as<br />signInClient; with neither, the engine's dry run refuses the block,<br />Invalid on this Integration. The AdSense Integration may name the same<br />client. Crewlet's `oauth`. |  | Optional: \{\} <br /> |
-| `accounts` _string array_ | accounts are the AdMob publisher IDs agents may be given, such as<br />pub-1234567890123456, each once. Unset is every account the person who<br />signs in reaches. Crewlet's `accounts`. |  | MaxItems: 50 <br />items:MaxLength: 20 <br />items:MinLength: 20 <br />items:Pattern: `^pub-[0-9]\{16\}$` <br />Optional: \{\} <br /> |
-| `approverRefs` _[LocalObjectReference](#localobjectreference) array_ | approverRefs name the Human Seats, in this namespace, an agent's held<br />acts, the changes that cannot be undone, are routed to first. Only an<br />administrator answers one, at a fresh sign-in; unset asks every<br />administrator. Crewlet's `approvers`, which names a seat by its handle. |  | MaxItems: 64 <br />Optional: \{\} <br /> |
-
-
-#### AdMobLevel
-
-_Underlying type:_ _string_
-
-AdMobLevel is what a seat may do in each of its AdMob accounts, least access
-first. It maps onto Crewlet's level (Read `read`, Operate `operate`,
-Administer `administer`). Read reads accounts, apps, ad units, mediation and
-the reports, changing nothing; Operate adds creating apps, ad units and ad
-unit mappings and changing mediation groups and A/B experiments, at once and
-recorded; Administer adds asking an administrator to approve each change that
-cannot be undone, such as linking an app to its store listing or removing a
-mediation line. Raised on the dashboard, Operate and Administer ask for a
-fresh sign-in there; at either, the company's Google sign-in is made again
-to allow changes. The role of the person who signed in is AdMob's own
-ceiling beside the level, for every seat alike.
-
-_Validation:_
-- Enum: [Read Operate Administer]
-
-_Appears in:_
-- [AdMobSeatIntegration](#admobseatintegration)
-
-| Field | Description |
-| --- | --- |
-| `Read` |  |
-| `Operate` |  |
-| `Administer` |  |
-
-
-#### AdMobSeatIntegration
-
-
-
-AdMobSeatIntegration is a seat's access to the company's AdMob accounts. It
-maps onto Crewlet's role integrations.admob and needs the company's AdMob
-Integration. Every seat's call goes as the one grant a person signed in
-with, so nothing at Google tells two seats apart: the engine holds each call
-to the seat's level and accounts before Google is asked, and no Seat names
-an AdMob credential.
-
-
-
-_Appears in:_
-- [SeatIntegrations](#seatintegrations)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `enabled` _boolean_ | enabled is whether the seat may reach AdMob. False takes its access<br />away at once. Crewlet's `enabled`. |  | Required: \{\} <br /> |
-| `level` _[AdMobLevel](#admoblevel)_ | level is what the seat may do in each of its accounts. Unset is Read.<br />Crewlet's `level`. |  | Enum: [Read Operate Administer] <br />Optional: \{\} <br /> |
-| `accounts` _string array_ | accounts are the AdMob publisher IDs the seat may reach, such as<br />pub-1234567890123456, each within the AdMob Integration's accounts<br />where it lists them: Crewlet refuses another, which the engine's dry<br />run reports as Invalid on the Seat. Required while the seat is on. At<br />most 50, the Integration's own bound, held here where it lists none.<br />Crewlet's `accounts`. |  | MaxItems: 50 <br />items:MaxLength: 20 <br />items:MinLength: 20 <br />items:Pattern: `^pub-[0-9]\{16\}$` <br />Optional: \{\} <br /> |
-
-
-#### AdSenseIntegration
-
-
-
-AdSenseIntegration lets agent seats read and change the company's AdSense
-website monetization through the engine's tools. Google refuses service
-accounts at AdSense, so a person who manages the AdSense account signs in
-with Google once, on the engine's dashboard, as the company's own OAuth
-client: its oauth, or else the Google Cloud Integration's signInClient. The
-engine seals and renews that grant and makes every agent's call through it,
-held to the seat's level and accounts. It maps onto Crewlet's
-integrations.adsense, which it turns on, and needs no Google Cloud
-Integration where it names its own oauth. The grant never reaches the
-document: the one credential here is the OAuth client's secret, which AdMob's
-may share. The engine creates nothing at AdSense for a seat and AdSense
-delivers nothing to the engine, so the Integration has no webhook. An empty
-block is a setting of its own: every account, signed in as signInClient.
-
-
-
-_Appears in:_
-- [IntegrationSpec](#integrationspec)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `oauth` _[GoogleOAuthClient](#googleoauthclient)_ | oauth is the OAuth client the AdSense sign-in alone is made as, a Web<br />application in a Google Cloud project the company controls, in place of<br />the Google Cloud Integration's signInClient. Unset, AdSense signs in as<br />signInClient; with neither, the engine's dry run refuses the block,<br />Invalid on this Integration. The AdMob Integration may name the same<br />client. Crewlet's `oauth`. |  | Optional: \{\} <br /> |
-| `accounts` _string array_ | accounts are the AdSense publisher IDs agents may be given, such as<br />pub-1234567890123456, each once. Unset is every account the person who<br />signs in reaches. Crewlet's `accounts`. |  | MaxItems: 50 <br />items:MaxLength: 20 <br />items:MinLength: 20 <br />items:Pattern: `^pub-[0-9]\{16\}$` <br />Optional: \{\} <br /> |
-| `approverRefs` _[LocalObjectReference](#localobjectreference) array_ | approverRefs name the Human Seats, in this namespace, an agent's held<br />acts, the changes visitors see and those that cannot be undone, are<br />routed to first. Only an administrator answers one, at a fresh<br />sign-in; unset asks every administrator. Crewlet's `approvers`, which<br />names a seat by its handle. |  | MaxItems: 64 <br />Optional: \{\} <br /> |
-
-
-#### AdSenseLevel
-
-_Underlying type:_ _string_
-
-AdSenseLevel is what a seat may do in each of its AdSense accounts, least
-access first. It maps onto Crewlet's level (Read `read`, Operate `operate`,
-Administer `administer`). Read reads accounts, sites, ad clients, ad units,
-channels, alerts, policy issues, payments, ad code and the reports, changing
-nothing; Operate adds creating ad units and custom channels and renaming,
-archiving or turning them on, at once and recorded, and asking an
-administrator to approve each change visitors see, a live ad unit's size or
-type or a platform site's review; Administer adds asking an administrator to
-approve each change that cannot be undone or sets up accounts, such as
-deleting a custom channel or moving a site to another revenue group. Raised
-on the dashboard, Operate and Administer ask for a fresh sign-in there; at
-either, the company's Google sign-in is made again to allow changes.
-
-_Validation:_
-- Enum: [Read Operate Administer]
-
-_Appears in:_
-- [AdSenseSeatIntegration](#adsenseseatintegration)
-
-| Field | Description |
-| --- | --- |
-| `Read` |  |
-| `Operate` |  |
-| `Administer` |  |
-
-
-#### AdSenseSeatIntegration
-
-
-
-AdSenseSeatIntegration is a seat's access to the company's AdSense accounts.
-It maps onto Crewlet's role integrations.adsense and needs the company's
-AdSense Integration. Every seat's call goes as the one grant a person signed
-in with, so nothing at Google tells two seats apart: the engine holds each
-call to the seat's level and accounts before Google is asked, and no Seat
-names an AdSense credential.
-
-
-
-_Appears in:_
-- [SeatIntegrations](#seatintegrations)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `enabled` _boolean_ | enabled is whether the seat may reach AdSense. False takes its access<br />away at once. Crewlet's `enabled`. |  | Required: \{\} <br /> |
-| `level` _[AdSenseLevel](#adsenselevel)_ | level is what the seat may do in each of its accounts. Unset is Read.<br />Crewlet's `level`. |  | Enum: [Read Operate Administer] <br />Optional: \{\} <br /> |
-| `accounts` _string array_ | accounts are the AdSense publisher IDs the seat may reach, such as<br />pub-1234567890123456, each within the AdSense Integration's accounts<br />where it lists them: Crewlet refuses another, which the engine's dry<br />run reports as Invalid on the Seat. Required while the seat is on. At<br />most 50, the Integration's own bound, held here where it lists none.<br />Crewlet's `accounts`. |  | MaxItems: 50 <br />items:MaxLength: 20 <br />items:MinLength: 20 <br />items:Pattern: `^pub-[0-9]\{16\}$` <br />Optional: \{\} <br /> |
-
-
 #### AnswerFormat
 
 _Underlying type:_ _string_
@@ -2110,7 +1946,7 @@ _Appears in:_
 | `provider` _string_ | provider is the full resource name of the Workload Identity Federation<br />provider holding the public half of the federation key,<br />projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>.<br />It is also the audience of every token the engine signs. Unset until<br />the provider exists: the engine then makes no agent's account and<br />reports the step that creates it. Crewlet's `provisioning.provider`. |  | MaxLength: 144 <br />MinLength: 69 <br />Pattern: `^projects/[0-9]\{1,20\}/locations/global/workloadIdentityPools/[a-z0-9-]\{4,32\}/providers/[a-z0-9-]\{4,32\}$` <br />Optional: \{\} <br /> |
 | `atlasRead` _boolean_ | atlasRead lets the atlas search what each project the provisioner<br />reads runs (instances, databases, Cloud Run services, functions,<br />buckets and topics), by name and type, as the service account<br />crewlet-atlas in the identity project, which holds one permission.<br />Unset is false. Turning it on changes the Cloud Shell block the<br />engine's card shows: run it again. No agent depends on it. Crewlet's<br />`provisioning.atlas_read`. |  | Optional: \{\} <br /> |
 | `federationKeySecretRef` _[SecretKeyReference](#secretkeyreference)_ | federationKeySecretRef is the Secret key holding the engine's<br />federation key: an ES256 private key, one PKCS#8 PEM block holding a<br />P-256 key, whose public half the provider holds. It signs nothing but<br />a ten-minute token for the provider, and through it the engine acts as<br />the provisioner, which can make service accounts in the identity<br />project and grant the agents' levels. Crewlet's<br />`provisioning.federation_key`, a credential position. |  | Required: \{\} <br /> |
-| `signInClient` _[GoogleOAuthClient](#googleoauthclient)_ | signInClient is the company's own Google OAuth client, a Web<br />application in a Google Cloud project it controls, that every Google<br />sign-in is made as: the AdMob and AdSense Integrations' sign-ins, and<br />the admin sign-in of the Google Play Integration. A product's own oauth<br />overrides it for that product.<br />Unset, each product signs in as its own oauth alone. Crewlet's<br />`sign_in_client`. |  | Optional: \{\} <br /> |
+| `signInClient` _[GoogleOAuthClient](#googleoauthclient)_ | signInClient is the company's own Google OAuth client, a Web<br />application in a Google Cloud project it controls, that every Google<br />sign-in is made as: the admin sign-in of the Google Play Integration,<br />whose own oauth overrides it. Crewlet's `sign_in_client`. |  | Optional: \{\} <br /> |
 
 
 #### GoogleCloudLevel
@@ -2169,23 +2005,20 @@ _Appears in:_
 
 
 GoogleOAuthClient is a company's own Google OAuth client, from a Google
-Cloud project it controls, that a product signing in with a person's Google
-consent signs in as: AdMob's and AdSense's for every call, Google Play's for
-an admin adding agents' identities. It maps onto Crewlet's oauth, and the
+Cloud project it controls, that Google Play's admin sign-in, which adds the
+agents' identities there, is made as. It maps onto Crewlet's oauth, and the
 Google Cloud Integration's signInClient onto its sign_in_client.
 
 
 
 _Appears in:_
-- [AdMobIntegration](#admobintegration)
-- [AdSenseIntegration](#adsenseintegration)
 - [GoogleCloudIntegration](#googlecloudintegration)
 - [GooglePlayIntegration](#googleplayintegration)
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `clientID` _string_ | clientID is the OAuth client's ID,<br /><project number>-<id>.apps.googleusercontent.com. Changing it ends the<br />company's sign-in: Google renews one only for the client it was made<br />as, so a person signs in again. Crewlet's `client_id`. |  | MaxLength: 255 <br />MinLength: 30 <br />Pattern: `^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$` <br />Required: \{\} <br /> |
-| `clientSecretRef` _[SecretKeyReference](#secretkeyreference)_ | clientSecretRef is the Secret key holding the OAuth client's secret, as<br />Google shows it beside the client. AdMob, AdSense, Google Play and the<br />Google Cloud Integration's signInClient may sign in as one client and<br />name the same Secret key; no other field of the company<br />may reference it: the engine's dry run refuses one. Crewlet's<br />`client_secret`, a credential position. |  | Required: \{\} <br /> |
+| `clientSecretRef` _[SecretKeyReference](#secretkeyreference)_ | clientSecretRef is the Secret key holding the OAuth client's secret, as<br />Google shows it beside the client. No other field of the company may<br />reference the one that the Google Play Integration's oauth names: the<br />engine's dry run refuses it. Crewlet's `client_secret`, a credential<br />position. |  | Required: \{\} <br /> |
 
 
 #### GooglePlayIntegration
@@ -2566,7 +2399,7 @@ _Appears in:_
 
 
 
-Integration connects a company to a vendor (Slack, Jira, Confluence, Google Cloud, Google Play, AdMob, AdSense, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
+Integration connects a company to a vendor (Slack, Jira, Confluence, Google Cloud, Google Play, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
 vendor's webhooks, and, where the engine creates the seats' accounts,
 signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
 as its own Slack app, are on the Seat.
@@ -2598,8 +2431,7 @@ member references; a seat names what is minted for it at Atlassian as
 provisioned values, and is issued its token at use at Google Cloud. At Slack,
 Jira and Confluence someone else does, and each seat's credentials come
 from Secrets its Seat references. A seat on Google Play
-signs in as the identity the Google Cloud Integration makes it, every AdMob
-or AdSense call goes as the grant a person signs in with, and at Meta Ads the
+signs in as the identity the Google Cloud Integration makes it, and at Meta Ads the
 engine makes every call itself. A module says it of its own app.
 
 
@@ -2614,8 +2446,6 @@ _Appears in:_
 | `jira` _[JiraIntegration](#jiraintegration)_ | jira connects Jira. |  | Optional: \{\} <br /> |
 | `confluence` _[ConfluenceIntegration](#confluenceintegration)_ | confluence connects Confluence. |  | Optional: \{\} <br /> |
 | `googleCloud` _[GoogleCloudIntegration](#googlecloudintegration)_ | googleCloud connects a company's Google Cloud. |  | Optional: \{\} <br /> |
-| `admob` _[AdMobIntegration](#admobintegration)_ | admob connects a company's AdMob accounts. An empty block, \{\},<br />connects every account, signed in as the Google Cloud Integration's<br />signInClient. |  | Optional: \{\} <br /> |
-| `adsense` _[AdSenseIntegration](#adsenseintegration)_ | adsense connects a company's AdSense accounts. An empty block, \{\},<br />connects every account, signed in as the Google Cloud Integration's<br />signInClient. |  | Optional: \{\} <br /> |
 | `metaAds` _[MetaAdsIntegration](#metaadsintegration)_ | metaAds connects a company's Meta ad accounts. |  | Optional: \{\} <br /> |
 | `googlePlay` _[GooglePlayIntegration](#googleplayintegration)_ | googlePlay connects a company's Google Play apps. An empty block, \{\},<br />connects every app an agent's identity is invited to. |  | Optional: \{\} <br /> |
 | `atlassian` _[AtlassianIntegration](#atlassianintegration)_ | atlassian connects an Atlassian Cloud organization. |  | Optional: \{\} <br /> |
@@ -2638,7 +2468,7 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Accepted (the Company exists and has no other<br />Integration for the vendor), ResolvedRefs (every Secret key exists),<br />Applied (the integration is in the revision the engine runs) and<br />Healthy (the engine's own check of the vendor passes). |  | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `observedGeneration` _integer_ | observedGeneration is the metadata.generation this status describes. |  | Minimum: 1 <br />Optional: \{\} <br /> |
-| `webhookURL` _string_ | webhookURL is the company-wide URL the vendor delivers webhooks to,<br />when the company is exposed and the vendor has one:<br /><publicBaseURL>/webhooks/<vendor> for Jira and Confluence (a Data Center instance's; Confluence Cloud delivers to<br /><webhookURL>/<event>, a hook the engine registers per event).<br />Slack, Google Cloud, Google Play,<br />AdMob, AdSense, Meta Ads and Atlassian have none; Slack's<br />per-seat URLs are in each Seat's status.<br />For a module it is <publicBaseURL>/webhooks/<connection>, where the app<br />delivers if the module takes events at all; one that gives each agent an<br />address of its own takes them at <webhookURL>/<handle>. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `webhookURL` _string_ | webhookURL is the company-wide URL the vendor delivers webhooks to,<br />when the company is exposed and the vendor has one:<br /><publicBaseURL>/webhooks/<vendor> for Jira and Confluence (a Data Center instance's; Confluence Cloud delivers to<br /><webhookURL>/<event>, a hook the engine registers per event).<br />Slack, Google Cloud, Google Play, Meta Ads and Atlassian have none; Slack's<br />per-seat URLs are in each Seat's status.<br />For a module it is <publicBaseURL>/webhooks/<connection>, where the app<br />delivers if the module takes events at all; one that gives each agent an<br />address of its own takes them at <webhookURL>/<handle>. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
 
 #### IssueReportsSettings
@@ -3030,8 +2860,6 @@ documents, in the referring object's own namespace.
 
 
 _Appears in:_
-- [AdMobIntegration](#admobintegration)
-- [AdSenseIntegration](#adsenseintegration)
 - [EngineSettings](#enginesettings)
 - [GooglePlayIntegration](#googleplayintegration)
 - [MCPServerAccess](#mcpserveraccess)
@@ -4781,8 +4609,6 @@ _Appears in:_
 | `jira` _[JiraSeatIntegration](#jiraseatintegration)_ | jira is the seat's access on Jira. |  | Optional: \{\} <br /> |
 | `confluence` _[ConfluenceSeatIntegration](#confluenceseatintegration)_ | confluence is the seat's access on Confluence. |  | Optional: \{\} <br /> |
 | `googleCloud` _[GoogleCloudSeatIntegration](#googlecloudseatintegration)_ | googleCloud is the seat's own service account on Google Cloud. |  | Optional: \{\} <br /> |
-| `admob` _[AdMobSeatIntegration](#admobseatintegration)_ | admob is the seat's access to AdMob accounts. |  | Optional: \{\} <br /> |
-| `adsense` _[AdSenseSeatIntegration](#adsenseseatintegration)_ | adsense is the seat's access to AdSense accounts. |  | Optional: \{\} <br /> |
 | `metaAds` _[MetaAdsSeatIntegration](#metaadsseatintegration)_ | metaAds is the seat's access to Meta Ads, through the engine's tools. |  | Optional: \{\} <br /> |
 | `googlePlay` _[GooglePlaySeatIntegration](#googleplayseatintegration)_ | googlePlay is the seat's access to Google Play apps. |  | Optional: \{\} <br /> |
 | `modules` _[ModuleSeatIntegration](#moduleseatintegration) array_ | modules is the seat's part in the modules the company connected, by<br />the connection's name. |  | MaxItems: 100 <br />Optional: \{\} <br /> |

@@ -40,8 +40,6 @@ type roleConnectionDoc struct {
 }
 
 // MarshalJSON writes the connections beside the engine's own integrations.
-//
-//nolint:gocritic // hugeParam: the field that holds it is a value, for which a pointer's method is not called.
 func (d integrationsDoc) MarshalJSON() ([]byte, error) {
 	type fields integrationsDoc
 	return marshalOpen(fields(d), d.Connections)
