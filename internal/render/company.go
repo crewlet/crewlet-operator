@@ -884,23 +884,11 @@ const (
 	// integrations block and its seat credential kind spell it; a tool
 	// server named after it spells it google-cloud.
 	VendorGoogleCloud = "google_cloud"
-	// VendorGoogleAnalytics is spelled with an underscore too, as Crewlet's
-	// integrations block and its seat access lane spell it.
-	VendorGoogleAnalytics = "google_analytics"
-	VendorAdMob           = "admob"
-	VendorAdSense         = "adsense"
-	// VendorAppleAds is spelled with an underscore, as Crewlet's
-	// integrations block and seat lane spell it.
-	VendorAppleAds = "apple_ads"
+	VendorAdMob       = "admob"
+	VendorAdSense     = "adsense"
 	// VendorMetaAds is spelled with an underscore, as Crewlet's integrations
 	// block and seat lane spell it.
 	VendorMetaAds = "meta_ads"
-	// VendorGoogleAds is spelled with an underscore too, as Crewlet's
-	// integrations block and its seat access lane spell it.
-	VendorGoogleAds = "google_ads"
-	// VendorSearchConsole is spelled with an underscore too, as Crewlet's
-	// integrations block and its seat access lane spell it.
-	VendorSearchConsole = "search_console"
 	// VendorGooglePlay is spelled with an underscore too, as Crewlet's
 	// integrations block and its seat access lane spell it.
 	VendorGooglePlay = "google_play"
@@ -921,20 +909,12 @@ func Vendor(in *v1alpha1.Integration) string {
 		return VendorConfluence
 	case spec.GoogleCloud.IdentityProject != "":
 		return VendorGoogleCloud
-	case spec.GoogleAnalytics != nil:
-		return VendorGoogleAnalytics
 	case spec.AdMob != nil:
 		return VendorAdMob
 	case spec.AdSense != nil:
 		return VendorAdSense
-	case len(spec.AppleAds.Connections) > 0:
-		return VendorAppleAds
 	case spec.MetaAds.AppID != "":
 		return VendorMetaAds
-	case spec.GoogleAds != nil:
-		return VendorGoogleAds
-	case spec.SearchConsole != nil:
-		return VendorSearchConsole
 	case spec.GooglePlay != nil:
 		return VendorGooglePlay
 	}
@@ -1010,13 +990,6 @@ func (r *renderer) growthIntegration(doc *integrationsDoc, in *v1alpha1.Integrat
 	spec := &in.Spec
 	ref := r.secretRef
 	switch Vendor(in) {
-	case VendorGoogleAnalytics:
-		doc.GoogleAnalytics = &googleAnalyticsDoc{
-			Enabled:    true,
-			Properties: spec.GoogleAnalytics.Properties,
-			OAuth:      r.googleClient(spec.GoogleAnalytics.OAuth),
-			Approvers:  r.approvers(in, "googleAnalytics", spec.GoogleAnalytics.ApproverRefs),
-		}
 	case VendorAdMob:
 		a := spec.AdMob
 		doc.AdMob = &adMobDoc{
@@ -1033,22 +1006,6 @@ func (r *renderer) growthIntegration(doc *integrationsDoc, in *v1alpha1.Integrat
 			Accounts:  a.Accounts,
 			Approvers: r.approvers(in, "adsense", a.ApproverRefs),
 		}
-	case VendorAppleAds:
-		a := &spec.AppleAds
-		doc.AppleAds = &appleAdsDoc{
-			Enabled:     true,
-			Approvers:   r.growthApprovers(in, "spec.appleAds.approverRefs", a.ApproverRefs),
-			AdAccounts:  a.AdAccounts,
-			Connections: make(map[string]appleAdsConnectionDoc, len(a.Connections)),
-			Spend:       growthSpend(a.Spend),
-		}
-		for i := range a.Connections {
-			c := &a.Connections[i]
-			doc.AppleAds.Connections[c.Name] = appleAdsConnectionDoc{
-				OrgID: c.OrgID, ClientID: c.ClientID, TeamID: c.TeamID, KeyID: c.KeyID,
-				PrivateKey: ref(c.PrivateKeySecretRef),
-			}
-		}
 	case VendorMetaAds:
 		m := &spec.MetaAds
 		doc.MetaAds = &metaAdsDoc{
@@ -1063,22 +1020,6 @@ func (r *renderer) growthIntegration(doc *integrationsDoc, in *v1alpha1.Integrat
 			BusinessID:           m.BusinessID,
 			AdAccounts:           m.AdAccounts,
 			Spend:                growthSpend(m.Spend),
-		}
-	case VendorGoogleAds:
-		g := spec.GoogleAds
-		doc.GoogleAds = &googleAdsDoc{
-			Enabled:   true,
-			Approvers: r.approvers(in, "googleAds", g.ApproverRefs),
-			Spend:     growthSpend(g.Spend),
-		}
-		for _, c := range g.Customers {
-			doc.GoogleAds.Customers = append(doc.GoogleAds.Customers, googleAdsCustomerDoc{ID: c.ID, Manager: c.Manager})
-		}
-	case VendorSearchConsole:
-		doc.SearchConsole = &searchConsoleDoc{
-			Enabled:   true,
-			Sites:     spec.SearchConsole.Sites,
-			Approvers: r.approvers(in, "searchConsole", spec.SearchConsole.ApproverRefs),
 		}
 	case VendorGooglePlay:
 		g := spec.GooglePlay
@@ -1102,9 +1043,8 @@ func (r *renderer) googleClient(c v1alpha1.GoogleOAuthClient) *googleOAuthClient
 	return &googleOAuthClientDoc{ClientID: c.ClientID, ClientSecret: r.secretRef(c.ClientSecretRef)}
 }
 
-// growthApprovers renders a growth Integration's approvers (Apple
-// Ads', Meta Ads') as the handles of the Seats its
-// approverRefs, at field, name. A Seat that does not exist has no handle, and
+// growthApprovers renders a growth Integration's approvers (Meta Ads') as the
+// handles of the Seats its approverRefs, at field, name. A Seat that does not exist has no handle, and
 // writing its name could route the asks to whichever seat takes that handle
 // later; an Agent seat is left to the engine's dry run, which refuses any
 // approver who is not a person.

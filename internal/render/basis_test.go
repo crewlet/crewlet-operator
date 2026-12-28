@@ -117,7 +117,7 @@ var findings = []struct {
 	{site{fnAnswer, HarmsBeyond, v1alpha1.ReasonRefNotFound},
 		"a module's setting would name whichever seat takes the handle later"},
 	{site{fnGrowthApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
-		"an Apple Ads or Meta Ads approver naming no seat, who is no person's seat"},
+		"a Meta Ads approver naming no seat, who is no person's seat"},
 	{site{fnApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound}, "a growth integration's approver naming no seat"},
 	{site{fnApprovers, EngineRefuses, v1alpha1.ReasonAgentSeat},
 		"a growth integration's approver naming an agent: only a person approves a held act"},
@@ -813,28 +813,12 @@ func engineCases(t *testing.T) []engineCase {
 			at:      "access.except[0]", says: "a person runs no tools",
 		},
 		{
-			name: "google analytics routes held acts to no seat", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
-			input:   sampleCompany,
-			mutate:  func(in *Input) { withGoogleAnalytics(in, missing) },
-			refused: "Integration/google-analytics spec.googleAnalytics.approverRefs[0].name",
-			write:   googleAnalyticsApprovedBy(missing),
-			at:      gaApproverAt, says: gaApproverSays,
-		},
-		{
-			name: "google analytics routes held acts to an agent", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonAgentSeat},
-			input:   sampleCompany,
-			mutate:  func(in *Input) { withGoogleAnalytics(in, seatJane, seatCTO) },
-			refused: "Integration/google-analytics spec.googleAnalytics.approverRefs[1].name",
-			write:   googleAnalyticsApprovedBy(seatCTO),
-			at:      gaApproverAt, says: gaApproverSays,
-		},
-		{
 			name: "admob routes held acts to no seat", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
 			input:   sampleCompany,
 			mutate:  func(in *Input) { withAdMob(in, missing) },
 			refused: "Integration/admob spec.admob.approverRefs[0].name",
 			write:   adMobApprovedBy(missing),
-			at:      adMobApproverAt, says: gaApproverSays,
+			at:      adMobApproverAt, says: growthApproverSays,
 		},
 		{
 			name: "admob routes held acts to an agent", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonAgentSeat},
@@ -842,7 +826,7 @@ func engineCases(t *testing.T) []engineCase {
 			mutate:  func(in *Input) { withAdMob(in, seatJane, seatCTO) },
 			refused: "Integration/admob spec.admob.approverRefs[1].name",
 			write:   adMobApprovedBy(seatCTO),
-			at:      adMobApproverAt, says: gaApproverSays,
+			at:      adMobApproverAt, says: growthApproverSays,
 		},
 		{
 			name: "adsense routes held acts to no seat", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
@@ -850,7 +834,7 @@ func engineCases(t *testing.T) []engineCase {
 			mutate:  func(in *Input) { withAdSense(in, missing) },
 			refused: "Integration/adsense spec.adsense.approverRefs[0].name",
 			write:   adSenseApprovedBy(missing),
-			at:      adSenseApproverAt, says: gaApproverSays,
+			at:      adSenseApproverAt, says: growthApproverSays,
 		},
 		{
 			name: "adsense routes held acts to an agent", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonAgentSeat},
@@ -858,23 +842,7 @@ func engineCases(t *testing.T) []engineCase {
 			mutate:  func(in *Input) { withAdSense(in, seatJane, seatCTO) },
 			refused: "Integration/adsense spec.adsense.approverRefs[1].name",
 			write:   adSenseApprovedBy(seatCTO),
-			at:      adSenseApproverAt, says: gaApproverSays,
-		},
-		{
-			name: "apple ads asks no seat first", site: site{fnGrowthApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
-			input: sampleCompany,
-			mutate: func(in *Input) {
-				withAppleAds(in)
-				aa := &integration(in, caseAppleAds).Spec.AppleAds
-				aa.ApproverRefs = append(aa.ApproverRefs, v1alpha1.LocalObjectReference{Name: missing})
-			},
-			refused: "Integration/apple-ads spec.appleAds.approverRefs[1].name",
-			write: func(t *testing.T, doc map[string]any) {
-				block := integrationBlock(t, withAppleAds, VendorAppleAds)
-				block["approvers"] = append(block["approvers"].([]any), missing)
-				doc[keyIntegrations].(map[string]any)[VendorAppleAds] = block
-			},
-			at: secondApproverAt, says: quotedMissing,
+			at:      adSenseApproverAt, says: growthApproverSays,
 		},
 		{
 			name: "meta ads asks no seat first", site: site{fnGrowthApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
@@ -893,44 +861,12 @@ func engineCases(t *testing.T) []engineCase {
 			at: secondApproverAt, says: quotedMissing,
 		},
 		{
-			name: "google ads routes held acts to no seat", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
-			input:   sampleCompany,
-			mutate:  func(in *Input) { withGoogleAds(in, missing) },
-			refused: "Integration/google-ads spec.googleAds.approverRefs[0].name",
-			write:   googleAdsApprovedBy(missing),
-			at:      adsApproverAt, says: gaApproverSays,
-		},
-		{
-			name: "google ads routes held acts to an agent", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonAgentSeat},
-			input:   sampleCompany,
-			mutate:  func(in *Input) { withGoogleAds(in, seatJane, seatCTO) },
-			refused: "Integration/google-ads spec.googleAds.approverRefs[1].name",
-			write:   googleAdsApprovedBy(seatCTO),
-			at:      adsApproverAt, says: gaApproverSays,
-		},
-		{
-			name: "search console routes held acts to no seat", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
-			input:   sampleCompany,
-			mutate:  func(in *Input) { withSearchConsole(in, missing) },
-			refused: "Integration/search-console spec.searchConsole.approverRefs[0].name",
-			write:   searchConsoleApprovedBy(missing),
-			at:      scApproverAt, says: gaApproverSays,
-		},
-		{
-			name: "search console routes held acts to an agent", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonAgentSeat},
-			input:   sampleCompany,
-			mutate:  func(in *Input) { withSearchConsole(in, seatJane, seatCTO) },
-			refused: "Integration/search-console spec.searchConsole.approverRefs[1].name",
-			write:   searchConsoleApprovedBy(seatCTO),
-			at:      scApproverAt, says: gaApproverSays,
-		},
-		{
 			name: "google play routes held acts to no seat", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
 			input:   sampleCompany,
 			mutate:  func(in *Input) { withGooglePlay(in, missing) },
 			refused: "Integration/google-play spec.googlePlay.approverRefs[0].name",
 			write:   googlePlayApprovedBy(missing),
-			at:      playApproverAt, says: gaApproverSays,
+			at:      playApproverAt, says: growthApproverSays,
 		},
 		{
 			name: "google play routes held acts to an agent", site: site{fnApprovers, EngineRefuses, v1alpha1.ReasonAgentSeat},
@@ -938,7 +874,7 @@ func engineCases(t *testing.T) []engineCase {
 			mutate:  func(in *Input) { withGooglePlay(in, seatJane, seatCTO) },
 			refused: "Integration/google-play spec.googlePlay.approverRefs[1].name",
 			write:   googlePlayApprovedBy(seatCTO),
-			at:      playApproverAt, says: gaApproverSays,
+			at:      playApproverAt, says: growthApproverSays,
 		},
 		{
 			name: "a schedule of a person", site: site{fnScheduleTargets, EngineRefuses, v1alpha1.ReasonHumanSeat},
@@ -1179,26 +1115,6 @@ func scheduleHasNoPlace(t *testing.T) {
 			t.Errorf("a schedule names its %s: one of a seat or unit that does not exist could be written", field)
 		}
 	}
-}
-
-// withAppleAds connects the sample company's Apple Ads API user, whose asks
-// go to Jane, a person, first.
-func withAppleAds(in *Input) {
-	in.Integrations = append(in.Integrations, v1alpha1.Integration{
-		Namespace: testNamespace,
-		Name:      caseAppleAds,
-		Spec: v1alpha1.IntegrationSpec{
-			CompanyRef: v1alpha1.CompanyReference{Name: sampleCompany},
-			AppleAds: v1alpha1.AppleAdsIntegration{
-				ApproverRefs: []v1alpha1.LocalObjectReference{{Name: seatJane}},
-				Connections: []v1alpha1.AppleAdsConnection{{
-					Name: "main", ClientID: "SEARCHADS.aeb3ef5f-0c5a-4f2a-99c8-fca83f25a9e1",
-					TeamID: "SEARCHADS.aeb3ef5f-0c5a-4f2a-99c8-fca83f25a9e1", KeyID: "a273d0d3-4d9e-458c-a173-0db8619ca7d7",
-					PrivateKeySecretRef: v1alpha1.SecretKeyReference{Name: "apple-ads", Key: "privateKey"},
-				}},
-			},
-		},
-	})
 }
 
 // withMetaAds connects the sample company's Meta app, whose asks go to Jane, a
