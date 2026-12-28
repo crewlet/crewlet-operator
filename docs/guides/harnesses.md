@@ -252,16 +252,14 @@ spec:
 
 ### OpenCode
 
-Crewlet drives OpenCode 2.3.2 or newer, npm's `@opencode/cli`: a box on an
-older release ends its run at once, naming the release, and a session
-continues in a box whose release is no older than the one that wrote it.
-npm's `opencode-ai` is OpenCode 1.x and rejects the `--standalone` every
-command of Crewlet's
-profile carries, so on it every call fails. The package's install script
-puts the binary of one of its platform packages in place, a self-contained
-program that needs no Node.js. This Dockerfile takes that binary straight
-from the platform package and checks it against the integrity npm's registry
-records, as the Slack server's is ([Building the image](tool-servers.md#building-the-image)):
+Crewlet drives OpenCode 2.3.2 or newer, npm's `@opencode/cli`: a box on an older
+release ends its run at once, naming the release, and a session continues in a
+box whose release is no older than the one that wrote it. npm's `opencode-ai` is
+OpenCode 1.x and rejects the `--standalone` every command of Crewlet's profile
+carries, so on it every call fails. The package's install script puts the binary
+of one of its platform packages in place, a self-contained program that needs no
+Node.js. This Dockerfile takes that binary straight from the platform package
+and checks it against the integrity npm's registry records:
 
 ```dockerfile
 # The engine image you run, by digest.

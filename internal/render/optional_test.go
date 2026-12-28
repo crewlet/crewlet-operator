@@ -285,7 +285,7 @@ func TestStartedValuesAreTheOnesTheEngineStartsWith(t *testing.T) {
 					{Kind: v1alpha1.SeatCredentialGoogleCloud, Key: "GOOGLE_OAUTH_ACCESS_TOKEN"},
 				}
 				seat(in, optionalSeat).Spec.Integrations.GoogleCloud.Enabled = new(false)
-				seat(in, optionalSeat).Spec.Integrations.Slack.Enabled = new(true)
+				seat(in, optionalSeat).Spec.Integrations.Jira.Enabled = new(true)
 			},
 			object: ObjectRef{Kind: KindMCPServer, Name: optionalTavily}, field: own,
 		},

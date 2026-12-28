@@ -46,7 +46,6 @@ const (
 // order of Crewlet's own table of them. One table writes the contact and finds the seats that
 // claim one account, so neither can miss a field the other has.
 var contactAccounts = []contactAccount{
-	{field: "slackUserID", key: "slack_user_id", value: func(c *v1alpha1.SeatContact) string { return c.SlackUserID }},
 	{field: contactAtlassian, key: "atlassian_account_id", value: func(c *v1alpha1.SeatContact) string {
 		return c.AtlassianAccount
 	}},

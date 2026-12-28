@@ -5,13 +5,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 )
 
-// SlackIntegration turns Slack on for a company. It maps onto Crewlet's
-// integrations.slack. Slack has no company-wide credential: every agent seat
-// that speaks on Slack has its own app, in its Seat's spec.integrations.slack.
-// It has no setting of its own: when a seat shows that it is working, and in
-// what words, is the Company's spec.chat.
-type SlackIntegration struct{}
-
 // JiraIntegration turns Jira on for a company: webhooks from a Jira site wake
 // the seats they concern, and the company may run Jira as its tracker (the
 // Company's spec.tracker.backend Jira). It maps onto Crewlet's
@@ -400,21 +393,17 @@ type AtlassianIntegration struct {
 // The vendor says who creates the seats' accounts there. At Google Cloud and in
 // an Atlassian organization the engine does, with the credential the vendor
 // member references; a seat names what is minted for it at Atlassian as
-// provisioned values, and is issued its token at use at Google Cloud. At Slack,
+// provisioned values, and is issued its token at use at Google Cloud. At
 // Jira and Confluence someone else does, and each seat's credentials come
 // from Secrets its Seat references. At Meta Ads the engine makes every call itself.
 // A module says it of its own app.
-// +kubebuilder:validation:XValidation:rule="[has(self.slack), has(self.jira), has(self.confluence), has(self.googleCloud), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x, x).size() == 1",message="exactly one member (slack, jira, confluence, googleCloud, metaAds, atlassian or module) must be set"
-// +kubebuilder:validation:XValidation:rule="has(self.slack) == has(oldSelf.slack) && has(self.jira) == has(oldSelf.jira) && has(self.confluence) == has(oldSelf.confluence) && has(self.googleCloud) == has(oldSelf.googleCloud) && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module) == has(oldSelf.module)",message="an Integration's vendor cannot change; create another Integration"
+// +kubebuilder:validation:XValidation:rule="[has(self.jira), has(self.confluence), has(self.googleCloud), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x, x).size() == 1",message="exactly one member (jira, confluence, googleCloud, metaAds, atlassian or module) must be set"
+// +kubebuilder:validation:XValidation:rule="has(self.jira) == has(oldSelf.jira) && has(self.confluence) == has(oldSelf.confluence) && has(self.googleCloud) == has(oldSelf.googleCloud) && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module) == has(oldSelf.module)",message="an Integration's vendor cannot change; create another Integration"
 type IntegrationSpec struct {
 	// companyRef names the Company this integration belongs to. Immutable.
 	// +required
 	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="companyRef is immutable"
 	CompanyRef CompanyReference `json:"companyRef,omitzero"`
-
-	// slack connects Slack.
-	// +optional
-	Slack *SlackIntegration `json:"slack,omitempty"`
 
 	// jira connects Jira.
 	// +optional
@@ -464,7 +453,7 @@ type IntegrationStatus struct {
 	// when the company is exposed and the vendor has one:
 	// <publicBaseURL>/webhooks/<vendor> for Jira and Confluence (a Data Center instance's; Confluence Cloud delivers to
 	// <webhookURL>/<event>, a hook the engine registers per event).
-	// Slack, Google Cloud, Meta Ads and Atlassian have none; Slack's per-seat URLs are in each Seat's status.
+	// Google Cloud, Meta Ads and Atlassian have none.
 	// For a module it is <publicBaseURL>/webhooks/<connection>, where the app
 	// delivers if the module takes events at all; one that gives each agent an
 	// address of its own takes them at <webhookURL>/<handle>.
@@ -474,10 +463,10 @@ type IntegrationStatus struct {
 	WebhookURL string `json:"webhookURL,omitempty"`
 }
 
-// Integration connects a company to a vendor (Slack, Jira, Confluence, Google Cloud, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
+// Integration connects a company to a vendor (Jira, Confluence, Google Cloud, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
 // vendor's webhooks, and, where the engine creates the seats' accounts,
-// signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
-// as its own Slack app, are on the Seat.
+// signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat
+// are on the Seat.
 //
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status

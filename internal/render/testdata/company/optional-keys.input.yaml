@@ -157,5 +157,3 @@ spec:
   companyRef:
     name: optional
   kind: Human
-  contact:
-    slackUserID: U0FOUNDER

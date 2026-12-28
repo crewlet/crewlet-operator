@@ -37,7 +37,7 @@ func TestMCPServerOptionalKeysValidation(t *testing.T) {
 	auth := v1.MCPHeader{Name: headerAuthorization, ValueFrom: fromSecret("github", "header")}
 	stdio := func(keys ...string) func(*v1.MCPServer) {
 		return func(s *v1.MCPServer) {
-			s.Spec.Env = []v1.MCPEnvVar{registry, literal(envSlackChannels)}
+			s.Spec.Env = []v1.MCPEnvVar{registry, literal(envWikiCache)}
 			s.Spec.OptionalKeys = keys
 		}
 	}
@@ -50,10 +50,10 @@ func TestMCPServerOptionalKeysValidation(t *testing.T) {
 	}
 	runCreateCases(t, mcpServer, []createCase[*v1.MCPServer]{
 		{name: "a Stdio server's variable read from a Secret is accepted", mutate: stdio("NPM_CONFIG_REGISTRY")},
-		{name: "a variable only a Seat writes is accepted", mutate: stdio("SLACK_MCP_XOXB_TOKEN")},
+		{name: "a variable only a Seat writes is accepted", mutate: stdio(envWikiToken)},
 		{
 			name:   "a variable the server writes as a literal, which a Seat may write from a Secret, is accepted",
-			mutate: stdio(envSlackChannels),
+			mutate: stdio(envWikiCache),
 		},
 		{
 			name:   "a key a Seat may give a Stdio server outside a variable's grammar is accepted",

@@ -555,7 +555,6 @@ var _ = Describe("Company config", Ordered, func() {
 		Expect(ana.Status.Handle).To(Equal("ana"))
 		Expect(ana.Status.SeatID).To(Equal(render.SeatID("Nimbus", "ana")))
 		Expect(ana.Status.Placement.Pool).To(Equal(crewletaiv1alpha1.DataPool))
-		Expect(ana.Status.Integrations.Slack.RequestURL).To(Equal(baseURL + "/webhooks/slack/ana"))
 		jane := seat("jane")
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(jane), jane)).To(Succeed())
 		Expect(jane.Status.Handle).To(Equal("jane"))
@@ -1273,7 +1272,6 @@ var _ = Describe("Company config", Ordered, func() {
 		c := company(name, crewletaiv1alpha1.ManagementPolicyEnforce, "ana")
 		person := newSeat(namespace, name, "jo", func(s *crewletaiv1alpha1.Seat) {
 			s.Spec.Kind = crewletaiv1alpha1.SeatKindHuman
-			s.Spec.Contact.SlackUserID = "U0JO"
 		})
 		standIn(c)
 		applied(c, crewletaiv1alpha1.ReasonApplied)
@@ -1457,19 +1455,22 @@ var _ = Describe("Company config", Ordered, func() {
 		const name = "remove"
 		e := startEngine(name)
 		secret(name+"-llm", map[string]string{llmKey: "k"})
-		boSlack := name + "-bo-slack"
-		secret(boSlack, map[string]string{crewletaiv1alpha1.SlackBotTokenKey: "xoxb", crewletaiv1alpha1.SlackSigningSecretKey: "sig"})
+		boRegistry := name + "-bo-registry"
+		secret(boRegistry, map[string]string{"user": "bo", seatTokenKey: "k"})
 		c := company(name, crewletaiv1alpha1.ManagementPolicyEnforce, "ana")
 		bo := newSeat(namespace, name, "bo", func(s *crewletaiv1alpha1.Seat) {
-			s.Spec.Integrations.Slack = crewletaiv1alpha1.SlackSeatIntegration{
-				Enabled: new(true), CredentialsSecretRef: crewletaiv1alpha1.SecretReference{Name: boSlack},
+			of := func(key string) crewletaiv1alpha1.SeatCredentialSource {
+				return crewletaiv1alpha1.SeatCredentialSource{SecretKeyRef: crewletaiv1alpha1.SecretKeyReference{Name: boRegistry, Key: key}}
+			}
+			s.Spec.Sandbox.Env = []crewletaiv1alpha1.SeatEnvVar{
+				{Name: "REGISTRY_USER", ValueFrom: of("user")}, {Name: "REGISTRY_TOKEN", ValueFrom: of(seatTokenKey)},
 			}
 		})
 		standIn(c)
 		applied(c, crewletaiv1alpha1.ReasonApplied)
 		boNames := []string{
-			secretsync.StoreName(secretref.Key{Namespace: namespace, Name: boSlack, Key: crewletaiv1alpha1.SlackBotTokenKey}),
-			secretsync.StoreName(secretref.Key{Namespace: namespace, Name: boSlack, Key: crewletaiv1alpha1.SlackSigningSecretKey}),
+			secretsync.StoreName(secretref.Key{Namespace: namespace, Name: boRegistry, Key: "user"}),
+			secretsync.StoreName(secretref.Key{Namespace: namespace, Name: boRegistry, Key: seatTokenKey}),
 		}
 		Expect(storeListing(e)).To(HaveKey(boNames[0]))
 

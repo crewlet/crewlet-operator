@@ -445,8 +445,7 @@ func engineCases(t *testing.T) []engineCase {
 			refused: "Seat/jane-2 spec.contact." + a.field,
 			write: func(t *testing.T, doc map[string]any) {
 				t.Helper()
-				contact, _ := role(t, doc, seatJane)["contact"].(map[string]any)
-				contact[a.key] = account
+				role(t, doc, seatJane)["contact"] = map[string]any{a.key: account}
 				another(func(r map[string]any) {
 					r["handle"], r[keyName] = seatJane+"-2", janeTwo
 					r["contact"] = map[string]any{a.key: account}

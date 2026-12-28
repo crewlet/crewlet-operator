@@ -283,29 +283,6 @@ type SeatPlacement struct {
 	Pool string `json:"pool,omitempty"`
 }
 
-// SlackSeatIntegration is a seat's own Slack app, so the seat posts as itself.
-// It maps onto Crewlet's role integrations.slack and needs the company's Slack
-// Integration. Slack gives a bot no role: what the app may do is the bot token
-// scopes of its manifest, and where it may do it is the channels it is
-// invited to, so the block holds no access of its own.
-type SlackSeatIntegration struct {
-	// enabled is whether the seat is on Slack. False keeps the block, and
-	// the engine revokes the app's bot token rather than deleting the app;
-	// turning it back on needs a person to approve the install again.
-	// Crewlet's `enabled`.
-	// +required
-	Enabled *bool `json:"enabled,omitempty"`
-
-	// credentialsSecretRef is a Secret holding the app's credentials under
-	// the keys botToken (the bot token) and signingSecret (which verifies
-	// the app's webhooks). Crewlet's `bot_token` and `signing_secret`, both
-	// credential positions. Rewriting the Secret rotates them without a
-	// restart. The Secret is the seat's alone: Crewlet refuses one another
-	// seat or an Integration names too.
-	// +required
-	CredentialsSecretRef SecretReference `json:"credentialsSecretRef,omitzero"`
-}
-
 // JiraSeatIntegration is a seat's access on Jira. It maps onto Crewlet's role
 // integrations.jira and needs the company's Jira Integration. With the
 // company's Atlassian Integration the engine creates the seat's account,
@@ -546,10 +523,6 @@ type MetaAdsSeatIntegration struct {
 // server itself, so spec.mcp holds none for these vendors.
 // +kubebuilder:validation:MinProperties=1
 type SeatIntegrations struct {
-	// slack is the seat's own Slack app.
-	// +optional
-	Slack SlackSeatIntegration `json:"slack,omitzero"`
-
 	// jira is the seat's access on Jira.
 	// +optional
 	Jira JiraSeatIntegration `json:"jira,omitzero"`
@@ -581,18 +554,10 @@ type SeatIntegrations struct {
 //
 // Crewlet refuses two seats that claim one account, so a Seat claiming an
 // account another Seat of the company already claims is reported as a
-// Conflict. slackUserID, atlassianAccount and accounts are compared exactly.
+// Conflict. atlassianAccount and accounts are compared exactly.
 // The engine refuses two accounts that differ in case alone where the module says its app ignores it.
 // +kubebuilder:validation:MinProperties=1
 type SeatContact struct {
-	// slackUserID is the person's Slack member id, such as U0123ABCD.
-	// Crewlet's `slack_user_id`.
-	// +optional
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=64
-	// +kubebuilder:validation:Pattern=`^[A-Z0-9]+$`
-	SlackUserID string `json:"slackUserID,omitempty"`
-
 	// atlassianAccount is the person's identity on the company's Jira and
 	// Confluence, one value for both: their account id on Atlassian Cloud,
 	// such as 557058:f58131cb-b67d-43c7-b30d-6b58d40bd077 and never their
@@ -747,8 +712,8 @@ type SeatSpec struct {
 	LLM SeatLLM `json:"llm,omitzero"`
 
 	// mcp are the seat's own tool-server credentials, which make it act as
-	// itself on each server, and its own settings, such as the channel cache
-	// of slack-mcp-server, which no other seat may share. They are merged
+	// itself on each server, and its own settings, such as the path of a cache
+	// no other seat may share. They are merged
 	// over its unit's, per variable. One entry per server, keyed by its
 	// name. A credential of a vendor the engine provisions for the company
 	// (Google Cloud, an Atlassian organization) is never given here: the engine hands the seat's own to
@@ -857,8 +822,8 @@ type SeatSpec struct {
 	// person who works only through the engine's dashboard has no account to
 	// name, and signs in on the seat through the engine's own identity
 	// directory. On a company that talks on a vendor's chat the engine warns
-	// of a Human seat with no account there (slackUserID on Slack, one of
-	// accounts on an installed module's), since nothing addressed to it there
+	// of a Human seat with no account there (one of accounts, by the
+	// connection's name), since nothing addressed to it there
 	// reaches anybody; an account anywhere else does not count, and the
 	// operator records the warning as an EngineWarnings event on the Company.
 	// On Chatlet, which a company connected to no other chat talks on, the
@@ -873,24 +838,6 @@ type SeatSpec struct {
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=256
 	Availability string `json:"availability,omitempty"`
-}
-
-// SlackSeatStatus is the Slack side of a seat, as the operator computed it.
-// +kubebuilder:validation:MinProperties=1
-type SlackSeatStatus struct {
-	// requestURL is the URL the seat's Slack app must deliver events to: its
-	// Event Subscriptions request URL, <publicBaseURL>/webhooks/slack/<handle>,
-	// where publicBaseURL is the Company's status.endpoints.publicBaseURL.
-	//
-	// It is set whenever the Company has a Slack Integration and a public
-	// base URL, whether or not this Seat sets spec.integrations.slack: a
-	// platform that creates the seat's Slack app needs the URL for the app's
-	// manifest before the app, and so its credentials, exist. Derived from
-	// the handle, which never changes, it never changes for a seat either.
-	// +optional
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=2048
-	RequestURL string `json:"requestURL,omitempty"`
 }
 
 // SeatPlacementStatus is where the engine runs a seat.
@@ -950,14 +897,10 @@ type SeatPauseStatus struct {
 	StopRunning *bool `json:"stopRunning,omitempty"`
 }
 
-// SeatIntegrationsStatus is the addresses a seat's vendor apps must use, and
-// what became of the credentials it gives the connected modules.
+// SeatIntegrationsStatus is what became of the credentials a seat gives the
+// connected modules.
 // +kubebuilder:validation:MinProperties=1
 type SeatIntegrationsStatus struct {
-	// slack is the Slack side of the seat.
-	// +optional
-	Slack SlackSeatStatus `json:"slack,omitzero"`
-
 	// modules is what became of the credentials the Seat gives each
 	// connected module.
 	// +optional

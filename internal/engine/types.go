@@ -414,10 +414,10 @@ const (
 	InvitationRedeemed = "redeemed"
 )
 
-// IntegrationStatus is the engine's verdict on one tool (Slack, the
-// Atlassian suite, ...), with the surfaces of it the company document turns on.
+// IntegrationStatus is the engine's verdict on one tool (the
+// Atlassian suite, a module's connection, ...), with the surfaces of it the company document turns on.
 type IntegrationStatus struct {
-	// Key names the tool: slack or atlassian.
+	// Key names the tool: atlassian, or a connection's name.
 	Key string
 
 	// State is the engine's verdict.
@@ -444,7 +444,7 @@ type IntegrationStatus struct {
 // The three pointers are the engine's three-valued answers: nil means the
 // question does not apply to the surface, or the engine cannot say.
 type IntegrationSurface struct {
-	// Key names the surface, such as slack, jira or forge.
+	// Key names the surface, such as jira or forge.
 	Key string
 
 	// Enabled is false for a block the document keeps switched off.

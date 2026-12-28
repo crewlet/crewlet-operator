@@ -864,7 +864,7 @@ func (r *renderer) integrations() integrationsDoc {
 					other, vendor, r.in.Company.Name))
 				continue
 			}
-			r.errs.add(HarmsBeyond, KindIntegration, in.Name, "spec."+vendor, v1alpha1.ReasonConflict, fmt.Sprintf(
+			r.errs.add(HarmsBeyond, KindIntegration, in.Name, "spec."+integrationMember(vendor), v1alpha1.ReasonConflict, fmt.Sprintf(
 				"Integration %s already connects %s for Company %s: a company has one Integration per vendor", other, vendor, r.in.Company.Name))
 			continue
 		}
@@ -878,7 +878,6 @@ func (r *renderer) integrations() integrationsDoc {
 // The vendors an Integration connects, by the key of Crewlet's integrations
 // block each is.
 const (
-	VendorSlack      = "slack"
 	VendorJira       = "jira"
 	VendorConfluence = "confluence"
 	// VendorGoogleCloud is spelled with an underscore, as Crewlet's
@@ -899,8 +898,6 @@ func Vendor(in *v1alpha1.Integration) string {
 	switch {
 	case spec.Module.Name != "":
 		return ConnectionName(&spec.Module)
-	case spec.Slack != nil:
-		return VendorSlack
 	case spec.Jira.TokenSecretRef.Name != "":
 		return VendorJira
 	case spec.Confluence.TokenSecretRef.Name != "":
@@ -913,6 +910,16 @@ func Vendor(in *v1alpha1.Integration) string {
 	return VendorAtlassian
 }
 
+// integrationMember is the member of an Integration's spec that connects vendor:
+// its key in Crewlet's integrations, spelled as the API spells a field.
+func integrationMember(vendor string) string {
+	words := strings.Split(vendor, "_")
+	for i, w := range words[1:] {
+		words[i+1] = strings.ToUpper(w[:1]) + w[1:]
+	}
+	return strings.Join(words, "")
+}
+
 // integration renders one Integration's block into doc.
 func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 	spec := &in.Spec
@@ -922,8 +929,6 @@ func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 	}
 	ref := r.secretRef
 	switch Vendor(in) {
-	case VendorSlack:
-		doc.Slack = &slackDoc{}
 	case VendorJira:
 		j := &spec.Jira
 		doc.Jira = &jiraDoc{

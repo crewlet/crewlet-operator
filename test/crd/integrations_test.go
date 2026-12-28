@@ -90,8 +90,8 @@ const (
 // member.
 func vendorIntegration(member func(*v1.IntegrationSpec)) func(namespace, name string) *v1.Integration {
 	return func(namespace, name string) *v1.Integration {
-		i := slackIntegration(namespace, name)
-		i.Spec.Slack = nil
+		i := moduleIntegration(namespace, name)
+		i.Spec.Module = v1.ModuleIntegration{}
 		member(&i.Spec)
 		return i
 	}
@@ -587,16 +587,6 @@ func TestIntegrationVendors(t *testing.T) {
 				},
 			},
 		},
-		{
-			name: "Slack", member: func(s *v1.IntegrationSpec) { s.Slack = &v1.SlackIntegration{} },
-			cases: []createCase[*v1.Integration]{
-				{
-					name:   secondVendorRefused,
-					mutate: func(i *v1.Integration) { jiraMember(&i.Spec) },
-					want:   msgOneVendor,
-				},
-			},
-		},
 	} {
 		t.Run(v.name, func(t *testing.T) {
 			// The first case is the base, unchanged: it must be accepted,
@@ -614,10 +604,10 @@ func TestIntegrationVendorsAreImmutable(t *testing.T) {
 			mutate: func(i *v1.Integration) { i.Spec.Jira.WebhookName = companyName },
 		},
 		{
-			name: "Jira cannot become Slack",
+			name: "Jira cannot become a module",
 			mutate: func(i *v1.Integration) {
 				i.Spec.Jira = v1.JiraIntegration{}
-				i.Spec.Slack = &v1.SlackIntegration{}
+				moduleMember(&i.Spec)
 			},
 			want: msgVendorFrozen,
 		},
@@ -680,10 +670,10 @@ func TestProvisionedCredentials(t *testing.T) {
 				name: "a vendor the engine provisions no account at is refused",
 				mutate: func(s *v1.Seat) {
 					s.Spec.Sandbox = v1.SeatSandbox{Env: []v1.SeatEnvVar{
-						{Name: "SLACK_BOT_TOKEN", ValueFrom: provisioned("Slack", v1.ProvisionedToken)},
+						{Name: envWikiToken, ValueFrom: provisioned("Wiki", v1.ProvisionedToken)},
 					}}
 				},
-				want: `provisioned.vendor: Unsupported value: "Slack"`,
+				want: `provisioned.vendor: Unsupported value: "Wiki"`,
 			},
 		})
 	})
@@ -944,11 +934,11 @@ func TestSeatIntegrationAccess(t *testing.T) {
 			want: "spec.integrations.confluence.operations[0]: Invalid value",
 		},
 		{
-			name: "a Slack block without enabled is refused",
+			name: "a Jira block without enabled is refused",
 			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.Slack = v1.SlackSeatIntegration{CredentialsSecretRef: v1.SecretReference{Name: "ana-slack"}}
+				s.Spec.Integrations.Jira = v1.JiraSeatIntegration{ProjectRole: "10101", Projects: []string{"OPS"}}
 			},
-			want: "spec.integrations.slack.enabled: Required value",
+			want: "spec.integrations.jira.enabled: Required value",
 		},
 	})
 }

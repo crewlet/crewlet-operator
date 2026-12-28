@@ -118,8 +118,8 @@ func TestContractAToolServerReachesWhomTheEngineGrants(t *testing.T) {
 			},
 		}
 	}
-	chat := probe("chat", false, true, nil)
-	chat.Spec.SeatCredentials = []v1alpha1.MCPSeatCredential{{Kind: v1alpha1.SeatCredentialSlack, Key: "SLACK_MCP_XOXB_TOKEN"}}
+	cloud := probe("cloud", false, true, nil)
+	cloud.Spec.SeatCredentials = []v1alpha1.MCPSeatCredential{{Kind: v1alpha1.SeatCredentialGoogleCloud, Key: "GOOGLE_OAUTH_ACCESS_TOKEN"}}
 	in.MCPServers = append(in.MCPServers,
 		probe("every-agent", true, true, nil),
 		probe("nobody", true, true, &v1alpha1.MCPServerAccess{}),
@@ -130,7 +130,7 @@ func TestContractAToolServerReachesWhomTheEngineGrants(t *testing.T) {
 			UnitRefs: localRefs(unitEngineering), ExceptSeatRefs: localRefs(seatAna),
 		}),
 		probe("off", true, false, &v1alpha1.MCPServerAccess{SeatRefs: localRefs(seatAna)}),
-		chat,
+		cloud,
 	)
 	doc, err := Company(in)
 	if err != nil {
@@ -215,8 +215,8 @@ func engineReaches(t *testing.T, e *enginetest.Engine, server string) []string {
 // crewlet/crewlet#2091).
 func TestContractAccessRefusalsReachTheirObject(t *testing.T) {
 	client := enginetest.Start(t).Client()
-	// recognised is a server started by the command the engine knows Slack's by.
-	const recognised = "chat-tools"
+	// recognised is a server started by the command the engine knows Atlassian's by.
+	const recognised = "work-tools"
 	// valuesFor is what a seat gives the server of that name, and nothing else.
 	valuesFor := func(in *Input, name, server string) []v1alpha1.MCPCredentials {
 		return slices.DeleteFunc(slices.Clone(seat(in, name).Spec.MCP), func(c v1alpha1.MCPCredentials) bool { return c.Name != server })
@@ -263,11 +263,11 @@ func TestContractAccessRefusalsReachTheirObject(t *testing.T) {
 		{
 			name: "a grant on a server the engine recognises as reading a seat credential",
 			mutate: func(in *Input) {
-				chat := *toolServer(in, sampleGitHub).DeepCopy()
-				chat.Name, chat.Spec.ToolPrefix, chat.Spec.URL, chat.Spec.Headers = recognised, "", "", nil
-				chat.Spec.Transport, chat.Spec.Command = v1alpha1.MCPTransportStdio, "slack-mcp-server"
-				chat.Spec.Access = &v1alpha1.MCPServerAccess{SeatRefs: localRefs(seatAna)}
-				in.MCPServers = append(in.MCPServers, chat)
+				work := *toolServer(in, sampleGitHub).DeepCopy()
+				work.Name, work.Spec.ToolPrefix, work.Spec.URL, work.Spec.Headers = recognised, "", "", nil
+				work.Spec.Transport, work.Spec.Command = v1alpha1.MCPTransportStdio, "mcp-atlassian"
+				work.Spec.Access = &v1alpha1.MCPServerAccess{SeatRefs: localRefs(seatAna)}
+				in.MCPServers = append(in.MCPServers, work)
 			},
 			want: ObjectRef{Kind: KindMCPServer, Name: recognised},
 		},

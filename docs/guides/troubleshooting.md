@@ -899,17 +899,16 @@ Webhooks reach the engine's public listener, port 8081 of the
 
 ## A tool server does not start
 
-An agent that receives its Slack messages, runs its turns and
-never answers has no chat tool server, or one it cannot post through: it
-posts only through one. An `MCPServer` reports `Applied=True` once the engine
-runs the document that names it; whether its process starts is the engine's
-to see, at run time, and a server that does not start costs the seats its
-tools and nothing else. The engine logs each failure, with the last lines the
-server wrote, on the pod that started it. A server with `shared: false`, as
-each integration's server is, runs for each seat on the pod that holds the
-seat, which the Seat's `status.placement.node` names (unset while none does:
-[A seat runs nowhere](#a-seat-runs-nowhere)); a shared one runs on every
-engine pod:
+An agent on Jira that is woken by its issues, runs its turns and never comments
+may have no tool server, or one it cannot sign in through. An `MCPServer`
+reports `Applied=True` once the engine runs the document that names it; whether
+its process starts is the engine's to see, at run time, and a server that does
+not start costs the seats its tools and nothing else. The engine logs each
+failure, with the last lines the server wrote, on the pod that started it. A
+server with `shared: false`, as each integration's server is, runs for each seat
+on the pod that holds the seat, which the Seat's `status.placement.node` names
+(unset while none does: [A seat runs nowhere](#a-seat-runs-nowhere)); a shared
+one runs on every engine pod:
 
 ```bash
 pod=$(kubectl get seat triage -n acme -o jsonpath='{.status.placement.node}')
@@ -966,9 +965,8 @@ API's [`GET /mcp-servers`](https://github.com/crewlet/crewlet/blob/main/docs/ref
   ([Jira and Confluence](tool-servers.md#jira-and-confluence)). A value
   read from a Secret never arrives empty: it holds the server back, or is
   left out (above).
-- **The server started without a tool you expected.** Some servers offer a
-  tool only when a setting asks for it, such as Slack's posting tool
-  ([Slack](tool-servers.md#slack)).
+- **The server started without a tool you expected.** Some servers offer a tool
+  only when a setting asks for it: look in the server's own page for one.
 
 ## A seat on a harness runs signed out
 
@@ -1111,9 +1109,9 @@ It is said:
 - **On the engine's dashboard**: above the turn's tabs and on each launch's
   card, on the executor's page, and beside the turn in the seat's Sessions.
 - **In the turn's conversation**, once per turn and in the sentence alone: on
-  Chatlet, as a line of Crewlet's own in the thread, which wakes nobody; in
-  each meet the run is in, as Crewlet's own message there. A reply the seat
-  posts on Slack or an issue is its own words, and carries none of it.
+  Chatlet, as a line of Crewlet's own in the thread, which wakes nobody; in each
+  meet the run is in, as Crewlet's own message there. A reply the seat posts in
+  a vendor's chat or on an issue is its own words, and carries none of it.
 - **In the log of the pod that held the seat** (the Seat's
   `status.placement.node`): `executor_session_not_continued` at the launch,
   with `loss`, `instead`, the sentence (`said`) and the engine's `detail`;
@@ -1380,20 +1378,19 @@ See [Withholding features](../concepts/runtime.md#withholding-features).
 
 ## Read what the engine is worth telling you
 
-Some settings the engine runs are still worth knowing about. Plain `http` on
-a routable address sends passwords unencrypted. An `https` address with no
-proxy listed shows every caller as the proxy. A class may let people sign in
-with a password alone at a routable address, which it acknowledged. A company
-may have no human seat anyone can sign in to, a token ceiling another leaves
-idle, a person on Slack nobody can mention there, or, on
-Chatlet, no unit with a `channel`, and so no team with a room the chart
-keeps. It also notes a company whose agent seats hold no `health_tools`, the
-grant that wakes an agent for a node's alarm, which a Seat does not offer in
-v1alpha1, so every company with agent seats draws it; and a seat's chain or
-the assistant's model naming a fleet with no members (`<fleet> has no members yet:
-<seat> waits until one joins`), which runs once the Company's `spec.llm.fleets`
-gives that fleet a member. None of these stops the
-engine. It says so in two places:
+Some settings the engine runs are still worth knowing about. Plain `http` on a
+routable address sends passwords unencrypted. An `https` address with no proxy
+listed shows every caller as the proxy. A class may let people sign in with a
+password alone at a routable address, which it acknowledged. A company may have
+no human seat anyone can sign in to, a token ceiling another leaves idle, a
+person nobody can mention in the vendor's chat the company talks in, or, on
+Chatlet, no unit with a `channel`, and so no team with a room the chart keeps.
+It also notes a company whose agent seats hold no `health_tools`, the grant that
+wakes an agent for a node's alarm, which a Seat does not offer in v1alpha1, so
+every company with agent seats draws it; and a seat's chain or the assistant's
+model naming a fleet with no members (`<fleet> has no members yet: <seat> waits
+until one joins`), which runs once the Company's `spec.llm.fleets` gives that
+fleet a member. None of these stops the engine. It says so in two places:
 
 - **The Company's events**: the engine's answer to each revision the operator
   writes, as an `EngineWarnings` event (`The engine runs revision … with
