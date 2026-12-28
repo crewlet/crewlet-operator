@@ -101,9 +101,10 @@ type EngineSetting struct {
 // EngineSettingName is the path of a setting that spec.engine.settings may
 // give: one that is the platform's to choose and that every engine pod of a
 // company may hold alike. A setting that the operator writes itself, that
-// another field gives, or that takes a procedure to change on a company that
-// runs is not among them (ADR-0020).
-// +kubebuilder:validation:Enum=api.auth.audit.changes;api.auth.audit.sessions;api.auth.limits.issuer_second_factor;artifacts.limits.artifacts;artifacts.limits.company_bytes;artifacts.limits.data_bytes;artifacts.limits.data_store_bytes;artifacts.limits.pending_bytes;artifacts.render.browser_url;logging.level;store.busy_timeout_seconds;store.max_open_conns;store.objects.nats_max_bytes;stream.debug;stream.tracker_retention.backup_floor;stream.tracker_retention.backup_max_age;stream.tracker_retention.min_age;stream.tracker_retention.rejoin_window;stream.tracker_retention.snapshot_interval
+// another field gives, that takes a procedure to change on a company that
+// runs, or that a company's administrator sets for all of its pods at once is
+// not among them (ADR-0020).
+// +kubebuilder:validation:Enum=api.auth.audit.changes;api.auth.audit.sessions;api.auth.limits.issuer_second_factor;artifacts.limits.artifacts;artifacts.limits.company_bytes;artifacts.limits.data_bytes;artifacts.limits.data_store_bytes;artifacts.limits.pending_bytes;artifacts.render.browser_url;logging.level;store.busy_timeout_seconds;store.max_open_conns;stream.debug;stream.tracker_retention.backup_floor;stream.tracker_retention.backup_max_age;stream.tracker_retention.min_age;stream.tracker_retention.rejoin_window;stream.tracker_retention.snapshot_interval
 type EngineSettingName string
 
 // PreflightMode is whether an engine image is validated before a Company's
@@ -256,7 +257,7 @@ type DataPodSettings struct {
 	// that hung.
 	//
 	// It is at least every bound Crewlet puts on a data pod's boot, laid end
-	// to end, which a window may not cut short: 1913 seconds, or 2053 with
+	// to end, which a window may not cut short: 1843 seconds, or 1983 with
 	// objects.backend S3, whose bucket every boot probes. A value an older
 	// floor admitted, which the API server keeps until the field is written
 	// again, gives way to those bounds. They are its waits
@@ -281,7 +282,7 @@ type DataPodSettings struct {
 	// servers and restores its harnesses' logins.
 	// Changing it changes the data pods' template, which restarts them.
 	// +optional
-	// +kubebuilder:validation:Minimum=1913
+	// +kubebuilder:validation:Minimum=1843
 	// +kubebuilder:validation:Maximum=86400
 	StartupSeconds int32 `json:"startupSeconds,omitempty"`
 
@@ -1876,7 +1877,7 @@ type ModuleSettings struct {
 // a code cache, so what a filesystem keeps for itself moves neither
 // (DataStorage.size gives the figures).
 // +kubebuilder:validation:XValidation:rule="(has(self.objects) && has(self.objects.backend) && self.objects.backend == 'S3') || !has(self.data.storage.size) || !quantity(string(self.data.storage.size)).isLessThan(quantity('14Gi'))",message="data.storage.size must be at least 14Gi with objects.backend NATS: three quarters of the volume is the engine's event stream, and a fresh node of Crewlet reserves at least 11274289151 bytes of it for its state logs and the object store's bucket"
-// +kubebuilder:validation:XValidation:rule="!has(self.data.startupSeconds) || !has(self.objects) || !has(self.objects.backend) || self.objects.backend != 'S3' || self.data.startupSeconds >= 2053",message="data.startupSeconds must be at least 2053 with objects.backend S3: every boot of a data pod probes the bucket, and Crewlet's bounds on the boot then add up to 2053 seconds, which a shorter window can cut short"
+// +kubebuilder:validation:XValidation:rule="!has(self.data.startupSeconds) || !has(self.objects) || !has(self.objects.backend) || self.objects.backend != 'S3' || self.data.startupSeconds >= 1983",message="data.startupSeconds must be at least 1983 with objects.backend S3: every boot of a data pod probes the bucket, and Crewlet's bounds on the boot then add up to 1983 seconds, which a shorter window can cut short"
 // +kubebuilder:validation:XValidation:rule="self.networkPolicy.mode != 'Isolated' || ((!has(self.exposure.webhooks.ingress) || has(self.exposure.webhooks.ingress.controllerNamespaces)) && (!has(self.exposure.api.ingress) || has(self.exposure.api.ingress.controllerNamespaces)) && (!has(self.exposure.artifacts) || !has(self.exposure.artifacts.ingress) || has(self.exposure.artifacts.ingress.controllerNamespaces)))",message="networkPolicy Isolated with an Ingress needs ingress.controllerNamespaces: without them the policy refuses everything the Ingress forwards"
 // +kubebuilder:validation:XValidation:rule="!has(self.networkPolicy) || !has(self.networkPolicy.mode) || self.networkPolicy.mode != 'Isolated' || !has(self.exposure) || !has(self.exposure.webhooks) || !has(self.exposure.webhooks.mode) || self.exposure.webhooks.mode != 'External' || has(self.exposure.webhooks.external)",message="networkPolicy Isolated with External webhooks needs webhooks.external.forwarders: without them the policy refuses everything forwarded to the public port"
 // +kubebuilder:validation:XValidation:rule="!has(self.exposure) || !has(self.exposure.webhooks) || !has(self.exposure.webhooks.external) || (has(self.networkPolicy) && has(self.networkPolicy.mode) && self.networkPolicy.mode == 'Isolated')",message="webhooks.external.forwarders apply to networkPolicy mode Isolated only: no other mode has a policy to admit them to"

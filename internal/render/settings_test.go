@@ -34,7 +34,6 @@ var testSettings = []v1alpha1.EngineSetting{
 	setting("artifacts.render.browser_url", `"http://chromium.tools.svc:9222"`),
 	setting("store.busy_timeout_seconds", `7.5`),
 	setting("store.max_open_conns", `16`),
-	setting("store.objects.nats_max_bytes", `4294967296`),
 	setting("stream.debug", `true`),
 	setting("stream.tracker_retention.snapshot_interval", `"2h"`),
 	setting("stream.tracker_retention.rejoin_window", `"1h"`),

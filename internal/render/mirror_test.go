@@ -1359,6 +1359,27 @@ const (
 	// noGitHubRead is where Lanes and SeatCredentialKinds lose GitHub, an
 	// installed module since, and seatFields the values of a seat's app.
 	noGitHubRead = "v0.1.1-0.20261228100811-da81003f9646"
+	// fleetSettingsRead is crewlet/crewlet#3988's engine, where an administrator of
+	// a company sets the streams' copies and the event age for all its nodes. A boot
+	// reads both before it makes its streams, under the ceiling that those are made
+	// under and that the windows count whole, so no boot window moves. What is there
+	// already keeps its copies, which readBucket and the nats bucket's open no longer
+	// compare, and the positions register holds two more small classes.
+	fleetSettingsRead = "v0.1.1-0.20261228114058-c466aabdf6e8"
+	// fleetSizesRead is crewlet/crewlet#4060's engine, where an administrator of a
+	// company sets the sizes of its logs and of its files' bucket for all its nodes
+	// too, so nothing takes a window for them any more, and a start raises no bucket:
+	//   - Maintenance goes, with the read of each log's window that admit made in
+	//     normal mode, so a data pod's admission is one write, and its boot window
+	//     70 s shorter, the 5 s it counted for each of fourteen logs;
+	//   - eachPositionPrefix goes, since no class is walked under a prefix of
+	//     segments any more: eachPositionKey is the one filtered walk itself;
+	//   - budget is asked for a number of copies where it took the configured one,
+	//     in the one read it was;
+	//   - positionsHolding declares one small class fewer;
+	//   - New ends with startRoutedDirectory: raising the bucket went on beside the
+	//     boot and was counted by no window.
+	fleetSizesRead = "v0.1.1-0.20261228125213-6903c87a2ef2"
 	// fleetStampsRead is crewlet/crewlet#2519's head, where the tool bridge's
 	// Build and BuildOtelReceiver each take the fleet's clock their tokens are
 	// minted and judged by (crewlet's internal/fleettime): it changes no
@@ -1621,12 +1642,6 @@ const (
 	// connection crosses a link, such a consumer is given longer before another is
 	// asked for beside it (jsapi.Across), inside the same bounds.
 	ownConsumerRead = "v0.1.1-0.20261224170906-9a8dc96ef3c6"
-	// refillCopiesRead is crewlet/crewlet#3326's engine, where a member whose copy of
-	// a stream lost messages takes it anew. The stream keeps one copy fewer
-	// meanwhile, and its metadata carries the count it goes back to. readBucket and
-	// the nats bucket's open go by that count, from the configuration they read
-	// anyway. They ask the broker nothing more, so no boot window moves.
-	refillCopiesRead = "v0.1.1-0.20261224191628-5614fcee1634"
 	// answersForNodeRead is crewlet/crewlet#3395's engine, read at its merge
 	// (9fe268e274), where a node keeps itself on the fleet's record of the nodes
 	// that take no work. Before it has recovered it reads what the process before
@@ -1782,12 +1797,6 @@ const (
 	// taken back (crewlet/crewlet#3733). All of it comes on the subject the orders come
 	// on, so a start registers no more than it did. No boot window moves.
 	nodeLooksRead = "v0.1.1-0.20261227151145-2bc841baafb6"
-	// emailStopRead is the engine that keeps a stop of agents' email, read at the head of
-	// its branch (ebf0e420c6), where positionsHolding declares one more class of the
-	// positions register: the stop, a small value, its reads given the term as its
-	// neighbours' are. A node reads it from a watch beside its boot, which waits for none
-	// of it. So no boot window moves.
-	emailStopRead = "v0.1.1-0.20261227190103-ebf0e420c6b5"
 	// issuedBoxRead is the engine of crewlet/crewlet#3898, read on its branch (0676377039),
 	// where an installed app puts in its agents' boxes what its vendor issues for a while,
 	// as an integration of the engine's own does:
@@ -2328,9 +2337,8 @@ var bootWindows = []string{
 // sends somebody to the windows too. And the listing the windows count, the
 // join's of the fleet's positions, is read down to the certified listing it
 // is, and that listing to the functions that bound its waits: a class of the
-// positions register is one walk of the register ((*FleetStore).eachPositionKey
-// and the walk under a prefix it hands the class to, eachPositionPrefix), a
-// filtered walk of a fleet bucket one certified listing, its leader reader
+// positions register is one walk of the register ((*FleetStore).eachPositionKey),
+// a filtered walk of a fleet bucket one certified listing, its leader reader
 // addressed without a request ((*FleetStore).eachUnder, eachEntryUnder,
 // newLeaderReader), and a certified listing a pass begun after its key
 // index, walked to its end at its quiet, stopped and certified (listUnder,
@@ -3696,13 +3704,6 @@ var mirrored = []mirror{
 		read:    gitletRead,
 	},
 	{
-		file: positionsGo, name: "(*FleetStore).Maintenance",
-		against: bootWindows,
-		decides: "a log's maintenance window is one leader read at the client's 5 s default",
-		digest:  "2d64c1ab6c4955dc784ad67efb803ed1847947257f81d1aa09b1c6d7ea808e69",
-		read:    bootBoundsRead,
-	},
-	{
 		file: positionsGo, name: "(*FleetStore).Positions",
 		against: bootWindows,
 		decides: "the fleet's positions are one certified listing",
@@ -3712,18 +3713,10 @@ var mirrored = []mirror{
 	{
 		file: positionsGo, name: "(*FleetStore).eachPositionKey",
 		against: bootWindows,
-		decides: "a key class of the positions register is eachPositionPrefix's walk of that one class",
-		digest:  "4888a54a63e7c9ad629fc20e08cf1f32d858f363474fb49da0fda5de100883c5",
-		read:    storeClockRead,
-	},
-	{
-		file: positionsGo, name: "(*FleetStore).eachPositionPrefix",
-		against: bootWindows,
-		decides: "the keys of the positions register under a prefix of key segments are one filtered walk of the " +
-			"register, each of its entries handed on with the instant the broker stored it, which the entry " +
-			"already carries",
-		digest: "83492b17a13b2daf181f2936eddbd6800c31f7e579e1d0a379c61437a9a8f0ce",
-		read:   storeClockRead,
+		decides: "a key class of the positions register is one filtered walk of the register, each of its entries " +
+			"handed on with the instant the broker stored it, which the entry already carries",
+		digest: "83df20cf60e4055f9128abff059d92044a3441b313244a9ee127c54e7205062a",
+		read:   fleetSizesRead,
 	},
 	{
 		file: fleetGo, name: "(*FleetStore).eachUnder",
@@ -3953,8 +3946,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "keeping the queue is its bucket's lookup, one create where there is none and the room is there, and one " +
 			"read of its facts",
-		digest: "df1653a289d947755802ea8c364134594c1a9c147d99efa8f566a49852dfd187",
-		read:   harnessQueueRead,
+		digest: "9b409c708800a0f7e1ed1a49057b78c55943f7f2f8bddd116e6939768b42ea11",
+		read:   fleetSettingsRead,
 	},
 	{
 		file: harnessPendingGo, name: "openPending",
@@ -3975,8 +3968,8 @@ var mirrored = []mirror{
 		file: "internal/coord/kv/kv.go", name: "readBucket",
 		against: bootWindows,
 		decides: "a bucket's facts are one read under ReadBack (Settle)",
-		digest:  "be085d68b3450d16a43a4ef0ec53c0b9637b67116bd478329b2ea73060cd7c0a",
-		read:    refillCopiesRead,
+		digest:  "9ca7ec8443a3f57cf6d15ddbfe7ecd4b9a214ab35d32fd5f7218a87a6361dd43",
+		read:    fleetSettingsRead,
 	},
 	{
 		file: "internal/engine/evicted.go", name: "(*stateLog).fleetGenerations",
@@ -4019,17 +4012,18 @@ var mirrored = []mirror{
 	{
 		file: maintenanceModeGo, name: "(*Engine).admit",
 		against: bootWindows,
-		decides: "a data node's admission writes its record and reads each log's maintenance window",
-		digest:  "053e5edea1b55b86e8eb47fda76435d074ff5c1ae42b15c542d177293b116d20",
-		read:    bootBoundsRead,
+		decides: "a data node's admission writes its record, and reads nothing",
+		digest:  "6288de0609223d0c7f34ccb557a36900a1efaa510deaf1c1563952fd85b1fb66",
+		read:    fleetSizesRead,
 	},
 	{
 		file: maintenanceModeGo, name: "(*Engine).handshake",
 		against: bootWindows,
-		decides: "a boot's half of the capacity window is admit alone in normal mode, every engine pod's: it " +
-			"waits for what supersedes a previous process's admission and acknowledges a window only in a maintenance mode",
-		digest: "0c77a0fd9a6dbe5f8d513f501d57c54c8469ca2f6a2f716491968fa12dbc4bf5",
-		read:   startingAwayRead,
+		decides: "a boot tells who moves the company's files that this process adds to them, by admit alone in " +
+			"normal mode, every engine pod's: it waits for what supersedes a previous process's admission only in " +
+			"maintenance mode",
+		digest: "a82bafd666619b244e26dda6363e2d5c781654c5013046b40d8f66a8459952b9",
+		read:   fleetSizesRead,
 	},
 	{
 		file: maintenanceModeGo, name: "(*Engine).goOnSuperseding",
@@ -4381,8 +4375,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "the broker's limit is a read asked again while nobody answers it, held to the client's " +
 			"DefaultTimeout where its caller set no deadline",
-		digest: "d3b790a95154bbfb5effdd81becaa86d1f61fc3378f626cacf1dba19e0526119",
-		read:   hedgeCeilingRead,
+		digest: "74484d06051c0bded564929e90293cf743dd52be86d137a5be2e1f381669da6e",
+		read:   fleetSizesRead,
 	},
 	{
 		file: embeddedGo, name: "(*embeddedServer).awaitLeafReady",
@@ -4485,9 +4479,10 @@ var mirrored = []mirror{
 	{
 		file: queueGo, name: "(*Queue).ensureStreams",
 		against: bootWindows,
-		decides: "the engine's streams are provisioned under one sequence ceiling",
-		digest:  "7a6b1d446cebce85a83447482dae05456724529c94eaf9405202e5a8915ffb16",
-		read:    bootBoundsRead,
+		decides: "what the whole fleet has set is read, and the engine's streams are provisioned, under one sequence " +
+			"ceiling",
+		digest: "304fc1d830e1f0becc1fca60f1d2a465c185d5f6f8f5a13eaba90bf8eb8871f4",
+		read:   fleetSettingsRead,
 	},
 	{
 		file: queueGo, name: "Config.Clustered",
@@ -5024,8 +5019,8 @@ var mirrored = []mirror{
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value; the nodes away, which a " +
 			"boot reads inside takeOver's bound alone, are more",
-		digest: "1d2f230c887c85fd7e1e87f085afe9b7f70eea206221bf2bc58102ee8b9b954a",
-		read:   emailStopRead,
+		digest: "dca55597aa727544ab32a859ff7635b4d39b6085d14979d2edae864be541a835",
+		read:   fleetSizesRead,
 	},
 	{
 		file: settleGo, name: "runValue",
@@ -5284,8 +5279,8 @@ var mirrored = []mirror{
 		file: natsObjGo, name: "open",
 		against: bootWindows,
 		decides: "the nats bucket is looked up, created and read back, then bound, under the window it is handed",
-		digest:  "c6f271ad42453967f8b94629f89e49512cba266d80b8d5a31b02f6787760b1c5",
-		read:    refillCopiesRead,
+		digest:  "d7eefefe9604a1decc1a1ec071a0bf8e0c4b7e8ac0de8b1eab105611f6bef59c",
+		read:    fleetSettingsRead,
 	},
 	{
 		file: natsObjGo, name: "lookupBucket",
@@ -6335,14 +6330,14 @@ var bootSteps = []struct {
 			"OpenBackends", "holdEstate", "backends.Store.TakeUsageStart", "sizedByTheMachine", "nodememory.Declared",
 			"e.custody.Start", "refusedDuring", "e.startDataView", "e.startAuthEvents", "e.armHistory", "e.armSteer",
 			"e.armLiveRelay", "e.armPresence", "e.handshake", "e.serveEstate", "e.takeCustody", "e.serveFleetBroker",
-			"e.goOnSuperseding", "e.answerForNode", "e.startCore", "e.startRoutedDirectory", "e.raiseObjectsAtBoot",
+			"e.goOnSuperseding", "e.answerForNode", "e.startCore", "e.startRoutedDirectory",
 		},
 	},
 	{
 		file: backendsGo, name: "openNATS",
 		steps: []string{
-			"streamConfig", "openStream", "undeclaredBrokerLimit", "attachCoordination", "clearLeftConsumers",
-			"openObjects",
+			"streamConfig", "overlaid", "openStream", "undeclaredBrokerLimit", "attachCoordination",
+			"clearLeftConsumers", "openObjects",
 		},
 	},
 	{

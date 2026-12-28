@@ -29,7 +29,7 @@ import (
 // server's ratcheting keeps, gives way to them.
 func TestDataPodStartupSeconds(t *testing.T) {
 	t.Parallel()
-	const nats, s3 = 1913, 2053
+	const nats, s3 = 1843, 1983
 	// day is the most GiB whose recovery and the boot's bounds fit in a day.
 	const day = (maxStartupSeconds - nats) / 6
 	classWith := func(seconds int32, backend crewletaiv1alpha1.ObjectBackend) *crewletaiv1alpha1.EngineClass {
@@ -77,9 +77,9 @@ func TestDataPodStartupSeconds(t *testing.T) {
 // TestDataPodBootCountsTheEnginesStateLogs holds the state logs the data
 // pod's startup window counts (dataPodStateLogs) to the engine the suites
 // run: a data node reports one replication loop for each state log it runs
-// in its /fleet record. The join and the admission read each log one at a
-// time, so a log the window does not count is a minute and more of reads a
-// boot can be cut short on, which no other test sees: the engine reaches
+// in its /fleet record. The join reads each log one at a time, so a log the
+// window does not count is half a minute of reads a boot can be cut short on,
+// which no other test sees: the engine reaches
 // none of it on a disk that answers at once.
 func TestDataPodBootCountsTheEnginesStateLogs(t *testing.T) {
 	t.Parallel()
@@ -112,7 +112,7 @@ func TestDataPodBootCountsTheEnginesStateLogs(t *testing.T) {
 // of a period more.
 func TestStartupFailureThreshold(t *testing.T) {
 	t.Parallel()
-	for _, seconds := range []int32{1259, 1316, 1647, 1648, 1650, 1651, 1742, 1743, 1787, 1882, 1274, 1331, 1852, 1992, 1893, 2033, 1922, 2062, 1963, 2103, 1973, 2113, 1938, 2078, 1284, 1341, 1848, 1988, 1269, 1326, 1873, 2013, 1294, 1351, 1878, 2018, 1299, 1356, 1913, 2053, maxStartupSeconds - 1, maxStartupSeconds} {
+	for _, seconds := range []int32{1259, 1316, 1647, 1648, 1650, 1651, 1742, 1743, 1787, 1882, 1274, 1331, 1852, 1992, 1893, 2033, 1922, 2062, 1963, 2103, 1973, 2113, 1938, 2078, 1284, 1341, 1848, 1988, 1269, 1326, 1873, 2013, 1294, 1351, 1878, 2018, 1299, 1356, 1843, 1983, 1913, 2053, maxStartupSeconds - 1, maxStartupSeconds} {
 		threshold := startupFailureThreshold(seconds)
 		if window := (threshold - 1) * probePeriodSeconds; window < seconds || window >= seconds+probePeriodSeconds {
 			t.Errorf("startupFailureThreshold(%d) = %d, a window of %ds after the first probe", seconds, threshold, window)
