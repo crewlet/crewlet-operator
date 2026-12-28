@@ -218,19 +218,24 @@ const boxGuardsSettle = 10 * time.Second
 const boxPodsRights = "Install the operator's box pod rights (the chart's boxPods.enabled, or config/box-pods), " +
 	"which hold the ClusterRole " + BoxEngineRole + ", the right to bind it, and the rights over the box pods' guards."
 
-// applyBoxGuard applies one of the box pods' guards, or the engine's grant.
-// A refusal of the manager's rights is returned as why the engine cannot be
-// granted its box pods.
+// applyBoxGuard applies one of the box pods' guards, or the engine's grant. A
+// refusal for good is returned as why the engine cannot be granted its box
+// pods, with the rights to install where they may be what is missing: a policy
+// webhook refuses a guard as well.
 func (r *CompanyReconciler) applyBoxGuard(ctx context.Context, obj runtime.ApplyConfiguration) (string, error) {
 	err := r.Apply(ctx, obj, client.FieldOwner(FieldOwner), client.ForceOwnership)
-	if apierrors.IsForbidden(err) || apierrors.IsInvalid(err) {
-		return fmt.Sprintf("The operator could not write the guards of the Company's box pods, so its engine "+
-			"could start no box: %s %s", ended(err.Error()), boxPodsRights), nil
-	}
-	if err != nil {
+	switch {
+	case err == nil:
+		return "", nil
+	case !refusedForGood(err):
 		return "", fmt.Errorf("applying a guard of the Company's box pods: %w", err)
 	}
-	return "", nil
+	refused := "The operator could not write the guards of the Company's box pods, so its engine could start no box: " +
+		ended(err.Error())
+	if apierrors.IsForbidden(err) || apierrors.IsNotFound(err) {
+		refused += " " + boxPodsRights
+	}
+	return refused, nil
 }
 
 // boxesTaken returns why the Company may not run box pods in its namespace,

@@ -243,6 +243,12 @@ func TestTheStatusSaysWhereTheMailServerIsReached(t *testing.T) {
 	}
 }
 
+// answered is the API server's no to a request, by the code and the reason it
+// gives. An admission webhook that names no code comes as 400 without a reason.
+func answered(code int32, reason metav1.StatusReason) error {
+	return &apierrors.StatusError{ErrStatus: metav1.Status{Status: metav1.StatusFailure, Code: code, Reason: reason, Message: "no"}}
+}
+
 // TestARefusedMailServiceHoldsNothingBack: a Service the API server refuses for
 // good, by a quota, a rule of its own or an admission webhook, which says 400
 // and no reason unless it was given a code, is EmailServiceRefused, and the
@@ -263,23 +269,20 @@ func TestARefusedMailServiceHoldsNothingBack(t *testing.T) {
 	}}
 	standing := &corev1.Service{Namespace: testTenant, Name: mailServiceName(company), OwnerReferences: owned,
 		Status: corev1.ServiceStatus{LoadBalancer: corev1.LoadBalancerStatus{Ingress: []corev1.LoadBalancerIngress{{IP: "203.0.113.25"}}}}}
-	coded := func(code int32, reason metav1.StatusReason) error {
-		return &apierrors.StatusError{ErrStatus: metav1.Status{Status: metav1.StatusFailure, Code: code, Reason: reason, Message: "no"}}
-	}
 	services := corev1.Resource("services")
 	for _, c := range []struct {
 		name    string
 		err     error
 		refused bool
 	}{
-		{"a webhook that names no code", coded(http.StatusBadRequest, ""), true},
+		{"a webhook that names no code", answered(http.StatusBadRequest, ""), true},
 		{"a quota on load balancers", apierrors.NewForbidden(services, standing.Name, errors.New("exceeded quota")), true},
 		{"another load balancer class", apierrors.NewInvalid(serviceGVK.GroupKind(), standing.Name, nil), true},
-		{"a webhook's code of its own", coded(http.StatusTeapot, ""), true},
+		{"a webhook's code of its own", answered(http.StatusTeapot, ""), true},
 		{"the operator's own token", apierrors.NewUnauthorized("expired"), false},
 		{"a write that came between", apierrors.NewConflict(services, standing.Name, errors.New("changed")), false},
 		{"too many requests", apierrors.NewTooManyRequests("busy", 1), false},
-		{"a request that took too long", coded(http.StatusRequestTimeout, metav1.StatusReasonTimeout), false},
+		{"a request that took too long", answered(http.StatusRequestTimeout, metav1.StatusReasonTimeout), false},
 		{"a webhook that does not answer", apierrors.NewInternalError(errors.New("failed calling webhook")), false},
 		{"no answer", context.DeadlineExceeded, false},
 	} {
