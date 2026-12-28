@@ -46,12 +46,12 @@ func emailRun(t *testing.T, body string) (*configRun, *engine.Client) {
 
 // TestEmailOnSaysWhatTheEngineSays: the condition is True behind an open door
 // alone, and names what a test of that server says no to, since emails can wait
-// for it, those that agents send above all. Whatever keeps email off is in the engine's words, a stop named
-// before the switch it wins over and any other reason before a switch beside it.
-// A shut door opens once every test says yes, so each that says no, and then
-// each that can't tell, is named once, however many nodes say it. While somebody
-// waits for a door to open, the engine is asked again within the minute it asks
-// its tests in; a company that is off is not asked sooner.
+// for it. Whatever keeps email off is in the engine's words, a stop named before
+// the switch it wins over and any other reason before a switch beside it. A shut
+// door opens once every test says yes, so each that says no, and then each that
+// can't tell, is named once, however many nodes say it. While somebody waits for
+// a door to open, the engine is asked again within the minute it asks its tests
+// in; a company that is off is not asked sooner.
 //
 // Mutation: take the engine's `on` for the condition, let its first reason name
 // it, or leave out a test that can't tell, and this fails.
