@@ -195,7 +195,6 @@ type integrationsDoc struct {
 	GoogleAnalytics      *googleAnalyticsDoc `json:"google_analytics,omitempty"`
 	AdMob                *adMobDoc           `json:"admob,omitempty"`
 	AdSense              *adSenseDoc         `json:"adsense,omitempty"`
-	AppleAds             *appleAdsDoc        `json:"apple_ads,omitempty"`
 	MetaAds              *metaAdsDoc         `json:"meta_ads,omitempty"`
 	GoogleAds            *googleAdsDoc       `json:"google_ads,omitempty"`
 	SearchConsole        *searchConsoleDoc   `json:"search_console,omitempty"`
@@ -270,24 +269,6 @@ type adSenseDoc struct {
 type googleOAuthClientDoc struct {
 	ClientID     string `json:"client_id"`
 	ClientSecret string `json:"client_secret"`
-}
-
-// appleAdsDoc holds each API user's private key as a reference, the one
-// credential position of the block: no seat holds a key or a token.
-type appleAdsDoc struct {
-	Enabled     bool                             `json:"enabled"`
-	Approvers   []string                         `json:"approvers,omitempty"`
-	AdAccounts  []string                         `json:"ad_accounts,omitempty"`
-	Connections map[string]appleAdsConnectionDoc `json:"connections"`
-	Spend       *growthSpendDoc                  `json:"spend,omitempty"`
-}
-
-type appleAdsConnectionDoc struct {
-	OrgID      string `json:"org_id,omitempty"`
-	ClientID   string `json:"client_id"`
-	TeamID     string `json:"team_id"`
-	KeyID      string `json:"key_id"`
-	PrivateKey string `json:"private_key"`
 }
 
 type growthSpendDoc struct {
@@ -537,7 +518,6 @@ type roleIntegrationsDoc struct {
 	GoogleAnalytics *roleGoogleAnalyticsDoc `json:"google_analytics,omitempty"`
 	AdMob           *roleAdMobDoc           `json:"admob,omitempty"`
 	AdSense         *roleAdSenseDoc         `json:"adsense,omitempty"`
-	AppleAds        *roleAppleAdsDoc        `json:"apple_ads,omitempty"`
 	MetaAds         *roleMetaAdsDoc         `json:"meta_ads,omitempty"`
 	GoogleAds       *roleGoogleAdsDoc       `json:"google_ads,omitempty"`
 	SearchConsole   *roleSearchConsoleDoc   `json:"search_console,omitempty"`
@@ -588,12 +568,6 @@ type roleAdSenseDoc struct {
 	Enabled  bool     `json:"enabled"`
 	Level    string   `json:"level,omitempty"`
 	Accounts []string `json:"accounts,omitempty"`
-}
-
-type roleAppleAdsDoc struct {
-	Enabled    bool     `json:"enabled"`
-	Level      string   `json:"level,omitempty"`
-	AdAccounts []string `json:"ad_accounts,omitempty"`
 }
 
 type roleMetaAdsDoc struct {
