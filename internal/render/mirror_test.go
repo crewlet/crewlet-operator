@@ -910,18 +910,6 @@ const (
 	// coordination buckets' window, is still read at the term, so no window
 	// moves.
 	everyKeyClassedRead = "v0.1.1-0.20261124190629-9a7d58ce1cd0"
-	// releaseTrainRead is crewlet's release train of crewlet/crewlet#2138,
-	// #2142, #2144 and #2146, read at the head of its branch (d5269c8e26)
-	// before it merged. The positions register gains a class for each
-	// person's Ask Crewlet instructions (#2146), held to
-	// coord.MaxAssistantInstructionsRecordBytes (8,448 bytes, under a small
-	// value) and read deciding. A person's question reads them, never a boot,
-	// so every key a boot lists is still a small class read at the term and
-	// no window moves. #2144 names each growth shape's pattern as a constant
-	// the dashboard reads too, every pattern as it was: each compiled shape
-	// is read again, and its pattern's constant for the first time, since
-	// the shape's digest no longer covers it.
-	releaseTrainRead = "v0.1.1-0.20261125162951-d5269c8e267c"
 	// bodyClassKeyedRead is crewlet/crewlet#2074's engine as it merged
 	// (2c0d5a546e): the config bucket files an activation's bodies under
 	// coord.BodyClass, its holding declaring "body.>" for them where it
@@ -1055,22 +1043,10 @@ const (
 	// one field, ACCESS_TOKEN, a tool server reads. The shapes the API's patterns
 	// copy are compiled at first use there, their patterns unchanged.
 	googleCloudRead = "v0.1.1-0.20261104035040-992ae3f94420"
-	// oauthClientRead is the engine at a9860da817 (crewlet/crewlet#1873), where
-	// a Google OAuth client's ID was read first.
-	oauthClientRead = "v0.1.1-0.20261122121850-a9860da8174f"
-	// googlePlayRead is crewlet's Google Play integration, read on crewlet's main
-	// at the same merge (crewlet/crewlet#1865): each agent seat reaches the
-	// company's apps as its own Google growth identity, at one of three levels.
-	// Google Play joins the lanes, and a seat on at it names an app, as every
-	// growth lane's does.
-	googlePlayRead = "v0.1.1-0.20261122154439-839759fe422c"
-	// googleSignInRead is crewlet/crewlet#2142's engine, read at the head of
-	// its branch (76e2d26583) before it merged: google_cloud names
-	// sign_in_client, the one OAuth client every Google sign-in is made as,
-	// which a product's own oauth overrides for that product, so an
-	// Integration's oauth is optional and the Google Cloud Integration's
-	// signInClient maps onto sign_in_client.
-	googleSignInRead = "v0.1.1-0.20261125110529-76e2d265830e"
+	// growthCapsRead is the engine at 839759fe42 (crewlet/crewlet#1894), where the
+	// shared rules over a growth block's spending caps and the shapes of an amount
+	// and a currency were read.
+	growthCapsRead = "v0.1.1-0.20261122154439-839759fe422c"
 	// orgLimitsGo is where the engine resolves what the limits on the way
 	// down to a seat hold each server to, and mcpLimitsGo where it refuses
 	// a limit, and a sandbox listing a limit holds back.
@@ -1092,9 +1068,6 @@ const (
 	// that copies them as an Integration's provider and identity project.
 	googleCloudGo      = "internal/config/googlecloud.go"
 	integrationTypesGo = "api/v1alpha1/integration_types.go"
-	// googleSignInGo is where the engine states the shape of an OAuth client ID
-	// and what an OAuth client needs.
-	googleSignInGo = "internal/config/googlesignin.go"
 	// growthRead is crewlet's growth framework, read on crewlet's main at
 	// 23fac08c10: the levels every growth lane's seat holds.
 	growthRead    = "v0.1.1-0.20261121190018-23fac08c105f"
@@ -1203,11 +1176,6 @@ const (
 	// nothing sends, which the engine's dry run reports on the MCPServer
 	// (TestContractAccessRefusalsReachTheirObject).
 	orgKeyRead = "v0.1.1-0.20261124222823-a3092c9f35da"
-	// googlePlayGo is where the engine states the shape of a Google Play app,
-	// developer account and reports bucket, growthGo the shared rules over a
-	// growth block's spending caps, growthMoneyGo the shapes of an amount and a
-	// currency, and growthClassGo the levels every growth lane's seat holds.
-	googlePlayGo = "internal/config/googleplay.go"
 	// nativeLibRead is crewlet/crewlet#2970's engine, read at the head of its
 	// branch (e587563ecc), where the lock on the store's native library is the
 	// kernel's: freed however its holder ends, where a container killed while
@@ -1215,15 +1183,6 @@ const (
 	// its caller's bound, tursoPrepareTimeout's minute as before, so each boot
 	// window counts that minute.
 	nativeLibRead = "v0.1.1-0.20261222004444-e587563eccea"
-	// smallClassesRead is the engine at 27b66f6bb8ec, where two declarations
-	// are read again and recorded at this version:
-	//   - positionsHolding declares two more classes of the positions
-	//     register, each a small value. Every key a boot lists is still of a
-	//     small class, so no boot window the operator counts moves.
-	//   - (*GoogleOAuthClient).validate also checks the shape of a project
-	//     the client names, which is optional. The API states no project, and
-	//     client_id and client_secret are required as before.
-	smallClassesRead = "v0.1.1-0.20261201182047-27b66f6bb8ec"
 	// founderRead is the engine the founder seed's render was written
 	// against: the link secret's shape, which the engine checks only when the
 	// link is redeemed, so no contract test can show it at start.
@@ -1308,6 +1267,11 @@ const (
 	// noSlackRead is where Lanes, SeatCredentialKinds and SeatFields lose Slack,
 	// an installed module there.
 	noSlackRead = "v0.1.1-0.20261228192138-2d2d5e4377df"
+	// noGooglePlayRead is where Lanes, without AdMob and AdSense already, loses
+	// Google Play: installed modules all, since. The positions register loses its
+	// class of the agents' second Google accounts, a small value that no boot
+	// lists, so no boot window moves.
+	noGooglePlayRead = "v0.1.1-0.20261228213419-e8643bb58d08"
 	// fleetSettingsRead is crewlet/crewlet#3988's engine, where an administrator of
 	// a company sets the streams' copies and the event age for all its nodes. A boot
 	// reads both before it makes its streams, under the ceiling that those are made
@@ -4995,8 +4959,8 @@ var mirrored = []mirror{
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value; the nodes away, which a " +
 			"boot reads inside takeOver's bound alone, are more",
-		digest: "dca55597aa727544ab32a859ff7635b4d39b6085d14979d2edae864be541a835",
-		read:   fleetSizesRead,
+		digest: "33eb59d3a737e941e25012ca60895287bbdf435751887a02e650ea306cfb02b0",
+		read:   noGooglePlayRead,
 	},
 	{
 		file: settleGo, name: "runValue",
@@ -5284,11 +5248,9 @@ var mirrored = []mirror{
 		file: "internal/seataccess/seataccess.go", name: "Lanes",
 		against: []string{renderCompanyGo, seatTypesGo},
 		decides: "a seat holds per-seat access on the lanes jira, confluence, " +
-			"google_cloud, ssh, meta_ads " +
-			"and google_play; no Seat " +
-			"renders an ssh block, as v1alpha1 does not offer the SSH integration",
-		digest: "df61f486567bda8f03530901700e83c0b6405d1b5575b7d286fa81ecacec9d77",
-		read:   noSlackRead,
+			"google_cloud, ssh and meta_ads; no Seat renders an ssh block, as v1alpha1 does not offer the SSH integration",
+		digest: "ea3d83bfa5084eee81a5bef001e1e61cbe46feafd5581dba50165f211a97a6d9",
+		read:   noGooglePlayRead,
 	},
 	{
 		file: toolBindingGo, name: "SeatCredentialKinds",
@@ -5402,34 +5364,7 @@ var mirrored = []mirror{
 		digest: "2d1a76b897a8138cc1c86b6c12c022c2904b00daaac92557e50f60fd12a761d5",
 		read:   googleCloudRead,
 	},
-	{
-		file: googleSignInGo, name: "googleOAuthClientID",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "an OAuth client ID is <project number>-<id>.apps.googleusercontent.com, lowercase, which the " +
-			"GoogleOAuthClient clientID pattern copies",
-		digest: "54616b94f46db82d5deeffb75fe6d2de33ead9cb18d06e0adb5f04ce879330bc",
-		read:   oauthClientRead,
-	},
-	{
-		file: googleSignInGo, name: "(*GoogleOAuthClient).validate",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "an OAuth client of an enabled Google Play block, and google_cloud's sign_in_client wherever " +
-			"it is written, needs both client_id, in its shape, and client_secret, which the GoogleOAuthClient " +
-			"clientID and clientSecretRef fields require; a project it names is checked by the engine alone, " +
-			"since the API states none",
-		digest: "300cbd942e5307b96980207bafa238b0a94acd8ef8f4ae5d383d4aa5ec525340",
-		read:   smallClassesRead,
-	},
-	{
-		// THE CLIENT A PRODUCT SIGNS IN AS, which no block's own digest covers.
-		file: googleCloudGo, name: "(*Integrations).GoogleSignInClient",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "a Google product signs in as its own oauth where that names a client ID, else as google_cloud's " +
-			"sign_in_client, which the Google Play Integration's oauth and the Google Cloud Integration's " +
-			"signInClient state",
-		digest: "bdaf086a081e362c86c87dcafbcac9f705b8cf8fa051e3b3a9bc4e7d40d16a56",
-		read:   googleSignInRead,
-	},
+
 	{
 		file: modulePlanGo, name: "IsRef",
 		against: []string{integrationTypesGo},
@@ -5444,99 +5379,34 @@ var mirrored = []mirror{
 		decides: "a growth block caps at most 200 accounts, each named, once, with an ISO 4217 currency and " +
 			"decimal amounts, its per-change cap no more than its daily one, which the engine's dry run alone holds",
 		digest: "120f8c91dc0ddd2523515928840b720770bdd07054a9dcb47072b585fe5b9d7a",
-		read:   googlePlayRead,
+		read:   growthCapsRead,
 	},
 	{
 		file: growthGo, name: "growthMaxCapAccounts",
 		against: []string{integrationTypesGo, integrationsMd},
 		decides: "a growth block caps at most 200 accounts, which spend.accounts copies",
 		digest:  "00d6f2c0aa3602679d798b928f4412d5229e534bf319a201c166d4780362b033",
-		read:    googlePlayRead,
+		read:    growthCapsRead,
 	},
 	{
 		file: growthMoneyGo, name: "amountPattern",
 		against: []string{integrationTypesGo, integrationsMd},
 		decides: "a cap is a non-negative decimal amount of 1 to 12 whole digits and at most six decimals",
 		digest:  "574a98716a95797a152aa1646dc801301f8823f518964c3be1689507bdb97097",
-		read:    googlePlayRead,
+		read:    growthCapsRead,
 	},
 	{
 		file: growthMoneyGo, name: "currencyCode",
 		against: []string{integrationTypesGo, integrationsMd},
 		decides: "a cap's currency is an ISO 4217 code's shape, three capital letters",
 		digest:  "d3e5bab823eac32b6428c3c19415892e971797ebb9b9da68fd8e214a7869560b",
-		read:    googlePlayRead,
+		read:    growthCapsRead,
 	},
-	{
-		file: googlePlayGo, name: "googlePlayPackage",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "a Google Play app is named by its Android package name, two or more dotted parts each a letter " +
-			"then letters, digits or underscores, which both apps patterns copy",
-		digest: "facd381c1fd7362c075261ba109d7a24e8342a275ae6a2c9bd7026d46e55544a",
-		read:   releaseTrainRead,
-	},
-	{
-		file: googlePlayGo, name: "GooglePlayPackagePattern",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "an Android package name's pattern is two or more dotted parts each a letter then letters, digits or " +
-			"underscores, which googlePlayPackage compiles and both apps patterns copy",
-		digest: "ed517c560168f5797b59932a2c2353fc95f0e9b6cbd7936cc159a384619ddca7",
-		read:   releaseTrainRead,
-	},
-	{
-		file: googlePlayGo, name: "GooglePlayPackage",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "a Google Play package name is at most 150 characters, which both apps lengths copy",
-		digest:  "6e03523cf6c5008fc4f90fd6d018645efb05c2d2dc9d1b9f705d49a845b194ff",
-		read:    googlePlayRead,
-	},
-	{
-		file: googlePlayGo, name: "googlePlayDeveloper",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "a Google Play developer account is named by its ID, 1 to 25 digits, which the Integration's " +
-			"developerAccounts pattern and length copy",
-		digest: "80af646443a631060d6c0c9a6f62c6042ba42baa614d573831091d27b76d2454",
-		read:   googlePlayRead,
-	},
-	{
-		file: googlePlayGo, name: "googlePlayBucket",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "a Google Play monthly reports bucket is pubsite_prod_, or the legacy pubsite_prod_rev_, and 1 to " +
-			"25 digits, which the Integration's reportsBuckets pattern and lengths copy",
-		digest: "a1c7ea14e5cbe3c5081f95ffb8a0ae0744ea68690fcec6a3610bbefc7da744ea",
-		read:   googlePlayRead,
-	},
-	{
-		file: googlePlayGo, name: "googlePlayMaxApps",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "a Google Play block lists at most 200 apps, which the Integration's apps copy and a Seat's, " +
-			"within it, are held to",
-		digest: "c14f14319ada319e61c2e1b46891e4d739856572cbd8c1dc2dc240c4adc74d82",
-		read:   googlePlayRead,
-	},
-	{
-		file: googlePlayGo, name: "googlePlayMaxAccounts",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "a Google Play block lists at most 20 developer accounts and 20 reports buckets, which the " +
-			"Integration's developerAccounts and reportsBuckets copy",
-		digest: "abf28e22ea37f86e0fb3f71174b5067f6fc95dc7299f3fcb6bf6d89f12740004",
-		read:   googlePlayRead,
-	},
-	{
-		// THE LISTS' OWN RULE, which the API's set lists copy: each entry
-		// valid and once.
-		file: googlePlayGo, name: "checkGooglePlayIDs",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "every Google Play list holds each entry once, each of its shape, within its bound, which the " +
-			"set lists, patterns and MaxItems copy",
-		digest: "731ca279b2adfc9dc53e4936352017c8a59d1459e101d1361b7167dead78c177",
-		read:   googlePlayRead,
-	},
+
 	{
 		file: growthClassGo, name: "Levels",
 		against: seatAccess,
-		decides: "a seat's Google Play " +
-			"and Meta Ads levels, as every growth lane's, are read, operate or administer, least " +
+		decides: "a seat's Meta Ads levels, as every growth lane's, are read, operate or administer, least " +
 			"access first, an unset level reading as read",
 		digest: "9c0f26af7e67910583617fe4862cbb1d45a00c69fcecba10f9e0c55bd08a5709",
 		read:   growthRead,
@@ -5546,11 +5416,8 @@ var mirrored = []mirror{
 		// list: a lane added there or here moves one of the two digests.
 		file: roleAccessGo, name: "SeatScopeRequired",
 		against: []string{seatTypesGo, integrationsMd},
-		decides: "a seat on at google_play, " +
-			"or meta_ads, as at every growth lane, must name at least one " +
-			"app, account or ad account, which the " +
-			"GooglePlaySeatIntegration apps, the " +
-			"MetaAdsSeatIntegration adAccounts rules require",
+		decides: "a seat on at meta_ads, as at every growth lane, must name at least one ad account, which the " +
+			"MetaAdsSeatIntegration adAccounts rule requires",
 		digest: "b0705867f921373d8b8762698b06b8705ce89f498e827d8a540e9d3bf94be732",
 		read:   metaAdsRead,
 	},

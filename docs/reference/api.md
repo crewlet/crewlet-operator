@@ -1946,7 +1946,6 @@ _Appears in:_
 | `provider` _string_ | provider is the full resource name of the Workload Identity Federation<br />provider holding the public half of the federation key,<br />projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>.<br />It is also the audience of every token the engine signs. Unset until<br />the provider exists: the engine then makes no agent's account and<br />reports the step that creates it. Crewlet's `provisioning.provider`. |  | MaxLength: 144 <br />MinLength: 69 <br />Pattern: `^projects/[0-9]\{1,20\}/locations/global/workloadIdentityPools/[a-z0-9-]\{4,32\}/providers/[a-z0-9-]\{4,32\}$` <br />Optional: \{\} <br /> |
 | `atlasRead` _boolean_ | atlasRead lets the atlas search what each project the provisioner<br />reads runs (instances, databases, Cloud Run services, functions,<br />buckets and topics), by name and type, as the service account<br />crewlet-atlas in the identity project, which holds one permission.<br />Unset is false. Turning it on changes the Cloud Shell block the<br />engine's card shows: run it again. No agent depends on it. Crewlet's<br />`provisioning.atlas_read`. |  | Optional: \{\} <br /> |
 | `federationKeySecretRef` _[SecretKeyReference](#secretkeyreference)_ | federationKeySecretRef is the Secret key holding the engine's<br />federation key: an ES256 private key, one PKCS#8 PEM block holding a<br />P-256 key, whose public half the provider holds. It signs nothing but<br />a ten-minute token for the provider, and through it the engine acts as<br />the provisioner, which can make service accounts in the identity<br />project and grant the agents' levels. Crewlet's<br />`provisioning.federation_key`, a credential position. |  | Required: \{\} <br /> |
-| `signInClient` _[GoogleOAuthClient](#googleoauthclient)_ | signInClient is the company's own Google OAuth client, a Web<br />application in a Google Cloud project it controls, that every Google<br />sign-in is made as: the admin sign-in of the Google Play Integration,<br />whose own oauth overrides it. Crewlet's `sign_in_client`. |  | Optional: \{\} <br /> |
 
 
 #### GoogleCloudLevel
@@ -1998,112 +1997,6 @@ _Appears in:_
 | `enabled` _boolean_ | enabled is whether the seat has its own Google Cloud service account.<br />False disables the account and removes its roles from every project;<br />the account and its audit history stay, and true again enables it and<br />grants its roles again. Crewlet's `enabled`. |  | Required: \{\} <br /> |
 | `level` _[GoogleCloudLevel](#googlecloudlevel)_ | level is what the account is granted on each of its projects. Unset is<br />Viewer. Crewlet's `level`. |  | Enum: [Viewer Operator Administer] <br />Optional: \{\} <br /> |
 | `projects` _string array_ | projects are the Google Cloud project IDs the seat's level is granted<br />on, each one prepared for Crewlet, the first also the Google Cloud<br />CLI's default project in the seat's box. Required while the seat is on:<br />an empty list is no project, never every project. Crewlet's<br />`projects`. |  | MaxItems: 128 <br />items:MaxLength: 284 <br />items:MinLength: 6 <br />items:Pattern: `^([a-z0-9][a-z0-9.-]*[a-z0-9]:)?[a-z][a-z0-9-]\{4,28\}[a-z0-9]$` <br />Optional: \{\} <br /> |
-
-
-#### GoogleOAuthClient
-
-
-
-GoogleOAuthClient is a company's own Google OAuth client, from a Google
-Cloud project it controls, that Google Play's admin sign-in, which adds the
-agents' identities there, is made as. It maps onto Crewlet's oauth, and the
-Google Cloud Integration's signInClient onto its sign_in_client.
-
-
-
-_Appears in:_
-- [GoogleCloudIntegration](#googlecloudintegration)
-- [GooglePlayIntegration](#googleplayintegration)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `clientID` _string_ | clientID is the OAuth client's ID,<br /><project number>-<id>.apps.googleusercontent.com. Changing it ends the<br />company's sign-in: Google renews one only for the client it was made<br />as, so a person signs in again. Crewlet's `client_id`. |  | MaxLength: 255 <br />MinLength: 30 <br />Pattern: `^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$` <br />Required: \{\} <br /> |
-| `clientSecretRef` _[SecretKeyReference](#secretkeyreference)_ | clientSecretRef is the Secret key holding the OAuth client's secret, as<br />Google shows it beside the client. No other field of the company may<br />reference the one that the Google Play Integration's oauth names: the<br />engine's dry run refuses it. Crewlet's `client_secret`, a credential<br />position. |  | Required: \{\} <br /> |
-
-
-#### GooglePlayIntegration
-
-
-
-GooglePlayIntegration lets agent seats read and manage the company's Google
-Play apps through the engine's tools (reviews and replies, store listings,
-releases and rollouts, testers, products and subscriptions, orders and
-refunds, vitals and the monthly reports), each as its own Google growth
-identity, which the engine makes through the company's Google Cloud
-Integration and a person invites in Play Console with the permissions the
-seat may act with. It maps onto Crewlet's integrations.google_play, which
-needs integrations.google_cloud: without the company's Google Cloud
-Integration the engine's dry run refuses it, Invalid on this Integration. Its
-one credential is the optional OAuth client's secret, which a Play Console
-admin signs in as so the engine adds each agent's identity itself. The engine
-creates nothing else at Google Play, and Google Play delivers nothing to the
-engine, so the Integration has no webhook. An empty block is a setting of its
-own: every app an agent's identity is invited to.
-
-
-
-_Appears in:_
-- [IntegrationSpec](#integrationspec)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `apps` _string array_ | apps are the package names of the apps agents may be given<br />(com.example.app), each once. Unset is every app an agent's identity is<br />invited to. Crewlet's `apps`. |  | MaxItems: 200 <br />items:MaxLength: 150 <br />items:MinLength: 3 <br />items:Pattern: `^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$` <br />Optional: \{\} <br /> |
-| `developerAccounts` _string array_ | developerAccounts are the Google Play developer accounts, each by its<br />ID (the digits after /developers/ in a Play Console address) and once,<br />whose users and permissions an Administer agent may ask an<br />administrator to change, and whose account-wide reports an agent that<br />reaches every listed app may read. Crewlet's `developer_accounts`. |  | MaxItems: 20 <br />items:MaxLength: 25 <br />items:MinLength: 1 <br />items:Pattern: `^[0-9]\{1,25\}$` <br />Optional: \{\} <br /> |
-| `reportsBuckets` _string array_ | reportsBuckets are each developer account's monthly reports bucket, as<br />Play Console's Download reports page copies it without gs://<br />(pubsite_prod_rev_ and digits), each once. The engine reads installs,<br />ratings, reviews and financial reports from them as the company's<br />reader. Crewlet's `reports_buckets`. |  | MaxItems: 20 <br />items:MaxLength: 42 <br />items:MinLength: 14 <br />items:Pattern: `^pubsite_prod(_rev)?_[0-9]\{1,25\}$` <br />Optional: \{\} <br /> |
-| `oauth` _[GoogleOAuthClient](#googleoauthclient)_ | oauth is the company's own Google OAuth client, a Web application in a<br />Google Cloud project it controls, which a Play Console admin signs in<br />as on the engine's dashboard, so the engine adds each agent's identity<br />to its apps itself, in the developer account developerAccounts names<br />that holds each app. The sign-in signs no agent's call. Unset, the<br />sign-in is made as the Google Cloud Integration's signInClient; with<br />neither, a person invites each identity by hand. Crewlet's `oauth`. |  | Optional: \{\} <br /> |
-| `approverRefs` _[LocalObjectReference](#localobjectreference) array_ | approverRefs name the Human Seats, in this namespace, an agent's held<br />acts (a review reply, a listing change, a release, a price, a refund,<br />a user or key change) are routed to first. Only an administrator<br />answers one, at a fresh sign-in; unset asks every administrator.<br />Crewlet's `approvers`, which names a seat by its handle. |  | MaxItems: 64 <br />Optional: \{\} <br /> |
-
-
-#### GooglePlayLevel
-
-_Underlying type:_ _string_
-
-GooglePlayLevel is what a seat may do in each of its Google Play apps, least
-access first. It maps onto Crewlet's level (Read `read`, Operate `operate`,
-Administer `administer`). Read reads reviews, listings, releases, products,
-vitals and reports, changing nothing; Operate adds draft releases, halted
-rollouts, tester groups and draft products made at once, and asking an
-administrator to approve each review reply, listing change, release, price
-and refund; Administer adds asking for user, access, key, deletion and
-other irreversible changes. Raising a seat to Operate or Administer needs a
-fresh sign-in on the dashboard. The Play Console permissions a person gives
-the seat's identity on each app are Google's own ceiling beside it.
-
-_Validation:_
-- Enum: [Read Operate Administer]
-
-_Appears in:_
-- [GooglePlaySeatIntegration](#googleplayseatintegration)
-
-| Field | Description |
-| --- | --- |
-| `Read` |  |
-| `Operate` |  |
-| `Administer` |  |
-
-
-#### GooglePlaySeatIntegration
-
-
-
-GooglePlaySeatIntegration is a seat's access to the company's Google Play
-apps. It maps onto Crewlet's role integrations.google_play and needs the
-company's Google Play Integration. The seat signs in as its own Google
-growth identity, which the engine makes through the company's Google Cloud
-Integration and a person invites in Play Console; the engine mints its
-tokens inside itself at use and holds every call to the seat's level and
-apps, so no Seat names a Google Play credential.
-
-
-
-_Appears in:_
-- [SeatIntegrations](#seatintegrations)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `enabled` _boolean_ | enabled is whether the seat may reach Google Play. False turns its<br />Google growth identity off. Crewlet's `enabled`. |  | Required: \{\} <br /> |
-| `level` _[GooglePlayLevel](#googleplaylevel)_ | level is what the seat may do in each of its apps. Unset is Read.<br />Crewlet's `level`. |  | Enum: [Read Operate Administer] <br />Optional: \{\} <br /> |
-| `apps` _string array_ | apps are the package names of the apps the seat may reach<br />(com.example.app), each within the Google Play Integration's apps where<br />it lists them: Crewlet refuses another, which the engine's dry run<br />reports as Invalid on the Seat. Required while the seat is on.<br />Crewlet's `apps`. |  | MaxItems: 200 <br />items:MaxLength: 150 <br />items:MinLength: 3 <br />items:Pattern: `^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$` <br />Optional: \{\} <br /> |
 
 
 #### GrowthSpend
@@ -2399,7 +2292,7 @@ _Appears in:_
 
 
 
-Integration connects a company to a vendor (Jira, Confluence, Google Cloud, Google Play, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
+Integration connects a company to a vendor (Jira, Confluence, Google Cloud, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
 vendor's webhooks, and, where the engine creates the seats' accounts,
 signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat
 are on the Seat.
@@ -2430,9 +2323,8 @@ an Atlassian organization the engine does, with the credential the vendor
 member references; a seat names what is minted for it at Atlassian as
 provisioned values, and is issued its token at use at Google Cloud. At
 Jira and Confluence someone else does, and each seat's credentials come
-from Secrets its Seat references. A seat on Google Play
-signs in as the identity the Google Cloud Integration makes it, and at Meta Ads the
-engine makes every call itself. A module says it of its own app.
+from Secrets its Seat references. At Meta Ads the engine makes every call itself.
+A module says it of its own app.
 
 
 
@@ -2446,7 +2338,6 @@ _Appears in:_
 | `confluence` _[ConfluenceIntegration](#confluenceintegration)_ | confluence connects Confluence. |  | Optional: \{\} <br /> |
 | `googleCloud` _[GoogleCloudIntegration](#googlecloudintegration)_ | googleCloud connects a company's Google Cloud. |  | Optional: \{\} <br /> |
 | `metaAds` _[MetaAdsIntegration](#metaadsintegration)_ | metaAds connects a company's Meta ad accounts. |  | Optional: \{\} <br /> |
-| `googlePlay` _[GooglePlayIntegration](#googleplayintegration)_ | googlePlay connects a company's Google Play apps. An empty block, \{\},<br />connects every app an agent's identity is invited to. |  | Optional: \{\} <br /> |
 | `atlassian` _[AtlassianIntegration](#atlassianintegration)_ | atlassian connects an Atlassian Cloud organization. |  | Optional: \{\} <br /> |
 | `module` _[ModuleIntegration](#moduleintegration)_ | module connects an integration the company installed, one its<br />Company's spec.modules lists. |  | Optional: \{\} <br /> |
 
@@ -2467,7 +2358,7 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Accepted (the Company exists and has no other<br />Integration for the vendor), ResolvedRefs (every Secret key exists),<br />Applied (the integration is in the revision the engine runs) and<br />Healthy (the engine's own check of the vendor passes). |  | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `observedGeneration` _integer_ | observedGeneration is the metadata.generation this status describes. |  | Minimum: 1 <br />Optional: \{\} <br /> |
-| `webhookURL` _string_ | webhookURL is the company-wide URL the vendor delivers webhooks to,<br />when the company is exposed and the vendor has one:<br /><publicBaseURL>/webhooks/<vendor> for Jira and Confluence (a Data Center instance's; Confluence Cloud delivers to<br /><webhookURL>/<event>, a hook the engine registers per event).<br />Google Cloud, Google Play, Meta Ads and Atlassian have none.<br />For a module it is <publicBaseURL>/webhooks/<connection>, where the app<br />delivers if the module takes events at all; one that gives each agent an<br />address of its own takes them at <webhookURL>/<handle>. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `webhookURL` _string_ | webhookURL is the company-wide URL the vendor delivers webhooks to,<br />when the company is exposed and the vendor has one:<br /><publicBaseURL>/webhooks/<vendor> for Jira and Confluence (a Data Center instance's; Confluence Cloud delivers to<br /><webhookURL>/<event>, a hook the engine registers per event).<br />Google Cloud, Meta Ads and Atlassian have none.<br />For a module it is <publicBaseURL>/webhooks/<connection>, where the app<br />delivers if the module takes events at all; one that gives each agent an<br />address of its own takes them at <webhookURL>/<handle>. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
 
 #### IssueReportsSettings
@@ -2860,7 +2751,6 @@ documents, in the referring object's own namespace.
 
 _Appears in:_
 - [EngineSettings](#enginesettings)
-- [GooglePlayIntegration](#googleplayintegration)
 - [MCPServerAccess](#mcpserveraccess)
 - [MetaAdsIntegration](#metaadsintegration)
 - [ModuleIntegration](#moduleintegration)
@@ -4625,7 +4515,6 @@ _Appears in:_
 | `confluence` _[ConfluenceSeatIntegration](#confluenceseatintegration)_ | confluence is the seat's access on Confluence. |  | Optional: \{\} <br /> |
 | `googleCloud` _[GoogleCloudSeatIntegration](#googlecloudseatintegration)_ | googleCloud is the seat's own service account on Google Cloud. |  | Optional: \{\} <br /> |
 | `metaAds` _[MetaAdsSeatIntegration](#metaadsseatintegration)_ | metaAds is the seat's access to Meta Ads, through the engine's tools. |  | Optional: \{\} <br /> |
-| `googlePlay` _[GooglePlaySeatIntegration](#googleplayseatintegration)_ | googlePlay is the seat's access to Google Play apps. |  | Optional: \{\} <br /> |
 | `modules` _[ModuleSeatIntegration](#moduleseatintegration) array_ | modules is the seat's part in the modules the company connected, by<br />the connection's name. |  | MaxItems: 100 <br />Optional: \{\} <br /> |
 
 
@@ -5059,7 +4948,6 @@ _Appears in:_
 - [AtlassianIntegration](#atlassianintegration)
 - [ConfluenceIntegration](#confluenceintegration)
 - [GoogleCloudIntegration](#googlecloudintegration)
-- [GoogleOAuthClient](#googleoauthclient)
 - [HarnessAuth](#harnessauth)
 - [JiraIntegration](#jiraintegration)
 - [MetaAdsIntegration](#metaadsintegration)

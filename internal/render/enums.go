@@ -318,7 +318,7 @@ func seatCredentialKind(k v1alpha1.SeatCredentialKind) string {
 	return ""
 }
 
-// The level names Google Play's and Meta Ads' seats share in Crewlet.
+// The level names of a Meta Ads seat in Crewlet.
 const (
 	levelRead       = "read"
 	levelOperate    = "operate"
@@ -382,20 +382,6 @@ func moduleIdentity(i v1alpha1.ModuleIdentity) string {
 		return identityOwn
 	case v1alpha1.ModuleIdentityCompany:
 		return identityCompany
-	}
-	return ""
-}
-
-// googlePlayLevel maps onto a seat's Google Play level. Unset maps to nothing,
-// which Crewlet reads as read.
-func googlePlayLevel(l v1alpha1.GooglePlayLevel) string {
-	switch l {
-	case v1alpha1.GooglePlayLevelRead:
-		return levelRead
-	case v1alpha1.GooglePlayLevelOperate:
-		return levelOperate
-	case v1alpha1.GooglePlayLevelAdminister:
-		return levelAdminister
 	}
 	return ""
 }

@@ -414,17 +414,6 @@ func TestSeatValidation(t *testing.T) {
 			want: msgHumanForbidden,
 		},
 		{
-			// A person signs in to Play Console as themselves: the engine
-			// gives a Human seat no growth identity.
-			name: "Google Play access on a human seat is refused",
-			mutate: asHuman(func(s *v1.Seat) {
-				s.Spec.Integrations.GooglePlay = v1.GooglePlaySeatIntegration{
-					Enabled: new(true), Apps: []string{playApp},
-				}
-			}),
-			want: msgHumanForbidden,
-		},
-		{
 			name:   "behavioral guidelines on a human seat are refused",
 			mutate: asHuman(func(s *v1.Seat) { s.Spec.BehavioralGuidelines = []string{"Be kind."} }),
 			want:   msgHumanForbidden,
