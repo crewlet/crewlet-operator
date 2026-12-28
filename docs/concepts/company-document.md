@@ -627,24 +627,22 @@ What the operator applies and reports instead holds nothing back, so that
 one object that cannot do its job does not hold the company's next
 revision:
 
-- A reference that names what is not there, which the engine applies and
-  only the object at fault suffers, reported as `ResolvedRefs=False` while
-  `Applied` is `True`: a Seat placed in a pool that is neither `data` nor
-  one of the Company's `spec.topology.seatPools` (`PoolNotFound`), which is
-  pinned to the label `crewlet.ai/undeclared-pool`, which no pod carries,
-  and so runs nowhere, or keeps running where it ran, until the Company
-  declares the pool and a revision placing it there is applied; it reports
-  `Ready=False`, `PoolNotFound` too while no pod holds it;
-  a Seat that names a provisioned credential while no Integration of the
-  company has `provisioning: Engine` (`NoProvisioner`), which goes without
-  the value until one does: its tool server that takes it is not started,
-  unless the MCPServer's `optionalKeys` lets it go without it, and its
-  executor runs and its chat app run without it; and a person's
-  `contact.atlassianAccount` that is no Atlassian account id, such as an
-  email address, while the company reaches Jira or Confluence on Atlassian
-  Cloud, which names a person by account id alone (`NotAnAccountID`): what
-  the person does there reaches nobody's seat, and an agent's mention of
-  them names nobody
+- A reference that names what is not there, which the engine applies and only
+  the object at fault suffers, reported as `ResolvedRefs=False` while `Applied`
+  is `True`: a Seat placed in a pool that is neither `data` nor one of the
+  Company's `spec.topology.seatPools` (`PoolNotFound`), which is pinned to the
+  label `crewlet.ai/undeclared-pool`, which no pod carries, and so runs nowhere,
+  or keeps running where it ran, until the Company declares the pool and a
+  revision placing it there is applied; it reports `Ready=False`, `PoolNotFound`
+  too while no pod holds it; a Seat that names a provisioned credential while
+  the company has no Integration of the vendor (`NoProvisioner`), which goes
+  without the value until it has: its tool server that takes it is not started,
+  unless the MCPServer's `optionalKeys` lets it go without it, and its executor
+  runs and its chat app run without it; and a person's
+  `contact.atlassianAccount` that is no Atlassian account id, such as an email
+  address, while the company reaches Jira or Confluence on Atlassian Cloud,
+  which names a person by account id alone (`NotAnAccountID`): what the person
+  does there reaches nobody's seat, and an agent's mention of them names nobody
   ([A person's accounts](../guides/integrations.md#a-persons-accounts)).
 - A value a tool server or a seat's executor run is started with, read from a Secret
   under a key the `optionalKeys` that governs it lists (the MCPServer's for

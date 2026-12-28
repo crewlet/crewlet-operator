@@ -157,7 +157,7 @@ var credentialPositions = []credentialPosition{
 		{Field: "Seat.spec.sandbox.env[].valueFrom.secretKeyRef", Reference: perVariable},
 		{
 			Field: "Seat.spec.sandbox.env[].valueFrom.provisioned", Reference: provisioned,
-			When: "under the vendor's Integration with provisioning Engine",
+			When: "under the vendor's Integration",
 		},
 	}},
 	{Tier: tierCompany, Path: "roles[].sandbox.setup[].files.*", Sources: []credentialSource{

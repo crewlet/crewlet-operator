@@ -36,7 +36,6 @@ metadata:
 spec:
   companyRef:
     name: lantern
-  provisioning: Engine
   googleCloud:
     identityProject: lantern-crewlet-id
     provider: projects/123456789012/locations/global/workloadIdentityPools/crewlet/providers/crewlet-engine

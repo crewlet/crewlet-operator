@@ -410,10 +410,9 @@ go.
   missing leaves the key out rather than handing the server's own value back.
   It is the server's settings the list is for: a seat's own credential is the
   identity its instance acts as, and one started without it acts as nobody.
-- **A provisioned value is waited for whatever the list says**: an
-  Integration mints it for the seat, and the server starts once it has. One
-  nothing mints, while no Integration of the company has
-  `provisioning: Engine`, is left out.
+- **A provisioned value is waited for whatever the list says**: an Integration
+  mints it for the seat, and the server starts once it has. One nothing mints,
+  while the company has no Integration of the vendor, is left out.
 - **An entry must leave something out.** The API refuses one spelling an
   HTTP server's header twice, in two cases, and a key no Seat or Unit could
   write. One under which no value is read from a Secret, or provisioned, by

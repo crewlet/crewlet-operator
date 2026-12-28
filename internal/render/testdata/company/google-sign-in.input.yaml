@@ -34,7 +34,6 @@ metadata:
 spec:
   companyRef:
     name: harbor
-  provisioning: Engine
   googleCloud:
     identityProject: harbor-crewlet-id
     provider: projects/123456789012/locations/global/workloadIdentityPools/crewlet/providers/crewlet-engine

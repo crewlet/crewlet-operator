@@ -1634,39 +1634,39 @@ spec:                       # Company nimbus
         optionalKeys: [.npmrc]
 ```
 
-Under a listed key, such a value is left out: the variable is not set, or
-the file not written, and the run starts without it. A missing Secret or key
-there holds nothing back, and the object that gives the value names it in its
-`ResolvedRefs=True` message, with the list that lets it go: the Seat for its
-own `spec.sandbox` and steps, and the Company, which has no `ResolvedRefs`,
-in its `SecretsSynced` message for its own steps. Once the Secret is back,
-the operator pushes its value and applies the document again. When it is
-deleted, the operator, under the `Enforce` policy, takes the value out of the
-engine's secret store and has the engine read the store again, by applying
-the next document or, while that one is held, by activating the revision the
-engine runs again, so no run starts with a deleted Secret's value. A revision
-the engine runs that reads the key as required, as one from before the key
-was listed does, or whose reading the operator does not know, keeps the value
-instead, until no engine pod runs, or would start on, such a revision, the
-new revision activating once with it and then again without it. A pod that
-refused the next document keeps running the revision before it, which keeps
-the value while it does; only a data pod starts on that revision again if it
-restarts, while a seat pod starts on nothing and tries the fleet's revision
-again, and a pod that runs no company and would start on none holds nothing
-back. A pod whose revision the operator cannot learn keeps every value, as a
-data pod does while it is down or cut off from the engine's fleet
-([Applying a document](../concepts/applying.md#what-one-reconcile-does)). A
-Secret key also read where it is required holds the document instead, and
-keeps its value in a revision the engine runs that requires it too until the
-next one applies. The layers of a run's environment are laid in order, the
-Company's steps, then the Seat's, then `spec.sandbox.env`, a later one
-winning a variable, and the list beside the value that wins is the one that
-counts for it; a step's files are its own. A provisioned value an
-Integration mints for the seat is never left out quietly, whatever the list
-says: until it is minted, each run starts without it, and Crewlet logs it as
-awaited (`sandbox_env_unresolved`, at info). One nothing mints, while no
-Integration of the company has `provisioning: Engine`, is left out (Crewlet's
-[Credentials and the run environment](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#credentials-and-the-run-environment)).
+Under a listed key, such a value is left out: the variable is not set, or the
+file not written, and the run starts without it. A missing Secret or key there
+holds nothing back, and the object that gives the value names it in its
+`ResolvedRefs=True` message, with the list that lets it go: the Seat for its own
+`spec.sandbox` and steps, and the Company, which has no `ResolvedRefs`, in its
+`SecretsSynced` message for its own steps. Once the Secret is back, the operator
+pushes its value and applies the document again. When it is deleted, the
+operator, under the `Enforce` policy, takes the value out of the engine's secret
+store and has the engine read the store again, by applying the next document or,
+while that one is held, by activating the revision the engine runs again, so no
+run starts with a deleted Secret's value. A revision the engine runs that reads
+the key as required, as one from before the key was listed does, or whose
+reading the operator does not know, keeps the value instead, until no engine pod
+runs, or would start on, such a revision, the new revision activating once with
+it and then again without it. A pod that refused the next document keeps running
+the revision before it, which keeps the value while it does; only a data pod
+starts on that revision again if it restarts, while a seat pod starts on nothing
+and tries the fleet's revision again, and a pod that runs no company and would
+start on none holds nothing back. A pod whose revision the operator cannot learn
+keeps every value, as a data pod does while it is down or cut off from the
+engine's fleet ([Applying a
+document](../concepts/applying.md#what-one-reconcile-does)). A Secret key also
+read where it is required holds the document instead, and keeps its value in a
+revision the engine runs that requires it too until the next one applies. The
+layers of a run's environment are laid in order, the Company's steps, then the
+Seat's, then `spec.sandbox.env`, a later one winning a variable, and the list
+beside the value that wins is the one that counts for it; a step's files are its
+own. A provisioned value an Integration mints for the seat is never left out
+quietly, whatever the list says: until it is minted, each run starts without it,
+and Crewlet logs it as awaited (`sandbox_env_unresolved`, at info). One nothing
+mints, while the company has no Integration of the vendor, is left out
+(Crewlet's [Credentials and the run
+environment](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#credentials-and-the-run-environment)).
 
 The API refuses an entry naming no variable or path of its own block. A
 Secret key that holds an empty value under a key nothing lists does not hold

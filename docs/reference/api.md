@@ -18,9 +18,9 @@ No field holds a credential. Every position Crewlet marks as a credential in
 the company document is filled from a Secret through a SecretKeyReference or
 a SecretReference (NamespacedSecretKeyReference and NamespacedSecretReference
 on the cluster-scoped EngineClass), or, for a seat's account the engine
-creates under an Integration with provisioning Engine, is a value the engine
-mints into its own store (ProvisionedCredential). docs/concepts/credentials.md
-in the repository maps every position to its field.
+creates under the vendor's Integration, is a value the engine mints into its
+own store (ProvisionedCredential). docs/concepts/credentials.md in the
+repository maps every position to its field.
 
 
 ### Resource Types
@@ -108,8 +108,8 @@ that seat's level, through the provisioner role of one CloudFormation stack
 the engine renders. The engine signs in through IAM Roles Anywhere with the
 certificate authority this Integration references, and issues each agent's
 session when a run or a tool needs it, so no AWS credential is stored. It
-maps onto Crewlet's integrations.aws, so the Integration's provisioning is
-Engine. AWS delivers nothing to the engine: the Integration has no webhook.
+maps onto Crewlet's integrations.aws. AWS delivers nothing to the engine: the
+Integration has no webhook.
 
 
 
@@ -201,15 +201,14 @@ AdMobIntegration lets agent seats read and change the company's AdMob app
 monetization through the engine's tools. Google refuses service accounts at
 AdMob, so a person who manages the AdMob account signs in with Google once,
 on the engine's dashboard, as the company's own OAuth client: its oauth, or
-else the Google Cloud Integration's signInClient. The engine seals and
-renews that grant and makes every agent's call through it, held to the
-seat's level and accounts. It maps onto Crewlet's integrations.admob, which
-it turns on, and needs no Google Cloud Integration where it names its own
-oauth. The grant never reaches the document: the one credential here is the
-OAuth client's secret. The engine creates nothing at AdMob for a seat and
-AdMob delivers nothing to the engine, so the Integration's provisioning is
-External and it has no webhook. An empty block is a setting of its own:
-every account, signed in as signInClient.
+else the Google Cloud Integration's signInClient. The engine seals and renews
+that grant and makes every agent's call through it, held to the seat's level
+and accounts. It maps onto Crewlet's integrations.admob, which it turns on,
+and needs no Google Cloud Integration where it names its own oauth. The grant
+never reaches the document: the one credential here is the OAuth client's
+secret. The engine creates nothing at AdMob for a seat and AdMob delivers
+nothing to the engine, so the Integration has no webhook. An empty block is a
+setting of its own: every account, signed in as signInClient.
 
 
 
@@ -288,11 +287,10 @@ engine seals and renews that grant and makes every agent's call through it,
 held to the seat's level and accounts. It maps onto Crewlet's
 integrations.adsense, which it turns on, and needs no Google Cloud
 Integration where it names its own oauth. The grant never reaches the
-document: the one credential here is the OAuth client's secret, which
-AdMob's may share. The engine creates nothing at AdSense for a seat and
-AdSense delivers nothing to the engine, so the Integration's provisioning is
-External and it has no webhook. An empty block is a setting of its own:
-every account, signed in as signInClient.
+document: the one credential here is the OAuth client's secret, which AdMob's
+may share. The engine creates nothing at AdSense for a seat and AdSense
+delivers nothing to the engine, so the Integration has no webhook. An empty
+block is a setting of its own: every account, signed in as signInClient.
 
 
 
@@ -427,11 +425,10 @@ _Appears in:_
 
 
 
-AppleAdsIntegration connects a company's Apple Ads organizations through
-the Apple Ads Platform API. The engine holds each API user's private key
-and makes every call for the agents through Crewlet's own tools. No seat
-holds a key or a token and no account is made for one, so the
-Integration's provisioning stays unset. It maps onto Crewlet's
+AppleAdsIntegration connects a company's Apple Ads organizations through the
+Apple Ads Platform API. The engine holds each API user's private key and
+makes every call for the agents through Crewlet's own tools. No seat holds a
+key or a token and no account is made for one. It maps onto Crewlet's
 integrations.apple_ads, which it turns on. Apple Ads delivers nothing to the
 engine: the Integration has no webhook.
 
@@ -634,13 +631,12 @@ _Appears in:_
 
 
 AtlassianIntegration connects a company's Atlassian Cloud organization, in
-which the engine creates a service account for each agent seat, grants it
-the company's Jira and Confluence sites, and mints its API token. It maps
-onto Crewlet's integrations.atlassian. Each seat names the minted token and
-the account's address as provisioned values of its MCPServer named
-atlassian, so the Integration's provisioning is Engine. A Data Center
-deployment has no organization; its accounts are made by hand and each
-seat's token comes from a Secret.
+which the engine creates a service account for each agent seat, grants it the
+company's Jira and Confluence sites, and mints its API token. It maps onto
+Crewlet's integrations.atlassian. Each seat names the minted token and the
+account's address as provisioned values of its MCPServer named atlassian. A
+Data Center deployment has no organization; its accounts are made by hand and
+each seat's token comes from a Secret.
 
 
 
@@ -2459,12 +2455,11 @@ Ads accounts through the engine's tools, each as its own Google growth
 identity, which the engine makes through the company's Google Cloud
 Integration and a person adds to each account at the access level the seat
 may act with. It maps onto Crewlet's integrations.google_ads, which needs
-integrations.google_cloud: without the company's Google Cloud Integration
-the engine's dry run refuses it, Invalid on this Integration. It holds no
-credential, the engine creates nothing at Google Ads, and Google Ads
-delivers nothing to the engine, so the Integration's provisioning is
-External and it has no webhook. An empty block is a setting of its own:
-every account an agent's identity is added to directly.
+integrations.google_cloud: without the company's Google Cloud Integration the
+engine's dry run refuses it, Invalid on this Integration. It holds no
+credential, the engine creates nothing at Google Ads, and Google Ads delivers
+nothing to the engine, so the Integration has no webhook. An empty block is a
+setting of its own: every account an agent's identity is added to directly.
 
 
 
@@ -2537,16 +2532,15 @@ _Appears in:_
 GoogleAnalyticsIntegration lets agent seats read and manage the company's
 Google Analytics 4 properties through the engine's tools, each as its own
 Google growth identity, which the engine makes through the company's Google
-Cloud Integration and a person adds to each property at the role the seat
-may act with. It maps onto Crewlet's integrations.google_analytics, which
-needs integrations.google_cloud: without the company's Google Cloud
-Integration the engine's dry run refuses it, Invalid on this Integration.
-Its one credential is the optional OAuth client's secret, which an
-Administrator signs in as so the engine adds each agent's identity itself.
-The engine creates nothing else at Google Analytics, and Google Analytics
-delivers nothing to the engine, so the Integration's provisioning is
-External and it has no webhook. An empty block is a setting of its own:
-every property an agent's identity is added to.
+Cloud Integration and a person adds to each property at the role the seat may
+act with. It maps onto Crewlet's integrations.google_analytics, which needs
+integrations.google_cloud: without the company's Google Cloud Integration the
+engine's dry run refuses it, Invalid on this Integration. Its one credential
+is the optional OAuth client's secret, which an Administrator signs in as so
+the engine adds each agent's identity itself. The engine creates nothing else
+at Google Analytics, and Google Analytics delivers nothing to the engine, so
+the Integration has no webhook. An empty block is a setting of its own: every
+property an agent's identity is added to.
 
 
 
@@ -2638,16 +2632,15 @@ _Appears in:_
 
 
 
-GoogleCloudIntegration connects a company's Google Cloud, in which the
-engine makes one service account for each agent Seat whose
-spec.integrations.googleCloud is enabled, in the identity project, and
-grants it that seat's level on the projects the Seat names. The engine acts
-as the provisioner through Workload Identity Federation, signing with a key
-of its own whose public half the provider holds, so no service account key
-is ever made, and it issues each agent's access token at use, for an hour,
-sealing none. It maps onto Crewlet's integrations.google_cloud, so the
-Integration's provisioning is Engine. Google Cloud delivers nothing to the
-engine: the Integration has no webhook.
+GoogleCloudIntegration connects a company's Google Cloud, in which the engine
+makes one service account for each agent Seat whose
+spec.integrations.googleCloud is enabled, in the identity project, and grants
+it that seat's level on the projects the Seat names. The engine acts as the
+provisioner through Workload Identity Federation, signing with a key of its
+own whose public half the provider holds, so no service account key is ever
+made, and it issues each agent's access token at use, for an hour, sealing
+none. It maps onto Crewlet's integrations.google_cloud. Google Cloud delivers
+nothing to the engine: the Integration has no webhook.
 
 
 
@@ -2752,13 +2745,12 @@ identity, which the engine makes through the company's Google Cloud
 Integration and a person invites in Play Console with the permissions the
 seat may act with. It maps onto Crewlet's integrations.google_play, which
 needs integrations.google_cloud: without the company's Google Cloud
-Integration the engine's dry run refuses it, Invalid on this Integration.
-Its one credential is the optional OAuth client's secret, which a Play
-Console admin signs in as so the engine adds each agent's identity itself.
-The engine creates nothing else at Google Play, and Google Play delivers
-nothing to the engine, so the Integration's provisioning is External and it
-has no webhook. An empty block is a setting of its own: every app an
-agent's identity is invited to.
+Integration the engine's dry run refuses it, Invalid on this Integration. Its
+one credential is the optional OAuth client's secret, which a Play Console
+admin signs in as so the engine adds each agent's identity itself. The engine
+creates nothing else at Google Play, and Google Play delivers nothing to the
+engine, so the Integration has no webhook. An empty block is a setting of its
+own: every app an agent's identity is invited to.
 
 
 
@@ -3138,25 +3130,6 @@ as its own Slack app, are on the Seat.
 | `status` _[IntegrationStatus](#integrationstatus)_ | status is the integration's observed state. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 
 
-#### IntegrationProvisioning
-
-_Underlying type:_ _string_
-
-IntegrationProvisioning is who creates the seats' accounts at a vendor, and
-so where their credentials come from.
-
-_Validation:_
-- Enum: [External Engine]
-
-_Appears in:_
-- [IntegrationSpec](#integrationspec)
-
-| Field | Description |
-| --- | --- |
-| `External` | IntegrationProvisioningExternal leaves the seats' accounts to someone<br />outside the engine (a person, a platform): each seat's credentials are<br />Secrets its Seat references, and the engine is given no administrator<br />credential, so it creates, changes and removes nothing at the vendor.<br /> |
-| `Engine` | IntegrationProvisioningEngine has the engine create each agent seat's<br />account with an administrator credential the Integration references,<br />mint the account's credential into the engine's secret store, register<br />the company's webhooks, and heal all of it on a schedule. Seats name<br />the minted credentials as provisioned values.<br /> |
-
-
 #### IntegrationSpec
 
 
@@ -3165,21 +3138,16 @@ IntegrationSpec connects a company to one vendor. Exactly one vendor member
 is set; the Integration's kind of vendor cannot change, and a company has at
 most one Integration per vendor (a second is reported as a conflict).
 
-provisioning says who creates the seats' accounts at the vendor. Under
-External (the default) someone else does, and every per-seat credential
-comes from a Secret its Seat references; the Integration then holds no
-administrator credential. Under Engine the engine creates them, from the
-administrator credential the vendor member references, and seats name the
-credentials it mints as provisioned values. The engine can create accounts
-at Google Cloud and Atlassian, and makes each AWS seat's IAM role,
-whose session it issues at use; AWS, Google Cloud and Atlassian are always
-provisioned by the engine, and Slack, GitHub, Jira, Confluence, Google
-Analytics, Google Ads, Search Console, Google Play, AdMob and AdSense never
-are (the engine mints no credential there; a seat of a Google growth product
-signs in as the identity the Google Cloud Integration makes it, and every
-AdMob or AdSense call goes as the grant a person signs in with). Apple Ads
-and Meta Ads are neither: the engine makes every call itself and mints no
-seat credential there.
+The vendor says who creates the seats' accounts there. At Google Cloud and in
+an Atlassian organization the engine does, and at AWS it makes each seat's
+IAM role, with the credential the vendor member references; a seat names what
+is minted for it at Atlassian as provisioned values, and is issued its
+session or its token at use at AWS and Google Cloud. At Slack, GitHub, Jira and
+Confluence someone else does, and each seat's credentials come from Secrets its
+Seat references. A seat of a Google growth product signs in as the identity the
+Google Cloud Integration makes it, every AdMob or AdSense call goes as the
+grant a person signs in with, and at Apple Ads and Meta Ads the engine makes
+every call itself. A module says it of its own app.
 
 
 
@@ -3189,7 +3157,6 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `companyRef` _[CompanyReference](#companyreference)_ | companyRef names the Company this integration belongs to. Immutable. |  | Required: \{\} <br /> |
-| `provisioning` _[IntegrationProvisioning](#integrationprovisioning)_ | provisioning is who creates the seats' accounts at the vendor. Unset<br />is External. |  | Enum: [External Engine] <br />Optional: \{\} <br /> |
 | `slack` _[SlackIntegration](#slackintegration)_ | slack connects Slack. |  | Optional: \{\} <br /> |
 | `github` _[GitHubIntegration](#githubintegration)_ | github connects GitHub. |  | Optional: \{\} <br /> |
 | `jira` _[JiraIntegration](#jiraintegration)_ | jira connects Jira. |  | Optional: \{\} <br /> |
@@ -4243,10 +4210,9 @@ _Appears in:_
 MetaAdsIntegration connects a company's Meta ad accounts through Meta's
 Marketing API, with the company's own Meta app. The engine holds one system
 user's tokens from that app and makes every call for the agents through
-Crewlet's own tools. No seat holds a token and no account is made for one,
-so the Integration's provisioning stays unset. It maps onto Crewlet's
-integrations.meta_ads, which it turns on. Meta delivers nothing to the
-engine: the Integration has no webhook.
+Crewlet's own tools. No seat holds a token and no account is made for one. It
+maps onto Crewlet's integrations.meta_ads, which it turns on. Meta delivers
+nothing to the engine: the Integration has no webhook.
 
 
 
@@ -4762,14 +4728,14 @@ _Appears in:_
 
 
 ProvisionedCredential is one of a seat's credentials the engine mints: an
-Integration with provisioning Engine (Atlassian) makes the seat's
-account at the vendor, mints the account's credential, and seals it in the
-engine's own secret store under a name the engine gives it for the seat,
-`<VENDOR>_<FIELD>_<HANDLE>`, such as ATLASSIAN_TOKEN_ANA. The engine hands it to
-the vendor's tool server itself; naming it here hands it to the seat's
-executor runs too, such as the Atlassian token a script uses in the seat's box.
-Nothing but the engine ever writes that store entry: the operator pushes no
-value into it and deletes none it finds there (ADR-0004).
+Integration of the vendor (Atlassian) makes the seat's account there, mints
+the account's credential, and seals it in the engine's own secret store under
+a name the engine gives it for the seat, `<VENDOR>_<FIELD>_<HANDLE>`, such as
+ATLASSIAN_TOKEN_ANA. The engine hands it to the vendor's tool server itself;
+naming it here hands it to the seat's executor runs too, such as the
+Atlassian token a script uses in the seat's box. Nothing but the engine ever
+writes that store entry: the operator pushes no value into it and deletes
+none it finds there (ADR-0004).
 
 
 
@@ -4807,8 +4773,8 @@ _Appears in:_
 _Underlying type:_ _string_
 
 ProvisionedVendor is a vendor whose seat accounts the engine creates, under
-an Integration with provisioning Engine. It maps onto the vendor's name in
-the engine's own name for a credential it mints (Atlassian is `atlassian`).
+an Integration of it. It maps onto the vendor's name in the engine's own name
+for a credential it mints (Atlassian is `atlassian`).
 
 _Validation:_
 - Enum: [Atlassian]
@@ -5176,14 +5142,14 @@ SearchConsoleIntegration lets agent seats read and manage the company's
 Google Search Console properties, their site verification and Indexing API
 notifications through the engine's tools, each as its own Google growth
 identity, which the engine makes through the company's Google Cloud
-Integration and a person adds to each property at the permission the seat
-may act with. It maps onto Crewlet's integrations.search_console, which
-needs integrations.google_cloud: without the company's Google Cloud
-Integration the engine's dry run refuses it, Invalid on this Integration.
-It holds no credential, the engine creates nothing at Search Console, and
-Search Console delivers nothing to the engine, so the Integration's
-provisioning is External and it has no webhook. An empty block is a setting
-of its own: every property an agent's identity is added to.
+Integration and a person adds to each property at the permission the seat may
+act with. It maps onto Crewlet's integrations.search_console, which needs
+integrations.google_cloud: without the company's Google Cloud Integration the
+engine's dry run refuses it, Invalid on this Integration. It holds no
+credential, the engine creates nothing at Search Console, and Search Console
+delivers nothing to the engine, so the Integration has no webhook. An empty
+block is a setting of its own: every property an agent's identity is added
+to.
 
 
 
@@ -5365,7 +5331,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `secretKeyRef` _[SecretKeyReference](#secretkeyreference)_ | secretKeyRef selects the Secret key that holds the value. |  | Optional: \{\} <br /> |
-| `provisioned` _[ProvisionedCredential](#provisionedcredential)_ | provisioned is a credential the engine mints for the seat's account<br />at a vendor, under that vendor's Integration with provisioning Engine. |  | Optional: \{\} <br /> |
+| `provisioned` _[ProvisionedCredential](#provisionedcredential)_ | provisioned is a credential the engine mints for the seat's account at a<br />vendor, under that vendor's Integration. |  | Optional: \{\} <br /> |
 
 
 #### SeatEnvVar

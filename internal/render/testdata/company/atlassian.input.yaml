@@ -59,7 +59,6 @@ metadata:
 spec:
   companyRef:
     name: helix
-  provisioning: Engine
   atlassian:
     orgID: 4f3e2d1c-0b9a-8f7e-6d5c-4b3a2f1e0d9c
     apiKeySecretRef:
