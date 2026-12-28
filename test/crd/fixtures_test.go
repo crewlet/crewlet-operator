@@ -59,7 +59,7 @@ const (
 	envOpenAIKey    = "OPENAI_API_KEY"
 	envProxy        = "HTTPS_PROXY"
 	envBaseURL      = "ANTHROPIC_BASE_URL"
-	envGitHubToken  = "GITHUB_TOKEN"
+	envGitHubToken  = "GITHUB_TOKEN" //nolint:gosec // G101: a variable's name, which holds no credential.
 )
 
 // kimiModel is a model Kimi Code serves on a metered key.
