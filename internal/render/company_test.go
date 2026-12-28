@@ -76,7 +76,6 @@ func companyCases() []companyCase {
 		{name: caseAdMob, advisories: with(nil, role0)},
 		{name: caseAdSense, advisories: with(nil, role0)},
 		{name: caseGoogleSignIn, advisories: with(nil, role0)},
-		{name: caseAppStoreConnect, advisories: with(nil, role0)},
 		{name: caseAppleAds, advisories: with(nil, role0)},
 		{name: caseMetaAds, advisories: with(nil, role0)},
 		{name: caseGoogleAds, advisories: with(nil, role0)},

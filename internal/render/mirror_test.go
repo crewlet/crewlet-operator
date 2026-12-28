@@ -1152,17 +1152,12 @@ const (
 	// adSenseGo states how many accounts an AdSense block lists and what an
 	// enabled block needs; its publisher ID shape and check are in adMobGo.
 	adSenseGo = "internal/config/adsense.go"
-	// appStoreConnectRead is crewlet's App Store Connect integration, read on
-	// crewlet's main at 23fac08c10, the merge of crewlet/crewlet#1794 that adds
-	// it: the app_store_connect block and seat lane, whose agents must name apps.
-	// It joins the lanes and no seat credential kind, since the engine seals each
-	// agent's own key. Its seat levels are every growth lane's, and the shapes
-	// the API's patterns copy are compiled at first use, in appStoreConnectGo and
-	// growthGo.
-	appStoreConnectRead = "v0.1.1-0.20261121190018-23fac08c105f"
-	appStoreConnectGo   = "internal/config/appstoreconnect.go"
-	growthGo            = "internal/config/growth.go"
-	growthClassGo       = "internal/growth/class.go"
+	// growthRead is crewlet's growth framework, read on crewlet's main at
+	// 23fac08c10: the levels every growth lane's seat holds and the shape of a
+	// connection's id, which the API's patterns copy.
+	growthRead    = "v0.1.1-0.20261121190018-23fac08c105f"
+	growthGo      = "internal/config/growth.go"
+	growthClassGo = "internal/growth/class.go"
 	// appleAdsRead is crewlet's Apple Ads integration, read on crewlet's main at
 	// a9860da817, the merge that lands it (crewlet/crewlet#1821) beside the Meta
 	// Ads, Google Analytics and AdMob lanes: the apple_ads block and seat lane,
@@ -1369,6 +1364,9 @@ const (
 	// Cloudflare, DigitalOcean and Scaleway too, and scopeRequiredLanes
 	// Scaleway, each an installed module since.
 	noScalewayRead = "v0.1.1-0.20261227195042-fd688749d7d1"
+	// noAppStoreConnectRead is where Lanes loses App Store Connect too, an
+	// installed module since. No tool server read its credential.
+	noAppStoreConnectRead = "v0.1.1-0.20261228000335-8e3d08be9a15"
 	// fleetStampsRead is crewlet/crewlet#2519's head, where the tool bridge's
 	// Build and BuildOtelReceiver each take the fleet's clock their tokens are
 	// minted and judged by (crewlet's internal/fleettime): it changes no
@@ -5289,12 +5287,12 @@ var mirrored = []mirror{
 		file: "internal/seataccess/seataccess.go", name: "Lanes",
 		against: []string{renderCompanyGo, seatTypesGo},
 		decides: "a seat holds per-seat access on the lanes slack, jira, confluence, github, gitlab, " +
-			"aws, google_cloud, ssh, meta_ads, app_store_connect, " +
+			"aws, google_cloud, ssh, meta_ads, " +
 			"apple_ads, google_analytics, admob, adsense, google_ads and google_play, with search_console, " +
 			"Search Console's sibling lane; no Seat " +
 			"renders an ssh block, as v1alpha1 does not offer the SSH integration",
-		digest: "b7bff67f971648b1c6956c82608eb5ab99b81c750115780beb08693dedf1cc7c",
-		read:   noScalewayRead,
+		digest: "972d848b1ac05d9c7996cb807f16235f7c3b3d73c9c8cb5d915ef5704de104c4",
+		read:   noAppStoreConnectRead,
 	},
 	{
 		file: toolBindingGo, name: "SeatCredentialKinds",
@@ -5717,11 +5715,11 @@ var mirrored = []mirror{
 	{
 		file: growthClassGo, name: "Levels",
 		against: seatAccess,
-		decides: "a seat's Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, App Store " +
-			"Connect, Apple Ads and Meta Ads levels, as every growth lane's, are read, operate or administer, least " +
+		decides: "a seat's Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, Apple Ads " +
+			"and Meta Ads levels, as every growth lane's, are read, operate or administer, least " +
 			"access first, an unset level reading as read",
 		digest: "9c0f26af7e67910583617fe4862cbb1d45a00c69fcecba10f9e0c55bd08a5709",
-		read:   appStoreConnectRead,
+		read:   growthRead,
 	},
 	{
 		// THE GROWTH LANES' SCOPE RULE, which scopeRequiredLanes does not
@@ -5729,11 +5727,11 @@ var mirrored = []mirror{
 		file: roleAccessGo, name: "SeatScopeRequired",
 		against: []string{seatTypesGo, integrationsMd},
 		decides: "a seat on at google_analytics, google_ads, search_console, google_play, admob, adsense, " +
-			"app_store_connect, apple_ads or meta_ads, as at every growth lane, must name at least one property, " +
+			"apple_ads or meta_ads, as at every growth lane, must name at least one property, " +
 			"customer, site, app, account or ad account, which the GoogleAnalyticsSeatIntegration properties, the " +
 			"GoogleAdsSeatIntegration customers, the SearchConsoleSeatIntegration sites, the " +
 			"GooglePlaySeatIntegration apps, the AdMobSeatIntegration and AdSenseSeatIntegration accounts, the " +
-			"AppStoreConnectSeatIntegration apps and the AppleAdsSeatIntegration and MetaAdsSeatIntegration " +
+			"AppleAdsSeatIntegration and MetaAdsSeatIntegration " +
 			"adAccounts rules require",
 		digest: "b0705867f921373d8b8762698b06b8705ce89f498e827d8a540e9d3bf94be732",
 		read:   googleAnalyticsRead,
@@ -5741,40 +5739,20 @@ var mirrored = []mirror{
 	{
 		file: growthClassGo, name: "LevelOf",
 		against: seatAccess,
-		decides: "a seat's App Store Connect, Apple Ads or Meta Ads block that names no level reads as read",
+		decides: "a seat's Apple Ads or Meta Ads block that names no level reads as read",
 		digest:  "1fe2a76a61feb6c7a06450d6f0084cd85597336ab38a61c8312c244fa5e61a9f",
-		read:    appStoreConnectRead,
+		read:    growthRead,
 	},
+
 	{
 		// THE SHAPES THE API'S PATTERNS COPY, each a value the engine
 		// refuses otherwise: an Integration or a Seat the API admits outside
 		// one would be held with EngineRefuses rather than refused on write.
-		file: appStoreConnectGo, name: "ascDigits",
-		against: []string{seatTypesGo, integrationsMd},
-		decides: "a seat's Apple app ID is 1 to 20 digits",
-		digest:  "23137f39c6e5a4af6a02620611a84c2451dd04f197e62776ad2d4d0098c852d8",
-		read:    releaseTrainRead,
-	},
-	{
-		file: appStoreConnectGo, name: "AppStoreConnectAppPattern",
-		against: []string{seatTypesGo, integrationsMd},
-		decides: "a seat's Apple app ID's pattern is 1 to 20 digits, which ascDigits compiles",
-		digest:  "8a64e8bf0135df0f265981388a830c6e00945f7f0daecd041009c36783677160",
-		read:    releaseTrainRead,
-	},
-	{
-		file: appStoreConnectGo, name: "ascUUID",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "a team's issuer ID is a UUID, its hexadecimal digits in either case",
-		digest:  "6cc2f1cde26a351d4ceb0f413c50dcbcd384e03526d724c9418a7a4e8f523033",
-		read:    appStoreConnectRead,
-	},
-	{
 		file: growthGo, name: "growthConnectionID",
 		against: []string{integrationTypesGo, integrationsMd},
 		decides: "a connection's id is 1 to 32 lowercase letters, digits and hyphens, starting with a letter",
 		digest:  "e81a2b91a63a0fc0e1c5b611c856ce83568308c6eca932435a1b1c2be90efb5a",
-		read:    appStoreConnectRead,
+		read:    growthRead,
 	},
 	{
 		file: appleAdsGo, name: "aaDigits",
