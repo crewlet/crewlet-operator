@@ -1,10 +1,11 @@
 # A company that added three modules as files (testdata/modules), which the
 # engine checks without a registry: one connected twice for two accounts at the
 # same app, the second under a name of its own, one that gives its agents
-# permissions one by one, and one connected to nothing. The first one's product
-# is connected at both accounts. The on-call agent works on every account and
-# with the product at the first, and holds a credential of its own there, which
-# the document never holds; the reporter's part is off.
+# permissions one by one and may spend, up to the caps of two budgets, and one
+# connected to nothing. The first one's product is connected at both accounts.
+# The on-call agent works on every account and with the product at the first,
+# and holds a credential of its own there, which the document never holds; the
+# reporter's part is off.
 apiVersion: crewlet.ai/v1alpha1
 kind: Company
 metadata:
@@ -87,6 +88,13 @@ spec:
     settings:
       - name: site
         text: orbit
+    spend:
+      accounts:
+        - account: teams/platform.nights
+          currency: EUR
+          perChange: "50.00"
+          daily: "200"
+        - account: teams/payments
 ---
 apiVersion: crewlet.ai/v1alpha1
 kind: Integration

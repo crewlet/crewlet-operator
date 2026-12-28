@@ -2958,8 +2958,9 @@ _Appears in:_
 
 
 
-GrowthSpend is a spending growth integration's caps, per ad account. It
-maps onto Crewlet's spend block of the integration.
+GrowthSpend is the caps of an integration that spends, a module's or one of
+the growth integrations', per account. It maps onto Crewlet's spend block of
+the integration.
 
 _Validation:_
 - MinProperties: 1
@@ -2968,17 +2969,18 @@ _Appears in:_
 - [AppleAdsIntegration](#appleadsintegration)
 - [GoogleAdsIntegration](#googleadsintegration)
 - [MetaAdsIntegration](#metaadsintegration)
+- [ModuleIntegration](#moduleintegration)
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `accounts` _[GrowthSpendCap](#growthspendcap) array_ | accounts are the caps of each ad account agents may ask to spend on.<br />Crewlet's `accounts`. |  | MaxItems: 200 <br />Optional: \{\} <br /> |
+| `accounts` _[GrowthSpendCap](#growthspendcap) array_ | accounts are the caps of each account agents may ask to spend on.<br />Crewlet's `accounts`. |  | MaxItems: 200 <br />Optional: \{\} <br /> |
 
 
 #### GrowthSpendCap
 
 
 
-GrowthSpendCap is one ad account's two spending caps, each a decimal amount
+GrowthSpendCap is one account's two spending caps, each a decimal amount
 in the account's own currency. It maps onto one entry of Crewlet's
 spend.accounts. An account without both caps refuses every spend call;
 reads, operate calls and pausing still work. Crewlet refuses a perChange
@@ -2992,7 +2994,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `account` _string_ | account is the ad account's ID, as the vendor writes it. Crewlet's<br />`account`. |  | MaxLength: 64 <br />MinLength: 1 <br />Pattern: `^[0-9A-Za-z_-]+$` <br />Required: \{\} <br /> |
+| `account` _string_ | account names the account by its ID, as the vendor writes it. Crewlet's<br />`account`. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^[0-9A-Za-z][0-9A-Za-z_.:/-]*$` <br />Required: \{\} <br /> |
 | `currency` _string_ | currency is the account's currency as an ISO 4217 code, such as EUR.<br />It must equal the account's own currency, which the engine reads<br />live, or every spend call on the account is refused. Crewlet's<br />`currency`. |  | MaxLength: 3 <br />MinLength: 3 <br />Pattern: `^[A-Z]\{3\}$` <br />Optional: \{\} <br /> |
 | `perChange` _string_ | perChange is the most one approved change may add to the account's<br />daily capacity, such as 50.00. Crewlet's `per_change`. |  | MaxLength: 19 <br />MinLength: 1 <br />Pattern: `^[0-9]\{1,12\}(\.[0-9]\{1,6\})?$` <br />Optional: \{\} <br /> |
 | `daily` _string_ | daily is the ceiling on the account's daily capacity after any<br />approved change, such as 200.00. It limits the budgets agents may<br />set, not what the vendor delivers on one day. Crewlet's `daily`. |  | MaxLength: 19 <br />MinLength: 1 <br />Pattern: `^[0-9]\{1,12\}(\.[0-9]\{1,6\})?$` <br />Optional: \{\} <br /> |
@@ -4468,6 +4470,7 @@ _Appears in:_
 | `connection` _string_ | connection is what the company calls this connection. Unset is the<br />product's name, and the module's own without one. A second account at<br />the same app is a second Integration with a connection of its own.<br />Seats name it under spec.integrations.modules, its events arrive at<br />/webhooks/<connection>, and its tools are called <connection>_<tool>. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Optional: \{\} <br /> |
 | `settings` _[ModuleSetting](#modulesetting) array_ | settings are the answers to the module's form. One that is still<br />missing is no fault: some apps show their key only once they have the<br />connection's address. |  | MaxItems: 64 <br />Optional: \{\} <br /> |
 | `approverRefs` _[LocalObjectReference](#localobjectreference) array_ | approverRefs name the Human Seats asked first about a call the module<br />holds for an administrator's yes. Only an administrator answers one;<br />unset asks every administrator. Crewlet's `approvers`. |  | MaxItems: 32 <br />Optional: \{\} <br /> |
+| `spend` _[GrowthSpend](#growthspend)_ | spend caps what the module's agents may ask to spend on each account<br />at its app, in the account's own currency. An account without both caps<br />refuses every spend call, while reading and pausing go on. The engine's<br />dry run refuses caps for a module with no tool that spends. Crewlet's<br />`spend`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 
 
 #### ModulePermission

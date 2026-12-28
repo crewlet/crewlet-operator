@@ -144,6 +144,14 @@ type ModuleIntegration struct {
 	// +listMapKey=name
 	// +kubebuilder:validation:MaxItems=32
 	ApproverRefs []LocalObjectReference `json:"approverRefs,omitempty"`
+
+	// spend caps what the module's agents may ask to spend on each account
+	// at its app, in the account's own currency. An account without both caps
+	// refuses every spend call, while reading and pausing go on. The engine's
+	// dry run refuses caps for a module with no tool that spends. Crewlet's
+	// `spend`.
+	// +optional
+	Spend GrowthSpend `json:"spend,omitzero"`
 }
 
 // ModulePermissionLevel is how much of one of an app's permissions a seat

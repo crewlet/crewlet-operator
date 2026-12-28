@@ -405,11 +405,11 @@ spec:
                     properties:
                       accounts:
                         description: |-
-                          accounts are the caps of each ad account agents may ask to spend on.
+                          accounts are the caps of each account agents may ask to spend on.
                           Crewlet's `accounts`.
                         items:
                           description: |-
-                            GrowthSpendCap is one ad account's two spending caps, each a decimal amount
+                            GrowthSpendCap is one account's two spending caps, each a decimal amount
                             in the account's own currency. It maps onto one entry of Crewlet's
                             spend.accounts. An account without both caps refuses every spend call;
                             reads, operate calls and pausing still work. Crewlet refuses a perChange
@@ -418,11 +418,11 @@ spec:
                           properties:
                             account:
                               description: |-
-                                account is the ad account's ID, as the vendor writes it. Crewlet's
+                                account names the account by its ID, as the vendor writes it. Crewlet's
                                 `account`.
-                              maxLength: 64
+                              maxLength: 128
                               minLength: 1
-                              pattern: ^[0-9A-Za-z_-]+$
+                              pattern: ^[0-9A-Za-z][0-9A-Za-z_.:/-]*$
                               type: string
                             currency:
                               description: |-
@@ -1106,11 +1106,11 @@ spec:
                     properties:
                       accounts:
                         description: |-
-                          accounts are the caps of each ad account agents may ask to spend on.
+                          accounts are the caps of each account agents may ask to spend on.
                           Crewlet's `accounts`.
                         items:
                           description: |-
-                            GrowthSpendCap is one ad account's two spending caps, each a decimal amount
+                            GrowthSpendCap is one account's two spending caps, each a decimal amount
                             in the account's own currency. It maps onto one entry of Crewlet's
                             spend.accounts. An account without both caps refuses every spend call;
                             reads, operate calls and pausing still work. Crewlet refuses a perChange
@@ -1119,11 +1119,11 @@ spec:
                           properties:
                             account:
                               description: |-
-                                account is the ad account's ID, as the vendor writes it. Crewlet's
+                                account names the account by its ID, as the vendor writes it. Crewlet's
                                 `account`.
-                              maxLength: 64
+                              maxLength: 128
                               minLength: 1
-                              pattern: ^[0-9A-Za-z_-]+$
+                              pattern: ^[0-9A-Za-z][0-9A-Za-z_.:/-]*$
                               type: string
                             currency:
                               description: |-
@@ -1821,11 +1821,11 @@ spec:
                     properties:
                       accounts:
                         description: |-
-                          accounts are the caps of each ad account agents may ask to spend on.
+                          accounts are the caps of each account agents may ask to spend on.
                           Crewlet's `accounts`.
                         items:
                           description: |-
-                            GrowthSpendCap is one ad account's two spending caps, each a decimal amount
+                            GrowthSpendCap is one account's two spending caps, each a decimal amount
                             in the account's own currency. It maps onto one entry of Crewlet's
                             spend.accounts. An account without both caps refuses every spend call;
                             reads, operate calls and pausing still work. Crewlet refuses a perChange
@@ -1834,11 +1834,11 @@ spec:
                           properties:
                             account:
                               description: |-
-                                account is the ad account's ID, as the vendor writes it. Crewlet's
+                                account names the account by its ID, as the vendor writes it. Crewlet's
                                 `account`.
-                              maxLength: 64
+                              maxLength: 128
                               minLength: 1
-                              pattern: ^[0-9A-Za-z_-]+$
+                              pattern: ^[0-9A-Za-z][0-9A-Za-z_.:/-]*$
                               type: string
                             currency:
                               description: |-
@@ -2046,6 +2046,72 @@ spec:
                     x-kubernetes-list-map-keys:
                     - name
                     x-kubernetes-list-type: map
+                  spend:
+                    description: |-
+                      spend caps what the module's agents may ask to spend on each account
+                      at its app, in the account's own currency. An account without both caps
+                      refuses every spend call, while reading and pausing go on. The engine's
+                      dry run refuses caps for a module with no tool that spends. Crewlet's
+                      `spend`.
+                    minProperties: 1
+                    properties:
+                      accounts:
+                        description: |-
+                          accounts are the caps of each account agents may ask to spend on.
+                          Crewlet's `accounts`.
+                        items:
+                          description: |-
+                            GrowthSpendCap is one account's two spending caps, each a decimal amount
+                            in the account's own currency. It maps onto one entry of Crewlet's
+                            spend.accounts. An account without both caps refuses every spend call;
+                            reads, operate calls and pausing still work. Crewlet refuses a perChange
+                            above daily, which the engine's dry run reports as Invalid on the
+                            Integration.
+                          properties:
+                            account:
+                              description: |-
+                                account names the account by its ID, as the vendor writes it. Crewlet's
+                                `account`.
+                              maxLength: 128
+                              minLength: 1
+                              pattern: ^[0-9A-Za-z][0-9A-Za-z_.:/-]*$
+                              type: string
+                            currency:
+                              description: |-
+                                currency is the account's currency as an ISO 4217 code, such as EUR.
+                                It must equal the account's own currency, which the engine reads
+                                live, or every spend call on the account is refused. Crewlet's
+                                `currency`.
+                              maxLength: 3
+                              minLength: 3
+                              pattern: ^[A-Z]{3}$
+                              type: string
+                            daily:
+                              description: |-
+                                daily is the ceiling on the account's daily capacity after any
+                                approved change, such as 200.00. It limits the budgets agents may
+                                set, not what the vendor delivers on one day. Crewlet's `daily`.
+                              maxLength: 19
+                              minLength: 1
+                              pattern: ^[0-9]{1,12}(\.[0-9]{1,6})?$
+                              type: string
+                            perChange:
+                              description: |-
+                                perChange is the most one approved change may add to the account's
+                                daily capacity, such as 50.00. Crewlet's `per_change`.
+                              maxLength: 19
+                              minLength: 1
+                              pattern: ^[0-9]{1,12}(\.[0-9]{1,6})?$
+                              type: string
+                          required:
+                          - account
+                          type: object
+                        maxItems: 200
+                        type: array
+                        x-kubernetes-list-map-keys:
+                        - account
+                        x-kubernetes-list-type: map
+                    type: object
                 required:
                 - name
                 type: object

@@ -690,19 +690,19 @@ type AdSenseIntegration struct {
 	ApproverRefs []LocalObjectReference `json:"approverRefs,omitempty"`
 }
 
-// GrowthSpendCap is one ad account's two spending caps, each a decimal amount
+// GrowthSpendCap is one account's two spending caps, each a decimal amount
 // in the account's own currency. It maps onto one entry of Crewlet's
 // spend.accounts. An account without both caps refuses every spend call;
 // reads, operate calls and pausing still work. Crewlet refuses a perChange
 // above daily, which the engine's dry run reports as Invalid on the
 // Integration.
 type GrowthSpendCap struct {
-	// account is the ad account's ID, as the vendor writes it. Crewlet's
+	// account names the account by its ID, as the vendor writes it. Crewlet's
 	// `account`.
 	// +required
 	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=64
-	// +kubebuilder:validation:Pattern=`^[0-9A-Za-z_-]+$`
+	// +kubebuilder:validation:MaxLength=128
+	// +kubebuilder:validation:Pattern=`^[0-9A-Za-z][0-9A-Za-z_.:/-]*$`
 	Account string `json:"account,omitempty"`
 
 	// currency is the account's currency as an ISO 4217 code, such as EUR.
@@ -733,11 +733,12 @@ type GrowthSpendCap struct {
 	Daily string `json:"daily,omitempty"`
 }
 
-// GrowthSpend is a spending growth integration's caps, per ad account. It
-// maps onto Crewlet's spend block of the integration.
+// GrowthSpend is the caps of an integration that spends, a module's or one of
+// the growth integrations', per account. It maps onto Crewlet's spend block of
+// the integration.
 // +kubebuilder:validation:MinProperties=1
 type GrowthSpend struct {
-	// accounts are the caps of each ad account agents may ask to spend on.
+	// accounts are the caps of each account agents may ask to spend on.
 	// Crewlet's `accounts`.
 	// +optional
 	// +listType=map

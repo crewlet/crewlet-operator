@@ -1548,6 +1548,26 @@ Such a connection is called after the product, and Seats name it like any
 other. It rests on the connection with the module's own name; `module.base`
 names another one, where the module is connected twice.
 
+Some modules have tools that spend money, such as one that raises a campaign's
+budget. The module's Integration caps that for each account at its app:
+
+```yaml
+  module:
+    name: campaigns
+    approverRefs:
+      - name: jane
+    spend:
+      accounts:
+        - {account: act_1112223333, currency: EUR, perChange: "50.00", daily: "200.00"}
+```
+
+One call may add at most `perChange` to what the account can spend in a day, and
+may leave it at most `daily`, both in the account's own currency. Where
+`currency` is set, it has to be that one. An account without both caps refuses
+every call that spends, while reading and pausing go on. A call within the caps
+still waits for an administrator, and `approverRefs` names the people asked
+first.
+
 A Seat's `secretKeyRef` is what that agent alone signs in with. It is never in
 the company document: once the engine runs the revision that connects the agent,
 the operator hands the value over, and the engine asks the app whose it is

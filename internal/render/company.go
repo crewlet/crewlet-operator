@@ -1174,8 +1174,8 @@ func (r *renderer) growthApprovers(in *v1alpha1.Integration, field string, refs 
 	return out
 }
 
-// growthSpend renders a growth Integration's spend block, or nil where it
-// caps no account, so the block writes none.
+// growthSpend renders an Integration's spend block, or nil where it caps no
+// account, so the block writes none.
 func growthSpend(s v1alpha1.GrowthSpend) *growthSpendDoc {
 	if len(s.Accounts) == 0 {
 		return nil
