@@ -5249,7 +5249,7 @@ var mirrored = []mirror{
 		against: []string{renderCompanyGo, seatTypesGo},
 		decides: "a seat holds per-seat access on the lanes jira, confluence, " +
 			"google_cloud, ssh and meta_ads; no Seat renders an ssh block, as v1alpha1 does not offer the SSH integration",
-		digest: "",
+		digest: "ea3d83bfa5084eee81a5bef001e1e61cbe46feafd5581dba50165f211a97a6d9",
 		read:   noGooglePlayRead,
 	},
 	{
