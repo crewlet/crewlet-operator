@@ -46,9 +46,8 @@ spec:
   everything else on the pod. It is in Linux since 5.13, where the node's system
   switches it on; Google's own system for nodes does only since December 2026
   (build 133-19999-372-9), and the default version of every GKE channel was older
-  than that when this was written. The engine raises an alarm that names each node
-  without it. Keep the data pods on nodes that have it with
-  `podTemplate.spec.nodeSelector`.
+  than that when this was written. On a node without it the engine opens no email.
+  Keep the data pods on nodes that have it with `podTemplate.spec.nodeSelector`.
 - **A network plugin that enforces NetworkPolicy**, port ranges included. The
   agents' pods lose port 25 by a rule that names every other port. A plugin that
   can't read a range takes its first port alone, so the agents' pods reach nearly
