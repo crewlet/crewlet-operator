@@ -47,12 +47,14 @@ func unitType(t v1alpha1.UnitType) string {
 // crewletNone is how Crewlet spells the absence of a backend.
 const crewletNone = "none"
 
-func trackerBackend(b v1alpha1.TrackerBackend) string {
-	switch b {
+func trackerBackend(t v1alpha1.TrackerSettings) string {
+	switch t.Backend {
 	case v1alpha1.TrackerWorklet:
 		return "worklet"
 	case v1alpha1.TrackerJira:
 		return "jira"
+	case v1alpha1.TrackerModule:
+		return t.Connection
 	case v1alpha1.TrackerNone:
 		return crewletNone
 	}

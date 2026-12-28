@@ -1,11 +1,11 @@
-# A company that added three modules as files (testdata/modules), which the
+# A company that added four modules as files (testdata/modules), which the
 # engine checks without a registry: one connected twice for two accounts at the
 # same app, the second under a name of its own, one that gives its agents
 # permissions one by one and may spend, up to the caps of two budgets, and one
 # connected to nothing. The first one's product is connected at both accounts.
 # The on-call agent works on every account and with the product at the first,
 # and holds a credential of its own there, which the document never holds; the
-# reporter's part is off.
+# reporter's part is off. One more keeps the company's work: it is its tracker.
 apiVersion: crewlet.ai/v1alpha1
 kind: Company
 metadata:
@@ -13,6 +13,9 @@ metadata:
 spec:
   engineClassName: basic
   companyName: Orbit
+  tracker:
+    backend: Module
+    connection: board
   modules:
     - name: pager
       version: 2.1.0
@@ -23,6 +26,9 @@ spec:
     - name: rota
       version: 1.4.0
       digest: sha256:4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d
+    - name: board
+      version: 1.2.0
+      digest: sha256:7d6e5f4a3b2c19087d6e5f4a3b2c19087d6e5f4a3b2c19087d6e5f4a3b2c1908
 ---
 apiVersion: crewlet.ai/v1alpha1
 kind: LLMProvider
@@ -95,6 +101,19 @@ spec:
           perChange: "50.00"
           daily: "200"
         - account: teams/payments
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Integration
+metadata:
+  name: board
+spec:
+  companyRef:
+    name: orbit
+  module:
+    name: board
+    settings:
+      - name: workspace
+        text: orbit
 ---
 apiVersion: crewlet.ai/v1alpha1
 kind: Integration
