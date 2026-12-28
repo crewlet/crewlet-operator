@@ -30,12 +30,12 @@ const (
 	testUID       = types.UID("3f2a9c1e-6b1d-4e7a-9a52-0c8d5f1e2b47")
 )
 
-// caseSlack is the company case whose people talk on Slack, and caseMinimal
-// the one that connects nothing, which the contract tests start from for a
-// company on a vendor's chat and one on Chatlet.
+// caseChatModule is the company case whose people talk on a module's chat, and
+// caseMinimal the one that connects nothing, which the contract tests start
+// from for a company on a vendor's chat and one on Chatlet.
 const (
-	caseSlack   = "slack"
-	caseMinimal = "minimal"
+	caseChatModule = "chat-module"
+	caseMinimal    = "minimal"
 )
 
 // The names of the Nimbus sample objects the tests break and look up.
@@ -46,18 +46,17 @@ const (
 	seatJane        = "jane"
 	unitEngineering = "engineering"
 	unitPlatform    = "platform"
-	// sampleGitHub names both the GitHub MCPServer and the GitHub
-	// Integration.
+	// sampleGitHub names the GitHub MCPServer, a per-seat server a sandbox
+	// lists.
 	sampleGitHub = "github"
+	// sampleCloud names the Google Cloud Integration.
+	sampleCloud = "google-cloud"
 	// sampleLinear names the Linear MCPServer, a per-seat server of an
 	// integration the engine manages no account on, which a seat and a
 	// unit give credentials of their own; and sampleSetting a header that
 	// is no credential, which one may give it as a literal value.
 	sampleLinear  = "linear"
 	sampleSetting = "X-Client-Name"
-	// sampleGitLab names both the GitLab MCPServer and the GitLab
-	// Integration.
-	sampleGitLab = "gitlab"
 	// samplePlatformProvider is the class's platform model provider, which
 	// the seat ana's review chain names.
 	samplePlatformProvider = "platform-claude"
@@ -68,6 +67,10 @@ const (
 
 // caseSeatPools is the company case that places seats in every kind of pool.
 const caseSeatPools = "seat-pools"
+
+// caseSecretPositions is the company case that fills every credential
+// position.
+const caseSecretPositions = "secret-positions"
 
 // caseOptionalKeys is the company case whose blocks list keys that may go
 // without their value.
@@ -84,14 +87,6 @@ const (
 	lenaAtlassianCloudID = "557058:0d3b7c6e-2a41-4c8f-9e1d-5b6a7c8d9e0f"
 )
 
-// caseAppStoreConnect is the App Store Connect case, and the name of the
-// Integration the engine case gives the sample company.
-const caseAppStoreConnect = "app-store-connect"
-
-// caseAppleAds is the Apple Ads case, and the name of the Integration the
-// engine case gives the sample company.
-const caseAppleAds = "apple-ads"
-
 // caseMetaAds is the Meta Ads case, and the name of the Integration the
 // engine case gives the sample company.
 const caseMetaAds = "meta-ads"
@@ -99,6 +94,14 @@ const caseMetaAds = "meta-ads"
 // secondApproverAt is where the engine refuses a growth block's second
 // approver.
 const secondApproverAt = "approvers[1]"
+
+// The keys of a growth block's approvers, a seat's level and an OAuth client's
+// ID.
+const (
+	keyApprovers     = "approvers"
+	keyLevel         = "level"
+	keyOAuthClientID = "client_id"
+)
 
 // openRouter names the Secret, and the key in it, that hold an OpenRouter
 // key.
@@ -226,4 +229,28 @@ func golden(t *testing.T, file string, got []byte) {
 	if !bytes.Equal(got, want) {
 		t.Errorf("the render differs from %s; if the change is intended, run go test ./internal/render -update and review the diff.\n--- got\n%s", file, got)
 	}
+}
+
+// The keys of a growth block in the company document.
+const (
+	keyEnabled    = "enabled"
+	keyProperties = "properties"
+)
+
+// growthApproverSays is what the engine says of a growth product's approver
+// that is no person's seat.
+const growthApproverSays = "is not a person's seat"
+
+// renderTree is the document in renders, decoded.
+func renderTree(t *testing.T, in *Input) map[string]any {
+	t.Helper()
+	doc, err := Company(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tree map[string]any
+	if err := yaml.Unmarshal(doc.YAML, &tree); err != nil {
+		t.Fatal(err)
+	}
+	return tree
 }

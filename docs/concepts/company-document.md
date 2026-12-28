@@ -41,7 +41,7 @@ handle, and model providers and tool servers by name.
 | `EngineClass` | `providers.llm.<name>` for each of its `platformLLMProviders`, when the Company sets `spec.llm.usePlatformProviders`; its `state_dir` is `/var/lib/crewlet/llm-harness-platform/<name>`, on the data volume |
 | `LLMProvider` | `providers.llm.<metadata.name>`; its `state_dir` is `/var/lib/crewlet/llm-harness/<loginName>`, on the data volume |
 | `MCPServer` | one entry of `mcp_servers`, named by its `metadata.name` |
-| `Integration` | one of `integrations.slack`, `github`, `gitlab`, `jira`, `confluence`, `aws`, `google_cloud`, `google_analytics`, `google_ads`, `search_console`, `google_play`, `admob`, `adsense` and `atlassian`, or a module's connection, by its name; a Seat it names (Google Analytics', Google Ads', Search Console's, Google Play's, AdMob's and AdSense's `approverRefs`) by the seat's handle |
+| `Integration` | one of `integrations.jira`, `confluence`, `google_cloud`, `google_play` and `atlassian`, or a module's connection, by its name; a Seat it names (Google Play's `approverRefs`) by the seat's handle |
 | `Unit` | one entry of `units`, or of its parent's `children` |
 | `Seat` | one entry of its Unit's `roles`, or of the top-level `roles` when it has no Unit; its `spec.integrations` are the role's `integrations`, one block per vendor or connected module, each with its `enabled`, and without the credentials it gives a module, which the operator hands to the engine apart |
 | `Schedule` | one entry of the `schedules` of the Seat's role or the Unit it targets, named by its `metadata.name` |
@@ -167,9 +167,7 @@ and a cache of them on its volume, and no pod the operator runs has either:
 a document that set the block would declare repositories nothing can clone
 or push. The tier a seat's role caps its work on Gitlet at (Crewlet's
 `code.access`) belongs to Gitlet, so no Seat field states one and the render
-writes none. A seat's access on GitHub is its
-`spec.integrations.github.permissions`, the permissions its GitHub App is
-registered with.
+writes none.
 
 ### Email
 
@@ -343,17 +341,17 @@ last one is refused with `insufficient storage resources available`. A fresh
 node reserves what it keeps on the stream when it starts, and refuses to boot
 on a stream that cannot hold it
 ([the minimum room for a fresh node](https://github.com/crewlet/crewlet/blob/main/docs/guides/deployment.md#the-minimum-room-for-a-fresh-node)):
-the ceilings of its thirteen state logs, 8388608000 bytes at their smallest
-(Gitlet's code log among them, which a node reserves whether or not the
-company hosts code), and, with the class's `objects.backend` `NATS` (the
-default), the object store's bucket beside them at a quarter of the stream,
-11184810666 bytes in all. So an EngineClass's `data.storage.size` is at
-least `14Gi`, whose three quarters is 10.5 GiB, or `11Gi` for a class that
-keeps its files in S3. That is the least that boots: the mailboxes and the
-coordination buckets grow into what is left. Nor does Crewlet start on more
-than 64 TiB, a guard against a unit mistake rather than a limit on the
-volume, so a volume larger than about 85 TiB gives the stream 64 TiB and
-leaves the rest to the store and its snapshots.
+the ceilings of its fourteen state logs, 8455716864 bytes at their smallest
+(Gitlet's code log and the agents' email log among them, which a node reserves
+whether or not the company hosts code or has email), and, with the class's
+`objects.backend` `NATS` (the default), the object store's bucket beside them
+at a quarter of the stream, 11274289151 bytes in all. So an EngineClass's
+`data.storage.size` is at least `14Gi`, whose three quarters is 10.5 GiB, or
+`11Gi` for a class that keeps its files in S3. That is the least that boots:
+the mailboxes and the coordination buckets grow into what is left. Nor does
+Crewlet start on more than 64 TiB, a guard against a unit mistake rather than a
+limit on the volume, so a volume larger than about 85 TiB gives the stream
+64 TiB and leaves the rest to the store and its snapshots.
 
 It holds the node's credentials as values: every key of the secret store's
 keyring, and
@@ -578,8 +576,8 @@ that holds the reference:
 | `Integration` | another Integration of the company, earlier by name, connects the same vendor, or gives a module the same connection name: a new one would displace the running one | `Conflict` | Harm |
 | `Integration`, `Seat` | a module's connection is named like one of the engine's own integrations, whose block it would be read as | `Conflict` | Harm |
 | `Integration`, `Seat` | a module setting's `seatRef` names a Seat that does not exist: the answer would go to whichever seat takes the name later | `RefNotFound` | Harm |
-| `Integration` | Google Analytics', Google Ads', Search Console's, Google Play's, AdMob's, AdSense's or a module's `approverRefs` names a Seat that does not exist, or an Agent seat: only a person is asked to approve an agent's held acts | `RefNotFound`, `AgentSeat` | Engine |
-| `Integration` | App Store Connect's, Apple Ads' or Meta Ads' `approverRefs` names a Seat that does not exist: Crewlet asks only a person's seat first, and the asks would go to whichever seat took the name as its handle later | `RefNotFound` | Engine |
+| `Integration` | Google Play's or a module's `approverRefs` names a Seat that does not exist, or an Agent seat: only a person is asked to approve an agent's held acts | `RefNotFound`, `AgentSeat` | Engine |
+| `Integration` | Meta Ads' `approverRefs` names a Seat that does not exist: Crewlet asks only a person's seat first, and the asks would go to whichever seat took the name as its handle later | `RefNotFound` | Engine |
 | `MCPServer` | `access.unitRefs`, `access.seatRefs` or `access.exceptSeatRefs` names a Unit or a Seat that does not exist, or a Human seat: Crewlet refuses a grant naming what its chart does not hold, which would reach whichever object takes the name later, and a person, who runs no tools | `RefNotFound`, `HumanSeat` | Engine |
 | `Schedule` | `target.seatRef` or `target.unitRef` names a Seat or Unit that does not exist: a schedule is written inside the entry of what runs it, so the document has no place for it | `RefNotFound` | Engine |
 | `Schedule` | `target.seatRef` names a Human seat | `HumanSeat` | Engine |
@@ -627,24 +625,22 @@ What the operator applies and reports instead holds nothing back, so that
 one object that cannot do its job does not hold the company's next
 revision:
 
-- A reference that names what is not there, which the engine applies and
-  only the object at fault suffers, reported as `ResolvedRefs=False` while
-  `Applied` is `True`: a Seat placed in a pool that is neither `data` nor
-  one of the Company's `spec.topology.seatPools` (`PoolNotFound`), which is
-  pinned to the label `crewlet.ai/undeclared-pool`, which no pod carries,
-  and so runs nowhere, or keeps running where it ran, until the Company
-  declares the pool and a revision placing it there is applied; it reports
-  `Ready=False`, `PoolNotFound` too while no pod holds it;
-  a Seat that names a provisioned credential while no Integration of the
-  company has `provisioning: Engine` (`NoProvisioner`), which goes without
-  the value until one does: its tool server that takes it is not started,
-  unless the MCPServer's `optionalKeys` lets it go without it, and its
-  executor runs and its chat app run without it; and a person's
-  `contact.atlassianAccount` that is no Atlassian account id, such as an
-  email address, while the company reaches Jira or Confluence on Atlassian
-  Cloud, which names a person by account id alone (`NotAnAccountID`): what
-  the person does there reaches nobody's seat, and an agent's mention of
-  them names nobody
+- A reference that names what is not there, which the engine applies and only
+  the object at fault suffers, reported as `ResolvedRefs=False` while `Applied`
+  is `True`: a Seat placed in a pool that is neither `data` nor one of the
+  Company's `spec.topology.seatPools` (`PoolNotFound`), which is pinned to the
+  label `crewlet.ai/undeclared-pool`, which no pod carries, and so runs nowhere,
+  or keeps running where it ran, until the Company declares the pool and a
+  revision placing it there is applied; it reports `Ready=False`, `PoolNotFound`
+  too while no pod holds it; a Seat that names a provisioned credential while
+  the company has no Integration of the vendor (`NoProvisioner`), which goes
+  without the value until it has: its tool server that takes it is not started,
+  unless the MCPServer's `optionalKeys` lets it go without it, and its executor
+  runs and its chat app run without it; and a person's
+  `contact.atlassianAccount` that is no Atlassian account id, such as an email
+  address, while the company reaches Jira or Confluence on Atlassian Cloud,
+  which names a person by account id alone (`NotAnAccountID`): what the person
+  does there reaches nobody's seat, and an agent's mention of them names nobody
   ([A person's accounts](../guides/integrations.md#a-persons-accounts)).
 - A value a tool server or a seat's executor run is started with, read from a Secret
   under a key the `optionalKeys` that governs it lists (the MCPServer's for

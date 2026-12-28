@@ -175,22 +175,7 @@ func fullAgent(s *v1.Seat) {
 	s.Spec.PauseReason = "Deploy freeze until the incident review"
 	s.Spec.StopRunning = new(true)
 	s.Spec.Integrations = v1.SeatIntegrations{
-		Slack: v1.SlackSeatIntegration{Enabled: new(true), CredentialsSecretRef: v1.SecretReference{Name: "ana-slack"}},
-		GitHub: v1.GitHubSeatIntegration{
-			Enabled: new(true),
-			Permissions: v1.GitHubPermissions{
-				Contents:     v1.GitHubPermissionRead,
-				Issues:       v1.GitHubPermissionWrite,
-				PullRequests: v1.GitHubPermissionWrite,
-			},
-			Repos: []string{"nimbus-hq/nimbuscore"},
-			App: v1.GitHubApp{
-				ID:                   1234567,
-				Slug:                 "nimbus-ana",
-				InstallationID:       89012345,
-				CredentialsSecretRef: v1.SecretReference{Name: "ana-github-app"},
-			},
-		},
+		Modules: []v1.ModuleSeatIntegration{{Connection: modulePager, Enabled: new(true)}},
 	}
 }
 
@@ -207,7 +192,7 @@ func TestSeatValidation(t *testing.T) {
 	asHuman := func(change func(*v1.Seat)) func(*v1.Seat) {
 		return func(s *v1.Seat) {
 			s.Spec.Kind = v1.SeatKindHuman
-			s.Spec.Contact = v1.SeatContact{GitHubLogin: "jane"}
+			s.Spec.Contact = v1.SeatContact{AtlassianAccount: "jane.doe"}
 			change(s)
 		}
 	}
@@ -241,14 +226,14 @@ func TestSeatValidation(t *testing.T) {
 		{name: "a human seat with contact is accepted", mutate: asHuman(nothing)},
 		{
 			// A person who works only through the dashboard has no chat
-			// account to name; on Slack Crewlet advises
-			// rather than refuses, and on Chatlet says nothing.
+			// account to name; on a module's chat Crewlet advises rather
+			// than refuses, and on Chatlet says nothing.
 			name:   "a human seat without contact is accepted",
 			mutate: func(s *v1.Seat) { s.Spec.Kind = v1.SeatKindHuman },
 		},
 		{
 			name:   "contact on an agent seat is refused",
-			mutate: func(s *v1.Seat) { s.Spec.Contact = v1.SeatContact{SlackUserID: "U0ANA"} },
+			mutate: func(s *v1.Seat) { s.Spec.Contact = v1.SeatContact{AtlassianAccount: "ana"} },
 			want:   msgAgentContact,
 		},
 		// A title is one line that is not blank, as Crewlet holds it.
@@ -291,10 +276,8 @@ func TestSeatValidation(t *testing.T) {
 			name: "a human seat with every contact account is accepted",
 			mutate: asHuman(func(s *v1.Seat) {
 				s.Spec.Contact = v1.SeatContact{
-					SlackUserID:      "U0FOUNDER",
 					AtlassianAccount: "557058:f58131cb-b67d-43c7-b30d-6b58d40bd077",
-					GitHubLogin:      "Jane-Founder",
-					GitLabUsername:   "Jane.Doe_2-x",
+					Accounts:         []v1.SeatModuleAccount{{Connection: modulePager, Account: "P-1042"}},
 				}
 			}),
 		},
@@ -317,21 +300,6 @@ func TestSeatValidation(t *testing.T) {
 				{Connection: modulePager, Account: "${JANE_PAGER}"},
 			}})),
 			want: "account may not hold ${",
-		},
-		{
-			name:   "a Slack member id in lowercase is refused",
-			mutate: asHuman(contactOnly(&v1.SeatContact{SlackUserID: "u0founder"})),
-			want:   msgSlackUserID,
-		},
-		{
-			name:   "a GitHub login with an underscore is refused",
-			mutate: asHuman(contactOnly(&v1.SeatContact{GitHubLogin: "jane_founder"})),
-			want:   msgGitHubLogin,
-		},
-		{
-			name:   "a GitHub login of 40 characters is refused",
-			mutate: asHuman(contactOnly(&v1.SeatContact{GitHubLogin: strings.Repeat("j", 40)})),
-			want:   "spec.contact.githubLogin: Too long",
 		},
 		{
 			name:   "an Atlassian Cloud account id of 24 hexadecimal digits is accepted",
@@ -374,38 +342,6 @@ func TestSeatValidation(t *testing.T) {
 			name:   "an Atlassian account of 256 characters is refused",
 			mutate: asHuman(contactOnly(&v1.SeatContact{AtlassianAccount: strings.Repeat("a", 256)})),
 			want:   "spec.contact.atlassianAccount: Too long",
-		},
-		{
-			name:   "a GitLab username of one character is accepted",
-			mutate: asHuman(contactOnly(&v1.SeatContact{GitLabUsername: "j"})),
-		},
-		{
-			name:   "a GitLab username starting with a dot is accepted",
-			mutate: asHuman(contactOnly(&v1.SeatContact{GitLabUsername: ".jane"})),
-		},
-		{
-			name:   "a GitLab username starting with a hyphen is refused",
-			mutate: asHuman(contactOnly(&v1.SeatContact{GitLabUsername: "-jane"})),
-			want:   msgGitLabUsername,
-		},
-		{
-			name:   "a GitLab username ending with a dot is refused",
-			mutate: asHuman(contactOnly(&v1.SeatContact{GitLabUsername: "jane."})),
-			want:   msgGitLabUsername,
-		},
-		{
-			name:   "a GitLab username written as a mention is refused",
-			mutate: asHuman(contactOnly(&v1.SeatContact{GitLabUsername: "@jane"})),
-			want:   msgGitLabUsername,
-		},
-		{
-			name:   "a GitLab username of 255 characters is accepted",
-			mutate: asHuman(contactOnly(&v1.SeatContact{GitLabUsername: strings.Repeat("j", 255)})),
-		},
-		{
-			name:   "a GitLab username of 256 characters is refused",
-			mutate: asHuman(contactOnly(&v1.SeatContact{GitLabUsername: strings.Repeat("j", 256)})),
-			want:   "spec.contact.gitlabUsername: Too long",
 		},
 		{
 			name:   "llm on a human seat is refused",
@@ -473,53 +409,7 @@ func TestSeatValidation(t *testing.T) {
 		{
 			name: "integrations on a human seat are refused",
 			mutate: asHuman(func(s *v1.Seat) {
-				s.Spec.Integrations.Slack = v1.SlackSeatIntegration{
-					Enabled: new(true), CredentialsSecretRef: v1.SecretReference{Name: "jane-slack"},
-				}
-			}),
-			want: msgHumanForbidden,
-		},
-		{
-			// A person signs in to Google Analytics as themselves: the engine
-			// gives a Human seat no growth identity.
-			name: "Google Analytics access on a human seat is refused",
-			mutate: asHuman(func(s *v1.Seat) {
-				s.Spec.Integrations.GoogleAnalytics = v1.GoogleAnalyticsSeatIntegration{
-					Enabled: new(true), Properties: []string{"123456789"},
-				}
-			}),
-			want: msgHumanForbidden,
-		},
-		{
-			// The engine holds an agent's AdMob access alone: a person signs
-			// in to AdMob as themselves.
-			name: "AdMob access on a human seat is refused",
-			mutate: asHuman(func(s *v1.Seat) {
-				s.Spec.Integrations.AdMob = v1.AdMobSeatIntegration{
-					Enabled: new(true), Accounts: []string{"pub-1234567890123456"},
-				}
-			}),
-			want: msgHumanForbidden,
-		},
-		{
-			// The engine holds an agent's AdSense access alone: a person signs
-			// in to AdSense as themselves.
-			name: "AdSense access on a human seat is refused",
-			mutate: asHuman(func(s *v1.Seat) {
-				s.Spec.Integrations.AdSense = v1.AdSenseSeatIntegration{
-					Enabled: new(true), Accounts: []string{"pub-1234567890123456"},
-				}
-			}),
-			want: msgHumanForbidden,
-		},
-		{
-			// A person signs in to Google Ads as themselves: the engine gives
-			// a Human seat no growth identity.
-			name: "Google Ads access on a human seat is refused",
-			mutate: asHuman(func(s *v1.Seat) {
-				s.Spec.Integrations.GoogleAds = v1.GoogleAdsSeatIntegration{
-					Enabled: new(true), Customers: []string{"1234567890"},
-				}
+				s.Spec.Integrations.Jira = v1.JiraSeatIntegration{Enabled: new(true)}
 			}),
 			want: msgHumanForbidden,
 		},
@@ -530,17 +420,6 @@ func TestSeatValidation(t *testing.T) {
 			mutate: asHuman(func(s *v1.Seat) {
 				s.Spec.Integrations.GooglePlay = v1.GooglePlaySeatIntegration{
 					Enabled: new(true), Apps: []string{playApp},
-				}
-			}),
-			want: msgHumanForbidden,
-		},
-		{
-			// A person signs in to Search Console as themselves: the engine
-			// gives a Human seat no growth identity.
-			name: "Search Console access on a human seat is refused",
-			mutate: asHuman(func(s *v1.Seat) {
-				s.Spec.Integrations.SearchConsole = v1.SearchConsoleSeatIntegration{
-					Enabled: new(true), Sites: []string{"sc-domain:example.com"},
 				}
 			}),
 			want: msgHumanForbidden,
@@ -680,16 +559,16 @@ func TestSeatValidation(t *testing.T) {
 		{
 			name: "a seat's own setting as a literal value is accepted",
 			mutate: func(s *v1.Seat) {
-				s.Spec.MCP = []v1.MCPCredentials{{Name: slackServer, Env: []v1.MCPCredentialValue{
-					slackChannelsCache(seatHandle),
+				s.Spec.MCP = []v1.MCPCredentials{{Name: wikiServer, Env: []v1.MCPCredentialValue{
+					wikiCache(seatHandle),
 				}}}
 			},
 		},
 		{
 			name: "a literal value under a credential's name is refused",
 			mutate: func(s *v1.Seat) {
-				s.Spec.MCP = []v1.MCPCredentials{{Name: slackServer, Env: []v1.MCPCredentialValue{
-					{Name: envSlackBot, Value: new("xoxb-literal")},
+				s.Spec.MCP = []v1.MCPCredentials{{Name: wikiServer, Env: []v1.MCPCredentialValue{
+					{Name: envWikiToken, Value: new("literal")},
 				}}}
 			},
 			want: msgLiteralCredential,
@@ -706,54 +585,11 @@ func TestSeatValidation(t *testing.T) {
 		{
 			name: "a value and a valueFrom together are refused",
 			mutate: func(s *v1.Seat) {
-				cache := slackChannelsCache(seatHandle)
-				cache.ValueFrom = fromSecret("ana-slack", "cache")
-				s.Spec.MCP = []v1.MCPCredentials{{Name: slackServer, Env: []v1.MCPCredentialValue{cache}}}
+				cache := wikiCache(seatHandle)
+				cache.ValueFrom = fromSecret("ana-wiki", "cache")
+				s.Spec.MCP = []v1.MCPCredentials{{Name: wikiServer, Env: []v1.MCPCredentialValue{cache}}}
 			},
 			want: msgEnvExactlyOne,
-		},
-		{
-			name:   "a repository that is not owner/name is refused",
-			mutate: func(s *v1.Seat) { s.Spec.Integrations.GitHub.Repos = []string{"nimbuscore"} },
-			want:   "spec.integrations.github.repos[0]",
-		},
-		{
-			name: "workflows beside contents Write is accepted",
-			mutate: func(s *v1.Seat) {
-				p := onGitHub(s)
-				p.Contents, p.Workflows = v1.GitHubPermissionWrite, v1.GitHubPermissionWrite
-			},
-		},
-		{
-			name:   "workflows without contents is accepted, as GitHub allows",
-			mutate: func(s *v1.Seat) { onGitHub(s).Workflows = v1.GitHubPermissionWrite },
-		},
-		{
-			name: "workflows Read is refused",
-			mutate: func(s *v1.Seat) {
-				p := onGitHub(s)
-				p.Contents, p.Workflows = v1.GitHubPermissionWrite, v1.GitHubPermissionRead
-			},
-			want: "workflows is offered by GitHub as Write alone",
-		},
-		{
-			name:   "a permission level GitHub does not define is refused",
-			mutate: func(s *v1.Seat) { onGitHub(s).Checks = "Admin" },
-			want:   `spec.integrations.github.permissions.checks: Unsupported value: "Admin"`,
-		},
-		{
-			name: "a GitHub block without enabled is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.GitHub.Permissions.Contents = v1.GitHubPermissionRead
-			},
-			want: "spec.integrations.github.enabled: Required value",
-		},
-		{
-			name: "a GitHub block turned off keeps its access",
-			mutate: func(s *v1.Seat) {
-				onGitHub(s).Contents = v1.GitHubPermissionWrite
-				s.Spec.Integrations.GitHub.Enabled = new(false)
-			},
 		},
 	})
 }
@@ -804,12 +640,6 @@ func TestSeatEmptySandboxIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect(t, k8sClient.Create(ctx, obj), "")
-}
-
-// onGitHub turns the seat on at GitHub and returns its permissions to set.
-func onGitHub(s *v1.Seat) *v1.GitHubPermissions {
-	s.Spec.Integrations.GitHub.Enabled = new(true)
-	return &s.Spec.Integrations.GitHub.Permissions
 }
 
 func TestSeatHandleIsImmutable(t *testing.T) {

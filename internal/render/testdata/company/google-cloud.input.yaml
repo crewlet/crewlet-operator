@@ -59,7 +59,6 @@ metadata:
 spec:
   companyRef:
     name: lattice
-  provisioning: Engine
   googleCloud:
     identityProject: lattice-crewlet-id
     provider: projects/123456789012/locations/global/workloadIdentityPools/crewlet/providers/crewlet-engine

@@ -3,7 +3,7 @@ chat:
   chatlet:
     default_channel_private: true
     message_retention_days: 90
-    typing_status: addressed
+  typing_status: addressed
 name: Talky
 providers:
   sandbox:

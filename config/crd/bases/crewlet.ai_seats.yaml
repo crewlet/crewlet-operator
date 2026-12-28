@@ -129,13 +129,14 @@ spec:
                   engine as theirs. It applies to Human seats only, and is optional: a
                   person who works only through the engine's dashboard has no account to
                   name, and signs in on the seat through the engine's own identity
-                  directory. On a company that talks on Slack (a Slack Integration, or a
-                  seat's Slack app) the engine warns of a Human seat with no slackUserID,
-                  since nothing addressed to it there reaches anybody; a GitHub, GitLab
-                  or Atlassian account does not count, and the operator records the
-                  warning as an EngineWarnings event on the Company. On Chatlet, which a
-                  company without Slack talks on, the person reads the rooms on the
-                  dashboard as their seat, and nothing is warned.
+                  directory. On a company that talks on a vendor's chat the engine warns
+                  of a Human seat with no account there (one of accounts, by the
+                  connection's name), since nothing addressed to it there
+                  reaches anybody; an account anywhere else does not count, and the
+                  operator records the warning as an EngineWarnings event on the Company.
+                  On Chatlet, which a company connected to no other chat talks on, the
+                  person reads the rooms on the dashboard as their seat, and nothing is
+                  warned.
                 minProperties: 1
                 properties:
                   accounts:
@@ -165,7 +166,8 @@ spec:
                         connection:
                           description: |-
                             connection is the connection's name: the Integration's
-                            module.connection, or its module.name where it gives none.
+                            module.connection, or where it gives none its module.product, else its
+                            module.name.
                           maxLength: 40
                           minLength: 1
                           pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
@@ -205,33 +207,6 @@ spec:
                         store and environment, which hold credentials that are not
                         this object''s to name'
                       rule: '!self.contains(''${'')'
-                  githubLogin:
-                    description: githubLogin is the person's GitHub login. Crewlet's
-                      `github_login`.
-                    maxLength: 39
-                    minLength: 1
-                    pattern: ^[A-Za-z0-9-]+$
-                    type: string
-                  gitlabUsername:
-                    description: |-
-                      gitlabUsername is the person's GitLab username, written without the
-                      @: assignments, review requests, mentions, and the sender an inbound
-                      webhook is attributed by. Crewlet's `gitlab_username`. GitLab's own
-                      rule for a username's form holds it: letters, digits, '_', '-' and
-                      '.', at most 255 characters, not starting with '-' and not ending
-                      with '.'.
-                    maxLength: 255
-                    minLength: 1
-                    pattern: ^([A-Za-z0-9_.][A-Za-z0-9_.-]*[A-Za-z0-9_-]|[A-Za-z0-9_])$
-                    type: string
-                  slackUserID:
-                    description: |-
-                      slackUserID is the person's Slack member id, such as U0123ABCD.
-                      Crewlet's `slack_user_id`.
-                    maxLength: 64
-                    minLength: 1
-                    pattern: ^[A-Z0-9]+$
-                    type: string
                 type: object
               displayName:
                 description: |-
@@ -276,200 +251,6 @@ spec:
                   integrations.
                 minProperties: 1
                 properties:
-                  admob:
-                    description: admob is the seat's access to AdMob accounts.
-                    properties:
-                      accounts:
-                        description: |-
-                          accounts are the AdMob publisher IDs the seat may reach, such as
-                          pub-1234567890123456, each within the AdMob Integration's accounts
-                          where it lists them: Crewlet refuses another, which the engine's dry
-                          run reports as Invalid on the Seat. Required while the seat is on. At
-                          most 50, the Integration's own bound, held here where it lists none.
-                          Crewlet's `accounts`.
-                        items:
-                          maxLength: 20
-                          minLength: 20
-                          pattern: ^pub-[0-9]{16}$
-                          type: string
-                        maxItems: 50
-                        type: array
-                        x-kubernetes-list-type: set
-                      enabled:
-                        description: |-
-                          enabled is whether the seat may reach AdMob. False takes its access
-                          away at once. Crewlet's `enabled`.
-                        type: boolean
-                      level:
-                        description: |-
-                          level is what the seat may do in each of its accounts. Unset is Read.
-                          Crewlet's `level`.
-                        enum:
-                        - Read
-                        - Operate
-                        - Administer
-                        type: string
-                    required:
-                    - enabled
-                    type: object
-                    x-kubernetes-validations:
-                    - fieldPath: .accounts
-                      message: 'accounts is required while the seat is on: an AdMob
-                        agent with no account can reach nothing'
-                      rule: '!self.enabled || (has(self.accounts) && size(self.accounts)
-                        > 0)'
-                  adsense:
-                    description: adsense is the seat's access to AdSense accounts.
-                    properties:
-                      accounts:
-                        description: |-
-                          accounts are the AdSense publisher IDs the seat may reach, such as
-                          pub-1234567890123456, each within the AdSense Integration's accounts
-                          where it lists them: Crewlet refuses another, which the engine's dry
-                          run reports as Invalid on the Seat. Required while the seat is on. At
-                          most 50, the Integration's own bound, held here where it lists none.
-                          Crewlet's `accounts`.
-                        items:
-                          maxLength: 20
-                          minLength: 20
-                          pattern: ^pub-[0-9]{16}$
-                          type: string
-                        maxItems: 50
-                        type: array
-                        x-kubernetes-list-type: set
-                      enabled:
-                        description: |-
-                          enabled is whether the seat may reach AdSense. False takes its access
-                          away at once. Crewlet's `enabled`.
-                        type: boolean
-                      level:
-                        description: |-
-                          level is what the seat may do in each of its accounts. Unset is Read.
-                          Crewlet's `level`.
-                        enum:
-                        - Read
-                        - Operate
-                        - Administer
-                        type: string
-                    required:
-                    - enabled
-                    type: object
-                    x-kubernetes-validations:
-                    - fieldPath: .accounts
-                      message: 'accounts is required while the seat is on: an AdSense
-                        agent with no account can reach nothing'
-                      rule: '!self.enabled || (has(self.accounts) && size(self.accounts)
-                        > 0)'
-                  appStoreConnect:
-                    description: |-
-                      appStoreConnect is the seat's access to App Store Connect, through the
-                      engine's tools, signed with the seat's own team key.
-                    properties:
-                      apps:
-                        description: |-
-                          apps are the Apple IDs, each the app's digits, of the apps the seat
-                          may touch, in the team its own key is in. Required while the seat is
-                          on. Crewlet's `apps`.
-                        items:
-                          maxLength: 20
-                          minLength: 1
-                          pattern: ^[0-9]+$
-                          type: string
-                        maxItems: 128
-                        type: array
-                        x-kubernetes-list-type: set
-                      enabled:
-                        description: |-
-                          enabled is whether the seat may use App Store Connect through the
-                          engine's tools. Crewlet's `enabled`.
-                        type: boolean
-                      level:
-                        description: |-
-                          level is what the seat may do on its apps. Unset is Read. Crewlet's
-                          `level`.
-                        enum:
-                        - Read
-                        - Operate
-                        - Administer
-                        type: string
-                      teamResources:
-                        description: |-
-                          teamResources lets the seat reach, within its level, the team's
-                          resources no app owns: users, devices, certificates, profiles, sandbox
-                          testers and reports across apps. Unset is false. Crewlet's
-                          `team_resources`.
-                        type: boolean
-                    required:
-                    - enabled
-                    type: object
-                    x-kubernetes-validations:
-                    - fieldPath: .apps
-                      message: 'apps is required while the seat is on: an App Store
-                        Connect agent given no app can reach nothing'
-                      rule: '!self.enabled || (has(self.apps) && size(self.apps) >
-                        0)'
-                  appleAds:
-                    description: |-
-                      appleAds is the seat's access to Apple Ads, through the engine's
-                      tools.
-                    properties:
-                      adAccounts:
-                        description: |-
-                          adAccounts are the IDs, each the ad account's digits, of the ad
-                          accounts the seat may touch, among the Integration's adAccounts where
-                          it lists them: the engine's dry run refuses another. Required while the
-                          seat is on. Crewlet's `ad_accounts`.
-                        items:
-                          maxLength: 20
-                          minLength: 1
-                          pattern: ^[0-9]+$
-                          type: string
-                        maxItems: 200
-                        type: array
-                        x-kubernetes-list-type: set
-                      enabled:
-                        description: |-
-                          enabled is whether the seat may use Apple Ads through the engine's
-                          tools. Crewlet's `enabled`.
-                        type: boolean
-                      level:
-                        description: |-
-                          level is what the seat may do on its ad accounts. Unset is Read.
-                          Crewlet's `level`.
-                        enum:
-                        - Read
-                        - Operate
-                        - Administer
-                        type: string
-                    required:
-                    - enabled
-                    type: object
-                    x-kubernetes-validations:
-                    - fieldPath: .adAccounts
-                      message: 'adAccounts is required while the seat is on: an Apple
-                        Ads agent given no ad account can reach nothing'
-                      rule: '!self.enabled || (has(self.adAccounts) && size(self.adAccounts)
-                        > 0)'
-                  aws:
-                    description: aws is the seat's own IAM role on AWS.
-                    properties:
-                      enabled:
-                        description: |-
-                          enabled is whether the seat has its own IAM role. False attaches AWS's
-                          AWSDenyAll policy and detaches its levels; the role and its CloudTrail
-                          history stay. Crewlet's `enabled`.
-                        type: boolean
-                      level:
-                        description: level is what the role may do. Unset is Read.
-                          Crewlet's `level`.
-                        enum:
-                        - Read
-                        - Operate
-                        - Administer
-                        type: string
-                    required:
-                    - enabled
-                    type: object
                   confluence:
                     description: confluence is the seat's access on Confluence.
                     properties:
@@ -535,308 +316,6 @@ spec:
                       rule: '!self.enabled || has(self.spaceRole) || (has(self.operations)
                         && size(self.operations) > 0) || !has(self.spaces) || size(self.spaces)
                         == 0'
-                  github:
-                    description: github is the seat's identity and access on GitHub.
-                    properties:
-                      app:
-                        description: app is the GitHub App the seat acts as.
-                        properties:
-                          credentialsSecretRef:
-                            description: |-
-                              credentialsSecretRef is a Secret holding the app's credentials under
-                              the keys privateKey (the app's PEM key) and webhookSecret (which
-                              verifies the app's own webhook deliveries). Crewlet's `private_key`
-                              and `webhook_secret`, both credential positions. The Secret is the
-                              seat's alone: Crewlet refuses one another seat or an Integration names
-                              too.
-                            properties:
-                              name:
-                                description: name is the metadata.name of the Secret.
-                                maxLength: 253
-                                minLength: 1
-                                type: string
-                            required:
-                            - name
-                            type: object
-                          id:
-                            description: id is the app's numeric id. Crewlet's `app_id`.
-                            format: int64
-                            minimum: 1
-                            type: integer
-                          installationID:
-                            description: |-
-                              installationID is the app's installation on the organization. Unset
-                              while the app is created but not yet installed. Crewlet's
-                              `installation_id`.
-                            format: int64
-                            minimum: 1
-                            type: integer
-                          slug:
-                            description: |-
-                              slug is the app's slug; the bot's login, and so how the seat is
-                              mentioned, derives from it. Crewlet's `app_slug`.
-                            maxLength: 128
-                            minLength: 1
-                            pattern: ^[a-z0-9][a-z0-9-]*$
-                            type: string
-                        required:
-                        - credentialsSecretRef
-                        - id
-                        - slug
-                        type: object
-                      enabled:
-                        description: |-
-                          enabled is whether the seat is on GitHub. False keeps the block, and
-                          the engine suspends the app's installation rather than uninstalling
-                          it, so turning it back on needs no person. Crewlet's `enabled`.
-                        type: boolean
-                      permissions:
-                        description: |-
-                          permissions are the GitHub App permissions the seat holds. Unset is
-                          No access on every permission but Metadata. Crewlet's `permissions`.
-                        minProperties: 1
-                        properties:
-                          actions:
-                            description: |-
-                              actions is the repository's workflow runs and artifacts. Crewlet's
-                              `actions`.
-                            enum:
-                            - Read
-                            - Write
-                            type: string
-                          checks:
-                            description: |-
-                              checks is the check runs and suites on the repository's commits.
-                              Crewlet's `checks`.
-                            enum:
-                            - Read
-                            - Write
-                            type: string
-                          contents:
-                            description: |-
-                              contents is the repository's code, branches and releases. Crewlet's
-                              `contents`.
-                            enum:
-                            - Read
-                            - Write
-                            type: string
-                          deployments:
-                            description: |-
-                              deployments is the repository's deployments and their statuses.
-                              Crewlet's `deployments`.
-                            enum:
-                            - Read
-                            - Write
-                            type: string
-                          issues:
-                            description: |-
-                              issues is the repository's issues and their comments. Crewlet's
-                              `issues`.
-                            enum:
-                            - Read
-                            - Write
-                            type: string
-                          pullRequests:
-                            description: |-
-                              pullRequests is the repository's pull requests, their reviews and
-                              comments. Crewlet's `pull_requests`.
-                            enum:
-                            - Read
-                            - Write
-                            type: string
-                          workflows:
-                            description: |-
-                              workflows lets the seat push a commit that changes a file under
-                              .github/workflows, which GitHub refuses otherwise. GitHub offers it as
-                              Read and write alone, and a push needs contents Write too. The same
-                              grant lets
-                              the seat's branches run a workflow it rewrote with the secrets the
-                              repository hands its runs, so pair it with branch protection and
-                              environment-scoped secrets. Crewlet's `workflows`.
-                            enum:
-                            - Read
-                            - Write
-                            type: string
-                            x-kubernetes-validations:
-                            - message: workflows is offered by GitHub as Write alone
-                              rule: self == 'Write'
-                        type: object
-                      repos:
-                        description: |-
-                          repos are the repositories the seat's tokens are narrowed to, as
-                          owner/name. Unset is every repository the app's installation covers,
-                          which is the organization's choice at GitHub. Where the Integration
-                          lists provisioning repos, each must be one of them: Crewlet refuses
-                          another, which the engine's dry run reports as Invalid on the Seat.
-                          Crewlet's `repos`.
-                        items:
-                          maxLength: 201
-                          pattern: ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$
-                          type: string
-                        maxItems: 64
-                        type: array
-                        x-kubernetes-list-type: set
-                    required:
-                    - enabled
-                    type: object
-                  gitlab:
-                    description: gitlab is the seat's account and access on GitLab.
-                    properties:
-                      accessLevel:
-                        description: |-
-                          accessLevel is the seat's GitLab role. One of it and memberRoleID is
-                          required while the seat is on. Crewlet's `access_level`.
-                        enum:
-                        - Guest
-                        - Planner
-                        - Reporter
-                        - Developer
-                        - Maintainer
-                        - Owner
-                        type: string
-                      enabled:
-                        description: |-
-                          enabled is whether the seat is on GitLab. False keeps the account,
-                          which the engine blocks and whose tokens it revokes, so its history
-                          keeps its author and turning it back on needs no person. Crewlet's
-                          `enabled`.
-                        type: boolean
-                      memberRoleID:
-                        description: |-
-                          memberRoleID is a custom role of the group, by its id, in place of
-                          accessLevel: GitLab Ultimate only. The engine checks it against the
-                          group's roles on every pass, and reports one that no longer exists
-                          rather than falling back to another. Crewlet's `member_role_id`.
-                        format: int64
-                        minimum: 1
-                        type: integer
-                      projects:
-                        description: |-
-                          projects are the projects, by path, the seat is a member of. Unset is
-                          the whole group. Where the Integration lists engineProvisioning
-                          projects, each must be one of them, so a seat cannot widen the
-                          company's reach: Crewlet refuses another, which the engine's dry run
-                          reports as Invalid on the Seat. Crewlet's `projects`.
-                        items:
-                          maxLength: 255
-                          minLength: 1
-                          pattern: ^[A-Za-z0-9_.][A-Za-z0-9_./-]*$
-                          type: string
-                        maxItems: 128
-                        type: array
-                        x-kubernetes-list-type: set
-                    required:
-                    - enabled
-                    type: object
-                    x-kubernetes-validations:
-                    - message: 'accessLevel and memberRoleID are two ways to name
-                        the seat''s role: give one'
-                      rule: '!(has(self.accessLevel) && has(self.memberRoleID))'
-                    - message: 'a seat that is on GitLab needs its role: give accessLevel,
-                        or memberRoleID for a custom role'
-                      rule: '!self.enabled || has(self.accessLevel) || has(self.memberRoleID)'
-                  googleAds:
-                    description: googleAds is the seat's access to Google Ads accounts.
-                    properties:
-                      customers:
-                        description: |-
-                          customers are the 10-digit customer IDs, without hyphens, of the
-                          accounts the seat may reach, each within the Google Ads Integration's
-                          customers where it lists them: Crewlet refuses another, which the
-                          engine's dry run reports as Invalid on the Seat. Required while the
-                          seat is on. Crewlet's `customers`.
-                        items:
-                          maxLength: 10
-                          minLength: 10
-                          pattern: ^[0-9]{10}$
-                          type: string
-                        maxItems: 200
-                        type: array
-                        x-kubernetes-list-type: set
-                      enabled:
-                        description: |-
-                          enabled is whether the seat may reach Google Ads. False turns its
-                          Google growth identity off once no other Google growth product is on
-                          for it. Crewlet's `enabled`.
-                        type: boolean
-                      level:
-                        description: |-
-                          level is what the seat may do in each of its accounts. Unset is Read.
-                          Crewlet's `level`.
-                        enum:
-                        - Read
-                        - Operate
-                        - Administer
-                        type: string
-                    required:
-                    - enabled
-                    type: object
-                    x-kubernetes-validations:
-                    - fieldPath: .customers
-                      message: 'customers is required while the seat is on: a Google
-                        Ads agent with no account can reach nothing'
-                      rule: '!self.enabled || (has(self.customers) && size(self.customers)
-                        > 0)'
-                  googleAnalytics:
-                    description: googleAnalytics is the seat's access to Google Analytics
-                      4 properties.
-                    properties:
-                      enabled:
-                        description: |-
-                          enabled is whether the seat may reach Google Analytics. False turns its
-                          Google growth identity off once no other Google growth product is on
-                          for it. Crewlet's `enabled`.
-                        type: boolean
-                      level:
-                        description: |-
-                          level is what the seat may do in each of its properties. Unset is Read.
-                          Crewlet's `level`.
-                        enum:
-                        - Read
-                        - Operate
-                        - Administer
-                        type: string
-                      properties:
-                        description: |-
-                          properties are the numeric Google Analytics property IDs the seat may
-                          reach, such as 123456789, each within the Google Analytics
-                          Integration's properties where it lists them: Crewlet refuses another,
-                          which the engine's dry run reports as Invalid on the Seat. Required
-                          while the seat is on. Crewlet's `properties`.
-                        items:
-                          maxLength: 20
-                          minLength: 1
-                          pattern: ^[0-9]+$
-                          type: string
-                        maxItems: 200
-                        type: array
-                        x-kubernetes-list-type: set
-                      role:
-                        description: |-
-                          role runs a seat at level Operate as Google Analytics' Marketer, with
-                          Marketer's changes alone, and is set with level Operate only. Unset,
-                          Operate makes every reversible change, as Editor. The identity needs
-                          Marketer in each property, which a person adds: Google Analytics' API
-                          can neither grant Marketer nor list it, so the engine reports the
-                          seat's role as not checked. Crewlet's `role`.
-                        enum:
-                        - Marketer
-                        type: string
-                    required:
-                    - enabled
-                    type: object
-                    x-kubernetes-validations:
-                    - fieldPath: .properties
-                      message: 'properties is required while the seat is on: a Google
-                        Analytics agent with no property can reach nothing'
-                      rule: '!self.enabled || (has(self.properties) && size(self.properties)
-                        > 0)'
-                    - fieldPath: .role
-                      message: 'role applies to level Operate only: it narrows Operate''s
-                        changes, and Crewlet refuses it at Read, which an unset level
-                        is, and at Administer'
-                      rule: '!has(self.role) || (has(self.level) && self.level ==
-                        ''Operate'')'
                   googleCloud:
                     description: googleCloud is the seat's own service account on
                       Google Cloud.
@@ -902,8 +381,7 @@ spec:
                       enabled:
                         description: |-
                           enabled is whether the seat may reach Google Play. False turns its
-                          Google growth identity off once no other Google growth product is on
-                          for it. Crewlet's `enabled`.
+                          Google growth identity off. Crewlet's `enabled`.
                         type: boolean
                       level:
                         description: |-
@@ -1044,7 +522,8 @@ spec:
                         connection:
                           description: |-
                             connection is the connection's name: the Integration's
-                            module.connection, or its module.name where it gives none.
+                            module.connection, or where it gives none its module.product, else its
+                            module.name.
                           maxLength: 40
                           minLength: 1
                           pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
@@ -1052,6 +531,18 @@ spec:
                         enabled:
                           description: enabled turns the agent on or off there.
                           type: boolean
+                        identity:
+                          description: |-
+                            identity is whose account the agent works with there, where the module
+                            leaves the company that choice. Own is an account Crewlet makes the
+                            agent; until it is ready, each of the agent's calls is refused. Company
+                            is the company's; an account the agent had of its own is turned off and
+                            kept. Unset is what the module says, which another version of it may say
+                            differently.
+                          enum:
+                          - Own
+                          - Company
+                          type: string
                         level:
                           description: |-
                             level is what the agent may do there: one of the levels the module
@@ -1059,6 +550,38 @@ spec:
                           maxLength: 200
                           minLength: 1
                           type: string
+                        permissions:
+                          description: |-
+                            permissions are what the agent holds one by one, where the module has
+                            permissions in place of levels. One that is not listed is No access.
+                          items:
+                            description: ModulePermission is one of an app's permissions,
+                              as a seat holds it.
+                            properties:
+                              level:
+                                description: level is how much of it the seat holds.
+                                  Write includes reading.
+                                enum:
+                                - Read
+                                - Write
+                                type: string
+                              name:
+                                description: name is the permission's name, as the
+                                  module has it, such as contents.
+                                maxLength: 40
+                                minLength: 1
+                                pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
+                                type: string
+                            required:
+                            - level
+                            - name
+                            type: object
+                          maxItems: 40
+                          minItems: 1
+                          type: array
+                          x-kubernetes-list-map-keys:
+                          - name
+                          x-kubernetes-list-type: map
                         scope:
                           description: |-
                             scope is what the agent is narrowed to, where the module has a scope,
@@ -1171,81 +694,6 @@ spec:
                     x-kubernetes-list-map-keys:
                     - connection
                     x-kubernetes-list-type: map
-                  searchConsole:
-                    description: searchConsole is the seat's access to Search Console
-                      properties.
-                    properties:
-                      enabled:
-                        description: |-
-                          enabled is whether the seat may reach Search Console. False turns its
-                          Google growth identity off once no other Google growth product is on
-                          for it. Crewlet's `enabled`.
-                        type: boolean
-                      level:
-                        description: |-
-                          level is what the seat may do in each of its properties. Unset is Read.
-                          Crewlet's `level`.
-                        enum:
-                        - Read
-                        - Operate
-                        - Administer
-                        type: string
-                      sites:
-                        description: |-
-                          sites are the Search Console properties the seat may reach, as Search
-                          Console writes each (https://www.example.com/ or
-                          sc-domain:example.com), each within the Search Console Integration's
-                          sites where it lists them: Crewlet refuses another, which the engine's
-                          dry run reports as Invalid on the Seat. Required while the seat is on.
-                          Crewlet's `sites`.
-                        items:
-                          maxLength: 2048
-                          minLength: 11
-                          pattern: ^(sc-domain:([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?|https?://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(:[0-9]{1,5})?/([A-Za-z0-9._~!&'()*+,;=:@%/-]*/)?)$
-                          type: string
-                        maxItems: 1000
-                        type: array
-                        x-kubernetes-list-type: set
-                    required:
-                    - enabled
-                    type: object
-                    x-kubernetes-validations:
-                    - fieldPath: .sites
-                      message: 'sites is required while the seat is on: a Search Console
-                        agent with no property can reach nothing'
-                      rule: '!self.enabled || (has(self.sites) && size(self.sites)
-                        > 0)'
-                  slack:
-                    description: slack is the seat's own Slack app.
-                    properties:
-                      credentialsSecretRef:
-                        description: |-
-                          credentialsSecretRef is a Secret holding the app's credentials under
-                          the keys botToken (the bot token) and signingSecret (which verifies
-                          the app's webhooks). Crewlet's `bot_token` and `signing_secret`, both
-                          credential positions. Rewriting the Secret rotates them without a
-                          restart. The Secret is the seat's alone: Crewlet refuses one another
-                          seat or an Integration names too.
-                        properties:
-                          name:
-                            description: name is the metadata.name of the Secret.
-                            maxLength: 253
-                            minLength: 1
-                            type: string
-                        required:
-                        - name
-                        type: object
-                      enabled:
-                        description: |-
-                          enabled is whether the seat is on Slack. False keeps the block, and
-                          the engine revokes the app's bot token rather than deleting the app;
-                          turning it back on needs a person to approve the install again.
-                          Crewlet's `enabled`.
-                        type: boolean
-                    required:
-                    - credentialsSecretRef
-                    - enabled
-                    type: object
                 type: object
               kind:
                 default: Agent
@@ -1420,18 +868,17 @@ spec:
               mcp:
                 description: |-
                   mcp are the seat's own tool-server credentials, which make it act as
-                  itself on each server, and its own settings, such as the channel cache
-                  of slack-mcp-server, which no other seat may share. They are merged
+                  itself on each server, and its own settings, such as the path of a cache
+                  no other seat may share. They are merged
                   over its unit's, per variable. One entry per server, keyed by its
                   name. A credential of a vendor the engine provisions for the company
-                  (GitLab under provisioning Engine, Google Cloud, an Atlassian
-                  organization) is never given here: the engine hands the seat's own to
+                  (Google Cloud, an Atlassian organization) is never given here: the engine hands the seat's own to
                   that vendor's server itself, and refuses one given here, which the engine's dry run reports as Invalid on the
                   Seat. A credential given here is the seat's alone: Crewlet refuses a
                   Secret key another seat or an Integration names too. An entry holds
                   values for a server that reaches the seat (the MCPServer's access) and
                   grants nothing: one for a server that does not reach it is refused the
-                  same way, unless the server is named github, gitlab,
+                  same way, unless the server is named
                   atlassian, jira or confluence, which Crewlet reads itself. Crewlet's
                   `mcp_env`, a credential position.
                 items:
@@ -1464,10 +911,9 @@ spec:
                           transport, which is why its name follows the grammar of an HTTP header
                           name, of which an environment variable's name is a subset.
 
-                          A literal value is for a setting such as a path: slack-mcp-server, for one,
-                          keeps the channels its bot can see in a file named after the workspace
-                          alone, so each seat names its own (SLACK_MCP_CHANNELS_CACHE), or seats on
-                          one engine pod are shown each other's private channels. Crewlet treats every
+                          A literal value is for a setting such as a path: a server that keeps what
+                          its account can see in a file needs one per seat, or seats on one engine
+                          pod are shown each other's. Crewlet treats every
                           value of mcp_env as a credential and masks it on every read, and cannot
                           tell a setting from a credential; the name can, so a name that says it
                           holds a credential, as Crewlet reads one (see MCPEnvVar), takes valueFrom.
@@ -1764,9 +1210,7 @@ spec:
                     description: |-
                       env is the environment of the seat's executor runs, for the external
                       tokens its work needs: from Secrets, or provisioned by the engine,
-                      such as the GitLab token a provisioning Integration mints for the
-                      seat's account, which the engine gives its gitlab tool server too, so
-                      both are one token. A run gets
+                      such as the token an Atlassian Integration mints for the seat. A run gets
                       its provider's whole env beneath this, so a variable named here wins
                       over the provider's of that name. A ClaudeCode sign-in here
                       (CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or a
@@ -1853,8 +1297,8 @@ spec:
                           properties:
                             provisioned:
                               description: |-
-                                provisioned is a credential the engine mints for the seat's account
-                                at a vendor, under that vendor's Integration with provisioning Engine.
+                                provisioned is a credential the engine mints for the seat's account at a
+                                vendor, under that vendor's Integration.
                               properties:
                                 field:
                                   description: field is which of the account's credentials.
@@ -1866,18 +1310,12 @@ spec:
                                   description: vendor is the vendor whose account
                                     the credential is of.
                                   enum:
-                                  - GitLab
                                   - Atlassian
                                   type: string
                               required:
                               - field
                               - vendor
                               type: object
-                              x-kubernetes-validations:
-                              - message: the engine mints a GitLab account's Token
-                                  and an Atlassian account's Token and Email
-                                rule: 'self.vendor == ''GitLab'' ? self.field == ''Token''
-                                  : self.field in [''Token'', ''Email'']'
                             secretKeyRef:
                               description: secretKeyRef selects the Secret key that
                                 holds the value.
@@ -2511,20 +1949,6 @@ spec:
                   for a Human seat, which has no vendor apps of its own.
                 minProperties: 1
                 properties:
-                  github:
-                    description: github is the GitHub side of the seat.
-                    minProperties: 1
-                    properties:
-                      webhookURL:
-                        description: |-
-                          webhookURL is the URL the seat's GitHub App must deliver webhooks to,
-                          <publicBaseURL>/webhooks/github/<handle>. Like the Slack requestURL it
-                          is set whenever the Company has a GitHub Integration and a public base
-                          URL, before the seat's app exists, and it never changes for a seat.
-                        maxLength: 2048
-                        minLength: 1
-                        type: string
-                    type: object
                   modules:
                     description: |-
                       modules is what became of the credentials the Seat gives each
@@ -2587,25 +2011,6 @@ spec:
                     x-kubernetes-list-map-keys:
                     - connection
                     x-kubernetes-list-type: map
-                  slack:
-                    description: slack is the Slack side of the seat.
-                    minProperties: 1
-                    properties:
-                      requestURL:
-                        description: |-
-                          requestURL is the URL the seat's Slack app must deliver events to: its
-                          Event Subscriptions request URL, <publicBaseURL>/webhooks/slack/<handle>,
-                          where publicBaseURL is the Company's status.endpoints.publicBaseURL.
-
-                          It is set whenever the Company has a Slack Integration and a public
-                          base URL, whether or not this Seat sets spec.integrations.slack: a
-                          platform that creates the seat's Slack app needs the URL for the app's
-                          manifest before the app, and so its credentials, exist. Derived from
-                          the handle, which never changes, it never changes for a seat either.
-                        maxLength: 2048
-                        minLength: 1
-                        type: string
-                    type: object
                 type: object
               observedGeneration:
                 description: observedGeneration is the metadata.generation this status

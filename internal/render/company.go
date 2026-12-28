@@ -412,9 +412,9 @@ func (r *renderer) seatCredential(s *v1alpha1.Seat, field string, src v1alpha1.S
 	p := src.Provisioned
 	if !r.provisions(p.Vendor) {
 		r.errs.add(Reported, KindSeat, s.Name, field, v1alpha1.ReasonNoProvisioner, fmt.Sprintf(
-			"names the %s the engine mints for the seat's %s account, and Company %s has no %s Integration with "+
-				"provisioning Engine, so nothing mints it: %s. Give the value from a Secret, or provision %s with "+
-				"the engine", p.Field, p.Vendor, r.in.Company.Name, p.Vendor, withoutProvisioner(use), p.Vendor))
+			"names the %s the engine mints for the seat's %s account, and Company %s has no %s Integration, "+
+				"so nothing mints it: %s. Give the value from a Secret, or connect %s with an Integration",
+			p.Field, p.Vendor, r.in.Company.Name, p.Vendor, withoutProvisioner(use), p.Vendor))
 	}
 	name := r.in.ProvisionedName(provisionedVendor(p.Vendor), provisionedField(p.Field), SeatHandle(s))
 	r.provisioned[name] = struct{}{}
@@ -436,11 +436,10 @@ func withoutProvisioner(use *startUse) string {
 
 // provisions reports whether the company has the engine create the seats'
 // accounts at vendor, and so mint their credentials there: an Integration of
-// the vendor with provisioning Engine.
+// the vendor.
 func (r *renderer) provisions(vendor v1alpha1.ProvisionedVendor) bool {
 	for i := range r.in.Integrations {
-		in := &r.in.Integrations[i]
-		if in.Spec.Provisioning == v1alpha1.IntegrationProvisioningEngine && Vendor(in) == provisionedVendor(vendor) {
+		if Vendor(&r.in.Integrations[i]) == provisionedVendor(vendor) {
 			return true
 		}
 	}
@@ -460,10 +459,10 @@ func (r *renderer) company() companyDoc {
 		Policies: spec.Policies,
 		Timezone: spec.TimeZone,
 		Tracker: trackerDoc{
-			Backend: trackerBackend(spec.Tracker.Backend),
+			Backend: trackerBackend(spec.Tracker),
 		},
 		Knowledge: knowledgeDoc{
-			Backend:         knowledgeBackend(spec.Knowledge.Backend),
+			Backend:         knowledgeBackend(&spec.Knowledge),
 			Scope:           spec.Knowledge.Scope,
 			SkillsContainer: spec.Knowledge.SkillsContainer,
 			RootSpace:       spec.Knowledge.RootSpace,
@@ -472,14 +471,21 @@ func (r *renderer) company() companyDoc {
 		SignIn:      signInPolicy(spec.SignIn),
 		Atlas:       atlas(spec.Atlas),
 		Diagnostics: diagnosticsDoc{IssueReports: issueReportsDoc{Enabled: spec.Diagnostics.IssueReports.Enabled}},
-		Chat:        chatDoc{Backend: chatBackend(spec.Chat.Backend)},
+		Chat: chatDoc{
+			Backend:      chatBackend(spec.Chat.Backend),
+			TypingStatus: workingStatus(spec.Chat.TypingStatus),
+			StatusPhrases: statusPhrasesDoc{
+				Execute: spec.Chat.StatusPhrases.Execute,
+				Review:  spec.Chat.StatusPhrases.Review,
+				Default: spec.Chat.StatusPhrases.Default,
+			},
+		},
 		TokenBudget: tokenBudget(spec.TokenBudget),
 	}
 	if chatlet := spec.Chat.Chatlet; chatlet != (v1alpha1.ChatletSettings{}) {
 		doc.Chat.Chatlet = &chatletDoc{
 			MessageRetentionDays:  chatlet.MessageRetentionDays,
 			DefaultChannelPrivate: chatlet.DefaultChannelPrivate,
-			TypingStatus:          workingStatus(chatlet.TypingStatus),
 		}
 	}
 	doc.Providers = r.providersDoc()
@@ -674,6 +680,7 @@ func llmEntry(s *v1alpha1.LLMProviderSettings, stateDir string) llmProviderDoc {
 		MaxConcurrent:  s.MaxConcurrent,
 		Effort:         s.Effort,
 		Workflows:      s.Workflows != nil && *s.Workflows,
+		AutoMode:       s.AutoMode,
 	}
 	if s.WebTools == v1alpha1.HarnessWebToolsDenied {
 		doc.Overrides = &llmOverridesDoc{WebTools: harnessWebTools(s.WebTools)}
@@ -857,7 +864,7 @@ func (r *renderer) integrations() integrationsDoc {
 					other, vendor, r.in.Company.Name))
 				continue
 			}
-			r.errs.add(HarmsBeyond, KindIntegration, in.Name, "spec."+vendor, v1alpha1.ReasonConflict, fmt.Sprintf(
+			r.errs.add(HarmsBeyond, KindIntegration, in.Name, "spec."+integrationMember(vendor), v1alpha1.ReasonConflict, fmt.Sprintf(
 				"Integration %s already connects %s for Company %s: a company has one Integration per vendor", other, vendor, r.in.Company.Name))
 			continue
 		}
@@ -871,36 +878,15 @@ func (r *renderer) integrations() integrationsDoc {
 // The vendors an Integration connects, by the key of Crewlet's integrations
 // block each is.
 const (
-	VendorSlack      = "slack"
-	VendorGitHub     = "github"
-	VendorGitLab     = "gitlab"
 	VendorJira       = "jira"
 	VendorConfluence = "confluence"
-	VendorAWS        = "aws"
 	// VendorGoogleCloud is spelled with an underscore, as Crewlet's
 	// integrations block and its seat credential kind spell it; a tool
 	// server named after it spells it google-cloud.
 	VendorGoogleCloud = "google_cloud"
-	// VendorGoogleAnalytics is spelled with an underscore too, as Crewlet's
-	// integrations block and its seat access lane spell it.
-	VendorGoogleAnalytics = "google_analytics"
-	VendorAdMob           = "admob"
-	VendorAdSense         = "adsense"
-	// VendorAppStoreConnect is spelled with underscores, as Crewlet's
-	// integrations block and seat lane spell it.
-	VendorAppStoreConnect = "app_store_connect"
-	// VendorAppleAds is spelled with an underscore, as Crewlet's
-	// integrations block and seat lane spell it.
-	VendorAppleAds = "apple_ads"
 	// VendorMetaAds is spelled with an underscore, as Crewlet's integrations
 	// block and seat lane spell it.
 	VendorMetaAds = "meta_ads"
-	// VendorGoogleAds is spelled with an underscore too, as Crewlet's
-	// integrations block and its seat access lane spell it.
-	VendorGoogleAds = "google_ads"
-	// VendorSearchConsole is spelled with an underscore too, as Crewlet's
-	// integrations block and its seat access lane spell it.
-	VendorSearchConsole = "search_console"
 	// VendorGooglePlay is spelled with an underscore too, as Crewlet's
 	// integrations block and its seat access lane spell it.
 	VendorGooglePlay = "google_play"
@@ -915,40 +901,28 @@ func Vendor(in *v1alpha1.Integration) string {
 	switch {
 	case spec.Module.Name != "":
 		return ConnectionName(&spec.Module)
-	case spec.Slack != nil:
-		return VendorSlack
-	case spec.GitLab.URL != "":
-		return VendorGitLab
 	case spec.Jira.TokenSecretRef.Name != "":
 		return VendorJira
 	case spec.Confluence.TokenSecretRef.Name != "":
 		return VendorConfluence
-	case spec.AWS.Slug != "":
-		return VendorAWS
 	case spec.GoogleCloud.IdentityProject != "":
 		return VendorGoogleCloud
-	case spec.GoogleAnalytics != nil:
-		return VendorGoogleAnalytics
-	case spec.AdMob != nil:
-		return VendorAdMob
-	case spec.AdSense != nil:
-		return VendorAdSense
-	case len(spec.AppStoreConnect.Connections) > 0:
-		return VendorAppStoreConnect
-	case len(spec.AppleAds.Connections) > 0:
-		return VendorAppleAds
 	case spec.MetaAds.AppID != "":
 		return VendorMetaAds
-	case spec.GoogleAds != nil:
-		return VendorGoogleAds
-	case spec.SearchConsole != nil:
-		return VendorSearchConsole
 	case spec.GooglePlay != nil:
 		return VendorGooglePlay
-	case spec.Atlassian.OrgID != "":
-		return VendorAtlassian
 	}
-	return VendorGitHub
+	return VendorAtlassian
+}
+
+// integrationMember is the member of an Integration's spec that connects vendor:
+// its key in Crewlet's integrations, spelled as the API spells a field.
+func integrationMember(vendor string) string {
+	words := strings.Split(vendor, "_")
+	for i, w := range words[1:] {
+		words[i+1] = strings.ToUpper(w[:1]) + w[1:]
+	}
+	return strings.Join(words, "")
 }
 
 // integration renders one Integration's block into doc.
@@ -960,50 +934,6 @@ func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 	}
 	ref := r.secretRef
 	switch Vendor(in) {
-	case VendorSlack:
-		s := spec.Slack
-		doc.Slack = &slackDoc{
-			TypingStatus: workingStatus(s.TypingStatus),
-			StatusPhrases: statusPhrasesDoc{
-				Execute: s.StatusPhrases.Execute,
-				Review:  s.StatusPhrases.Review,
-				Default: s.StatusPhrases.Default,
-			},
-		}
-	case VendorGitHub:
-		g := &spec.GitHub
-		doc.GitHub = &githubDoc{
-			Enabled:       true,
-			URL:           g.URL,
-			WebhookSecret: ref(g.WebhookSecretRef),
-			Token:         ref(g.TokenSecretRef),
-		}
-		if p := g.Provisioning; p.Org != "" || len(p.Repos) > 0 || p.OrgWebhook != "" {
-			doc.GitHub.Provisioning = &githubProvisioningDoc{
-				Org:        p.Org,
-				Repos:      p.Repos,
-				OrgWebhook: containerWebhookMode(p.OrgWebhook),
-			}
-		}
-	case VendorGitLab:
-		g := &spec.GitLab
-		doc.GitLab = &gitlabDoc{
-			Enabled:       true,
-			URL:           g.URL,
-			SigningSecret: ref(g.SigningSecretRef),
-			Token:         ref(g.TokenSecretRef),
-			WebhookName:   g.WebhookName,
-		}
-		if p := &g.EngineProvisioning; p.Group != "" {
-			doc.GitLab.Provisioning = &gitlabProvisioningDoc{
-				Group:          p.Group,
-				AdminToken:     ref(p.AdminTokenSecretRef),
-				Mode:           gitLabAccountOwner(p.AccountOwner),
-				UsernamePrefix: p.UsernamePrefix,
-				Projects:       p.Projects,
-				GroupWebhook:   containerWebhookMode(p.GroupWebhook),
-			}
-		}
 	case VendorJira:
 		j := &spec.Jira
 		doc.Jira = &jiraDoc{
@@ -1025,20 +955,6 @@ func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 			Token:         ref(c.TokenSecretRef),
 			WebhookSecret: ref(c.WebhookSecretRef),
 			WebhookToken:  ref(c.WebhookTokenSecretRef),
-		}
-	case VendorAWS:
-		a := &spec.AWS
-		doc.AWS = &awsDoc{
-			Enabled: true,
-			Provisioning: awsProvisioningDoc{
-				Slug:                 a.Slug,
-				HomeRegion:           a.HomeRegion,
-				Regions:              a.Regions,
-				IAMRead:              a.IAMRead != nil && *a.IAMRead,
-				AtlasRead:            a.AtlasRead != nil && *a.AtlasRead,
-				CertificateAuthority: ref(a.CertificateAuthoritySecretRef),
-				Connection:           a.Connection,
-			},
 		}
 	case VendorGoogleCloud:
 		g := &spec.GoogleCloud
@@ -1062,53 +978,12 @@ func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 
 // growthIntegration renders one growth Integration's block into doc: a lane
 // whose agents reach the vendor through the engine's own tools, as a Google
-// growth identity, the company's Google sign-in or calls the engine makes
-// itself. integration hands it every vendor it does not render itself.
+// growth identity or in calls the engine makes itself. integration hands it
+// every vendor it does not render itself.
 func (r *renderer) growthIntegration(doc *integrationsDoc, in *v1alpha1.Integration) {
 	spec := &in.Spec
 	ref := r.secretRef
 	switch Vendor(in) {
-	case VendorGoogleAnalytics:
-		doc.GoogleAnalytics = &googleAnalyticsDoc{
-			Enabled:    true,
-			Properties: spec.GoogleAnalytics.Properties,
-			OAuth:      r.googleClient(spec.GoogleAnalytics.OAuth),
-			Approvers:  r.approvers(in, "googleAnalytics", spec.GoogleAnalytics.ApproverRefs),
-		}
-	case VendorAdMob:
-		a := spec.AdMob
-		doc.AdMob = &adMobDoc{
-			Enabled:   true,
-			OAuth:     r.googleClient(a.OAuth),
-			Accounts:  a.Accounts,
-			Approvers: r.approvers(in, "admob", a.ApproverRefs),
-		}
-	case VendorAdSense:
-		a := spec.AdSense
-		doc.AdSense = &adSenseDoc{
-			Enabled:   true,
-			OAuth:     r.googleClient(a.OAuth),
-			Accounts:  a.Accounts,
-			Approvers: r.approvers(in, "adsense", a.ApproverRefs),
-		}
-	case VendorAppStoreConnect:
-		doc.AppStoreConnect = r.appStoreConnect(in)
-	case VendorAppleAds:
-		a := &spec.AppleAds
-		doc.AppleAds = &appleAdsDoc{
-			Enabled:     true,
-			Approvers:   r.growthApprovers(in, "spec.appleAds.approverRefs", a.ApproverRefs),
-			AdAccounts:  a.AdAccounts,
-			Connections: make(map[string]appleAdsConnectionDoc, len(a.Connections)),
-			Spend:       growthSpend(a.Spend),
-		}
-		for i := range a.Connections {
-			c := &a.Connections[i]
-			doc.AppleAds.Connections[c.Name] = appleAdsConnectionDoc{
-				OrgID: c.OrgID, ClientID: c.ClientID, TeamID: c.TeamID, KeyID: c.KeyID,
-				PrivateKey: ref(c.PrivateKeySecretRef),
-			}
-		}
 	case VendorMetaAds:
 		m := &spec.MetaAds
 		doc.MetaAds = &metaAdsDoc{
@@ -1123,22 +998,6 @@ func (r *renderer) growthIntegration(doc *integrationsDoc, in *v1alpha1.Integrat
 			BusinessID:           m.BusinessID,
 			AdAccounts:           m.AdAccounts,
 			Spend:                growthSpend(m.Spend),
-		}
-	case VendorGoogleAds:
-		g := spec.GoogleAds
-		doc.GoogleAds = &googleAdsDoc{
-			Enabled:   true,
-			Approvers: r.approvers(in, "googleAds", g.ApproverRefs),
-			Spend:     growthSpend(g.Spend),
-		}
-		for _, c := range g.Customers {
-			doc.GoogleAds.Customers = append(doc.GoogleAds.Customers, googleAdsCustomerDoc{ID: c.ID, Manager: c.Manager})
-		}
-	case VendorSearchConsole:
-		doc.SearchConsole = &searchConsoleDoc{
-			Enabled:   true,
-			Sites:     spec.SearchConsole.Sites,
-			Approvers: r.approvers(in, "searchConsole", spec.SearchConsole.ApproverRefs),
 		}
 	case VendorGooglePlay:
 		g := spec.GooglePlay
@@ -1162,25 +1021,8 @@ func (r *renderer) googleClient(c v1alpha1.GoogleOAuthClient) *googleOAuthClient
 	return &googleOAuthClientDoc{ClientID: c.ClientID, ClientSecret: r.secretRef(c.ClientSecretRef)}
 }
 
-// appStoreConnect renders an App Store Connect Integration's block: its
-// approvers and each team's issuer. It holds no key: each agent signs with its
-// own, which the engine seals.
-func (r *renderer) appStoreConnect(in *v1alpha1.Integration) *appStoreConnectDoc {
-	a := &in.Spec.AppStoreConnect
-	doc := &appStoreConnectDoc{
-		Enabled:     true,
-		Approvers:   r.growthApprovers(in, "spec.appStoreConnect.approverRefs", a.ApproverRefs),
-		Connections: make(map[string]appStoreConnectTeamDoc, len(a.Connections)),
-	}
-	for _, c := range a.Connections {
-		doc.Connections[c.Name] = appStoreConnectTeamDoc{IssuerID: c.IssuerID}
-	}
-	return doc
-}
-
-// growthApprovers renders a growth Integration's approvers (App Store
-// Connect's, Apple Ads', Meta Ads') as the handles of the Seats its
-// approverRefs, at field, name. A Seat that does not exist has no handle, and
+// growthApprovers renders a growth Integration's approvers (Meta Ads') as the
+// handles of the Seats its approverRefs, at field, name. A Seat that does not exist has no handle, and
 // writing its name could route the asks to whichever seat takes that handle
 // later; an Agent seat is left to the engine's dry run, which refuses any
 // approver who is not a person.
@@ -1198,8 +1040,8 @@ func (r *renderer) growthApprovers(in *v1alpha1.Integration, field string, refs 
 	return out
 }
 
-// growthSpend renders a growth Integration's spend block, or nil where it
-// caps no account, so the block writes none.
+// growthSpend renders an Integration's spend block, or nil where it caps no
+// account, so the block writes none.
 func growthSpend(s v1alpha1.GrowthSpend) *growthSpendDoc {
 	if len(s.Accounts) == 0 {
 		return nil

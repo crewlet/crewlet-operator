@@ -446,35 +446,6 @@ func (r *renderer) seatEnv(s *v1alpha1.Seat, sb *v1alpha1.SeatSandbox) map[strin
 func (r *renderer) roleIntegrations(s *v1alpha1.Seat) roleIntegrationsDoc {
 	in := &s.Spec.Integrations
 	var doc roleIntegrationsDoc
-	if sl := &in.Slack; sl.Enabled != nil {
-		doc.Slack = &roleSlackDoc{
-			Enabled:       *sl.Enabled,
-			BotToken:      r.secret(sl.CredentialsSecretRef.Name, v1alpha1.SlackBotTokenKey),
-			SigningSecret: r.secret(sl.CredentialsSecretRef.Name, v1alpha1.SlackSigningSecretKey),
-		}
-	}
-	if g := &in.GitHub; g.Enabled != nil {
-		doc.GitHub = &roleGitHubDoc{
-			Enabled:     *g.Enabled,
-			Permissions: gitHubPermissions(&g.Permissions),
-			Repos:       g.Repos,
-		}
-		if app := g.App; app.ID != 0 {
-			doc.GitHub.AppID = app.ID
-			doc.GitHub.AppSlug = app.Slug
-			doc.GitHub.InstallationID = app.InstallationID
-			doc.GitHub.PrivateKey = r.secret(app.CredentialsSecretRef.Name, v1alpha1.GitHubAppPrivateKeyKey)
-			doc.GitHub.WebhookSecret = r.secret(app.CredentialsSecretRef.Name, v1alpha1.GitHubAppWebhookSecretKey)
-		}
-	}
-	if g := &in.GitLab; g.Enabled != nil {
-		doc.GitLab = &roleGitLabDoc{
-			Enabled:      *g.Enabled,
-			AccessLevel:  gitLabAccessLevel(g.AccessLevel),
-			MemberRoleID: g.MemberRoleID,
-			Projects:     g.Projects,
-		}
-	}
 	if j := &in.Jira; j.Enabled != nil {
 		doc.Jira = &roleJiraDoc{Enabled: *j.Enabled, ProjectRole: j.ProjectRole, Projects: j.Projects}
 	}
@@ -483,34 +454,10 @@ func (r *renderer) roleIntegrations(s *v1alpha1.Seat) roleIntegrationsDoc {
 			Enabled: *c.Enabled, SpaceRole: c.SpaceRole, Operations: c.Operations, Spaces: c.Spaces,
 		}
 	}
-	if a := &in.AWS; a.Enabled != nil {
-		doc.AWS = &roleAWSDoc{Enabled: *a.Enabled, Level: awsLevel(a.Level)}
-	}
 	if g := &in.GoogleCloud; g.Enabled != nil {
 		doc.GoogleCloud = &roleGoogleCloudDoc{
 			Enabled: *g.Enabled, Level: googleCloudLevel(g.Level), Projects: g.Projects,
 		}
-	}
-	if g := &in.GoogleAnalytics; g.Enabled != nil {
-		doc.GoogleAnalytics = &roleGoogleAnalyticsDoc{
-			Enabled: *g.Enabled, Level: googleAnalyticsLevel(g.Level), Role: googleAnalyticsRole(g.Role),
-			Properties: g.Properties,
-		}
-	}
-	if a := &in.AdMob; a.Enabled != nil {
-		doc.AdMob = &roleAdMobDoc{Enabled: *a.Enabled, Level: adMobLevel(a.Level), Accounts: a.Accounts}
-	}
-	if a := &in.AdSense; a.Enabled != nil {
-		doc.AdSense = &roleAdSenseDoc{Enabled: *a.Enabled, Level: adSenseLevel(a.Level), Accounts: a.Accounts}
-	}
-	if a := &in.AppStoreConnect; a.Enabled != nil {
-		doc.AppStoreConnect = &roleAppStoreConnectDoc{
-			Enabled: *a.Enabled, Level: appStoreConnectLevel(a.Level), Apps: a.Apps,
-			TeamResources: a.TeamResources != nil && *a.TeamResources,
-		}
-	}
-	if a := &in.AppleAds; a.Enabled != nil {
-		doc.AppleAds = &roleAppleAdsDoc{Enabled: *a.Enabled, Level: appleAdsLevel(a.Level), AdAccounts: a.AdAccounts}
 	}
 	if m := &in.MetaAds; m.Enabled != nil {
 		doc.MetaAds = &roleMetaAdsDoc{
@@ -519,41 +466,11 @@ func (r *renderer) roleIntegrations(s *v1alpha1.Seat) roleIntegrationsDoc {
 			Identity:          metaAdsIdentity(m.Identity),
 		}
 	}
-	if g := &in.GoogleAds; g.Enabled != nil {
-		doc.GoogleAds = &roleGoogleAdsDoc{Enabled: *g.Enabled, Level: googleAdsLevel(g.Level), Customers: g.Customers}
-	}
-	if sc := &in.SearchConsole; sc.Enabled != nil {
-		doc.SearchConsole = &roleSearchConsoleDoc{Enabled: *sc.Enabled, Level: searchConsoleLevel(sc.Level), Sites: sc.Sites}
-	}
 	if gp := &in.GooglePlay; gp.Enabled != nil {
 		doc.GooglePlay = &roleGooglePlayDoc{Enabled: *gp.Enabled, Level: googlePlayLevel(gp.Level), Apps: gp.Apps}
 	}
 	doc.Connections = r.roleConnections(s)
 	return doc
-}
-
-// gitHubPermissions renders a seat's GitHub App permissions as the map of
-// GitHub's permission keys Crewlet stores, leaving out every permission the
-// seat holds none of, which is GitHub's No access.
-func gitHubPermissions(p *v1alpha1.GitHubPermissions) map[string]string {
-	out := map[string]string{}
-	for key, level := range map[string]v1alpha1.GitHubPermission{
-		"contents":      p.Contents,
-		"issues":        p.Issues,
-		"pull_requests": p.PullRequests,
-		"checks":        p.Checks,
-		"actions":       p.Actions,
-		"deployments":   p.Deployments,
-		"workflows":     p.Workflows,
-	} {
-		if level != "" {
-			out[key] = gitHubPermission(level)
-		}
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
 }
 
 // chain resolves one phase of a Seat's model providers to providers.llm

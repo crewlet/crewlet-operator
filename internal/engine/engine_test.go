@@ -675,7 +675,7 @@ func TestEngineIntegrationsOfACompanyWithoutAny(t *testing.T) {
 			t.Errorf("tool %+v, want not in use with no surfaces", tool)
 		}
 	}
-	for _, want := range []string{"slack", "github"} {
+	for _, want := range []string{"google_cloud", atlassian} {
 		if !slices.Contains(keys, want) {
 			t.Errorf("Integrations() reports tools %v, want %s among them", keys, want)
 		}
@@ -1379,7 +1379,7 @@ modules:
   pager:
     version: 0.1.0
     digest: %s
-`, e.AddModule(t, []byte(pagerModule)))
+`, e.AddModule(t, []byte(pagerModule), nil))
 	active, err := client.ActiveConfig(ctx)
 	if err != nil {
 		t.Fatal(err)

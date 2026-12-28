@@ -66,18 +66,18 @@ func holdValue(t *testing.T, namespace string, entry v1.MCPEnvVar, want string) 
 func TestToolServerValuesTakeOneSource(t *testing.T) {
 	namespace := newNamespace(t)
 	t.Run("a setting with neither value nor valueFrom is refused", func(t *testing.T) {
-		holdValue(t, namespace, v1.MCPEnvVar{Name: envSlackChannels}, msgEnvExactlyOne)
+		holdValue(t, namespace, v1.MCPEnvVar{Name: envWikiCache}, msgEnvExactlyOne)
 	})
 	t.Run("a setting with both value and valueFrom is refused", func(t *testing.T) {
-		both := literal(envSlackChannels)
-		both.ValueFrom = fromSecret("slack", "channels-cache")
+		both := literal(envWikiCache)
+		both.ValueFrom = fromSecret("wiki", "cache")
 		holdValue(t, namespace, both, msgEnvExactlyOne)
 	})
 	t.Run("a setting with a value alone is accepted", func(t *testing.T) {
-		holdValue(t, namespace, literal(envSlackChannels), "")
+		holdValue(t, namespace, literal(envWikiCache), "")
 	})
 	t.Run("a setting with a valueFrom alone is accepted", func(t *testing.T) {
-		holdValue(t, namespace, v1.MCPEnvVar{Name: envSlackChannels, ValueFrom: fromSecret("slack", "channels-cache")}, "")
+		holdValue(t, namespace, v1.MCPEnvVar{Name: envWikiCache, ValueFrom: fromSecret("wiki", "cache")}, "")
 	})
 }
 
@@ -192,7 +192,7 @@ func TestMCPServerValidation(t *testing.T) {
 			mutate: asHTTP(func(s *v1.MCPServer) {
 				s.Spec.Shared = new(false)
 				s.Spec.SeatCredentials = []v1.MCPSeatCredential{
-					{Kind: v1.SeatCredentialGitHub, Key: headerAuthorization, Prefix: "Bearer "},
+					{Kind: v1.SeatCredentialGoogleCloud, Key: headerAuthorization, Prefix: "Bearer "},
 				}
 			}),
 		},
@@ -222,7 +222,7 @@ func TestMCPServerValidation(t *testing.T) {
 			name: "a grant on a server reading a vendor's seat credential is refused",
 			mutate: func(s *v1.MCPServer) {
 				s.Spec.Shared = new(false)
-				s.Spec.SeatCredentials = []v1.MCPSeatCredential{{Kind: v1.SeatCredentialGitLab, Key: gitlabToken}}
+				s.Spec.SeatCredentials = []v1.MCPSeatCredential{{Kind: v1.SeatCredentialGoogleCloud, Key: envWikiToken}}
 				s.Spec.Access = &v1.MCPServerAccess{SeatRefs: []v1.LocalObjectReference{{Name: "pm"}}}
 			},
 			want: msgAccessSeatCredentials,
@@ -233,7 +233,7 @@ func TestMCPServerValidation(t *testing.T) {
 			name: "an empty grant on a server reading a vendor's seat credential is refused",
 			mutate: func(s *v1.MCPServer) {
 				s.Spec.Shared = new(false)
-				s.Spec.SeatCredentials = []v1.MCPSeatCredential{{Kind: v1.SeatCredentialSlack, Key: "SLACK_MCP_XOXB_TOKEN"}}
+				s.Spec.SeatCredentials = []v1.MCPSeatCredential{{Kind: v1.SeatCredentialGoogleCloud, Key: envWikiToken}}
 				s.Spec.Access = &v1.MCPServerAccess{}
 			},
 			want: msgAccessSeatCredentials,
@@ -278,7 +278,7 @@ func TestMCPServerValidation(t *testing.T) {
 		{
 			name: "seat credentials on a shared server are refused",
 			mutate: func(s *v1.MCPServer) {
-				s.Spec.SeatCredentials = []v1.MCPSeatCredential{{Kind: v1.SeatCredentialGitLab, Key: gitlabToken}}
+				s.Spec.SeatCredentials = []v1.MCPSeatCredential{{Kind: v1.SeatCredentialGoogleCloud, Key: envWikiToken}}
 			},
 			want: "seatCredentials applies to a server with shared false",
 		},
@@ -287,7 +287,7 @@ func TestMCPServerValidation(t *testing.T) {
 			mutate: func(s *v1.MCPServer) {
 				s.Spec.Shared = new(false)
 				s.Spec.SeatCredentials = []v1.MCPSeatCredential{
-					{Kind: v1.SeatCredentialGitLab, Field: v1.SeatCredentialToken, Key: gitlabToken},
+					{Kind: v1.SeatCredentialGoogleCloud, Field: v1.SeatCredentialToken, Key: envWikiToken},
 				}
 			},
 			want: "field applies to Atlassian",
@@ -305,8 +305,8 @@ func TestMCPServerValidation(t *testing.T) {
 			mutate: asHTTP(func(s *v1.MCPServer) {
 				s.Spec.Shared = new(false)
 				s.Spec.SeatCredentials = []v1.MCPSeatCredential{
-					{Kind: v1.SeatCredentialSlack, Key: headerAuthorization},
-					{Kind: v1.SeatCredentialGitHub, Key: headerLower},
+					{Kind: v1.SeatCredentialAtlassian, Field: v1.SeatCredentialToken, Key: headerAuthorization},
+					{Kind: v1.SeatCredentialGoogleCloud, Key: headerLower},
 				}
 			}),
 			want: "seatCredentials names each header once",
@@ -316,7 +316,7 @@ func TestMCPServerValidation(t *testing.T) {
 			mutate: func(s *v1.MCPServer) {
 				s.Spec.Shared = new(false)
 				s.Spec.SeatCredentials = []v1.MCPSeatCredential{
-					{Kind: v1.SeatCredentialSlack, Key: "SLACK_MCP_XOXB_TOKEN", Prefix: "${PREFIX}"},
+					{Kind: v1.SeatCredentialGoogleCloud, Key: envWikiToken, Prefix: "${PREFIX}"},
 				}
 			},
 			want: "prefix may not hold a ${NAME} reference",
@@ -371,9 +371,9 @@ func TestMCPServerValidation(t *testing.T) {
 		{
 			name: "settings in env as literal values are accepted",
 			mutate: withEnv(
-				v1.MCPEnvVar{Name: "SLACK_MCP_ADD_MESSAGE_TOOL", Value: new("true")},
+				v1.MCPEnvVar{Name: "WIKI_MCP_ADD_PAGE_TOOL", Value: new("true")},
 				v1.MCPEnvVar{Name: envJiraURL, Value: new("https://jira.example.com")},
-				v1.MCPEnvVar{Name: "GITLAB_HOST", Value: new("")},
+				v1.MCPEnvVar{Name: "CONFLUENCE_URL", Value: new("")},
 				secretEnv[0],
 			),
 		},
@@ -928,88 +928,17 @@ const (
 )
 
 func TestIntegrationValidation(t *testing.T) {
-	// asGitHub replaces Slack with GitHub, then applies change.
-	asGitHub := func(change func(*v1.GitHubIntegration)) func(*v1.Integration) {
-		return func(i *v1.Integration) {
-			gh := githubMember()
-			change(&gh)
-			i.Spec.Slack = nil
-			i.Spec.GitHub = gh
-		}
-	}
-
-	runCreateCases(t, slackIntegration, []createCase[*v1.Integration]{
-		{name: "Slack with defaults is accepted"},
-		{
-			name: "Slack with settings is accepted",
-			mutate: func(i *v1.Integration) {
-				i.Spec.Slack = &v1.SlackIntegration{
-					TypingStatus:  v1.WorkingStatusAddressed,
-					StatusPhrases: v1.StatusPhrases{Execute: []string{"is on it..."}},
-				}
-			},
-		},
-		{
-			name: "GitHub is accepted",
-			mutate: asGitHub(func(gh *v1.GitHubIntegration) {
-				gh.URL = "https://github.example.com"
-				gh.TokenSecretRef = secretKey(githubKeys, "orgToken")
-				gh.Provisioning = v1.GitHubProvisioning{
-					Org:        "nimbus-hq",
-					Repos:      []string{"nimbus-hq/nimbuscore"},
-					OrgWebhook: v1.ContainerWebhookAuto,
-				}
-			}),
-		},
+	runCreateCases(t, moduleIntegration, []createCase[*v1.Integration]{
+		{name: "a module with defaults is accepted"},
 		{
 			name:   "no vendor is refused",
-			mutate: func(i *v1.Integration) { i.Spec.Slack = nil },
+			mutate: func(i *v1.Integration) { i.Spec.Module = v1.ModuleIntegration{} },
 			want:   msgOneVendor,
 		},
 		{
 			name:   "two vendors are refused",
-			mutate: func(i *v1.Integration) { i.Spec.GitHub = githubMember() },
+			mutate: func(i *v1.Integration) { jiraMember(&i.Spec) },
 			want:   msgOneVendor,
-		},
-		{
-			name: "GitHub provisioning without an organization token is refused",
-			mutate: asGitHub(func(gh *v1.GitHubIntegration) {
-				gh.Provisioning = v1.GitHubProvisioning{Org: "nimbus-hq"}
-			}),
-			want: "provisioning needs tokenSecretRef",
-		},
-		{
-			name:   "an http GitHub url is refused",
-			mutate: asGitHub(func(gh *v1.GitHubIntegration) { gh.URL = "http://github.example.com" }),
-			want:   "url must be an absolute URL starting with https://",
-		},
-		{
-			// Crewlet reads the scheme as written and refuses HTTPS://.
-			name:   "a GitHub url with an upper-case scheme is refused",
-			mutate: asGitHub(func(gh *v1.GitHubIntegration) { gh.URL = "HTTPS://github.example.com" }),
-			want:   "url must be an absolute URL starting with https://",
-		},
-		{
-			name:   "an org webhook mode outside Auto, Require and Never is refused",
-			mutate: asGitHub(func(gh *v1.GitHubIntegration) { gh.Provisioning.OrgWebhook = "true" }),
-			want:   `Unsupported value: "true"`,
-		},
-	})
-}
-
-func TestIntegrationVendorIsImmutable(t *testing.T) {
-	runUpdateCases(t, slackIntegration, []updateCase[*v1.Integration]{
-		{
-			name:   "the vendor's settings can change",
-			mutate: func(i *v1.Integration) { i.Spec.Slack.TypingStatus = v1.WorkingStatusAlways },
-		},
-		{
-			name: "the vendor cannot change",
-			mutate: func(i *v1.Integration) {
-				i.Spec.Slack = nil
-				i.Spec.GitHub = githubMember()
-			},
-			want: msgVendorFrozen,
 		},
 	})
 }
@@ -1042,7 +971,7 @@ func TestCompanyRefIsImmutable(t *testing.T) {
 		}})
 	})
 	t.Run("Integration", func(t *testing.T) {
-		runUpdateCases(t, slackIntegration, []updateCase[*v1.Integration]{{
+		runUpdateCases(t, moduleIntegration, []updateCase[*v1.Integration]{{
 			name: caseName, mutate: func(i *v1.Integration) { moveTo(&i.Spec.CompanyRef) }, want: msgCompanyRefFrozen,
 		}})
 	})

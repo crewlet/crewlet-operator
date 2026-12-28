@@ -89,7 +89,7 @@ func TestSetupStepOptionalKeysFollowTheEngine(t *testing.T) {
 func TestSeatSandboxOptionalKeysFollowTheEngine(t *testing.T) {
 	namespace := newNamespace(t)
 	shapes := [][]string{
-		{envDatabaseURL}, {gitlabToken}, {envDatabaseURL, gitlabToken},
+		{envDatabaseURL}, {envJiraToken}, {envDatabaseURL, envJiraToken},
 		{"PROXY_URL"}, {"database_url"}, {optionalStoreName("coder-db", "url")},
 	}
 	sandbox := func(keys []string) v1.SeatSandbox {
@@ -97,9 +97,9 @@ func TestSeatSandboxOptionalKeysFollowTheEngine(t *testing.T) {
 			Env: []v1.SeatEnvVar{
 				{Name: envDatabaseURL, ValueFrom: seatFromSecret("coder-db", "url")},
 				{
-					Name: gitlabToken,
+					Name: envJiraToken,
 					ValueFrom: v1.SeatCredentialSource{Provisioned: v1.ProvisionedCredential{
-						Vendor: v1.ProvisionedGitLab, Field: v1.ProvisionedToken,
+						Vendor: v1.ProvisionedAtlassian, Field: v1.ProvisionedToken,
 					}},
 				},
 			},

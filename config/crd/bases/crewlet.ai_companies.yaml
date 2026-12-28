@@ -124,9 +124,11 @@ spec:
                       model is the provider Ask Crewlet runs on, an LLMProvider, a
                       platform provider or a fleet, named as a Seat's chain names one. Unset, Ask
                       Crewlet is off. It may be any provider driving ClaudeCode or Pi, one
-                      the seats run on included: Crewlet runs it for Ask Crewlet in the
-                      engine's pod with no tool of its own and its web tools off, whatever
-                      the provider's webTools says, which the seats on it keep. Codex keeps
+                      the seats run on included: Crewlet runs it for Ask Crewlet with its web
+                      tools off, whatever the provider's webTools says, which the seats on it
+                      keep. Where the class sets boxPods, each answer has a box pod of its
+                      own, closed to the network, with the harness's shell and files; anywhere
+                      else it runs in the engine's pod with no tool of its own. Codex keeps
                       a shell its sandbox only confines, OpenCode's tools have not been
                       measured to go, and no other harness has a measured way to turn its
                       web off, so Crewlet refuses a provider of any of them in the dry run
@@ -316,18 +318,17 @@ spec:
               chat:
                 description: |-
                   chat is which chat surface the company runs: Chatlet, Crewlet's own,
-                  unless it is connected to Slack. Crewlet's `chat`.
+                  unless it is connected to another. Crewlet's `chat`.
                 minProperties: 1
                 properties:
                   backend:
                     description: |-
                       backend is which chat surface the company runs. Unset derives it, as
-                      Crewlet does: Vendor for a company with a Slack Integration or a seat
-                      with a Slack app, Chatlet for every other. So
-                      there is no default here: a Chatlet written beside such an
-                      Integration, or a Vendor without one, is refused by the engine's dry
-                      run, reported on the Company, since a company's conversations cannot
-                      live in two places.
+                      Crewlet does: Vendor for a company with an Integration with a module that
+                      is a chat, Chatlet for every other. So there is no default here: a Chatlet
+                      written beside such an Integration, a Vendor without one, or two of
+                      them, is refused by the engine's dry run, reported on the Company,
+                      since a company's conversations cannot live in two places.
                     enum:
                     - Chatlet
                     - Vendor
@@ -363,20 +364,57 @@ spec:
                         - message: messageRetentionDays must be 0, which keeps messages
                             for ever, or 30 to 3650
                           rule: self == 0 || self >= 30
-                      typingStatus:
-                        description: |-
-                          typingStatus is when a seat shows in a room that it is working on a
-                          message. Unset takes Crewlet's default, Always. Crewlet's
-                          `typing_status`.
-                        enum:
-                        - Always
-                        - Addressed
-                        type: string
                     type: object
+                  statusPhrases:
+                    description: |-
+                      statusPhrases replaces the words the working indicator shows.
+                      Crewlet's `status_phrases`.
+                    minProperties: 1
+                    properties:
+                      default:
+                        description: default is shown in any phase without lines of
+                          its own.
+                        items:
+                          maxLength: 256
+                          minLength: 1
+                          type: string
+                        maxItems: 32
+                        type: array
+                        x-kubernetes-list-type: atomic
+                      execute:
+                        description: execute is shown while the seat works.
+                        items:
+                          maxLength: 256
+                          minLength: 1
+                          type: string
+                        maxItems: 32
+                        type: array
+                        x-kubernetes-list-type: atomic
+                      review:
+                        description: review is shown while the reviewer judges the
+                          seat's work.
+                        items:
+                          maxLength: 256
+                          minLength: 1
+                          type: string
+                        maxItems: 32
+                        type: array
+                        x-kubernetes-list-type: atomic
+                    type: object
+                  typingStatus:
+                    description: |-
+                      typingStatus is when a seat shows that it is working on a chat message,
+                      on whichever chat the company runs. Unset takes Crewlet's default,
+                      Always. Crewlet's `typing_status`.
+                    enum:
+                    - Always
+                    - Addressed
+                    type: string
                 type: object
                 x-kubernetes-validations:
                 - message: chatlet applies to backend Chatlet only, or to no backend,
-                    which Crewlet derives Chatlet for a company with no Slack
+                    which Crewlet derives Chatlet for a company connected to no other
+                    chat
                   rule: '!has(self.chatlet) || !has(self.backend) || self.backend
                     == ''Chatlet'''
               companyName:
@@ -868,7 +906,19 @@ spec:
                     enum:
                     - Doclet
                     - Confluence
+                    - Module
                     - None
+                    type: string
+                  connection:
+                    description: |-
+                      connection is the module Integration whose app is the knowledge base, by
+                      its connection's name (its module.connection, else product, else name).
+                      The engine's dry run refuses one that the company doesn't have, or whose
+                      module keeps no pages. An Integration it names can't go before this
+                      does. Crewlet's `backend`.
+                    maxLength: 40
+                    minLength: 1
+                    pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
                     type: string
                   rootSpace:
                     description: |-
@@ -906,6 +956,10 @@ spec:
                         or digits'
                       rule: self == '' || self.matches('^[A-Z][A-Z0-9]{1,9}$')
                 type: object
+                x-kubernetes-validations:
+                - message: connection is required with backend Module and not allowed
+                    otherwise
+                  rule: 'self.backend == ''Module'' ? has(self.connection) : !has(self.connection)'
               llm:
                 description: llm is how the company chooses among its model providers.
                 minProperties: 1
@@ -2073,9 +2127,25 @@ spec:
                     enum:
                     - Worklet
                     - Jira
+                    - Module
                     - None
                     type: string
+                  connection:
+                    description: |-
+                      connection is the module Integration whose app is the tracker, by its
+                      connection's name (its module.connection, else product, else name). The
+                      engine's dry run refuses one that the company doesn't have, or whose
+                      module keeps no work. An Integration it names can't go before this
+                      does. Crewlet's `backend`.
+                    maxLength: 40
+                    minLength: 1
+                    pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
+                    type: string
                 type: object
+                x-kubernetes-validations:
+                - message: connection is required with backend Module and not allowed
+                    otherwise
+                  rule: 'self.backend == ''Module'' ? has(self.connection) : !has(self.connection)'
               vision:
                 description: |-
                   vision is a longer statement of where the company is going, in

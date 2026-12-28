@@ -2,6 +2,7 @@ package render
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -237,6 +238,21 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 				v1alpha1.ReasonReferenceNotAllowed}},
 		},
 		{
+			// The engine knows the product's module by that connection alone,
+			// and would take one of the same name in another module.
+			name: "a module's product rests on a connection to another module",
+			mutate: func(in *Input) {
+				const other = "orders"
+				for name, module := range map[string]v1alpha1.ModuleIntegration{
+					other:  {Name: other},
+					"rota": {Name: connectionPager, Product: "pager_rota", Base: other},
+				} {
+					in.Integrations = append(in.Integrations, v1alpha1.Integration{Name: name, Spec: v1alpha1.IntegrationSpec{Module: module}})
+				}
+			},
+			want: []refusal{{KindIntegration, "rota", "spec.module.base", v1alpha1.ReasonConflict}},
+		},
+		{
 			name: "a seat's own setting at a module names a variable of the engine",
 			mutate: func(in *Input) {
 				seat(in, seatAna).Spec.Integrations.Modules = []v1alpha1.ModuleSeatIntegration{{
@@ -275,66 +291,6 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 				v1alpha1.ReasonReferenceNotAllowed}},
 		},
 		{
-			name:   "google analytics routes held acts to a seat that does not exist",
-			mutate: func(in *Input) { withGoogleAnalytics(in, "growth") },
-			want: []refusal{{KindIntegration, caseGoogleAnalytics, "spec.googleAnalytics.approverRefs[0].name",
-				v1alpha1.ReasonRefNotFound}},
-		},
-		{
-			name:   "google analytics routes held acts to an agent",
-			mutate: func(in *Input) { withGoogleAnalytics(in, seatJane, seatAna) },
-			want: []refusal{{KindIntegration, caseGoogleAnalytics, "spec.googleAnalytics.approverRefs[1].name",
-				v1alpha1.ReasonAgentSeat}},
-		},
-		{
-			name:   "admob routes held acts to a seat that does not exist",
-			mutate: func(in *Input) { withAdMob(in, "monetization") },
-			want: []refusal{{KindIntegration, caseAdMob, "spec.admob.approverRefs[0].name",
-				v1alpha1.ReasonRefNotFound}},
-		},
-		{
-			name:   "admob routes held acts to an agent",
-			mutate: func(in *Input) { withAdMob(in, seatJane, seatAna) },
-			want: []refusal{{KindIntegration, caseAdMob, "spec.admob.approverRefs[1].name",
-				v1alpha1.ReasonAgentSeat}},
-		},
-		{
-			name:   "adsense routes held acts to a seat that does not exist",
-			mutate: func(in *Input) { withAdSense(in, "monetization") },
-			want: []refusal{{KindIntegration, caseAdSense, "spec.adsense.approverRefs[0].name",
-				v1alpha1.ReasonRefNotFound}},
-		},
-		{
-			name:   "adsense routes held acts to an agent",
-			mutate: func(in *Input) { withAdSense(in, seatJane, seatAna) },
-			want: []refusal{{KindIntegration, caseAdSense, "spec.adsense.approverRefs[1].name",
-				v1alpha1.ReasonAgentSeat}},
-		},
-		{
-			name:   "google ads routes held acts to a seat that does not exist",
-			mutate: func(in *Input) { withGoogleAds(in, "growth") },
-			want: []refusal{{KindIntegration, caseGoogleAds, "spec.googleAds.approverRefs[0].name",
-				v1alpha1.ReasonRefNotFound}},
-		},
-		{
-			name:   "google ads routes held acts to an agent",
-			mutate: func(in *Input) { withGoogleAds(in, seatJane, seatAna) },
-			want: []refusal{{KindIntegration, caseGoogleAds, "spec.googleAds.approverRefs[1].name",
-				v1alpha1.ReasonAgentSeat}},
-		},
-		{
-			name:   "search console routes held acts to a seat that does not exist",
-			mutate: func(in *Input) { withSearchConsole(in, "growth") },
-			want: []refusal{{KindIntegration, caseSearchConsole, "spec.searchConsole.approverRefs[0].name",
-				v1alpha1.ReasonRefNotFound}},
-		},
-		{
-			name:   "search console routes held acts to an agent",
-			mutate: func(in *Input) { withSearchConsole(in, seatJane, seatAna) },
-			want: []refusal{{KindIntegration, caseSearchConsole, "spec.searchConsole.approverRefs[1].name",
-				v1alpha1.ReasonAgentSeat}},
-		},
-		{
 			name:   "google play routes held acts to a seat that does not exist",
 			mutate: func(in *Input) { withGooglePlay(in, "growth") },
 			want: []refusal{{KindIntegration, caseGooglePlay, "spec.googlePlay.approverRefs[0].name",
@@ -354,7 +310,7 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 					TokenSecretRef: v1alpha1.SecretKeyReference{Name: "jira", Key: "apiToken"},
 				}
 				for _, name := range []string{"jira-a", "jira-b"} {
-					i := *integration(in, "slack")
+					i := *integration(in, sampleCloud)
 					i.Name = name
 					i.Spec = v1alpha1.IntegrationSpec{CompanyRef: i.Spec.CompanyRef, Jira: jira}
 					in.Integrations = append(in.Integrations, i)
@@ -365,11 +321,11 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 		{
 			name: "two integrations connect one vendor",
 			mutate: func(in *Input) {
-				i := *integration(in, "slack")
-				i.Name = "slack-2"
+				i := *integration(in, sampleCloud)
+				i.Name = sampleCloud + "-2"
 				in.Integrations = append(in.Integrations, i)
 			},
-			want: []refusal{{KindIntegration, "slack-2", "spec.slack", v1alpha1.ReasonConflict}},
+			want: []refusal{{KindIntegration, sampleCloud + "-2", "spec.googleCloud", v1alpha1.ReasonConflict}},
 		},
 
 		// What Crewlet's own validation refuses as duplicates is refused
@@ -394,26 +350,6 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 		},
 
 		{
-			name: "two seats claim one Slack account",
-			mutate: func(in *Input) {
-				seat(in, seatAna).Spec.Contact.SlackUserID = " U0FOUNDER"
-			},
-			want: []refusal{
-				{KindSeat, seatAna, "spec.contact.slackUserID", v1alpha1.ReasonConflict},
-				{KindSeat, seatJane, "spec.contact.slackUserID", v1alpha1.ReasonConflict},
-			},
-		},
-		{
-			name: "two seats claim one GitHub login, in another case",
-			mutate: func(in *Input) {
-				seat(in, seatAna).Spec.Contact.GitHubLogin = "Jane-Founder"
-			},
-			want: []refusal{
-				{KindSeat, seatAna, "spec.contact.githubLogin", v1alpha1.ReasonConflict},
-				{KindSeat, seatJane, "spec.contact.githubLogin", v1alpha1.ReasonConflict},
-			},
-		},
-		{
 			name: "two seats claim one Atlassian account",
 			mutate: func(in *Input) {
 				seat(in, seatJane).Spec.Contact.AtlassianAccount = "5b10ac8d82e05b22cc7d4ef5"
@@ -422,17 +358,6 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 			want: []refusal{
 				{KindSeat, seatAna, "spec.contact." + contactAtlassian, v1alpha1.ReasonConflict},
 				{KindSeat, seatJane, "spec.contact." + contactAtlassian, v1alpha1.ReasonConflict},
-			},
-		},
-		{
-			name: "two seats claim one GitLab username, in another case",
-			mutate: func(in *Input) {
-				seat(in, seatJane).Spec.Contact.GitLabUsername = janeAccount
-				seat(in, seatAna).Spec.Contact.GitLabUsername = "Jane.Founder"
-			},
-			want: []refusal{
-				{KindSeat, seatAna, "spec.contact.gitlabUsername", v1alpha1.ReasonConflict},
-				{KindSeat, seatJane, "spec.contact.gitlabUsername", v1alpha1.ReasonConflict},
 			},
 		},
 	} {
@@ -493,21 +418,8 @@ type reportedFinding struct{ kind, name, field, reason string }
 func reportedCases() []reportedCase {
 	return []reportedCase{
 		{
-			// Nothing mints the value until the vendor's Integration
-			// provisions: the seat's executor runs without it.
-			name: "a seat names a provisioned credential and its vendor's integration does not provision", fn: fnSeatCredential,
-			input: sampleCompany,
-			mutate: func(in *Input) {
-				integration(in, sampleGitLab).Spec.Provisioning = v1alpha1.IntegrationProvisioningExternal
-				integration(in, sampleGitLab).Spec.GitLab.EngineProvisioning = v1alpha1.GitLabEngineProvisioning{}
-				seat(in, seatAna).Spec.Sandbox.Env = []v1alpha1.SeatEnvVar{{Name: envGitLabToken,
-					ValueFrom: v1alpha1.SeatCredentialSource{Provisioned: provisionedGitLab}}}
-			},
-			want:   []reportedFinding{{KindSeat, seatAna, "spec.sandbox.env[0].valueFrom", v1alpha1.ReasonNoProvisioner}},
-			writes: "GITLAB_TOKEN: ${GITLAB_TOKEN_ANA}",
-		},
-		{
-			// Another vendor's provisioning mints nothing for GitLab.
+			// Nothing mints the value until the company has the vendor's
+			// Integration: the seat's executor runs without it.
 			name: "a seat names a provisioned credential of a vendor the company has no integration of", fn: fnSeatCredential,
 			input: sampleCompany,
 			mutate: func(in *Input) {
@@ -648,8 +560,9 @@ func TestAttributeFindsTheInnermostObject(t *testing.T) {
 		{"providers.llm.anthropic.auth.api_key", ObjectRef{KindLLMProvider, "anthropic"}},
 		{"providers.llm.platform-claude.model", ObjectRef{KindEngineClass, "standard"}},
 		{"mcp_servers[0].url", ObjectRef{KindMCPServer, sampleGitHub}},
-		{githubWebhookSecret, ObjectRef{KindIntegration, sampleGitHub}},
-		{"integrations.slack.typing_status", ObjectRef{KindIntegration, "slack"}},
+		{"integrations.google_cloud.federation_key", ObjectRef{KindIntegration, sampleCloud}},
+		{"chat.typing_status", company},
+		{"integrations.google_cloud", ObjectRef{KindIntegration, sampleCloud}},
 		{"roles[0].contact", ObjectRef{KindSeat, seatJane}},
 		{"units[0].lead", ObjectRef{KindUnit, unitEngineering}},
 		{"units[0].roles[0].llm", ObjectRef{KindSeat, seatCTO}},
@@ -794,4 +707,23 @@ func withModule(in *Input, setting *v1alpha1.ModuleSetting) {
 			Name: connectionPager, Settings: []v1alpha1.ModuleSetting{*setting},
 		}},
 	})
+}
+
+// TestARefusedIntegrationIsNamedAtItsOwnMember holds the field a second
+// Integration for one vendor is refused at to the API's own: Crewlet's key for
+// a vendor is not how the API spells its member.
+func TestARefusedIntegrationIsNamedAtItsOwnMember(t *testing.T) {
+	members := map[string]bool{}
+	for f := range reflect.TypeFor[v1alpha1.IntegrationSpec]().Fields() {
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		members[name] = true
+	}
+	for vendor := range ownIntegrations {
+		if vendor == "check_interval_seconds" {
+			continue
+		}
+		if got := integrationMember(vendor); !members[got] {
+			t.Errorf("%s is named as spec.%s, which an Integration does not have", vendor, got)
+		}
+	}
 }

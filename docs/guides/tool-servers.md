@@ -1,8 +1,9 @@
 # Running Tool Servers
 
 An `MCPServer` is a tool server a company's agents call: a program the engine
-starts beside itself, or a remote server it connects to. It is how an agent
-acts anywhere outside the engine, its chat replies included under Slack.
+starts beside itself, or a remote server it connects to. It is how an agent acts
+outside the engine, wherever neither the engine's own tools nor a
+[module's](integrations.md#modules) reach.
 
 Each renders one entry of Crewlet's `mcp_servers`; Crewlet's
 [Tools & MCP](https://github.com/crewlet/crewlet/blob/main/docs/guides/tools-and-mcp.md#mcp-integration)
@@ -104,8 +105,8 @@ spec:                       # MCPServer linear
   change to a grant fails the change that would leave an entry that reads like
   one, so the entry goes, or the grant takes the seat in, in the same change. A
   server turned off is held to the same rule. An entry for a server named
-  `github`, `gitlab`, `atlassian`, `jira` or `confluence` is the engine's to
-  read as well and is not held to it.
+  `atlassian`, `jira` or `confluence` is the engine's to read as well
+  and is not held to it.
 - **A server reading a vendor's per-seat credential is granted by the
   integration instead**: the agent seats on at it
   (`spec.integrations.<vendor>.enabled` on the Seat, Jira's or Confluence's
@@ -313,32 +314,31 @@ spec:                       # Seat lead
             secretKeyRef: {name: lead-jira, key: token}
 ```
 
-Crewlet cannot tell the two apart: it treats a server's whole environment,
-and every value a seat gives it, as credentials, and masks each on every
-read ([A tool server's token](credentials.md#a-tool-servers-token)). The
-name can, and the API reads it as Crewlet reads a credential's name: a
-`value` is refused under a name one of whose parts, cut at every character
-that is not a letter or a digit, is, in any case, `KEY`, `KEYS`, `APIKEY`,
-`ACCESSKEY`, `SECRETKEY`, `TOKEN`, `SECRET`, `PASSWORD`, `PASSWD`,
-`CREDENTIAL`, `CREDENTIALS`, `AUTH`, `OAUTH` or `PAT`, and under the
-`Authorization`, `Proxy-Authorization` and `Cookie` headers. So
-`SLACK_MCP_XOXB_TOKEN`, `DD_APP_KEY` and `X-Api-Key` come from Secrets, and
-`JIRA_URL`, `GITLAB_HOST` or `SLACK_MCP_ADD_MESSAGE_TOOL` may be written
+Crewlet cannot tell the two apart: it treats a server's whole environment, and
+every value a seat gives it, as credentials, and masks each on every read ([A
+tool server's token](credentials.md#a-tool-servers-token)). The name can, and
+the API reads it as Crewlet reads a credential's name: a `value` is refused
+under a name one of whose parts, cut at every character that is not a letter or
+a digit, is, in any case, `KEY`, `KEYS`, `APIKEY`, `ACCESSKEY`, `SECRETKEY`,
+`TOKEN`, `SECRET`, `PASSWORD`, `PASSWD`, `CREDENTIAL`, `CREDENTIALS`, `AUTH`,
+`OAUTH` or `PAT`, and under the `Authorization`, `Proxy-Authorization` and
+`Cookie` headers. So `JIRA_API_TOKEN`, `DD_APP_KEY` and `X-Api-Key` come from
+Secrets, and `JIRA_URL`, `CONFLUENCE_URL` or `READ_ONLY_MODE` may be written
 out. The rule keeps a token from being typed where a setting goes; it cannot
-keep every secret out, and a credential under a name that says nothing, such
-as a database address with a password in it, is still yours to put in a
-Secret. A `value` lands in the company document as written, where anyone who
-can read the object reads it. It may not hold a `${NAME}` reference: the
-engine resolves one from its own secret store and then from its own
-environment, which is how Crewlet passes one of the engine's own variables
-on to a server, and the API does not offer that, since both hold credentials
-that are not the object's to name. So a variable beyond what Crewlet's
-allowlist hands every server is written out here or read from a Secret,
-never named from the engine's secret store or environment.
+keep every secret out, and a credential under a name that says nothing, such as
+a database address with a password in it, is still yours to put in a Secret. A
+`value` lands in the company document as written, where anyone who can read the
+object reads it. It may not hold a `${NAME}` reference: the engine resolves one
+from its own secret store and then from its own environment, which is how
+Crewlet passes one of the engine's own variables on to a server, and the API
+does not offer that, since both hold credentials that are not the object's to
+name. So a variable beyond what Crewlet's allowlist hands every server is
+written out here or read from a Secret, never named from the engine's secret
+store or environment.
 
-A setting is the server's when every seat runs with it, and a seat's when
-each seat needs its own: Slack's channel cache is one, a path no two seats
-may share ([below](#slack)).
+A setting is the server's when every seat runs with it, and a seat's when each
+seat needs its own, such as the path of a file where a server keeps what its
+account can see: two seats on one pod that share it are shown each other's.
 
 ### A key that may go without its value
 
@@ -411,10 +411,9 @@ go.
   missing leaves the key out rather than handing the server's own value back.
   It is the server's settings the list is for: a seat's own credential is the
   identity its instance acts as, and one started without it acts as nobody.
-- **A provisioned value is waited for whatever the list says**: an
-  Integration mints it for the seat, and the server starts once it has. One
-  nothing mints, while no Integration of the company has
-  `provisioning: Engine`, is left out.
+- **A provisioned value is waited for whatever the list says**: an Integration
+  mints it for the seat, and the server starts once it has. One nothing mints,
+  while the company has no Integration of the vendor, is left out.
 - **An entry must leave something out.** The API refuses one spelling an
   HTTP server's header twice, in two cases, and a key no Seat or Unit could
   write. One under which no value is read from a Secret, or provisioned, by
@@ -622,34 +621,31 @@ Debian's `git` package: no Python, Node.js, `uv`, `npm` or `curl`. Its
 on purpose: a stdio server whose runtime is not there needs a derived image.
 
 A `command` the image does not have never starts. The engine logs
-`mcp_server_failed`, the seats run without that server's tools, and nothing
-else is affected; the MCPServer still reports `Applied=True`, since the
-engine runs the document that names it
-([A tool server does not start](troubleshooting.md#a-tool-server-does-not-start)).
-Under Slack the server is the agent's only way to post, so on
-the plain image an agent receives every message, runs its turn and answers
-none.
+`mcp_server_failed`, the seats run without that server's tools, and nothing else
+is affected; the MCPServer still reports `Applied=True`, since the engine runs
+the document that names it ([A tool server does not
+start](troubleshooting.md#a-tool-server-does-not-start)). On Jira without that
+server an agent receives every event, runs its turn and answers none.
 
-Crewlet's own docs and examples start these servers through a package runner:
-`uvx` for a Python server such as `mcp-atlassian`, and `npm exec` for
-`slack-mcp-server`, a Go binary npm delivers. The runner downloads the server,
-and for `uvx` a Python, as it starts. In a pod that does not work: the runner
-is not in the image, and in an image that had it, everything it downloaded
-would land in `HOME`, an `emptyDir` emptied whenever the pod starts. Every pod
-would download its servers again at every start and need egress to PyPI or
-npm to start them at all. Even with the server pinned, each start would also
-resolve again every dependency the package leaves unbounded, so a pod could
-start a different set from the one you tested. Install every server when you
-build the image, pinned, and name the installed command.
+Crewlet's own docs and examples start such a server through a package runner:
+`uvx` for a Python server such as `mcp-atlassian`, and `npm exec` for one npm
+delivers. The runner downloads the server, and for `uvx` a Python, as it starts.
+In a pod that does not work: the runner is not in the image, and in an image
+that had it, everything it downloaded would land in `HOME`, an `emptyDir`
+emptied whenever the pod starts. Every pod would download its servers again at
+every start and need egress to PyPI or npm to start them at all. Even with the
+server pinned, each start would also resolve again every dependency the package
+leaves unbounded, so a pod could start a different set from the one you tested.
+Install every server when you build the image, pinned, and name the installed
+command.
 
 ## Building the image
 
 Build the image from the engine image you run, named by digest: the engine of
 the operator's release, or the copy of Crewlet's `main` image that
-[Installing](installing.md#engine-image) makes in your registry. This
-Dockerfile installs the three stdio servers Crewlet names for its
-integrations ([below](#each-integrations-server)); delete the lines of any
-your company does not run.
+[Installing](installing.md#engine-image) makes in your registry. This Dockerfile
+installs the one stdio server Crewlet names for its integrations
+([below](#each-integrations-server)).
 
 ```dockerfile
 # The engine image you run, by digest, and uv, which installs the Python
@@ -658,39 +654,6 @@ ARG ENGINE_IMAGE
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.13.1@sha256:4a1f3666816dafadd20ceb71eac9a7d56d7ef30279f7d64048519ab901ada336
 
 FROM ${UV_IMAGE} AS uv
-
-# The two Go servers are downloaded and checked here, with a curl the engine
-# image does not ship: only the two binaries leave this stage.
-FROM ${ENGINE_IMAGE} AS fetch
-ARG TARGETARCH
-# GitLab: glab, whose `glab mcp serve` is the server. The digests are the
-# release's checksums.txt.
-ARG GLAB_VERSION=1.123.0
-ARG GLAB_SHA256_AMD64=9c9ac4c2b74ec8709dec4819a4041050f3680c6aaa18f0ed30434081f4fe9bef
-ARG GLAB_SHA256_ARM64=1f2d0a885b28d08de341a597b2eb7204ce03d4e67b008efecab9951e4b014f0c
-# Slack: slack-mcp-server, a Go program npm delivers. The binary is taken from
-# its platform package, checked against the registry's dist.integrity, so no
-# Node.js is needed to run it.
-ARG SLACK_MCP_SERVER_VERSION=1.3.0
-ARG SLACK_MCP_SERVER_INTEGRITY_AMD64=sha512-ud5BqvPq6GE2wazMX+qq+PeSuhKRzLBhYhoDVyrShGe5bguxoE+/olffsnUMdFLKwLaLxs/DMPdHprRUVGqJzw==
-ARG SLACK_MCP_SERVER_INTEGRITY_ARM64=sha512-7yLIg4u6tlhk1TIsrayUgqMvJdvZ+Wp80JHy83pAx0pYCyo7Inwt80QNWKem/xMFC8RSOH//YHrlAWhATFQa+w==
-USER root
-RUN apt-get update && apt-get install -y --no-install-recommends curl
-SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
-WORKDIR /fetch
-RUN case "${TARGETARCH}" in \
-      amd64) sum=${GLAB_SHA256_AMD64} integrity=${SLACK_MCP_SERVER_INTEGRITY_AMD64} ;; \
-      arm64) sum=${GLAB_SHA256_ARM64} integrity=${SLACK_MCP_SERVER_INTEGRITY_ARM64} ;; \
-      *) echo "no digest for ${TARGETARCH}" >&2; exit 1 ;; \
-    esac; \
-    curl -fsSLo glab.tar.gz "https://gitlab.com/gitlab-org/cli/-/releases/v${GLAB_VERSION}/downloads/glab_${GLAB_VERSION}_linux_${TARGETARCH}.tar.gz"; \
-    echo "${sum}  glab.tar.gz" | sha256sum -c -; \
-    tar -xzf glab.tar.gz --strip-components=1 bin/glab; \
-    package=slack-mcp-server-linux-${TARGETARCH}; \
-    curl -fsSLo slack.tgz "https://registry.npmjs.org/${package}/-/${package}-${SLACK_MCP_SERVER_VERSION}.tgz"; \
-    test "sha512-$(openssl dgst -sha512 -binary slack.tgz | base64 -w0)" = "${integrity}"; \
-    tar -xzf slack.tgz --strip-components=2 "package/bin/${package}"; \
-    mv "${package}" slack-mcp-server
 
 FROM ${ENGINE_IMAGE}
 # Python 3.13, not 3.14 or 3.15: mcp-atlassian accepts any Python from 3.10,
@@ -713,7 +676,6 @@ RUN --mount=from=uv,source=/uv,target=/bin/uv \
     uv python install --no-bin --compile-bytecode "${PYTHON_VERSION}" \
     && uv tool install --managed-python --compile-bytecode --python "${PYTHON_VERSION}" \
       "mcp-atlassian==${MCP_ATLASSIAN_VERSION}"
-COPY --from=fetch /fetch/glab /fetch/slack-mcp-server /usr/local/bin/
 USER crewlet
 ```
 
@@ -724,15 +686,11 @@ USER crewlet
   root it cannot, so without the two `--compile-bytecode` flags a server
   would compile its standard library and its dependencies again at every
   start, in every seat's process.
-- **`RESOLVED_AT`** holds the server's own dependencies, which its pin does
-  not name, to what PyPI held on that date (`uv`'s `--exclude-newer`): a
-  rebuild next month installs the set that was tested, not whatever was
-  released since. A version released after it cannot be resolved, so move
-  the date with the version.
-- **The Go servers** need no runtime: GitLab's release archive is checked
-  against its published SHA-256, and Slack's binary is taken out of the npm
-  package `npm exec` would have run, checked against the integrity npm's
-  registry records for it.
+- **`RESOLVED_AT`** holds the server's own dependencies, which its pin does not
+  name, to what PyPI held on that date (`uv`'s `--exclude-newer`): a rebuild
+  next month installs the set that was tested, not whatever was released since.
+  A version released after it cannot be resolved, so move the date with the
+  version.
 
 Build it from the engine image,
 
@@ -741,28 +699,26 @@ docker build --build-arg ENGINE_IMAGE=<your registry>/crewlet@sha256:<digest> \
   -t <your registry>/crewlet-tool-servers:<crewlet commit> .
 ```
 
-check that each server starts in it as the engine's pod would start it: as
-uid 10001 on a read-only root, with an empty `HOME` and `/tmp`, no
-capabilities and no network, and with no environment but `PATH`, `HOME`
-and the values it needs to start, as its `MCPServer` and a seat would give
-them. That is stricter than the pod, which also hands a server each variable
-on Crewlet's allowlist that the image or the pod sets
-([Stdio and HTTP](#stdio-and-http)). And check
-that it answers what the engine first asks a server: MCP's `initialize`,
-then `tools/list`, which has to name a tool the integration's agents act
-with. The client is the image's own `bash`, so your machine needs nothing but
-`docker`, and the settings are placeholders, since nothing is reached:
+check that the server starts in it as the engine's pod would start it: as uid
+10001 on a read-only root, with an empty `HOME` and `/tmp`, no capabilities and
+no network, and with no environment but `PATH`, `HOME` and the values it needs
+to start, as its `MCPServer` and a seat would give them. That is stricter than
+the pod, which also hands a server each variable on Crewlet's allowlist that the
+image or the pod sets ([Stdio and HTTP](#stdio-and-http)). And check that it
+answers what the engine first asks a server: MCP's `initialize`, then
+`tools/list`, which has to name a tool the integration's agents act with. The
+client is the image's own `bash`, so your machine needs nothing but `docker`,
+and the settings are placeholders, since nothing is reached:
 
 ```bash
 image=<your registry>/crewlet-tool-servers:<crewlet commit>
 pod=(--rm --read-only --network none --user 10001:10001 --cap-drop ALL
   --tmpfs /tmp --tmpfs /home/crewlet:uid=10001,gid=10001 -e HOME=/home/crewlet)
-# lists [-q] TOOL [NAME=VALUE...] COMMAND [ARG...]: COMMAND, started with
-# PATH, HOME and each NAME=VALUE and nothing else, answers MCP on stdio and
-# lists TOOL; with -q, it also writes nothing to its standard error.
+# lists TOOL [NAME=VALUE...] COMMAND [ARG...]: COMMAND, started with PATH,
+# HOME and each NAME=VALUE and nothing else, answers MCP on stdio and lists
+# TOOL.
 lists() {
   docker run -i "${pod[@]}" --entrypoint bash "$image" -s -- "$@" <<'CHECK'
-quiet=; if [[ $1 == -q ]]; then quiet=1; shift; fi
 tool=$1; shift
 mkfifo /tmp/requests /tmp/answers
 env -i PATH="$PATH" HOME="$HOME" "$@" </tmp/requests >/tmp/answers 2>/tmp/stderr &
@@ -777,42 +733,25 @@ exec 3>&-
 wait
 if [[ $line != *"\"name\":\"$tool\""* ]]; then
   echo "lists no $tool:" >&2; tail -n 20 /tmp/stderr >&2; exit 1
-elif [[ $quiet && -s /tmp/stderr ]]; then
-  echo "lists $tool, and wrote:" >&2; cat /tmp/stderr >&2; exit 1
 fi
 echo "lists $tool"
 CHECK
 }
 lists jira_add_comment JIRA_URL=https://jira.example.invalid \
   JIRA_USERNAME=check JIRA_API_TOKEN=placeholder /usr/local/bin/mcp-atlassian
-lists -q glab_mr_note GLAB_CHECK_UPDATE=false GLAB_SHOW_WHATS_NEW=false \
-  GLAB_SEND_TELEMETRY=false /usr/local/bin/glab mcp serve
-docker run "${pod[@]}" --entrypoint /usr/local/bin/slack-mcp-server "$image" --help 2>/dev/null &&
-  echo "runs slack-mcp-server"
 ```
 
-A failing check prints the last lines the server wrote to its standard error,
-as the engine's `server_stderr_tail` does. Each line hands its server the
-values it needs to start, as the `MCPServer` below and a seat would give
-them, and `env -i` starts the server with nothing else but `PATH` and
-`HOME`: a server that relied on a variable of the image's `ENV` that
-Crewlet's allowlist does not name, or on one Docker sets, would pass a check
-that handed it the container's environment and fail in the pod. `glab`'s
-line is `-q` because `glab` puts whatever a tool's command writes to its
-standard error into the agent's answer ([GitLab](#gitlab)), and as
-`glab mcp serve` itself stops, it writes to its own standard error what a
-command would add to an answer: without `GLAB_CHECK_UPDATE` the update check
-that cannot reach gitlab.com, without `GLAB_SHOW_WHATS_NEW`
-`What's new in glab`, so the check fails. Without `GLAB_SEND_TELEMETRY` it
-writes nothing there: what that switch stops is a request to the GitLab
-instance, which a check with no network cannot see. The requests go in
-through a pipe kept open until the answer is read: a server that sees the
-end of its input stops, and may stop before it answers what it read.
-`--help` would prove much less: a Python server parses its arguments before
-it imports its own code, so its `--help` succeeds with none of its
-dependencies installed. `slack-mcp-server` gets only `--help`, since it
-checks its token with Slack as it starts, which needs the network: it shows
-that the binary runs in the image, and no more.
+A failing check prints the last lines the server wrote to its standard error, as
+the engine's `server_stderr_tail` does. It hands the server the values it needs
+to start, as the `MCPServer` below and a seat would give them, and `env -i`
+starts the server with nothing else but `PATH` and `HOME`: a server that relied
+on a variable of the image's `ENV` that Crewlet's allowlist does not name, or on
+one Docker sets, would pass a check that handed it the container's environment
+and fail in the pod. The requests go in through a pipe kept open until the
+answer is read: a server that sees the end of its input stops, and may stop
+before it answers what it read. `--help` would prove much less: a Python server
+parses its arguments before it imports its own code, so its `--help` succeeds
+with none of its dependencies installed.
 
 Then name the image in the class; every company of the class runs it:
 
@@ -823,11 +762,12 @@ spec:
     image: <your registry>/crewlet-tool-servers@sha256:<digest>   # crewlet <commit>
 ```
 
-The three add a few hundred MB to the image. Each running server is a
-process of the engine's container, charged to its memory: started and asked
-for their tools, `mcp-atlassian` held about 130 MB and `glab` 50 MB. A server with `shared: false` runs once for every agent seat
-it reaches, on the pod that holds the seat, so size the class's
-`data.resources` (and `seatPools.defaults.resources`) for those processes.
+The server adds a few hundred MB to the image. Each running server is a process
+of the engine's container, charged to its memory: started and asked for its
+tools, `mcp-atlassian` held about 130 MB. A server with `shared: false` runs
+once for every agent seat it reaches, on the pod that holds the seat, so size
+the class's `data.resources` (and `seatPools.defaults.resources`) for those
+processes.
 
 ### One image with a harness
 
@@ -860,31 +800,17 @@ Crewlet looks for it.
 | Integration | Tool server | Runtime | In the image |
 |---|---|---|---|
 | Jira, Confluence, an Atlassian organization | [`mcp-atlassian`](https://pypi.org/project/mcp-atlassian/), from PyPI, one server for both products | Python | `/usr/local/bin/mcp-atlassian` |
-| Slack | [`slack-mcp-server`](https://www.npmjs.com/package/slack-mcp-server), from npm | none: a Go binary | `/usr/local/bin/slack-mcp-server` |
-| GitLab | [`glab`](https://gitlab.com/gitlab-org/cli), GitLab's CLI, as `glab mcp serve` | none: a Go binary | `/usr/local/bin/glab` |
-| GitHub | GitHub's remote server, `https://api.githubcopilot.com/mcp/` | none: `transport: HTTP` | nothing |
-| AWS | AWS's MCP Server, `https://aws-mcp.<region>.api.aws/mcp`, and the AWS CLI in its executor runs ([AWS](integrations.md#aws)) | none: `transport: HTTP` | the AWS CLI v2, in the seat's box |
 | Google Cloud | Google's managed remote servers, one per product ([below](#google-cloud)) | none: `transport: HTTP` | nothing; the Google Cloud CLI in the seat's box, where its runs use it |
-| Google Analytics | none: the engine's own tools, and Crewlet refuses Google's Analytics MCP server while the integration is on ([Google Analytics](integrations.md#google-analytics)) | none | nothing |
-| AdMob | none: the engine's own tools ([AdMob](integrations.md#admob)) | none | nothing |
-| AdSense | none: the engine's own tools ([AdSense](integrations.md#adsense)) | none | nothing |
-| App Store Connect | none: the engine's own tools make every call, each signed with the agent's own team key ([App Store Connect](integrations.md#app-store-connect)) | none | nothing |
-| Apple Ads | none: the engine's own tools make every call, with the company's API users ([Apple Ads](integrations.md#apple-ads)) | none | nothing |
 | Meta Ads | none: the engine's own tools make every call, with the company's system user; Meta's own Ads MCP server is refused beside it ([Meta Ads](integrations.md#meta-ads)) | none | nothing |
-| Google Ads | none: the engine's own tools, and Crewlet refuses Google's Google Ads MCP server while the integration is on ([Google Ads](integrations.md#google-ads)) | none | nothing |
-| Search Console | none: the engine's own tools ([Search Console](integrations.md#search-console)) | none | nothing |
 | Google Play | none: the engine's own tools ([Google Play](integrations.md#google-play)) | none | nothing |
 
 The servers below write their settings out as values ([Settings and
 credentials](#settings-and-credentials)). Each seat's own credential reaches its
 instance of a server one of two ways, as [Connecting
 Integrations](integrations.md) shows for each vendor: where the engine
-provisions the vendor (GitLab under `provisioning: Engine`, Google Cloud, an
-Atlassian organization) the engine hands the server the credential it minted or
-issued for the seat, and the Seat names none; everywhere else the seat gives its
-own Secret in its `spec.mcp`. AWS's server is the exception to both: the engine
-signs each request to it with the seat's own session and hands it no credential
-at all ([AWS](#aws)).
+provisions the vendor (Google Cloud, an Atlassian organization) the engine hands
+the server the credential it minted or issued for the seat, and the Seat names
+none; everywhere else the seat gives its own Secret in its `spec.mcp`.
 
 The engine knows which variable or header each server below reads a seat's
 credential under, by its command or its address. A per-seat server it does
@@ -900,13 +826,13 @@ spec:                       # MCPServer atlassian
     - {kind: Atlassian, field: Email, key: JIRA_USERNAME}
 ```
 
-Each entry names the integration (`Atlassian`, `GitHub`, `GitLab`, `GoogleCloud`
-or `Slack`), for Atlassian which of the account's two credentials (`Token` or
-`Email`), the variable (Stdio) or header (HTTP) the server reads it under, and
-an optional `prefix` such as `"Bearer "`. It names no credential: the engine
-gives each seat's instance that seat's own. A shared server acts as no seat and
-takes none. Such a server, declared or recognised, reaches the agent seats on at
-its integration and takes no `access` ([Choosing which agents get a
+Each entry names the integration (`Atlassian` or `GoogleCloud`), for Atlassian
+which of the account's two credentials (`Token` or `Email`), the variable
+(Stdio) or header (HTTP) the server reads it under, and an optional `prefix`
+such as `"Bearer "`. It names no credential: the engine gives each seat's
+instance that seat's own. A shared server acts as no seat and takes none. Such a
+server, declared or recognised, reaches the agent seats on at its integration
+and takes no `access` ([Choosing which agents get a
 server](#choosing-which-agents-get-a-server)).
 
 ### Jira and Confluence
@@ -948,193 +874,6 @@ an empty `value` in the server's `env` beside the two settings: it takes a
 product's variable, empty too, in place of the pod's, and the engine names
 the four in its `empty_env_vars` warning, which here is expected
 ([its source at 0.23.1](https://github.com/sooperset/mcp-atlassian/blob/v0.23.1/src/mcp_atlassian/utils/proxy.py)).
-
-### Slack
-
-```yaml
-apiVersion: crewlet.ai/v1alpha1
-kind: MCPServer
-metadata:
-  name: slack
-spec:
-  companyRef: {name: acme}
-  shared: false
-  command: /usr/local/bin/slack-mcp-server
-  args: [--transport, stdio]
-  env:
-    - name: SLACK_MCP_ADD_MESSAGE_TOOL  # without it, the server offers no tool that posts
-      value: "true"
-  toolPrefix: slack_
-```
-
-The prefix makes the server's tools `slack_conversations_add_message`,
-`slack_channels_list`, `slack_channels_me` and `slack_users_search`, the
-names Crewlet's bundled [tool skills](https://github.com/crewlet/crewlet/tree/main/examples/tool-skills)
-trigger on: its [mentions skill](https://github.com/crewlet/crewlet/blob/main/examples/tool-skills/platform-mentions.md)
-among them, which teaches a seat Slack's `<@member-id>` mentions and thread
-replies before its first post. Under another prefix, or a release that
-renames one of those tools, the skills go quiet without a word (Crewlet's
-[Slack](https://github.com/crewlet/crewlet/blob/main/docs/integrations/slack.md#configure-in-yaml)).
-
-`slack-mcp-server` registers `conversations_add_message`, its only tool that
-posts, when `SLACK_MCP_ADD_MESSAGE_TOOL` is set, or when
-`SLACK_MCP_ENABLED_TOOLS`, the list of tools it offers, names it; a list that
-leaves it out hides it whatever `SLACK_MCP_ADD_MESSAGE_TOOL` says. `true` lets
-it post anywhere the bot is, and a list of channel IDs limits it to those. Its
-reaction tools wait on `SLACK_MCP_REACTION_TOOL` the same way
-([its settings](https://github.com/korotovsky/slack-mcp-server#environment-variables-quick-reference)).
-Each seat gives it the bot token of its Slack app, the same key its
-`spec.integrations.slack` names, and a channel cache of its own:
-
-```yaml
-spec:                       # Seat lead
-  integrations:
-    slack:
-      enabled: true
-      credentialsSecretRef: {name: lead-slack}    # keys botToken, signingSecret
-  mcp:
-    - name: slack
-      env:
-        - name: SLACK_MCP_XOXB_TOKEN
-          valueFrom:
-            secretKeyRef: {name: lead-slack, key: botToken}
-        - name: SLACK_MCP_CHANNELS_CACHE          # this seat's own: no other seat names it
-          value: /home/crewlet/.cache/slack-mcp-server/lead-channels.json
-```
-
-**Each seat names a channel cache of its own.** `slack-mcp-server` keeps the
-channels its bot can see, the private channels and direct messages it is in
-among them, in a file, and unless `SLACK_MCP_CHANNELS_CACHE` names one it
-names that file after the Slack workspace alone,
-`<team id>_channels_cache_v2.json` under `$HOME/.cache/slack-mcp-server`, and
-reads it back for 24 hours before it asks Slack again
-([its source at 1.3.0](https://github.com/korotovsky/slack-mcp-server/blob/v1.3.0/pkg/provider/api.go)).
-Every seat's server on one engine pod runs as the engine's user, with one
-`HOME`, so the seats whose bots are in one workspace share that file, and
-whichever wrote it last decides what `channels_list` tells the others: that
-bot's private channels and direct messages, named to seats whose bots are not
-in them, and none of their own. So the path is each Seat's own, and never a
-Unit's or the server's `env`, which every seat they reach shares. It is a
-setting, not a credential, so it is a `value`
-([Settings and credentials](#settings-and-credentials)). The server makes
-`$HOME/.cache/slack-mcp-server` itself as it starts, for the other cache it
-keeps there, so a file in it is written; `HOME` is emptied when the pod
-starts, so a new pod's server asks Slack again, for its own bot alone.
-
-**Behind an egress proxy, give it `SLACK_MCP_PROXY`.** `slack-mcp-server`
-reads no `HTTPS_PROXY`: it makes its own connections, through the proxy
-`SLACK_MCP_PROXY` names and otherwise none, so the pod's proxy, which the
-engine hands it, does not reach its calls, and it cannot reach Slack. Set it
-in the server's `env`, as a `value` unless the address holds a password. A
-CA it trusts beside the system's, such as a proxy's that reads the traffic,
-goes in `SLACK_MCP_SERVER_CA`, the path of a file in the image
-([its source at 1.3.0](https://github.com/korotovsky/slack-mcp-server/blob/v1.3.0/pkg/transport/transport.go)).
-
-### GitLab
-
-```yaml
-apiVersion: crewlet.ai/v1alpha1
-kind: MCPServer
-metadata:
-  name: gitlab
-spec:
-  companyRef: {name: acme}
-  shared: false
-  command: /usr/local/bin/glab
-  args: [mcp, serve]
-  env:
-    - name: GLAB_CHECK_UPDATE           # no update notice (or failed check) in an answer
-      value: "false"
-    - name: GLAB_SHOW_WHATS_NEW         # no "What's new" banner after an upgrade
-      value: "false"
-    - name: GLAB_SEND_TELEMETRY         # no usage report to the instance per call
-      value: "false"
-```
-
-Each seat's instance gets the seat's GitLab token: from the engine under
-`provisioning: Engine`, and from the Seat's `spec.mcp`, under `GITLAB_TOKEN`,
-under `External` ([GitLab](integrations.md#gitlab)). On a self-managed
-instance, give the server `GITLAB_HOST` as well, in its `env`,
-and, when that instance serves plain HTTP, `GLAB_API_PROTOCOL` with the
-value `http` beside it: `glab` takes the API's scheme from that setting,
-`https` unless it says otherwise, never from the address in `GITLAB_HOST`.
-GitLab marks `glab mcp serve` experimental, liable to change or go away, so
-read `glab`'s release notes before you move its pin (Crewlet's
-[GitLab](https://github.com/crewlet/crewlet/blob/main/docs/integrations/gitlab.md#mcp-tool-server)).
-
-**`GLAB_CHECK_UPDATE` and `GLAB_SHOW_WHATS_NEW` keep `glab`'s own notices
-out of an agent's answers, and `GLAB_SEND_TELEMETRY` keeps its usage reports
-off the instance.**
-`glab mcp serve` runs every tool call as a `glab` command of its own and
-answers with everything that command wrote, its standard error as well as
-its output, and after a command `glab` writes two notices to its standard
-error unasked. Once a day, by a timestamp it keeps under `HOME`, which a new
-pod starts without, it asks gitlab.com for a newer release and writes
-`A new version of glab is available`, or, where gitlab.com cannot be reached,
-`ERROR: failed checking for glab updates`, once the call has waited out the
-connection; `GLAB_CHECK_UPDATE` turns that off. And the first command it runs
-in a `HOME` it has not run in, which is every new pod's, and the first after
-an upgrade, write `What's new in glab` and `Run: glab whatsnew`, which only
-`GLAB_SHOW_WHATS_NEW` turns off. Either lands after the JSON the agent asked
-for, so the answer is no longer that JSON. `glab` also reports every command
-it runs to the GitLab instance, under the seat's token, and waits up to two
-seconds for the instance to answer, so against a slow instance each tool call
-takes two seconds longer, and so does the server's stop, which then runs
-into the two seconds the engine allows a server before it signals it;
-`GLAB_SEND_TELEMETRY` turns that off, and leaving it out lets GitLab's usage
-statistics count your agents' commands. The three go in the server's `env`,
-which every seat's process starts with: the engine hands a stdio server none
-of the image's `ENV` but what Crewlet's allowlist names, and it names no
-`GLAB_` variable ([Stdio and HTTP](#stdio-and-http)), so an `ENV` in the
-Dockerfile above would reach a shell in the container and no `glab` the
-engine starts. Spell each `"false"`: `glab` reads two of them as Go reads a
-boolean, and a value it cannot read, such as `"no"` or `"off"`, puts a
-warning of its own into every answer.
-
-### GitHub
-
-```yaml
-apiVersion: crewlet.ai/v1alpha1
-kind: MCPServer
-metadata:
-  name: github
-spec:
-  companyRef: {name: acme}
-  transport: HTTP
-  shared: false
-  url: https://api.githubcopilot.com/mcp/
-```
-
-A remote server: nothing goes into the image. The engine sends each seat's
-instance an `Authorization` header with the installation token it issues for
-the seat's own GitHub App, narrowed to the seat's `permissions` and `repos`
-([Slack and GitHub](integrations.md#slack-and-github); Crewlet's
-[GitHub](https://github.com/crewlet/crewlet/blob/main/docs/integrations/github.md#mcp-tools)).
-
-### AWS
-
-```yaml
-apiVersion: crewlet.ai/v1alpha1
-kind: MCPServer
-metadata:
-  name: aws
-spec:
-  companyRef: {name: acme}
-  transport: HTTP
-  shared: false
-  url: https://aws-mcp.eu-west-1.api.aws/mcp
-```
-
-A remote server: nothing goes into the image. Name the endpoint in the
-company's home Region where AWS runs one (us-east-1, us-west-2, eu-west-1,
-eu-west-2, eu-central-1, ap-southeast-1, ap-southeast-2 or ap-northeast-1),
-else us-east-1. The engine recognises it by its address and signs each
-request as the seat's own IAM role, with the session it issues for the seat
-([AWS](integrations.md#aws)), so the server takes no header and no value, and
-the Seat names none. It reaches only the agent seats that are on at AWS. An
-executor's box is never given it, since the session never enters the box:
-the AWS CLI there is the box's way to AWS. AWS authorizes every call a tool
-makes as the seat's role, exactly as it authorizes the CLI's.
 
 ### Google Cloud
 

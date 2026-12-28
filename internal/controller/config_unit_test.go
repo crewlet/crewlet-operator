@@ -165,9 +165,6 @@ func TestSecretRefsCoverEveryRenderedReference(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(doc.Refs) < 10 {
-		t.Fatalf("the samples render %d Secret references; the test needs them to reference Secrets in many places", len(doc.Refs))
-	}
 	indexed := make([]secretref.Key, 0, len(objects))
 	for _, obj := range objects {
 		indexed = append(indexed, secretRefsOf(obj)...)
@@ -176,6 +173,9 @@ func TestSecretRefsCoverEveryRenderedReference(t *testing.T) {
 		if !slices.ContainsFunc(indexed, func(ref secretref.Key) bool { return references(ref, k) }) {
 			t.Errorf("the document references %s, which no object's spec is indexed by", k)
 		}
+	}
+	if len(doc.Refs) == 0 {
+		t.Error("the samples reference no key of a Secret; the test needs one")
 	}
 }
 
@@ -197,16 +197,16 @@ func TestSecretRefsOfReadsTheSpecOnly(t *testing.T) {
 // TestReferencesMatchesAKeyOrTheWholeSecret pins how a missing key is traced
 // back to the references that could have made it.
 func TestReferencesMatchesAKeyOrTheWholeSecret(t *testing.T) {
-	const slack = "ana-slack"
-	missing := secretref.Key{Namespace: "ns", Name: slack, Key: "botToken"}
+	const registry = "ana-registry"
+	missing := secretref.Key{Namespace: "ns", Name: registry, Key: seatTokenKey}
 	for _, c := range []struct {
 		ref  secretref.Key
 		want bool
 	}{
-		{secretref.Key{Namespace: "ns", Name: slack, Key: "botToken"}, true},
-		{secretref.Key{Namespace: "ns", Name: slack}, true},
-		{secretref.Key{Namespace: "ns", Name: slack, Key: "signingSecret"}, false},
-		{secretref.Key{Namespace: "other", Name: slack}, false},
+		{secretref.Key{Namespace: "ns", Name: registry, Key: seatTokenKey}, true},
+		{secretref.Key{Namespace: "ns", Name: registry}, true},
+		{secretref.Key{Namespace: "ns", Name: registry, Key: llmKey}, false},
+		{secretref.Key{Namespace: "other", Name: registry}, false},
 	} {
 		if got := references(c.ref, missing); got != c.want {
 			t.Errorf("references(%v, %v) = %v, want %v", c.ref, missing, got, c.want)

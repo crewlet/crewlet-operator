@@ -42,11 +42,10 @@ spec:
     schema:
       openAPIV3Schema:
         description: |-
-          Integration connects a company to a vendor (Slack, GitHub, GitLab,
-          Jira, Confluence, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
+          Integration connects a company to a vendor (Jira, Confluence, Google Cloud, Google Play, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
           vendor's webhooks, and, where the engine creates the seats' accounts,
-          signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
-          as its own Slack app or its GitLab token, are on the Seat.
+          signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat
+          are on the Seat.
         properties:
           apiVersion:
             description: |-
@@ -68,481 +67,6 @@ spec:
           spec:
             description: spec is the integration's desired state.
             properties:
-              admob:
-                description: |-
-                  admob connects a company's AdMob accounts. An empty block, {},
-                  connects every account, signed in as the Google Cloud Integration's
-                  signInClient.
-                properties:
-                  accounts:
-                    description: |-
-                      accounts are the AdMob publisher IDs agents may be given, such as
-                      pub-1234567890123456, each once. Unset is every account the person who
-                      signs in reaches. Crewlet's `accounts`.
-                    items:
-                      maxLength: 20
-                      minLength: 20
-                      pattern: ^pub-[0-9]{16}$
-                      type: string
-                    maxItems: 50
-                    type: array
-                    x-kubernetes-list-type: set
-                  approverRefs:
-                    description: |-
-                      approverRefs name the Human Seats, in this namespace, an agent's held
-                      acts, the changes that cannot be undone, are routed to first. Only an
-                      administrator answers one, at a fresh sign-in; unset asks every
-                      administrator. Crewlet's `approvers`, which names a seat by its handle.
-                    items:
-                      description: |-
-                        LocalObjectReference names another object of the kind the referring field
-                        documents, in the referring object's own namespace.
-                      properties:
-                        name:
-                          description: name is the metadata.name of the referenced
-                            object.
-                          maxLength: 253
-                          minLength: 1
-                          type: string
-                      required:
-                      - name
-                      type: object
-                    maxItems: 64
-                    type: array
-                    x-kubernetes-list-map-keys:
-                    - name
-                    x-kubernetes-list-type: map
-                  oauth:
-                    description: |-
-                      oauth is the OAuth client the AdMob sign-in alone is made as, a Web
-                      application in a Google Cloud project the company controls, in place of
-                      the Google Cloud Integration's signInClient. Unset, AdMob signs in as
-                      signInClient; with neither, the engine's dry run refuses the block,
-                      Invalid on this Integration. The AdSense Integration may name the same
-                      client. Crewlet's `oauth`.
-                    properties:
-                      clientID:
-                        description: |-
-                          clientID is the OAuth client's ID,
-                          <project number>-<id>.apps.googleusercontent.com. Changing it ends the
-                          company's sign-in: Google renews one only for the client it was made
-                          as, so a person signs in again. Crewlet's `client_id`.
-                        maxLength: 255
-                        minLength: 30
-                        pattern: ^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$
-                        type: string
-                      clientSecretRef:
-                        description: |-
-                          clientSecretRef is the Secret key holding the OAuth client's secret, as
-                          Google shows it beside the client. AdMob, AdSense, Google Play, Google
-                          Analytics and the Google Cloud Integration's signInClient may sign in as
-                          one client and name the same Secret key; no other field of the company
-                          may reference it: the engine's dry run refuses one. Crewlet's
-                          `client_secret`, a credential position.
-                        properties:
-                          key:
-                            description: key is the key within the Secret's data.
-                            maxLength: 253
-                            minLength: 1
-                            pattern: ^[-._a-zA-Z0-9]+$
-                            type: string
-                          name:
-                            description: name is the metadata.name of the Secret.
-                            maxLength: 253
-                            minLength: 1
-                            type: string
-                        required:
-                        - key
-                        - name
-                        type: object
-                    required:
-                    - clientID
-                    - clientSecretRef
-                    type: object
-                type: object
-              adsense:
-                description: |-
-                  adsense connects a company's AdSense accounts. An empty block, {},
-                  connects every account, signed in as the Google Cloud Integration's
-                  signInClient.
-                properties:
-                  accounts:
-                    description: |-
-                      accounts are the AdSense publisher IDs agents may be given, such as
-                      pub-1234567890123456, each once. Unset is every account the person who
-                      signs in reaches. Crewlet's `accounts`.
-                    items:
-                      maxLength: 20
-                      minLength: 20
-                      pattern: ^pub-[0-9]{16}$
-                      type: string
-                    maxItems: 50
-                    type: array
-                    x-kubernetes-list-type: set
-                  approverRefs:
-                    description: |-
-                      approverRefs name the Human Seats, in this namespace, an agent's held
-                      acts, the changes visitors see and those that cannot be undone, are
-                      routed to first. Only an administrator answers one, at a fresh
-                      sign-in; unset asks every administrator. Crewlet's `approvers`, which
-                      names a seat by its handle.
-                    items:
-                      description: |-
-                        LocalObjectReference names another object of the kind the referring field
-                        documents, in the referring object's own namespace.
-                      properties:
-                        name:
-                          description: name is the metadata.name of the referenced
-                            object.
-                          maxLength: 253
-                          minLength: 1
-                          type: string
-                      required:
-                      - name
-                      type: object
-                    maxItems: 64
-                    type: array
-                    x-kubernetes-list-map-keys:
-                    - name
-                    x-kubernetes-list-type: map
-                  oauth:
-                    description: |-
-                      oauth is the OAuth client the AdSense sign-in alone is made as, a Web
-                      application in a Google Cloud project the company controls, in place of
-                      the Google Cloud Integration's signInClient. Unset, AdSense signs in as
-                      signInClient; with neither, the engine's dry run refuses the block,
-                      Invalid on this Integration. The AdMob Integration may name the same
-                      client. Crewlet's `oauth`.
-                    properties:
-                      clientID:
-                        description: |-
-                          clientID is the OAuth client's ID,
-                          <project number>-<id>.apps.googleusercontent.com. Changing it ends the
-                          company's sign-in: Google renews one only for the client it was made
-                          as, so a person signs in again. Crewlet's `client_id`.
-                        maxLength: 255
-                        minLength: 30
-                        pattern: ^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$
-                        type: string
-                      clientSecretRef:
-                        description: |-
-                          clientSecretRef is the Secret key holding the OAuth client's secret, as
-                          Google shows it beside the client. AdMob, AdSense, Google Play, Google
-                          Analytics and the Google Cloud Integration's signInClient may sign in as
-                          one client and name the same Secret key; no other field of the company
-                          may reference it: the engine's dry run refuses one. Crewlet's
-                          `client_secret`, a credential position.
-                        properties:
-                          key:
-                            description: key is the key within the Secret's data.
-                            maxLength: 253
-                            minLength: 1
-                            pattern: ^[-._a-zA-Z0-9]+$
-                            type: string
-                          name:
-                            description: name is the metadata.name of the Secret.
-                            maxLength: 253
-                            minLength: 1
-                            type: string
-                        required:
-                        - key
-                        - name
-                        type: object
-                    required:
-                    - clientID
-                    - clientSecretRef
-                    type: object
-                type: object
-              appStoreConnect:
-                description: appStoreConnect connects a company's App Store Connect
-                  teams.
-                properties:
-                  approverRefs:
-                    description: |-
-                      approverRefs name the Human Seats asked first about a reply, a
-                      submission, a price or an account change an agent asks for. Only an
-                      administrator answers, at a fresh sign-in; unset asks every
-                      administrator. Crewlet's `approvers`, which names a Seat by its handle;
-                      the engine's dry run refuses an Agent seat.
-                    items:
-                      description: |-
-                        LocalObjectReference names another object of the kind the referring field
-                        documents, in the referring object's own namespace.
-                      properties:
-                        name:
-                          description: name is the metadata.name of the referenced
-                            object.
-                          maxLength: 253
-                          minLength: 1
-                          type: string
-                      required:
-                      - name
-                      type: object
-                    maxItems: 32
-                    type: array
-                    x-kubernetes-list-map-keys:
-                    - name
-                    x-kubernetes-list-type: map
-                  connections:
-                    description: |-
-                      connections are the teams the agents work in, each under its name.
-                      Crewlet's `connections`, a mapping keyed by the name.
-                    items:
-                      description: |-
-                        AppStoreConnectConnection is one App Store Connect team: the issuer its
-                        agents' keys sign in with. It maps onto one entry of Crewlet's connections.
-                      properties:
-                        issuerID:
-                          description: |-
-                            issuerID is the team's issuer ID, a UUID shown above the keys on Users
-                            and Access, Integrations, App Store Connect API. Crewlet's
-                            `issuer_id`.
-                          maxLength: 36
-                          minLength: 36
-                          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
-                          type: string
-                        name:
-                          description: |-
-                            name is the connection's id, by which a call that names no app names
-                            its team where the company connects several: lowercase letters, digits
-                            and hyphens, starting with a letter. Crewlet's key of the entry in
-                            `connections`.
-                          maxLength: 32
-                          minLength: 1
-                          pattern: ^[a-z][a-z0-9-]{0,31}$
-                          type: string
-                      required:
-                      - issuerID
-                      - name
-                      type: object
-                    maxItems: 16
-                    minItems: 1
-                    type: array
-                    x-kubernetes-list-map-keys:
-                    - name
-                    x-kubernetes-list-type: map
-                required:
-                - connections
-                type: object
-              appleAds:
-                description: appleAds connects a company's Apple Ads organizations.
-                properties:
-                  adAccounts:
-                    description: |-
-                      adAccounts are the IDs, each the ad account's digits, of the ad
-                      accounts agents may be given; every Seat's adAccounts are among them.
-                      Unset is every ad account the connections' API users reach. Crewlet's
-                      `ad_accounts`.
-                    items:
-                      maxLength: 20
-                      minLength: 1
-                      pattern: ^[0-9]+$
-                      type: string
-                    maxItems: 200
-                    type: array
-                    x-kubernetes-list-type: set
-                  approverRefs:
-                    description: |-
-                      approverRefs name the Human Seats asked first about a spend, a
-                      creative or an account change an agent asks for. Only an
-                      administrator answers, at a fresh sign-in; unset asks every
-                      administrator. Crewlet's `approvers`, which names a Seat by its handle;
-                      the engine's dry run refuses an Agent seat.
-                    items:
-                      description: |-
-                        LocalObjectReference names another object of the kind the referring field
-                        documents, in the referring object's own namespace.
-                      properties:
-                        name:
-                          description: name is the metadata.name of the referenced
-                            object.
-                          maxLength: 253
-                          minLength: 1
-                          type: string
-                      required:
-                      - name
-                      type: object
-                    maxItems: 32
-                    type: array
-                    x-kubernetes-list-map-keys:
-                    - name
-                    x-kubernetes-list-type: map
-                  connections:
-                    description: |-
-                      connections are the API users the engine signs in as, each under its
-                      name. Crewlet's `connections`, a mapping keyed by the name.
-                    items:
-                      description: |-
-                        AppleAdsConnection is one Apple Ads API user: its organization, the client
-                        credentials Apple shows under Account Settings, API, and its private key.
-                        It maps onto one entry of Crewlet's connections.
-                      properties:
-                        clientID:
-                          description: |-
-                            clientID is the API user's client ID, SEARCHADS. followed by an
-                            identifier, shown under Account Settings, API once its public key is
-                            uploaded. No two connections share one. Crewlet's `client_id`.
-                          maxLength: 74
-                          minLength: 11
-                          pattern: ^SEARCHADS\.[0-9A-Za-z-]+$
-                          type: string
-                        keyID:
-                          description: |-
-                            keyID is the uploaded public key's ID, shown beside the client ID: one
-                            word, as Apple shows it. Crewlet's `key_id`.
-                          maxLength: 128
-                          minLength: 1
-                          pattern: ^[^\s]+$
-                          type: string
-                          x-kubernetes-validations:
-                          - message: 'keyID may not hold a ${NAME} reference: the
-                              operator refuses every one it did not write, since in
-                              many fields the engine resolves one from its own secret
-                              store and environment, which hold credentials that are
-                              not this object''s to name'
-                            rule: '!self.matches(''[$][{][A-Za-z_][A-Za-z0-9_]*[}]'')'
-                        name:
-                          description: |-
-                            name is the connection's id: lowercase letters, digits and hyphens,
-                            starting with a letter. Crewlet's key of the entry in `connections`.
-                          maxLength: 32
-                          minLength: 1
-                          pattern: ^[a-z][a-z0-9-]{0,31}$
-                          type: string
-                        orgID:
-                          description: |-
-                            orgID is the organization's ID, its digits, shown beside the account
-                            name in Apple Ads. When set, the engine checks that the API user
-                            answers it. Crewlet's `org_id`.
-                          maxLength: 20
-                          minLength: 1
-                          pattern: ^[0-9]+$
-                          type: string
-                        privateKeySecretRef:
-                          description: |-
-                            privateKeySecretRef is the Secret key holding the API user's private
-                            key whose public half was uploaded: the PEM block from BEGIN EC
-                            PRIVATE KEY to END EC PRIVATE KEY that openssl ecparam wrote, or the
-                            same P-256 key as one PKCS#8 block. Apple keeps no copy. No other field
-                            of the company may reference the same Secret key: the engine's dry run
-                            refuses one. Crewlet's `private_key`, a credential position.
-                          properties:
-                            key:
-                              description: key is the key within the Secret's data.
-                              maxLength: 253
-                              minLength: 1
-                              pattern: ^[-._a-zA-Z0-9]+$
-                              type: string
-                            name:
-                              description: name is the metadata.name of the Secret.
-                              maxLength: 253
-                              minLength: 1
-                              type: string
-                          required:
-                          - key
-                          - name
-                          type: object
-                        teamID:
-                          description: |-
-                            teamID is the API user's team ID, SEARCHADS. followed by an
-                            identifier, shown beside the client ID. Crewlet's `team_id`.
-                          maxLength: 74
-                          minLength: 11
-                          pattern: ^SEARCHADS\.[0-9A-Za-z-]+$
-                          type: string
-                      required:
-                      - clientID
-                      - keyID
-                      - name
-                      - privateKeySecretRef
-                      - teamID
-                      type: object
-                    maxItems: 16
-                    minItems: 1
-                    type: array
-                    x-kubernetes-list-map-keys:
-                    - name
-                    x-kubernetes-list-type: map
-                    x-kubernetes-validations:
-                    - message: 'each connection is its own API user: a clientID is
-                        in two connections'
-                      rule: self.all(c, self.exists_one(d, d.clientID == c.clientID))
-                  spend:
-                    description: |-
-                      spend caps each ad account's daily capacity, in its own currency. An
-                      ad account without both caps refuses every spend call. Crewlet's
-                      `spend`.
-                    minProperties: 1
-                    properties:
-                      accounts:
-                        description: |-
-                          accounts are the caps of each ad account agents may ask to spend on.
-                          Crewlet's `accounts`.
-                        items:
-                          description: |-
-                            GrowthSpendCap is one ad account's two spending caps, each a decimal amount
-                            in the account's own currency. It maps onto one entry of Crewlet's
-                            spend.accounts. An account without both caps refuses every spend call;
-                            reads, operate calls and pausing still work. Crewlet refuses a perChange
-                            above daily, which the engine's dry run reports as Invalid on the
-                            Integration.
-                          properties:
-                            account:
-                              description: |-
-                                account is the ad account's ID, as the vendor writes it. Crewlet's
-                                `account`.
-                              maxLength: 64
-                              minLength: 1
-                              pattern: ^[0-9A-Za-z_-]+$
-                              type: string
-                            currency:
-                              description: |-
-                                currency is the account's currency as an ISO 4217 code, such as EUR.
-                                It must equal the account's own currency, which the engine reads
-                                live, or every spend call on the account is refused. Crewlet's
-                                `currency`.
-                              maxLength: 3
-                              minLength: 3
-                              pattern: ^[A-Z]{3}$
-                              type: string
-                            daily:
-                              description: |-
-                                daily is the ceiling on the account's daily capacity after any
-                                approved change, such as 200.00. It limits the budgets agents may
-                                set, not what the vendor delivers on one day. Crewlet's `daily`.
-                              maxLength: 19
-                              minLength: 1
-                              pattern: ^[0-9]{1,12}(\.[0-9]{1,6})?$
-                              type: string
-                            perChange:
-                              description: |-
-                                perChange is the most one approved change may add to the account's
-                                daily capacity, such as 50.00. Crewlet's `per_change`.
-                              maxLength: 19
-                              minLength: 1
-                              pattern: ^[0-9]{1,12}(\.[0-9]{1,6})?$
-                              type: string
-                          required:
-                          - account
-                          type: object
-                        maxItems: 200
-                        type: array
-                        x-kubernetes-list-map-keys:
-                        - account
-                        x-kubernetes-list-type: map
-                    type: object
-                required:
-                - connections
-                type: object
-                x-kubernetes-validations:
-                - message: spend.accounts caps an Apple Ads ad account by its ID,
-                    its digits
-                  rule: '!has(self.spend) || !has(self.spend.accounts) || self.spend.accounts.all(a,
-                    a.account.matches(''^[0-9]{1,20}$''))'
-                - message: 'spend.accounts may cap only an ad account adAccounts lists:
-                    cap an ad account agents may be given'
-                  rule: '!has(self.spend) || !has(self.spend.accounts) || !has(self.adAccounts)
-                    || self.spend.accounts.all(a, a.account in self.adAccounts)'
               atlassian:
                 description: atlassian connects an Atlassian Cloud organization.
                 properties:
@@ -578,99 +102,6 @@ spec:
                 required:
                 - apiKeySecretRef
                 - orgID
-                type: object
-              aws:
-                description: aws connects an AWS account.
-                properties:
-                  atlasRead:
-                    description: |-
-                      atlasRead adds a read-only role for the atlas to the stack the engine
-                      renders, which the engine signs in as to list what the account runs:
-                      its Regions in use, instances, databases, load balancers, queues,
-                      bucket names and public DNS. Unset is false. Changing it changes the
-                      stack: deploy it again, and set connection to the output it prints,
-                      which holds two more ARNs while this is true. No agent depends on it.
-                      Crewlet's `provisioning.atlas_read`.
-                    type: boolean
-                  certificateAuthoritySecretRef:
-                    description: |-
-                      certificateAuthoritySecretRef is the Secret key holding the engine's
-                      certificate authority: its P-256 private key (an EC PRIVATE KEY PEM
-                      block), then its self-signed CA certificate, whose common name matches
-                      crewlet-[a-z0-9-]{1,53}. The stack's trust anchor holds only the
-                      certificate; the key can sign in as the provisioner. Crewlet's
-                      `provisioning.certificate_authority`, a credential position.
-                    properties:
-                      key:
-                        description: key is the key within the Secret's data.
-                        maxLength: 253
-                        minLength: 1
-                        pattern: ^[-._a-zA-Z0-9]+$
-                        type: string
-                      name:
-                        description: name is the metadata.name of the Secret.
-                        maxLength: 253
-                        minLength: 1
-                        type: string
-                    required:
-                    - key
-                    - name
-                    type: object
-                  connection:
-                    description: |-
-                      connection is the stack's CrewletConnection output, as the stack
-                      prints it: the trust anchor, the provisioner's profile and role, the
-                      agents' profile and the broker role, then the atlas's profile and role
-                      where the stack holds them (atlasRead), joined by commas with no space.
-                      The engine checks that they are one stack's, in one account, with the
-                      trust anchor and profiles in the home Region. Until it is set, no
-                      agent's role is made. Crewlet's `provisioning.connection`.
-                    maxLength: 2048
-                    minLength: 1
-                    pattern: ^arn:aws[a-z-]*:rolesanywhere:[a-z0-9-]+:[0-9]{12}:trust-anchor/[0-9a-f-]{36},arn:aws[a-z-]*:rolesanywhere:[a-z0-9-]+:[0-9]{12}:profile/[0-9a-f-]{36},arn:aws[a-z-]*:iam::[0-9]{12}:role/crewlet/[a-z0-9-]+/crewlet-[a-z0-9-]+-provisioner,arn:aws[a-z-]*:rolesanywhere:[a-z0-9-]+:[0-9]{12}:profile/[0-9a-f-]{36},arn:aws[a-z-]*:iam::[0-9]{12}:role/crewlet/[a-z0-9-]+/crewlet-[a-z0-9-]+-broker(,arn:aws[a-z-]*:rolesanywhere:[a-z0-9-]+:[0-9]{12}:profile/[0-9a-f-]{36},arn:aws[a-z-]*:iam::[0-9]{12}:role/crewlet/[a-z0-9-]+/crewlet-[a-z0-9-]+-atlas)?$
-                    type: string
-                  homeRegion:
-                    description: |-
-                      homeRegion is the Region code the stack, its trust anchor and its
-                      profiles live in, such as eu-west-1, where the engine signs in.
-                      Crewlet's `provisioning.home_region`.
-                    maxLength: 32
-                    minLength: 6
-                    pattern: ^[a-z]{2}(-gov)?-[a-z]+-[0-9]$
-                    type: string
-                  iamRead:
-                    description: |-
-                      iamRead lets every agent that is on read the account's IAM users,
-                      groups, roles and policies. Unset is false, since it shows the people
-                      in the account. Crewlet's `provisioning.iam_read`.
-                    type: boolean
-                  regions:
-                    description: |-
-                      regions are the Region codes agents may work in; the stack's
-                      permissions boundary refuses them every other Region, global services
-                      aside. Unset is the home Region and us-east-1. A changed list reaches
-                      AWS when the stack is deployed again. Crewlet's `provisioning.regions`.
-                    items:
-                      maxLength: 32
-                      minLength: 6
-                      pattern: ^[a-z]{2}(-gov)?-[a-z]+-[0-9]$
-                      type: string
-                    maxItems: 64
-                    type: array
-                    x-kubernetes-list-type: set
-                  slug:
-                    description: |-
-                      slug is the short name every Crewlet name in the account carries, as
-                      crewlet-<slug>: the stack, its roles and its policies. It cannot change
-                      once the stack exists. Crewlet's `provisioning.slug`.
-                    maxLength: 20
-                    minLength: 1
-                    pattern: ^[a-z0-9]([a-z0-9-]{0,18}[a-z0-9])?$
-                    type: string
-                required:
-                - certificateAuthoritySecretRef
-                - homeRegion
-                - slug
                 type: object
               companyRef:
                 description: companyRef names the Company this integration belongs
@@ -823,521 +254,6 @@ spec:
                 x-kubernetes-validations:
                 - message: 'url and cloudID are two ways to name one site: give one'
                   rule: '!(has(self.url) && has(self.cloudID))'
-              github:
-                description: github connects GitHub.
-                properties:
-                  provisioning:
-                    description: |-
-                      provisioning is where the webhooks are registered. It requires
-                      tokenSecretRef, without which the engine registers nothing.
-                    minProperties: 1
-                    properties:
-                      org:
-                        description: |-
-                          org is the GitHub organization holding the repositories. Crewlet's
-                          `org`.
-                        maxLength: 39
-                        minLength: 1
-                        pattern: ^[A-Za-z0-9-]+$
-                        type: string
-                      orgWebhook:
-                        description: |-
-                          orgWebhook is whether one organization hook replaces the
-                          per-repository ones. Unset is Auto. Crewlet's `org_webhook`.
-                        enum:
-                        - Auto
-                        - Require
-                        - Never
-                        type: string
-                      repos:
-                        description: |-
-                          repos are repositories, as owner/name, to register a webhook on one by
-                          one. Crewlet's `repos`.
-                        items:
-                          maxLength: 201
-                          pattern: ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$
-                          type: string
-                        maxItems: 128
-                        type: array
-                        x-kubernetes-list-type: set
-                    type: object
-                  tokenSecretRef:
-                    description: |-
-                      tokenSecretRef is the Secret key holding an organization token with
-                      the admin:org_hook scope, which the engine registers the company's
-                      webhooks with. Unset registers none. Crewlet's `token`, a credential
-                      position.
-                    properties:
-                      key:
-                        description: key is the key within the Secret's data.
-                        maxLength: 253
-                        minLength: 1
-                        pattern: ^[-._a-zA-Z0-9]+$
-                        type: string
-                      name:
-                        description: name is the metadata.name of the Secret.
-                        maxLength: 253
-                        minLength: 1
-                        type: string
-                    required:
-                    - key
-                    - name
-                    type: object
-                  url:
-                    description: |-
-                      url is the base URL of a GitHub Enterprise Server, such as
-                      https://github.example.com. Unset is github.com. Crewlet's `url`.
-                    maxLength: 2048
-                    minLength: 1
-                    type: string
-                    x-kubernetes-validations:
-                    - message: url must be an absolute URL starting with https://
-                      rule: isURL(self) && self.startsWith('https://')
-                    - message: 'url may not hold a user name or password: a credential
-                        is named through a Secret, never written into an address'
-                      rule: '!self.matches(''^[^:/?#]+://[^/?#]*@'')'
-                    - message: 'url may not hold a ${NAME} reference: the operator
-                        refuses every one it did not write, since in many fields the
-                        engine resolves one from its own secret store and environment,
-                        which hold credentials that are not this object''s to name'
-                      rule: '!self.matches(''[$][{][A-Za-z_][A-Za-z0-9_]*[}]'')'
-                  webhookSecretRef:
-                    description: |-
-                      webhookSecretRef is the Secret key holding the secret that verifies
-                      webhooks delivered to the company-wide route. Crewlet's
-                      `webhook_secret`, a credential position.
-                    properties:
-                      key:
-                        description: key is the key within the Secret's data.
-                        maxLength: 253
-                        minLength: 1
-                        pattern: ^[-._a-zA-Z0-9]+$
-                        type: string
-                      name:
-                        description: name is the metadata.name of the Secret.
-                        maxLength: 253
-                        minLength: 1
-                        type: string
-                    required:
-                    - key
-                    - name
-                    type: object
-                required:
-                - webhookSecretRef
-                type: object
-                x-kubernetes-validations:
-                - message: 'provisioning needs tokenSecretRef: without an organization
-                    token the engine registers no webhooks'
-                  rule: '!has(self.provisioning) || has(self.tokenSecretRef)'
-              gitlab:
-                description: gitlab connects GitLab.
-                properties:
-                  engineProvisioning:
-                    description: |-
-                      engineProvisioning is how the engine creates the seats' accounts.
-                      Required with provisioning Engine, and not allowed with External.
-                    properties:
-                      accountOwner:
-                        description: |-
-                          accountOwner is where the service accounts are created. Unset is
-                          Group. Crewlet's `mode`.
-                        enum:
-                        - Group
-                        - Instance
-                        type: string
-                      adminTokenSecretRef:
-                        description: |-
-                          adminTokenSecretRef is the Secret key holding a personal access token
-                          with the api scope of an Owner of the group (of an instance
-                          administrator, for accountOwner Instance), which creates and removes
-                          the service accounts. Crewlet's `admin_token`, a credential position.
-                        properties:
-                          key:
-                            description: key is the key within the Secret's data.
-                            maxLength: 253
-                            minLength: 1
-                            pattern: ^[-._a-zA-Z0-9]+$
-                            type: string
-                          name:
-                            description: name is the metadata.name of the Secret.
-                            maxLength: 253
-                            minLength: 1
-                            type: string
-                        required:
-                        - key
-                        - name
-                        type: object
-                      group:
-                        description: |-
-                          group is the top-level group, by its path, the service accounts join
-                          and the webhook is registered on. Crewlet's `group`.
-                        maxLength: 255
-                        minLength: 1
-                        pattern: ^[A-Za-z0-9_.][A-Za-z0-9_./-]*$
-                        type: string
-                      groupWebhook:
-                        description: |-
-                          groupWebhook is whether one group hook replaces the per-project ones.
-                          Unset is Auto. Crewlet's `group_webhook`.
-                        enum:
-                        - Auto
-                        - Require
-                        - Never
-                        type: string
-                      projects:
-                        description: |-
-                          projects are the projects, by path, a seat's spec.integrations.gitlab
-                          projects may name, and the ones the webhook is registered on one by
-                          one when no group hook is. Crewlet's `projects`.
-                        items:
-                          maxLength: 255
-                          minLength: 1
-                          pattern: ^[A-Za-z0-9_.][A-Za-z0-9_./-]*$
-                          type: string
-                        maxItems: 128
-                        type: array
-                        x-kubernetes-list-type: set
-                      usernamePrefix:
-                        description: |-
-                          usernamePrefix is put before each seat's handle to form its account's
-                          username, for a group shared with people. Crewlet's
-                          `username_prefix`.
-                        maxLength: 32
-                        minLength: 1
-                        pattern: ^[A-Za-z0-9_.-]+$
-                        type: string
-                    required:
-                    - adminTokenSecretRef
-                    - group
-                    type: object
-                  signingSecretRef:
-                    description: |-
-                      signingSecretRef is the Secret key holding the signing token every
-                      webhook delivery is verified against: whsec_ followed by the standard
-                      base64 of 32 bytes, the only form GitLab signs with (its "Generate
-                      signing token" button makes one). Crewlet's `signing_secret`, a
-                      credential position.
-                    properties:
-                      key:
-                        description: key is the key within the Secret's data.
-                        maxLength: 253
-                        minLength: 1
-                        pattern: ^[-._a-zA-Z0-9]+$
-                        type: string
-                      name:
-                        description: name is the metadata.name of the Secret.
-                        maxLength: 253
-                        minLength: 1
-                        type: string
-                    required:
-                    - key
-                    - name
-                    type: object
-                  tokenSecretRef:
-                    description: |-
-                      tokenSecretRef is the Secret key holding a personal access token with
-                      the read_api scope, which the engine reads an issue's or merge
-                      request's participants with, so that everyone in a thread hears its
-                      activity. Unset routes to the people a delivery names only. Crewlet's
-                      `token`, a credential position.
-                    properties:
-                      key:
-                        description: key is the key within the Secret's data.
-                        maxLength: 253
-                        minLength: 1
-                        pattern: ^[-._a-zA-Z0-9]+$
-                        type: string
-                      name:
-                        description: name is the metadata.name of the Secret.
-                        maxLength: 253
-                        minLength: 1
-                        type: string
-                    required:
-                    - key
-                    - name
-                    type: object
-                  url:
-                    description: |-
-                      url is the instance's base URL, such as https://gitlab.com. Crewlet's
-                      `url`.
-                    maxLength: 2048
-                    minLength: 1
-                    type: string
-                    x-kubernetes-validations:
-                    - message: url must be an absolute URL starting with http:// or
-                        https://
-                      rule: isURL(self) && (self.startsWith('http://') || self.startsWith('https://'))
-                    - message: 'url may not hold a user name or password: a credential
-                        is named through a Secret, never written into an address'
-                      rule: '!self.matches(''^[^:/?#]+://[^/?#]*@'')'
-                    - message: 'url may not hold a ${NAME} reference: the operator
-                        refuses every one it did not write, since in many fields the
-                        engine resolves one from its own secret store and environment,
-                        which hold credentials that are not this object''s to name'
-                      rule: '!self.matches(''[$][{][A-Za-z_][A-Za-z0-9_]*[}]'')'
-                  webhookName:
-                    description: |-
-                      webhookName is the name of the hooks the engine registers, which is
-                      how it tells its own from others on the instance: two deployments
-                      watching one instance need two names. Unset is crewlet. Crewlet's
-                      `webhook_name`.
-                    maxLength: 255
-                    minLength: 1
-                    type: string
-                    x-kubernetes-validations:
-                    - message: 'webhookName may not hold a ${NAME} reference: the
-                        operator refuses every one it did not write, since in many
-                        fields the engine resolves one from its own secret store and
-                        environment, which hold credentials that are not this object''s
-                        to name'
-                      rule: '!self.matches(''[$][{][A-Za-z_][A-Za-z0-9_]*[}]'')'
-                required:
-                - signingSecretRef
-                - url
-                type: object
-              googleAds:
-                description: |-
-                  googleAds connects a company's Google Ads accounts. An empty block,
-                  {}, connects every account an agent's identity is added to directly.
-                properties:
-                  approverRefs:
-                    description: |-
-                      approverRefs name the Human Seats, in this namespace, an agent's held
-                      acts, the ones an administrator must approve, are routed to first. Only
-                      an administrator answers one, at a fresh sign-in; unset asks every
-                      administrator. Crewlet's `approvers`, which names a seat by its handle.
-                    items:
-                      description: |-
-                        LocalObjectReference names another object of the kind the referring field
-                        documents, in the referring object's own namespace.
-                      properties:
-                        name:
-                          description: name is the metadata.name of the referenced
-                            object.
-                          maxLength: 253
-                          minLength: 1
-                          type: string
-                      required:
-                      - name
-                      type: object
-                    maxItems: 64
-                    type: array
-                    x-kubernetes-list-map-keys:
-                    - name
-                    x-kubernetes-list-type: map
-                  customers:
-                    description: |-
-                      customers are the Google Ads accounts agents may be given, each once,
-                      with the manager account it is reached through. Unset is every
-                      account an agent's identity is added to directly. Crewlet's
-                      `customers`.
-                    items:
-                      description: |-
-                        GoogleAdsCustomer is one Google Ads account agents may be given. It maps
-                        onto one entry of Crewlet's integrations.google_ads.customers.
-                      properties:
-                        id:
-                          description: |-
-                            id is the account's 10-digit customer ID, without hyphens, such as
-                            1234567890 for 123-456-7890. Crewlet's `id`.
-                          maxLength: 10
-                          minLength: 10
-                          pattern: ^[0-9]{10}$
-                          type: string
-                        manager:
-                          description: |-
-                            manager is the 10-digit customer ID of the manager account the
-                            identity is added to, where it reaches this account through a
-                            manager; the engine sends it as login-customer-id. Unset is an
-                            account the identity is added to directly. Crewlet's `manager`.
-                          maxLength: 10
-                          minLength: 10
-                          pattern: ^[0-9]{10}$
-                          type: string
-                      required:
-                      - id
-                      type: object
-                      x-kubernetes-validations:
-                      - fieldPath: .manager
-                        message: 'manager is the other account the identity is added
-                          to, never the account itself: leave it out where the identity
-                          is added to this account directly'
-                        rule: '!has(self.manager) || self.manager != self.id'
-                    maxItems: 200
-                    type: array
-                    x-kubernetes-list-map-keys:
-                    - id
-                    x-kubernetes-list-type: map
-                  spend:
-                    description: |-
-                      spend caps each account's daily capacity, in its own currency. An
-                      account without both caps refuses every spend call. Crewlet's
-                      `spend`.
-                    minProperties: 1
-                    properties:
-                      accounts:
-                        description: |-
-                          accounts are the caps of each ad account agents may ask to spend on.
-                          Crewlet's `accounts`.
-                        items:
-                          description: |-
-                            GrowthSpendCap is one ad account's two spending caps, each a decimal amount
-                            in the account's own currency. It maps onto one entry of Crewlet's
-                            spend.accounts. An account without both caps refuses every spend call;
-                            reads, operate calls and pausing still work. Crewlet refuses a perChange
-                            above daily, which the engine's dry run reports as Invalid on the
-                            Integration.
-                          properties:
-                            account:
-                              description: |-
-                                account is the ad account's ID, as the vendor writes it. Crewlet's
-                                `account`.
-                              maxLength: 64
-                              minLength: 1
-                              pattern: ^[0-9A-Za-z_-]+$
-                              type: string
-                            currency:
-                              description: |-
-                                currency is the account's currency as an ISO 4217 code, such as EUR.
-                                It must equal the account's own currency, which the engine reads
-                                live, or every spend call on the account is refused. Crewlet's
-                                `currency`.
-                              maxLength: 3
-                              minLength: 3
-                              pattern: ^[A-Z]{3}$
-                              type: string
-                            daily:
-                              description: |-
-                                daily is the ceiling on the account's daily capacity after any
-                                approved change, such as 200.00. It limits the budgets agents may
-                                set, not what the vendor delivers on one day. Crewlet's `daily`.
-                              maxLength: 19
-                              minLength: 1
-                              pattern: ^[0-9]{1,12}(\.[0-9]{1,6})?$
-                              type: string
-                            perChange:
-                              description: |-
-                                perChange is the most one approved change may add to the account's
-                                daily capacity, such as 50.00. Crewlet's `per_change`.
-                              maxLength: 19
-                              minLength: 1
-                              pattern: ^[0-9]{1,12}(\.[0-9]{1,6})?$
-                              type: string
-                          required:
-                          - account
-                          type: object
-                        maxItems: 200
-                        type: array
-                        x-kubernetes-list-map-keys:
-                        - account
-                        x-kubernetes-list-type: map
-                    type: object
-                type: object
-                x-kubernetes-validations:
-                - message: 'spend.accounts may cap only an account customers lists:
-                    cap an account agents may be given'
-                  rule: '!has(self.spend) || !has(self.spend.accounts) || !has(self.customers)
-                    || self.spend.accounts.all(a, self.customers.exists(c, c.id ==
-                    a.account))'
-                - message: spend.accounts caps a Google Ads account by its 10-digit
-                    customer ID, without hyphens
-                  rule: '!has(self.spend) || !has(self.spend.accounts) || self.spend.accounts.all(a,
-                    a.account.matches(''^[0-9]{10}$''))'
-              googleAnalytics:
-                description: |-
-                  googleAnalytics connects a company's Google Analytics 4 properties.
-                  An empty block, {}, connects every property an agent's identity is
-                  added to.
-                properties:
-                  approverRefs:
-                    description: |-
-                      approverRefs name the Human Seats, in this namespace, an agent's held
-                      acts, the ones an administrator must approve, are routed to first. Only
-                      an administrator answers one, at a fresh sign-in; unset asks every
-                      administrator. Crewlet's `approvers`, which names a seat by its handle.
-                    items:
-                      description: |-
-                        LocalObjectReference names another object of the kind the referring field
-                        documents, in the referring object's own namespace.
-                      properties:
-                        name:
-                          description: name is the metadata.name of the referenced
-                            object.
-                          maxLength: 253
-                          minLength: 1
-                          type: string
-                      required:
-                      - name
-                      type: object
-                    maxItems: 64
-                    type: array
-                    x-kubernetes-list-map-keys:
-                    - name
-                    x-kubernetes-list-type: map
-                  oauth:
-                    description: |-
-                      oauth is the company's own Google OAuth client, a Web application in a
-                      Google Cloud project it controls, which a Google Analytics
-                      Administrator signs in as on the engine's dashboard, so the engine adds
-                      each agent's identity to its properties itself. The sign-in signs no
-                      agent's call. Unset, the sign-in is made as the Google Cloud
-                      Integration's signInClient; with neither, a person adds each identity
-                      by hand. The Google Play Integration may name the same client.
-                      Crewlet's `oauth`.
-                    properties:
-                      clientID:
-                        description: |-
-                          clientID is the OAuth client's ID,
-                          <project number>-<id>.apps.googleusercontent.com. Changing it ends the
-                          company's sign-in: Google renews one only for the client it was made
-                          as, so a person signs in again. Crewlet's `client_id`.
-                        maxLength: 255
-                        minLength: 30
-                        pattern: ^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$
-                        type: string
-                      clientSecretRef:
-                        description: |-
-                          clientSecretRef is the Secret key holding the OAuth client's secret, as
-                          Google shows it beside the client. AdMob, AdSense, Google Play, Google
-                          Analytics and the Google Cloud Integration's signInClient may sign in as
-                          one client and name the same Secret key; no other field of the company
-                          may reference it: the engine's dry run refuses one. Crewlet's
-                          `client_secret`, a credential position.
-                        properties:
-                          key:
-                            description: key is the key within the Secret's data.
-                            maxLength: 253
-                            minLength: 1
-                            pattern: ^[-._a-zA-Z0-9]+$
-                            type: string
-                          name:
-                            description: name is the metadata.name of the Secret.
-                            maxLength: 253
-                            minLength: 1
-                            type: string
-                        required:
-                        - key
-                        - name
-                        type: object
-                    required:
-                    - clientID
-                    - clientSecretRef
-                    type: object
-                  properties:
-                    description: |-
-                      properties are the numeric Google Analytics property IDs agents may be
-                      given, such as 123456789 from properties/123456789, each once. Unset
-                      is every property an agent's identity is added to. Crewlet's
-                      `properties`.
-                    items:
-                      maxLength: 20
-                      minLength: 1
-                      pattern: ^[0-9]+$
-                      type: string
-                    maxItems: 200
-                    type: array
-                    x-kubernetes-list-type: set
-                type: object
               googleCloud:
                 description: googleCloud connects a company's Google Cloud.
                 properties:
@@ -1402,11 +318,8 @@ spec:
                     description: |-
                       signInClient is the company's own Google OAuth client, a Web
                       application in a Google Cloud project it controls, that every Google
-                      sign-in is made as: the AdMob and AdSense Integrations' sign-ins, and
-                      the admin sign-ins of the Google Analytics and Google Play
-                      Integrations. A product's own oauth overrides it for that product.
-                      Unset, each product signs in as its own oauth alone. Crewlet's
-                      `sign_in_client`.
+                      sign-in is made as: the admin sign-in of the Google Play Integration,
+                      whose own oauth overrides it. Crewlet's `sign_in_client`.
                     properties:
                       clientID:
                         description: |-
@@ -1421,11 +334,10 @@ spec:
                       clientSecretRef:
                         description: |-
                           clientSecretRef is the Secret key holding the OAuth client's secret, as
-                          Google shows it beside the client. AdMob, AdSense, Google Play, Google
-                          Analytics and the Google Cloud Integration's signInClient may sign in as
-                          one client and name the same Secret key; no other field of the company
-                          may reference it: the engine's dry run refuses one. Crewlet's
-                          `client_secret`, a credential position.
+                          Google shows it beside the client. No other field of the company may
+                          reference the one that the Google Play Integration's oauth names: the
+                          engine's dry run refuses it. Crewlet's `client_secret`, a credential
+                          position.
                         properties:
                           key:
                             description: key is the key within the Secret's data.
@@ -1517,8 +429,7 @@ spec:
                       to its apps itself, in the developer account developerAccounts names
                       that holds each app. The sign-in signs no agent's call. Unset, the
                       sign-in is made as the Google Cloud Integration's signInClient; with
-                      neither, a person invites each identity by hand. The Google Analytics
-                      Integration may name the same client. Crewlet's `oauth`.
+                      neither, a person invites each identity by hand. Crewlet's `oauth`.
                     properties:
                       clientID:
                         description: |-
@@ -1533,11 +444,10 @@ spec:
                       clientSecretRef:
                         description: |-
                           clientSecretRef is the Secret key holding the OAuth client's secret, as
-                          Google shows it beside the client. AdMob, AdSense, Google Play, Google
-                          Analytics and the Google Cloud Integration's signInClient may sign in as
-                          one client and name the same Secret key; no other field of the company
-                          may reference it: the engine's dry run refuses one. Crewlet's
-                          `client_secret`, a credential position.
+                          Google shows it beside the client. No other field of the company may
+                          reference the one that the Google Play Integration's oauth names: the
+                          engine's dry run refuses it. Crewlet's `client_secret`, a credential
+                          position.
                         properties:
                           key:
                             description: key is the key within the Secret's data.
@@ -1892,11 +802,11 @@ spec:
                     properties:
                       accounts:
                         description: |-
-                          accounts are the caps of each ad account agents may ask to spend on.
+                          accounts are the caps of each account agents may ask to spend on.
                           Crewlet's `accounts`.
                         items:
                           description: |-
-                            GrowthSpendCap is one ad account's two spending caps, each a decimal amount
+                            GrowthSpendCap is one account's two spending caps, each a decimal amount
                             in the account's own currency. It maps onto one entry of Crewlet's
                             spend.accounts. An account without both caps refuses every spend call;
                             reads, operate calls and pausing still work. Crewlet refuses a perChange
@@ -1905,11 +815,11 @@ spec:
                           properties:
                             account:
                               description: |-
-                                account is the ad account's ID, as the vendor writes it. Crewlet's
+                                account names the account by its ID, as the vendor writes it. Crewlet's
                                 `account`.
-                              maxLength: 64
+                              maxLength: 128
                               minLength: 1
-                              pattern: ^[0-9A-Za-z_-]+$
+                              pattern: ^[0-9A-Za-z][0-9A-Za-z_.:/-]*$
                               type: string
                             currency:
                               description: |-
@@ -1994,12 +904,20 @@ spec:
                     x-kubernetes-list-map-keys:
                     - name
                     x-kubernetes-list-type: map
+                  base:
+                    description: |-
+                      base is the connection to the module itself that the product rests on.
+                      Unset is the one with the module's own name. Crewlet's `base`.
+                    maxLength: 40
+                    minLength: 1
+                    pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
+                    type: string
                   connection:
                     description: |-
                       connection is what the company calls this connection. Unset is the
-                      module's own name. A second account at the same app is a second
-                      Integration with a connection of its own. Seats name it under
-                      spec.integrations.modules, its events arrive at
+                      product's name, and the module's own without one. A second account at
+                      the same app is a second Integration with a connection of its own.
+                      Seats name it under spec.integrations.modules, its events arrive at
                       /webhooks/<connection>, and its tools are called <connection>_<tool>.
                     maxLength: 40
                     minLength: 1
@@ -2008,7 +926,17 @@ spec:
                   name:
                     description: |-
                       name is the module this connects, by its name in the Company's
-                      spec.modules.
+                      spec.modules. With product it is the module that has the product.
+                    maxLength: 40
+                    minLength: 1
+                    pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
+                    type: string
+                  product:
+                    description: |-
+                      product connects one of the module's products, for a module that has
+                      several, each with settings, tools and agents of its own. It works
+                      with what the company gave the module itself, which an Integration
+                      without a product connects. Crewlet's `product`.
                     maxLength: 40
                     minLength: 1
                     pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
@@ -2099,165 +1027,100 @@ spec:
                     x-kubernetes-list-map-keys:
                     - name
                     x-kubernetes-list-type: map
+                  spend:
+                    description: |-
+                      spend caps what the module's agents may ask to spend on each account
+                      at its app, in the account's own currency. An account without both caps
+                      refuses every spend call, while reading and pausing go on. The engine's
+                      dry run refuses caps for a module with no tool that spends. Crewlet's
+                      `spend`.
+                    minProperties: 1
+                    properties:
+                      accounts:
+                        description: |-
+                          accounts are the caps of each account agents may ask to spend on.
+                          Crewlet's `accounts`.
+                        items:
+                          description: |-
+                            GrowthSpendCap is one account's two spending caps, each a decimal amount
+                            in the account's own currency. It maps onto one entry of Crewlet's
+                            spend.accounts. An account without both caps refuses every spend call;
+                            reads, operate calls and pausing still work. Crewlet refuses a perChange
+                            above daily, which the engine's dry run reports as Invalid on the
+                            Integration.
+                          properties:
+                            account:
+                              description: |-
+                                account names the account by its ID, as the vendor writes it. Crewlet's
+                                `account`.
+                              maxLength: 128
+                              minLength: 1
+                              pattern: ^[0-9A-Za-z][0-9A-Za-z_.:/-]*$
+                              type: string
+                            currency:
+                              description: |-
+                                currency is the account's currency as an ISO 4217 code, such as EUR.
+                                It must equal the account's own currency, which the engine reads
+                                live, or every spend call on the account is refused. Crewlet's
+                                `currency`.
+                              maxLength: 3
+                              minLength: 3
+                              pattern: ^[A-Z]{3}$
+                              type: string
+                            daily:
+                              description: |-
+                                daily is the ceiling on the account's daily capacity after any
+                                approved change, such as 200.00. It limits the budgets agents may
+                                set, not what the vendor delivers on one day. Crewlet's `daily`.
+                              maxLength: 19
+                              minLength: 1
+                              pattern: ^[0-9]{1,12}(\.[0-9]{1,6})?$
+                              type: string
+                            perChange:
+                              description: |-
+                                perChange is the most one approved change may add to the account's
+                                daily capacity, such as 50.00. Crewlet's `per_change`.
+                              maxLength: 19
+                              minLength: 1
+                              pattern: ^[0-9]{1,12}(\.[0-9]{1,6})?$
+                              type: string
+                          required:
+                          - account
+                          type: object
+                        maxItems: 200
+                        type: array
+                        x-kubernetes-list-map-keys:
+                        - account
+                        x-kubernetes-list-type: map
+                    type: object
                 required:
                 - name
                 type: object
                 x-kubernetes-validations:
-                - message: 'the connection''s name (connection, or name where that
-                    is unset) is immutable: what the engine keeps for a connection
-                    is under it'
-                  rule: '(has(self.connection) ? self.connection : self.name) == (has(oldSelf.connection)
-                    ? oldSelf.connection : oldSelf.name)'
-              provisioning:
-                description: |-
-                  provisioning is who creates the seats' accounts at the vendor. Unset
-                  is External.
-                enum:
-                - External
-                - Engine
-                type: string
-              searchConsole:
-                description: |-
-                  searchConsole connects a company's Google Search Console properties.
-                  An empty block, {}, connects every property an agent's identity is
-                  added to.
-                properties:
-                  approverRefs:
-                    description: |-
-                      approverRefs name the Human Seats, in this namespace, an agent's held
-                      acts, the ones an administrator must approve, are routed to first. Only
-                      an administrator answers one, at a fresh sign-in; unset asks every
-                      administrator. Crewlet's `approvers`, which names a seat by its handle.
-                    items:
-                      description: |-
-                        LocalObjectReference names another object of the kind the referring field
-                        documents, in the referring object's own namespace.
-                      properties:
-                        name:
-                          description: name is the metadata.name of the referenced
-                            object.
-                          maxLength: 253
-                          minLength: 1
-                          type: string
-                      required:
-                      - name
-                      type: object
-                    maxItems: 64
-                    type: array
-                    x-kubernetes-list-map-keys:
-                    - name
-                    x-kubernetes-list-type: map
-                  sites:
-                    description: |-
-                      sites are the Search Console properties agents may be given, each
-                      once, as Search Console writes it: a URL prefix with its scheme and
-                      trailing slash (https://www.example.com/) or a domain
-                      (sc-domain:example.com). Unset is every property an agent's identity
-                      is added to. Crewlet's `sites`.
-                    items:
-                      maxLength: 2048
-                      minLength: 11
-                      pattern: ^(sc-domain:([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?|https?://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(:[0-9]{1,5})?/([A-Za-z0-9._~!&'()*+,;=:@%/-]*/)?)$
-                      type: string
-                    maxItems: 1000
-                    type: array
-                    x-kubernetes-list-type: set
-                type: object
-              slack:
-                description: slack connects Slack.
-                properties:
-                  statusPhrases:
-                    description: |-
-                      statusPhrases replaces the words the working indicator shows.
-                      Crewlet's `status_phrases`.
-                    minProperties: 1
-                    properties:
-                      default:
-                        description: default is shown in any phase without lines of
-                          its own.
-                        items:
-                          maxLength: 256
-                          minLength: 1
-                          type: string
-                        maxItems: 32
-                        type: array
-                        x-kubernetes-list-type: atomic
-                      execute:
-                        description: execute is shown while the seat works.
-                        items:
-                          maxLength: 256
-                          minLength: 1
-                          type: string
-                        maxItems: 32
-                        type: array
-                        x-kubernetes-list-type: atomic
-                      review:
-                        description: review is shown while the reviewer judges the
-                          seat's work.
-                        items:
-                          maxLength: 256
-                          minLength: 1
-                          type: string
-                        maxItems: 32
-                        type: array
-                        x-kubernetes-list-type: atomic
-                    type: object
-                  typingStatus:
-                    description: |-
-                      typingStatus is when a seat shows that it is working. Unset takes
-                      Crewlet's default, Always. Crewlet's `typing_status`.
-                    enum:
-                    - Always
-                    - Addressed
-                    type: string
-                type: object
+                - message: 'base is the connection that a product rests on: set product
+                    too, or leave base out'
+                  rule: '!has(self.base) || has(self.product)'
+                - message: 'the connection''s name (connection, else product, else
+                    name) is immutable: what the engine keeps for a connection is
+                    under it'
+                  rule: '(has(self.connection) ? self.connection : (has(self.product)
+                    ? self.product : self.name)) == (has(oldSelf.connection) ? oldSelf.connection
+                    : (has(oldSelf.product) ? oldSelf.product : oldSelf.name))'
             required:
             - companyRef
             type: object
             x-kubernetes-validations:
-            - message: exactly one member (slack, github, gitlab, jira, confluence,
-                aws, googleCloud, googleAnalytics, googleAds, searchConsole, googlePlay,
-                admob, adsense, appStoreConnect, appleAds, metaAds, atlassian or module)
-                must be set
-              rule: '[has(self.slack), has(self.github), has(self.gitlab), has(self.jira),
-                has(self.confluence), has(self.aws), has(self.googleCloud), has(self.googleAnalytics),
-                has(self.googleAds), has(self.searchConsole), has(self.googlePlay),
-                has(self.admob), has(self.adsense), has(self.appStoreConnect), has(self.appleAds),
-                has(self.metaAds), has(self.atlassian), has(self.module)].filter(x,
+            - message: exactly one member (jira, confluence, googleCloud, googlePlay,
+                metaAds, atlassian or module) must be set
+              rule: '[has(self.jira), has(self.confluence), has(self.googleCloud),
+                has(self.googlePlay), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x,
                 x).size() == 1'
             - message: an Integration's vendor cannot change; create another Integration
-              rule: has(self.slack) == has(oldSelf.slack) && has(self.github) == has(oldSelf.github)
-                && has(self.gitlab) == has(oldSelf.gitlab) && has(self.jira) == has(oldSelf.jira)
-                && has(self.confluence) == has(oldSelf.confluence) && has(self.aws)
-                == has(oldSelf.aws) && has(self.googleCloud) == has(oldSelf.googleCloud)
-                && has(self.googleAnalytics) == has(oldSelf.googleAnalytics) && has(self.googleAds)
-                == has(oldSelf.googleAds) && has(self.searchConsole) == has(oldSelf.searchConsole)
-                && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob)
-                == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense)
-                && has(self.appStoreConnect) == has(oldSelf.appStoreConnect) && has(self.appleAds)
-                == has(oldSelf.appleAds) && has(self.metaAds) == has(oldSelf.metaAds)
-                && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module)
-                == has(oldSelf.module)
-            - message: 'provisioning Engine applies to gitlab, aws, googleCloud and
-                atlassian: the engine creates no account and mints no credential at
-                Slack, GitHub, Jira, Confluence, Google Analytics, Google Ads, Search
-                Console, Google Play, AdMob or AdSense, and gives no seat one at App
-                Store Connect, Apple Ads or Meta Ads, where it makes every call itself'
-              rule: '!has(self.provisioning) || self.provisioning != ''Engine'' ||
-                has(self.gitlab) || has(self.aws) || has(self.googleCloud) || has(self.atlassian)'
-            - message: 'aws, googleCloud and atlassian need provisioning Engine: the
-                engine holds each seat''s credential, which it mints with the credential
-                they reference, and at AWS and Google Cloud issues at use'
-              rule: '!(has(self.aws) || has(self.googleCloud) || has(self.atlassian))
-                || (has(self.provisioning) && self.provisioning == ''Engine'')'
-            - message: 'gitlab.engineProvisioning is required with provisioning Engine
-                and not allowed otherwise: it holds the administrator token the engine
-                creates the seats'' accounts with'
-              rule: '!has(self.gitlab) || has(self.gitlab.engineProvisioning) == (has(self.provisioning)
-                && self.provisioning == ''Engine'')'
-            - message: 'leave provisioning out with module: the module itself says
-                who makes its agents'' accounts'
-              rule: '!has(self.module) || !has(self.provisioning)'
+              rule: has(self.jira) == has(oldSelf.jira) && has(self.confluence) ==
+                has(oldSelf.confluence) && has(self.googleCloud) == has(oldSelf.googleCloud)
+                && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.metaAds)
+                == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian)
+                && has(self.module) == has(oldSelf.module)
           status:
             description: status is the integration's observed state.
             minProperties: 1
@@ -2337,13 +1200,9 @@ spec:
                 description: |-
                   webhookURL is the company-wide URL the vendor delivers webhooks to,
                   when the company is exposed and the vendor has one:
-                  <publicBaseURL>/webhooks/<vendor> for GitHub, GitLab, Jira and
-                  Confluence (a Data Center instance's; Confluence Cloud delivers to
+                  <publicBaseURL>/webhooks/<vendor> for Jira and Confluence (a Data Center instance's; Confluence Cloud delivers to
                   <webhookURL>/<event>, a hook the engine registers per event).
-                  Slack, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,
-                  AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads and Atlassian have
-                  none; Slack's and
-                  GitHub's per-seat URLs are in each Seat's status.
+                  Google Cloud, Google Play, Meta Ads and Atlassian have none.
                   For a module it is <publicBaseURL>/webhooks/<connection>, where the app
                   delivers if the module takes events at all; one that gives each agent an
                   address of its own takes them at <webhookURL>/<handle>.

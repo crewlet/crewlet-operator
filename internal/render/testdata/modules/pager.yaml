@@ -1,11 +1,12 @@
-# The module the sample companies connect: a setting of every kind, and levels
-# for each agent.
+# The module the sample companies connect: a setting of every kind, levels for
+# each agent, and a product (pager/).
 format: 1
 name: pager
 version: 2.1.0
 title: Acme Pager
 summary: Pages an agent, which answers as itself.
 category: work
+products: [pager_rota]
 hosts: ["{company.region}.pager.example.com"]
 company:
   settings:

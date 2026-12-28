@@ -44,9 +44,7 @@ providers:
       optional_keys:
       - .npmrc
 roles:
-- contact:
-    github_login: optional-founder
-  handle: founder
+- handle: founder
   kind: human
   name: founder
 units:

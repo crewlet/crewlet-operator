@@ -93,9 +93,6 @@ func TestAddressesInMCPServers(t *testing.T) {
 	})
 }
 
-// githubOnly is an Integration of GitHub alone.
-func githubOnly(s *v1.IntegrationSpec) { s.GitHub = githubMember() }
-
 func TestAddressesInIntegrations(t *testing.T) {
 	for _, c := range []struct {
 		name   string
@@ -103,12 +100,6 @@ func TestAddressesInIntegrations(t *testing.T) {
 		field  string
 		set    func(*v1.IntegrationSpec)
 	}{
-		{"GitHub url", githubOnly, fieldURL, func(s *v1.IntegrationSpec) {
-			s.GitHub.URL = withUser + "github.example.com"
-		}},
-		{"GitLab url", gitlabMember, fieldURL, func(s *v1.IntegrationSpec) {
-			s.GitLab.URL = withUser + "gitlab.example.com"
-		}},
 		{"Jira url", jiraMember, fieldURL, func(s *v1.IntegrationSpec) {
 			s.Jira.URL = withUser + "jira.example.com"
 		}},
@@ -124,7 +115,7 @@ func TestAddressesInIntegrations(t *testing.T) {
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			runCreateCases(t, vendorIntegration(c.member, false), []createCase[*v1.Integration]{{
+			runCreateCases(t, vendorIntegration(c.member), []createCase[*v1.Integration]{{
 				name:   "a user is refused",
 				mutate: func(i *v1.Integration) { c.set(&i.Spec) },
 				want:   c.field + msgUserInfo,

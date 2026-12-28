@@ -31,10 +31,9 @@ const (
 // transport, which is why its name follows the grammar of an HTTP header
 // name, of which an environment variable's name is a subset.
 //
-// A literal value is for a setting such as a path: slack-mcp-server, for one,
-// keeps the channels its bot can see in a file named after the workspace
-// alone, so each seat names its own (SLACK_MCP_CHANNELS_CACHE), or seats on
-// one engine pod are shown each other's private channels. Crewlet treats every
+// A literal value is for a setting such as a path: a server that keeps what
+// its account can see in a file needs one per seat, or seats on one engine
+// pod are shown each other's. Crewlet treats every
 // value of mcp_env as a credential and masks it on every read, and cannot
 // tell a setting from a credential; the name can, so a name that says it
 // holds a credential, as Crewlet reads one (see MCPEnvVar), takes valueFrom.
@@ -226,8 +225,8 @@ type UnitSpec struct {
 
 	// channel is the unit's channel on the company's chat surface, by name,
 	// such as platform; child units without one inherit it. On Chatlet, the
-	// engine's own chat and the surface of a company that declares no Slack
-	// Integration, each channel a unit names is a room
+	// engine's own chat and the surface of a company connected to no other,
+	// each channel a unit names is a room
 	// whose members follow the org chart. Crewlet takes lowercase letters,
 	// digits, - and _, starting with a letter or a digit, up to 64
 	// characters: the name itself, never #platform or a vendor's channel id.
@@ -271,13 +270,12 @@ type UnitSpec struct {
 	// directly in this unit inherits; a seat's own values win per variable.
 	// One entry per server, keyed by its name. Crewlet's `mcp_env`, a
 	// credential position. A value one seat must not share, such as
-	// slack-mcp-server's channel cache or a seat's own credential, belongs
+	// a server's cache file or a seat's own credential, belongs
 	// on the Seat. An entry holds values for the seats a server reaches (the
 	// MCPServer's access) and grants nothing: one for a server that reaches
 	// none of the unit's own agent seats is refused by the engine's dry run,
-	// reported as Invalid on the Unit, unless the server is named github,
-	// gitlab, atlassian, jira or confluence, which Crewlet reads
-	// itself.
+	// reported as Invalid on the Unit, unless the server is named atlassian,
+	// jira or confluence, which Crewlet reads itself.
 	// +optional
 	// +listType=map
 	// +listMapKey=name

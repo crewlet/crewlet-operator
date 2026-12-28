@@ -1,0 +1,38 @@
+# A module whose program gives each agent an account of its own, with the
+# permissions and the teams that its Seat names. A tool of it spends, which the
+# company caps for each budget.
+format: 1
+name: rota
+version: 1.4.0
+title: Acme Rota
+summary: Plans who is on call.
+category: work
+hosts: [api.rota.example.com]
+program:
+  protocol: 1
+company:
+  settings:
+    site: {kind: text, label: Site, optional: true}
+agent:
+  keeps:
+    token: {label: Token, secret: true, by: program}
+  access:
+    by: program
+    permissions:
+      incidents: {label: Incidents}
+      schedules: {label: Schedules}
+    scope: {label: Teams, one: team, empty: every team}
+auth:
+  agent:
+    headers: {Authorization: "Bearer {agent.token}"}
+spend:
+  account: {label: Budget, example: teams/platform.nights}
+tools:
+  schedule:
+    about: Who is on call.
+    get: https://api.rota.example.com/schedule
+  extra_shift:
+    about: Pay somebody for an extra shift each day.
+    args: {who: {about: Their name.}}
+    by: program
+    asks: {for: spend}

@@ -241,18 +241,14 @@ const fieldOptionalKeys = "spec.optionalKeys"
 // reaches whose spec.sandbox.mcpServerRefs names it, shared or not, while
 // every tool of it runs at Allow, its spec.tools a default of Allow and no
 // other level, and it is not signed in to with OAuth (sandboxMCP gives no box
-// any other server, and Crewlet refuses the document that lists one). Nor does
-// it give a box a per-seat server the engine signs each request to (AWS's,
-// recognised by its address), which the render cannot see; the seat's
-// instance is started with the same values, so nothing counted differs. A seat's
+// any other server, and Crewlet refuses the document that lists one). A seat's
 // instance and box are given the server's own values with its unit's block
 // laid over them and its own over that, a key compared as the server compares
 // its keys (sameKey): Crewlet lays a unit's block under the direct agent
 // members' (inheritMCPEnv), and a seat's whole block over the server's
 // (resolveServer). A block for a server that does not reach its seat starts
 // nothing: Crewlet refuses the document that holds one, unless it reads the
-// block itself (a server named github, gitlab, atlassian, jira or
-// confluence).
+// block itself (a server named atlassian, jira or confluence).
 //
 // A seat's executor run, which every agent seat whose executor can launch
 // starts (ExecutorOf), is given the Company's setup steps, then the seat's,
@@ -376,8 +372,8 @@ func (r *renderer) limitOn(s *v1alpha1.MCPServer, seat *v1alpha1.Seat) (off, too
 //
 // What the render cannot see is a per-seat server Crewlet recognises by its
 // command or address as reading a vendor's per-seat credential without
-// declaring seatCredentials (glab mcp serve, GitHub's remote server and the
-// rest of the engine's recognition table): Crewlet grants it by the
+// declaring seatCredentials (mcp-atlassian and the rest
+// of the engine's recognition table): Crewlet grants it by the
 // integration's lane too, and the render reads it by its access, as every
 // agent seat when it sets none. So for such a server it may count a seat's
 // instance Crewlet does not start and report an empty value nothing reads;
@@ -423,14 +419,8 @@ func seatOnAt(seat *v1alpha1.Seat, kind v1alpha1.SeatCredentialKind) bool {
 	switch kind {
 	case v1alpha1.SeatCredentialAtlassian:
 		return on(in.Jira.Enabled) || on(in.Confluence.Enabled)
-	case v1alpha1.SeatCredentialGitHub:
-		return on(in.GitHub.Enabled)
-	case v1alpha1.SeatCredentialGitLab:
-		return on(in.GitLab.Enabled)
 	case v1alpha1.SeatCredentialGoogleCloud:
 		return on(in.GoogleCloud.Enabled)
-	case v1alpha1.SeatCredentialSlack:
-		return on(in.Slack.Enabled)
 	}
 	return false
 }

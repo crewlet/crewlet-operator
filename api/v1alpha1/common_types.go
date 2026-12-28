@@ -50,7 +50,7 @@ type SecretKeyReference struct {
 
 // SecretReference names a whole Secret in the referring object's namespace.
 // It is used where one credential is several values that are always issued
-// together (a Slack app's bot token and signing secret, for example); the
+// together (an access key's id and its secret, for example); the
 // field that holds the reference documents the keys the Secret must carry.
 type SecretReference struct {
 	// name is the metadata.name of the Secret.
@@ -116,15 +116,13 @@ type SecretValueSource struct {
 }
 
 // ProvisionedVendor is a vendor whose seat accounts the engine creates, under
-// an Integration with provisioning Engine. It maps onto the vendor's name in
-// the engine's own name for a credential it mints (GitLab is `gitlab`,
-// Atlassian `atlassian`).
-// +kubebuilder:validation:Enum=GitLab;Atlassian
+// an Integration of it. It maps onto the vendor's name in the engine's own name
+// for a credential it mints (Atlassian is `atlassian`).
+// +kubebuilder:validation:Enum=Atlassian
 type ProvisionedVendor string
 
 // The provisioned vendors.
 const (
-	ProvisionedGitLab    ProvisionedVendor = "GitLab"
 	ProvisionedAtlassian ProvisionedVendor = "Atlassian"
 )
 
@@ -141,15 +139,14 @@ const (
 )
 
 // ProvisionedCredential is one of a seat's credentials the engine mints: an
-// Integration with provisioning Engine (GitLab, Atlassian) makes the seat's
-// account at the vendor, mints the account's credential, and seals it in the
-// engine's own secret store under a name the engine gives it for the seat,
-// `<VENDOR>_<FIELD>_<HANDLE>`, such as GITLAB_TOKEN_ANA. The engine hands it to
-// the vendor's tool server itself; naming it here hands it to the seat's
-// executor runs too, such as the GitLab token git uses in the seat's box.
-// Nothing but the engine ever writes that store entry: the operator pushes no
-// value into it and deletes none it finds there (ADR-0004).
-// +kubebuilder:validation:XValidation:rule="self.vendor == 'GitLab' ? self.field == 'Token' : self.field in ['Token', 'Email']",message="the engine mints a GitLab account's Token and an Atlassian account's Token and Email"
+// Integration of the vendor (Atlassian) makes the seat's account there, mints
+// the account's credential, and seals it in the engine's own secret store under
+// a name the engine gives it for the seat, `<VENDOR>_<FIELD>_<HANDLE>`, such as
+// ATLASSIAN_TOKEN_ANA. The engine hands it to the vendor's tool server itself;
+// naming it here hands it to the seat's executor runs too, such as the
+// Atlassian token a script uses in the seat's box. Nothing but the engine ever
+// writes that store entry: the operator pushes no value into it and deletes
+// none it finds there (ADR-0004).
 type ProvisionedCredential struct {
 	// vendor is the vendor whose account the credential is of.
 	// +required
@@ -170,8 +167,8 @@ type SeatCredentialSource struct {
 	// +optional
 	SecretKeyRef SecretKeyReference `json:"secretKeyRef,omitzero"`
 
-	// provisioned is a credential the engine mints for the seat's account
-	// at a vendor, under that vendor's Integration with provisioning Engine.
+	// provisioned is a credential the engine mints for the seat's account at a
+	// vendor, under that vendor's Integration.
 	// +optional
 	Provisioned ProvisionedCredential `json:"provisioned,omitzero"`
 }
@@ -539,8 +536,8 @@ const (
 	// ReasonDataVolumeTooSmall is RuntimeReady=False when the company's data
 	// volume gives the engine an event stream (three quarters of it, Crewlet's
 	// stream.store_max_bytes) under what a fresh node of Crewlet reserves on
-	// it: its thirteen state logs at their floors, 8388608000 bytes, and with
-	// the files in the stream's own bucket that bucket beside them, 11184810666
+	// it: its fourteen state logs at their floors, 8455716864 bytes, and with
+	// the files in the stream's own bucket that bucket beside them, 11274289151
 	// bytes in all. The EngineClass API admits no data.storage.size under
 	// 11Gi, or 14Gi with the files in the bucket, so what reaches this is a
 	// volume claimed under an older floor: a running company's, whose claim
@@ -986,12 +983,12 @@ const (
 	ReasonNotExposed = "NotExposed"
 
 	// ReasonNoProvisioner is ResolvedRefs=False on a Seat that names a
-	// provisioned credential while no Integration of its Company has
-	// provisioning Engine: nothing creates the value, so the engine starts
-	// none of the seat's tool servers that take it, unless the key the value
-	// is written under is optional, when each starts without it; its chat
-	// app, and its executor runs, run without it. The seat is applied, with
-	// the reference the engine fills once an Integration provisions.
+	// provisioned credential while its Company has no Integration of the
+	// vendor: nothing creates the value, so the engine starts none of the
+	// seat's tool servers that take it, unless the key the value is written
+	// under is optional, when each starts without it; its chat app, and its
+	// executor runs, run without it. The seat is applied, with the reference
+	// the engine fills once there is one.
 	ReasonNoProvisioner = "NoProvisioner"
 
 	// ReasonNotAnAccountID is ResolvedRefs=False on a Seat whose
@@ -1124,10 +1121,9 @@ const (
 	ReasonHumanSeat = "HumanSeat"
 
 	// ReasonAgentSeat is ResolvedRefs=False on an Integration whose
-	// approverRefs names an Agent seat, as a Google Analytics, Google Ads,
-	// Search Console, Google Play, AdMob or AdSense Integration's may: only a
-	// person is asked to approve an agent's held acts, so the engine refuses
-	// it. Name Human seats alone.
+	// approverRefs names an Agent seat, as a Google Play Integration's may:
+	// only a person is asked to approve an agent's held acts, so the engine
+	// refuses it. Name Human seats alone.
 	ReasonAgentSeat = "AgentSeat"
 
 	// ReasonSeatPaused is Paused=True: the engine holds the seat paused, as
@@ -1262,21 +1258,6 @@ const (
 // Secrets the operator writes. A program that writes or reads these Secrets
 // uses the constants rather than repeating the strings.
 const (
-	// SlackBotTokenKey holds a seat's Slack bot token, in the Secret named by
-	// a Seat's spec.integrations.slack.credentialsSecretRef.
-	SlackBotTokenKey = "botToken"
-	// SlackSigningSecretKey holds the signing secret of a seat's Slack app,
-	// in the same Secret.
-	SlackSigningSecretKey = "signingSecret"
-
-	// GitHubAppPrivateKeyKey holds a seat's GitHub App private key (PEM), in
-	// the Secret named by a Seat's
-	// spec.integrations.github.app.credentialsSecretRef.
-	GitHubAppPrivateKeyKey = "privateKey"
-	// GitHubAppWebhookSecretKey holds the secret that verifies the app's own
-	// webhook deliveries, in the same Secret.
-	GitHubAppWebhookSecretKey = "webhookSecret"
-
 	// S3AccessKeyIDKey holds the access key id, in the Secret named by a
 	// Company's spec.objects.credentialsSecretRef or
 	// spec.engineBackup.credentialsSecretRef.

@@ -23,6 +23,10 @@ spec:
     backend: Worklet
   knowledge:
     backend: Doclet
+  # An agent shows in the chat that it is working only where a person waits on
+  # it.
+  chat:
+    typingStatus: Addressed
   tokenBudget:
     day: 3000000
     month: 40000000

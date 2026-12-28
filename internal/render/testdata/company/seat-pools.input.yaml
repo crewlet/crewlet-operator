@@ -115,5 +115,3 @@ spec:
   companyRef:
     name: nimbus
   kind: Human
-  contact:
-    slackUserID: U0JANE

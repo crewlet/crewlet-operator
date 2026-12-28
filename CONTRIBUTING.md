@@ -291,7 +291,7 @@ asks again while nobody answers it (`hedge` and `ReadBoundedWith` in
 index and the broker's limit read are held to the client's own five seconds,
 the request term every client the engine builds is given (`RequestTerm` and
 `API.Client` in `internal/jsapi/jsapi.go`), where their caller set no
-deadline (`(*Leader).get`, `NewLeader`, `ask`,
+deadline (`(*Leader).get`, `(*Leader).read`, `NewLeader`, `ask`,
 `askTimed`, the `askWith` both ask through, `page`, `sorted`,
 `(*Leader).subjectsPage`, `(*Leader).SubjectsSince` and the
 `(*Leader).Subjects` that calls it in `internal/jsapi`,
@@ -303,8 +303,9 @@ sandbox runs, only inside the coordination buckets' window, and there a
 run's standing alone wherever its record states one. A read of a state
 log's state is held to the thirty seconds of its timing's `Lookup`
 (`ReadWith`, with the queue's timing, `(*Queue).provisioning` and
-`Clustered.Timing`), and a read of its record to that and the time its reply
-takes to arrive (`Timing.Arriving` in `internal/jsprovision/jsprovision.go`),
+`Clustered.Timing`), and a read of its record (`(*Leader).Read` in
+`internal/jsapi/leader.go`) to that and the time its reply takes to arrive
+(`Timing.Arriving` in `internal/jsprovision/jsprovision.go`),
 both of which a boot's read waits out, its context having no deadline. The
 arrival is fixed when the log is opened, for the largest message its stream
 stores (`(*Queue).recordArrival` and `(*Queue).largestMessage` in
@@ -687,8 +688,6 @@ and bumped in a `build(deps)` commit:
 | Antigravity CLI (`AGY_BUILD`, its SHA-256 per architecture) | `images/antigravity-cli/Dockerfile` and its copy in `docs/guides/harnesses.md` | the release and build in the `url` of the manifest Google's installer (`https://antigravity.google/cli/install.sh`) reads, no older than the floor of Crewlet's Antigravity CLI runner, named in Crewlet's [`docs/concepts/code-sandbox.md`](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#antigravity-cli): it runs any newer release; each SHA-256 that of the tarball whose SHA-512 matches that manifest's |
 | Node.js and the Pi Coding Agent (`PI_CODING_AGENT_VERSION`) | the Dockerfile's Pi stage in `docs/guides/harnesses.md` | Docker Hub's `node:<version>-trixie-slim` of the newest LTS, by digest, on the engine image's Debian; `https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest`, no older than the release Crewlet's pi profile is written for (`written_for` in its `internal/providers/llm/harness/harnessprofile/profiles.yaml`, 1.6 today) |
 | uv (`UV_IMAGE`), Python (`PYTHON_VERSION`), `mcp-atlassian` (`MCP_ATLASSIAN_VERSION`), and `RESOLVED_AT` | the Dockerfile in `docs/guides/tool-servers.md` | `ghcr.io/astral-sh/uv`, by digest; `https://pypi.org/pypi/<package>/json`; the newest Python of the minor version the comment at the pin holds it to, which the pinned uv must offer; `RESOLVED_AT` the day the versions were read |
-| glab (`GLAB_VERSION`, `GLAB_SHA256_*`) | the Dockerfile in `docs/guides/tool-servers.md` | `https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/releases/permalink/latest`, the digests from the release's `checksums.txt` |
-| slack-mcp-server (`SLACK_MCP_SERVER_VERSION`, `SLACK_MCP_SERVER_INTEGRITY_*`) | the Dockerfile in `docs/guides/tool-servers.md` | `https://registry.npmjs.org/slack-mcp-server/latest`, the integrities each platform package's `dist.integrity` |
 | the supported Kubernetes minors (1.37 and 1.36) | `README.md` (its badge and Requirements), `docs/guides/installing.md` and `CLAUDE.md`'s Versions; the newer is also the minor of `ENVTEST_K8S_VERSION`, of the pinned kind's default node image and of `kubernetesVersion` in `hack/crd-ref-docs/config.yaml`, the older the minor of `ENVTEST_K8S_PREVIOUS_VERSION` | the newest minor that both the pinned kind (its default node image) and `bin/setup-envtest list` offer, and the one before it ([ADR-0017](adr/0017-support-two-minors-of-kubernetes-and-the-engine-and-upgrade-one-at-a-time.md)), both moved once both offer the next; code, tests and docs kept only for the minor that drops out go with the move. A release names both minors in its notes ([RELEASING.md](RELEASING.md)) |
 
 No CI job builds the Dockerfiles in `docs/guides/` or `images/`: after moving
