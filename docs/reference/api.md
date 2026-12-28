@@ -991,7 +991,7 @@ _Appears in:_
 | Field | Description |
 | --- | --- |
 | `Chatlet` | ChatChatlet is Chatlet, Crewlet's own chat: rooms the engine keeps, a<br />room for each unit's channel, read on the dashboard.<br /> |
-| `Vendor` | ChatVendor is the Slack the company's Slack Integration (or a seat's<br />Slack app) connects it to.<br /> |
+| `Vendor` | ChatVendor is a vendor's chat: the Slack that the company's Slack<br />Integration (or a seat's Slack app) connects it to, or the app of an<br />Integration with a module that is a chat.<br /> |
 | `None` | ChatNone is a company with no chat.<br /> |
 
 
@@ -1011,7 +1011,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `backend` _[ChatBackend](#chatbackend)_ | backend is which chat surface the company runs. Unset derives it, as<br />Crewlet does: Vendor for a company with a Slack Integration or a seat<br />with a Slack app, Chatlet for every other. So<br />there is no default here: a Chatlet written beside such an<br />Integration, or a Vendor without one, is refused by the engine's dry<br />run, reported on the Company, since a company's conversations cannot<br />live in two places. |  | Enum: [Chatlet Vendor None] <br />Optional: \{\} <br /> |
+| `backend` _[ChatBackend](#chatbackend)_ | backend is which chat surface the company runs. Unset derives it, as<br />Crewlet does: Vendor for a company with a Slack Integration, a seat<br />with a Slack app or an Integration with a module that is a chat,<br />Chatlet for every other. So there is no default here: a Chatlet<br />written beside such an Integration, a Vendor without one, or two of<br />them, is refused by the engine's dry run, reported on the Company,<br />since a company's conversations cannot live in two places. |  | Enum: [Chatlet Vendor None] <br />Optional: \{\} <br /> |
 | `typingStatus` _[WorkingStatus](#workingstatus)_ | typingStatus is when a seat shows that it is working on a chat message,<br />on whichever chat the company runs. Unset takes Crewlet's default,<br />Always. Crewlet's `typing_status`. |  | Enum: [Always Addressed] <br />Optional: \{\} <br /> |
 | `statusPhrases` _[StatusPhrases](#statusphrases)_ | statusPhrases replaces the words the working indicator shows.<br />Crewlet's `status_phrases`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `chatlet` _[ChatletSettings](#chatletsettings)_ | chatlet is the policy of Chatlet: for backend Chatlet, or for no<br />backend on a company Crewlet derives Chatlet for. On a company whose<br />chat is a vendor's nothing would read it, so the engine's dry run<br />refuses it there, reported on the Company. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -1433,7 +1433,7 @@ _Appears in:_
 | `founder` _[FounderSeed](#founderseed)_ | founder seeds the company's first person: an invitation to admin on a<br />Human seat, whose link whoever provisions the company mints and<br />delivers, issued while nobody has joined. Crewlet's api.auth.founder,<br />which the engine reads at start, so a change restarts the data pod. |  | Optional: \{\} <br /> |
 | `atlas` _[AtlasSettings](#atlassettings)_ | atlas is the company's policy over its atlas, the map of what it runs<br />on: its history's horizon, how often its vendors are read for it, and<br />whether its agents record in it. Crewlet's `atlas`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `diagnostics` _[DiagnosticsSettings](#diagnosticssettings)_ | diagnostics is what the engine may say about its own defects outside<br />the company. Crewlet's `diagnostics`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-| `chat` _[ChatSettings](#chatsettings)_ | chat is which chat surface the company runs: Chatlet, Crewlet's own,<br />unless it is connected to Slack. Crewlet's `chat`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `chat` _[ChatSettings](#chatsettings)_ | chat is which chat surface the company runs: Chatlet, Crewlet's own,<br />unless it is connected to another. Crewlet's `chat`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `tokenBudget` _[TokenBudget](#tokenbudget)_ | tokenBudget caps the tokens all seats together may spend per window.<br />Each window binds every agent seat, so Crewlet refuses one below<br />turn_engine.executor_min_budget_tokens (Crewlet's default unless<br />spec.engineConfig sets turn_engine): an executor launch needs that<br />much of every window left, and a seat under a smaller ceiling would<br />never launch one. The refusal comes from the engine's dry run,<br />Invalid on the Company.<br />Crewlet's `token_budget`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `llm` _[CompanyLLMSettings](#companyllmsettings)_ | llm is how the company chooses among its model providers. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `assistant` _[CompanyAssistant](#companyassistant)_ | assistant configures Ask Crewlet, which is off until its model is<br />set. Crewlet's `assistant`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
@@ -4306,6 +4306,43 @@ _Appears in:_
 | `approverRefs` _[LocalObjectReference](#localobjectreference) array_ | approverRefs name the Human Seats asked first about a call the module<br />holds for an administrator's yes. Only an administrator answers one;<br />unset asks every administrator. Crewlet's `approvers`. |  | MaxItems: 32 <br />Optional: \{\} <br /> |
 
 
+#### ModulePermission
+
+
+
+ModulePermission is one of an app's permissions, as a seat holds it.
+
+
+
+_Appears in:_
+- [ModuleSeatIntegration](#moduleseatintegration)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `name` _string_ | name is the permission's name, as the module has it, such as contents. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Required: \{\} <br /> |
+| `level` _[ModulePermissionLevel](#modulepermissionlevel)_ | level is how much of it the seat holds. Write includes reading. |  | Enum: [Read Write] <br />Required: \{\} <br /> |
+
+
+#### ModulePermissionLevel
+
+_Underlying type:_ _string_
+
+ModulePermissionLevel is how much of one of an app's permissions a seat
+holds: Crewlet's `read` and `write`, which the dashboard calls Read-only and
+Read and write.
+
+_Validation:_
+- Enum: [Read Write]
+
+_Appears in:_
+- [ModulePermission](#modulepermission)
+
+| Field | Description |
+| --- | --- |
+| `Read` |  |
+| `Write` |  |
+
+
 #### ModuleSeatIntegration
 
 
@@ -4322,6 +4359,7 @@ _Appears in:_
 | `connection` _string_ | connection is the connection's name: the Integration's<br />module.connection, or its module.name where it gives none. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Required: \{\} <br /> |
 | `enabled` _boolean_ | enabled turns the agent on or off there. |  | Required: \{\} <br /> |
 | `level` _string_ | level is what the agent may do there: one of the levels the module<br />has. Unset is the module's first, which is the least. |  | MaxLength: 200 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `permissions` _[ModulePermission](#modulepermission) array_ | permissions are what the agent holds one by one, where the module has<br />permissions in place of levels. One that is not listed is No access. |  | MaxItems: 40 <br />MinItems: 1 <br />Optional: \{\} <br /> |
 | `scope` _string array_ | scope is what the agent is narrowed to, where the module has a scope,<br />such as the projects it may work on. Unset is what the module says an<br />agent without one reaches. |  | MaxItems: 500 <br />items:MaxLength: 256 <br />items:MinLength: 1 <br />Optional: \{\} <br /> |
 | `settings` _[ModuleSetting](#modulesetting) array_ | settings answer what the module asks about each agent. A secretKeyRef<br />here is the agent's own credential: it is never in the company<br />document. The operator hands it to the engine, which checks at the app<br />whose it is before it keeps it, and the Seat says what the engine<br />answered. |  | MaxItems: 64 <br />Optional: \{\} <br /> |
 
@@ -5741,7 +5779,7 @@ _Appears in:_
 | `integrations` _[SeatIntegrations](#seatintegrations)_ | integrations is the seat's own identity on the company's<br />integrations. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `project` _string_ | project is the tracker project a seat outside every unit owns, by its<br />key; a seat in a unit takes its unit's. Crewlet requires a container<br />key to be an upper-case letter followed by 1 to 9 upper-case letters or<br />digits, such as LEAD. Crewlet's `project`. |  | MaxLength: 10 <br />MinLength: 2 <br />Pattern: `^[A-Z][A-Z0-9]\{1,9\}$` <br />Optional: \{\} <br /> |
 | `space` _string_ | space is the knowledge container a seat outside every unit owns, by<br />its key, which follows the same rule as project; a seat in a unit<br />takes its unit's. Crewlet's `space`. |  | MaxLength: 10 <br />MinLength: 2 <br />Pattern: `^[A-Z][A-Z0-9]\{1,9\}$` <br />Optional: \{\} <br /> |
-| `contact` _[SeatContact](#seatcontact)_ | contact is how agents reach the person in a Human seat on a vendor's<br />chat surface or tool, and how what the person does there reaches the<br />engine as theirs. It applies to Human seats only, and is optional: a<br />person who works only through the engine's dashboard has no account to<br />name, and signs in on the seat through the engine's own identity<br />directory. On a company that talks on Slack (a Slack Integration, or a<br />seat's Slack app) the engine warns of a Human seat with no slackUserID,<br />since nothing addressed to it there reaches anybody; a GitHub<br />or Atlassian account does not count, and the operator records the<br />warning as an EngineWarnings event on the Company. On Chatlet, which a<br />company without Slack talks on, the person reads the rooms on the<br />dashboard as their seat, and nothing is warned. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
+| `contact` _[SeatContact](#seatcontact)_ | contact is how agents reach the person in a Human seat on a vendor's<br />chat surface or tool, and how what the person does there reaches the<br />engine as theirs. It applies to Human seats only, and is optional: a<br />person who works only through the engine's dashboard has no account to<br />name, and signs in on the seat through the engine's own identity<br />directory. On a company that talks on a vendor's chat the engine warns<br />of a Human seat with no account there (slackUserID on Slack, one of<br />accounts on an installed module's), since nothing addressed to it there<br />reaches anybody; an account anywhere else does not count, and the<br />operator records the warning as an EngineWarnings event on the Company.<br />On Chatlet, which a company connected to no other chat talks on, the<br />person reads the rooms on the dashboard as their seat, and nothing is<br />warned. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `availability` _string_ | availability tells colleagues of a Human seat when to expect an<br />answer, such as "CET business hours". Crewlet's `availability`. |  | MaxLength: 256 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
 
@@ -6220,7 +6258,7 @@ _Appears in:_
 | `leadRef` _[LocalObjectReference](#localobjectreference)_ | leadRef names the Seat that leads the unit. Unset inherits the<br />parent's lead. Crewlet's `lead`. |  | Optional: \{\} <br /> |
 | `purpose` _string_ | purpose is what the unit is for. Crewlet's `purpose`. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `goals` _string array_ | goals are what the unit is working toward. Crewlet's `goals`. |  | MaxItems: 32 <br />items:MaxLength: 1024 <br />items:MinLength: 1 <br />Optional: \{\} <br /> |
-| `channel` _string_ | channel is the unit's channel on the company's chat surface, by name,<br />such as platform; child units without one inherit it. On Chatlet, the<br />engine's own chat and the surface of a company that declares no Slack<br />Integration, each channel a unit names is a room<br />whose members follow the org chart. Crewlet takes lowercase letters,<br />digits, - and _, starting with a letter or a digit, up to 64<br />characters: the name itself, never #platform or a vendor's channel id.<br />On Chatlet a room belongs to one unit, so Crewlet refuses a second unit<br />naming the same channel; a child unit that should share its parent's<br />room names none. Crewlet's `channel`. |  | MaxLength: 64 <br />MinLength: 1 <br />Pattern: `^[a-z0-9][a-z0-9_-]\{0,63\}$` <br />Optional: \{\} <br /> |
+| `channel` _string_ | channel is the unit's channel on the company's chat surface, by name,<br />such as platform; child units without one inherit it. On Chatlet, the<br />engine's own chat and the surface of a company connected to no other,<br />each channel a unit names is a room<br />whose members follow the org chart. Crewlet takes lowercase letters,<br />digits, - and _, starting with a letter or a digit, up to 64<br />characters: the name itself, never #platform or a vendor's channel id.<br />On Chatlet a room belongs to one unit, so Crewlet refuses a second unit<br />naming the same channel; a child unit that should share its parent's<br />room names none. Crewlet's `channel`. |  | MaxLength: 64 <br />MinLength: 1 <br />Pattern: `^[a-z0-9][a-z0-9_-]\{0,63\}$` <br />Optional: \{\} <br /> |
 | `knowledge` _string array_ | knowledge are free-text references to knowledge the unit relies on.<br />They are not a read scope. Crewlet's `knowledge`. |  | MaxItems: 32 <br />items:MaxLength: 1024 <br />items:MinLength: 1 <br />Optional: \{\} <br /> |
 | `project` _string_ | project is the tracker project the unit files work in, by its key.<br />Crewlet requires a container key to be an upper-case letter followed<br />by 1 to 9 upper-case letters or digits, such as PLAT. Crewlet's<br />`project`. |  | MaxLength: 10 <br />MinLength: 2 <br />Pattern: `^[A-Z][A-Z0-9]\{1,9\}$` <br />Optional: \{\} <br /> |
 | `space` _string_ | space is the knowledge container the unit writes pages in, by its<br />key, which follows the same rule as project. Crewlet's `space`. |  | MaxLength: 10 <br />MinLength: 2 <br />Pattern: `^[A-Z][A-Z0-9]\{1,9\}$` <br />Optional: \{\} <br /> |
