@@ -4291,7 +4291,8 @@ _Appears in:_
 
 
 ModuleIntegration connects one of the company's modules to an account at its
-app.
+app, or one of a module's products at the account that the module is
+connected to.
 
 
 
@@ -4300,8 +4301,10 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `name` _string_ | name is the module this connects, by its name in the Company's<br />spec.modules. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Required: \{\} <br /> |
-| `connection` _string_ | connection is what the company calls this connection. Unset is the<br />module's own name. A second account at the same app is a second<br />Integration with a connection of its own. Seats name it under<br />spec.integrations.modules, its events arrive at<br />/webhooks/<connection>, and its tools are called <connection>_<tool>. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Optional: \{\} <br /> |
+| `name` _string_ | name is the module this connects, by its name in the Company's<br />spec.modules. With product it is the module that has the product. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Required: \{\} <br /> |
+| `product` _string_ | product connects one of the module's products, for a module that has<br />several, each with settings, tools and agents of its own. It works<br />with what the company gave the module itself, which an Integration<br />without a product connects. Crewlet's `product`. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Optional: \{\} <br /> |
+| `base` _string_ | base is the connection to the module itself that the product rests on.<br />Unset is the one with the module's own name. Crewlet's `base`. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Optional: \{\} <br /> |
+| `connection` _string_ | connection is what the company calls this connection. Unset is the<br />product's name, and the module's own without one. A second account at<br />the same app is a second Integration with a connection of its own.<br />Seats name it under spec.integrations.modules, its events arrive at<br />/webhooks/<connection>, and its tools are called <connection>_<tool>. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Optional: \{\} <br /> |
 | `settings` _[ModuleSetting](#modulesetting) array_ | settings are the answers to the module's form. One that is still<br />missing is no fault: some apps show their key only once they have the<br />connection's address. |  | MaxItems: 64 <br />Optional: \{\} <br /> |
 | `approverRefs` _[LocalObjectReference](#localobjectreference) array_ | approverRefs name the Human Seats asked first about a call the module<br />holds for an administrator's yes. Only an administrator answers one;<br />unset asks every administrator. Crewlet's `approvers`. |  | MaxItems: 32 <br />Optional: \{\} <br /> |
 
@@ -4356,7 +4359,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `connection` _string_ | connection is the connection's name: the Integration's<br />module.connection, or its module.name where it gives none. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Required: \{\} <br /> |
+| `connection` _string_ | connection is the connection's name: the Integration's<br />module.connection, or where it gives none its module.product, else its<br />module.name. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Required: \{\} <br /> |
 | `enabled` _boolean_ | enabled turns the agent on or off there. |  | Required: \{\} <br /> |
 | `level` _string_ | level is what the agent may do there: one of the levels the module<br />has. Unset is the module's first, which is the least. |  | MaxLength: 200 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `permissions` _[ModulePermission](#modulepermission) array_ | permissions are what the agent holds one by one, where the module has<br />permissions in place of levels. One that is not listed is No access. |  | MaxItems: 40 <br />MinItems: 1 <br />Optional: \{\} <br /> |
@@ -5508,7 +5511,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `connection` _string_ | connection is the connection's name: the Integration's<br />module.connection, or its module.name where it gives none. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Required: \{\} <br /> |
+| `connection` _string_ | connection is the connection's name: the Integration's<br />module.connection, or where it gives none its module.product, else its<br />module.name. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Required: \{\} <br /> |
 | `account` _string_ | account is the person's account there, as the module asks for it. |  | MaxLength: 255 <br />MinLength: 1 <br />Pattern: `^\S(.*\S)?$` <br />Required: \{\} <br /> |
 
 

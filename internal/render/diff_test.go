@@ -283,7 +283,8 @@ func TestDiffContract(t *testing.T) {
 }
 
 // addModules gives the engine e every module in's company installs, as a file,
-// and the company the digests e has them under.
+// and the company the digests e has them under. A module's products are the
+// files in the folder of its name.
 func addModules(t *testing.T, e *enginetest.Engine, in *Input) {
 	t.Helper()
 	for i := range in.Company.Spec.Modules {
@@ -292,7 +293,18 @@ func addModules(t *testing.T, e *enginetest.Engine, in *Input) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		m.Digest = e.AddModule(t, definition)
+		files, err := filepath.Glob(filepath.Join("testdata", "modules", m.Name, "*.yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		products := map[string][]byte{}
+		for _, file := range files {
+			product := strings.TrimSuffix(filepath.Base(file), ".yaml")
+			if products[product], err = os.ReadFile(filepath.Clean(file)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		m.Digest = e.AddModule(t, definition, products)
 	}
 }
 

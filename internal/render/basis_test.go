@@ -35,6 +35,7 @@ var (
 	fnIntegrations      = nameOf((*renderer).integrations)
 	fnGrowthApprovers   = nameOf((*renderer).growthApprovers)
 	fnApprovers         = nameOf((*renderer).approvers)
+	fnBase              = nameOf((*renderer).base)
 	fnRoleConnections   = nameOf((*renderer).roleConnections)
 	fnAnswer            = nameOf((*renderer).answer)
 	fnMcpEnv            = nameOf((*renderer).mcpEnv)
@@ -109,6 +110,8 @@ var findings = []struct {
 		"one block per connection: a second Integration of the name would displace the running one"},
 	{site{fnIntegrations, HarmsBeyond, v1alpha1.ReasonConflict},
 		"a connection called what one of the engine's own integrations is would displace that one's block"},
+	{site{fnBase, HarmsBeyond, v1alpha1.ReasonConflict},
+		"a product at a connection to another module would connect that one's product of the same name"},
 	{site{fnRoleConnections, HarmsBeyond, v1alpha1.ReasonConflict},
 		"a seat's part in a connection called what one of the engine's own integrations is would displace its part there"},
 	{site{fnAnswer, HarmsBeyond, v1alpha1.ReasonRefNotFound},

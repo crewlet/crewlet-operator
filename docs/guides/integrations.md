@@ -1433,6 +1433,28 @@ create a second Integration and give it a `module.connection` of its own; Seats
 name that. The name cannot change later. It may not be the name of one of the
 engine's own integrations, such as `slack`.
 
+Some modules have several products, which share the account that the module
+itself is connected to
+([a module's products](https://github.com/crewlet/crewlet/blob/main/docs/getting-started/configuration.md#connecting-a-modules-products)).
+Each is an Integration of its own, beside the module's:
+
+```yaml
+apiVersion: crewlet.ai/v1alpha1
+kind: Integration
+metadata: {name: acme-rota}
+spec:
+  companyRef: {name: acme}
+  module:
+    name: pager
+    product: pager_rota
+    settings:
+      - {name: calendar, text: main}
+```
+
+Such a connection is called after the product, and Seats name it like any
+other. It rests on the connection with the module's own name; `module.base`
+names another one, where the module is connected twice.
+
 A Seat's `secretKeyRef` is what that agent alone signs in with. It is never in
 the company document: once the engine runs the revision that connects the agent,
 the operator hands the value over, and the engine asks the app whose it is

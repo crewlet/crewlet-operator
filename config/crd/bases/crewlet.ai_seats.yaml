@@ -166,7 +166,8 @@ spec:
                         connection:
                           description: |-
                             connection is the connection's name: the Integration's
-                            module.connection, or its module.name where it gives none.
+                            module.connection, or where it gives none its module.product, else its
+                            module.name.
                           maxLength: 40
                           minLength: 1
                           pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
@@ -929,7 +930,8 @@ spec:
                         connection:
                           description: |-
                             connection is the connection's name: the Integration's
-                            module.connection, or its module.name where it gives none.
+                            module.connection, or where it gives none its module.product, else its
+                            module.name.
                           maxLength: 40
                           minLength: 1
                           pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
