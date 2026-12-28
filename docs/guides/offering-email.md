@@ -50,8 +50,9 @@ differs [by cloud](#your-cloud).
   everything else on the pod. It is in Linux since 5.13, where the node's system
   switches it on; Google's own system for nodes does only since December 2026
   (build 133-19999-372-9), and the default version of every GKE channel was older
-  than that when this was written. On a node without it the engine opens no email.
-  Keep the data pods on nodes that have it with `podTemplate.spec.nodeSelector`.
+  than that when this was written. On a node without it the engine opens no email,
+  and `EmailOn` names that node. Keep the data pods on nodes that have it with
+  `podTemplate.spec.nodeSelector`.
 - **A network plugin that enforces NetworkPolicy**, port ranges included. The
   agents' pods lose port 25 by a rule that names every other port. A plugin that
   can't read a range takes its first port alone, so the agents' pods reach nearly
@@ -64,7 +65,7 @@ For each company of the class, whether its email is on or off:
 | What | How it is |
 |---|---|
 | Service `<company>-mail` | Type LoadBalancer, port 25 to 2525 of the data pod, `externalTrafficPolicy: Local`, with your annotations and class |
-| The data pod | The role `mail` and `mail.port: 2525` in its `crewlet.yaml`, and the container port `mail` |
+| The data pod | The role `mail` and `mail.port: 2525` in its `crewlet.yaml`, the container port `mail`, and its node's name in `CREWLET_KUBERNETES_NODE` |
 | NetworkPolicy `<company>-engine` | Lets port 2525 in from everywhere: other mail servers, and your balancer's own checks |
 | NetworkPolicy `crewlet-boxes` | Lets the agents' pods out on every port of TCP and UDP but TCP's 25, over IPv4 and IPv6, to `boxPods.egress.to` as well |
 | A service mesh | Port 2525 in and port 25 out are left out of Istio's and Linkerd's capture |

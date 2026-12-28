@@ -141,6 +141,10 @@ const (
 	envOTLPProtocol    = "OTEL_EXPORTER_OTLP_PROTOCOL"
 	envOTLPHeaders     = "OTEL_EXPORTER_OTLP_HEADERS"
 	envOTELResourceAtt = "OTEL_RESOURCE_ATTRIBUTES"
+	// envKubernetesNode is the node a mail server's pod is on, which nothing
+	// inside the pod can tell. The engine names it where that node's Linux
+	// can't lock in the reader of an email.
+	envKubernetesNode = "CREWLET_KUBERNETES_NODE"
 )
 
 // preStopSleepSeconds is how long a stopping data pod keeps serving before
@@ -879,7 +883,9 @@ func engineContainerOf(
 		container.WithPorts(corev1ac.ContainerPort().
 			WithName(mailPortName).
 			WithContainerPort(render.MailPort).
-			WithProtocol(corev1.ProtocolTCP))
+			WithProtocol(corev1.ProtocolTCP)).
+			WithEnv(corev1ac.EnvVar().WithName(envKubernetesNode).WithValueFrom(corev1ac.EnvVarSource().
+				WithFieldRef(corev1ac.ObjectFieldSelector().WithAPIVersion("v1").WithFieldPath("spec.nodeName"))))
 	}
 	if r := class.Spec.Data.Resources; r != nil {
 		resources, err := applyConfigOf[corev1ac.ResourceRequirementsApplyConfiguration](r)

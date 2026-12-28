@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -140,6 +141,29 @@ func TestAMailServersPortsAreLeftOutOfAMeshsCapture(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestAMailServersPodIsToldItsNode: a pod can't tell which node it is on, and a
+// Linux without the lock for the reader of an email is mended on that node. A
+// pod that is no mail server gets no new variable, so it isn't replaced.
+func TestAMailServersPodIsToldItsNode(t *testing.T) {
+	t.Parallel()
+	class := &crewletaiv1alpha1.EngineClass{}
+	class.Spec.Email = &crewletaiv1alpha1.EmailSettings{}
+	for image, want := range map[string][]corev1.EnvVar{
+		"ghcr.io/crewlet/crewlet:v1.1.0": nil,
+		emailEngine: {{Name: "CREWLET_KUBERNETES_NODE", ValueFrom: &corev1.EnvVarSource{
+			FieldRef: &corev1.ObjectFieldSelector{APIVersion: "v1", FieldPath: "spec.nodeName"},
+		}}},
+	} {
+		pod := decodedPod(t)(podTemplate(&crewletaiv1alpha1.Company{Namespace: testTenant, Name: companyName}, class, &workload{
+			image: image, bootstrap: &render.BootstrapDocument{}, startupSeconds: dataPodBootWindow(class),
+		}))
+		got := slices.DeleteFunc(pod.Spec.Containers[0].Env, func(e corev1.EnvVar) bool { return e.Name != envKubernetesNode })
+		if !equality.Semantic.DeepEqual(got, want) {
+			t.Errorf("the pod of %s is told its node by %+v, want %+v", image, got, want)
+		}
 	}
 }
 
