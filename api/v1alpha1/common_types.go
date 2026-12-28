@@ -1266,14 +1266,6 @@ const (
 	// in the same Secret.
 	SlackSigningSecretKey = "signingSecret"
 
-	// GitHubAppPrivateKeyKey holds a seat's GitHub App private key (PEM), in
-	// the Secret named by a Seat's
-	// spec.integrations.github.app.credentialsSecretRef.
-	GitHubAppPrivateKeyKey = "privateKey"
-	// GitHubAppWebhookSecretKey holds the secret that verifies the app's own
-	// webhook deliveries, in the same Secret.
-	GitHubAppWebhookSecretKey = "webhookSecret"
-
 	// S3AccessKeyIDKey holds the access key id, in the Secret named by a
 	// Company's spec.objects.credentialsSecretRef or
 	// spec.engineBackup.credentialsSecretRef.

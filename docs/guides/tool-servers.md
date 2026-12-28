@@ -104,7 +104,7 @@ spec:                       # MCPServer linear
   change to a grant fails the change that would leave an entry that reads like
   one, so the entry goes, or the grant takes the seat in, in the same change. A
   server turned off is held to the same rule. An entry for a server named
-  `github`, `atlassian`, `jira` or `confluence` is the engine's to read as well
+  `atlassian`, `jira` or `confluence` is the engine's to read as well
   and is not held to it.
 - **A server reading a vendor's per-seat credential is granted by the
   integration instead**: the agent seats on at it
@@ -836,7 +836,6 @@ Crewlet looks for it.
 |---|---|---|---|
 | Jira, Confluence, an Atlassian organization | [`mcp-atlassian`](https://pypi.org/project/mcp-atlassian/), from PyPI, one server for both products | Python | `/usr/local/bin/mcp-atlassian` |
 | Slack | [`slack-mcp-server`](https://www.npmjs.com/package/slack-mcp-server), from npm | none: a Go binary | `/usr/local/bin/slack-mcp-server` |
-| GitHub | GitHub's remote server, `https://api.githubcopilot.com/mcp/` | none: `transport: HTTP` | nothing |
 | Google Cloud | Google's managed remote servers, one per product ([below](#google-cloud)) | none: `transport: HTTP` | nothing; the Google Cloud CLI in the seat's box, where its runs use it |
 | Google Analytics | none: the engine's own tools, and Crewlet refuses Google's Analytics MCP server while the integration is on ([Google Analytics](integrations.md#google-analytics)) | none | nothing |
 | AdMob | none: the engine's own tools ([AdMob](integrations.md#admob)) | none | nothing |
@@ -869,13 +868,13 @@ spec:                       # MCPServer atlassian
     - {kind: Atlassian, field: Email, key: JIRA_USERNAME}
 ```
 
-Each entry names the integration (`Atlassian`, `GitHub`, `GoogleCloud` or
-`Slack`), for Atlassian which of the account's two credentials (`Token` or
-`Email`), the variable (Stdio) or header (HTTP) the server reads it under, and
-an optional `prefix` such as `"Bearer "`. It names no credential: the engine
-gives each seat's instance that seat's own. A shared server acts as no seat and
-takes none. Such a server, declared or recognised, reaches the agent seats on at
-its integration and takes no `access` ([Choosing which agents get a
+Each entry names the integration (`Atlassian`, `GoogleCloud` or `Slack`), for
+Atlassian which of the account's two credentials (`Token` or `Email`), the
+variable (Stdio) or header (HTTP) the server reads it under, and an optional
+`prefix` such as `"Bearer "`. It names no credential: the engine gives each
+seat's instance that seat's own. A shared server acts as no seat and takes none.
+Such a server, declared or recognised, reaches the agent seats on at its
+integration and takes no `access` ([Choosing which agents get a
 server](#choosing-which-agents-get-a-server)).
 
 ### Jira and Confluence
@@ -998,26 +997,6 @@ in the server's `env`, as a `value` unless the address holds a password. A
 CA it trusts beside the system's, such as a proxy's that reads the traffic,
 goes in `SLACK_MCP_SERVER_CA`, the path of a file in the image
 ([its source at 1.3.0](https://github.com/korotovsky/slack-mcp-server/blob/v1.3.0/pkg/transport/transport.go)).
-
-### GitHub
-
-```yaml
-apiVersion: crewlet.ai/v1alpha1
-kind: MCPServer
-metadata:
-  name: github
-spec:
-  companyRef: {name: acme}
-  transport: HTTP
-  shared: false
-  url: https://api.githubcopilot.com/mcp/
-```
-
-A remote server: nothing goes into the image. The engine sends each seat's
-instance an `Authorization` header with the installation token it issues for
-the seat's own GitHub App, narrowed to the seat's `permissions` and `repos`
-([Slack and GitHub](integrations.md#slack-and-github); Crewlet's
-[GitHub](https://github.com/crewlet/crewlet/blob/main/docs/integrations/github.md#mcp-tools)).
 
 ### Google Cloud
 

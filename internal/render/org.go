@@ -453,20 +453,6 @@ func (r *renderer) roleIntegrations(s *v1alpha1.Seat) roleIntegrationsDoc {
 			SigningSecret: r.secret(sl.CredentialsSecretRef.Name, v1alpha1.SlackSigningSecretKey),
 		}
 	}
-	if g := &in.GitHub; g.Enabled != nil {
-		doc.GitHub = &roleGitHubDoc{
-			Enabled:     *g.Enabled,
-			Permissions: gitHubPermissions(&g.Permissions),
-			Repos:       g.Repos,
-		}
-		if app := g.App; app.ID != 0 {
-			doc.GitHub.AppID = app.ID
-			doc.GitHub.AppSlug = app.Slug
-			doc.GitHub.InstallationID = app.InstallationID
-			doc.GitHub.PrivateKey = r.secret(app.CredentialsSecretRef.Name, v1alpha1.GitHubAppPrivateKeyKey)
-			doc.GitHub.WebhookSecret = r.secret(app.CredentialsSecretRef.Name, v1alpha1.GitHubAppWebhookSecretKey)
-		}
-	}
 	if j := &in.Jira; j.Enabled != nil {
 		doc.Jira = &roleJiraDoc{Enabled: *j.Enabled, ProjectRole: j.ProjectRole, Projects: j.Projects}
 	}
@@ -513,30 +499,6 @@ func (r *renderer) roleIntegrations(s *v1alpha1.Seat) roleIntegrationsDoc {
 	}
 	doc.Connections = r.roleConnections(s)
 	return doc
-}
-
-// gitHubPermissions renders a seat's GitHub App permissions as the map of
-// GitHub's permission keys Crewlet stores, leaving out every permission the
-// seat holds none of, which is GitHub's No access.
-func gitHubPermissions(p *v1alpha1.GitHubPermissions) map[string]string {
-	out := map[string]string{}
-	for key, level := range map[string]v1alpha1.GitHubPermission{
-		"contents":      p.Contents,
-		"issues":        p.Issues,
-		"pull_requests": p.PullRequests,
-		"checks":        p.Checks,
-		"actions":       p.Actions,
-		"deployments":   p.Deployments,
-		"workflows":     p.Workflows,
-	} {
-		if level != "" {
-			out[key] = gitHubPermission(level)
-		}
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
 }
 
 // chain resolves one phase of a Seat's model providers to providers.llm

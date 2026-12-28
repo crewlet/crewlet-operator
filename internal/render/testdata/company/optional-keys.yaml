@@ -45,7 +45,7 @@ providers:
       - .npmrc
 roles:
 - contact:
-    github_login: optional-founder
+    slack_user_id: U0FOUNDER
   handle: founder
   kind: human
   name: founder

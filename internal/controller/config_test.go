@@ -523,7 +523,7 @@ var _ = Describe("Company config", Ordered, func() {
 		Expect(nimbus.Status.Config.AppliedHash).NotTo(BeEmpty())
 		Expect(nimbus.Status.Config.AppliedAt).NotTo(BeNil())
 		Expect(nimbus.Status.Config.Objects).To(Equal(crewletaiv1alpha1.AppliedObjectCounts{
-			Units: new(int32(2)), Seats: new(int32(3)), LLMProviders: new(int32(2)), MCPServers: new(int32(2)), Integrations: new(int32(2)),
+			Units: new(int32(2)), Seats: new(int32(3)), LLMProviders: new(int32(2)), MCPServers: new(int32(2)), Integrations: new(int32(1)),
 			Schedules: new(int32(2)),
 		}))
 		Expect(conditionOf(nimbus, crewletaiv1alpha1.ConditionSecretsSynced)(Default).Reason).To(Equal(crewletaiv1alpha1.ReasonSynced))
@@ -556,7 +556,6 @@ var _ = Describe("Company config", Ordered, func() {
 		Expect(ana.Status.SeatID).To(Equal(render.SeatID("Nimbus", "ana")))
 		Expect(ana.Status.Placement.Pool).To(Equal(crewletaiv1alpha1.DataPool))
 		Expect(ana.Status.Integrations.Slack.RequestURL).To(Equal(baseURL + "/webhooks/slack/ana"))
-		Expect(ana.Status.Integrations.GitHub.WebhookURL).To(Equal(baseURL + "/webhooks/github/ana"))
 		jane := seat("jane")
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(jane), jane)).To(Succeed())
 		Expect(jane.Status.Handle).To(Equal("jane"))
@@ -1730,7 +1729,7 @@ var _ = Describe("Company config", Ordered, func() {
 			Spec: crewletaiv1alpha1.SeatSpec{
 				CompanyRef: crewletaiv1alpha1.CompanyReference{Name: name},
 				Kind:       crewletaiv1alpha1.SeatKindHuman,
-				Contact:    crewletaiv1alpha1.SeatContact{GitHubLogin: name + "-jane"},
+				Contact:    crewletaiv1alpha1.SeatContact{AtlassianAccount: name + "-jane"},
 			},
 		}
 		Expect(k8sClient.Create(ctx, jane)).To(Succeed())
