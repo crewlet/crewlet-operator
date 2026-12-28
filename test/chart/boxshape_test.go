@@ -79,8 +79,12 @@ const (
 	boxRunSeconds     = 3600
 )
 
-// boxForRun is the crewlet.ai/box-for the engine gives a run's box.
-const boxForRun = "run"
+// boxForRun is the crewlet.ai/box-for the engine gives a run's box, and boxTmp
+// the scratch directory it gives every box.
+const (
+	boxForRun = "run"
+	boxTmp    = "/tmp"
+)
 
 // The box a spec makes, another of the engine's names, a Secret of the
 // company's that no box may mount, and the case of a name the engine does
@@ -142,8 +146,8 @@ func enginePod(ns, name string, class *crewletv1alpha1.EngineClass, mutate ...fu
 	p := &corev1.Pod{
 		Namespace: ns, Name: name,
 		Labels: map[string]string{labelManagedBy: boxManagedBy, labelComponent: boxComponent,
-			"crewlet.ai/box-owner": "5d41402abc4b2a76b9719d911017c592", "crewlet.ai/box-for": boxForRun},
-		Annotations: map[string]string{"crewlet.ai/box-owner": "node-a", "crewlet.ai/box-turn": "turn-1",
+			labelBoxOwner: "5d41402abc4b2a76b9719d911017c592", labelBoxFor: boxForRun},
+		Annotations: map[string]string{labelBoxOwner: "node-a", "crewlet.ai/box-turn": "turn-1",
 			"crewlet.ai/box-seat": "6f1c2b0e-5d4a-4f3b-9c8e-7a2d1e0f4b5c"},
 		Spec: corev1.PodSpec{
 			RuntimeClassName: new(s.RuntimeClassName), NodeSelector: maps.Clone(s.NodeSelector), Tolerations: tolerations,
@@ -166,7 +170,7 @@ func enginePod(ns, name string, class *crewletv1alpha1.EngineClass, mutate ...fu
 				},
 				VolumeMounts: []corev1.VolumeMount{
 					{Name: "home", MountPath: home},
-					{Name: "tmp", MountPath: "/tmp"},
+					{Name: "tmp", MountPath: boxTmp},
 					{Name: "state", MountPath: "/var/lib/crewlet"},
 				},
 			}},
@@ -185,15 +189,15 @@ func enginePod(ns, name string, class *crewletv1alpha1.EngineClass, mutate ...fu
 // in memory.
 func forQuestion(p *corev1.Pod) {
 	p.Labels[labelBoxFor] = boxForQuestion
-	p.Annotations = map[string]string{"crewlet.ai/box-owner": "node-a"}
+	p.Annotations = map[string]string{labelBoxOwner: "node-a"}
 	p.Spec.TerminationGracePeriodSeconds = new(int64(1))
 	box := &p.Spec.Containers[0]
-	box.Command, box.WorkingDir, box.Env = []string{"/bin/sh", "-c", "exec cat /var/lib/crewlet/held"}, "/tmp", nil
+	box.Command, box.WorkingDir, box.Env = []string{"/bin/sh", "-c", "exec cat /var/lib/crewlet/held"}, boxTmp, nil
 	cpu, memory := resource.MustParse("250m"), resource.MustParse("512Mi")
 	box.Resources.Requests = corev1.ResourceList{corev1.ResourceCPU: cpu, corev1.ResourceMemory: memory}
 	box.Resources.Limits[corev1.ResourceMemory] = memory
 	p.Spec.Volumes, box.VolumeMounts = nil, nil
-	for i, dir := range []string{"/var/lib/crewlet", "/tmp", "/work"} {
+	for i, dir := range []string{"/var/lib/crewlet", boxTmp, "/work"} {
 		name := "files-" + strconv.Itoa(i)
 		p.Spec.Volumes = append(p.Spec.Volumes, corev1.Volume{Name: name, EmptyDir: &corev1.EmptyDirVolumeSource{
 			Medium: corev1.StorageMediumMemory, SizeLimit: new(resource.MustParse("64Mi"))}})
