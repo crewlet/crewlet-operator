@@ -322,102 +322,6 @@ _Appears in:_
 | `Detailed` | AnswerLengthDetailed adds the reasons and relevant detail.<br /> |
 
 
-#### AppleAdsConnection
-
-
-
-AppleAdsConnection is one Apple Ads API user: its organization, the client
-credentials Apple shows under Account Settings, API, and its private key.
-It maps onto one entry of Crewlet's connections.
-
-
-
-_Appears in:_
-- [AppleAdsIntegration](#appleadsintegration)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `name` _string_ | name is the connection's id: lowercase letters, digits and hyphens,<br />starting with a letter. Crewlet's key of the entry in `connections`. |  | MaxLength: 32 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9-]\{0,31\}$` <br />Required: \{\} <br /> |
-| `orgID` _string_ | orgID is the organization's ID, its digits, shown beside the account<br />name in Apple Ads. When set, the engine checks that the API user<br />answers it. Crewlet's `org_id`. |  | MaxLength: 20 <br />MinLength: 1 <br />Pattern: `^[0-9]+$` <br />Optional: \{\} <br /> |
-| `clientID` _string_ | clientID is the API user's client ID, SEARCHADS. followed by an<br />identifier, shown under Account Settings, API once its public key is<br />uploaded. No two connections share one. Crewlet's `client_id`. |  | MaxLength: 74 <br />MinLength: 11 <br />Pattern: `^SEARCHADS\.[0-9A-Za-z-]+$` <br />Required: \{\} <br /> |
-| `teamID` _string_ | teamID is the API user's team ID, SEARCHADS. followed by an<br />identifier, shown beside the client ID. Crewlet's `team_id`. |  | MaxLength: 74 <br />MinLength: 11 <br />Pattern: `^SEARCHADS\.[0-9A-Za-z-]+$` <br />Required: \{\} <br /> |
-| `keyID` _string_ | keyID is the uploaded public key's ID, shown beside the client ID: one<br />word, as Apple shows it. Crewlet's `key_id`. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^[^\s]+$` <br />Required: \{\} <br /> |
-| `privateKeySecretRef` _[SecretKeyReference](#secretkeyreference)_ | privateKeySecretRef is the Secret key holding the API user's private<br />key whose public half was uploaded: the PEM block from BEGIN EC<br />PRIVATE KEY to END EC PRIVATE KEY that openssl ecparam wrote, or the<br />same P-256 key as one PKCS#8 block. Apple keeps no copy. No other field<br />of the company may reference the same Secret key: the engine's dry run<br />refuses one. Crewlet's `private_key`, a credential position. |  | Required: \{\} <br /> |
-
-
-#### AppleAdsIntegration
-
-
-
-AppleAdsIntegration connects a company's Apple Ads organizations through the
-Apple Ads Platform API. The engine holds each API user's private key and
-makes every call for the agents through Crewlet's own tools. No seat holds a
-key or a token and no account is made for one. It maps onto Crewlet's
-integrations.apple_ads, which it turns on. Apple Ads delivers nothing to the
-engine: the Integration has no webhook.
-
-
-
-_Appears in:_
-- [IntegrationSpec](#integrationspec)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `approverRefs` _[LocalObjectReference](#localobjectreference) array_ | approverRefs name the Human Seats asked first about a spend, a<br />creative or an account change an agent asks for. Only an<br />administrator answers, at a fresh sign-in; unset asks every<br />administrator. Crewlet's `approvers`, which names a Seat by its handle;<br />the engine's dry run refuses an Agent seat. |  | MaxItems: 32 <br />Optional: \{\} <br /> |
-| `adAccounts` _string array_ | adAccounts are the IDs, each the ad account's digits, of the ad<br />accounts agents may be given; every Seat's adAccounts are among them.<br />Unset is every ad account the connections' API users reach. Crewlet's<br />`ad_accounts`. |  | MaxItems: 200 <br />items:MaxLength: 20 <br />items:MinLength: 1 <br />items:Pattern: `^[0-9]+$` <br />Optional: \{\} <br /> |
-| `connections` _[AppleAdsConnection](#appleadsconnection) array_ | connections are the API users the engine signs in as, each under its<br />name. Crewlet's `connections`, a mapping keyed by the name. |  | MaxItems: 16 <br />MinItems: 1 <br />Required: \{\} <br /> |
-| `spend` _[GrowthSpend](#growthspend)_ | spend caps each ad account's daily capacity, in its own currency. An<br />ad account without both caps refuses every spend call. Crewlet's<br />`spend`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-
-
-#### AppleAdsLevel
-
-_Underlying type:_ _string_
-
-AppleAdsLevel is what a seat may do through the engine's Apple Ads tools on
-its ad accounts, least access first. It maps onto Crewlet's level (Read
-`read`, Operate `operate`, Administer `administer`). Read reads campaigns,
-ad groups, keywords, ads, creatives and reports; Operate adds, at once, a
-change that raises no spend and publishes nothing (a pause, a lowered
-budget or bid, a negative keyword), and asking an administrator for any
-spend or creative customers see; Administer adds asking for ad account
-changes and deletes.
-
-_Validation:_
-- Enum: [Read Operate Administer]
-
-_Appears in:_
-- [AppleAdsSeatIntegration](#appleadsseatintegration)
-
-| Field | Description |
-| --- | --- |
-| `Read` |  |
-| `Operate` |  |
-| `Administer` |  |
-
-
-#### AppleAdsSeatIntegration
-
-
-
-AppleAdsSeatIntegration is a seat's access to Apple Ads. It maps onto
-Crewlet's role integrations.apple_ads and needs the company's Apple Ads
-Integration. The seat holds no key or token: the engine makes each call the
-seat asks for with the company's API users, within its level and ad
-accounts, and holds a spend, a creative customers see or an account change
-for an administrator.
-
-
-
-_Appears in:_
-- [SeatIntegrations](#seatintegrations)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `enabled` _boolean_ | enabled is whether the seat may use Apple Ads through the engine's<br />tools. Crewlet's `enabled`. |  | Required: \{\} <br /> |
-| `level` _[AppleAdsLevel](#appleadslevel)_ | level is what the seat may do on its ad accounts. Unset is Read.<br />Crewlet's `level`. |  | Enum: [Read Operate Administer] <br />Optional: \{\} <br /> |
-| `adAccounts` _string array_ | adAccounts are the IDs, each the ad account's digits, of the ad<br />accounts the seat may touch, among the Integration's adAccounts where<br />it lists them: the engine's dry run refuses another. Required while the<br />seat is on. Crewlet's `ad_accounts`. |  | MaxItems: 200 <br />items:MaxLength: 20 <br />items:MinLength: 1 <br />items:Pattern: `^[0-9]+$` <br />Optional: \{\} <br /> |
-
-
 #### AppliedObjectCounts
 
 
@@ -2583,7 +2487,6 @@ _Validation:_
 - MinProperties: 1
 
 _Appears in:_
-- [AppleAdsIntegration](#appleadsintegration)
 - [GoogleAdsIntegration](#googleadsintegration)
 - [MetaAdsIntegration](#metaadsintegration)
 - [ModuleIntegration](#moduleintegration)
@@ -2866,7 +2769,7 @@ _Appears in:_
 
 
 
-Integration connects a company to a vendor (Slack, Jira, Confluence, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
+Integration connects a company to a vendor (Slack, Jira, Confluence, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
 vendor's webhooks, and, where the engine creates the seats' accounts,
 signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
 as its own Slack app, are on the Seat.
@@ -2899,9 +2802,8 @@ provisioned values, and is issued its token at use at Google Cloud. At Slack,
 Jira and Confluence someone else does, and each seat's credentials come
 from Secrets its Seat references. A seat of a Google growth product
 signs in as the identity the Google Cloud Integration makes it, every AdMob
-or AdSense call goes as the grant a person signs in with, and at Apple Ads
-and Meta Ads the engine makes every call itself. A module says it of its own
-app.
+or AdSense call goes as the grant a person signs in with, and at Meta Ads the
+engine makes every call itself. A module says it of its own app.
 
 
 
@@ -2918,7 +2820,6 @@ _Appears in:_
 | `googleAnalytics` _[GoogleAnalyticsIntegration](#googleanalyticsintegration)_ | googleAnalytics connects a company's Google Analytics 4 properties.<br />An empty block, \{\}, connects every property an agent's identity is<br />added to. |  | Optional: \{\} <br /> |
 | `admob` _[AdMobIntegration](#admobintegration)_ | admob connects a company's AdMob accounts. An empty block, \{\},<br />connects every account, signed in as the Google Cloud Integration's<br />signInClient. |  | Optional: \{\} <br /> |
 | `adsense` _[AdSenseIntegration](#adsenseintegration)_ | adsense connects a company's AdSense accounts. An empty block, \{\},<br />connects every account, signed in as the Google Cloud Integration's<br />signInClient. |  | Optional: \{\} <br /> |
-| `appleAds` _[AppleAdsIntegration](#appleadsintegration)_ | appleAds connects a company's Apple Ads organizations. |  | Optional: \{\} <br /> |
 | `metaAds` _[MetaAdsIntegration](#metaadsintegration)_ | metaAds connects a company's Meta ad accounts. |  | Optional: \{\} <br /> |
 | `googleAds` _[GoogleAdsIntegration](#googleadsintegration)_ | googleAds connects a company's Google Ads accounts. An empty block,<br />\{\}, connects every account an agent's identity is added to directly. |  | Optional: \{\} <br /> |
 | `searchConsole` _[SearchConsoleIntegration](#searchconsoleintegration)_ | searchConsole connects a company's Google Search Console properties.<br />An empty block, \{\}, connects every property an agent's identity is<br />added to. |  | Optional: \{\} <br /> |
@@ -2943,7 +2844,7 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Accepted (the Company exists and has no other<br />Integration for the vendor), ResolvedRefs (every Secret key exists),<br />Applied (the integration is in the revision the engine runs) and<br />Healthy (the engine's own check of the vendor passes). |  | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `observedGeneration` _integer_ | observedGeneration is the metadata.generation this status describes. |  | Minimum: 1 <br />Optional: \{\} <br /> |
-| `webhookURL` _string_ | webhookURL is the company-wide URL the vendor delivers webhooks to,<br />when the company is exposed and the vendor has one:<br /><publicBaseURL>/webhooks/<vendor> for Jira and Confluence (a Data Center instance's; Confluence Cloud delivers to<br /><webhookURL>/<event>, a hook the engine registers per event).<br />Slack, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,<br />AdMob, AdSense, Apple Ads, Meta Ads and Atlassian have none; Slack's<br />per-seat URLs are in each Seat's status.<br />For a module it is <publicBaseURL>/webhooks/<connection>, where the app<br />delivers if the module takes events at all; one that gives each agent an<br />address of its own takes them at <webhookURL>/<handle>. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `webhookURL` _string_ | webhookURL is the company-wide URL the vendor delivers webhooks to,<br />when the company is exposed and the vendor has one:<br /><publicBaseURL>/webhooks/<vendor> for Jira and Confluence (a Data Center instance's; Confluence Cloud delivers to<br /><webhookURL>/<event>, a hook the engine registers per event).<br />Slack, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,<br />AdMob, AdSense, Meta Ads and Atlassian have none; Slack's<br />per-seat URLs are in each Seat's status.<br />For a module it is <publicBaseURL>/webhooks/<connection>, where the app<br />delivers if the module takes events at all; one that gives each agent an<br />address of its own takes them at <webhookURL>/<handle>. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
 
 #### IssueReportsSettings
@@ -3335,7 +3236,6 @@ documents, in the referring object's own namespace.
 _Appears in:_
 - [AdMobIntegration](#admobintegration)
 - [AdSenseIntegration](#adsenseintegration)
-- [AppleAdsIntegration](#appleadsintegration)
 - [EngineSettings](#enginesettings)
 - [GoogleAdsIntegration](#googleadsintegration)
 - [GoogleAnalyticsIntegration](#googleanalyticsintegration)
@@ -5192,7 +5092,6 @@ _Appears in:_
 | `googleAnalytics` _[GoogleAnalyticsSeatIntegration](#googleanalyticsseatintegration)_ | googleAnalytics is the seat's access to Google Analytics 4 properties. |  | Optional: \{\} <br /> |
 | `admob` _[AdMobSeatIntegration](#admobseatintegration)_ | admob is the seat's access to AdMob accounts. |  | Optional: \{\} <br /> |
 | `adsense` _[AdSenseSeatIntegration](#adsenseseatintegration)_ | adsense is the seat's access to AdSense accounts. |  | Optional: \{\} <br /> |
-| `appleAds` _[AppleAdsSeatIntegration](#appleadsseatintegration)_ | appleAds is the seat's access to Apple Ads, through the engine's<br />tools. |  | Optional: \{\} <br /> |
 | `metaAds` _[MetaAdsSeatIntegration](#metaadsseatintegration)_ | metaAds is the seat's access to Meta Ads, through the engine's tools. |  | Optional: \{\} <br /> |
 | `googleAds` _[GoogleAdsSeatIntegration](#googleadsseatintegration)_ | googleAds is the seat's access to Google Ads accounts. |  | Optional: \{\} <br /> |
 | `searchConsole` _[SearchConsoleSeatIntegration](#searchconsoleseatintegration)_ | searchConsole is the seat's access to Search Console properties. |  | Optional: \{\} <br /> |
@@ -5628,7 +5527,6 @@ appears in the company document, in a pod template or in any status.
 
 
 _Appears in:_
-- [AppleAdsConnection](#appleadsconnection)
 - [AtlassianIntegration](#atlassianintegration)
 - [ConfluenceIntegration](#confluenceintegration)
 - [GoogleCloudIntegration](#googlecloudintegration)
