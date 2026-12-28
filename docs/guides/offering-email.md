@@ -148,7 +148,9 @@ address up:
 2. Give that address a name in its reverse entry, at your provider, such as
    `out.mail.example.com`, and an A entry that leads back to it.
 3. Tell each company the name, for `spec.email.outgoingName`, and the address, for
-   its SPF entry.
+   its SPF entry. Where other programs of the cluster send from that address too,
+   say so: the entry then lists it as neutral (`?ip4:` in front of it), so that only
+   the engine's signature proves an email.
 
 If the address changes later, the company goes on receiving, and only its sending
 is held back until the entries are right.

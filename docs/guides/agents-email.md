@@ -119,6 +119,15 @@ management policy `Enforce` the engine takes a change of its settings from the
 operator alone, so the switch is the Company's
 ([Choosing a Management Policy](management-policies.md)).
 
+## What no check sees
+
+An email that an agent writes goes out through the engine, which checks it, and an
+agent's own pod reaches no port 25. A tool server of the transport `Stdio` (an
+`MCPServer`) is neither: it runs beside the engine, where port 25 stays open for the
+mail itself, and nothing checks what it sends. The company chooses its tool servers
+itself, so give a company with email only those you trust with that, or reach them
+over `HTTP`.
+
 ## Budgets
 
 A budget is the most emails in a day, a week or a month, on the company's clock, 1
