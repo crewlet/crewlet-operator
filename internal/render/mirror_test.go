@@ -1323,8 +1323,9 @@ const (
 	// noGitHubRead is where Lanes and SeatCredentialKinds lose GitHub, an
 	// installed module since, and seatFields the values of a seat's app.
 	noGitHubRead = "v0.1.1-0.20261228100811-da81003f9646"
-	// noAppleAdsRead is where Lanes loses Apple Ads, an installed module since.
-	noAppleAdsRead = "v0.1.1-0.20261228135913-41b634750647"
+	// noGoogleGrowthRead is where Lanes, without Apple Ads already, loses Search
+	// Console, Google Analytics and Google Ads: installed modules all, since.
+	noGoogleGrowthRead = "v0.1.1-0.20261228170319-af0faa6461df"
 	// fleetSettingsRead is crewlet/crewlet#3988's engine, where an administrator of
 	// a company sets the streams' copies and the event age for all its nodes. A boot
 	// reads both before it makes its streams, under the ceiling that those are made
@@ -5278,8 +5279,8 @@ var mirrored = []mirror{
 			"google_cloud, ssh, meta_ads, " +
 			"admob, adsense and google_play; no Seat " +
 			"renders an ssh block, as v1alpha1 does not offer the SSH integration",
-		digest: "b765eafa8e0bde10168ac2bc292d37d3ad56fe2136e93dea5c5ae8dbd86f85ad",
-		read:   noAppleAdsRead,
+		digest: "424a51f02717fbed67a29b271bcf4c445619b2ee130459683255a5cea7201c5a",
+		read:   noGoogleGrowthRead,
 	},
 	{
 		file: toolBindingGo, name: "SeatCredentialKinds",
