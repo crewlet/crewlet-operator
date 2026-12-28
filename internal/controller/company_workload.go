@@ -193,7 +193,7 @@ const (
 	// loops a data node of the engine the suites run reports in /fleet, so a
 	// domain the register gains moves the window here, not on a boot that is
 	// cut short.
-	dataPodStateLogs = 13
+	dataPodStateLogs = 14
 	// dataPodAdmissionSeconds is its admission, a write and a read of each
 	// log's maintenance window, at the request term, 5 s, each (admit, all
 	// the boot's handshake does in the normal mode every engine pod runs
@@ -251,7 +251,7 @@ const (
 	//   - 25: the read of what the process before it owed the fleet, a third
 	//     of the lease's 45 s term (takeOver), and the registration of the
 	//     orders the node takes (flushBudget);
-	//   - its admission (dataPodAdmissionSeconds, 70 s);
+	//   - its admission (dataPodAdmissionSeconds, 75 s);
 	//   - 20: the estate service's registrations, one for each of its two
 	//     lanes, the shared one and the proposals', one after the other
 	//     (flushBudget each); a node with the gitlet role registers its git
@@ -269,7 +269,7 @@ const (
 	//     30 s), created (soloBudget, 30 s), read back where the create went
 	//     unanswered, and its facts read (ReadBack, 5 s, each). The broker's
 	//     room is read in the engine's own process, which asks nothing;
-	//   - the join (dataPodJoinSeconds, 481 s);
+	//   - the join (dataPodJoinSeconds, 511 s);
 	//   - 5: the window for a donor's offer, when the node is behind;
 	//   - 191: each state log's consumer (soloSequenceBudget, 120 s) and the
 	//     two reads that verify the last one's checkpoint past that window,

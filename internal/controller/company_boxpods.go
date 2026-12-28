@@ -56,10 +56,12 @@ const (
 	// parameters (render.BoxShape).
 	boxShapeName = render.BoxShapeName
 
-	// boxesQuotaName is the box pods' ResourceQuota, and boxesPolicyName
-	// their NetworkPolicy.
-	boxesQuotaName  = "crewlet-boxes"
-	boxesPolicyName = "crewlet-boxes"
+	// boxesQuotaName is the box pods' ResourceQuota, boxesPolicyName their
+	// NetworkPolicy, and questionPolicyName that of those Ask Crewlet
+	// answers in.
+	boxesQuotaName     = "crewlet-boxes"
+	boxesPolicyName    = "crewlet-boxes"
+	questionPolicyName = "crewlet-question-boxes"
 
 	// componentBoxes labels the operator's guards of the box pods.
 	componentBoxes = "boxes"
@@ -68,6 +70,11 @@ const (
 	// The labels the engine sets on every box pod it creates.
 	boxManagedBy = "crewlet"
 	boxComponent = "box"
+
+	// boxForLabel is what the engine made a box pod for, boxForQuestion for an
+	// answer of Ask Crewlet's.
+	boxForLabel    = "crewlet.ai/box-for"
+	boxForQuestion = "question"
 
 	// boxPodsResync is how soon a Company of a class with box pods is
 	// looked at again: its finished pods are swept on time and its box
@@ -174,9 +181,10 @@ func boxesQuotaObject(c *crewletaiv1alpha1.Company, hard corev1.ResourceList) *c
 
 // boxGuards are the guards of the Company's box pods, in the order they are
 // applied: the shape the admission policies hold every box pod to, first, so
-// that no grant exists without it; the quota as j judged the limit; the box
-// pods' policy; and, where the class keeps homes, the homes' quota, before
-// the data StatefulSet that may make a claim it counts.
+// that no grant exists without it; the quota as j judged the limit; the
+// policy of the pods Ask Crewlet answers in, then the box pods', which leaves
+// those out; and, where the class keeps homes, the homes' quota, before the
+// data StatefulSet that may make a claim it counts.
 func boxGuards(
 	c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass, j *boxLimitJudgement, homes *boxHomes,
 ) []runtime.ApplyConfiguration {
@@ -184,6 +192,7 @@ func boxGuards(
 		corev1ac.ConfigMap(boxShapeName, c.Namespace).WithLabels(labelsFor(c, componentBoxes)).
 			WithOwnerReferences(ownerReference(c)).WithData(render.BoxShape(class, serviceAccountName(c), homes.keeps())),
 		boxesQuotaObject(c, boxesQuota(class, j)),
+		questionPolicy(c),
 		boxesPolicy(c, class),
 	}
 	if homes != nil {
@@ -467,7 +476,7 @@ func (r *CompanyReconciler) withdrawBoxEngine(
 			name string
 		}{
 			{quotaGVK, boxesQuotaName}, {quotaGVK, boxHomesQuotaName}, {networkPolicyGVK, boxesPolicyName},
-			{configMapGVK, boxShapeName},
+			{networkPolicyGVK, questionPolicyName}, {configMapGVK, boxShapeName},
 		} {
 			if err = r.dropControlled(ctx, c, guard.gvk, guard.name, r.deleteBoxObject(ctx, nil, true)); err != nil {
 				break
@@ -828,13 +837,29 @@ func boxPodsEgress(class *crewletaiv1alpha1.EngineClass) []*networkingv1ac.Netwo
 // leaves it unset, as the API defaults it.
 const defaultAPIServerPort int32 = 443
 
+// questionPolicy holds the box pods that Ask Crewlet answers in to nothing at
+// all. The engine carries what such a box says to its model and to the engine's
+// tools over the API server's pods/exec, and gives it no work before it has
+// shown, from inside, that nothing answers it.
+func questionPolicy(c *crewletaiv1alpha1.Company) *networkingv1ac.NetworkPolicyApplyConfiguration {
+	question := maps.Clone(boxLabels)
+	question[boxForLabel] = boxForQuestion
+	return networkingv1ac.NetworkPolicy(questionPolicyName, c.Namespace).
+		WithLabels(labelsFor(c, componentBoxes)).
+		WithOwnerReferences(ownerReference(c)).
+		WithSpec(networkingv1ac.NetworkPolicySpec().
+			WithPodSelector(metav1ac.LabelSelector().WithMatchLabels(question)).
+			WithPolicyTypes(networkingv1.PolicyTypeIngress, networkingv1.PolicyTypeEgress))
+}
+
 // boxesPolicy holds the box pods, selected by the labels the engine gives
 // each, to the cluster's DNS, their engine's public port and boxEgress alone,
 // never one another, the engine's other ports or the rest of the cluster, and
 // admits nothing to them: the engine drives each box through the API
-// server's pods/exec, never by connecting to it. The class's networkPolicy
-// Isolated, which box pods require, keeps every engine policy from selecting
-// a box.
+// server's pods/exec, never by connecting to it. It leaves out those that Ask
+// Crewlet answers in, since a pod may do what any policy that selects it
+// allows ([questionPolicy]). The class's networkPolicy Isolated, which box pods
+// require, keeps every engine policy from selecting a box.
 func boxesPolicy(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) *networkingv1ac.NetworkPolicyApplyConfiguration {
 	settings := &class.Spec.BoxPods
 	dns := settings.DNS
@@ -857,7 +882,9 @@ func boxesPolicy(c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineCl
 		WithLabels(labelsFor(c, componentBoxes)).
 		WithOwnerReferences(ownerReference(c)).
 		WithSpec(networkingv1ac.NetworkPolicySpec().
-			WithPodSelector(metav1ac.LabelSelector().WithMatchLabels(boxLabels)).
+			WithPodSelector(metav1ac.LabelSelector().WithMatchLabels(boxLabels).
+				WithMatchExpressions(metav1ac.LabelSelectorRequirement().
+					WithKey(boxForLabel).WithOperator(metav1.LabelSelectorOpNotIn).WithValues(boxForQuestion))).
 			WithPolicyTypes(networkingv1.PolicyTypeIngress, networkingv1.PolicyTypeEgress).
 			WithEgress(append(egress, outside...)...))
 }

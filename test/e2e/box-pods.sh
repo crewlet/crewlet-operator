@@ -762,7 +762,7 @@ left() { # what is left of the Company, its boxes and their guards
     k -n "$tenants" get pods -l app.kubernetes.io/component=box -o name
     k -n "$tenants" get pvc -l app.kubernetes.io/component=home -o name
     k -n "$tenants" get rolebinding,configmap,resourcequota,networkpolicy -o name |
-      grep -E '/crewlet-(box-engine|box-shape|boxes|box-homes)$'
+      grep -E '/crewlet-(box-engine|box-shape|boxes|question-boxes|box-homes)$'
     k -n "$tenants" get company "$company" -o name
   } 2>/dev/null
 }
