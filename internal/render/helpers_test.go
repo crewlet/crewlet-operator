@@ -224,3 +224,53 @@ func golden(t *testing.T, file string, got []byte) {
 		t.Errorf("the render differs from %s; if the change is intended, run go test ./internal/render -update and review the diff.\n--- got\n%s", file, got)
 	}
 }
+
+// The keys of a growth block in the company document.
+const (
+	keyEnabled    = "enabled"
+	keyProperties = "properties"
+)
+
+// growthApproverSays is what the engine says of a growth product's approver
+// that is no person's seat.
+const growthApproverSays = "is not a person's seat"
+
+// withGoogleCloud connects the sample company to Google Cloud, whose identity
+// a Google product signs in through.
+func withGoogleCloud(in *Input) {
+	in.Integrations = append(in.Integrations, v1alpha1.Integration{
+		Namespace: testNamespace,
+		Name:      "nimbus-cloud",
+		Spec: v1alpha1.IntegrationSpec{
+			CompanyRef: v1alpha1.CompanyReference{Name: sampleCompany},
+			GoogleCloud: v1alpha1.GoogleCloudIntegration{
+				IdentityProject:        "nimbus-crewlet-id",
+				FederationKeySecretRef: v1alpha1.SecretKeyReference{Name: "nimbus-cloud", Key: "federationKey"},
+			},
+		},
+	})
+}
+
+// renderTree is the document in renders, decoded.
+func renderTree(t *testing.T, in *Input) map[string]any {
+	t.Helper()
+	doc, err := Company(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tree map[string]any
+	if err := yaml.Unmarshal(doc.YAML, &tree); err != nil {
+		t.Fatal(err)
+	}
+	return tree
+}
+
+// renderYAML is tree as YAML, for a failure's message.
+func renderYAML(t *testing.T, tree map[string]any) string {
+	t.Helper()
+	out, err := yaml.Marshal(tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
+}

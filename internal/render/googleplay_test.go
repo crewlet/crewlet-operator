@@ -30,7 +30,7 @@ const (
 )
 
 // playApproverAt is where the engine refuses a Google Play approver that is no
-// person's seat; it says gaApproverSays there, as for every growth product.
+// person's seat; it says growthApproverSays there, as for every growth product.
 const playApproverAt = "google_play.approvers[0]"
 
 // withGooglePlay connects the sample company to Google Cloud and to Google

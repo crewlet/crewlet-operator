@@ -456,83 +456,6 @@ type GoogleCloudSeatIntegration struct {
 	Projects []string `json:"projects,omitempty"`
 }
 
-// GoogleAnalyticsLevel is what a seat may do in each of its Google Analytics
-// properties, least access first. It maps onto Crewlet's level (Read `read`,
-// Operate `operate`, Administer `administer`). Read runs every report and
-// reads every setting, changing nothing; Operate adds reversible changes made
-// at once and recorded, such as key events, custom definitions, audiences and
-// settings; Administer adds asking an administrator to approve each account,
-// access, link, key or irreversible change. Raising a seat to Operate or
-// Administer needs a fresh sign-in on the dashboard. The role a person gives
-// the seat's identity in each property is Google's own ceiling beside it.
-// +kubebuilder:validation:Enum=Read;Operate;Administer
-type GoogleAnalyticsLevel string
-
-// The Google Analytics levels.
-const (
-	GoogleAnalyticsLevelRead       GoogleAnalyticsLevel = "Read"
-	GoogleAnalyticsLevelOperate    GoogleAnalyticsLevel = "Operate"
-	GoogleAnalyticsLevelAdminister GoogleAnalyticsLevel = "Administer"
-)
-
-// GoogleAnalyticsRole is the Google Analytics role a seat at Operate runs as,
-// narrower than Operate's own. It maps onto Crewlet's role (Marketer
-// `marketer`). Marketer holds the seat's changes to Marketer's: audiences,
-// key events, attribution settings and event create rules, each made at once
-// and recorded; the engine refuses any other change before Google is asked.
-// +kubebuilder:validation:Enum=Marketer
-type GoogleAnalyticsRole string
-
-// The Google Analytics roles.
-const (
-	GoogleAnalyticsRoleMarketer GoogleAnalyticsRole = "Marketer"
-)
-
-// GoogleAnalyticsSeatIntegration is a seat's access to the company's Google
-// Analytics 4 properties. It maps onto Crewlet's role
-// integrations.google_analytics and needs the company's Google Analytics
-// Integration. The seat signs in as its own Google growth identity, which the
-// engine makes through the company's Google Cloud Integration and a person
-// adds to each property; the engine mints its tokens inside itself at use and
-// holds every call to the seat's level and properties, so no Seat names a
-// Google Analytics credential.
-// +kubebuilder:validation:XValidation:rule="!self.enabled || (has(self.properties) && size(self.properties) > 0)",message="properties is required while the seat is on: a Google Analytics agent with no property can reach nothing",fieldPath=".properties"
-// +kubebuilder:validation:XValidation:rule="!has(self.role) || (has(self.level) && self.level == 'Operate')",message="role applies to level Operate only: it narrows Operate's changes, and Crewlet refuses it at Read, which an unset level is, and at Administer",fieldPath=".role"
-type GoogleAnalyticsSeatIntegration struct {
-	// enabled is whether the seat may reach Google Analytics. False turns its
-	// Google growth identity off once no other Google growth product is on
-	// for it. Crewlet's `enabled`.
-	// +required
-	Enabled *bool `json:"enabled,omitempty"`
-
-	// level is what the seat may do in each of its properties. Unset is Read.
-	// Crewlet's `level`.
-	// +optional
-	Level GoogleAnalyticsLevel `json:"level,omitempty"`
-
-	// role runs a seat at level Operate as Google Analytics' Marketer, with
-	// Marketer's changes alone, and is set with level Operate only. Unset,
-	// Operate makes every reversible change, as Editor. The identity needs
-	// Marketer in each property, which a person adds: Google Analytics' API
-	// can neither grant Marketer nor list it, so the engine reports the
-	// seat's role as not checked. Crewlet's `role`.
-	// +optional
-	Role GoogleAnalyticsRole `json:"role,omitempty"`
-
-	// properties are the numeric Google Analytics property IDs the seat may
-	// reach, such as 123456789, each within the Google Analytics
-	// Integration's properties where it lists them: Crewlet refuses another,
-	// which the engine's dry run reports as Invalid on the Seat. Required
-	// while the seat is on. Crewlet's `properties`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=200
-	// +kubebuilder:validation:items:MinLength=1
-	// +kubebuilder:validation:items:MaxLength=20
-	// +kubebuilder:validation:items:Pattern=`^[0-9]+$`
-	Properties []string `json:"properties,omitempty"`
-}
-
 // AdMobLevel is what a seat may do in each of its AdMob accounts, least access
 // first. It maps onto Crewlet's level (Read `read`, Operate `operate`,
 // Administer `administer`). Read reads accounts, apps, ad units, mediation and
@@ -772,116 +695,6 @@ type MetaAdsSeatIntegration struct {
 	Identity MetaAdsIdentity `json:"identity,omitempty"`
 }
 
-// GoogleAdsLevel is what a seat may do in each of its Google Ads accounts,
-// least access first. It maps onto Crewlet's level (Read `read`, Operate
-// `operate`, Administer `administer`). Read runs reports and planning and
-// reads every setting, changing nothing; Operate adds pausing, lowering
-// budgets and bids, negatives and other changes that spend nothing more;
-// Administer adds asking an administrator to approve each change that spends,
-// publishes ad text, removes, or touches users, links and billing, every
-// spend held to the account's caps. Raising a seat to Operate or Administer
-// needs a fresh sign-in on the dashboard. The access level a person gives the
-// seat's identity in each account is Google's own ceiling beside it.
-// +kubebuilder:validation:Enum=Read;Operate;Administer
-type GoogleAdsLevel string
-
-// The Google Ads levels.
-const (
-	GoogleAdsLevelRead       GoogleAdsLevel = "Read"
-	GoogleAdsLevelOperate    GoogleAdsLevel = "Operate"
-	GoogleAdsLevelAdminister GoogleAdsLevel = "Administer"
-)
-
-// GoogleAdsSeatIntegration is a seat's access to the company's Google Ads
-// accounts. It maps onto Crewlet's role integrations.google_ads and needs the
-// company's Google Ads Integration. The seat signs in as its own Google growth
-// identity, which the engine makes through the company's Google Cloud
-// Integration and a person adds to each account; the engine mints its tokens
-// inside itself at use and holds every call to the seat's level and accounts,
-// so no Seat names a Google Ads credential.
-// +kubebuilder:validation:XValidation:rule="!self.enabled || (has(self.customers) && size(self.customers) > 0)",message="customers is required while the seat is on: a Google Ads agent with no account can reach nothing",fieldPath=".customers"
-type GoogleAdsSeatIntegration struct {
-	// enabled is whether the seat may reach Google Ads. False turns its
-	// Google growth identity off once no other Google growth product is on
-	// for it. Crewlet's `enabled`.
-	// +required
-	Enabled *bool `json:"enabled,omitempty"`
-
-	// level is what the seat may do in each of its accounts. Unset is Read.
-	// Crewlet's `level`.
-	// +optional
-	Level GoogleAdsLevel `json:"level,omitempty"`
-
-	// customers are the 10-digit customer IDs, without hyphens, of the
-	// accounts the seat may reach, each within the Google Ads Integration's
-	// customers where it lists them: Crewlet refuses another, which the
-	// engine's dry run reports as Invalid on the Seat. Required while the
-	// seat is on. Crewlet's `customers`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=200
-	// +kubebuilder:validation:items:MinLength=10
-	// +kubebuilder:validation:items:MaxLength=10
-	// +kubebuilder:validation:items:Pattern=`^[0-9]{10}$`
-	Customers []string `json:"customers,omitempty"`
-}
-
-// SearchConsoleLevel is what a seat may do in each of its Search Console
-// properties, least access first. It maps onto Crewlet's level (Read `read`,
-// Operate `operate`, Administer `administer`). Read reads search performance,
-// sitemaps, URL inspection and verification, changing nothing; Operate adds
-// submitting and removing sitemaps and Indexing API notifications; Administer
-// adds asking an administrator to approve adding or removing a property,
-// verifying a site and changing its owners, one each. Raising a seat to
-// Operate or Administer needs a fresh sign-in on the dashboard. The permission
-// a person gives the seat's identity on each property is Google's own ceiling
-// beside it.
-// +kubebuilder:validation:Enum=Read;Operate;Administer
-type SearchConsoleLevel string
-
-// The Search Console levels.
-const (
-	SearchConsoleLevelRead       SearchConsoleLevel = "Read"
-	SearchConsoleLevelOperate    SearchConsoleLevel = "Operate"
-	SearchConsoleLevelAdminister SearchConsoleLevel = "Administer"
-)
-
-// SearchConsoleSeatIntegration is a seat's access to the company's Search
-// Console properties. It maps onto Crewlet's role
-// integrations.search_console and needs the company's Search Console
-// Integration. The seat signs in as its own Google growth identity, which the
-// engine makes through the company's Google Cloud Integration and a person
-// adds to each property; the engine mints its tokens inside itself at use and
-// holds every call to the seat's level and sites, so no Seat names a Search
-// Console credential.
-// +kubebuilder:validation:XValidation:rule="!self.enabled || (has(self.sites) && size(self.sites) > 0)",message="sites is required while the seat is on: a Search Console agent with no property can reach nothing",fieldPath=".sites"
-type SearchConsoleSeatIntegration struct {
-	// enabled is whether the seat may reach Search Console. False turns its
-	// Google growth identity off once no other Google growth product is on
-	// for it. Crewlet's `enabled`.
-	// +required
-	Enabled *bool `json:"enabled,omitempty"`
-
-	// level is what the seat may do in each of its properties. Unset is Read.
-	// Crewlet's `level`.
-	// +optional
-	Level SearchConsoleLevel `json:"level,omitempty"`
-
-	// sites are the Search Console properties the seat may reach, as Search
-	// Console writes each (https://www.example.com/ or
-	// sc-domain:example.com), each within the Search Console Integration's
-	// sites where it lists them: Crewlet refuses another, which the engine's
-	// dry run reports as Invalid on the Seat. Required while the seat is on.
-	// Crewlet's `sites`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=1000
-	// +kubebuilder:validation:items:MinLength=11
-	// +kubebuilder:validation:items:MaxLength=2048
-	// +kubebuilder:validation:items:Pattern=`^(sc-domain:([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?|https?://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(:[0-9]{1,5})?/([A-Za-z0-9._~!&'()*+,;=:@%/-]*/)?)$`
-	Sites []string `json:"sites,omitempty"`
-}
-
 // GooglePlayLevel is what a seat may do in each of its Google Play apps, least
 // access first. It maps onto Crewlet's level (Read `read`, Operate `operate`,
 // Administer `administer`). Read reads reviews, listings, releases, products,
@@ -912,8 +725,7 @@ const (
 // +kubebuilder:validation:XValidation:rule="!self.enabled || (has(self.apps) && size(self.apps) > 0)",message="apps is required while the seat is on: a Google Play agent with no app can reach nothing",fieldPath=".apps"
 type GooglePlaySeatIntegration struct {
 	// enabled is whether the seat may reach Google Play. False turns its
-	// Google growth identity off once no other Google growth product is on
-	// for it. Crewlet's `enabled`.
+	// Google growth identity off. Crewlet's `enabled`.
 	// +required
 	Enabled *bool `json:"enabled,omitempty"`
 
@@ -961,10 +773,6 @@ type SeatIntegrations struct {
 	// +optional
 	GoogleCloud GoogleCloudSeatIntegration `json:"googleCloud,omitzero"`
 
-	// googleAnalytics is the seat's access to Google Analytics 4 properties.
-	// +optional
-	GoogleAnalytics GoogleAnalyticsSeatIntegration `json:"googleAnalytics,omitzero"`
-
 	// admob is the seat's access to AdMob accounts.
 	// +optional
 	AdMob AdMobSeatIntegration `json:"admob,omitzero"`
@@ -981,14 +789,6 @@ type SeatIntegrations struct {
 	// metaAds is the seat's access to Meta Ads, through the engine's tools.
 	// +optional
 	MetaAds MetaAdsSeatIntegration `json:"metaAds,omitzero"`
-
-	// googleAds is the seat's access to Google Ads accounts.
-	// +optional
-	GoogleAds GoogleAdsSeatIntegration `json:"googleAds,omitzero"`
-
-	// searchConsole is the seat's access to Search Console properties.
-	// +optional
-	SearchConsole SearchConsoleSeatIntegration `json:"searchConsole,omitzero"`
 
 	// googlePlay is the seat's access to Google Play apps.
 	// +optional

@@ -466,12 +466,6 @@ func (r *renderer) roleIntegrations(s *v1alpha1.Seat) roleIntegrationsDoc {
 			Enabled: *g.Enabled, Level: googleCloudLevel(g.Level), Projects: g.Projects,
 		}
 	}
-	if g := &in.GoogleAnalytics; g.Enabled != nil {
-		doc.GoogleAnalytics = &roleGoogleAnalyticsDoc{
-			Enabled: *g.Enabled, Level: googleAnalyticsLevel(g.Level), Role: googleAnalyticsRole(g.Role),
-			Properties: g.Properties,
-		}
-	}
 	if a := &in.AdMob; a.Enabled != nil {
 		doc.AdMob = &roleAdMobDoc{Enabled: *a.Enabled, Level: adMobLevel(a.Level), Accounts: a.Accounts}
 	}
@@ -487,12 +481,6 @@ func (r *renderer) roleIntegrations(s *v1alpha1.Seat) roleIntegrationsDoc {
 			BusinessResources: m.BusinessResources != nil && *m.BusinessResources,
 			Identity:          metaAdsIdentity(m.Identity),
 		}
-	}
-	if g := &in.GoogleAds; g.Enabled != nil {
-		doc.GoogleAds = &roleGoogleAdsDoc{Enabled: *g.Enabled, Level: googleAdsLevel(g.Level), Customers: g.Customers}
-	}
-	if sc := &in.SearchConsole; sc.Enabled != nil {
-		doc.SearchConsole = &roleSearchConsoleDoc{Enabled: *sc.Enabled, Level: searchConsoleLevel(sc.Level), Sites: sc.Sites}
 	}
 	if gp := &in.GooglePlay; gp.Enabled != nil {
 		doc.GooglePlay = &roleGooglePlayDoc{Enabled: *gp.Enabled, Level: googlePlayLevel(gp.Level), Apps: gp.Apps}

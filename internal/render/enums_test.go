@@ -33,33 +33,6 @@ func TestEveryGoogleCloudLevelMapsOntoTheEngines(t *testing.T) {
 	}
 }
 
-// EVERY GOOGLE ANALYTICS LEVEL A SEAT MAY NAME MAPS ONTO THE ENGINE'S, and
-// unset onto nothing, which the engine reads as read.
-func TestEveryGoogleAnalyticsLevelMapsOntoTheEngines(t *testing.T) {
-	t.Parallel()
-	for level, want := range map[v1alpha1.GoogleAnalyticsLevel]string{
-		v1alpha1.GoogleAnalyticsLevelRead: levelRead, v1alpha1.GoogleAnalyticsLevelOperate: levelOperate,
-		v1alpha1.GoogleAnalyticsLevelAdminister: levelAdminister, "": "",
-	} {
-		if got := googleAnalyticsLevel(level); got != want {
-			t.Errorf("level %q renders %q, want %q", level, got, want)
-		}
-	}
-}
-
-// EVERY GOOGLE ANALYTICS ROLE A SEAT MAY NAME MAPS ONTO THE ENGINE'S, and unset
-// onto nothing, which the engine reads as Operate's own, Editor's.
-func TestEveryGoogleAnalyticsRoleMapsOntoTheEngines(t *testing.T) {
-	t.Parallel()
-	for role, want := range map[v1alpha1.GoogleAnalyticsRole]string{
-		v1alpha1.GoogleAnalyticsRoleMarketer: "marketer", "": "",
-	} {
-		if got := googleAnalyticsRole(role); got != want {
-			t.Errorf("role %q renders %q, want %q", role, got, want)
-		}
-	}
-}
-
 // EVERY ADMOB LEVEL A SEAT MAY NAME MAPS ONTO THE ENGINE'S, and unset onto
 // nothing, which the engine reads as read.
 func TestEveryAdMobLevelMapsOntoTheEngines(t *testing.T) {
@@ -125,34 +98,6 @@ func TestEveryMetaAdsIdentityMapsOntoTheEngines(t *testing.T) {
 	} {
 		if got := metaAdsIdentity(identity); got != want {
 			t.Errorf("Meta Ads identity %q renders %q, want %q", identity, got, want)
-		}
-	}
-}
-
-// EVERY GOOGLE ADS LEVEL A SEAT MAY NAME MAPS ONTO THE ENGINE'S, and unset
-// onto nothing, which the engine reads as read.
-func TestEveryGoogleAdsLevelMapsOntoTheEngines(t *testing.T) {
-	t.Parallel()
-	for level, want := range map[v1alpha1.GoogleAdsLevel]string{
-		v1alpha1.GoogleAdsLevelRead: levelRead, v1alpha1.GoogleAdsLevelOperate: levelOperate,
-		v1alpha1.GoogleAdsLevelAdminister: levelAdminister, "": "",
-	} {
-		if got := googleAdsLevel(level); got != want {
-			t.Errorf("level %q renders %q, want %q", level, got, want)
-		}
-	}
-}
-
-// EVERY SEARCH CONSOLE LEVEL A SEAT MAY NAME MAPS ONTO THE ENGINE'S, and
-// unset onto nothing, which the engine reads as read.
-func TestEverySearchConsoleLevelMapsOntoTheEngines(t *testing.T) {
-	t.Parallel()
-	for level, want := range map[v1alpha1.SearchConsoleLevel]string{
-		v1alpha1.SearchConsoleLevelRead: levelRead, v1alpha1.SearchConsoleLevelOperate: levelOperate,
-		v1alpha1.SearchConsoleLevelAdminister: levelAdminister, "": "",
-	} {
-		if got := searchConsoleLevel(level); got != want {
-			t.Errorf("level %q renders %q, want %q", level, got, want)
 		}
 	}
 }
