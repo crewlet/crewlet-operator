@@ -1,7 +1,8 @@
-# A company that added two modules as files (testdata/modules), which the
+# A company that added three modules as files (testdata/modules), which the
 # engine checks without a registry: one connected twice for two accounts at the
-# same app, the second under a name of its own, and one connected to nothing. The on-call agent works on
-# both accounts and holds a credential of its own at the first, which the
+# same app, the second under a name of its own, one that gives its agents
+# permissions one by one, and one connected to nothing. The on-call agent works
+# on every account and holds a credential of its own at the first, which the
 # document never holds; the reporter's part is off.
 apiVersion: crewlet.ai/v1alpha1
 kind: Company
@@ -17,6 +18,9 @@ spec:
     - name: orders
       version: 0.3.0
       digest: sha256:0a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f6071
+    - name: rota
+      version: 1.4.0
+      digest: sha256:4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d
 ---
 apiVersion: crewlet.ai/v1alpha1
 kind: LLMProvider
@@ -71,6 +75,19 @@ spec:
     connection: pager_us
 ---
 apiVersion: crewlet.ai/v1alpha1
+kind: Integration
+metadata:
+  name: rota
+spec:
+  companyRef:
+    name: orbit
+  module:
+    name: rota
+    settings:
+      - name: site
+        text: orbit
+---
+apiVersion: crewlet.ai/v1alpha1
 kind: Seat
 metadata:
   name: founder
@@ -105,6 +122,8 @@ spec:
           - name: signature
             text: Sent by the on-call agent
       - connection: pager_us
+        enabled: true
+      - connection: rota
         enabled: true
         permissions:
           - name: schedules

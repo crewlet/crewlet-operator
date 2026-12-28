@@ -287,16 +287,21 @@ func (e *Engine) AddPerson(t T, email, seat string) string {
 
 // AddModule packs a module's definition, a module.yaml, with the engine under
 // test, adds the package to e as a file, and returns its digest, which a
-// company document names it by.
+// company document names it by. A module with a program gets an empty one: the
+// engine reads what a document may say of the module from its definition.
 func (e *Engine) AddModule(t T, definition []byte) string {
 	t.Helper()
 	dir := t.TempDir()
-	for name, content := range map[string]string{
+	files := map[string]string{
 		"module.yaml": string(definition),
 		"logo.svg":    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M2 2h12v12H2z"/></svg>`,
 		"README.md":   "# A module of a test\n",
 		"LICENSE":     "MIT License\n",
-	} {
+	}
+	if bytes.Contains(definition, []byte("\nprogram:\n")) {
+		files["module.wasm"] = "\x00asm\x01\x00\x00\x00"
+	}
+	for name, content := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
 			t.Fatalf("writing the module: %v", err)
 		}

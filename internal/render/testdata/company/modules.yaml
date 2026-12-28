@@ -12,6 +12,9 @@ integrations:
       wake_at_night: false
   pager_us:
     module: pager
+  rota:
+    settings:
+      site: orbit
 modules:
   orders:
     digest: sha256:0a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f6071
@@ -19,6 +22,9 @@ modules:
   pager:
     digest: sha256:1f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a7988
     version: 2.1.0
+  rota:
+    digest: sha256:4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d
+    version: 1.4.0
 name: Orbit
 providers:
   llm:
@@ -52,6 +58,8 @@ roles:
       settings:
         signature: Sent by the on-call agent
     pager_us:
+      enabled: true
+    rota:
       enabled: true
       permissions:
         incidents: write

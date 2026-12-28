@@ -82,7 +82,9 @@ func companyCases() []companyCase {
 		{name: caseGoogleAds, advisories: with(nil, role0)},
 		{name: caseSearchConsole, advisories: with(nil, role0)},
 		{name: caseGooglePlay, advisories: with(nil, role0)},
-		{name: caseModules, advisories: with([]advisory{advisoryModuleUnread("orders"), advisoryModuleUnread("pager")}, role1)},
+		{name: caseModules, advisories: with([]advisory{
+			advisoryModuleUnread("orders"), advisoryModuleUnread("pager"), advisoryModuleUnread("rota"),
+		}, role1)},
 	}
 }
 
