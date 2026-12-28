@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/crewlet/crewlet-operator/internal/engine"
@@ -63,14 +64,17 @@ func TestContractAnEngineSaysWhetherItsCompanyHasEmail(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	// Off by its switch, or by the version of an engine that has the route and can't
+	// run email, which says so first.
+	off := []engine.EmailOffWhy{engine.EmailOffSwitch, "version"}
 	// The engine applies what it stored a moment after it answers.
 	eventually(t, "a company without email", func() error {
 		got, err := client.EmailStatus(t.Context())
 		switch {
 		case err != nil:
 			return err
-		case got.On || got.Enabled || got.Open() || len(got.Off) != 1 || got.Off[0].Why != engine.EmailOffSwitch || got.Off[0].Said == "":
-			return fmt.Errorf("a company that never turned email on answers %+v, want off by its switch, in words", got)
+		case got.On || got.Enabled || got.Open() || len(got.Off) != 1 || !slices.Contains(off, got.Off[0].Why) || got.Off[0].Said == "":
+			return fmt.Errorf("a company that never turned email on answers %+v, want off for one of %q, in words", got, off)
 		case len(got.Nodes) != 1 || got.Nodes[0].State == "":
 			return fmt.Errorf("the engine's one node says nothing of its mail server: %+v", got.Nodes)
 		}
