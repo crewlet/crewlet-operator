@@ -45,6 +45,7 @@ const (
 	labelManagedBy  = "app.kubernetes.io/managed-by"
 	labelComponent  = "app.kubernetes.io/component"
 	labelBoxFor     = "crewlet.ai/box-for"
+	labelBoxOwner   = "crewlet.ai/box-owner"
 	boxManagedBy    = "crewlet"
 	boxComponent    = "box"
 	boxForQuestion  = "question"
