@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
+	"slices"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
 	networkingv1ac "k8s.io/client-go/applyconfigurations/networking/v1"
@@ -84,13 +87,16 @@ func (r *CompanyReconciler) reconcileMail(
 	case taken:
 		exposed.Reason, exposed.Message = crewletaiv1alpha1.ReasonNameConflict, conflict.message()
 		c.Status.Email = crewletaiv1alpha1.CompanyEmailStatus{}
-	case apierrors.IsInvalid(err), apierrors.IsForbidden(err):
+	case refusedForGood(err):
 		exposed.Reason = crewletaiv1alpha1.ReasonEmailServiceRefused
 		exposed.Message = ended(fmt.Sprintf("The API server refused Service %s, which is left as it was: %v", name, err))
+		if c.Status.Email, err = r.standingMailAddress(ctx, c, name); err != nil {
+			return err
+		}
 	case err != nil:
 		return err
 	default:
-		c.Status.Email = mailAddress(service)
+		c.Status.Email = mailAddress(balancerOf(service))
 		exposed.Status, exposed.Reason, exposed.Message = mailExposed(name, &c.Status.Email)
 	}
 	exposed.Message = bounded(exposed.Message)
@@ -98,21 +104,52 @@ func (r *CompanyReconciler) reconcileMail(
 	return nil
 }
 
-// mailAddress is where the load balancer of the Service, as the API server
-// answered it, is reached: its addresses, or the name its platform gives
-// instead.
-func mailAddress(service *corev1ac.ServiceApplyConfiguration) crewletaiv1alpha1.CompanyEmailStatus {
-	var out crewletaiv1alpha1.CompanyEmailStatus
+// balancerOf is what the API server's answer to the apply says of the
+// Service's load balancer.
+func balancerOf(service *corev1ac.ServiceApplyConfiguration) []corev1.LoadBalancerIngress {
 	if service.Status == nil || service.Status.LoadBalancer == nil {
-		return out
+		return nil
 	}
-	for i := range service.Status.LoadBalancer.Ingress {
-		at := &service.Status.LoadBalancer.Ingress[i]
-		if ip := value(at.IP); ip != "" && len(out.Addresses) < maxMailAddresses {
-			out.Addresses = append(out.Addresses, ip)
+	at := service.Status.LoadBalancer.Ingress
+	out := make([]corev1.LoadBalancerIngress, len(at))
+	for i := range at {
+		out[i] = corev1.LoadBalancerIngress{IP: value(at[i].IP), Hostname: value(at[i].Hostname)}
+	}
+	return out
+}
+
+// standingMailAddress is where the company's Service is reached that a refused
+// change left as it was, whose address may have come since; nowhere, where none
+// was ever made.
+func (r *CompanyReconciler) standingMailAddress(
+	ctx context.Context, c *crewletaiv1alpha1.Company, name string,
+) (crewletaiv1alpha1.CompanyEmailStatus, error) {
+	service := &corev1.Service{}
+	err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: c.Namespace, Name: name}, service)
+	switch {
+	case apierrors.IsNotFound(err):
+		return crewletaiv1alpha1.CompanyEmailStatus{}, nil
+	case err != nil:
+		return crewletaiv1alpha1.CompanyEmailStatus{}, fmt.Errorf("reading Service %s/%s: %w", c.Namespace, name, err)
+	case !metav1.IsControlledBy(service, c):
+		return crewletaiv1alpha1.CompanyEmailStatus{}, nil
+	default:
+		return mailAddress(service.Status.LoadBalancer.Ingress), nil
+	}
+}
+
+// mailAddress is where a load balancer is reached: its addresses, each once,
+// since the API server takes one twice in a Service's status and refuses it in
+// a Company's, or the name its platform gives instead.
+func mailAddress(balancer []corev1.LoadBalancerIngress) crewletaiv1alpha1.CompanyEmailStatus {
+	var out crewletaiv1alpha1.CompanyEmailStatus
+	for i := range balancer {
+		at := &balancer[i]
+		if at.IP != "" && len(out.Addresses) < maxMailAddresses && !slices.Contains(out.Addresses, at.IP) {
+			out.Addresses = append(out.Addresses, at.IP)
 		}
 		if out.Hostname == "" {
-			out.Hostname = value(at.Hostname)
+			out.Hostname = at.Hostname
 		}
 	}
 	return out
@@ -124,11 +161,17 @@ const maxMailAddresses = 16
 
 // mailExposed is EmailExposed for a Service that stands at address.
 func mailExposed(name string, address *crewletaiv1alpha1.CompanyEmailStatus) (metav1.ConditionStatus, string, string) {
+	reached := slices.DeleteFunc(slices.Clone(address.Addresses), private)
 	switch {
-	case len(address.Addresses) > 0:
+	case len(reached) > 0:
 		return metav1.ConditionTrue, crewletaiv1alpha1.ReasonEmailAddressAssigned, fmt.Sprintf(
 			"Other mail servers reach the company's at port %d of %s, which the A or AAAA entry of its server's name is to give.",
-			render.SMTPPort, strings.Join(address.Addresses, " and "))
+			render.SMTPPort, strings.Join(reached, " and "))
+	case len(address.Addresses) > 0:
+		return metav1.ConditionFalse, crewletaiv1alpha1.ReasonEmailAddressPrivate, fmt.Sprintf(
+			"The load balancer of Service %s stands at %s, a private address that no other mail server reaches. Ask for a "+
+				"public one in the class's spec.email.service, or have the public address in front of it lead port %d there "+
+				"and give the entry of the server's name that one.", name, strings.Join(address.Addresses, " and "), render.SMTPPort)
 	case address.Hostname != "":
 		return metav1.ConditionTrue, crewletaiv1alpha1.ReasonEmailAddressAssigned, ended(fmt.Sprintf(
 			"The platform gives the load balancer of Service %s a name and no address: look up the address behind it, "+
@@ -139,6 +182,16 @@ func mailExposed(name string, address *crewletaiv1alpha1.CompanyEmailStatus) (me
 			"The load balancer of Service %s has no address yet. If it gets none, `kubectl describe service %s` says why: "+
 				"a cluster needs a controller that makes load balancers.", name, name)
 	}
+}
+
+// sharedAddresses are what a provider's customers share behind its own
+// address (RFC 6598), which netip counts as public.
+var sharedAddresses = netip.MustParsePrefix("100.64.0.0/10")
+
+// private reports whether an address is one that nobody outside reaches.
+func private(address string) bool {
+	ip, err := netip.ParseAddr(address)
+	return err == nil && (ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLoopback() || sharedAddresses.Contains(ip))
 }
 
 // mailIngress admits other mail servers to the port of the company's, from

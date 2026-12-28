@@ -2,14 +2,20 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	admissionv1 "k8s.io/api/admission/v1"
+	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
@@ -449,6 +455,58 @@ var _ = Describe("A Company's box pods", func() {
 			Expect(kept.UID).To(Equal(service.UID))
 			Expect(meta.FindStatusCondition(got.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady).Reason).
 				To(Equal(crewletaiv1alpha1.ReasonPodsNotReady), "the engine waits for its pods alone")
+		})
+
+		// The API server answers for a webhook that names no code with 400 and
+		// no reason at all.
+		//
+		// Mutation: go by the reason of a refusal, and this fails.
+		It("runs the engine while an admission webhook denies the Service without a code, and says so", func() {
+			webhook := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				review := &admissionv1.AdmissionReview{}
+				if err := json.NewDecoder(req.Body).Decode(review); err != nil {
+					http.Error(w, err.Error(), http.StatusBadRequest)
+					return
+				}
+				review.Response = &admissionv1.AdmissionResponse{UID: review.Request.UID}
+				_ = json.NewEncoder(w).Encode(review)
+			}))
+			DeferCleanup(webhook.Close)
+			denial := &admissionregistrationv1.ValidatingWebhookConfiguration{
+				Name: namespace,
+				Webhooks: []admissionregistrationv1.ValidatingWebhook{{
+					Name: "balancers.example.com",
+					ClientConfig: admissionregistrationv1.WebhookClientConfig{
+						URL: new(webhook.URL), CABundle: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: webhook.Certificate().Raw}),
+					},
+					Rules: []admissionregistrationv1.RuleWithOperations{{
+						Operations: []admissionregistrationv1.OperationType{admissionregistrationv1.Create, admissionregistrationv1.Update},
+						Rule:       admissionregistrationv1.Rule{APIGroups: []string{""}, APIVersions: []string{"v1"}, Resources: []string{"services"}},
+					}},
+					NamespaceSelector:       &metav1.LabelSelector{MatchLabels: map[string]string{corev1.LabelMetadataName: namespace}},
+					ObjectSelector:          &metav1.LabelSelector{MatchLabels: map[string]string{"app.kubernetes.io/component": componentMail}},
+					SideEffects:             new(admissionregistrationv1.SideEffectClassNone),
+					AdmissionReviewVersions: []string{"v1"},
+				}},
+			}
+			Expect(k8sClient.Create(ctx, denial)).To(Succeed())
+			DeferCleanup(func() { Expect(k8sClient.Delete(ctx, denial)).To(Succeed()) })
+			Eventually(func() error {
+				return k8sClient.Create(ctx, &corev1.Service{
+					Namespace: namespace, Name: "probe", Labels: map[string]string{"app.kubernetes.io/component": componentMail},
+					Spec: corev1.ServiceSpec{Ports: []corev1.ServicePort{{Port: 25}}},
+				}, client.DryRunAll)
+			}).Should(MatchError(ContainSubstring("denied the request")), "the API server has not read the webhook yet")
+
+			got := reconciled(company(boxedClass(offering).Name))
+			Expect(exposedOf(got)).To(HaveValue(And(HaveField("Status", metav1.ConditionFalse),
+				HaveField("Reason", crewletaiv1alpha1.ReasonEmailServiceRefused),
+				HaveField("Message", ContainSubstring("denied the request")))))
+			Expect(got.Status.Email).To(BeZero())
+			Expect(dataStatefulSetsOf(got)).To(HaveLen(1))
+			for _, policy := range []string{networkPolicyName(got), boxesPolicyName} {
+				Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: policy}, &networkingv1.NetworkPolicy{})).To(Succeed())
+			}
 		})
 
 		// Mutation: take the Service over, or stop the reconcile at it, and

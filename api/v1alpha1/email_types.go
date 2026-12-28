@@ -378,6 +378,12 @@ const (
 	// one (kubectl describe service says which).
 	ReasonEmailAddressPending = "EmailAddressPending"
 
+	// ReasonEmailAddressPrivate is EmailExposed=False while every address of the
+	// load balancer is one of a private network, which no other mail server
+	// reaches: a cloud gives such a one where the class's annotations ask for no
+	// public one.
+	ReasonEmailAddressPrivate = "EmailAddressPrivate"
+
 	// ReasonEmailServiceRefused is EmailExposed=False when the API server refused
 	// the Service, or a change of it: a quota on load balancers, an annotation it
 	// doesn't take, or another load balancer class, which Kubernetes never

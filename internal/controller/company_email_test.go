@@ -3,16 +3,24 @@ package controller
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	crewletaiv1alpha1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
 	"github.com/crewlet/crewlet-operator/internal/render"
@@ -179,35 +187,52 @@ func TestAnAgentsPodReachesNoPort25(t *testing.T) {
 }
 
 // TestTheStatusSaysWhereTheMailServerIsReached: an address of either family,
-// every one a balancer has, the name a platform gives instead, and that there
-// is none yet.
+// every one a balancer has, once and no more than the status holds, the name a
+// platform gives instead, and that there is none yet. An address no other mail
+// server reaches is shown, and never called one that they do.
 func TestTheStatusSaysWhereTheMailServerIsReached(t *testing.T) {
 	t.Parallel()
-	service := func(at ...*corev1ac.LoadBalancerIngressApplyConfiguration) *corev1ac.ServiceApplyConfiguration {
-		return corev1ac.Service("nimbus-mail", testTenant).WithStatus(
-			corev1ac.ServiceStatus().WithLoadBalancer(corev1ac.LoadBalancerStatus().WithIngress(at...)))
+	at := func(addresses ...string) []corev1.LoadBalancerIngress {
+		out := make([]corev1.LoadBalancerIngress, len(addresses))
+		for i, address := range addresses {
+			out[i].IP = address
+		}
+		return out
 	}
-	ip := func(ip string) *corev1ac.LoadBalancerIngressApplyConfiguration {
-		return corev1ac.LoadBalancerIngress().WithIP(ip)
+	many := make([]string, maxMailAddresses+1)
+	for i := range many {
+		many[i] = fmt.Sprintf("203.0.113.%d", i+1)
 	}
+	const assigned, private = crewletaiv1alpha1.ReasonEmailAddressAssigned, crewletaiv1alpha1.ReasonEmailAddressPrivate
 	for _, c := range []struct {
 		name      string
-		service   *corev1ac.ServiceApplyConfiguration
+		balancer  []corev1.LoadBalancerIngress
 		addresses []string
 		hostname  string
 		status    metav1.ConditionStatus
 		reason    string
 		says      string
 	}{
-		{"no status", corev1ac.Service("nimbus-mail", testTenant), nil, "", metav1.ConditionFalse,
-			crewletaiv1alpha1.ReasonEmailAddressPending, "kubectl describe service nimbus-mail"},
-		{"none yet", service(), nil, "", metav1.ConditionFalse, crewletaiv1alpha1.ReasonEmailAddressPending, "has no address yet"},
-		{"two families", service(ip("203.0.113.7"), ip("2001:db8::7")), []string{"203.0.113.7", "2001:db8::7"}, "",
-			metav1.ConditionTrue, crewletaiv1alpha1.ReasonEmailAddressAssigned, "port 25 of 203.0.113.7 and 2001:db8::7"},
-		{"a name", service(corev1ac.LoadBalancerIngress().WithHostname("lb.example.net")), nil, "lb.example.net",
-			metav1.ConditionTrue, crewletaiv1alpha1.ReasonEmailAddressAssigned, "look up the address behind it"},
+		{"none yet", nil, nil, "", metav1.ConditionFalse, crewletaiv1alpha1.ReasonEmailAddressPending,
+			"has no address yet. If it gets none, `kubectl describe service nimbus-mail`"},
+		{"two families", at("203.0.113.7", "2001:db8::7"), []string{"203.0.113.7", "2001:db8::7"}, "",
+			metav1.ConditionTrue, assigned, "port 25 of 203.0.113.7 and 2001:db8::7, "},
+		{"a name", []corev1.LoadBalancerIngress{{Hostname: "lb.example.net"}}, nil, "lb.example.net",
+			metav1.ConditionTrue, assigned, "look up the address behind it"},
+		{"one address twice, which a Service's status takes and a Company's refuses", at("203.0.113.7", "2001:db8::7", "203.0.113.7"),
+			[]string{"203.0.113.7", "2001:db8::7"}, "", metav1.ConditionTrue, assigned, "port 25 of 203.0.113.7 and 2001:db8::7, "},
+		{"more than the status holds", at(many...), many[:maxMailAddresses], "",
+			metav1.ConditionTrue, assigned, many[maxMailAddresses-1] + ", which"},
+		{"an address inside", at("10.1.2.3"), []string{"10.1.2.3"}, "",
+			metav1.ConditionFalse, private, "at 10.1.2.3, a private address that no other mail server reaches"},
+		{"an address inside of each family", at("192.168.0.9", "fd00::9"), []string{"192.168.0.9", "fd00::9"}, "",
+			metav1.ConditionFalse, private, "at 192.168.0.9 and fd00::9, a private address"},
+		{"a shared address", at("100.64.0.9"), []string{"100.64.0.9"}, "", metav1.ConditionFalse, private, "at 100.64.0.9"},
+		{"an address of the link", at("169.254.7.7"), []string{"169.254.7.7"}, "", metav1.ConditionFalse, private, "at 169.254.7.7"},
+		{"one inside beside a public one", at("fd00::9", "203.0.113.7"), []string{"fd00::9", "203.0.113.7"}, "",
+			metav1.ConditionTrue, assigned, "port 25 of 203.0.113.7, "},
 	} {
-		got := mailAddress(c.service)
+		got := mailAddress(c.balancer)
 		if !slices.Equal(got.Addresses, c.addresses) || got.Hostname != c.hostname {
 			t.Errorf("%s: the status is %+v, want %v and %q", c.name, got, c.addresses, c.hostname)
 		}
@@ -215,6 +240,103 @@ func TestTheStatusSaysWhereTheMailServerIsReached(t *testing.T) {
 		if status != c.status || reason != c.reason || !strings.Contains(message, c.says) {
 			t.Errorf("%s: EmailExposed is %s %s (%s), want %s %s that says %q", c.name, status, reason, message, c.status, c.reason, c.says)
 		}
+	}
+}
+
+// TestARefusedMailServiceHoldsNothingBack: a Service the API server refuses for
+// good, by a quota, a rule of its own or an admission webhook, which says 400
+// and no reason unless it was given a code, is EmailServiceRefused, and the
+// reconcile goes on; the address is the one the Service as it stands has, or
+// none where there is no Service. A server that is busy or slow, or a write that
+// came between, is asked again instead.
+//
+// Mutation: go by the reason of the refusal (apierrors.IsForbidden and
+// IsInvalid), take a conflict for a refusal, or leave the status as it was, and
+// this fails.
+func TestARefusedMailServiceHoldsNothingBack(t *testing.T) {
+	t.Parallel()
+	company := &crewletaiv1alpha1.Company{Namespace: testTenant, Name: companyName, UID: types.UID(testCompanyUID)}
+	class := &crewletaiv1alpha1.EngineClass{Name: "offering"}
+	class.Spec.Email = &crewletaiv1alpha1.EmailSettings{}
+	owned := []metav1.OwnerReference{{
+		APIVersion: crewletaiv1alpha1.GroupVersion.String(), Kind: "Company", Name: companyName, UID: company.UID, Controller: new(true),
+	}}
+	standing := &corev1.Service{Namespace: testTenant, Name: mailServiceName(company), OwnerReferences: owned,
+		Status: corev1.ServiceStatus{LoadBalancer: corev1.LoadBalancerStatus{Ingress: []corev1.LoadBalancerIngress{{IP: "203.0.113.25"}}}}}
+	coded := func(code int32, reason metav1.StatusReason) error {
+		return &apierrors.StatusError{ErrStatus: metav1.Status{Status: metav1.StatusFailure, Code: code, Reason: reason, Message: "no"}}
+	}
+	services := corev1.Resource("services")
+	for _, c := range []struct {
+		name    string
+		err     error
+		refused bool
+	}{
+		{"a webhook that names no code", coded(http.StatusBadRequest, ""), true},
+		{"a quota on load balancers", apierrors.NewForbidden(services, standing.Name, errors.New("exceeded quota")), true},
+		{"another load balancer class", apierrors.NewInvalid(serviceGVK.GroupKind(), standing.Name, nil), true},
+		{"a webhook's code of its own", coded(http.StatusTeapot, ""), true},
+		{"the operator's own token", apierrors.NewUnauthorized("expired"), false},
+		{"a write that came between", apierrors.NewConflict(services, standing.Name, errors.New("changed")), false},
+		{"too many requests", apierrors.NewTooManyRequests("busy", 1), false},
+		{"a request that took too long", coded(http.StatusRequestTimeout, metav1.StatusReasonTimeout), false},
+		{"a webhook that does not answer", apierrors.NewInternalError(errors.New("failed calling webhook")), false},
+		{"no answer", context.DeadlineExceeded, false},
+	} {
+		for _, stands := range []bool{true, false} {
+			objects := []client.Object{}
+			if stands {
+				objects = append(objects, standing.DeepCopy())
+			}
+			cluster := interceptor.NewClient(fakeClient().WithObjects(objects...).Build(), interceptor.Funcs{
+				Apply: func(context.Context, client.WithWatch, runtime.ApplyConfiguration, ...client.ApplyOption) error {
+					return c.err
+				},
+			})
+			r := &CompanyReconciler{Client: cluster, APIReader: cluster}
+			got := company.DeepCopy()
+			got.Status.Email.Addresses = []string{"192.0.2.99"}
+			err := r.reconcileMail(t.Context(), got, class)
+			exposed := meta.FindStatusCondition(got.Status.Conditions, crewletaiv1alpha1.ConditionEmailExposed)
+			if !c.refused {
+				if !errors.Is(err, c.err) || exposed != nil {
+					t.Errorf("%s: the reconcile ends with %v and EmailExposed is %+v, want it to try again", c.name, err, exposed)
+				}
+				continue
+			}
+			if err != nil || exposed == nil || exposed.Status != metav1.ConditionFalse ||
+				exposed.Reason != crewletaiv1alpha1.ReasonEmailServiceRefused {
+				t.Errorf("%s: the reconcile ends with %v and EmailExposed is %+v, want EmailServiceRefused and no error", c.name, err, exposed)
+			}
+			var want []string
+			if stands {
+				want = []string{"203.0.113.25"}
+			}
+			if !slices.Equal(got.Status.Email.Addresses, want) {
+				t.Errorf("%s: the status gives %v while the Service stands: %t; want %v", c.name, got.Status.Email.Addresses, stands, want)
+			}
+		}
+	}
+}
+
+// TestAMailServiceOfSomebodyElseHasNoAddressOfTheCompanys: once a Service of
+// the name is not the company's, no address it had is given for its DNS entry.
+//
+// Mutation: keep status.email at a name conflict, and this fails.
+func TestAMailServiceOfSomebodyElseHasNoAddressOfTheCompanys(t *testing.T) {
+	t.Parallel()
+	company := &crewletaiv1alpha1.Company{Namespace: testTenant, Name: companyName, UID: types.UID(testCompanyUID)}
+	company.Status.Email.Addresses = []string{"203.0.113.25"}
+	class := &crewletaiv1alpha1.EngineClass{Name: "offering"}
+	class.Spec.Email = &crewletaiv1alpha1.EmailSettings{}
+	cluster := fakeClient().WithObjects(&corev1.Service{Namespace: testTenant, Name: mailServiceName(company)}).Build()
+	r := &CompanyReconciler{Client: cluster, APIReader: cluster}
+	if err := r.reconcileMail(t.Context(), company, class); err != nil {
+		t.Fatal(err)
+	}
+	exposed := meta.FindStatusCondition(company.Status.Conditions, crewletaiv1alpha1.ConditionEmailExposed)
+	if exposed == nil || exposed.Reason != crewletaiv1alpha1.ReasonNameConflict || len(company.Status.Email.Addresses) > 0 {
+		t.Errorf("EmailExposed is %+v with the addresses %v, want NameConflict and none", exposed, company.Status.Email.Addresses)
 	}
 }
 
