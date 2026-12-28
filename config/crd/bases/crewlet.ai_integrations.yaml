@@ -39,10 +39,10 @@ spec:
     schema:
       openAPIV3Schema:
         description: |-
-          Integration connects a company to a vendor (Slack, Jira, Confluence, Google Cloud, Google Play, AdMob, AdSense, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
+          Integration connects a company to a vendor (Jira, Confluence, Google Cloud, Google Play, AdMob, AdSense, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
           vendor's webhooks, and, where the engine creates the seats' accounts,
-          signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
-          as its own Slack app, are on the Seat.
+          signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat
+          are on the Seat.
         properties:
           apiVersion:
             description: |-
@@ -1293,23 +1293,20 @@ spec:
                   rule: '(has(self.connection) ? self.connection : (has(self.product)
                     ? self.product : self.name)) == (has(oldSelf.connection) ? oldSelf.connection
                     : (has(oldSelf.product) ? oldSelf.product : oldSelf.name))'
-              slack:
-                description: slack connects Slack.
-                type: object
             required:
             - companyRef
             type: object
             x-kubernetes-validations:
-            - message: exactly one member (slack, jira, confluence, googleCloud, googlePlay,
+            - message: exactly one member (jira, confluence, googleCloud, googlePlay,
                 admob, adsense, metaAds, atlassian or module) must be set
-              rule: '[has(self.slack), has(self.jira), has(self.confluence), has(self.googleCloud),
+              rule: '[has(self.jira), has(self.confluence), has(self.googleCloud),
                 has(self.googlePlay), has(self.admob), has(self.adsense), has(self.metaAds),
                 has(self.atlassian), has(self.module)].filter(x, x).size() == 1'
             - message: an Integration's vendor cannot change; create another Integration
-              rule: has(self.slack) == has(oldSelf.slack) && has(self.jira) == has(oldSelf.jira)
-                && has(self.confluence) == has(oldSelf.confluence) && has(self.googleCloud)
-                == has(oldSelf.googleCloud) && has(self.googlePlay) == has(oldSelf.googlePlay)
-                && has(self.admob) == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense)
+              rule: has(self.jira) == has(oldSelf.jira) && has(self.confluence) ==
+                has(oldSelf.confluence) && has(self.googleCloud) == has(oldSelf.googleCloud)
+                && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob)
+                == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense)
                 && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian)
                 == has(oldSelf.atlassian) && has(self.module) == has(oldSelf.module)
           status:
@@ -1393,9 +1390,7 @@ spec:
                   when the company is exposed and the vendor has one:
                   <publicBaseURL>/webhooks/<vendor> for Jira and Confluence (a Data Center instance's; Confluence Cloud delivers to
                   <webhookURL>/<event>, a hook the engine registers per event).
-                  Slack, Google Cloud, Google Play,
-                  AdMob, AdSense, Meta Ads and Atlassian have none; Slack's
-                  per-seat URLs are in each Seat's status.
+                  Google Cloud, Google Play, AdMob, AdSense, Meta Ads and Atlassian have none.
                   For a module it is <publicBaseURL>/webhooks/<connection>, where the app
                   delivers if the module takes events at all; one that gives each agent an
                   address of its own takes them at <webhookURL>/<handle>.
