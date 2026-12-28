@@ -124,7 +124,9 @@ nothing runs: the engine runs the `claude` on its `PATH`.
 > starts reads them, a seat's executor run on the pod included, and Crewlet
 > starts that run with `--permission-mode bypassPermissions`: a policy there
 > that disables the mode (`permissions.disableBypassPermissionsMode`), or
-> that narrows the run's tools, breaks every executor run on the pod.
+> that narrows the run's tools, breaks every executor run on the pod. One that
+> disables auto mode (`disableAutoMode`) leaves the runs of a provider with
+> `autoMode` unreviewed.
 
 Build it from the engine image,
 
@@ -1570,6 +1572,15 @@ the Company (`ConfigApplied` False), while the engine keeps the revision it
 runs. Crewlet's
 [models guide](https://github.com/crewlet/crewlet/blob/main/docs/concepts/llm-backends.md#workflows)
 says what a run with workflows on is charged and how its cap holds.
+
+`autoMode: true` has the seats' executor runs on the provider work in the
+harness's own auto mode, and renders as the entry's `auto_mode`: before a step
+that reaches past the run's checkout, a model of the vendor's reads the
+conversation and refuses a step that nobody asked for or allowed. Unset takes
+every step unasked, the run's box being what bounds it. The API admits it on
+`ClaudeCode`, whose auto mode Crewlet turns on. Crewlet's
+[models guide](https://github.com/crewlet/crewlet/blob/main/docs/concepts/llm-backends.md#auto-mode)
+says whose words count and what a run does where nothing can review it.
 
 An executor run is bounded by neither: it is never stopped on a clock, and
 its rounds are uncapped unless the Seat's `spec.sandbox.maxTurns`, else the
