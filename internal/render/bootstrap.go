@@ -675,19 +675,19 @@ const (
 )
 
 // What a fresh node of Crewlet reserves on its event stream before it boots
-// (its engine.BrokerFloorFor): its thirteen state logs' ceilings at their
-// floors, Gitlet's code log among them, which every node reserves whether
-// or not the company hosts code, and, with the objects in the stream's own
-// bucket, that bucket beside them at a quarter of the stream. Crewlet
-// refuses to boot a node on a stream that cannot hold them where it has a
-// log to create: one starting on an empty stream directory, or one whose
-// engine keeps a log its stream does not hold yet. TestContractStreamFloor
-// holds both to the figure `crewlet validate` names, and
-// TestStreamFloorFiguresAreTheEngines holds every hand-written comment and
+// (its engine.BrokerFloorFor): its fourteen state logs' ceilings at their
+// floors, Gitlet's code log and the agents' email log among them, which every
+// node reserves whether or not the company hosts code or has email, and, with
+// the objects in the stream's own bucket, that bucket beside them at a quarter
+// of the stream. Crewlet refuses to boot a node on a stream that cannot hold
+// them where it has a log to create: one starting on an empty stream
+// directory, or one whose engine keeps a log its stream does not hold yet.
+// TestContractStreamFloor holds both to the figure `crewlet validate` names,
+// and TestStreamFloorFiguresAreTheEngines holds every hand-written comment and
 // page that quotes one to these.
 const (
-	freshNodeLogsFloor   int64 = 8388608000
-	freshNodeBucketFloor int64 = 11184810666
+	freshNodeLogsFloor   int64 = 8455716864
+	freshNodeBucketFloor int64 = 11274289151
 )
 
 // freshNodeFloor is what a fresh node of class reserves on its stream: its

@@ -162,7 +162,10 @@ since the engine drives it through the API server's `pods/exec`, and reaches
 the cluster's DNS, its engine's
 public port, and addresses outside the cluster but the cloud metadata
 endpoints, `networkPolicy.egress.exceptCIDRs`, the API server's CIDRs and the
-class's own box exceptions; never another pod of the cluster.
+class's own box exceptions; never another pod of the cluster. It leaves out
+the boxes Ask Crewlet answers in, since a pod may do what any policy that
+selects it allows: `crewlet-question-boxes` selects those and lets them reach
+nothing.
 
 ## Consequences
 

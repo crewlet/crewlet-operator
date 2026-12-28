@@ -1762,19 +1762,22 @@ spec:
 A seat keeps its harness's own web tools. Ask Crewlet (configured under
 `spec.assistant`) does not: it reads the company only through the signed-in
 person's own requests, so Crewlet runs the provider `spec.assistant.model`
-names with no tool of its own (no shell, no file reader, no tool server but
-the engine's own, which serves the person's Ask Crewlet tools) and with its
-web tools off, whatever the provider's `webTools` says. Any provider of a
-harness Crewlet can run that way may be Ask Crewlet's model, one the company's
-seats run on included, and those seats keep their own web tools. Today that is
-`ClaudeCode` or `Pi`: `Codex` keeps a shell its read-only sandbox only
-confines, `OpenCode`'s deny-all policy has not been measured to take its tools
-away, and no other harness has a measured way to turn its web tools off, so a
-provider of any of them is refused for Ask Crewlet though it may still run a
-seat. The model may also name a fleet (`kind: LLMFleet`), each of whose
+names with its web tools off, whatever the provider's `webTools` says, and,
+outside a box, with no tool of its own (no shell, no file reader, no tool
+server but the engine's own, which serves the person's Ask Crewlet tools). Any
+provider of a harness Crewlet can run that way may be Ask Crewlet's model, one
+the company's seats run on included, and those seats keep their own web tools.
+Today that is `ClaudeCode` or `Pi`: `Codex` keeps a shell its read-only sandbox
+only confines, `OpenCode`'s deny-all policy has not been measured to take its
+tools away, and no other harness has a measured way to turn its web tools off,
+so a provider of any of them is refused for Ask Crewlet though it may still run
+a seat. The model may also name a fleet (`kind: LLMFleet`), each of whose
 members is held to the same rule. Ask Crewlet runs its model in the engine's
-pod, as a seat's phases but the executor run. Ask Crewlet is off until the
-model is set:
+pod, as a seat's phases but the executor run. Where the class sets `boxPods`
+each answer has a box pod of its own instead, closed to the network, with the
+harness's own shell and files
+([Box Pods](../reference/box-pods.md#guards-the-operator-owns)). Ask Crewlet is
+off until the model is set:
 
 ```yaml
 apiVersion: crewlet.ai/v1alpha1
@@ -1853,13 +1856,14 @@ search. Crewlet's
 [Ask Crewlet guide](https://github.com/crewlet/crewlet/blob/main/docs/guides/assistant.md#web-research)
 describes both.
 
-Ask Crewlet has no shell, files or browser of its own, so a task that needs
-scripts, generated files or hours of steps is one it proposes for one of the
-company's agent seats, which the person approves like any other change; the
-seat then does the work in its own box, with its own tools and budget. The
-images a person attaches to a question reach the model where its harness
-takes them: `ClaudeCode` does, `Pi` does not, and Ask Crewlet on `Pi` takes
-no image.
+Ask Crewlet has no browser, its box reaches no network and is gone with the
+answer, and without box pods it has no shell or files either. So a task that
+needs the company's code, generated files to keep or hours of steps is one it
+proposes for one of the company's agent seats, which the person approves like
+any other change; the seat then does the work in its own box, with its own
+tools and budget. The images a person attaches to a question reach the model
+where its harness takes them: `ClaudeCode` does, `Pi` does not, and Ask Crewlet
+on `Pi` takes no image.
 
 ## What v1alpha1 does not offer
 
