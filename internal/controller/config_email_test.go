@@ -47,11 +47,11 @@ func emailRun(t *testing.T, body string) (*configRun, *engine.Client) {
 // TestEmailOnSaysWhatTheEngineSays: the condition is True behind an open door
 // alone, and names what a test of that server says no to, since emails can wait
 // for it. Whatever keeps email off is in the engine's words, a stop named before
-// the switch it wins over and any other reason before a switch beside it. A shut
-// door opens once every test says yes, so each that says no, and then each that
-// can't tell, is named once, however many nodes say it. While somebody waits for
-// a door to open, the engine is asked again within the minute it asks its tests
-// in; a company that is off is not asked sooner.
+// the switch it wins over and any other reason before a switch beside it. Behind
+// a shut door each test that says no, and then each that can't tell, is named
+// once, however many nodes say it. While somebody waits for a door to open, the
+// engine is asked again within the minute it asks its tests in; a company that is
+// off is not asked sooner.
 //
 // Mutation: take the engine's `on` for the condition, let its first reason name
 // it, or leave out a test that can't tell, and this fails.
@@ -93,11 +93,11 @@ func TestEmailOnSaysWhatTheEngineSays(t *testing.T) {
 		{"a test says no", shut(`{"name":"out_25","answer":"cant_tell","said":"No answer."},{"name":"port","answer":"yes","said":"Open."},` +
 			`{"name":"dns","answer":"no","said":"There is no MX entry."},{"name":"lock","answer":"cant_tell"}`),
 			metav1.ConditionFalse, crewletaiv1alpha1.ReasonEmailNotReady,
-			"Email is on, and the company's mail server takes none until each of its tests says yes. dns: There is no MX entry. " +
+			"Email is on, and the company's mail server takes none yet, since not every test of it says yes. dns: There is no MX entry. " +
 				"out_25 can't tell: No answer. lock can't tell.", emailResyncInterval},
 		{"no test says no, and one can't tell", shut(`{"name":"dns","answer":"yes"},{"name":"boxes_25","answer":"cant_tell","said":"No box runs."}`),
 			metav1.ConditionFalse, crewletaiv1alpha1.ReasonEmailNotReady,
-			"Email is on, and the company's mail server takes none until each of its tests says yes. boxes_25 can't tell: No box runs.",
+			"Email is on, and the company's mail server takes none yet, since not every test of it says yes. boxes_25 can't tell: No box runs.",
 			emailResyncInterval},
 		{"no test has said yet", shut(""), metav1.ConditionFalse, crewletaiv1alpha1.ReasonEmailNotReady,
 			"Email is on, and the company's mail server is still being tested before it takes any.", emailResyncInterval},

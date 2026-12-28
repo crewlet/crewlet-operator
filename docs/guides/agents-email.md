@@ -92,7 +92,9 @@ which is mostly your platform: the address from step 3 leads to `serverName`, an
 the address the engine sends from leads to `outgoingName`.
 
 **5. Set `enabled: true`.** Nothing restarts, and the address stays. The engine
-tests its mail server every minute and opens it once every test says yes:
+tests its mail server every minute and opens it once it may take email. Three of the
+tests hold back only what your agents send: `dns`, `reverse_name` and `out_25`, port
+25 on the way out. The condition `EmailOn` says how it stands:
 
 ```sh
 kubectl get company nimbus \

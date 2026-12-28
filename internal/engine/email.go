@@ -63,8 +63,8 @@ type EmailTested struct {
 // EmailAnswer is a test's answer: yes, no, or that it can't tell.
 type EmailAnswer string
 
-// The answers that keep a mail server from opening: one that is shut opens once
-// every test says yes.
+// The answers of a test that isn't passed. Either can keep a mail server that is
+// shut from opening.
 const (
 	EmailAnswerNo       EmailAnswer = "no"
 	EmailAnswerCantTell EmailAnswer = "cant_tell"

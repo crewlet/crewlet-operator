@@ -94,8 +94,8 @@ type CompanyEmail struct {
 	// enabled is the one switch of agents' email. Unset or false, no agent has an
 	// address, and nothing takes or sends an email. Turning it on or off restarts
 	// no pod and keeps the address that others write to. Turned on, the engine
-	// opens its port once every test of its mail server says yes, which the
-	// condition EmailOn reports.
+	// tests its mail server and opens its port once that may take email, which
+	// the condition EmailOn reports.
 	// +optional
 	Enabled *bool `json:"enabled,omitempty"`
 
@@ -424,8 +424,8 @@ const (
 	ReasonEmailOff = "EmailOff"
 
 	// ReasonEmailNotReady is EmailOn=False while email is on and no mail server of
-	// the engine takes any yet: each opens its port once all its tests say yes, and
-	// the message names those that don't, in the engine's words.
+	// the engine takes any yet, since not every test of it says yes. The message
+	// names those that don't, in the engine's words.
 	ReasonEmailNotReady = "EmailNotReady"
 
 	// ReasonEmailNotReported is EmailOn=Unknown when the operator could not read

@@ -145,7 +145,8 @@ func notReady(nodes []engine.EmailNode) string {
 	if len(said) == 0 {
 		return "Email is on, and the company's mail server is still being tested before it takes any."
 	}
-	return "Email is on, and the company's mail server takes none until each of its tests says yes. " + strings.Join(said, " ")
+	return "Email is on, and the company's mail server takes none yet, since not every test of it says yes. " +
+		strings.Join(said, " ")
 }
 
 // testsThatSay is what the nodes' tests with that answer found, in the engine's

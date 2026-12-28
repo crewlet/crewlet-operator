@@ -675,8 +675,8 @@ spec:
                       enabled is the one switch of agents' email. Unset or false, no agent has an
                       address, and nothing takes or sends an email. Turning it on or off restarts
                       no pod and keeps the address that others write to. Turned on, the engine
-                      opens its port once every test of its mail server says yes, which the
-                      condition EmailOn reports.
+                      tests its mail server and opens its port once that may take email, which
+                      the condition EmailOn reports.
                     type: boolean
                   footer:
                     description: |-
