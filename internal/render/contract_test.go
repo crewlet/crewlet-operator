@@ -879,7 +879,7 @@ func TestContractWebhookPrefixIsThePublicListeners(t *testing.T) {
 	e, _ := startDataPodWithPublic(t, bootstrapCases()[0].input(t))
 	deliver := func(base string) (int, string) {
 		t.Helper()
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, base+WebhookPrefix+VendorGitHub, strings.NewReader("{}"))
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, base+WebhookPrefix+VendorJira, strings.NewReader("{}"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -895,10 +895,10 @@ func TestContractWebhookPrefixIsThePublicListeners(t *testing.T) {
 		return resp.StatusCode, string(body)
 	}
 	if status, body := deliver(fmt.Sprintf("http://127.0.0.1:%d", e.Ports.Extra[0])); status == http.StatusNotFound {
-		t.Errorf("POST %sgithub on the public listener = %d %s, want a webhook route that judges the delivery", WebhookPrefix, status, body)
+		t.Errorf("POST %sjira on the public listener = %d %s, want a webhook route that judges the delivery", WebhookPrefix, status, body)
 	}
 	if status, body := deliver(e.URL); status != http.StatusNotFound {
-		t.Errorf("POST %sgithub on the API port = %d %s, want 404: the public listener alone serves it", WebhookPrefix, status, body)
+		t.Errorf("POST %sjira on the API port = %d %s, want 404: the public listener alone serves it", WebhookPrefix, status, body)
 	}
 }
 
@@ -1482,7 +1482,6 @@ func TestContractVendorURLsAreReadAsWritten(t *testing.T) {
 		integration, path string
 		set               func(*v1alpha1.IntegrationSpec)
 	}{
-		{VendorGitHub, "integrations.github.url", func(s *v1alpha1.IntegrationSpec) { s.GitHub.URL = "HTTPS://github.example.com" }},
 		{VendorJira, "integrations.jira.url", func(s *v1alpha1.IntegrationSpec) { s.Jira.URL = "HTTP://jira.example.com" }},
 		{VendorJira, "integrations.jira.site_url", func(s *v1alpha1.IntegrationSpec) { s.Jira.SiteURL = "HTTPS://jira.example.com" }},
 		{VendorConfluence, "integrations.confluence.url", func(s *v1alpha1.IntegrationSpec) { s.Confluence.URL = "HTTPS://wiki.example.com" }},
@@ -1912,8 +1911,8 @@ func TestContractGettingStarted(t *testing.T) {
 // TestContractContactAdvisoryFollowsTheChatSurface holds what the Seat API
 // and the guides say of a Human seat with no chat account to the engine: on a
 // company that talks on Slack, here through its Slack Integration, Crewlet
-// warns at the seat's contact of a Human seat that names no Slack account, a
-// GitHub login not counting, since it says nothing of whether a Slack mention
+// warns at the seat's contact of a Human seat that names no Slack account, an
+// Atlassian one not counting, since it says nothing of whether a Slack mention
 // reaches the person; and it says nothing of one that names its Slack member
 // id. On Chatlet it warns of neither, which TestContractGettingStarted
 // holds.
@@ -1928,8 +1927,8 @@ func TestContractContactAdvisoryFollowsTheChatSurface(t *testing.T) {
 		contact v1alpha1.SeatContact
 		warns   bool
 	}{
-		{name: "a GitHub login alone", contact: v1alpha1.SeatContact{GitHubLogin: "jane-doe"}, warns: true},
-		{name: "a Slack member id", contact: v1alpha1.SeatContact{SlackUserID: "U0JANEDOE", GitHubLogin: "jane-doe"}},
+		{name: "an Atlassian account alone", contact: v1alpha1.SeatContact{AtlassianAccount: "jane.doe"}, warns: true},
+		{name: "a Slack member id", contact: v1alpha1.SeatContact{SlackUserID: "U0JANEDOE", AtlassianAccount: "jane.doe"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			in := companyCaseNamed(t, caseSlack).input(t)
@@ -2571,7 +2570,9 @@ func TestContractMCPServerEntryRulesAreTheEngines(t *testing.T) {
 			t.Fatal("the case has no MCPServer named github")
 		}
 		probe := *in.MCPServers[i].DeepCopy()
-		probe.Name = "probe"
+		// AT AN ADDRESS THE ENGINE KNOWS NOTHING OF: at GitHub's it asks for an
+		// Authorization header, which no seat gives the probe.
+		probe.Name, probe.Spec.URL = "probe", "https://probe.example.com/mcp"
 		set(&probe)
 		in.MCPServers = append(in.MCPServers, probe)
 		doc, err := Company(in)

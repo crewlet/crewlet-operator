@@ -36,7 +36,7 @@ the [API reference](../reference/api.md).
 | `Seat` | Namespace | One seat: an AI agent, or a person agents work with, tied to their own accounts ([A person's accounts](../guides/integrations.md#a-persons-accounts)) | One entry of `roles`, inside its unit |
 | `LLMProvider` | Namespace | A model a company's seats can run on: a harness the engine drives ([Running seats on a harness](../guides/harnesses.md)) | One entry of `providers.llm` |
 | `MCPServer` | Namespace | A tool server agents call: a program the engine starts, which the engine image must carry ([Running tool servers](../guides/tool-servers.md)), or a remote one | One entry of `mcp_servers` |
-| `Integration` | Namespace | A vendor the company is connected to (Slack, GitHub, Jira, Confluence, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, Apple Ads, Meta Ads, an Atlassian organization), and who creates the seats' accounts there | One block of `integrations` |
+| `Integration` | Namespace | A vendor the company is connected to (Slack, Jira, Confluence, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, Apple Ads, Meta Ads, an Atlassian organization), and who creates the seats' accounts there | One block of `integrations` |
 | `Schedule` | Namespace | Recurring work of a seat or a unit, fired on a cron schedule: the company's CronJob | One entry of its seat's or unit's `schedules` |
 
 All eight are in the `crewlet` category, so one command lists a company:
@@ -66,7 +66,6 @@ flowchart LR
   P["<b>LLMProvider</b> anthropic"]
   M["<b>MCPServer</b> github"]
   I1["<b>Integration</b> slack"]
-  I2["<b>Integration</b> github"]
   SCH1["<b>Schedule</b> platform-standup"]
   SCH2["<b>Schedule</b> ci-health"]
   SEC[("<b>Secret</b> ana-slack")]
@@ -81,7 +80,6 @@ flowchart LR
   P -- companyRef --> C
   M -- companyRef --> C
   I1 -- companyRef --> C
-  I2 -- companyRef --> C
   S1 -. llm .-> P
   S1 -. mcp .-> M
   S1 -.->|integrations.slack| SEC
@@ -97,7 +95,7 @@ cannot read.
 
 [`config/samples`](../../config/samples) is one complete example, Nimbus: a
 class, a company, two units, three seats (one a person), a model provider, two
-tool servers, the Slack and GitHub integrations and two schedules.
+tool servers, the Slack integration and two schedules.
 
 ### Identities that never change
 
@@ -170,8 +168,7 @@ server's token — is a reference to a Kubernetes `Secret`:
   such as an API key.
 - `SecretReference` (`{name}`) names a whole Secret where one credential is
   several values issued together. The field documents the keys the Secret must
-  hold: a seat's Slack app is `botToken` and `signingSecret`; its GitHub App
-  is `privateKey` and `webhookSecret`.
+  hold: a seat's Slack app is `botToken` and `signingSecret`.
 - Lists of variables or headers (`env`, `headers`) take
   `valueFrom.secretKeyRef` for a credential. A tool server's, and the values
   a Seat or a Unit gives one in `spec.mcp`, also take a setting that is no
@@ -244,17 +241,16 @@ part is in the running revision, and only it suffers what is reported
 | `Integration` | `Accepted`, `ResolvedRefs`, `Applied`, `Healthy` |
 
 A Company also reports the revision the engine runs, its endpoints and the
-Secret holding a token for its API (`status.apiAccessSecretRef`, key
-`token`). The endpoints are base URLs to append a path to: `api` inside the
-cluster, `exposedAPI` through the class's API route when it has one, and
-`publicBaseURL` for vendors' webhooks. A Seat reports its handle, its identity
-in the engine, the pod that runs it and the addresses its vendor apps must deliver to
-(`<publicBaseURL>/webhooks/slack/<handle>` and
-`<publicBaseURL>/webhooks/github/<handle>`). They are set as soon as the
-company has the vendor's Integration and a public address, before the seat
-has any credentials, so a platform that creates a seat's Slack app reads the
-request URL for the app's manifest from `status.integrations.slack.requestURL`
-instead of building it, and they never change for a seat.
+Secret holding a token for its API (`status.apiAccessSecretRef`, key `token`).
+The endpoints are base URLs to append a path to: `api` inside the cluster,
+`exposedAPI` through the class's API route when it has one, and `publicBaseURL`
+for vendors' webhooks. A Seat reports its handle, its identity in the engine,
+the pod that runs it and the address its Slack app must deliver to
+(`<publicBaseURL>/webhooks/slack/<handle>`). It is set as soon as the company
+has a Slack Integration and a public address, before the seat has any
+credentials, so a platform that creates a seat's Slack app reads the request URL
+for the app's manifest from `status.integrations.slack.requestURL` instead of
+building it, and it never changes for a seat.
 
 ---
 

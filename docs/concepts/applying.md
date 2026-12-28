@@ -753,16 +753,15 @@ Besides the conditions:
   the company name and the handle), the pool that runs it and the
   StatefulSet whose pods do (`status.placement.workload`; unset while the
   class runs no pod for it), the pod whose engine holds it
-  (`status.placement.node`, unset while none does), and the addresses
-  its own vendor apps deliver to: `<publicBaseURL>/webhooks/slack/<handle>`
-  and `<publicBaseURL>/webhooks/github/<handle>`, set as soon as the Company
-  has the vendor's Integration and a public address. While the engine holds
+  (`status.placement.node`, unset while none does), and the address
+  its Slack app delivers to, `<publicBaseURL>/webhooks/slack/<handle>`, set as
+  soon as the Company has a Slack Integration and a public address. While the engine holds
   it paused, `status.pause` says who paused it, when, why, and whether its
   running turn was stopped.
 - **Unit**: its depth in the chart (`0` at the top; unset for a Unit outside
   it) and how many Seats are directly in it.
 - **Integration**: the company-wide address the vendor delivers to, for
-  GitHub `<publicBaseURL>/webhooks/github`. Slack has none: each seat's app
+  Jira `<publicBaseURL>/webhooks/jira`. Slack has none: each seat's app
   has its own.
 
 Every event the config reconciler records is on the Company, but a seat's

@@ -306,137 +306,6 @@ type SlackSeatIntegration struct {
 	CredentialsSecretRef SecretReference `json:"credentialsSecretRef,omitzero"`
 }
 
-// GitHubPermission is how much of one GitHub App permission a seat holds. It
-// maps onto the level GitHub's API takes for it (Read is `read`, Write is
-// `write`), and the dashboard shows it under GitHub's names, Read-only and
-// Read and write. A permission left unset is GitHub's No access.
-// +kubebuilder:validation:Enum=Read;Write
-type GitHubPermission string
-
-// The GitHub permission levels.
-const (
-	GitHubPermissionRead  GitHubPermission = "Read"
-	GitHubPermissionWrite GitHubPermission = "Write"
-)
-
-// GitHubPermissions are the GitHub App permissions a seat holds, one field per
-// permission GitHub defines for an app, each under GitHub's own key. They map
-// onto Crewlet's role integrations.github.permissions. A permission left unset
-// is No access; Metadata, which GitHub grants every app read-only, is not
-// listed. The engine registers the seat's app with these permissions and
-// narrows each installation token to them, so lowering one applies to the next
-// token, and raising one past what the app was registered with waits for an
-// owner of the organization to accept the app's new permissions.
-// +kubebuilder:validation:MinProperties=1
-type GitHubPermissions struct {
-	// contents is the repository's code, branches and releases. Crewlet's
-	// `contents`.
-	// +optional
-	Contents GitHubPermission `json:"contents,omitempty"`
-
-	// issues is the repository's issues and their comments. Crewlet's
-	// `issues`.
-	// +optional
-	Issues GitHubPermission `json:"issues,omitempty"`
-
-	// pullRequests is the repository's pull requests, their reviews and
-	// comments. Crewlet's `pull_requests`.
-	// +optional
-	PullRequests GitHubPermission `json:"pullRequests,omitempty"`
-
-	// checks is the check runs and suites on the repository's commits.
-	// Crewlet's `checks`.
-	// +optional
-	Checks GitHubPermission `json:"checks,omitempty"`
-
-	// actions is the repository's workflow runs and artifacts. Crewlet's
-	// `actions`.
-	// +optional
-	Actions GitHubPermission `json:"actions,omitempty"`
-
-	// deployments is the repository's deployments and their statuses.
-	// Crewlet's `deployments`.
-	// +optional
-	Deployments GitHubPermission `json:"deployments,omitempty"`
-
-	// workflows lets the seat push a commit that changes a file under
-	// .github/workflows, which GitHub refuses otherwise. GitHub offers it as
-	// Read and write alone, and a push needs contents Write too. The same
-	// grant lets
-	// the seat's branches run a workflow it rewrote with the secrets the
-	// repository hands its runs, so pair it with branch protection and
-	// environment-scoped secrets. Crewlet's `workflows`.
-	// +optional
-	// +kubebuilder:validation:XValidation:rule="self == 'Write'",message="workflows is offered by GitHub as Write alone"
-	Workflows GitHubPermission `json:"workflows,omitempty"`
-}
-
-// GitHubApp is the GitHub App a seat acts as. An app carries exactly one bot
-// identity, so every agent seat that works on GitHub has its own.
-type GitHubApp struct {
-	// id is the app's numeric id. Crewlet's `app_id`.
-	// +required
-	// +kubebuilder:validation:Minimum=1
-	ID int64 `json:"id,omitempty"`
-
-	// slug is the app's slug; the bot's login, and so how the seat is
-	// mentioned, derives from it. Crewlet's `app_slug`.
-	// +required
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=128
-	// +kubebuilder:validation:Pattern=`^[a-z0-9][a-z0-9-]*$`
-	Slug string `json:"slug,omitempty"`
-
-	// installationID is the app's installation on the organization. Unset
-	// while the app is created but not yet installed. Crewlet's
-	// `installation_id`.
-	// +optional
-	// +kubebuilder:validation:Minimum=1
-	InstallationID int64 `json:"installationID,omitempty"`
-
-	// credentialsSecretRef is a Secret holding the app's credentials under
-	// the keys privateKey (the app's PEM key) and webhookSecret (which
-	// verifies the app's own webhook deliveries). Crewlet's `private_key`
-	// and `webhook_secret`, both credential positions. The Secret is the
-	// seat's alone: Crewlet refuses one another seat or an Integration names
-	// too.
-	// +required
-	CredentialsSecretRef SecretReference `json:"credentialsSecretRef,omitzero"`
-}
-
-// GitHubSeatIntegration is a seat's identity and access on GitHub. It maps
-// onto Crewlet's role integrations.github and needs the company's GitHub
-// Integration.
-type GitHubSeatIntegration struct {
-	// enabled is whether the seat is on GitHub. False keeps the block, and
-	// the engine suspends the app's installation rather than uninstalling
-	// it, so turning it back on needs no person. Crewlet's `enabled`.
-	// +required
-	Enabled *bool `json:"enabled,omitempty"`
-
-	// permissions are the GitHub App permissions the seat holds. Unset is
-	// No access on every permission but Metadata. Crewlet's `permissions`.
-	// +optional
-	Permissions GitHubPermissions `json:"permissions,omitzero"`
-
-	// repos are the repositories the seat's tokens are narrowed to, as
-	// owner/name. Unset is every repository the app's installation covers,
-	// which is the organization's choice at GitHub. Where the Integration
-	// lists provisioning repos, each must be one of them: Crewlet refuses
-	// another, which the engine's dry run reports as Invalid on the Seat.
-	// Crewlet's `repos`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=64
-	// +kubebuilder:validation:items:MaxLength=201
-	// +kubebuilder:validation:items:Pattern=`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`
-	Repos []string `json:"repos,omitempty"`
-
-	// app is the GitHub App the seat acts as.
-	// +optional
-	App GitHubApp `json:"app,omitzero"`
-}
-
 // JiraSeatIntegration is a seat's access on Jira. It maps onto Crewlet's role
 // integrations.jira and needs the company's Jira Integration. With the
 // company's Atlassian Integration the engine creates the seat's account,
@@ -1080,10 +949,6 @@ type SeatIntegrations struct {
 	// +optional
 	Slack SlackSeatIntegration `json:"slack,omitzero"`
 
-	// github is the seat's identity and access on GitHub.
-	// +optional
-	GitHub GitHubSeatIntegration `json:"github,omitzero"`
-
 	// jira is the seat's access on Jira.
 	// +optional
 	Jira JiraSeatIntegration `json:"jira,omitzero"`
@@ -1144,10 +1009,8 @@ type SeatIntegrations struct {
 //
 // Crewlet refuses two seats that claim one account, so a Seat claiming an
 // account another Seat of the company already claims is reported as a
-// Conflict. Each field is compared as Crewlet compares it: githubLogin
-// without case, as GitHub compares it;
-// slackUserID, atlassianAccount and accounts exactly. The engine refuses two
-// accounts that differ in case alone where the module says its app ignores it.
+// Conflict. slackUserID, atlassianAccount and accounts are compared exactly.
+// The engine refuses two accounts that differ in case alone where the module says its app ignores it.
 // +kubebuilder:validation:MinProperties=1
 type SeatContact struct {
 	// slackUserID is the person's Slack member id, such as U0123ABCD.
@@ -1177,13 +1040,6 @@ type SeatContact struct {
 	// +kubebuilder:validation:Pattern=`^\S+$`
 	// +kubebuilder:validation:XValidation:rule="!self.contains('${')",message="atlassianAccount may not hold ${: the engine reads a ${NAME} there as a reference, resolved from its own secret store and environment, which hold credentials that are not this object's to name"
 	AtlassianAccount string `json:"atlassianAccount,omitempty"`
-
-	// githubLogin is the person's GitHub login. Crewlet's `github_login`.
-	// +optional
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=39
-	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9-]+$`
-	GitHubLogin string `json:"githubLogin,omitempty"`
 
 	// accounts are the person's accounts at the apps the company connected
 	// through modules, one for each connection. Crewlet's `accounts`. The
@@ -1336,7 +1192,7 @@ type SeatSpec struct {
 	// Secret key another seat or an Integration names too. An entry holds
 	// values for a server that reaches the seat (the MCPServer's access) and
 	// grants nothing: one for a server that does not reach it is refused the
-	// same way, unless the server is named github,
+	// same way, unless the server is named
 	// atlassian, jira or confluence, which Crewlet reads itself. Crewlet's
 	// `mcp_env`, a credential position.
 	// +optional
@@ -1472,19 +1328,6 @@ type SlackSeatStatus struct {
 	RequestURL string `json:"requestURL,omitempty"`
 }
 
-// GitHubSeatStatus is the GitHub side of a seat, as the operator computed it.
-// +kubebuilder:validation:MinProperties=1
-type GitHubSeatStatus struct {
-	// webhookURL is the URL the seat's GitHub App must deliver webhooks to,
-	// <publicBaseURL>/webhooks/github/<handle>. Like the Slack requestURL it
-	// is set whenever the Company has a GitHub Integration and a public base
-	// URL, before the seat's app exists, and it never changes for a seat.
-	// +optional
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=2048
-	WebhookURL string `json:"webhookURL,omitempty"`
-}
-
 // SeatPlacementStatus is where the engine runs a seat.
 // +kubebuilder:validation:MinProperties=1
 type SeatPlacementStatus struct {
@@ -1549,10 +1392,6 @@ type SeatIntegrationsStatus struct {
 	// slack is the Slack side of the seat.
 	// +optional
 	Slack SlackSeatStatus `json:"slack,omitzero"`
-
-	// github is the GitHub side of the seat.
-	// +optional
-	GitHub GitHubSeatStatus `json:"github,omitzero"`
 
 	// modules is what became of the credentials the Seat gives each
 	// connected module.

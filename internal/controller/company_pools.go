@@ -168,9 +168,7 @@ const (
 	// backend: the broker's limit read to size the bucket (LookupBudget,
 	// 30 s), then the bucket looked up (30 s), created (2 min, Budget),
 	// read back (5 s, ReadBack) and bound (5 s), inside a window of five
-	// minutes that never binds them (natsobj.Open). A bucket given its
-	// ceiling by store.objects.nats_max_bytes would trade the limit read
-	// for a 2 min update, but the render never sets it.
+	// minutes that never binds them (natsobj.Open).
 	seatPodNATSObjectsSeconds = 30 + 30 + 120 + 5 + 5
 )
 

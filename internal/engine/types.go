@@ -414,10 +414,10 @@ const (
 	InvitationRedeemed = "redeemed"
 )
 
-// IntegrationStatus is the engine's verdict on one tool (Slack, GitHub, the
+// IntegrationStatus is the engine's verdict on one tool (Slack, the
 // Atlassian suite, ...), with the surfaces of it the company document turns on.
 type IntegrationStatus struct {
-	// Key names the tool: slack, atlassian or github.
+	// Key names the tool: slack or atlassian.
 	Key string
 
 	// State is the engine's verdict.

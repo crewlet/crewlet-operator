@@ -46,8 +46,8 @@ const (
 	seatJane        = "jane"
 	unitEngineering = "engineering"
 	unitPlatform    = "platform"
-	// sampleGitHub names both the GitHub MCPServer and the GitHub
-	// Integration.
+	// sampleGitHub names the GitHub MCPServer, a per-seat server a sandbox
+	// lists.
 	sampleGitHub = "github"
 	// sampleLinear names the Linear MCPServer, a per-seat server of an
 	// integration the engine manages no account on, which a seat and a

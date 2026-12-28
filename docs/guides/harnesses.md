@@ -124,7 +124,9 @@ nothing runs: the engine runs the `claude` on its `PATH`.
 > starts reads them, a seat's executor run on the pod included, and Crewlet
 > starts that run with `--permission-mode bypassPermissions`: a policy there
 > that disables the mode (`permissions.disableBypassPermissionsMode`), or
-> that narrows the run's tools, breaks every executor run on the pod.
+> that narrows the run's tools, breaks every executor run on the pod. One that
+> disables auto mode (`disableAutoMode`) leaves the runs of a provider with
+> `autoMode` unreviewed.
 
 Build it from the engine image,
 
@@ -1510,18 +1512,18 @@ box is on, and the providers a launch falls back to.
 
 A seat whose own `spec.sandbox` signs Claude Code in, with
 `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or a
-platform switch (`CLAUDE_CODE_USE_BEDROCK` and the rest above) in its `env` or its setup steps' or the Company's
-setup steps' `env`, runs its Claude Code executor on that sign-in alone, with
-the provider's model: Crewlet hands the run none of the
-provider's sign-in then, its token, its key or a sign-in in its `env`, since
-Claude Code ranks its sign-ins by name, and a provider's key beside the
-seat's plan token would win. The rest of the provider's `env`, a gateway's
+platform switch (`CLAUDE_CODE_USE_BEDROCK` and the rest above) in its `env` or
+its setup steps' or the Company's setup steps' `env`, runs its Claude Code
+executor on that sign-in alone, with the provider's model: Crewlet hands the run
+none of the provider's sign-in then, its token, its key or a sign-in in its
+`env`, since Claude Code ranks its sign-ins by name, and a provider's key beside
+the seat's plan token would win. The rest of the provider's `env`, a gateway's
 address among it, still reaches the run. A seat that signs Copilot in, with
 `COPILOT_GITHUB_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN` from a Secret, runs its
-Copilot executor the same way. A GitHub Integration's `GITHUB_TOKEN`, which
-the engine gives a box for the agent's `git` and `gh`, never signs Copilot
-in: the engine withholds it from a Copilot box, and the agent's tools read the
-token from the Integration's file instead.
+Copilot executor the same way. A `GITHUB_TOKEN` or `GH_TOKEN` that a
+[module](integrations.md#modules) gives an agent's box for its tools never signs
+Copilot in: the engine withholds the variable from a Copilot box, and `git`
+still signs in with the module's token.
 
 **Its bounds.** Two fields bound a provider's harness in the engine's pod, in
 every phase but the executor's, and since a run of the harness asks the model many
@@ -1570,6 +1572,15 @@ the Company (`ConfigApplied` False), while the engine keeps the revision it
 runs. Crewlet's
 [models guide](https://github.com/crewlet/crewlet/blob/main/docs/concepts/llm-backends.md#workflows)
 says what a run with workflows on is charged and how its cap holds.
+
+`autoMode: true` has the seats' executor runs on the provider work in the
+harness's own auto mode, and renders as the entry's `auto_mode`: before a step
+that reaches past the run's checkout, a model of the vendor's reads the
+conversation and refuses a step that nobody asked for or allowed. Unset takes
+every step unasked, the run's box being what bounds it. The API admits it on
+`ClaudeCode`, whose auto mode Crewlet turns on. Crewlet's
+[models guide](https://github.com/crewlet/crewlet/blob/main/docs/concepts/llm-backends.md#auto-mode)
+says whose words count and what a run does where nothing can review it.
 
 An executor run is bounded by neither: it is never stopped on a clock, and
 its rounds are uncapped unless the Seat's `spec.sandbox.maxTurns`, else the

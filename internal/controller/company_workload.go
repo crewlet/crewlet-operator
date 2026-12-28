@@ -191,18 +191,13 @@ func startupFailureThreshold(seconds int32) int32 {
 const (
 	// dataPodStateLogs is how many state logs a data node runs: every domain
 	// in Crewlet's register. The boot reads most of them together or under one
-	// window, which do not grow with the count, but its join and its admission
-	// read them one at a time.
+	// window, which do not grow with the count, but its join reads them one at
+	// a time.
 	// TestDataPodBootCountsTheEnginesStateLogs holds it to the replication
 	// loops a data node of the engine the suites run reports in /fleet, so a
 	// domain the register gains moves the window here, not on a boot that is
 	// cut short.
 	dataPodStateLogs = 14
-	// dataPodAdmissionSeconds is its admission, a write and a read of each
-	// log's maintenance window, at the request term, 5 s, each (admit, all
-	// the boot's handshake does in the normal mode every engine pod runs
-	// in): the write crosses no link (dataPodBootSeconds).
-	dataPodAdmissionSeconds = 5 + 5*dataPodStateLogs
 	// dataPodJoinSeconds is the join's reads of where the fleet stands: a
 	// listing of the nodes' positions (45 s: 40 for a listing, whose key
 	// index is one page of the bucket's subjects at 5 s, read before its
@@ -255,7 +250,9 @@ const (
 	//   - 25: the read of what the process before it owed the fleet, a third
 	//     of the lease's 45 s term (takeOver), and the registration of the
 	//     orders the node takes (flushBudget);
-	//   - its admission (dataPodAdmissionSeconds, 75 s);
+	//   - 5: its admission, one write at the request term that crosses no
+	//     link (admit, all the boot's handshake does in the normal mode
+	//     every engine pod runs in);
 	//   - 20: the estate service's registrations, one for each of its two
 	//     lanes, the shared one and the proposals', one after the other
 	//     (flushBudget each); a node with the gitlet role registers its git
@@ -311,7 +308,7 @@ const (
 	// waits for none of it: the engine takes the snapshot of the company's
 	// secrets, builds the company and restores its harnesses' logins after
 	// /health answers 200.
-	dataPodBootSeconds = 60 + 30 + 60 + 120 + 60 + 60 + 120 + 5 + 85 + 50 + 25 + dataPodAdmissionSeconds + 20 + 100 +
+	dataPodBootSeconds = 60 + 30 + 60 + 120 + 60 + 60 + 120 + 5 + 85 + 50 + 25 + 5 + 20 + 100 +
 		10 + 35 + 120 + 70 + dataPodJoinSeconds + 5 + 191 + 1
 	// dataPodNATSObjectsSeconds is the object store's step on the default
 	// backend: the broker's limit read (LookupBudget, 30 s), then the bucket

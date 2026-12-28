@@ -1,10 +1,10 @@
 # Connecting Integrations
 
-An Integration connects a company to one vendor: Slack, GitHub, Jira,
-Confluence, Google Cloud, Google Analytics, Google Ads, Search Console,
-Google Play, AdMob, AdSense, Apple Ads, Meta Ads, or an Atlassian Cloud
-organization. It also connects a [module](#modules): an integration somebody
-published, which the company installs.
+An Integration connects a company to one vendor: Slack, Jira, Confluence, Google
+Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob,
+AdSense, Apple Ads, Meta Ads, or an Atlassian Cloud organization. It also
+connects a [module](#modules): an integration somebody published, which the
+company installs.
 
 Each renders one block of Crewlet's `integrations`, and a company has at
 most one per vendor, and any number of modules. Crewlet's SSH integration, through which agents reach the
@@ -55,7 +55,7 @@ seat's credential comes from:
 |---|---|---|
 | Atlassian Cloud organization | a service account each, made by the engine | minted by the engine into its own store, under a name it gives it for the seat |
 | Google Cloud | a service account each, made by the engine | none is kept: the engine issues an access token at use, for an hour |
-| Slack, GitHub, and Jira or Confluence without an Atlassian organization | made by someone else: a person, or a platform's own flow | a Secret its Seat references, the seat's alone |
+| Slack, and Jira or Confluence without an Atlassian organization | made by someone else: a person, or a platform's own flow | a Secret its Seat references, the seat's alone |
 | Google Analytics, Google Ads, Search Console, Google Play | the identity the Google Cloud Integration makes it | none to name: it signs in as that identity |
 | AdMob, AdSense | none | none: every call goes as the grant a person signs in with |
 | Apple Ads, Meta Ads | none, but a Meta Ads seat's own where its `identity` is `Own` | none in a Secret: the engine makes every call itself ([Apple Ads](#apple-ads), [Meta Ads](#meta-ads)) |
@@ -81,20 +81,18 @@ Integration references, and heals them on every reconcile pass.
 Where the engine mints a seat's credential, it hands it to the vendor's tool
 server and its own tools itself, so a Seat names none of that vendor's, and
 Crewlet refuses one it names ([An agent's access](#an-agents-access)). A seat's
-executor runs get no tool server's environment. The credentials an integration's
-own CLIs read in the box (GitHub's app token) are not named: the engine puts
-them in an agent's box itself while the seat is on, and a provisioned line under
-the same name is ignored for it and reported as an advisory ([An agent's own
-integration
+executor runs get no tool server's environment. The credentials a
+[module](#modules) gives an agent's box, such as a git host's token, are not
+named: the engine puts them there itself while the seat is on, and a provisioned
+line under the same name is ignored for it and reported as an advisory ([An
+agent's own integration
 credentials](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#an-agents-own-integration-credentials)).
-GitHub's app token is the one exception on a seat whose executor runs on
-`Copilot`: it would reach the box as `GITHUB_TOKEN`, which signs Copilot in
-ahead of its own login, so the engine withholds it there and reports an advisory
-at the seat, and the agent's `git` and `gh` read the token from the file the
-engine writes for them ([Where a seat's executor
-runs](harnesses.md#where-a-seats-executor-runs)). Any other value they need,
-such as the Atlassian token a CLI in the box reads, is named in the seat's
-`spec.sandbox.env` as **provisioned**, by the vendor and the field:
+One under a variable that the seat's harness signs in by, such as `GITHUB_TOKEN`
+for `Copilot`, is withheld from the box and reported as an advisory at the seat
+([Where a seat's executor runs](harnesses.md#where-a-seats-executor-runs)). Any
+other value they need, such as the Atlassian token a CLI in the box reads, is
+named in the seat's `spec.sandbox.env` as **provisioned**, by the vendor and the
+field:
 
 ```yaml
 valueFrom:
@@ -119,10 +117,6 @@ it did.
 ```yaml
 spec:                       # Seat sre
   integrations:
-    github:
-      enabled: true
-      permissions: {contents: Read, issues: Write, pullRequests: Write}
-      repos: [acme/backend]
     jira:
       enabled: true
       projectRole: "10101"                         # a role id from GET /rest/api/3/role
@@ -172,28 +166,26 @@ spec:                       # Seat sre
 - **`enabled` is a stored setting, and every block states it.** A vendor with no
   block is off for the seat, which is how a new agent starts. `false` turns the
   seat off and keeps its account at the vendor: disabled where the vendor can
-  disable one (a suspended GitHub installation), and on Jira and Confluence
-  taken out of its project roles or space access with its token narrowed, its
-  product access kept. Its history keeps its author and turning it back on needs
-  nobody (but on Slack, where a person approves the app's install again). At
-  Google Cloud `false` disables the seat's service account and removes its roles
-  from every project; the account and its audit history stay. At Google
-  Analytics, Google Ads, Search Console and Google Play `false` takes the seat's
-  access away at once, and turns its Google growth identity off once no other
-  Google growth product is on for it. At AdMob and AdSense `false` takes the
-  seat's access away at once; the company's sign-in, which every seat shares,
-  stays. At Apple Ads and Meta Ads no Secret holds a key or token of the seat's,
-  so `false` stops the engine making its calls, and gives up a Meta Ads seat's
-  own identity where its `identity` is `Own`. Removing the account is a
-  separate, confirmed action in the engine's dashboard, offered only while the
-  seat is off.
+  disable one, and on Jira and Confluence taken out of its project roles or
+  space access with its token narrowed, its product access kept. Its history
+  keeps its author and turning it back on needs nobody (but on Slack, where a
+  person approves the app's install again). At Google Cloud `false` disables the
+  seat's service account and removes its roles from every project; the account
+  and its audit history stay. At Google Analytics, Google Ads, Search Console
+  and Google Play `false` takes the seat's access away at once, and turns its
+  Google growth identity off once no other Google growth product is on for it.
+  At AdMob and AdSense `false` takes the seat's access away at once; the
+  company's sign-in, which every seat shares, stays. At Apple Ads and Meta Ads
+  no Secret holds a key or token of the seat's, so `false` stops the engine
+  making its calls, and gives up a Meta Ads seat's own identity where its
+  `identity` is `Own`. Removing the account is a separate, confirmed action in
+  the engine's dashboard, offered only while the seat is off.
 - **Access is in the vendor's own terms.** Each field takes the identifier
   the vendor's API takes, shown in the engine's dashboard under the vendor's
   exact name:
 
   | Vendor | Access | Scope |
   |---|---|---|
-  | GitHub | `permissions`: Contents, Issues, Pull requests, Checks, Actions, Deployments and Workflows, each `Read` or `Write`; unset is No access | `repos`, the repositories the seat's tokens are narrowed to, within the Integration's `provisioning.repos` where it lists them |
   | Jira | `projectRole`: a project role id of the site; what it may do is each project's permission scheme | `projects`, by key, among those a Unit's or a Seat's `spec.project` names |
   | Confluence | `spaceRole`: a space role id, where the site has role-based access; `operations` (`read:space`, `create:page`) where it does not | `spaces`, by key, among those a Unit's or a Seat's `spec.space` names |
   | Slack | none: the bot token scopes of the app's manifest | none: the channels the bot is invited to |
@@ -217,25 +209,23 @@ spec:                       # Seat sre
   one of its `customers`, a Search Console seat one of its `sites`, a Google
   Play seat one of its `apps`, an AdMob or AdSense seat one of its `accounts`,
   and an Apple Ads or Meta Ads seat one of its `adAccounts`, since an empty list
-  is none, never every one. A fixed set (GitHub's permissions and levels, Google
-  Cloud's, Google Analytics', Google Ads', Search Console's, Google Play's,
-  AdMob's, AdSense's, Apple Ads' and Meta Ads' levels) is checked when the Seat
-  is written, and so is each required field; a scope outside the company's reach
-  is refused by the engine's dry run, `Invalid` on the Seat. A role read live
-  from the vendor (Jira's project roles, Confluence's space roles) is checked by
-  the engine on every pass, and one the vendor no longer has is reported, never
-  replaced by another.
+  is none, never every one. A fixed set (Google Cloud's, Google Analytics',
+  Google Ads', Search Console's, Google Play's, AdMob's, AdSense's, Apple Ads'
+  and Meta Ads' levels) is checked when the Seat is written, and so is each
+  required field; a scope outside the company's reach is refused by the engine's
+  dry run, `Invalid` on the Seat. A role read live from the vendor (Jira's
+  project roles, Confluence's space roles) is checked by the engine on every
+  pass, and one the vendor no longer has is reported, never replaced by another.
 - **The Seat is where access changes.** Under the Company's `Enforce` policy the
   engine's dashboard shows each agent's access read-only, like the rest of the
   document ([Applying](../concepts/applying.md#enforce-the-default)), and its
   "Keep the vendor's setting" and "Keep off" offers are changes to the Seat;
   "Turn back on", which acts at the vendor, still runs. Whoever may write a Seat
   grants any role it names, the administration ones included (Jira
-  Administrators, Confluence Admin, GitHub Contents or Workflows at `Write`,
-  Google Cloud `Operator` and `Administer`, Google Analytics, Google Ads, Search
-  Console, Google Play, AdMob and AdSense `Operate` and `Administer`), which the
-  dashboard gates behind a fresh sign-in: hold the Seat to the same review with
-  RBAC.
+  Administrators, Confluence Admin, Google Cloud `Operator` and `Administer`,
+  Google Analytics, Google Ads, Search Console, Google Play, AdMob and AdSense
+  `Operate` and `Administer`), which the dashboard gates behind a fresh sign-in:
+  hold the Seat to the same review with RBAC.
 - **A credential is the engine's where the engine provisions the vendor, and the
   seat's own Secret where it does not.** Under an Integration of Google Cloud or
   an Atlassian organization, the engine mints the seat's credential, seals it
@@ -249,8 +239,8 @@ spec:                       # Seat sre
   its Google growth identity, whose tokens the engine mints inside itself at
   use. At AdMob and AdSense there is none either: every seat's call goes as the
   company's sign-in, which the engine seals itself. For every other vendor
-  (Slack, GitHub, and Jira and Confluence without an Atlassian organization) the
-  seat's credential is a Secret its Seat references, in `spec.integrations` or
+  (Slack, and Jira and Confluence without an Atlassian organization) the seat's
+  credential is a Secret its Seat references, in `spec.integrations` or
   `spec.mcp`, and the Secret key is the seat's alone: Crewlet refuses one
   another seat or an Integration names too. There `enabled` turns the seat's own
   tools on and off, and the engine reports its access as managed outside
@@ -269,7 +259,6 @@ exact address its vendor delivers to, `<publicBaseURL>/webhooks/<vendor>`:
 | Vendor | Webhooks | Registered by |
 |---|---|---|
 | Slack | per seat: `Seat.status.integrations.slack.requestURL` | you, in the seat's app |
-| GitHub | `status.webhookURL`, and per seat: `Seat.status.integrations.github.webhookURL` | the engine, with `tokenSecretRef`; each seat's app |
 | Jira | `status.webhookURL` | the engine, with the administrator token |
 | Confluence | `status.webhookURL` (Data Center), `status.webhookURL/<event>` (Cloud) | the engine, with the administrator token |
 | Atlassian | none: the organization is where accounts are made | — |
@@ -1255,27 +1244,21 @@ The agents reach Google Play through the engine's own tools, so it needs no
 [Google Play page](https://github.com/crewlet/crewlet/blob/main/docs/integrations/google-play.md)
 lists every tool, what each level may do, and the permission each needs.
 
-## Slack and GitHub
+## Slack
 
 Slack has no company-wide credential: each agent seat is its own app, in its
-Seat's `spec.integrations.slack`. GitHub's Integration holds the webhook
-secret of the company-wide route and an optional organization token, and
-each agent seat is its own GitHub App, in `spec.integrations.github`.
-[Supplying credentials](credentials.md#an-agents-slack-app) shows both.
+Seat's `spec.integrations.slack` ([Supplying
+credentials](credentials.md#an-agents-slack-app)).
 
-A Slack agent posts through the `slack` tool server, `slack-mcp-server`, on
-its app's bot token, which its Seat names a second time for the server; the
-server offers its posting tool only when told to
-([Slack's server](tool-servers.md#slack)). Each Slack Seat also gives the
-server a channel cache of its own, `SLACK_MCP_CHANNELS_CACHE`, as a literal
-path in its `spec.mcp`: the server otherwise keeps the channels its bot can
-see in one file per workspace, which every seat on an engine pod shares for a
-day, and shows each seat the private channels and direct messages of
-whichever bot wrote it last. GitHub's tool server is GitHub's
-own remote one, which needs nothing in the image; the engine hands the seat's
-instance of it the installation token it issues for the seat's app, narrowed
-to the seat's `permissions` and `repos`
-([GitHub's server](tool-servers.md#github)).
+A Slack agent posts through the `slack` tool server, `slack-mcp-server`, on its
+app's bot token, which its Seat names a second time for the server; the server
+offers its posting tool only when told to ([Slack's
+server](tool-servers.md#slack)). Each Slack Seat also gives the server a channel
+cache of its own, `SLACK_MCP_CHANNELS_CACHE`, as a literal path in its
+`spec.mcp`: the server otherwise keeps the channels its bot can see in one file
+per workspace, which every seat on an engine pod shares for a day, and shows
+each seat the private channels and direct messages of whichever bot wrote it
+last.
 
 ## Modules
 
@@ -1436,9 +1419,8 @@ spec:
       - {connection: pager, account: P-1042}
 ```
 
-Each value is checked in its platform's own form when the Seat is written: a
-Slack member id in lowercase, and a GitHub login with an `_` or longer than 39
-characters, are refused. What an account at a module's app looks like is the
+A Slack member id is checked in Slack's own form when the Seat is written: one
+in lowercase is refused. What an account at a module's app looks like is the
 module's to say, so the engine's dry run checks that one, and refuses any at an
 app whose module knows nobody by an account: `Invalid` on the Seat.
 
@@ -1484,9 +1466,8 @@ instance. For such a site:
 One account belongs to one person: a Seat claiming an account another Seat of
 the company claims reports `Accepted=False` with the reason `Conflict`, naming
 the other, and holds the company's document until one of them gives it up.
-GitHub logins are compared without case, as GitHub compares them; Slack member
-ids, Atlassian accounts and accounts at modules exactly. Where a module says
-that its app ignores case, the engine refuses two that differ in case alone.
+Accounts are compared exactly. Where a module says that its app ignores case,
+the engine refuses two that differ in case alone.
 
 [Humans in the Org Chart](https://github.com/crewlet/crewlet/blob/main/docs/concepts/humans-in-the-org.md)
 describes what Crewlet does with each account.

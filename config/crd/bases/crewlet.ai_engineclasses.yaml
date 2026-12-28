@@ -1332,7 +1332,7 @@ spec:
                       that hung.
 
                       It is at least every bound Crewlet puts on a data pod's boot, laid end
-                      to end, which a window may not cut short: 1913 seconds, or 2053 with
+                      to end, which a window may not cut short: 1843 seconds, or 1983 with
                       objects.backend S3, whose bucket every boot probes. A value an older
                       floor admitted, which the API server keeps until the field is written
                       again, gives way to those bounds. They are its waits
@@ -1358,7 +1358,7 @@ spec:
                       Changing it changes the data pods' template, which restarts them.
                     format: int32
                     maximum: 86400
-                    minimum: 1913
+                    minimum: 1843
                     type: integer
                   storage:
                     description: storage is the data volume each data pod gets.
@@ -1732,7 +1732,6 @@ spec:
                           - logging.level
                           - store.busy_timeout_seconds
                           - store.max_open_conns
-                          - store.objects.nats_max_bytes
                           - stream.debug
                           - stream.tracker_retention.backup_floor
                           - stream.tracker_retention.backup_max_age
@@ -3775,6 +3774,15 @@ spec:
                           otherwise, as Crewlet reads a key under no other mode'
                         rule: has(self.apiKeySecretRef) == (has(self.mode) && self.mode
                           == 'APIKey')
+                    autoMode:
+                      description: |-
+                        autoMode has the seats' executor runs on the provider work in the
+                        harness's own auto mode: a model of its vendor's reads the conversation
+                        before a step that reaches past the run's checkout, and refuses one that
+                        nobody asked for or allowed. Unset or false takes every step unasked, the
+                        run's box being what bounds it. Crewlet turns on ClaudeCode's and refuses
+                        the setting on every other harness. Crewlet's `auto_mode`.
+                      type: boolean
                     effort:
                       description: |-
                         effort is how hard the model reasons, in the harness's own levels; unset
@@ -4179,6 +4187,11 @@ spec:
                       other harness'
                     rule: '!has(self.workflows) || !self.workflows || self.harness
                       in [''ClaudeCode'', ''Copilot'']'
+                  - fieldPath: .autoMode
+                    message: 'autoMode takes a harness whose auto mode Crewlet turns
+                      on: ClaudeCode. Crewlet refuses the setting on every other harness'
+                    rule: '!has(self.autoMode) || !self.autoMode || self.harness in
+                      [''ClaudeCode'']'
                   - fieldPath: .webTools
                     message: 'webTools Denied takes a harness Crewlet can run with
                       the web off: ClaudeCode, Codex, OpenCode, Copilot, KimiCode,
@@ -6090,12 +6103,12 @@ spec:
                 it for its state logs and the object store''s bucket'
               rule: (has(self.objects) && has(self.objects.backend) && self.objects.backend
                 == 'S3') || !has(self.data.storage.size) || !quantity(string(self.data.storage.size)).isLessThan(quantity('14Gi'))
-            - message: 'data.startupSeconds must be at least 2053 with objects.backend
+            - message: 'data.startupSeconds must be at least 1983 with objects.backend
                 S3: every boot of a data pod probes the bucket, and Crewlet''s bounds
-                on the boot then add up to 2053 seconds, which a shorter window can
+                on the boot then add up to 1983 seconds, which a shorter window can
                 cut short'
               rule: '!has(self.data.startupSeconds) || !has(self.objects) || !has(self.objects.backend)
-                || self.objects.backend != ''S3'' || self.data.startupSeconds >= 2053'
+                || self.objects.backend != ''S3'' || self.data.startupSeconds >= 1983'
             - message: 'networkPolicy Isolated with an Ingress needs ingress.controllerNamespaces:
                 without them the policy refuses everything the Ingress forwards'
               rule: self.networkPolicy.mode != 'Isolated' || ((!has(self.exposure.webhooks.ingress)

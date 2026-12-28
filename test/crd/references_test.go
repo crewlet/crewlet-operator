@@ -89,11 +89,11 @@ func TestReferencesInModelProviders(t *testing.T) {
 func TestReferencesInIntegrations(t *testing.T) {
 	runCreateCases(t, slackIntegration, []createCase[*v1.Integration]{
 		{
-			name: "a reference in a GitHub Enterprise URL is refused",
+			name: "a reference in a Jira URL is refused",
 			mutate: func(in *v1.Integration) {
 				in.Spec.Slack = nil
-				in.Spec.GitHub = githubMember()
-				in.Spec.GitHub.URL = "https://github.example.com/" + leak
+				jiraMember(&in.Spec)
+				in.Spec.Jira.URL = "https://jira.example.com/" + leak
 			},
 			want: "url" + msgReference,
 		},

@@ -210,13 +210,6 @@ spec:
                         store and environment, which hold credentials that are not
                         this object''s to name'
                       rule: '!self.contains(''${'')'
-                  githubLogin:
-                    description: githubLogin is the person's GitHub login. Crewlet's
-                      `github_login`.
-                    maxLength: 39
-                    minLength: 1
-                    pattern: ^[A-Za-z0-9-]+$
-                    type: string
                   slackUserID:
                     description: |-
                       slackUserID is the person's Slack member id, such as U0123ABCD.
@@ -517,150 +510,6 @@ spec:
                       rule: '!self.enabled || has(self.spaceRole) || (has(self.operations)
                         && size(self.operations) > 0) || !has(self.spaces) || size(self.spaces)
                         == 0'
-                  github:
-                    description: github is the seat's identity and access on GitHub.
-                    properties:
-                      app:
-                        description: app is the GitHub App the seat acts as.
-                        properties:
-                          credentialsSecretRef:
-                            description: |-
-                              credentialsSecretRef is a Secret holding the app's credentials under
-                              the keys privateKey (the app's PEM key) and webhookSecret (which
-                              verifies the app's own webhook deliveries). Crewlet's `private_key`
-                              and `webhook_secret`, both credential positions. The Secret is the
-                              seat's alone: Crewlet refuses one another seat or an Integration names
-                              too.
-                            properties:
-                              name:
-                                description: name is the metadata.name of the Secret.
-                                maxLength: 253
-                                minLength: 1
-                                type: string
-                            required:
-                            - name
-                            type: object
-                          id:
-                            description: id is the app's numeric id. Crewlet's `app_id`.
-                            format: int64
-                            minimum: 1
-                            type: integer
-                          installationID:
-                            description: |-
-                              installationID is the app's installation on the organization. Unset
-                              while the app is created but not yet installed. Crewlet's
-                              `installation_id`.
-                            format: int64
-                            minimum: 1
-                            type: integer
-                          slug:
-                            description: |-
-                              slug is the app's slug; the bot's login, and so how the seat is
-                              mentioned, derives from it. Crewlet's `app_slug`.
-                            maxLength: 128
-                            minLength: 1
-                            pattern: ^[a-z0-9][a-z0-9-]*$
-                            type: string
-                        required:
-                        - credentialsSecretRef
-                        - id
-                        - slug
-                        type: object
-                      enabled:
-                        description: |-
-                          enabled is whether the seat is on GitHub. False keeps the block, and
-                          the engine suspends the app's installation rather than uninstalling
-                          it, so turning it back on needs no person. Crewlet's `enabled`.
-                        type: boolean
-                      permissions:
-                        description: |-
-                          permissions are the GitHub App permissions the seat holds. Unset is
-                          No access on every permission but Metadata. Crewlet's `permissions`.
-                        minProperties: 1
-                        properties:
-                          actions:
-                            description: |-
-                              actions is the repository's workflow runs and artifacts. Crewlet's
-                              `actions`.
-                            enum:
-                            - Read
-                            - Write
-                            type: string
-                          checks:
-                            description: |-
-                              checks is the check runs and suites on the repository's commits.
-                              Crewlet's `checks`.
-                            enum:
-                            - Read
-                            - Write
-                            type: string
-                          contents:
-                            description: |-
-                              contents is the repository's code, branches and releases. Crewlet's
-                              `contents`.
-                            enum:
-                            - Read
-                            - Write
-                            type: string
-                          deployments:
-                            description: |-
-                              deployments is the repository's deployments and their statuses.
-                              Crewlet's `deployments`.
-                            enum:
-                            - Read
-                            - Write
-                            type: string
-                          issues:
-                            description: |-
-                              issues is the repository's issues and their comments. Crewlet's
-                              `issues`.
-                            enum:
-                            - Read
-                            - Write
-                            type: string
-                          pullRequests:
-                            description: |-
-                              pullRequests is the repository's pull requests, their reviews and
-                              comments. Crewlet's `pull_requests`.
-                            enum:
-                            - Read
-                            - Write
-                            type: string
-                          workflows:
-                            description: |-
-                              workflows lets the seat push a commit that changes a file under
-                              .github/workflows, which GitHub refuses otherwise. GitHub offers it as
-                              Read and write alone, and a push needs contents Write too. The same
-                              grant lets
-                              the seat's branches run a workflow it rewrote with the secrets the
-                              repository hands its runs, so pair it with branch protection and
-                              environment-scoped secrets. Crewlet's `workflows`.
-                            enum:
-                            - Read
-                            - Write
-                            type: string
-                            x-kubernetes-validations:
-                            - message: workflows is offered by GitHub as Write alone
-                              rule: self == 'Write'
-                        type: object
-                      repos:
-                        description: |-
-                          repos are the repositories the seat's tokens are narrowed to, as
-                          owner/name. Unset is every repository the app's installation covers,
-                          which is the organization's choice at GitHub. Where the Integration
-                          lists provisioning repos, each must be one of them: Crewlet refuses
-                          another, which the engine's dry run reports as Invalid on the Seat.
-                          Crewlet's `repos`.
-                        items:
-                          maxLength: 201
-                          pattern: ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$
-                          type: string
-                        maxItems: 64
-                        type: array
-                        x-kubernetes-list-type: set
-                    required:
-                    - enabled
-                    type: object
                   googleAds:
                     description: googleAds is the seat's access to Google Ads accounts.
                     properties:
@@ -1389,7 +1238,7 @@ spec:
                   Secret key another seat or an Integration names too. An entry holds
                   values for a server that reaches the seat (the MCPServer's access) and
                   grants nothing: one for a server that does not reach it is refused the
-                  same way, unless the server is named github,
+                  same way, unless the server is named
                   atlassian, jira or confluence, which Crewlet reads itself. Crewlet's
                   `mcp_env`, a credential position.
                 items:
@@ -2461,20 +2310,6 @@ spec:
                   for a Human seat, which has no vendor apps of its own.
                 minProperties: 1
                 properties:
-                  github:
-                    description: github is the GitHub side of the seat.
-                    minProperties: 1
-                    properties:
-                      webhookURL:
-                        description: |-
-                          webhookURL is the URL the seat's GitHub App must deliver webhooks to,
-                          <publicBaseURL>/webhooks/github/<handle>. Like the Slack requestURL it
-                          is set whenever the Company has a GitHub Integration and a public base
-                          URL, before the seat's app exists, and it never changes for a seat.
-                        maxLength: 2048
-                        minLength: 1
-                        type: string
-                    type: object
                   modules:
                     description: |-
                       modules is what became of the credentials the Seat gives each

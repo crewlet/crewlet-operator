@@ -328,7 +328,7 @@ kubectl logs acme-data-0 -n acme | grep -E 'api_bound|engine_recovered|api_liste
 - **The pod restarts, its events saying `Startup probe failed`, and the
   previous log has no `engine_recovered` line**: the recovery of what the
   volume holds took longer than the startup probe allows, and every restart
-  starts it again. The window is 1,913 seconds (2,053 when the class keeps
+  starts it again. The window is 1,843 seconds (1,983 when the class keeps
   files in S3) plus six seconds per GiB of the volume; a disk that reads
   slower than that needs a longer one. Set the class's `data.startupSeconds`
   (up to a day), which rolls the data pods once, and let the next boot
@@ -1184,8 +1184,7 @@ keeps, so the log fills however the trim runs. The condition's message names
 only the alarm standing longest, so read the data pod's log for
 this one: an `alarm_raised` line with the alarm
 `log_ceiling_short` and the domain `executor`, whose `detail` is the
-measurement. The `remedy` beside it is the engine's own, which a company the
-operator runs cannot take (below).
+measurement.
 
 ```bash
 kubectl logs acme-data-0 -n acme | grep alarm_raised | grep log_ceiling_short
@@ -1204,7 +1203,7 @@ one ([A full log refuses; it does not shed](https://github.com/crewlet/crewlet/b
 and sessions are recorded again once the trim has freed room, which it does
 only behind a verified backup ([Backups](../concepts/runtime.md#backups)).
 
-A log's ceiling is fixed when the engine creates the log, from the room the
+The engine gives a log its ceiling when it creates the log, from the room the
 event stream has then. On the smallest volumes a class admits, `14Gi` (`11Gi`
 with the files in S3), the executor log gets its least, 64 MiB: by Crewlet's
 measure about three weeks of a ten-seat company's turns and about two days of
@@ -1221,19 +1220,20 @@ gives the stream more room, and no log that already exists a larger ceiling.
   engine sizes the executor log from the stream it finds at its first start,
   and gives it more of its 512 MiB default the larger that is
   ([How the byte ceilings are sized](https://github.com/crewlet/crewlet/blob/main/docs/guides/replication.md#how-the-byte-ceilings-are-sized)).
-- **A company that runs**: Crewlet changes a running log's ceiling only with
-  `crewlet retention set-capacity CREWLET_EXECUTOR_LOG <bytes> -confirm <bytes>`
-  inside a maintenance window, which restarts the engines that hold the
-  company's data with `crewlet run -mode maintenance` and then with
-  `crewlet run -mode seal`; on an engine in the normal mode the command is
-  refused
-  ([Changing a log's ceiling](https://github.com/crewlet/crewlet/blob/main/docs/guides/retention.md#changing-a-logs-ceiling)).
-  The operator runs every engine in the normal mode and has no way to run that
-  window, and the data pods' `crewlet.yaml` it writes leaves
-  `stream.tracker_retention.min_age`, which the alarm's other remedy would
-  shorten, at its seven days. So this is a limit of the operator today: such a
-  company runs on with the log it has, recording its seats' sessions while the
-  log has room and starting their next turns fresh while it has none.
+- **A company that runs**: one of its administrators gives the log a larger
+  ceiling, and no pod restarts
+  ([Settings of the whole fleet](https://github.com/crewlet/crewlet/blob/main/docs/guides/node-settings.md#settings-of-the-whole-fleet)).
+  With the access token the Company publishes:
+
+  ```bash
+  kubectl get secret acme-api-access -n acme -o jsonpath='{.data.token}' | base64 -d |
+    kubectl exec -i -n acme acme-data-0 -- sh -c 'CREWLET_API_TOKEN=$(cat) exec crewlet fleet set \
+      stream.executor_log_max_bytes=512MiB -wait -config /etc/crewlet/crewlet.yaml -api http://127.0.0.1:8080'
+  ```
+
+  The log gets it once the event stream has that much more room, and until
+  then the command says what it waits for. Where that is room, grow the data
+  volume first.
 
 ## The files bucket fills
 
@@ -1258,14 +1258,21 @@ backend](https://github.com/crewlet/crewlet/blob/main/docs/concepts/object-store
 
 - **A company yet to be created** that expects twenty seats or more: create
   it from a class whose `objects.backend` is `S3`.
-- **A company that runs**: Crewlet moves a company's files to an S3 bucket
-  with `crewlet objects migrate`, whose last pass needs every engine in
+- **A company that runs**: one of its administrators gives the bucket more of
+  the event stream, and no pod restarts. The setting is
+  `store.objects.nats_max_bytes`, and it is set as [the executor log's
+  ceiling](#the-executor-log-is-too-small-for-a-week-of-turns) is. The stream
+  has three quarters of the data volume to give, less what its logs reserve,
+  so grow the volume first where that is too little. Or lower
+  `turn_engine.conversation_session.max_bytes_per_seat` in the Company's
+  `spec.engineConfig`, 49 MiB at the least, so each seat holds less.
+
+  Crewlet moves a company's files to an S3 bucket with
+  `crewlet objects migrate`, whose last pass needs every engine in
   maintenance mode ([Moving the files to a
   bucket](https://github.com/crewlet/crewlet/blob/main/docs/concepts/object-store.md#moving-the-files-to-a-bucket)),
   which the operator has no way to run, and changing the class's backend
-  moves no file. Until it can, lower
-  `turn_engine.conversation_session.max_bytes_per_seat` in the Company's
-  `spec.engineConfig`, 49 MiB at the least, so each seat holds less.
+  moves no file.
 
 ## A deleted Company stays while a box pod is held
 

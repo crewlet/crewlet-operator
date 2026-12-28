@@ -105,9 +105,7 @@ func TestAToolServerReachesTheSeatsItsAccessNames(t *testing.T) {
 // says it reaches: a server with no access, an empty one, units with and
 // without a seat left out, a seat, one turned off, and one declaring the
 // seat credentials it reads, which the seats on at that integration's lane
-// get. The sample's GitHub server reads a seat credential the engine
-// recognises by its address, which the render cannot see: it counts every
-// agent seat there, and the engine's seats must be among them.
+// get.
 func TestContractAToolServerReachesWhomTheEngineGrants(t *testing.T) {
 	in := companyCaseNamed(t, sampleCompany).input(t)
 	probe := func(name string, shared, enabled bool, access *v1alpha1.MCPServerAccess) v1alpha1.MCPServer {
@@ -166,14 +164,6 @@ func TestContractAToolServerReachesWhomTheEngineGrants(t *testing.T) {
 				}
 			}
 			got := engineReaches(t, e, s.Name)
-			if s.Name == sampleGitHub {
-				for _, handle := range got {
-					if !slices.Contains(want, handle) {
-						t.Errorf("the engine grants %s to %s, which the render does not count among %v", s.Name, handle, want)
-					}
-				}
-				return
-			}
 			if !slices.Equal(got, want) {
 				t.Errorf("the engine grants %s to %v, and the render counts %v", s.Name, got, want)
 			}
@@ -225,6 +215,12 @@ func engineReaches(t *testing.T, e *enginetest.Engine, server string) []string {
 // crewlet/crewlet#2091).
 func TestContractAccessRefusalsReachTheirObject(t *testing.T) {
 	client := enginetest.Start(t).Client()
+	// recognised is a server started by the command the engine knows Slack's by.
+	const recognised = "chat-tools"
+	// valuesFor is what a seat gives the server of that name, and nothing else.
+	valuesFor := func(in *Input, name, server string) []v1alpha1.MCPCredentials {
+		return slices.DeleteFunc(slices.Clone(seat(in, name).Spec.MCP), func(c v1alpha1.MCPCredentials) bool { return c.Name != server })
+	}
 	// Linear granted to the CTO alone: the CTO gives it a key, as Ana gives
 	// hers while it reaches her, or Linear's server would refuse every request.
 	ctoOnly := func(in *Input) {
@@ -249,8 +245,8 @@ func TestContractAccessRefusalsReachTheirObject(t *testing.T) {
 			name: "a unit's values for a server granted to none of its seats",
 			mutate: func(in *Input) {
 				ctoOnly(in)
-				unit(in, unitPlatform).Spec.MCP = seat(in, seatAna).Spec.MCP
-				seat(in, seatAna).Spec.MCP = nil
+				unit(in, unitPlatform).Spec.MCP = valuesFor(in, seatAna, sampleLinear)
+				seat(in, seatAna).Spec.MCP = valuesFor(in, seatAna, sampleGitHub)
 			},
 			want: ObjectRef{Kind: KindUnit, Name: unitPlatform},
 		},
@@ -258,7 +254,7 @@ func TestContractAccessRefusalsReachTheirObject(t *testing.T) {
 			name: "a box given a server not granted to its seat",
 			mutate: func(in *Input) {
 				ctoOnly(in)
-				seat(in, seatAna).Spec.MCP = nil
+				seat(in, seatAna).Spec.MCP = valuesFor(in, seatAna, sampleGitHub)
 				toolServer(in, sampleLinear).Spec.Tools = v1alpha1.MCPTools{Default: v1alpha1.MCPToolLevelAllow}
 				seat(in, seatAna).Spec.Sandbox.MCPServerRefs = localRefs(sampleGitHub, sampleLinear)
 			},
@@ -267,13 +263,17 @@ func TestContractAccessRefusalsReachTheirObject(t *testing.T) {
 		{
 			name: "a grant on a server the engine recognises as reading a seat credential",
 			mutate: func(in *Input) {
-				toolServer(in, sampleGitHub).Spec.Access = &v1alpha1.MCPServerAccess{SeatRefs: localRefs(seatAna)}
+				chat := *toolServer(in, sampleGitHub).DeepCopy()
+				chat.Name, chat.Spec.ToolPrefix, chat.Spec.URL, chat.Spec.Headers = recognised, "", "", nil
+				chat.Spec.Transport, chat.Spec.Command = v1alpha1.MCPTransportStdio, "slack-mcp-server"
+				chat.Spec.Access = &v1alpha1.MCPServerAccess{SeatRefs: localRefs(seatAna)}
+				in.MCPServers = append(in.MCPServers, chat)
 			},
-			want: ObjectRef{Kind: KindMCPServer, Name: sampleGitHub},
+			want: ObjectRef{Kind: KindMCPServer, Name: recognised},
 		},
 		{
 			name:   "a recognised server whose required header nothing sends",
-			mutate: func(in *Input) { seat(in, seatAna).Spec.MCP = nil },
+			mutate: func(in *Input) { seat(in, seatAna).Spec.MCP = valuesFor(in, seatAna, sampleGitHub) },
 			want:   ObjectRef{Kind: KindMCPServer, Name: sampleLinear},
 		},
 	} {

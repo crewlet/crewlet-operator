@@ -4,7 +4,7 @@ With the operator, a platform's control plane runs no engines: it writes
 Kubernetes objects, a namespace per tenant, and reads back what they report.
 
 Such a control plane decides which tenants exist and which service tier each
-runs on, connects each company to its people's Slack and GitHub, and shows
+runs on, connects each company to its people's Slack and other apps, and shows
 them their company. This guide describes what the operator does for it, and
 what the control plane has to do itself.
 
@@ -346,8 +346,7 @@ kubectl wait company/acme -n tenant-7f3a9c --for=condition=Ready --timeout=10m
 | `Seat.status.seatID` | The seat's identity in the engine, derived from the company's name and the seat's handle: stable for the seat's life, and the same if a deleted Seat is created again with the handle. Key your own records about a seat by it. |
 | `Seat.status.placement`, a Seat's `Ready` | The pool and StatefulSet that run the seat, and the pod whose engine holds it as the engine reports it: `Ready=False Unplaced` while none does and the seat's messages wait; `Ready=False PoolNotFound` while its pool is not one the Company declares, which no wait fixes. `Ready=True LeaseHeld` names the provider and the harness its executor runs on, and the pod its box is on. Show the message, which names the field to change. |
 | `Seat.status.integrations.slack.requestURL` | The request URL of the seat's own Slack app, for the app's manifest. |
-| `Seat.status.integrations.github.webhookURL` | The webhook URL of the seat's own GitHub App. |
-| `Integration.status.webhookURL` | The company-wide address a vendor delivers to (GitHub's organization webhook). |
+| `Integration.status.webhookURL` | The company-wide address a vendor delivers to (Jira's webhook). |
 | each object's `Accepted`, `ResolvedRefs`, `Applied` | `Applied` says whether that object is in the running revision, and if not, why. `ResolvedRefs=False` while `Applied` is `True` holds nothing: the object is applied, and the reason (`PoolNotFound`, `NoProvisioner`, `SecretValueEmpty`, `NotAnAccountID`) is what it cannot do until it is fixed ([What blocks a document](../concepts/company-document.md#what-blocks-a-document)). |
 
 The Seat's URLs are set as soon as the Company has the vendor's `Integration`
@@ -402,8 +401,7 @@ the link it minted.
 
 ## Handing credentials to the operator
 
-Each agent seat is its own Slack app and its own GitHub App, so it posts,
-reviews and is mentioned as itself. The control plane typically creates the
+Each agent seat is its own Slack app, so it posts and is mentioned as itself. The control plane typically creates the
 app from a manifest (with the request URL from the Seat's status), has the
 company's people install it through the vendor's own flow, and receives the
 credentials. It writes them into a Secret in the tenant's namespace and
@@ -427,8 +425,7 @@ reports `ResolvedRefs=False SecretNotFound` and the next revision waits. A
 refreshed token is a rewrite of the same Secret; the operator applies it
 without restarting anything ([Supplying credentials](credentials.md#rotating-a-credential)).
 The Secret keys are constants in the API module (`SlackBotTokenKey`,
-`GitHubAppPrivateKeyKey`, ...), so the control plane never repeats the
-strings.
+`SlackSigningSecretKey`, ...), so the control plane never repeats the strings.
 
 Keep credentials out of everything else: the control plane's own database
 needs the Secret's name, not its value. The operator pushes a referenced
