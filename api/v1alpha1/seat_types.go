@@ -181,9 +181,7 @@ type SeatSandbox struct {
 
 	// env is the environment of the seat's executor runs, for the external
 	// tokens its work needs: from Secrets, or provisioned by the engine,
-	// such as the GitLab token a provisioning Integration mints for the
-	// seat's account, which the engine gives its gitlab tool server too, so
-	// both are one token. A run gets
+	// such as the token an Atlassian Integration mints for the seat. A run gets
 	// its provider's whole env beneath this, so a variable named here wins
 	// over the provider's of that name. A ClaudeCode sign-in here
 	// (CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or a
@@ -437,71 +435,6 @@ type GitHubSeatIntegration struct {
 	// app is the GitHub App the seat acts as.
 	// +optional
 	App GitHubApp `json:"app,omitzero"`
-}
-
-// GitLabAccessLevel is a GitLab role, the level of a seat's membership in the
-// group and its projects, under GitLab's own name. It maps onto Crewlet's
-// access_level, the integer GitLab's Members API takes (Guest is 10, Planner
-// 15, Reporter 20, Developer 30, Maintainer 40, Owner 50). Security Manager,
-// a beta GitLab leaves off by default, and Minimal Access, which grants an
-// agent nothing, are not offered. The token the engine mints follows the
-// role: below Developer it can read the API and the repositories but not
-// push.
-// +kubebuilder:validation:Enum=Guest;Planner;Reporter;Developer;Maintainer;Owner
-type GitLabAccessLevel string
-
-// The GitLab roles, least first.
-const (
-	GitLabGuest      GitLabAccessLevel = "Guest"
-	GitLabPlanner    GitLabAccessLevel = "Planner"
-	GitLabReporter   GitLabAccessLevel = "Reporter"
-	GitLabDeveloper  GitLabAccessLevel = "Developer"
-	GitLabMaintainer GitLabAccessLevel = "Maintainer"
-	GitLabOwner      GitLabAccessLevel = "Owner"
-)
-
-// GitLabSeatIntegration is a seat's account and access on GitLab. It maps onto
-// Crewlet's role integrations.gitlab and needs the company's GitLab
-// Integration. Under its provisioning Engine the engine creates the seat's
-// service account, gives it the role in the projects, and mints its token.
-// Under External the account is made outside the engine, which changes
-// nothing at GitLab: enabled then turns the seat's own GitLab tools on and
-// off, and the engine reports the seat's access as managed outside Crewlet.
-// +kubebuilder:validation:XValidation:rule="!(has(self.accessLevel) && has(self.memberRoleID))",message="accessLevel and memberRoleID are two ways to name the seat's role: give one"
-// +kubebuilder:validation:XValidation:rule="!self.enabled || has(self.accessLevel) || has(self.memberRoleID)",message="a seat that is on GitLab needs its role: give accessLevel, or memberRoleID for a custom role"
-type GitLabSeatIntegration struct {
-	// enabled is whether the seat is on GitLab. False keeps the account,
-	// which the engine blocks and whose tokens it revokes, so its history
-	// keeps its author and turning it back on needs no person. Crewlet's
-	// `enabled`.
-	// +required
-	Enabled *bool `json:"enabled,omitempty"`
-
-	// accessLevel is the seat's GitLab role. One of it and memberRoleID is
-	// required while the seat is on. Crewlet's `access_level`.
-	// +optional
-	AccessLevel GitLabAccessLevel `json:"accessLevel,omitempty"`
-
-	// memberRoleID is a custom role of the group, by its id, in place of
-	// accessLevel: GitLab Ultimate only. The engine checks it against the
-	// group's roles on every pass, and reports one that no longer exists
-	// rather than falling back to another. Crewlet's `member_role_id`.
-	// +optional
-	// +kubebuilder:validation:Minimum=1
-	MemberRoleID int64 `json:"memberRoleID,omitempty"`
-
-	// projects are the projects, by path, the seat is a member of. Unset is
-	// the whole group. Where the Integration lists engineProvisioning
-	// projects, each must be one of them, so a seat cannot widen the
-	// company's reach: Crewlet refuses another, which the engine's dry run
-	// reports as Invalid on the Seat. Crewlet's `projects`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=128
-	// +kubebuilder:validation:items:MinLength=1
-	// +kubebuilder:validation:items:MaxLength=255
-	// +kubebuilder:validation:items:Pattern=`^[A-Za-z0-9_.][A-Za-z0-9_./-]*$`
-	Projects []string `json:"projects,omitempty"`
 }
 
 // JiraSeatIntegration is a seat's access on Jira. It maps onto Crewlet's role
@@ -1186,10 +1119,6 @@ type SeatIntegrations struct {
 	// +optional
 	GitHub GitHubSeatIntegration `json:"github,omitzero"`
 
-	// gitlab is the seat's account and access on GitLab.
-	// +optional
-	GitLab GitLabSeatIntegration `json:"gitlab,omitzero"`
-
 	// jira is the seat's access on Jira.
 	// +optional
 	Jira JiraSeatIntegration `json:"jira,omitzero"`
@@ -1254,8 +1183,8 @@ type SeatIntegrations struct {
 //
 // Crewlet refuses two seats that claim one account, so a Seat claiming an
 // account another Seat of the company already claims is reported as a
-// Conflict. Each field is compared as Crewlet compares it: githubLogin and
-// gitlabUsername without case, as GitHub and GitLab compare them;
+// Conflict. Each field is compared as Crewlet compares it: githubLogin
+// without case, as GitHub compares it;
 // slackUserID, atlassianAccount and accounts exactly. The engine refuses two
 // accounts that differ in case alone where the module says its app ignores it.
 // +kubebuilder:validation:MinProperties=1
@@ -1294,18 +1223,6 @@ type SeatContact struct {
 	// +kubebuilder:validation:MaxLength=39
 	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9-]+$`
 	GitHubLogin string `json:"githubLogin,omitempty"`
-
-	// gitlabUsername is the person's GitLab username, written without the
-	// @: assignments, review requests, mentions, and the sender an inbound
-	// webhook is attributed by. Crewlet's `gitlab_username`. GitLab's own
-	// rule for a username's form holds it: letters, digits, '_', '-' and
-	// '.', at most 255 characters, not starting with '-' and not ending
-	// with '.'.
-	// +optional
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=255
-	// +kubebuilder:validation:Pattern=`^([A-Za-z0-9_.][A-Za-z0-9_.-]*[A-Za-z0-9_-]|[A-Za-z0-9_])$`
-	GitLabUsername string `json:"gitlabUsername,omitempty"`
 
 	// accounts are the person's accounts at the apps the company connected
 	// through modules, one for each connection. Crewlet's `accounts`. The
@@ -1452,14 +1369,13 @@ type SeatSpec struct {
 	// of slack-mcp-server, which no other seat may share. They are merged
 	// over its unit's, per variable. One entry per server, keyed by its
 	// name. A credential of a vendor the engine provisions for the company
-	// (GitLab under provisioning Engine, Google Cloud, an Atlassian
-	// organization) is never given here: the engine hands the seat's own to
+	// (Google Cloud, an Atlassian organization) is never given here: the engine hands the seat's own to
 	// that vendor's server itself, and refuses one given here, which the engine's dry run reports as Invalid on the
 	// Seat. A credential given here is the seat's alone: Crewlet refuses a
 	// Secret key another seat or an Integration names too. An entry holds
 	// values for a server that reaches the seat (the MCPServer's access) and
 	// grants nothing: one for a server that does not reach it is refused the
-	// same way, unless the server is named github, gitlab,
+	// same way, unless the server is named github,
 	// atlassian, jira or confluence, which Crewlet reads itself. Crewlet's
 	// `mcp_env`, a credential position.
 	// +optional

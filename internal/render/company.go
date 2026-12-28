@@ -417,9 +417,9 @@ func (r *renderer) seatCredential(s *v1alpha1.Seat, field string, src v1alpha1.S
 	p := src.Provisioned
 	if !r.provisions(p.Vendor) {
 		r.errs.add(Reported, KindSeat, s.Name, field, v1alpha1.ReasonNoProvisioner, fmt.Sprintf(
-			"names the %s the engine mints for the seat's %s account, and Company %s has no %s Integration with "+
-				"provisioning Engine, so nothing mints it: %s. Give the value from a Secret, or provision %s with "+
-				"the engine", p.Field, p.Vendor, r.in.Company.Name, p.Vendor, withoutProvisioner(use), p.Vendor))
+			"names the %s the engine mints for the seat's %s account, and Company %s has no %s Integration, "+
+				"so nothing mints it: %s. Give the value from a Secret, or connect %s with an Integration",
+			p.Field, p.Vendor, r.in.Company.Name, p.Vendor, withoutProvisioner(use), p.Vendor))
 	}
 	name := r.in.ProvisionedName(provisionedVendor(p.Vendor), provisionedField(p.Field), SeatHandle(s))
 	r.provisioned[name] = struct{}{}
@@ -441,11 +441,10 @@ func withoutProvisioner(use *startUse) string {
 
 // provisions reports whether the company has the engine create the seats'
 // accounts at vendor, and so mint their credentials there: an Integration of
-// the vendor with provisioning Engine.
+// the vendor.
 func (r *renderer) provisions(vendor v1alpha1.ProvisionedVendor) bool {
 	for i := range r.in.Integrations {
-		in := &r.in.Integrations[i]
-		if in.Spec.Provisioning == v1alpha1.IntegrationProvisioningEngine && Vendor(in) == provisionedVendor(vendor) {
+		if Vendor(&r.in.Integrations[i]) == provisionedVendor(vendor) {
 			return true
 		}
 	}
@@ -886,7 +885,6 @@ func (r *renderer) integrations() integrationsDoc {
 const (
 	VendorSlack      = "slack"
 	VendorGitHub     = "github"
-	VendorGitLab     = "gitlab"
 	VendorJira       = "jira"
 	VendorConfluence = "confluence"
 	VendorAWS        = "aws"
@@ -927,8 +925,6 @@ func Vendor(in *v1alpha1.Integration) string {
 		return ConnectionName(&spec.Module)
 	case spec.Slack != nil:
 		return VendorSlack
-	case spec.GitLab.URL != "":
-		return VendorGitLab
 	case spec.Jira.TokenSecretRef.Name != "":
 		return VendorJira
 	case spec.Confluence.TokenSecretRef.Name != "":
@@ -983,25 +979,6 @@ func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 				Org:        p.Org,
 				Repos:      p.Repos,
 				OrgWebhook: containerWebhookMode(p.OrgWebhook),
-			}
-		}
-	case VendorGitLab:
-		g := &spec.GitLab
-		doc.GitLab = &gitlabDoc{
-			Enabled:       true,
-			URL:           g.URL,
-			SigningSecret: ref(g.SigningSecretRef),
-			Token:         ref(g.TokenSecretRef),
-			WebhookName:   g.WebhookName,
-		}
-		if p := &g.EngineProvisioning; p.Group != "" {
-			doc.GitLab.Provisioning = &gitlabProvisioningDoc{
-				Group:          p.Group,
-				AdminToken:     ref(p.AdminTokenSecretRef),
-				Mode:           gitLabAccountOwner(p.AccountOwner),
-				UsernamePrefix: p.UsernamePrefix,
-				Projects:       p.Projects,
-				GroupWebhook:   containerWebhookMode(p.GroupWebhook),
 			}
 		}
 	case VendorJira:

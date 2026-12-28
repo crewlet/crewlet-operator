@@ -10,6 +10,13 @@ integrations:
       - platform
       - payments
       wake_at_night: false
+  pager_rota:
+    base: pager
+    settings:
+      calendar: main
+  pager_rota_us:
+    base: pager_us
+    product: pager_rota
   pager_us:
     module: pager
   rota:
@@ -57,6 +64,8 @@ roles:
       level: responder
       settings:
         signature: Sent by the on-call agent
+    pager_rota:
+      enabled: true
     pager_us:
       enabled: true
     rota:

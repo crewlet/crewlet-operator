@@ -13,36 +13,34 @@
 ## Context
 
 Under its own provisioning, Crewlet creates the account of each agent seat that
-is on a vendor (a GitLab service account, an Atlassian Cloud account) and mints
-the account's credential into its secret store. It seals that credential under
-a name it derives for the seat, `<VENDOR>_<FIELD>_<HANDLE>`, and under no
-other: a document that pointed the credential at a variable of its own choosing
-let one seat's provisioning seal over the company's organization key, so
-Crewlet no longer reads where to seal from the document at all, and hands the
-credential to the vendor's tool server itself. The operator, for its part,
-writes every credential it renders from a Secret into the store under
-`secretsync.StoreName` and deletes the entries of that shape nothing references
-(ADR-0001). The value the engine mints exists in no Secret, so a
-`SecretKeyReference` cannot name it, and a seat's executor runs, which get no
-tool server's environment, still need some of them, such as the GitLab token
-git uses in the seat's box.
+is on a vendor (an Atlassian Cloud account) and mints the account's credential
+into its secret store. It seals that credential under a name it derives for the
+seat, `<VENDOR>_<FIELD>_<HANDLE>`, and under no other: a document that pointed
+the credential at a variable of its own choosing let one seat's provisioning
+seal over the company's organization key, so Crewlet no longer reads where to
+seal from the document at all, and hands the credential to the vendor's tool
+server itself. The operator, for its part, writes every credential it renders
+from a Secret into the store under `secretsync.StoreName` and deletes the
+entries of that shape nothing references (ADR-0001). The value the engine mints
+exists in no Secret, so a `SecretKeyReference` cannot name it, and a seat's
+executor runs, which get no tool server's environment, still need some of them,
+such as the Atlassian token a CLI uses in the seat's box.
 
 ## Decision
 
 A seat names a credential the engine mints, in its `spec.sandbox.env`, as
-`provisioned: {vendor, field}` (`v1alpha1.ProvisionedCredential`): GitLab's
-Token and Atlassian's Token and Email among them. The renderer
-writes it as `${secretsync.ProvisionedName(vendor, field, handle)}`, a copy of
-the engine's own derivation (envref's `SealedName`), which the mirror table
-fingerprints, so a change to the engine's naming fails the operator's next run
-rather than pointing seats at entries nothing fills. The operator never writes,
-rewrites or deletes such an entry: every one starts with the vendor's name,
-never `K8S_`, so `secretsync.Owns` refuses it and a sync cannot collect it, and
-the rendered document lists the names in `Document.Provisioned`, apart from the
-`Refs` the sync fills. Nothing else of the seat names a minted credential: the
-engine hands each to the vendor's tool server and its own tools itself, and
-refuses one a seat names in `spec.mcp` or `spec.integrations` for a vendor it
-provisions.
+`provisioned: {vendor, field}` (`v1alpha1.ProvisionedCredential`): Atlassian's
+Token or Email. The renderer writes it as `${secretsync.ProvisionedName(vendor,
+field, handle)}`, a copy of the engine's own derivation (envref's `SealedName`),
+which the mirror table fingerprints, so a change to the engine's naming fails
+the operator's next run rather than pointing seats at entries nothing fills. The
+operator never writes, rewrites or deletes such an entry: every one starts with
+the vendor's name, never `K8S_`, so `secretsync.Owns` refuses it and a sync
+cannot collect it, and the rendered document lists the names in
+`Document.Provisioned`, apart from the `Refs` the sync fills. Nothing else of
+the seat names a minted credential: the engine hands each to the vendor's tool
+server and its own tools itself, and refuses one a seat names in `spec.mcp` or
+`spec.integrations` for a vendor it provisions.
 
 ## Consequences
 

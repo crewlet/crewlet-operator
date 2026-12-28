@@ -199,7 +199,7 @@ units:
 - id: eng
   name: Engineering
   mcp_env:
-    gitlab: {GITLAB_HOST: gitlab.example.com}
+    atlassian: {JIRA_URL: "https://jira.example.com"}
 `
 	served := func(change func(string) string) string {
 		return change(`name: Acme
@@ -217,7 +217,7 @@ roles:
       SLACK_MCP_XOXB_TOKEN: ${K8S_ANA_SLACK_BOT_TOKEN_AAAAAAAAAAAA}
       SLACK_MCP_CHANNELS_CACHE: __redacted__
 units:
-- {id: eng, name: Engineering, mcp_env: {gitlab: {GITLAB_HOST: __redacted__}}}
+- {id: eng, name: Engineering, mcp_env: {atlassian: {JIRA_URL: __redacted__}}}
 `)
 	}
 	same := func(doc string) string { return doc }
@@ -251,9 +251,9 @@ units:
 		{
 			name: "a setting removed",
 			active: served(func(doc string) string {
-				return strings.Replace(doc, "{GITLAB_HOST: __redacted__}", "{}", 1)
+				return strings.Replace(doc, "{JIRA_URL: __redacted__}", "{}", 1)
 			}),
-			want: []string{"units[0].mcp_env.gitlab.GITLAB_HOST"},
+			want: []string{"units[0].mcp_env.atlassian.JIRA_URL"},
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -283,7 +283,8 @@ func TestDiffContract(t *testing.T) {
 }
 
 // addModules gives the engine e every module in's company installs, as a file,
-// and the company the digests e has them under.
+// and the company the digests e has them under. A module's products are the
+// files in the folder of its name.
 func addModules(t *testing.T, e *enginetest.Engine, in *Input) {
 	t.Helper()
 	for i := range in.Company.Spec.Modules {
@@ -292,7 +293,18 @@ func addModules(t *testing.T, e *enginetest.Engine, in *Input) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		m.Digest = e.AddModule(t, definition)
+		files, err := filepath.Glob(filepath.Join("testdata", "modules", m.Name, "*.yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		products := map[string][]byte{}
+		for _, file := range files {
+			product := strings.TrimSuffix(filepath.Base(file), ".yaml")
+			if products[product], err = os.ReadFile(filepath.Clean(file)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		m.Digest = e.AddModule(t, definition, products)
 	}
 }
 

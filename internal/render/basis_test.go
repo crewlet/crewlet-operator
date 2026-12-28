@@ -35,6 +35,7 @@ var (
 	fnIntegrations      = nameOf((*renderer).integrations)
 	fnGrowthApprovers   = nameOf((*renderer).growthApprovers)
 	fnApprovers         = nameOf((*renderer).approvers)
+	fnBase              = nameOf((*renderer).base)
 	fnRoleConnections   = nameOf((*renderer).roleConnections)
 	fnAnswer            = nameOf((*renderer).answer)
 	fnMcpEnv            = nameOf((*renderer).mcpEnv)
@@ -111,6 +112,8 @@ var findings = []struct {
 		"one block per connection: a second Integration of the name would displace the running one"},
 	{site{fnIntegrations, HarmsBeyond, v1alpha1.ReasonConflict},
 		"a connection called what one of the engine's own integrations is would displace that one's block"},
+	{site{fnBase, HarmsBeyond, v1alpha1.ReasonConflict},
+		"a product at a connection to another module would connect that one's product of the same name"},
 	{site{fnRoleConnections, HarmsBeyond, v1alpha1.ReasonConflict},
 		"a seat's part in a connection called what one of the engine's own integrations is would displace its part there"},
 	{site{fnAnswer, HarmsBeyond, v1alpha1.ReasonRefNotFound},
@@ -510,10 +513,10 @@ func engineCases(t *testing.T) []engineCase {
 			// A Stdio server's keys are variables, whose names an
 			// environment tells apart by case.
 			name: "a Stdio server's optional key in another case", site: site{fnMcpOptionalKeys, EngineRefuses, v1alpha1.ReasonOptionalKeyUnused},
-			input:   sampleCompany,
-			mutate:  func(in *Input) { toolServer(in, sampleGitLab).Spec.OptionalKeys = []string{"gitlab_token"} },
-			refused: "MCPServer/gitlab spec.optionalKeys[0]",
-			write:   optionalKey(sampleGitLab, "gitlab_token"),
+			input:   caseSecretPositions,
+			mutate:  func(in *Input) { toolServer(in, sampleLinear).Spec.OptionalKeys = []string{"linear_api_key"} },
+			refused: "MCPServer/linear spec.optionalKeys[0]",
+			write:   optionalKey(sampleLinear, "linear_api_key"),
 			at:      optionalKeysAt, says: "is not a key of",
 		},
 		{
@@ -535,27 +538,20 @@ func engineCases(t *testing.T) []engineCase {
 			at: headerAuthorization, says: "names the header its unit's block writes as",
 		},
 		{
-			// A setting of Ana's for the GitLab server, which is Stdio,
-			// under a header's name rather than a variable's.
+			// A setting of the seat's for a server that is Stdio, under a
+			// header's name rather than a variable's.
 			name: "a seat's value for a Stdio server named outside a variable's grammar", site: site{fnValueNames, EngineRefuses, v1alpha1.ReasonConflict},
-			input: sampleCompany,
+			input: caseSecretPositions,
 			mutate: func(in *Input) {
-				seat(in, seatAna).Spec.MCP = append(seat(in, seatAna).Spec.MCP, v1alpha1.MCPCredentials{
-					Name: sampleGitLab, Env: []v1alpha1.MCPCredentialValue{{Name: "gitlab-host", Value: new("gitlab.nimbus.example")}},
-				})
+				linear := &seat(in, optionalSeat).Spec.MCP[0]
+				linear.Env = append(linear.Env, v1alpha1.MCPCredentialValue{Name: "linear-team", Value: new("ENG")})
 			},
-			refused: "Seat/ana spec.mcp[1].env[0].name",
+			refused: "Seat/coder spec.mcp[0].env[1].name",
 			write: func(t *testing.T, doc map[string]any) {
 				t.Helper()
-				ana := role(t, doc, seatAna)
-				env, _ := ana["mcp_env"].(map[string]any)
-				if env == nil {
-					env = map[string]any{}
-					ana["mcp_env"] = env
-				}
-				env[sampleGitLab] = map[string]any{"gitlab-host": "gitlab.nimbus.example"}
+				role(t, doc, optionalSeat)["mcp_env"] = map[string]any{sampleLinear: map[string]any{"linear-team": "ENG"}}
 			},
-			at: "mcp_env.gitlab.gitlab-host", says: "is not an environment variable name",
+			at: "mcp_env.linear.linear-team", says: "is not an environment variable name",
 		},
 		{
 			name: "an optional key only literals are written under", site: site{fnMcpOptionalKeys, EngineRefuses, v1alpha1.ReasonOptionalKeyUnused},

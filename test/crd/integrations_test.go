@@ -9,27 +9,13 @@ import (
 	v1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
 )
 
-// The messages of the rules over the vendors the engine can provision.
+// The messages of the rules over a vendor's own fields.
 const (
-	msgEngineVendors = "provisioning Engine applies to gitlab, " +
-		"aws, googleCloud and atlassian"
-	msgEngineRequired = "aws, googleCloud and atlassian " +
-		"need provisioning " +
-		"Engine"
-	msgGitLabEngine     = "gitlab.engineProvisioning is required with provisioning Engine and not allowed otherwise"
-	msgOneSite          = "url and cloudID are two ways to name one site: give one"
-	msgSeatSource       = "exactly one of secretKeyRef and provisioned must be set"
-	msgProvisionedField = "the engine mints a GitLab account's Token"
-	msgURLScheme        = "url must be an absolute URL starting with http:// or https://"
-	msgURLReference     = "url may not hold a ${NAME} reference"
-	msgSiteURL          = "siteURL must be an absolute URL starting with http:// or https://"
-	// msgEngineCalls ends the provisioning Engine rule's message, for the
-	// vendors where the engine makes every call itself.
-	msgEngineCalls = "gives no seat one at Apple Ads or Meta Ads, where it makes every call itself"
-	// msgEngineNowhere is the end of msgEngineVendors' rule: every vendor at
-	// which the engine creates no account.
-	msgEngineNowhere = "the engine creates no account and mints no credential at Slack, GitHub, Jira, Confluence, " +
-		"Google Analytics, Google Ads, Search Console, Google Play, AdMob or AdSense"
+	msgOneSite      = "url and cloudID are two ways to name one site: give one"
+	msgSeatSource   = "exactly one of secretKeyRef and provisioned must be set"
+	msgURLScheme    = "url must be an absolute URL starting with http:// or https://"
+	msgURLReference = "url may not hold a ${NAME} reference"
+	msgSiteURL      = "siteURL must be an absolute URL starting with http:// or https://"
 )
 
 // The spend cap values the growth cases repeat, and the name of the case
@@ -46,19 +32,18 @@ const (
 const (
 	modulePager   = "pager"
 	modulePagerUS = "pager_us"
+	productRota   = "pager_rota"
 	settingRegion = "region"
 )
 
 // msgOneAnswer refuses a module's setting with no answer or two.
 const msgOneAnswer = "exactly one of text, toggle, list, seatRef or secretKeyRef must be set"
 
-// The cases every growth Integration repeats: provisioning External, which is
-// its only provisioning, and an approver named twice, beside secondApprover,
-// the other approver its fullest case names.
+// The case every growth Integration repeats: an approver named twice, beside
+// secondApprover, the other approver its fullest case names.
 const (
-	nameExternalAccepted = "provisioning External is accepted"
-	nameApproverTwice    = "an approver named twice is refused"
-	secondApprover       = "omar"
+	nameApproverTwice = "an approver named twice is refused"
+	secondApprover    = "omar"
 	// scApprover is the person the Search Console cases name first.
 	scApprover = "ines"
 )
@@ -71,8 +56,6 @@ const nameUpperCaseURL = "a url with an upper-case scheme is refused"
 
 // The case name, the refusals and the zone the AWS cases repeat.
 const (
-	externalRefused = "provisioning External is refused"
-	engineRefused   = "provisioning Engine is refused"
 	// secondVendorRefused names the case that sets another vendor beside
 	// the one a vendor's cases are about.
 	secondVendorRefused = "a second vendor beside it is refused"
@@ -222,22 +205,16 @@ func playIDs(n int, format string) []string {
 
 // The names the vendor fixtures share.
 const (
-	gitlabGroup  = "nimbus-platform"
-	gitlabServer = "gitlab"
-	gitlabToken  = "GITLAB_TOKEN"
-	siteCloudID  = "4f3e2d1c-0b9a"
+	siteCloudID = "4f3e2d1c-0b9a"
 )
 
 // vendorIntegration is the smallest valid Integration of one vendor, set by
-// member, with provisioning Engine when engine is true.
-func vendorIntegration(member func(*v1.IntegrationSpec), engine bool) func(namespace, name string) *v1.Integration {
+// member.
+func vendorIntegration(member func(*v1.IntegrationSpec)) func(namespace, name string) *v1.Integration {
 	return func(namespace, name string) *v1.Integration {
 		i := slackIntegration(namespace, name)
 		i.Spec.Slack = nil
 		member(&i.Spec)
-		if engine {
-			i.Spec.Provisioning = v1.IntegrationProvisioningEngine
-		}
 		return i
 	}
 }
@@ -248,21 +225,6 @@ func moduleMember(s *v1.IntegrationSpec) {
 
 func moduleSetting(setting *v1.ModuleSetting) func(*v1.Integration) {
 	return func(i *v1.Integration) { i.Spec.Module.Settings = []v1.ModuleSetting{*setting} }
-}
-
-func gitlabMember(s *v1.IntegrationSpec) {
-	s.GitLab = v1.GitLabIntegration{
-		URL:              "https://gitlab.example.com",
-		SigningSecretRef: secretKey(gitlabServer, "signingSecret"),
-	}
-}
-
-func gitlabEngine(s *v1.IntegrationSpec) {
-	gitlabMember(s)
-	s.GitLab.EngineProvisioning = v1.GitLabEngineProvisioning{
-		Group:               gitlabGroup,
-		AdminTokenSecretRef: secretKey("gitlab-admin", "token"),
-	}
 }
 
 func jiraMember(s *v1.IntegrationSpec) {
@@ -415,81 +377,9 @@ func TestIntegrationVendors(t *testing.T) {
 	type vendor struct {
 		name   string
 		member func(*v1.IntegrationSpec)
-		engine bool
 		cases  []createCase[*v1.Integration]
 	}
 	for _, v := range []vendor{
-		{
-			name: "GitLab", member: gitlabMember,
-			cases: []createCase[*v1.Integration]{
-				{
-					name: "with a read token and a hook name",
-					mutate: func(i *v1.Integration) {
-						i.Spec.GitLab.TokenSecretRef = secretKey("gitlab", "readToken")
-						i.Spec.GitLab.WebhookName = "nimbus-staging"
-					},
-				},
-				{
-					name:   "an engineProvisioning without provisioning Engine is refused",
-					mutate: func(i *v1.Integration) { gitlabEngine(&i.Spec) },
-					want:   msgGitLabEngine,
-				},
-				{
-					name: "provisioning Engine without engineProvisioning is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.Provisioning = v1.IntegrationProvisioningEngine
-					},
-					want: msgGitLabEngine,
-				},
-				{
-					name:   "a url that is no URL is refused",
-					mutate: func(i *v1.Integration) { i.Spec.GitLab.URL = "gitlab.example.com" },
-					want:   msgURLScheme,
-				},
-				{
-					name:   nameUpperCaseURL,
-					mutate: func(i *v1.Integration) { i.Spec.GitLab.URL = "HTTPS://gitlab.example.com" },
-					want:   msgURLScheme,
-				},
-				{
-					name:   "a url naming a variable of the engine is refused",
-					mutate: func(i *v1.Integration) { i.Spec.GitLab.URL = "https://${GITLAB_HOST}" },
-					want:   msgURLReference,
-				},
-				{
-					name:   "no signing secret is refused",
-					mutate: func(i *v1.Integration) { i.Spec.GitLab.SigningSecretRef = v1.SecretKeyReference{} },
-					want:   "spec.gitlab.signingSecretRef: Required value",
-				},
-				{
-					name:   "a hook name naming a variable of the engine is refused",
-					mutate: func(i *v1.Integration) { i.Spec.GitLab.WebhookName = "nimbus-${HOOK}" },
-					want:   "webhookName" + msgReference,
-				},
-			},
-		},
-		{
-			name: "GitLab provisioned by the engine", member: gitlabEngine, engine: true,
-			cases: []createCase[*v1.Integration]{
-				{
-					name: "with every setting",
-					mutate: func(i *v1.Integration) {
-						p := &i.Spec.GitLab.EngineProvisioning
-						p.AccountOwner = v1.GitLabAccountOwnerInstance
-						p.UsernamePrefix = "agent-"
-						p.Projects = []string{gitlabGroup + "/api"}
-						p.GroupWebhook = v1.ContainerWebhookNever
-					},
-				},
-				{
-					name: "no administrator token is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.GitLab.EngineProvisioning.AdminTokenSecretRef = v1.SecretKeyReference{}
-					},
-					want: "adminTokenSecretRef: Required value",
-				},
-			},
-		},
 		{
 			name: "Jira", member: jiraMember,
 			cases: []createCase[*v1.Integration]{
@@ -512,11 +402,6 @@ func TestIntegrationVendors(t *testing.T) {
 					name:   "a url and a cloudID are refused",
 					mutate: func(i *v1.Integration) { i.Spec.Jira.CloudID = siteCloudID },
 					want:   msgOneSite,
-				},
-				{
-					name:   engineRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningEngine },
-					want:   msgEngineVendors,
 				},
 				{
 					name:   "a siteURL that is no URL is refused",
@@ -595,7 +480,7 @@ func TestIntegrationVendors(t *testing.T) {
 			},
 		},
 		{
-			name: "AWS", member: awsMember, engine: true,
+			name: "AWS", member: awsMember,
 			cases: []createCase[*v1.Integration]{
 				{
 					name: "with its Regions, IAM read and the stack's output",
@@ -604,11 +489,6 @@ func TestIntegrationVendors(t *testing.T) {
 						i.Spec.AWS.IAMRead = new(true)
 						i.Spec.AWS.Connection = awsConnection
 					},
-				},
-				{
-					name:   externalRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-					want:   msgEngineRequired,
 				},
 				{
 					name:   "a slug with an upper-case letter is refused",
@@ -690,7 +570,7 @@ func TestIntegrationVendors(t *testing.T) {
 			},
 		},
 		{
-			name: "GoogleCloud", member: googleCloudMember, engine: true,
+			name: "GoogleCloud", member: googleCloudMember,
 			cases: []createCase[*v1.Integration]{
 				{
 					name:   "without a provider, before it exists, is accepted",
@@ -699,11 +579,6 @@ func TestIntegrationVendors(t *testing.T) {
 				{
 					name:   "with the atlas's reader asked for",
 					mutate: func(i *v1.Integration) { i.Spec.GoogleCloud.AtlasRead = new(true) },
-				},
-				{
-					name:   externalRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-					want:   msgEngineRequired,
 				},
 				{
 					name: "the provisioner's email in place of its project is refused",
@@ -820,15 +695,6 @@ func TestIntegrationVendors(t *testing.T) {
 					want: "spec.googleAnalytics.oauth.clientID: Invalid value",
 				},
 				{
-					name:   nameExternalAccepted,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-				},
-				{
-					name:   engineRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningEngine },
-					want:   msgEngineNowhere,
-				},
-				{
 					name:   "a property named by its resource name is refused",
 					mutate: func(i *v1.Integration) { i.Spec.GoogleAnalytics.Properties = []string{"properties/" + gaProperty} },
 					want:   gaPropertyRefused,
@@ -891,15 +757,6 @@ func TestIntegrationVendors(t *testing.T) {
 					mutate: func(i *v1.Integration) {
 						i.Spec.GoogleAds.Spend.Accounts = []v1.GrowthSpendCap{adsCap(adsCustomer)}
 					},
-				},
-				{
-					name:   nameExternalAccepted,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-				},
-				{
-					name:   engineRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningEngine },
-					want:   msgEngineNowhere,
 				},
 				{
 					name: "a customer ID written with hyphens is refused",
@@ -1044,15 +901,6 @@ func TestIntegrationVendors(t *testing.T) {
 					},
 				},
 				{
-					name:   nameExternalAccepted,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-				},
-				{
-					name:   engineRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningEngine },
-					want:   msgEngineNowhere,
-				},
-				{
 					name:   "a URL prefix without its trailing slash is refused",
 					mutate: func(i *v1.Integration) { i.Spec.SearchConsole.Sites = []string{"https://www.example.com"} },
 					want:   scSiteRefused,
@@ -1136,15 +984,6 @@ func TestIntegrationVendors(t *testing.T) {
 						i.Spec.GooglePlay.ReportsBuckets = []string{playBucket, "pubsite_prod_0123456789"}
 						i.Spec.GooglePlay.ApproverRefs = []v1.LocalObjectReference{{Name: playApprover}, {Name: secondApprover}}
 					},
-				},
-				{
-					name:   nameExternalAccepted,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-				},
-				{
-					name:   engineRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningEngine },
-					want:   msgEngineNowhere,
 				},
 				{
 					name: "with an admin sign-in's OAuth client",
@@ -1282,15 +1121,6 @@ func TestIntegrationVendors(t *testing.T) {
 					},
 				},
 				{
-					name:   nameExternalAccepted,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-				},
-				{
-					name:   engineRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningEngine },
-					want:   msgEngineNowhere,
-				},
-				{
 					name: "a block without its OAuth client, signing in as the sign-in client, is accepted",
 					mutate: func(i *v1.Integration) {
 						i.Spec.AdMob.OAuth = v1.GoogleOAuthClient{}
@@ -1389,15 +1219,6 @@ func TestIntegrationVendors(t *testing.T) {
 						i.Spec.AdSense.Accounts = []string{adMobAccount, adMobSecondAccount}
 						i.Spec.AdSense.ApproverRefs = []v1.LocalObjectReference{{Name: adMobApprover}, {Name: secondApprover}}
 					},
-				},
-				{
-					name:   nameExternalAccepted,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-				},
-				{
-					name:   engineRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningEngine },
-					want:   msgEngineNowhere,
 				},
 				{
 					name: "a block without its OAuth client, signing in as the sign-in client, is accepted",
@@ -1517,15 +1338,6 @@ func TestIntegrationVendors(t *testing.T) {
 					mutate: func(i *v1.Integration) {
 						i.Spec.AppleAds.Spend.Accounts = []v1.GrowthSpendCap{aaCap(aaAccount), {Account: aaAccount2}}
 					},
-				},
-				{
-					name:   "provisioning External is accepted",
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-				},
-				{
-					name:   engineRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningEngine },
-					want:   msgEngineCalls,
 				},
 				{
 					name: "no API user is refused",
@@ -1721,15 +1533,6 @@ func TestIntegrationVendors(t *testing.T) {
 					},
 				},
 				{
-					name:   "provisioning External is accepted",
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-				},
-				{
-					name:   engineRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningEngine },
-					want:   msgEngineCalls,
-				},
-				{
 					name:   "no app ID is refused",
 					mutate: func(i *v1.Integration) { i.Spec.MetaAds.AppID = "" },
 					want:   "spec.metaAds.appID: Required value",
@@ -1858,13 +1661,8 @@ func TestIntegrationVendors(t *testing.T) {
 			},
 		},
 		{
-			name: "Atlassian", member: atlassianMember, engine: true,
+			name: "Atlassian", member: atlassianMember,
 			cases: []createCase[*v1.Integration]{
-				{
-					name:   "unset provisioning is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = "" },
-					want:   msgEngineRequired,
-				},
 				{
 					name:   "no organization key is refused",
 					mutate: func(i *v1.Integration) { i.Spec.Atlassian.APIKeySecretRef = v1.SecretKeyReference{} },
@@ -1890,6 +1688,23 @@ func TestIntegrationVendors(t *testing.T) {
 					},
 				},
 				{
+					name:   "one of its products, at the connection of its own name",
+					mutate: func(i *v1.Integration) { i.Spec.Module.Product = productRota },
+				},
+				{
+					name: "one of its products, at another connection",
+					mutate: func(i *v1.Integration) {
+						i.Spec.Module = v1.ModuleIntegration{
+							Name: modulePager, Product: productRota, Base: modulePagerUS, Connection: "rota_us",
+						}
+					},
+				},
+				{
+					name:   "a base for no product is refused",
+					mutate: func(i *v1.Integration) { i.Spec.Module.Base = modulePagerUS },
+					want:   "set product too, or leave base out",
+				},
+				{
 					name:   "a second answer to one question is refused",
 					mutate: moduleSetting(&v1.ModuleSetting{Name: settingRegion, Text: "us", List: []string{"eu"}}),
 					want:   msgOneAnswer,
@@ -1905,11 +1720,6 @@ func TestIntegrationVendors(t *testing.T) {
 					want:   "spec.module.connection: Invalid value",
 				},
 				{
-					name:   "a provisioning is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-					want:   "leave provisioning out with module",
-				},
-				{
 					name:   secondVendorRefused,
 					mutate: func(i *v1.Integration) { jiraMember(&i.Spec) },
 					want:   msgOneVendor,
@@ -1919,11 +1729,6 @@ func TestIntegrationVendors(t *testing.T) {
 		{
 			name: "Slack", member: func(s *v1.IntegrationSpec) { s.Slack = &v1.SlackIntegration{} },
 			cases: []createCase[*v1.Integration]{
-				{
-					name:   engineRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningEngine },
-					want:   msgEngineVendors,
-				},
 				{
 					name:   secondVendorRefused,
 					mutate: func(i *v1.Integration) { jiraMember(&i.Spec) },
@@ -1935,91 +1740,84 @@ func TestIntegrationVendors(t *testing.T) {
 		t.Run(v.name, func(t *testing.T) {
 			// The first case is the base, unchanged: it must be accepted,
 			// or every refusal below would pass for the wrong reason.
-			runCreateCases(t, vendorIntegration(v.member, v.engine),
+			runCreateCases(t, vendorIntegration(v.member),
 				append([]createCase[*v1.Integration]{{name: "the smallest one is accepted"}}, v.cases...))
 		})
 	}
 }
 
 func TestIntegrationVendorsAreImmutable(t *testing.T) {
-	runUpdateCases(t, vendorIntegration(gitlabMember, false), []updateCase[*v1.Integration]{
+	runUpdateCases(t, vendorIntegration(jiraMember), []updateCase[*v1.Integration]{
 		{
 			name:   "the vendor's settings can change",
-			mutate: func(i *v1.Integration) { i.Spec.GitLab.WebhookName = "nimbus" },
+			mutate: func(i *v1.Integration) { i.Spec.Jira.WebhookName = companyName },
 		},
 		{
-			name: "the provisioning mode can change",
+			name: "Jira cannot become Apple Ads",
 			mutate: func(i *v1.Integration) {
-				gitlabEngine(&i.Spec)
-				i.Spec.Provisioning = v1.IntegrationProvisioningEngine
-			},
-		},
-		{
-			name: "GitLab cannot become Apple Ads",
-			mutate: func(i *v1.Integration) {
-				i.Spec.GitLab = v1.GitLabIntegration{}
+				i.Spec.Jira = v1.JiraIntegration{}
 				appleAdsMember(&i.Spec)
 			},
 			want: msgVendorFrozen,
 		},
 		{
-			name: "GitLab cannot become Meta Ads",
+			name: "Jira cannot become Meta Ads",
 			mutate: func(i *v1.Integration) {
-				i.Spec.GitLab = v1.GitLabIntegration{}
+				i.Spec.Jira = v1.JiraIntegration{}
 				metaAdsMember(&i.Spec)
 			},
 			want: msgVendorFrozen,
 		},
 		{
-			name: "GitLab cannot become Google Analytics",
+			name: "Jira cannot become Google Analytics",
 			mutate: func(i *v1.Integration) {
-				i.Spec.GitLab = v1.GitLabIntegration{}
+				i.Spec.Jira = v1.JiraIntegration{}
 				googleAnalyticsMember(&i.Spec)
 			},
 			want: msgVendorFrozen,
 		},
 		{
-			name: "GitLab cannot become Google Ads",
+			name: "Jira cannot become Google Ads",
 			mutate: func(i *v1.Integration) {
-				i.Spec.GitLab = v1.GitLabIntegration{}
+				i.Spec.Jira = v1.JiraIntegration{}
 				googleAdsMember(&i.Spec)
 			},
 			want: msgVendorFrozen,
 		},
 		{
-			name: "GitLab cannot become Google Play",
+			name: "Jira cannot become Google Play",
 			mutate: func(i *v1.Integration) {
-				i.Spec.GitLab = v1.GitLabIntegration{}
+				i.Spec.Jira = v1.JiraIntegration{}
 				googlePlayMember(&i.Spec)
 			},
 			want: msgVendorFrozen,
 		},
 		{
-			name: "GitLab cannot become Search Console",
+			name: "Jira cannot become Search Console",
 			mutate: func(i *v1.Integration) {
-				i.Spec.GitLab = v1.GitLabIntegration{}
+				i.Spec.Jira = v1.JiraIntegration{}
 				searchConsoleMember(&i.Spec)
 			},
 			want: msgVendorFrozen,
 		},
 		{
-			name: "GitLab cannot become AdMob",
+			name: "Jira cannot become AdMob",
 			mutate: func(i *v1.Integration) {
-				i.Spec.GitLab = v1.GitLabIntegration{}
+				i.Spec.Jira = v1.JiraIntegration{}
 				adMobMember(&i.Spec)
 			},
 			want: msgVendorFrozen,
 		},
 		{
-			name: "GitLab cannot become AdSense",
+			name: "Jira cannot become AdSense",
 			mutate: func(i *v1.Integration) {
-				i.Spec.GitLab = v1.GitLabIntegration{}
+				i.Spec.Jira = v1.JiraIntegration{}
 				adSenseMember(&i.Spec)
 			},
 			want: msgVendorFrozen,
 		},
 	})
-	runUpdateCases(t, vendorIntegration(googleAnalyticsMember, false), []updateCase[*v1.Integration]{
+	runUpdateCases(t, vendorIntegration(googleAnalyticsMember), []updateCase[*v1.Integration]{
 		{
 			name:   "its properties can change",
 			mutate: func(i *v1.Integration) { i.Spec.GoogleAnalytics.Properties = []string{gaProperty} },
@@ -2028,13 +1826,12 @@ func TestIntegrationVendorsAreImmutable(t *testing.T) {
 			name: "Google Analytics cannot become Google Cloud",
 			mutate: func(i *v1.Integration) {
 				i.Spec.GoogleAnalytics = nil
-				i.Spec.Provisioning = v1.IntegrationProvisioningEngine
 				googleCloudMember(&i.Spec)
 			},
 			want: msgVendorFrozen,
 		},
 	})
-	runUpdateCases(t, vendorIntegration(googleAdsMember, false), []updateCase[*v1.Integration]{
+	runUpdateCases(t, vendorIntegration(googleAdsMember), []updateCase[*v1.Integration]{
 		{
 			name: "its accounts and caps can change",
 			mutate: func(i *v1.Integration) {
@@ -2046,13 +1843,12 @@ func TestIntegrationVendorsAreImmutable(t *testing.T) {
 			name: "Google Ads cannot become Google Cloud",
 			mutate: func(i *v1.Integration) {
 				i.Spec.GoogleAds = nil
-				i.Spec.Provisioning = v1.IntegrationProvisioningEngine
 				googleCloudMember(&i.Spec)
 			},
 			want: msgVendorFrozen,
 		},
 	})
-	runUpdateCases(t, vendorIntegration(searchConsoleMember, false), []updateCase[*v1.Integration]{
+	runUpdateCases(t, vendorIntegration(searchConsoleMember), []updateCase[*v1.Integration]{
 		{
 			name:   "its sites can change",
 			mutate: func(i *v1.Integration) { i.Spec.SearchConsole.Sites = []string{scDomain} },
@@ -2061,13 +1857,12 @@ func TestIntegrationVendorsAreImmutable(t *testing.T) {
 			name: "Search Console cannot become Google Cloud",
 			mutate: func(i *v1.Integration) {
 				i.Spec.SearchConsole = nil
-				i.Spec.Provisioning = v1.IntegrationProvisioningEngine
 				googleCloudMember(&i.Spec)
 			},
 			want: msgVendorFrozen,
 		},
 	})
-	runUpdateCases(t, vendorIntegration(googlePlayMember, false), []updateCase[*v1.Integration]{
+	runUpdateCases(t, vendorIntegration(googlePlayMember), []updateCase[*v1.Integration]{
 		{
 			name: "its apps, accounts and buckets can change",
 			mutate: func(i *v1.Integration) {
@@ -2085,7 +1880,7 @@ func TestIntegrationVendorsAreImmutable(t *testing.T) {
 			want: msgVendorFrozen,
 		},
 	})
-	runUpdateCases(t, vendorIntegration(adMobMember, false), []updateCase[*v1.Integration]{
+	runUpdateCases(t, vendorIntegration(adMobMember), []updateCase[*v1.Integration]{
 		{
 			name: "its accounts and OAuth client can change",
 			mutate: func(i *v1.Integration) {
@@ -2102,7 +1897,7 @@ func TestIntegrationVendorsAreImmutable(t *testing.T) {
 			want: msgVendorFrozen,
 		},
 	})
-	runUpdateCases(t, vendorIntegration(adSenseMember, false), []updateCase[*v1.Integration]{
+	runUpdateCases(t, vendorIntegration(adSenseMember), []updateCase[*v1.Integration]{
 		{
 			name: "its accounts and OAuth client can change",
 			mutate: func(i *v1.Integration) {
@@ -2125,7 +1920,7 @@ func TestProvisionedCredentials(t *testing.T) {
 	provisioned := func(vendor v1.ProvisionedVendor, field v1.ProvisionedField) v1.SeatCredentialSource {
 		return v1.SeatCredentialSource{Provisioned: v1.ProvisionedCredential{Vendor: vendor, Field: field}}
 	}
-	gitlabMinted := provisioned(v1.ProvisionedGitLab, v1.ProvisionedToken)
+	minted := provisioned(v1.ProvisionedAtlassian, v1.ProvisionedToken)
 	t.Run("Seat", func(t *testing.T) {
 		runCreateCases(t, seat, []createCase[*v1.Seat]{
 			{name: "a seat with no credentials is accepted"},
@@ -2133,7 +1928,7 @@ func TestProvisionedCredentials(t *testing.T) {
 				name: "a provisioned sandbox credential is accepted",
 				mutate: func(s *v1.Seat) {
 					s.Spec.Sandbox = v1.SeatSandbox{Env: []v1.SeatEnvVar{
-						{Name: gitlabToken, ValueFrom: gitlabMinted},
+						{Name: envJiraToken, ValueFrom: minted},
 						{Name: "NPM_TOKEN", ValueFrom: seatFromSecret("ana-npm", "token")},
 					}}
 				},
@@ -2141,9 +1936,9 @@ func TestProvisionedCredentials(t *testing.T) {
 			{
 				name: "a credential both from a Secret and provisioned is refused",
 				mutate: func(s *v1.Seat) {
-					source := gitlabMinted
-					source.SecretKeyRef = secretKey("ana-gitlab", "token")
-					s.Spec.Sandbox = v1.SeatSandbox{Env: []v1.SeatEnvVar{{Name: gitlabToken, ValueFrom: source}}}
+					source := minted
+					source.SecretKeyRef = secretKey("ana-atlassian", "token")
+					s.Spec.Sandbox = v1.SeatSandbox{Env: []v1.SeatEnvVar{{Name: envJiraToken, ValueFrom: source}}}
 				},
 				want: msgSeatSource,
 			},
@@ -2151,20 +1946,19 @@ func TestProvisionedCredentials(t *testing.T) {
 				name: "every credential the engine mints is accepted",
 				mutate: func(s *v1.Seat) {
 					s.Spec.Sandbox = v1.SeatSandbox{Env: []v1.SeatEnvVar{
-						{Name: gitlabToken, ValueFrom: gitlabMinted},
-						{Name: envJiraToken, ValueFrom: provisioned(v1.ProvisionedAtlassian, v1.ProvisionedToken)},
+						{Name: envJiraToken, ValueFrom: minted},
 						{Name: "JIRA_USERNAME", ValueFrom: provisioned(v1.ProvisionedAtlassian, v1.ProvisionedEmail)},
 					}}
 				},
 			},
 			{
-				name: "a credential the engine does not mint for the vendor is refused",
+				name: "a credential the engine mints nowhere is refused",
 				mutate: func(s *v1.Seat) {
 					s.Spec.Sandbox = v1.SeatSandbox{Env: []v1.SeatEnvVar{
-						{Name: gitlabToken, ValueFrom: provisioned(v1.ProvisionedGitLab, v1.ProvisionedEmail)},
+						{Name: envJiraToken, ValueFrom: provisioned(v1.ProvisionedAtlassian, "SecretKey")},
 					}}
 				},
-				want: msgProvisionedField,
+				want: `provisioned.field: Unsupported value: "SecretKey"`,
 			},
 			{
 				name: "a vendor the engine provisions no account at is refused",
@@ -2188,8 +1982,8 @@ func TestProvisionedCredentials(t *testing.T) {
 			{
 				name: "a unit's setting as a literal value is accepted",
 				mutate: func(u *v1.Unit) {
-					u.Spec.MCP = []v1.MCPCredentials{{Name: gitlabServer, Env: []v1.MCPCredentialValue{
-						{Name: "GITLAB_HOST", Value: new("gitlab.example.com")},
+					u.Spec.MCP = []v1.MCPCredentials{{Name: "atlassian", Env: []v1.MCPCredentialValue{
+						{Name: envJiraURL, Value: new("https://jira.example.com")},
 					}}}
 				},
 			},
@@ -2207,9 +2001,6 @@ func TestSeatIntegrationAccess(t *testing.T) {
 			name: "every vendor's access is accepted",
 			mutate: func(s *v1.Seat) {
 				s.Spec.Integrations = v1.SeatIntegrations{
-					GitLab: v1.GitLabSeatIntegration{
-						Enabled: on, AccessLevel: v1.GitLabReporter, Projects: []string{"nimbus-hq/infra"},
-					},
 					Jira: v1.JiraSeatIntegration{Enabled: on, ProjectRole: "10101", Projects: []string{"PLAT"}},
 					Confluence: v1.ConfluenceSeatIntegration{
 						Enabled: on, SpaceRole: spaceRoleID, Spaces: []string{spaceENG, "~ana"},
@@ -2253,18 +2044,10 @@ func TestSeatIntegrationAccess(t *testing.T) {
 			mutate: func(s *v1.Seat) {
 				off := new(false)
 				s.Spec.Integrations = v1.SeatIntegrations{
-					GitLab:     v1.GitLabSeatIntegration{Enabled: off, AccessLevel: v1.GitLabOwner},
 					Jira:       v1.JiraSeatIntegration{Enabled: off},
 					Confluence: v1.ConfluenceSeatIntegration{Enabled: off},
 				}
 			},
-		},
-		{
-			name: "a seat on a vendor without the access it holds there is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations = v1.SeatIntegrations{GitLab: v1.GitLabSeatIntegration{Enabled: on}}
-			},
-			want: "a seat that is on GitLab needs its role",
 		},
 		{
 			name: "a seat on AWS at the vendor's least access is accepted",
@@ -2903,38 +2686,9 @@ func TestSeatIntegrationAccess(t *testing.T) {
 			want: "a seat that is on Confluence in spaces needs its access there",
 		},
 		{
-			name:   "a GitLab block without enabled is refused",
-			mutate: func(s *v1.Seat) { s.Spec.Integrations.GitLab = v1.GitLabSeatIntegration{AccessLevel: v1.GitLabGuest} },
-			want:   "spec.integrations.gitlab.enabled: Required value",
-		},
-		{
-			name: "a GitLab custom role is accepted",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.GitLab = v1.GitLabSeatIntegration{Enabled: on, MemberRoleID: 1007}
-			},
-		},
-		{
-			name: "a GitLab default role beside a custom one is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.GitLab = v1.GitLabSeatIntegration{
-					Enabled: on, AccessLevel: v1.GitLabDeveloper, MemberRoleID: 1007,
-				}
-			},
-			want: "accessLevel and memberRoleID are two ways to name the seat's role",
-		},
-		{
-			name: "GitLab's Minimal Access, which grants an agent nothing, is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.GitLab = v1.GitLabSeatIntegration{Enabled: on, AccessLevel: "MinimalAccess"}
-			},
-			want: `spec.integrations.gitlab.accessLevel: Unsupported value: "MinimalAccess"`,
-		},
-		{
-			name: "a GitLab project that is no path is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.GitLab = v1.GitLabSeatIntegration{Enabled: on, Projects: []string{"-infra"}}
-			},
-			want: "spec.integrations.gitlab.projects[0]: Invalid value",
+			name:   "a Jira block without enabled is refused",
+			mutate: func(s *v1.Seat) { s.Spec.Integrations.Jira = v1.JiraSeatIntegration{ProjectRole: "10101"} },
+			want:   "spec.integrations.jira.enabled: Required value",
 		},
 		{
 			name: "a Jira project role that is no id is refused",
@@ -3017,7 +2771,7 @@ func TestTrackerAndKnowledgeBackends(t *testing.T) {
 // under its name, so a renamed one would be a connection with none.
 func TestAConnectionsNameIsImmutable(t *testing.T) {
 	const frozen = "is immutable: what the engine keeps for a connection is under it"
-	runUpdateCases(t, vendorIntegration(moduleMember, false), []updateCase[*v1.Integration]{
+	runUpdateCases(t, vendorIntegration(moduleMember), []updateCase[*v1.Integration]{
 		{
 			name:   "its settings can change",
 			mutate: moduleSetting(&v1.ModuleSetting{Name: settingRegion, Text: "us"}),
@@ -3034,6 +2788,11 @@ func TestAConnectionsNameIsImmutable(t *testing.T) {
 		{
 			name:   "a connection named after its module cannot take another module",
 			mutate: func(i *v1.Integration) { i.Spec.Module.Name = "orders" },
+			want:   frozen,
+		},
+		{
+			name:   "nor can it become one of its module's products",
+			mutate: func(i *v1.Integration) { i.Spec.Module.Product = productRota },
 			want:   frozen,
 		},
 		{

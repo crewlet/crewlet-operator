@@ -157,7 +157,7 @@ var credentialPositions = []credentialPosition{
 		{Field: "Seat.spec.sandbox.env[].valueFrom.secretKeyRef", Reference: perVariable},
 		{
 			Field: "Seat.spec.sandbox.env[].valueFrom.provisioned", Reference: provisioned,
-			When: "under the vendor's Integration with provisioning Engine",
+			When: "under the vendor's Integration",
 		},
 	}},
 	{Tier: tierCompany, Path: "roles[].sandbox.setup[].files.*", Sources: []credentialSource{
@@ -195,15 +195,6 @@ var credentialPositions = []credentialPosition{
 		{Field: "Integration.spec.github.tokenSecretRef", Reference: oneKey},
 	}},
 
-	{Tier: tierCompany, Path: "integrations.gitlab.signing_secret", Sources: []credentialSource{
-		{Field: "Integration.spec.gitlab.signingSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.gitlab.token", Sources: []credentialSource{
-		{Field: "Integration.spec.gitlab.tokenSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.gitlab.provisioning.admin_token", Sources: []credentialSource{
-		{Field: "Integration.spec.gitlab.engineProvisioning.adminTokenSecretRef", Reference: oneKey},
-	}},
 	{Tier: tierCompany, Path: "integrations.jira.token", Sources: []credentialSource{
 		{Field: "Integration.spec.jira.tokenSecretRef", Reference: oneKey},
 	}},

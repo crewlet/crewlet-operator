@@ -289,36 +289,6 @@ func harnessAuthMode(m v1alpha1.HarnessAuthMode) string {
 	return ""
 }
 
-// gitLabAccessLevel maps a GitLab role onto the integer GitLab's Members API
-// takes for it, which is what Crewlet stores. Zero is an unset role.
-func gitLabAccessLevel(l v1alpha1.GitLabAccessLevel) int32 {
-	switch l {
-	case v1alpha1.GitLabGuest:
-		return 10
-	case v1alpha1.GitLabPlanner:
-		return 15
-	case v1alpha1.GitLabReporter:
-		return 20
-	case v1alpha1.GitLabDeveloper:
-		return 30
-	case v1alpha1.GitLabMaintainer:
-		return 40
-	case v1alpha1.GitLabOwner:
-		return 50
-	}
-	return 0
-}
-
-func gitLabAccountOwner(o v1alpha1.GitLabAccountOwner) string {
-	switch o {
-	case v1alpha1.GitLabAccountOwnerGroup:
-		return "group"
-	case v1alpha1.GitLabAccountOwnerInstance:
-		return "instance"
-	}
-	return ""
-}
-
 // secondFactor maps onto Crewlet's api.auth.limits.second_factor. Required and
 // unset map to nothing, Crewlet's own reading of an absent limit (apiAuthDoc).
 func secondFactor(f v1alpha1.SecondFactor) string {
@@ -334,10 +304,7 @@ func secondFactor(f v1alpha1.SecondFactor) string {
 // provisionedVendor maps onto the vendor's name in the engine's own name for a
 // credential it mints, which is also the key of its integrations block.
 func provisionedVendor(v v1alpha1.ProvisionedVendor) string {
-	switch v {
-	case v1alpha1.ProvisionedGitLab:
-		return VendorGitLab
-	case v1alpha1.ProvisionedAtlassian:
+	if v == v1alpha1.ProvisionedAtlassian {
 		return VendorAtlassian
 	}
 	return ""
@@ -369,8 +336,6 @@ func seatCredentialKind(k v1alpha1.SeatCredentialKind) string {
 		return VendorAtlassian
 	case v1alpha1.SeatCredentialGitHub:
 		return VendorGitHub
-	case v1alpha1.SeatCredentialGitLab:
-		return VendorGitLab
 	case v1alpha1.SeatCredentialGoogleCloud:
 		return VendorGoogleCloud
 	case v1alpha1.SeatCredentialSlack:

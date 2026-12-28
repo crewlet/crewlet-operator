@@ -101,9 +101,9 @@ func TestSeatSandboxOptionalKeysValidation(t *testing.T) {
 				Env: []v1.SeatEnvVar{
 					{Name: envDatabaseURL, ValueFrom: seatFromSecret("ana-sandbox", "database")},
 					{
-						Name: gitlabToken,
+						Name: envJiraToken,
 						ValueFrom: v1.SeatCredentialSource{Provisioned: v1.ProvisionedCredential{
-							Vendor: v1.ProvisionedGitLab, Field: v1.ProvisionedToken,
+							Vendor: v1.ProvisionedAtlassian, Field: v1.ProvisionedToken,
 						}},
 					},
 				},
@@ -113,7 +113,7 @@ func TestSeatSandboxOptionalKeysValidation(t *testing.T) {
 	}
 	runCreateCases(t, seat, []createCase[*v1.Seat]{
 		{name: "a variable read from a Secret is accepted", mutate: sandbox(envDatabaseURL)},
-		{name: "a provisioned variable is accepted", mutate: sandbox(gitlabToken)},
+		{name: "a provisioned variable is accepted", mutate: sandbox(envJiraToken)},
 		{name: "a variable env does not hold is refused", mutate: sandbox("PROXY_URL"), want: msgOptionalSeatEnv},
 		{
 			name:   "an optional key with no env is refused",

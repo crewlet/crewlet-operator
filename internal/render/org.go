@@ -468,14 +468,6 @@ func (r *renderer) roleIntegrations(s *v1alpha1.Seat) roleIntegrationsDoc {
 			doc.GitHub.WebhookSecret = r.secret(app.CredentialsSecretRef.Name, v1alpha1.GitHubAppWebhookSecretKey)
 		}
 	}
-	if g := &in.GitLab; g.Enabled != nil {
-		doc.GitLab = &roleGitLabDoc{
-			Enabled:      *g.Enabled,
-			AccessLevel:  gitLabAccessLevel(g.AccessLevel),
-			MemberRoleID: g.MemberRoleID,
-			Projects:     g.Projects,
-		}
-	}
 	if j := &in.Jira; j.Enabled != nil {
 		doc.Jira = &roleJiraDoc{Enabled: *j.Enabled, ProjectRole: j.ProjectRole, Projects: j.Projects}
 	}

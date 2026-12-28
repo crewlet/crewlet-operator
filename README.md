@@ -101,7 +101,7 @@ flowchart LR
     E["<b>Crewlet engine</b><br/><i>one per Company</i>"]
     E -->|"each agent seat's executor,<br/>its harness's own run"| D["<b>A box on the engine pod</b><br/><i>that holds the seat</i>"]
     D -->|"/mcp/, the seat's tools,<br/>and /otlp/, its traces,<br/>on the pod's loopback"| E
-    V["<b>Slack, GitHub, GitLab, …</b>"] -->|"/webhooks/ on the public listener"| E
+    V["<b>Slack, GitHub, Jira, …</b>"] -->|"/webhooks/ on the public listener"| E
 ```
 
 - **The runtime reconciler makes the engine exist.** From the `Company` and the

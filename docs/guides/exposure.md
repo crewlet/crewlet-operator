@@ -21,7 +21,7 @@ the network policy around each engine. The objects involved are described in
 
 ```mermaid
 flowchart LR
-    V["<b>Vendors</b><br/><i>Slack, GitHub, GitLab, …</i>"] -->|"/webhooks/"| GW
+    V["<b>Vendors</b><br/><i>Slack, GitHub, Jira, …</i>"] -->|"/webhooks/"| GW
     GW["<b>Gateway or Ingress</b><br/><i>or your own forwarder</i>"]
     IN["<b>The operator, API consumers</b><br/><i>in the cluster, or an internal route</i>"]
     subgraph pod["The engine's data pod"]

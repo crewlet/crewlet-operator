@@ -237,6 +237,21 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 				v1alpha1.ReasonReferenceNotAllowed}},
 		},
 		{
+			// The engine knows the product's module by that connection alone,
+			// and would take one of the same name in another module.
+			name: "a module's product rests on a connection to another module",
+			mutate: func(in *Input) {
+				const other = "orders"
+				for name, module := range map[string]v1alpha1.ModuleIntegration{
+					other:  {Name: other},
+					"rota": {Name: connectionPager, Product: "pager_rota", Base: other},
+				} {
+					in.Integrations = append(in.Integrations, v1alpha1.Integration{Name: name, Spec: v1alpha1.IntegrationSpec{Module: module}})
+				}
+			},
+			want: []refusal{{KindIntegration, "rota", "spec.module.base", v1alpha1.ReasonConflict}},
+		},
+		{
 			name: "a seat's own setting at a module names a variable of the engine",
 			mutate: func(in *Input) {
 				seat(in, seatAna).Spec.Integrations.Modules = []v1alpha1.ModuleSeatIntegration{{
@@ -424,17 +439,6 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 				{KindSeat, seatJane, "spec.contact." + contactAtlassian, v1alpha1.ReasonConflict},
 			},
 		},
-		{
-			name: "two seats claim one GitLab username, in another case",
-			mutate: func(in *Input) {
-				seat(in, seatJane).Spec.Contact.GitLabUsername = janeAccount
-				seat(in, seatAna).Spec.Contact.GitLabUsername = "Jane.Founder"
-			},
-			want: []refusal{
-				{KindSeat, seatAna, "spec.contact.gitlabUsername", v1alpha1.ReasonConflict},
-				{KindSeat, seatJane, "spec.contact.gitlabUsername", v1alpha1.ReasonConflict},
-			},
-		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			in := companyCaseNamed(t, sampleCompany).input(t)
@@ -493,21 +497,8 @@ type reportedFinding struct{ kind, name, field, reason string }
 func reportedCases() []reportedCase {
 	return []reportedCase{
 		{
-			// Nothing mints the value until the vendor's Integration
-			// provisions: the seat's executor runs without it.
-			name: "a seat names a provisioned credential and its vendor's integration does not provision", fn: fnSeatCredential,
-			input: sampleCompany,
-			mutate: func(in *Input) {
-				integration(in, sampleGitLab).Spec.Provisioning = v1alpha1.IntegrationProvisioningExternal
-				integration(in, sampleGitLab).Spec.GitLab.EngineProvisioning = v1alpha1.GitLabEngineProvisioning{}
-				seat(in, seatAna).Spec.Sandbox.Env = []v1alpha1.SeatEnvVar{{Name: envGitLabToken,
-					ValueFrom: v1alpha1.SeatCredentialSource{Provisioned: provisionedGitLab}}}
-			},
-			want:   []reportedFinding{{KindSeat, seatAna, "spec.sandbox.env[0].valueFrom", v1alpha1.ReasonNoProvisioner}},
-			writes: "GITLAB_TOKEN: ${GITLAB_TOKEN_ANA}",
-		},
-		{
-			// Another vendor's provisioning mints nothing for GitLab.
+			// Nothing mints the value until the company has the vendor's
+			// Integration: the seat's executor runs without it.
 			name: "a seat names a provisioned credential of a vendor the company has no integration of", fn: fnSeatCredential,
 			input: sampleCompany,
 			mutate: func(in *Input) {

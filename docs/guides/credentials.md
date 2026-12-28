@@ -187,26 +187,24 @@ its value. A box holds the sign-in it started with, so rotating the
 provider's key reaches a running box only when its next run starts.
 
 A seat that signs Claude Code in itself, with `CLAUDE_CODE_OAUTH_TOKEN`,
-`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or a `CLAUDE_CODE_USE_*` toggle
-in `spec.sandbox.env` or a setup step's `env`, gets none of the provider's
-sign-in, its token, its key or a sign-in in its `env`: its own is what the
-run uses, as Claude Code ranks its sign-ins by name and a provider's key
-beside a seat's plan token would win. The rest of the provider's `env`, a
-gateway's address among it, still reaches the run, so a seat meant to bypass
-the gateway sets `ANTHROPIC_BASE_URL` itself. What the
-seat declares decides it, with any harness, not what its Secrets hold: a run
-signs in only at the address that sign-in was configured with. So a run that
-goes without the seat's own sign-in, or without the address the seat sets
-beside it, starts signed in to no model, the provider's sign-in and login both
-kept out of its box, and the engine logs the variables
-(`sandbox_run_not_signed_in`). A run goes without a value that is empty,
-whether or not `optionalKeys` lists its key, one whose Secret or key is missing
-under a key `optionalKeys` lists, and a provisioned one while no Integration of
-the company has `provisioning: Engine`. A sign-in `optionalKeys` lists gives way
-to the provider's instead, at the provider's address, unless the seat sets the
-address it is for. Every other variable of the
-provider's `env` is added beneath the seat's variables, so a seat variable of
-the same name wins.
+`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or a `CLAUDE_CODE_USE_*` toggle in
+`spec.sandbox.env` or a setup step's `env`, gets none of the provider's sign-in,
+its token, its key or a sign-in in its `env`: its own is what the run uses, as
+Claude Code ranks its sign-ins by name and a provider's key beside a seat's plan
+token would win. The rest of the provider's `env`, a gateway's address among it,
+still reaches the run, so a seat meant to bypass the gateway sets
+`ANTHROPIC_BASE_URL` itself. What the seat declares decides it, with any
+harness, not what its Secrets hold: a run signs in only at the address that
+sign-in was configured with. So a run that goes without the seat's own sign-in,
+or without the address the seat sets beside it, starts signed in to no model,
+the provider's sign-in and login both kept out of its box, and the engine logs
+the variables (`sandbox_run_not_signed_in`). A run goes without a value that is
+empty, whether or not `optionalKeys` lists its key, one whose Secret or key is
+missing under a key `optionalKeys` lists, and a provisioned one while the
+company has no Integration of the vendor. A sign-in `optionalKeys` lists gives
+way to the provider's instead, at the provider's address, unless the seat sets
+the address it is for. Every other variable of the provider's `env` is added
+beneath the seat's variables, so a seat variable of the same name wins.
 
 Hermes, Pi and OpenCode take a key per model provider, so there a seat's key
 stands in place of its provider's for that model provider alone. The
@@ -290,13 +288,13 @@ spec:
 
 ### The other integrations
 
-GitLab's signing token and read token, Jira's and Confluence's administrator
-tokens and webhook secrets, Google Cloud's federation key and sign-in client
-secret, AdMob's and AdSense's OAuth client secret (one Secret key may serve
-every Google sign-in), each Apple Ads API user's private key, Meta Ads' app
-secret and system user tokens, and the administrator credentials the engine
-creates the seats' accounts with are each a `SecretKeyReference` of the vendor's
-`Integration`; [Connecting integrations](integrations.md) shows every one.
+Jira's and Confluence's administrator tokens and webhook secrets, Google Cloud's
+federation key and sign-in client secret, AdMob's and AdSense's OAuth client
+secret (one Secret key may serve every Google sign-in), each Apple Ads API
+user's private key, Meta Ads' app secret and system user tokens, and the
+administrator credentials the engine creates the seats' accounts with are each a
+`SecretKeyReference` of the vendor's `Integration`; [Connecting
+integrations](integrations.md) shows every one.
 
 A [module's](integrations.md#modules) credentials are `secretKeyRef` settings,
 the company's on its `Integration` and an agent's own on its Seat, under
@@ -306,17 +304,16 @@ that worked, and the Seat's `SignedIn` condition gives the reason.
 
 ### Credentials the engine provisions
 
-Under an `Integration` with `provisioning: Engine`, the engine creates the
-account of each agent seat that is on the vendor and mints its credential
-itself, into its own secret store, under a name it gives it for the seat. At AWS
-the engine seals nothing: it issues the seat's session at use and writes it to
-the seat's box itself, so no Seat names an AWS value. No Secret holds that
-value, and the engine hands it to the vendor's tool server itself, so the Seat
-names none of that vendor's. The credentials an integration's own CLIs read in
-the box (GitLab's token, GitHub's app token) are not named: the engine puts them
-in an agent's box itself while the seat is on, and a provisioned line under the
-same name is ignored for it and reported as an advisory ([An agent's own
-integration
+Under an `Integration` of Google Cloud, AWS or an Atlassian organization, the
+engine creates the account of each agent seat that is on the vendor and mints
+its credential itself, into its own secret store, under a name it gives it for
+the seat. At AWS the engine seals nothing: it issues the seat's session at use
+and writes it to the seat's box itself, so no Seat names an AWS value. No Secret
+holds that value, and the engine hands it to the vendor's tool server itself, so
+the Seat names none of that vendor's. The credentials an integration's own CLIs
+read in the box (GitHub's app token) are not named: the engine puts them in an
+agent's box itself while the seat is on, and a provisioned line under the same
+name is ignored for it and reported as an advisory ([An agent's own integration
 credentials](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#an-agents-own-integration-credentials)).
 A seat's executor runs, which get no tool server's environment, name any other
 one in `spec.sandbox.env` as **provisioned**:
@@ -639,7 +636,7 @@ onto the new keyring
 | `RuntimeReady=False OperateCredentialInvalid` | A supplied `<company>-operate` lacks its credential, holds one the operate routes should not be guarded by, or holds an API token; the message says which. |
 | `Integration` `Healthy=False CheckFailed` | The engine reached the vendor and the credential did not work; the message carries the vendor's answer. |
 | `ResolvedRefs=False SecretValueEmpty` | A Secret key the object gives a tool server or a seat's executor run holds an empty value, under a key no `optionalKeys` lists: the object is applied, and the engine does not start the server, or starts each run without the value, until the key holds a value. The message names the Secret, the key, the variable, and the `optionalKeys` that could list it where Crewlet offers one: never for a Seat's or a Unit's value for a tool server, the identity the seat's instance acts as. The Company's own setup steps say it in `SecretsSynced`. |
-| `Seat` `ResolvedRefs=False NoProvisioner` | The Seat names a provisioned credential, and no Integration of its company has `provisioning: Engine` to create it. The seat is applied; until one does, the engine starts none of its tool servers that take the value, unless the MCPServer's `optionalKeys` lets them go without it, and its executor runs and its chat app run without it. |
+| `Seat` `ResolvedRefs=False NoProvisioner` | The Seat names a provisioned credential, and its company has no Integration of the vendor to create it. The seat is applied; until it has, the engine starts none of its tool servers that take the value, unless the MCPServer's `optionalKeys` lets them go without it, and its executor runs and its chat app run without it. |
 
 [Troubleshooting](troubleshooting.md) lists every condition.
 
