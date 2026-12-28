@@ -1503,7 +1503,20 @@ spec:
           - {name: token, secretKeyRef: {name: ana-pager, key: token}}
 ```
 
-The module decides which settings, levels and scopes there are. The engine's
+Some modules have permissions in place of levels, each held for reading or for
+writing. The Seat lists those the agent has, and one that is not listed is No
+access:
+
+```yaml
+      - connection: hub
+        enabled: true
+        permissions:
+          - {name: contents, level: Write}
+          - {name: issues, level: Read}
+        scope: [acme/web]
+```
+
+The module decides which settings, levels, permissions and scopes there are. The engine's
 dry run refuses an answer that doesn't fit, and the object that gives it says
 so. Each setting is answered by one of `text`, `toggle`, `list`, `seatRef` (one
 of the company's agents) or `secretKeyRef`.

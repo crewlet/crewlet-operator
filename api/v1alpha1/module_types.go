@@ -126,6 +126,32 @@ type ModuleIntegration struct {
 	ApproverRefs []LocalObjectReference `json:"approverRefs,omitempty"`
 }
 
+// ModulePermissionLevel is how much of one of an app's permissions a seat
+// holds: Crewlet's `read` and `write`, which the dashboard calls Read-only and
+// Read and write.
+// +kubebuilder:validation:Enum=Read;Write
+type ModulePermissionLevel string
+
+// The levels of a permission.
+const (
+	ModulePermissionRead  ModulePermissionLevel = "Read"
+	ModulePermissionWrite ModulePermissionLevel = "Write"
+)
+
+// ModulePermission is one of an app's permissions, as a seat holds it.
+type ModulePermission struct {
+	// name is the permission's name, as the module has it, such as contents.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=40
+	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`
+	Name string `json:"name,omitempty"`
+
+	// level is how much of it the seat holds. Write includes reading.
+	// +required
+	Level ModulePermissionLevel `json:"level,omitempty"`
+}
+
 // ModuleSeatIntegration is one agent's part in a connected module.
 type ModuleSeatIntegration struct {
 	// connection is the connection's name: the Integration's
@@ -146,6 +172,15 @@ type ModuleSeatIntegration struct {
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=200
 	Level string `json:"level,omitempty"`
+
+	// permissions are what the agent holds one by one, where the module has
+	// permissions in place of levels. One that is not listed is No access.
+	// +optional
+	// +listType=map
+	// +listMapKey=name
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=40
+	Permissions []ModulePermission `json:"permissions,omitempty"`
 
 	// scope is what the agent is narrowed to, where the module has a scope,
 	// such as the projects it may work on. Unset is what the module says an

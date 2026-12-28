@@ -4467,6 +4467,43 @@ _Appears in:_
 | `approverRefs` _[LocalObjectReference](#localobjectreference) array_ | approverRefs name the Human Seats asked first about a call the module<br />holds for an administrator's yes. Only an administrator answers one;<br />unset asks every administrator. Crewlet's `approvers`. |  | MaxItems: 32 <br />Optional: \{\} <br /> |
 
 
+#### ModulePermission
+
+
+
+ModulePermission is one of an app's permissions, as a seat holds it.
+
+
+
+_Appears in:_
+- [ModuleSeatIntegration](#moduleseatintegration)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `name` _string_ | name is the permission's name, as the module has it, such as contents. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Required: \{\} <br /> |
+| `level` _[ModulePermissionLevel](#modulepermissionlevel)_ | level is how much of it the seat holds. Write includes reading. |  | Enum: [Read Write] <br />Required: \{\} <br /> |
+
+
+#### ModulePermissionLevel
+
+_Underlying type:_ _string_
+
+ModulePermissionLevel is how much of one of an app's permissions a seat
+holds: Crewlet's `read` and `write`, which the dashboard calls Read-only and
+Read and write.
+
+_Validation:_
+- Enum: [Read Write]
+
+_Appears in:_
+- [ModulePermission](#modulepermission)
+
+| Field | Description |
+| --- | --- |
+| `Read` |  |
+| `Write` |  |
+
+
 #### ModuleSeatIntegration
 
 
@@ -4483,6 +4520,7 @@ _Appears in:_
 | `connection` _string_ | connection is the connection's name: the Integration's<br />module.connection, or its module.name where it gives none. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Required: \{\} <br /> |
 | `enabled` _boolean_ | enabled turns the agent on or off there. |  | Required: \{\} <br /> |
 | `level` _string_ | level is what the agent may do there: one of the levels the module<br />has. Unset is the module's first, which is the least. |  | MaxLength: 200 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `permissions` _[ModulePermission](#modulepermission) array_ | permissions are what the agent holds one by one, where the module has<br />permissions in place of levels. One that is not listed is No access. |  | MaxItems: 40 <br />MinItems: 1 <br />Optional: \{\} <br /> |
 | `scope` _string array_ | scope is what the agent is narrowed to, where the module has a scope,<br />such as the projects it may work on. Unset is what the module says an<br />agent without one reaches. |  | MaxItems: 500 <br />items:MaxLength: 256 <br />items:MinLength: 1 <br />Optional: \{\} <br /> |
 | `settings` _[ModuleSetting](#modulesetting) array_ | settings answer what the module asks about each agent. A secretKeyRef<br />here is the agent's own credential: it is never in the company<br />document. The operator hands it to the engine, which checks at the app<br />whose it is before it keeps it, and the Seat says what the engine<br />answered. |  | MaxItems: 64 <br />Optional: \{\} <br /> |
 
