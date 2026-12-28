@@ -165,17 +165,23 @@ func TestSecretRefsCoverEveryRenderedReference(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(doc.Refs) < 10 {
-		t.Fatalf("the samples render %d Secret references; the test needs them to reference Secrets in many places", len(doc.Refs))
-	}
 	indexed := make([]secretref.Key, 0, len(objects))
 	for _, obj := range objects {
 		indexed = append(indexed, secretRefsOf(obj)...)
 	}
+	var keys, whole int
 	for _, k := range doc.Refs {
-		if !slices.ContainsFunc(indexed, func(ref secretref.Key) bool { return references(ref, k) }) {
+		switch i := slices.IndexFunc(indexed, func(ref secretref.Key) bool { return references(ref, k) }); {
+		case i < 0:
 			t.Errorf("the document references %s, which no object's spec is indexed by", k)
+		case indexed[i].Key == "":
+			whole++
+		default:
+			keys++
 		}
+	}
+	if keys == 0 || whole == 0 {
+		t.Errorf("the samples reference %d keys and %d whole Secrets; the test needs both", keys, whole)
 	}
 }
 
