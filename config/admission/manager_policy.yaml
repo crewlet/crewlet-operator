@@ -151,18 +151,24 @@ spec:
       the operator budgets disruptions only of a company's seat pods: a selector of
       app.kubernetes.io/name=crewlet, app.kubernetes.io/component=seats and crewlet.ai/company
   # A policy selects a company's data pods, its seat pods, its preflight
-  # pods or its backup pods, or the box pods, by labels alone.
+  # pods or its backup pods, or the box pods, by labels alone; of the box
+  # pods, those Ask Crewlet answers in, or all the others.
   - expression: >-
       request.resource.resource != 'networkpolicies' || request.operation == 'DELETE' ||
       (object.spec.podSelector.?matchExpressions.orValue([]).size() == 0 &&
       ((variables.podSelector[?'app.kubernetes.io/name'].orValue('') == 'crewlet' &&
       variables.podSelector[?'app.kubernetes.io/component'].orValue('') in ['data', 'seats', 'preflight', 'backup'] &&
       variables.podSelector[?'crewlet.ai/company'].orValue('') != '') ||
-      variables.podSelector == {'app.kubernetes.io/managed-by': 'crewlet', 'app.kubernetes.io/component': 'box'}))
+      variables.podSelector == {'app.kubernetes.io/managed-by': 'crewlet', 'app.kubernetes.io/component': 'box',
+      'crewlet.ai/box-for': 'question'})) ||
+      (variables.podSelector == {'app.kubernetes.io/managed-by': 'crewlet', 'app.kubernetes.io/component': 'box'} &&
+      object.spec.podSelector.?matchExpressions.orValue([]).all(e,
+      e.key == 'crewlet.ai/box-for' && e.operator == 'NotIn' && e.values == ['question']))
     message: >-
       the operator's NetworkPolicies select only a company's engine or backup pods: a podSelector of
       app.kubernetes.io/name=crewlet, app.kubernetes.io/component data, seats, preflight or backup and crewlet.ai/company;
-      or the box pods: app.kubernetes.io/managed-by=crewlet and app.kubernetes.io/component=box
+      or the box pods: app.kubernetes.io/managed-by=crewlet and app.kubernetes.io/component=box, all but those whose
+      crewlet.ai/box-for is question, or those alone
   # The box pods' quota counts the pods with a deadline alone, which every
   # box pod has and no engine pod does, so it binds nothing else of the
   # namespace (ADR-0016); the homes' quota counts one StorageClass's claims

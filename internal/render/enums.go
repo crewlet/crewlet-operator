@@ -369,8 +369,7 @@ func seatCredentialKind(k v1alpha1.SeatCredentialKind) string {
 }
 
 // The level names AWS's, Google Analytics', Google Ads', Search Console's, Google Play's, AdMob's, AdSense's,
-// App Store Connect's, Apple Ads' and Meta Ads' seats share in Crewlet, and read
-// is also how GitHub's API spells an app permission's level.
+// Apple Ads' and Meta Ads' seats share in Crewlet, and read is also how GitHub's API spells an app permission's level.
 const (
 	levelRead       = "read"
 	levelOperate    = "operate"
@@ -461,20 +460,6 @@ func adSenseLevel(l v1alpha1.AdSenseLevel) string {
 	case v1alpha1.AdSenseLevelOperate:
 		return levelOperate
 	case v1alpha1.AdSenseLevelAdminister:
-		return levelAdminister
-	}
-	return ""
-}
-
-// appStoreConnectLevel maps onto a seat's App Store Connect level. Unset maps
-// to nothing, which Crewlet reads as read.
-func appStoreConnectLevel(l v1alpha1.AppStoreConnectLevel) string {
-	switch l {
-	case v1alpha1.AppStoreConnectLevelRead:
-		return levelRead
-	case v1alpha1.AppStoreConnectLevelOperate:
-		return levelOperate
-	case v1alpha1.AppStoreConnectLevelAdminister:
 		return levelAdminister
 	}
 	return ""
