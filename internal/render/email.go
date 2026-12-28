@@ -40,13 +40,17 @@ func RunsMail(class *v1alpha1.EngineClass, engine string) bool {
 	return OffersEmail(class) && EngineReads(engine, KeyEmail)
 }
 
+// roleSeats is the role of an engine pod that runs seats, the one a seat pod
+// has too.
+const roleSeats = "seats"
+
 // dataRoles are the roles of a data pod: every one its engine can have without
 // a cache for Gitlet, and mail where its class offers email.
 func dataRoles(class *v1alpha1.EngineClass, engine string) []string {
 	if RunsMail(class, engine) {
-		return []string{"data", "ingress", "mail", "seats", "workers"}
+		return []string{"data", "ingress", "mail", roleSeats, "workers"}
 	}
-	return []string{"data", "ingress", "seats", "workers"}
+	return []string{"data", "ingress", roleSeats, "workers"}
 }
 
 // mailOf is the mail block of a data pod that is a mail server, nil for one that

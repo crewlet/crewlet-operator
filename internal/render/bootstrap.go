@@ -1138,7 +1138,7 @@ func SeatPodBootstrap(in *SeatPodInput) (*BootstrapDocument, error) {
 	doc := bootstrapDoc{
 		Node: nodeDoc{
 			ID:            "${" + EnvNodeID + "}",
-			Roles:         []string{"seats"},
+			Roles:         []string{roleSeats},
 			Labels:        labels,
 			MaxConcurrent: in.Pool.MaxConcurrentTurns,
 			ManagedBy:     fileWriter,

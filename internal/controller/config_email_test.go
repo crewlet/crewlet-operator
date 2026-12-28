@@ -173,7 +173,7 @@ func TestEmailOnIsSaidOfACompanyWithEmailAlone(t *testing.T) {
 		{"an engine without email", func(company *crewletaiv1alpha1.Company, _ *crewletaiv1alpha1.EngineClass) {
 			company.Status.Engine.Image = "ghcr.io/crewlet/crewlet:v1.1.0"
 		}, ""},
-		{"suspended", func(company *crewletaiv1alpha1.Company, _ *crewletaiv1alpha1.EngineClass) {
+		{"a suspended company", func(company *crewletaiv1alpha1.Company, _ *crewletaiv1alpha1.EngineClass) {
 			company.Spec.Suspend = new(true)
 		}, crewletaiv1alpha1.ReasonSuspended},
 	} {

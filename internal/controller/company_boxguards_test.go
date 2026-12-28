@@ -343,6 +343,8 @@ var _ = Describe("A Company's box pods", func() {
 	})
 
 	Context("in a class that offers email", func() {
+		// balancerAddress is the one the load balancer is given.
+		const balancerAddress = "203.0.113.25"
 		// offering is a class with box pods and email, whose engine has it.
 		offering := func(class *crewletaiv1alpha1.EngineClass) {
 			class.Spec.Engine.Image = emailEngine
@@ -407,10 +409,10 @@ var _ = Describe("A Company's box pods", func() {
 
 			Expect(exposedOf(got)).To(HaveValue(And(HaveField("Status", metav1.ConditionFalse),
 				HaveField("Reason", crewletaiv1alpha1.ReasonEmailAddressPending))))
-			service.Status.LoadBalancer.Ingress = []corev1.LoadBalancerIngress{{IP: "203.0.113.25"}}
+			service.Status.LoadBalancer.Ingress = []corev1.LoadBalancerIngress{{IP: balancerAddress}}
 			Expect(k8sClient.Status().Update(ctx, service)).To(Succeed())
 			got = reconciled(got)
-			Expect(got.Status.Email.Addresses).To(Equal([]string{"203.0.113.25"}))
+			Expect(got.Status.Email.Addresses).To(Equal([]string{balancerAddress}))
 			Expect(exposedOf(got)).To(HaveValue(HaveField("Reason", crewletaiv1alpha1.ReasonEmailAddressAssigned)))
 
 			before := standing(got)
@@ -420,7 +422,7 @@ var _ = Describe("A Company's box pods", func() {
 				got = reconciled(got)
 				Expect(got.Status.ObservedGeneration).To(Equal(got.Generation))
 				Expect(standing(got)).To(Equal(before), "email turned on: %t", on)
-				Expect(got.Status.Email.Addresses).To(Equal([]string{"203.0.113.25"}))
+				Expect(got.Status.Email.Addresses).To(Equal([]string{balancerAddress}))
 			}
 		})
 
@@ -431,7 +433,7 @@ var _ = Describe("A Company's box pods", func() {
 			got := reconciled(company(class.Name))
 			service, err := mailService(got)
 			Expect(err).NotTo(HaveOccurred())
-			service.Status.LoadBalancer.Ingress = []corev1.LoadBalancerIngress{{IP: "203.0.113.25"}}
+			service.Status.LoadBalancer.Ingress = []corev1.LoadBalancerIngress{{IP: balancerAddress}}
 			Expect(k8sClient.Status().Update(ctx, service)).To(Succeed())
 			got = reconciled(got)
 
@@ -441,7 +443,7 @@ var _ = Describe("A Company's box pods", func() {
 			Expect(exposedOf(got)).To(HaveValue(And(HaveField("Status", metav1.ConditionFalse),
 				HaveField("Reason", crewletaiv1alpha1.ReasonEmailServiceRefused),
 				HaveField("Message", ContainSubstring("may not change once set")))))
-			Expect(got.Status.Email.Addresses).To(Equal([]string{"203.0.113.25"}))
+			Expect(got.Status.Email.Addresses).To(Equal([]string{balancerAddress}))
 			kept, err := mailService(got)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(kept.UID).To(Equal(service.UID))

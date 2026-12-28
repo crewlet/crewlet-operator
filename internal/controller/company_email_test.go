@@ -29,7 +29,7 @@ func emailOfNimbus(enabled bool) crewletaiv1alpha1.CompanyEmail {
 		PostmasterRef: crewletaiv1alpha1.LocalObjectReference{Name: "support"},
 		Checks: crewletaiv1alpha1.EmailChecks{
 			Model:       crewletaiv1alpha1.LLMProviderReference{Name: "strong"},
-			SecondModel: crewletaiv1alpha1.LLMProviderReference{Name: "other"},
+			SecondModel: crewletaiv1alpha1.LLMProviderReference{Name: "second"},
 		},
 	}
 }
@@ -44,7 +44,7 @@ func emailOfNimbus(enabled bool) crewletaiv1alpha1.CompanyEmail {
 func TestTurningEmailOnRestartsNoPod(t *testing.T) {
 	t.Parallel()
 	class := meshClass(crewletaiv1alpha1.SeatPoolsForbidden, nil)
-	class.Spec.Email = &crewletaiv1alpha1.EmailSettings{TrustedProxies: []string{"10.0.0.0/8"}}
+	class.Spec.Email = &crewletaiv1alpha1.EmailSettings{TrustedProxies: []string{"192.0.2.0/24"}}
 	pod := func(email crewletaiv1alpha1.CompanyEmail) (file, template []byte) {
 		company := &crewletaiv1alpha1.Company{Namespace: testTenant, Name: companyName}
 		company.Spec.Email = email
@@ -106,8 +106,8 @@ func TestAMailServersPortsAreLeftOutOfAMeshsCapture(t *testing.T) {
 		{name: "a mail server", image: emailEngine, offered: true, in: "2525", out: "25"},
 		{
 			name: "a mail server that seat pods join, in a class with ports of its own", image: emailEngine, offered: true,
-			policy: crewletaiv1alpha1.SeatPoolsAllowed, in: "7422,2525", out: "443,25",
-			ownPorts: map[string]string{istioExcludeOutboundPorts: "443", linkerdSkipOutboundPorts: "443"},
+			policy: crewletaiv1alpha1.SeatPoolsAllowed, in: "7422,2525", out: "6380,25",
+			ownPorts: map[string]string{istioExcludeOutboundPorts: "6380", linkerdSkipOutboundPorts: "6380"},
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -149,7 +149,7 @@ func TestAnAgentsPodReachesNoPort25(t *testing.T) {
 	t.Parallel()
 	company := &crewletaiv1alpha1.Company{Namespace: testTenant, Name: companyName}
 	class := &crewletaiv1alpha1.EngineClass{}
-	class.Spec.NetworkPolicy.Egress.ExceptCIDRs = []string{"10.0.0.0/8", "fd00::/8"}
+	class.Spec.NetworkPolicy.Egress.ExceptCIDRs = []string{clusterCIDR, "fd00::/8"}
 	class.Spec.BoxPods.Egress.To = []crewletaiv1alpha1.NetworkPolicyPeer{{PodSelector: &metav1.LabelSelector{}}}
 
 	const everything = 0

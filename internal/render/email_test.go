@@ -158,10 +158,10 @@ func TestADataPodIsAMailServerOnlyWhereItsClassOffersEmail(t *testing.T) {
 		} `json:"node"`
 		Mail *mailDoc `json:"mail"`
 	}
-	render := func(t *testing.T, offer *v1alpha1.EmailSettings, engine string) file {
+	render := func(t *testing.T, offer *v1alpha1.EmailSettings, image string) file {
 		t.Helper()
 		in := bootstrapCases()[0].input(t)
-		in.Class.Spec.Email, in.Engine = offer, engine
+		in.Class.Spec.Email, in.Engine = offer, image
 		doc, err := Bootstrap(in)
 		if err != nil {
 			t.Fatal(err)

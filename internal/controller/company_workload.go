@@ -488,7 +488,7 @@ func (r *CompanyReconciler) applyServiceAccount(
 // reach it to apply the first one. The seat pods join the data pods' leaf listener by the
 // same names, which is why <c>-data also names the leaf port while the class
 // opens it: a seat pod that starts while a data pod is not ready yet waits
-// for it rather than failing to resolve it.
+// for it rather than failing to resolve it. <c>-mail is reconcileMail's.
 func (r *CompanyReconciler) applyServices(ctx context.Context, c *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) error {
 	port := corev1ac.ServicePort().
 		WithName(portName).
@@ -533,7 +533,10 @@ func (r *CompanyReconciler) applyServices(ctx context.Context, c *crewletaiv1alp
 			WithPublishNotReadyAddresses(true).
 			WithSelector(selectorFor(c, componentData)).
 			WithPorts(ports...))
-	return r.apply(ctx, c, serviceGVK, dataServiceName(c), data)
+	if err := r.apply(ctx, c, serviceGVK, dataServiceName(c), data); err != nil {
+		return err
+	}
+	return r.reconcileMail(ctx, c, class)
 }
 
 // applyStatefulSet writes the data StatefulSet and returns it as the API
