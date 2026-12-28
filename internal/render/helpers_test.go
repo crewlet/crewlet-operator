@@ -93,6 +93,14 @@ const caseMetaAds = "meta-ads"
 // approver.
 const secondApproverAt = "approvers[1]"
 
+// The keys of a growth block's approvers, a seat's level and an OAuth client's
+// ID.
+const (
+	keyApprovers     = "approvers"
+	keyLevel         = "level"
+	keyOAuthClientID = "client_id"
+)
+
 // openRouter names the Secret, and the key in it, that hold an OpenRouter
 // key.
 const openRouter = "openrouter"
@@ -219,4 +227,48 @@ func golden(t *testing.T, file string, got []byte) {
 	if !bytes.Equal(got, want) {
 		t.Errorf("the render differs from %s; if the change is intended, run go test ./internal/render -update and review the diff.\n--- got\n%s", file, got)
 	}
+}
+
+// The keys of a growth block in the company document.
+const (
+	keyEnabled    = "enabled"
+	keyProperties = "properties"
+)
+
+// growthApproverSays is what the engine says of a growth product's approver
+// that is no person's seat.
+const growthApproverSays = "is not a person's seat"
+
+// sampleGoogleCloud names the Google Cloud Integration withGoogleCloud adds,
+// and the Secret its federation key is in.
+const sampleGoogleCloud = "nimbus-cloud"
+
+// withGoogleCloud connects the sample company to Google Cloud, whose identity
+// a Google product signs in through.
+func withGoogleCloud(in *Input) {
+	in.Integrations = append(in.Integrations, v1alpha1.Integration{
+		Namespace: testNamespace,
+		Name:      sampleGoogleCloud,
+		Spec: v1alpha1.IntegrationSpec{
+			CompanyRef: v1alpha1.CompanyReference{Name: sampleCompany},
+			GoogleCloud: v1alpha1.GoogleCloudIntegration{
+				IdentityProject:        "nimbus-crewlet-id",
+				FederationKeySecretRef: v1alpha1.SecretKeyReference{Name: sampleGoogleCloud, Key: "federationKey"},
+			},
+		},
+	})
+}
+
+// renderTree is the document in renders, decoded.
+func renderTree(t *testing.T, in *Input) map[string]any {
+	t.Helper()
+	doc, err := Company(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tree map[string]any
+	if err := yaml.Unmarshal(doc.YAML, &tree); err != nil {
+		t.Fatal(err)
+	}
+	return tree
 }

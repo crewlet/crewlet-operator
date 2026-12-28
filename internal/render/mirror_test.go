@@ -1059,51 +1059,21 @@ const (
 	// one field, ACCESS_TOKEN, a tool server reads. The shapes the API's patterns
 	// copy are compiled at first use there, their patterns unchanged.
 	googleCloudRead = "v0.1.1-0.20261104035040-992ae3f94420"
-	// googleAnalyticsRead is crewlet's Google Analytics 4 integration, read on
-	// crewlet's main at a9860da817, the merge that lands it
-	// (crewlet/crewlet#1802) with AdMob and Meta Ads: each agent seat
-	// reaches the company's properties as its own Google growth identity, at one
-	// of three levels. Google Analytics joins the lanes, and a seat on at it
-	// names a property, as every growth lane's does.
-	googleAnalyticsRead = "v0.1.1-0.20261122121850-a9860da8174f"
-	// adMobRead is crewlet's AdMob integration, read on crewlet's main at the
-	// same merge, which lands it (crewlet/crewlet#1873): every agent seat reaches
-	// the company's publisher accounts through the one grant a person signs in
-	// with, as the company's own OAuth client, at one of three levels. AdMob
-	// joins the lanes, and a seat on at it names an account, as every growth
-	// lane's does.
-	adMobRead = googleAnalyticsRead
-	// adSenseRead is crewlet's AdSense integration, read on crewlet's main at
-	// 839759fe42, the merge that lands it (crewlet/crewlet#1894) with Google
-	// Ads, Search Console and Google Play: a lane of its own, and AdMob's
-	// publisher ID shape and check shared with it.
-	adSenseRead = "v0.1.1-0.20261122154439-839759fe422c"
-	// googleAdsRead is crewlet's Google Ads integration, read on crewlet's main
-	// at 839759fe42, the merge that lands it (crewlet/crewlet#1826) with Search
-	// Console, Google Play and AdSense: each agent seat reaches the company's
-	// accounts as its own Google growth identity, at one of three levels, its
-	// spend held to each account's caps. Google Ads joins the lanes, and a seat
-	// on at it names an account, as every growth lane's does.
-	googleAdsRead = "v0.1.1-0.20261122154439-839759fe422c"
-	// searchConsoleRead is crewlet's Search Console integration, read on
-	// crewlet's main at the same merge (crewlet/crewlet#1846): each agent seat
-	// reaches the company's properties as its own Google growth identity, at one
-	// of three levels. Search Console joins the lanes, and a seat on at it names
-	// a site, as every growth lane's does.
-	searchConsoleRead = googleAdsRead
+	// oauthClientRead is the engine at a9860da817 (crewlet/crewlet#1873), where
+	// a Google OAuth client's ID was read first.
+	oauthClientRead = "v0.1.1-0.20261122121850-a9860da8174f"
 	// googlePlayRead is crewlet's Google Play integration, read on crewlet's main
 	// at the same merge (crewlet/crewlet#1865): each agent seat reaches the
 	// company's apps as its own Google growth identity, at one of three levels.
 	// Google Play joins the lanes, and a seat on at it names an app, as every
 	// growth lane's does.
-	googlePlayRead = googleAdsRead
+	googlePlayRead = "v0.1.1-0.20261122154439-839759fe422c"
 	// googleSignInRead is crewlet/crewlet#2142's engine, read at the head of
 	// its branch (76e2d26583) before it merged: google_cloud names
 	// sign_in_client, the one OAuth client every Google sign-in is made as,
-	// which a product's own oauth overrides for that product. An enabled
-	// AdMob or AdSense block needs either client, no longer its own alone, so
-	// the two Integrations' oauth is optional and the Google Cloud
-	// Integration's signInClient maps onto sign_in_client.
+	// which a product's own oauth overrides for that product, so an
+	// Integration's oauth is optional and the Google Cloud Integration's
+	// signInClient maps onto sign_in_client.
 	googleSignInRead = "v0.1.1-0.20261125110529-76e2d265830e"
 	// orgLimitsGo is where the engine resolves what the limits on the way
 	// down to a seat hold each server to, and mcpLimitsGo where it refuses
@@ -1126,21 +1096,9 @@ const (
 	// that copies them as an Integration's provider and identity project.
 	googleCloudGo      = "internal/config/googlecloud.go"
 	integrationTypesGo = "api/v1alpha1/integration_types.go"
-	// googleAnalyticsGo is where the engine states the shape of a Google
-	// Analytics property ID and how many a block lists, googleAdsGo the same
-	// of a Google Ads customer ID, searchConsoleGo of a Search Console
-	// property, googlePlayGo of a Google Play app, developer account and
-	// reports bucket, growthGo the shared rules over a growth
-	// block's spending caps, growthMoneyGo the shapes of an amount and a
-	// currency, and growthClassGo the levels every growth lane's seat holds.
-	googleAnalyticsGo = "internal/config/googleanalytics.go"
-	// adMobGo is where the engine states the shapes of an AdMob publisher ID
-	// and of an OAuth client ID, how many accounts a block lists, and what an
-	// enabled block and its OAuth client need.
-	adMobGo = "internal/config/admob.go"
-	// adSenseGo states how many accounts an AdSense block lists and what an
-	// enabled block needs; its publisher ID shape and check are in adMobGo.
-	adSenseGo = "internal/config/adsense.go"
+	// googleSignInGo is where the engine states the shape of an OAuth client ID
+	// and what an OAuth client needs.
+	googleSignInGo = "internal/config/googlesignin.go"
 	// growthRead is crewlet's growth framework, read on crewlet's main at
 	// 23fac08c10: the levels every growth lane's seat holds.
 	growthRead    = "v0.1.1-0.20261121190018-23fac08c105f"
@@ -1148,8 +1106,8 @@ const (
 	growthClassGo = "internal/growth/class.go"
 	growthMoneyGo = "internal/growth/money.go"
 	// metaAdsRead is crewlet's Meta Ads integration, read on crewlet's main at
-	// a9860da817, the merge that lands it (crewlet/crewlet#1851) beside the
-	// Google Analytics and AdMob lanes: the meta_ads block and seat lane,
+	// a9860da817, the merge that lands it (crewlet/crewlet#1851): the meta_ads
+	// block and seat lane,
 	// whose agents must name ad accounts. It joins the lanes and no seat
 	// credential kind, since the engine makes every call. Its seat levels are
 	// every growth lane's, its spend caps the growth framework's, whose shapes
@@ -1248,10 +1206,12 @@ const (
 	// same change refuses a recognised remote server whose required header
 	// nothing sends, which the engine's dry run reports on the MCPServer
 	// (TestContractAccessRefusalsReachTheirObject).
-	orgKeyRead      = "v0.1.1-0.20261124222823-a3092c9f35da"
-	googleAdsGo     = "internal/config/googleads.go"
-	searchConsoleGo = "internal/config/searchconsole.go"
-	googlePlayGo    = "internal/config/googleplay.go"
+	orgKeyRead = "v0.1.1-0.20261124222823-a3092c9f35da"
+	// googlePlayGo is where the engine states the shape of a Google Play app,
+	// developer account and reports bucket, growthGo the shared rules over a
+	// growth block's spending caps, growthMoneyGo the shapes of an amount and a
+	// currency, and growthClassGo the levels every growth lane's seat holds.
+	googlePlayGo = "internal/config/googleplay.go"
 	// nativeLibRead is crewlet/crewlet#2970's engine, read at the head of its
 	// branch (e587563ecc), where the lock on the store's native library is the
 	// kernel's: freed however its holder ends, where a container killed while
@@ -1349,8 +1309,9 @@ const (
 	// noGitHubRead is where Lanes and SeatCredentialKinds lose GitHub, an
 	// installed module since, and seatFields the values of a seat's app.
 	noGitHubRead = "v0.1.1-0.20261228100811-da81003f9646"
-	// noAppleAdsRead is where Lanes loses Apple Ads, an installed module since.
-	noAppleAdsRead = "v0.1.1-0.20261228135913-41b634750647"
+	// noPublishersRead is where Lanes loses AdMob and AdSense, installed modules
+	// since.
+	noPublishersRead = "v0.1.1-0.20261228170924-2949d3cb3c19"
 	// fleetSettingsRead is crewlet/crewlet#3988's engine, where an administrator of
 	// a company sets the streams' copies and the event age for all its nodes. A boot
 	// reads both before it makes its streams, under the ceiling that those are made
@@ -5301,12 +5262,11 @@ var mirrored = []mirror{
 		file: "internal/seataccess/seataccess.go", name: "Lanes",
 		against: []string{renderCompanyGo, seatTypesGo},
 		decides: "a seat holds per-seat access on the lanes slack, jira, confluence, " +
-			"google_cloud, ssh, meta_ads, " +
-			"google_analytics, admob, adsense, google_ads and google_play, with search_console, " +
-			"Search Console's sibling lane; no Seat " +
+			"google_cloud, ssh, meta_ads " +
+			"and google_play; no Seat " +
 			"renders an ssh block, as v1alpha1 does not offer the SSH integration",
-		digest: "b765eafa8e0bde10168ac2bc292d37d3ad56fe2136e93dea5c5ae8dbd86f85ad",
-		read:   noAppleAdsRead,
+		digest: "a09e2a6251fcf6bf8d99f3c3c82e3c922bffff15eff73e28596e9d16553a9874",
+		read:   noPublishersRead,
 	},
 	{
 		file: toolBindingGo, name: "SeatCredentialKinds",
@@ -5429,103 +5389,17 @@ var mirrored = []mirror{
 		read:   googleCloudRead,
 	},
 	{
-		file: googleAnalyticsGo, name: "googleAnalyticsProperty",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "a Google Analytics property is named by its numeric ID, 1 to 20 digits, which the Integration's " +
-			"and the Seat's properties patterns and lengths copy",
-		digest: "a73091d9154cb6dd1ae3ec21843ea7d4f054b5dc84256f3d60421e989b6f79e9",
-		read:   releaseTrainRead,
-	},
-	{
-		file: googleAnalyticsGo, name: "GoogleAnalyticsPropertyPattern",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "a Google Analytics property ID's pattern is 1 to 20 digits, which googleAnalyticsProperty " +
-			"compiles and the Integration's and the Seat's properties patterns copy",
-		digest: "9273685a31ddab9913460e6945a5009c17d866a5a3b1194821dc4cf23e97bf02",
-		read:   releaseTrainRead,
-	},
-	{
-		file: googleAnalyticsGo, name: "googleAnalyticsMaxProperties",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "a Google Analytics block lists at most 200 properties, which the Integration's properties copy " +
-			"and a Seat's, within it, are held to",
-		digest: "42ee865fa18c7c4eedbaacb25a01a96833c0a610a1b7be2ef032458c986e931e",
-		read:   googleAnalyticsRead,
-	},
-	{
-		file: adMobGo, name: "googlePublisher",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "an AdMob or AdSense account is named by its publisher ID, pub- and 16 digits, which the AdMob " +
-			"and AdSense Integrations' and Seats' accounts patterns and lengths copy",
-		digest: "772c47497d85bf6af7e05ba89df414f292ce88da7bee525e1f16505e2752d12d",
-		read:   releaseTrainRead,
-	},
-	{
-		file: adMobGo, name: "GooglePublisherPattern",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "a publisher ID's pattern is pub- and 16 digits, which googlePublisher compiles and the AdMob and AdSense " +
-			"Integrations' and Seats' accounts patterns copy",
-		digest: "d649652f93c56ae15d3ef0f710fd78201db8d2845c404cb4714589e4a640d090",
-		read:   releaseTrainRead,
-	},
-	{
-		// THE SHARED CHECK both blocks' validate and both seat checks call,
-		// whose body neither caller's digest covers.
-		file: adMobGo, name: "checkPublisherIDs",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "an AdMob or AdSense block, and a seat's, lists each account once, each a publisher ID, which " +
-			"the AdMob and AdSense Integrations' and Seats' accounts set lists and patterns copy",
-		digest: "e4bb3469c702628f67aba8865ff2ec8d8699a7d4e58da68c27b9f1262d6f0515",
-		read:   adSenseRead,
-	},
-	{
-		file: adMobGo, name: "adMobMaxAccounts",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "an AdMob block lists at most 50 accounts, which the Integration's accounts copy, and a Seat's " +
-			"are held to as well, within the Integration's where it lists them",
-		digest: "c317c70b74fb1236b3d24718e3351b5283094bb064d8c3f88f5a322251c95bcc",
-		read:   adMobRead,
-	},
-	{
-		file: adMobGo, name: "googleOAuthClientID",
+		file: googleSignInGo, name: "googleOAuthClientID",
 		against: []string{integrationTypesGo, integrationsMd},
 		decides: "an OAuth client ID is <project number>-<id>.apps.googleusercontent.com, lowercase, which the " +
 			"GoogleOAuthClient clientID pattern copies",
 		digest: "54616b94f46db82d5deeffb75fe6d2de33ead9cb18d06e0adb5f04ce879330bc",
-		read:   adMobRead,
+		read:   oauthClientRead,
 	},
 	{
-		// THE BLOCK'S OWN RULES, which the Integration's required fields
-		// copy: the operator turns every AdMob block on.
-		file: adMobGo, name: "(*AdMob).validate",
+		file: googleSignInGo, name: "(*GoogleOAuthClient).validate",
 		against: []string{integrationTypesGo, integrationsMd},
-		decides: "an enabled AdMob block needs an OAuth client, its own oauth or google_cloud's sign_in_client, " +
-			"lists at most 50 accounts, each a publisher ID once, and needs no Google Cloud connection",
-		digest: "1b1286e6979ede740c26f3105ab4da7ee02b5cef65eb41f3b845c2a0b70fac6a",
-		read:   googleSignInRead,
-	},
-	{
-		file: adSenseGo, name: "adSenseMaxAccounts",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "an AdSense block lists at most AdMob's 50 accounts, which the Integration's accounts copy, and " +
-			"a Seat's are held to as well, within the Integration's where it lists them",
-		digest: "0b5d845f07f4df82cbbc01d5096ae6d26b4560375d538629b8cec1f18c949b71",
-		read:   adSenseRead,
-	},
-	{
-		// THE BLOCK'S OWN RULES, which the Integration's required fields
-		// copy: the operator turns every AdSense block on.
-		file: adSenseGo, name: "(*AdSense).validate",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "an enabled AdSense block needs an OAuth client, its own oauth or google_cloud's sign_in_client, " +
-			"lists at most 50 accounts, each a publisher ID once, and needs no Google Cloud connection",
-		digest: "fc735e03d6285b0bbce743d011efa760bc55cbeebc3b7a296193b948a61691e5",
-		read:   googleSignInRead,
-	},
-	{
-		file: adMobGo, name: "(*GoogleOAuthClient).validate",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "an OAuth client of an enabled AdMob or AdSense block, and google_cloud's sign_in_client wherever " +
+		decides: "an OAuth client of an enabled Google Play block, and google_cloud's sign_in_client wherever " +
 			"it is written, needs both client_id, in its shape, and client_secret, which the GoogleOAuthClient " +
 			"clientID and clientSecretRef fields require; a project it names is checked by the engine alone, " +
 			"since the API states none",
@@ -5533,13 +5407,12 @@ var mirrored = []mirror{
 		read:   smallClassesRead,
 	},
 	{
-		// THE CLIENT A PRODUCT SIGNS IN AS, which both blocks' validate call
-		// and neither caller's digest covers.
+		// THE CLIENT A PRODUCT SIGNS IN AS, which no block's own digest covers.
 		file: googleCloudGo, name: "(*Integrations).GoogleSignInClient",
 		against: []string{integrationTypesGo, integrationsMd},
 		decides: "a Google product signs in as its own oauth where that names a client ID, else as google_cloud's " +
-			"sign_in_client, which the AdMob, AdSense, Google Analytics and Google Play Integrations' oauth and the " +
-			"Google Cloud Integration's signInClient state",
+			"sign_in_client, which the Google Play Integration's oauth and the Google Cloud Integration's " +
+			"signInClient state",
 		digest: "bdaf086a081e362c86c87dcafbcac9f705b8cf8fa051e3b3a9bc4e7d40d16a56",
 		read:   googleSignInRead,
 	},
@@ -5552,98 +5425,33 @@ var mirrored = []mirror{
 		read:   plannedIDsRead,
 	},
 	{
-		file: googleAdsGo, name: "googleAdsCustomerID",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "a Google Ads account is named by its customer ID, ten digits without hyphens, which the " +
-			"Integration's customers, managers and capped accounts and the Seat's customers copy",
-		digest: "02df443f3e7efc82aeded03b924515036a21f0fa5b035588596a6c7b9c2c4568",
-		read:   releaseTrainRead,
-	},
-	{
-		file: googleAdsGo, name: "GoogleAdsCustomerPattern",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "a Google Ads customer ID's pattern is ten digits, which googleAdsCustomerID compiles and the " +
-			"Integration's and the Seat's customer patterns copy",
-		digest: "36902133aae958a95490a51fccc4ad9730ce28e0f1d60fde1c66c63ebb5f3db4",
-		read:   releaseTrainRead,
-	},
-	{
-		file: googleAdsGo, name: "googleAdsMaxCustomers",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "a Google Ads block lists at most 200 accounts, which the Integration's customers copy and a " +
-			"Seat's, within it, are held to",
-		digest: "9c4920837fce018be30eb8e98eced47653fa61cdbbd0733ebc6c825e4ea0ae57",
-		read:   googleAdsRead,
-	},
-	{
-		// THE BLOCK'S OWN RULES, which the Integration's CEL copies: a manager
-		// is another account, and a cap names an account customers lists.
-		file: googleAdsGo, name: "(*GoogleAds).validate",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "a Google Ads block needs Google Cloud's connection, lists at most 200 accounts each once, " +
-			"each manager another account's ID, and caps only an account it lists, by its ID",
-		digest: "c020c79ffe32eea65c406ac7754cdc24ac746ca4bd27778575c5e93542a644e7",
-		read:   googleAdsRead,
-	},
-	{
 		file: growthGo, name: "(*GrowthSpend).validate",
 		against: []string{integrationTypesGo, integrationsMd},
 		decides: "a growth block caps at most 200 accounts, each named, once, with an ISO 4217 currency and " +
 			"decimal amounts, its per-change cap no more than its daily one, which the engine's dry run alone holds",
 		digest: "120f8c91dc0ddd2523515928840b720770bdd07054a9dcb47072b585fe5b9d7a",
-		read:   googleAdsRead,
+		read:   googlePlayRead,
 	},
 	{
 		file: growthGo, name: "growthMaxCapAccounts",
 		against: []string{integrationTypesGo, integrationsMd},
 		decides: "a growth block caps at most 200 accounts, which spend.accounts copies",
 		digest:  "00d6f2c0aa3602679d798b928f4412d5229e534bf319a201c166d4780362b033",
-		read:    googleAdsRead,
+		read:    googlePlayRead,
 	},
 	{
 		file: growthMoneyGo, name: "amountPattern",
 		against: []string{integrationTypesGo, integrationsMd},
 		decides: "a cap is a non-negative decimal amount of 1 to 12 whole digits and at most six decimals",
 		digest:  "574a98716a95797a152aa1646dc801301f8823f518964c3be1689507bdb97097",
-		read:    googleAdsRead,
+		read:    googlePlayRead,
 	},
 	{
 		file: growthMoneyGo, name: "currencyCode",
 		against: []string{integrationTypesGo, integrationsMd},
 		decides: "a cap's currency is an ISO 4217 code's shape, three capital letters",
 		digest:  "d3e5bab823eac32b6428c3c19415892e971797ebb9b9da68fd8e214a7869560b",
-		read:    googleAdsRead,
-	},
-	{
-		file: searchConsoleGo, name: "SearchConsoleSite",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "a Search Console property is sc-domain: and a domain, or an http or https URL prefix with a " +
-			"lowercase host, no user, query or fragment, ending in a slash, which both sites patterns copy",
-		digest: "aebf441e7cbb713ff45bcad1a7958bfce045f3c828e8e2517ab83db546cf5a68",
-		read:   searchConsoleRead,
-	},
-	{
-		file: searchConsoleGo, name: "searchConsoleDomain",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "a Search Console property's host is a lowercase DNS name with a dot, which both sites patterns copy",
-		digest:  "7ff44ac3a817c944a8ba4985d64a21e9136ea9f7db1f587b74a2ab239dd0eec3",
-		read:    releaseTrainRead,
-	},
-	{
-		file: searchConsoleGo, name: "searchConsoleDomainPattern",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "a Search Console host's pattern is a lowercase DNS name with a dot, which searchConsoleDomain " +
-			"compiles and both sites patterns copy",
-		digest: "6b508959e468277adb1797061fc2de3b408be7953cbec9c3700e09a3df5d423d",
-		read:   releaseTrainRead,
-	},
-	{
-		file: searchConsoleGo, name: "searchConsoleMaxSites",
-		against: []string{integrationTypesGo, seatTypesGo, integrationsMd},
-		decides: "a Search Console block lists at most 1000 sites, which the Integration's sites copy and a Seat's, " +
-			"within it, are held to",
-		digest: "6a93ecb1c62f9da5d72aafbd9c6ed7ba2f469a5714a20377ee570604ab329c6c",
-		read:   searchConsoleRead,
+		read:    googlePlayRead,
 	},
 	{
 		file: googlePlayGo, name: "googlePlayPackage",
@@ -5713,7 +5521,7 @@ var mirrored = []mirror{
 	{
 		file: growthClassGo, name: "Levels",
 		against: seatAccess,
-		decides: "a seat's Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense " +
+		decides: "a seat's Google Play " +
 			"and Meta Ads levels, as every growth lane's, are read, operate or administer, least " +
 			"access first, an unset level reading as read",
 		digest: "9c0f26af7e67910583617fe4862cbb1d45a00c69fcecba10f9e0c55bd08a5709",
@@ -5724,14 +5532,13 @@ var mirrored = []mirror{
 		// list: a lane added there or here moves one of the two digests.
 		file: roleAccessGo, name: "SeatScopeRequired",
 		against: []string{seatTypesGo, integrationsMd},
-		decides: "a seat on at google_analytics, google_ads, search_console, google_play, admob, adsense, " +
-			"or meta_ads, as at every growth lane, must name at least one property, " +
-			"customer, site, app, account or ad account, which the GoogleAnalyticsSeatIntegration properties, the " +
-			"GoogleAdsSeatIntegration customers, the SearchConsoleSeatIntegration sites, the " +
-			"GooglePlaySeatIntegration apps, the AdMobSeatIntegration and AdSenseSeatIntegration accounts, the " +
+		decides: "a seat on at google_play, " +
+			"or meta_ads, as at every growth lane, must name at least one " +
+			"app, account or ad account, which the " +
+			"GooglePlaySeatIntegration apps, the " +
 			"MetaAdsSeatIntegration adAccounts rules require",
 		digest: "b0705867f921373d8b8762698b06b8705ce89f498e827d8a540e9d3bf94be732",
-		read:   googleAnalyticsRead,
+		read:   metaAdsRead,
 	},
 	{
 		file: growthClassGo, name: "LevelOf",

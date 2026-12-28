@@ -462,7 +462,7 @@ func (r *renderer) company() companyDoc {
 			Backend: trackerBackend(spec.Tracker),
 		},
 		Knowledge: knowledgeDoc{
-			Backend:         knowledgeBackend(spec.Knowledge.Backend),
+			Backend:         knowledgeBackend(&spec.Knowledge),
 			Scope:           spec.Knowledge.Scope,
 			SkillsContainer: spec.Knowledge.SkillsContainer,
 			RootSpace:       spec.Knowledge.RootSpace,
@@ -885,20 +885,9 @@ const (
 	// integrations block and its seat credential kind spell it; a tool
 	// server named after it spells it google-cloud.
 	VendorGoogleCloud = "google_cloud"
-	// VendorGoogleAnalytics is spelled with an underscore too, as Crewlet's
-	// integrations block and its seat access lane spell it.
-	VendorGoogleAnalytics = "google_analytics"
-	VendorAdMob           = "admob"
-	VendorAdSense         = "adsense"
 	// VendorMetaAds is spelled with an underscore, as Crewlet's integrations
 	// block and seat lane spell it.
 	VendorMetaAds = "meta_ads"
-	// VendorGoogleAds is spelled with an underscore too, as Crewlet's
-	// integrations block and its seat access lane spell it.
-	VendorGoogleAds = "google_ads"
-	// VendorSearchConsole is spelled with an underscore too, as Crewlet's
-	// integrations block and its seat access lane spell it.
-	VendorSearchConsole = "search_console"
 	// VendorGooglePlay is spelled with an underscore too, as Crewlet's
 	// integrations block and its seat access lane spell it.
 	VendorGooglePlay = "google_play"
@@ -921,18 +910,8 @@ func Vendor(in *v1alpha1.Integration) string {
 		return VendorConfluence
 	case spec.GoogleCloud.IdentityProject != "":
 		return VendorGoogleCloud
-	case spec.GoogleAnalytics != nil:
-		return VendorGoogleAnalytics
-	case spec.AdMob != nil:
-		return VendorAdMob
-	case spec.AdSense != nil:
-		return VendorAdSense
 	case spec.MetaAds.AppID != "":
 		return VendorMetaAds
-	case spec.GoogleAds != nil:
-		return VendorGoogleAds
-	case spec.SearchConsole != nil:
-		return VendorSearchConsole
 	case spec.GooglePlay != nil:
 		return VendorGooglePlay
 	}
@@ -994,35 +973,12 @@ func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 
 // growthIntegration renders one growth Integration's block into doc: a lane
 // whose agents reach the vendor through the engine's own tools, as a Google
-// growth identity, the company's Google sign-in or calls the engine makes
-// itself. integration hands it every vendor it does not render itself.
+// growth identity or in calls the engine makes itself. integration hands it
+// every vendor it does not render itself.
 func (r *renderer) growthIntegration(doc *integrationsDoc, in *v1alpha1.Integration) {
 	spec := &in.Spec
 	ref := r.secretRef
 	switch Vendor(in) {
-	case VendorGoogleAnalytics:
-		doc.GoogleAnalytics = &googleAnalyticsDoc{
-			Enabled:    true,
-			Properties: spec.GoogleAnalytics.Properties,
-			OAuth:      r.googleClient(spec.GoogleAnalytics.OAuth),
-			Approvers:  r.approvers(in, "googleAnalytics", spec.GoogleAnalytics.ApproverRefs),
-		}
-	case VendorAdMob:
-		a := spec.AdMob
-		doc.AdMob = &adMobDoc{
-			Enabled:   true,
-			OAuth:     r.googleClient(a.OAuth),
-			Accounts:  a.Accounts,
-			Approvers: r.approvers(in, "admob", a.ApproverRefs),
-		}
-	case VendorAdSense:
-		a := spec.AdSense
-		doc.AdSense = &adSenseDoc{
-			Enabled:   true,
-			OAuth:     r.googleClient(a.OAuth),
-			Accounts:  a.Accounts,
-			Approvers: r.approvers(in, "adsense", a.ApproverRefs),
-		}
 	case VendorMetaAds:
 		m := &spec.MetaAds
 		doc.MetaAds = &metaAdsDoc{
@@ -1037,22 +993,6 @@ func (r *renderer) growthIntegration(doc *integrationsDoc, in *v1alpha1.Integrat
 			BusinessID:           m.BusinessID,
 			AdAccounts:           m.AdAccounts,
 			Spend:                growthSpend(m.Spend),
-		}
-	case VendorGoogleAds:
-		g := spec.GoogleAds
-		doc.GoogleAds = &googleAdsDoc{
-			Enabled:   true,
-			Approvers: r.approvers(in, "googleAds", g.ApproverRefs),
-			Spend:     growthSpend(g.Spend),
-		}
-		for _, c := range g.Customers {
-			doc.GoogleAds.Customers = append(doc.GoogleAds.Customers, googleAdsCustomerDoc{ID: c.ID, Manager: c.Manager})
-		}
-	case VendorSearchConsole:
-		doc.SearchConsole = &searchConsoleDoc{
-			Enabled:   true,
-			Sites:     spec.SearchConsole.Sites,
-			Approvers: r.approvers(in, "searchConsole", spec.SearchConsole.ApproverRefs),
 		}
 	case VendorGooglePlay:
 		g := spec.GooglePlay
