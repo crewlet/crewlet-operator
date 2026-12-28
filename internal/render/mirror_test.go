@@ -1553,6 +1553,14 @@ const (
 	//   - (*KubeBoxes).closedPod is a question's, labelled as one, which the box
 	//     pods policy admits as it stands.
 	questionPodRead = "v0.1.1-0.20261227235320-6099af9e95c4"
+	// podLookRead is crewlet/crewlet#4094's engine, read at the head of its branch
+	// (d1287d9ec4), which looks at what a pod reaches before an agent's run is in it:
+	//   - (*KubeBoxes).start asks last, once the pod is up, whether it may be used
+	//     (KubeBoxesOptions.Admit), by an exec like any other. A pod it refuses goes
+	//     as one whose start failed does, so no right of the box engine role moves.
+	//   - (*KubeBoxes).closedPod has its folders in memory from a method that the pod
+	//     of a try shares (keepInMemory). The pod of a question is what it was.
+	podLookRead = "v0.1.1-0.20261228221201-d1287d9ec478"
 	// ownReanchorRead is crewlet/crewlet#3247's engine, where rows remember the
 	// record that opened their generation until they have read it. Asked what a
 	// node's rows hold, the logs' answers now also say which of them gave none
@@ -3080,8 +3088,8 @@ var mirrored = []mirror{
 			"NetworkPolicy closes it and the boxes' own leaves it out, waits for its one command with a grace " +
 			"period of 1 second, and has emptyDir volumes in memory alone, no claim among them, within the " +
 			"class's ceiling, which the box pods policy admits as any box pod",
-		digest: "6c49007471f9f7b462b76ff19af47000c58491c168fb0ba07e8116a9701d06cb",
-		read:   questionPodRead,
+		digest: "bd238fbd01e71f5e69f8694e53aa5eaada04266ad65befc865eb60b94705188c",
+		read:   podLookRead,
 	},
 	{
 		file: kubeGo, name: "(*KubeBoxes).start",
@@ -3089,11 +3097,12 @@ var mirrored = []mirror{
 		decides: "the engine creates a box's pod and no Secret, which the box engine role lets it make none of; " +
 			"a home it keeps it claims before the pod, makes the pod the claim's one owner, neither " +
 			"controller nor blocking, names the epoch of its seat's lease on a claim it takes and ends every other " +
-			"pod on it before it runs anything there, and on a failed start disowns a taken claim its own pod owns or " +
-			"deletes a new one, which the box engine role's pod and claim rights " +
+			"pod on it before it runs anything there, tries the pod from inside before a run is in it, and on a " +
+			"failed start disowns a taken claim its own pod owns or deletes a new one, which the box engine role's " +
+			"pod, exec and claim rights " +
 			"and the box pods policy's claim rules allow",
-		digest: "4c6b91ed404841d135d627367a06020b81d36edb550f9ba2ba9a9b8daa9fbbd5",
-		read:   boxStdinRead,
+		digest: "e5c65cc6d98d22e6377173d9fc91273c2642dc4bfaf92c00679bcf292fbfbcfa",
+		read:   podLookRead,
 	},
 	{
 		file: kubeGo, name: "kubeBoxName",
