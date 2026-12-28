@@ -919,8 +919,8 @@ spec:
           - {name: token, secretKeyRef: {name: ana-pager, key: token}}
 ```
 
-The app of some modules keeps work. The Company runs one as its tracker by its
-connection:
+The app of some modules keeps work, or pages. The Company runs one as its
+tracker or its knowledge base by its connection:
 
 ```yaml
 apiVersion: crewlet.ai/v1alpha1
@@ -928,11 +928,14 @@ kind: Company
 metadata: {name: acme}
 spec:
   tracker: {backend: Module, connection: board}
+  knowledge: {backend: Module, connection: shelf}
 ```
 
 Without that the module gives its agents their tools and events, and the
-company's work stays in Worklet. The `project` of a Unit or a Seat is then a
-project of the app's. Name another tracker before you delete the Integration.
+company's work stays in Worklet and its pages in Doclet. The `project` of a Unit
+or a Seat is then a project of the app's, and the `space` one of its spaces, as
+are `knowledge.scope`, `skillsContainer` and `rootSpace`. Name another tracker or
+knowledge base before you delete the Integration.
 
 Some modules have permissions in place of levels, each held for reading or for
 writing. The Seat lists those the agent has, and one that is not listed is No

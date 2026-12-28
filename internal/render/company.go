@@ -462,7 +462,7 @@ func (r *renderer) company() companyDoc {
 			Backend: trackerBackend(spec.Tracker),
 		},
 		Knowledge: knowledgeDoc{
-			Backend:         knowledgeBackend(spec.Knowledge.Backend),
+			Backend:         knowledgeBackend(&spec.Knowledge),
 			Scope:           spec.Knowledge.Scope,
 			SkillsContainer: spec.Knowledge.SkillsContainer,
 			RootSpace:       spec.Knowledge.RootSpace,
