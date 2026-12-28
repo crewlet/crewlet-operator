@@ -56,7 +56,9 @@ differs [by cloud](#your-cloud).
 - **A network plugin that enforces NetworkPolicy**, port ranges included. The
   agents' pods lose port 25 by a rule that names every other port. A plugin that
   can't read a range takes its first port alone, so the agents' pods reach nearly
-  nothing there; one that enforces no policy leaves port 25 open.
+  nothing there; one that enforces no policy leaves port 25 open. While a company's
+  email is on, its engine tries each of its agents' pods first, and starts no agent
+  in one that reaches port 25.
 
 ## What the operator makes
 
@@ -206,10 +208,10 @@ address up:
    with a static address, or a node with one.
 2. Give that address a name in its reverse entry, at your provider, such as
    `out.mail.example.com`, and an A entry that leads back to it.
-3. Tell each company the name, for `spec.email.outgoingName`, and the address, for
-   its SPF entry. Where other programs of the cluster send from that address too,
-   say so: the entry then lists it as neutral (`?ip4:` in front of it), so that only
-   the engine's signature proves an email.
+3. Tell each company the name, for `spec.email.outgoingName`. The SPF entry that the
+   engine then prints lists the address as neutral (`?ip4:` in front of it), since
+   other programs of the cluster may send from it too: only the engine's signature
+   proves an email.
 
 If the address changes later, the company goes on receiving, and only its sending
 is held back until the entries are right.
