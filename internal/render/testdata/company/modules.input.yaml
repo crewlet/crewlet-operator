@@ -1,9 +1,10 @@
 # A company that added three modules as files (testdata/modules), which the
 # engine checks without a registry: one connected twice for two accounts at the
 # same app, the second under a name of its own, one that gives its agents
-# permissions one by one, and one connected to nothing. The on-call agent works
-# on every account and holds a credential of its own at the first, which the
-# document never holds; the reporter's part is off.
+# permissions one by one, and one connected to nothing. The first one's product
+# is connected at both accounts. The on-call agent works on every account and
+# with the product at the first, and holds a credential of its own there, which
+# the document never holds; the reporter's part is off.
 apiVersion: crewlet.ai/v1alpha1
 kind: Company
 metadata:
@@ -88,6 +89,33 @@ spec:
         text: orbit
 ---
 apiVersion: crewlet.ai/v1alpha1
+kind: Integration
+metadata:
+  name: pager-rota
+spec:
+  companyRef:
+    name: orbit
+  module:
+    name: pager
+    product: pager_rota
+    settings:
+      - name: calendar
+        text: main
+---
+apiVersion: crewlet.ai/v1alpha1
+kind: Integration
+metadata:
+  name: pager-rota-us
+spec:
+  companyRef:
+    name: orbit
+  module:
+    name: pager
+    product: pager_rota
+    base: pager_us
+    connection: pager_rota_us
+---
+apiVersion: crewlet.ai/v1alpha1
 kind: Seat
 metadata:
   name: founder
@@ -131,6 +159,8 @@ spec:
           - name: incidents
             level: Write
         scope: [platform]
+      - connection: pager_rota
+        enabled: true
 ---
 apiVersion: crewlet.ai/v1alpha1
 kind: Seat

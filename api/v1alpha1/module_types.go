@@ -85,21 +85,41 @@ type ModuleSetting struct {
 }
 
 // ModuleIntegration connects one of the company's modules to an account at its
-// app.
-// +kubebuilder:validation:XValidation:rule="(has(self.connection) ? self.connection : self.name) == (has(oldSelf.connection) ? oldSelf.connection : oldSelf.name)",message="the connection's name (connection, or name where that is unset) is immutable: what the engine keeps for a connection is under it"
+// app, or one of a module's products at the account that the module is
+// connected to.
+// +kubebuilder:validation:XValidation:rule="!has(self.base) || has(self.product)",message="base is the connection that a product rests on: set product too, or leave base out"
+// +kubebuilder:validation:XValidation:rule="(has(self.connection) ? self.connection : (has(self.product) ? self.product : self.name)) == (has(oldSelf.connection) ? oldSelf.connection : (has(oldSelf.product) ? oldSelf.product : oldSelf.name))",message="the connection's name (connection, else product, else name) is immutable: what the engine keeps for a connection is under it"
 type ModuleIntegration struct {
 	// name is the module this connects, by its name in the Company's
-	// spec.modules.
+	// spec.modules. With product it is the module that has the product.
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=40
 	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`
 	Name string `json:"name,omitempty"`
 
+	// product connects one of the module's products, for a module that has
+	// several, each with settings, tools and agents of its own. It works
+	// with what the company gave the module itself, which an Integration
+	// without a product connects. Crewlet's `product`.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=40
+	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`
+	Product string `json:"product,omitempty"`
+
+	// base is the connection to the module itself that the product rests on.
+	// Unset is the one with the module's own name. Crewlet's `base`.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=40
+	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`
+	Base string `json:"base,omitempty"`
+
 	// connection is what the company calls this connection. Unset is the
-	// module's own name. A second account at the same app is a second
-	// Integration with a connection of its own. Seats name it under
-	// spec.integrations.modules, its events arrive at
+	// product's name, and the module's own without one. A second account at
+	// the same app is a second Integration with a connection of its own.
+	// Seats name it under spec.integrations.modules, its events arrive at
 	// /webhooks/<connection>, and its tools are called <connection>_<tool>.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
@@ -155,7 +175,8 @@ type ModulePermission struct {
 // ModuleSeatIntegration is one agent's part in a connected module.
 type ModuleSeatIntegration struct {
 	// connection is the connection's name: the Integration's
-	// module.connection, or its module.name where it gives none.
+	// module.connection, or where it gives none its module.product, else its
+	// module.name.
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=40
@@ -207,7 +228,8 @@ type ModuleSeatIntegration struct {
 // SeatModuleAccount is a person's account at one connected module's app.
 type SeatModuleAccount struct {
 	// connection is the connection's name: the Integration's
-	// module.connection, or its module.name where it gives none.
+	// module.connection, or where it gives none its module.product, else its
+	// module.name.
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=40
