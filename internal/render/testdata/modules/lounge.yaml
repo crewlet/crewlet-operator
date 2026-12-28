@@ -1,0 +1,42 @@
+# A module that is a chat, which people and agents talk in, each agent with a
+# token of its own.
+format: 1
+name: lounge
+version: 1.0.0
+title: Acme Lounge
+summary: Channels and direct messages.
+category: chat
+hosts: [api.lounge.example.com]
+people: {label: Lounge member ID, mention: "<@{id}>"}
+company:
+  keeps:
+    hook_token: {secret: true, make: token}
+agent:
+  settings:
+    token: {kind: secret, label: Token}
+  check:
+    get: https://api.lounge.example.com/me
+    account: {id: user.id, name: user.name}
+auth:
+  agent:
+    headers: {Authorization: "Bearer {agent.token}"}
+webhook:
+  steps:
+    - Add the address, with the token.
+  proof: {kind: token, header: X-Lounge-Token, secret: "{company.hook_token}"}
+  id: id
+  events:
+    - when: {direct: true}
+      did: Somebody wrote to you
+      do: Answer there.
+      for: {account: to, waits: true, because: It is a direct message}
+      by: from
+      text: text
+      chat: {channel: channel, message: message, thread: thread, direct: true}
+jobs:
+  chat:
+    status:
+      every: 45s
+      set:
+        post: https://api.lounge.example.com/working
+        json: {channel: "{args.channel}", thread: "{args.thread}", says: "{args.text}"}

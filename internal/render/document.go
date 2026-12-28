@@ -187,9 +187,6 @@ type setupStepDoc struct {
 }
 
 type integrationsDoc struct {
-	// Slack is a pointer because an empty block is meaningful to Crewlet:
-	// `slack: {}` turns Slack on with nothing overridden.
-	Slack                *slackDoc       `json:"slack,omitempty"`
 	Jira                 *jiraDoc        `json:"jira,omitempty"`
 	Confluence           *confluenceDoc  `json:"confluence,omitempty"`
 	GoogleCloud          *googleCloudDoc `json:"google_cloud,omitempty"`
@@ -281,10 +278,6 @@ type atlassianDoc struct {
 	OrgID  string `json:"org_id"`
 	APIKey string `json:"api_key"`
 }
-
-// slackDoc is Slack turned on: the block is the declaration, and holds
-// nothing.
-type slackDoc struct{}
 
 type mcpServerDoc struct {
 	Name                  string                        `json:"name"`
@@ -457,7 +450,6 @@ type placementDoc struct {
 // every block: a block is a stored setting, never inferred from what else the
 // seat holds.
 type roleIntegrationsDoc struct {
-	Slack       *roleSlackDoc       `json:"slack,omitempty"`
 	Jira        *roleJiraDoc        `json:"jira,omitempty"`
 	Confluence  *roleConfluenceDoc  `json:"confluence,omitempty"`
 	GoogleCloud *roleGoogleCloudDoc `json:"google_cloud,omitempty"`
@@ -465,12 +457,6 @@ type roleIntegrationsDoc struct {
 	GooglePlay  *roleGooglePlayDoc  `json:"google_play,omitempty"`
 	// Connections are the seat's part in the connected modules.
 	Connections map[string]roleConnectionDoc `json:"-"`
-}
-
-type roleSlackDoc struct {
-	Enabled       bool   `json:"enabled"`
-	BotToken      string `json:"bot_token"`
-	SigningSecret string `json:"signing_secret"`
 }
 
 type roleJiraDoc struct {

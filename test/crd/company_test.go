@@ -61,7 +61,7 @@ func TestCompanyDefaults(t *testing.T) {
 		{"knowledge.backend", s.Knowledge.Backend, v1.KnowledgeDoclet},
 		// No default: unset is a backend the engine derives from the
 		// company's Integrations, and a Chatlet written for it would be
-		// refused beside a Slack one.
+		// refused beside a module that is a chat.
 		{"chat.backend", s.Chat.Backend, v1.ChatBackend("")},
 	} {
 		if !equal(d.got, d.want) {
@@ -366,8 +366,8 @@ func TestCompanyValidation(t *testing.T) {
 		},
 		{
 			name:   "a chat backend the engine does not have is refused",
-			mutate: func(c *v1.Company) { c.Spec.Chat = v1.ChatSettings{Backend: "Slack"} },
-			want:   "Unsupported value: \"Slack\"",
+			mutate: func(c *v1.Company) { c.Spec.Chat = v1.ChatSettings{Backend: "Lounge"} },
+			want:   "Unsupported value: \"Lounge\"",
 		},
 		{
 			// The second reference names the same provider: kind defaults

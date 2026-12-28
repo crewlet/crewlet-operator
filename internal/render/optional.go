@@ -372,7 +372,7 @@ func (r *renderer) limitOn(s *v1alpha1.MCPServer, seat *v1alpha1.Seat) (off, too
 //
 // What the render cannot see is a per-seat server Crewlet recognises by its
 // command or address as reading a vendor's per-seat credential without
-// declaring seatCredentials (slack-mcp-server, mcp-atlassian and the rest
+// declaring seatCredentials (mcp-atlassian and the rest
 // of the engine's recognition table): Crewlet grants it by the
 // integration's lane too, and the render reads it by its access, as every
 // agent seat when it sets none. So for such a server it may count a seat's
@@ -421,8 +421,6 @@ func seatOnAt(seat *v1alpha1.Seat, kind v1alpha1.SeatCredentialKind) bool {
 		return on(in.Jira.Enabled) || on(in.Confluence.Enabled)
 	case v1alpha1.SeatCredentialGoogleCloud:
 		return on(in.GoogleCloud.Enabled)
-	case v1alpha1.SeatCredentialSlack:
-		return on(in.Slack.Enabled)
 	}
 	return false
 }

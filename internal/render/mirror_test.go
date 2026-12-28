@@ -675,10 +675,6 @@ const (
 	// cell it places the run in, the bridge it refuses and the environment it
 	// starts the run with are as at crewlet/crewlet#568 (bf46fbdfdd).
 	sessionContinueRead = "v0.1.1-0.20261103062224-d8bf4ed90508"
-	// scalewayRead is crewlet/crewlet#631's engine, read on crewlet's main
-	// where it merged (de2691420d): the Scaleway integration, its seat lane,
-	// the two values its tool reads and the projects a seat on it must name.
-	scalewayRead = "v0.1.1-0.20261104001706-de2691420d43"
 	// digitaloceanRead is crewlet/crewlet#632's engine, read on crewlet's main
 	// where it merged (ca806e577e) and again at e49a3efa1c, where
 	// crewlet/crewlet#641 is in main too: a person creates each agent's personal
@@ -1309,9 +1305,9 @@ const (
 	// noGitHubRead is where Lanes and SeatCredentialKinds lose GitHub, an
 	// installed module since, and seatFields the values of a seat's app.
 	noGitHubRead = "v0.1.1-0.20261228100811-da81003f9646"
-	// noPublishersRead is where Lanes loses AdMob and AdSense, installed modules
-	// since.
-	noPublishersRead = "v0.1.1-0.20261228170924-2949d3cb3c19"
+	// noSlackRead is where Lanes, SeatCredentialKinds and SeatFields lose Slack,
+	// an installed module there.
+	noSlackRead = "v0.1.1-0.20261228192138-2d2d5e4377df"
 	// fleetSettingsRead is crewlet/crewlet#3988's engine, where an administrator of
 	// a company sets the streams' copies and the event age for all its nodes. A boot
 	// reads both before it makes its streams, under the ceiling that those are made
@@ -5287,38 +5283,30 @@ var mirrored = []mirror{
 	{
 		file: "internal/seataccess/seataccess.go", name: "Lanes",
 		against: []string{renderCompanyGo, seatTypesGo},
-		decides: "a seat holds per-seat access on the lanes slack, jira, confluence, " +
+		decides: "a seat holds per-seat access on the lanes jira, confluence, " +
 			"google_cloud, ssh, meta_ads " +
 			"and google_play; no Seat " +
 			"renders an ssh block, as v1alpha1 does not offer the SSH integration",
-		digest: "a09e2a6251fcf6bf8d99f3c3c82e3c922bffff15eff73e28596e9d16553a9874",
-		read:   noPublishersRead,
+		digest: "df61f486567bda8f03530901700e83c0b6405d1b5575b7d286fa81ecacec9d77",
+		read:   noSlackRead,
 	},
 	{
 		file: toolBindingGo, name: "SeatCredentialKinds",
 		against: []string{mcpServerTypesGo, renderEnumsGo, toolServersMd},
-		decides: "a tool server reads the seat credential of atlassian, google_cloud or slack",
-		digest:  "0bf6f42584051208dabf33ceb5d5d9a87552d52c54ba2a23b77b1b2914cd804c",
-		read:    noGitHubRead,
+		decides: "a tool server reads the seat credential of atlassian or google_cloud",
+		digest:  "1ec3d566568b3409b3d19a466178dec5a9e02ffe3dc5ca59146b6d8e7cd2c1f9",
+		read:    noSlackRead,
 	},
 	{
-		file: toolBindingGo, name: "SeatToolFields",
-		against: []string{mcpServerTypesGo, renderEnumsGo, toolServersMd},
-		decides: "the fields of a seat credential a tool server may read are the ones seatFields marks as a tool's, " +
-			"the credential first",
-		digest: "54943bdbe015dfd9c202ffb19498c729cf6a5d46c82179a820fea66fc8c9868e",
-		read:   scalewayRead,
-	},
-	{
-		// THE FIELDS THEMSELVES, which SeatToolFields only filters: an
-		// integration gaining a second value its tool reads moves this
+		// An integration gaining a second value its tool reads moves this
 		// digest.
-		file: "internal/config/seatcredentialrules.go", name: "seatFields",
+		file: "internal/config/seatcredentialrules.go", name: "SeatFields",
 		against: []string{mcpServerTypesGo, commonTypesGo, renderEnumsGo, toolServersMd},
 		decides: "each integration's seat credential is one field, but an Atlassian account's two, TOKEN and EMAIL, " +
-			"so seat_credentials names a field for that one alone and a seat's box reads both as provisioned values",
-		digest: "da3d3ce1b4aa9bc4be517a581ae7803d0ade3cbcff106bc86ab39ca1dac07d32",
-		read:   noGitHubRead,
+			"the credential first and each one a tool server may read, so seat_credentials names a field for that " +
+			"one alone and a seat's box reads both as provisioned values",
+		digest: "63e676ce68faccef4e2bddb9590c59fec9b81de283e92c8fec740d15bf2388cb",
+		read:   noSlackRead,
 	},
 	{
 		file: envrefGo, name: "NameGrammar",

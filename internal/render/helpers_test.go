@@ -30,12 +30,12 @@ const (
 	testUID       = types.UID("3f2a9c1e-6b1d-4e7a-9a52-0c8d5f1e2b47")
 )
 
-// caseSlack is the company case whose people talk on Slack, and caseMinimal
-// the one that connects nothing, which the contract tests start from for a
-// company on a vendor's chat and one on Chatlet.
+// caseChatModule is the company case whose people talk on a module's chat, and
+// caseMinimal the one that connects nothing, which the contract tests start
+// from for a company on a vendor's chat and one on Chatlet.
 const (
-	caseSlack   = "slack"
-	caseMinimal = "minimal"
+	caseChatModule = "chat-module"
+	caseMinimal    = "minimal"
 )
 
 // The names of the Nimbus sample objects the tests break and look up.
@@ -49,6 +49,8 @@ const (
 	// sampleGitHub names the GitHub MCPServer, a per-seat server a sandbox
 	// lists.
 	sampleGitHub = "github"
+	// sampleCloud names the Google Cloud Integration.
+	sampleCloud = "google-cloud"
 	// sampleLinear names the Linear MCPServer, a per-seat server of an
 	// integration the engine manages no account on, which a seat and a
 	// unit give credentials of their own; and sampleSetting a header that
@@ -238,26 +240,6 @@ const (
 // growthApproverSays is what the engine says of a growth product's approver
 // that is no person's seat.
 const growthApproverSays = "is not a person's seat"
-
-// sampleGoogleCloud names the Google Cloud Integration withGoogleCloud adds,
-// and the Secret its federation key is in.
-const sampleGoogleCloud = "nimbus-cloud"
-
-// withGoogleCloud connects the sample company to Google Cloud, whose identity
-// a Google product signs in through.
-func withGoogleCloud(in *Input) {
-	in.Integrations = append(in.Integrations, v1alpha1.Integration{
-		Namespace: testNamespace,
-		Name:      sampleGoogleCloud,
-		Spec: v1alpha1.IntegrationSpec{
-			CompanyRef: v1alpha1.CompanyReference{Name: sampleCompany},
-			GoogleCloud: v1alpha1.GoogleCloudIntegration{
-				IdentityProject:        "nimbus-crewlet-id",
-				FederationKeySecretRef: v1alpha1.SecretKeyReference{Name: sampleGoogleCloud, Key: "federationKey"},
-			},
-		},
-	})
-}
 
 // renderTree is the document in renders, decoded.
 func renderTree(t *testing.T, in *Input) map[string]any {

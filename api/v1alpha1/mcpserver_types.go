@@ -147,7 +147,7 @@ type MCPTools struct {
 // the HTTP headers that carry one, Authorization, Proxy-Authorization and
 // Cookie; such a name takes valueFrom, never a literal. So GITHUB_TOKEN,
 // TAVILY_API_KEY and X-Api-Key come from Secrets, and JIRA_URL or
-// SLACK_MCP_ADD_MESSAGE_TOOL may be written out. The rule keeps a credential
+// READ_ONLY_MODE may be written out. The rule keeps a credential
 // from being typed where a setting goes; a credential under a name that says
 // nothing (a URL with a password in it, say) is still yours to keep in a
 // Secret.
@@ -206,15 +206,14 @@ type MCPHeader struct {
 
 // SeatCredentialKind is an integration whose per-seat credential a tool
 // server can read. It maps onto Crewlet's seat_credentials[].kind (Atlassian
-// is `atlassian`, GoogleCloud `google_cloud`, Slack `slack`).
-// +kubebuilder:validation:Enum=Atlassian;GoogleCloud;Slack
+// is `atlassian`, GoogleCloud `google_cloud`).
+// +kubebuilder:validation:Enum=Atlassian;GoogleCloud
 type SeatCredentialKind string
 
 // The seat credential kinds.
 const (
 	SeatCredentialAtlassian   SeatCredentialKind = "Atlassian"
 	SeatCredentialGoogleCloud SeatCredentialKind = "GoogleCloud"
-	SeatCredentialSlack       SeatCredentialKind = "Slack"
 )
 
 // SeatCredentialField is which of a seat's credentials at an integration whose
@@ -660,7 +659,7 @@ type MCPServerSpec struct {
 	// the engine gives each seat's instance that seat's own credential: the
 	// one it minted for the seat's account, or the one the Seat hands in
 	// for an integration it does not provision. Unset, a server the engine
-	// recognises by its command or address (slack-mcp-server, mcp-atlassian)
+	// recognises by its command or address (mcp-atlassian, for one)
 	// reads what the engine knows it reads; a declaration replaces that. A shared server reads none. A server that reads one reaches the
 	// agent seats that are on at its integration
 	// (spec.integrations.<vendor>.enabled, where Jira and Confluence are

@@ -55,7 +55,7 @@ func TestReferencesInMCPServers(t *testing.T) {
 // credential there.
 func TestReferencesInToolServerSettings(t *testing.T) {
 	holdValue(t, newNamespace(t), v1.MCPEnvVar{
-		Name: envSlackChannels, Value: new("/home/crewlet/.cache/slack-mcp-server/" + leak + ".json"),
+		Name: envWikiCache, Value: new("/home/crewlet/.cache/wiki-mcp/" + leak + ".json"),
 	}, msgLiteralReference)
 }
 
@@ -87,12 +87,10 @@ func TestReferencesInModelProviders(t *testing.T) {
 }
 
 func TestReferencesInIntegrations(t *testing.T) {
-	runCreateCases(t, slackIntegration, []createCase[*v1.Integration]{
+	runCreateCases(t, vendorIntegration(jiraMember), []createCase[*v1.Integration]{
 		{
 			name: "a reference in a Jira URL is refused",
 			mutate: func(in *v1.Integration) {
-				in.Spec.Slack = nil
-				jiraMember(&in.Spec)
 				in.Spec.Jira.URL = "https://jira.example.com/" + leak
 			},
 			want: "url" + msgReference,

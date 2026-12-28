@@ -749,20 +749,18 @@ Besides the conditions:
   reads it to keep a seat pool's pods running for as long as the running
   revision pins a seat to them ([A pool removed while seats still run in
   it](runtime.md#a-pool-removed-while-seats-still-run-in-it)).
-- **Seat**: its handle, its identity in the engine (`seatID`, derived from
-  the company name and the handle), the pool that runs it and the
-  StatefulSet whose pods do (`status.placement.workload`; unset while the
-  class runs no pod for it), the pod whose engine holds it
-  (`status.placement.node`, unset while none does), and the address
-  its Slack app delivers to, `<publicBaseURL>/webhooks/slack/<handle>`, set as
-  soon as the Company has a Slack Integration and a public address. While the engine holds
-  it paused, `status.pause` says who paused it, when, why, and whether its
-  running turn was stopped.
+- **Seat**: its handle, its identity in the engine (`seatID`, derived from the
+  company name and the handle), the pool that runs it and the StatefulSet whose
+  pods do (`status.placement.workload`; unset while the class runs no pod for
+  it), the pod whose engine holds it (`status.placement.node`, unset while none
+  does), and whether each module took the credential the Seat gives it
+  (`status.integrations.modules`). While the engine holds it paused,
+  `status.pause` says who paused it, when, why, and whether its running turn was
+  stopped.
 - **Unit**: its depth in the chart (`0` at the top; unset for a Unit outside
   it) and how many Seats are directly in it.
-- **Integration**: the company-wide address the vendor delivers to, for
-  Jira `<publicBaseURL>/webhooks/jira`. Slack has none: each seat's app
-  has its own.
+- **Integration**: the company-wide address the vendor delivers to, for Jira
+  `<publicBaseURL>/webhooks/jira`.
 
 Every event the config reconciler records is on the Company, but a seat's
 pause, which is recorded on the Seat (`SeatPaused`, `SeatResumed`, and

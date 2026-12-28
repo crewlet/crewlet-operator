@@ -115,8 +115,6 @@ has a field that fills it with a reference.
 | `roles[].sandbox.env.*`, under the vendor's Integration | `Seat.spec.sandbox.env[].valueFrom.provisioned` | `ProvisionedCredential`: no Secret; the engine mints the value into its own store |
 | `roles[].sandbox.setup[].files.*` | `Seat.spec.sandbox.setup[].files[].valueFrom.secretKeyRef` | one `SecretKeyReference` per file |
 | `roles[].sandbox.setup[].env.*` | `Seat.spec.sandbox.setup[].env[].valueFrom.secretKeyRef` | one `SecretKeyReference` per variable |
-| `roles[].integrations.slack.bot_token` | `Seat.spec.integrations.slack.credentialsSecretRef` | `SecretReference`, key `botToken` (`SlackBotTokenKey`) |
-| `roles[].integrations.slack.signing_secret` | `Seat.spec.integrations.slack.credentialsSecretRef` | `SecretReference`, key `signingSecret` (`SlackSigningSecretKey`) |
 | `integrations.jira.token` | `Integration.spec.jira.tokenSecretRef` | `SecretKeyReference` |
 | `integrations.jira.webhook_secret` | `Integration.spec.jira.webhookSecretRef` | `SecretKeyReference` |
 | `integrations.confluence.token` | `Integration.spec.confluence.tokenSecretRef` | `SecretKeyReference` |
@@ -166,7 +164,6 @@ and send that to the app.
 | Crewlet position | Why it is not offered |
 |---|---|
 | `providers.sandbox.local.runtime_env.*` | Crewlet's `container` cell, the one this environment is for, is not offered: every seat's executor runs in Crewlet's `direct` cell, on the engine pod that holds the seat, or in its `kubernetes` cell where the class sets `spec.boxPods`, and `spec.engineConfig` may not set `providers`. |
-| `integrations.slack.app_config_token` | The operator's Slack seats are apps made outside the engine, whose credentials each Seat hands in from a Secret (`Seat.spec.integrations.slack.credentialsSecretRef`); the engine creating each agent's app, which this token is for, is not offered. |
 | `integrations.ssh.provisioning.certificate_authority`, `integrations.ssh.provisioning.next_certificate_authority` | Crewlet's SSH integration, whose certificate authority this is, is not offered: no Integration renders `integrations.ssh` and no Seat an SSH block, and `spec.engineConfig` may not set `integrations`, so no company document holds an `ssh` block. |
 | `code.checks.env.*`, `code.repos[].mirror_from.credential`, `code.repos[].mirror_to.credential`, `code.repos[].import.credential` | Gitlet, the engine's own git host, is not offered: no pod the operator runs has the `gitlet` role or the cache that serves a company's repositories, and `spec.engineConfig` may not set `code`, so no company document holds a `code` block. |
 
@@ -219,11 +216,11 @@ the reference all the same, its executor runs start without it, and the Seat
 reports `ResolvedRefs=False` with reason `NoProvisioner` (which holds nothing
 else back).
 
-At Slack, and Jira or Confluence without an Atlassian organization, the engine
-creates no account, and every seat's credential is a Secret its Seat references,
-in `spec.integrations` or `spec.mcp`. That Secret key is the seat's alone:
-Crewlet refuses a variable another seat or a company block names too, which is
-how one seat's credential could reach another's account.
+At Jira or Confluence without an Atlassian organization, the engine creates no
+account, and every seat's credential is a Secret its Seat references, in
+`spec.integrations` or `spec.mcp`. That Secret key is the seat's alone: Crewlet
+refuses a variable another seat or a company block names too, which is how one
+seat's credential could reach another's account.
 [Integrations](../guides/integrations.md) says, vendor by vendor, where a seat's
 credential goes.
 

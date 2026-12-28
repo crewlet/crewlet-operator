@@ -1312,7 +1312,7 @@ func TestIntegrationsGroupsSurfacesUnderTheirTool(t *testing.T) {
 		"tools": [
 			{"key": "atlassian", "surfaces": ["atlassian", "confluence", "jira", "forge"], "state": "attention",
 			 "label": "Secret unresolved", "reason": "the webhook secret did not resolve", "surface": "jira"},
-			{"key": "slack", "surfaces": ["slack"], "state": "not_in_use", "label": "Not in use", "reason": ""}
+			{"key": "google_cloud", "surfaces": ["google_cloud"], "state": "not_in_use", "label": "Not in use", "reason": ""}
 		]}`))
 	got, err := f.client().Integrations(context.Background())
 	if err != nil {
@@ -1321,7 +1321,7 @@ func TestIntegrationsGroupsSurfacesUnderTheirTool(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("Integrations() = %+v, want two tools", got)
 	}
-	suite, slack := got[0], got[1]
+	suite, cloud := got[0], got[1]
 	if suite.Key != atlassian || suite.State != engine.IntegrationAttention || suite.Surface != "jira" ||
 		suite.Reason == "" {
 		t.Errorf("atlassian = %+v", suite)
@@ -1342,8 +1342,8 @@ func TestIntegrationsGroupsSurfacesUnderTheirTool(t *testing.T) {
 		jira.InboundPath != "/webhooks/jira" || !slices.Equal(jira.Seats, []string{"ana"}) {
 		t.Errorf("jira surface = %+v", jira)
 	}
-	if slack.State != engine.IntegrationNotInUse || len(slack.Surfaces) != 0 {
-		t.Errorf("slack = %+v, want not in use with no surfaces", slack)
+	if cloud.State != engine.IntegrationNotInUse || len(cloud.Surfaces) != 0 {
+		t.Errorf("google_cloud = %+v, want not in use with no surfaces", cloud)
 	}
 }
 

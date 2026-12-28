@@ -314,8 +314,6 @@ func seatCredentialKind(k v1alpha1.SeatCredentialKind) string {
 		return VendorAtlassian
 	case v1alpha1.SeatCredentialGoogleCloud:
 		return VendorGoogleCloud
-	case v1alpha1.SeatCredentialSlack:
-		return VendorSlack
 	}
 	return ""
 }

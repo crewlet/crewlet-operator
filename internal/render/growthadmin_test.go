@@ -17,7 +17,7 @@ import (
 func TestGooglePlayRendersItsAdminClientWhereNamed(t *testing.T) {
 	in := companyCaseNamed(t, sampleCompany).input(t)
 	withGooglePlay(in)
-	integration(in, sampleGoogleCloud).Spec.GoogleCloud.SignInClient = v1alpha1.GoogleOAuthClient{
+	integration(in, sampleCloud).Spec.GoogleCloud.SignInClient = v1alpha1.GoogleOAuthClient{
 		ClientID:        "123456789012-harborshared.apps.googleusercontent.com",
 		ClientSecretRef: v1alpha1.SecretKeyReference{Name: "google-shared-oauth", Key: signInClientKey},
 	}

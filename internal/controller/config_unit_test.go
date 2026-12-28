@@ -169,19 +169,13 @@ func TestSecretRefsCoverEveryRenderedReference(t *testing.T) {
 	for _, obj := range objects {
 		indexed = append(indexed, secretRefsOf(obj)...)
 	}
-	var keys, whole int
 	for _, k := range doc.Refs {
-		switch i := slices.IndexFunc(indexed, func(ref secretref.Key) bool { return references(ref, k) }); {
-		case i < 0:
+		if !slices.ContainsFunc(indexed, func(ref secretref.Key) bool { return references(ref, k) }) {
 			t.Errorf("the document references %s, which no object's spec is indexed by", k)
-		case indexed[i].Key == "":
-			whole++
-		default:
-			keys++
 		}
 	}
-	if keys == 0 || whole == 0 {
-		t.Errorf("the samples reference %d keys and %d whole Secrets; the test needs both", keys, whole)
+	if len(doc.Refs) == 0 {
+		t.Error("the samples reference no key of a Secret; the test needs one")
 	}
 }
 
@@ -203,16 +197,16 @@ func TestSecretRefsOfReadsTheSpecOnly(t *testing.T) {
 // TestReferencesMatchesAKeyOrTheWholeSecret pins how a missing key is traced
 // back to the references that could have made it.
 func TestReferencesMatchesAKeyOrTheWholeSecret(t *testing.T) {
-	const slack = "ana-slack"
-	missing := secretref.Key{Namespace: "ns", Name: slack, Key: "botToken"}
+	const registry = "ana-registry"
+	missing := secretref.Key{Namespace: "ns", Name: registry, Key: seatTokenKey}
 	for _, c := range []struct {
 		ref  secretref.Key
 		want bool
 	}{
-		{secretref.Key{Namespace: "ns", Name: slack, Key: "botToken"}, true},
-		{secretref.Key{Namespace: "ns", Name: slack}, true},
-		{secretref.Key{Namespace: "ns", Name: slack, Key: "signingSecret"}, false},
-		{secretref.Key{Namespace: "other", Name: slack}, false},
+		{secretref.Key{Namespace: "ns", Name: registry, Key: seatTokenKey}, true},
+		{secretref.Key{Namespace: "ns", Name: registry}, true},
+		{secretref.Key{Namespace: "ns", Name: registry, Key: llmKey}, false},
+		{secretref.Key{Namespace: "other", Name: registry}, false},
 	} {
 		if got := references(c.ref, missing); got != c.want {
 			t.Errorf("references(%v, %v) = %v, want %v", c.ref, missing, got, c.want)
