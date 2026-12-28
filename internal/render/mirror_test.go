@@ -282,6 +282,7 @@ const (
 	topologyGo        = "internal/render/topology.go"
 	localGo           = "internal/sandbox/local.go"
 	kubeGo            = "internal/sandbox/kube.go"
+	kubeClosedGo      = "internal/sandbox/kube_closed.go"
 	browserGo         = "internal/config/browser.go"
 	configSandboxGo   = "internal/config/sandbox.go"
 	localBoxGo        = "internal/sandbox/local_box.go"
@@ -1539,12 +1540,6 @@ const (
 	// and a node answers for a snapshot only once its own join is over, so no boot
 	// here has an offer to weigh. So no window moves.
 	lateRowsRead = "v0.1.1-0.20261223074113-ae8a2471ae7b"
-	// boxUseRead is crewlet/crewlet#3152's engine, which shows what a company's
-	// boxes on Kubernetes use and how much of their quota is taken, the quota
-	// through the list of them its role gained. (*KubeBoxes).labels now names its
-	// purpose label's two values, which that reading counts boxes by, and labels
-	// every box pod as it did.
-	boxUseRead = "v0.1.1-0.20261223010234-d64eeba27c76"
 	// renewedLaunchRead is crewlet/crewlet#3631's engine, read at its merge
 	// (c0af0499b5), where a credential an integration issues is read again once
 	// the box runs, right before the job starts:
@@ -1583,6 +1578,15 @@ const (
 	//     needs the Secret right the box engine role has given up here. The claim
 	//     is taken, owned and given back as it was.
 	boxStdinRead = "v0.1.1-0.20261226015800-f5e0bc02af63"
+	// questionPodRead is crewlet/crewlet#3956's engine, read at its merge
+	// (6099af9e95), which also makes the box pods that Ask Crewlet answers in:
+	//   - (*KubeBoxes).podOf is what every box pod carries, the labels that
+	//     (*KubeBoxes).labels gave it among it.
+	//   - (*KubeBoxes).pod is an agent's box and a connection test's, whose pod is
+	//     what it was.
+	//   - (*KubeBoxes).closedPod is a question's, labelled as one, which the box
+	//     pods policy admits as it stands.
+	questionPodRead = "v0.1.1-0.20261227235320-6099af9e95c4"
 	// ownReanchorRead is crewlet/crewlet#3247's engine, where rows remember the
 	// record that opened their generation until they have read it. Asked what a
 	// node's rows hold, the logs' answers now also say which of them gave none
@@ -1970,6 +1974,15 @@ var directBox = []string{
 var boxShape = []string{
 	renderBoxPodsGo, boxPodsPolicyYAML, chartBoxPodsPolicyYAML, boxShapeTestGo,
 	boxHomesTestGo, boxPodsMd,
+}
+
+// questionBox is every operator file that copies what sets the box pod of a
+// question to Ask Crewlet apart: the NetworkPolicy that closes it by its label
+// and the boxes' own, which leaves it out, the admission of the two, and the
+// tests' copy of its pod.
+var questionBox = []string{
+	"internal/controller/company_boxpods.go", "config/admission/manager_policy.yaml",
+	"dist/chart/templates/extras/manager-writes.yaml", boxShapeTestGo, boxPodsMd,
 }
 
 // boxStart is every operator file that copies what the engine makes for a box
@@ -3070,27 +3083,38 @@ var mirrored = []mirror{
 		read:   keptRecordRead,
 	},
 	{
+		file: kubeGo, name: "(*KubeBoxes).podOf",
+		against: boxShape,
+		decides: "every box pod, a question's too, is labelled app.kubernetes.io/managed-by=crewlet and " +
+			"app.kubernetes.io/component=box, which the box pods policy requires and the sweep and withdrawal " +
+			"select by, and carries the class's RuntimeClass, image (in its one container, with no port and no " +
+			"readiness probe), node selector and tolerations, no finalizers, activeDeadlineSeconds of " +
+			"maxRunSeconds, no node name, priority class or affinity, and automountServiceAccountToken false " +
+			"under the default ServiceAccount",
+		digest: "c7ac686e3e12d223aaeafbadf701e019de13dbe0bdf797d4dd4c91c01e427002",
+		read:   questionPodRead,
+	},
+	{
 		file: kubeGo, name: "(*KubeBoxes).pod",
 		against: boxShape,
-		decides: "every box pod carries the class's RuntimeClass, image (in its one container, which sleeps for " +
-			"maxRunSeconds with HOME=/home/user, no port and no readiness probe), node selector and tolerations, " +
-			"no finalizers, activeDeadlineSeconds of maxRunSeconds, a grace period of 10 seconds, no node name, " +
-			"priority class or affinity, automountServiceAccountToken false under the default ServiceAccount, and " +
-			"emptyDir volumes, with as its home volume, while the class keeps homes, the claim its " +
+		decides: "an agent's box pod sleeps for maxRunSeconds with HOME=/home/user and a grace period of 10 " +
+			"seconds, and has emptyDir volumes, with as its home volume, while the class keeps homes, the claim its " +
 			"crewlet.ai/box-claim annotation names (and, where it took a kept home, a crewlet.ai/box-took " +
 			"annotation naming the turn that left it) and a crewlet.ai/box-seat-epoch annotation naming the epoch " +
 			"of its seat's lease, both of which the policy admits as any annotation, which is the shape the box " +
 			"pods policy admits and nothing more",
-		digest: "8e57833fd0841ab59fa46c2e6fd6764cbd23ff6f9ac106f5bca85967981cfafa",
-		read:   boxStdinRead,
+		digest: "545610026826d9c1d2c7a454384e75ea6f5d0f670e99f9d1dd98b31e3f10fe34",
+		read:   questionPodRead,
 	},
 	{
-		file: kubeGo, name: "(*KubeBoxes).labels",
-		against: boxShape,
-		decides: "every box pod is labelled app.kubernetes.io/managed-by=crewlet and app.kubernetes.io/component=box, " +
-			"which the box pods policy requires and the sweep and withdrawal select by",
-		digest: "ef147b5f7216ba1a1f76b8d5c875e8ec8e1a9b8575117a42a5076d5802aacc08",
-		read:   boxUseRead,
+		file: kubeClosedGo, name: "(*KubeBoxes).closedPod",
+		against: questionBox,
+		decides: "the box pod of a question to Ask Crewlet is labelled crewlet.ai/box-for=question, by which its " +
+			"NetworkPolicy closes it and the boxes' own leaves it out, waits for its one command with a grace " +
+			"period of 1 second, and has emptyDir volumes in memory alone, no claim among them, within the " +
+			"class's ceiling, which the box pods policy admits as any box pod",
+		digest: "6c49007471f9f7b462b76ff19af47000c58491c168fb0ba07e8116a9701d06cb",
+		read:   questionPodRead,
 	},
 	{
 		file: kubeGo, name: "(*KubeBoxes).start",
