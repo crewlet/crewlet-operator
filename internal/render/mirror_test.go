@@ -558,6 +558,7 @@ const (
 	jsapiGo           = "internal/jsapi/jsapi.go"
 	jsapiLeaderGo     = "internal/jsapi/leader.go"
 	jsapiListingGo    = "internal/jsapi/listing.go"
+	jsapiNewestGo     = "internal/jsapi/newest.go"
 	jsapiWriteGo      = "internal/jsapi/write.go"
 	embeddedGo        = "internal/queue/jetstream/embedded.go"
 	queueContractGo   = "internal/queue/queue.go"
@@ -574,7 +575,7 @@ const (
 	fleetGo           = "internal/coord/kv/fleet.go"
 	casLineGo         = "internal/coord/kv/casline.go"
 	settleGo          = "internal/coord/kv/settle.go"
-	bucketWatchGo     = "internal/coord/kv/bucketwatch.go"
+	leaderCopyGo      = "internal/coord/kv/leaderpass.go"
 	harnessPendingGo  = "internal/coord/kv/harnesspending.go"
 	coordValuesGo     = "internal/coord/values.go"
 	natsObjGo         = "internal/objstore/natsobj/natsobj.go"
@@ -694,15 +695,6 @@ const (
 	// the box (homePaths), none of them in the run's sign-in, so no verdict
 	// the operator copies moves.
 	digitaloceanRead = "v0.1.1-0.20261103231155-e49a3efa1c55"
-	// subjectsSinceRead is crewlet/crewlet#848's engine, read on crewlet's
-	// main where it merged (f874e2a254). The page loop of (*Leader).Subjects
-	// moved unchanged into (*Leader).SubjectsSince, which also answers the
-	// stream's last sequence as the leader stated it on the listing's first
-	// page; Subjects calls it and drops that sequence. A listing of a
-	// stream's subjects still asks its leader a page at a time, each page held
-	// to the reader's bound, the client's DefaultTimeout, and makes no request
-	// more than the windows count for one.
-	subjectsSinceRead = "v0.1.1-0.20261109034042-f874e2a254d0"
 	// writeCrossingRead is crewlet/crewlet#1092's engine, read at the head of
 	// its branch (c4d05adf36) before that change merged, where every boot row
 	// it moved, and every row that counts a write, was read again against the
@@ -1136,13 +1128,6 @@ const (
 	// boot. The data pod's floors go to 1852 and 1992 s, a seat pod's to 1274
 	// and 1331 s.
 	metadataTermRead = "v0.1.1-0.20261210053455-aed65f968c5b"
-	// multiFilterPassRead is crewlet's main at 6a3341bc59, after
-	// crewlet/crewlet#2504 let one pass read several classes of a bucket: one
-	// key-index read and one consumer for every filter. A pass over one filter,
-	// the positions register's walk the boot windows count, makes the requests
-	// it made before (the same index read, the bucket's own watch, the same
-	// quiet), so no window moves.
-	multiFilterPassRead = "v0.1.1-0.20261210074530-6a3341bc59a0"
 	// keptGuardRead is crewlet's main at aed65f968c, where crewlet/crewlet#2232
 	// (first read at its branch's head, 4278057b57) and #2484 have merged: a
 	// signed write's id is kept in the node's own file, so the estate service
@@ -1782,6 +1767,21 @@ const (
 	//     client that answers requests itself, a test's, is asked instead of it.
 	// So no boot window moves.
 	decodedOnceRead = "v0.1.1-0.20261228180428-279d07a6ff7b"
+	// leadersCopyRead is the engine of crewlet/crewlet#4035, read on its branch (fc40154b76),
+	// where a listing of a bucket's keys reads the stream leader's own copy:
+	//   - A listing is a pass over that copy ((*Leader).Newest) and no watch. Its consumer
+	//     is asked for once, within the term of one its maker alone reads, and each word
+	//     from it is waited for within the quiet of its keys.
+	//   - A pass that does not come to its end is thrown away, where it was ended at its
+	//     quiet and what it had not delivered read by key. Another is made, on a key index
+	//     of its own. A bucket of a company has one copy, on its one data pod, so three
+	//     are made at most, and after them each key is read by itself.
+	// So a listing of the positions register costs 125 s where it cost 45 (three passes of
+	// 40 s, and its one row read by its key), and the data pod's floors go to 1923 and
+	// 2063 s. A seat pod's stay at 1299 and 1356 s: its boot lists the standing of the
+	// sandbox runs alone, inside the coordination buckets' window. No step a window counts
+	// waits for a watch now, so how a watch is made is read here no more.
+	leadersCopyRead = "v0.1.1-0.20261228210541-fc40154b762c"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2219,10 +2219,11 @@ var bootWindows = []string{
 // DefaultTimeout ((*Leader).get, ask, askTimed and the askWith both ask
 // through, NewLeader), the request term every client the engine builds is
 // given (RequestTerm, API.Client), as are the pages of a pass's key index
-// (keysUnder, (*Leader).Subjects, page, sorted) and the broker's limit read
-// ((*Queue).budget); a leader read of a key of a small class, which every
-// leader read the windows count is, carries no arrival (NewLeader,
-// newLeaderReader, (*leaderReader).leaderFor), and of the classes a boot
+// (keysUnder, (*Leader).Index, sorted, (*Leader).subjectsPage,
+// (*Leader).answerTo) and the broker's limit read ((*Queue).budget); a
+// leader read of a key of a small class, which every leader read the windows
+// count is, carries no arrival (NewLeader, newLeaderReader,
+// (*leaderReader).leaderFor), and of the classes a boot
 // reads before /health answers 200, the one declared large, a sandbox run's
 // value, it reads only inside the coordination buckets' window. A read of a
 // log's state is handed Lookup itself (ReadWith, with the queue's timing,
@@ -2299,14 +2300,17 @@ var bootWindows = []string{
 // positions register is one walk of the register ((*FleetStore).eachPositionKey),
 // a filtered walk of a fleet bucket one certified listing, its leader reader
 // addressed without a request ((*FleetStore).eachUnder, eachEntryUnder,
-// newLeaderReader), and a certified listing a pass begun after its key
-// index, walked to its end at its quiet, stopped and certified (listUnder,
-// beginPass, (*pass).walk, passOver, passIdle, passQuiet,
-// settledBucket.quiet and the key classes it reads, holding.of,
-// holding.most and each bucket's holding, (*pass).stop, certify), its
-// watcher the bucket's own consumer (settledBucket.Watch,
-// settledBucket.watch, API.Push, (*bucketWatcher).Stop), whose certifying
-// read of a key is one leader read ((*leaderReader).last,
+// eachEntryUnderAny, newLeaderReader), and a certified listing a number of
+// passes, each after a key index of its own, and a read by key of what the
+// last did not deliver (listUnder, answerUnder, passesMost, passesFor,
+// indexUnder, certify, (*leaderReader).each, (*leaderReader).atOnce). How many
+// passes it makes rests on what the leader says of its group (jsapi's settled),
+// and how long one takes on its consumer's create and on each wait for its next
+// word (settledBucket.passUnder, settledBucket.passOf, OwnTerm, AskTerm, passIdle,
+// settledBucket.quietUnder, settledBucket.quiet and the key classes it reads,
+// holding.of, holding.most and each bucket's holding, and jsapi's
+// (*Leader).Newest, (*Leader).listen, (*Leader).pass, deliveries, beat and
+// waited). Its read of a key is one leader read ((*leaderReader).last,
 // (*leaderReader).leaderFor, (*Leader).Last). So a request added below that
 // listing, whose own code need not change for it, sends somebody to the
 // windows as well.
@@ -3687,28 +3691,43 @@ var mirrored = []mirror{
 	{
 		file: walkGo, name: "eachEntryUnder",
 		against: bootWindows,
-		decides: "a filtered walk addresses its certifying reads without a request, then is one certified listing " +
-			"of the keys' values",
-		digest: "6a0fdf42955864ac312b0bea96403c68e42a43dc14d57009597d6db3190cde8c",
-		read:   multiFilterPassRead,
+		decides: "a filtered walk of a fleet bucket is eachEntryUnderAny over its one filter",
+		digest:  "6a0fdf42955864ac312b0bea96403c68e42a43dc14d57009597d6db3190cde8c",
+		read:    leadersCopyRead,
+	},
+	{
+		file: walkGo, name: "eachEntryUnderAny",
+		against: bootWindows,
+		decides: "a filtered walk addresses its reads by key without a request, then is one certified listing of the " +
+			"keys' values",
+		digest: "29086f841ce2c6b49e78816a51b282f030efbbefc9aa531fb758df3944245b0d",
+		read:   leadersCopyRead,
 	},
 	{
 		file: walkGo, name: "newLeaderReader",
 		against: bootWindows,
-		decides: "a bucket's leader reads are addressed by NewLeader for the bucket's stream, without a request, " +
-			"and carry the key classes and the pace of a settled bucket, by which each read is timed (leaderFor)",
-		digest: "de545d498b03cd6f8aa7aa5aba184fd4ec772a99e7908d9a0b3edc03b350e735",
-		read:   keyClassRead,
+		decides: "a bucket's leader reads are addressed by NewLeader for the bucket's stream, without a request, and " +
+			"carry the key classes and the pace of a settled bucket, by which each read is timed (leaderFor)",
+		digest: "c66ff332466b53b02f9857f8735993c140659b00bf6b07cdb0945d37433815b9",
+		read:   leadersCopyRead,
 	},
 	{
 		file: walkGo, name: "(*leaderReader).leaderFor",
 		against: bootWindows,
-		decides: "a read of a key asks the bucket's leader at the read term, adding nothing for a class read at " +
-			"the term, which every key a boot reads before /health answers 200 outside the coordination buckets' " +
-			"window is; a deciding class (a run's value) adds its reply's crossing at the bucket's pace, none in " +
-			"process, and a carrying class (the activation's body) or a reply its caller sized adds its arrival",
-		digest: "50fcd28d525f888e663b04e564c1675fc57fc5a8279ae007a13b4c2e38fefb5a",
-		read:   keyClassRead,
+		decides: "a read of a key asks the bucket's leader as its key's class says (holding.of, timed), and one " +
+			"whose reply its caller sized adds its arrival",
+		digest: "0a82c28c5695b11ae835669bd732087a52f37de30fffb9d19945ba158ae1cb7b",
+		read:   leadersCopyRead,
+	},
+	{
+		file: walkGo, name: "(*leaderReader).timed",
+		against: bootWindows,
+		decides: "a read of a class read at the term adds nothing to the read term, which every key a boot reads " +
+			"before /health answers 200 outside the coordination buckets' window is; a deciding class (a run's " +
+			"value) adds its reply's crossing at the bucket's pace, none in process, and a carrying class (the " +
+			"activation's body) its arrival",
+		digest: "1d9fdec39a273b9f07737a0a0ad9c2687c3978e6e0e827ddc2eb7aef9cafb0ee",
+		read:   leadersCopyRead,
 	},
 	{
 		file: positionsGo, name: "(*FleetStore).PutAdmission",
@@ -3719,113 +3738,126 @@ var mirrored = []mirror{
 		read:   writeCrossingRead,
 	},
 	{
-		file: walkGo, name: "beginPass",
-		against: bootWindows,
-		decides: "a pass reads the key index first, then creates its watcher, through the bucket's Watch or, for " +
-			"the keys' headers alone, the settled bucket's own (settledBucket.watch), and either is given the quiet " +
-			"of its keys (passQuiet)",
-		digest: "425a0335cc6a126bbe5c35bf08677a920ab5748ccfbfa269330b0f6f14993d0c",
-		read:   multiFilterPassRead,
-	},
-	{
 		file: walkGo, name: "listUnder",
 		against: bootWindows,
-		decides: "a certified listing begins a pass, walks it to its end, stops its watcher and certifies it " +
-			"against the key index the pass read first (certify), over the keys' values or their headers alone",
-		digest: "6babaa80831af652dca8ac076a958829e458a8fe9bd5e9f437be68bb1281bf4d",
-		read:   multiFilterPassRead,
+		decides: "a certified listing is one answer (answerUnder), over the keys' values or their headers alone, " +
+			"handed on without another request",
+		digest: "0b308ed38c78b8dc67a2a413c1e758e5ce8fa5b659f1f343e048ee6336a99c0a",
+		read:   leadersCopyRead,
+	},
+	{
+		file: walkGo, name: "answerUnder",
+		against: bootWindows,
+		decides: "a certified listing makes one pass after another, each on a key index of its own (indexUnder, " +
+			"passUnder), until one comes to its end, and then reads by key what that one's index names and it did " +
+			"not deliver (certify): where the stream's leader has heard from every member, as that of a stream with " +
+			"one copy always has, passesMost at most, and after the last each key by itself; where it has not, more " +
+			"of them, begun within passesFor of the listing's start",
+		digest: "d47743308d97b35d88d7340de7fbda8be3d831b2218d47bfa934ee1b87cc5c61",
+		read:   leadersCopyRead,
+	},
+	{
+		file: walkGo, name: "passesMost",
+		against: bootWindows,
+		decides: "a certified listing makes at most three passes before it reads each key by itself",
+		digest:  "b9780adf354bdea5167d3ff6430ec90a0f3671096c5980f970ebf1c54e747ef3",
+		read:    leadersCopyRead,
+	},
+	{
+		file: walkGo, name: "passesFor",
+		against: bootWindows,
+		decides: "a pass past passesMost, which a listing of a stream with one copy never makes, is begun no later " +
+			"than the client's DefaultTimeout after the listing where its caller set no deadline, and LookupBudget " +
+			"where it did",
+		digest: "2238e037e71edac9bba8a0413e1dd70765477db8e17a537d4d562b854bd4b7ee",
+		read:   leadersCopyRead,
+	},
+	{
+		file: walkGo, name: "indexUnder",
+		against: bootWindows,
+		decides: "a pass's key index is one keysUnder, under the filter itself where there is one, else under every " +
+			"key",
+		digest: "d82db13ebf7374301c7e6e35059bef0847fe599b65330adc156aa856a6d7e864",
+		read:   leadersCopyRead,
+	},
+	{
+		file: leaderCopyGo, name: "settledBucket.passUnder",
+		against: bootWindows,
+		decides: "a pass over a bucket's keys is one Newest of its stream's leader, as passOf says",
+		digest:  "a2e0df1caf9cf56ada3309471adea50eef4d22499bfdb342df851c3ebf9479fc",
+		read:    leadersCopyRead,
+	},
+	{
+		file: leaderCopyGo, name: "settledBucket.passOf",
+		against: bootWindows,
+		decides: "a pass's consumer is waited for as long as its bucket's timing gives one its maker alone reads " +
+			"(OwnTerm), and each word from it for the quiet of its keys (settledBucket.quietUnder); its copy shows " +
+			"how far it reaches only where the leader has not heard from every member",
+		digest: "53c01e7c3683673ec9c26b1233df43acde33d7dac62fb3ded05f8e410d63a52d",
+		read:   leadersCopyRead,
+	},
+	{
+		file: jsapiNewestGo, name: "(*Leader).Newest",
+		against: bootWindows,
+		decides: "a pass listens, has the leader make its consumer once ((*Leader).pass), and takes what that " +
+			"delivers (deliveries); whatever cuts one of them short ends the pass, and no step is made twice",
+		digest: "7c563fd3e74fc1a78b2f4ce5370e9f4bf7cd15223c38542d2cbf1b22de79134c",
+		read:   leadersCopyRead,
+	},
+	{
+		file: jsapiNewestGo, name: "(*Leader).listen",
+		against: bootWindows,
+		decides: "a pass listens on an inbox of its own, which asks the server nothing and waits for nothing",
+		digest:  "659365cdbceae55bd2915a8b682aea046d837269e245f38fa1a74d6b4af26581",
+		read:    leadersCopyRead,
+	},
+	{
+		file: jsapiNewestGo, name: "(*Leader).pass",
+		against: bootWindows,
+		decides: "a pass's consumer is asked for once and waited for within the pass's Term",
+		digest:  "124bb7b3f13d208412427faff1c3151e1d9ee80bc77a96f4b127eaafaec68922",
+		read:    leadersCopyRead,
+	},
+	{
+		file: jsapiNewestGo, name: "deliveries",
+		against: bootWindows,
+		decides: "a pass waits for each next word within its Quiet, and ends with the last message its consumer had " +
+			"pending as it was made: so a pass over one row, which nothing holds back, waits for one word, and one " +
+			"over none for none",
+		digest: "e832c6f90a8bd99368ab52e9c91d852b935d6bbb15b17f2b3e2a29bee0880a23",
+		read:   leadersCopyRead,
+	},
+	{
+		file: jsapiNewestGo, name: "beat",
+		against: bootWindows,
+		decides: "a heartbeat of a consumer that is not held back ends a pass or loses it, and one of a consumer " +
+			"held back, which more than a mebibyte of deliveries is, has it go on",
+		digest: "068a069d5643de78014dbe7c9c1a4289c3668d24aa64b287efcbae5d77d896ca",
+		read:   leadersCopyRead,
+	},
+	{
+		file: jsapiNewestGo, name: "waited",
+		against: bootWindows,
+		decides: "one wait of a pass ends at the bound it is handed, or sooner with its caller's context",
+		digest:  "ba67ab7f2104bc6ff960c711f356c16a433b414342c0d55b405967fd68ca1535",
+		read:    leadersCopyRead,
 	},
 	{
 		file: walkGo, name: "passIdle",
 		against: bootWindows,
-		decides: "a certified listing ends a pass that delivered nothing for 5 s in process and over a class " +
-			"read at the term; across a link its quiet adds the crossing of the largest value it may deliver " +
-			"(settledBucket.quiet)",
+		decides: "a pass whose consumer says nothing for 5 s, in process and over a class read at the term, is lost; " +
+			"across a link its quiet adds the crossing of the largest value it may deliver (settledBucket.quiet)",
 		digest: "a4e20590cf172727d11914965721b0568320621fdb22673a56eac5a14eeb237f",
-		read:   bootBoundsRead,
-	},
-	{
-		file: walkGo, name: "passQuiet",
-		against: bootWindows,
-		decides: "a pass over a settled bucket's keys may go the bucket's quiet for them without a delivery " +
-			"(settledBucket.quiet), and any other pass passIdle",
-		digest: "368dbc20e084f078a5b34318055db368169c39527d08a068808d169d144ad209",
-		read:   multiFilterPassRead,
-	},
-	{
-		file: walkGo, name: "passOver",
-		against: bootWindows,
-		decides: "a pass ends on its end marker, or once it has gone its quiet without a delivery, counted from " +
-			"its start and again from each delivery",
-		digest: "e0c414f8c31d5181448326cd26b5ab8add6068ad59dbb9b28cf40147e469dec6",
-		read:   keyClassRead,
-	},
-	{
-		file: walkGo, name: "(*pass).walk",
-		against: bootWindows,
-		decides: "a pass is walked to its end by one passOver at its quiet",
-		digest:  "8f3cb429d88285a2aa34efc0cc37583cd449ef42b01ed75065e666a8fdaea7bf",
-		read:    keyClassRead,
-	},
-	{
-		file: walkGo, name: "(*pass).stop",
-		against: bootWindows,
-		decides: "a pass's watcher is stopped once, by its own Stop",
-		digest:  "bf2ef70d2391df82d61fb4a08234c45a354c82ab959dbc5a281ef27d988de124",
-		read:    clockSkewRead,
-	},
-	{
-		file: bucketWatchGo, name: "settledBucket.Watch",
-		against: bootWindows,
-		decides: "a watch of a settled bucket is the bucket's own watcher (settledBucket.watch), beating at the " +
-			"bucket's quiet for its keys (settledBucket.quiet), and one handed an option is refused before anything " +
-			"is sent",
-		digest: "ffa78c0c7d0a1c18fd169efb74de4c00891be0df4047f144d93a093cb6b8ed56",
-		read:   multiFilterPassRead,
-	},
-	{
-		file: bucketWatchGo, name: "settledBucket.watch",
-		against: bootWindows,
-		decides: "a watch's consumer is asked for as one its maker alone reads (MakeOwn), within the bucket's ask " +
-			"term or its caller's sooner deadline, each ask one subscription (settledBucket.subscribe) through its " +
-			"bucket's API (API.Push)",
-		digest: "6cc833508dcaf5e9c902d3a6e3c6f392a4bdb40ce7472706541317609a8351a1",
-		read:   leftConsumersRead,
-	},
-	{
-		file: bucketWatchGo, name: "settledBucket.subscribe",
-		against: bootWindows,
-		decides: "one ask for a watch is one ordered push consumer, given up when the ask ends unanswered, its " +
-			"heartbeat the beat it is handed: the bucket's quiet for its keys (settledBucket.quiet) for a watch, " +
-			"the pass's quiet (passQuiet) for a pass of headers alone",
-		digest: "10a38e00a3c19b4354c26a9435b85a3cc7a42be7abd235784a3b7022f2c177da",
-		read:   leftConsumersRead,
-	},
-	{
-		file: bucketWatchGo, name: "(*bucketWatcher).Stop",
-		against: bootWindows,
-		decides: "a watcher is stopped by ending its life, which waits for nothing: its consumer's removal is the " +
-			"client's, on a goroutine of its own",
-		digest: "d11811aabb7c3d91bd01dc960f4efba261f9101bc555281eb6fb29cbe7355838",
-		read:   ownConsumerRead,
-	},
-	{
-		file: hedgeGo, name: "MakeOwn",
-		against: bootWindows,
-		decides: "a consumer its maker alone reads is asked for as a read is (ReadBoundedWith), held to its timing's " +
-			"AskTerm where its caller set no deadline, another beside the first where none answered within OwnTerm, " +
-			"which on a lone member is all of AskTerm",
-		digest: "1b8446839d4c42be5920ee7582239f47382fd241aab4c8833dad6fc82360d51d",
-		read:   listAsideRead,
+		read:   leadersCopyRead,
 	},
 	{
 		file: backendsGo, name: "attachCoordination",
 		against: bootWindows,
 		decides: "the coordination buckets are opened with the configuration and the reach every node opens them " +
 			"with (coordinationStoresOf), and each seat's fencing epoch floored above its sandbox runs' standing, " +
-			"one pass of their headers alone, under one sequence ceiling of their own, which every write among them " +
-			"ends by; the lease buckets' holds on the lease connection, gated on the data path; the fleet buckets " +
-			"and every lease read on the coordination connection",
+			"one listing of their headers alone, under one sequence ceiling of their own, which every write among " +
+			"them ends by; the lease buckets' holds on the lease connection, gated on the data path; the fleet " +
+			"buckets and every lease read on the coordination connection",
 		digest: "34460bc3fb258b0bf4ef6aa4224f918dd6685bf74b6ffbec70ff2214caafcc76",
 		read:   listAsideRead,
 	},
@@ -4203,6 +4235,21 @@ var mirrored = []mirror{
 		read:   ownConsumerRead,
 	},
 	{
+		file: jsprovisionGo, name: "OwnTerm",
+		against: bootWindows,
+		decides: "a consumer its maker alone reads is waited for as long as a create on a lone member (AskTerm), and " +
+			"a read's term on a clustered one",
+		digest: "3320ab326bd43c0695d7a9574ceff5f80b15184d101704263be26b05067fd5b5",
+		read:   leadersCopyRead,
+	},
+	{
+		file: jsprovisionGo, name: "AskTerm",
+		against: bootWindows,
+		decides: "a create on a lone member is waited for as long as its whole budget (soloBudget)",
+		digest:  "4832bc77be230af87e9dddc80805e6184343913aea8dc120dc4e4ca0b25da6a2",
+		read:    leadersCopyRead,
+	},
+	{
 		file: jsprovisionGo, name: "Timing.Arriving",
 		against: bootWindows,
 		decides: "a read whose reply takes an arrival is given that arrival beyond both its timing's read term and " +
@@ -4539,10 +4586,26 @@ var mirrored = []mirror{
 	{
 		file: walkGo, name: "certify",
 		against: bootWindows,
-		decides: "a certified listing reads back from the leader, one at a time, every key its index names that the " +
-			"pass did not deliver live",
-		digest: "6d82be18f819632018c6a01071a9b1d2b5dd8971038bf0afe8d8e367cc5d5013",
-		read:   bootBoundsRead,
+		decides: "a certified listing reads by key, from the leader, every key its index names that its pass did not " +
+			"deliver, and every key where no pass came to its end ((*leaderReader).each)",
+		digest: "b656b5ca831b15690430314290eeca842359d91a984b3328c450c269d34b8520",
+		read:   leadersCopyRead,
+	},
+	{
+		file: walkGo, name: "(*leaderReader).each",
+		against: bootWindows,
+		decides: "the keys a listing reads by themselves are read side by side (atOnce), and one after another where " +
+			"a read's reply is given a crossing of its own, which none is in process",
+		digest: "0b8f81aea0e63ee12fae8619039bd3679cad9c5f830184ae0b1b9643f8a60596",
+		read:   leadersCopyRead,
+	},
+	{
+		file: walkGo, name: "(*leaderReader).atOnce",
+		against: bootWindows,
+		decides: "each of the keys read side by side is one leader read (last), and the first that fails ends them " +
+			"all",
+		digest: "498acfe5b967cbd5150609c143fe8f7b28c45e8c23beadb1a844aced275ae46d",
+		read:   leadersCopyRead,
 	},
 	{
 		file: fleetGo, name: "(*FleetStore).get",
@@ -4592,9 +4655,9 @@ var mirrored = []mirror{
 	{
 		file: walkGo, name: "keysUnder",
 		against: bootWindows,
-		decides: "a pass's key index is one listing of the bucket's subjects from its leader",
-		digest:  "6750b01b51d384c4b9677f7a36705c5d0d7e0656e1f926e37b972eb6c0754a98",
-		read:    ownCopyRead,
+		decides: "a pass's key index is one listing of the bucket's subjects from its leader ((*Leader).Index)",
+		digest:  "f8dc607958dd1b2673363a3b97cb475f49e1af4fde74743c4d3cf87f90431e9f",
+		read:    leadersCopyRead,
 	},
 	{
 		file: jsapiLeaderGo, name: "(*Leader).get",
@@ -4655,8 +4718,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a leader reader's bound is its client's own DefaultTimeout, and it carries no arrival, so its term " +
 			"is the read term and its ceiling the lookup ceiling",
-		digest: "9267f1ddabf39cc5616a9e20c7ef952bbfd2fc8307943b66fd9a79cc0cf56fab",
-		read:   decodedOnceRead,
+		digest: "59482e8db1a6341caed55ae1c6077547fc2a29991277e8d0ed54f5c5574142d1",
+		read:   leadersCopyRead,
 	},
 	{
 		file: jsapiLeaderGo, name: "(*Leader).arrival",
@@ -4765,34 +4828,36 @@ var mirrored = []mirror{
 		read:    hedgeCeilingRead,
 	},
 	{
-		file: jsapiListingGo, name: "(*Leader).Subjects",
+		file: jsapiListingGo, name: "(*Leader).Index",
 		against: bootWindows,
-		decides: "a listing of a stream's subjects is SubjectsSince's, the stream's last sequence it answers " +
-			"besides dropped",
-		digest: "92ed7dc481ef4cf241f75a5ddaf818f7c297e84c5f04867a14bc9ce3bead52aa",
-		read:   subjectsSinceRead,
+		decides: "a listing of a stream's subjects asks its leader a page at a time (subjectsPage), and what it says " +
+			"of the leader is read off the first page, which asks nothing more",
+		digest: "58dd8390593d4036aa890f071439a75ddc56d4457861a30576b29b114dbecb30",
+		read:   leadersCopyRead,
 	},
 	{
-		file: jsapiListingGo, name: "(*Leader).SubjectsSince",
+		file: jsapiListingGo, name: "settled",
 		against: bootWindows,
-		decides: "a listing of a stream's subjects asks its leader a page at a time (subjectsPage)",
-		digest:  "3ac76f0c782a43b654c10ef4dd5fd411ad3580f63d2a40fe8068db377be92dc2",
-		read:    ownCopyRead,
+		decides: "a stream with one copy, whose info names no group, has a leader that heard from every member, so a " +
+			"listing of a company's buckets, each kept by its one data pod, makes no pass past passesMost",
+		digest: "74c14d3846c3361aabdf376c04823b8e19679d582b48febf582f942e8c93c4dc",
+		read:   leadersCopyRead,
 	},
 	{
 		file: jsapiListingGo, name: "(*Leader).subjectsPage",
 		against: bootWindows,
-		decides: "a page of a stream's subjects is one read of its info, asked as answerTo asks it",
-		digest:  "ec3f7f1ab86a29be229f97fa97c7c313b327ca7e21f7f402ba596349d28728fd",
-		read:    ownCopyRead,
+		decides: "a page of a stream's subjects is one read of its info, asked as answerTo asks it, where the answer " +
+			"of a leader out of touch with its group is asked for again inside the same bound",
+		digest: "3001873a7e17a58b365fcf2cfb8dfd8d36def83edf99002a01a67c646aa93ded",
+		read:   leadersCopyRead,
 	},
 	{
 		file: jsapiListingGo, name: "(*Leader).answerTo",
 		against: bootWindows,
 		decides: "a read of a stream's info, asked as askTimed asks it, is held to the reader's bound, the client's " +
-			"DefaultTimeout",
-		digest: "8d45c4271fe021f67e2b308f9844e02329081a6fb5a94444b3c47c7e4a74fd89",
-		read:   lostAnswerRead,
+			"DefaultTimeout, whatever its caller reads the answer by",
+		digest: "d387e42a900c1e8e4da374a69f15221258d563b6139c085efc74b7128e8141a4",
+		read:   leadersCopyRead,
 	},
 	{
 		file: hedgeGo, name: "ReadWith",
@@ -4935,20 +5000,28 @@ var mirrored = []mirror{
 		file: settleGo, name: "settled",
 		against: bootWindows,
 		decides: "a settled bucket's writes are paced by the reach its bucket was opened with (Reach.pace), beside " +
-			"its client's request term, its metadata requests (a watch's create) on its topology's timing, " +
-			"and held, and its reads, passes and watches timed, by the key classes " +
-			"declared where it is opened; one settled with none, or again with others, is refused",
-		digest: "df9d2018691006c2be8e4f7969574f98f7dd1474ccd6bf95f3e85115a9ab7622",
-		read:   ownConsumerRead,
+			"its client's request term, its metadata requests and the consumers of its passes on its topology's " +
+			"timing, and held, and its reads, passes and watches timed, by the key classes declared where it is " +
+			"opened; one settled with none, or again with others, is refused",
+		digest: "9ba758ef5cbf8701e7dbd043c4925a99444e2994897f4e2420d69fad88b5df40",
+		read:   leadersCopyRead,
 	},
 	{
 		file: settleGo, name: "settledBucket.quiet",
 		against: bootWindows,
-		decides: "a pass or a watch over keys whose largest class is read at the term, every one a boot makes, may " +
-			"go passIdle without a delivery; over a larger class, passIdle and the raw crossing of its bound at the " +
-			"bucket's pace, none in process",
+		decides: "a pass or a watch over keys whose largest class is read at the term, every one a boot counts, may " +
+			"go passIdle without a word from its consumer; over a larger class, passIdle and the raw crossing of its " +
+			"bound at the bucket's pace, none in process",
 		digest: "d0cf21e61275a35b57ed511fb309ca196d776e31bb19afe7dcc84a8fc65b6a45",
-		read:   keyClassRead,
+		read:   leadersCopyRead,
+	},
+	{
+		file: settleGo, name: "settledBucket.quietUnder",
+		against: bootWindows,
+		decides: "a pass over several filters may go the longest of their quiets, and one over one filter that " +
+			"filter's",
+		digest: "35b990b3e5d2adb98b7f14175eb23bcb14a6ec63b655ca4d5fc843bc7f634c1c",
+		read:   leadersCopyRead,
 	},
 	{
 		file: settleGo, name: "holding.of",
@@ -5152,15 +5225,6 @@ var mirrored = []mirror{
 			"domain or another",
 		digest: "5aa54eea361eb6c869927e48f7454d45705d4726fe7736129fcc00f801e799e1",
 		read:   leftConsumersRead,
-	},
-	{
-		file: jsapiGo, name: "API.Push",
-		against: bootWindows,
-		decides: "the push consumer context a settled bucket's watch subscribes through holds every request to " +
-			"the wait it is handed, the bucket's ask term, where its caller set no deadline, on its own domain " +
-			"or another, and refuses a wait of none",
-		digest: "864afad7306519610531043df736ce12523dada86a94b5889522ee4caeabcfbc",
-		read:   metadataTermRead,
 	},
 	{
 		file: jsapiWriteGo, name: "WriteBound",
