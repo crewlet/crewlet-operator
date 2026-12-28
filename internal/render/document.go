@@ -192,7 +192,6 @@ type integrationsDoc struct {
 	GitHub               *githubDoc          `json:"github,omitempty"`
 	Jira                 *jiraDoc            `json:"jira,omitempty"`
 	Confluence           *confluenceDoc      `json:"confluence,omitempty"`
-	AWS                  *awsDoc             `json:"aws,omitempty"`
 	GoogleCloud          *googleCloudDoc     `json:"google_cloud,omitempty"`
 	GoogleAnalytics      *googleAnalyticsDoc `json:"google_analytics,omitempty"`
 	AdMob                *adMobDoc           `json:"admob,omitempty"`
@@ -226,21 +225,6 @@ type confluenceDoc struct {
 	Token         string `json:"token"`
 	WebhookSecret string `json:"webhook_secret,omitempty"`
 	WebhookToken  string `json:"webhook_token,omitempty"`
-}
-
-type awsDoc struct {
-	Enabled      bool               `json:"enabled"`
-	Provisioning awsProvisioningDoc `json:"provisioning"`
-}
-
-type awsProvisioningDoc struct {
-	Slug                 string   `json:"slug"`
-	HomeRegion           string   `json:"home_region"`
-	Regions              []string `json:"regions,omitempty"`
-	IAMRead              bool     `json:"iam_read,omitempty"`
-	AtlasRead            bool     `json:"atlas_read,omitempty"`
-	CertificateAuthority string   `json:"certificate_authority"`
-	Connection           string   `json:"connection,omitempty"`
 }
 
 type googleCloudDoc struct {
@@ -565,7 +549,6 @@ type roleIntegrationsDoc struct {
 	GitHub          *roleGitHubDoc          `json:"github,omitempty"`
 	Jira            *roleJiraDoc            `json:"jira,omitempty"`
 	Confluence      *roleConfluenceDoc      `json:"confluence,omitempty"`
-	AWS             *roleAWSDoc             `json:"aws,omitempty"`
 	GoogleCloud     *roleGoogleCloudDoc     `json:"google_cloud,omitempty"`
 	GoogleAnalytics *roleGoogleAnalyticsDoc `json:"google_analytics,omitempty"`
 	AdMob           *roleAdMobDoc           `json:"admob,omitempty"`
@@ -607,11 +590,6 @@ type roleConfluenceDoc struct {
 	SpaceRole  string   `json:"space_role,omitempty"`
 	Operations []string `json:"operations,omitempty"`
 	Spaces     []string `json:"spaces,omitempty"`
-}
-
-type roleAWSDoc struct {
-	Enabled bool   `json:"enabled"`
-	Level   string `json:"level,omitempty"`
 }
 
 type roleGoogleCloudDoc struct {
