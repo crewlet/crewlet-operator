@@ -1579,12 +1579,13 @@ const (
 	// What an integration of the engine's own puts there is what it was, and no
 	// key, layer or right the operator renders moves.
 	moduleBoxRead = "v0.1.1-0.20261227052101-7acf88529e94"
-	// moduleSpendRead is crewlet/crewlet#3960's engine, read at its merge
-	// (5532f3add3), where a connection to an installed module caps what its
-	// agents may ask to spend, account by account, and modulePlanGo is where the
-	// engine holds the account that a call of theirs names to a form.
-	moduleSpendRead = "v0.1.1-0.20261228003245-5532f3add33d"
-	modulePlanGo    = "internal/module/ask/plan.go"
+	// plannedIDsRead is crewlet/crewlet#4056's engine, read at its merge
+	// (c6cfb32945), where a request of a module's plan may use an id that an
+	// earlier one brought. The form of an account's name, which a spend cap's
+	// account copies since crewlet/crewlet#3960, holds that id too, so the check
+	// is exported there, as IsRef. The form itself is what it was.
+	plannedIDsRead = "v0.1.1-0.20261228130832-c6cfb329452b"
+	modulePlanGo   = "internal/module/ask/plan.go"
 	// boxStdinRead is crewlet/crewlet#3650's engine, read at its merge
 	// (f5e0bc02af), whose box pods have no Secret beside them. A box's environment
 	// rides each command's stdin, as in its other cells:
@@ -5551,12 +5552,12 @@ var mirrored = []mirror{
 		read:   googleSignInRead,
 	},
 	{
-		file: modulePlanGo, name: "isRef",
+		file: modulePlanGo, name: "IsRef",
 		against: []string{integrationTypesGo},
 		decides: "a module's plan names an account by letters, digits and, after the first, _.:/- in at most 128 " +
 			"characters, which a spend cap's account copies",
-		digest: "765eba90cf618bdec0ba4eacfb24e28a34eb2c6225869ef3fb405d4e5c9e7891",
-		read:   moduleSpendRead,
+		digest: "441ac68412ee9a66a3950701813baf9eed1bf4f6630b0b382b60519bd371ff79",
+		read:   plannedIDsRead,
 	},
 	{
 		file: googleAdsGo, name: "googleAdsCustomerID",
