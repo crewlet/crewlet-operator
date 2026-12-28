@@ -145,7 +145,7 @@ type MCPTools struct {
 // CREDENTIALS, AUTH, OAUTH or PAT, which is how Crewlet itself reads a
 // credential's name (harnessprofile.IsCredentialName), or when it is one of
 // the HTTP headers that carry one, Authorization, Proxy-Authorization and
-// Cookie; such a name takes valueFrom, never a literal. So GITLAB_TOKEN,
+// Cookie; such a name takes valueFrom, never a literal. So GITHUB_TOKEN,
 // TAVILY_API_KEY and X-Api-Key come from Secrets, and JIRA_URL or
 // SLACK_MCP_ADD_MESSAGE_TOOL may be written out. The rule keeps a credential
 // from being typed where a setting goes; a credential under a name that says
@@ -206,16 +206,15 @@ type MCPHeader struct {
 
 // SeatCredentialKind is an integration whose per-seat credential a tool
 // server can read. It maps onto Crewlet's seat_credentials[].kind (Atlassian
-// is `atlassian`, GitHub `github`, GitLab `gitlab`, GoogleCloud
+// is `atlassian`, GitHub `github`, GoogleCloud
 // `google_cloud`, Slack `slack`).
-// +kubebuilder:validation:Enum=Atlassian;GitHub;GitLab;GoogleCloud;Slack
+// +kubebuilder:validation:Enum=Atlassian;GitHub;GoogleCloud;Slack
 type SeatCredentialKind string
 
 // The seat credential kinds.
 const (
 	SeatCredentialAtlassian   SeatCredentialKind = "Atlassian"
 	SeatCredentialGitHub      SeatCredentialKind = "GitHub"
-	SeatCredentialGitLab      SeatCredentialKind = "GitLab"
 	SeatCredentialGoogleCloud SeatCredentialKind = "GoogleCloud"
 	SeatCredentialSlack       SeatCredentialKind = "Slack"
 )
@@ -516,7 +515,7 @@ type MCPServerSpec struct {
 	// entry or spec.sandbox.mcpServerRefs entry for a server that does not
 	// reach the seat, and a Unit's spec.mcp entry for one that reaches none
 	// of the Unit's own agent seats, except an entry for a server named
-	// github, gitlab, atlassian, jira or confluence, which Crewlet
+	// github, atlassian, jira or confluence, which Crewlet
 	// reads itself. A server with seatCredentials, or one Crewlet recognises
 	// by its command or address as reading a vendor's per-seat credential,
 	// reaches the agent seats that are on at that vendor's integration

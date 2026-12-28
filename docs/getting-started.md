@@ -344,13 +344,11 @@ in the org chart ([Bringing people in](guides/people.md)).
 ## 8. Try the full example
 
 [`config/samples`](../config/samples) is one complete company, Nimbus: an
-`EngineClass` that routes webhooks through a Gateway, two `Unit`s, three
-`Seat`s (one of them a person) with their own Slack and GitHub credentials,
-two `MCPServer`s, three `Integration`s and two `Schedule`s. On kind it shows what an object reports
-when what it needs is missing: there is no Gateway API, none of the
-Secrets the samples reference exist, and the `gitlab` tool server's `glab`
-is not in the engine image (a stdio server's command needs an image derived
-from the engine's: [Running tool servers](guides/tool-servers.md#the-image-needs-the-server)):
+`EngineClass` that routes webhooks through a Gateway, two `Unit`s, three `Seat`s
+(one of them a person) with their own Slack and GitHub credentials, two
+`MCPServer`s, two `Integration`s and two `Schedule`s. On kind it shows what an
+object reports when what it needs is missing: there is no Gateway API, and none
+of the Secrets the samples reference exist:
 
 ```bash
 bin/kubectl create namespace nimbus
@@ -382,5 +380,6 @@ bin/kind delete cluster --name crewlet
 - [How the Operator Models a Company](concepts/overview.md) — the kinds, and how they become one document
 - [Running Seats on a Harness](guides/harnesses.md) — the image with the harness, and how each harness signs in
 - [Supplying Credentials](guides/credentials.md) — the Secret behind each credential
-- [Connecting Integrations](guides/integrations.md) — Slack, GitHub, GitLab and the other vendors
+- [Connecting Integrations](guides/integrations.md) — Slack, GitHub, Jira and
+  the other vendors
 - [Troubleshooting](guides/troubleshooting.md) — every condition and reason an object reports

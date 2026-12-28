@@ -37,7 +37,7 @@ const (
 	envPGUser           = "PGUSER"
 	filePGPass          = ".pgpass"
 	envClaudeSignIn     = "CLAUDE_CODE_OAUTH_TOKEN"
-	envGitLabToken      = "GITLAB_TOKEN"
+	envJiraToken        = "JIRA_API_TOKEN"
 	fileNPMRC           = ".npmrc"
 	// headerLower and headerUpper are the Authorization header as a Seat or
 	// a Unit may spell it, unlike the server and unlike each other.
@@ -60,10 +60,10 @@ const (
 	serviceClientID = "crewlet-agents"
 )
 
-// provisionedGitLab is the token the engine mints for a seat's GitLab
+// provisionedAtlassian is the token the engine mints for a seat's Atlassian
 // account.
-var provisionedGitLab = v1alpha1.ProvisionedCredential{
-	Vendor: v1alpha1.ProvisionedGitLab, Field: v1alpha1.ProvisionedToken,
+var provisionedAtlassian = v1alpha1.ProvisionedCredential{
+	Vendor: v1alpha1.ProvisionedAtlassian, Field: v1alpha1.ProvisionedToken,
 }
 
 // optionalSecret is the Secret key name/key in the test namespace.
@@ -282,9 +282,9 @@ func TestStartedValuesAreTheOnesTheEngineStartsWith(t *testing.T) {
 			mutate: func(in *Input) {
 				toolServer(in, optionalTavily).Spec.Shared = new(false)
 				toolServer(in, optionalTavily).Spec.SeatCredentials = []v1alpha1.MCPSeatCredential{
-					{Kind: v1alpha1.SeatCredentialGitLab, Key: envGitLabToken},
+					{Kind: v1alpha1.SeatCredentialGitHub, Key: "GITHUB_TOKEN"},
 				}
-				seat(in, optionalSeat).Spec.Integrations.GitLab.Enabled = new(false)
+				seat(in, optionalSeat).Spec.Integrations.GitHub.Enabled = new(false)
 				seat(in, optionalSeat).Spec.Integrations.Slack.Enabled = new(true)
 			},
 			object: ObjectRef{Kind: KindMCPServer, Name: optionalTavily}, field: own,
@@ -847,13 +847,13 @@ func TestAnOptionalKeyNeedsAValueThatCanGoMissing(t *testing.T) {
 // executor run starts without it, logged as a gap of the run unless the key is
 // optional.
 func TestNoProvisionerSaysWhatGoesWithoutIt(t *testing.T) {
-	provisioned := v1alpha1.SeatCredentialSource{Provisioned: provisionedGitLab}
+	provisioned := v1alpha1.SeatCredentialSource{Provisioned: provisionedAtlassian}
 	in := companyCaseNamed(t, caseOptionalKeys).input(t)
 	coder := seat(in, optionalSeat)
 	coder.Spec.Sandbox.Env = append(coder.Spec.Sandbox.Env,
-		v1alpha1.SeatEnvVar{Name: envGitLabToken, ValueFrom: provisioned},
-		v1alpha1.SeatEnvVar{Name: "GITLAB_BACKUP_TOKEN", ValueFrom: provisioned})
-	coder.Spec.Sandbox.OptionalKeys = append(coder.Spec.Sandbox.OptionalKeys, "GITLAB_BACKUP_TOKEN")
+		v1alpha1.SeatEnvVar{Name: envJiraToken, ValueFrom: provisioned},
+		v1alpha1.SeatEnvVar{Name: "JIRA_BACKUP_TOKEN", ValueFrom: provisioned})
+	coder.Spec.Sandbox.OptionalKeys = append(coder.Spec.Sandbox.OptionalKeys, "JIRA_BACKUP_TOKEN")
 	reported := map[string]string{}
 	for _, r := range ReportedOf(in) {
 		if r.Reason == v1alpha1.ReasonNoProvisioner {

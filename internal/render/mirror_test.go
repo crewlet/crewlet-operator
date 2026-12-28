@@ -5278,7 +5278,7 @@ var mirrored = []mirror{
 	{
 		file: "internal/seataccess/seataccess.go", name: "Lanes",
 		against: []string{renderCompanyGo, seatTypesGo},
-		decides: "a seat holds per-seat access on the lanes slack, jira, confluence, github, gitlab, " +
+		decides: "a seat holds per-seat access on the lanes slack, jira, confluence, github, " +
 			"aws, google_cloud, ssh, meta_ads, app_store_connect, " +
 			"apple_ads, google_analytics, admob, adsense, google_ads and google_play, with search_console, " +
 			"Search Console's sibling lane; no Seat " +
@@ -5290,7 +5290,7 @@ var mirrored = []mirror{
 		file: toolBindingGo, name: "SeatCredentialKinds",
 		against: []string{mcpServerTypesGo, renderEnumsGo, toolServersMd},
 		decides: "a tool server reads the seat credential of atlassian, " +
-			"github, gitlab, google_cloud or slack",
+			"github, google_cloud or slack",
 		digest: "43e5201f2644d88cd9846e19eb3486da83449dfa9c68125ff775359679d9ef32",
 		read:   noScalewayRead,
 	},
@@ -5376,14 +5376,6 @@ var mirrored = []mirror{
 			"workflows, by GitHub's keys, each read or write, and Metadata is not offered",
 		digest: "d1c35603ab547e5e0743594de58f49192e4b8928038c14d24eb810178e236fe9",
 		read:   seatAccessMergedRead,
-	},
-	{
-		file: roleAccessGo, name: "GitLabRoles",
-		against: seatAccess,
-		decides: "a seat's GitLab role is Guest (10), Planner (15), Reporter (20), Developer (30), Maintainer (40) " +
-			"or Owner (50), by the integer GitLab's Members API takes, and neither Security Manager nor Minimal Access",
-		digest: "cf643b0d20691a83511683191dd8a37260d52748266d439cfc03ea06e8077af2",
-		read:   seatAccessRead,
 	},
 	{
 		file: roleAccessGo, name: "scopeRequiredLanes",

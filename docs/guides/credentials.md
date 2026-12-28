@@ -290,14 +290,13 @@ spec:
 
 ### The other integrations
 
-GitLab's signing token and read token, Jira's and Confluence's administrator
-tokens and webhook secrets, Google Cloud's federation key and sign-in client
-secret, AdMob's and AdSense's OAuth client secret (one Secret key may serve
-every Google sign-in), each App Store Connect team key's private key, each Apple
-Ads API user's private key, Meta Ads' app secret and system user tokens, and the
-administrator credentials the engine creates the seats' accounts with are each a
-`SecretKeyReference` of the vendor's `Integration`; [Connecting
-integrations](integrations.md) shows every one.
+Jira's and Confluence's administrator tokens and webhook secrets, Google Cloud's
+federation key and sign-in client secret, AdMob's and AdSense's OAuth client
+secret (one Secret key may serve every Google sign-in), each App Store Connect
+team key's private key, each Apple Ads API user's private key, Meta Ads' app
+secret and system user tokens, and the administrator credentials the engine
+creates the seats' accounts with are each a `SecretKeyReference` of the vendor's
+`Integration`; [Connecting integrations](integrations.md) shows every one.
 
 A [module's](integrations.md#modules) credentials are `secretKeyRef` settings,
 the company's on its `Integration` and an agent's own on its Seat, under
@@ -314,10 +313,9 @@ the engine seals nothing: it issues the seat's session at use and writes it to
 the seat's box itself, so no Seat names an AWS value. No Secret holds that
 value, and the engine hands it to the vendor's tool server itself, so the Seat
 names none of that vendor's. The credentials an integration's own CLIs read in
-the box (GitLab's token, GitHub's app token) are not named: the engine puts them
-in an agent's box itself while the seat is on, and a provisioned line under the
-same name is ignored for it and reported as an advisory ([An agent's own
-integration
+the box (GitHub's app token) are not named: the engine puts them in an agent's
+box itself while the seat is on, and a provisioned line under the same name is
+ignored for it and reported as an advisory ([An agent's own integration
 credentials](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#an-agents-own-integration-credentials)).
 A seat's executor runs, which get no tool server's environment, name any other
 one in `spec.sandbox.env` as **provisioned**:

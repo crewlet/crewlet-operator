@@ -253,11 +253,10 @@ const (
 	msgGitHubLogin                 = "spec.contact.githubLogin in body should match"
 	msgAtlassianAccount            = "spec.contact.atlassianAccount in body should match"
 	msgAtlassianReference          = "atlassianAccount may not hold ${"
-	msgGitLabUsername              = "spec.contact.gitlabUsername in body should match"
 	msgStdioCommand                = "command is required with transport Stdio and not allowed with HTTP"
 	msgStdioOnly                   = "args and env apply to transport Stdio only"
 	msgHTTPURL                     = "url is required with transport HTTP and not allowed with Stdio"
-	msgOneVendor                   = "exactly one member (slack, github, gitlab, jira, " +
+	msgOneVendor                   = "exactly one member (slack, github, jira, " +
 		"confluence, aws, googleCloud, googleAnalytics, " +
 		"googleAds, searchConsole, googlePlay, admob, adsense, appStoreConnect, appleAds, metaAds, atlassian or module) " +
 		"must be set"

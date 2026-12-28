@@ -199,7 +199,7 @@ units:
 - id: eng
   name: Engineering
   mcp_env:
-    gitlab: {GITLAB_HOST: gitlab.example.com}
+    atlassian: {JIRA_URL: "https://jira.example.com"}
 `
 	served := func(change func(string) string) string {
 		return change(`name: Acme
@@ -217,7 +217,7 @@ roles:
       SLACK_MCP_XOXB_TOKEN: ${K8S_ANA_SLACK_BOT_TOKEN_AAAAAAAAAAAA}
       SLACK_MCP_CHANNELS_CACHE: __redacted__
 units:
-- {id: eng, name: Engineering, mcp_env: {gitlab: {GITLAB_HOST: __redacted__}}}
+- {id: eng, name: Engineering, mcp_env: {atlassian: {JIRA_URL: __redacted__}}}
 `)
 	}
 	same := func(doc string) string { return doc }
@@ -251,9 +251,9 @@ units:
 		{
 			name: "a setting removed",
 			active: served(func(doc string) string {
-				return strings.Replace(doc, "{GITLAB_HOST: __redacted__}", "{}", 1)
+				return strings.Replace(doc, "{JIRA_URL: __redacted__}", "{}", 1)
 			}),
-			want: []string{"units[0].mcp_env.gitlab.GITLAB_HOST"},
+			want: []string{"units[0].mcp_env.atlassian.JIRA_URL"},
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {

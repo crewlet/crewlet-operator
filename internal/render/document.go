@@ -183,7 +183,6 @@ type integrationsDoc struct {
 	// `slack: {}` turns Slack on with nothing overridden.
 	Slack                *slackDoc           `json:"slack,omitempty"`
 	GitHub               *githubDoc          `json:"github,omitempty"`
-	GitLab               *gitlabDoc          `json:"gitlab,omitempty"`
 	Jira                 *jiraDoc            `json:"jira,omitempty"`
 	Confluence           *confluenceDoc      `json:"confluence,omitempty"`
 	AWS                  *awsDoc             `json:"aws,omitempty"`
@@ -201,24 +200,6 @@ type integrationsDoc struct {
 	CheckIntervalSeconds int32               `json:"check_interval_seconds,omitempty"`
 	// Connections are the connected modules, by the connection's name.
 	Connections map[string]connectionDoc `json:"-"`
-}
-
-type gitlabDoc struct {
-	Enabled       bool                   `json:"enabled"`
-	URL           string                 `json:"url"`
-	SigningSecret string                 `json:"signing_secret"`
-	Token         string                 `json:"token,omitempty"`
-	WebhookName   string                 `json:"webhook_name,omitempty"`
-	Provisioning  *gitlabProvisioningDoc `json:"provisioning,omitempty"`
-}
-
-type gitlabProvisioningDoc struct {
-	Group          string   `json:"group"`
-	AdminToken     string   `json:"admin_token"`
-	Mode           string   `json:"mode,omitempty"`
-	UsernamePrefix string   `json:"username_prefix,omitempty"`
-	Projects       []string `json:"projects,omitempty"`
-	GroupWebhook   string   `json:"group_webhook,omitempty"`
 }
 
 type jiraDoc struct {
@@ -593,7 +574,6 @@ type placementDoc struct {
 type roleIntegrationsDoc struct {
 	Slack           *roleSlackDoc           `json:"slack,omitempty"`
 	GitHub          *roleGitHubDoc          `json:"github,omitempty"`
-	GitLab          *roleGitLabDoc          `json:"gitlab,omitempty"`
 	Jira            *roleJiraDoc            `json:"jira,omitempty"`
 	Confluence      *roleConfluenceDoc      `json:"confluence,omitempty"`
 	AWS             *roleAWSDoc             `json:"aws,omitempty"`
@@ -626,13 +606,6 @@ type roleGitHubDoc struct {
 	InstallationID int64             `json:"installation_id,omitempty"`
 	PrivateKey     string            `json:"private_key,omitempty"`
 	WebhookSecret  string            `json:"webhook_secret,omitempty"`
-}
-
-type roleGitLabDoc struct {
-	Enabled      bool     `json:"enabled"`
-	AccessLevel  int32    `json:"access_level,omitempty"`
-	MemberRoleID int64    `json:"member_role_id,omitempty"`
-	Projects     []string `json:"projects,omitempty"`
 }
 
 type roleJiraDoc struct {

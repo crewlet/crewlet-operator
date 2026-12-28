@@ -55,9 +55,6 @@ const (
 	// is no credential, which one may give it as a literal value.
 	sampleLinear  = "linear"
 	sampleSetting = "X-Client-Name"
-	// sampleGitLab names both the GitLab MCPServer and the GitLab
-	// Integration.
-	sampleGitLab = "gitlab"
 	// samplePlatformProvider is the class's platform model provider, which
 	// the seat ana's review chain names.
 	samplePlatformProvider = "platform-claude"
@@ -68,6 +65,10 @@ const (
 
 // caseSeatPools is the company case that places seats in every kind of pool.
 const caseSeatPools = "seat-pools"
+
+// caseSecretPositions is the company case that fills every credential
+// position.
+const caseSecretPositions = "secret-positions"
 
 // caseOptionalKeys is the company case whose blocks list keys that may go
 // without their value.

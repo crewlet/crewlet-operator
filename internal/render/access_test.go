@@ -134,9 +134,6 @@ func TestContractAToolServerReachesWhomTheEngineGrants(t *testing.T) {
 		probe("off", true, false, &v1alpha1.MCPServerAccess{SeatRefs: localRefs(seatAna)}),
 		chat,
 	)
-	toolServer(in, sampleGitLab).Spec.SeatCredentials = []v1alpha1.MCPSeatCredential{
-		{Kind: v1alpha1.SeatCredentialGitLab, Key: "GITLAB_TOKEN"},
-	}
 	doc, err := Company(in)
 	if err != nil {
 		t.Fatal(err)
@@ -270,9 +267,9 @@ func TestContractAccessRefusalsReachTheirObject(t *testing.T) {
 		{
 			name: "a grant on a server the engine recognises as reading a seat credential",
 			mutate: func(in *Input) {
-				toolServer(in, sampleGitLab).Spec.Access = &v1alpha1.MCPServerAccess{SeatRefs: localRefs(seatAna)}
+				toolServer(in, sampleGitHub).Spec.Access = &v1alpha1.MCPServerAccess{SeatRefs: localRefs(seatAna)}
 			},
-			want: ObjectRef{Kind: KindMCPServer, Name: sampleGitLab},
+			want: ObjectRef{Kind: KindMCPServer, Name: sampleGitHub},
 		},
 		{
 			name:   "a recognised server whose required header nothing sends",

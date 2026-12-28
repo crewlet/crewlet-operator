@@ -36,7 +36,7 @@ the [API reference](../reference/api.md).
 | `Seat` | Namespace | One seat: an AI agent, or a person agents work with, tied to their own accounts ([A person's accounts](../guides/integrations.md#a-persons-accounts)) | One entry of `roles`, inside its unit |
 | `LLMProvider` | Namespace | A model a company's seats can run on: a harness the engine drives ([Running seats on a harness](../guides/harnesses.md)) | One entry of `providers.llm` |
 | `MCPServer` | Namespace | A tool server agents call: a program the engine starts, which the engine image must carry ([Running tool servers](../guides/tool-servers.md)), or a remote one | One entry of `mcp_servers` |
-| `Integration` | Namespace | A vendor the company is connected to (Slack, GitHub, GitLab, Jira, Confluence, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads, an Atlassian organization), and who creates the seats' accounts there | One block of `integrations` |
+| `Integration` | Namespace | A vendor the company is connected to (Slack, GitHub, Jira, Confluence, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads, an Atlassian organization), and who creates the seats' accounts there | One block of `integrations` |
 | `Schedule` | Namespace | Recurring work of a seat or a unit, fired on a cron schedule: the company's CronJob | One entry of its seat's or unit's `schedules` |
 
 All eight are in the `crewlet` category, so one command lists a company:
@@ -96,10 +96,8 @@ in another namespace: the platform's own Secrets, in a namespace tenants
 cannot read.
 
 [`config/samples`](../../config/samples) is one complete example, Nimbus: a
-class, a company, two units, three seats (one a person), a model provider,
-two tool servers, the Slack, GitHub and GitLab integrations and two
-schedules. GitLab's accounts are the engine's to make, so a seat names its
-GitLab token as a provisioned value rather than a Secret.
+class, a company, two units, three seats (one a person), a model provider, two
+tool servers, the Slack and GitHub integrations and two schedules.
 
 ### Identities that never change
 
