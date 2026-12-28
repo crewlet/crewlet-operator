@@ -647,6 +647,13 @@ every call that spends, while reading and pausing go on. A call within the caps
 still waits for an administrator, and `approverRefs` names the people asked
 first.
 
+Give a module whose tools wait for an administrator a Secret key that nothing
+else refers to. One Secret key is one name in the company document, so an
+MCPServer, a Seat's box or an LLMProvider that refers to the same key hands an
+agent the credential, and with it calls that nobody was asked about. The engine
+refuses a change that does it, and the object that refers to the key says so.
+Two Integrations may share one.
+
 A Seat's `secretKeyRef` is what that agent alone signs in with. It is never in
 the company document: once the engine runs the revision that connects the agent,
 the operator hands the value over, and the engine asks the app whose it is
