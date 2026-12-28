@@ -93,13 +93,8 @@ const caseMetaAds = "meta-ads"
 // approver.
 const secondApproverAt = "approvers[1]"
 
-// The keys of a growth block's approvers, a seat's level and an OAuth client's
-// ID.
-const (
-	keyApprovers     = "approvers"
-	keyLevel         = "level"
-	keyOAuthClientID = "client_id"
-)
+// keyApprovers is the key of a connection's approvers.
+const keyApprovers = "approvers"
 
 // openRouter names the Secret, and the key in it, that hold an OpenRouter
 // key.
@@ -229,35 +224,15 @@ func golden(t *testing.T, file string, got []byte) {
 	}
 }
 
-// The keys of a growth block in the company document.
+// keyProperties is the key of an object's fields in a schema.
+const keyProperties = "properties"
+
+// approverSays is what the engine says of an approver that is no person's
+// seat, and moduleApproverAt where it says it of a module's.
 const (
-	keyEnabled    = "enabled"
-	keyProperties = "properties"
+	approverSays     = "is not a person's seat"
+	moduleApproverAt = connectionPager + ".approvers[0]"
 )
-
-// growthApproverSays is what the engine says of a growth product's approver
-// that is no person's seat.
-const growthApproverSays = "is not a person's seat"
-
-// sampleGoogleCloud names the Google Cloud Integration withGoogleCloud adds,
-// and the Secret its federation key is in.
-const sampleGoogleCloud = "nimbus-cloud"
-
-// withGoogleCloud connects the sample company to Google Cloud, whose identity
-// a Google product signs in through.
-func withGoogleCloud(in *Input) {
-	in.Integrations = append(in.Integrations, v1alpha1.Integration{
-		Namespace: testNamespace,
-		Name:      sampleGoogleCloud,
-		Spec: v1alpha1.IntegrationSpec{
-			CompanyRef: v1alpha1.CompanyReference{Name: sampleCompany},
-			GoogleCloud: v1alpha1.GoogleCloudIntegration{
-				IdentityProject:        "nimbus-crewlet-id",
-				FederationKeySecretRef: v1alpha1.SecretKeyReference{Name: sampleGoogleCloud, Key: "federationKey"},
-			},
-		},
-	})
-}
 
 // renderTree is the document in renders, decoded.
 func renderTree(t *testing.T, in *Input) map[string]any {

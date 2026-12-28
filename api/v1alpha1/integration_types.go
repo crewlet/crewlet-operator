@@ -213,37 +213,6 @@ type GoogleCloudIntegration struct {
 	// `provisioning.federation_key`, a credential position.
 	// +required
 	FederationKeySecretRef SecretKeyReference `json:"federationKeySecretRef,omitzero"`
-
-	// signInClient is the company's own Google OAuth client, a Web
-	// application in a Google Cloud project it controls, that every Google
-	// sign-in is made as: the admin sign-in of the Google Play Integration,
-	// whose own oauth overrides it. Crewlet's `sign_in_client`.
-	// +optional
-	SignInClient GoogleOAuthClient `json:"signInClient,omitzero"`
-}
-
-// GoogleOAuthClient is a company's own Google OAuth client, from a Google
-// Cloud project it controls, that Google Play's admin sign-in, which adds the
-// agents' identities there, is made as. It maps onto Crewlet's oauth, and the
-// Google Cloud Integration's signInClient onto its sign_in_client.
-type GoogleOAuthClient struct {
-	// clientID is the OAuth client's ID,
-	// <project number>-<id>.apps.googleusercontent.com. Changing it ends the
-	// company's sign-in: Google renews one only for the client it was made
-	// as, so a person signs in again. Crewlet's `client_id`.
-	// +required
-	// +kubebuilder:validation:MinLength=30
-	// +kubebuilder:validation:MaxLength=255
-	// +kubebuilder:validation:Pattern=`^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$`
-	ClientID string `json:"clientID,omitempty"`
-
-	// clientSecretRef is the Secret key holding the OAuth client's secret, as
-	// Google shows it beside the client. No other field of the company may
-	// reference the one that the Google Play Integration's oauth names: the
-	// engine's dry run refuses it. Crewlet's `client_secret`, a credential
-	// position.
-	// +required
-	ClientSecretRef SecretKeyReference `json:"clientSecretRef,omitzero"`
 }
 
 // GrowthSpendCap is one account's two spending caps, each a decimal amount
@@ -401,80 +370,6 @@ type MetaAdsIntegration struct {
 	Spend GrowthSpend `json:"spend,omitzero"`
 }
 
-// GooglePlayIntegration lets agent seats read and manage the company's Google
-// Play apps through the engine's tools (reviews and replies, store listings,
-// releases and rollouts, testers, products and subscriptions, orders and
-// refunds, vitals and the monthly reports), each as its own Google growth
-// identity, which the engine makes through the company's Google Cloud
-// Integration and a person invites in Play Console with the permissions the
-// seat may act with. It maps onto Crewlet's integrations.google_play, which
-// needs integrations.google_cloud: without the company's Google Cloud
-// Integration the engine's dry run refuses it, Invalid on this Integration. Its
-// one credential is the optional OAuth client's secret, which a Play Console
-// admin signs in as so the engine adds each agent's identity itself. The engine
-// creates nothing else at Google Play, and Google Play delivers nothing to the
-// engine, so the Integration has no webhook. An empty block is a setting of its
-// own: every app an agent's identity is invited to.
-type GooglePlayIntegration struct {
-	// apps are the package names of the apps agents may be given
-	// (com.example.app), each once. Unset is every app an agent's identity is
-	// invited to. Crewlet's `apps`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=200
-	// +kubebuilder:validation:items:MinLength=3
-	// +kubebuilder:validation:items:MaxLength=150
-	// +kubebuilder:validation:items:Pattern=`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$`
-	Apps []string `json:"apps,omitempty"`
-
-	// developerAccounts are the Google Play developer accounts, each by its
-	// ID (the digits after /developers/ in a Play Console address) and once,
-	// whose users and permissions an Administer agent may ask an
-	// administrator to change, and whose account-wide reports an agent that
-	// reaches every listed app may read. Crewlet's `developer_accounts`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=20
-	// +kubebuilder:validation:items:MinLength=1
-	// +kubebuilder:validation:items:MaxLength=25
-	// +kubebuilder:validation:items:Pattern=`^[0-9]{1,25}$`
-	DeveloperAccounts []string `json:"developerAccounts,omitempty"`
-
-	// reportsBuckets are each developer account's monthly reports bucket, as
-	// Play Console's Download reports page copies it without gs://
-	// (pubsite_prod_rev_ and digits), each once. The engine reads installs,
-	// ratings, reviews and financial reports from them as the company's
-	// reader. Crewlet's `reports_buckets`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=20
-	// +kubebuilder:validation:items:MinLength=14
-	// +kubebuilder:validation:items:MaxLength=42
-	// +kubebuilder:validation:items:Pattern=`^pubsite_prod(_rev)?_[0-9]{1,25}$`
-	ReportsBuckets []string `json:"reportsBuckets,omitempty"`
-
-	// oauth is the company's own Google OAuth client, a Web application in a
-	// Google Cloud project it controls, which a Play Console admin signs in
-	// as on the engine's dashboard, so the engine adds each agent's identity
-	// to its apps itself, in the developer account developerAccounts names
-	// that holds each app. The sign-in signs no agent's call. Unset, the
-	// sign-in is made as the Google Cloud Integration's signInClient; with
-	// neither, a person invites each identity by hand. Crewlet's `oauth`.
-	// +optional
-	OAuth GoogleOAuthClient `json:"oauth,omitzero"`
-
-	// approverRefs name the Human Seats, in this namespace, an agent's held
-	// acts (a review reply, a listing change, a release, a price, a refund,
-	// a user or key change) are routed to first. Only an administrator
-	// answers one, at a fresh sign-in; unset asks every administrator.
-	// Crewlet's `approvers`, which names a seat by its handle.
-	// +optional
-	// +listType=map
-	// +listMapKey=name
-	// +kubebuilder:validation:MaxItems=64
-	ApproverRefs []LocalObjectReference `json:"approverRefs,omitempty"`
-}
-
 // AtlassianIntegration connects a company's Atlassian Cloud organization, in
 // which the engine creates a service account for each agent seat, grants it the
 // company's Jira and Confluence sites, and mints its API token. It maps onto
@@ -507,11 +402,10 @@ type AtlassianIntegration struct {
 // member references; a seat names what is minted for it at Atlassian as
 // provisioned values, and is issued its token at use at Google Cloud. At Slack,
 // Jira and Confluence someone else does, and each seat's credentials come
-// from Secrets its Seat references. A seat on Google Play
-// signs in as the identity the Google Cloud Integration makes it, and at Meta Ads the
-// engine makes every call itself. A module says it of its own app.
-// +kubebuilder:validation:XValidation:rule="[has(self.slack), has(self.jira), has(self.confluence), has(self.googleCloud), has(self.googlePlay), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x, x).size() == 1",message="exactly one member (slack, jira, confluence, googleCloud, googlePlay, metaAds, atlassian or module) must be set"
-// +kubebuilder:validation:XValidation:rule="has(self.slack) == has(oldSelf.slack) && has(self.jira) == has(oldSelf.jira) && has(self.confluence) == has(oldSelf.confluence) && has(self.googleCloud) == has(oldSelf.googleCloud) && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module) == has(oldSelf.module)",message="an Integration's vendor cannot change; create another Integration"
+// from Secrets its Seat references. At Meta Ads the engine makes every call itself.
+// A module says it of its own app.
+// +kubebuilder:validation:XValidation:rule="[has(self.slack), has(self.jira), has(self.confluence), has(self.googleCloud), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x, x).size() == 1",message="exactly one member (slack, jira, confluence, googleCloud, metaAds, atlassian or module) must be set"
+// +kubebuilder:validation:XValidation:rule="has(self.slack) == has(oldSelf.slack) && has(self.jira) == has(oldSelf.jira) && has(self.confluence) == has(oldSelf.confluence) && has(self.googleCloud) == has(oldSelf.googleCloud) && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module) == has(oldSelf.module)",message="an Integration's vendor cannot change; create another Integration"
 type IntegrationSpec struct {
 	// companyRef names the Company this integration belongs to. Immutable.
 	// +required
@@ -537,11 +431,6 @@ type IntegrationSpec struct {
 	// metaAds connects a company's Meta ad accounts.
 	// +optional
 	MetaAds MetaAdsIntegration `json:"metaAds,omitzero"`
-
-	// googlePlay connects a company's Google Play apps. An empty block, {},
-	// connects every app an agent's identity is invited to.
-	// +optional
-	GooglePlay *GooglePlayIntegration `json:"googlePlay,omitempty"`
 
 	// atlassian connects an Atlassian Cloud organization.
 	// +optional
@@ -575,8 +464,7 @@ type IntegrationStatus struct {
 	// when the company is exposed and the vendor has one:
 	// <publicBaseURL>/webhooks/<vendor> for Jira and Confluence (a Data Center instance's; Confluence Cloud delivers to
 	// <webhookURL>/<event>, a hook the engine registers per event).
-	// Slack, Google Cloud, Google Play, Meta Ads and Atlassian have none; Slack's
-	// per-seat URLs are in each Seat's status.
+	// Slack, Google Cloud, Meta Ads and Atlassian have none; Slack's per-seat URLs are in each Seat's status.
 	// For a module it is <publicBaseURL>/webhooks/<connection>, where the app
 	// delivers if the module takes events at all; one that gives each agent an
 	// address of its own takes them at <webhookURL>/<handle>.
@@ -586,7 +474,7 @@ type IntegrationStatus struct {
 	WebhookURL string `json:"webhookURL,omitempty"`
 }
 
-// Integration connects a company to a vendor (Slack, Jira, Confluence, Google Cloud, Google Play, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
+// Integration connects a company to a vendor (Slack, Jira, Confluence, Google Cloud, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
 // vendor's webhooks, and, where the engine creates the seats' accounts,
 // signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
 // as its own Slack app, are on the Seat.

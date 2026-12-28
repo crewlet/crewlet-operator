@@ -59,17 +59,3 @@ func TestEveryMetaAdsIdentityMapsOntoTheEngines(t *testing.T) {
 		}
 	}
 }
-
-// EVERY GOOGLE PLAY LEVEL A SEAT MAY NAME MAPS ONTO THE ENGINE'S, and unset
-// onto nothing, which the engine reads as read.
-func TestEveryGooglePlayLevelMapsOntoTheEngines(t *testing.T) {
-	t.Parallel()
-	for level, want := range map[v1alpha1.GooglePlayLevel]string{
-		v1alpha1.GooglePlayLevelRead: levelRead, v1alpha1.GooglePlayLevelOperate: levelOperate,
-		v1alpha1.GooglePlayLevelAdminister: levelAdminister, "": "",
-	} {
-		if got := googlePlayLevel(level); got != want {
-			t.Errorf("level %q renders %q, want %q", level, got, want)
-		}
-	}
-}

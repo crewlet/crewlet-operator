@@ -137,7 +137,7 @@ func (r *renderer) base(in *v1alpha1.Integration) string {
 func (r *renderer) connection(doc *integrationsDoc, in *v1alpha1.Integration) {
 	m := &in.Spec.Module
 	name := ConnectionName(m)
-	out := connectionDoc{Approvers: r.approvers(in, "module", m.ApproverRefs), Spend: growthSpend(m.Spend)}
+	out := connectionDoc{Approvers: r.approvers(in), Spend: growthSpend(m.Spend)}
 	switch {
 	case m.Product != "":
 		out.Base = r.base(in)

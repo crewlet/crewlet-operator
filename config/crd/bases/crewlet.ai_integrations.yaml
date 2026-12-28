@@ -39,7 +39,7 @@ spec:
     schema:
       openAPIV3Schema:
         description: |-
-          Integration connects a company to a vendor (Slack, Jira, Confluence, Google Cloud, Google Play, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
+          Integration connects a company to a vendor (Slack, Jira, Confluence, Google Cloud, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
           vendor's webhooks, and, where the engine creates the seats' accounts,
           signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
           as its own Slack app, are on the Seat.
@@ -311,175 +311,9 @@ spec:
                     minLength: 69
                     pattern: ^projects/[0-9]{1,20}/locations/global/workloadIdentityPools/[a-z0-9-]{4,32}/providers/[a-z0-9-]{4,32}$
                     type: string
-                  signInClient:
-                    description: |-
-                      signInClient is the company's own Google OAuth client, a Web
-                      application in a Google Cloud project it controls, that every Google
-                      sign-in is made as: the admin sign-in of the Google Play Integration,
-                      whose own oauth overrides it. Crewlet's `sign_in_client`.
-                    properties:
-                      clientID:
-                        description: |-
-                          clientID is the OAuth client's ID,
-                          <project number>-<id>.apps.googleusercontent.com. Changing it ends the
-                          company's sign-in: Google renews one only for the client it was made
-                          as, so a person signs in again. Crewlet's `client_id`.
-                        maxLength: 255
-                        minLength: 30
-                        pattern: ^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$
-                        type: string
-                      clientSecretRef:
-                        description: |-
-                          clientSecretRef is the Secret key holding the OAuth client's secret, as
-                          Google shows it beside the client. No other field of the company may
-                          reference the one that the Google Play Integration's oauth names: the
-                          engine's dry run refuses it. Crewlet's `client_secret`, a credential
-                          position.
-                        properties:
-                          key:
-                            description: key is the key within the Secret's data.
-                            maxLength: 253
-                            minLength: 1
-                            pattern: ^[-._a-zA-Z0-9]+$
-                            type: string
-                          name:
-                            description: name is the metadata.name of the Secret.
-                            maxLength: 253
-                            minLength: 1
-                            type: string
-                        required:
-                        - key
-                        - name
-                        type: object
-                    required:
-                    - clientID
-                    - clientSecretRef
-                    type: object
                 required:
                 - federationKeySecretRef
                 - identityProject
-                type: object
-              googlePlay:
-                description: |-
-                  googlePlay connects a company's Google Play apps. An empty block, {},
-                  connects every app an agent's identity is invited to.
-                properties:
-                  approverRefs:
-                    description: |-
-                      approverRefs name the Human Seats, in this namespace, an agent's held
-                      acts (a review reply, a listing change, a release, a price, a refund,
-                      a user or key change) are routed to first. Only an administrator
-                      answers one, at a fresh sign-in; unset asks every administrator.
-                      Crewlet's `approvers`, which names a seat by its handle.
-                    items:
-                      description: |-
-                        LocalObjectReference names another object of the kind the referring field
-                        documents, in the referring object's own namespace.
-                      properties:
-                        name:
-                          description: name is the metadata.name of the referenced
-                            object.
-                          maxLength: 253
-                          minLength: 1
-                          type: string
-                      required:
-                      - name
-                      type: object
-                    maxItems: 64
-                    type: array
-                    x-kubernetes-list-map-keys:
-                    - name
-                    x-kubernetes-list-type: map
-                  apps:
-                    description: |-
-                      apps are the package names of the apps agents may be given
-                      (com.example.app), each once. Unset is every app an agent's identity is
-                      invited to. Crewlet's `apps`.
-                    items:
-                      maxLength: 150
-                      minLength: 3
-                      pattern: ^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$
-                      type: string
-                    maxItems: 200
-                    type: array
-                    x-kubernetes-list-type: set
-                  developerAccounts:
-                    description: |-
-                      developerAccounts are the Google Play developer accounts, each by its
-                      ID (the digits after /developers/ in a Play Console address) and once,
-                      whose users and permissions an Administer agent may ask an
-                      administrator to change, and whose account-wide reports an agent that
-                      reaches every listed app may read. Crewlet's `developer_accounts`.
-                    items:
-                      maxLength: 25
-                      minLength: 1
-                      pattern: ^[0-9]{1,25}$
-                      type: string
-                    maxItems: 20
-                    type: array
-                    x-kubernetes-list-type: set
-                  oauth:
-                    description: |-
-                      oauth is the company's own Google OAuth client, a Web application in a
-                      Google Cloud project it controls, which a Play Console admin signs in
-                      as on the engine's dashboard, so the engine adds each agent's identity
-                      to its apps itself, in the developer account developerAccounts names
-                      that holds each app. The sign-in signs no agent's call. Unset, the
-                      sign-in is made as the Google Cloud Integration's signInClient; with
-                      neither, a person invites each identity by hand. Crewlet's `oauth`.
-                    properties:
-                      clientID:
-                        description: |-
-                          clientID is the OAuth client's ID,
-                          <project number>-<id>.apps.googleusercontent.com. Changing it ends the
-                          company's sign-in: Google renews one only for the client it was made
-                          as, so a person signs in again. Crewlet's `client_id`.
-                        maxLength: 255
-                        minLength: 30
-                        pattern: ^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$
-                        type: string
-                      clientSecretRef:
-                        description: |-
-                          clientSecretRef is the Secret key holding the OAuth client's secret, as
-                          Google shows it beside the client. No other field of the company may
-                          reference the one that the Google Play Integration's oauth names: the
-                          engine's dry run refuses it. Crewlet's `client_secret`, a credential
-                          position.
-                        properties:
-                          key:
-                            description: key is the key within the Secret's data.
-                            maxLength: 253
-                            minLength: 1
-                            pattern: ^[-._a-zA-Z0-9]+$
-                            type: string
-                          name:
-                            description: name is the metadata.name of the Secret.
-                            maxLength: 253
-                            minLength: 1
-                            type: string
-                        required:
-                        - key
-                        - name
-                        type: object
-                    required:
-                    - clientID
-                    - clientSecretRef
-                    type: object
-                  reportsBuckets:
-                    description: |-
-                      reportsBuckets are each developer account's monthly reports bucket, as
-                      Play Console's Download reports page copies it without gs://
-                      (pubsite_prod_rev_ and digits), each once. The engine reads installs,
-                      ratings, reviews and financial reports from them as the company's
-                      reader. Crewlet's `reports_buckets`.
-                    items:
-                      maxLength: 42
-                      minLength: 14
-                      pattern: ^pubsite_prod(_rev)?_[0-9]{1,25}$
-                      type: string
-                    maxItems: 20
-                    type: array
-                    x-kubernetes-list-type: set
                 type: object
               jira:
                 description: jira connects Jira.
@@ -1110,17 +944,17 @@ spec:
             - companyRef
             type: object
             x-kubernetes-validations:
-            - message: exactly one member (slack, jira, confluence, googleCloud, googlePlay,
-                metaAds, atlassian or module) must be set
+            - message: exactly one member (slack, jira, confluence, googleCloud, metaAds,
+                atlassian or module) must be set
               rule: '[has(self.slack), has(self.jira), has(self.confluence), has(self.googleCloud),
-                has(self.googlePlay), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x,
+                has(self.metaAds), has(self.atlassian), has(self.module)].filter(x,
                 x).size() == 1'
             - message: an Integration's vendor cannot change; create another Integration
               rule: has(self.slack) == has(oldSelf.slack) && has(self.jira) == has(oldSelf.jira)
                 && has(self.confluence) == has(oldSelf.confluence) && has(self.googleCloud)
-                == has(oldSelf.googleCloud) && has(self.googlePlay) == has(oldSelf.googlePlay)
-                && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian)
-                == has(oldSelf.atlassian) && has(self.module) == has(oldSelf.module)
+                == has(oldSelf.googleCloud) && has(self.metaAds) == has(oldSelf.metaAds)
+                && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module)
+                == has(oldSelf.module)
           status:
             description: status is the integration's observed state.
             minProperties: 1
@@ -1202,8 +1036,7 @@ spec:
                   when the company is exposed and the vendor has one:
                   <publicBaseURL>/webhooks/<vendor> for Jira and Confluence (a Data Center instance's; Confluence Cloud delivers to
                   <webhookURL>/<event>, a hook the engine registers per event).
-                  Slack, Google Cloud, Google Play, Meta Ads and Atlassian have none; Slack's
-                  per-seat URLs are in each Seat's status.
+                  Slack, Google Cloud, Meta Ads and Atlassian have none; Slack's per-seat URLs are in each Seat's status.
                   For a module it is <publicBaseURL>/webhooks/<connection>, where the app
                   delivers if the module takes events at all; one that gives each agent an
                   address of its own takes them at <webhookURL>/<handle>.

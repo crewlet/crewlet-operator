@@ -1,7 +1,6 @@
 package crd_test
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 
@@ -43,12 +42,8 @@ const msgOneAnswer = "exactly one of text, toggle, list, seatRef or secretKeyRef
 // connection, or that names one and is none.
 const msgModuleBackend = "connection is required with backend Module and not allowed otherwise"
 
-// The case every growth Integration repeats: an approver named twice, beside
-// secondApprover, the other approver its fullest case names.
-const (
-	nameApproverTwice = "an approver named twice is refused"
-	secondApprover    = "omar"
-)
+// moduleApprover is the approver a module's fullest case names.
+const moduleApprover = "omar"
 
 // nameUpperCaseURL names the case that offers a vendor's url with its scheme
 // in upper case: Crewlet reads a vendor's scheme as written and refuses
@@ -81,37 +76,9 @@ const (
 	googleProviderPool = "projects/123456789012/locations/global/workloadIdentityPools/crewlet"
 )
 
-// The OAuth client the Google sign-in cases name, and an ID without the
-// project number Google begins one with.
-const (
-	oauthClientID     = "123456789012-abc123def456.apps.googleusercontent.com"
-	clientIDNoProject = "abc123def456.apps.googleusercontent.com"
-)
-
 // adsCap is both caps of the account id, in euros.
 func adsCap(id string) v1.GrowthSpendCap {
 	return v1.GrowthSpendCap{Account: id, Currency: currencyEUR, PerChange: capPerChange, Daily: "200"}
-}
-
-// The apps, accounts, buckets and refusals the Google Play cases repeat.
-const (
-	playApp            = "com.example.app"
-	playSecondApp      = "com.example.reader_beta"
-	playAccount        = "5732191048837265001"
-	playBucket         = "pubsite_prod_rev_5732191048837265001"
-	playApprover       = "ines"
-	playAppRefused     = "spec.googlePlay.apps[0]: Invalid value"
-	playSeatAppRefused = "spec.integrations.googlePlay.apps[0]: Invalid value"
-	msgPlayAppsOn      = "apps is required while the seat is on: a Google Play agent with no app can reach nothing"
-)
-
-// playIDs is n distinct values of format, which takes the index.
-func playIDs(n int, format string) []string {
-	out := make([]string, n)
-	for i := range out {
-		out[i] = fmt.Sprintf(format, i)
-	}
-	return out
 }
 
 // The names the vendor fixtures share.
@@ -154,12 +121,6 @@ func googleCloudMember(s *v1.IntegrationSpec) {
 	}
 }
 
-// signInClient is the OAuth client the Google Cloud Integration names for the
-// Google sign-in.
-func signInClient() v1.GoogleOAuthClient {
-	return v1.GoogleOAuthClient{ClientID: oauthClientID, ClientSecretRef: secretKey("google-oauth", "clientSecret")}
-}
-
 // The Meta app, ad accounts and caps the cases repeat.
 const (
 	metaAppID       = "987654321012345"
@@ -186,10 +147,6 @@ func metaAdsMember(s *v1.IntegrationSpec) {
 // metaCap is the caps of the ad account given, in euros.
 func metaCap(account string) v1.GrowthSpendCap {
 	return v1.GrowthSpendCap{Account: account, Currency: currencyEUR, PerChange: capPerChange, Daily: metaDaily}
-}
-
-func googlePlayMember(s *v1.IntegrationSpec) {
-	s.GooglePlay = &v1.GooglePlayIntegration{}
 }
 
 func atlassianMember(s *v1.IntegrationSpec) {
@@ -372,170 +329,6 @@ func TestIntegrationVendors(t *testing.T) {
 					},
 					want: "spec.googleCloud.federationKeySecretRef: Required value",
 				},
-				{
-					name:   "with the sign-in client every Google product signs in as",
-					mutate: func(i *v1.Integration) { i.Spec.GoogleCloud.SignInClient = signInClient() },
-				},
-				{
-					name: "a sign-in client without its secret is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.GoogleCloud.SignInClient = v1.GoogleOAuthClient{ClientID: oauthClientID}
-					},
-					want: "spec.googleCloud.signInClient.clientSecretRef: Required value",
-				},
-				{
-					name: "a sign-in client without its ID is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.GoogleCloud.SignInClient = v1.GoogleOAuthClient{
-							ClientSecretRef: secretKey("google-oauth", "clientSecret")}
-					},
-					want: "spec.googleCloud.signInClient.clientID: Required value",
-				},
-				{
-					name: "a sign-in client ID with no project number is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.GoogleCloud.SignInClient = signInClient()
-						i.Spec.GoogleCloud.SignInClient.ClientID = clientIDNoProject
-					},
-					want: "spec.googleCloud.signInClient.clientID: Invalid value",
-				},
-			},
-		},
-		{
-			name: "GooglePlay", member: googlePlayMember,
-			cases: []createCase[*v1.Integration]{
-				{
-					name: "with its apps, developer accounts, reports buckets and approvers",
-					mutate: func(i *v1.Integration) {
-						i.Spec.GooglePlay.Apps = []string{playApp, playSecondApp, "Com.Example.A1"}
-						i.Spec.GooglePlay.DeveloperAccounts = []string{playAccount, "1"}
-						i.Spec.GooglePlay.ReportsBuckets = []string{playBucket, "pubsite_prod_0123456789"}
-						i.Spec.GooglePlay.ApproverRefs = []v1.LocalObjectReference{{Name: playApprover}, {Name: secondApprover}}
-					},
-				},
-				{
-					name: "with an admin sign-in's OAuth client",
-					mutate: func(i *v1.Integration) {
-						i.Spec.GooglePlay.OAuth = v1.GoogleOAuthClient{ClientID: oauthClientID,
-							ClientSecretRef: secretKey("google-oauth", "clientSecret")}
-					},
-				},
-				{
-					name: "an admin sign-in's OAuth client without its secret is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.GooglePlay.OAuth = v1.GoogleOAuthClient{ClientID: oauthClientID}
-					},
-					want: "spec.googlePlay.oauth.clientSecretRef: Required value",
-				},
-				{
-					name:   "a package name of one part is refused",
-					mutate: func(i *v1.Integration) { i.Spec.GooglePlay.Apps = []string{"example"} },
-					want:   playAppRefused,
-				},
-				{
-					name:   "a package name with a part that starts with a digit is refused",
-					mutate: func(i *v1.Integration) { i.Spec.GooglePlay.Apps = []string{"com.1example.app"} },
-					want:   playAppRefused,
-				},
-				{
-					name:   "a package name with a hyphen is refused",
-					mutate: func(i *v1.Integration) { i.Spec.GooglePlay.Apps = []string{"com.example-app.app"} },
-					want:   playAppRefused,
-				},
-				{
-					name:   "a package name with an empty part is refused",
-					mutate: func(i *v1.Integration) { i.Spec.GooglePlay.Apps = []string{"com..app"} },
-					want:   playAppRefused,
-				},
-				{
-					name: "a package name of 150 characters is accepted",
-					mutate: func(i *v1.Integration) {
-						i.Spec.GooglePlay.Apps = []string{"com." + strings.Repeat("a", 146)}
-					},
-				},
-				{
-					name: "a package name of 151 characters is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.GooglePlay.Apps = []string{"com." + strings.Repeat("a", 147)}
-					},
-					want: "spec.googlePlay.apps[0]: Too long",
-				},
-				{
-					name:   "an app listed twice is refused",
-					mutate: func(i *v1.Integration) { i.Spec.GooglePlay.Apps = []string{playApp, playApp} },
-					want:   "spec.googlePlay.apps[1]: Duplicate value",
-				},
-				{
-					name:   "200 apps are accepted",
-					mutate: func(i *v1.Integration) { i.Spec.GooglePlay.Apps = playIDs(200, "com.example.app%d") },
-				},
-				{
-					name:   "201 apps are refused",
-					mutate: func(i *v1.Integration) { i.Spec.GooglePlay.Apps = playIDs(201, "com.example.app%d") },
-					want:   "spec.googlePlay.apps: Too many",
-				},
-				{
-					name:   "a developer account that is not digits is refused",
-					mutate: func(i *v1.Integration) { i.Spec.GooglePlay.DeveloperAccounts = []string{"acme-studio"} },
-					want:   "spec.googlePlay.developerAccounts[0]: Invalid value",
-				},
-				{
-					name: "a developer account of 26 digits is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.GooglePlay.DeveloperAccounts = []string{strings.Repeat("1", 26)}
-					},
-					want: "spec.googlePlay.developerAccounts[0]: Too long",
-				},
-				{
-					name:   "a developer account listed twice is refused",
-					mutate: func(i *v1.Integration) { i.Spec.GooglePlay.DeveloperAccounts = []string{playAccount, playAccount} },
-					want:   "spec.googlePlay.developerAccounts[1]: Duplicate value",
-				},
-				{
-					name:   "20 developer accounts are accepted",
-					mutate: func(i *v1.Integration) { i.Spec.GooglePlay.DeveloperAccounts = playIDs(20, "%d") },
-				},
-				{
-					name:   "21 developer accounts are refused",
-					mutate: func(i *v1.Integration) { i.Spec.GooglePlay.DeveloperAccounts = playIDs(21, "%d") },
-					want:   "spec.googlePlay.developerAccounts: Too many",
-				},
-				{
-					name:   "a reports bucket with gs:// is refused",
-					mutate: func(i *v1.Integration) { i.Spec.GooglePlay.ReportsBuckets = []string{"gs://" + playBucket} },
-					want:   "spec.googlePlay.reportsBuckets[0]: Invalid value",
-				},
-				{
-					name:   "a bucket that is no reports bucket is refused",
-					mutate: func(i *v1.Integration) { i.Spec.GooglePlay.ReportsBuckets = []string{"acme-play-reports"} },
-					want:   "spec.googlePlay.reportsBuckets[0]: Invalid value",
-				},
-				{
-					name:   "a reports bucket listed twice is refused",
-					mutate: func(i *v1.Integration) { i.Spec.GooglePlay.ReportsBuckets = []string{playBucket, playBucket} },
-					want:   "spec.googlePlay.reportsBuckets[1]: Duplicate value",
-				},
-				{
-					name:   "20 reports buckets are accepted",
-					mutate: func(i *v1.Integration) { i.Spec.GooglePlay.ReportsBuckets = playIDs(20, "pubsite_prod_rev_%d") },
-				},
-				{
-					name:   "21 reports buckets are refused",
-					mutate: func(i *v1.Integration) { i.Spec.GooglePlay.ReportsBuckets = playIDs(21, "pubsite_prod_rev_%d") },
-					want:   "spec.googlePlay.reportsBuckets: Too many",
-				},
-				{
-					name: nameApproverTwice,
-					mutate: func(i *v1.Integration) {
-						i.Spec.GooglePlay.ApproverRefs = []v1.LocalObjectReference{{Name: playApprover}, {Name: playApprover}}
-					},
-					want: "spec.googlePlay.approverRefs[1]: Duplicate value",
-				},
-				{
-					name:   secondVendorRefused,
-					mutate: func(i *v1.Integration) { jiraMember(&i.Spec) },
-					want:   msgOneVendor,
-				},
 			},
 		},
 		{
@@ -707,7 +500,7 @@ func TestIntegrationVendors(t *testing.T) {
 					name: "with an answer of every kind, a connection and an approver",
 					mutate: func(i *v1.Integration) {
 						i.Spec.Module.Connection = modulePagerUS
-						i.Spec.Module.ApproverRefs = []v1.LocalObjectReference{{Name: secondApprover}}
+						i.Spec.Module.ApproverRefs = []v1.LocalObjectReference{{Name: moduleApprover}}
 						i.Spec.Module.Settings = []v1.ModuleSetting{
 							{Name: settingRegion, Text: "us"},
 							{Name: "wake_at_night", Toggle: new(false)},
@@ -836,32 +629,6 @@ func TestIntegrationVendorsAreImmutable(t *testing.T) {
 			},
 			want: msgVendorFrozen,
 		},
-		{
-			name: "Jira cannot become Google Play",
-			mutate: func(i *v1.Integration) {
-				i.Spec.Jira = v1.JiraIntegration{}
-				googlePlayMember(&i.Spec)
-			},
-			want: msgVendorFrozen,
-		},
-	})
-	runUpdateCases(t, vendorIntegration(googlePlayMember), []updateCase[*v1.Integration]{
-		{
-			name: "its apps, accounts and buckets can change",
-			mutate: func(i *v1.Integration) {
-				i.Spec.GooglePlay.Apps = []string{playApp}
-				i.Spec.GooglePlay.DeveloperAccounts = []string{playAccount}
-				i.Spec.GooglePlay.ReportsBuckets = []string{playBucket}
-			},
-		},
-		{
-			name: "Google Play cannot become Jira",
-			mutate: func(i *v1.Integration) {
-				i.Spec.GooglePlay = nil
-				jiraMember(&i.Spec)
-			},
-			want: msgVendorFrozen,
-		},
 	})
 }
 
@@ -962,9 +729,6 @@ func TestSeatIntegrationAccess(t *testing.T) {
 						Enabled: on, Level: v1.MetaAdsLevelAdminister,
 						AdAccounts: []string{metaAccount, strings.TrimPrefix(metaAccount2, "act_")}, BusinessResources: on,
 						Identity: v1.MetaAdsIdentityOwn,
-					},
-					GooglePlay: v1.GooglePlaySeatIntegration{
-						Enabled: on, Level: v1.GooglePlayLevelAdminister, Apps: []string{playApp, playSecondApp},
 					},
 				}
 			},
@@ -1114,64 +878,6 @@ func TestSeatIntegrationAccess(t *testing.T) {
 				}
 			},
 			want: msgMetaTwice,
-		},
-		{
-			name: "a seat on Google Play at its least access is accepted",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.GooglePlay = v1.GooglePlaySeatIntegration{Enabled: on, Apps: []string{playApp}}
-			},
-		},
-		{
-			name: "a seat turned off at Google Play with no app is accepted",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.GooglePlay = v1.GooglePlaySeatIntegration{Enabled: new(false)}
-			},
-		},
-		{
-			name: "a seat on Google Play with no app is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.GooglePlay = v1.GooglePlaySeatIntegration{Enabled: on, Level: v1.GooglePlayLevelOperate}
-			},
-			want: msgPlayAppsOn,
-		},
-		{
-			name: "a Google Play level in the engine's spelling is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.GooglePlay = v1.GooglePlaySeatIntegration{
-					Enabled: on, Level: engineOperate, Apps: []string{playApp},
-				}
-			},
-			want: `spec.integrations.googlePlay.level: Unsupported value: "operate"`,
-		},
-		{
-			name: "a Google Play app that is no package name is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.GooglePlay = v1.GooglePlaySeatIntegration{Enabled: on, Apps: []string{"Example App"}}
-			},
-			want: playSeatAppRefused,
-		},
-		{
-			name: "a Google Play app listed twice is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.GooglePlay = v1.GooglePlaySeatIntegration{Enabled: on, Apps: []string{playApp, playApp}}
-			},
-			want: "spec.integrations.googlePlay.apps[1]: Duplicate value",
-		},
-		{
-			name: "a seat on 201 Google Play apps is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.GooglePlay = v1.GooglePlaySeatIntegration{
-					Enabled: on, Apps: playIDs(201, "com.example.app%d"),
-				}
-			},
-			want: "spec.integrations.googlePlay.apps: Too many",
-		},
-		{
-			name: "a Google Play block without enabled is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.GooglePlay = v1.GooglePlaySeatIntegration{Apps: []string{playApp}}
-			},
-			want: "spec.integrations.googlePlay.enabled: Required value",
 		},
 		{
 			name: "a seat on Jira and Confluence with product access only is accepted",
