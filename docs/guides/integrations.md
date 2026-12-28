@@ -1317,6 +1317,13 @@ access:
         scope: [acme/web]
 ```
 
+Where Crewlet makes the agents' accounts at the app, the module may leave you
+the choice of whose account an agent works with: `identity: Own` for its own,
+or `identity: Company` for the company's. Moved to the company's, an agent
+keeps its own account, turned off. Until its own is ready, each of its calls is
+refused. Left out, it is what the module says, which another version of it may
+say differently.
+
 The module decides which settings, levels, permissions and scopes there are. The engine's
 dry run refuses an answer that doesn't fit, and the object that gives it says
 so. Each setting is answered by one of `text`, `toggle`, `list`, `seatRef` (one
