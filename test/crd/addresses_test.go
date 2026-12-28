@@ -121,7 +121,7 @@ func TestAddressesInIntegrations(t *testing.T) {
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			runCreateCases(t, vendorIntegration(c.member, false), []createCase[*v1.Integration]{{
+			runCreateCases(t, vendorIntegration(c.member), []createCase[*v1.Integration]{{
 				name:   "a user is refused",
 				mutate: func(i *v1.Integration) { c.set(&i.Spec) },
 				want:   c.field + msgUserInfo,

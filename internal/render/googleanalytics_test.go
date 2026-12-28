@@ -39,8 +39,7 @@ func withGoogleCloud(in *Input) {
 		Namespace: testNamespace,
 		Name:      "nimbus-cloud",
 		Spec: v1alpha1.IntegrationSpec{
-			CompanyRef:   v1alpha1.CompanyReference{Name: sampleCompany},
-			Provisioning: v1alpha1.IntegrationProvisioningEngine,
+			CompanyRef: v1alpha1.CompanyReference{Name: sampleCompany},
 			GoogleCloud: v1alpha1.GoogleCloudIntegration{
 				IdentityProject:        "nimbus-crewlet-id",
 				FederationKeySecretRef: v1alpha1.SecretKeyReference{Name: "nimbus-cloud", Key: "federationKey"},
