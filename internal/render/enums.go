@@ -318,8 +318,7 @@ func seatCredentialKind(k v1alpha1.SeatCredentialKind) string {
 	return ""
 }
 
-// The level names Google Analytics', Google Ads', Search Console's, Google
-// Play's, AdMob's, AdSense's and Meta Ads' seats share in Crewlet.
+// The level names Google Play's, AdMob's, AdSense's and Meta Ads' seats share in Crewlet.
 const (
 	levelRead       = "read"
 	levelOperate    = "operate"
@@ -346,29 +345,6 @@ func googleCloudLevel(l v1alpha1.GoogleCloudLevel) string {
 		return "operator"
 	case v1alpha1.GoogleCloudLevelAdminister:
 		return levelAdminister
-	}
-	return ""
-}
-
-// googleAnalyticsLevel maps onto a seat's Google Analytics level. Unset maps
-// to nothing, which Crewlet reads as read.
-func googleAnalyticsLevel(l v1alpha1.GoogleAnalyticsLevel) string {
-	switch l {
-	case v1alpha1.GoogleAnalyticsLevelRead:
-		return levelRead
-	case v1alpha1.GoogleAnalyticsLevelOperate:
-		return levelOperate
-	case v1alpha1.GoogleAnalyticsLevelAdminister:
-		return levelAdminister
-	}
-	return ""
-}
-
-// googleAnalyticsRole maps onto a seat's Google Analytics role. Unset maps to
-// nothing, which Crewlet reads as Operate's own, Editor's.
-func googleAnalyticsRole(r v1alpha1.GoogleAnalyticsRole) string {
-	if r == v1alpha1.GoogleAnalyticsRoleMarketer {
-		return "marketer"
 	}
 	return ""
 }
@@ -423,34 +399,6 @@ func metaAdsIdentity(i v1alpha1.MetaAdsIdentity) string {
 		return identityOwn
 	case v1alpha1.MetaAdsIdentityCompany:
 		return identityCompany
-	}
-	return ""
-}
-
-// googleAdsLevel maps onto a seat's Google Ads level. Unset maps to nothing,
-// which Crewlet reads as read.
-func googleAdsLevel(l v1alpha1.GoogleAdsLevel) string {
-	switch l {
-	case v1alpha1.GoogleAdsLevelRead:
-		return levelRead
-	case v1alpha1.GoogleAdsLevelOperate:
-		return levelOperate
-	case v1alpha1.GoogleAdsLevelAdminister:
-		return levelAdminister
-	}
-	return ""
-}
-
-// searchConsoleLevel maps onto a seat's Search Console level. Unset maps to
-// nothing, which Crewlet reads as read.
-func searchConsoleLevel(l v1alpha1.SearchConsoleLevel) string {
-	switch l {
-	case v1alpha1.SearchConsoleLevelRead:
-		return levelRead
-	case v1alpha1.SearchConsoleLevelOperate:
-		return levelOperate
-	case v1alpha1.SearchConsoleLevelAdminister:
-		return levelAdminister
 	}
 	return ""
 }

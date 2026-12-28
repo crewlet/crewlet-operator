@@ -53,7 +53,7 @@ func TestTheSignInClientIsRenderedBesideTheProvisioning(t *testing.T) {
 }
 
 // TestContractAGoogleProductSignsInAsTheSignInClient has the engine's dry run
-// admit AdMob and the Google Analytics admin on the Google Cloud
+// admit AdMob and the Play Console admin on the Google Cloud
 // Integration's signInClient alone, and AdSense on its own client beside it,
 // and refuse a product with neither, each problem on that product's
 // Integration, where the operator reports it Invalid.
