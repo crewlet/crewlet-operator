@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -57,17 +58,20 @@ func TestContractAnEngineSaysWhetherItsCompanyHasEmail(t *testing.T) {
 	if before.On || len(before.Off) == 0 {
 		t.Errorf("an engine with no company answers %+v, want off with its reasons", before)
 	}
-	if _, err := client.ApplyConfig(t.Context(), engine.ApplyRequest{Document: []byte("name: Nimbus\n")}); err != nil {
+	if _, err := client.ApplyConfig(t.Context(), engine.ApplyRequest{Document: []byte("name: Nimbus\n"), Summary: "start"}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := client.EmailStatus(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.On || got.Enabled || got.Open() || len(got.Off) != 1 || got.Off[0].Why != engine.EmailOffSwitch || got.Off[0].Said == "" {
-		t.Errorf("a company that never turned email on answers %+v, want off by its switch, in words", got)
-	}
-	if len(got.Nodes) != 1 || got.Nodes[0].State == "" {
-		t.Errorf("the engine's one node says nothing of its mail server: %+v", got.Nodes)
-	}
+	// The engine applies what it stored a moment after it answers.
+	eventually(t, "a company without email", func() error {
+		got, err := client.EmailStatus(t.Context())
+		switch {
+		case err != nil:
+			return err
+		case got.On || got.Enabled || got.Open() || len(got.Off) != 1 || got.Off[0].Why != engine.EmailOffSwitch || got.Off[0].Said == "":
+			return fmt.Errorf("a company that never turned email on answers %+v, want off by its switch, in words", got)
+		case len(got.Nodes) != 1 || got.Nodes[0].State == "":
+			return fmt.Errorf("the engine's one node says nothing of its mail server: %+v", got.Nodes)
+		}
+		return nil
+	})
 }
