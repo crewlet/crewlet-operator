@@ -121,12 +121,12 @@ new release into each seat's home on the data volume, over 300 MB a copy that
 nothing runs: the engine runs the `claude` on its `PATH`.
 
 > **Keep the managed settings to that switch.** Every `claude` the image
-> starts reads them, a seat's executor run on the pod included, and Crewlet
-> starts that run with `--permission-mode bypassPermissions`: a policy there
-> that disables the mode (`permissions.disableBypassPermissionsMode`), or
-> that narrows the run's tools, breaks every executor run on the pod. One that
-> disables auto mode (`disableAutoMode`) leaves the runs of a provider with
-> `autoMode` unreviewed.
+> starts reads them, a seat's executor run on the pod included. A policy there
+> that narrows the run's tools breaks every executor run on the pod. One that
+> disables auto mode (`disableAutoMode`) leaves the runs unreviewed, and one
+> that disables bypass (`permissions.disableBypassPermissionsMode`) breaks each
+> run outside auto mode, which starts with `--permission-mode
+> bypassPermissions`.
 
 Build it from the engine image,
 
@@ -1571,13 +1571,13 @@ runs. Crewlet's
 [models guide](https://github.com/crewlet/crewlet/blob/main/docs/concepts/llm-backends.md#workflows)
 says what a run with workflows on is charged and how its cap holds.
 
-`autoMode: true` has the seats' executor runs on the provider work in the
-harness's own auto mode, and renders as the entry's `auto_mode`: before a step
-that reaches past the run's checkout, a model of the vendor's reads the
-conversation and refuses a step that nobody asked for or allowed. Unset takes
-every step unasked, the run's box being what bounds it. The API admits it on
-`ClaudeCode`, whose auto mode Crewlet turns on. Crewlet's
-[models guide](https://github.com/crewlet/crewlet/blob/main/docs/concepts/llm-backends.md#auto-mode)
+On `ClaudeCode` the seats' executor runs on the provider work in the harness's
+own auto mode: before a step that reaches past the run's checkout, a model of
+the vendor's reads the conversation and refuses a step that nobody asked for or
+allowed. `autoMode: false` turns it off, and renders as the entry's
+`auto_mode`: a run then takes every step unasked, its box being what bounds it.
+The API refuses `autoMode: true` on every other harness, as Crewlet does.
+Crewlet's [models guide](https://github.com/crewlet/crewlet/blob/main/docs/concepts/llm-backends.md#auto-mode)
 says whose words count and what a run does where nothing can review it.
 
 An executor run is bounded by neither: it is never stopped on a clock, and
