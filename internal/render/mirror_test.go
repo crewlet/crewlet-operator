@@ -1305,9 +1305,6 @@ const (
 	// noGitHubRead is where Lanes and SeatCredentialKinds lose GitHub, an
 	// installed module since, and seatFields the values of a seat's app.
 	noGitHubRead = "v0.1.1-0.20261228100811-da81003f9646"
-	// noPublishersRead is where Lanes loses AdMob and AdSense, installed modules
-	// since.
-	noPublishersRead = "v0.1.1-0.20261228170924-2949d3cb3c19"
 	// noSlackRead is where Lanes, SeatCredentialKinds and SeatFields lose Slack,
 	// an installed module there.
 	noSlackRead = "v0.1.1-0.20261228192138-2d2d5e4377df"
