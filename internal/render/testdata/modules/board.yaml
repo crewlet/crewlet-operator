@@ -22,6 +22,7 @@ auth:
     headers: {Authorization: "Bearer {agent.token}"}
 webhook:
   steps: [Add the address and the secret to the board's webhooks.]
+  id: header.X-Board-Delivery
   proof:
     kind: token
     header: X-Board-Token
@@ -34,6 +35,7 @@ webhook:
         - {account: card.owner, because: The card is yours}
       by: by
       about: card.id
-      work: {id: card.id, title: card.title}
+      title: card.title
+      work: {id: card.id, key: card.key}
 jobs:
   tracker: {items: "https://board.example.com/{company.workspace}/{key}"}
