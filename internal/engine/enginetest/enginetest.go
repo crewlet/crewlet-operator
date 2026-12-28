@@ -285,18 +285,33 @@ func (e *Engine) AddPerson(t T, email, seat string) string {
 	}
 }
 
+// idleProgram is the least WebAssembly that the engine takes for a module's
+// program: a command, which exports _start and its memory, and does nothing.
+const idleProgram = "\x00asm\x01\x00\x00\x00" +
+	"\x01\x04\x01\x60\x00\x00" + // a type: a function of nothing, for nothing
+	"\x03\x02\x01\x00" + // one function of it
+	"\x05\x03\x01\x00\x01" + // a memory of one page
+	"\x07\x13\x02\x06_start\x00\x00\x06memory\x02\x00" + // both exported
+	"\x0a\x04\x01\x02\x00\x0b" // its body, which ends
+
 // AddModule packs a module's definition, a module.yaml, with the engine under
 // test, adds the package to e as a file, and returns its digest, which a
-// company document names it by.
+// company document names it by. A module with a program gets
+// one that answers nothing (idleProgram): the engine reads what a document may
+// say of the module from its definition.
 func (e *Engine) AddModule(t T, definition []byte) string {
 	t.Helper()
 	dir := t.TempDir()
-	for name, content := range map[string]string{
+	files := map[string]string{
 		"module.yaml": string(definition),
 		"logo.svg":    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M2 2h12v12H2z"/></svg>`,
 		"README.md":   "# A module of a test\n",
 		"LICENSE":     "MIT License\n",
-	} {
+	}
+	if bytes.Contains(definition, []byte("\nprogram:\n")) {
+		files["module.wasm"] = idleProgram
+	}
+	for name, content := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
 			t.Fatalf("writing the module: %v", err)
 		}

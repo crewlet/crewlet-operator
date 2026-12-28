@@ -321,18 +321,18 @@ spec:
               chat:
                 description: |-
                   chat is which chat surface the company runs: Chatlet, Crewlet's own,
-                  unless it is connected to Slack. Crewlet's `chat`.
+                  unless it is connected to another. Crewlet's `chat`.
                 minProperties: 1
                 properties:
                   backend:
                     description: |-
                       backend is which chat surface the company runs. Unset derives it, as
-                      Crewlet does: Vendor for a company with a Slack Integration or a seat
-                      with a Slack app, Chatlet for every other. So
-                      there is no default here: a Chatlet written beside such an
-                      Integration, or a Vendor without one, is refused by the engine's dry
-                      run, reported on the Company, since a company's conversations cannot
-                      live in two places.
+                      Crewlet does: Vendor for a company with a Slack Integration, a seat
+                      with a Slack app or an Integration with a module that is a chat,
+                      Chatlet for every other. So there is no default here: a Chatlet
+                      written beside such an Integration, a Vendor without one, or two of
+                      them, is refused by the engine's dry run, reported on the Company,
+                      since a company's conversations cannot live in two places.
                     enum:
                     - Chatlet
                     - Vendor
@@ -417,7 +417,8 @@ spec:
                 type: object
                 x-kubernetes-validations:
                 - message: chatlet applies to backend Chatlet only, or to no backend,
-                    which Crewlet derives Chatlet for a company with no Slack
+                    which Crewlet derives Chatlet for a company connected to no other
+                    chat
                   rule: '!has(self.chatlet) || !has(self.backend) || self.backend
                     == ''Chatlet'''
               companyName:

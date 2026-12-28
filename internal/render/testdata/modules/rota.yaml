@@ -1,0 +1,30 @@
+# A module whose program gives each agent an account of its own, with the
+# permissions and the teams that its Seat names.
+format: 1
+name: rota
+version: 1.4.0
+title: Acme Rota
+summary: Plans who is on call.
+category: work
+hosts: [api.rota.example.com]
+program:
+  protocol: 1
+company:
+  settings:
+    site: {kind: text, label: Site, optional: true}
+agent:
+  keeps:
+    token: {label: Token, secret: true, by: program}
+  access:
+    by: program
+    permissions:
+      incidents: {label: Incidents}
+      schedules: {label: Schedules}
+    scope: {label: Teams, one: team, empty: every team}
+auth:
+  agent:
+    headers: {Authorization: "Bearer {agent.token}"}
+tools:
+  schedule:
+    about: Who is on call.
+    get: https://api.rota.example.com/schedule

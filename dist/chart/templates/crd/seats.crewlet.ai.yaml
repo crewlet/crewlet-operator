@@ -132,13 +132,14 @@ spec:
                   engine as theirs. It applies to Human seats only, and is optional: a
                   person who works only through the engine's dashboard has no account to
                   name, and signs in on the seat through the engine's own identity
-                  directory. On a company that talks on Slack (a Slack Integration, or a
-                  seat's Slack app) the engine warns of a Human seat with no slackUserID,
-                  since nothing addressed to it there reaches anybody; a GitHub
-                  or Atlassian account does not count, and the operator records the
-                  warning as an EngineWarnings event on the Company. On Chatlet, which a
-                  company without Slack talks on, the person reads the rooms on the
-                  dashboard as their seat, and nothing is warned.
+                  directory. On a company that talks on a vendor's chat the engine warns
+                  of a Human seat with no account there (slackUserID on Slack, one of
+                  accounts on an installed module's), since nothing addressed to it there
+                  reaches anybody; an account anywhere else does not count, and the
+                  operator records the warning as an EngineWarnings event on the Company.
+                  On Chatlet, which a company connected to no other chat talks on, the
+                  person reads the rooms on the dashboard as their seat, and nothing is
+                  warned.
                 minProperties: 1
                 properties:
                   accounts:
@@ -946,6 +947,38 @@ spec:
                           maxLength: 200
                           minLength: 1
                           type: string
+                        permissions:
+                          description: |-
+                            permissions are what the agent holds one by one, where the module has
+                            permissions in place of levels. One that is not listed is No access.
+                          items:
+                            description: ModulePermission is one of an app's permissions,
+                              as a seat holds it.
+                            properties:
+                              level:
+                                description: level is how much of it the seat holds.
+                                  Write includes reading.
+                                enum:
+                                - Read
+                                - Write
+                                type: string
+                              name:
+                                description: name is the permission's name, as the
+                                  module has it, such as contents.
+                                maxLength: 40
+                                minLength: 1
+                                pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
+                                type: string
+                            required:
+                            - level
+                            - name
+                            type: object
+                          maxItems: 40
+                          minItems: 1
+                          type: array
+                          x-kubernetes-list-map-keys:
+                          - name
+                          x-kubernetes-list-type: map
                         scope:
                           description: |-
                             scope is what the agent is narrowed to, where the module has a scope,
