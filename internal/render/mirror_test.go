@@ -1748,14 +1748,6 @@ const (
 	// A data pod's own connection crosses no link, so a read of its record is given the
 	// same term and the same ceiling, 30 s and 10.67 s. No boot window moves.
 	lostAnswerRead = "v0.1.1-0.20261226094149-2c4d84cb95a2"
-	// addressRulesRead is crewlet/crewlet#3696's engine, read at its merge (832e5d3e74),
-	// where a launch holds the addresses in Hermes Agent's own settings files to the
-	// entry's. newExecutorRun reads from the harness's profile which files those are and
-	// how the harness is asked whose a provider's name is, and (*agentLauncher).launch
-	// hands both to the box's launch. A run's member, cell, login and environment are the
-	// same, and so is the lease a turn's park is written under (crewlet/crewlet#3660). So
-	// nothing the operator renders moves.
-	addressRulesRead = "v0.1.1-0.20261226145754-832e5d3e74bf"
 	// nodeSettingsRead is crewlet/crewlet#3701's engine, read at its merge (6185052a93),
 	// which works out a change of a node's settings and reads the file it would leave.
 	// ParseBootstrap's reading is readBootstrap's now, which that shares; ParseBootstrap
@@ -1815,6 +1807,13 @@ const (
 	// What an integration of the engine's own puts in a box is what it was, and no key,
 	// layer or right the operator renders moves.
 	boxGitRead = "v0.1.1-0.20261227184500-db134d80ba41"
+	// autoModeRead is crewlet/crewlet#4048's engine, read at its merge (40b53897ab), where an
+	// entry's auto_mode has its harness review each step of a run. newExecutorRun reads the
+	// setting, and (*agentLauncher).launch hands the run whose words count in that review and
+	// has it told of it. A run's member, cell, login and environment are the same, and so is
+	// the lease a turn's park is written under. So nothing the operator renders moves but the
+	// setting itself.
+	autoModeRead = "v0.1.1-0.20261228131836-40b53897ab0f"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -2538,10 +2537,11 @@ var mirrored = []mirror{
 			"the harness's own files whose addresses are held to the entry's, with how it is asked whose a " +
 			"provider's name is, " +
 			"the entry's web_tools: denied, which its runner honours by handing its harness no web tool of " +
-			"its own, and the entry's workflows, which its runner honours by offering its harness's own " +
-			"workflows to a run with a turn cap",
-		digest: "f4b6e5400520047608ca6983f5aa2533e4f37778b7d257e27b660adf6c0f3de9",
-		read:   addressRulesRead,
+			"its own, the entry's workflows, which its runner honours by offering its harness's own " +
+			"workflows to a run with a turn cap, and the entry's auto_mode, which its runner honours by having " +
+			"its harness review the run's steps",
+		digest: "9804b18137896024736cd94fb258d39b4f0dc3d11d6127657fbe522a718124b6",
+		read:   autoModeRead,
 	},
 	{
 		file: sandboxGo, name: "newExecutorEnv",
@@ -2932,10 +2932,11 @@ var mirrored = []mirror{
 			"seat's own harness memory as the executor log keeps it, Claude Code's index in the order of the project " +
 			"the turn works on (none where the read fails), and the seat's trusts " +
 			"in repositories' own config for the member's harness (unread where the read fails, so it loads none), " +
-			"hands it the entry's workflows, and names a Copilot run its repositories' GitHub mirrors (none for one " +
+			"hands it the entry's workflows, and its auto_mode with the people whose words count there, and names a " +
+			"Copilot run its repositories' GitHub mirrors (none for one " +
 			"the seat may not read)",
-		digest: "d9d37b1f7a202f5d81c0d9a6aa0b957ff2245feb280547bcd002773634cf37a2",
-		read:   addressRulesRead,
+		digest: "34730927a0f7f66be98105a549a8f71b14fd47290561ecdf804609b350570328",
+		read:   autoModeRead,
 	},
 	{
 		file: launchValuesGo, name: "(*Engine).launchGiven",
