@@ -103,4 +103,5 @@ copy with the setting changed, named in the Company's `spec.engineClassName`.
 | `stream.sync` | Crewlet's default, the only one it takes for a stream with one copy |
 | `stream.debug` | By name, with `logging.level` at `debug`: nothing records it otherwise |
 | `stream.tracker_retention.*` | By name |
-| `stream.*_log_max_bytes`, `stream.event_retention_hours`, `coordination.lease_ttl_seconds` | Crewlet's default: they were settled when the company's stream was made, and [a change takes a procedure](https://github.com/crewlet/crewlet/blob/main/docs/guides/node-settings.md#settings-that-take-more-than-a-restart), which the API offers none of |
+| `stream.*_log_max_bytes`, `coordination.lease_ttl_seconds` | Crewlet's default: they were settled when the company's stream was made, and [a change takes a procedure](https://github.com/crewlet/crewlet/blob/main/docs/guides/node-settings.md#settings-that-take-more-than-a-restart), which the API offers none of |
+| `stream.event_retention_hours` | Crewlet's default, until a company's own administrator sets it in Crewlet, [which restarts nothing](https://github.com/crewlet/crewlet/blob/main/docs/guides/node-settings.md#settings-of-the-whole-fleet) |
