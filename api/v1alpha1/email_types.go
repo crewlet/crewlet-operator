@@ -125,7 +125,8 @@ type CompanyEmail struct {
 	// the one mail comes in at. In a cluster it usually is: a pod's connections
 	// leave from its node's address or a gateway's, not from the load
 	// balancer's. That address's reverse name is this one, so it is neither
-	// serverName nor the domain. Unset, serverName. Crewlet's `outgoing_name`.
+	// serverName nor the domain. With a relay it is set too, and needs no
+	// entry then. Unset, serverName. Crewlet's `outgoing_name`.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=253

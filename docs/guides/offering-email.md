@@ -216,6 +216,10 @@ address up:
 If the address changes later, the company goes on receiving, and only its sending
 is held back until the entries are right.
 
+A company that sends through a relay needs none of these entries, and sets
+`outgoingName` all the same: it tells the engine that `serverName` leads to the load
+balancer and not to its own pod.
+
 ## Check it
 
 ```sh

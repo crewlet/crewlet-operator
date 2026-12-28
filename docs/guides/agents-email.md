@@ -89,7 +89,9 @@ the example:
 
 The reverse entry is not in your domain but at whoever owns the address that the
 engine sends from, which is mostly your platform: it leads to `outgoingName`, and
-that name back to the address. With a relay none is needed.
+that name back to the address. With a relay none is needed. Set `outgoingName` even
+then: it tells the engine that `serverName` leads to the load balancer and not to its
+own pod.
 
 **5. Set `enabled: true`.** Nothing restarts, and the address stays. The engine
 tests its mail server every minute and opens it once it may take email. Three of the
