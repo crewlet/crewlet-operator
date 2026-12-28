@@ -124,13 +124,14 @@ func TestCompanyEmail(t *testing.T) {
 		atDomain      = "spec.email.domain"
 		msgIncomplete = "email can't be on without domain, serverName, contact, postmasterRef, " +
 			"checks.model and checks.secondModel"
-		msgSameName  = "serverName is the domain itself"
-		msgContact   = "contact must be an https address anybody can open"
-		msgFooter    = "footer may not hold a ${NAME} reference"
-		msgNeverSend = "neverSend may not hold a ${NAME} reference"
-		msgTask      = "a system's task may not hold a ${NAME} reference"
-		msgUsername  = "username is one line without a ${NAME} reference"
-		reference    = "${GITHUB_TOKEN}"
+		msgSameName   = "serverName is the domain itself"
+		msgContact    = "contact must be an https address anybody can open"
+		msgFooter     = "footer may not hold a ${NAME} reference"
+		msgNeverSend  = "neverSend may not hold a ${NAME} reference"
+		msgSystemName = "a system's name may not hold a ${NAME} reference"
+		msgTask       = "a system's task may not hold a ${NAME} reference"
+		msgUsername   = "username is one line without a ${NAME} reference"
+		reference     = "${GITHUB_TOKEN}"
 	)
 	bills := v1.EmailSystem{
 		Name: "Bills", From: "billing.example.net", SeatRef: v1.LocalObjectReference{Name: "maya"},
@@ -216,6 +217,15 @@ func TestCompanyEmail(t *testing.T) {
 				e.Systems = []v1.EmailSystem{bad}
 			}),
 			want: msgTask,
+		},
+		{
+			name: "a system's name with a reference to a credential is refused",
+			mutate: companyEmail(func(e *v1.CompanyEmail) {
+				bad := bills
+				bad.Name = reference
+				e.Systems = []v1.EmailSystem{bad}
+			}),
+			want: msgSystemName,
 		},
 		{
 			name: "two systems of one name are refused",
