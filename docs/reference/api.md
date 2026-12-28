@@ -999,8 +999,9 @@ _Appears in:_
 
 
 
-ChatSettings is which chat surface a company runs and the policy of
-Chatlet. It maps onto Crewlet's chat block.
+ChatSettings is which chat surface a company runs, how a seat shows there
+that it is working, and the policy of Chatlet. It maps onto Crewlet's chat
+block.
 
 _Validation:_
 - MinProperties: 1
@@ -1011,6 +1012,8 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `backend` _[ChatBackend](#chatbackend)_ | backend is which chat surface the company runs. Unset derives it, as<br />Crewlet does: Vendor for a company with a Slack Integration or a seat<br />with a Slack app, Chatlet for every other. So<br />there is no default here: a Chatlet written beside such an<br />Integration, or a Vendor without one, is refused by the engine's dry<br />run, reported on the Company, since a company's conversations cannot<br />live in two places. |  | Enum: [Chatlet Vendor None] <br />Optional: \{\} <br /> |
+| `typingStatus` _[WorkingStatus](#workingstatus)_ | typingStatus is when a seat shows that it is working on a chat message,<br />on whichever chat the company runs. Unset takes Crewlet's default,<br />Always. Crewlet's `typing_status`. |  | Enum: [Always Addressed] <br />Optional: \{\} <br /> |
+| `statusPhrases` _[StatusPhrases](#statusphrases)_ | statusPhrases replaces the words the working indicator shows.<br />Crewlet's `status_phrases`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `chatlet` _[ChatletSettings](#chatletsettings)_ | chatlet is the policy of Chatlet: for backend Chatlet, or for no<br />backend on a company Crewlet derives Chatlet for. On a company whose<br />chat is a vendor's nothing would read it, so the engine's dry run<br />refuses it there, reported on the Company. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 
 
@@ -1031,7 +1034,6 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `messageRetentionDays` _integer_ | messageRetentionDays is how long a message lives before the engine<br />prunes it: 0 keeps messages for ever, and a horizon is 30 to 3650<br />days, since under a month somebody away could miss a decision before<br />reading it. Unset takes Crewlet's default of 365. Crewlet's<br />`message_retention_days`. |  | Maximum: 3650 <br />Minimum: 0 <br />Optional: \{\} <br /> |
 | `defaultChannelPrivate` _boolean_ | defaultChannelPrivate makes a room created without a stated<br />visibility private; unset, such a room is public, readable by the<br />company's seats. A room created with a visibility keeps it. Crewlet's<br />`default_channel_private`. |  | Optional: \{\} <br /> |
-| `typingStatus` _[WorkingStatus](#workingstatus)_ | typingStatus is when a seat shows in a room that it is working on a<br />message. Unset takes Crewlet's default, Always. Crewlet's<br />`typing_status`. |  | Enum: [Always Addressed] <br />Optional: \{\} <br /> |
 
 
 #### ClassEnvVar
@@ -5923,16 +5925,14 @@ _Appears in:_
 SlackIntegration turns Slack on for a company. It maps onto Crewlet's
 integrations.slack. Slack has no company-wide credential: every agent seat
 that speaks on Slack has its own app, in its Seat's spec.integrations.slack.
+It has no setting of its own: when a seat shows that it is working, and in
+what words, is the Company's spec.chat.
 
 
 
 _Appears in:_
 - [IntegrationSpec](#integrationspec)
 
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `typingStatus` _[WorkingStatus](#workingstatus)_ | typingStatus is when a seat shows that it is working. Unset takes<br />Crewlet's default, Always. Crewlet's `typing_status`. |  | Enum: [Always Addressed] <br />Optional: \{\} <br /> |
-| `statusPhrases` _[StatusPhrases](#statusphrases)_ | statusPhrases replaces the words the working indicator shows.<br />Crewlet's `status_phrases`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 
 
 #### SlackSeatIntegration
@@ -5979,13 +5979,13 @@ _Appears in:_
 
 StatusPhrases replaces the words a seat's working indicator shows. Each line
 completes the sentence "<seat> is …", and one line is picked per phase.
-Each list maps onto the same-named list of Crewlet's status_phrases.
+Each list maps onto the same-named list of Crewlet's chat.status_phrases.
 
 _Validation:_
 - MinProperties: 1
 
 _Appears in:_
-- [SlackIntegration](#slackintegration)
+- [ChatSettings](#chatsettings)
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
@@ -6449,15 +6449,14 @@ _Appears in:_
 _Underlying type:_ _string_
 
 WorkingStatus is when a seat shows that it is working on a chat message. It
-maps onto Crewlet's typing_status (Always is `always`, Addressed is
+maps onto Crewlet's chat.typing_status (Always is `always`, Addressed is
 `addressed`).
 
 _Validation:_
 - Enum: [Always Addressed]
 
 _Appears in:_
-- [ChatletSettings](#chatletsettings)
-- [SlackIntegration](#slackintegration)
+- [ChatSettings](#chatsettings)
 
 | Field | Description |
 | --- | --- |

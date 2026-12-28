@@ -941,15 +941,6 @@ func TestIntegrationValidation(t *testing.T) {
 	runCreateCases(t, slackIntegration, []createCase[*v1.Integration]{
 		{name: "Slack with defaults is accepted"},
 		{
-			name: "Slack with settings is accepted",
-			mutate: func(i *v1.Integration) {
-				i.Spec.Slack = &v1.SlackIntegration{
-					TypingStatus:  v1.WorkingStatusAddressed,
-					StatusPhrases: v1.StatusPhrases{Execute: []string{"is on it..."}},
-				}
-			},
-		},
-		{
 			name: "GitHub is accepted",
 			mutate: asGitHub(func(gh *v1.GitHubIntegration) {
 				gh.URL = "https://github.example.com"
@@ -998,16 +989,21 @@ func TestIntegrationValidation(t *testing.T) {
 }
 
 func TestIntegrationVendorIsImmutable(t *testing.T) {
-	runUpdateCases(t, slackIntegration, []updateCase[*v1.Integration]{
+	onGitHub := func(namespace, name string) *v1.Integration {
+		i := slackIntegration(namespace, name)
+		i.Spec.Slack, i.Spec.GitHub = nil, githubMember()
+		return i
+	}
+	runUpdateCases(t, onGitHub, []updateCase[*v1.Integration]{
 		{
 			name:   "the vendor's settings can change",
-			mutate: func(i *v1.Integration) { i.Spec.Slack.TypingStatus = v1.WorkingStatusAlways },
+			mutate: func(i *v1.Integration) { i.Spec.GitHub.TokenSecretRef = secretKey(githubKeys, "orgToken") },
 		},
 		{
 			name: "the vendor cannot change",
 			mutate: func(i *v1.Integration) {
-				i.Spec.Slack = nil
-				i.Spec.GitHub = githubMember()
+				i.Spec.GitHub = v1.GitHubIntegration{}
+				i.Spec.Slack = &v1.SlackIntegration{}
 			},
 			want: msgVendorFrozen,
 		},
