@@ -128,6 +128,9 @@ func (m preflightMoves) before() string {
 
 // repair says what clears a refusal.
 func (m preflightMoves) repair() string {
+	if !m.image && m.emailOf == "" {
+		return "Correct the class's spec.engine.settings, or the configuration."
+	}
 	var fields []string
 	if m.settingsOf != "" {
 		fields = append(fields, "the class's spec.engine.settings")
@@ -135,10 +138,7 @@ func (m preflightMoves) repair() string {
 	if m.emailOf != "" {
 		fields = append(fields, "the class's spec.email")
 	}
-	if m.image || m.emailOf != "" {
-		return "Correct " + strings.Join(append(fields, "the configuration"), " or ") + ", or move to an image that accepts it."
-	}
-	return "Correct " + strings.Join(append(fields, "the configuration"), ", or ") + "."
+	return "Correct " + strings.Join(append(fields, "the configuration"), " or ") + ", or move to an image that accepts it."
 }
 
 // preflight returns why the data pods wait for image to judge the moves, or nil
