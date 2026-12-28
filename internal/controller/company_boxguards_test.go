@@ -17,6 +17,7 @@ import (
 	admissionv1 "k8s.io/api/admission/v1"
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	appsv1 "k8s.io/api/apps/v1"
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
@@ -529,6 +530,52 @@ var _ = Describe("A Company's box pods", func() {
 			Expect(dataStatefulSetsOf(got)).To(HaveLen(1))
 		})
 
+		// judged is the Company once the image of its pods has accepted what they
+		// start with next, for which before says what they waited.
+		judged := func(c *crewletaiv1alpha1.Company, before string) *crewletaiv1alpha1.Company {
+			GinkgoHelper()
+			c = reconciled(c)
+			ready := meta.FindStatusCondition(c.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady)
+			Expect(ready).To(HaveValue(And(HaveField("Reason", crewletaiv1alpha1.ReasonPreflightRunning),
+				HaveField("Message", ContainSubstring(before)))))
+			jobs := &batchv1.JobList{}
+			Expect(k8sClient.List(ctx, jobs, client.InNamespace(namespace))).To(Succeed())
+			Expect(jobs.Items).To(HaveLen(1))
+			passPreflight(&jobs.Items[0])
+			return reconciled(c)
+		}
+
+		// An engine that is named by its digest may be one that stops at the
+		// role of a mail server.
+		//
+		// Mutation: move a running company's pods to the role without a
+		// preflight, and this fails.
+		It("makes a mail server of a running company's pod once its image has accepted that", func() {
+			byDigest := func(class *crewletaiv1alpha1.EngineClass) {
+				class.Spec.Engine.Image = "registry.example.com/crewlet@sha256:" + strings.Repeat("c", 64)
+			}
+			class := boxedClass(byDigest)
+			got := reconciled(company(class.Name))
+			pods := func() *appsv1.StatefulSet {
+				GinkgoHelper()
+				set := &appsv1.StatefulSet{}
+				Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespace, Name: dataStatefulSetName(got)}, set)).To(Succeed())
+				return set
+			}
+			Expect(runsMail(pods())).To(BeFalse())
+			before := pods().Generation
+			offering(class)
+			byDigest(class)
+			Expect(k8sClient.Update(ctx, class)).To(Succeed())
+			got = reconciled(got)
+			Expect(pods().Generation).To(Equal(before), "the pods move before their image has judged the role")
+			got = judged(got, "what EngineClass "+class.Name+" says of email (spec.email)")
+			Expect(runsMail(pods())).To(BeTrue())
+			got = reconciled(got)
+			Expect(meta.FindStatusCondition(got.Status.Conditions, crewletaiv1alpha1.ConditionRuntimeReady)).NotTo(
+				HaveValue(HaveField("Reason", crewletaiv1alpha1.ReasonPreflightRunning)), "what the engine has accepted is judged again")
+		})
+
 		// Mutation: keep the Service, the condition, the address or a rule once
 		// the class offers no email, and this fails.
 		It("takes all of it away once the class offers no email", func() {
@@ -536,7 +583,7 @@ var _ = Describe("A Company's box pods", func() {
 			got := reconciled(company(class.Name))
 			class.Spec.Email = nil
 			Expect(k8sClient.Update(ctx, class)).To(Succeed())
-			got = reconciled(got)
+			got = judged(got, "says of email (spec.email)")
 
 			_, err := mailService(got)
 			Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the Service is left: %v", err)

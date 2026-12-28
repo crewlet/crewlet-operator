@@ -1237,6 +1237,17 @@ func runningImage(sts *appsv1.StatefulSet) string {
 	return ""
 }
 
+// runsMail reports whether a StatefulSet's pods are mail servers
+// (render.RunsMail), which the port of their engine that mail comes in at shows.
+func runsMail(sts *appsv1.StatefulSet) bool {
+	for i := range sts.Spec.Template.Spec.Containers {
+		if c := &sts.Spec.Template.Spec.Containers[i]; c.Name == engineContainer {
+			return slices.ContainsFunc(c.Ports, func(p corev1.ContainerPort) bool { return p.Name == mailPortName })
+		}
+	}
+	return false
+}
+
 // imageRefusal is why the engine image a Company asks for is not run.
 type imageRefusal struct {
 	reason, message string
