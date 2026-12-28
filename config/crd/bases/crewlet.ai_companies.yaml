@@ -363,16 +363,52 @@ spec:
                         - message: messageRetentionDays must be 0, which keeps messages
                             for ever, or 30 to 3650
                           rule: self == 0 || self >= 30
-                      typingStatus:
-                        description: |-
-                          typingStatus is when a seat shows in a room that it is working on a
-                          message. Unset takes Crewlet's default, Always. Crewlet's
-                          `typing_status`.
-                        enum:
-                        - Always
-                        - Addressed
-                        type: string
                     type: object
+                  statusPhrases:
+                    description: |-
+                      statusPhrases replaces the words the working indicator shows.
+                      Crewlet's `status_phrases`.
+                    minProperties: 1
+                    properties:
+                      default:
+                        description: default is shown in any phase without lines of
+                          its own.
+                        items:
+                          maxLength: 256
+                          minLength: 1
+                          type: string
+                        maxItems: 32
+                        type: array
+                        x-kubernetes-list-type: atomic
+                      execute:
+                        description: execute is shown while the seat works.
+                        items:
+                          maxLength: 256
+                          minLength: 1
+                          type: string
+                        maxItems: 32
+                        type: array
+                        x-kubernetes-list-type: atomic
+                      review:
+                        description: review is shown while the reviewer judges the
+                          seat's work.
+                        items:
+                          maxLength: 256
+                          minLength: 1
+                          type: string
+                        maxItems: 32
+                        type: array
+                        x-kubernetes-list-type: atomic
+                    type: object
+                  typingStatus:
+                    description: |-
+                      typingStatus is when a seat shows that it is working on a chat message,
+                      on whichever chat the company runs. Unset takes Crewlet's default,
+                      Always. Crewlet's `typing_status`.
+                    enum:
+                    - Always
+                    - Addressed
+                    type: string
                 type: object
                 x-kubernetes-validations:
                 - message: chatlet applies to backend Chatlet only, or to no backend,

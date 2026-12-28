@@ -1,5 +1,5 @@
-# Slack with every company-wide setting: when a seat shows it is working,
-# and what the indicator says.
+# A company on Slack that says when a seat shows it is working, and in what
+# words. Both are the company's own, and the Integration only turns Slack on.
 apiVersion: crewlet.ai/v1alpha1
 kind: Company
 metadata:
@@ -7,6 +7,12 @@ metadata:
 spec:
   engineClassName: basic
   companyName: Chatty
+  chat:
+    typingStatus: Always
+    statusPhrases:
+      execute: [working on it...]
+      review: [double-checking...]
+      default: [thinking...]
 ---
 apiVersion: crewlet.ai/v1alpha1
 kind: Integration
@@ -15,9 +21,4 @@ metadata:
 spec:
   companyRef:
     name: chatty
-  slack:
-    typingStatus: Always
-    statusPhrases:
-      execute: [working on it...]
-      review: [double-checking...]
-      default: [thinking...]
+  slack: {}

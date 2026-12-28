@@ -472,14 +472,21 @@ func (r *renderer) company() companyDoc {
 		SignIn:      signInPolicy(spec.SignIn),
 		Atlas:       atlas(spec.Atlas),
 		Diagnostics: diagnosticsDoc{IssueReports: issueReportsDoc{Enabled: spec.Diagnostics.IssueReports.Enabled}},
-		Chat:        chatDoc{Backend: chatBackend(spec.Chat.Backend)},
+		Chat: chatDoc{
+			Backend:      chatBackend(spec.Chat.Backend),
+			TypingStatus: workingStatus(spec.Chat.TypingStatus),
+			StatusPhrases: statusPhrasesDoc{
+				Execute: spec.Chat.StatusPhrases.Execute,
+				Review:  spec.Chat.StatusPhrases.Review,
+				Default: spec.Chat.StatusPhrases.Default,
+			},
+		},
 		TokenBudget: tokenBudget(spec.TokenBudget),
 	}
 	if chatlet := spec.Chat.Chatlet; chatlet != (v1alpha1.ChatletSettings{}) {
 		doc.Chat.Chatlet = &chatletDoc{
 			MessageRetentionDays:  chatlet.MessageRetentionDays,
 			DefaultChannelPrivate: chatlet.DefaultChannelPrivate,
-			TypingStatus:          workingStatus(chatlet.TypingStatus),
 		}
 	}
 	doc.Providers = r.providersDoc()
@@ -961,15 +968,7 @@ func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 	ref := r.secretRef
 	switch Vendor(in) {
 	case VendorSlack:
-		s := spec.Slack
-		doc.Slack = &slackDoc{
-			TypingStatus: workingStatus(s.TypingStatus),
-			StatusPhrases: statusPhrasesDoc{
-				Execute: s.StatusPhrases.Execute,
-				Review:  s.StatusPhrases.Review,
-				Default: s.StatusPhrases.Default,
-			},
-		}
+		doc.Slack = &slackDoc{}
 	case VendorGitHub:
 		g := &spec.GitHub
 		doc.GitHub = &githubDoc{

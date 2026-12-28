@@ -78,14 +78,21 @@ type issueReportsDoc struct {
 }
 
 type chatDoc struct {
-	Backend string      `json:"backend,omitempty"`
-	Chatlet *chatletDoc `json:"chatlet,omitempty"`
+	Backend       string           `json:"backend,omitempty"`
+	TypingStatus  string           `json:"typing_status,omitempty"`
+	StatusPhrases statusPhrasesDoc `json:"status_phrases,omitzero"`
+	Chatlet       *chatletDoc      `json:"chatlet,omitempty"`
+}
+
+type statusPhrasesDoc struct {
+	Execute []string `json:"execute,omitempty"`
+	Review  []string `json:"review,omitempty"`
+	Default []string `json:"default,omitempty"`
 }
 
 type chatletDoc struct {
 	MessageRetentionDays  *int32 `json:"message_retention_days,omitempty"`
 	DefaultChannelPrivate *bool  `json:"default_channel_private,omitempty"`
-	TypingStatus          string `json:"typing_status,omitempty"`
 }
 
 type tokenBudgetDoc struct {
@@ -395,16 +402,9 @@ type atlassianDoc struct {
 	APIKey string `json:"api_key"`
 }
 
-type slackDoc struct {
-	TypingStatus  string           `json:"typing_status,omitempty"`
-	StatusPhrases statusPhrasesDoc `json:"status_phrases,omitzero"`
-}
-
-type statusPhrasesDoc struct {
-	Execute []string `json:"execute,omitempty"`
-	Review  []string `json:"review,omitempty"`
-	Default []string `json:"default,omitempty"`
-}
+// slackDoc is Slack turned on: the block is the declaration, and holds
+// nothing.
+type slackDoc struct{}
 
 type githubDoc struct {
 	Enabled       bool                   `json:"enabled"`
