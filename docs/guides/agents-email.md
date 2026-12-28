@@ -78,11 +78,12 @@ the example:
 
 | Entry | Name | What it says |
 |---|---|---|
-| A, and AAAA where there is one | `mx.agents.example.com` | The address from step 3 |
+| A | `mx.agents.example.com` | The address from step 3 |
 | MX | `agents.example.com` | `10 mx.agents.example.com` |
 | TXT (SPF) | `agents.example.com` | Which addresses send for the domain: the one your platform gives you for what the pods send from, or the relay's own entry |
 | TXT (DKIM) | `<selector>._domainkey.agents.example.com` | The key the engine signs with |
 | TXT (DMARC) | `_dmarc.agents.example.com` | What others do with an email that fails both |
+| CAA (advice) | `agents.example.com` | That nobody may issue a certificate for the domain, since an agent reads its `postmaster@` |
 
 The reverse entries are not in your domain but at whoever owns the addresses,
 which is mostly your platform: the address from step 3 leads to `serverName`, and
@@ -133,8 +134,8 @@ spec:
     sent: {day: 150}
 ```
 
-`checks.tokenBudget` bounds the tokens a day of the two checks. When it is spent,
-email waits: none is let through unchecked.
+`checks.tokenBudget` bounds the tokens of the two checks. When it is spent, email
+waits: none is let through unchecked.
 
 ## Systems and sign-ups
 
