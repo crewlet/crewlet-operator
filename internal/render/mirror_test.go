@@ -1359,6 +1359,13 @@ const (
 	// noGitHubRead is where Lanes and SeatCredentialKinds lose GitHub, an
 	// installed module since, and seatFields the values of a seat's app.
 	noGitHubRead = "v0.1.1-0.20261228100811-da81003f9646"
+	// fleetSettingsRead is crewlet/crewlet#3988's engine, where an administrator of
+	// a company sets the streams' copies and the event age for all its nodes. A boot
+	// reads both before it makes its streams, under the ceiling that those are made
+	// under and that the windows count whole, so no boot window moves. What is there
+	// already keeps its copies, which readBucket and the nats bucket's open no longer
+	// compare, and the positions register holds two more small classes.
+	fleetSettingsRead = "v0.1.1-0.20261228114058-c466aabdf6e8"
 	// fleetStampsRead is crewlet/crewlet#2519's head, where the tool bridge's
 	// Build and BuildOtelReceiver each take the fleet's clock their tokens are
 	// minted and judged by (crewlet's internal/fleettime): it changes no
@@ -1621,12 +1628,6 @@ const (
 	// connection crosses a link, such a consumer is given longer before another is
 	// asked for beside it (jsapi.Across), inside the same bounds.
 	ownConsumerRead = "v0.1.1-0.20261224170906-9a8dc96ef3c6"
-	// refillCopiesRead is crewlet/crewlet#3326's engine, where a member whose copy of
-	// a stream lost messages takes it anew. The stream keeps one copy fewer
-	// meanwhile, and its metadata carries the count it goes back to. readBucket and
-	// the nats bucket's open go by that count, from the configuration they read
-	// anyway. They ask the broker nothing more, so no boot window moves.
-	refillCopiesRead = "v0.1.1-0.20261224191628-5614fcee1634"
 	// answersForNodeRead is crewlet/crewlet#3395's engine, read at its merge
 	// (9fe268e274), where a node keeps itself on the fleet's record of the nodes
 	// that take no work. Before it has recovered it reads what the process before
@@ -1790,12 +1791,6 @@ const (
 	// taken back (crewlet/crewlet#3733). All of it comes on the subject the orders come
 	// on, so a start registers no more than it did. No boot window moves.
 	nodeLooksRead = "v0.1.1-0.20261227151145-2bc841baafb6"
-	// emailStopRead is the engine that keeps a stop of agents' email, read at the head of
-	// its branch (ebf0e420c6), where positionsHolding declares one more class of the
-	// positions register: the stop, a small value, its reads given the term as its
-	// neighbours' are. A node reads it from a watch beside its boot, which waits for none
-	// of it. So no boot window moves.
-	emailStopRead = "v0.1.1-0.20261227190103-ebf0e420c6b5"
 	// issuedBoxRead is the engine of crewlet/crewlet#3898, read on its branch (0676377039),
 	// where an installed app puts in its agents' boxes what its vendor issues for a while,
 	// as an integration of the engine's own does:
@@ -3952,8 +3947,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "keeping the queue is its bucket's lookup, one create where there is none and the room is there, and one " +
 			"read of its facts",
-		digest: "df1653a289d947755802ea8c364134594c1a9c147d99efa8f566a49852dfd187",
-		read:   harnessQueueRead,
+		digest: "9b409c708800a0f7e1ed1a49057b78c55943f7f2f8bddd116e6939768b42ea11",
+		read:   fleetSettingsRead,
 	},
 	{
 		file: harnessPendingGo, name: "openPending",
@@ -3974,8 +3969,8 @@ var mirrored = []mirror{
 		file: "internal/coord/kv/kv.go", name: "readBucket",
 		against: bootWindows,
 		decides: "a bucket's facts are one read under ReadBack (Settle)",
-		digest:  "be085d68b3450d16a43a4ef0ec53c0b9637b67116bd478329b2ea73060cd7c0a",
-		read:    refillCopiesRead,
+		digest:  "9ca7ec8443a3f57cf6d15ddbfe7ecd4b9a214ab35d32fd5f7218a87a6361dd43",
+		read:    fleetSettingsRead,
 	},
 	{
 		file: "internal/engine/evicted.go", name: "(*stateLog).fleetGenerations",
@@ -4484,9 +4479,10 @@ var mirrored = []mirror{
 	{
 		file: queueGo, name: "(*Queue).ensureStreams",
 		against: bootWindows,
-		decides: "the engine's streams are provisioned under one sequence ceiling",
-		digest:  "7a6b1d446cebce85a83447482dae05456724529c94eaf9405202e5a8915ffb16",
-		read:    bootBoundsRead,
+		decides: "what the whole fleet has set is read, and the engine's streams are provisioned, under one sequence " +
+			"ceiling",
+		digest: "304fc1d830e1f0becc1fca60f1d2a465c185d5f6f8f5a13eaba90bf8eb8871f4",
+		read:   fleetSettingsRead,
 	},
 	{
 		file: queueGo, name: "Config.Clustered",
@@ -5023,8 +5019,8 @@ var mirrored = []mirror{
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value; the nodes away, which a " +
 			"boot reads inside takeOver's bound alone, are more",
-		digest: "1d2f230c887c85fd7e1e87f085afe9b7f70eea206221bf2bc58102ee8b9b954a",
-		read:   emailStopRead,
+		digest: "2bcc7eac11c9b3b1998cc2b4a9bdb9652e2449b21862c2ae05e0f0894b0b3702",
+		read:   fleetSettingsRead,
 	},
 	{
 		file: settleGo, name: "runValue",
@@ -5283,8 +5279,8 @@ var mirrored = []mirror{
 		file: natsObjGo, name: "open",
 		against: bootWindows,
 		decides: "the nats bucket is looked up, created and read back, then bound, under the window it is handed",
-		digest:  "c6f271ad42453967f8b94629f89e49512cba266d80b8d5a31b02f6787760b1c5",
-		read:    refillCopiesRead,
+		digest:  "d7eefefe9604a1decc1a1ec071a0bf8e0c4b7e8ac0de8b1eab105611f6bef59c",
+		read:    fleetSettingsRead,
 	},
 	{
 		file: natsObjGo, name: "lookupBucket",
@@ -6340,8 +6336,8 @@ var bootSteps = []struct {
 	{
 		file: backendsGo, name: "openNATS",
 		steps: []string{
-			"streamConfig", "openStream", "undeclaredBrokerLimit", "attachCoordination", "clearLeftConsumers",
-			"openObjects",
+			"streamConfig", "overlaid", "openStream", "undeclaredBrokerLimit", "attachCoordination",
+			"clearLeftConsumers", "openObjects",
 		},
 	},
 	{
