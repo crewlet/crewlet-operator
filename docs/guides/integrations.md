@@ -1,7 +1,7 @@
 # Connecting Integrations
 
 An Integration connects a company to one vendor: Jira, Confluence, Google Cloud,
-Meta Ads, or an Atlassian Cloud organization. It also connects a
+or an Atlassian Cloud organization. It also connects a
 [module](#modules): an integration somebody published, which the company
 installs.
 
@@ -56,7 +56,6 @@ seat's credential comes from:
 | Atlassian Cloud organization | a service account each, made by the engine | minted by the engine into its own store, under a name it gives it for the seat |
 | Google Cloud | a service account each, made by the engine | none is kept: the engine issues an access token at use, for an hour |
 | Jira or Confluence without an Atlassian organization | made by someone else: a person, or a platform's own flow | a Secret its Seat references, the seat's alone |
-| Meta Ads | none, but a seat's own where its `identity` is `Own` | none in a Secret: the engine makes every call itself ([Meta Ads](#meta-ads)) |
 | A module | the module says it | the module says it ([Modules](#modules)) |
 
 Where the engine makes the accounts, it makes one for each seat that is on the
@@ -127,10 +126,6 @@ spec:                       # Seat sre
       enabled: true
       level: Operator                              # unset is Viewer
       projects: [acme-prod]
-    metaAds:
-      enabled: true
-      level: Operate                               # unset is Read
-      adAccounts: ["act_1112223333"]
 ```
 
 - **`enabled` is a stored setting, and every block states it.** A vendor with no
@@ -141,11 +136,9 @@ spec:                       # Seat sre
   keeps its author and turning it back on needs nobody (but at a module whose
   app only a person lets an agent into, such as Slack's). At Google Cloud
   `false` disables the seat's service account and removes its roles from every
-  project; the account and its audit history stay. At Meta Ads no Secret holds a
-  token of the seat's, so `false` stops the engine making its calls, and gives
-  up the seat's own identity where its `identity` is `Own`. Removing the account
-  is a separate, confirmed action in the engine's dashboard, offered only while
-  the seat is off.
+  project; the account and its audit history stay. Removing the account is a
+  separate, confirmed action in the engine's dashboard, offered only while the
+  seat is off.
 - **Access is in the vendor's own terms.** Each field takes the identifier
   the vendor's API takes, shown in the engine's dashboard under the vendor's
   exact name:
@@ -155,18 +148,16 @@ spec:                       # Seat sre
   | Jira | `projectRole`: a project role id of the site; what it may do is each project's permission scheme | `projects`, by key, among those a Unit's or a Seat's `spec.project` names |
   | Confluence | `spaceRole`: a space role id, where the site has role-based access; `operations` (`read:space`, `create:page`) where it does not | `spaces`, by key, among those a Unit's or a Seat's `spec.space` names |
   | Google Cloud | `level`: `Viewer` (read the project, Compute, GKE, Cloud Run, Cloud SQL, DNS, buckets, metrics and logs, and call Google's MCP tools), `Operator` (Viewer, plus restarting and scaling VMs, pods and Cloud SQL, running Cloud Run jobs, editing alerting and reading and writing Cloud Storage objects) or `Administer` (Operator, plus managing VMs, networks, firewalls, clusters, Cloud SQL, DNS and buckets); unset is `Viewer` | `projects`, by project ID, each one prepared for Crewlet; at least one while the seat is on |
-  | Meta Ads | `level`: `Read` (ad accounts, campaigns, ad sets, ads, creatives, audiences and insights), `Operate` (Read, plus, at once, a change that raises no spend and shows nobody anything new, such as a pause or a lowered budget or bid, and asking an administrator for any spend or anything customers see) or `Administer` (Operate, plus asking for account changes and deletes); unset is `Read` | `adAccounts`, each `act_` and its digits or its digits alone, among the Integration's `adAccounts` where it lists them, at least one while the seat is on; `businessResources: true` for what no ad account owns; `identity: Own` for calls as the seat's own system user, unset or `Company` the company's |
 
   While a seat is on, its access is required: a Jira `projectRole` where the
   seat lists `projects`, and a Confluence `spaceRole` or `operations` where it
   lists `spaces` (with neither, the seat holds the product's access alone); a
-  Google Cloud or Meta Ads `level` may be left unset, which is the vendor's
-  least access, and a Google Cloud seat names at least one of its `projects`,
-  and a Meta Ads seat one of its `adAccounts`, since an empty list is none,
-  never every one. A fixed set (Google Cloud's and Meta Ads' levels) is checked
-  when the Seat is written, and so is each required field; a scope outside the company's reach
-  is refused by the engine's dry run, `Invalid` on the Seat. A role read live
-  from the vendor (Jira's project roles, Confluence's space roles) is checked by
+  Google Cloud `level` may be left unset, which is the least access, and a
+  Google Cloud seat names at least one of its `projects`, since an empty list is
+  none, never every one. A fixed set (Google Cloud's levels) is checked when the
+  Seat is written, and so is each required field; a scope outside the company's
+  reach is refused by the engine's dry run, `Invalid` on the Seat. A role read
+  live from the vendor (Jira's project roles, Confluence's space roles) is checked by
   the engine on every pass, and one the vendor no longer has is reported, never
   replaced by another.
 - **The Seat is where access changes.** Under the Company's `Enforce` policy the
@@ -191,9 +182,7 @@ spec:                       # Seat sre
   `spec.integrations` or `spec.mcp`, and the Secret key is the seat's alone:
   Crewlet refuses one another seat or an Integration names too. There `enabled`
   turns the seat's own tools on and off, and the engine reports its access as
-  managed outside Crewlet. At Meta Ads no Seat references a credential at all:
-  the engine makes each call with the company's tokens, or, for a seat whose
-  `identity` is `Own`, with the seat's own, which the engine keeps itself.
+  managed outside Crewlet.
 
 ## Where webhooks arrive
 
@@ -208,7 +197,6 @@ exact address its vendor delivers to, `<publicBaseURL>/webhooks/<vendor>`:
 | Confluence | `status.webhookURL` (Data Center), `status.webhookURL/<event>` (Cloud) | the engine, with the administrator token |
 | Atlassian | none: the organization is where accounts are made | — |
 | Google Cloud | none: the engine only makes the seats' service accounts and issues their tokens | nobody |
-| Meta Ads | none: the engine only makes the agents' calls | nobody |
 | A module | `status.webhookURL`, `<publicBaseURL>/webhooks/<connection>`, and per agent, where the module gives each agent an app of its own, `<webhookURL>/<handle>` | the engine where the module registers its webhook; you otherwise |
 
 Without a public address an Integration whose vendor delivers webhooks
@@ -400,119 +388,6 @@ the seat. Crewlet's
 [Google Cloud page](https://github.com/crewlet/crewlet/blob/main/docs/integrations/google-cloud.md)
 lists the roles each level grants, and the ones no level does.
 
-## Meta Ads
-
-```yaml
-apiVersion: crewlet.ai/v1alpha1
-kind: Integration
-metadata:
-  name: meta-ads
-spec:
-  companyRef: {name: acme}
-  metaAds:
-    approverRefs: [{name: founder}]             # optional: Human Seats asked first
-    appID: "987654321012345"                    # the company's own Meta app
-    appSecretSecretRef: {name: acme-meta-ads, key: appSecret}
-    readTokenSecretRef: {name: acme-meta-ads, key: readToken}
-    operateTokenSecretRef: {name: acme-meta-ads, key: operateToken}   # optional: changes and asks
-    adminTokenSecretRef: {name: acme-meta-ads, key: adminToken}       # optional: account changes
-    adminSystemUserTokenSecretRef: {name: acme-meta-ads, key: adminSystemUserToken}  # optional: agents' own system users
-    businessID: "1234567890"                    # optional; needed with adminSystemUserTokenSecretRef
-    adAccounts: ["act_1112223333"]              # optional: the ad accounts agents may be given
-    spend:                                      # optional: without both caps every spend is refused
-      accounts:
-        - {account: act_1112223333, currency: EUR, perChange: "50.00", daily: "200.00"}
-```
-
-No agent ever holds a Meta token. The engine keeps the company's own Meta app's
-secret and one system user's tokens, and makes every call for the agents through
-its own tools, each through the least privileged token that holds the
-permissions its operation needs and with a proof made from the app secret. No
-seat has an account or a credential there. Setting it up:
-
-1. In the business portfolio, create a **Business** app (or use one) with the
-   **Marketing API** product, and turn on **Require App Secret** in its
-   **Advanced** settings, so a token is useless without the app secret.
-2. In **Business Settings**, **System users**, add an **Employee** system
-   user (never an admin one) and assign it the ad accounts agents may use,
-   and the Pages, pixels, catalogs and apps an ad uses where agents should
-   reach them.
-3. Generate the system user's tokens from the app: the read token with
-   `ads_read` and only permissions that read; optionally the operate token
-   with `ads_management` and never `business_management`, without which
-   agents only read; optionally the admin token with `business_management`,
-   used only for an account change an administrator allows.
-4. Optionally, so the engine makes each agent its own system user, add an
-   **Admin** system user (Meta allows one) and generate its token from the
-   same app with `business_management`. The engine uses it for nothing else:
-   it makes `crewlet-<handle>` an Employee system user for each agent whose
-   seat asks for its own identity, assigns it the seat's ad accounts with its
-   level's tasks, and mints, renews and revokes its token. Without it a
-   person makes each one in Business Settings and hands in its token on the
-   integration's Agents tab. It needs `businessID`
-   ([Meta Ads Manager](https://github.com/crewlet/crewlet/blob/main/docs/integrations/meta-ads.md)).
-5. Put the app secret and each token into the Secret the Integration
-   references ([Supplying credentials](credentials.md)), and list the app's
-   ID, the business portfolio's ID where agents should read its ad accounts
-   as its own, and the ad accounts agents may be given.
-
-An ad account is `act_` and its digits, as Meta writes it; in `adAccounts`
-its digits alone name it too. The app secret's and each token's Secret key
-may be referenced at its own field alone: the engine's dry run refuses the
-same Secret key at another of the five or anywhere else in the company,
-`Invalid` on the object that names it, since that would hand a token to
-something other than the engine's own calls. Like the administrator
-credentials above, they sit in the company's secret store, which every engine
-pod of the company opens: give the operate and admin tokens only when agents
-need them. A token that expires is renewed by the engine before it does, and
-the renewal is sealed in the store under the engine's own `growth/` names,
-which the operator neither lists nor deletes (its own names start with
-`K8S_`); a new value in the Secret wins over it. Meta's own Ads MCP server
-(`mcp.facebook.com/ads`) is refused while the Integration is there: an
-MCPServer reaching it would reach the same ad accounts around the caps and
-the seats' ad accounts, and the engine's dry run refuses it, `Invalid` on the
-MCPServer.
-
-A spend, something customers see, an account change and a delete are held
-for an administrator, who answers at a fresh sign-in, never a delegate.
-`approverRefs` names the people asked first, unset every administrator. The
-engine's dry run refuses an Agent seat there, and a Seat that does not exist
-holds the document, `RefNotFound` on the Integration. Before anybody is
-asked, a spend passes the caps of its ad account: it may add at most
-`perChange` to the account's daily capacity and leave it at most `daily`,
-each a decimal amount in the account's own currency, which `currency` must
-equal where it is set, or every spend on the account is refused. An ad
-account without both caps refuses every spend; reads, operate changes and
-pausing still work. Caps name an ad account as `act_` and its digits, among
-`adAccounts` where the Integration lists them, and the engine's dry run
-refuses a `perChange` above `daily`.
-
-For each agent seat, its Seat names its level and the ad accounts it may
-touch, each once, and `businessResources: true` lets it reach what no ad
-account owns (the business portfolio, Pages, Instagram accounts, pixels,
-catalogs, apps, billing), within its level. `identity` says whose identity
-its calls go as, which Meta records against each one: unset or `Company`,
-the company's system user; `Own`, a system user of the seat's own, which the
-engine makes with the company's admin token, or a person makes in Business
-settings. The engine checks it before it keeps it and on every pass, and
-until it keeps one the seat reads Needs you on its dashboard:
-
-```yaml
-spec:                       # Seat growth-lead
-  integrations:
-    metaAds:
-      enabled: true
-      level: Operate
-      adAccounts: ["act_1112223333"]
-      identity: Own                         # optional: unset is Company
-```
-
-Crewlet's
-[Meta Ads page](https://github.com/crewlet/crewlet/blob/main/docs/integrations/meta-ads.md)
-lists what each token and each level may do, the agents' tools, how a change
-is classed, and the limits Meta sets.
-
-
 ## Modules
 
 A module is an integration published as a package, by Crewlet or by anybody
@@ -641,11 +516,11 @@ budget. The module's Integration caps that for each account at its app:
 ```
 
 One call may add at most `perChange` to what the account can spend in a day, and
-may leave it at most `daily`, both in the account's own currency. Where
-`currency` is set, it has to be that one. An account without both caps refuses
-every call that spends, while reading and pausing go on. A call within the caps
-still waits for an administrator, and `approverRefs` names the people asked
-first.
+may leave it at most `daily`, both in the account's own currency; the engine's
+dry run refuses a `perChange` above `daily`. Where `currency` is set, it has to
+be that one. An account without both caps refuses every call that spends, while
+reading and pausing go on. A call within the caps still waits for an
+administrator, and `approverRefs` names the people asked first.
 
 Give a module whose tools wait for an administrator a Secret key that nothing
 else refers to. One Secret key is one name in the company document, so an
