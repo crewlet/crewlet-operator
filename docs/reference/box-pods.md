@@ -155,7 +155,10 @@ none.
   engine starts it through; a family neither list names stays closed, since
   its whole range would include the cluster's own networks of that family.
   `boxPods.egress.to` adds in-cluster peers a box may reach; the engine's
-  `networkPolicy.egress.to` is not the boxes'. The class's `Isolated`
+  `networkPolicy.egress.to` is not the boxes'. In a class that offers email
+  (`spec.email`), both rules name their ports, TCP 1 to 24, TCP 26 to 65535 and
+  every one of UDP, so that no agent sends an email past the engine's checks; a
+  box then reaches no other protocol, `ping`'s among them. The class's `Isolated`
   policy, which box pods require, keeps every engine policy from selecting
   a box. The engine pods' own policy admits the boxes to the public port,
   and lets the engine pods reach the API server's endpoints:

@@ -46,6 +46,7 @@ flowchart LR
         SVC["<b>Service</b> nimbus-engine<br/><i>http 8080 · public 8081 · artifacts 8082</i>"]
         HL["<b>Service</b> nimbus-data<br/><i>headless</i>"]
         RT["<b>HTTPRoute or Ingress</b><br/>nimbus-webhooks · nimbus-api"]
+        MX["<b>Service</b> nimbus-mail<br/><i>a load balancer, 25 to 2525</i>"]
         NP["<b>NetworkPolicy</b><br/>nimbus-engine · nimbus-broker"]
     end
     subgraph pools["Seat pools, when declared"]
@@ -62,6 +63,7 @@ flowchart LR
     STS --> POD
     BS -.->|"crewlet.yaml, mounted"| POD
     RT --> SVC --> POD
+    MX -->|"where the class offers email"| POD
 ```
 
 | Object | What it is |
@@ -76,6 +78,7 @@ flowchart LR
 | StatefulSet `nimbus-data` | The data pod. |
 | Service `nimbus-engine` | ClusterIP routing to ready data pods, with three ports: `http` (8080), the engine's API, dashboard and probes, which `status.endpoints.api` and the API's route point at; `public` (8081), the engine's public listener, which the webhooks' route points at; and `artifacts` (8082), the artifact listener, which the artifacts' route points at. It carries the class's `service.annotations`, for a load balancer controller that reads a backend's health check there ([Load balancer health checks](../guides/exposure.md#load-balancer-health-checks)). |
 | Service `nimbus-data` | Headless, the StatefulSet's governing Service, publishing each data pod's address before it is ready. |
+| Service `nimbus-mail` | While the class offers email (`spec.email`), whether the company's is on or off: the load balancer by which other mail servers reach the engine's, port 25 to 2525 of the data pod, with `externalTrafficPolicy: Local` so that the engine reads each writer's address. `status.email` gives its address ([Offering Email to Companies](../guides/offering-email.md)). |
 | HTTPRoute or Ingress `nimbus-webhooks`, `nimbus-api`, `nimbus-artifacts` | The routes the class asks for; see [Exposure](#exposure). |
 | NetworkPolicy `nimbus-engine` | With the class's `networkPolicy.mode: Isolated`; see [Network policy](#network-policy). |
 | NetworkPolicy `nimbus-broker` | While the class's `seatPools.policy` is `Allowed`, whatever its `networkPolicy` says: who may reach the data pods' leaf listener; see [Network policy](#network-policy). |
@@ -91,7 +94,7 @@ namespace's own `nimbus-engine` Service, a default-deny policy that happens to
 share the name) is left alone: the operator would otherwise rewrite it and,
 through the owner reference it adds, have the garbage collector delete it with
 the Company. The Company reports `RuntimeReady=False` (`Exposed=False` for a
-route), reason `NameConflict`, naming the object; rename or delete it, or give
+route, `EmailExposed=False` for `nimbus-mail`), reason `NameConflict`, naming the object; rename or delete it, or give
 the Company another name. Objects an earlier Company of the same name left
 behind are taken over.
 
@@ -268,6 +271,11 @@ cluster runs a mesh:
 |---|---|---|
 | A data pod, while its leaf listener is open | `traffic.sidecar.istio.io/excludeInboundPorts` | `config.linkerd.io/skip-inbound-ports` |
 | A seat pod | `traffic.sidecar.istio.io/excludeOutboundPorts` | `config.linkerd.io/skip-outbound-ports` |
+
+A data pod whose class offers email leaves out two ports more, in the same
+annotations: 2525 inbound, since a sidecar would hide the address of each writer
+from the engine, and 25 outbound, since a mail server speaks first and a sidecar
+waits for the side that connected.
 
 Each annotation is a comma-separated list of ports, and a pod's own value
 of one replaces what the mesh would otherwise read for it, so the operator
@@ -1182,7 +1190,8 @@ and to port 8081 only from where the webhooks' route arrives from: the same
 fields of `exposure.webhooks`, or its `external.forwarders`, or under
 `APIHost` those of `exposure.api`; and to port 8082
 only from where the artifacts' route arrives from, or the artifacts'
-`external.forwarders`. No port admits another's
+`external.forwarders`; and, while the class offers email, to port 2525 from
+everywhere, since any mail server may write. No port admits another's
 sources, so a webhook's proxy reaches no admin route and an API consumer
 cannot reach the port published to the internet; under `APIHost` one route
 serves both ports, so its proxies reach both. Everything

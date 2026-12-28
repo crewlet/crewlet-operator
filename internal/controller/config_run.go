@@ -264,6 +264,7 @@ func (run *configRun) reconcile(ctx context.Context) (ctrl.Result, error) {
 		var resolveErr error
 		if eng, resolveErr = run.Engines.Engine(ctx, run.company, run.class); resolveErr != nil {
 			logf.FromContext(ctx).V(1).Info("No engine to read the seats' pauses from", "error", resolveErr.Error())
+			run.emailUnread(resolveErr)
 			return result, nil
 		}
 	}

@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -105,6 +106,44 @@ func TestEmailOnSaysWhatTheEngineSays(t *testing.T) {
 				t.Errorf("the engine is asked again after %s, want %s", result.RequeueAfter, c.again)
 			}
 		})
+	}
+}
+
+// noEngine finds no engine for any Company.
+type noEngine struct{}
+
+func (noEngine) Engine(context.Context, *crewletaiv1alpha1.Company, *crewletaiv1alpha1.EngineClass) (*engine.Client, error) {
+	return nil, errors.New("no address")
+}
+
+func (noEngine) Operate(context.Context, *crewletaiv1alpha1.Company, *crewletaiv1alpha1.EngineClass) (*engine.Client, error) {
+	return nil, errors.New("no address")
+}
+
+// TestAnEngineOutOfReachIsNotSaidToTakeEmail: a Company whose engine is not
+// found says that nobody knows, and not what an engine said before it was gone.
+//
+// Mutation: leave the condition as it was, and this fails.
+func TestAnEngineOutOfReachIsNotSaidToTakeEmail(t *testing.T) {
+	t.Parallel()
+	run, _ := emailRun(t, "")
+	run.Engines = noEngine{}
+	run.company.Status.Conditions = []metav1.Condition{
+		{Type: crewletaiv1alpha1.ConditionAccepted, Status: metav1.ConditionTrue, Reason: crewletaiv1alpha1.ReasonValid},
+		{Type: crewletaiv1alpha1.ConditionRuntimeReady, Status: metav1.ConditionTrue, Reason: crewletaiv1alpha1.ReasonPodsReady},
+	}
+	scheme := runtime.NewScheme()
+	if err := crewletaiv1alpha1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	// The class the Company names is gone from the cache's view, so nothing
+	// of the document is decided and only the engine is looked for.
+	run.Client = fake.NewClientBuilder().WithScheme(scheme).Build()
+	if _, err := run.reconcile(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := run.emailOn; got == nil || got.Status != metav1.ConditionUnknown || got.Reason != crewletaiv1alpha1.ReasonEmailNotReported {
+		t.Errorf("EmailOn is %+v, want Unknown", got)
 	}
 }
 

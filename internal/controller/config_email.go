@@ -48,8 +48,7 @@ func (run *configRun) readEmail(ctx context.Context, eng *engine.Client, result 
 	}
 	status, err := eng.EmailStatus(ctx)
 	if err != nil {
-		run.emailOn = emailCondition(metav1.ConditionUnknown, crewletaiv1alpha1.ReasonEmailNotReported,
-			ended("The engine did not say whether the company's email is on: "+err.Error()))
+		run.emailUnread(err)
 		return soonest(result, ctrl.Result{RequeueAfter: engineRetryInterval})
 	}
 	run.emailOn = emailOn(&status)
@@ -57,6 +56,14 @@ func (run *configRun) readEmail(ctx context.Context, eng *engine.Client, result 
 		return soonest(result, ctrl.Result{RequeueAfter: emailResyncInterval})
 	}
 	return result
+}
+
+// emailUnread is EmailOn while the engine could not be asked, for err.
+func (run *configRun) emailUnread(err error) {
+	if hasEmail(run.company, run.class) {
+		run.emailOn = emailCondition(metav1.ConditionUnknown, crewletaiv1alpha1.ReasonEmailNotReported,
+			ended("The engine did not say whether the company's email is on: "+err.Error()))
+	}
 }
 
 // emailSuspended is EmailOn of a suspended Company, whose mail server is
