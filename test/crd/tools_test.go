@@ -222,7 +222,7 @@ func TestMCPServerValidation(t *testing.T) {
 			name: "a grant on a server reading a vendor's seat credential is refused",
 			mutate: func(s *v1.MCPServer) {
 				s.Spec.Shared = new(false)
-				s.Spec.SeatCredentials = []v1.MCPSeatCredential{{Kind: v1.SeatCredentialGitHub, Key: "GITHUB_TOKEN"}}
+				s.Spec.SeatCredentials = []v1.MCPSeatCredential{{Kind: v1.SeatCredentialGitHub, Key: envGitHubToken}}
 				s.Spec.Access = &v1.MCPServerAccess{SeatRefs: []v1.LocalObjectReference{{Name: "pm"}}}
 			},
 			want: msgAccessSeatCredentials,
@@ -278,7 +278,7 @@ func TestMCPServerValidation(t *testing.T) {
 		{
 			name: "seat credentials on a shared server are refused",
 			mutate: func(s *v1.MCPServer) {
-				s.Spec.SeatCredentials = []v1.MCPSeatCredential{{Kind: v1.SeatCredentialGitHub, Key: "GITHUB_TOKEN"}}
+				s.Spec.SeatCredentials = []v1.MCPSeatCredential{{Kind: v1.SeatCredentialGitHub, Key: envGitHubToken}}
 			},
 			want: "seatCredentials applies to a server with shared false",
 		},
@@ -287,7 +287,7 @@ func TestMCPServerValidation(t *testing.T) {
 			mutate: func(s *v1.MCPServer) {
 				s.Spec.Shared = new(false)
 				s.Spec.SeatCredentials = []v1.MCPSeatCredential{
-					{Kind: v1.SeatCredentialGitHub, Field: v1.SeatCredentialToken, Key: "GITHUB_TOKEN"},
+					{Kind: v1.SeatCredentialGitHub, Field: v1.SeatCredentialToken, Key: envGitHubToken},
 				}
 			},
 			want: "field applies to Atlassian",

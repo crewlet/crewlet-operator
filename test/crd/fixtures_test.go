@@ -59,6 +59,7 @@ const (
 	envOpenAIKey    = "OPENAI_API_KEY"
 	envProxy        = "HTTPS_PROXY"
 	envBaseURL      = "ANTHROPIC_BASE_URL"
+	envGitHubToken  = "GITHUB_TOKEN"
 )
 
 // kimiModel is a model Kimi Code serves on a metered key.
@@ -147,7 +148,7 @@ var signInEnv = map[v1.Harness][]string{
 		"CLAUDE_CODE_USE_ANTHROPIC_AWS", "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
 		"CLAUDE_CODE_USE_MANTLE", "CLAUDE_CODE_USE_GATEWAY",
 	},
-	v1.HarnessCopilot: {"GH_TOKEN", "GITHUB_TOKEN"},
+	v1.HarnessCopilot: {"GH_TOKEN", envGitHubToken},
 }
 
 // startupFloor is the least data.startupSeconds the API admits, every bound

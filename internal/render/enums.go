@@ -304,8 +304,7 @@ func secondFactor(f v1alpha1.SecondFactor) string {
 // provisionedVendor maps onto the vendor's name in the engine's own name for a
 // credential it mints, which is also the key of its integrations block.
 func provisionedVendor(v v1alpha1.ProvisionedVendor) string {
-	switch v {
-	case v1alpha1.ProvisionedAtlassian:
+	if v == v1alpha1.ProvisionedAtlassian {
 		return VendorAtlassian
 	}
 	return ""

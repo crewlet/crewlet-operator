@@ -37,7 +37,7 @@ const (
 	envPGUser           = "PGUSER"
 	filePGPass          = ".pgpass"
 	envClaudeSignIn     = "CLAUDE_CODE_OAUTH_TOKEN"
-	envJiraToken        = "JIRA_API_TOKEN"
+	envJiraToken        = "JIRA_API_TOKEN" //nolint:gosec // G101: a variable's name, which holds no credential.
 	fileNPMRC           = ".npmrc"
 	// headerLower and headerUpper are the Authorization header as a Seat or
 	// a Unit may spell it, unlike the server and unlike each other.
