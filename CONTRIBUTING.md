@@ -291,7 +291,7 @@ asks again while nobody answers it (`hedge` and `ReadBoundedWith` in
 index and the broker's limit read are held to the client's own five seconds,
 the request term every client the engine builds is given (`RequestTerm` and
 `API.Client` in `internal/jsapi/jsapi.go`), where their caller set no
-deadline (`(*Leader).get`, `NewLeader`, `ask`,
+deadline (`(*Leader).get`, `(*Leader).read`, `NewLeader`, `ask`,
 `askTimed`, the `askWith` both ask through, `page`, `sorted`,
 `(*Leader).subjectsPage`, `(*Leader).SubjectsSince` and the
 `(*Leader).Subjects` that calls it in `internal/jsapi`,
@@ -303,8 +303,9 @@ sandbox runs, only inside the coordination buckets' window, and there a
 run's standing alone wherever its record states one. A read of a state
 log's state is held to the thirty seconds of its timing's `Lookup`
 (`ReadWith`, with the queue's timing, `(*Queue).provisioning` and
-`Clustered.Timing`), and a read of its record to that and the time its reply
-takes to arrive (`Timing.Arriving` in `internal/jsprovision/jsprovision.go`),
+`Clustered.Timing`), and a read of its record (`(*Leader).Read` in
+`internal/jsapi/leader.go`) to that and the time its reply takes to arrive
+(`Timing.Arriving` in `internal/jsprovision/jsprovision.go`),
 both of which a boot's read waits out, its context having no deadline. The
 arrival is fixed when the log is opened, for the largest message its stream
 stores (`(*Queue).recordArrival` and `(*Queue).largestMessage` in

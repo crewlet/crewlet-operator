@@ -1773,6 +1773,15 @@ const (
 	// the lease a turn's park is written under. So nothing the operator renders moves but the
 	// setting itself.
 	autoModeRead = "v0.1.1-0.20261228131836-40b53897ab0f"
+	// decodedOnceRead is crewlet/crewlet#4102's engine, read on its branch (279d07a6ff),
+	// where a state log decodes a record once the asking for it is over:
+	//   - (*DomainLog).At asks through (*Leader).Read, where it asked through ReadWith and
+	//     the client library: the same timing and the same Lookup as its bound.
+	//   - (*Leader).get shares (*Leader).read with it, and hands on the bound it had.
+	//   - NewLeader's requests go on the client's own connection, as they did; only a
+	//     client that answers requests itself, a test's, is asked instead of it.
+	// So no boot window moves.
+	decodedOnceRead = "v0.1.1-0.20261228180428-279d07a6ff7b"
 	// founderGo is the render's founder seed, and blindGo where the engine
 	// decides an invitation secret's shape.
 	founderGo = "internal/render/founder.go"
@@ -4590,11 +4599,27 @@ var mirrored = []mirror{
 	{
 		file: jsapiLeaderGo, name: "(*Leader).get",
 		against: bootWindows,
-		decides: "a leader read is asked through ask on the read timing given its reader's arrival (timed), and its " +
+		decides: "a leader read is asked through read on the read timing given its reader's arrival (timed), and its " +
 			"bound and that arrival, so one on a context with no deadline is held to the client's DefaultTimeout " +
-			"beside the arrival, none for a reader of small messages, and asked again inside it while nobody answers",
-		digest: "ea5c99393f86a14110ffb834c7830ae679929d7eb69d4bdc05784cd1ffc56982",
-		read:   lostAnswerRead,
+			"beside the arrival, none for a reader of small messages",
+		digest: "bb593eaf08d176d39368a5579068a35ae687b840b6a3d164760c3e323ea09932",
+		read:   decodedOnceRead,
+	},
+	{
+		file: jsapiLeaderGo, name: "(*Leader).Read",
+		against: bootWindows,
+		decides: "a read whose caller times it, a log's record among them, is asked through read on that timing, " +
+			"with its Lookup as the bound, which a boot's read waits out, its context having no deadline",
+		digest: "d5f106dbc859f740f8c4901d4bc8183065aba6a1cd27a1375f7dee6037c121a2",
+		read:   decodedOnceRead,
+	},
+	{
+		file: jsapiLeaderGo, name: "(*Leader).read",
+		against: bootWindows,
+		decides: "a leader read is asked through ask on the timing and with the bound it is handed, and again inside " +
+			"that bound while nobody answers",
+		digest: "b5f3f63cfb0369a9b2307fe9bf4527f9e48ad89418864a278d865d6b267efa29",
+		read:   decodedOnceRead,
 	},
 	{
 		file: jsapiLeaderGo, name: "(*Leader).Last",
@@ -4630,8 +4655,8 @@ var mirrored = []mirror{
 		against: bootWindows,
 		decides: "a leader reader's bound is its client's own DefaultTimeout, and it carries no arrival, so its term " +
 			"is the read term and its ceiling the lookup ceiling",
-		digest: "139a30ffa98ca3a084bd261cd66d9e59752ffce0b015285f6ad272b0fe59bd96",
-		read:   arrivalRead,
+		digest: "9267f1ddabf39cc5616a9e20c7ef952bbfd2fc8307943b66fd9a79cc0cf56fab",
+		read:   decodedOnceRead,
 	},
 	{
 		file: jsapiLeaderGo, name: "(*Leader).arrival",
@@ -4772,8 +4797,8 @@ var mirrored = []mirror{
 	{
 		file: hedgeGo, name: "ReadWith",
 		against: bootWindows,
-		decides: "a read hedged from the start, a log's state and its record among them, is handed its timing's " +
-			"Lookup as its bound, which a boot's read waits out, its context having no deadline",
+		decides: "a read hedged from the start, a log's state among them, is handed its timing's Lookup as its " +
+			"bound, which a boot's read waits out, its context having no deadline",
 		digest: "72eb5391be043593b8c06e4b59bc4b470eeff3015db304f9191c4a77de5684fc",
 		read:   hedgeCeilingRead,
 	},
@@ -4814,15 +4839,16 @@ var mirrored = []mirror{
 	{
 		file: domainLogGo, name: "(*DomainLog).At",
 		against: bootWindows,
-		decides: "a log's record at a sequence is read on its caller's context, on the queue's timing grown by the " +
-			"arrival of the log's largest record ((*Leader).Timed), its term and its ceiling, which the leader's " +
-			"second read of one it did not find ends by too, wherever the log reads nothing through its copies; " +
+		decides: "a log's record at a sequence is read through (*Leader).Read on its caller's context, on the " +
+			"queue's timing grown by the arrival of the log's largest record ((*Leader).Timed), its term and its " +
+			"ceiling, which the leader's second read of one it did not find ends by too, wherever the log reads " +
+			"nothing through its copies; " +
 			"across a leaf's link, a log opened to read through them probes the record's headers through a consumer " +
 			"and reads it from the leader, given that record's own arrival, or raw through a consumer on the " +
 			"leader's server, beside its crossing, and probes again, inside the same ceiling, for one the leader " +
 			"did not find",
-		digest: "be779ad0f47b75fdf624be0ca0198082fff032b7c433ebf33de66fc3811ce6e2",
-		read:   lostAnswerRead,
+		digest: "ca0ebdb2b99d5a942bbc01edf57f386c6612c7e830538ae76b90424b262b5466",
+		read:   decodedOnceRead,
 	},
 	{
 		file: domainLogGo, name: "(*Queue).DomainLog",
