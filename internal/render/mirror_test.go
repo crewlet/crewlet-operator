@@ -282,6 +282,7 @@ const (
 	topologyGo        = "internal/render/topology.go"
 	localGo           = "internal/sandbox/local.go"
 	kubeGo            = "internal/sandbox/kube.go"
+	kubeClosedGo      = "internal/sandbox/kube_closed.go"
 	browserGo         = "internal/config/browser.go"
 	configSandboxGo   = "internal/config/sandbox.go"
 	localBoxGo        = "internal/sandbox/local_box.go"
@@ -1152,17 +1153,12 @@ const (
 	// adSenseGo states how many accounts an AdSense block lists and what an
 	// enabled block needs; its publisher ID shape and check are in adMobGo.
 	adSenseGo = "internal/config/adsense.go"
-	// appStoreConnectRead is crewlet's App Store Connect integration, read on
-	// crewlet's main at 23fac08c10, the merge of crewlet/crewlet#1794 that adds
-	// it: the app_store_connect block and seat lane, whose agents must name apps.
-	// It joins the lanes and no seat credential kind, since the engine seals each
-	// agent's own key. Its seat levels are every growth lane's, and the shapes
-	// the API's patterns copy are compiled at first use, in appStoreConnectGo and
-	// growthGo.
-	appStoreConnectRead = "v0.1.1-0.20261121190018-23fac08c105f"
-	appStoreConnectGo   = "internal/config/appstoreconnect.go"
-	growthGo            = "internal/config/growth.go"
-	growthClassGo       = "internal/growth/class.go"
+	// growthRead is crewlet's growth framework, read on crewlet's main at
+	// 23fac08c10: the levels every growth lane's seat holds and the shape of a
+	// connection's id, which the API's patterns copy.
+	growthRead    = "v0.1.1-0.20261121190018-23fac08c105f"
+	growthGo      = "internal/config/growth.go"
+	growthClassGo = "internal/growth/class.go"
 	// appleAdsRead is crewlet's Apple Ads integration, read on crewlet's main at
 	// a9860da817, the merge that lands it (crewlet/crewlet#1821) beside the Meta
 	// Ads, Google Analytics and AdMob lanes: the apple_ads block and seat lane,
@@ -1369,6 +1365,9 @@ const (
 	// Cloudflare, DigitalOcean and Scaleway too, and scopeRequiredLanes
 	// Scaleway, each an installed module since.
 	noScalewayRead = "v0.1.1-0.20261227195042-fd688749d7d1"
+	// noAppStoreConnectRead is where Lanes loses App Store Connect too, an
+	// installed module since. No tool server read its credential.
+	noAppStoreConnectRead = "v0.1.1-0.20261228000335-8e3d08be9a15"
 	// fleetStampsRead is crewlet/crewlet#2519's head, where the tool bridge's
 	// Build and BuildOtelReceiver each take the fleet's clock their tokens are
 	// minted and judged by (crewlet's internal/fleettime): it changes no
@@ -1539,12 +1538,6 @@ const (
 	// and a node answers for a snapshot only once its own join is over, so no boot
 	// here has an offer to weigh. So no window moves.
 	lateRowsRead = "v0.1.1-0.20261223074113-ae8a2471ae7b"
-	// boxUseRead is crewlet/crewlet#3152's engine, which shows what a company's
-	// boxes on Kubernetes use and how much of their quota is taken, the quota
-	// through the list of them its role gained. (*KubeBoxes).labels now names its
-	// purpose label's two values, which that reading counts boxes by, and labels
-	// every box pod as it did.
-	boxUseRead = "v0.1.1-0.20261223010234-d64eeba27c76"
 	// renewedLaunchRead is crewlet/crewlet#3631's engine, read at its merge
 	// (c0af0499b5), where a credential an integration issues is read again once
 	// the box runs, right before the job starts:
@@ -1583,6 +1576,15 @@ const (
 	//     needs the Secret right the box engine role has given up here. The claim
 	//     is taken, owned and given back as it was.
 	boxStdinRead = "v0.1.1-0.20261226015800-f5e0bc02af63"
+	// questionPodRead is crewlet/crewlet#3956's engine, read at its merge
+	// (6099af9e95), which also makes the box pods that Ask Crewlet answers in:
+	//   - (*KubeBoxes).podOf is what every box pod carries, the labels that
+	//     (*KubeBoxes).labels gave it among it.
+	//   - (*KubeBoxes).pod is an agent's box and a connection test's, whose pod is
+	//     what it was.
+	//   - (*KubeBoxes).closedPod is a question's, labelled as one, which the box
+	//     pods policy admits as it stands.
+	questionPodRead = "v0.1.1-0.20261227235320-6099af9e95c4"
 	// ownReanchorRead is crewlet/crewlet#3247's engine, where rows remember the
 	// record that opened their generation until they have read it. Asked what a
 	// node's rows hold, the logs' answers now also say which of them gave none
@@ -1791,6 +1793,12 @@ const (
 	// taken back (crewlet/crewlet#3733). All of it comes on the subject the orders come
 	// on, so a start registers no more than it did. No boot window moves.
 	nodeLooksRead = "v0.1.1-0.20261227151145-2bc841baafb6"
+	// emailStopRead is the engine that keeps a stop of agents' email, read at the head of
+	// its branch (ebf0e420c6), where positionsHolding declares one more class of the
+	// positions register: the stop, a small value, its reads given the term as its
+	// neighbours' are. A node reads it from a watch beside its boot, which waits for none
+	// of it. So no boot window moves.
+	emailStopRead = "v0.1.1-0.20261227190103-ebf0e420c6b5"
 	// issuedBoxRead is the engine of crewlet/crewlet#3898, read on its branch (0676377039),
 	// where an installed app puts in its agents' boxes what its vendor issues for a while,
 	// as an integration of the engine's own does:
@@ -1970,6 +1978,15 @@ var directBox = []string{
 var boxShape = []string{
 	renderBoxPodsGo, boxPodsPolicyYAML, chartBoxPodsPolicyYAML, boxShapeTestGo,
 	boxHomesTestGo, boxPodsMd,
+}
+
+// questionBox is every operator file that copies what sets the box pod of a
+// question to Ask Crewlet apart: the NetworkPolicy that closes it by its label
+// and the boxes' own, which leaves it out, the admission of the two, and the
+// tests' copy of its pod.
+var questionBox = []string{
+	"internal/controller/company_boxpods.go", "config/admission/manager_policy.yaml",
+	"dist/chart/templates/extras/manager-writes.yaml", boxShapeTestGo, boxPodsMd,
 }
 
 // boxStart is every operator file that copies what the engine makes for a box
@@ -3070,27 +3087,38 @@ var mirrored = []mirror{
 		read:   keptRecordRead,
 	},
 	{
+		file: kubeGo, name: "(*KubeBoxes).podOf",
+		against: boxShape,
+		decides: "every box pod, a question's too, is labelled app.kubernetes.io/managed-by=crewlet and " +
+			"app.kubernetes.io/component=box, which the box pods policy requires and the sweep and withdrawal " +
+			"select by, and carries the class's RuntimeClass, image (in its one container, with no port and no " +
+			"readiness probe), node selector and tolerations, no finalizers, activeDeadlineSeconds of " +
+			"maxRunSeconds, no node name, priority class or affinity, and automountServiceAccountToken false " +
+			"under the default ServiceAccount",
+		digest: "c7ac686e3e12d223aaeafbadf701e019de13dbe0bdf797d4dd4c91c01e427002",
+		read:   questionPodRead,
+	},
+	{
 		file: kubeGo, name: "(*KubeBoxes).pod",
 		against: boxShape,
-		decides: "every box pod carries the class's RuntimeClass, image (in its one container, which sleeps for " +
-			"maxRunSeconds with HOME=/home/user, no port and no readiness probe), node selector and tolerations, " +
-			"no finalizers, activeDeadlineSeconds of maxRunSeconds, a grace period of 10 seconds, no node name, " +
-			"priority class or affinity, automountServiceAccountToken false under the default ServiceAccount, and " +
-			"emptyDir volumes, with as its home volume, while the class keeps homes, the claim its " +
+		decides: "an agent's box pod sleeps for maxRunSeconds with HOME=/home/user and a grace period of 10 " +
+			"seconds, and has emptyDir volumes, with as its home volume, while the class keeps homes, the claim its " +
 			"crewlet.ai/box-claim annotation names (and, where it took a kept home, a crewlet.ai/box-took " +
 			"annotation naming the turn that left it) and a crewlet.ai/box-seat-epoch annotation naming the epoch " +
 			"of its seat's lease, both of which the policy admits as any annotation, which is the shape the box " +
 			"pods policy admits and nothing more",
-		digest: "8e57833fd0841ab59fa46c2e6fd6764cbd23ff6f9ac106f5bca85967981cfafa",
-		read:   boxStdinRead,
+		digest: "545610026826d9c1d2c7a454384e75ea6f5d0f670e99f9d1dd98b31e3f10fe34",
+		read:   questionPodRead,
 	},
 	{
-		file: kubeGo, name: "(*KubeBoxes).labels",
-		against: boxShape,
-		decides: "every box pod is labelled app.kubernetes.io/managed-by=crewlet and app.kubernetes.io/component=box, " +
-			"which the box pods policy requires and the sweep and withdrawal select by",
-		digest: "ef147b5f7216ba1a1f76b8d5c875e8ec8e1a9b8575117a42a5076d5802aacc08",
-		read:   boxUseRead,
+		file: kubeClosedGo, name: "(*KubeBoxes).closedPod",
+		against: questionBox,
+		decides: "the box pod of a question to Ask Crewlet is labelled crewlet.ai/box-for=question, by which its " +
+			"NetworkPolicy closes it and the boxes' own leaves it out, waits for its one command with a grace " +
+			"period of 1 second, and has emptyDir volumes in memory alone, no claim among them, within the " +
+			"class's ceiling, which the box pods policy admits as any box pod",
+		digest: "6c49007471f9f7b462b76ff19af47000c58491c168fb0ba07e8116a9701d06cb",
+		read:   questionPodRead,
 	},
 	{
 		file: kubeGo, name: "(*KubeBoxes).start",
@@ -5000,8 +5028,8 @@ var mirrored = []mirror{
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value; the nodes away, which a " +
 			"boot reads inside takeOver's bound alone, are more",
-		digest: "958170ad177230a7b174d81c3f5e4ea88cca44e858860820f73713f2b5c7fe62",
-		read:   failedEngineRead,
+		digest: "1d2f230c887c85fd7e1e87f085afe9b7f70eea206221bf2bc58102ee8b9b954a",
+		read:   emailStopRead,
 	},
 	{
 		file: settleGo, name: "runValue",
@@ -5289,12 +5317,12 @@ var mirrored = []mirror{
 		file: "internal/seataccess/seataccess.go", name: "Lanes",
 		against: []string{renderCompanyGo, seatTypesGo},
 		decides: "a seat holds per-seat access on the lanes slack, jira, confluence, github, gitlab, " +
-			"aws, google_cloud, ssh, meta_ads, app_store_connect, " +
+			"aws, google_cloud, ssh, meta_ads, " +
 			"apple_ads, google_analytics, admob, adsense, google_ads and google_play, with search_console, " +
 			"Search Console's sibling lane; no Seat " +
 			"renders an ssh block, as v1alpha1 does not offer the SSH integration",
-		digest: "b7bff67f971648b1c6956c82608eb5ab99b81c750115780beb08693dedf1cc7c",
-		read:   noScalewayRead,
+		digest: "972d848b1ac05d9c7996cb807f16235f7c3b3d73c9c8cb5d915ef5704de104c4",
+		read:   noAppStoreConnectRead,
 	},
 	{
 		file: toolBindingGo, name: "SeatCredentialKinds",
@@ -5717,11 +5745,11 @@ var mirrored = []mirror{
 	{
 		file: growthClassGo, name: "Levels",
 		against: seatAccess,
-		decides: "a seat's Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, App Store " +
-			"Connect, Apple Ads and Meta Ads levels, as every growth lane's, are read, operate or administer, least " +
+		decides: "a seat's Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, Apple Ads " +
+			"and Meta Ads levels, as every growth lane's, are read, operate or administer, least " +
 			"access first, an unset level reading as read",
 		digest: "9c0f26af7e67910583617fe4862cbb1d45a00c69fcecba10f9e0c55bd08a5709",
-		read:   appStoreConnectRead,
+		read:   growthRead,
 	},
 	{
 		// THE GROWTH LANES' SCOPE RULE, which scopeRequiredLanes does not
@@ -5729,11 +5757,11 @@ var mirrored = []mirror{
 		file: roleAccessGo, name: "SeatScopeRequired",
 		against: []string{seatTypesGo, integrationsMd},
 		decides: "a seat on at google_analytics, google_ads, search_console, google_play, admob, adsense, " +
-			"app_store_connect, apple_ads or meta_ads, as at every growth lane, must name at least one property, " +
+			"apple_ads or meta_ads, as at every growth lane, must name at least one property, " +
 			"customer, site, app, account or ad account, which the GoogleAnalyticsSeatIntegration properties, the " +
 			"GoogleAdsSeatIntegration customers, the SearchConsoleSeatIntegration sites, the " +
 			"GooglePlaySeatIntegration apps, the AdMobSeatIntegration and AdSenseSeatIntegration accounts, the " +
-			"AppStoreConnectSeatIntegration apps and the AppleAdsSeatIntegration and MetaAdsSeatIntegration " +
+			"AppleAdsSeatIntegration and MetaAdsSeatIntegration " +
 			"adAccounts rules require",
 		digest: "b0705867f921373d8b8762698b06b8705ce89f498e827d8a540e9d3bf94be732",
 		read:   googleAnalyticsRead,
@@ -5741,40 +5769,20 @@ var mirrored = []mirror{
 	{
 		file: growthClassGo, name: "LevelOf",
 		against: seatAccess,
-		decides: "a seat's App Store Connect, Apple Ads or Meta Ads block that names no level reads as read",
+		decides: "a seat's Apple Ads or Meta Ads block that names no level reads as read",
 		digest:  "1fe2a76a61feb6c7a06450d6f0084cd85597336ab38a61c8312c244fa5e61a9f",
-		read:    appStoreConnectRead,
+		read:    growthRead,
 	},
+
 	{
 		// THE SHAPES THE API'S PATTERNS COPY, each a value the engine
 		// refuses otherwise: an Integration or a Seat the API admits outside
 		// one would be held with EngineRefuses rather than refused on write.
-		file: appStoreConnectGo, name: "ascDigits",
-		against: []string{seatTypesGo, integrationsMd},
-		decides: "a seat's Apple app ID is 1 to 20 digits",
-		digest:  "23137f39c6e5a4af6a02620611a84c2451dd04f197e62776ad2d4d0098c852d8",
-		read:    releaseTrainRead,
-	},
-	{
-		file: appStoreConnectGo, name: "AppStoreConnectAppPattern",
-		against: []string{seatTypesGo, integrationsMd},
-		decides: "a seat's Apple app ID's pattern is 1 to 20 digits, which ascDigits compiles",
-		digest:  "8a64e8bf0135df0f265981388a830c6e00945f7f0daecd041009c36783677160",
-		read:    releaseTrainRead,
-	},
-	{
-		file: appStoreConnectGo, name: "ascUUID",
-		against: []string{integrationTypesGo, integrationsMd},
-		decides: "a team's issuer ID is a UUID, its hexadecimal digits in either case",
-		digest:  "6cc2f1cde26a351d4ceb0f413c50dcbcd384e03526d724c9418a7a4e8f523033",
-		read:    appStoreConnectRead,
-	},
-	{
 		file: growthGo, name: "growthConnectionID",
 		against: []string{integrationTypesGo, integrationsMd},
 		decides: "a connection's id is 1 to 32 lowercase letters, digits and hyphens, starting with a letter",
 		digest:  "e81a2b91a63a0fc0e1c5b611c856ce83568308c6eca932435a1b1c2be90efb5a",
-		read:    appStoreConnectRead,
+		read:    growthRead,
 	},
 	{
 		file: appleAdsGo, name: "aaDigits",

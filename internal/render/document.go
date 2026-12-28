@@ -78,14 +78,21 @@ type issueReportsDoc struct {
 }
 
 type chatDoc struct {
-	Backend string      `json:"backend,omitempty"`
-	Chatlet *chatletDoc `json:"chatlet,omitempty"`
+	Backend       string           `json:"backend,omitempty"`
+	TypingStatus  string           `json:"typing_status,omitempty"`
+	StatusPhrases statusPhrasesDoc `json:"status_phrases,omitzero"`
+	Chatlet       *chatletDoc      `json:"chatlet,omitempty"`
+}
+
+type statusPhrasesDoc struct {
+	Execute []string `json:"execute,omitempty"`
+	Review  []string `json:"review,omitempty"`
+	Default []string `json:"default,omitempty"`
 }
 
 type chatletDoc struct {
 	MessageRetentionDays  *int32 `json:"message_retention_days,omitempty"`
 	DefaultChannelPrivate *bool  `json:"default_channel_private,omitempty"`
-	TypingStatus          string `json:"typing_status,omitempty"`
 }
 
 type tokenBudgetDoc struct {
@@ -191,7 +198,6 @@ type integrationsDoc struct {
 	GoogleAnalytics      *googleAnalyticsDoc `json:"google_analytics,omitempty"`
 	AdMob                *adMobDoc           `json:"admob,omitempty"`
 	AdSense              *adSenseDoc         `json:"adsense,omitempty"`
-	AppStoreConnect      *appStoreConnectDoc `json:"app_store_connect,omitempty"`
 	AppleAds             *appleAdsDoc        `json:"apple_ads,omitempty"`
 	MetaAds              *metaAdsDoc         `json:"meta_ads,omitempty"`
 	GoogleAds            *googleAdsDoc       `json:"google_ads,omitempty"`
@@ -302,16 +308,6 @@ type googleOAuthClientDoc struct {
 	ClientSecret string `json:"client_secret"`
 }
 
-type appStoreConnectDoc struct {
-	Enabled     bool                              `json:"enabled"`
-	Approvers   []string                          `json:"approvers,omitempty"`
-	Connections map[string]appStoreConnectTeamDoc `json:"connections"`
-}
-
-type appStoreConnectTeamDoc struct {
-	IssuerID string `json:"issuer_id"`
-}
-
 // appleAdsDoc holds each API user's private key as a reference, the one
 // credential position of the block: no seat holds a key or a token.
 type appleAdsDoc struct {
@@ -395,16 +391,9 @@ type atlassianDoc struct {
 	APIKey string `json:"api_key"`
 }
 
-type slackDoc struct {
-	TypingStatus  string           `json:"typing_status,omitempty"`
-	StatusPhrases statusPhrasesDoc `json:"status_phrases,omitzero"`
-}
-
-type statusPhrasesDoc struct {
-	Execute []string `json:"execute,omitempty"`
-	Review  []string `json:"review,omitempty"`
-	Default []string `json:"default,omitempty"`
-}
+// slackDoc is Slack turned on: the block is the declaration, and holds
+// nothing.
+type slackDoc struct{}
 
 type githubDoc struct {
 	Enabled       bool                   `json:"enabled"`
@@ -601,7 +590,6 @@ type roleIntegrationsDoc struct {
 	GoogleAnalytics *roleGoogleAnalyticsDoc `json:"google_analytics,omitempty"`
 	AdMob           *roleAdMobDoc           `json:"admob,omitempty"`
 	AdSense         *roleAdSenseDoc         `json:"adsense,omitempty"`
-	AppStoreConnect *roleAppStoreConnectDoc `json:"app_store_connect,omitempty"`
 	AppleAds        *roleAppleAdsDoc        `json:"apple_ads,omitempty"`
 	MetaAds         *roleMetaAdsDoc         `json:"meta_ads,omitempty"`
 	GoogleAds       *roleGoogleAdsDoc       `json:"google_ads,omitempty"`
@@ -676,13 +664,6 @@ type roleAdSenseDoc struct {
 	Enabled  bool     `json:"enabled"`
 	Level    string   `json:"level,omitempty"`
 	Accounts []string `json:"accounts,omitempty"`
-}
-
-type roleAppStoreConnectDoc struct {
-	Enabled       bool     `json:"enabled"`
-	Level         string   `json:"level,omitempty"`
-	Apps          []string `json:"apps,omitempty"`
-	TeamResources bool     `json:"team_resources,omitempty"`
 }
 
 type roleAppleAdsDoc struct {

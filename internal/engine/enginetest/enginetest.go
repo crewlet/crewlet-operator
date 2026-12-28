@@ -688,8 +688,8 @@ func (e *Engine) stop(t T, p *process) {
 // streamMaxBytes is the embedded broker's declared limit: 10.5 GiB, the share
 // the render gives the smallest data volume an EngineClass that keeps its
 // files in the stream's bucket admits (three quarters of 14Gi), as every
-// engine here does. A fresh node reserves at least 11184810666 bytes of it
-// whatever it runs (Crewlet's engine.BrokerFloor: its thirteen state logs'
+// engine here does. A fresh node reserves at least 11274289151 bytes of it
+// whatever it runs (Crewlet's engine.BrokerFloor: its fourteen state logs'
 // ceilings at their smallest and the object store's bucket, a quarter of the
 // limit) and refuses to boot on less, and what is left holds the mailboxes
 // and the coordination buckets. A suite runs many engines at

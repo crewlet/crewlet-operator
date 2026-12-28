@@ -114,7 +114,7 @@ var findings = []struct {
 	{site{fnAnswer, HarmsBeyond, v1alpha1.ReasonRefNotFound},
 		"a module's setting would name whichever seat takes the handle later"},
 	{site{fnGrowthApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
-		"an App Store Connect, Apple Ads or Meta Ads approver naming no seat, who is no person's seat"},
+		"an Apple Ads or Meta Ads approver naming no seat, who is no person's seat"},
 	{site{fnApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound}, "a growth integration's approver naming no seat"},
 	{site{fnApprovers, EngineRefuses, v1alpha1.ReasonAgentSeat},
 		"a growth integration's approver naming an agent: only a person approves a held act"},
@@ -866,22 +866,6 @@ func engineCases(t *testing.T) []engineCase {
 			at:      adSenseApproverAt, says: gaApproverSays,
 		},
 		{
-			name: "app store connect asks no seat first", site: site{fnGrowthApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
-			input: sampleCompany,
-			mutate: func(in *Input) {
-				withAppStoreConnect(in)
-				asc := &integration(in, caseAppStoreConnect).Spec.AppStoreConnect
-				asc.ApproverRefs = append(asc.ApproverRefs, v1alpha1.LocalObjectReference{Name: missing})
-			},
-			refused: "Integration/app-store-connect spec.appStoreConnect.approverRefs[1].name",
-			write: func(t *testing.T, doc map[string]any) {
-				block := integrationBlock(t, withAppStoreConnect, VendorAppStoreConnect)
-				block["approvers"] = append(block["approvers"].([]any), missing)
-				doc[keyIntegrations].(map[string]any)[VendorAppStoreConnect] = block
-			},
-			at: secondApproverAt, says: quotedMissing,
-		},
-		{
 			name: "apple ads asks no seat first", site: site{fnGrowthApprovers, EngineRefuses, v1alpha1.ReasonRefNotFound},
 			input: sampleCompany,
 			mutate: func(in *Input) {
@@ -1200,24 +1184,6 @@ func scheduleHasNoPlace(t *testing.T) {
 			t.Errorf("a schedule names its %s: one of a seat or unit that does not exist could be written", field)
 		}
 	}
-}
-
-// withAppStoreConnect connects the sample company's App Store Connect team,
-// whose asks go to Jane, a person, first.
-func withAppStoreConnect(in *Input) {
-	in.Integrations = append(in.Integrations, v1alpha1.Integration{
-		Namespace: testNamespace,
-		Name:      caseAppStoreConnect,
-		Spec: v1alpha1.IntegrationSpec{
-			CompanyRef: v1alpha1.CompanyReference{Name: sampleCompany},
-			AppStoreConnect: v1alpha1.AppStoreConnectIntegration{
-				ApproverRefs: []v1alpha1.LocalObjectReference{{Name: seatJane}},
-				Connections: []v1alpha1.AppStoreConnectConnection{{
-					Name: "main", IssuerID: "57246542-96fe-1a63-e053-0824d011072a",
-				}},
-			},
-		},
-	})
 }
 
 // withAppleAds connects the sample company's Apple Ads API user, whose asks

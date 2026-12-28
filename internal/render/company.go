@@ -472,14 +472,21 @@ func (r *renderer) company() companyDoc {
 		SignIn:      signInPolicy(spec.SignIn),
 		Atlas:       atlas(spec.Atlas),
 		Diagnostics: diagnosticsDoc{IssueReports: issueReportsDoc{Enabled: spec.Diagnostics.IssueReports.Enabled}},
-		Chat:        chatDoc{Backend: chatBackend(spec.Chat.Backend)},
+		Chat: chatDoc{
+			Backend:      chatBackend(spec.Chat.Backend),
+			TypingStatus: workingStatus(spec.Chat.TypingStatus),
+			StatusPhrases: statusPhrasesDoc{
+				Execute: spec.Chat.StatusPhrases.Execute,
+				Review:  spec.Chat.StatusPhrases.Review,
+				Default: spec.Chat.StatusPhrases.Default,
+			},
+		},
 		TokenBudget: tokenBudget(spec.TokenBudget),
 	}
 	if chatlet := spec.Chat.Chatlet; chatlet != (v1alpha1.ChatletSettings{}) {
 		doc.Chat.Chatlet = &chatletDoc{
 			MessageRetentionDays:  chatlet.MessageRetentionDays,
 			DefaultChannelPrivate: chatlet.DefaultChannelPrivate,
-			TypingStatus:          workingStatus(chatlet.TypingStatus),
 		}
 	}
 	doc.Providers = r.providersDoc()
@@ -886,9 +893,6 @@ const (
 	VendorGoogleAnalytics = "google_analytics"
 	VendorAdMob           = "admob"
 	VendorAdSense         = "adsense"
-	// VendorAppStoreConnect is spelled with underscores, as Crewlet's
-	// integrations block and seat lane spell it.
-	VendorAppStoreConnect = "app_store_connect"
 	// VendorAppleAds is spelled with an underscore, as Crewlet's
 	// integrations block and seat lane spell it.
 	VendorAppleAds = "apple_ads"
@@ -933,8 +937,6 @@ func Vendor(in *v1alpha1.Integration) string {
 		return VendorAdMob
 	case spec.AdSense != nil:
 		return VendorAdSense
-	case len(spec.AppStoreConnect.Connections) > 0:
-		return VendorAppStoreConnect
 	case len(spec.AppleAds.Connections) > 0:
 		return VendorAppleAds
 	case spec.MetaAds.AppID != "":
@@ -961,15 +963,7 @@ func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 	ref := r.secretRef
 	switch Vendor(in) {
 	case VendorSlack:
-		s := spec.Slack
-		doc.Slack = &slackDoc{
-			TypingStatus: workingStatus(s.TypingStatus),
-			StatusPhrases: statusPhrasesDoc{
-				Execute: s.StatusPhrases.Execute,
-				Review:  s.StatusPhrases.Review,
-				Default: s.StatusPhrases.Default,
-			},
-		}
+		doc.Slack = &slackDoc{}
 	case VendorGitHub:
 		g := &spec.GitHub
 		doc.GitHub = &githubDoc{
@@ -1091,8 +1085,6 @@ func (r *renderer) growthIntegration(doc *integrationsDoc, in *v1alpha1.Integrat
 			Accounts:  a.Accounts,
 			Approvers: r.approvers(in, "adsense", a.ApproverRefs),
 		}
-	case VendorAppStoreConnect:
-		doc.AppStoreConnect = r.appStoreConnect(in)
 	case VendorAppleAds:
 		a := &spec.AppleAds
 		doc.AppleAds = &appleAdsDoc{
@@ -1162,24 +1154,8 @@ func (r *renderer) googleClient(c v1alpha1.GoogleOAuthClient) *googleOAuthClient
 	return &googleOAuthClientDoc{ClientID: c.ClientID, ClientSecret: r.secretRef(c.ClientSecretRef)}
 }
 
-// appStoreConnect renders an App Store Connect Integration's block: its
-// approvers and each team's issuer. It holds no key: each agent signs with its
-// own, which the engine seals.
-func (r *renderer) appStoreConnect(in *v1alpha1.Integration) *appStoreConnectDoc {
-	a := &in.Spec.AppStoreConnect
-	doc := &appStoreConnectDoc{
-		Enabled:     true,
-		Approvers:   r.growthApprovers(in, "spec.appStoreConnect.approverRefs", a.ApproverRefs),
-		Connections: make(map[string]appStoreConnectTeamDoc, len(a.Connections)),
-	}
-	for _, c := range a.Connections {
-		doc.Connections[c.Name] = appStoreConnectTeamDoc{IssuerID: c.IssuerID}
-	}
-	return doc
-}
-
-// growthApprovers renders a growth Integration's approvers (App Store
-// Connect's, Apple Ads', Meta Ads') as the handles of the Seats its
+// growthApprovers renders a growth Integration's approvers (Apple
+// Ads', Meta Ads') as the handles of the Seats its
 // approverRefs, at field, name. A Seat that does not exist has no handle, and
 // writing its name could route the asks to whichever seat takes that handle
 // later; an Agent seat is left to the engine's dry run, which refuses any

@@ -5,70 +5,12 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 )
 
-// WorkingStatus is when a seat shows that it is working on a chat message. It
-// maps onto Crewlet's typing_status (Always is `always`, Addressed is
-// `addressed`).
-// +kubebuilder:validation:Enum=Always;Addressed
-type WorkingStatus string
-
-// The working-status modes.
-const (
-	// WorkingStatusAlways shows it on every turn a chat message started.
-	WorkingStatusAlways WorkingStatus = "Always"
-	// WorkingStatusAddressed shows it only when a person is plausibly
-	// waiting on the seat: a direct message, a mention of it by name, and
-	// on Slack a thread it is in because it was named there,
-	// on Chatlet a reply in a thread it started or a person's message in a
-	// unit's room that reached nobody else and so falls to it as the unit's
-	// lead. Never a message it reached through a room-wide address, or only
-	// by having spoken in the thread before.
-	WorkingStatusAddressed WorkingStatus = "Addressed"
-)
-
-// StatusPhrases replaces the words a seat's working indicator shows. Each line
-// completes the sentence "<seat> is …", and one line is picked per phase.
-// Each list maps onto the same-named list of Crewlet's status_phrases.
-// +kubebuilder:validation:MinProperties=1
-type StatusPhrases struct {
-	// execute is shown while the seat works.
-	// +optional
-	// +listType=atomic
-	// +kubebuilder:validation:MaxItems=32
-	// +kubebuilder:validation:items:MinLength=1
-	// +kubebuilder:validation:items:MaxLength=256
-	Execute []string `json:"execute,omitempty"`
-
-	// review is shown while the reviewer judges the seat's work.
-	// +optional
-	// +listType=atomic
-	// +kubebuilder:validation:MaxItems=32
-	// +kubebuilder:validation:items:MinLength=1
-	// +kubebuilder:validation:items:MaxLength=256
-	Review []string `json:"review,omitempty"`
-
-	// default is shown in any phase without lines of its own.
-	// +optional
-	// +listType=atomic
-	// +kubebuilder:validation:MaxItems=32
-	// +kubebuilder:validation:items:MinLength=1
-	// +kubebuilder:validation:items:MaxLength=256
-	Default []string `json:"default,omitempty"`
-}
-
 // SlackIntegration turns Slack on for a company. It maps onto Crewlet's
 // integrations.slack. Slack has no company-wide credential: every agent seat
 // that speaks on Slack has its own app, in its Seat's spec.integrations.slack.
-type SlackIntegration struct {
-	// typingStatus is when a seat shows that it is working. Unset takes
-	// Crewlet's default, Always. Crewlet's `typing_status`.
-	// +optional
-	TypingStatus WorkingStatus `json:"typingStatus,omitempty"`
-
-	// statusPhrases replaces the words the working indicator shows.
-	// Crewlet's `status_phrases`.
-	// +optional
-	StatusPhrases StatusPhrases `json:"statusPhrases,omitzero"`
-}
+// It has no setting of its own: when a seat shows that it is working, and in
+// what words, is the Company's spec.chat.
+type SlackIntegration struct{}
 
 // ContainerWebhookMode is how webhooks are registered at GitHub: once on the
 // organization, or once per repository. It maps onto Crewlet's org_webhook
@@ -748,59 +690,6 @@ type AdSenseIntegration struct {
 	ApproverRefs []LocalObjectReference `json:"approverRefs,omitempty"`
 }
 
-// AppStoreConnectIntegration connects a company's App Store Connect teams.
-// Each agent signs every call it makes through Crewlet's own tools with its
-// own verified team key, which a person hands in on the integration's Agents
-// tab in the engine's dashboard; the company holds no key, so the Integration
-// names only each team's issuer, and its provisioning stays unset. A Seat's
-// apps are chosen among the apps of the connected teams. It maps onto
-// Crewlet's integrations.app_store_connect, which it turns on. App Store
-// Connect delivers nothing to the engine: the Integration has no webhook.
-type AppStoreConnectIntegration struct {
-	// approverRefs name the Human Seats asked first about a reply, a
-	// submission, a price or an account change an agent asks for. Only an
-	// administrator answers, at a fresh sign-in; unset asks every
-	// administrator. Crewlet's `approvers`, which names a Seat by its handle;
-	// the engine's dry run refuses an Agent seat.
-	// +optional
-	// +listType=map
-	// +listMapKey=name
-	// +kubebuilder:validation:MaxItems=32
-	ApproverRefs []LocalObjectReference `json:"approverRefs,omitempty"`
-
-	// connections are the teams the agents work in, each under its name.
-	// Crewlet's `connections`, a mapping keyed by the name.
-	// +required
-	// +listType=map
-	// +listMapKey=name
-	// +kubebuilder:validation:MinItems=1
-	// +kubebuilder:validation:MaxItems=16
-	Connections []AppStoreConnectConnection `json:"connections,omitempty"`
-}
-
-// AppStoreConnectConnection is one App Store Connect team: the issuer its
-// agents' keys sign in with. It maps onto one entry of Crewlet's connections.
-type AppStoreConnectConnection struct {
-	// name is the connection's id, by which a call that names no app names
-	// its team where the company connects several: lowercase letters, digits
-	// and hyphens, starting with a letter. Crewlet's key of the entry in
-	// `connections`.
-	// +required
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=32
-	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9-]{0,31}$`
-	Name string `json:"name,omitempty"`
-
-	// issuerID is the team's issuer ID, a UUID shown above the keys on Users
-	// and Access, Integrations, App Store Connect API. Crewlet's
-	// `issuer_id`.
-	// +required
-	// +kubebuilder:validation:MinLength=36
-	// +kubebuilder:validation:MaxLength=36
-	// +kubebuilder:validation:Pattern=`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`
-	IssuerID string `json:"issuerID,omitempty"`
-}
-
 // GrowthSpendCap is one ad account's two spending caps, each a decimal amount
 // in the account's own currency. It maps onto one entry of Crewlet's
 // spend.accounts. An account without both caps refuses every spend call;
@@ -1280,13 +1169,12 @@ type AtlassianIntegration struct {
 // Analytics, Google Ads, Search Console, Google Play, AdMob and AdSense never
 // are (the engine mints no credential there; a seat of a Google growth product
 // signs in as the identity the Google Cloud Integration makes it, and every
-// AdMob or AdSense call goes as the grant a person signs in with). App Store
-// Connect, Apple Ads and Meta Ads are neither: the engine makes every call
-// itself and mints no seat credential there (an App Store Connect agent signs
-// with its own key, which a person hands in on the engine's dashboard).
-// +kubebuilder:validation:XValidation:rule="[has(self.slack), has(self.github), has(self.gitlab), has(self.jira), has(self.confluence), has(self.aws), has(self.googleCloud), has(self.googleAnalytics), has(self.googleAds), has(self.searchConsole), has(self.googlePlay), has(self.admob), has(self.adsense), has(self.appStoreConnect), has(self.appleAds), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x, x).size() == 1",message="exactly one member (slack, github, gitlab, jira, confluence, aws, googleCloud, googleAnalytics, googleAds, searchConsole, googlePlay, admob, adsense, appStoreConnect, appleAds, metaAds, atlassian or module) must be set"
-// +kubebuilder:validation:XValidation:rule="has(self.slack) == has(oldSelf.slack) && has(self.github) == has(oldSelf.github) && has(self.gitlab) == has(oldSelf.gitlab) && has(self.jira) == has(oldSelf.jira) && has(self.confluence) == has(oldSelf.confluence) && has(self.aws) == has(oldSelf.aws) && has(self.googleCloud) == has(oldSelf.googleCloud) && has(self.googleAnalytics) == has(oldSelf.googleAnalytics) && has(self.googleAds) == has(oldSelf.googleAds) && has(self.searchConsole) == has(oldSelf.searchConsole) && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob) == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense) && has(self.appStoreConnect) == has(oldSelf.appStoreConnect) && has(self.appleAds) == has(oldSelf.appleAds) && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module) == has(oldSelf.module)",message="an Integration's vendor cannot change; create another Integration"
-// +kubebuilder:validation:XValidation:rule="!has(self.provisioning) || self.provisioning != 'Engine' || has(self.gitlab) || has(self.aws) || has(self.googleCloud) || has(self.atlassian)",message="provisioning Engine applies to gitlab, aws, googleCloud and atlassian: the engine creates no account and mints no credential at Slack, GitHub, Jira, Confluence, Google Analytics, Google Ads, Search Console, Google Play, AdMob or AdSense, and gives no seat one at App Store Connect, Apple Ads or Meta Ads, where it makes every call itself"
+// AdMob or AdSense call goes as the grant a person signs in with). Apple Ads
+// and Meta Ads are neither: the engine makes every call itself and mints no
+// seat credential there.
+// +kubebuilder:validation:XValidation:rule="[has(self.slack), has(self.github), has(self.gitlab), has(self.jira), has(self.confluence), has(self.aws), has(self.googleCloud), has(self.googleAnalytics), has(self.googleAds), has(self.searchConsole), has(self.googlePlay), has(self.admob), has(self.adsense), has(self.appleAds), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x, x).size() == 1",message="exactly one member (slack, github, gitlab, jira, confluence, aws, googleCloud, googleAnalytics, googleAds, searchConsole, googlePlay, admob, adsense, appleAds, metaAds, atlassian or module) must be set"
+// +kubebuilder:validation:XValidation:rule="has(self.slack) == has(oldSelf.slack) && has(self.github) == has(oldSelf.github) && has(self.gitlab) == has(oldSelf.gitlab) && has(self.jira) == has(oldSelf.jira) && has(self.confluence) == has(oldSelf.confluence) && has(self.aws) == has(oldSelf.aws) && has(self.googleCloud) == has(oldSelf.googleCloud) && has(self.googleAnalytics) == has(oldSelf.googleAnalytics) && has(self.googleAds) == has(oldSelf.googleAds) && has(self.searchConsole) == has(oldSelf.searchConsole) && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob) == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense) && has(self.appleAds) == has(oldSelf.appleAds) && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module) == has(oldSelf.module)",message="an Integration's vendor cannot change; create another Integration"
+// +kubebuilder:validation:XValidation:rule="!has(self.provisioning) || self.provisioning != 'Engine' || has(self.gitlab) || has(self.aws) || has(self.googleCloud) || has(self.atlassian)",message="provisioning Engine applies to gitlab, aws, googleCloud and atlassian: the engine creates no account and mints no credential at Slack, GitHub, Jira, Confluence, Google Analytics, Google Ads, Search Console, Google Play, AdMob or AdSense, and gives no seat one at Apple Ads or Meta Ads, where it makes every call itself"
 // +kubebuilder:validation:XValidation:rule="!(has(self.aws) || has(self.googleCloud) || has(self.atlassian)) || (has(self.provisioning) && self.provisioning == 'Engine')",message="aws, googleCloud and atlassian need provisioning Engine: the engine holds each seat's credential, which it mints with the credential they reference, and at AWS and Google Cloud issues at use"
 // +kubebuilder:validation:XValidation:rule="!has(self.gitlab) || has(self.gitlab.engineProvisioning) == (has(self.provisioning) && self.provisioning == 'Engine')",message="gitlab.engineProvisioning is required with provisioning Engine and not allowed otherwise: it holds the administrator token the engine creates the seats' accounts with"
 // +kubebuilder:validation:XValidation:rule="!has(self.module) || !has(self.provisioning)",message="leave provisioning out with module: the module itself says who makes its agents' accounts"
@@ -1347,10 +1235,6 @@ type IntegrationSpec struct {
 	// +optional
 	AdSense *AdSenseIntegration `json:"adsense,omitempty"`
 
-	// appStoreConnect connects a company's App Store Connect teams.
-	// +optional
-	AppStoreConnect AppStoreConnectIntegration `json:"appStoreConnect,omitzero"`
-
 	// appleAds connects a company's Apple Ads organizations.
 	// +optional
 	AppleAds AppleAdsIntegration `json:"appleAds,omitzero"`
@@ -1409,8 +1293,7 @@ type IntegrationStatus struct {
 	// Confluence (a Data Center instance's; Confluence Cloud delivers to
 	// <webhookURL>/<event>, a hook the engine registers per event).
 	// Slack, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,
-	// AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads and Atlassian have
-	// none; Slack's and
+	// AdMob, AdSense, Apple Ads, Meta Ads and Atlassian have none; Slack's and
 	// GitHub's per-seat URLs are in each Seat's status.
 	// For a module it is <publicBaseURL>/webhooks/<connection>, where the app
 	// delivers if the module takes events at all; one that gives each agent an
@@ -1422,7 +1305,7 @@ type IntegrationStatus struct {
 }
 
 // Integration connects a company to a vendor (Slack, GitHub, GitLab,
-// Jira, Confluence, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, App Store Connect, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
+// Jira, Confluence, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
 // vendor's webhooks, and, where the engine creates the seats' accounts,
 // signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
 // as its own Slack app or its GitLab token, are on the Seat.
