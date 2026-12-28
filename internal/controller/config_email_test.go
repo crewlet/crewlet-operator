@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -44,14 +45,16 @@ func emailRun(t *testing.T, body string) (*configRun, *engine.Client) {
 }
 
 // TestEmailOnSaysWhatTheEngineSays: the condition is True behind an open door
-// alone. Whatever keeps email off is in the engine's words, a stop named before
-// the switch it wins over and any other reason before a switch beside it, and
-// each test that says no is named once, however many nodes say it. While
-// somebody waits for a door to open, the engine is asked again within the
-// minute it asks its tests in; a company that is off is not asked sooner.
+// alone, and names what a test of that server says no to, since what agents send
+// then waits. Whatever keeps email off is in the engine's words, a stop named
+// before the switch it wins over and any other reason before a switch beside it.
+// A shut door opens once every test says yes, so each that says no, and then
+// each that can't tell, is named once, however many nodes say it. While somebody
+// waits for a door to open, the engine is asked again within the minute it asks
+// its tests in; a company that is off is not asked sooner.
 //
-// Mutation: take the engine's `on` for the condition, or let its first reason
-// name it, and this fails.
+// Mutation: take the engine's `on` for the condition, let its first reason name
+// it, or leave out a test that can't tell, and this fails.
 func TestEmailOnSaysWhatTheEngineSays(t *testing.T) {
 	t.Parallel()
 	const later = 5 * time.Minute
@@ -74,6 +77,11 @@ func TestEmailOnSaysWhatTheEngineSays(t *testing.T) {
 	}{
 		{"taken", `{"enabled":true,"on":true,"off":[],"nodes":[{"node":"a","state":"open","tests":[]}]}`,
 			metav1.ConditionTrue, crewletaiv1alpha1.ReasonEmailTaken, "The company's mail server takes email.", later},
+		{"taken, and what agents send waits", `{"enabled":true,"on":true,"off":[],"nodes":[` +
+			`{"node":"a","state":"open","tests":[{"name":"out_25","answer":"no","said":"Port 25 is shut."},{"name":"dns","answer":"cant_tell"}]},` +
+			`{"node":"b","state":"shut","tests":[{"name":"address","answer":"no","said":"The name leads to another node."}]}]}`,
+			metav1.ConditionTrue, crewletaiv1alpha1.ReasonEmailTaken, "The company's mail server takes email, and what agents send can wait " +
+				"until each of its tests says yes. out_25: Port 25 is shut.", later},
 		{"switched off", off(switchedOff), metav1.ConditionFalse, crewletaiv1alpha1.ReasonEmailSwitchedOff,
 			"The switch is off. Turn it on.", later},
 		{"stopped, with the switch off too", off(switchedOff + "," + stopped), metav1.ConditionFalse, crewletaiv1alpha1.ReasonEmailStopped,
@@ -82,10 +90,15 @@ func TestEmailOnSaysWhatTheEngineSays(t *testing.T) {
 			"The company is on hold. The switch is off. Turn it on.", later},
 		{"off with no reason", off(""), metav1.ConditionFalse, crewletaiv1alpha1.ReasonEmailOff,
 			"The engine keeps email off, and does not say why.", later},
-		{"a test says no", shut(`{"name":"dns","answer":"no","said":"There is no MX entry."},{"name":"port","answer":"yes","said":"Open."},` +
-			`{"name":"out_25","answer":"cant_tell","said":"No answer."}`),
+		{"a test says no", shut(`{"name":"out_25","answer":"cant_tell","said":"No answer."},{"name":"port","answer":"yes","said":"Open."},` +
+			`{"name":"dns","answer":"no","said":"There is no MX entry."},{"name":"lock","answer":"cant_tell"}`),
 			metav1.ConditionFalse, crewletaiv1alpha1.ReasonEmailNotReady,
-			"Email is on, and the company's mail server takes none until each of its tests says yes. dns: There is no MX entry.", emailResyncInterval},
+			"Email is on, and the company's mail server takes none until each of its tests says yes. dns: There is no MX entry. " +
+				"out_25 can't tell: No answer. lock can't tell.", emailResyncInterval},
+		{"no test says no, and one can't tell", shut(`{"name":"dns","answer":"yes"},{"name":"boxes_25","answer":"cant_tell","said":"No box runs."}`),
+			metav1.ConditionFalse, crewletaiv1alpha1.ReasonEmailNotReady,
+			"Email is on, and the company's mail server takes none until each of its tests says yes. boxes_25 can't tell: No box runs.",
+			emailResyncInterval},
 		{"no test has said yet", shut(""), metav1.ConditionFalse, crewletaiv1alpha1.ReasonEmailNotReady,
 			"Email is on, and the company's mail server is still being tested before it takes any.", emailResyncInterval},
 		{"no answer", "", metav1.ConditionUnknown, crewletaiv1alpha1.ReasonEmailNotReported,
@@ -107,6 +120,42 @@ func TestEmailOnSaysWhatTheEngineSays(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestAStalledEngineHoldsTheQuestionOfEmailForItsDeadlineAlone: the company
+// chooses the name servers that the engine waits for, and an engine that never
+// answers holds a worker for the question's own deadline, not for the client's.
+//
+// Mutation: ask without the deadline, and this fails.
+func TestAStalledEngineHoldsTheQuestionOfEmailForItsDeadlineAlone(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
+	t.Cleanup(server.Close)
+	run, _ := emailRun(t, "")
+	run.EmailReadTimeout = 200 * time.Millisecond
+	start := time.Now()
+	run.readEmail(t.Context(), engine.New(server.URL, "token"), ctrl.Result{})
+	if took := time.Since(start); took > emailReadTimeout/2 {
+		t.Errorf("a stalled engine held the question for %s, want about its 200ms", took)
+	}
+	if got := run.emailOn; got == nil || got.Reason != crewletaiv1alpha1.ReasonEmailNotReported {
+		t.Errorf("EmailOn is %+v, want Unknown", got)
+	}
+	if engineWaits := 5 * time.Second; emailReadTimeout <= engineWaits || emailReadTimeout > emailResyncInterval/4 {
+		t.Errorf("the question may take %s: an engine answers after up to %s, and is asked again after %s",
+			emailReadTimeout, engineWaits, emailResyncInterval)
+	}
+}
+
+// oneEngine is the engine of every Company.
+type oneEngine struct{ client *engine.Client }
+
+func (e oneEngine) Engine(context.Context, *crewletaiv1alpha1.Company, *crewletaiv1alpha1.EngineClass) (*engine.Client, error) {
+	return e.client, nil
+}
+
+func (e oneEngine) Operate(context.Context, *crewletaiv1alpha1.Company, *crewletaiv1alpha1.EngineClass) (*engine.Client, error) {
+	return nil, errors.New("no operate routes")
 }
 
 // noEngine finds no engine for any Company.
@@ -147,49 +196,63 @@ func TestAnEngineOutOfReachIsNotSaidToTakeEmail(t *testing.T) {
 	}
 }
 
-// TestEmailOnIsSaidOfACompanyWithEmailAlone: a Company that says nothing of
-// email, whose class offers none or whose engine has none is not asked about,
-// and what an earlier reconcile said of it is taken away; one that is
-// suspended says so, since its mail server is stopped with its engine.
+// TestEmailOnIsSaidOfACompanyWithEmailAlone: a reconcile writes what the engine
+// says of a Company's email. A Company that says nothing of email, whose class
+// offers none or whose engine has none is not asked about, and what an earlier
+// reconcile said of it is taken away; one that is suspended says so, since its
+// mail server is stopped with its engine. An engine that has none is not given
+// the settings either, and the Company says why.
 //
-// Mutation: keep the condition of a Company that no longer has email, or a
-// suspended one's as it was, and this fails.
+// Mutation: ask no engine, keep the condition of a Company that no longer has
+// email, or a suspended one's as it was, or render the document for another
+// engine than the pods', and this fails.
 func TestEmailOnIsSaidOfACompanyWithEmailAlone(t *testing.T) {
 	t.Parallel()
 	scheme := runtime.NewScheme()
-	if err := crewletaiv1alpha1.AddToScheme(scheme); err != nil {
+	if err := errors.Join(crewletaiv1alpha1.AddToScheme(scheme), corev1.AddToScheme(scheme)); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct {
 		name   string
 		change func(*crewletaiv1alpha1.Company, *crewletaiv1alpha1.EngineClass)
-		reason string
+		// reason is EmailOn's, empty where there is none, and refused is
+		// ConfigApplied's where the document is refused over email.
+		reason, refused string
 	}{
-		{"nothing changed", func(*crewletaiv1alpha1.Company, *crewletaiv1alpha1.EngineClass) {}, crewletaiv1alpha1.ReasonEmailTaken},
+		{"an engine that takes email", func(*crewletaiv1alpha1.Company, *crewletaiv1alpha1.EngineClass) {}, crewletaiv1alpha1.ReasonEmailTaken, ""},
 		{"no spec.email", func(company *crewletaiv1alpha1.Company, _ *crewletaiv1alpha1.EngineClass) {
 			company.Spec.Email = crewletaiv1alpha1.CompanyEmail{}
-		}, ""},
-		{"no offer", func(_ *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) { class.Spec.Email = nil }, ""},
+		}, "", ""},
+		{"no offer", func(_ *crewletaiv1alpha1.Company, class *crewletaiv1alpha1.EngineClass) { class.Spec.Email = nil }, "",
+			crewletaiv1alpha1.ReasonEmailNotOffered},
 		{"an engine without email", func(company *crewletaiv1alpha1.Company, _ *crewletaiv1alpha1.EngineClass) {
 			company.Status.Engine.Image = "ghcr.io/crewlet/crewlet:v1.1.0"
-		}, ""},
+		}, "", crewletaiv1alpha1.ReasonEmailUnsupported},
 		{"a suspended company", func(company *crewletaiv1alpha1.Company, _ *crewletaiv1alpha1.EngineClass) {
 			company.Spec.Suspend = new(true)
-		}, crewletaiv1alpha1.ReasonSuspended},
+		}, crewletaiv1alpha1.ReasonSuspended, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			run, _ := emailRun(t, "")
-			company := run.company
-			company.Status.Conditions = []metav1.Condition{{
-				Type: crewletaiv1alpha1.ConditionEmailOn, Status: metav1.ConditionTrue, Reason: crewletaiv1alpha1.ReasonEmailTaken,
-			}}
-			c.change(company, run.class)
-			kube := fake.NewClientBuilder().WithScheme(scheme).WithObjects(company).WithStatusSubresource(company).Build()
-			run.CompanyConfigReconciler = &CompanyConfigReconciler{Client: kube, APIReader: kube}
-			run.emailUnset = !hasEmail(company, run.class)
-			run.emailSuspended()
-			if err := run.patchCompanyStatus(context.Background()); err != nil {
+			run, eng := emailRun(t, `{"enabled":true,"on":true,"off":[],"nodes":[{"node":"a","state":"open","tests":[]}]}`)
+			company, class := run.company, run.class
+			class.Name = "with-email"
+			company.Spec.EngineClassName = class.Name
+			company.Status.Conditions = []metav1.Condition{
+				{Type: crewletaiv1alpha1.ConditionAccepted, Status: metav1.ConditionTrue, Reason: crewletaiv1alpha1.ReasonValid},
+				{Type: crewletaiv1alpha1.ConditionRuntimeReady, Status: metav1.ConditionTrue, Reason: crewletaiv1alpha1.ReasonPodsReady},
+				{Type: crewletaiv1alpha1.ConditionEmailOn, Status: metav1.ConditionFalse, Reason: crewletaiv1alpha1.ReasonEmailNotReady},
+			}
+			c.change(company, class)
+			kube := fake.NewClientBuilder().WithScheme(scheme).WithObjects(company, class).WithStatusSubresource(company).Build()
+			run = &configRun{
+				CompanyConfigReconciler: &CompanyConfigReconciler{Client: kube, APIReader: kube, Engines: oneEngine{eng}},
+				company:                 company,
+			}
+			if _, err := run.reconcile(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if err := run.writeStatus(t.Context()); err != nil {
 				t.Fatal(err)
 			}
 			got := &crewletaiv1alpha1.Company{}
@@ -202,6 +265,10 @@ func TestEmailOnIsSaidOfACompanyWithEmailAlone(t *testing.T) {
 				t.Errorf("EmailOn is %+v, want none", said)
 			case c.reason != "" && (said == nil || said.Reason != c.reason):
 				t.Errorf("EmailOn is %+v, want the reason %s", said, c.reason)
+			}
+			applied := meta.FindStatusCondition(got.Status.Conditions, crewletaiv1alpha1.ConditionConfigApplied)
+			if c.refused != "" && (applied == nil || applied.Reason != c.refused) {
+				t.Errorf("ConfigApplied is %+v, want the reason %s", applied, c.refused)
 			}
 		})
 	}

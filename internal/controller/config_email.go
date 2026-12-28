@@ -21,6 +21,12 @@ import (
 // waiting for the answer.
 const emailResyncInterval = time.Minute
 
+// emailReadTimeout bounds the question whether a company has email. The engine
+// waits up to five seconds for name servers that the company chose, and answers
+// without them; a stalled one holds a worker for ten seconds rather than for the
+// client's own thirty.
+const emailReadTimeout = 10 * time.Second
+
 // documentEngine is the image of the engine that is to take the company's
 // document: the one the data pods were last ready with, and before any of them
 // was, the one they start with, whose refusal of a key it does not have would
@@ -46,7 +52,9 @@ func (run *configRun) readEmail(ctx context.Context, eng *engine.Client, result 
 	if !hasEmail(run.company, run.class) {
 		return result
 	}
-	status, err := eng.EmailStatus(ctx)
+	asked, cancel := context.WithTimeout(ctx, cmp.Or(run.EmailReadTimeout, emailReadTimeout))
+	defer cancel()
+	status, err := eng.EmailStatus(asked)
 	if err != nil {
 		run.emailUnread(err)
 		return soonest(result, ctrl.Result{RequeueAfter: engineRetryInterval})
@@ -79,7 +87,7 @@ func (run *configRun) emailSuspended() {
 func emailOn(status *engine.EmailStatus) *metav1.Condition {
 	switch {
 	case status.Open():
-		return emailCondition(metav1.ConditionTrue, crewletaiv1alpha1.ReasonEmailTaken, "The company's mail server takes email.")
+		return emailCondition(metav1.ConditionTrue, crewletaiv1alpha1.ReasonEmailTaken, takesEmail(status.Nodes))
 	case status.On:
 		return emailCondition(metav1.ConditionFalse, crewletaiv1alpha1.ReasonEmailNotReady, notReady(status.Nodes))
 	}
@@ -115,22 +123,49 @@ func offRank(why engine.EmailOffWhy) int {
 	}
 }
 
-// notReady says what keeps every mail server of the company from taking email:
-// each test that says no, once, with what it found.
-func notReady(nodes []engine.EmailNode) string {
-	var said []string
-	for i := range nodes {
-		for _, test := range nodes[i].Tests {
-			line := ended(test.Name + ": " + test.Said)
-			if test.Answer == engine.EmailAnswerNo && !slices.Contains(said, line) {
-				said = append(said, line)
-			}
-		}
+// takesEmail says that a mail server of the company takes email, and beside it
+// what a test of that one says no to: an open door does not shut for most of
+// them, and what agents send waits.
+func takesEmail(nodes []engine.EmailNode) string {
+	open := slices.DeleteFunc(slices.Clone(nodes), func(n engine.EmailNode) bool { return n.State != engine.EmailDoorOpen })
+	said := testsThatSay(open, engine.EmailAnswerNo)
+	if len(said) == 0 {
+		return "The company's mail server takes email."
 	}
+	return "The company's mail server takes email, and what agents send can wait until each of its tests says yes. " +
+		strings.Join(said, " ")
+}
+
+// notReady says what keeps every mail server of the company from taking email:
+// each test that says no, and then each that can't tell, which keeps a door shut
+// as well.
+func notReady(nodes []engine.EmailNode) string {
+	said := slices.Concat(testsThatSay(nodes, engine.EmailAnswerNo), testsThatSay(nodes, engine.EmailAnswerCantTell))
 	if len(said) == 0 {
 		return "Email is on, and the company's mail server is still being tested before it takes any."
 	}
 	return "Email is on, and the company's mail server takes none until each of its tests says yes. " + strings.Join(said, " ")
+}
+
+// testsThatSay is what the nodes' tests with that answer found, in the engine's
+// words, each once however many nodes say it.
+func testsThatSay(nodes []engine.EmailNode, answer engine.EmailAnswer) []string {
+	var said []string
+	for i := range nodes {
+		for _, test := range nodes[i].Tests {
+			line := test.Name
+			if answer == engine.EmailAnswerCantTell {
+				line += " can't tell"
+			}
+			if test.Said != "" {
+				line += ": " + test.Said
+			}
+			if line = ended(line); test.Answer == answer && !slices.Contains(said, line) {
+				said = append(said, line)
+			}
+		}
+	}
+	return said
 }
 
 func emailCondition(status metav1.ConditionStatus, reason, message string) *metav1.Condition {

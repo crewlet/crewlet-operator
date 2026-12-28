@@ -52,7 +52,8 @@ type EmailDoor string
 const EmailDoorOpen EmailDoor = "open"
 
 // EmailTested is what one test of a mail server found: Said is that, and for a
-// no what to do about it, in the engine's own words and nobody else's.
+// no what to do about it, in the engine's own words and nobody else's. A test
+// that can't tell may say nothing.
 type EmailTested struct {
 	Name   string      `json:"name"`
 	Answer EmailAnswer `json:"answer"`
@@ -62,8 +63,12 @@ type EmailTested struct {
 // EmailAnswer is a test's answer: yes, no, or that it can't tell.
 type EmailAnswer string
 
-// EmailAnswerNo is the answer that keeps a mail server from opening.
-const EmailAnswerNo EmailAnswer = "no"
+// The answers that keep a mail server from opening: one that is shut opens once
+// every test says yes.
+const (
+	EmailAnswerNo       EmailAnswer = "no"
+	EmailAnswerCantTell EmailAnswer = "cant_tell"
+)
 
 // Open reports whether a mail server of the company takes email.
 func (s *EmailStatus) Open() bool {
