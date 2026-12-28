@@ -3218,6 +3218,10 @@ func TestASeatsPartInAModule(t *testing.T) {
 	with := func(modules ...v1.ModuleSeatIntegration) func(*v1.Seat) {
 		return func(s *v1.Seat) { s.Spec.Integrations.Modules = modules }
 	}
+	const incidents = "incidents"
+	granted := func(permissions ...v1.ModulePermission) func(*v1.Seat) {
+		return with(v1.ModuleSeatIntegration{Connection: modulePager, Enabled: new(true), Permissions: permissions})
+	}
 	runCreateCases(t, seat, []createCase[*v1.Seat]{
 		{
 			name: "an agent with a level, a scope and a credential of its own is accepted",
@@ -3228,22 +3232,24 @@ func TestASeatsPartInAModule(t *testing.T) {
 		},
 		{
 			name: "an agent with permissions one by one is accepted",
-			mutate: with(v1.ModuleSeatIntegration{Connection: modulePager, Enabled: new(true), Permissions: []v1.ModulePermission{
-				{Name: "incidents", Level: v1.ModulePermissionWrite}, {Name: "schedules", Level: v1.ModulePermissionRead},
-			}}),
+			mutate: granted(
+				v1.ModulePermission{Name: incidents, Level: v1.ModulePermissionWrite},
+				v1.ModulePermission{Name: "schedules", Level: v1.ModulePermissionRead},
+			),
 		},
 		{
 			name: "a permission twice is refused",
-			mutate: with(v1.ModuleSeatIntegration{Connection: modulePager, Enabled: new(true), Permissions: []v1.ModulePermission{
-				{Name: "incidents", Level: v1.ModulePermissionWrite}, {Name: "incidents", Level: v1.ModulePermissionRead},
-			}}),
+			mutate: granted(
+				v1.ModulePermission{Name: incidents, Level: v1.ModulePermissionWrite},
+				v1.ModulePermission{Name: incidents, Level: v1.ModulePermissionRead},
+			),
 			want: "spec.integrations.modules[0].permissions[1]: Duplicate value",
 		},
 		{
 			name: "a permission at another level than the two is refused",
-			mutate: with(v1.ModuleSeatIntegration{Connection: modulePager, Enabled: new(true), Permissions: []v1.ModulePermission{
-				{Name: "incidents", Level: "Admin"},
-			}}),
+			mutate: granted(
+				v1.ModulePermission{Name: incidents, Level: "Admin"},
+			),
 			want: "spec.integrations.modules[0].permissions[0].level: Unsupported value",
 		},
 		{
