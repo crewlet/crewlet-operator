@@ -61,12 +61,14 @@ func trackerBackend(t v1alpha1.TrackerSettings) string {
 	return ""
 }
 
-func knowledgeBackend(b v1alpha1.KnowledgeBackend) string {
-	switch b {
+func knowledgeBackend(k *v1alpha1.KnowledgeSettings) string {
+	switch k.Backend {
 	case v1alpha1.KnowledgeDoclet:
 		return "doclet"
 	case v1alpha1.KnowledgeConfluence:
 		return "confluence"
+	case v1alpha1.KnowledgeModule:
+		return k.Connection
 	case v1alpha1.KnowledgeNone:
 		return crewletNone
 	}

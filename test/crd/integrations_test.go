@@ -40,6 +40,10 @@ const (
 // msgOneAnswer refuses a module's setting with no answer or two.
 const msgOneAnswer = "exactly one of text, toggle, list, seatRef or secretKeyRef must be set"
 
+// msgModuleBackend refuses a tracker or a knowledge base that is a module's app and names no
+// connection, or that names one and is none.
+const msgModuleBackend = "connection is required with backend Module and not allowed otherwise"
+
 // The case every growth Integration repeats: an approver named twice, beside
 // secondApprover, the other approver its fullest case names.
 const (
@@ -2650,20 +2654,31 @@ func TestTrackerAndKnowledgeBackends(t *testing.T) {
 			},
 		},
 		{
-			name: "a module's app is accepted by its connection",
+			name: "the apps of modules are accepted by their connections",
 			mutate: func(c *v1.Company) {
 				c.Spec.Tracker = v1.TrackerSettings{Backend: v1.TrackerModule, Connection: "board"}
+				c.Spec.Knowledge = v1.KnowledgeSettings{Backend: v1.KnowledgeModule, Connection: "shelf"}
 			},
+		},
+		{
+			name:   "a module's wiki without its connection is refused",
+			mutate: func(c *v1.Company) { c.Spec.Knowledge.Backend = v1.KnowledgeModule },
+			want:   msgModuleBackend,
+		},
+		{
+			name:   "a connection beside the engine's own knowledge base is refused",
+			mutate: func(c *v1.Company) { c.Spec.Knowledge.Connection = "shelf" },
+			want:   msgModuleBackend,
 		},
 		{
 			name:   "a module's app without its connection is refused",
 			mutate: func(c *v1.Company) { c.Spec.Tracker.Backend = v1.TrackerModule },
-			want:   "connection is required with backend Module and not allowed otherwise",
+			want:   msgModuleBackend,
 		},
 		{
 			name:   "a connection beside the engine's own tracker is refused",
 			mutate: func(c *v1.Company) { c.Spec.Tracker.Connection = "board" },
-			want:   "connection is required with backend Module and not allowed otherwise",
+			want:   msgModuleBackend,
 		},
 		{
 			name:   "a tracker the engine does not run is refused",

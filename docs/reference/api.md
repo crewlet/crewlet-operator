@@ -3233,10 +3233,10 @@ _Underlying type:_ _string_
 
 KnowledgeBackend is which knowledge base a company runs. It maps onto
 Crewlet's knowledge.backend (Doclet is `doclet`, Confluence is
-`confluence`, None is `none`).
+`confluence`, None is `none`, and Module is the name of a connection).
 
 _Validation:_
-- Enum: [Doclet Confluence None]
+- Enum: [Doclet Confluence Module None]
 
 _Appears in:_
 - [KnowledgeSettings](#knowledgesettings)
@@ -3245,6 +3245,7 @@ _Appears in:_
 | --- | --- |
 | `Doclet` | KnowledgeDoclet is Doclet, the engine's own knowledge base.<br /> |
 | `Confluence` | KnowledgeConfluence is Confluence, connected by the company's<br />Confluence Integration.<br /> |
+| `Module` | KnowledgeModule is the app of an Integration with a module that keeps<br />pages, which connection names.<br /> |
 | `None` | KnowledgeNone is a company with no knowledge base.<br /> |
 
 
@@ -3263,7 +3264,8 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `backend` _[KnowledgeBackend](#knowledgebackend)_ | backend is which knowledge base the company runs. | Doclet | Enum: [Doclet Confluence None] <br />Optional: \{\} <br /> |
+| `backend` _[KnowledgeBackend](#knowledgebackend)_ | backend is which knowledge base the company runs. | Doclet | Enum: [Doclet Confluence Module None] <br />Optional: \{\} <br /> |
+| `connection` _string_ | connection is the module Integration whose app is the knowledge base, by<br />its connection's name (its module.connection, else product, else name).<br />The engine's dry run refuses one that the company doesn't have, or whose<br />module keeps no pages. An Integration it names can't go before this<br />does. Crewlet's `backend`. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Optional: \{\} <br /> |
 | `scope` _string array_ | scope narrows every knowledge search to these containers. Empty<br />searches the whole company. Each is a container key, which Crewlet<br />requires to be an upper-case letter followed by 1 to 9 upper-case<br />letters or digits, such as PLAT. Crewlet's `scope`. |  | MaxItems: 64 <br />items:MaxLength: 10 <br />items:MinLength: 2 <br />items:Pattern: `^[A-Z][A-Z0-9]\{1,9\}$` <br />Optional: \{\} <br /> |
 | `skillsContainer` _string_ | skillsContainer is the container holding tool-skill pages, a container<br />key (see scope). Unset takes Crewlet's default container; an empty<br />string turns tool skills off. Crewlet's `skills_container`. |  | MaxLength: 10 <br />Optional: \{\} <br /> |
 | `rootSpace` _string_ | rootSpace is the container holding the company's own pages, a<br />container key (see scope). Unset takes Crewlet's default. Crewlet's<br />`root_space`. |  | MaxLength: 10 <br />MinLength: 2 <br />Pattern: `^[A-Z][A-Z0-9]\{1,9\}$` <br />Optional: \{\} <br /> |
