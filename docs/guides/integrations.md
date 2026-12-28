@@ -1321,6 +1321,21 @@ spec:
           - {name: token, secretKeyRef: {name: ana-pager, key: token}}
 ```
 
+The app of some modules keeps work. The Company runs one as its tracker by its
+connection:
+
+```yaml
+apiVersion: crewlet.ai/v1alpha1
+kind: Company
+metadata: {name: acme}
+spec:
+  tracker: {backend: Module, connection: board}
+```
+
+Without that the module gives its agents their tools and events, and the
+company's work stays in Worklet. The `project` of a Unit or a Seat is then a
+project of the app's. Name another tracker before you delete the Integration.
+
 Some modules have permissions in place of levels, each held for reading or for
 writing. The Seat lists those the agent has, and one that is not listed is No
 access:

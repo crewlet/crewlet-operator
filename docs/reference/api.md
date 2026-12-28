@@ -6082,10 +6082,11 @@ _Appears in:_
 _Underlying type:_ _string_
 
 TrackerBackend is which work tracker a company runs. It maps onto Crewlet's
-tracker.backend (Worklet is `worklet`, Jira is `jira`, None is `none`).
+tracker.backend (Worklet is `worklet`, Jira is `jira`, None is `none`, and
+Module is the name of a connection).
 
 _Validation:_
-- Enum: [Worklet Jira None]
+- Enum: [Worklet Jira Module None]
 
 _Appears in:_
 - [TrackerSettings](#trackersettings)
@@ -6094,6 +6095,7 @@ _Appears in:_
 | --- | --- |
 | `Worklet` | TrackerWorklet is Worklet, the engine's own tracker.<br /> |
 | `Jira` | TrackerJira is Jira, connected by the company's Jira Integration.<br /> |
+| `Module` | TrackerModule is the app of an Integration with a module that keeps<br />work, which connection names.<br /> |
 | `None` | TrackerNone is a company with no tracker.<br /> |
 
 
@@ -6112,7 +6114,8 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `backend` _[TrackerBackend](#trackerbackend)_ | backend is which tracker the company runs. | Worklet | Enum: [Worklet Jira None] <br />Optional: \{\} <br /> |
+| `backend` _[TrackerBackend](#trackerbackend)_ | backend is which tracker the company runs. | Worklet | Enum: [Worklet Jira Module None] <br />Optional: \{\} <br /> |
+| `connection` _string_ | connection is the module Integration whose app is the tracker, by its<br />connection's name (its module.connection, else product, else name). The<br />engine's dry run refuses one that the company doesn't have, or whose<br />module keeps no work. An Integration it names can't go before this<br />does. Crewlet's `backend`. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Optional: \{\} <br /> |
 
 
 #### UnconfirmedRevision

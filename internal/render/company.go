@@ -459,7 +459,7 @@ func (r *renderer) company() companyDoc {
 		Policies: spec.Policies,
 		Timezone: spec.TimeZone,
 		Tracker: trackerDoc{
-			Backend: trackerBackend(spec.Tracker.Backend),
+			Backend: trackerBackend(spec.Tracker),
 		},
 		Knowledge: knowledgeDoc{
 			Backend:         knowledgeBackend(spec.Knowledge.Backend),
