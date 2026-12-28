@@ -1,9 +1,8 @@
 # A company whose Google products sign in as the one OAuth client its Google
 # Cloud Integration names: AdMob, naming no client of its own, signs in as it,
-# and so does the Google Analytics Administrator who adds each agent's
-# identity. AdSense names a client of its own, which it signs in as instead.
+# and so does the Play Console admin who adds each agent's identity. AdSense names a client of its own, which it signs in as instead.
 # The monetization agent changes mediation on the AdMob account, the sites
-# agent reads the AdSense account, and the analyst reads one property.
+# agent reads the AdSense account, and the analyst reads one app.
 apiVersion: crewlet.ai/v1alpha1
 kind: Company
 metadata:
@@ -75,12 +74,13 @@ spec:
 apiVersion: crewlet.ai/v1alpha1
 kind: Integration
 metadata:
-  name: google-analytics
+  name: google-play
 spec:
   companyRef:
     name: harbor
-  googleAnalytics:
-    properties: ["123456789"]
+  googlePlay:
+    apps: ["com.harbor.app"]
+    developerAccounts: ["5732191048837265001"]
 ---
 apiVersion: crewlet.ai/v1alpha1
 kind: Seat
@@ -129,6 +129,6 @@ spec:
     name: harbor
   goal: Write the weekly growth report.
   integrations:
-    googleAnalytics:
+    googlePlay:
       enabled: true
-      properties: ["123456789"]
+      apps: ["com.harbor.app"]
