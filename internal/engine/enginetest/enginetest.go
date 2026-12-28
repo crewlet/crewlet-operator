@@ -294,25 +294,34 @@ const idleProgram = "\x00asm\x01\x00\x00\x00" +
 	"\x07\x13\x02\x06_start\x00\x00\x06memory\x02\x00" + // both exported
 	"\x0a\x04\x01\x02\x00\x0b" // its body, which ends
 
-// AddModule packs a module's definition, a module.yaml, with the engine under
-// test, adds the package to e as a file, and returns its digest, which a
-// company document names it by. A module with a program gets
-// one that answers nothing (idleProgram): the engine reads what a document may
-// say of the module from its definition.
-func (e *Engine) AddModule(t T, definition []byte) string {
+// AddModule packs a module with the engine under test, adds the package to e
+// as a file, and returns its digest, which a company document names it by.
+// definition is the module's module.yaml, and products are the files of its
+// products, by their names. A module with a program gets one that answers
+// nothing (idleProgram): the engine reads what a document may say of the
+// module from its definition.
+func (e *Engine) AddModule(t T, definition []byte, products map[string][]byte) string {
 	t.Helper()
 	dir := t.TempDir()
-	files := map[string]string{
-		"module.yaml": string(definition),
-		"logo.svg":    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M2 2h12v12H2z"/></svg>`,
-		"README.md":   "# A module of a test\n",
-		"LICENSE":     "MIT License\n",
+	files := map[string][]byte{
+		"module.yaml": definition,
+		"logo.svg":    []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M2 2h12v12H2z"/></svg>`),
+		"README.md":   []byte("# A module of a test\n"),
+		"LICENSE":     []byte("MIT License\n"),
 	}
 	if bytes.Contains(definition, []byte("\nprogram:\n")) {
-		files["module.wasm"] = idleProgram
+		files["module.wasm"] = []byte(idleProgram)
+	}
+	if len(products) > 0 {
+		if err := os.Mkdir(filepath.Join(dir, "products"), 0o750); err != nil {
+			t.Fatalf("making the module's folder: %v", err)
+		}
+	}
+	for name, content := range products {
+		files[filepath.Join("products", name+".yaml")] = content
 	}
 	for name, content := range files {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), content, 0o600); err != nil {
 			t.Fatalf("writing the module: %v", err)
 		}
 	}
