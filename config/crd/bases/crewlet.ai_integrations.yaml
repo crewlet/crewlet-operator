@@ -1920,12 +1920,20 @@ spec:
                     x-kubernetes-list-map-keys:
                     - name
                     x-kubernetes-list-type: map
+                  base:
+                    description: |-
+                      base is the connection to the module itself that the product rests on.
+                      Unset is the one with the module's own name. Crewlet's `base`.
+                    maxLength: 40
+                    minLength: 1
+                    pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
+                    type: string
                   connection:
                     description: |-
                       connection is what the company calls this connection. Unset is the
-                      module's own name. A second account at the same app is a second
-                      Integration with a connection of its own. Seats name it under
-                      spec.integrations.modules, its events arrive at
+                      product's name, and the module's own without one. A second account at
+                      the same app is a second Integration with a connection of its own.
+                      Seats name it under spec.integrations.modules, its events arrive at
                       /webhooks/<connection>, and its tools are called <connection>_<tool>.
                     maxLength: 40
                     minLength: 1
@@ -1934,7 +1942,17 @@ spec:
                   name:
                     description: |-
                       name is the module this connects, by its name in the Company's
-                      spec.modules.
+                      spec.modules. With product it is the module that has the product.
+                    maxLength: 40
+                    minLength: 1
+                    pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
+                    type: string
+                  product:
+                    description: |-
+                      product connects one of the module's products, for a module that has
+                      several, each with settings, tools and agents of its own. It works
+                      with what the company gave the module itself, which an Integration
+                      without a product connects. Crewlet's `product`.
                     maxLength: 40
                     minLength: 1
                     pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
@@ -2029,11 +2047,15 @@ spec:
                 - name
                 type: object
                 x-kubernetes-validations:
-                - message: 'the connection''s name (connection, or name where that
-                    is unset) is immutable: what the engine keeps for a connection
-                    is under it'
-                  rule: '(has(self.connection) ? self.connection : self.name) == (has(oldSelf.connection)
-                    ? oldSelf.connection : oldSelf.name)'
+                - message: 'base is the connection that a product rests on: set product
+                    too, or leave base out'
+                  rule: '!has(self.base) || has(self.product)'
+                - message: 'the connection''s name (connection, else product, else
+                    name) is immutable: what the engine keeps for a connection is
+                    under it'
+                  rule: '(has(self.connection) ? self.connection : (has(self.product)
+                    ? self.product : self.name)) == (has(oldSelf.connection) ? oldSelf.connection
+                    : (has(oldSelf.product) ? oldSelf.product : oldSelf.name))'
               provisioning:
                 description: |-
                   provisioning is who creates the seats' accounts at the vendor. Unset

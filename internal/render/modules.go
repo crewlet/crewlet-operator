@@ -1,6 +1,7 @@
 package render
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -18,10 +19,12 @@ type moduleDoc struct {
 	Digest  string `json:"digest"`
 }
 
-// connectionDoc is one connected module: an entry of Crewlet's integrations
-// block under a name the company chose.
+// connectionDoc is one connected module, or one product of a module: an entry
+// of Crewlet's integrations block under a name the company chose.
 type connectionDoc struct {
 	Module    string         `json:"module,omitempty"`
+	Base      string         `json:"base,omitempty"`
+	Product   string         `json:"product,omitempty"`
 	Approvers []string       `json:"approvers,omitempty"`
 	Settings  map[string]any `json:"settings,omitempty"`
 }
@@ -111,10 +114,25 @@ func (r *renderer) modules() map[string]moduleDoc {
 // ConnectionName is what the company calls the connection a module Integration
 // makes.
 func ConnectionName(m *v1alpha1.ModuleIntegration) string {
-	if m.Connection != "" {
-		return m.Connection
+	return cmp.Or(m.Connection, m.Product, m.Name)
+}
+
+// base is the connection that the product in connects rests on. The engine
+// knows the module by that connection alone, so one to another module, which
+// may have a product of the same name, is refused here.
+func (r *renderer) base(in *v1alpha1.Integration) string {
+	m := &in.Spec.Module
+	name := cmp.Or(m.Base, m.Name)
+	for i := range r.in.Integrations {
+		other := &r.in.Integrations[i].Spec.Module
+		if other.Name == "" || other.Name == m.Name || ConnectionName(other) != name {
+			continue
+		}
+		r.errs.add(HarmsBeyond, KindIntegration, in.Name, "spec.module.base", v1alpha1.ReasonConflict, fmt.Sprintf(
+			"connection %s is to module %s, and product %s is one of module %s: name a connection to that module", name, other.Name, m.Product, m.Name))
+		break
 	}
-	return m.Name
+	return name
 }
 
 // connection renders a module Integration into doc.
@@ -122,7 +140,13 @@ func (r *renderer) connection(doc *integrationsDoc, in *v1alpha1.Integration) {
 	m := &in.Spec.Module
 	name := ConnectionName(m)
 	out := connectionDoc{Approvers: r.approvers(in, "module", m.ApproverRefs)}
-	if name != m.Name {
+	switch {
+	case m.Product != "":
+		out.Base = r.base(in)
+		if name != m.Product {
+			out.Product = m.Product
+		}
+	case name != m.Name:
 		out.Module = m.Name
 	}
 	for i := range m.Settings {

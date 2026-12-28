@@ -46,6 +46,7 @@ const (
 const (
 	modulePager   = "pager"
 	modulePagerUS = "pager_us"
+	productRota   = "pager_rota"
 	settingRegion = "region"
 )
 
@@ -1890,6 +1891,23 @@ func TestIntegrationVendors(t *testing.T) {
 					},
 				},
 				{
+					name:   "one of its products, at the connection of its own name",
+					mutate: func(i *v1.Integration) { i.Spec.Module.Product = productRota },
+				},
+				{
+					name: "one of its products, at another connection",
+					mutate: func(i *v1.Integration) {
+						i.Spec.Module = v1.ModuleIntegration{
+							Name: modulePager, Product: productRota, Base: modulePagerUS, Connection: "rota_us",
+						}
+					},
+				},
+				{
+					name:   "a base for no product is refused",
+					mutate: func(i *v1.Integration) { i.Spec.Module.Base = modulePagerUS },
+					want:   "set product too, or leave base out",
+				},
+				{
 					name:   "a second answer to one question is refused",
 					mutate: moduleSetting(&v1.ModuleSetting{Name: settingRegion, Text: "us", List: []string{"eu"}}),
 					want:   msgOneAnswer,
@@ -3034,6 +3052,11 @@ func TestAConnectionsNameIsImmutable(t *testing.T) {
 		{
 			name:   "a connection named after its module cannot take another module",
 			mutate: func(i *v1.Integration) { i.Spec.Module.Name = "orders" },
+			want:   frozen,
+		},
+		{
+			name:   "nor can it become one of its module's products",
+			mutate: func(i *v1.Integration) { i.Spec.Module.Product = productRota },
 			want:   frozen,
 		},
 		{

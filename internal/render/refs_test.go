@@ -237,6 +237,21 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 				v1alpha1.ReasonReferenceNotAllowed}},
 		},
 		{
+			// The engine knows the product's module by that connection alone,
+			// and would take one of the same name in another module.
+			name: "a module's product rests on a connection to another module",
+			mutate: func(in *Input) {
+				const other = "orders"
+				for name, module := range map[string]v1alpha1.ModuleIntegration{
+					other:  {Name: other},
+					"rota": {Name: connectionPager, Product: "pager_rota", Base: other},
+				} {
+					in.Integrations = append(in.Integrations, v1alpha1.Integration{Name: name, Spec: v1alpha1.IntegrationSpec{Module: module}})
+				}
+			},
+			want: []refusal{{KindIntegration, "rota", "spec.module.base", v1alpha1.ReasonConflict}},
+		},
+		{
 			name: "a seat's own setting at a module names a variable of the engine",
 			mutate: func(in *Input) {
 				seat(in, seatAna).Spec.Integrations.Modules = []v1alpha1.ModuleSeatIntegration{{
