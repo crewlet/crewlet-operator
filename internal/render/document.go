@@ -189,7 +189,6 @@ type integrationsDoc struct {
 	// Slack is a pointer because an empty block is meaningful to Crewlet:
 	// `slack: {}` turns Slack on with nothing overridden.
 	Slack                *slackDoc           `json:"slack,omitempty"`
-	GitHub               *githubDoc          `json:"github,omitempty"`
 	Jira                 *jiraDoc            `json:"jira,omitempty"`
 	Confluence           *confluenceDoc      `json:"confluence,omitempty"`
 	GoogleCloud          *googleCloudDoc     `json:"google_cloud,omitempty"`
@@ -359,20 +358,6 @@ type atlassianDoc struct {
 // slackDoc is Slack turned on: the block is the declaration, and holds
 // nothing.
 type slackDoc struct{}
-
-type githubDoc struct {
-	Enabled       bool                   `json:"enabled"`
-	URL           string                 `json:"url,omitempty"`
-	WebhookSecret string                 `json:"webhook_secret"`
-	Token         string                 `json:"token,omitempty"`
-	Provisioning  *githubProvisioningDoc `json:"provisioning,omitempty"`
-}
-
-type githubProvisioningDoc struct {
-	Org        string   `json:"org,omitempty"`
-	Repos      []string `json:"repos,omitempty"`
-	OrgWebhook string   `json:"org_webhook,omitempty"`
-}
 
 type mcpServerDoc struct {
 	Name                  string                        `json:"name"`
@@ -546,7 +531,6 @@ type placementDoc struct {
 // seat holds.
 type roleIntegrationsDoc struct {
 	Slack           *roleSlackDoc           `json:"slack,omitempty"`
-	GitHub          *roleGitHubDoc          `json:"github,omitempty"`
 	Jira            *roleJiraDoc            `json:"jira,omitempty"`
 	Confluence      *roleConfluenceDoc      `json:"confluence,omitempty"`
 	GoogleCloud     *roleGoogleCloudDoc     `json:"google_cloud,omitempty"`
@@ -566,17 +550,6 @@ type roleSlackDoc struct {
 	Enabled       bool   `json:"enabled"`
 	BotToken      string `json:"bot_token"`
 	SigningSecret string `json:"signing_secret"`
-}
-
-type roleGitHubDoc struct {
-	Enabled        bool              `json:"enabled"`
-	Permissions    map[string]string `json:"permissions,omitempty"`
-	Repos          []string          `json:"repos,omitempty"`
-	AppID          int64             `json:"app_id,omitempty"`
-	AppSlug        string            `json:"app_slug,omitempty"`
-	InstallationID int64             `json:"installation_id,omitempty"`
-	PrivateKey     string            `json:"private_key,omitempty"`
-	WebhookSecret  string            `json:"webhook_secret,omitempty"`
 }
 
 type roleJiraDoc struct {

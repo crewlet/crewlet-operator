@@ -93,9 +93,6 @@ func TestAddressesInMCPServers(t *testing.T) {
 	})
 }
 
-// githubOnly is an Integration of GitHub alone.
-func githubOnly(s *v1.IntegrationSpec) { s.GitHub = githubMember() }
-
 func TestAddressesInIntegrations(t *testing.T) {
 	for _, c := range []struct {
 		name   string
@@ -103,9 +100,6 @@ func TestAddressesInIntegrations(t *testing.T) {
 		field  string
 		set    func(*v1.IntegrationSpec)
 	}{
-		{"GitHub url", githubOnly, fieldURL, func(s *v1.IntegrationSpec) {
-			s.GitHub.URL = withUser + "github.example.com"
-		}},
 		{"Jira url", jiraMember, fieldURL, func(s *v1.IntegrationSpec) {
 			s.Jira.URL = withUser + "jira.example.com"
 		}},

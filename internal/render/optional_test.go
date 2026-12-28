@@ -282,9 +282,9 @@ func TestStartedValuesAreTheOnesTheEngineStartsWith(t *testing.T) {
 			mutate: func(in *Input) {
 				toolServer(in, optionalTavily).Spec.Shared = new(false)
 				toolServer(in, optionalTavily).Spec.SeatCredentials = []v1alpha1.MCPSeatCredential{
-					{Kind: v1alpha1.SeatCredentialGitHub, Key: "GITHUB_TOKEN"},
+					{Kind: v1alpha1.SeatCredentialGoogleCloud, Key: "GOOGLE_OAUTH_ACCESS_TOKEN"},
 				}
-				seat(in, optionalSeat).Spec.Integrations.GitHub.Enabled = new(false)
+				seat(in, optionalSeat).Spec.Integrations.GoogleCloud.Enabled = new(false)
 				seat(in, optionalSeat).Spec.Integrations.Slack.Enabled = new(true)
 			},
 			object: ObjectRef{Kind: KindMCPServer, Name: optionalTavily}, field: own,

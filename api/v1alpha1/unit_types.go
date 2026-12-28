@@ -275,9 +275,8 @@ type UnitSpec struct {
 	// on the Seat. An entry holds values for the seats a server reaches (the
 	// MCPServer's access) and grants nothing: one for a server that reaches
 	// none of the unit's own agent seats is refused by the engine's dry run,
-	// reported as Invalid on the Unit, unless the server is named github,
-	// atlassian, jira or confluence, which Crewlet reads
-	// itself.
+	// reported as Invalid on the Unit, unless the server is named atlassian,
+	// jira or confluence, which Crewlet reads itself.
 	// +optional
 	// +listType=map
 	// +listMapKey=name

@@ -100,11 +100,6 @@ const (
 // EngineClass's platform provider fills.
 const forPlatformModel = "for a model the platform provides"
 
-// githubWebhookSecret is the position of the GitHub organization
-// integration's webhook secret, which the refs and render tests also name as
-// the place in the document it is rendered at; it has no index to differ by.
-const githubWebhookSecret = "integrations.github.webhook_secret"
-
 // credentialPositions are every credential position of both documents, in
 // the order docs/concepts/credentials.md lists them.
 var credentialPositions = []credentialPosition{
@@ -175,26 +170,7 @@ var credentialPositions = []credentialPosition{
 			Reference: "`SecretReference`, key `signingSecret` (`SlackSigningSecretKey`)",
 		},
 	}},
-	{Tier: tierCompany, Path: "roles[].integrations.github.private_key", Sources: []credentialSource{
-		{
-			Field:     "Seat.spec.integrations.github.app.credentialsSecretRef",
-			Reference: "`SecretReference`, key `privateKey` (`GitHubAppPrivateKeyKey`)",
-		},
-	}},
-	{Tier: tierCompany, Path: "roles[].integrations.github.webhook_secret", Sources: []credentialSource{
-		{
-			Field:     "Seat.spec.integrations.github.app.credentialsSecretRef",
-			Reference: "`SecretReference`, key `webhookSecret` (`GitHubAppWebhookSecretKey`)",
-		},
-	}},
 	{Tier: tierCompany, Path: "integrations.slack.app_config_token", Unsupported: notOfferedSlackAppConfig},
-	{Tier: tierCompany, Path: githubWebhookSecret, Sources: []credentialSource{
-		{Field: "Integration.spec.github.webhookSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.github.token", Sources: []credentialSource{
-		{Field: "Integration.spec.github.tokenSecretRef", Reference: oneKey},
-	}},
-
 	{Tier: tierCompany, Path: "integrations.jira.token", Sources: []credentialSource{
 		{Field: "Integration.spec.jira.tokenSecretRef", Reference: oneKey},
 	}},

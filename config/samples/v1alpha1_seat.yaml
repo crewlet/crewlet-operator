@@ -1,7 +1,6 @@
 # Nimbus's seats: the founder (a person), the CTO and a platform engineer
 # (agents). The Secrets each agent references hold its own credentials, so it
-# acts as itself on Slack, on GitHub and on the Linear tool server. The engine
-# hands the GitHub App's token to the github tool server itself.
+# acts as itself on Slack and on the GitHub and Linear tool servers.
 apiVersion: crewlet.ai/v1alpha1
 kind: Seat
 metadata:
@@ -17,7 +16,6 @@ spec:
       name: cto
   contact:
     slackUserID: U0FOUNDER
-    githubLogin: jane-founder
   availability: CET business hours
 ---
 apiVersion: crewlet.ai/v1alpha1
@@ -72,6 +70,13 @@ spec:
       - kind: PlatformLLMProvider
         name: platform-claude
   mcp:
+    - name: github
+      env:
+        - name: Authorization
+          valueFrom:
+            secretKeyRef:
+              name: ana-github
+              key: authorization
     - name: linear
       env:
         - name: Authorization
@@ -82,8 +87,7 @@ spec:
   # Ana's executor is Claude Code's own run on the head of her default
   # chain, LLMProvider anthropic, in a box on the engine pod that holds her,
   # into which Crewlet exports the provider's key as ANTHROPIC_API_KEY. Her
-  # box gets the GitHub tool server beside its tool bridge. Crewlet puts the
-  # token git uses there itself: her GitHub App's, as GITHUB_TOKEN.
+  # box gets the GitHub tool server beside its tool bridge.
   sandbox:
     mcpServerRefs:
       - name: github
@@ -93,20 +97,3 @@ spec:
       # Keys: botToken, signingSecret.
       credentialsSecretRef:
         name: ana-slack
-    github:
-      enabled: true
-      permissions:
-        contents: Read
-        issues: Write
-        pullRequests: Write
-        checks: Read
-        actions: Read
-      repos:
-        - nimbus-hq/nimbuscore
-      app:
-        id: 1234567
-        slug: nimbus-ana
-        installationID: 89012345
-        # Keys: privateKey, webhookSecret.
-        credentialsSecretRef:
-          name: ana-github-app

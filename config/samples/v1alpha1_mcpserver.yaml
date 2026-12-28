@@ -1,9 +1,7 @@
 # GitHub's and Linear's remote tool servers. shared: false starts one instance
-# per seat with that seat's own credentials: the engine gives the github
-# server each seat's own token itself (its GitHub App's installation token),
-# and a seat gives the linear server its own API key (see the Seat ana). A
-# server the engine starts in its own container needs an image that holds it
-# (docs/guides/tool-servers.md).
+# per seat with that seat's own credentials: a seat gives each server its own
+# (see the Seat ana). A server the engine starts in its own container needs an
+# image that holds it (docs/guides/tool-servers.md).
 apiVersion: crewlet.ai/v1alpha1
 kind: MCPServer
 metadata:

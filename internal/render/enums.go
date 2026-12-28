@@ -176,32 +176,6 @@ func workingStatus(s v1alpha1.WorkingStatus) string {
 	return ""
 }
 
-// containerWebhookMode maps onto Crewlet's org_webhook, whose values are the
-// strings "auto", "true" and "false": a YAML boolean there would be refused.
-func containerWebhookMode(m v1alpha1.ContainerWebhookMode) string {
-	switch m {
-	case v1alpha1.ContainerWebhookAuto:
-		return "auto"
-	case v1alpha1.ContainerWebhookRequire:
-		return "true"
-	case v1alpha1.ContainerWebhookNever:
-		return "false"
-	}
-	return ""
-}
-
-// gitHubPermission maps onto the level GitHub's API takes for an app
-// permission.
-func gitHubPermission(p v1alpha1.GitHubPermission) string {
-	switch p {
-	case v1alpha1.GitHubPermissionRead:
-		return levelRead
-	case v1alpha1.GitHubPermissionWrite:
-		return "write"
-	}
-	return ""
-}
-
 // modulePermissionLevel maps onto Crewlet's level of a module's permission.
 func modulePermissionLevel(l v1alpha1.ModulePermissionLevel) string {
 	switch l {
@@ -334,8 +308,6 @@ func seatCredentialKind(k v1alpha1.SeatCredentialKind) string {
 	switch k {
 	case v1alpha1.SeatCredentialAtlassian:
 		return VendorAtlassian
-	case v1alpha1.SeatCredentialGitHub:
-		return VendorGitHub
 	case v1alpha1.SeatCredentialGoogleCloud:
 		return VendorGoogleCloud
 	case v1alpha1.SeatCredentialSlack:
@@ -344,8 +316,8 @@ func seatCredentialKind(k v1alpha1.SeatCredentialKind) string {
 	return ""
 }
 
-// The level names Google Analytics', Google Ads', Search Console's, Google Play's, AdMob's, AdSense's,
-// Apple Ads' and Meta Ads' seats share in Crewlet, and read is also how GitHub's API spells an app permission's level.
+// The level names Google Analytics', Google Ads', Search Console's, Google
+// Play's, AdMob's, AdSense's, Apple Ads' and Meta Ads' seats share in Crewlet.
 const (
 	levelRead       = "read"
 	levelOperate    = "operate"

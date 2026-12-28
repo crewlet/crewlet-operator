@@ -22,7 +22,6 @@ const (
 	engineImage   = "ghcr.io/crewlet/crewlet:v0.1.0"
 	tenantsBucket = "crewlet-tenants"
 	tenantsRegion = "eu-central-1"
-	githubKeys    = "nimbus-github"
 	githubServer  = "https://api.githubcopilot.com/mcp/"
 	platformKeyNS = "crewlet-system"
 	containerKey  = "PLAT"
@@ -251,13 +250,12 @@ const (
 	msgLimitHoldsNothing           = "a limit holds something back"
 	msgLimitTurnsOn                = "a limit cannot turn a server on"
 	msgSlackUserID                 = "spec.contact.slackUserID in body should match"
-	msgGitHubLogin                 = "spec.contact.githubLogin in body should match"
 	msgAtlassianAccount            = "spec.contact.atlassianAccount in body should match"
 	msgAtlassianReference          = "atlassianAccount may not hold ${"
 	msgStdioCommand                = "command is required with transport Stdio and not allowed with HTTP"
 	msgStdioOnly                   = "args and env apply to transport Stdio only"
 	msgHTTPURL                     = "url is required with transport HTTP and not allowed with Stdio"
-	msgOneVendor                   = "exactly one member (slack, github, jira, " +
+	msgOneVendor                   = "exactly one member (slack, jira, " +
 		"confluence, googleCloud, googleAnalytics, " +
 		"googleAds, searchConsole, googlePlay, admob, adsense, appleAds, metaAds, atlassian or module) " +
 		"must be set"
@@ -387,10 +385,6 @@ func unitSchedule(namespace, name string) *v1.Schedule {
 			Prompt:     "Post your standup.",
 		},
 	}
-}
-
-func githubMember() v1.GitHubIntegration {
-	return v1.GitHubIntegration{WebhookSecretRef: secretKey(githubKeys, "webhookSecret")}
 }
 
 // The tool server the Slack cases name, and the variables slack-mcp-server

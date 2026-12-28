@@ -14,11 +14,6 @@ import (
 	"github.com/crewlet/crewlet-operator/internal/engine/enginetest"
 )
 
-// engineCredentialLists are the files of the engine's source whose
-// CredentialKeys list the names it reads a seat's tool credential under, in
-// its mcp_env: GitHub's token, where the engine's setup looks for it.
-var engineCredentialLists = []string{"internal/github/provision.go"}
-
 // The engine's function that names where it reads a seat's Atlassian token,
 // and its file that declares how it reads a credential's name.
 const (
@@ -40,8 +35,7 @@ var literalSettings = []string{
 // of a literal value to how the engine reads a credential's name, which the
 // engine itself never applies to a tool server's values: it takes any
 // literal there and masks it as a credential. Every name the engine reads a
-// seat's tool credential under (GitHub's CredentialKeys, and
-// the Atlassian token keys of tokenKeys), and every word of its
+// seat's tool credential under (the Atlassian token keys of tokenKeys), and every word of its
 // credentialWords, alone, as a part of a variable's name and as a part of a
 // header's, is refused a literal value on a Seat's and a Unit's spec.mcp
 // and, where its grammar fits, an MCPServer's env and headers; the settings
@@ -62,12 +56,7 @@ func TestToolServerLiteralsFollowTheEngine(t *testing.T) {
 		return src
 	}
 
-	var credentials []string
-	for _, file := range engineCredentialLists {
-		credentials = append(credentials, stringSlice(t, file, read(file), "CredentialKeys")...)
-	}
-	atlassian := stringsOf(t, atlassianCredentials, read(atlassianCredentials), atlassianTokenKeys)
-	credentials = append(credentials, atlassian...)
+	credentials := stringsOf(t, atlassianCredentials, read(atlassianCredentials), atlassianTokenKeys)
 	words := stringSlice(t, harnessProfile, read(harnessProfile), "credentialWords")
 	if len(words) == 0 {
 		t.Fatalf("%s declares no credential words", harnessProfile)
