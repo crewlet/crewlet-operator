@@ -2,6 +2,7 @@ package controller
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -112,7 +113,7 @@ func TestAMailServersPortsAreLeftOutOfAMeshsCapture(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			class := meshClass(cmpPolicy(c.policy), c.ownPorts)
+			class := meshClass(cmp.Or(c.policy, crewletaiv1alpha1.SeatPoolsForbidden), c.ownPorts)
 			if c.offered {
 				class.Spec.Email = &crewletaiv1alpha1.EmailSettings{}
 			}
@@ -131,13 +132,6 @@ func TestAMailServersPortsAreLeftOutOfAMeshsCapture(t *testing.T) {
 	}
 }
 
-func cmpPolicy(p crewletaiv1alpha1.SeatPoolPolicy) crewletaiv1alpha1.SeatPoolPolicy {
-	if p == "" {
-		return crewletaiv1alpha1.SeatPoolsForbidden
-	}
-	return p
-}
-
 // TestAnAgentsPodReachesNoPort25: where a class offers email, every rule that
 // lets a box out names its ports, and none of them is TCP's 25, over IPv4 and
 // IPv6 and to the class's own peers alike. No rule names a protocol without
@@ -152,13 +146,13 @@ func TestAnAgentsPodReachesNoPort25(t *testing.T) {
 	class.Spec.NetworkPolicy.Egress.ExceptCIDRs = []string{clusterCIDR, "fd00::/8"}
 	class.Spec.BoxPods.Egress.To = []crewletaiv1alpha1.NetworkPolicyPeer{{PodSelector: &metav1.LabelSelector{}}}
 
-	const everything = 0
 	ports := func() []string {
 		var out []string
-		for i := range boxesPolicy(company, class).Spec.Egress {
-			rule := &boxesPolicy(company, class).Spec.Egress[i]
+		rules := boxesPolicy(company, class).Spec.Egress
+		for i := range rules {
+			rule := &rules[i]
 			if len(rule.Ports) == 0 {
-				out = append(out, fmt.Sprintf("%d peers: %d", len(rule.To), everything))
+				out = append(out, fmt.Sprintf("%d peers: every port", len(rule.To)))
 				continue
 			}
 			for _, p := range rule.Ports {
@@ -172,7 +166,7 @@ func TestAnAgentsPodReachesNoPort25(t *testing.T) {
 		return out
 	}
 	shared := []string{"1 peers: UDP 53-53", "1 peers: TCP 53-53", "1 peers: TCP 8081-8081"}
-	if got, want := ports(), append(slices.Clone(shared), "2 peers: 0", "1 peers: 0"); !slices.Equal(got, want) {
+	if got, want := ports(), append(slices.Clone(shared), "2 peers: every port", "1 peers: every port"); !slices.Equal(got, want) {
 		t.Errorf("without email the boxes reach %q, want %q", got, want)
 	}
 	class.Spec.Email = &crewletaiv1alpha1.EmailSettings{}
