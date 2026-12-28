@@ -1975,7 +1975,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `name` _[EngineSettingName](#enginesettingname)_ | name is the setting's path in crewlet.yaml, as Crewlet spells it. |  | Enum: [api.auth.audit.changes api.auth.audit.sessions api.auth.limits.issuer_second_factor artifacts.limits.artifacts artifacts.limits.company_bytes artifacts.limits.data_bytes artifacts.limits.data_store_bytes artifacts.limits.pending_bytes artifacts.render.browser_url logging.level store.busy_timeout_seconds store.max_open_conns store.objects.nats_max_bytes stream.debug stream.tracker_retention.backup_floor stream.tracker_retention.backup_max_age stream.tracker_retention.min_age stream.tracker_retention.rejoin_window stream.tracker_retention.snapshot_interval] <br />Required: \{\} <br /> |
+| `name` _[EngineSettingName](#enginesettingname)_ | name is the setting's path in crewlet.yaml, as Crewlet spells it. |  | Enum: [api.auth.audit.changes api.auth.audit.sessions api.auth.limits.issuer_second_factor artifacts.limits.artifacts artifacts.limits.company_bytes artifacts.limits.data_bytes artifacts.limits.data_store_bytes artifacts.limits.pending_bytes artifacts.render.browser_url logging.level store.busy_timeout_seconds store.max_open_conns stream.debug stream.tracker_retention.backup_floor stream.tracker_retention.backup_max_age stream.tracker_retention.min_age stream.tracker_retention.rejoin_window stream.tracker_retention.snapshot_interval] <br />Required: \{\} <br /> |
 | `value` _[EngineConfigValue](#engineconfigvalue)_ | value is the setting's value: a string, a number or a boolean, kept as<br />written. |  | Type:  <br />Required: \{\} <br /> |
 
 
@@ -1986,11 +1986,12 @@ _Underlying type:_ _string_
 EngineSettingName is the path of a setting that spec.engine.settings may
 give: one that is the platform's to choose and that every engine pod of a
 company may hold alike. A setting that the operator writes itself, that
-another field gives, or that takes a procedure to change on a company that
-runs is not among them (ADR-0020).
+another field gives, that takes a procedure to change on a company that
+runs, or that a company's administrator sets for all of its pods at once is
+not among them (ADR-0020).
 
 _Validation:_
-- Enum: [api.auth.audit.changes api.auth.audit.sessions api.auth.limits.issuer_second_factor artifacts.limits.artifacts artifacts.limits.company_bytes artifacts.limits.data_bytes artifacts.limits.data_store_bytes artifacts.limits.pending_bytes artifacts.render.browser_url logging.level store.busy_timeout_seconds store.max_open_conns store.objects.nats_max_bytes stream.debug stream.tracker_retention.backup_floor stream.tracker_retention.backup_max_age stream.tracker_retention.min_age stream.tracker_retention.rejoin_window stream.tracker_retention.snapshot_interval]
+- Enum: [api.auth.audit.changes api.auth.audit.sessions api.auth.limits.issuer_second_factor artifacts.limits.artifacts artifacts.limits.company_bytes artifacts.limits.data_bytes artifacts.limits.data_store_bytes artifacts.limits.pending_bytes artifacts.render.browser_url logging.level store.busy_timeout_seconds store.max_open_conns stream.debug stream.tracker_retention.backup_floor stream.tracker_retention.backup_max_age stream.tracker_retention.min_age stream.tracker_retention.rejoin_window stream.tracker_retention.snapshot_interval]
 
 _Appears in:_
 - [EngineSetting](#enginesetting)

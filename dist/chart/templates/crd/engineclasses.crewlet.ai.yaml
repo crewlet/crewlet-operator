@@ -1657,7 +1657,6 @@ spec:
                           - logging.level
                           - store.busy_timeout_seconds
                           - store.max_open_conns
-                          - store.objects.nats_max_bytes
                           - stream.debug
                           - stream.tracker_retention.backup_floor
                           - stream.tracker_retention.backup_max_age

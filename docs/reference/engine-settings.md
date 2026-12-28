@@ -96,12 +96,11 @@ copy with the setting changed, named in the Company's `spec.engineClassName`.
 | `store.path`, `store.replicated_path`, `store.snapshot_dir`, `store.scratch` | The operator's |
 | `store.busy_timeout_seconds`, `store.max_open_conns` | By name |
 | `store.objects.backend`, `store.objects.s3.*` | `EngineClass.spec.objects`, with the bucket's keys in `Company.spec.objects.credentialsSecretRef` |
-| `store.objects.nats_max_bytes` | By name, on a class that keeps its files in the stream and not in S3 |
 | `stream.type`, `stream.store_dir`, `stream.replicas`, `stream.leaf.*` | The operator's: the data pod holds the stream, and seat pods join it |
 | `stream.cluster.*`, `stream.url`, `stream.credentials`, `stream.token`, `stream.tls.*` | Not offered: a company runs on the broker in its own data pod |
 | `stream.store_max_bytes` | Three quarters of `EngineClass.spec.data.storage.size` |
 | `stream.sync` | Crewlet's default, the only one it takes for a stream with one copy |
 | `stream.debug` | By name, with `logging.level` at `debug`: nothing records it otherwise |
 | `stream.tracker_retention.*` | By name |
-| `stream.*_log_max_bytes`, `coordination.lease_ttl_seconds` | Crewlet's default: they were settled when the company's stream was made, and [a change takes a procedure](https://github.com/crewlet/crewlet/blob/main/docs/guides/node-settings.md#settings-that-take-more-than-a-restart), which the API offers none of |
-| `stream.event_retention_hours` | Crewlet's default, until a company's own administrator sets it in Crewlet, [which restarts nothing](https://github.com/crewlet/crewlet/blob/main/docs/guides/node-settings.md#settings-of-the-whole-fleet) |
+| `coordination.lease_ttl_seconds` | Crewlet's default: it was settled when the company's stream was made, and [a change takes a procedure](https://github.com/crewlet/crewlet/blob/main/docs/guides/node-settings.md#settings-that-take-more-than-a-restart), which the API offers none of |
+| `stream.event_retention_hours`, `stream.*_log_max_bytes`, `store.objects.nats_max_bytes` | Crewlet's default, until a company's own administrator sets it in Crewlet, [which restarts nothing](https://github.com/crewlet/crewlet/blob/main/docs/guides/node-settings.md#settings-of-the-whole-fleet) |
