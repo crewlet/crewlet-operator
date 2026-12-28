@@ -233,22 +233,6 @@ const (
 // that is no person's seat.
 const growthApproverSays = "is not a person's seat"
 
-// withGoogleCloud connects the sample company to Google Cloud, whose identity
-// a Google product signs in through.
-func withGoogleCloud(in *Input) {
-	in.Integrations = append(in.Integrations, v1alpha1.Integration{
-		Namespace: testNamespace,
-		Name:      "nimbus-cloud",
-		Spec: v1alpha1.IntegrationSpec{
-			CompanyRef: v1alpha1.CompanyReference{Name: sampleCompany},
-			GoogleCloud: v1alpha1.GoogleCloudIntegration{
-				IdentityProject:        "nimbus-crewlet-id",
-				FederationKeySecretRef: v1alpha1.SecretKeyReference{Name: "nimbus-cloud", Key: "federationKey"},
-			},
-		},
-	})
-}
-
 // renderTree is the document in renders, decoded.
 func renderTree(t *testing.T, in *Input) map[string]any {
 	t.Helper()
