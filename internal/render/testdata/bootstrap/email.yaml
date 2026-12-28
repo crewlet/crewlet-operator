@@ -24,6 +24,9 @@ logging:
   format: json
 mail:
   port: 2525
+  trusted_proxies:
+  - 192.0.2.0/28
+  - 2001:db8::/64
 node:
   id: ${CREWLET_NODE_ID}
   labels:

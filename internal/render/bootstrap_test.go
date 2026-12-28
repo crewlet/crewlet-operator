@@ -224,7 +224,7 @@ func bootstrapCases() []bootstrapCase {
 		// A class that offers its companies email for their agents.
 		{
 			name: caseEmail, from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
-			email: &v1alpha1.EmailSettings{},
+			email: &v1alpha1.EmailSettings{TrustedProxies: []string{"192.0.2.0/28", "2001:db8::/64"}},
 		},
 		// The defaults for an engine older than every key of the version
 		// table, in a class that offers one of them: the tokens are written as
