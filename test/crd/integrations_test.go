@@ -1383,6 +1383,19 @@ func TestASeatsPartInAModule(t *testing.T) {
 			want: "spec.integrations.modules[0].permissions[0].level: Unsupported value",
 		},
 		{
+			name: "an agent on the company's account is accepted",
+			mutate: with(v1.ModuleSeatIntegration{
+				Connection: modulePager, Enabled: new(true), Identity: v1.ModuleIdentityCompany,
+			}),
+		},
+		{
+			name: "an account that is neither its own nor the company's is refused",
+			mutate: with(v1.ModuleSeatIntegration{
+				Connection: modulePager, Enabled: new(true), Identity: "Shared",
+			}),
+			want: "spec.integrations.modules[0].identity: Unsupported value",
+		},
+		{
 			name:   "an entry that does not say on or off is refused",
 			mutate: with(v1.ModuleSeatIntegration{Connection: modulePager}),
 			want:   "spec.integrations.modules[0].enabled: Required value",
