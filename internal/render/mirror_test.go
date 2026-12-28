@@ -675,10 +675,6 @@ const (
 	// cell it places the run in, the bridge it refuses and the environment it
 	// starts the run with are as at crewlet/crewlet#568 (bf46fbdfdd).
 	sessionContinueRead = "v0.1.1-0.20261103062224-d8bf4ed90508"
-	// scalewayRead is crewlet/crewlet#631's engine, read on crewlet's main
-	// where it merged (de2691420d): the Scaleway integration, its seat lane,
-	// the two values its tool reads and the projects a seat on it must name.
-	scalewayRead = "v0.1.1-0.20261104001706-de2691420d43"
 	// digitaloceanRead is crewlet/crewlet#632's engine, read on crewlet's main
 	// where it merged (ca806e577e) and again at e49a3efa1c, where
 	// crewlet/crewlet#641 is in main too: a person creates each agent's personal
@@ -5324,21 +5320,13 @@ var mirrored = []mirror{
 		read:    noGitHubRead,
 	},
 	{
-		file: toolBindingGo, name: "SeatToolFields",
-		against: []string{mcpServerTypesGo, renderEnumsGo, toolServersMd},
-		decides: "the fields of a seat credential a tool server may read are the ones seatFields marks as a tool's, " +
-			"the credential first",
-		digest: "54943bdbe015dfd9c202ffb19498c729cf6a5d46c82179a820fea66fc8c9868e",
-		read:   scalewayRead,
-	},
-	{
-		// THE FIELDS THEMSELVES, which SeatToolFields only filters: an
-		// integration gaining a second value its tool reads moves this
+		// An integration gaining a second value its tool reads moves this
 		// digest.
-		file: "internal/config/seatcredentialrules.go", name: "seatFields",
+		file: "internal/config/seatcredentialrules.go", name: "SeatFields",
 		against: []string{mcpServerTypesGo, commonTypesGo, renderEnumsGo, toolServersMd},
 		decides: "each integration's seat credential is one field, but an Atlassian account's two, TOKEN and EMAIL, " +
-			"so seat_credentials names a field for that one alone and a seat's box reads both as provisioned values",
+			"the credential first and each one a tool server may read, so seat_credentials names a field for that " +
+			"one alone and a seat's box reads both as provisioned values",
 		digest: "da3d3ce1b4aa9bc4be517a581ae7803d0ade3cbcff106bc86ab39ca1dac07d32",
 		read:   noGitHubRead,
 	},

@@ -55,7 +55,7 @@ func companyCases() []companyCase {
 		{name: caseChatModule, advisories: with([]advisory{advisoryModuleUnread("lounge")}, role0)},
 		{name: "platform-providers", advisories: with([]advisory{advisoryNoHumanSeat}, role0)},
 		{name: "platform-providers-off", advisories: agentsAlone},
-		{name: caseSecretPositions, advisories: with(append(slices.Clone(agentsAlone), advisoryModuleUnread("pager")), unitRole0)},
+		{name: caseSecretPositions, advisories: with([]advisory{advisoryNoHumanSeat, advisoryModuleUnread("pager"), advisoryNoUnitChannel}, unitRole0)},
 		{name: "harnesses", advisories: with(agentsAlone, role0)},
 		{name: "opencode-executor", advisories: with(agentsAlone, role0)},
 		{name: "copilot-executor", advisories: with(agentsAlone, role0)},
