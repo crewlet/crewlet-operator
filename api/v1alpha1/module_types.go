@@ -180,6 +180,17 @@ type ModulePermission struct {
 	Level ModulePermissionLevel `json:"level,omitempty"`
 }
 
+// ModuleIdentity is whose account an agent works with at a module's app: its
+// own, which Crewlet makes, or the company's. Crewlet's `own` and `company`.
+// +kubebuilder:validation:Enum=Own;Company
+type ModuleIdentity string
+
+// The identities of an agent at a module's app.
+const (
+	ModuleIdentityOwn     ModuleIdentity = "Own"
+	ModuleIdentityCompany ModuleIdentity = "Company"
+)
+
 // ModuleSeatIntegration is one agent's part in a connected module.
 type ModuleSeatIntegration struct {
 	// connection is the connection's name: the Integration's
@@ -194,6 +205,15 @@ type ModuleSeatIntegration struct {
 	// enabled turns the agent on or off there.
 	// +required
 	Enabled *bool `json:"enabled,omitempty"`
+
+	// identity is whose account the agent works with there, where the module
+	// leaves the company that choice. Own is an account Crewlet makes the
+	// agent; until it is ready, each of the agent's calls is refused. Company
+	// is the company's; an account the agent had of its own is turned off and
+	// kept. Unset is what the module says, which another version of it may say
+	// differently.
+	// +optional
+	Identity ModuleIdentity `json:"identity,omitempty"`
 
 	// level is what the agent may do there: one of the levels the module
 	// has. Unset is the module's first, which is the least.

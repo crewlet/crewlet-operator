@@ -3557,6 +3557,25 @@ _Appears in:_
 | `identity` _[MetaAdsIdentity](#metaadsidentity)_ | identity is whose identity the seat's calls go as: Own, its own system<br />user, or Company, the company's system user. Unset is Company.<br />Crewlet's `identity`. |  | Enum: [Own Company] <br />Optional: \{\} <br /> |
 
 
+#### ModuleIdentity
+
+_Underlying type:_ _string_
+
+ModuleIdentity is whose account an agent works with at a module's app: its
+own, which Crewlet makes, or the company's. Crewlet's `own` and `company`.
+
+_Validation:_
+- Enum: [Own Company]
+
+_Appears in:_
+- [ModuleSeatIntegration](#moduleseatintegration)
+
+| Field | Description |
+| --- | --- |
+| `Own` |  |
+| `Company` |  |
+
+
 #### ModuleIntegration
 
 
@@ -3633,6 +3652,7 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `connection` _string_ | connection is the connection's name: the Integration's<br />module.connection, or where it gives none its module.product, else its<br />module.name. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Required: \{\} <br /> |
 | `enabled` _boolean_ | enabled turns the agent on or off there. |  | Required: \{\} <br /> |
+| `identity` _[ModuleIdentity](#moduleidentity)_ | identity is whose account the agent works with there, where the module<br />leaves the company that choice. Own is an account Crewlet makes the<br />agent; until it is ready, each of the agent's calls is refused. Company<br />is the company's; an account the agent had of its own is turned off and<br />kept. Unset is what the module says, which another version of it may say<br />differently. |  | Enum: [Own Company] <br />Optional: \{\} <br /> |
 | `level` _string_ | level is what the agent may do there: one of the levels the module<br />has. Unset is the module's first, which is the least. |  | MaxLength: 200 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 | `permissions` _[ModulePermission](#modulepermission) array_ | permissions are what the agent holds one by one, where the module has<br />permissions in place of levels. One that is not listed is No access. |  | MaxItems: 40 <br />MinItems: 1 <br />Optional: \{\} <br /> |
 | `scope` _string array_ | scope is what the agent is narrowed to, where the module has a scope,<br />such as the projects it may work on. Unset is what the module says an<br />agent without one reaches. |  | MaxItems: 500 <br />items:MaxLength: 256 <br />items:MinLength: 1 <br />Optional: \{\} <br /> |

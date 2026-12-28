@@ -375,6 +375,17 @@ func metaAdsIdentity(i v1alpha1.MetaAdsIdentity) string {
 	return ""
 }
 
+// moduleIdentity is whose account an agent works with at a module's app, "" for unset.
+func moduleIdentity(i v1alpha1.ModuleIdentity) string {
+	switch i {
+	case v1alpha1.ModuleIdentityOwn:
+		return identityOwn
+	case v1alpha1.ModuleIdentityCompany:
+		return identityCompany
+	}
+	return ""
+}
+
 // googlePlayLevel maps onto a seat's Google Play level. Unset maps to nothing,
 // which Crewlet reads as read.
 func googlePlayLevel(l v1alpha1.GooglePlayLevel) string {
