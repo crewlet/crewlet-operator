@@ -1,4 +1,7 @@
 integrations:
+  board:
+    settings:
+      workspace: orbit
   pager:
     approvers:
     - founder
@@ -30,6 +33,9 @@ integrations:
         per_change: "50.00"
       - account: teams/payments
 modules:
+  board:
+    digest: sha256:7d6e5f4a3b2c19087d6e5f4a3b2c19087d6e5f4a3b2c19087d6e5f4a3b2c1908
+    version: 1.2.0
   orders:
     digest: sha256:0a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f6071
     version: 0.3.0
@@ -97,3 +103,5 @@ roles:
   placement:
     labels:
       crewlet.ai/pool: data
+tracker:
+  backend: board

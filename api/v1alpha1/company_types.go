@@ -6,8 +6,9 @@ import (
 )
 
 // TrackerBackend is which work tracker a company runs. It maps onto Crewlet's
-// tracker.backend (Worklet is `worklet`, Jira is `jira`, None is `none`).
-// +kubebuilder:validation:Enum=Worklet;Jira;None
+// tracker.backend (Worklet is `worklet`, Jira is `jira`, None is `none`, and
+// Module is the name of a connection).
+// +kubebuilder:validation:Enum=Worklet;Jira;Module;None
 type TrackerBackend string
 
 // The tracker backends.
@@ -16,18 +17,33 @@ const (
 	TrackerWorklet TrackerBackend = "Worklet"
 	// TrackerJira is Jira, connected by the company's Jira Integration.
 	TrackerJira TrackerBackend = "Jira"
+	// TrackerModule is the app of an Integration with a module that keeps
+	// work, which connection names.
+	TrackerModule TrackerBackend = "Module"
 	// TrackerNone is a company with no tracker.
 	TrackerNone TrackerBackend = "None"
 )
 
 // TrackerSettings is which work tracker a company runs. It maps onto
 // Crewlet's tracker block.
+// +kubebuilder:validation:XValidation:rule="self.backend == 'Module' ? has(self.connection) : !has(self.connection)",message="connection is required with backend Module and not allowed otherwise"
 // +kubebuilder:validation:MinProperties=1
 type TrackerSettings struct {
 	// backend is which tracker the company runs.
 	// +optional
 	// +default="Worklet"
 	Backend TrackerBackend `json:"backend,omitempty"`
+
+	// connection is the module Integration whose app is the tracker, by its
+	// connection's name (its module.connection, else product, else name). The
+	// engine's dry run refuses one that the company doesn't have, or whose
+	// module keeps no work. An Integration it names can't go before this
+	// does. Crewlet's `backend`.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=40
+	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`
+	Connection string `json:"connection,omitempty"`
 }
 
 // KnowledgeBackend is which knowledge base a company runs. It maps onto

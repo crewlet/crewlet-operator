@@ -2368,6 +2368,22 @@ func TestTrackerAndKnowledgeBackends(t *testing.T) {
 			},
 		},
 		{
+			name: "a module's app is accepted by its connection",
+			mutate: func(c *v1.Company) {
+				c.Spec.Tracker = v1.TrackerSettings{Backend: v1.TrackerModule, Connection: "board"}
+			},
+		},
+		{
+			name:   "a module's app without its connection is refused",
+			mutate: func(c *v1.Company) { c.Spec.Tracker.Backend = v1.TrackerModule },
+			want:   "connection is required with backend Module and not allowed otherwise",
+		},
+		{
+			name:   "a connection beside the engine's own tracker is refused",
+			mutate: func(c *v1.Company) { c.Spec.Tracker.Connection = "board" },
+			want:   "connection is required with backend Module and not allowed otherwise",
+		},
+		{
 			name:   "a tracker the engine does not run is refused",
 			mutate: func(c *v1.Company) { c.Spec.Tracker.Backend = "Linear" },
 			want:   `Unsupported value: "Linear"`,
