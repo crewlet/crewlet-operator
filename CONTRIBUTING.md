@@ -293,12 +293,12 @@ the request term every client the engine builds is given (`RequestTerm` and
 `API.Client` in `internal/jsapi/jsapi.go`), where their caller set no
 deadline (`(*Leader).get`, `(*Leader).read`, `NewLeader`, `ask`,
 `askTimed`, the `askWith` both ask through, `page`, `sorted`,
-`(*Leader).subjectsPage`, `(*Leader).SubjectsSince` and the
-`(*Leader).Subjects` that calls it in `internal/jsapi`,
-`keysUnder` in `internal/coord/kv/walk.go`, `(*Queue).budget` in
-`internal/queue/jetstream/budget.go`). Each such leader read is of a bucket
-of small values, whose reader carries no arrival (`newLeaderReader` and
-`(*leaderReader).leaderFor` in `internal/coord/kv/walk.go`): a boot reads the one bucket declared large, the
+`(*Leader).subjectsPage`, `(*Leader).answerTo` and `(*Leader).Index` in
+`internal/jsapi`, `keysUnder` in `internal/coord/kv/walk.go`,
+`(*Queue).budget` in `internal/queue/jetstream/budget.go`). Each such leader
+read is of a bucket of small values, whose reader carries no arrival
+(`newLeaderReader` and `(*leaderReader).leaderFor` in
+`internal/coord/kv/walk.go`): a boot reads the one bucket declared large, the
 sandbox runs, only inside the coordination buckets' window, and there a
 run's standing alone wherever its record states one. A read of a state
 log's state is held to the thirty seconds of its timing's `Lookup`
@@ -395,23 +395,27 @@ fails the test though no mirrored declaration moved.
 The listing the windows count, the join's of the fleet's positions, is read
 down the same way, to the certified listing it is and to the functions that
 bound that listing's waits: the positions register's walk of one class
-(`(*FleetStore).eachPositionKey` in `internal/coord/kv/positions.go`, and
-`(*FleetStore).eachPositionPrefix` beside it, the walk under a prefix it
-hands the class to), a fleet bucket's filtered walk
-(`(*FleetStore).eachUnder` in `internal/coord/kv/fleet.go`,
-`eachEntryUnder` and `newLeaderReader` in `internal/coord/kv/walk.go`), and
-the pass a certified listing is, with its read back of a key the pass did
-not deliver live (`listUnder`, `beginPass`, `(*pass).walk`, `passOver`,
-`passIdle`, `passQuiet`, `(*pass).stop`, `certify`, `(*leaderReader).last`
-and `(*leaderReader).leaderFor` in the same file, `settledBucket.quiet` in
-`internal/coord/kv/settle.go` with the key classes it and `leaderFor` read
-there (`holding.of`, `holding.most`, the classes and each bucket's holding),
-and `(*Leader).Last` in `internal/jsapi`),
-and the watcher the pass reads, the bucket's own consumer
-(`settledBucket.Watch`, `settledBucket.watch`, `settledBucket.subscribe` and
-`(*bucketWatcher).Stop` in `internal/coord/kv/bucketwatch.go`, `MakeOwn` in
-`internal/jsprovision/hedge.go`, and `API.Push` in `internal/jsapi/jsapi.go`).
-So a request added below that listing fails it too.
+(`(*FleetStore).eachPositionKey` in `internal/coord/kv/positions.go`), a fleet
+bucket's filtered walk (`(*FleetStore).eachUnder` in
+`internal/coord/kv/fleet.go`, `eachEntryUnder`, `eachEntryUnderAny` and
+`newLeaderReader` in `internal/coord/kv/walk.go`), and the passes a certified
+listing makes, with its read by key of what the last did not deliver
+(`listUnder`, `answerUnder`, `passesMost`, `passesFor`, `indexUnder`,
+`certify`, `(*leaderReader).each`, `(*leaderReader).atOnce`,
+`(*leaderReader).last`, `(*leaderReader).leaderFor` and
+`(*leaderReader).timed` in the same file, and `(*Leader).Last` in
+`internal/jsapi`). How many passes it makes rests on what the leader says of
+its group (`settled` in `internal/jsapi/listing.go`), and how long one takes
+on its consumer's create and on each wait for its next word
+(`settledBucket.passUnder` and `settledBucket.passOf` in
+`internal/coord/kv/leaderpass.go`; `(*Leader).Newest`, `(*Leader).listen`,
+`(*Leader).pass`, `deliveries`, `beat` and `waited` in
+`internal/jsapi/newest.go`; `OwnTerm` and `AskTerm` in
+`internal/jsprovision/jsprovision.go`; `passIdle` in `walk.go`; and
+`settledBucket.quietUnder` and `settledBucket.quiet` in
+`internal/coord/kv/settle.go` with the key classes `quiet` and `leaderFor`
+read there: `holding.of`, `holding.most`, the classes and each bucket's
+holding). So a request added below that listing fails it too.
 One bound is read against the operator's client of the engine's API: the
 most one value of the coordination store holds (`MaxValueBytes` in
 `internal/coord/values.go`), which bounds the largest company document the
