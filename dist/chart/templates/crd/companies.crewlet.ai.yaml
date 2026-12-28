@@ -2114,9 +2114,25 @@ spec:
                     enum:
                     - Worklet
                     - Jira
+                    - Module
                     - None
                     type: string
+                  connection:
+                    description: |-
+                      connection is the module Integration whose app is the tracker, by its
+                      connection's name (its module.connection, else product, else name). The
+                      engine's dry run refuses one that the company doesn't have, or whose
+                      module keeps no work. An Integration it names can't go before this
+                      does. Crewlet's `backend`.
+                    maxLength: 40
+                    minLength: 1
+                    pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
+                    type: string
                 type: object
+                x-kubernetes-validations:
+                - message: connection is required with backend Module and not allowed
+                    otherwise
+                  rule: 'self.backend == ''Module'' ? has(self.connection) : !has(self.connection)'
               vision:
                 description: |-
                   vision is a longer statement of where the company is going, in
