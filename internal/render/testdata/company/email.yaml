@@ -7,7 +7,7 @@ email:
       day: 1000
   checks:
     model: fleet:strong
-    never_send: Prices we have not published.
+    never_send: "Prices we have not published.\n\n  - and the names of our customers\n"
     second_model: second
     token_budget:
       day: 10000000
@@ -16,7 +16,7 @@ email:
   enabled: true
   footer: "Example Ltd., 1 Main Street\nhttps://example.com/privacy"
   outgoing_name: out.agents.example.com
-  postmaster: support
+  postmaster: help-desk
   relay:
     host: smtp.example.net
     password: ${K8S_RELAY_PASSWORD_ZXBD7XU3EYDU}
@@ -27,12 +27,13 @@ email:
       day: 100
   server_name: mx.agents.example.com
   signups:
+  - forum.example.org
   - tool.example.com
   systems:
-  - agent: support
+  - agent: help-desk
     from: billing.example.net
     name: Bills
-    task: File this bill and tell Jane.
+    task: "File this bill:\n1. in the books,\n2. and tell Jane."
 name: Post
 providers:
   llm:
@@ -75,10 +76,6 @@ providers:
       namespace: tenant-nimbus
       runtime_class: gvisor
 roles:
-- handle: jane
-  kind: human
-  name: jane
-  title: Founder
 - email_budget:
     received:
       day: 80
@@ -86,9 +83,13 @@ roles:
       day: 150
       month: 2000
   goal: Answer support email.
-  handle: support
+  handle: help-desk
   kind: agent
-  name: support
+  name: help-desk
   placement:
     labels:
       crewlet.ai/pool: data
+- handle: jane
+  kind: human
+  name: jane
+  title: Founder

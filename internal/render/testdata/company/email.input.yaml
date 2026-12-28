@@ -1,7 +1,8 @@
 # A company whose agents have email, on a class that offers it, with every
 # setting written: both checks, budgets of the company, of each agent and of one
-# of them, a listed system, a site to sign up at, and a relay whose password is
-# in a Secret.
+# of them, a listed system, two sites to sign up at, texts of several lines, and
+# a relay whose password is in a Secret. The agent named for two of them has a
+# handle of its own.
 apiVersion: crewlet.ai/v1alpha1
 kind: EngineClass
 metadata:
@@ -67,7 +68,10 @@ spec:
         name: second
       tokenBudget:
         day: 10000000
-      neverSend: Prices we have not published.
+      neverSend: |
+        Prices we have not published.
+
+          - and the names of our customers
     budget:
       received:
         day: 200
@@ -82,9 +86,13 @@ spec:
       from: billing.example.net
       seatRef:
         name: support
-      task: File this bill and tell Jane.
+      task: |-
+        File this bill:
+        1. in the books,
+        2. and tell Jane.
     signUps:
     - tool.example.com
+    - forum.example.org
     relay:
       host: smtp.example.net
       port: 587
@@ -134,6 +142,7 @@ metadata:
 spec:
   companyRef:
     name: post
+  handle: help-desk
   goal: Answer support email.
   emailBudget:
     received:

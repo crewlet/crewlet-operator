@@ -2,6 +2,8 @@ package render
 
 import (
 	"errors"
+	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -100,11 +102,52 @@ func TestAnEngineWithoutEmailReadsNoKeyOfIt(t *testing.T) {
 	}
 }
 
-// emailRead is the case's block without what the engine under test has no key
-// for: the name it sends by, listed systems, sites to sign up at and the relay.
-func emailRead(in *Input) {
+// emailInput is the case for a real engine: with the switch off, boxes without
+// homes, which need a cluster, and nothing that this engine's own schema has no
+// key for.
+func emailInput(t *testing.T) *Input {
+	t.Helper()
+	in := companyCase{name: caseEmail}.input(t)
+	in.Class.Spec.BoxPods.Homes = v1alpha1.BoxHomes{}
 	e := &in.Company.Spec.Email
-	e.OutgoingName, e.Systems, e.SignUps, e.Relay = "", nil, nil, v1alpha1.EmailRelay{}
+	e.Enabled = nil
+	defs, _ := engineSchema(t, tierCompany)["$defs"].(map[string]any)
+	block, _ := defs["Email"].(map[string]any)
+	keys, _ := block["properties"].(map[string]any)
+	if keys["server_name"] == nil {
+		t.Fatalf("the engine's schema has no email.server_name; its email has %v", slices.Sorted(maps.Keys(keys)))
+	}
+	for key, leave := range map[string]func(){
+		"outgoing_name": func() { e.OutgoingName = "" },
+		"systems":       func() { e.Systems = nil },
+		"signups":       func() { e.SignUps = nil },
+		"relay":         func() { e.Relay = v1alpha1.EmailRelay{} },
+	} {
+		if keys[key] == nil {
+			t.Logf("the engine has no email.%s", key)
+			leave()
+		}
+	}
+	return in
+}
+
+// TestContractTheEngineKeepsEmailAsItIsWritten: the engine's own copy of a
+// company with email, its texts of several lines included, is the document it was
+// given, or the operator would write the document again at every look.
+func TestContractTheEngineKeepsEmailAsItIsWritten(t *testing.T) {
+	roundTrips(t, emailInput(t))
+}
+
+// TestTheGuideNamesTheFirstReleaseWithEmail holds the guide's version to the one
+// the render goes by.
+func TestTheGuideNamesTheFirstReleaseWithEmail(t *testing.T) {
+	guide, err := os.ReadFile(filepath.Join("..", "..", "docs", "guides", "offering-email.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "**An engine that has email**: `" + ReadSince(KeyEmail) + "` or later."; !strings.Contains(string(guide), want) {
+		t.Errorf("docs/guides/offering-email.md does not say %q", want)
+	}
 }
 
 // TestContractTheEngineTakesEmail hands the rendered block to the engine: it
@@ -115,10 +158,7 @@ func TestContractTheEngineTakesEmail(t *testing.T) {
 	client := enginetest.Start(t).Client()
 	dryRun := func(t *testing.T, mutate func(*Input)) error {
 		t.Helper()
-		in := companyCase{name: caseEmail}.input(t)
-		in.Class.Spec.BoxPods.Homes = v1alpha1.BoxHomes{}
-		in.Company.Spec.Email.Enabled = nil
-		emailRead(in)
+		in := emailInput(t)
 		mutate(in)
 		doc, err := Company(in)
 		if err != nil {
@@ -178,7 +218,7 @@ func TestADataPodIsAMailServerOnlyWhereItsClassOffersEmail(t *testing.T) {
 		}
 		return out
 	}
-	proxied := &v1alpha1.EmailSettings{TrustedProxies: []string{"10.0.0.0/8", "fd00::/8"}}
+	proxied := &v1alpha1.EmailSettings{TrustedProxies: []string{"192.0.2.0/28", "2001:db8::/64"}}
 	for _, c := range []struct {
 		name   string
 		offer  *v1alpha1.EmailSettings

@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -64,17 +65,27 @@ func TestContractAnEngineSaysWhetherItsCompanyHasEmail(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	// Off by its switch, or by the version of an engine that has the route and can't
-	// run email, which says so first.
-	off := []engine.EmailOffWhy{engine.EmailOffSwitch, "version"}
+	// Off by its switch, or, where the engine has the route and can't run email, by
+	// its version, for which it refuses the switch itself.
+	off := engine.EmailOffSwitch
+	_, err = client.ApplyConfig(t.Context(), engine.ApplyRequest{
+		Document: []byte(enginetest.MinimalCompany + "\nemail: {enabled: true}\n"), DryRun: true,
+	})
+	refused, _ := errors.AsType[*engine.ValidationError](err)
+	if refused == nil {
+		t.Fatalf("an engine takes a switch without the names it needs: %v", err)
+	}
+	if slices.ContainsFunc(refused.Problems, func(p engine.Problem) bool { return p.Path == "email.enabled" }) {
+		off = "version"
+	}
 	// The engine applies what it stored a moment after it answers.
 	eventually(t, "a company without email", func() error {
 		got, err := client.EmailStatus(t.Context())
 		switch {
 		case err != nil:
 			return err
-		case got.On || got.Enabled || got.Open() || len(got.Off) != 1 || !slices.Contains(off, got.Off[0].Why) || got.Off[0].Said == "":
-			return fmt.Errorf("a company that never turned email on answers %+v, want off for one of %q, in words", got, off)
+		case got.On || got.Enabled || got.Open() || len(got.Off) != 1 || got.Off[0].Why != off || got.Off[0].Said == "":
+			return fmt.Errorf("a company that never turned email on answers %+v, want off for %q, in words", got, off)
 		case len(got.Nodes) != 1 || got.Nodes[0].State == "":
 			return fmt.Errorf("the engine's one node says nothing of its mail server: %+v", got.Nodes)
 		}
