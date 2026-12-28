@@ -421,28 +421,6 @@ func TestSeatValidation(t *testing.T) {
 			want: msgHumanForbidden,
 		},
 		{
-			// The engine holds an agent's AdMob access alone: a person signs
-			// in to AdMob as themselves.
-			name: "AdMob access on a human seat is refused",
-			mutate: asHuman(func(s *v1.Seat) {
-				s.Spec.Integrations.AdMob = v1.AdMobSeatIntegration{
-					Enabled: new(true), Accounts: []string{"pub-1234567890123456"},
-				}
-			}),
-			want: msgHumanForbidden,
-		},
-		{
-			// The engine holds an agent's AdSense access alone: a person signs
-			// in to AdSense as themselves.
-			name: "AdSense access on a human seat is refused",
-			mutate: asHuman(func(s *v1.Seat) {
-				s.Spec.Integrations.AdSense = v1.AdSenseSeatIntegration{
-					Enabled: new(true), Accounts: []string{"pub-1234567890123456"},
-				}
-			}),
-			want: msgHumanForbidden,
-		},
-		{
 			// A person signs in to Play Console as themselves: the engine
 			// gives a Human seat no growth identity.
 			name: "Google Play access on a human seat is refused",

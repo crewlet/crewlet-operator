@@ -33,34 +33,6 @@ func TestEveryGoogleCloudLevelMapsOntoTheEngines(t *testing.T) {
 	}
 }
 
-// EVERY ADMOB LEVEL A SEAT MAY NAME MAPS ONTO THE ENGINE'S, and unset onto
-// nothing, which the engine reads as read.
-func TestEveryAdMobLevelMapsOntoTheEngines(t *testing.T) {
-	t.Parallel()
-	for level, want := range map[v1alpha1.AdMobLevel]string{
-		v1alpha1.AdMobLevelRead: levelRead, v1alpha1.AdMobLevelOperate: levelOperate,
-		v1alpha1.AdMobLevelAdminister: levelAdminister, "": "",
-	} {
-		if got := adMobLevel(level); got != want {
-			t.Errorf("level %q renders %q, want %q", level, got, want)
-		}
-	}
-}
-
-// EVERY ADSENSE LEVEL A SEAT MAY NAME MAPS ONTO THE ENGINE'S, and unset onto
-// nothing, which the engine reads as read.
-func TestEveryAdSenseLevelMapsOntoTheEngines(t *testing.T) {
-	t.Parallel()
-	for level, want := range map[v1alpha1.AdSenseLevel]string{
-		v1alpha1.AdSenseLevelRead: levelRead, v1alpha1.AdSenseLevelOperate: levelOperate,
-		v1alpha1.AdSenseLevelAdminister: levelAdminister, "": "",
-	} {
-		if got := adSenseLevel(level); got != want {
-			t.Errorf("level %q renders %q, want %q", level, got, want)
-		}
-	}
-}
-
 // EVERY META ADS LEVEL A SEAT MAY NAME MAPS ONTO THE ENGINE'S, and unset onto
 // nothing, which the engine reads as read.
 func TestEveryMetaAdsLevelMapsOntoTheEngines(t *testing.T) {

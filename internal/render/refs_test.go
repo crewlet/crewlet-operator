@@ -290,30 +290,6 @@ func TestCompanyRefusesWhatItCannotRender(t *testing.T) {
 				v1alpha1.ReasonReferenceNotAllowed}},
 		},
 		{
-			name:   "admob routes held acts to a seat that does not exist",
-			mutate: func(in *Input) { withAdMob(in, "monetization") },
-			want: []refusal{{KindIntegration, caseAdMob, "spec.admob.approverRefs[0].name",
-				v1alpha1.ReasonRefNotFound}},
-		},
-		{
-			name:   "admob routes held acts to an agent",
-			mutate: func(in *Input) { withAdMob(in, seatJane, seatAna) },
-			want: []refusal{{KindIntegration, caseAdMob, "spec.admob.approverRefs[1].name",
-				v1alpha1.ReasonAgentSeat}},
-		},
-		{
-			name:   "adsense routes held acts to a seat that does not exist",
-			mutate: func(in *Input) { withAdSense(in, "monetization") },
-			want: []refusal{{KindIntegration, caseAdSense, "spec.adsense.approverRefs[0].name",
-				v1alpha1.ReasonRefNotFound}},
-		},
-		{
-			name:   "adsense routes held acts to an agent",
-			mutate: func(in *Input) { withAdSense(in, seatJane, seatAna) },
-			want: []refusal{{KindIntegration, caseAdSense, "spec.adsense.approverRefs[1].name",
-				v1alpha1.ReasonAgentSeat}},
-		},
-		{
 			name:   "google play routes held acts to a seat that does not exist",
 			mutate: func(in *Input) { withGooglePlay(in, "growth") },
 			want: []refusal{{KindIntegration, caseGooglePlay, "spec.googlePlay.approverRefs[0].name",

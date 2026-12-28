@@ -192,12 +192,6 @@ var credentialPositions = []credentialPosition{
 	{Tier: tierCompany, Path: "integrations.google_cloud.sign_in_client.client_secret", Sources: []credentialSource{
 		{Field: "Integration.spec.googleCloud.signInClient.clientSecretRef", Reference: oneKey},
 	}},
-	{Tier: tierCompany, Path: "integrations.admob.oauth.client_secret", Sources: []credentialSource{
-		{Field: "Integration.spec.admob.oauth.clientSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.adsense.oauth.client_secret", Sources: []credentialSource{
-		{Field: "Integration.spec.adsense.oauth.clientSecretRef", Reference: oneKey},
-	}},
 	{Tier: tierCompany, Path: "integrations.google_play.oauth.client_secret", Sources: []credentialSource{
 		{Field: "Integration.spec.googlePlay.oauth.clientSecretRef", Reference: oneKey},
 	}},
