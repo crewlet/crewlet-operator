@@ -237,55 +237,6 @@ The app's request URL is in the Seat's status,
 `Integration` and a public address; it does not depend on the credentials,
 so it can go into the app's manifest before the app exists.
 
-### An agent's GitHub App
-
-```bash
-kubectl create secret generic lead-github-app -n acme \
-  --from-file=privateKey=lead.private-key.pem --from-literal=webhookSecret=...
-```
-
-```yaml
-spec:                       # Seat lead
-  integrations:
-    github:
-      enabled: true
-      permissions: {contents: Read, issues: Write, pullRequests: Write}
-      repos: [acme/widgets]
-      app:
-        id: 1234567
-        slug: acme-lead
-        installationID: 89012345
-        credentialsSecretRef: {name: lead-github-app}   # keys privateKey, webhookSecret
-```
-
-The webhook URL for the app is `status.integrations.github.webhookURL`.
-
-`permissions` are the app's permissions in GitHub's terms, each `Read` or
-`Write`, and a permission left out is No access; the engine narrows every
-installation token it issues for the seat to them and to `repos`. A seat that
-has to change CI holds `workflows: Write` beside `contents: Write`. GitHub
-refuses any push whose commits touch `.github/workflows` without that
-permission, and the same grant lets the seat's branches run a workflow it
-rewrote with the secrets the repository hands its runs, so it is off unless
-set. An app registered before the seat was given a permission gains it only
-once an owner of the organization accepts the app's new permissions at
-GitHub; until then the engine reports the seat's access as short of what its
-Seat asks ([An agent's access](integrations.md#an-agents-access)).
-
-### The company's GitHub organization
-
-```yaml
-apiVersion: crewlet.ai/v1alpha1
-kind: Integration
-metadata:
-  name: github
-spec:
-  companyRef: {name: acme}
-  github:
-    webhookSecretRef: {name: acme-github, key: webhookSecret}
-    tokenSecretRef: {name: acme-github, key: orgToken}
-```
-
 ### The other integrations
 
 Jira's and Confluence's administrator tokens and webhook secrets, Google Cloud's
@@ -308,10 +259,10 @@ Under an `Integration` of Google Cloud or an Atlassian organization, the engine
 creates the account of each agent seat that is on the vendor and mints its
 credential itself, into its own secret store, under a name it gives it for the
 seat. No Secret holds that value, and the engine hands it to the vendor's tool
-server itself, so the Seat names none of that vendor's. The credentials an
-integration's own CLIs read in the box (GitHub's app token) are not named: the
-engine puts them in an agent's box itself while the seat is on, and a
-provisioned line under the same name is ignored for it and reported as an
+server itself, so the Seat names none of that vendor's. The credentials a
+[module](integrations.md#modules) gives an agent's box, such as a git host's
+token, are not named: the engine puts them there itself while the seat is on,
+and a provisioned line under the same name is ignored for it and reported as an
 advisory ([An agent's own integration
 credentials](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#an-agents-own-integration-credentials)).
 A seat's executor runs, which get no tool server's environment, name any other

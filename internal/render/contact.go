@@ -17,26 +17,16 @@ import (
 // person by.
 
 // contactAccount is one field of a Seat's spec.contact: the account it
-// names, the key of Crewlet's role contact it is written under, and whether
-// Crewlet compares it without case.
+// names, the key of Crewlet's role contact it is written under.
 type contactAccount struct {
 	field, key string
-	// fold is set where Crewlet lowercases the value before it routes on it
-	// or compares it with another seat's: the accounts of a platform that
-	// compares them without case. Every other value Crewlet takes exactly
-	// as written, trimmed, so two that differ in case are two accounts.
-	fold  bool
-	value func(*v1alpha1.SeatContact) string
+	value      func(*v1alpha1.SeatContact) string
 }
 
 // claim is the account as Crewlet compares two seats' claims of it, or ""
 // for none.
 func (a contactAccount) claim(c *v1alpha1.SeatContact) string {
-	v := strings.TrimSpace(a.value(c))
-	if a.fold {
-		v = strings.ToLower(v)
-	}
-	return v
+	return strings.TrimSpace(a.value(c))
 }
 
 // contactAtlassian is the field of the Atlassian account, which atlassianAccounts
@@ -60,7 +50,6 @@ var contactAccounts = []contactAccount{
 	{field: contactAtlassian, key: "atlassian_account_id", value: func(c *v1alpha1.SeatContact) string {
 		return c.AtlassianAccount
 	}},
-	{field: "githubLogin", key: "github_login", fold: true, value: func(c *v1alpha1.SeatContact) string { return c.GitHubLogin }},
 }
 
 // contact is Crewlet's role contact for c, keyed as contactAccounts says and

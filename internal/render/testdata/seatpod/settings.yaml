@@ -35,7 +35,6 @@ store:
   max_open_conns: 16
   objects:
     backend: nats
-    nats_max_bytes: 4294967296
   path: /var/lib/crewlet/store/crewlet.db
   scratch: true
 stream:

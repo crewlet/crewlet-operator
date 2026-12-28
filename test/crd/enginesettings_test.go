@@ -46,6 +46,11 @@ func TestEngineClassSettings(t *testing.T) {
 		},
 		{
 			name:   "one that takes a procedure is refused",
+			mutate: settings("coordination.lease_ttl_seconds", `60`),
+			want:   `spec.engine.settings[0].name: Unsupported value: "coordination.lease_ttl_seconds"`,
+		},
+		{
+			name:   "one that a company sets for all of its pods at once is refused",
 			mutate: settings("stream.event_retention_hours", `48`),
 			want:   `spec.engine.settings[0].name: Unsupported value: "stream.event_retention_hours"`,
 		},

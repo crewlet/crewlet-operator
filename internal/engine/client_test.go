@@ -42,6 +42,9 @@ const (
 	// data pod, and its value.
 	poolLabel = "crewlet.ai/pool"
 	dataPool  = "data"
+
+	// atlassian is a tool with several surfaces.
+	atlassian = "atlassian"
 )
 
 // rolesOneLLM is the path of the second seat's llm, as segments.
@@ -1319,7 +1322,7 @@ func TestIntegrationsGroupsSurfacesUnderTheirTool(t *testing.T) {
 		t.Fatalf("Integrations() = %+v, want two tools", got)
 	}
 	suite, slack := got[0], got[1]
-	if suite.Key != "atlassian" || suite.State != engine.IntegrationAttention || suite.Surface != "jira" ||
+	if suite.Key != atlassian || suite.State != engine.IntegrationAttention || suite.Surface != "jira" ||
 		suite.Reason == "" {
 		t.Errorf("atlassian = %+v", suite)
 	}
@@ -1328,7 +1331,7 @@ func TestIntegrationsGroupsSurfacesUnderTheirTool(t *testing.T) {
 	for _, s := range suite.Surfaces {
 		keys = append(keys, s.Key)
 	}
-	if !slices.Equal(keys, []string{"atlassian", "jira"}) {
+	if !slices.Equal(keys, []string{atlassian, "jira"}) {
 		t.Fatalf("atlassian surfaces = %v, want the organization, then jira", keys)
 	}
 	org, jira := suite.Surfaces[0], suite.Surfaces[1]

@@ -1662,6 +1662,14 @@ func TestIntegrationVendorsAreImmutable(t *testing.T) {
 			mutate: func(i *v1.Integration) { i.Spec.Jira.WebhookName = companyName },
 		},
 		{
+			name: "Jira cannot become Slack",
+			mutate: func(i *v1.Integration) {
+				i.Spec.Jira = v1.JiraIntegration{}
+				i.Spec.Slack = &v1.SlackIntegration{}
+			},
+			want: msgVendorFrozen,
+		},
+		{
 			name: "Jira cannot become Apple Ads",
 			mutate: func(i *v1.Integration) {
 				i.Spec.Jira = v1.JiraIntegration{}

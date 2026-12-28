@@ -680,6 +680,7 @@ func llmEntry(s *v1alpha1.LLMProviderSettings, stateDir string) llmProviderDoc {
 		MaxConcurrent:  s.MaxConcurrent,
 		Effort:         s.Effort,
 		Workflows:      s.Workflows != nil && *s.Workflows,
+		AutoMode:       s.AutoMode != nil && *s.AutoMode,
 	}
 	if s.WebTools == v1alpha1.HarnessWebToolsDenied {
 		doc.Overrides = &llmOverridesDoc{WebTools: harnessWebTools(s.WebTools)}
@@ -878,7 +879,6 @@ func (r *renderer) integrations() integrationsDoc {
 // block each is.
 const (
 	VendorSlack      = "slack"
-	VendorGitHub     = "github"
 	VendorJira       = "jira"
 	VendorConfluence = "confluence"
 	// VendorGoogleCloud is spelled with an underscore, as Crewlet's
@@ -940,10 +940,8 @@ func Vendor(in *v1alpha1.Integration) string {
 		return VendorSearchConsole
 	case spec.GooglePlay != nil:
 		return VendorGooglePlay
-	case spec.Atlassian.OrgID != "":
-		return VendorAtlassian
 	}
-	return VendorGitHub
+	return VendorAtlassian
 }
 
 // integration renders one Integration's block into doc.
@@ -957,21 +955,6 @@ func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 	switch Vendor(in) {
 	case VendorSlack:
 		doc.Slack = &slackDoc{}
-	case VendorGitHub:
-		g := &spec.GitHub
-		doc.GitHub = &githubDoc{
-			Enabled:       true,
-			URL:           g.URL,
-			WebhookSecret: ref(g.WebhookSecretRef),
-			Token:         ref(g.TokenSecretRef),
-		}
-		if p := g.Provisioning; p.Org != "" || len(p.Repos) > 0 || p.OrgWebhook != "" {
-			doc.GitHub.Provisioning = &githubProvisioningDoc{
-				Org:        p.Org,
-				Repos:      p.Repos,
-				OrgWebhook: containerWebhookMode(p.OrgWebhook),
-			}
-		}
 	case VendorJira:
 		j := &spec.Jira
 		doc.Jira = &jiraDoc{

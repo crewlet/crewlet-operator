@@ -42,8 +42,7 @@ spec:
     schema:
       openAPIV3Schema:
         description: |-
-          Integration connects a company to a vendor (Slack, GitHub,
-          Jira, Confluence, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
+          Integration connects a company to a vendor (Slack, Jira, Confluence, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
           vendor's webhooks, and, where the engine creates the seats' accounts,
           signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
           as its own Slack app, are on the Seat.
@@ -659,112 +658,6 @@ spec:
                 x-kubernetes-validations:
                 - message: 'url and cloudID are two ways to name one site: give one'
                   rule: '!(has(self.url) && has(self.cloudID))'
-              github:
-                description: github connects GitHub.
-                properties:
-                  provisioning:
-                    description: |-
-                      provisioning is where the webhooks are registered. It requires
-                      tokenSecretRef, without which the engine registers nothing.
-                    minProperties: 1
-                    properties:
-                      org:
-                        description: |-
-                          org is the GitHub organization holding the repositories. Crewlet's
-                          `org`.
-                        maxLength: 39
-                        minLength: 1
-                        pattern: ^[A-Za-z0-9-]+$
-                        type: string
-                      orgWebhook:
-                        description: |-
-                          orgWebhook is whether one organization hook replaces the
-                          per-repository ones. Unset is Auto. Crewlet's `org_webhook`.
-                        enum:
-                        - Auto
-                        - Require
-                        - Never
-                        type: string
-                      repos:
-                        description: |-
-                          repos are repositories, as owner/name, to register a webhook on one by
-                          one. Crewlet's `repos`.
-                        items:
-                          maxLength: 201
-                          pattern: ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$
-                          type: string
-                        maxItems: 128
-                        type: array
-                        x-kubernetes-list-type: set
-                    type: object
-                  tokenSecretRef:
-                    description: |-
-                      tokenSecretRef is the Secret key holding an organization token with
-                      the admin:org_hook scope, which the engine registers the company's
-                      webhooks with. Unset registers none. Crewlet's `token`, a credential
-                      position.
-                    properties:
-                      key:
-                        description: key is the key within the Secret's data.
-                        maxLength: 253
-                        minLength: 1
-                        pattern: ^[-._a-zA-Z0-9]+$
-                        type: string
-                      name:
-                        description: name is the metadata.name of the Secret.
-                        maxLength: 253
-                        minLength: 1
-                        type: string
-                    required:
-                    - key
-                    - name
-                    type: object
-                  url:
-                    description: |-
-                      url is the base URL of a GitHub Enterprise Server, such as
-                      https://github.example.com. Unset is github.com. Crewlet's `url`.
-                    maxLength: 2048
-                    minLength: 1
-                    type: string
-                    x-kubernetes-validations:
-                    - message: url must be an absolute URL starting with https://
-                      rule: isURL(self) && self.startsWith('https://')
-                    - message: 'url may not hold a user name or password: a credential
-                        is named through a Secret, never written into an address'
-                      rule: '!self.matches(''^[^:/?#]+://[^/?#]*@'')'
-                    - message: 'url may not hold a ${NAME} reference: the operator
-                        refuses every one it did not write, since in many fields the
-                        engine resolves one from its own secret store and environment,
-                        which hold credentials that are not this object''s to name'
-                      rule: '!self.matches(''[$][{][A-Za-z_][A-Za-z0-9_]*[}]'')'
-                  webhookSecretRef:
-                    description: |-
-                      webhookSecretRef is the Secret key holding the secret that verifies
-                      webhooks delivered to the company-wide route. Crewlet's
-                      `webhook_secret`, a credential position.
-                    properties:
-                      key:
-                        description: key is the key within the Secret's data.
-                        maxLength: 253
-                        minLength: 1
-                        pattern: ^[-._a-zA-Z0-9]+$
-                        type: string
-                      name:
-                        description: name is the metadata.name of the Secret.
-                        maxLength: 253
-                        minLength: 1
-                        type: string
-                    required:
-                    - key
-                    - name
-                    type: object
-                required:
-                - webhookSecretRef
-                type: object
-                x-kubernetes-validations:
-                - message: 'provisioning needs tokenSecretRef: without an organization
-                    token the engine registers no webhooks'
-                  rule: '!has(self.provisioning) || has(self.tokenSecretRef)'
               googleAds:
                 description: |-
                   googleAds connects a company's Google Ads accounts. An empty block,
@@ -1920,22 +1813,21 @@ spec:
             - companyRef
             type: object
             x-kubernetes-validations:
-            - message: exactly one member (slack, github, jira, confluence, googleCloud,
-                googleAnalytics, googleAds, searchConsole, googlePlay, admob, adsense,
-                appleAds, metaAds, atlassian or module) must be set
-              rule: '[has(self.slack), has(self.github), has(self.jira), has(self.confluence),
-                has(self.googleCloud), has(self.googleAnalytics), has(self.googleAds),
-                has(self.searchConsole), has(self.googlePlay), has(self.admob), has(self.adsense),
-                has(self.appleAds), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x,
+            - message: exactly one member (slack, jira, confluence, googleCloud, googleAnalytics,
+                googleAds, searchConsole, googlePlay, admob, adsense, appleAds, metaAds,
+                atlassian or module) must be set
+              rule: '[has(self.slack), has(self.jira), has(self.confluence), has(self.googleCloud),
+                has(self.googleAnalytics), has(self.googleAds), has(self.searchConsole),
+                has(self.googlePlay), has(self.admob), has(self.adsense), has(self.appleAds),
+                has(self.metaAds), has(self.atlassian), has(self.module)].filter(x,
                 x).size() == 1'
             - message: an Integration's vendor cannot change; create another Integration
-              rule: has(self.slack) == has(oldSelf.slack) && has(self.github) == has(oldSelf.github)
-                && has(self.jira) == has(oldSelf.jira) && has(self.confluence) ==
-                has(oldSelf.confluence) && has(self.googleCloud) == has(oldSelf.googleCloud)
-                && has(self.googleAnalytics) == has(oldSelf.googleAnalytics) && has(self.googleAds)
-                == has(oldSelf.googleAds) && has(self.searchConsole) == has(oldSelf.searchConsole)
-                && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob)
-                == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense)
+              rule: has(self.slack) == has(oldSelf.slack) && has(self.jira) == has(oldSelf.jira)
+                && has(self.confluence) == has(oldSelf.confluence) && has(self.googleCloud)
+                == has(oldSelf.googleCloud) && has(self.googleAnalytics) == has(oldSelf.googleAnalytics)
+                && has(self.googleAds) == has(oldSelf.googleAds) && has(self.searchConsole)
+                == has(oldSelf.searchConsole) && has(self.googlePlay) == has(oldSelf.googlePlay)
+                && has(self.admob) == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense)
                 && has(self.appleAds) == has(oldSelf.appleAds) && has(self.metaAds)
                 == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian)
                 && has(self.module) == has(oldSelf.module)
@@ -2018,12 +1910,11 @@ spec:
                 description: |-
                   webhookURL is the company-wide URL the vendor delivers webhooks to,
                   when the company is exposed and the vendor has one:
-                  <publicBaseURL>/webhooks/<vendor> for GitHub, Jira and
-                  Confluence (a Data Center instance's; Confluence Cloud delivers to
+                  <publicBaseURL>/webhooks/<vendor> for Jira and Confluence (a Data Center instance's; Confluence Cloud delivers to
                   <webhookURL>/<event>, a hook the engine registers per event).
                   Slack, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,
-                  AdMob, AdSense, Apple Ads, Meta Ads and Atlassian have none; Slack's and
-                  GitHub's per-seat URLs are in each Seat's status.
+                  AdMob, AdSense, Apple Ads, Meta Ads and Atlassian have none; Slack's
+                  per-seat URLs are in each Seat's status.
                   For a module it is <publicBaseURL>/webhooks/<connection>, where the app
                   delivers if the module takes events at all; one that gives each agent an
                   address of its own takes them at <webhookURL>/<handle>.

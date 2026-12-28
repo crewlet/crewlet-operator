@@ -117,10 +117,6 @@ has a field that fills it with a reference.
 | `roles[].sandbox.setup[].env.*` | `Seat.spec.sandbox.setup[].env[].valueFrom.secretKeyRef` | one `SecretKeyReference` per variable |
 | `roles[].integrations.slack.bot_token` | `Seat.spec.integrations.slack.credentialsSecretRef` | `SecretReference`, key `botToken` (`SlackBotTokenKey`) |
 | `roles[].integrations.slack.signing_secret` | `Seat.spec.integrations.slack.credentialsSecretRef` | `SecretReference`, key `signingSecret` (`SlackSigningSecretKey`) |
-| `roles[].integrations.github.private_key` | `Seat.spec.integrations.github.app.credentialsSecretRef` | `SecretReference`, key `privateKey` (`GitHubAppPrivateKeyKey`) |
-| `roles[].integrations.github.webhook_secret` | `Seat.spec.integrations.github.app.credentialsSecretRef` | `SecretReference`, key `webhookSecret` (`GitHubAppWebhookSecretKey`) |
-| `integrations.github.webhook_secret` | `Integration.spec.github.webhookSecretRef` | `SecretKeyReference` |
-| `integrations.github.token` | `Integration.spec.github.tokenSecretRef` | `SecretKeyReference` |
 | `integrations.jira.token` | `Integration.spec.jira.tokenSecretRef` | `SecretKeyReference` |
 | `integrations.jira.webhook_secret` | `Integration.spec.jira.webhookSecretRef` | `SecretKeyReference` |
 | `integrations.confluence.token` | `Integration.spec.confluence.tokenSecretRef` | `SecretKeyReference` |
@@ -198,11 +194,11 @@ seat on a vendor the engine provisions names no credential of that vendor, in
 `spec.mcp` or in `spec.integrations`, and Crewlet refuses one there: the refusal
 comes from the engine's dry run, `Invalid` on the Seat.
 
-A seat's executor runs get no tool server's environment. The credentials an
-integration's own CLIs read in the box (GitHub's app token) are not named: the
-engine puts them in an agent's box itself while the seat is on, and a
-provisioned line under the same name is ignored for it and reported as an
-advisory ([An agent's own integration
+A seat's executor runs get no tool server's environment. The credentials a
+[module](../guides/integrations.md#modules) gives an agent's box, such as a git
+host's token, are not named: the engine puts them there itself while the seat is
+on, and a provisioned line under the same name is ignored for it and reported as
+an advisory ([An agent's own integration
 credentials](https://github.com/crewlet/crewlet/blob/main/docs/concepts/code-sandbox.md#an-agents-own-integration-credentials)).
 Any other value they need, such as the Atlassian token a CLI in the box reads,
 is named in the seat's `spec.sandbox.env` as **provisioned**, by the vendor and
@@ -227,11 +223,11 @@ the reference all the same, its executor runs start without it, and the Seat
 reports `ResolvedRefs=False` with reason `NoProvisioner` (which holds nothing
 else back).
 
-At Slack, GitHub, and Jira or Confluence without an Atlassian organization, the
-engine creates no account, and every seat's credential is a Secret its Seat
-references, in `spec.integrations` or `spec.mcp`. That Secret key is the seat's
-alone: Crewlet refuses a variable another seat or a company block names too,
-which is how one seat's credential could reach another's account.
+At Slack, and Jira or Confluence without an Atlassian organization, the engine
+creates no account, and every seat's credential is a Secret its Seat references,
+in `spec.integrations` or `spec.mcp`. That Secret key is the seat's alone:
+Crewlet refuses a variable another seat or a company block names too, which is
+how one seat's credential could reach another's account.
 [Integrations](../guides/integrations.md) says, vendor by vendor, where a seat's
 credential goes.
 

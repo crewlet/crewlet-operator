@@ -519,7 +519,7 @@ func engineCases(t *testing.T) []engineCase {
 					Name: headerLower, ValueFrom: v1alpha1.SecretValueSource{SecretKeyRef: v1alpha1.SecretKeyReference{Name: "platform-linear", Key: headerLower}},
 				}}}}
 			},
-			refused: "Seat/ana spec.mcp[0].env[0].name",
+			refused: "Seat/ana spec.mcp[1].env[0].name",
 			write: func(t *testing.T, doc map[string]any) {
 				t.Helper()
 				platform := unitHolding(t, doc, seatAna)
@@ -533,10 +533,10 @@ func engineCases(t *testing.T) []engineCase {
 			name: "a seat's value for a Stdio server named outside a variable's grammar", site: site{fnValueNames, EngineRefuses, v1alpha1.ReasonConflict},
 			input: caseSecretPositions,
 			mutate: func(in *Input) {
-				linear := &seat(in, optionalSeat).Spec.MCP[0]
+				linear := &seat(in, optionalSeat).Spec.MCP[1]
 				linear.Env = append(linear.Env, v1alpha1.MCPCredentialValue{Name: "linear-team", Value: new("ENG")})
 			},
-			refused: "Seat/coder spec.mcp[0].env[1].name",
+			refused: "Seat/coder spec.mcp[1].env[1].name",
 			write: func(t *testing.T, doc map[string]any) {
 				t.Helper()
 				role(t, doc, optionalSeat)["mcp_env"] = map[string]any{sampleLinear: map[string]any{"linear-team": "ENG"}}

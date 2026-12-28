@@ -161,6 +161,15 @@ spec:
                     as Crewlet reads a key under no other mode'
                   rule: has(self.apiKeySecretRef) == (has(self.mode) && self.mode
                     == 'APIKey')
+              autoMode:
+                description: |-
+                  autoMode has the seats' executor runs on the provider work in the
+                  harness's own auto mode: a model of its vendor's reads the conversation
+                  before a step that reaches past the run's checkout, and refuses one that
+                  nobody asked for or allowed. Unset or false takes every step unasked, the
+                  run's box being what bounds it. Crewlet turns on ClaudeCode's and refuses
+                  the setting on every other harness. Crewlet's `auto_mode`.
+                type: boolean
               companyRef:
                 description: companyRef names the Company this provider belongs to.
                   Immutable.
@@ -452,6 +461,10 @@ spec:
                 harness'
               rule: '!has(self.workflows) || !self.workflows || self.harness in [''ClaudeCode'',
                 ''Copilot'']'
+            - fieldPath: .autoMode
+              message: 'autoMode takes a harness whose auto mode Crewlet turns on:
+                ClaudeCode. Crewlet refuses the setting on every other harness'
+              rule: '!has(self.autoMode) || !self.autoMode || self.harness in [''ClaudeCode'']'
             - fieldPath: .webTools
               message: 'webTools Denied takes a harness Crewlet can run with the web
                 off: ClaudeCode, Codex, OpenCode, Copilot, KimiCode, Pi or AntigravityCLI.

@@ -1,13 +1,6 @@
 chat:
   typing_status: addressed
 integrations:
-  github:
-    enabled: true
-    provisioning:
-      org: nimbus-hq
-      org_webhook: auto
-    token: ${K8S_NIMBUS_GITHUB_ORG_TOKEN_O4ARELY4DZXZ}
-    webhook_secret: ${K8S_NIMBUS_GITHUB_WEBHOOK_SECRET_H2I5AHRDL2VE}
   slack: {}
 knowledge:
   backend: doclet
@@ -64,7 +57,6 @@ providers:
 roles:
 - availability: CET business hours
   contact:
-    github_login: jane-founder
     slack_user_id: U0FOUNDER
   goal: Own Nimbus's direction and make the final call on what ships.
   handle: jane
@@ -97,21 +89,6 @@ units:
       goal: Keep CI green and deploys boring.
       handle: ana
       integrations:
-        github:
-          app_id: 1234567
-          app_slug: nimbus-ana
-          enabled: true
-          installation_id: 89012345
-          permissions:
-            actions: read
-            checks: read
-            contents: read
-            issues: write
-            pull_requests: write
-          private_key: ${K8S_ANA_GITHUB_APP_PRIVATE_KEY_JSUSQ7FYDCSN}
-          repos:
-          - nimbus-hq/nimbuscore
-          webhook_secret: ${K8S_ANA_GITHUB_APP_WEBHOOK_SECRET_DE4RFGLQA4OW}
         slack:
           bot_token: ${K8S_ANA_SLACK_BOT_TOKEN_HGFIPUYDX4KF}
           enabled: true
@@ -123,6 +100,8 @@ units:
         review:
         - platform-claude
       mcp_env:
+        github:
+          Authorization: ${K8S_ANA_GITHUB_AUTHORIZATION_TWHVOQBEQ7JM}
         linear:
           Authorization: ${K8S_ANA_LINEAR_AUTHORIZATION_Q4I32AL6KNJQ}
       name: Ana
