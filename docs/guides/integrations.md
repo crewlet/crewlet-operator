@@ -29,12 +29,13 @@ people talk there, a person on the dashboard as their seat
 ([Chatlet](https://github.com/crewlet/crewlet/blob/main/docs/concepts/chatlet.md)).
 Connecting Slack moves the company onto Slack's chat. The
 Company's `spec.chat` names the backend instead of leaving the engine to
-derive it (`None` turns chat off), and sets the policy of Chatlet under
-`chatlet`, beside `Chatlet` or no backend at all: how long a message is
-kept (`messageRetentionDays`, 365 by default, `0` for ever), whether a room
-is private unless its creator says otherwise (`defaultChannelPrivate`), and
-when a seat shows it is working (`typingStatus`). The engine's dry run
-refuses, on the Company, `Chatlet` beside a Slack Integration,
+derive it (`None` turns chat off), and says for either chat when a seat shows
+that it is working (`typingStatus`, `Always` by default) and in what words
+(`statusPhrases`). It sets the policy of Chatlet under `chatlet`, beside
+`Chatlet` or no backend at all: how long a message is kept
+(`messageRetentionDays`, 365 by default, `0` for ever) and whether a room is
+private unless its creator says otherwise (`defaultChannelPrivate`). The
+engine's dry run refuses, on the Company, `Chatlet` beside a Slack Integration,
 `Vendor` without one, and a `chatlet` block on a company whose chat is a
 vendor's, which nothing would read.
 

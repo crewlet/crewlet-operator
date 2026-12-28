@@ -14,8 +14,7 @@ metadata:
 spec:
   companyRef:
     name: nimbus
-  slack:
-    typingStatus: Addressed
+  slack: {}
 ---
 apiVersion: crewlet.ai/v1alpha1
 kind: Integration

@@ -11,10 +11,10 @@ spec:
   companyName: Talky
   chat:
     backend: Chatlet
+    typingStatus: Addressed
     chatlet:
       messageRetentionDays: 90
       defaultChannelPrivate: true
-      typingStatus: Addressed
 ---
 apiVersion: crewlet.ai/v1alpha1
 kind: Unit

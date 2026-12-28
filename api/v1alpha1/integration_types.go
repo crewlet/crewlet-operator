@@ -5,70 +5,12 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 )
 
-// WorkingStatus is when a seat shows that it is working on a chat message. It
-// maps onto Crewlet's typing_status (Always is `always`, Addressed is
-// `addressed`).
-// +kubebuilder:validation:Enum=Always;Addressed
-type WorkingStatus string
-
-// The working-status modes.
-const (
-	// WorkingStatusAlways shows it on every turn a chat message started.
-	WorkingStatusAlways WorkingStatus = "Always"
-	// WorkingStatusAddressed shows it only when a person is plausibly
-	// waiting on the seat: a direct message, a mention of it by name, and
-	// on Slack a thread it is in because it was named there,
-	// on Chatlet a reply in a thread it started or a person's message in a
-	// unit's room that reached nobody else and so falls to it as the unit's
-	// lead. Never a message it reached through a room-wide address, or only
-	// by having spoken in the thread before.
-	WorkingStatusAddressed WorkingStatus = "Addressed"
-)
-
-// StatusPhrases replaces the words a seat's working indicator shows. Each line
-// completes the sentence "<seat> is …", and one line is picked per phase.
-// Each list maps onto the same-named list of Crewlet's status_phrases.
-// +kubebuilder:validation:MinProperties=1
-type StatusPhrases struct {
-	// execute is shown while the seat works.
-	// +optional
-	// +listType=atomic
-	// +kubebuilder:validation:MaxItems=32
-	// +kubebuilder:validation:items:MinLength=1
-	// +kubebuilder:validation:items:MaxLength=256
-	Execute []string `json:"execute,omitempty"`
-
-	// review is shown while the reviewer judges the seat's work.
-	// +optional
-	// +listType=atomic
-	// +kubebuilder:validation:MaxItems=32
-	// +kubebuilder:validation:items:MinLength=1
-	// +kubebuilder:validation:items:MaxLength=256
-	Review []string `json:"review,omitempty"`
-
-	// default is shown in any phase without lines of its own.
-	// +optional
-	// +listType=atomic
-	// +kubebuilder:validation:MaxItems=32
-	// +kubebuilder:validation:items:MinLength=1
-	// +kubebuilder:validation:items:MaxLength=256
-	Default []string `json:"default,omitempty"`
-}
-
 // SlackIntegration turns Slack on for a company. It maps onto Crewlet's
 // integrations.slack. Slack has no company-wide credential: every agent seat
 // that speaks on Slack has its own app, in its Seat's spec.integrations.slack.
-type SlackIntegration struct {
-	// typingStatus is when a seat shows that it is working. Unset takes
-	// Crewlet's default, Always. Crewlet's `typing_status`.
-	// +optional
-	TypingStatus WorkingStatus `json:"typingStatus,omitempty"`
-
-	// statusPhrases replaces the words the working indicator shows.
-	// Crewlet's `status_phrases`.
-	// +optional
-	StatusPhrases StatusPhrases `json:"statusPhrases,omitzero"`
-}
+// It has no setting of its own: when a seat shows that it is working, and in
+// what words, is the Company's spec.chat.
+type SlackIntegration struct{}
 
 // ContainerWebhookMode is how webhooks are registered at GitHub: once on the
 // organization, or once per repository. It maps onto Crewlet's org_webhook

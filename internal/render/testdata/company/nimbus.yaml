@@ -1,3 +1,5 @@
+chat:
+  typing_status: addressed
 integrations:
   github:
     enabled: true
@@ -14,8 +16,7 @@ integrations:
       group_webhook: auto
     signing_secret: ${K8S_NIMBUS_GITLAB_SIGNING_SECRET_XPR7PPZHAEFF}
     url: https://gitlab.nimbus.example
-  slack:
-    typing_status: addressed
+  slack: {}
 knowledge:
   backend: doclet
 mcp_servers:
