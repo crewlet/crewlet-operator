@@ -533,41 +533,6 @@ type ConfluenceSeatIntegration struct {
 	Spaces []string `json:"spaces,omitempty"`
 }
 
-// AWSLevel is what a seat's IAM role may do in the company's account. It maps
-// onto Crewlet's level (Read `read`, Operate `operate`, Administer
-// `administer`), least access first; a level attaches its own policy and
-// every lower one. Read describes and lists, with no object, parameter or
-// secret contents; Operate adds starting, stopping, scaling, invoking and S3
-// object reads and writes; Administer adds managing those services whole,
-// which can leave access behind, and granting it needs a fresh sign-in on the
-// dashboard.
-// +kubebuilder:validation:Enum=Read;Operate;Administer
-type AWSLevel string
-
-// The AWS levels.
-const (
-	AWSLevelRead       AWSLevel = "Read"
-	AWSLevelOperate    AWSLevel = "Operate"
-	AWSLevelAdminister AWSLevel = "Administer"
-)
-
-// AWSSeatIntegration is a seat's own IAM role in the company's AWS account. It
-// maps onto Crewlet's role integrations.aws and needs the company's AWS
-// Integration, under which the engine makes the role and attaches its level's
-// policies. The engine issues the seat's session when a run or a tool needs
-// it and never stores it, so no Seat names an AWS credential.
-type AWSSeatIntegration struct {
-	// enabled is whether the seat has its own IAM role. False attaches AWS's
-	// AWSDenyAll policy and detaches its levels; the role and its CloudTrail
-	// history stay. Crewlet's `enabled`.
-	// +required
-	Enabled *bool `json:"enabled,omitempty"`
-
-	// level is what the role may do. Unset is Read. Crewlet's `level`.
-	// +optional
-	Level AWSLevel `json:"level,omitempty"`
-}
-
 // GoogleCloudLevel is what a seat's Google Cloud service account is granted on
 // each of its projects, least access first. It maps onto Crewlet's level
 // (Viewer `viewer`, Operator `operator`, Administer `administer`). Viewer
@@ -1126,10 +1091,6 @@ type SeatIntegrations struct {
 	// confluence is the seat's access on Confluence.
 	// +optional
 	Confluence ConfluenceSeatIntegration `json:"confluence,omitzero"`
-
-	// aws is the seat's own IAM role on AWS.
-	// +optional
-	AWS AWSSeatIntegration `json:"aws,omitzero"`
 
 	// googleCloud is the seat's own service account on Google Cloud.
 	// +optional

@@ -243,84 +243,6 @@ type ConfluenceIntegration struct {
 	WebhookTokenSecretRef SecretKeyReference `json:"webhookTokenSecretRef,omitzero"`
 }
 
-// AWSIntegration connects a company's AWS account, in which the engine gives
-// each agent Seat whose spec.integrations.aws is enabled its own IAM role, at
-// that seat's level, through the provisioner role of one CloudFormation stack
-// the engine renders. The engine signs in through IAM Roles Anywhere with the
-// certificate authority this Integration references, and issues each agent's
-// session when a run or a tool needs it, so no AWS credential is stored. It
-// maps onto Crewlet's integrations.aws. AWS delivers nothing to the engine: the
-// Integration has no webhook.
-type AWSIntegration struct {
-	// slug is the short name every Crewlet name in the account carries, as
-	// crewlet-<slug>: the stack, its roles and its policies. It cannot change
-	// once the stack exists. Crewlet's `provisioning.slug`.
-	// +required
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=20
-	// +kubebuilder:validation:Pattern=`^[a-z0-9]([a-z0-9-]{0,18}[a-z0-9])?$`
-	Slug string `json:"slug,omitempty"`
-
-	// homeRegion is the Region code the stack, its trust anchor and its
-	// profiles live in, such as eu-west-1, where the engine signs in.
-	// Crewlet's `provisioning.home_region`.
-	// +required
-	// +kubebuilder:validation:MinLength=6
-	// +kubebuilder:validation:MaxLength=32
-	// +kubebuilder:validation:Pattern=`^[a-z]{2}(-gov)?-[a-z]+-[0-9]$`
-	HomeRegion string `json:"homeRegion,omitempty"`
-
-	// regions are the Region codes agents may work in; the stack's
-	// permissions boundary refuses them every other Region, global services
-	// aside. Unset is the home Region and us-east-1. A changed list reaches
-	// AWS when the stack is deployed again. Crewlet's `provisioning.regions`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=64
-	// +kubebuilder:validation:items:MinLength=6
-	// +kubebuilder:validation:items:MaxLength=32
-	// +kubebuilder:validation:items:Pattern=`^[a-z]{2}(-gov)?-[a-z]+-[0-9]$`
-	Regions []string `json:"regions,omitempty"`
-
-	// iamRead lets every agent that is on read the account's IAM users,
-	// groups, roles and policies. Unset is false, since it shows the people
-	// in the account. Crewlet's `provisioning.iam_read`.
-	// +optional
-	IAMRead *bool `json:"iamRead,omitempty"`
-
-	// atlasRead adds a read-only role for the atlas to the stack the engine
-	// renders, which the engine signs in as to list what the account runs:
-	// its Regions in use, instances, databases, load balancers, queues,
-	// bucket names and public DNS. Unset is false. Changing it changes the
-	// stack: deploy it again, and set connection to the output it prints,
-	// which holds two more ARNs while this is true. No agent depends on it.
-	// Crewlet's `provisioning.atlas_read`.
-	// +optional
-	AtlasRead *bool `json:"atlasRead,omitempty"`
-
-	// certificateAuthoritySecretRef is the Secret key holding the engine's
-	// certificate authority: its P-256 private key (an EC PRIVATE KEY PEM
-	// block), then its self-signed CA certificate, whose common name matches
-	// crewlet-[a-z0-9-]{1,53}. The stack's trust anchor holds only the
-	// certificate; the key can sign in as the provisioner. Crewlet's
-	// `provisioning.certificate_authority`, a credential position.
-	// +required
-	CertificateAuthoritySecretRef SecretKeyReference `json:"certificateAuthoritySecretRef,omitzero"`
-
-	// connection is the stack's CrewletConnection output, as the stack
-	// prints it: the trust anchor, the provisioner's profile and role, the
-	// agents' profile and the broker role, then the atlas's profile and role
-	// where the stack holds them (atlasRead), joined by commas with no space.
-	// The engine checks that they are one stack's, in one account, with the
-	// trust anchor and profiles in the home Region. Until it is set, no
-	// agent's role is made. Crewlet's `provisioning.connection`.
-	// +optional
-	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=2048
-	// +kubebuilder:validation:Pattern=`^arn:aws[a-z-]*:rolesanywhere:[a-z0-9-]+:[0-9]{12}:trust-anchor/[0-9a-f-]{36},arn:aws[a-z-]*:rolesanywhere:[a-z0-9-]+:[0-9]{12}:profile/[0-9a-f-]{36},arn:aws[a-z-]*:iam::[0-9]{12}:role/crewlet/[a-z0-9-]+/crewlet-[a-z0-9-]+-provisioner,arn:aws[a-z-]*:rolesanywhere:[a-z0-9-]+:[0-9]{12}:profile/[0-9a-f-]{36},arn:aws[a-z-]*:iam::[0-9]{12}:role/crewlet/[a-z0-9-]+/crewlet-[a-z0-9-]+-broker(,arn:aws[a-z-]*:rolesanywhere:[a-z0-9-]+:[0-9]{12}:profile/[0-9a-f-]{36},arn:aws[a-z-]*:iam::[0-9]{12}:role/crewlet/[a-z0-9-]+/crewlet-[a-z0-9-]+-atlas)?$`
-	Connection string `json:"connection,omitempty"`
-}
-
 // GoogleCloudIntegration connects a company's Google Cloud, in which the engine
 // makes one service account for each agent Seat whose
 // spec.integrations.googleCloud is enabled, in the identity project, and grants
@@ -1012,17 +934,17 @@ type AtlassianIntegration struct {
 // most one Integration per vendor (a second is reported as a conflict).
 //
 // The vendor says who creates the seats' accounts there. At Google Cloud and in
-// an Atlassian organization the engine does, and at AWS it makes each seat's
-// IAM role, with the credential the vendor member references; a seat names what
-// is minted for it at Atlassian as provisioned values, and is issued its
-// session or its token at use at AWS and Google Cloud. At Slack, GitHub, Jira and
-// Confluence someone else does, and each seat's credentials come from Secrets its
-// Seat references. A seat of a Google growth product signs in as the identity the
-// Google Cloud Integration makes it, every AdMob or AdSense call goes as the
-// grant a person signs in with, and at Apple Ads and Meta Ads the engine makes
-// every call itself. A module says it of its own app.
-// +kubebuilder:validation:XValidation:rule="[has(self.slack), has(self.github), has(self.jira), has(self.confluence), has(self.aws), has(self.googleCloud), has(self.googleAnalytics), has(self.googleAds), has(self.searchConsole), has(self.googlePlay), has(self.admob), has(self.adsense), has(self.appleAds), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x, x).size() == 1",message="exactly one member (slack, github, jira, confluence, aws, googleCloud, googleAnalytics, googleAds, searchConsole, googlePlay, admob, adsense, appleAds, metaAds, atlassian or module) must be set"
-// +kubebuilder:validation:XValidation:rule="has(self.slack) == has(oldSelf.slack) && has(self.github) == has(oldSelf.github) && has(self.jira) == has(oldSelf.jira) && has(self.confluence) == has(oldSelf.confluence) && has(self.aws) == has(oldSelf.aws) && has(self.googleCloud) == has(oldSelf.googleCloud) && has(self.googleAnalytics) == has(oldSelf.googleAnalytics) && has(self.googleAds) == has(oldSelf.googleAds) && has(self.searchConsole) == has(oldSelf.searchConsole) && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob) == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense) && has(self.appleAds) == has(oldSelf.appleAds) && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module) == has(oldSelf.module)",message="an Integration's vendor cannot change; create another Integration"
+// an Atlassian organization the engine does, with the credential the vendor
+// member references; a seat names what is minted for it at Atlassian as
+// provisioned values, and is issued its token at use at Google Cloud. At Slack,
+// GitHub, Jira and Confluence someone else does, and each seat's credentials
+// come from Secrets its Seat references. A seat of a Google growth product
+// signs in as the identity the Google Cloud Integration makes it, every AdMob
+// or AdSense call goes as the grant a person signs in with, and at Apple Ads
+// and Meta Ads the engine makes every call itself. A module says it of its own
+// app.
+// +kubebuilder:validation:XValidation:rule="[has(self.slack), has(self.github), has(self.jira), has(self.confluence), has(self.googleCloud), has(self.googleAnalytics), has(self.googleAds), has(self.searchConsole), has(self.googlePlay), has(self.admob), has(self.adsense), has(self.appleAds), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x, x).size() == 1",message="exactly one member (slack, github, jira, confluence, googleCloud, googleAnalytics, googleAds, searchConsole, googlePlay, admob, adsense, appleAds, metaAds, atlassian or module) must be set"
+// +kubebuilder:validation:XValidation:rule="has(self.slack) == has(oldSelf.slack) && has(self.github) == has(oldSelf.github) && has(self.jira) == has(oldSelf.jira) && has(self.confluence) == has(oldSelf.confluence) && has(self.googleCloud) == has(oldSelf.googleCloud) && has(self.googleAnalytics) == has(oldSelf.googleAnalytics) && has(self.googleAds) == has(oldSelf.googleAds) && has(self.searchConsole) == has(oldSelf.searchConsole) && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob) == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense) && has(self.appleAds) == has(oldSelf.appleAds) && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module) == has(oldSelf.module)",message="an Integration's vendor cannot change; create another Integration"
 type IntegrationSpec struct {
 	// companyRef names the Company this integration belongs to. Immutable.
 	// +required
@@ -1044,10 +966,6 @@ type IntegrationSpec struct {
 	// confluence connects Confluence.
 	// +optional
 	Confluence ConfluenceIntegration `json:"confluence,omitzero"`
-
-	// aws connects an AWS account.
-	// +optional
-	AWS AWSIntegration `json:"aws,omitzero"`
 
 	// googleCloud connects a company's Google Cloud.
 	// +optional
@@ -1128,7 +1046,7 @@ type IntegrationStatus struct {
 	// <publicBaseURL>/webhooks/<vendor> for GitHub, Jira and
 	// Confluence (a Data Center instance's; Confluence Cloud delivers to
 	// <webhookURL>/<event>, a hook the engine registers per event).
-	// Slack, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,
+	// Slack, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,
 	// AdMob, AdSense, Apple Ads, Meta Ads and Atlassian have none; Slack's and
 	// GitHub's per-seat URLs are in each Seat's status.
 	// For a module it is <publicBaseURL>/webhooks/<connection>, where the app
@@ -1141,7 +1059,7 @@ type IntegrationStatus struct {
 }
 
 // Integration connects a company to a vendor (Slack, GitHub,
-// Jira, Confluence, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
+// Jira, Confluence, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
 // vendor's webhooks, and, where the engine creates the seats' accounts,
 // signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
 // as its own Slack app, are on the Seat.

@@ -55,7 +55,7 @@ const (
 // will not apply.
 const nameUpperCaseURL = "a url with an upper-case scheme is refused"
 
-// The case name, the refusals and the zone the AWS cases repeat.
+// The case name, the refusals and the zone several cases repeat.
 const (
 	// secondVendorRefused names the case that sets another vendor beside
 	// the one a vendor's cases are about.
@@ -65,26 +65,9 @@ const (
 	engineOperate = "operate"
 	// engineOwn is the engine's spelling of an Own identity, which the API
 	// refuses.
-	engineOwn            = "own"
-	nimbusZone           = "nimbus.example"
-	awsSlugRefused       = "spec.aws.slug: Invalid value"
-	awsConnectionRefused = "spec.aws.connection: Invalid value"
-	awsHomeRegion        = "eu-west-1"
+	engineOwn  = "own"
+	nimbusZone = "nimbus.example"
 )
-
-// awsConnection is a CrewletConnection output of the nimbus stack in
-// eu-west-1, as the stack prints it.
-const awsConnection = "arn:aws:rolesanywhere:eu-west-1:123456789012:" +
-	"trust-anchor/0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0," +
-	"arn:aws:rolesanywhere:eu-west-1:123456789012:profile/1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809," +
-	"arn:aws:iam::123456789012:role/crewlet/nimbus/crewlet-nimbus-provisioner," +
-	"arn:aws:rolesanywhere:eu-west-1:123456789012:profile/2b3c4d5e-6f70-8192-a3b4-c5d6e7f8091a," +
-	"arn:aws:iam::123456789012:role/crewlet/nimbus/crewlet-nimbus-broker"
-
-// awsAtlasOutput is what the same stack's output ends with once it holds the
-// atlas's role: its profile and the role.
-const awsAtlasOutput = ",arn:aws:rolesanywhere:eu-west-1:123456789012:profile/3c4d5e6f-7081-92a3-b4c5-d6e7f8091a2b" +
-	",arn:aws:iam::123456789012:role/crewlet/nimbus/crewlet-nimbus-atlas"
 
 // The refusals, the project and the pool the Google Cloud cases repeat.
 const (
@@ -234,13 +217,6 @@ func jiraMember(s *v1.IntegrationSpec) {
 
 func confluenceMember(s *v1.IntegrationSpec) {
 	s.Confluence = v1.ConfluenceIntegration{CloudID: siteCloudID, TokenSecretRef: secretKey("confluence", "token")}
-}
-
-func awsMember(s *v1.IntegrationSpec) {
-	s.AWS = v1.AWSIntegration{
-		Slug: companyName, HomeRegion: awsHomeRegion,
-		CertificateAuthoritySecretRef: secretKey("aws", "certificateAuthority"),
-	}
 }
 
 func googleCloudMember(s *v1.IntegrationSpec) {
@@ -477,96 +453,6 @@ func TestIntegrationVendors(t *testing.T) {
 					name:   "a siteURL naming a variable of the engine is refused",
 					mutate: func(i *v1.Integration) { i.Spec.Confluence.SiteURL = "https://${WIKI_HOST}" },
 					want:   "siteURL" + msgReference,
-				},
-			},
-		},
-		{
-			name: "AWS", member: awsMember,
-			cases: []createCase[*v1.Integration]{
-				{
-					name: "with its Regions, IAM read and the stack's output",
-					mutate: func(i *v1.Integration) {
-						i.Spec.AWS.Regions = []string{awsHomeRegion, "us-east-1", "us-gov-west-1"}
-						i.Spec.AWS.IAMRead = new(true)
-						i.Spec.AWS.Connection = awsConnection
-					},
-				},
-				{
-					name:   "a slug with an upper-case letter is refused",
-					mutate: func(i *v1.Integration) { i.Spec.AWS.Slug = "NimbusHQ" },
-					want:   awsSlugRefused,
-				},
-				{
-					name:   "a slug ending in a hyphen is refused",
-					mutate: func(i *v1.Integration) { i.Spec.AWS.Slug = "nimbus-" },
-					want:   awsSlugRefused,
-				},
-				{
-					name:   "a slug longer than 20 characters is refused",
-					mutate: func(i *v1.Integration) { i.Spec.AWS.Slug = "nimbus-platform-prod1" },
-					want:   "spec.aws.slug: Too long",
-				},
-				{
-					name:   "a home Region that is no Region code is refused",
-					mutate: func(i *v1.Integration) { i.Spec.AWS.HomeRegion = "Ireland" },
-					want:   "spec.aws.homeRegion: Invalid value",
-				},
-				{
-					name:   "a Region listed twice is refused",
-					mutate: func(i *v1.Integration) { i.Spec.AWS.Regions = []string{awsHomeRegion, awsHomeRegion} },
-					want:   "spec.aws.regions[1]: Duplicate value",
-				},
-				{
-					name:   "a Region that is an availability zone is refused",
-					mutate: func(i *v1.Integration) { i.Spec.AWS.Regions = []string{"eu-west-1a"} },
-					want:   "spec.aws.regions[0]: Invalid value",
-				},
-				{
-					name: "with the atlas's role and the output of a stack that holds it",
-					mutate: func(i *v1.Integration) {
-						i.Spec.AWS.AtlasRead = new(true)
-						i.Spec.AWS.Connection = awsConnection + awsAtlasOutput
-					},
-				},
-				{
-					name: "a stack output with the atlas's profile and no role is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.AWS.Connection = awsConnection + awsAtlasOutput[:strings.LastIndex(awsAtlasOutput, ",")]
-					},
-					want: awsConnectionRefused,
-				},
-				{
-					name: "a stack output whose seventh ARN is not the atlas's role is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.AWS.Connection = awsConnection + strings.Replace(awsAtlasOutput, "-atlas", "-broker", 1)
-					},
-					want: awsConnectionRefused,
-				},
-				{
-					name: "no certificate authority is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.AWS.CertificateAuthoritySecretRef = v1.SecretKeyReference{}
-					},
-					want: "spec.aws.certificateAuthoritySecretRef: Required value",
-				},
-				{
-					name: "a stack output of four ARNs is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.AWS.Connection = awsConnection[:strings.LastIndex(awsConnection, ",")]
-					},
-					want: awsConnectionRefused,
-				},
-				{
-					name: "a stack output spaced after its commas is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.AWS.Connection = strings.ReplaceAll(awsConnection, ",", ", ")
-					},
-					want: awsConnectionRefused,
-				},
-				{
-					name:   "a stack output naming a variable of the engine is refused",
-					mutate: func(i *v1.Integration) { i.Spec.AWS.Connection = "${AWS_CONNECTION}" },
-					want:   awsConnectionRefused,
 				},
 			},
 		},
@@ -2028,7 +1914,6 @@ func TestSeatIntegrationAccess(t *testing.T) {
 					Confluence: v1.ConfluenceSeatIntegration{
 						Enabled: on, SpaceRole: spaceRoleID, Spaces: []string{spaceENG, "~ana"},
 					},
-					AWS: v1.AWSSeatIntegration{Enabled: on, Level: v1.AWSLevelAdminister},
 					GoogleCloud: v1.GoogleCloudSeatIntegration{
 						Enabled: on, Level: v1.GoogleCloudLevelAdminister,
 						Projects: []string{googleProject, "example.com:nimbus-legacy"},
@@ -2071,24 +1956,6 @@ func TestSeatIntegrationAccess(t *testing.T) {
 					Confluence: v1.ConfluenceSeatIntegration{Enabled: off},
 				}
 			},
-		},
-		{
-			name: "a seat on AWS at the vendor's least access is accepted",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.AWS = v1.AWSSeatIntegration{Enabled: on}
-			},
-		},
-		{
-			name: "an AWS level in the engine's spelling is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.AWS = v1.AWSSeatIntegration{Enabled: on, Level: engineOperate}
-			},
-			want: `spec.integrations.aws.level: Unsupported value: "operate"`,
-		},
-		{
-			name:   "an AWS block without enabled is refused",
-			mutate: func(s *v1.Seat) { s.Spec.Integrations.AWS = v1.AWSSeatIntegration{Level: v1.AWSLevelRead} },
-			want:   "spec.integrations.aws.enabled: Required value",
 		},
 		{
 			name: "a seat on Google Cloud at its least access is accepted",

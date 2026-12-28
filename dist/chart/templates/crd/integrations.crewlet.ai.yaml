@@ -43,7 +43,7 @@ spec:
       openAPIV3Schema:
         description: |-
           Integration connects a company to a vendor (Slack, GitHub,
-          Jira, Confluence, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
+          Jira, Confluence, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
           vendor's webhooks, and, where the engine creates the seats' accounts,
           signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
           as its own Slack app, are on the Seat.
@@ -507,99 +507,6 @@ spec:
                 required:
                 - apiKeySecretRef
                 - orgID
-                type: object
-              aws:
-                description: aws connects an AWS account.
-                properties:
-                  atlasRead:
-                    description: |-
-                      atlasRead adds a read-only role for the atlas to the stack the engine
-                      renders, which the engine signs in as to list what the account runs:
-                      its Regions in use, instances, databases, load balancers, queues,
-                      bucket names and public DNS. Unset is false. Changing it changes the
-                      stack: deploy it again, and set connection to the output it prints,
-                      which holds two more ARNs while this is true. No agent depends on it.
-                      Crewlet's `provisioning.atlas_read`.
-                    type: boolean
-                  certificateAuthoritySecretRef:
-                    description: |-
-                      certificateAuthoritySecretRef is the Secret key holding the engine's
-                      certificate authority: its P-256 private key (an EC PRIVATE KEY PEM
-                      block), then its self-signed CA certificate, whose common name matches
-                      crewlet-[a-z0-9-]{1,53}. The stack's trust anchor holds only the
-                      certificate; the key can sign in as the provisioner. Crewlet's
-                      `provisioning.certificate_authority`, a credential position.
-                    properties:
-                      key:
-                        description: key is the key within the Secret's data.
-                        maxLength: 253
-                        minLength: 1
-                        pattern: ^[-._a-zA-Z0-9]+$
-                        type: string
-                      name:
-                        description: name is the metadata.name of the Secret.
-                        maxLength: 253
-                        minLength: 1
-                        type: string
-                    required:
-                    - key
-                    - name
-                    type: object
-                  connection:
-                    description: |-
-                      connection is the stack's CrewletConnection output, as the stack
-                      prints it: the trust anchor, the provisioner's profile and role, the
-                      agents' profile and the broker role, then the atlas's profile and role
-                      where the stack holds them (atlasRead), joined by commas with no space.
-                      The engine checks that they are one stack's, in one account, with the
-                      trust anchor and profiles in the home Region. Until it is set, no
-                      agent's role is made. Crewlet's `provisioning.connection`.
-                    maxLength: 2048
-                    minLength: 1
-                    pattern: ^arn:aws[a-z-]*:rolesanywhere:[a-z0-9-]+:[0-9]{12}:trust-anchor/[0-9a-f-]{36},arn:aws[a-z-]*:rolesanywhere:[a-z0-9-]+:[0-9]{12}:profile/[0-9a-f-]{36},arn:aws[a-z-]*:iam::[0-9]{12}:role/crewlet/[a-z0-9-]+/crewlet-[a-z0-9-]+-provisioner,arn:aws[a-z-]*:rolesanywhere:[a-z0-9-]+:[0-9]{12}:profile/[0-9a-f-]{36},arn:aws[a-z-]*:iam::[0-9]{12}:role/crewlet/[a-z0-9-]+/crewlet-[a-z0-9-]+-broker(,arn:aws[a-z-]*:rolesanywhere:[a-z0-9-]+:[0-9]{12}:profile/[0-9a-f-]{36},arn:aws[a-z-]*:iam::[0-9]{12}:role/crewlet/[a-z0-9-]+/crewlet-[a-z0-9-]+-atlas)?$
-                    type: string
-                  homeRegion:
-                    description: |-
-                      homeRegion is the Region code the stack, its trust anchor and its
-                      profiles live in, such as eu-west-1, where the engine signs in.
-                      Crewlet's `provisioning.home_region`.
-                    maxLength: 32
-                    minLength: 6
-                    pattern: ^[a-z]{2}(-gov)?-[a-z]+-[0-9]$
-                    type: string
-                  iamRead:
-                    description: |-
-                      iamRead lets every agent that is on read the account's IAM users,
-                      groups, roles and policies. Unset is false, since it shows the people
-                      in the account. Crewlet's `provisioning.iam_read`.
-                    type: boolean
-                  regions:
-                    description: |-
-                      regions are the Region codes agents may work in; the stack's
-                      permissions boundary refuses them every other Region, global services
-                      aside. Unset is the home Region and us-east-1. A changed list reaches
-                      AWS when the stack is deployed again. Crewlet's `provisioning.regions`.
-                    items:
-                      maxLength: 32
-                      minLength: 6
-                      pattern: ^[a-z]{2}(-gov)?-[a-z]+-[0-9]$
-                      type: string
-                    maxItems: 64
-                    type: array
-                    x-kubernetes-list-type: set
-                  slug:
-                    description: |-
-                      slug is the short name every Crewlet name in the account carries, as
-                      crewlet-<slug>: the stack, its roles and its policies. It cannot change
-                      once the stack exists. Crewlet's `provisioning.slug`.
-                    maxLength: 20
-                    minLength: 1
-                    pattern: ^[a-z0-9]([a-z0-9-]{0,18}[a-z0-9])?$
-                    type: string
-                required:
-                - certificateAuthoritySecretRef
-                - homeRegion
-                - slug
                 type: object
               companyRef:
                 description: companyRef names the Company this integration belongs
@@ -2013,22 +1920,22 @@ spec:
             - companyRef
             type: object
             x-kubernetes-validations:
-            - message: exactly one member (slack, github, jira, confluence, aws, googleCloud,
+            - message: exactly one member (slack, github, jira, confluence, googleCloud,
                 googleAnalytics, googleAds, searchConsole, googlePlay, admob, adsense,
                 appleAds, metaAds, atlassian or module) must be set
               rule: '[has(self.slack), has(self.github), has(self.jira), has(self.confluence),
-                has(self.aws), has(self.googleCloud), has(self.googleAnalytics), has(self.googleAds),
+                has(self.googleCloud), has(self.googleAnalytics), has(self.googleAds),
                 has(self.searchConsole), has(self.googlePlay), has(self.admob), has(self.adsense),
                 has(self.appleAds), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x,
                 x).size() == 1'
             - message: an Integration's vendor cannot change; create another Integration
               rule: has(self.slack) == has(oldSelf.slack) && has(self.github) == has(oldSelf.github)
                 && has(self.jira) == has(oldSelf.jira) && has(self.confluence) ==
-                has(oldSelf.confluence) && has(self.aws) == has(oldSelf.aws) && has(self.googleCloud)
-                == has(oldSelf.googleCloud) && has(self.googleAnalytics) == has(oldSelf.googleAnalytics)
-                && has(self.googleAds) == has(oldSelf.googleAds) && has(self.searchConsole)
-                == has(oldSelf.searchConsole) && has(self.googlePlay) == has(oldSelf.googlePlay)
-                && has(self.admob) == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense)
+                has(oldSelf.confluence) && has(self.googleCloud) == has(oldSelf.googleCloud)
+                && has(self.googleAnalytics) == has(oldSelf.googleAnalytics) && has(self.googleAds)
+                == has(oldSelf.googleAds) && has(self.searchConsole) == has(oldSelf.searchConsole)
+                && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob)
+                == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense)
                 && has(self.appleAds) == has(oldSelf.appleAds) && has(self.metaAds)
                 == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian)
                 && has(self.module) == has(oldSelf.module)
@@ -2114,7 +2021,7 @@ spec:
                   <publicBaseURL>/webhooks/<vendor> for GitHub, Jira and
                   Confluence (a Data Center instance's; Confluence Cloud delivers to
                   <webhookURL>/<event>, a hook the engine registers per event).
-                  Slack, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,
+                  Slack, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,
                   AdMob, AdSense, Apple Ads, Meta Ads and Atlassian have none; Slack's and
                   GitHub's per-seat URLs are in each Seat's status.
                   For a module it is <publicBaseURL>/webhooks/<connection>, where the app

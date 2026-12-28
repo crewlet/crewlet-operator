@@ -126,7 +126,6 @@ has a field that fills it with a reference.
 | `integrations.confluence.token` | `Integration.spec.confluence.tokenSecretRef` | `SecretKeyReference` |
 | `integrations.confluence.webhook_secret` | `Integration.spec.confluence.webhookSecretRef` | `SecretKeyReference` |
 | `integrations.confluence.webhook_token` | `Integration.spec.confluence.webhookTokenSecretRef` | `SecretKeyReference` |
-| `integrations.aws.provisioning.certificate_authority` | `Integration.spec.aws.certificateAuthoritySecretRef` | `SecretKeyReference` |
 | `integrations.google_cloud.provisioning.federation_key` | `Integration.spec.googleCloud.federationKeySecretRef` | `SecretKeyReference` |
 | `integrations.google_cloud.sign_in_client.client_secret` | `Integration.spec.googleCloud.signInClient.clientSecretRef` | `SecretKeyReference` |
 | `integrations.admob.oauth.client_secret` | `Integration.spec.admob.oauth.clientSecretRef` | `SecretKeyReference` |
@@ -186,12 +185,9 @@ and send that to the app.
 An `Integration` of Google Cloud or an Atlassian organization has the engine
 create the account of each agent seat that is on the vendor (its Seat's
 `spec.integrations`), with the administrator credential the Integration
-references, and mint the account's credential itself. At AWS the account is the
-seat's own IAM role, which the engine makes with the certificate authority the
-Integration references; the seat's session is issued whenever a run or a tool
-needs it and never sealed, so there is nothing for a Seat to name. At Google
-Cloud the account is a service account, and the engine seals no credential for
-it: it issues the account's access token at use, for an hour, as
+references, and mint the account's credential itself. At Google Cloud the
+account is a service account, and the engine seals no credential for it: it
+issues the account's access token at use, for an hour, as
 `GOOGLE_CLOUD_ACCESS_TOKEN_<HANDLE>`, and writes it into the seat's box as a
 file the Google Cloud CLI reads, so no Seat names it. That value never exists in
 a Secret, and no document says where it goes: the engine seals it under a name
