@@ -22,22 +22,22 @@ Every credential is a Secret reference ([Supplying credentials](credentials.md))
 [Credential Positions](../concepts/credentials.md) lists every position and
 the field that fills it.
 
-A company with no Slack Integration talks on Chatlet instead,
-Crewlet's own chat, which needs no Integration: the engine opens a room for
-each unit's `channel`, whose members follow the org chart, and its seats and
-people talk there, a person on the dashboard as their seat
+A company connected to no chat talks on Chatlet, Crewlet's own, which needs
+no Integration: the engine opens a room for each unit's `channel`, whose
+members follow the org chart, and its seats and people talk there, a person on
+the dashboard as their seat
 ([Chatlet](https://github.com/crewlet/crewlet/blob/main/docs/concepts/chatlet.md)).
-Connecting Slack moves the company onto Slack's chat. The
-Company's `spec.chat` names the backend instead of leaving the engine to
-derive it (`None` turns chat off), and says for either chat when a seat shows
-that it is working (`typingStatus`, `Always` by default) and in what words
-(`statusPhrases`). It sets the policy of Chatlet under `chatlet`, beside
-`Chatlet` or no backend at all: how long a message is kept
+Connecting Slack, or a [module](#modules) that is a chat, moves the company
+onto that one. The Company's `spec.chat` names the backend instead of leaving
+the engine to derive it (`None` turns chat off), and says for whichever chat it
+is when a seat shows that it is working (`typingStatus`, `Always` by default)
+and in what words (`statusPhrases`). It sets the policy of Chatlet under
+`chatlet`, beside `Chatlet` or no backend at all: how long a message is kept
 (`messageRetentionDays`, 365 by default, `0` for ever) and whether a room is
 private unless its creator says otherwise (`defaultChannelPrivate`). The
-engine's dry run refuses, on the Company, `Chatlet` beside a Slack Integration,
-`Vendor` without one, and a `chatlet` block on a company whose chat is a
-vendor's, which nothing would read.
+engine's dry run refuses, on the Company, `Chatlet` beside such an
+Integration, two of them, `Vendor` without one, and a `chatlet` block on a
+company whose chat is a vendor's, which nothing would read.
 
 An Integration connects the engine to the vendor. An agent acts there, its
 chat replies included, through a tool server: an `MCPServer` its Seat gives
@@ -1609,10 +1609,11 @@ review, reaches the engine as theirs. A Human seat takes one field for each
 chat surface or tool it is reached on, and needs none: a person who works
 only through the engine's dashboard has no account to name, and signs in on
 their seat through the engine's identity directory
-([Bringing people in](people.md)). A company with a Slack Integration talks
-there, and the engine warns of a Human seat with no `slackUserID`, since a
-message addressed to it there reaches nobody; the operator records the
-warning as an `EngineWarnings` event on the Company. A company without one
+([Bringing people in](people.md)). A company with a Slack Integration, or
+with a [module](#modules) that is a chat, talks there, and the engine warns of
+a Human seat with no account there (`slackUserID`, or one of `accounts`), since
+a message addressed to it there reaches nobody; the operator records the
+warning as an `EngineWarnings` event on the Company. A company with neither
 talks on Chatlet, the engine's own chat in its dashboard, where
 every Human seat is reached without a contact. The fields:
 

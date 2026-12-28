@@ -287,8 +287,9 @@ const (
 	// ChatChatlet is Chatlet, Crewlet's own chat: rooms the engine keeps, a
 	// room for each unit's channel, read on the dashboard.
 	ChatChatlet ChatBackend = "Chatlet"
-	// ChatVendor is the Slack the company's Slack Integration (or a seat's
-	// Slack app) connects it to.
+	// ChatVendor is a vendor's chat: the Slack that the company's Slack
+	// Integration (or a seat's Slack app) connects it to, or the app of an
+	// Integration with a module that is a chat.
 	ChatVendor ChatBackend = "Vendor"
 	// ChatNone is a company with no chat.
 	ChatNone ChatBackend = "None"
@@ -370,16 +371,16 @@ type ChatletSettings struct {
 // ChatSettings is which chat surface a company runs, how a seat shows there
 // that it is working, and the policy of Chatlet. It maps onto Crewlet's chat
 // block.
-// +kubebuilder:validation:XValidation:rule="!has(self.chatlet) || !has(self.backend) || self.backend == 'Chatlet'",message="chatlet applies to backend Chatlet only, or to no backend, which Crewlet derives Chatlet for a company with no Slack"
+// +kubebuilder:validation:XValidation:rule="!has(self.chatlet) || !has(self.backend) || self.backend == 'Chatlet'",message="chatlet applies to backend Chatlet only, or to no backend, which Crewlet derives Chatlet for a company connected to no other chat"
 // +kubebuilder:validation:MinProperties=1
 type ChatSettings struct {
 	// backend is which chat surface the company runs. Unset derives it, as
-	// Crewlet does: Vendor for a company with a Slack Integration or a seat
-	// with a Slack app, Chatlet for every other. So
-	// there is no default here: a Chatlet written beside such an
-	// Integration, or a Vendor without one, is refused by the engine's dry
-	// run, reported on the Company, since a company's conversations cannot
-	// live in two places.
+	// Crewlet does: Vendor for a company with a Slack Integration, a seat
+	// with a Slack app or an Integration with a module that is a chat,
+	// Chatlet for every other. So there is no default here: a Chatlet
+	// written beside such an Integration, a Vendor without one, or two of
+	// them, is refused by the engine's dry run, reported on the Company,
+	// since a company's conversations cannot live in two places.
 	// +optional
 	Backend ChatBackend `json:"backend,omitempty"`
 
@@ -1491,7 +1492,7 @@ type CompanySpec struct {
 	Diagnostics DiagnosticsSettings `json:"diagnostics,omitzero"`
 
 	// chat is which chat surface the company runs: Chatlet, Crewlet's own,
-	// unless it is connected to Slack. Crewlet's `chat`.
+	// unless it is connected to another. Crewlet's `chat`.
 	// +optional
 	Chat ChatSettings `json:"chat,omitzero"`
 
