@@ -14,8 +14,6 @@ var growthApprovers = []struct {
 	member, vendor, integration string
 	with                        func(*Input, ...string)
 }{
-	{"admob", VendorAdMob, caseAdMob, withAdMob},
-	{"adsense", VendorAdSense, caseAdSense, withAdSense},
 	{"googlePlay", VendorGooglePlay, caseGooglePlay, withGooglePlay},
 }
 

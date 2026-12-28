@@ -1,7 +1,6 @@
 package render
 
 import (
-	"errors"
 	"reflect"
 	"slices"
 	"testing"
@@ -13,20 +12,22 @@ import (
 	"github.com/crewlet/crewlet-operator/internal/secretsync"
 )
 
-// caseGoogleSignIn is the company case whose Google products sign in as the
-// Google Cloud Integration's signInClient, the names of its Integrations, and
-// the client's ID; its secret is in adMobOAuthName's Secret.
+// caseGoogleSignIn is the company case whose Play Console admin signs in as the
+// Google Cloud Integration's signInClient, that Integration's name, and the
+// client: its ID, and the Secret and key its secret is in.
 const (
 	caseGoogleSignIn  = "google-sign-in"
 	signInGoogleCloud = "google-cloud"
-	signInAdSense     = "adsense"
 	signInClientID    = "123456789012-harbor.apps.googleusercontent.com"
+	signInOAuthName   = "google-oauth"
+	signInClientKey   = "clientSecret"
 )
 
 // TestTheSignInClientIsRenderedBesideTheProvisioning holds the Google Cloud
 // Integration's signInClient to google_cloud.sign_in_client, its secret
-// written as the store name of its Secret key, and an AdMob Integration that
-// names no client to an admob block with no oauth, which signs in as it.
+// written as the store name of its Secret key, and a Google Play Integration
+// that names no client to a google_play block with no oauth, whose admin signs
+// in as it.
 func TestTheSignInClientIsRenderedBesideTheProvisioning(t *testing.T) {
 	in := companyCaseNamed(t, caseGoogleSignIn).input(t)
 	doc, err := Company(in)
@@ -34,7 +35,7 @@ func TestTheSignInClientIsRenderedBesideTheProvisioning(t *testing.T) {
 		t.Fatal(err)
 	}
 	i := slices.IndexFunc(doc.Refs, func(k secretref.Key) bool {
-		return k.Name == adMobOAuthName && k.Key == adMobOAuthKey
+		return k.Name == signInOAuthName && k.Key == signInClientKey
 	})
 	if i < 0 {
 		t.Fatalf("the document's Refs %v do not carry the sign-in client's secret", doc.Refs)
@@ -46,41 +47,40 @@ func TestTheSignInClientIsRenderedBesideTheProvisioning(t *testing.T) {
 	}; !reflect.DeepEqual(got, want) {
 		t.Errorf("integrations.google_cloud.sign_in_client is %v, want %v", got, want)
 	}
-	adMob, _ := integrations[VendorAdMob].(map[string]any)
-	if oauth, ok := adMob["oauth"]; ok {
-		t.Errorf("integrations.admob names oauth %v, want none: it signs in as the sign-in client", oauth)
+	play, ok := integrations[VendorGooglePlay].(map[string]any)
+	if !ok {
+		t.Fatalf("the render writes no %s block", VendorGooglePlay)
+	}
+	if oauth, ok := play["oauth"]; ok {
+		t.Errorf("integrations.google_play names oauth %v, want none: its admin signs in as the sign-in client", oauth)
 	}
 }
 
-// TestContractAGoogleProductSignsInAsTheSignInClient has the engine's dry run
-// admit AdMob and the Play Console admin on the Google Cloud
-// Integration's signInClient alone, and AdSense on its own client beside it,
-// and refuse a product with neither, each problem on that product's
-// Integration, where the operator reports it Invalid.
-func TestContractAGoogleProductSignsInAsTheSignInClient(t *testing.T) {
+// TestContractThePlayAdminSignsInAsTheSignInClient has the engine's dry run
+// admit a Google Play Integration beside the Google Cloud Integration's
+// signInClient alone, one that names a client of its own, and one with
+// neither, whose agents a person invites.
+func TestContractThePlayAdminSignsInAsTheSignInClient(t *testing.T) {
 	client := enginetest.Start(t).Client()
 	for _, c := range []struct {
-		name    string
-		mutate  func(*Input)
-		refused string
+		name   string
+		mutate func(*Input)
 	}{
-		{name: "AdMob on the sign-in client, AdSense on its own", mutate: func(*Input) {}},
+		{name: "the sign-in client alone", mutate: func(*Input) {}},
 		{
-			name: "AdMob with neither client",
+			name: "a client of its own",
+			mutate: func(in *Input) {
+				integration(in, caseGooglePlay).Spec.GooglePlay.OAuth = v1alpha1.GoogleOAuthClient{
+					ClientID:        "123456789012-harborplay.apps.googleusercontent.com",
+					ClientSecretRef: v1alpha1.SecretKeyReference{Name: "google-play-oauth", Key: signInClientKey},
+				}
+			},
+		},
+		{
+			name: "neither",
 			mutate: func(in *Input) {
 				integration(in, signInGoogleCloud).Spec.GoogleCloud.SignInClient = v1alpha1.GoogleOAuthClient{}
 			},
-			refused: caseAdMob,
-		},
-		{
-			name: "AdSense with neither client",
-			mutate: func(in *Input) {
-				cloud := &integration(in, signInGoogleCloud).Spec.GoogleCloud
-				integration(in, caseAdMob).Spec.AdMob.OAuth = cloud.SignInClient
-				cloud.SignInClient = v1alpha1.GoogleOAuthClient{}
-				integration(in, signInAdSense).Spec.AdSense.OAuth = v1alpha1.GoogleOAuthClient{}
-			},
-			refused: signInAdSense,
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -90,23 +90,8 @@ func TestContractAGoogleProductSignsInAsTheSignInClient(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = client.ApplyConfig(t.Context(), engine.ApplyRequest{Document: doc.YAML, DryRun: true})
-			if c.refused == "" {
-				if err != nil {
-					t.Fatalf("the dry run refused the document: %v", err)
-				}
-				return
-			}
-			verr, ok := errors.AsType[*engine.ValidationError](err)
-			if !ok || len(verr.Problems) == 0 {
-				t.Fatalf("the dry run answered %v, want a refusal", err)
-			}
-			want := ObjectRef{Kind: KindIntegration, Name: c.refused}
-			for _, p := range verr.Problems {
-				if got, ok := doc.Attribute(PathOf(p.Segments)); !ok || got != want {
-					t.Errorf("the engine's problem at %q (%s) is attributed to %v, %v; want %v",
-						p.Path, p.Message, got, ok, want)
-				}
+			if _, err := client.ApplyConfig(t.Context(), engine.ApplyRequest{Document: doc.YAML, DryRun: true}); err != nil {
+				t.Errorf("the dry run refused the document: %v", err)
 			}
 		})
 	}

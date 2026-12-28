@@ -32,6 +32,13 @@ integrations:
         daily: "200"
         per_change: "50.00"
       - account: teams/payments
+  shelf:
+    settings:
+      site: orbit
+knowledge:
+  backend: shelf
+  scope:
+  - ENG
 modules:
   board:
     digest: sha256:7d6e5f4a3b2c19087d6e5f4a3b2c19087d6e5f4a3b2c19087d6e5f4a3b2c1908
@@ -45,6 +52,9 @@ modules:
   rota:
     digest: sha256:4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d
     version: 1.4.0
+  shelf:
+    digest: sha256:2f3e4d5c6b7a89902f3e4d5c6b7a89902f3e4d5c6b7a89902f3e4d5c6b7a8990
+    version: 1.0.0
 name: Orbit
 providers:
   llm:

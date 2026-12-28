@@ -95,6 +95,14 @@ const caseMetaAds = "meta-ads"
 // approver.
 const secondApproverAt = "approvers[1]"
 
+// The keys of a growth block's approvers, a seat's level and an OAuth client's
+// ID.
+const (
+	keyApprovers     = "approvers"
+	keyLevel         = "level"
+	keyOAuthClientID = "client_id"
+)
+
 // openRouter names the Secret, and the key in it, that hold an OpenRouter
 // key.
 const openRouter = "openrouter"
@@ -245,14 +253,4 @@ func renderTree(t *testing.T, in *Input) map[string]any {
 		t.Fatal(err)
 	}
 	return tree
-}
-
-// renderYAML is tree as YAML, for a failure's message.
-func renderYAML(t *testing.T, tree map[string]any) string {
-	t.Helper()
-	out, err := yaml.Marshal(tree)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(out)
 }

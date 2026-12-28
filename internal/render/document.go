@@ -190,8 +190,6 @@ type integrationsDoc struct {
 	Jira                 *jiraDoc        `json:"jira,omitempty"`
 	Confluence           *confluenceDoc  `json:"confluence,omitempty"`
 	GoogleCloud          *googleCloudDoc `json:"google_cloud,omitempty"`
-	AdMob                *adMobDoc       `json:"admob,omitempty"`
-	AdSense              *adSenseDoc     `json:"adsense,omitempty"`
 	MetaAds              *metaAdsDoc     `json:"meta_ads,omitempty"`
 	GooglePlay           *googlePlayDoc  `json:"google_play,omitempty"`
 	Atlassian            *atlassianDoc   `json:"atlassian,omitempty"`
@@ -231,25 +229,6 @@ type googleCloudProvisioningDoc struct {
 	Provider        string `json:"provider,omitempty"`
 	AtlasRead       bool   `json:"atlas_read,omitempty"`
 	FederationKey   string `json:"federation_key"`
-}
-
-// adMobDoc never holds the grant a person signs in with, which the engine
-// seals itself: its one credential is its own OAuth client's secret, where
-// it does not sign in as google_cloud's sign_in_client.
-type adMobDoc struct {
-	Enabled   bool                  `json:"enabled"`
-	OAuth     *googleOAuthClientDoc `json:"oauth,omitempty"`
-	Accounts  []string              `json:"accounts,omitempty"`
-	Approvers []string              `json:"approvers,omitempty"`
-}
-
-// adSenseDoc is adMobDoc's shape: the grant stays in the engine, and its
-// OAuth client may be AdMob's own, secret and all.
-type adSenseDoc struct {
-	Enabled   bool                  `json:"enabled"`
-	OAuth     *googleOAuthClientDoc `json:"oauth,omitempty"`
-	Accounts  []string              `json:"accounts,omitempty"`
-	Approvers []string              `json:"approvers,omitempty"`
 }
 
 type googleOAuthClientDoc struct {
@@ -474,8 +453,6 @@ type roleIntegrationsDoc struct {
 	Jira        *roleJiraDoc        `json:"jira,omitempty"`
 	Confluence  *roleConfluenceDoc  `json:"confluence,omitempty"`
 	GoogleCloud *roleGoogleCloudDoc `json:"google_cloud,omitempty"`
-	AdMob       *roleAdMobDoc       `json:"admob,omitempty"`
-	AdSense     *roleAdSenseDoc     `json:"adsense,omitempty"`
 	MetaAds     *roleMetaAdsDoc     `json:"meta_ads,omitempty"`
 	GooglePlay  *roleGooglePlayDoc  `json:"google_play,omitempty"`
 	// Connections are the seat's part in the connected modules.
@@ -499,18 +476,6 @@ type roleGoogleCloudDoc struct {
 	Enabled  bool     `json:"enabled"`
 	Level    string   `json:"level,omitempty"`
 	Projects []string `json:"projects,omitempty"`
-}
-
-type roleAdMobDoc struct {
-	Enabled  bool     `json:"enabled"`
-	Level    string   `json:"level,omitempty"`
-	Accounts []string `json:"accounts,omitempty"`
-}
-
-type roleAdSenseDoc struct {
-	Enabled  bool     `json:"enabled"`
-	Level    string   `json:"level,omitempty"`
-	Accounts []string `json:"accounts,omitempty"`
 }
 
 type roleMetaAdsDoc struct {

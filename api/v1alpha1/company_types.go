@@ -48,8 +48,8 @@ type TrackerSettings struct {
 
 // KnowledgeBackend is which knowledge base a company runs. It maps onto
 // Crewlet's knowledge.backend (Doclet is `doclet`, Confluence is
-// `confluence`, None is `none`).
-// +kubebuilder:validation:Enum=Doclet;Confluence;None
+// `confluence`, None is `none`, and Module is the name of a connection).
+// +kubebuilder:validation:Enum=Doclet;Confluence;Module;None
 type KnowledgeBackend string
 
 // The knowledge backends.
@@ -59,18 +59,33 @@ const (
 	// KnowledgeConfluence is Confluence, connected by the company's
 	// Confluence Integration.
 	KnowledgeConfluence KnowledgeBackend = "Confluence"
+	// KnowledgeModule is the app of an Integration with a module that keeps
+	// pages, which connection names.
+	KnowledgeModule KnowledgeBackend = "Module"
 	// KnowledgeNone is a company with no knowledge base.
 	KnowledgeNone KnowledgeBackend = "None"
 )
 
 // KnowledgeSettings is which knowledge base a company runs and how it is
 // searched. It maps onto Crewlet's knowledge block.
+// +kubebuilder:validation:XValidation:rule="self.backend == 'Module' ? has(self.connection) : !has(self.connection)",message="connection is required with backend Module and not allowed otherwise"
 // +kubebuilder:validation:MinProperties=1
 type KnowledgeSettings struct {
 	// backend is which knowledge base the company runs.
 	// +optional
 	// +default="Doclet"
 	Backend KnowledgeBackend `json:"backend,omitempty"`
+
+	// connection is the module Integration whose app is the knowledge base, by
+	// its connection's name (its module.connection, else product, else name).
+	// The engine's dry run refuses one that the company doesn't have, or whose
+	// module keeps no pages. An Integration it names can't go before this
+	// does. Crewlet's `backend`.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=40
+	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`
+	Connection string `json:"connection,omitempty"`
 
 	// scope narrows every knowledge search to these containers. Empty
 	// searches the whole company. Each is a container key, which Crewlet

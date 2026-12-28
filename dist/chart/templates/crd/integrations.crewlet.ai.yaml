@@ -42,10 +42,10 @@ spec:
     schema:
       openAPIV3Schema:
         description: |-
-          Integration connects a company to a vendor (Jira, Confluence, Google Cloud, Google Play, AdMob, AdSense, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
+          Integration connects a company to a vendor (Slack, Jira, Confluence, Google Cloud, Google Play, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
           vendor's webhooks, and, where the engine creates the seats' accounts,
-          signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat
-          are on the Seat.
+          signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
+          as its own Slack app, are on the Seat.
         properties:
           apiVersion:
             description: |-
@@ -67,191 +67,6 @@ spec:
           spec:
             description: spec is the integration's desired state.
             properties:
-              admob:
-                description: |-
-                  admob connects a company's AdMob accounts. An empty block, {},
-                  connects every account, signed in as the Google Cloud Integration's
-                  signInClient.
-                properties:
-                  accounts:
-                    description: |-
-                      accounts are the AdMob publisher IDs agents may be given, such as
-                      pub-1234567890123456, each once. Unset is every account the person who
-                      signs in reaches. Crewlet's `accounts`.
-                    items:
-                      maxLength: 20
-                      minLength: 20
-                      pattern: ^pub-[0-9]{16}$
-                      type: string
-                    maxItems: 50
-                    type: array
-                    x-kubernetes-list-type: set
-                  approverRefs:
-                    description: |-
-                      approverRefs name the Human Seats, in this namespace, an agent's held
-                      acts, the changes that cannot be undone, are routed to first. Only an
-                      administrator answers one, at a fresh sign-in; unset asks every
-                      administrator. Crewlet's `approvers`, which names a seat by its handle.
-                    items:
-                      description: |-
-                        LocalObjectReference names another object of the kind the referring field
-                        documents, in the referring object's own namespace.
-                      properties:
-                        name:
-                          description: name is the metadata.name of the referenced
-                            object.
-                          maxLength: 253
-                          minLength: 1
-                          type: string
-                      required:
-                      - name
-                      type: object
-                    maxItems: 64
-                    type: array
-                    x-kubernetes-list-map-keys:
-                    - name
-                    x-kubernetes-list-type: map
-                  oauth:
-                    description: |-
-                      oauth is the OAuth client the AdMob sign-in alone is made as, a Web
-                      application in a Google Cloud project the company controls, in place of
-                      the Google Cloud Integration's signInClient. Unset, AdMob signs in as
-                      signInClient; with neither, the engine's dry run refuses the block,
-                      Invalid on this Integration. The AdSense Integration may name the same
-                      client. Crewlet's `oauth`.
-                    properties:
-                      clientID:
-                        description: |-
-                          clientID is the OAuth client's ID,
-                          <project number>-<id>.apps.googleusercontent.com. Changing it ends the
-                          company's sign-in: Google renews one only for the client it was made
-                          as, so a person signs in again. Crewlet's `client_id`.
-                        maxLength: 255
-                        minLength: 30
-                        pattern: ^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$
-                        type: string
-                      clientSecretRef:
-                        description: |-
-                          clientSecretRef is the Secret key holding the OAuth client's secret, as
-                          Google shows it beside the client. AdMob, AdSense, Google Play and the
-                          Google Cloud Integration's signInClient may sign in as one client and
-                          name the same Secret key; no other field of the company
-                          may reference it: the engine's dry run refuses one. Crewlet's
-                          `client_secret`, a credential position.
-                        properties:
-                          key:
-                            description: key is the key within the Secret's data.
-                            maxLength: 253
-                            minLength: 1
-                            pattern: ^[-._a-zA-Z0-9]+$
-                            type: string
-                          name:
-                            description: name is the metadata.name of the Secret.
-                            maxLength: 253
-                            minLength: 1
-                            type: string
-                        required:
-                        - key
-                        - name
-                        type: object
-                    required:
-                    - clientID
-                    - clientSecretRef
-                    type: object
-                type: object
-              adsense:
-                description: |-
-                  adsense connects a company's AdSense accounts. An empty block, {},
-                  connects every account, signed in as the Google Cloud Integration's
-                  signInClient.
-                properties:
-                  accounts:
-                    description: |-
-                      accounts are the AdSense publisher IDs agents may be given, such as
-                      pub-1234567890123456, each once. Unset is every account the person who
-                      signs in reaches. Crewlet's `accounts`.
-                    items:
-                      maxLength: 20
-                      minLength: 20
-                      pattern: ^pub-[0-9]{16}$
-                      type: string
-                    maxItems: 50
-                    type: array
-                    x-kubernetes-list-type: set
-                  approverRefs:
-                    description: |-
-                      approverRefs name the Human Seats, in this namespace, an agent's held
-                      acts, the changes visitors see and those that cannot be undone, are
-                      routed to first. Only an administrator answers one, at a fresh
-                      sign-in; unset asks every administrator. Crewlet's `approvers`, which
-                      names a seat by its handle.
-                    items:
-                      description: |-
-                        LocalObjectReference names another object of the kind the referring field
-                        documents, in the referring object's own namespace.
-                      properties:
-                        name:
-                          description: name is the metadata.name of the referenced
-                            object.
-                          maxLength: 253
-                          minLength: 1
-                          type: string
-                      required:
-                      - name
-                      type: object
-                    maxItems: 64
-                    type: array
-                    x-kubernetes-list-map-keys:
-                    - name
-                    x-kubernetes-list-type: map
-                  oauth:
-                    description: |-
-                      oauth is the OAuth client the AdSense sign-in alone is made as, a Web
-                      application in a Google Cloud project the company controls, in place of
-                      the Google Cloud Integration's signInClient. Unset, AdSense signs in as
-                      signInClient; with neither, the engine's dry run refuses the block,
-                      Invalid on this Integration. The AdMob Integration may name the same
-                      client. Crewlet's `oauth`.
-                    properties:
-                      clientID:
-                        description: |-
-                          clientID is the OAuth client's ID,
-                          <project number>-<id>.apps.googleusercontent.com. Changing it ends the
-                          company's sign-in: Google renews one only for the client it was made
-                          as, so a person signs in again. Crewlet's `client_id`.
-                        maxLength: 255
-                        minLength: 30
-                        pattern: ^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$
-                        type: string
-                      clientSecretRef:
-                        description: |-
-                          clientSecretRef is the Secret key holding the OAuth client's secret, as
-                          Google shows it beside the client. AdMob, AdSense, Google Play and the
-                          Google Cloud Integration's signInClient may sign in as one client and
-                          name the same Secret key; no other field of the company
-                          may reference it: the engine's dry run refuses one. Crewlet's
-                          `client_secret`, a credential position.
-                        properties:
-                          key:
-                            description: key is the key within the Secret's data.
-                            maxLength: 253
-                            minLength: 1
-                            pattern: ^[-._a-zA-Z0-9]+$
-                            type: string
-                          name:
-                            description: name is the metadata.name of the Secret.
-                            maxLength: 253
-                            minLength: 1
-                            type: string
-                        required:
-                        - key
-                        - name
-                        type: object
-                    required:
-                    - clientID
-                    - clientSecretRef
-                    type: object
-                type: object
               atlassian:
                 description: atlassian connects an Atlassian Cloud organization.
                 properties:
@@ -503,11 +318,8 @@ spec:
                     description: |-
                       signInClient is the company's own Google OAuth client, a Web
                       application in a Google Cloud project it controls, that every Google
-                      sign-in is made as: the AdMob and AdSense Integrations' sign-ins, and
-                      the admin sign-in of the Google Play Integration. A product's own oauth
-                      overrides it for that product.
-                      Unset, each product signs in as its own oauth alone. Crewlet's
-                      `sign_in_client`.
+                      sign-in is made as: the admin sign-in of the Google Play Integration,
+                      whose own oauth overrides it. Crewlet's `sign_in_client`.
                     properties:
                       clientID:
                         description: |-
@@ -522,11 +334,10 @@ spec:
                       clientSecretRef:
                         description: |-
                           clientSecretRef is the Secret key holding the OAuth client's secret, as
-                          Google shows it beside the client. AdMob, AdSense, Google Play and the
-                          Google Cloud Integration's signInClient may sign in as one client and
-                          name the same Secret key; no other field of the company
-                          may reference it: the engine's dry run refuses one. Crewlet's
-                          `client_secret`, a credential position.
+                          Google shows it beside the client. No other field of the company may
+                          reference the one that the Google Play Integration's oauth names: the
+                          engine's dry run refuses it. Crewlet's `client_secret`, a credential
+                          position.
                         properties:
                           key:
                             description: key is the key within the Secret's data.
@@ -633,11 +444,10 @@ spec:
                       clientSecretRef:
                         description: |-
                           clientSecretRef is the Secret key holding the OAuth client's secret, as
-                          Google shows it beside the client. AdMob, AdSense, Google Play and the
-                          Google Cloud Integration's signInClient may sign in as one client and
-                          name the same Secret key; no other field of the company
-                          may reference it: the engine's dry run refuses one. Crewlet's
-                          `client_secret`, a credential position.
+                          Google shows it beside the client. No other field of the company may
+                          reference the one that the Google Play Integration's oauth names: the
+                          engine's dry run refuses it. Crewlet's `client_secret`, a credential
+                          position.
                         properties:
                           key:
                             description: key is the key within the Secret's data.
@@ -1296,20 +1106,22 @@ spec:
                   rule: '(has(self.connection) ? self.connection : (has(self.product)
                     ? self.product : self.name)) == (has(oldSelf.connection) ? oldSelf.connection
                     : (has(oldSelf.product) ? oldSelf.product : oldSelf.name))'
+              slack:
+                description: slack connects Slack.
+                type: object
             required:
             - companyRef
             type: object
             x-kubernetes-validations:
-            - message: exactly one member (jira, confluence, googleCloud, googlePlay,
-                admob, adsense, metaAds, atlassian or module) must be set
-              rule: '[has(self.jira), has(self.confluence), has(self.googleCloud),
-                has(self.googlePlay), has(self.admob), has(self.adsense), has(self.metaAds),
-                has(self.atlassian), has(self.module)].filter(x, x).size() == 1'
+            - message: exactly one member (slack, jira, confluence, googleCloud, googlePlay,
+                metaAds, atlassian or module) must be set
+              rule: '[has(self.slack), has(self.jira), has(self.confluence), has(self.googleCloud),
+                has(self.googlePlay), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x,
+                x).size() == 1'
             - message: an Integration's vendor cannot change; create another Integration
-              rule: has(self.jira) == has(oldSelf.jira) && has(self.confluence) ==
-                has(oldSelf.confluence) && has(self.googleCloud) == has(oldSelf.googleCloud)
-                && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob)
-                == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense)
+              rule: has(self.slack) == has(oldSelf.slack) && has(self.jira) == has(oldSelf.jira)
+                && has(self.confluence) == has(oldSelf.confluence) && has(self.googleCloud)
+                == has(oldSelf.googleCloud) && has(self.googlePlay) == has(oldSelf.googlePlay)
                 && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian)
                 == has(oldSelf.atlassian) && has(self.module) == has(oldSelf.module)
           status:
@@ -1393,7 +1205,8 @@ spec:
                   when the company is exposed and the vendor has one:
                   <publicBaseURL>/webhooks/<vendor> for Jira and Confluence (a Data Center instance's; Confluence Cloud delivers to
                   <webhookURL>/<event>, a hook the engine registers per event).
-                  Google Cloud, Google Play, AdMob, AdSense, Meta Ads and Atlassian have none.
+                  Slack, Google Cloud, Google Play, Meta Ads and Atlassian have none; Slack's
+                  per-seat URLs are in each Seat's status.
                   For a module it is <publicBaseURL>/webhooks/<connection>, where the app
                   delivers if the module takes events at all; one that gives each agent an
                   address of its own takes them at <webhookURL>/<handle>.

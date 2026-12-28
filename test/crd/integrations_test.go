@@ -2,7 +2,6 @@ package crd_test
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -39,6 +38,10 @@ const (
 
 // msgOneAnswer refuses a module's setting with no answer or two.
 const msgOneAnswer = "exactly one of text, toggle, list, seatRef or secretKeyRef must be set"
+
+// msgModuleBackend refuses a tracker or a knowledge base that is a module's app and names no
+// connection, or that names one and is none.
+const msgModuleBackend = "connection is required with backend Module and not allowed otherwise"
 
 // The case every growth Integration repeats: an approver named twice, beside
 // secondApprover, the other approver its fullest case names.
@@ -78,32 +81,11 @@ const (
 	googleProviderPool = "projects/123456789012/locations/global/workloadIdentityPools/crewlet"
 )
 
-// The refusals, the account, the OAuth client and the approver the AdMob
-// cases repeat.
+// The OAuth client the Google sign-in cases name, and an ID without the
+// project number Google begins one with.
 const (
-	adMobAccountRefused     = "spec.admob.accounts[0]: Invalid value"
-	adMobSeatAccountRefused = "spec.integrations.admob.accounts[0]: Invalid value"
-	adMobClientIDRefused    = "spec.admob.oauth.clientID: Invalid value"
-	adMobAccount            = "pub-1234567890123456"
-	adMobClientID           = "123456789012-abc123def456.apps.googleusercontent.com"
-	clientIDNoProject       = "abc123def456.apps.googleusercontent.com"
-	adMobApprover           = "ines"
-	msgAdMobAccountsWhileOn = "accounts is required while the seat is on: an AdMob agent with no account can " +
-		"reach nothing"
-	adMobSecondAccount = "pub-6543210987654321"
-	// upperPublisher is a publisher ID in upper case, which Google never
-	// writes.
-	upperPublisher = "PUB-1234567890123456"
-)
-
-// The refusals the AdSense cases repeat. Its publisher IDs and OAuth client
-// have AdMob's shapes, so the cases name AdMob's values.
-const (
-	adSenseAccountRefused     = "spec.adsense.accounts[0]: Invalid value"
-	adSenseSeatAccountRefused = "spec.integrations.adsense.accounts[0]: Invalid value"
-	adSenseClientIDRefused    = "spec.adsense.oauth.clientID: Invalid value"
-	msgAdSenseAccountsWhileOn = "accounts is required while the seat is on: an AdSense agent with no account can " +
-		"reach nothing"
+	oauthClientID     = "123456789012-abc123def456.apps.googleusercontent.com"
+	clientIDNoProject = "abc123def456.apps.googleusercontent.com"
 )
 
 // adsCap is both caps of the account id, in euros.
@@ -172,33 +154,10 @@ func googleCloudMember(s *v1.IntegrationSpec) {
 	}
 }
 
-func adMobMember(s *v1.IntegrationSpec) {
-	s.AdMob = &v1.AdMobIntegration{OAuth: v1.GoogleOAuthClient{
-		ClientID: adMobClientID, ClientSecretRef: secretKey("google-oauth", "clientSecret"),
-	}}
-}
-
-// adSenseMember signs in as adMobMember's OAuth client, which the two
-// products may share.
-func adSenseMember(s *v1.IntegrationSpec) {
-	s.AdSense = &v1.AdSenseIntegration{OAuth: v1.GoogleOAuthClient{
-		ClientID: adMobClientID, ClientSecretRef: secretKey("google-oauth", "clientSecret"),
-	}}
-}
-
-// signInClient is the OAuth client the Google Cloud Integration names for
-// every Google sign-in: adMobMember's, which the products may share.
+// signInClient is the OAuth client the Google Cloud Integration names for the
+// Google sign-in.
 func signInClient() v1.GoogleOAuthClient {
-	return v1.GoogleOAuthClient{ClientID: adMobClientID, ClientSecretRef: secretKey("google-oauth", "clientSecret")}
-}
-
-// adMobAccounts is n distinct publisher IDs.
-func adMobAccounts(n int) []string {
-	out := make([]string, n)
-	for i := range out {
-		out[i] = "pub-" + strconv.Itoa(1000000000000000+i)
-	}
-	return out
+	return v1.GoogleOAuthClient{ClientID: oauthClientID, ClientSecretRef: secretKey("google-oauth", "clientSecret")}
 }
 
 // The Meta app, ad accounts and caps the cases repeat.
@@ -420,7 +379,7 @@ func TestIntegrationVendors(t *testing.T) {
 				{
 					name: "a sign-in client without its secret is refused",
 					mutate: func(i *v1.Integration) {
-						i.Spec.GoogleCloud.SignInClient = v1.GoogleOAuthClient{ClientID: adMobClientID}
+						i.Spec.GoogleCloud.SignInClient = v1.GoogleOAuthClient{ClientID: oauthClientID}
 					},
 					want: "spec.googleCloud.signInClient.clientSecretRef: Required value",
 				},
@@ -457,14 +416,14 @@ func TestIntegrationVendors(t *testing.T) {
 				{
 					name: "with an admin sign-in's OAuth client",
 					mutate: func(i *v1.Integration) {
-						i.Spec.GooglePlay.OAuth = v1.GoogleOAuthClient{ClientID: adMobClientID,
+						i.Spec.GooglePlay.OAuth = v1.GoogleOAuthClient{ClientID: oauthClientID,
 							ClientSecretRef: secretKey("google-oauth", "clientSecret")}
 					},
 				},
 				{
 					name: "an admin sign-in's OAuth client without its secret is refused",
 					mutate: func(i *v1.Integration) {
-						i.Spec.GooglePlay.OAuth = v1.GoogleOAuthClient{ClientID: adMobClientID}
+						i.Spec.GooglePlay.OAuth = v1.GoogleOAuthClient{ClientID: oauthClientID}
 					},
 					want: "spec.googlePlay.oauth.clientSecretRef: Required value",
 				},
@@ -574,214 +533,7 @@ func TestIntegrationVendors(t *testing.T) {
 				},
 				{
 					name:   secondVendorRefused,
-					mutate: func(i *v1.Integration) { adMobMember(&i.Spec) },
-					want:   msgOneVendor,
-				},
-			},
-		},
-		{
-			name: "AdMob", member: adMobMember,
-			cases: []createCase[*v1.Integration]{
-				{
-					name: "with its accounts and approvers",
-					mutate: func(i *v1.Integration) {
-						i.Spec.AdMob.Accounts = []string{adMobAccount, adMobSecondAccount}
-						i.Spec.AdMob.ApproverRefs = []v1.LocalObjectReference{{Name: adMobApprover}, {Name: secondApprover}}
-					},
-				},
-				{
-					name: "a block without its OAuth client, signing in as the sign-in client, is accepted",
-					mutate: func(i *v1.Integration) {
-						i.Spec.AdMob.OAuth = v1.GoogleOAuthClient{}
-						i.Spec.AdMob.Accounts = []string{adMobAccount}
-					},
-				},
-				{
-					name:   "an empty block is accepted",
-					mutate: func(i *v1.Integration) { i.Spec.AdMob = &v1.AdMobIntegration{} },
-				},
-				{
-					name:   "an OAuth client without its secret is refused",
-					mutate: func(i *v1.Integration) { i.Spec.AdMob.OAuth.ClientSecretRef = v1.SecretKeyReference{} },
-					want:   "spec.admob.oauth.clientSecretRef: Required value",
-				},
-				{
-					name:   "an OAuth client without its ID is refused",
-					mutate: func(i *v1.Integration) { i.Spec.AdMob.OAuth.ClientID = "" },
-					want:   "spec.admob.oauth.clientID: Required value",
-				},
-				{
-					name: "an OAuth client ID with no project number is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.AdMob.OAuth.ClientID = clientIDNoProject
-					},
-					want: adMobClientIDRefused,
-				},
-				{
-					name: "an OAuth client ID in upper case is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.AdMob.OAuth.ClientID = "123456789012-ABC123DEF456.apps.googleusercontent.com"
-					},
-					want: adMobClientIDRefused,
-				},
-				{
-					name: "an OAuth client ID of another domain is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.AdMob.OAuth.ClientID = "123456789012-abc123def456.apps.example.com"
-					},
-					want: adMobClientIDRefused,
-				},
-				{
-					name:   "an ad client ID is refused",
-					mutate: func(i *v1.Integration) { i.Spec.AdMob.Accounts = []string{"ca-" + adMobAccount} },
-					want:   "spec.admob.accounts[0]: Too long",
-				},
-				{
-					name:   "a publisher ID of 15 digits is refused",
-					mutate: func(i *v1.Integration) { i.Spec.AdMob.Accounts = []string{"pub-123456789012345"} },
-					want:   "should be at least 20 chars long",
-				},
-				{
-					name:   "a publisher ID in upper case is refused",
-					mutate: func(i *v1.Integration) { i.Spec.AdMob.Accounts = []string{upperPublisher} },
-					want:   adMobAccountRefused,
-				},
-				{
-					name:   "a publisher ID with a letter among its digits is refused",
-					mutate: func(i *v1.Integration) { i.Spec.AdMob.Accounts = []string{"pub-123456789012345a"} },
-					want:   adMobAccountRefused,
-				},
-				{
-					name:   "an account listed twice is refused",
-					mutate: func(i *v1.Integration) { i.Spec.AdMob.Accounts = []string{adMobAccount, adMobAccount} },
-					want:   "spec.admob.accounts[1]: Duplicate value",
-				},
-				{
-					name:   "50 accounts are accepted",
-					mutate: func(i *v1.Integration) { i.Spec.AdMob.Accounts = adMobAccounts(50) },
-				},
-				{
-					name:   "51 accounts are refused",
-					mutate: func(i *v1.Integration) { i.Spec.AdMob.Accounts = adMobAccounts(51) },
-					want:   "spec.admob.accounts: Too many",
-				},
-				{
-					name: nameApproverTwice,
-					mutate: func(i *v1.Integration) {
-						i.Spec.AdMob.ApproverRefs = []v1.LocalObjectReference{{Name: adMobApprover}, {Name: adMobApprover}}
-					},
-					want: "spec.admob.approverRefs[1]: Duplicate value",
-				},
-				{
-					name:   secondVendorRefused,
-					mutate: func(i *v1.Integration) { googlePlayMember(&i.Spec) },
-					want:   msgOneVendor,
-				},
-			},
-		},
-		{
-			name: "AdSense", member: adSenseMember,
-			cases: []createCase[*v1.Integration]{
-				{
-					name: "with its accounts and approvers",
-					mutate: func(i *v1.Integration) {
-						i.Spec.AdSense.Accounts = []string{adMobAccount, adMobSecondAccount}
-						i.Spec.AdSense.ApproverRefs = []v1.LocalObjectReference{{Name: adMobApprover}, {Name: secondApprover}}
-					},
-				},
-				{
-					name: "a block without its OAuth client, signing in as the sign-in client, is accepted",
-					mutate: func(i *v1.Integration) {
-						i.Spec.AdSense.OAuth = v1.GoogleOAuthClient{}
-						i.Spec.AdSense.Accounts = []string{adMobAccount}
-					},
-				},
-				{
-					name:   "an empty block is accepted",
-					mutate: func(i *v1.Integration) { i.Spec.AdSense = &v1.AdSenseIntegration{} },
-				},
-				{
-					name:   "an OAuth client without its secret is refused",
-					mutate: func(i *v1.Integration) { i.Spec.AdSense.OAuth.ClientSecretRef = v1.SecretKeyReference{} },
-					want:   "spec.adsense.oauth.clientSecretRef: Required value",
-				},
-				{
-					name:   "an OAuth client without its ID is refused",
-					mutate: func(i *v1.Integration) { i.Spec.AdSense.OAuth.ClientID = "" },
-					want:   "spec.adsense.oauth.clientID: Required value",
-				},
-				{
-					name: "an OAuth client ID with no project number is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.AdSense.OAuth.ClientID = clientIDNoProject
-					},
-					want: adSenseClientIDRefused,
-				},
-				{
-					name: "an OAuth client ID in upper case is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.AdSense.OAuth.ClientID = "123456789012-ABC123DEF456.apps.googleusercontent.com"
-					},
-					want: adSenseClientIDRefused,
-				},
-				{
-					name: "an OAuth client ID of another domain is refused",
-					mutate: func(i *v1.Integration) {
-						i.Spec.AdSense.OAuth.ClientID = "123456789012-abc123def456.apps.example.com"
-					},
-					want: adSenseClientIDRefused,
-				},
-				{
-					name:   "an ad client ID is refused",
-					mutate: func(i *v1.Integration) { i.Spec.AdSense.Accounts = []string{"ca-" + adMobAccount} },
-					want:   "spec.adsense.accounts[0]: Too long",
-				},
-				{
-					name:   "an account's resource name is refused",
-					mutate: func(i *v1.Integration) { i.Spec.AdSense.Accounts = []string{"accounts/" + adMobAccount} },
-					want:   "spec.adsense.accounts[0]: Too long",
-				},
-				{
-					name:   "a publisher ID of 15 digits is refused",
-					mutate: func(i *v1.Integration) { i.Spec.AdSense.Accounts = []string{"pub-123456789012345"} },
-					want:   "should be at least 20 chars long",
-				},
-				{
-					name:   "a publisher ID in upper case is refused",
-					mutate: func(i *v1.Integration) { i.Spec.AdSense.Accounts = []string{upperPublisher} },
-					want:   adSenseAccountRefused,
-				},
-				{
-					name:   "a publisher ID with a letter among its digits is refused",
-					mutate: func(i *v1.Integration) { i.Spec.AdSense.Accounts = []string{"pub-123456789012345a"} },
-					want:   adSenseAccountRefused,
-				},
-				{
-					name:   "an account listed twice is refused",
-					mutate: func(i *v1.Integration) { i.Spec.AdSense.Accounts = []string{adMobAccount, adMobAccount} },
-					want:   "spec.adsense.accounts[1]: Duplicate value",
-				},
-				{
-					name:   "50 accounts are accepted",
-					mutate: func(i *v1.Integration) { i.Spec.AdSense.Accounts = adMobAccounts(50) },
-				},
-				{
-					name:   "51 accounts are refused",
-					mutate: func(i *v1.Integration) { i.Spec.AdSense.Accounts = adMobAccounts(51) },
-					want:   "spec.adsense.accounts: Too many",
-				},
-				{
-					name: nameApproverTwice,
-					mutate: func(i *v1.Integration) {
-						i.Spec.AdSense.ApproverRefs = []v1.LocalObjectReference{{Name: adMobApprover}, {Name: adMobApprover}}
-					},
-					want: "spec.adsense.approverRefs[1]: Duplicate value",
-				},
-				{
-					// One OAuth client may serve both products, each still
-					// its own Integration.
-					name:   "AdMob beside it is refused",
-					mutate: func(i *v1.Integration) { adMobMember(&i.Spec) },
+					mutate: func(i *v1.Integration) { jiraMember(&i.Spec) },
 					want:   msgOneVendor,
 				},
 			},
@@ -1082,22 +834,6 @@ func TestIntegrationVendorsAreImmutable(t *testing.T) {
 			},
 			want: msgVendorFrozen,
 		},
-		{
-			name: "Jira cannot become AdMob",
-			mutate: func(i *v1.Integration) {
-				i.Spec.Jira = v1.JiraIntegration{}
-				adMobMember(&i.Spec)
-			},
-			want: msgVendorFrozen,
-		},
-		{
-			name: "Jira cannot become AdSense",
-			mutate: func(i *v1.Integration) {
-				i.Spec.Jira = v1.JiraIntegration{}
-				adSenseMember(&i.Spec)
-			},
-			want: msgVendorFrozen,
-		},
 	})
 	runUpdateCases(t, vendorIntegration(googlePlayMember), []updateCase[*v1.Integration]{
 		{
@@ -1109,44 +845,10 @@ func TestIntegrationVendorsAreImmutable(t *testing.T) {
 			},
 		},
 		{
-			name: "Google Play cannot become AdMob",
+			name: "Google Play cannot become Jira",
 			mutate: func(i *v1.Integration) {
 				i.Spec.GooglePlay = nil
-				adMobMember(&i.Spec)
-			},
-			want: msgVendorFrozen,
-		},
-	})
-	runUpdateCases(t, vendorIntegration(adMobMember), []updateCase[*v1.Integration]{
-		{
-			name: "its accounts and OAuth client can change",
-			mutate: func(i *v1.Integration) {
-				i.Spec.AdMob.Accounts = []string{adMobAccount}
-				i.Spec.AdMob.OAuth.ClientSecretRef = secretKey("google-oauth-next", "clientSecret")
-			},
-		},
-		{
-			name: "AdMob cannot become Google Play",
-			mutate: func(i *v1.Integration) {
-				i.Spec.AdMob = nil
-				googlePlayMember(&i.Spec)
-			},
-			want: msgVendorFrozen,
-		},
-	})
-	runUpdateCases(t, vendorIntegration(adSenseMember), []updateCase[*v1.Integration]{
-		{
-			name: "its accounts and OAuth client can change",
-			mutate: func(i *v1.Integration) {
-				i.Spec.AdSense.Accounts = []string{adMobAccount}
-				i.Spec.AdSense.OAuth.ClientSecretRef = secretKey("google-oauth-next", "clientSecret")
-			},
-		},
-		{
-			name: "AdSense cannot become AdMob",
-			mutate: func(i *v1.Integration) {
-				i.Spec.AdSense = nil
-				adMobMember(&i.Spec)
+				jiraMember(&i.Spec)
 			},
 			want: msgVendorFrozen,
 		},
@@ -1246,12 +948,6 @@ func TestSeatIntegrationAccess(t *testing.T) {
 						Enabled: on, Level: v1.GoogleCloudLevelAdminister,
 						Projects: []string{googleProject, "example.com:nimbus-legacy"},
 					},
-					AdMob: v1.AdMobSeatIntegration{
-						Enabled: on, Level: v1.AdMobLevelAdminister, Accounts: []string{adMobAccount, adMobSecondAccount},
-					},
-					AdSense: v1.AdSenseSeatIntegration{
-						Enabled: on, Level: v1.AdSenseLevelAdminister, Accounts: []string{adMobAccount, adMobSecondAccount},
-					},
 					MetaAds: v1.MetaAdsSeatIntegration{
 						Enabled: on, Level: v1.MetaAdsLevelAdminister,
 						AdAccounts: []string{metaAccount, strings.TrimPrefix(metaAccount2, "act_")}, BusinessResources: on,
@@ -1331,126 +1027,6 @@ func TestSeatIntegrationAccess(t *testing.T) {
 				}
 			},
 			want: "spec.integrations.googleCloud.projects[1]: Duplicate value",
-		},
-		{
-			name: "a seat on AdMob at its least access is accepted",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.AdMob = v1.AdMobSeatIntegration{Enabled: on, Accounts: []string{adMobAccount}}
-			},
-		},
-		{
-			name: "a seat turned off at AdMob with no account is accepted",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.AdMob = v1.AdMobSeatIntegration{Enabled: new(false)}
-			},
-		},
-		{
-			name: "a seat on AdMob with no account is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.AdMob = v1.AdMobSeatIntegration{Enabled: on, Level: v1.AdMobLevelOperate}
-			},
-			want: msgAdMobAccountsWhileOn,
-		},
-		{
-			name: "an AdMob level in the engine's spelling is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.AdMob = v1.AdMobSeatIntegration{
-					Enabled: on, Level: engineOperate, Accounts: []string{adMobAccount},
-				}
-			},
-			want: `spec.integrations.admob.level: Unsupported value: "operate"`,
-		},
-		{
-			name: "an AdMob publisher ID in upper case is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.AdMob = v1.AdMobSeatIntegration{
-					Enabled: on, Accounts: []string{upperPublisher},
-				}
-			},
-			want: adMobSeatAccountRefused,
-		},
-		{
-			name: "an AdMob account listed twice is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.AdMob = v1.AdMobSeatIntegration{
-					Enabled: on, Accounts: []string{adMobAccount, adMobAccount},
-				}
-			},
-			want: "spec.integrations.admob.accounts[1]: Duplicate value",
-		},
-		{
-			name: "more than 50 AdMob accounts are refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.AdMob = v1.AdMobSeatIntegration{Enabled: on, Accounts: adMobAccounts(51)}
-			},
-			want: "spec.integrations.admob.accounts: Too many",
-		},
-		{
-			name: "an AdMob block without enabled is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.AdMob = v1.AdMobSeatIntegration{Accounts: []string{adMobAccount}}
-			},
-			want: "spec.integrations.admob.enabled: Required value",
-		},
-		{
-			name: "a seat on AdSense at its least access is accepted",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.AdSense = v1.AdSenseSeatIntegration{Enabled: on, Accounts: []string{adMobAccount}}
-			},
-		},
-		{
-			name: "a seat turned off at AdSense with no account is accepted",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.AdSense = v1.AdSenseSeatIntegration{Enabled: new(false)}
-			},
-		},
-		{
-			name: "a seat on AdSense with no account is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.AdSense = v1.AdSenseSeatIntegration{Enabled: on, Level: v1.AdSenseLevelOperate}
-			},
-			want: msgAdSenseAccountsWhileOn,
-		},
-		{
-			name: "an AdSense level in the engine's spelling is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.AdSense = v1.AdSenseSeatIntegration{
-					Enabled: on, Level: engineOperate, Accounts: []string{adMobAccount},
-				}
-			},
-			want: `spec.integrations.adsense.level: Unsupported value: "operate"`,
-		},
-		{
-			name: "an AdSense publisher ID in upper case is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.AdSense = v1.AdSenseSeatIntegration{
-					Enabled: on, Accounts: []string{upperPublisher},
-				}
-			},
-			want: adSenseSeatAccountRefused,
-		},
-		{
-			name: "an AdSense account listed twice is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.AdSense = v1.AdSenseSeatIntegration{
-					Enabled: on, Accounts: []string{adMobAccount, adMobAccount},
-				}
-			},
-			want: "spec.integrations.adsense.accounts[1]: Duplicate value",
-		},
-		{
-			name: "more than 50 AdSense accounts are refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.AdSense = v1.AdSenseSeatIntegration{Enabled: on, Accounts: adMobAccounts(51)}
-			},
-			want: "spec.integrations.adsense.accounts: Too many",
-		},
-		{
-			name: "an AdSense block without enabled is refused",
-			mutate: func(s *v1.Seat) {
-				s.Spec.Integrations.AdSense = v1.AdSenseSeatIntegration{Accounts: []string{adMobAccount}}
-			},
-			want: "spec.integrations.adsense.enabled: Required value",
 		},
 		{
 			name: "a seat on Meta Ads at its least access, by an ad account's digits alone, is accepted",
@@ -1683,20 +1259,31 @@ func TestTrackerAndKnowledgeBackends(t *testing.T) {
 			},
 		},
 		{
-			name: "a module's app is accepted by its connection",
+			name: "the apps of modules are accepted by their connections",
 			mutate: func(c *v1.Company) {
 				c.Spec.Tracker = v1.TrackerSettings{Backend: v1.TrackerModule, Connection: "board"}
+				c.Spec.Knowledge = v1.KnowledgeSettings{Backend: v1.KnowledgeModule, Connection: "shelf"}
 			},
+		},
+		{
+			name:   "a module's wiki without its connection is refused",
+			mutate: func(c *v1.Company) { c.Spec.Knowledge.Backend = v1.KnowledgeModule },
+			want:   msgModuleBackend,
+		},
+		{
+			name:   "a connection beside the engine's own knowledge base is refused",
+			mutate: func(c *v1.Company) { c.Spec.Knowledge.Connection = "shelf" },
+			want:   msgModuleBackend,
 		},
 		{
 			name:   "a module's app without its connection is refused",
 			mutate: func(c *v1.Company) { c.Spec.Tracker.Backend = v1.TrackerModule },
-			want:   "connection is required with backend Module and not allowed otherwise",
+			want:   msgModuleBackend,
 		},
 		{
 			name:   "a connection beside the engine's own tracker is refused",
 			mutate: func(c *v1.Company) { c.Spec.Tracker.Connection = "board" },
-			want:   "connection is required with backend Module and not allowed otherwise",
+			want:   msgModuleBackend,
 		},
 		{
 			name:   "a tracker the engine does not run is refused",

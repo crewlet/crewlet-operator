@@ -217,12 +217,11 @@ the provider's `env`.
 ### The integrations
 
 Jira's and Confluence's administrator tokens and webhook secrets, Google Cloud's
-federation key and sign-in client secret, AdMob's and AdSense's OAuth client
-secret (one Secret key may serve every Google sign-in), Meta Ads' app secret and
-system user tokens, and the administrator credentials the engine creates the
-seats' accounts with are each a
-`SecretKeyReference` of the vendor's `Integration`; [Connecting
-integrations](integrations.md) shows every one.
+federation key and sign-in client secret, Google Play's OAuth client secret,
+Meta Ads' app secret and system user tokens, and the administrator credentials
+the engine creates the seats' accounts with are each a `SecretKeyReference` of
+the vendor's `Integration`; [Connecting integrations](integrations.md) shows
+every one.
 
 A [module's](integrations.md#modules) credentials are `secretKeyRef` settings,
 the company's on its `Integration` and an agent's own on its Seat, under

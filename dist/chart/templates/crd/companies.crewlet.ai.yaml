@@ -909,7 +909,19 @@ spec:
                     enum:
                     - Doclet
                     - Confluence
+                    - Module
                     - None
+                    type: string
+                  connection:
+                    description: |-
+                      connection is the module Integration whose app is the knowledge base, by
+                      its connection's name (its module.connection, else product, else name).
+                      The engine's dry run refuses one that the company doesn't have, or whose
+                      module keeps no pages. An Integration it names can't go before this
+                      does. Crewlet's `backend`.
+                    maxLength: 40
+                    minLength: 1
+                    pattern: ^[a-z][a-z0-9]*(_[a-z0-9]+)*$
                     type: string
                   rootSpace:
                     description: |-
@@ -947,6 +959,10 @@ spec:
                         or digits'
                       rule: self == '' || self.matches('^[A-Z][A-Z0-9]{1,9}$')
                 type: object
+                x-kubernetes-validations:
+                - message: connection is required with backend Module and not allowed
+                    otherwise
+                  rule: 'self.backend == ''Module'' ? has(self.connection) : !has(self.connection)'
               llm:
                 description: llm is how the company chooses among its model providers.
                 minProperties: 1

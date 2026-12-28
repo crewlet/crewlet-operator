@@ -462,7 +462,7 @@ func (r *renderer) company() companyDoc {
 			Backend: trackerBackend(spec.Tracker),
 		},
 		Knowledge: knowledgeDoc{
-			Backend:         knowledgeBackend(spec.Knowledge.Backend),
+			Backend:         knowledgeBackend(&spec.Knowledge),
 			Scope:           spec.Knowledge.Scope,
 			SkillsContainer: spec.Knowledge.SkillsContainer,
 			RootSpace:       spec.Knowledge.RootSpace,
@@ -884,8 +884,6 @@ const (
 	// integrations block and its seat credential kind spell it; a tool
 	// server named after it spells it google-cloud.
 	VendorGoogleCloud = "google_cloud"
-	VendorAdMob       = "admob"
-	VendorAdSense     = "adsense"
 	// VendorMetaAds is spelled with an underscore, as Crewlet's integrations
 	// block and seat lane spell it.
 	VendorMetaAds = "meta_ads"
@@ -909,10 +907,6 @@ func Vendor(in *v1alpha1.Integration) string {
 		return VendorConfluence
 	case spec.GoogleCloud.IdentityProject != "":
 		return VendorGoogleCloud
-	case spec.AdMob != nil:
-		return VendorAdMob
-	case spec.AdSense != nil:
-		return VendorAdSense
 	case spec.MetaAds.AppID != "":
 		return VendorMetaAds
 	case spec.GooglePlay != nil:
@@ -984,28 +978,12 @@ func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 
 // growthIntegration renders one growth Integration's block into doc: a lane
 // whose agents reach the vendor through the engine's own tools, as a Google
-// growth identity, the company's Google sign-in or calls the engine makes
-// itself. integration hands it every vendor it does not render itself.
+// growth identity or in calls the engine makes itself. integration hands it
+// every vendor it does not render itself.
 func (r *renderer) growthIntegration(doc *integrationsDoc, in *v1alpha1.Integration) {
 	spec := &in.Spec
 	ref := r.secretRef
 	switch Vendor(in) {
-	case VendorAdMob:
-		a := spec.AdMob
-		doc.AdMob = &adMobDoc{
-			Enabled:   true,
-			OAuth:     r.googleClient(a.OAuth),
-			Accounts:  a.Accounts,
-			Approvers: r.approvers(in, "admob", a.ApproverRefs),
-		}
-	case VendorAdSense:
-		a := spec.AdSense
-		doc.AdSense = &adSenseDoc{
-			Enabled:   true,
-			OAuth:     r.googleClient(a.OAuth),
-			Accounts:  a.Accounts,
-			Approvers: r.approvers(in, "adsense", a.ApproverRefs),
-		}
 	case VendorMetaAds:
 		m := &spec.MetaAds
 		doc.MetaAds = &metaAdsDoc{
