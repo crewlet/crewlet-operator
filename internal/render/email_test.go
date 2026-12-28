@@ -61,6 +61,12 @@ func TestEmailIsRefusedWhereNothingCanCarryIt(t *testing.T) {
 			t.Errorf("enabled %t on a class that offers none: %+v", on, got)
 		}
 
+		// One field alone is a setting too.
+		in.Company.Spec.Email = v1alpha1.CompanyEmail{Footer: "Example Ltd."}
+		if got := emailFinding(t, in, "spec.email"); got.Reason != v1alpha1.ReasonEmailNotOffered {
+			t.Errorf("a footer alone on a class that offers no email: %+v", got)
+		}
+
 		in = companyCase{name: caseEmail}.input(t)
 		in.Company.Spec.Email.Enabled = &on
 		in.Engine = before

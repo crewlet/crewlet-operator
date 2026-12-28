@@ -2,6 +2,7 @@ package render
 
 import (
 	"fmt"
+	"reflect"
 
 	"github.com/crewlet/crewlet-operator/api/v1alpha1"
 )
@@ -109,11 +110,7 @@ type emailRelayDoc struct {
 
 // SetsEmail reports whether a Company sets spec.email at all, on or off.
 func SetsEmail(c *v1alpha1.Company) bool {
-	e := &c.Spec.Email
-	return e.Enabled != nil || e.Domain != "" || e.ServerName != "" || e.OutgoingName != "" || e.Contact != "" ||
-		e.Footer != "" || e.PostmasterRef.Name != "" || e.Checks != (v1alpha1.EmailChecks{}) ||
-		e.Budget != (v1alpha1.EmailBudget{}) || e.SeatBudget != (v1alpha1.EmailBudget{}) ||
-		len(e.Systems) > 0 || len(e.SignUps) > 0 || e.Relay != (v1alpha1.EmailRelay{})
+	return !reflect.ValueOf(c.Spec.Email).IsZero()
 }
 
 // email renders the Company's spec.email. What the pods have no way to carry is

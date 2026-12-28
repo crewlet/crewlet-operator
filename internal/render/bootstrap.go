@@ -1366,8 +1366,8 @@ func vaultKeyringOf(k Keyring, ids []string) (keyringDoc, []BootstrapFile, error
 
 // ExpandTemplate replaces the variables of an EngineClass template (an S3
 // prefix, a host name, a TLS Secret's name, an annotation of the mail server's
-// Service) with a Company's namespace, name and UID. The API server has already refused a template with any other
-// variable, so nothing else needs replacing.
+// Service) with a Company's namespace, name and UID. The API server has already
+// refused a template with any other variable, so nothing else needs replacing.
 func ExpandTemplate(template string, c *v1alpha1.Company) string {
 	return strings.NewReplacer(
 		"{{namespace}}", c.Namespace,
