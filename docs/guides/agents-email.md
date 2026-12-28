@@ -68,7 +68,9 @@ kubectl get company nimbus -o jsonpath='{.status.email}{"\n"}'
 
 It stands with email off, so that the DNS entries can be made first. With a
 `hostname` in place of `addresses`, look up the addresses behind the name, and ask
-your platform whether they stay the same.
+your platform whether they stay the same. With an address of a private network, which
+`EmailExposed` says it is, nobody outside reaches the mail server: that is the
+platform's to change.
 
 **4. Make the DNS entries**, where your domain is kept. Once `spec.email` is
 applied, `crewlet email status` prints each one ready to paste, with your own names
@@ -99,8 +101,8 @@ kubectl get company nimbus \
 
 | `EmailOn` | What it means |
 |---|---|
-| `True`, `EmailTaken` | The mail server takes email. |
-| `False`, `EmailNotReady` | It is on, and a test says no. The message names the test, and what to do about it. |
+| `True`, `EmailTaken` | The mail server takes email. Where the message names a test that says no, emails can wait until it says yes, above all those that your agents send. |
+| `False`, `EmailNotReady` | It is on, and not every test says yes. The message names each that says no or can't tell, and what to do about it. |
 | `False`, `EmailSwitchedOff` | `enabled` isn't true in the settings the engine runs. |
 | `False`, `EmailStopped` | An administrator stopped it in the engine, which wins over `enabled`. |
 | `False`, `EmailOff` | The engine keeps it off for a reason of its own, in the message. |
@@ -148,8 +150,8 @@ waits: none is let through unchecked.
 
 ## Systems and sign-ups
 
-An email with a link or a code to click never gets through by itself, and a
-machine's email wakes nobody. Two lists make exceptions:
+An automatic email, such as a bill or the code that a site sends to whoever signs
+up, is turned away. Two lists make exceptions:
 
 ```yaml
 spec:
@@ -163,6 +165,11 @@ spec:
       - tool.example.com
 ```
 
+Each system writes to a private address of its own, not to the agent's: `crewlet
+email status` shows it to an administrator, who enters it at the service. Keep it
+secret, as a password is; another `name` gives the system another one. At a site,
+the agent gets its address by itself.
+
 ## Send through a relay
 
 Where the platform's cloud closes port 25 outwards, the engine hands what it sends
@@ -174,17 +181,25 @@ spec:
   email:
     relay:
       host: smtp.example.net
-      port: 587                       # unset is 587
+      port: 587                       # the default; 2525 where 587 is closed too
       username: nimbus
       passwordSecretRef: {name: email-relay, key: password}
 ```
 
 ```sh
-kubectl create secret generic email-relay --from-file=password=/dev/stdin
+read -rs PASSWORD
+printf %s "$PASSWORD" | kubectl create secret generic email-relay \
+  -n <namespace> --from-file=password=/dev/stdin
 ```
 
-The relay signs for your domain and has an SPF entry of its own: add both where it
-tells you. A changed Secret reaches the engine without a restart.
+`printf` leaves out the line break of Enter, which would count as a part of the
+password. A changed Secret reaches the engine without a restart.
+
+At the relay, **verify the whole domain** and not one address: each email has a
+return address of its own, so a relay that knows a single address takes none. Then
+have the SPF entry of step 4 list the relay's servers, as its pages say, in place of
+the address your pods send from. The engine goes on signing every email, so its DKIM
+entry stays, and one that the relay gives you comes beside it.
 
 ## See also
 

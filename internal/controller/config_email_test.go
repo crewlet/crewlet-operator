@@ -45,8 +45,8 @@ func emailRun(t *testing.T, body string) (*configRun, *engine.Client) {
 }
 
 // TestEmailOnSaysWhatTheEngineSays: the condition is True behind an open door
-// alone, and names what a test of that server says no to, since what agents send
-// then waits. Whatever keeps email off is in the engine's words, a stop named
+// alone, and names what a test of that server says no to, since emails can wait
+// for it, those that agents send above all. Whatever keeps email off is in the engine's words, a stop named
 // before the switch it wins over and any other reason before a switch beside it.
 // A shut door opens once every test says yes, so each that says no, and then
 // each that can't tell, is named once, however many nodes say it. While somebody
@@ -80,8 +80,8 @@ func TestEmailOnSaysWhatTheEngineSays(t *testing.T) {
 		{"taken, and what agents send waits", `{"enabled":true,"on":true,"off":[],"nodes":[` +
 			`{"node":"a","state":"open","tests":[{"name":"out_25","answer":"no","said":"Port 25 is shut."},{"name":"dns","answer":"cant_tell"}]},` +
 			`{"node":"b","state":"shut","tests":[{"name":"address","answer":"no","said":"The name leads to another node."}]}]}`,
-			metav1.ConditionTrue, crewletaiv1alpha1.ReasonEmailTaken, "The company's mail server takes email, and what agents send can wait " +
-				"until each of its tests says yes. out_25: Port 25 is shut.", later},
+			metav1.ConditionTrue, crewletaiv1alpha1.ReasonEmailTaken, "The company's mail server takes email. Until each of its tests " +
+				"says yes, emails can wait, above all those that agents send. out_25: Port 25 is shut.", later},
 		{"switched off", off(switchedOff), metav1.ConditionFalse, crewletaiv1alpha1.ReasonEmailSwitchedOff,
 			"The switch is off. Turn it on.", later},
 		{"stopped, with the switch off too", off(switchedOff + "," + stopped), metav1.ConditionFalse, crewletaiv1alpha1.ReasonEmailStopped,

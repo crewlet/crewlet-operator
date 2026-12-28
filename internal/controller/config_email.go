@@ -124,16 +124,17 @@ func offRank(why engine.EmailOffWhy) int {
 }
 
 // takesEmail says that a mail server of the company takes email, and beside it
-// what a test of that one says no to: an open door does not shut for most of
-// them, and what agents send waits.
+// what a test of that one says no to. An open door stays open for most of them,
+// and emails wait: what agents send while the server's address, its DNS entries
+// or its way out are not in order, and any email that no model can check.
 func takesEmail(nodes []engine.EmailNode) string {
 	open := slices.DeleteFunc(slices.Clone(nodes), func(n engine.EmailNode) bool { return n.State != engine.EmailDoorOpen })
 	said := testsThatSay(open, engine.EmailAnswerNo)
 	if len(said) == 0 {
 		return "The company's mail server takes email."
 	}
-	return "The company's mail server takes email, and what agents send can wait until each of its tests says yes. " +
-		strings.Join(said, " ")
+	return "The company's mail server takes email. Until each of its tests says yes, emails can wait, above all those " +
+		"that agents send. " + strings.Join(said, " ")
 }
 
 // notReady says what keeps every mail server of the company from taking email:
