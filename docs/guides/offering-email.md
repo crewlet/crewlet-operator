@@ -72,10 +72,10 @@ Adding `spec.email` to a class replaces the data pod of each of its companies
 once. Removing it does so again, and **deletes the load balancers and their
 addresses**.
 
-Two things open port 25 to the agents' pods again: a second NetworkPolicy that
-selects them and allows everything, since what any policy allows is allowed; and
-nothing at all, for the tool servers that run beside the engine (`MCPServer` with
-`transport: Stdio`), which use the engine's own way out.
+A second NetworkPolicy that selects the agents' pods and allows everything opens
+port 25 to them again, since what any policy allows is allowed. The rule also
+doesn't reach a tool server that runs beside the engine (an `MCPServer` with
+`transport: Stdio`), which has the engine's own way out.
 
 In a mesh, an email relay on another port than 25 needs that port in the class's
 `podTemplate.metadata.annotations`
@@ -107,8 +107,8 @@ Look each up at your provider before you start; these were read in December 2026
 |---|---|---|
 | **Google Cloud** | Passes the address on. Reserve a static address and name it with `networking.gke.io/load-balancer-ip-addresses` | [Closed](https://cloud.google.com/vpc/docs/firewalls#blockedtraffic), but for some projects: a relay |
 | **Amazon** | A Network Load Balancer by the AWS Load Balancer Controller (`loadBalancerClass: service.k8s.aws/nlb`), with the three annotations below. Give it an Elastic IP in each zone | [Closed until you ask](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-resource-limits.html#port-25-throttle): ask, or a relay |
-| **Azure** | Passes the address on. Name a static public address with `service.beta.kubernetes.io/azure-pip-name` | [Open only under an Enterprise Agreement](https://learn.microsoft.com/en-us/azure/virtual-network/troubleshoot-outbound-smtp-connectivity): a relay otherwise |
-| **DigitalOcean** | A proxy where its PROXY line is on | [Closed](https://docs.digitalocean.com/support/why-is-smtp-blocked/): a relay |
+| **Azure** | Passes the address on. Name a static public address with `service.beta.kubernetes.io/azure-pip-name` | [Open only under an agreement for enterprises](https://learn.microsoft.com/en-us/azure/virtual-network/troubleshoot-outbound-smtp-connectivity): a relay otherwise |
+| **DigitalOcean** | Passes the address on with its default type, `REGIONAL_NETWORK` | [Closed](https://docs.digitalocean.com/support/why-is-smtp-blocked/): a relay |
 | **Hetzner Cloud** | A proxy: its PROXY line and `trustedProxies` | [Closed, opened on request](https://docs.hetzner.com/cloud/servers/faq/) after the first month and invoice |
 | **OVHcloud** | A proxy: its PROXY line and `trustedProxies` | Public Cloud: closed at first. VPS and dedicated servers: open |
 | **Your own servers** | [MetalLB](https://metallb.io/) with an address of its own for each company | Ask whoever gives you the line |
@@ -127,9 +127,11 @@ spec:
 ```
 
 The VPC CNI enforces no NetworkPolicy until you turn it on, and at first lets a
-new pod do everything until its rules arrive. Turn it on in its strict mode
-(`NETWORK_POLICY_ENFORCING_MODE=strict`), so that a pod starts closed. Email isn't
-offered on Amazon's IPv6 clusters.
+new pod do everything until its rules arrive. Turn it on
+[in its strict mode](https://docs.aws.amazon.com/eks/latest/userguide/cni-network-policy-configure.html)
+(`NETWORK_POLICY_ENFORCING_MODE=strict`), so that a pod starts closed. That holds
+for every pod of the cluster, CoreDNS's too, so each needs a policy that opens what
+it uses. Email isn't offered on Amazon's IPv6 clusters.
 
 **Where port 25 is closed outwards**, no agent can send to other mail servers
 directly, and a company sends through a relay instead (`Company.spec.email.relay`),
