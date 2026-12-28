@@ -216,112 +216,16 @@ type GoogleCloudIntegration struct {
 
 	// signInClient is the company's own Google OAuth client, a Web
 	// application in a Google Cloud project it controls, that every Google
-	// sign-in is made as: the AdMob and AdSense Integrations' sign-ins, and
-	// the admin sign-ins of the Google Analytics and Google Play
-	// Integrations. A product's own oauth overrides it for that product.
-	// Unset, each product signs in as its own oauth alone. Crewlet's
-	// `sign_in_client`.
+	// sign-in is made as: the admin sign-in of the Google Play Integration,
+	// whose own oauth overrides it. Crewlet's `sign_in_client`.
 	// +optional
 	SignInClient GoogleOAuthClient `json:"signInClient,omitzero"`
 }
 
-// GoogleAnalyticsIntegration lets agent seats read and manage the company's
-// Google Analytics 4 properties through the engine's tools, each as its own
-// Google growth identity, which the engine makes through the company's Google
-// Cloud Integration and a person adds to each property at the role the seat may
-// act with. It maps onto Crewlet's integrations.google_analytics, which needs
-// integrations.google_cloud: without the company's Google Cloud Integration the
-// engine's dry run refuses it, Invalid on this Integration. Its one credential
-// is the optional OAuth client's secret, which an Administrator signs in as so
-// the engine adds each agent's identity itself. The engine creates nothing else
-// at Google Analytics, and Google Analytics delivers nothing to the engine, so
-// the Integration has no webhook. An empty block is a setting of its own: every
-// property an agent's identity is added to.
-type GoogleAnalyticsIntegration struct {
-	// properties are the numeric Google Analytics property IDs agents may be
-	// given, such as 123456789 from properties/123456789, each once. Unset
-	// is every property an agent's identity is added to. Crewlet's
-	// `properties`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=200
-	// +kubebuilder:validation:items:MinLength=1
-	// +kubebuilder:validation:items:MaxLength=20
-	// +kubebuilder:validation:items:Pattern=`^[0-9]+$`
-	Properties []string `json:"properties,omitempty"`
-
-	// oauth is the company's own Google OAuth client, a Web application in a
-	// Google Cloud project it controls, which a Google Analytics
-	// Administrator signs in as on the engine's dashboard, so the engine adds
-	// each agent's identity to its properties itself. The sign-in signs no
-	// agent's call. Unset, the sign-in is made as the Google Cloud
-	// Integration's signInClient; with neither, a person adds each identity
-	// by hand. The Google Play Integration may name the same client.
-	// Crewlet's `oauth`.
-	// +optional
-	OAuth GoogleOAuthClient `json:"oauth,omitzero"`
-
-	// approverRefs name the Human Seats, in this namespace, an agent's held
-	// acts, the ones an administrator must approve, are routed to first. Only
-	// an administrator answers one, at a fresh sign-in; unset asks every
-	// administrator. Crewlet's `approvers`, which names a seat by its handle.
-	// +optional
-	// +listType=map
-	// +listMapKey=name
-	// +kubebuilder:validation:MaxItems=64
-	ApproverRefs []LocalObjectReference `json:"approverRefs,omitempty"`
-}
-
-// AdMobIntegration lets agent seats read and change the company's AdMob app
-// monetization through the engine's tools. Google refuses service accounts at
-// AdMob, so a person who manages the AdMob account signs in with Google once,
-// on the engine's dashboard, as the company's own OAuth client: its oauth, or
-// else the Google Cloud Integration's signInClient. The engine seals and renews
-// that grant and makes every agent's call through it, held to the seat's level
-// and accounts. It maps onto Crewlet's integrations.admob, which it turns on,
-// and needs no Google Cloud Integration where it names its own oauth. The grant
-// never reaches the document: the one credential here is the OAuth client's
-// secret. The engine creates nothing at AdMob for a seat and AdMob delivers
-// nothing to the engine, so the Integration has no webhook. An empty block is a
-// setting of its own: every account, signed in as signInClient.
-type AdMobIntegration struct {
-	// oauth is the OAuth client the AdMob sign-in alone is made as, a Web
-	// application in a Google Cloud project the company controls, in place of
-	// the Google Cloud Integration's signInClient. Unset, AdMob signs in as
-	// signInClient; with neither, the engine's dry run refuses the block,
-	// Invalid on this Integration. The AdSense Integration may name the same
-	// client. Crewlet's `oauth`.
-	// +optional
-	OAuth GoogleOAuthClient `json:"oauth,omitzero"`
-
-	// accounts are the AdMob publisher IDs agents may be given, such as
-	// pub-1234567890123456, each once. Unset is every account the person who
-	// signs in reaches. Crewlet's `accounts`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=50
-	// +kubebuilder:validation:items:MinLength=20
-	// +kubebuilder:validation:items:MaxLength=20
-	// +kubebuilder:validation:items:Pattern=`^pub-[0-9]{16}$`
-	Accounts []string `json:"accounts,omitempty"`
-
-	// approverRefs name the Human Seats, in this namespace, an agent's held
-	// acts, the changes that cannot be undone, are routed to first. Only an
-	// administrator answers one, at a fresh sign-in; unset asks every
-	// administrator. Crewlet's `approvers`, which names a seat by its handle.
-	// +optional
-	// +listType=map
-	// +listMapKey=name
-	// +kubebuilder:validation:MaxItems=64
-	ApproverRefs []LocalObjectReference `json:"approverRefs,omitempty"`
-}
-
 // GoogleOAuthClient is a company's own Google OAuth client, from a Google
-// Cloud project it controls, that a product signing in with a person's Google
-// consent signs in as: AdMob's and AdSense's for every call, Google Play's and
-// Google Analytics' for an admin adding agents' identities. It maps onto
-// Crewlet's oauth, and the Google Cloud Integration's signInClient onto its
-// sign_in_client.
+// Cloud project it controls, that Google Play's admin sign-in, which adds the
+// agents' identities there, is made as. It maps onto Crewlet's oauth, and the
+// Google Cloud Integration's signInClient onto its sign_in_client.
 type GoogleOAuthClient struct {
 	// clientID is the OAuth client's ID,
 	// <project number>-<id>.apps.googleusercontent.com. Changing it ends the
@@ -334,59 +238,12 @@ type GoogleOAuthClient struct {
 	ClientID string `json:"clientID,omitempty"`
 
 	// clientSecretRef is the Secret key holding the OAuth client's secret, as
-	// Google shows it beside the client. AdMob, AdSense, Google Play, Google
-	// Analytics and the Google Cloud Integration's signInClient may sign in as
-	// one client and name the same Secret key; no other field of the company
-	// may reference it: the engine's dry run refuses one. Crewlet's
-	// `client_secret`, a credential position.
+	// Google shows it beside the client. No other field of the company may
+	// reference the one that the Google Play Integration's oauth names: the
+	// engine's dry run refuses it. Crewlet's `client_secret`, a credential
+	// position.
 	// +required
 	ClientSecretRef SecretKeyReference `json:"clientSecretRef,omitzero"`
-}
-
-// AdSenseIntegration lets agent seats read and change the company's AdSense
-// website monetization through the engine's tools. Google refuses service
-// accounts at AdSense, so a person who manages the AdSense account signs in
-// with Google once, on the engine's dashboard, as the company's own OAuth
-// client: its oauth, or else the Google Cloud Integration's signInClient. The
-// engine seals and renews that grant and makes every agent's call through it,
-// held to the seat's level and accounts. It maps onto Crewlet's
-// integrations.adsense, which it turns on, and needs no Google Cloud
-// Integration where it names its own oauth. The grant never reaches the
-// document: the one credential here is the OAuth client's secret, which AdMob's
-// may share. The engine creates nothing at AdSense for a seat and AdSense
-// delivers nothing to the engine, so the Integration has no webhook. An empty
-// block is a setting of its own: every account, signed in as signInClient.
-type AdSenseIntegration struct {
-	// oauth is the OAuth client the AdSense sign-in alone is made as, a Web
-	// application in a Google Cloud project the company controls, in place of
-	// the Google Cloud Integration's signInClient. Unset, AdSense signs in as
-	// signInClient; with neither, the engine's dry run refuses the block,
-	// Invalid on this Integration. The AdMob Integration may name the same
-	// client. Crewlet's `oauth`.
-	// +optional
-	OAuth GoogleOAuthClient `json:"oauth,omitzero"`
-
-	// accounts are the AdSense publisher IDs agents may be given, such as
-	// pub-1234567890123456, each once. Unset is every account the person who
-	// signs in reaches. Crewlet's `accounts`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=50
-	// +kubebuilder:validation:items:MinLength=20
-	// +kubebuilder:validation:items:MaxLength=20
-	// +kubebuilder:validation:items:Pattern=`^pub-[0-9]{16}$`
-	Accounts []string `json:"accounts,omitempty"`
-
-	// approverRefs name the Human Seats, in this namespace, an agent's held
-	// acts, the changes visitors see and those that cannot be undone, are
-	// routed to first. Only an administrator answers one, at a fresh
-	// sign-in; unset asks every administrator. Crewlet's `approvers`, which
-	// names a seat by its handle.
-	// +optional
-	// +listType=map
-	// +listMapKey=name
-	// +kubebuilder:validation:MaxItems=64
-	ApproverRefs []LocalObjectReference `json:"approverRefs,omitempty"`
 }
 
 // GrowthSpendCap is one account's two spending caps, each a decimal amount
@@ -544,106 +401,6 @@ type MetaAdsIntegration struct {
 	Spend GrowthSpend `json:"spend,omitzero"`
 }
 
-// GoogleAdsCustomer is one Google Ads account agents may be given. It maps
-// onto one entry of Crewlet's integrations.google_ads.customers.
-// +kubebuilder:validation:XValidation:rule="!has(self.manager) || self.manager != self.id",message="manager is the other account the identity is added to, never the account itself: leave it out where the identity is added to this account directly",fieldPath=".manager"
-type GoogleAdsCustomer struct {
-	// id is the account's 10-digit customer ID, without hyphens, such as
-	// 1234567890 for 123-456-7890. Crewlet's `id`.
-	// +required
-	// +kubebuilder:validation:MinLength=10
-	// +kubebuilder:validation:MaxLength=10
-	// +kubebuilder:validation:Pattern=`^[0-9]{10}$`
-	ID string `json:"id,omitempty"`
-
-	// manager is the 10-digit customer ID of the manager account the
-	// identity is added to, where it reaches this account through a
-	// manager; the engine sends it as login-customer-id. Unset is an
-	// account the identity is added to directly. Crewlet's `manager`.
-	// +optional
-	// +kubebuilder:validation:MinLength=10
-	// +kubebuilder:validation:MaxLength=10
-	// +kubebuilder:validation:Pattern=`^[0-9]{10}$`
-	Manager string `json:"manager,omitempty"`
-}
-
-// GoogleAdsIntegration lets agent seats read and manage the company's Google
-// Ads accounts through the engine's tools, each as its own Google growth
-// identity, which the engine makes through the company's Google Cloud
-// Integration and a person adds to each account at the access level the seat
-// may act with. It maps onto Crewlet's integrations.google_ads, which needs
-// integrations.google_cloud: without the company's Google Cloud Integration the
-// engine's dry run refuses it, Invalid on this Integration. It holds no
-// credential, the engine creates nothing at Google Ads, and Google Ads delivers
-// nothing to the engine, so the Integration has no webhook. An empty block is a
-// setting of its own: every account an agent's identity is added to directly.
-// +kubebuilder:validation:XValidation:rule="!has(self.spend) || !has(self.spend.accounts) || !has(self.customers) || self.spend.accounts.all(a, self.customers.exists(c, c.id == a.account))",message="spend.accounts may cap only an account customers lists: cap an account agents may be given"
-// +kubebuilder:validation:XValidation:rule="!has(self.spend) || !has(self.spend.accounts) || self.spend.accounts.all(a, a.account.matches('^[0-9]{10}$'))",message="spend.accounts caps a Google Ads account by its 10-digit customer ID, without hyphens"
-type GoogleAdsIntegration struct {
-	// customers are the Google Ads accounts agents may be given, each once,
-	// with the manager account it is reached through. Unset is every
-	// account an agent's identity is added to directly. Crewlet's
-	// `customers`.
-	// +optional
-	// +listType=map
-	// +listMapKey=id
-	// +kubebuilder:validation:MaxItems=200
-	Customers []GoogleAdsCustomer `json:"customers,omitempty"`
-
-	// approverRefs name the Human Seats, in this namespace, an agent's held
-	// acts, the ones an administrator must approve, are routed to first. Only
-	// an administrator answers one, at a fresh sign-in; unset asks every
-	// administrator. Crewlet's `approvers`, which names a seat by its handle.
-	// +optional
-	// +listType=map
-	// +listMapKey=name
-	// +kubebuilder:validation:MaxItems=64
-	ApproverRefs []LocalObjectReference `json:"approverRefs,omitempty"`
-
-	// spend caps each account's daily capacity, in its own currency. An
-	// account without both caps refuses every spend call. Crewlet's
-	// `spend`.
-	// +optional
-	Spend GrowthSpend `json:"spend,omitzero"`
-}
-
-// SearchConsoleIntegration lets agent seats read and manage the company's
-// Google Search Console properties, their site verification and Indexing API
-// notifications through the engine's tools, each as its own Google growth
-// identity, which the engine makes through the company's Google Cloud
-// Integration and a person adds to each property at the permission the seat may
-// act with. It maps onto Crewlet's integrations.search_console, which needs
-// integrations.google_cloud: without the company's Google Cloud Integration the
-// engine's dry run refuses it, Invalid on this Integration. It holds no
-// credential, the engine creates nothing at Search Console, and Search Console
-// delivers nothing to the engine, so the Integration has no webhook. An empty
-// block is a setting of its own: every property an agent's identity is added
-// to.
-type SearchConsoleIntegration struct {
-	// sites are the Search Console properties agents may be given, each
-	// once, as Search Console writes it: a URL prefix with its scheme and
-	// trailing slash (https://www.example.com/) or a domain
-	// (sc-domain:example.com). Unset is every property an agent's identity
-	// is added to. Crewlet's `sites`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=1000
-	// +kubebuilder:validation:items:MinLength=11
-	// +kubebuilder:validation:items:MaxLength=2048
-	// +kubebuilder:validation:items:Pattern=`^(sc-domain:([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?|https?://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(:[0-9]{1,5})?/([A-Za-z0-9._~!&'()*+,;=:@%/-]*/)?)$`
-	Sites []string `json:"sites,omitempty"`
-
-	// approverRefs name the Human Seats, in this namespace, an agent's held
-	// acts, the ones an administrator must approve, are routed to first. Only
-	// an administrator answers one, at a fresh sign-in; unset asks every
-	// administrator. Crewlet's `approvers`, which names a seat by its handle.
-	// +optional
-	// +listType=map
-	// +listMapKey=name
-	// +kubebuilder:validation:MaxItems=64
-	ApproverRefs []LocalObjectReference `json:"approverRefs,omitempty"`
-}
-
 // GooglePlayIntegration lets agent seats read and manage the company's Google
 // Play apps through the engine's tools (reviews and replies, store listings,
 // releases and rollouts, testers, products and subscriptions, orders and
@@ -702,8 +459,7 @@ type GooglePlayIntegration struct {
 	// to its apps itself, in the developer account developerAccounts names
 	// that holds each app. The sign-in signs no agent's call. Unset, the
 	// sign-in is made as the Google Cloud Integration's signInClient; with
-	// neither, a person invites each identity by hand. The Google Analytics
-	// Integration may name the same client. Crewlet's `oauth`.
+	// neither, a person invites each identity by hand. Crewlet's `oauth`.
 	// +optional
 	OAuth GoogleOAuthClient `json:"oauth,omitzero"`
 
@@ -751,12 +507,11 @@ type AtlassianIntegration struct {
 // member references; a seat names what is minted for it at Atlassian as
 // provisioned values, and is issued its token at use at Google Cloud. At Slack,
 // Jira and Confluence someone else does, and each seat's credentials come
-// from Secrets its Seat references. A seat of a Google growth product
-// signs in as the identity the Google Cloud Integration makes it, every AdMob
-// or AdSense call goes as the grant a person signs in with, and at Meta Ads the
+// from Secrets its Seat references. A seat on Google Play
+// signs in as the identity the Google Cloud Integration makes it, and at Meta Ads the
 // engine makes every call itself. A module says it of its own app.
-// +kubebuilder:validation:XValidation:rule="[has(self.slack), has(self.jira), has(self.confluence), has(self.googleCloud), has(self.googleAnalytics), has(self.googleAds), has(self.searchConsole), has(self.googlePlay), has(self.admob), has(self.adsense), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x, x).size() == 1",message="exactly one member (slack, jira, confluence, googleCloud, googleAnalytics, googleAds, searchConsole, googlePlay, admob, adsense, metaAds, atlassian or module) must be set"
-// +kubebuilder:validation:XValidation:rule="has(self.slack) == has(oldSelf.slack) && has(self.jira) == has(oldSelf.jira) && has(self.confluence) == has(oldSelf.confluence) && has(self.googleCloud) == has(oldSelf.googleCloud) && has(self.googleAnalytics) == has(oldSelf.googleAnalytics) && has(self.googleAds) == has(oldSelf.googleAds) && has(self.searchConsole) == has(oldSelf.searchConsole) && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.admob) == has(oldSelf.admob) && has(self.adsense) == has(oldSelf.adsense) && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module) == has(oldSelf.module)",message="an Integration's vendor cannot change; create another Integration"
+// +kubebuilder:validation:XValidation:rule="[has(self.slack), has(self.jira), has(self.confluence), has(self.googleCloud), has(self.googlePlay), has(self.metaAds), has(self.atlassian), has(self.module)].filter(x, x).size() == 1",message="exactly one member (slack, jira, confluence, googleCloud, googlePlay, metaAds, atlassian or module) must be set"
+// +kubebuilder:validation:XValidation:rule="has(self.slack) == has(oldSelf.slack) && has(self.jira) == has(oldSelf.jira) && has(self.confluence) == has(oldSelf.confluence) && has(self.googleCloud) == has(oldSelf.googleCloud) && has(self.googlePlay) == has(oldSelf.googlePlay) && has(self.metaAds) == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian) && has(self.module) == has(oldSelf.module)",message="an Integration's vendor cannot change; create another Integration"
 type IntegrationSpec struct {
 	// companyRef names the Company this integration belongs to. Immutable.
 	// +required
@@ -779,38 +534,9 @@ type IntegrationSpec struct {
 	// +optional
 	GoogleCloud GoogleCloudIntegration `json:"googleCloud,omitzero"`
 
-	// googleAnalytics connects a company's Google Analytics 4 properties.
-	// An empty block, {}, connects every property an agent's identity is
-	// added to.
-	// +optional
-	GoogleAnalytics *GoogleAnalyticsIntegration `json:"googleAnalytics,omitempty"`
-
-	// admob connects a company's AdMob accounts. An empty block, {},
-	// connects every account, signed in as the Google Cloud Integration's
-	// signInClient.
-	// +optional
-	AdMob *AdMobIntegration `json:"admob,omitempty"`
-
-	// adsense connects a company's AdSense accounts. An empty block, {},
-	// connects every account, signed in as the Google Cloud Integration's
-	// signInClient.
-	// +optional
-	AdSense *AdSenseIntegration `json:"adsense,omitempty"`
-
 	// metaAds connects a company's Meta ad accounts.
 	// +optional
 	MetaAds MetaAdsIntegration `json:"metaAds,omitzero"`
-
-	// googleAds connects a company's Google Ads accounts. An empty block,
-	// {}, connects every account an agent's identity is added to directly.
-	// +optional
-	GoogleAds *GoogleAdsIntegration `json:"googleAds,omitempty"`
-
-	// searchConsole connects a company's Google Search Console properties.
-	// An empty block, {}, connects every property an agent's identity is
-	// added to.
-	// +optional
-	SearchConsole *SearchConsoleIntegration `json:"searchConsole,omitempty"`
 
 	// googlePlay connects a company's Google Play apps. An empty block, {},
 	// connects every app an agent's identity is invited to.
@@ -849,8 +575,7 @@ type IntegrationStatus struct {
 	// when the company is exposed and the vendor has one:
 	// <publicBaseURL>/webhooks/<vendor> for Jira and Confluence (a Data Center instance's; Confluence Cloud delivers to
 	// <webhookURL>/<event>, a hook the engine registers per event).
-	// Slack, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,
-	// AdMob, AdSense, Meta Ads and Atlassian have none; Slack's
+	// Slack, Google Cloud, Google Play, Meta Ads and Atlassian have none; Slack's
 	// per-seat URLs are in each Seat's status.
 	// For a module it is <publicBaseURL>/webhooks/<connection>, where the app
 	// delivers if the module takes events at all; one that gives each agent an
@@ -861,7 +586,7 @@ type IntegrationStatus struct {
 	WebhookURL string `json:"webhookURL,omitempty"`
 }
 
-// Integration connects a company to a vendor (Slack, Jira, Confluence, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
+// Integration connects a company to a vendor (Slack, Jira, Confluence, Google Cloud, Google Play, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
 // vendor's webhooks, and, where the engine creates the seats' accounts,
 // signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
 // as its own Slack app, are on the Seat.
