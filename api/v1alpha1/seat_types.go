@@ -875,66 +875,6 @@ type AdSenseSeatIntegration struct {
 	Accounts []string `json:"accounts,omitempty"`
 }
 
-// AppStoreConnectLevel is what a seat may do through the engine's App Store
-// Connect tools on its apps, least access first. It maps onto Crewlet's level
-// (Read `read`, Operate `operate`, Administer `administer`). Read reads apps,
-// listings, reviews, TestFlight and reports; Operate adds changes nobody
-// outside the team sees at once (drafts, internal testing), and asking an
-// administrator for anything customers or external testers see; Administer
-// adds asking for the account changes and deletes the seat's own key may make
-// (certificates, devices, profiles). A change only Apple's Admin role may make
-// is refused: Crewlet holds no Admin key, so a person makes it in App Store
-// Connect.
-// +kubebuilder:validation:Enum=Read;Operate;Administer
-type AppStoreConnectLevel string
-
-// The App Store Connect levels.
-const (
-	AppStoreConnectLevelRead       AppStoreConnectLevel = "Read"
-	AppStoreConnectLevelOperate    AppStoreConnectLevel = "Operate"
-	AppStoreConnectLevelAdminister AppStoreConnectLevel = "Administer"
-)
-
-// AppStoreConnectSeatIntegration is a seat's access to App Store Connect. It
-// maps onto Crewlet's role integrations.app_store_connect and needs the
-// company's App Store Connect Integration. The engine signs each call the seat
-// asks for, within its level and apps, with the seat's own team key: a person
-// makes it at Apple with the role the level needs and hands it in with Set up
-// identity on the integration's Agents tab in the engine's dashboard, which
-// seals it, so no Secret holds it. Until the engine has verified the key, the
-// seat makes no call. A call customers or external testers would see, or an
-// account change, is held for an administrator.
-// +kubebuilder:validation:XValidation:rule="!self.enabled || (has(self.apps) && size(self.apps) > 0)",message="apps is required while the seat is on: an App Store Connect agent given no app can reach nothing",fieldPath=".apps"
-type AppStoreConnectSeatIntegration struct {
-	// enabled is whether the seat may use App Store Connect through the
-	// engine's tools. Crewlet's `enabled`.
-	// +required
-	Enabled *bool `json:"enabled,omitempty"`
-
-	// level is what the seat may do on its apps. Unset is Read. Crewlet's
-	// `level`.
-	// +optional
-	Level AppStoreConnectLevel `json:"level,omitempty"`
-
-	// apps are the Apple IDs, each the app's digits, of the apps the seat
-	// may touch, in the team its own key is in. Required while the seat is
-	// on. Crewlet's `apps`.
-	// +optional
-	// +listType=set
-	// +kubebuilder:validation:MaxItems=128
-	// +kubebuilder:validation:items:MinLength=1
-	// +kubebuilder:validation:items:MaxLength=20
-	// +kubebuilder:validation:items:Pattern=`^[0-9]+$`
-	Apps []string `json:"apps,omitempty"`
-
-	// teamResources lets the seat reach, within its level, the team's
-	// resources no app owns: users, devices, certificates, profiles, sandbox
-	// testers and reports across apps. Unset is false. Crewlet's
-	// `team_resources`.
-	// +optional
-	TeamResources *bool `json:"teamResources,omitempty"`
-}
-
 // AppleAdsLevel is what a seat may do through the engine's Apple Ads tools on
 // its ad accounts, least access first. It maps onto Crewlet's level (Read
 // `read`, Operate `operate`, Administer `administer`). Read reads campaigns,
@@ -1277,11 +1217,6 @@ type SeatIntegrations struct {
 	// adsense is the seat's access to AdSense accounts.
 	// +optional
 	AdSense AdSenseSeatIntegration `json:"adsense,omitzero"`
-
-	// appStoreConnect is the seat's access to App Store Connect, through the
-	// engine's tools, signed with the seat's own team key.
-	// +optional
-	AppStoreConnect AppStoreConnectSeatIntegration `json:"appStoreConnect,omitzero"`
 
 	// appleAds is the seat's access to Apple Ads, through the engine's
 	// tools.

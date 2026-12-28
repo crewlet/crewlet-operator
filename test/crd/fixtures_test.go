@@ -259,7 +259,7 @@ const (
 	msgHTTPURL                     = "url is required with transport HTTP and not allowed with Stdio"
 	msgOneVendor                   = "exactly one member (slack, github, gitlab, jira, " +
 		"confluence, aws, googleCloud, googleAnalytics, " +
-		"googleAds, searchConsole, googlePlay, admob, adsense, appStoreConnect, appleAds, metaAds, atlassian or module) " +
+		"googleAds, searchConsole, googlePlay, admob, adsense, appleAds, metaAds, atlassian or module) " +
 		"must be set"
 	msgCompanyRefFrozen = "companyRef is immutable"
 	msgVendorFrozen     = "an Integration's vendor cannot change"

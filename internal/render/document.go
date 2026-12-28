@@ -191,7 +191,6 @@ type integrationsDoc struct {
 	GoogleAnalytics      *googleAnalyticsDoc `json:"google_analytics,omitempty"`
 	AdMob                *adMobDoc           `json:"admob,omitempty"`
 	AdSense              *adSenseDoc         `json:"adsense,omitempty"`
-	AppStoreConnect      *appStoreConnectDoc `json:"app_store_connect,omitempty"`
 	AppleAds             *appleAdsDoc        `json:"apple_ads,omitempty"`
 	MetaAds              *metaAdsDoc         `json:"meta_ads,omitempty"`
 	GoogleAds            *googleAdsDoc       `json:"google_ads,omitempty"`
@@ -300,16 +299,6 @@ type adSenseDoc struct {
 type googleOAuthClientDoc struct {
 	ClientID     string `json:"client_id"`
 	ClientSecret string `json:"client_secret"`
-}
-
-type appStoreConnectDoc struct {
-	Enabled     bool                              `json:"enabled"`
-	Approvers   []string                          `json:"approvers,omitempty"`
-	Connections map[string]appStoreConnectTeamDoc `json:"connections"`
-}
-
-type appStoreConnectTeamDoc struct {
-	IssuerID string `json:"issuer_id"`
 }
 
 // appleAdsDoc holds each API user's private key as a reference, the one
@@ -601,7 +590,6 @@ type roleIntegrationsDoc struct {
 	GoogleAnalytics *roleGoogleAnalyticsDoc `json:"google_analytics,omitempty"`
 	AdMob           *roleAdMobDoc           `json:"admob,omitempty"`
 	AdSense         *roleAdSenseDoc         `json:"adsense,omitempty"`
-	AppStoreConnect *roleAppStoreConnectDoc `json:"app_store_connect,omitempty"`
 	AppleAds        *roleAppleAdsDoc        `json:"apple_ads,omitempty"`
 	MetaAds         *roleMetaAdsDoc         `json:"meta_ads,omitempty"`
 	GoogleAds       *roleGoogleAdsDoc       `json:"google_ads,omitempty"`
@@ -676,13 +664,6 @@ type roleAdSenseDoc struct {
 	Enabled  bool     `json:"enabled"`
 	Level    string   `json:"level,omitempty"`
 	Accounts []string `json:"accounts,omitempty"`
-}
-
-type roleAppStoreConnectDoc struct {
-	Enabled       bool     `json:"enabled"`
-	Level         string   `json:"level,omitempty"`
-	Apps          []string `json:"apps,omitempty"`
-	TeamResources bool     `json:"team_resources,omitempty"`
 }
 
 type roleAppleAdsDoc struct {
