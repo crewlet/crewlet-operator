@@ -475,8 +475,9 @@ const (
 
 	// ReasonPreflightRunning is RuntimeReady=False while an engine image
 	// validates a Company's configuration before its pods start with it: with
-	// another image (engine.preflight Required), or with other engine settings
-	// (engine.settings). The pods are held as they are meanwhile.
+	// another image (engine.preflight Required), with other engine settings
+	// (engine.settings), or as mail servers and no longer as ones (spec.email).
+	// The pods are held as they are meanwhile.
 	ReasonPreflightRunning = "PreflightRunning"
 
 	// ReasonPreflightFailed is RuntimeReady=False when that image refused the

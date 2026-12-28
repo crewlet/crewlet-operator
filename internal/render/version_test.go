@@ -2,10 +2,14 @@ package render
 
 import (
 	"maps"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"sigs.k8s.io/yaml"
+
+	"github.com/crewlet/crewlet-operator/test/docs"
 )
 
 // TestEachEngineMinorGetsTheKeysItReads renders one data pod for engines of
@@ -74,6 +78,25 @@ func TestEveryKeyOfTheVersionTableNamesARelease(t *testing.T) {
 		if v := ParseVersion(since); v == nil || "v"+v.String() != since {
 			t.Errorf("%s: release %q is not a version written vX.Y.Z", key, since)
 		}
+	}
+}
+
+// TestThePageNamesTheReleaseOfEveryKey: the docs' table of the keys that not
+// every engine reads has each key of the version table with its release, and no
+// other, so that neither names a release the other doesn't.
+func TestThePageNamesTheReleaseOfEveryKey(t *testing.T) {
+	page := filepath.Join("..", "..", "docs", "concepts", "company-document.md")
+	rows, err := docs.Table(page, "Key not every engine reads")
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := map[EngineKey]string{}
+	for _, row := range rows {
+		key, _, _ := strings.Cut(strings.TrimPrefix(row[0], "`"), "`")
+		said[EngineKey(key)] = row[1]
+	}
+	if !maps.Equal(said, engineKeys) {
+		t.Errorf("%s names the releases %v, want %v", page, said, engineKeys)
 	}
 }
 

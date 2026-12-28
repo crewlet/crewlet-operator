@@ -35,9 +35,16 @@ closes its port by it.
 What is inside the pod follows its engine too (`render.RunsMail`): one from
 before email refuses the role. The Service and the rules follow the class alone,
 so an address and a closed port 25 are there before the engine that needs them.
+An image whose tag names no version counts as the newest and may be older, so a
+running company's pods become mail servers, or stop being ones, only once their
+image has accepted the new `crewlet.yaml` in the preflight Job, as
+[ADR-0020](0020-give-the-engine-a-setting-by-name-and-have-it-judged-first.md) has
+it for an engine setting.
 
 A Service the API server refuses, or whose name somebody else has, holds nothing
 back: the company runs without email, and the condition `EmailExposed` says why.
+A refusal is any answer that the same request gets again, that of a policy webhook
+among them; only one that may pass by itself is tried again.
 The operator never deletes the Service to make it again.
 
 ## Consequences
@@ -49,4 +56,6 @@ every company of the class once.
 
 The boxes of such a class reach no port 25 from the start, with email off as
 well: a company's agents that sent email from their boxes stop when the class
-offers email, and not on the day somebody turns it on.
+offers email, and not on the day somebody turns it on. They reach it again once
+the class takes the offer back, while a company's SPF entry may still name the
+address they send from.

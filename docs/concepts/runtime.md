@@ -986,7 +986,8 @@ moving forward, or tags its copies with versions
 the same way, with `VersionOverrideNotAllowed`.
 
 A running company moves to other engine settings (`spec.engine.settings`,
-[Engine Settings](../reference/engine-settings.md)) only once its engine image
+[Engine Settings](../reference/engine-settings.md)), and to or from a mail server
+([`spec.email`](../guides/offering-email.md)), only once its engine image
 has accepted the `crewlet.yaml` they make, and, under a class with
 `engine.preflight: Required`, to another image only once that image has accepted
 its configuration. Before anything of the data pod changes, the operator runs

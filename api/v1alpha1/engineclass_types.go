@@ -55,8 +55,8 @@ type EngineSettings struct {
 	// image they run and RuntimeReady says why. A newer engine that would
 	// refuse the configuration at boot is so stopped before any pod is
 	// replaced. A Company's first start has no running image and is not
-	// held. Off by default. A change of settings, below, is judged in the same
-	// way whatever this says.
+	// held. Off by default. A change of settings, below, and spec.email set or
+	// unset are judged in the same way whatever this says.
 	// +optional
 	// +default="Disabled"
 	Preflight PreflightMode `json:"preflight,omitempty"`

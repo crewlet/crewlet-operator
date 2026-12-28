@@ -295,7 +295,8 @@ The data pod holds the company's estate, serves the API on port 8080
 which every data pod opens, whatever its class routes), and, while the
 company has an artifact origin, artifacts on port 8082 (`api.artifacts`), runs
 the background workers and runs the seats placed in `data` (`node.roles:
-[data, ingress, seats, workers]`, `node.labels: {crewlet.ai/pool: data}`),
+[data, ingress, seats, workers]`, with `mail` beside them where the class [offers
+email](../guides/offering-email.md), and `node.labels: {crewlet.ai/pool: data}`),
 as many of their turn segments at once as the class's
 `data.maxConcurrentTurns` says (`node.max_concurrent`, left to the engine's
 default of 32 when it says nothing).
@@ -529,9 +530,10 @@ newest engine, the one the operator is built and tested against.
 One table in the operator names every key not every engine it runs reads, with
 the first engine release that reads it:
 
-| Key | First engine release | Older engines |
+| Key not every engine reads | First engine release | Older engines |
 |---|---|---|
 | `api.auth.tokens[].token_sha256` | v1.1.0 | Given the tokens themselves, under `api.auth.tokens[].token`. A class whose `accessToken` is `None` never falls back: its engine is not run ([A class that publishes no access token](runtime.md#a-class-that-publishes-no-access-token)). |
+| `email`: the role `mail` and the block `mail` in `crewlet.yaml`, and in the company document the block `email` and a role's `email_budget` | v1.2.0 | Given no role and no block, on a class that offers email too. A Company that sets `spec.email` holds its document (`EmailUnsupported`), and a Seat's `spec.emailBudget` is left out. |
 
 A data pod's file is rendered for the image its StatefulSet runs: the class's
 image, or the version a Company names in `spec.runtime.version`, and while a
