@@ -29,6 +29,9 @@ import (
 // emailEngine is an engine image that has agents' email.
 var emailEngine = "ghcr.io/crewlet/crewlet:" + render.ReadSince(render.KeyEmail)
 
+// balancerAddress is the one a mail server's load balancer is given.
+const balancerAddress = "203.0.113.25"
+
 // emailOfNimbus is a whole spec.email, with its switch as given.
 func emailOfNimbus(enabled bool) crewletaiv1alpha1.CompanyEmail {
 	return crewletaiv1alpha1.CompanyEmail{
@@ -203,7 +206,11 @@ func TestTheStatusSaysWhereTheMailServerIsReached(t *testing.T) {
 	for i := range many {
 		many[i] = fmt.Sprintf("203.0.113.%d", i+1)
 	}
-	const assigned, private = crewletaiv1alpha1.ReasonEmailAddressAssigned, crewletaiv1alpha1.ReasonEmailAddressPrivate
+	const (
+		assigned = crewletaiv1alpha1.ReasonEmailAddressAssigned
+		private  = crewletaiv1alpha1.ReasonEmailAddressPrivate
+		public   = "203.0.113.7"
+	)
 	for _, c := range []struct {
 		name      string
 		balancer  []corev1.LoadBalancerIngress
@@ -215,12 +222,12 @@ func TestTheStatusSaysWhereTheMailServerIsReached(t *testing.T) {
 	}{
 		{"none yet", nil, nil, "", metav1.ConditionFalse, crewletaiv1alpha1.ReasonEmailAddressPending,
 			"has no address yet. If it gets none, `kubectl describe service nimbus-mail`"},
-		{"two families", at("203.0.113.7", "2001:db8::7"), []string{"203.0.113.7", "2001:db8::7"}, "",
+		{"two families", at(public, "2001:db8::7"), []string{public, "2001:db8::7"}, "",
 			metav1.ConditionTrue, assigned, "port 25 of 203.0.113.7 and 2001:db8::7, "},
 		{"a name", []corev1.LoadBalancerIngress{{Hostname: "lb.example.net"}}, nil, "lb.example.net",
 			metav1.ConditionTrue, assigned, "look up the address behind it"},
-		{"one address twice, which a Service's status takes and a Company's refuses", at("203.0.113.7", "2001:db8::7", "203.0.113.7"),
-			[]string{"203.0.113.7", "2001:db8::7"}, "", metav1.ConditionTrue, assigned, "port 25 of 203.0.113.7 and 2001:db8::7, "},
+		{"one address twice, which a Service's status takes and a Company's refuses", at(public, "2001:db8::7", public),
+			[]string{public, "2001:db8::7"}, "", metav1.ConditionTrue, assigned, "port 25 of 203.0.113.7 and 2001:db8::7, "},
 		{"more than the status holds", at(many...), many[:maxMailAddresses], "",
 			metav1.ConditionTrue, assigned, many[maxMailAddresses-1] + ", which"},
 		{"an address inside", at("10.1.2.3"), []string{"10.1.2.3"}, "",
@@ -229,7 +236,7 @@ func TestTheStatusSaysWhereTheMailServerIsReached(t *testing.T) {
 			metav1.ConditionFalse, private, "at 192.168.0.9 and fd00::9, a private address"},
 		{"a shared address", at("100.64.0.9"), []string{"100.64.0.9"}, "", metav1.ConditionFalse, private, "at 100.64.0.9"},
 		{"an address of the link", at("169.254.7.7"), []string{"169.254.7.7"}, "", metav1.ConditionFalse, private, "at 169.254.7.7"},
-		{"one inside beside a public one", at("fd00::9", "203.0.113.7"), []string{"fd00::9", "203.0.113.7"}, "",
+		{"one inside beside a public one", at("fd00::9", public), []string{"fd00::9", public}, "",
 			metav1.ConditionTrue, assigned, "port 25 of 203.0.113.7, "},
 	} {
 		got := mailAddress(c.balancer)
@@ -265,10 +272,10 @@ func TestARefusedMailServiceHoldsNothingBack(t *testing.T) {
 	class := &crewletaiv1alpha1.EngineClass{Name: "offering"}
 	class.Spec.Email = &crewletaiv1alpha1.EmailSettings{}
 	owned := []metav1.OwnerReference{{
-		APIVersion: crewletaiv1alpha1.GroupVersion.String(), Kind: "Company", Name: companyName, UID: company.UID, Controller: new(true),
+		APIVersion: crewletaiv1alpha1.GroupVersion.String(), Kind: render.KindCompany, Name: companyName, UID: company.UID, Controller: new(true),
 	}}
 	standing := &corev1.Service{Namespace: testTenant, Name: mailServiceName(company), OwnerReferences: owned,
-		Status: corev1.ServiceStatus{LoadBalancer: corev1.LoadBalancerStatus{Ingress: []corev1.LoadBalancerIngress{{IP: "203.0.113.25"}}}}}
+		Status: corev1.ServiceStatus{LoadBalancer: corev1.LoadBalancerStatus{Ingress: []corev1.LoadBalancerIngress{{IP: balancerAddress}}}}}
 	services := corev1.Resource("services")
 	for _, c := range []struct {
 		name    string
@@ -284,7 +291,7 @@ func TestARefusedMailServiceHoldsNothingBack(t *testing.T) {
 		{"too many requests", apierrors.NewTooManyRequests("busy", 1), false},
 		{"a request that took too long", answered(http.StatusRequestTimeout, metav1.StatusReasonTimeout), false},
 		{"a webhook that does not answer", apierrors.NewInternalError(errors.New("failed calling webhook")), false},
-		{"no answer", context.DeadlineExceeded, false},
+		{"a server that is out of reach", context.DeadlineExceeded, false},
 	} {
 		for _, stands := range []bool{true, false} {
 			objects := []client.Object{}
@@ -313,7 +320,7 @@ func TestARefusedMailServiceHoldsNothingBack(t *testing.T) {
 			}
 			var want []string
 			if stands {
-				want = []string{"203.0.113.25"}
+				want = []string{balancerAddress}
 			}
 			if !slices.Equal(got.Status.Email.Addresses, want) {
 				t.Errorf("%s: the status gives %v while the Service stands: %t; want %v", c.name, got.Status.Email.Addresses, stands, want)
@@ -329,7 +336,7 @@ func TestARefusedMailServiceHoldsNothingBack(t *testing.T) {
 func TestAMailServiceOfSomebodyElseHasNoAddressOfTheCompanys(t *testing.T) {
 	t.Parallel()
 	company := &crewletaiv1alpha1.Company{Namespace: testTenant, Name: companyName, UID: types.UID(testCompanyUID)}
-	company.Status.Email.Addresses = []string{"203.0.113.25"}
+	company.Status.Email.Addresses = []string{balancerAddress}
 	class := &crewletaiv1alpha1.EngineClass{Name: "offering"}
 	class.Spec.Email = &crewletaiv1alpha1.EmailSettings{}
 	cluster := fakeClient().WithObjects(&corev1.Service{Namespace: testTenant, Name: mailServiceName(company)}).Build()

@@ -350,8 +350,6 @@ var _ = Describe("A Company's box pods", func() {
 	})
 
 	Context("in a class that offers email", func() {
-		// balancerAddress is the one the load balancer is given.
-		const balancerAddress = "203.0.113.25"
 		// offering is a class with box pods and email, whose engine has it.
 		offering := func(class *crewletaiv1alpha1.EngineClass) {
 			class.Spec.Engine.Image = emailEngine
@@ -484,10 +482,10 @@ var _ = Describe("A Company's box pods", func() {
 					},
 					Rules: []admissionregistrationv1.RuleWithOperations{{
 						Operations: []admissionregistrationv1.OperationType{admissionregistrationv1.Create, admissionregistrationv1.Update},
-						Rule:       admissionregistrationv1.Rule{APIGroups: []string{""}, APIVersions: []string{"v1"}, Resources: []string{"services"}},
+						APIGroups:  []string{""}, APIVersions: []string{"v1"}, Resources: []string{"services"},
 					}},
 					NamespaceSelector:       &metav1.LabelSelector{MatchLabels: map[string]string{corev1.LabelMetadataName: namespace}},
-					ObjectSelector:          &metav1.LabelSelector{MatchLabels: map[string]string{"app.kubernetes.io/component": componentMail}},
+					ObjectSelector:          &metav1.LabelSelector{MatchLabels: map[string]string{componentLabel: componentMail}},
 					SideEffects:             new(admissionregistrationv1.SideEffectClassNone),
 					AdmissionReviewVersions: []string{"v1"},
 				}},
@@ -496,7 +494,7 @@ var _ = Describe("A Company's box pods", func() {
 			DeferCleanup(func() { Expect(k8sClient.Delete(ctx, denial)).To(Succeed()) })
 			Eventually(func() error {
 				return k8sClient.Create(ctx, &corev1.Service{
-					Namespace: namespace, Name: "probe", Labels: map[string]string{"app.kubernetes.io/component": componentMail},
+					Namespace: namespace, Name: "probe", Labels: map[string]string{componentLabel: componentMail},
 					Spec: corev1.ServiceSpec{Ports: []corev1.ServicePort{{Port: 25}}},
 				}, client.DryRunAll)
 			}).Should(MatchError(ContainSubstring("denied the request")), "the API server has not read the webhook yet")

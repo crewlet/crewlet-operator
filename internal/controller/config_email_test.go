@@ -101,7 +101,7 @@ func TestEmailOnSaysWhatTheEngineSays(t *testing.T) {
 			emailResyncInterval},
 		{"no test has said yet", shut(""), metav1.ConditionFalse, crewletaiv1alpha1.ReasonEmailNotReady,
 			"Email is on, and the company's mail server is still being tested before it takes any.", emailResyncInterval},
-		{"no answer", "", metav1.ConditionUnknown, crewletaiv1alpha1.ReasonEmailNotReported,
+		{"an engine that is out of reach", "", metav1.ConditionUnknown, crewletaiv1alpha1.ReasonEmailNotReported,
 			"The engine did not say whether the company's email is on: ", engineRetryInterval},
 	} {
 		t.Run(c.name, func(t *testing.T) {

@@ -19,6 +19,7 @@ const (
 	mailDomain = "agents.example.com"
 	mailServer = "mx.agents.example.com"
 	mailHelp   = "https://example.com/contact"
+	mailSite   = "tool.example.com"
 )
 
 // offersEmail gives a class box pods and email for its companies' agents, then
@@ -177,7 +178,7 @@ func TestCompanyEmail(t *testing.T) {
 				}
 				e.SeatBudget = v1.EmailBudget{Sent: v1.EmailLimits{Day: 100}}
 				e.Systems = []v1.EmailSystem{bills}
-				e.SignUps = []string{"tool.example.com"}
+				e.SignUps = []string{mailSite}
 				e.Relay = relay
 			}),
 		},
@@ -259,7 +260,7 @@ func TestCompanyEmail(t *testing.T) {
 		{
 			name: "a site that is listed twice is refused",
 			mutate: companyEmail(func(e *v1.CompanyEmail) {
-				e.SignUps = []string{"tool.example.com", "tool.example.com"}
+				e.SignUps = []string{mailSite, mailSite}
 			}),
 			want: msgDuplicate,
 		},
@@ -307,11 +308,13 @@ func TestCompanyEmail(t *testing.T) {
 			want: "spec.email.relay.passwordSecretRef: Required value",
 		},
 	}
-	for _, limits := range []struct {
+	windows := []struct {
 		window string
 		under  v1.EmailLimits
-	}{{"day", v1.EmailLimits{Day: -1}}, {"week", v1.EmailLimits{Week: -1}}, {"month", v1.EmailLimits{Month: -1}}} {
-		cases = append(cases, createCase[*v1.Company]{
+	}{{"day", v1.EmailLimits{Day: -1}}, {"week", v1.EmailLimits{Week: -1}}, {"month", v1.EmailLimits{Month: -1}}}
+	budgets := make([]createCase[*v1.Company], 0, 2*len(windows))
+	for _, limits := range windows {
+		budgets = append(budgets, createCase[*v1.Company]{
 			name:   "a budget under none to receive in a " + limits.window + " is refused",
 			mutate: companyEmail(func(e *v1.CompanyEmail) { e.Budget.Received = limits.under }),
 			want:   "spec.email.budget.received." + limits.window,
@@ -322,7 +325,7 @@ func TestCompanyEmail(t *testing.T) {
 		})
 	}
 	// Every name is one that the public DNS has.
-	for _, name := range []struct {
+	fields := []struct {
 		field string
 		set   func(e *v1.CompanyEmail, name string)
 	}{
@@ -338,11 +341,16 @@ func TestCompanyEmail(t *testing.T) {
 			e.Relay = relay
 			e.Relay.Host = name
 		}},
-	} {
-		for what, value := range map[string]string{
-			"an address of the network": "192.0.2.10", "a name without a dot": "agents", "a name with a port": "mx.example.com:25",
-		} {
-			cases = append(cases, createCase[*v1.Company]{
+	}
+	nameless := map[string]string{
+		"an address of the network": "192.0.2.10",
+		"a name without a dot":      "agents",
+		"a name with a port":        "mx.example.com:25",
+	}
+	names := make([]createCase[*v1.Company], 0, len(fields)*len(nameless))
+	for _, name := range fields {
+		for what, value := range nameless {
+			names = append(names, createCase[*v1.Company]{
 				name:   name.field + " that is " + what + " is refused",
 				mutate: companyEmail(func(e *v1.CompanyEmail) { name.set(e, value) }),
 				want:   "spec.email." + name.field,
@@ -352,7 +360,7 @@ func TestCompanyEmail(t *testing.T) {
 	// The texts of several lines, which Crewlet writes back as YAML: it loses the
 	// white space such a text starts with, or answers with a document nobody can
 	// read.
-	for _, text := range []struct {
+	texts := []struct {
 		field string
 		set   func(e *v1.CompanyEmail, text string)
 	}{
@@ -362,15 +370,22 @@ func TestCompanyEmail(t *testing.T) {
 			e.Systems = []v1.EmailSystem{bills}
 			e.Systems[0].Task = text
 		}},
-	} {
-		cases = append(cases, createCase[*v1.Company]{
+	}
+	starts := map[string]string{
+		"a blank line":     "\nOne",
+		"a tab":            "\tOne\ntwo",
+		"a space":          " One",
+		"a line separator": "\u2028One",
+		"nothing else":     " \n",
+	}
+	written := make([]createCase[*v1.Company], 0, len(texts)*(1+len(starts)))
+	for _, text := range texts {
+		written = append(written, createCase[*v1.Company]{
 			name:   text.field + " of several lines is accepted",
 			mutate: companyEmail(func(e *v1.CompanyEmail) { text.set(e, "One\n\n  \ttwo\nthree\n") }),
 		})
-		for what, start := range map[string]string{
-			"a blank line": "\nOne", "a tab": "\tOne\ntwo", "a space": " One", "a line separator": "\u2028One", "nothing else": " \n",
-		} {
-			cases = append(cases, createCase[*v1.Company]{
+		for what, start := range starts {
+			written = append(written, createCase[*v1.Company]{
 				name:   text.field + " that starts with " + what + " is refused",
 				mutate: companyEmail(func(e *v1.CompanyEmail) { text.set(e, start) }),
 				want:   text.field + msgStart,
@@ -397,7 +412,7 @@ func TestCompanyEmail(t *testing.T) {
 			want:   msgIncomplete,
 		})
 	}
-	runCreateCases(t, company, slices.Concat(cases, incomplete))
+	runCreateCases(t, company, slices.Concat(cases, budgets, names, written, incomplete))
 }
 
 // listed gives an email n systems, each a copy of like under a name of its own,
@@ -420,7 +435,8 @@ func TestEmailRelayPortZeroIsRefused(t *testing.T) {
 	c := company(newNamespace(t), "relayed")
 	companyEmail(func(e *v1.CompanyEmail) {
 		e.Relay = v1.EmailRelay{
-			Host: "smtp.example.net", Username: "nimbus", PasswordSecretRef: v1.SecretKeyReference{Name: "relay", Key: "password"},
+			Host: "smtp.example.net", Username: "nimbus",
+			PasswordSecretRef: v1.SecretKeyReference{Name: "relay", Key: "password"},
 		}
 	})(c)
 	object, err := runtime.DefaultUnstructuredConverter.ToUnstructured(c)

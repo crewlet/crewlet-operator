@@ -12,13 +12,13 @@ import (
 // Mutation: leave a move out of before or of repair, and this fails.
 func TestAPreflightNamesEveryMoveItJudges(t *testing.T) {
 	t.Parallel()
-	const settings, email = "spec.engine.settings", "spec.email"
+	const class, settings, email = "roomy", "spec.engine.settings", "spec.email"
 	for _, moves := range []preflightMoves{
 		{image: true},
-		{settingsOf: "small"},
-		{emailOf: "small"},
-		{settingsOf: "small", emailOf: "small"},
-		{image: true, settingsOf: "small", emailOf: "small"},
+		{settingsOf: class},
+		{emailOf: class},
+		{settingsOf: class, emailOf: class},
+		{image: true, settingsOf: class, emailOf: class},
 	} {
 		for of, words := range map[string]string{"before": moves.before(), "repair": moves.repair()} {
 			for field, judged := range map[string]bool{settings: moves.settingsOf != "", email: moves.emailOf != ""} {

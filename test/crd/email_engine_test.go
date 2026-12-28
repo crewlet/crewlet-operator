@@ -14,19 +14,22 @@ import (
 // address of the network or with a broken escape, and an email address whose name
 // or domain is none, each beside a neighbour that Crewlet takes.
 var emailContacts = []string{
-	mailHelp, "https://example.com", "https://EXAMPLE.com/Contact", "HTTPS://example.com/contact", "https://example.com?to=us",
-	"https://example.com#contact", "https://example.com/a%20b?c=%zz#%C3%BC", "https://example.com/{a}|b\\^\"<>`",
+	mailHelp, "https://example.com", "https://EXAMPLE.com/Contact", "HTTPS://example.com/contact",
+	"https://example.com?to=us", "https://example.com#contact", "https://example.com/a%20b?c=%zz#%C3%BC",
+	"https://example.com/{a}|b\\^\"<>`",
 	"http://example.com/contact", "ftp://example.com/contact", "//example.com/contact", "example.com/contact",
 	"https://a:b@example.com/contact", "https://a@example.com/contact", "https://intranet/contact", "https:///contact",
-	"https://192.0.2.7/contact", "https://[2001:db8::7]/contact", "https://example..com/contact", "https://example.com./contact",
-	"https://-a.example.com/", "https://a_b.example.com/", "https://" + strings.Repeat("a", 63) + ".example.com/",
-	"https://" + strings.Repeat("a", 64) + ".example.com/", "https://example.com:0/contact", "https://example.com:1/contact",
+	"https://192.0.2.7/contact", "https://[2001:db8::7]/contact", "https://example..com/contact",
+	"https://example.com./contact", "https://-a.example.com/", "https://a_b.example.com/",
+	"https://" + strings.Repeat("a", 63) + ".example.com/", "https://" + strings.Repeat("a", 64) + ".example.com/",
+	"https://example.com:0/contact", "https://example.com:1/contact",
 	"https://example.com:/contact", "https://example.com:08443/contact", "https://example.com:9999/contact",
 	"https://example.com:59999/contact", "https://example.com:64999/contact", "https://example.com:65499/contact",
 	"https://example.com:65529/contact", "https://example.com:65535/contact", "https://example.com:65536/contact",
 	"https://example.com:70000/contact", "https://example.com:443:443/contact", "https://example.com/%zz",
 	"https://example.com/#%zz", "https://example.com/a b", "https://example.com/bücher", "https://bücher.example/",
-	"https://xn--bcher-kva.example/", "https://example.com/" + strings.Repeat("a", 234), "https://example.com/" + strings.Repeat("a", 235),
+	"https://xn--bcher-kva.example/",
+	"https://example.com/" + strings.Repeat("a", 234), "https://example.com/" + strings.Repeat("a", 235),
 	"help@example.com", "Help.Desk+agents@Example.com", "a!#$%&'*+-/=?^_`{|}~b@example.com", "help@example..com",
 	"help..desk@example.com", ".help@example.com", "help.@example.com", "help@intranet", "help@192.0.2.7", "@example.com",
 	"help@", "a@b@example.com", "\"help desk\"@example.com", "help(desk)@example.com", "help:desk@example.com",
@@ -37,7 +40,7 @@ var emailContacts = []string{
 // an address's shape, and Crewlet's dry run refuses, which the Company reports.
 var contactsTheEngineAloneRefuses = map[string]string{
 	"https://help.internal/contact": "an ending that the public DNS never answers for",
-	"help@" + mailDomain:            "an address at the agents' own mail server, which is what doesn't work when somebody needs it",
+	"help@" + mailDomain:            "an address at the mail server that doesn't work when somebody needs the contact",
 }
 
 // contactsTheAPIAloneRefuses are contacts Crewlet takes and the API doesn't.

@@ -89,7 +89,7 @@ var _ = Describe("The config controller", func() {
 			Expect(<-done).To(Succeed())
 		})
 
-		var at []any
+		at := make([]any, 0, companyWorkers)
 		for range companyWorkers {
 			var name string
 			Eventually(looked).WithTimeout(30*time.Second).Should(Receive(&name), "only %v are looked at", at)
