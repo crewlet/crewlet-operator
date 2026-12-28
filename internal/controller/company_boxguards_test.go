@@ -356,7 +356,8 @@ var _ = Describe("A Company's box pods", func() {
 			class.Spec.Engine.Image = emailEngine
 			class.Spec.Email = &crewletaiv1alpha1.EmailSettings{
 				Service: crewletaiv1alpha1.EmailService{
-					Annotations: map[string]string{"example.com/scheme": "internet-facing"}, LoadBalancerClass: "example.com/balancer",
+					Annotations:       map[string]crewletaiv1alpha1.EmailAnnotation{"example.com/address": "mail-{{namespace}}-{{name}}"},
+					LoadBalancerClass: "example.com/balancer",
 				},
 			}
 		}
@@ -386,8 +387,8 @@ var _ = Describe("A Company's box pods", func() {
 		}
 
 		// Mutation: let the Service, a rule or the pods read the Company's
-		// switch, lead the Service to a port by its number, or forget its
-		// policy Local, and this fails.
+		// switch, lead the Service to a port by its number, forget its policy
+		// Local, or write the class's annotations as they stand, and this fails.
 		It("stands up what email needs before it is on, and changes none of it when it is turned on and off", func() {
 			class := boxedClass(offering)
 			got := reconciled(company(class.Name))
@@ -396,7 +397,8 @@ var _ = Describe("A Company's box pods", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(metav1.IsControlledBy(service, got)).To(BeTrue())
 			Expect(service.Labels).To(Equal(labelsFor(got, componentMail)))
-			Expect(service.Annotations).To(HaveKeyWithValue("example.com/scheme", "internet-facing"))
+			Expect(service.Annotations).To(HaveKeyWithValue("example.com/address", "mail-"+namespace+"-"+got.Name),
+				"every company of the class would ask for one address")
 			Expect(service.Spec.Type).To(Equal(corev1.ServiceTypeLoadBalancer))
 			Expect(service.Spec.LoadBalancerClass).To(HaveValue(Equal("example.com/balancer")))
 			Expect(service.Spec.ExternalTrafficPolicy).To(Equal(corev1.ServiceExternalTrafficPolicyLocal),

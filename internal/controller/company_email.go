@@ -76,7 +76,11 @@ func (r *CompanyReconciler) reconcileMail(
 		WithOwnerReferences(ownerReference(c)).
 		WithSpec(spec)
 	if len(settings.Annotations) > 0 {
-		service.WithAnnotations(settings.Annotations)
+		annotations := make(map[string]string, len(settings.Annotations))
+		for key, template := range settings.Annotations {
+			annotations[key] = render.ExpandTemplate(string(template), c)
+		}
+		service.WithAnnotations(annotations)
 	}
 	exposed := metav1.Condition{
 		Type: crewletaiv1alpha1.ConditionEmailExposed, Status: metav1.ConditionFalse, ObservedGeneration: c.Generation,

@@ -1150,8 +1150,8 @@ _Appears in:_
 | `checks` _[EmailChecks](#emailchecks)_ | checks are the models that read every email, in and out, before it goes any<br />further. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `budget` _[EmailBudget](#emailbudget)_ | budget is how many emails the whole company may receive and send. Without<br />a figure it receives 200 and sends 1,000 a day. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `seatBudget` _[EmailBudget](#emailbudget)_ | seatBudget is how many emails each agent may receive and send, unless its<br />Seat's spec.emailBudget says otherwise. The company's budget holds as well.<br />Without a figure each sends 100 a day, and what one receives has no limit<br />of its own. Crewlet's `seat_budget`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-| `systems` _[EmailSystem](#emailsystem) array_ | systems are the services whose automatic emails start a job for an agent,<br />such as bills or alerts. Each gets a private address, which the engine<br />shows an administrator to enter at the service. |  | MaxItems: 64 <br />MinItems: 1 <br />Optional: \{\} <br /> |
-| `signUps` _string array_ | signUps are the sites an agent may sign up at with an address of its own,<br />which takes mail from that site alone, each by its domain, such as<br />tool.example.com. Crewlet's `signups`. |  | MaxItems: 64 <br />MinItems: 1 <br />items:MaxLength: 253 <br />items:Pattern: `^([a-z0-9]([-a-z0-9]\{0,61\}[a-z0-9])?\.)+[a-z]([-a-z0-9]\{0,61\}[a-z0-9])?$` <br />Optional: \{\} <br /> |
+| `systems` _[EmailSystem](#emailsystem) array_ | systems are the services whose automatic emails start a job for an agent,<br />such as bills or alerts. Each gets a private address, which the engine<br />shows an administrator to enter at the service. |  | MaxItems: 100 <br />MinItems: 1 <br />Optional: \{\} <br /> |
+| `signUps` _string array_ | signUps are the sites an agent may sign up at with an address of its own,<br />which takes mail from that site alone, each by its domain, such as<br />tool.example.com. Crewlet's `signups`. |  | MaxItems: 100 <br />MinItems: 1 <br />items:MaxLength: 253 <br />items:Pattern: `^([a-z0-9]([-a-z0-9]\{0,61\}[a-z0-9])?\.)+[a-z]([-a-z0-9]\{0,61\}[a-z0-9])?$` <br />Optional: \{\} <br /> |
 | `relay` _[EmailRelay](#emailrelay)_ | relay is a mail server of somebody else's that takes what agents write and<br />hands it on, where the platform's port 25 stays shut on the way out. Unset,<br />the engine takes each email to the receiver's mail server itself. |  | Optional: \{\} <br /> |
 
 
@@ -1823,6 +1823,22 @@ _Appears in:_
 | `idleSeconds` _integer_ | idleSeconds ends a dictation that sent no audio for this long, from 1<br />to 300, and no longer than sessionSeconds. Unset is 15, so a<br />sessionSeconds under 15 needs an idleSeconds too. Crewlet's<br />dictation.idle_seconds. |  | Maximum: 300 <br />Minimum: 1 <br />Optional: \{\} <br /> |
 
 
+#### EmailAnnotation
+
+_Underlying type:_ _string_
+
+EmailAnnotation is the value of one annotation on the Service <company>-mail:
+at most a sixteenth of the 256 KiB that Kubernetes lets all annotations of an
+object hold, since a class may name sixteen.
+
+_Validation:_
+- MaxLength: 16384
+
+_Appears in:_
+- [EmailService](#emailservice)
+
+
+
 #### EmailBudget
 
 
@@ -1902,7 +1918,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `host` _string_ | host is the relay's name, such as smtp.example.net, which its certificate<br />has to be for. |  | MaxLength: 253 <br />MinLength: 1 <br />Pattern: `^([a-z0-9]([-a-z0-9]\{0,61\}[a-z0-9])?\.)+[a-z]([-a-z0-9]\{0,61\}[a-z0-9])?$` <br />Required: \{\} <br /> |
-| `port` _integer_ | port is where the relay takes email from its customers. Unset, 587. At 465<br />the connection is encrypted from its first byte, and at every other port<br />once the relay has said hello. |  | Maximum: 65535 <br />Minimum: 1 <br />Optional: \{\} <br /> |
+| `port` _integer_ | port is where the relay takes email from its customers. Unset, 587. At 465<br />the connection is encrypted from its first byte, and at every other port<br />once the relay has said hello. Where the platform keeps 465 and 587 shut on<br />the way out too, name another that the relay takes, such as 2525. |  | Maximum: 65535 <br />Minimum: 1 <br />Optional: \{\} <br /> |
 | `username` _string_ | username is the user name of the company's account at the relay. |  | MaxLength: 320 <br />MinLength: 1 <br />Required: \{\} <br /> |
 | `passwordSecretRef` _[SecretKeyReference](#secretkeyreference)_ | passwordSecretRef selects the password of that account, which some relays<br />call an SMTP password, an app password or an API key. The operator puts it<br />in the engine's secret store, as every other credential. Crewlet's<br />`password`. |  | Required: \{\} <br /> |
 
@@ -1924,8 +1940,8 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `annotations` _object (keys:string, values:string)_ | annotations are added to the Service, for the controller that makes its<br />load balancer: whether the address is a public one, what the balancer<br />sends to, and whether it passes on where a connection came from. Which<br />ones a cloud needs is in docs/guides/offering-email.md. |  | MaxProperties: 16 <br />Optional: \{\} <br /> |
-| `loadBalancerClass` _string_ | loadBalancerClass is the controller that makes the load balancer, where it<br />is not the cluster's own, such as service.k8s.aws/nlb. Kubernetes never<br />changes it on a Service that has one: a company whose Service was made<br />under another keeps that one, and says so in its condition EmailExposed,<br />until somebody deletes the Service and with it the address. |  | MaxLength: 317 <br />MinLength: 1 <br />Pattern: `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?[A-Za-z0-9]([-A-Za-z0-9_.]\{0,61\}[A-Za-z0-9])?$` <br />Optional: \{\} <br /> |
+| `annotations` _object (keys:string, values:[EmailAnnotation](#emailannotation))_ | annotations are added to the Service, for the controller that makes its<br />load balancer: whether the address is a public one, what the balancer<br />sends to, and whether it passes on where a connection came from. Which<br />ones a cloud needs is in docs/guides/offering-email.md. A value may use<br />\{\{namespace\}\}, \{\{name\}\} and \{\{uid\}\}, the Company's, for what has to be<br />each company's own, such as the name of an address made beforehand. |  | MaxProperties: 16 <br />Optional: \{\} <br /> |
+| `loadBalancerClass` _string_ | loadBalancerClass is the controller that makes the load balancer, where it<br />is not the cluster's own, such as service.k8s.aws/nlb. Choose it before a<br />company runs with the class: Kubernetes takes it only when it makes a<br />Service, so a company whose Service was made under another, or without<br />one, keeps that, and says so in its condition EmailExposed, until somebody<br />deletes the Service and with it the address. |  | MaxLength: 317 <br />MinLength: 1 <br />Pattern: `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?[A-Za-z0-9]([-A-Za-z0-9_.]\{0,61\}[A-Za-z0-9])?$` <br />Optional: \{\} <br /> |
 
 
 #### EmailSettings
@@ -1947,12 +1963,10 @@ admit it. So each company has an address of its own, which costs what a load
 balancer costs with its email off too, and setting or removing this field
 restarts each company's data pod once.
 
-A mail server needs memory: Crewlet's own reckoning for a data pod whose
-agents run in pods of their own is 9.2 GiB where each of the two models checks
-one email at once, and 10.1 GiB at the four of a provider's default
-maxConcurrent. EngineClassSpec refuses the offer below 9Gi, under which no
-company of the class could ever take an email; between that and what a
-company's own models ask for, its condition EmailOn gives the engine's figure.
+A mail server needs memory: EngineClassSpec refuses the offer below 10Gi, and
+where a company's own models ask for more than its pod has, the condition
+EmailOn gives the engine's figure (docs/guides/offering-email.md has the ones
+behind the 10Gi).
 
 
 
@@ -1962,7 +1976,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `service` _[EmailService](#emailservice)_ | service is what is added to the Service <company>-mail, for the load<br />balancer in front of it. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
-| `trustedProxies` _string array_ | trustedProxies are the address blocks of load balancers that put a PROXY<br />line in front of each connection they hand on, which names the address<br />that the connection came from. Set them where the balancer is a proxy,<br />which hides that address otherwise, and switch its PROXY line on in<br />service.annotations: the engine believes the line of these addresses<br />alone, and takes no email from one of them that sends none. Every rule<br />against spam, and the proof of who wrote, rests on the address, so leave<br />it unset where the balancer passes it on itself. Each is a canonical IPv4<br />or IPv6 CIDR narrower than the whole address space; a single host is a /32<br />or /128. Crewlet's mail.trusted_proxies. |  | MaxItems: 16 <br />MinItems: 1 <br />items:MaxLength: 43 <br />Optional: \{\} <br /> |
+| `trustedProxies` _string array_ | trustedProxies are the addresses that a load balancer connects from which<br />puts a PROXY line in front of each connection it hands on, to name the<br />address that the connection came from. Set them where the balancer is a<br />proxy, which hides that address otherwise, and switch its PROXY line on in<br />service.annotations: the engine believes the line of these addresses<br />alone, and takes no email from one of them that sends none. Every rule<br />against spam, and the proof of who wrote, rests on the address, so leave<br />it unset where the balancer passes it on itself, and never name the<br />network of the cluster's pods or nodes: the mail server's port is open to<br />them, and whatever runs there could then write as any mail server. Each is<br />a canonical IPv4 or IPv6 CIDR narrower than the whole address space; a<br />single host is a /32 or /128. Crewlet's mail.trusted_proxies. |  | MaxItems: 16 <br />MinItems: 1 <br />items:MaxLength: 43 <br />Optional: \{\} <br /> |
 
 
 #### EmailSystem
@@ -1979,7 +1993,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `name` _string_ | name is what the company calls the service, such as Bills. |  | MaxLength: 128 <br />MinLength: 1 <br />Required: \{\} <br /> |
+| `name` _string_ | name is what the company calls the service, such as Bills, in one line.<br />Its private address is made of it, so another name is another address. |  | MaxLength: 64 <br />MinLength: 1 <br />Required: \{\} <br /> |
 | `from` _string_ | from is the domain the service writes from, such as billing.example.net.<br />Its emails must prove that domain or a name below it. |  | MaxLength: 253 <br />MinLength: 1 <br />Pattern: `^([a-z0-9]([-a-z0-9]\{0,61\}[a-z0-9])?\.)+[a-z]([-a-z0-9]\{0,61\}[a-z0-9])?$` <br />Required: \{\} <br /> |
 | `seatRef` _[LocalObjectReference](#localobjectreference)_ | seatRef names the Agent Seat, in this namespace, that does the job.<br />Crewlet's `agent`, which names a seat by its handle. |  | Required: \{\} <br /> |
 | `task` _string_ | task is the job, in your own words, that each of its emails starts, such<br />as "File this bill and tell Jane." |  | MaxLength: 4000 <br />MinLength: 1 <br />Required: \{\} <br /> |

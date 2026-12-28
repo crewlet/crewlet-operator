@@ -1557,7 +1557,7 @@ func (in *EmailService) DeepCopyInto(out *EmailService) {
 	*out = *in
 	if in.Annotations != nil {
 		in, out := &in.Annotations, &out.Annotations
-		*out = make(map[string]string, len(*in))
+		*out = make(map[string]EmailAnnotation, len(*in))
 		for key, val := range *in {
 			(*out)[key] = val
 		}

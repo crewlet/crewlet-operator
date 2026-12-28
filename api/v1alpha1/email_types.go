@@ -15,34 +15,34 @@ package v1alpha1
 // balancer costs with its email off too, and setting or removing this field
 // restarts each company's data pod once.
 //
-// A mail server needs memory: Crewlet's own reckoning for a data pod whose
-// agents run in pods of their own is 9.2 GiB where each of the two models checks
-// one email at once, and 10.1 GiB at the four of a provider's default
-// maxConcurrent. EngineClassSpec refuses the offer below 9Gi, under which no
-// company of the class could ever take an email; between that and what a
-// company's own models ask for, its condition EmailOn gives the engine's figure.
+// A mail server needs memory: EngineClassSpec refuses the offer below 10Gi, and
+// where a company's own models ask for more than its pod has, the condition
+// EmailOn gives the engine's figure (docs/guides/offering-email.md has the ones
+// behind the 10Gi).
 type EmailSettings struct {
 	// service is what is added to the Service <company>-mail, for the load
 	// balancer in front of it.
 	// +optional
 	Service EmailService `json:"service,omitzero"`
 
-	// trustedProxies are the address blocks of load balancers that put a PROXY
-	// line in front of each connection they hand on, which names the address
-	// that the connection came from. Set them where the balancer is a proxy,
-	// which hides that address otherwise, and switch its PROXY line on in
+	// trustedProxies are the addresses that a load balancer connects from which
+	// puts a PROXY line in front of each connection it hands on, to name the
+	// address that the connection came from. Set them where the balancer is a
+	// proxy, which hides that address otherwise, and switch its PROXY line on in
 	// service.annotations: the engine believes the line of these addresses
 	// alone, and takes no email from one of them that sends none. Every rule
 	// against spam, and the proof of who wrote, rests on the address, so leave
-	// it unset where the balancer passes it on itself. Each is a canonical IPv4
-	// or IPv6 CIDR narrower than the whole address space; a single host is a /32
-	// or /128. Crewlet's mail.trusted_proxies.
+	// it unset where the balancer passes it on itself, and never name the
+	// network of the cluster's pods or nodes: the mail server's port is open to
+	// them, and whatever runs there could then write as any mail server. Each is
+	// a canonical IPv4 or IPv6 CIDR narrower than the whole address space; a
+	// single host is a /32 or /128. Crewlet's mail.trusted_proxies.
 	// +optional
 	// +listType=set
 	// +kubebuilder:validation:MinItems=1
 	// +kubebuilder:validation:MaxItems=16
 	// +kubebuilder:validation:items:MaxLength=43
-	// +kubebuilder:validation:XValidation:rule="self.all(c, isCIDR(c) && cidr(c).prefixLength() > 0 && string(cidr(c).masked()) == c)",message="trustedProxies must be canonical CIDRs such as 10.0.0.0/8 or fd00::/8, narrower than /0: a /0 believes the address any mail server says it has"
+	// +kubebuilder:validation:XValidation:rule="self.all(c, isCIDR(c) && cidr(c).prefixLength() > 0 && string(cidr(c).masked()) == c)",message="trustedProxies must be canonical CIDRs such as 192.0.2.0/28 or 2001:db8::/64, narrower than /0: a /0 believes the address any mail server says it has"
 	TrustedProxies []string `json:"trustedProxies,omitempty"`
 }
 
@@ -55,22 +55,32 @@ type EmailService struct {
 	// annotations are added to the Service, for the controller that makes its
 	// load balancer: whether the address is a public one, what the balancer
 	// sends to, and whether it passes on where a connection came from. Which
-	// ones a cloud needs is in docs/guides/offering-email.md.
+	// ones a cloud needs is in docs/guides/offering-email.md. A value may use
+	// {{namespace}}, {{name}} and {{uid}}, the Company's, for what has to be
+	// each company's own, such as the name of an address made beforehand.
 	// +optional
 	// +kubebuilder:validation:MaxProperties=16
-	Annotations map[string]string `json:"annotations,omitempty"`
+	// +kubebuilder:validation:XValidation:rule="self.all(k, !self[k].replace('{{namespace}}', '').replace('{{name}}', '').replace('{{uid}}', '').contains('{' + '{'))",message="annotations may use only the variables {{namespace}}, {{name}} and {{uid}}"
+	Annotations map[string]EmailAnnotation `json:"annotations,omitempty"`
 
 	// loadBalancerClass is the controller that makes the load balancer, where it
-	// is not the cluster's own, such as service.k8s.aws/nlb. Kubernetes never
-	// changes it on a Service that has one: a company whose Service was made
-	// under another keeps that one, and says so in its condition EmailExposed,
-	// until somebody deletes the Service and with it the address.
+	// is not the cluster's own, such as service.k8s.aws/nlb. Choose it before a
+	// company runs with the class: Kubernetes takes it only when it makes a
+	// Service, so a company whose Service was made under another, or without
+	// one, keeps that, and says so in its condition EmailExposed, until somebody
+	// deletes the Service and with it the address.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=317
 	// +kubebuilder:validation:Pattern=`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$`
 	LoadBalancerClass string `json:"loadBalancerClass,omitempty"`
 }
+
+// EmailAnnotation is the value of one annotation on the Service <company>-mail:
+// at most a sixteenth of the 256 KiB that Kubernetes lets all annotations of an
+// object hold, since a class may name sixteen.
+// +kubebuilder:validation:MaxLength=16384
+type EmailAnnotation string
 
 // CompanyEmail is the company's agents' email: Crewlet's `email`, each field
 // onto the field it names. Its switch is enabled, and everything else can be
@@ -127,7 +137,7 @@ type CompanyEmail struct {
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=254
-	// +kubebuilder:validation:XValidation:rule="self.matches('^[!-~]+$') && (self.startsWith('https://') ? isURL(self) && url(self).getHostname() != '' : self.matches('^[^@/:]+@[^@/:]+$'))",message="contact must be an https address anybody can open, such as https://example.com/contact, or an email address, such as help@example.com"
+	// +kubebuilder:validation:XValidation:rule="self.matches('^[!-~]+$') && (self.matches('^(?i)https://([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?[.])+[a-z]([-a-z0-9]{0,61}[a-z0-9])?(:(0*([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?)?(/([^%?#]|%[0-9a-f]{2})*)?([?][^#]*)?(#([^%]|%[0-9a-f]{2})*)?$') || self.matches('^(?i)([^\\\\x22().,:;<>@\\\\x5b-\\\\x5d]+[.])*[^\\\\x22().,:;<>@\\\\x5b-\\\\x5d]+@([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?[.])+[a-z]([-a-z0-9]{0,61}[a-z0-9])?$'))",message="contact must be an https address anybody can open, such as https://example.com/contact, or an email address, such as help@example.com"
 	Contact string `json:"contact,omitempty"`
 
 	// footer is the company's details, which stand below every email an agent
@@ -136,6 +146,7 @@ type CompanyEmail struct {
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=1000
+	// +kubebuilder:validation:XValidation:rule="self.trim() != '' && self.startsWith(self.trim())",message="footer may not start with white space: the copy that Crewlet gives back of the text loses it, so the operator could not tell whether the engine runs what is written here"
 	// +kubebuilder:validation:XValidation:rule="!self.matches('[$][{][A-Za-z_][A-Za-z0-9_]*[}]')",message="footer may not hold a ${NAME} reference: nothing looks one up here, so everybody an agent writes to would read it as it stands"
 	Footer string `json:"footer,omitempty"`
 
@@ -169,7 +180,7 @@ type CompanyEmail struct {
 	// +listType=map
 	// +listMapKey=name
 	// +kubebuilder:validation:MinItems=1
-	// +kubebuilder:validation:MaxItems=64
+	// +kubebuilder:validation:MaxItems=100
 	Systems []EmailSystem `json:"systems,omitempty"`
 
 	// signUps are the sites an agent may sign up at with an address of its own,
@@ -178,7 +189,7 @@ type CompanyEmail struct {
 	// +optional
 	// +listType=set
 	// +kubebuilder:validation:MinItems=1
-	// +kubebuilder:validation:MaxItems=64
+	// +kubebuilder:validation:MaxItems=100
 	// +kubebuilder:validation:items:MaxLength=253
 	// +kubebuilder:validation:items:Pattern=`^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]([-a-z0-9]{0,61}[a-z0-9])?$`
 	SignUps []string `json:"signUps,omitempty"`
@@ -219,6 +230,7 @@ type EmailChecks struct {
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=4000
+	// +kubebuilder:validation:XValidation:rule="self.trim() != '' && self.startsWith(self.trim())",message="neverSend may not start with white space: the copy that Crewlet gives back of the text loses it, so the operator could not tell whether the engine runs what is written here"
 	// +kubebuilder:validation:XValidation:rule="!self.matches('[$][{][A-Za-z_][A-Za-z0-9_]*[}]')",message="neverSend may not hold a ${NAME} reference: the operator refuses every one it did not write, and the text reaches a model with every email that goes out"
 	NeverSend string `json:"neverSend,omitempty"`
 }
@@ -264,10 +276,12 @@ type EmailLimits struct {
 // EmailSystem is one service whose automatic emails start a job. One entry of
 // Crewlet's `email.systems`.
 type EmailSystem struct {
-	// name is what the company calls the service, such as Bills.
+	// name is what the company calls the service, such as Bills, in one line.
+	// Its private address is made of it, so another name is another address.
 	// +required
 	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=128
+	// +kubebuilder:validation:MaxLength=64
+	// +kubebuilder:validation:XValidation:rule="self == self.trim() && !self.matches('[\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]')",message="a system's name is one line without white space at either end"
 	// +kubebuilder:validation:XValidation:rule="!self.matches('[$][{][A-Za-z_][A-Za-z0-9_]*[}]')",message="a system's name may not hold a ${NAME} reference: the operator refuses every one it did not write"
 	Name string `json:"name,omitempty"`
 
@@ -289,6 +303,7 @@ type EmailSystem struct {
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=4000
+	// +kubebuilder:validation:XValidation:rule="self.trim() != '' && self.startsWith(self.trim())",message="a system's task may not start with white space: the copy that Crewlet gives back of the text loses it, so the operator could not tell whether the engine runs what is written here"
 	// +kubebuilder:validation:XValidation:rule="!self.matches('[$][{][A-Za-z_][A-Za-z0-9_]*[}]')",message="a system's task may not hold a ${NAME} reference: the operator refuses every one it did not write"
 	Task string `json:"task,omitempty"`
 }
@@ -306,7 +321,8 @@ type EmailRelay struct {
 
 	// port is where the relay takes email from its customers. Unset, 587. At 465
 	// the connection is encrypted from its first byte, and at every other port
-	// once the relay has said hello.
+	// once the relay has said hello. Where the platform keeps 465 and 587 shut on
+	// the way out too, name another that the relay takes, such as 2525.
 	// +optional
 	// +kubebuilder:validation:Minimum=1
 	// +kubebuilder:validation:Maximum=65535
@@ -386,9 +402,9 @@ const (
 
 	// ReasonEmailServiceRefused is EmailExposed=False when the API server refused
 	// the Service, or a change of it: a quota on load balancers, an annotation it
-	// doesn't take, or another load balancer class, which Kubernetes never
-	// changes on a Service that has one. The operator deletes no Service over it,
-	// since the address would go with it.
+	// doesn't take, or another load balancer class, which Kubernetes takes only
+	// when it makes a Service. The operator deletes no Service over it, since the
+	// address would go with it.
 	ReasonEmailServiceRefused = "EmailServiceRefused"
 
 	// ReasonEmailTaken is EmailOn=True: a mail server of the engine takes email.
@@ -408,7 +424,8 @@ const (
 	ReasonEmailOff = "EmailOff"
 
 	// ReasonEmailNotReady is EmailOn=False while email is on and no mail server of
-	// the engine takes any yet: a test of one says no, which the message names.
+	// the engine takes any yet: each opens its port once all its tests say yes, and
+	// the message names those that don't, in the engine's words.
 	ReasonEmailNotReady = "EmailNotReady"
 
 	// ReasonEmailNotReported is EmailOn=Unknown when the operator could not read
