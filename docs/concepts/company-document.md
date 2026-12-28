@@ -343,17 +343,17 @@ last one is refused with `insufficient storage resources available`. A fresh
 node reserves what it keeps on the stream when it starts, and refuses to boot
 on a stream that cannot hold it
 ([the minimum room for a fresh node](https://github.com/crewlet/crewlet/blob/main/docs/guides/deployment.md#the-minimum-room-for-a-fresh-node)):
-the ceilings of its thirteen state logs, 8388608000 bytes at their smallest
-(Gitlet's code log among them, which a node reserves whether or not the
-company hosts code), and, with the class's `objects.backend` `NATS` (the
-default), the object store's bucket beside them at a quarter of the stream,
-11184810666 bytes in all. So an EngineClass's `data.storage.size` is at
-least `14Gi`, whose three quarters is 10.5 GiB, or `11Gi` for a class that
-keeps its files in S3. That is the least that boots: the mailboxes and the
-coordination buckets grow into what is left. Nor does Crewlet start on more
-than 64 TiB, a guard against a unit mistake rather than a limit on the
-volume, so a volume larger than about 85 TiB gives the stream 64 TiB and
-leaves the rest to the store and its snapshots.
+the ceilings of its fourteen state logs, 8455716864 bytes at their smallest
+(Gitlet's code log and the agents' email log among them, which a node reserves
+whether or not the company hosts code or has email), and, with the class's
+`objects.backend` `NATS` (the default), the object store's bucket beside them
+at a quarter of the stream, 11274289151 bytes in all. So an EngineClass's
+`data.storage.size` is at least `14Gi`, whose three quarters is 10.5 GiB, or
+`11Gi` for a class that keeps its files in S3. That is the least that boots:
+the mailboxes and the coordination buckets grow into what is left. Nor does
+Crewlet start on more than 64 TiB, a guard against a unit mistake rather than a
+limit on the volume, so a volume larger than about 85 TiB gives the stream
+64 TiB and leaves the rest to the store and its snapshots.
 
 It holds the node's credentials as values: every key of the secret store's
 keyring, and

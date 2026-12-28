@@ -1795,6 +1795,12 @@ const (
 	// taken back (crewlet/crewlet#3733). All of it comes on the subject the orders come
 	// on, so a start registers no more than it did. No boot window moves.
 	nodeLooksRead = "v0.1.1-0.20261227151145-2bc841baafb6"
+	// emailStopRead is the engine that keeps a stop of agents' email, read at the head of
+	// its branch (ebf0e420c6), where positionsHolding declares one more class of the
+	// positions register: the stop, a small value, its reads given the term as its
+	// neighbours' are. A node reads it from a watch beside its boot, which waits for none
+	// of it. So no boot window moves.
+	emailStopRead = "v0.1.1-0.20261227190103-ebf0e420c6b5"
 	// issuedBoxRead is the engine of crewlet/crewlet#3898, read on its branch (0676377039),
 	// where an installed app puts in its agents' boxes what its vendor issues for a while,
 	// as an integration of the engine's own does:
@@ -5024,8 +5030,8 @@ var mirrored = []mirror{
 		decides: "the positions register declares a class for every key it holds, every key a boot lists among " +
 			"them a small class read at the term, and a key none matches is a small value; the nodes away, which a " +
 			"boot reads inside takeOver's bound alone, are more",
-		digest: "958170ad177230a7b174d81c3f5e4ea88cca44e858860820f73713f2b5c7fe62",
-		read:   failedEngineRead,
+		digest: "1d2f230c887c85fd7e1e87f085afe9b7f70eea206221bf2bc58102ee8b9b954a",
+		read:   emailStopRead,
 	},
 	{
 		file: settleGo, name: "runValue",
