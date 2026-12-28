@@ -344,7 +344,7 @@ func seatCredentialKind(k v1alpha1.SeatCredentialKind) string {
 	return ""
 }
 
-// The level names AWS's, Google Analytics', Google Ads', Search Console's, Google Play's, AdMob's, AdSense's,
+// The level names Google Analytics', Google Ads', Search Console's, Google Play's, AdMob's, AdSense's,
 // Apple Ads' and Meta Ads' seats share in Crewlet, and read is also how GitHub's API spells an app permission's level.
 const (
 	levelRead       = "read"
@@ -361,20 +361,6 @@ const (
 
 // accessViewer is the least level as the engine spells a Google Cloud seat's.
 const accessViewer = "viewer"
-
-// awsLevel maps onto a seat's AWS level. Unset maps to nothing, which Crewlet
-// reads as read.
-func awsLevel(l v1alpha1.AWSLevel) string {
-	switch l {
-	case v1alpha1.AWSLevelRead:
-		return levelRead
-	case v1alpha1.AWSLevelOperate:
-		return levelOperate
-	case v1alpha1.AWSLevelAdminister:
-		return levelAdminister
-	}
-	return ""
-}
 
 // googleCloudLevel maps onto a seat's Google Cloud level. Unset maps to
 // nothing, which Crewlet reads as viewer.

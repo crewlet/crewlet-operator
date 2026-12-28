@@ -1,7 +1,7 @@
 # Connecting Integrations
 
 An Integration connects a company to one vendor: Slack, GitHub, Jira,
-Confluence, AWS, Google Cloud, Google Analytics, Google Ads, Search Console,
+Confluence, Google Cloud, Google Analytics, Google Ads, Search Console,
 Google Play, AdMob, AdSense, Apple Ads, Meta Ads, or an Atlassian Cloud
 organization. It also connects a [module](#modules): an integration somebody
 published, which the company installs.
@@ -55,7 +55,6 @@ seat's credential comes from:
 |---|---|---|
 | Atlassian Cloud organization | a service account each, made by the engine | minted by the engine into its own store, under a name it gives it for the seat |
 | Google Cloud | a service account each, made by the engine | none is kept: the engine issues an access token at use, for an hour |
-| AWS | an IAM role each, made by the engine | none is kept: the engine issues a session when a run or a tool needs it |
 | Slack, GitHub, and Jira or Confluence without an Atlassian organization | made by someone else: a person, or a platform's own flow | a Secret its Seat references, the seat's alone |
 | Google Analytics, Google Ads, Search Console, Google Play | the identity the Google Cloud Integration makes it | none to name: it signs in as that identity |
 | AdMob, AdSense | none | none: every call goes as the grant a person signs in with |
@@ -132,9 +131,6 @@ spec:                       # Seat sre
       enabled: true
       spaceRole: 8f3b6c1e-2d4a-4e5f-9a0b-1c2d3e4f5a6b
       spaces: [ENG]
-    aws:
-      enabled: true
-      level: Operate                               # unset is Read
     googleCloud:
       enabled: true
       level: Operator                              # unset is Viewer
@@ -179,19 +175,18 @@ spec:                       # Seat sre
   disable one (a suspended GitHub installation), and on Jira and Confluence
   taken out of its project roles or space access with its token narrowed, its
   product access kept. Its history keeps its author and turning it back on needs
-  nobody (but on Slack, where a person approves the app's install again). At AWS
-  `false` attaches AWS's `AWSDenyAll` policy to the seat's role and detaches its
-  levels; the role and its CloudTrail history stay. At Google Cloud `false`
-  disables the seat's service account and removes its roles from every project;
-  the account and its audit history stay. At Google Analytics, Google Ads,
-  Search Console and Google Play `false` takes the seat's access away at once,
-  and turns its Google growth identity off once no other Google growth product
-  is on for it. At AdMob and AdSense `false` takes the seat's access away at
-  once; the company's sign-in, which every seat shares, stays. At Apple Ads and
-  Meta Ads no Secret holds a key or token of the seat's, so `false` stops the
-  engine making its calls, and gives up a Meta Ads seat's own identity where its
-  `identity` is `Own`. Removing the account is a separate, confirmed action in
-  the engine's dashboard, offered only while the seat is off.
+  nobody (but on Slack, where a person approves the app's install again). At
+  Google Cloud `false` disables the seat's service account and removes its roles
+  from every project; the account and its audit history stay. At Google
+  Analytics, Google Ads, Search Console and Google Play `false` takes the seat's
+  access away at once, and turns its Google growth identity off once no other
+  Google growth product is on for it. At AdMob and AdSense `false` takes the
+  seat's access away at once; the company's sign-in, which every seat shares,
+  stays. At Apple Ads and Meta Ads no Secret holds a key or token of the seat's,
+  so `false` stops the engine making its calls, and gives up a Meta Ads seat's
+  own identity where its `identity` is `Own`. Removing the account is a
+  separate, confirmed action in the engine's dashboard, offered only while the
+  seat is off.
 - **Access is in the vendor's own terms.** Each field takes the identifier
   the vendor's API takes, shown in the engine's dashboard under the vendor's
   exact name:
@@ -202,7 +197,6 @@ spec:                       # Seat sre
   | Jira | `projectRole`: a project role id of the site; what it may do is each project's permission scheme | `projects`, by key, among those a Unit's or a Seat's `spec.project` names |
   | Confluence | `spaceRole`: a space role id, where the site has role-based access; `operations` (`read:space`, `create:page`) where it does not | `spaces`, by key, among those a Unit's or a Seat's `spec.space` names |
   | Slack | none: the bot token scopes of the app's manifest | none: the channels the bot is invited to |
-  | AWS | `level`: `Read` (describe and list, with no object, parameter or secret contents), `Operate` (Read, plus starting, stopping, scaling, invoking and S3 object reads and writes) or `Administer` (Operate, plus managing those services whole, which can leave access behind, so the dashboard asks for a fresh sign-in); unset is `Read` | none: the Integration's account, in its `regions` |
   | Google Cloud | `level`: `Viewer` (read the project, Compute, GKE, Cloud Run, Cloud SQL, DNS, buckets, metrics and logs, and call Google's MCP tools), `Operator` (Viewer, plus restarting and scaling VMs, pods and Cloud SQL, running Cloud Run jobs, editing alerting and reading and writing Cloud Storage objects) or `Administer` (Operator, plus managing VMs, networks, firewalls, clusters, Cloud SQL, DNS and buckets); unset is `Viewer` | `projects`, by project ID, each one prepared for Crewlet; at least one while the seat is on |
   | Google Analytics | `level`: `Read` (every report and setting, nothing changed), `Operate` (Read, plus reversible changes made at once and recorded, such as key events, custom definitions and audiences) or `Administer` (Operate, plus asking an administrator to approve each account, access, link, key or irreversible change); unset is `Read`. At `Operate` only, `role: Marketer` holds the changes to Marketer's: audiences, key events, attribution settings and event create rules | `properties`, by numeric property ID, within the Integration's `properties` where it lists them; at least one while the seat is on |
   | AdMob | `level`: `Read` (accounts, apps, ad units, mediation and the reports, nothing changed), `Operate` (Read, plus creating apps, ad units and mappings and changing mediation groups and A/B experiments, at once and recorded) or `Administer` (Operate, plus asking an administrator to approve each change that cannot be undone, such as linking an app to its store listing or removing a mediation line); unset is `Read` | `accounts`, by publisher ID, within the Integration's `accounts` where it lists them; at least one while the seat is on |
@@ -215,22 +209,22 @@ spec:                       # Seat sre
 
   While a seat is on, its access is required: a Jira `projectRole` where the
   seat lists `projects`, and a Confluence `spaceRole` or `operations` where it
-  lists `spaces` (with neither, the seat holds the product's access alone); an
-  AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,
+  lists `spaces` (with neither, the seat holds the product's access alone); a
+  Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,
   AdMob, AdSense, Apple Ads or Meta Ads `level` may be left unset, which is the
   vendor's least access, and a Google Cloud seat names at least one of its
   `projects`, a Google Analytics seat one of its `properties`, a Google Ads seat
   one of its `customers`, a Search Console seat one of its `sites`, a Google
   Play seat one of its `apps`, an AdMob or AdSense seat one of its `accounts`,
   and an Apple Ads or Meta Ads seat one of its `adAccounts`, since an empty list
-  is none, never every one. A fixed set (GitHub's permissions and levels, AWS's,
-  Google Cloud's, Google Analytics', Google Ads', Search Console's, Google
-  Play's, AdMob's, AdSense's, Apple Ads' and Meta Ads' levels) is checked when
-  the Seat is written, and so is each required field; a scope outside the
-  company's reach is refused by the engine's dry run, `Invalid` on the Seat. A
-  role read live from the vendor (Jira's project roles, Confluence's space
-  roles) is checked by the engine on every pass, and one the vendor no longer
-  has is reported, never replaced by another.
+  is none, never every one. A fixed set (GitHub's permissions and levels, Google
+  Cloud's, Google Analytics', Google Ads', Search Console's, Google Play's,
+  AdMob's, AdSense's, Apple Ads' and Meta Ads' levels) is checked when the Seat
+  is written, and so is each required field; a scope outside the company's reach
+  is refused by the engine's dry run, `Invalid` on the Seat. A role read live
+  from the vendor (Jira's project roles, Confluence's space roles) is checked by
+  the engine on every pass, and one the vendor no longer has is reported, never
+  replaced by another.
 - **The Seat is where access changes.** Under the Company's `Enforce` policy the
   engine's dashboard shows each agent's access read-only, like the rest of the
   document ([Applying](../concepts/applying.md#enforce-the-default)), and its
@@ -248,23 +242,22 @@ spec:                       # Seat sre
   under a name it gives it for the seat (such as `ATLASSIAN_TOKEN_SRE`; at
   Google Cloud it issues the token at use instead, and seals none), and hands it
   to the vendor's per-seat tool server itself, under the variable or header the
-  server reads. At AWS it seals nothing: it issues the seat's session at use and
-  signs each request to AWS's server with it. The Seat names none, in `spec.mcp`
-  or in `spec.integrations`, and Crewlet refuses one it names there: the refusal
-  comes from the engine's dry run, `Invalid` on the Seat. At Google Analytics,
-  Google Ads, Search Console and Google Play there is no credential to name: the
-  seat signs in as its Google growth identity, whose tokens the engine mints
-  inside itself at use. At AdMob and AdSense there is none either: every seat's
-  call goes as the company's sign-in, which the engine seals itself. For every
-  other vendor (Slack, GitHub, and Jira and Confluence without an Atlassian
-  organization) the seat's credential is a Secret its Seat references, in
-  `spec.integrations` or `spec.mcp`, and the Secret key is the seat's alone:
-  Crewlet refuses one another seat or an Integration names too. There `enabled`
-  turns the seat's own tools on and off, and the engine reports its access as
-  managed outside Crewlet. At Apple Ads and Meta Ads no Seat references a
-  credential at all: the engine makes each call with the company's keys or
-  tokens, or, for a Meta Ads seat whose `identity` is `Own`, with the seat's
-  own, which the engine keeps itself.
+  server reads. The Seat names none, in `spec.mcp` or in `spec.integrations`,
+  and Crewlet refuses one it names there: the refusal comes from the engine's
+  dry run, `Invalid` on the Seat. At Google Analytics, Google Ads, Search
+  Console and Google Play there is no credential to name: the seat signs in as
+  its Google growth identity, whose tokens the engine mints inside itself at
+  use. At AdMob and AdSense there is none either: every seat's call goes as the
+  company's sign-in, which the engine seals itself. For every other vendor
+  (Slack, GitHub, and Jira and Confluence without an Atlassian organization) the
+  seat's credential is a Secret its Seat references, in `spec.integrations` or
+  `spec.mcp`, and the Secret key is the seat's alone: Crewlet refuses one
+  another seat or an Integration names too. There `enabled` turns the seat's own
+  tools on and off, and the engine reports its access as managed outside
+  Crewlet. At Apple Ads and Meta Ads no Seat references a credential at all: the
+  engine makes each call with the company's keys or tokens, or, for a Meta Ads
+  seat whose `identity` is `Own`, with the seat's own, which the engine keeps
+  itself.
 
 ## Where webhooks arrive
 
@@ -280,7 +273,6 @@ exact address its vendor delivers to, `<publicBaseURL>/webhooks/<vendor>`:
 | Jira | `status.webhookURL` | the engine, with the administrator token |
 | Confluence | `status.webhookURL` (Data Center), `status.webhookURL/<event>` (Cloud) | the engine, with the administrator token |
 | Atlassian | none: the organization is where accounts are made | — |
-| AWS | none: the engine only makes the seats' roles | nobody |
 | Google Cloud | none: the engine only makes the seats' service accounts and issues their tokens | nobody |
 | Google Analytics | none: agents reach it through the engine's own tools | nobody |
 | AdMob | none: agents reach it through the engine's own tools, and only the sign-in returns to the public address ([AdMob](#admob)) | nobody |
@@ -392,87 +384,6 @@ spec:                       # Seat lead
 
 A Data Center deployment has no organization: leave this Integration out
 and give each seat its token from a Secret.
-
-## AWS
-
-```yaml
-apiVersion: crewlet.ai/v1alpha1
-kind: Integration
-metadata:
-  name: aws
-spec:
-  companyRef: {name: acme}
-  aws:
-    slug: acme                                  # every Crewlet name in the account is crewlet-acme...
-    homeRegion: eu-west-1                       # where the stack and the engine's sign-in live
-    regions: [eu-west-1, us-east-1]             # unset is the home Region and us-east-1
-    iamRead: false                              # true lets every agent that is on read IAM
-    atlasRead: false                            # true adds a read-only role for the atlas to the stack
-    certificateAuthoritySecretRef: {name: aws, key: certificateAuthority}
-    connection: "arn:aws:rolesanywhere:...,arn:aws:rolesanywhere:...,arn:aws:iam::...,arn:aws:rolesanywhere:...,arn:aws:iam::..."
-```
-
-The engine stores no AWS access key. It signs in through IAM Roles Anywhere
-with a certificate authority it holds, whose certificate one CloudFormation
-stack in your account registers as a trust anchor. On the dashboard the
-connect form mints that authority; under the operator you make it once and
-reference it, since the document is the operator's. The key must be a P-256
-key in an `EC PRIVATE KEY` block, followed by a self-signed CA certificate
-whose common name matches `crewlet-[a-z0-9-]{1,53}`:
-
-```bash
-openssl ecparam -name prime256v1 -genkey -noout -out ca.key
-openssl req -x509 -new -key ca.key -sha256 -days 1825 \
-  -subj "/O=Crewlet/CN=crewlet-ca-$(openssl rand -hex 8)" \
-  -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
-  -addext "keyUsage=critical,keyCertSign,cRLSign" -out ca.crt
-cat ca.key ca.crt > ca.pem
-kubectl -n acme create secret generic aws --from-file=certificateAuthority=ca.pem
-rm ca.key ca.pem
-```
-
-The key can sign in as the stack's provisioner, which can create agent roles
-and attach Crewlet's levels, so keep it in that Secret alone. Once the engine
-holds it, the AWS card on the engine's dashboard shows the CloudShell block,
-which carries only the certificate. Run it in CloudShell, in the home Region
-of the account agents will work in: it deploys the stack `crewlet-<slug>`
-and prints its `CrewletConnection` output last, which goes into `connection`.
-Until then no agent's role is made. The engine checks the output against the
-slug and the home Region, and its dry run reports another stack's output as
-`Invalid` on the Integration. Running the block again updates the stack,
-which is also how a changed `regions` list reaches the account. `slug`
-cannot change once the stack exists.
-
-`atlasRead` is optional and no agent depends on it. Set to `true`, the block
-the dashboard shows also creates the role `crewlet-<slug>-atlas`, which the
-engine signs in as to list what the account runs for the
-[atlas](https://github.com/crewlet/crewlet/blob/main/docs/integrations/aws.md#what-the-atlas-reads).
-One step: set it, run the block again, and replace `connection` with the
-output it prints, which then holds seven ARNs. To undo it, set it back to
-`false`, run the block again, which deletes the role, and set `connection`
-to the five ARNs it prints.
-
-For each agent seat that is on AWS, the engine makes the IAM role
-`crewlet-<slug>-<seat>` within the stack's permissions boundary, attaches
-its level's policies, and issues the seat a session of an hour whenever a
-run or a tool needs one. Nothing is sealed, so a Seat names no AWS
-credential: its box gets `~/.aws/config` with the profile `crewlet` and a
-credentials file the engine renews, and the seat's executor runs use the AWS
-CLI with `--profile crewlet`:
-
-```yaml
-spec:                       # Seat sre
-  integrations:
-    aws:
-      enabled: true
-      level: Operate
-```
-
-Changing the level attaches or detaches level policies on the same role.
-Turning the seat off attaches `AWSDenyAll` first, then detaches its levels.
-Crewlet's
-[AWS page](https://github.com/crewlet/crewlet/blob/main/docs/integrations/aws.md)
-says what each level may do and what no level can ever do.
 
 ## Google Cloud
 
@@ -1454,6 +1365,26 @@ spec:
 Such a connection is called after the product, and Seats name it like any
 other. It rests on the connection with the module's own name; `module.base`
 names another one, where the module is connected twice.
+
+Some modules have tools that spend money, such as one that raises a campaign's
+budget. The module's Integration caps that for each account at its app:
+
+```yaml
+  module:
+    name: campaigns
+    approverRefs:
+      - name: jane
+    spend:
+      accounts:
+        - {account: act_1112223333, currency: EUR, perChange: "50.00", daily: "200.00"}
+```
+
+One call may add at most `perChange` to what the account can spend in a day, and
+may leave it at most `daily`, both in the account's own currency. Where
+`currency` is set, it has to be that one. An account without both caps refuses
+every call that spends, while reading and pausing go on. A call within the caps
+still waits for an administrator, and `approverRefs` names the people asked
+first.
 
 A Seat's `secretKeyRef` is what that agent alone signs in with. It is never in
 the company document: once the engine runs the revision that connects the agent,

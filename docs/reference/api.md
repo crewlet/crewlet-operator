@@ -98,82 +98,6 @@ _Appears in:_
 | `previous` _[TokenDigest](#tokendigest) array_ | previous are the tokens of an earlier crewlet.yaml that a data pod not<br />yet rolled onto the template may still admit. Empty once every data<br />pod runs the template; never cut short (RuntimeReady=False, TokenRecordFull). |  | MaxItems: 16 <br />Optional: \{\} <br /> |
 
 
-#### AWSIntegration
-
-
-
-AWSIntegration connects a company's AWS account, in which the engine gives
-each agent Seat whose spec.integrations.aws is enabled its own IAM role, at
-that seat's level, through the provisioner role of one CloudFormation stack
-the engine renders. The engine signs in through IAM Roles Anywhere with the
-certificate authority this Integration references, and issues each agent's
-session when a run or a tool needs it, so no AWS credential is stored. It
-maps onto Crewlet's integrations.aws. AWS delivers nothing to the engine: the
-Integration has no webhook.
-
-
-
-_Appears in:_
-- [IntegrationSpec](#integrationspec)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `slug` _string_ | slug is the short name every Crewlet name in the account carries, as<br />crewlet-<slug>: the stack, its roles and its policies. It cannot change<br />once the stack exists. Crewlet's `provisioning.slug`. |  | MaxLength: 20 <br />MinLength: 1 <br />Pattern: `^[a-z0-9]([a-z0-9-]\{0,18\}[a-z0-9])?$` <br />Required: \{\} <br /> |
-| `homeRegion` _string_ | homeRegion is the Region code the stack, its trust anchor and its<br />profiles live in, such as eu-west-1, where the engine signs in.<br />Crewlet's `provisioning.home_region`. |  | MaxLength: 32 <br />MinLength: 6 <br />Pattern: `^[a-z]\{2\}(-gov)?-[a-z]+-[0-9]$` <br />Required: \{\} <br /> |
-| `regions` _string array_ | regions are the Region codes agents may work in; the stack's<br />permissions boundary refuses them every other Region, global services<br />aside. Unset is the home Region and us-east-1. A changed list reaches<br />AWS when the stack is deployed again. Crewlet's `provisioning.regions`. |  | MaxItems: 64 <br />items:MaxLength: 32 <br />items:MinLength: 6 <br />items:Pattern: `^[a-z]\{2\}(-gov)?-[a-z]+-[0-9]$` <br />Optional: \{\} <br /> |
-| `iamRead` _boolean_ | iamRead lets every agent that is on read the account's IAM users,<br />groups, roles and policies. Unset is false, since it shows the people<br />in the account. Crewlet's `provisioning.iam_read`. |  | Optional: \{\} <br /> |
-| `atlasRead` _boolean_ | atlasRead adds a read-only role for the atlas to the stack the engine<br />renders, which the engine signs in as to list what the account runs:<br />its Regions in use, instances, databases, load balancers, queues,<br />bucket names and public DNS. Unset is false. Changing it changes the<br />stack: deploy it again, and set connection to the output it prints,<br />which holds two more ARNs while this is true. No agent depends on it.<br />Crewlet's `provisioning.atlas_read`. |  | Optional: \{\} <br /> |
-| `certificateAuthoritySecretRef` _[SecretKeyReference](#secretkeyreference)_ | certificateAuthoritySecretRef is the Secret key holding the engine's<br />certificate authority: its P-256 private key (an EC PRIVATE KEY PEM<br />block), then its self-signed CA certificate, whose common name matches<br />crewlet-[a-z0-9-]\{1,53\}. The stack's trust anchor holds only the<br />certificate; the key can sign in as the provisioner. Crewlet's<br />`provisioning.certificate_authority`, a credential position. |  | Required: \{\} <br /> |
-| `connection` _string_ | connection is the stack's CrewletConnection output, as the stack<br />prints it: the trust anchor, the provisioner's profile and role, the<br />agents' profile and the broker role, then the atlas's profile and role<br />where the stack holds them (atlasRead), joined by commas with no space.<br />The engine checks that they are one stack's, in one account, with the<br />trust anchor and profiles in the home Region. Until it is set, no<br />agent's role is made. Crewlet's `provisioning.connection`. |  | MaxLength: 2048 <br />MinLength: 1 <br />Pattern: `^arn:aws[a-z-]*:rolesanywhere:[a-z0-9-]+:[0-9]\{12\}:trust-anchor/[0-9a-f-]\{36\},arn:aws[a-z-]*:rolesanywhere:[a-z0-9-]+:[0-9]\{12\}:profile/[0-9a-f-]\{36\},arn:aws[a-z-]*:iam::[0-9]\{12\}:role/crewlet/[a-z0-9-]+/crewlet-[a-z0-9-]+-provisioner,arn:aws[a-z-]*:rolesanywhere:[a-z0-9-]+:[0-9]\{12\}:profile/[0-9a-f-]\{36\},arn:aws[a-z-]*:iam::[0-9]\{12\}:role/crewlet/[a-z0-9-]+/crewlet-[a-z0-9-]+-broker(,arn:aws[a-z-]*:rolesanywhere:[a-z0-9-]+:[0-9]\{12\}:profile/[0-9a-f-]\{36\},arn:aws[a-z-]*:iam::[0-9]\{12\}:role/crewlet/[a-z0-9-]+/crewlet-[a-z0-9-]+-atlas)?$` <br />Optional: \{\} <br /> |
-
-
-#### AWSLevel
-
-_Underlying type:_ _string_
-
-AWSLevel is what a seat's IAM role may do in the company's account. It maps
-onto Crewlet's level (Read `read`, Operate `operate`, Administer
-`administer`), least access first; a level attaches its own policy and
-every lower one. Read describes and lists, with no object, parameter or
-secret contents; Operate adds starting, stopping, scaling, invoking and S3
-object reads and writes; Administer adds managing those services whole,
-which can leave access behind, and granting it needs a fresh sign-in on the
-dashboard.
-
-_Validation:_
-- Enum: [Read Operate Administer]
-
-_Appears in:_
-- [AWSSeatIntegration](#awsseatintegration)
-
-| Field | Description |
-| --- | --- |
-| `Read` |  |
-| `Operate` |  |
-| `Administer` |  |
-
-
-#### AWSSeatIntegration
-
-
-
-AWSSeatIntegration is a seat's own IAM role in the company's AWS account. It
-maps onto Crewlet's role integrations.aws and needs the company's AWS
-Integration, under which the engine makes the role and attaches its level's
-policies. The engine issues the seat's session when a run or a tool needs
-it and never stores it, so no Seat names an AWS credential.
-
-
-
-_Appears in:_
-- [SeatIntegrations](#seatintegrations)
-
-| Field | Description | Default | Validation |
-| --- | --- | --- | --- |
-| `enabled` _boolean_ | enabled is whether the seat has its own IAM role. False attaches AWS's<br />AWSDenyAll policy and detaches its levels; the role and its CloudTrail<br />history stay. Crewlet's `enabled`. |  | Required: \{\} <br /> |
-| `level` _[AWSLevel](#awslevel)_ | level is what the role may do. Unset is Read. Crewlet's `level`. |  | Enum: [Read Operate Administer] <br />Optional: \{\} <br /> |
-
-
 #### AccessTokenPolicy
 
 _Underlying type:_ _string_
@@ -3056,8 +2980,9 @@ _Appears in:_
 
 
 
-GrowthSpend is a spending growth integration's caps, per ad account. It
-maps onto Crewlet's spend block of the integration.
+GrowthSpend is the caps of an integration that spends, a module's or one of
+the growth integrations', per account. It maps onto Crewlet's spend block of
+the integration.
 
 _Validation:_
 - MinProperties: 1
@@ -3066,17 +2991,18 @@ _Appears in:_
 - [AppleAdsIntegration](#appleadsintegration)
 - [GoogleAdsIntegration](#googleadsintegration)
 - [MetaAdsIntegration](#metaadsintegration)
+- [ModuleIntegration](#moduleintegration)
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `accounts` _[GrowthSpendCap](#growthspendcap) array_ | accounts are the caps of each ad account agents may ask to spend on.<br />Crewlet's `accounts`. |  | MaxItems: 200 <br />Optional: \{\} <br /> |
+| `accounts` _[GrowthSpendCap](#growthspendcap) array_ | accounts are the caps of each account agents may ask to spend on.<br />Crewlet's `accounts`. |  | MaxItems: 200 <br />Optional: \{\} <br /> |
 
 
 #### GrowthSpendCap
 
 
 
-GrowthSpendCap is one ad account's two spending caps, each a decimal amount
+GrowthSpendCap is one account's two spending caps, each a decimal amount
 in the account's own currency. It maps onto one entry of Crewlet's
 spend.accounts. An account without both caps refuses every spend call;
 reads, operate calls and pausing still work. Crewlet refuses a perChange
@@ -3090,7 +3016,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `account` _string_ | account is the ad account's ID, as the vendor writes it. Crewlet's<br />`account`. |  | MaxLength: 64 <br />MinLength: 1 <br />Pattern: `^[0-9A-Za-z_-]+$` <br />Required: \{\} <br /> |
+| `account` _string_ | account names the account by its ID, as the vendor writes it. Crewlet's<br />`account`. |  | MaxLength: 128 <br />MinLength: 1 <br />Pattern: `^[0-9A-Za-z][0-9A-Za-z_.:/-]*$` <br />Required: \{\} <br /> |
 | `currency` _string_ | currency is the account's currency as an ISO 4217 code, such as EUR.<br />It must equal the account's own currency, which the engine reads<br />live, or every spend call on the account is refused. Crewlet's<br />`currency`. |  | MaxLength: 3 <br />MinLength: 3 <br />Pattern: `^[A-Z]\{3\}$` <br />Optional: \{\} <br /> |
 | `perChange` _string_ | perChange is the most one approved change may add to the account's<br />daily capacity, such as 50.00. Crewlet's `per_change`. |  | MaxLength: 19 <br />MinLength: 1 <br />Pattern: `^[0-9]\{1,12\}(\.[0-9]\{1,6\})?$` <br />Optional: \{\} <br /> |
 | `daily` _string_ | daily is the ceiling on the account's daily capacity after any<br />approved change, such as 200.00. It limits the budgets agents may<br />set, not what the vendor delivers on one day. Crewlet's `daily`. |  | MaxLength: 19 <br />MinLength: 1 <br />Pattern: `^[0-9]\{1,12\}(\.[0-9]\{1,6\})?$` <br />Optional: \{\} <br /> |
@@ -3346,7 +3272,7 @@ _Appears in:_
 
 
 Integration connects a company to a vendor (Slack, GitHub,
-Jira, Confluence, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
+Jira, Confluence, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play, AdMob, AdSense, Apple Ads, Meta Ads or an Atlassian organization): the company-wide settings, the credentials that verify the
 vendor's webhooks, and, where the engine creates the seats' accounts,
 signs in or makes the calls itself, the credential it does so with. Credentials that belong to one seat, such
 as its own Slack app, are on the Seat.
@@ -3373,15 +3299,15 @@ is set; the Integration's kind of vendor cannot change, and a company has at
 most one Integration per vendor (a second is reported as a conflict).
 
 The vendor says who creates the seats' accounts there. At Google Cloud and in
-an Atlassian organization the engine does, and at AWS it makes each seat's
-IAM role, with the credential the vendor member references; a seat names what
-is minted for it at Atlassian as provisioned values, and is issued its
-session or its token at use at AWS and Google Cloud. At Slack, GitHub, Jira and
-Confluence someone else does, and each seat's credentials come from Secrets its
-Seat references. A seat of a Google growth product signs in as the identity the
-Google Cloud Integration makes it, every AdMob or AdSense call goes as the
-grant a person signs in with, and at Apple Ads and Meta Ads the engine makes
-every call itself. A module says it of its own app.
+an Atlassian organization the engine does, with the credential the vendor
+member references; a seat names what is minted for it at Atlassian as
+provisioned values, and is issued its token at use at Google Cloud. At Slack,
+GitHub, Jira and Confluence someone else does, and each seat's credentials
+come from Secrets its Seat references. A seat of a Google growth product
+signs in as the identity the Google Cloud Integration makes it, every AdMob
+or AdSense call goes as the grant a person signs in with, and at Apple Ads
+and Meta Ads the engine makes every call itself. A module says it of its own
+app.
 
 
 
@@ -3395,7 +3321,6 @@ _Appears in:_
 | `github` _[GitHubIntegration](#githubintegration)_ | github connects GitHub. |  | Optional: \{\} <br /> |
 | `jira` _[JiraIntegration](#jiraintegration)_ | jira connects Jira. |  | Optional: \{\} <br /> |
 | `confluence` _[ConfluenceIntegration](#confluenceintegration)_ | confluence connects Confluence. |  | Optional: \{\} <br /> |
-| `aws` _[AWSIntegration](#awsintegration)_ | aws connects an AWS account. |  | Optional: \{\} <br /> |
 | `googleCloud` _[GoogleCloudIntegration](#googlecloudintegration)_ | googleCloud connects a company's Google Cloud. |  | Optional: \{\} <br /> |
 | `googleAnalytics` _[GoogleAnalyticsIntegration](#googleanalyticsintegration)_ | googleAnalytics connects a company's Google Analytics 4 properties.<br />An empty block, \{\}, connects every property an agent's identity is<br />added to. |  | Optional: \{\} <br /> |
 | `admob` _[AdMobIntegration](#admobintegration)_ | admob connects a company's AdMob accounts. An empty block, \{\},<br />connects every account, signed in as the Google Cloud Integration's<br />signInClient. |  | Optional: \{\} <br /> |
@@ -3425,7 +3350,7 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#condition-v1-meta) array_ | conditions are Accepted (the Company exists and has no other<br />Integration for the vendor), ResolvedRefs (every Secret key exists),<br />Applied (the integration is in the revision the engine runs) and<br />Healthy (the engine's own check of the vendor passes). |  | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `observedGeneration` _integer_ | observedGeneration is the metadata.generation this status describes. |  | Minimum: 1 <br />Optional: \{\} <br /> |
-| `webhookURL` _string_ | webhookURL is the company-wide URL the vendor delivers webhooks to,<br />when the company is exposed and the vendor has one:<br /><publicBaseURL>/webhooks/<vendor> for GitHub, Jira and<br />Confluence (a Data Center instance's; Confluence Cloud delivers to<br /><webhookURL>/<event>, a hook the engine registers per event).<br />Slack, AWS, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,<br />AdMob, AdSense, Apple Ads, Meta Ads and Atlassian have none; Slack's and<br />GitHub's per-seat URLs are in each Seat's status.<br />For a module it is <publicBaseURL>/webhooks/<connection>, where the app<br />delivers if the module takes events at all; one that gives each agent an<br />address of its own takes them at <webhookURL>/<handle>. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `webhookURL` _string_ | webhookURL is the company-wide URL the vendor delivers webhooks to,<br />when the company is exposed and the vendor has one:<br /><publicBaseURL>/webhooks/<vendor> for GitHub, Jira and<br />Confluence (a Data Center instance's; Confluence Cloud delivers to<br /><webhookURL>/<event>, a hook the engine registers per event).<br />Slack, Google Cloud, Google Analytics, Google Ads, Search Console, Google Play,<br />AdMob, AdSense, Apple Ads, Meta Ads and Atlassian have none; Slack's and<br />GitHub's per-seat URLs are in each Seat's status.<br />For a module it is <publicBaseURL>/webhooks/<connection>, where the app<br />delivers if the module takes events at all; one that gives each agent an<br />address of its own takes them at <webhookURL>/<handle>. |  | MaxLength: 2048 <br />MinLength: 1 <br />Optional: \{\} <br /> |
 
 
 #### IssueReportsSettings
@@ -4542,6 +4467,7 @@ _Appears in:_
 | `connection` _string_ | connection is what the company calls this connection. Unset is the<br />product's name, and the module's own without one. A second account at<br />the same app is a second Integration with a connection of its own.<br />Seats name it under spec.integrations.modules, its events arrive at<br />/webhooks/<connection>, and its tools are called <connection>_<tool>. |  | MaxLength: 40 <br />MinLength: 1 <br />Pattern: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` <br />Optional: \{\} <br /> |
 | `settings` _[ModuleSetting](#modulesetting) array_ | settings are the answers to the module's form. One that is still<br />missing is no fault: some apps show their key only once they have the<br />connection's address. |  | MaxItems: 64 <br />Optional: \{\} <br /> |
 | `approverRefs` _[LocalObjectReference](#localobjectreference) array_ | approverRefs name the Human Seats asked first about a call the module<br />holds for an administrator's yes. Only an administrator answers one;<br />unset asks every administrator. Crewlet's `approvers`. |  | MaxItems: 32 <br />Optional: \{\} <br /> |
+| `spend` _[GrowthSpend](#growthspend)_ | spend caps what the module's agents may ask to spend on each account<br />at its app, in the account's own currency. An account without both caps<br />refuses every spend call, while reading and pausing go on. The engine's<br />dry run refuses caps for a module with no tool that spends. Crewlet's<br />`spend`. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 
 
 #### ModulePermission
@@ -5655,7 +5581,6 @@ _Appears in:_
 | `github` _[GitHubSeatIntegration](#githubseatintegration)_ | github is the seat's identity and access on GitHub. |  | Optional: \{\} <br /> |
 | `jira` _[JiraSeatIntegration](#jiraseatintegration)_ | jira is the seat's access on Jira. |  | Optional: \{\} <br /> |
 | `confluence` _[ConfluenceSeatIntegration](#confluenceseatintegration)_ | confluence is the seat's access on Confluence. |  | Optional: \{\} <br /> |
-| `aws` _[AWSSeatIntegration](#awsseatintegration)_ | aws is the seat's own IAM role on AWS. |  | Optional: \{\} <br /> |
 | `googleCloud` _[GoogleCloudSeatIntegration](#googlecloudseatintegration)_ | googleCloud is the seat's own service account on Google Cloud. |  | Optional: \{\} <br /> |
 | `googleAnalytics` _[GoogleAnalyticsSeatIntegration](#googleanalyticsseatintegration)_ | googleAnalytics is the seat's access to Google Analytics 4 properties. |  | Optional: \{\} <br /> |
 | `admob` _[AdMobSeatIntegration](#admobseatintegration)_ | admob is the seat's access to AdMob accounts. |  | Optional: \{\} <br /> |
@@ -6098,7 +6023,6 @@ appears in the company document, in a pod template or in any status.
 
 
 _Appears in:_
-- [AWSIntegration](#awsintegration)
 - [AppleAdsConnection](#appleadsconnection)
 - [AtlassianIntegration](#atlassianintegration)
 - [ConfluenceIntegration](#confluenceintegration)

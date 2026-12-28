@@ -1054,22 +1054,13 @@ const (
 	rebuildRoomFieldsRead = "v0.1.1-0.20261220212530-cd72c2ba7224"
 	// toolBindingGo is where the engine names the seat credential kinds.
 	toolBindingGo = "internal/config/toolbinding.go"
-	// awsRead is crewlet/crewlet#643's engine, read on crewlet's main where it
-	// merged (e82e43fc70): each agent seat's own IAM role, whose session the
-	// engine issues at use and never seals. AWS joins the lanes, beside
-	// DigitalOcean and Scaleway, and not the seat credential kinds. AWS's MCP
-	// Server is bound by signing: seatSpecs signs a seat's requests to it with
-	// that session, and sandboxMCP gives no box a server so bound.
-	awsRead = "v0.1.1-0.20261104025523-e82e43fc7023"
 	// googleCloudRead is crewlet's Google Cloud integration, read on crewlet's
 	// main where crewlet/crewlet#645 merged (992ae3f944), after #641, #632, #631
 	// and #643: each agent seat's own service account, granted its level on the
 	// projects it names, with an access token the engine issues at use and seals
 	// nowhere. Google Cloud joins the lanes and the seat credential kinds, whose
 	// one field, ACCESS_TOKEN, a tool server reads. The shapes the API's patterns
-	// copy are compiled at first use there, their patterns unchanged. Lanes,
-	// which AWS (#643) moved too, is read again with this repository's AWS mirror
-	// (#84).
+	// copy are compiled at first use there, their patterns unchanged.
 	googleCloudRead = "v0.1.1-0.20261104035040-992ae3f94420"
 	// googleAnalyticsRead is crewlet's Google Analytics 4 integration, read on
 	// crewlet's main at a9860da817, the merge that lands it
@@ -1368,6 +1359,10 @@ const (
 	// Cloudflare, DigitalOcean, Scaleway and GitLab, each an installed module
 	// since, and Lanes App Store Connect, whose credential no tool server read.
 	noGitLabRead = "v0.1.1-0.20261228023436-ca3e23985688"
+	// noAWSRead is where Lanes loses AWS too, an installed module since, and
+	// seatSpecs and boxHolds the server whose requests the engine signed with
+	// a seat's session.
+	noAWSRead = "v0.1.1-0.20261228092245-a1fb5e4b70f2"
 	// fleetStampsRead is crewlet/crewlet#2519's head, where the tool bridge's
 	// Build and BuildOtelReceiver each take the fleet's clock their tokens are
 	// minted and judged by (crewlet's internal/fleettime): it changes no
@@ -1567,6 +1562,12 @@ const (
 	// What an integration of the engine's own puts there is what it was, and no
 	// key, layer or right the operator renders moves.
 	moduleBoxRead = "v0.1.1-0.20261227052101-7acf88529e94"
+	// moduleSpendRead is crewlet/crewlet#3960's engine, read at its merge
+	// (5532f3add3), where a connection to an installed module caps what its
+	// agents may ask to spend, account by account, and modulePlanGo is where the
+	// engine holds the account that a call of theirs names to a form.
+	moduleSpendRead = "v0.1.1-0.20261228003245-5532f3add33d"
+	modulePlanGo    = "internal/module/ask/plan.go"
 	// boxStdinRead is crewlet/crewlet#3650's engine, read at its merge
 	// (f5e0bc02af), whose box pods have no Secret beside them. A box's environment
 	// rides each command's stdin, as in its other cells:
@@ -2648,10 +2649,9 @@ var mirrored = []mirror{
 		file: engineMCPGo, name: "seatSpecs",
 		against: []string{renderOptionalGo, configOptionalGo, toolServersMd},
 		decides: "a seat's instance is started of every per-seat server it is granted (Grants), whether or not the " +
-			"seat holds a block of values for it, with the seat's block for it where it holds one, and one bound " +
-			"by signing once the seat's issued session signs its requests",
-		digest: "137a9764fe2b076c21b73cd4296274da5f8115d7f67ebfd92eea6cbe2d675693",
-		read:   awsRead,
+			"seat holds a block of values for it, with the seat's block for it where it holds one",
+		digest: "d8e12f522b6ea44fc231bb81b07cca8f43900333742901aa433d2713e1cf65f6",
+		read:   noAWSRead,
 	},
 	{
 		file: mcpConfigGo, name: "(*MCPServer).Grants",
@@ -2702,9 +2702,8 @@ var mirrored = []mirror{
 		decides: "an executor's box is given every server its seat's sandbox scopes and the seat is granted, shared " +
 			"or not, with the seat's block for it, none turned off (on its entry or by a limit), none at an address " +
 			"Crewlet would not dial, and none that holds a tool back from the agents or a tool the seat's limits " +
-			"hold back, nor one signed in to with OAuth, a listing the render refuses on the Seat, nor one the engine " +
-			"signs each request to, whose seat instance the render counts with the same values, and none the running " +
-			"company reaches otherwise or no longer has (movedAway)",
+			"hold back, nor one signed in to with OAuth, a listing the render refuses on the Seat, and none the " +
+			"running company reaches otherwise or no longer has (movedAway)",
 		digest: "b7d82cf4ffbe07205bbacd114c4db6b352935035bf368143a4bae4a615620702",
 		read:   launchValuesRead,
 	},
@@ -2712,10 +2711,10 @@ var mirrored = []mirror{
 		file: sandboxGo, name: "boxHolds",
 		against: []string{renderOptionalGo, configOptionalGo, renderOrgGo},
 		decides: "a server a seat's sandbox scopes is kept from its box, whatever its values resolve to, where it is " +
-			"turned off (on its entry or by a limit), signed by the engine request by request, not granted to the " +
-			"seat, holds a tool back from the agents or by the seat's limits, or is signed in to with OAuth",
-		digest: "f6e3939a3875df2bb236b91f7ae6d451d850dc4321377b698ca0ee52516c8250",
-		read:   launchValuesRead,
+			"turned off (on its entry or by a limit), not granted to the seat, holds a tool back from the agents or " +
+			"by the seat's limits, or is signed in to with OAuth",
+		digest: "fa2c0180898e3d394b26ff0d5bf4fdc6c076ad29a684cf822214af5ff430b45b",
+		read:   noAWSRead,
 	},
 	{
 		file: orgLimitsGo, name: "(*Organization).resolveMCPLimits",
@@ -5317,12 +5316,12 @@ var mirrored = []mirror{
 		file: "internal/seataccess/seataccess.go", name: "Lanes",
 		against: []string{renderCompanyGo, seatTypesGo},
 		decides: "a seat holds per-seat access on the lanes slack, jira, confluence, github, " +
-			"aws, google_cloud, ssh, meta_ads, " +
+			"google_cloud, ssh, meta_ads, " +
 			"apple_ads, google_analytics, admob, adsense, google_ads and google_play, with search_console, " +
 			"Search Console's sibling lane; no Seat " +
 			"renders an ssh block, as v1alpha1 does not offer the SSH integration",
-		digest: "089cececcbabf41eb3f8696d5367f7f7c8c2645bf4bf3118ff88fc91f8626fbe",
-		read:   noGitLabRead,
+		digest: "4279ad2476cf8667caeea9141dbf3c722a747088008fafc34ab24a21d1f6fe5a",
+		read:   noAWSRead,
 	},
 	{
 		file: toolBindingGo, name: "SeatCredentialKinds",
@@ -5423,13 +5422,6 @@ var mirrored = []mirror{
 			"least one host, which no Seat renders, as v1alpha1 does not offer the SSH integration",
 		digest: "9857de86cee09103b8c29639275f38d9c8dc00cd883b2ccf2c2379a093253a66",
 		read:   noScalewayRead,
-	},
-	{
-		file: "internal/config/aws.go", name: "AWSLevels",
-		against: seatAccess,
-		decides: "a seat's IAM role holds read, operate or administer, an unset level reading as read",
-		digest:  "0104e2174e0c6482e621c027998ec38e524ff393a34cc245f67e3f4c385d6b79",
-		read:    awsRead,
 	},
 	{
 		file: googleCloudGo, name: "GoogleCloudLevels",
@@ -5574,6 +5566,14 @@ var mirrored = []mirror{
 			"Google Cloud Integration's signInClient state",
 		digest: "bdaf086a081e362c86c87dcafbcac9f705b8cf8fa051e3b3a9bc4e7d40d16a56",
 		read:   googleSignInRead,
+	},
+	{
+		file: modulePlanGo, name: "isRef",
+		against: []string{integrationTypesGo},
+		decides: "a module's plan names an account by letters, digits and, after the first, _.:/- in at most 128 " +
+			"characters, which a spend cap's account copies",
+		digest: "765eba90cf618bdec0ba4eacfb24e28a34eb2c6225869ef3fb405d4e5c9e7891",
+		read:   moduleSpendRead,
 	},
 	{
 		file: googleAdsGo, name: "googleAdsCustomerID",

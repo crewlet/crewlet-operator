@@ -22,11 +22,12 @@ type moduleDoc struct {
 // connectionDoc is one connected module, or one product of a module: an entry
 // of Crewlet's integrations block under a name the company chose.
 type connectionDoc struct {
-	Module    string         `json:"module,omitempty"`
-	Base      string         `json:"base,omitempty"`
-	Product   string         `json:"product,omitempty"`
-	Approvers []string       `json:"approvers,omitempty"`
-	Settings  map[string]any `json:"settings,omitempty"`
+	Module    string          `json:"module,omitempty"`
+	Base      string          `json:"base,omitempty"`
+	Product   string          `json:"product,omitempty"`
+	Approvers []string        `json:"approvers,omitempty"`
+	Settings  map[string]any  `json:"settings,omitempty"`
+	Spend     *growthSpendDoc `json:"spend,omitempty"`
 }
 
 // roleConnectionDoc is a seat's part in a connected module.
@@ -139,7 +140,7 @@ func (r *renderer) base(in *v1alpha1.Integration) string {
 func (r *renderer) connection(doc *integrationsDoc, in *v1alpha1.Integration) {
 	m := &in.Spec.Module
 	name := ConnectionName(m)
-	out := connectionDoc{Approvers: r.approvers(in, "module", m.ApproverRefs)}
+	out := connectionDoc{Approvers: r.approvers(in, "module", m.ApproverRefs), Spend: growthSpend(m.Spend)}
 	switch {
 	case m.Product != "":
 		out.Base = r.base(in)

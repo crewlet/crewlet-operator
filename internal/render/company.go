@@ -887,7 +887,6 @@ const (
 	VendorGitHub     = "github"
 	VendorJira       = "jira"
 	VendorConfluence = "confluence"
-	VendorAWS        = "aws"
 	// VendorGoogleCloud is spelled with an underscore, as Crewlet's
 	// integrations block and its seat credential kind spell it; a tool
 	// server named after it spells it google-cloud.
@@ -929,8 +928,6 @@ func Vendor(in *v1alpha1.Integration) string {
 		return VendorJira
 	case spec.Confluence.TokenSecretRef.Name != "":
 		return VendorConfluence
-	case spec.AWS.Slug != "":
-		return VendorAWS
 	case spec.GoogleCloud.IdentityProject != "":
 		return VendorGoogleCloud
 	case spec.GoogleAnalytics != nil:
@@ -1002,20 +999,6 @@ func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 			Token:         ref(c.TokenSecretRef),
 			WebhookSecret: ref(c.WebhookSecretRef),
 			WebhookToken:  ref(c.WebhookTokenSecretRef),
-		}
-	case VendorAWS:
-		a := &spec.AWS
-		doc.AWS = &awsDoc{
-			Enabled: true,
-			Provisioning: awsProvisioningDoc{
-				Slug:                 a.Slug,
-				HomeRegion:           a.HomeRegion,
-				Regions:              a.Regions,
-				IAMRead:              a.IAMRead != nil && *a.IAMRead,
-				AtlasRead:            a.AtlasRead != nil && *a.AtlasRead,
-				CertificateAuthority: ref(a.CertificateAuthoritySecretRef),
-				Connection:           a.Connection,
-			},
 		}
 	case VendorGoogleCloud:
 		g := &spec.GoogleCloud
@@ -1157,8 +1140,8 @@ func (r *renderer) growthApprovers(in *v1alpha1.Integration, field string, refs 
 	return out
 }
 
-// growthSpend renders a growth Integration's spend block, or nil where it
-// caps no account, so the block writes none.
+// growthSpend renders an Integration's spend block, or nil where it caps no
+// account, so the block writes none.
 func growthSpend(s v1alpha1.GrowthSpend) *growthSpendDoc {
 	if len(s.Accounts) == 0 {
 		return nil
