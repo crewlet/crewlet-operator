@@ -112,7 +112,7 @@ has a field that fills it with a reference.
 | `units[].mcp_env.*.*` | `Unit.spec.mcp[].env[].valueFrom.secretKeyRef` | one `SecretKeyReference` per variable or header |
 | `roles[].mcp_env.*.*` | `Seat.spec.mcp[].env[].valueFrom.secretKeyRef` | one `SecretKeyReference` per variable or header |
 | `roles[].sandbox.env.*` | `Seat.spec.sandbox.env[].valueFrom.secretKeyRef` | one `SecretKeyReference` per variable |
-| `roles[].sandbox.env.*`, under the vendor's Integration with provisioning Engine | `Seat.spec.sandbox.env[].valueFrom.provisioned` | `ProvisionedCredential`: no Secret; the engine mints the value into its own store |
+| `roles[].sandbox.env.*`, under the vendor's Integration | `Seat.spec.sandbox.env[].valueFrom.provisioned` | `ProvisionedCredential`: no Secret; the engine mints the value into its own store |
 | `roles[].sandbox.setup[].files.*` | `Seat.spec.sandbox.setup[].files[].valueFrom.secretKeyRef` | one `SecretKeyReference` per file |
 | `roles[].sandbox.setup[].env.*` | `Seat.spec.sandbox.setup[].env[].valueFrom.secretKeyRef` | one `SecretKeyReference` per variable |
 | `roles[].integrations.slack.bot_token` | `Seat.spec.integrations.slack.credentialsSecretRef` | `SecretReference`, key `botToken` (`SlackBotTokenKey`) |
@@ -183,15 +183,15 @@ and send that to the app.
 
 ## Credentials the engine provisions
 
-An `Integration` with `provisioning: Engine` (Google Cloud and an Atlassian
-organization) has the engine create the account of each agent seat that is on
-the vendor (its Seat's `spec.integrations`), with the administrator credential
-the Integration references, and mint the account's credential itself. At AWS the
-account is the seat's own IAM role, which the engine makes with the certificate
-authority the Integration references; the seat's session is issued whenever a
-run or a tool needs it and never sealed, so there is nothing for a Seat to name.
-At Google Cloud the account is a service account, and the engine seals no
-credential for it: it issues the account's access token at use, for an hour, as
+An `Integration` of Google Cloud or an Atlassian organization has the engine
+create the account of each agent seat that is on the vendor (its Seat's
+`spec.integrations`), with the administrator credential the Integration
+references, and mint the account's credential itself. At AWS the account is the
+seat's own IAM role, which the engine makes with the certificate authority the
+Integration references; the seat's session is issued whenever a run or a tool
+needs it and never sealed, so there is nothing for a Seat to name. At Google
+Cloud the account is a service account, and the engine seals no credential for
+it: it issues the account's access token at use, for an hour, as
 `GOOGLE_CLOUD_ACCESS_TOKEN_<HANDLE>`, and writes it into the seat's box as a
 file the Google Cloud CLI reads, so no Seat names it. That value never exists in
 a Secret, and no document says where it goes: the engine seals it under a name
@@ -225,20 +225,19 @@ spec:
 
 It renders as a reference to the engine's own entry for it,
 `${ATLASSIAN_TOKEN_<HANDLE>}`, which the engine fills, heals on every reconcile
-pass and rotates; the operator never writes or deletes it. While the company
-has no Integration of the vendor with `provisioning: Engine`, nothing mints the
-value: the seat is applied with the reference all the same, its executor runs
-start without it, and the Seat reports `ResolvedRefs=False` with reason
-`NoProvisioner` (which holds nothing else back).
+pass and rotates; the operator never writes or deletes it. While the company has
+no Integration of the vendor, nothing mints the value: the seat is applied with
+the reference all the same, its executor runs start without it, and the Seat
+reports `ResolvedRefs=False` with reason `NoProvisioner` (which holds nothing
+else back).
 
-Under `provisioning: External`, the default, the Integration holds no
-administrator credential, the engine creates nothing at the vendor, and every
-seat's credential is a Secret its Seat references, in `spec.integrations` or
-`spec.mcp`. That Secret key is the seat's alone: Crewlet refuses a variable
-another seat or a company block names too, which is how one seat's
-credential could reach another's account.
-[Integrations](../guides/integrations.md) says, vendor by vendor, where a
-seat's credential goes.
+At Slack, GitHub, and Jira or Confluence without an Atlassian organization, the
+engine creates no account, and every seat's credential is a Secret its Seat
+references, in `spec.integrations` or `spec.mcp`. That Secret key is the seat's
+alone: Crewlet refuses a variable another seat or a company block names too,
+which is how one seat's credential could reach another's account.
+[Integrations](../guides/integrations.md) says, vendor by vendor, where a seat's
+credential goes.
 
 ---
 

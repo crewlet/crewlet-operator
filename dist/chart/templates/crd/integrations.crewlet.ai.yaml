@@ -1893,14 +1893,6 @@ spec:
                   rule: '(has(self.connection) ? self.connection : (has(self.product)
                     ? self.product : self.name)) == (has(oldSelf.connection) ? oldSelf.connection
                     : (has(oldSelf.product) ? oldSelf.product : oldSelf.name))'
-              provisioning:
-                description: |-
-                  provisioning is who creates the seats' accounts at the vendor. Unset
-                  is External.
-                enum:
-                - External
-                - Engine
-                type: string
               searchConsole:
                 description: |-
                   searchConsole connects a company's Google Search Console properties.
@@ -1974,21 +1966,6 @@ spec:
                 && has(self.appleAds) == has(oldSelf.appleAds) && has(self.metaAds)
                 == has(oldSelf.metaAds) && has(self.atlassian) == has(oldSelf.atlassian)
                 && has(self.module) == has(oldSelf.module)
-            - message: 'provisioning Engine applies to aws, googleCloud and atlassian:
-                the engine creates no account and mints no credential at Slack, GitHub,
-                Jira, Confluence, Google Analytics, Google Ads, Search Console, Google
-                Play, AdMob or AdSense, and gives no seat one at Apple Ads or Meta
-                Ads, where it makes every call itself'
-              rule: '!has(self.provisioning) || self.provisioning != ''Engine'' ||
-                has(self.aws) || has(self.googleCloud) || has(self.atlassian)'
-            - message: 'aws, googleCloud and atlassian need provisioning Engine: the
-                engine holds each seat''s credential, which it mints with the credential
-                they reference, and at AWS and Google Cloud issues at use'
-              rule: '!(has(self.aws) || has(self.googleCloud) || has(self.atlassian))
-                || (has(self.provisioning) && self.provisioning == ''Engine'')'
-            - message: 'leave provisioning out with module: the module itself says
-                who makes its agents'' accounts'
-              rule: '!has(self.module) || !has(self.provisioning)'
           status:
             description: status is the integration's observed state.
             minProperties: 1

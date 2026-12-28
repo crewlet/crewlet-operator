@@ -48,45 +48,38 @@ vendor's server and shows its `MCPServer`.
 
 ## Who creates the seats' accounts
 
-`spec.provisioning` says who creates each agent seat's account at the vendor:
+The vendor says who creates each agent seat's account there, and so where the
+seat's credential comes from:
 
-| `provisioning` | The seats' accounts | The Integration holds | A seat's credential |
-|---|---|---|---|
-| `External` (the default) | made by someone else: a person, or a platform's own flow | no administrator credential, so the engine creates, changes and removes nothing at the vendor | a Secret its Seat references, the seat's alone |
-| `Engine` | made by the engine for each seat that is on the vendor, at the access its Seat names, and healed on every reconcile pass | the administrator credential the engine makes them with | minted by the engine into its own store, under a name it gives it for the seat; the Seat names none |
+| Vendor | The seats' accounts | A seat's credential |
+|---|---|---|
+| Atlassian Cloud organization | a service account each, made by the engine | minted by the engine into its own store, under a name it gives it for the seat |
+| Google Cloud | a service account each, made by the engine | none is kept: the engine issues an access token at use, for an hour |
+| AWS | an IAM role each, made by the engine | none is kept: the engine issues a session when a run or a tool needs it |
+| Slack, GitHub, and Jira or Confluence without an Atlassian organization | made by someone else: a person, or a platform's own flow | a Secret its Seat references, the seat's alone |
+| Google Analytics, Google Ads, Search Console, Google Play | the identity the Google Cloud Integration makes it | none to name: it signs in as that identity |
+| AdMob, AdSense | none | none: every call goes as the grant a person signs in with |
+| Apple Ads, Meta Ads | none, but a Meta Ads seat's own where its `identity` is `Own` | none in a Secret: the engine makes every call itself ([Apple Ads](#apple-ads), [Meta Ads](#meta-ads)) |
+| A module | the module says it | the module says it ([Modules](#modules)) |
 
-The engine can create accounts at Google Cloud and in an Atlassian Cloud
-organization, and it makes each AWS seat's IAM role: `Engine` on Slack, GitHub,
-Jira, Confluence, Google Analytics, Google Ads, Search Console, Google Play,
-AdMob or AdSense is refused, since the engine mints no credential there (an
-agent of a Google growth product signs in as the identity the Google Cloud
-Integration makes it, and every AdMob or AdSense call goes as the grant a person
-signs in with). AWS, Google Cloud and Atlassian take `Engine` only: the engine
-creates the seats' accounts (at AWS, each seat's role; at Google Cloud, a
-service account) with the credential they reference whenever it holds it. At AWS
-the engine stores no seat credential at all: it issues each seat's session when
-a run or a tool needs it. At Google Cloud the engine seals no seat credential
-either: it issues each seat's access token at use, for an hour. Apple Ads and
-Meta Ads take neither mode's credentials: no Secret holds a seat's credential
-there, since the engine makes every call itself, with the company's keys or
-tokens, or with a Meta Ads seat's own where its `identity` is `Own`. So their
-Integrations leave `provisioning` unset and `Engine` is refused ([Apple
-Ads](#apple-ads), [Meta Ads](#meta-ads)).
+Where the engine makes the accounts, it makes one for each seat that is on the
+vendor, at the access its Seat names, with the administrator credential the
+Integration references, and heals them on every reconcile pass.
 
 > **Caution: an administrator credential is readable by everything the company
-> runs.** Under `Engine` the Integration's administrator token or key goes into
-> the company's secret store, which every engine pod of the company opens (the
-> data pod and each seat pod hold its keyring), and so does every process that
-> runs as the engine: its stdio MCP servers, a harness, the code a seat runs. A
-> seat steered by a prompt injection, or a compromised MCP package, is then one
-> step from administering the vendor. Give the provisioner the narrowest
-> credential it accepts: an Atlassian API key scoped to the organization's user
-> management. Google Cloud's federation key acts as its provisioner, whose
-> grants the Cloud Shell blocks hold to the agents' levels ([Google
-> Cloud](#google-cloud)). [Credential Positions](../concepts/credentials.md)
-> says where each one goes.
+> runs.** The administrator token or key that an Integration references goes
+> into the company's secret store, which every engine pod of the company opens
+> (the data pod and each seat pod hold its keyring), and so does every process
+> that runs as the engine: its stdio MCP servers, a harness, the code a seat
+> runs. A seat steered by a prompt injection, or a compromised MCP package, is
+> then one step from administering the vendor. Give the provisioner the
+> narrowest credential it accepts: an Atlassian API key scoped to the
+> organization's user management. Google Cloud's federation key acts as its
+> provisioner, whose grants the Cloud Shell blocks hold to the agents' levels
+> ([Google Cloud](#google-cloud)). [Credential
+> Positions](../concepts/credentials.md) says where each one goes.
 
-Under `Engine` the engine hands the seat's credential to the vendor's tool
+Where the engine mints a seat's credential, it hands it to the vendor's tool
 server and its own tools itself, so a Seat names none of that vendor's, and
 Crewlet refuses one it names ([An agent's access](#an-agents-access)). A seat's
 executor runs get no tool server's environment. The credentials an integration's
@@ -109,10 +102,10 @@ valueFrom:
   provisioned: {vendor: Atlassian, field: Token}   # the engine's ATLASSIAN_TOKEN_<HANDLE>
 ```
 
-While the company has no Integration of that vendor with
-`provisioning: Engine`, nothing mints it: the seat is applied, its runs start
-without the value, and it reports `ResolvedRefs=False NoProvisioner`
-([Credentials the engine provisions](../concepts/credentials.md#credentials-the-engine-provisions)).
+While the company has no Integration of that vendor, nothing mints it: the seat
+is applied, its runs start without the value, and it reports `ResolvedRefs=False
+NoProvisioner` ([Credentials the engine
+provisions](../concepts/credentials.md#credentials-the-engine-provisions)).
 
 ## An agent's access
 
@@ -250,29 +243,28 @@ spec:                       # Seat sre
   dashboard gates behind a fresh sign-in: hold the Seat to the same review with
   RBAC.
 - **A credential is the engine's where the engine provisions the vendor, and the
-  seat's own Secret where it does not.** Under an Integration with
-  `provisioning: Engine` (Google Cloud, an Atlassian organization), the engine
-  mints the seat's credential, seals it under a name it gives it for the seat
-  (such as `ATLASSIAN_TOKEN_SRE`; at Google Cloud it issues the token at use
-  instead, and seals none), and hands it to the vendor's per-seat tool server
-  itself, under the variable or header the server reads. At AWS it seals
-  nothing: it issues the seat's session at use and signs each request to AWS's
-  server with it. The Seat names none, in `spec.mcp` or in `spec.integrations`,
-  and Crewlet refuses one it names there: the refusal comes from the engine's
-  dry run, `Invalid` on the Seat. At Google Analytics, Google Ads, Search
-  Console and Google Play there is no credential to name: the seat signs in as
-  its Google growth identity, whose tokens the engine mints inside itself at
-  use. At AdMob and AdSense there is none either: every seat's call goes as the
-  company's sign-in, which the engine seals itself. For every other vendor
-  (Slack, GitHub, and Jira and Confluence without an Atlassian organization) the
-  seat's credential is a Secret its Seat references, in `spec.integrations` or
-  `spec.mcp`, and the Secret key is the seat's alone: Crewlet refuses one
-  another seat or an Integration names too. There `enabled` turns the seat's own
-  tools on and off, and the engine reports its access as managed outside
-  Crewlet. At Apple Ads and Meta Ads no Seat references a credential at all: the
-  engine makes each call with the company's keys or tokens, or, for a Meta Ads
-  seat whose `identity` is `Own`, with the seat's own, which the engine keeps
-  itself.
+  seat's own Secret where it does not.** Under an Integration of Google Cloud or
+  an Atlassian organization, the engine mints the seat's credential, seals it
+  under a name it gives it for the seat (such as `ATLASSIAN_TOKEN_SRE`; at
+  Google Cloud it issues the token at use instead, and seals none), and hands it
+  to the vendor's per-seat tool server itself, under the variable or header the
+  server reads. At AWS it seals nothing: it issues the seat's session at use and
+  signs each request to AWS's server with it. The Seat names none, in `spec.mcp`
+  or in `spec.integrations`, and Crewlet refuses one it names there: the refusal
+  comes from the engine's dry run, `Invalid` on the Seat. At Google Analytics,
+  Google Ads, Search Console and Google Play there is no credential to name: the
+  seat signs in as its Google growth identity, whose tokens the engine mints
+  inside itself at use. At AdMob and AdSense there is none either: every seat's
+  call goes as the company's sign-in, which the engine seals itself. For every
+  other vendor (Slack, GitHub, and Jira and Confluence without an Atlassian
+  organization) the seat's credential is a Secret its Seat references, in
+  `spec.integrations` or `spec.mcp`, and the Secret key is the seat's alone:
+  Crewlet refuses one another seat or an Integration names too. There `enabled`
+  turns the seat's own tools on and off, and the engine reports its access as
+  managed outside Crewlet. At Apple Ads and Meta Ads no Seat references a
+  credential at all: the engine makes each call with the company's keys or
+  tokens, or, for a Meta Ads seat whose `identity` is `Own`, with the seat's
+  own, which the engine keeps itself.
 
 ## Where webhooks arrive
 
@@ -371,7 +363,6 @@ metadata:
   name: atlassian
 spec:
   companyRef: {name: acme}
-  provisioning: Engine
   atlassian:
     orgID: 1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d     # from admin.atlassian.com
     apiKeySecretRef: {name: acme-atlassian, key: apiKey}   # created without scopes
@@ -411,7 +402,6 @@ metadata:
   name: aws
 spec:
   companyRef: {name: acme}
-  provisioning: Engine
   aws:
     slug: acme                                  # every Crewlet name in the account is crewlet-acme...
     homeRegion: eu-west-1                       # where the stack and the engine's sign-in live
@@ -493,7 +483,6 @@ metadata:
   name: google-cloud
 spec:
   companyRef: {name: acme}
-  provisioning: Engine
   googleCloud:
     identityProject: acme-crewlet-id
     provider: projects/123456789012/locations/global/workloadIdentityPools/crewlet/providers/crewlet-engine
@@ -604,14 +593,13 @@ spec:
       - name: jane
 ```
 
-Google Analytics holds no agent's credential, and the engine creates nothing there:
-each agent signs in as its own Google growth identity, a service account the
-engine makes in the identity project of the company's
-[Google Cloud](#google-cloud) Integration, and the engine mints its tokens
-inside itself at use, so none reaches an agent's box. The Integration needs
-that Google Cloud Integration, and the engine's dry run refuses it without
-one, `Invalid` on this Integration; its `provisioning` is `External`, the
-default. No project needs preparing for it. Setting it up:
+Google Analytics holds no agent's credential, and the engine creates nothing
+there: each agent signs in as its own Google growth identity, a service account
+the engine makes in the identity project of the company's [Google
+Cloud](#google-cloud) Integration, and the engine mints its tokens inside itself
+at use, so none reaches an agent's box. The Integration needs that Google Cloud
+Integration, and the engine's dry run refuses it without one, `Invalid` on this
+Integration. No project needs preparing for it. Setting it up:
 
 1. Apply this Integration beside the Google Cloud one, then run the Cloud
    Shell block on the engine's Google Cloud card again: it turns on the
@@ -704,18 +692,17 @@ spec:
 ```
 
 Google refuses service accounts at AdMob, so the agents reach it through one
-sign-in: a person who manages the company's AdMob account signs in with
-Google once, on the engine's AdMob page, as the company's own OAuth client:
-the [Google Cloud](#google-cloud) Integration's `signInClient`, or `oauth`
-where this Integration names one, which overrides it for AdMob alone. With
-neither, the engine's dry run refuses the Integration, `Invalid` on it. The
-engine seals that grant and renews it inside itself, and makes every agent's
-call through it, so no token reaches an agent's box. The grant is never in the
-company document, so signing in changes nothing there and works under every
-management policy. The one credential the Integration holds is its own OAuth
-client's secret, where it names one, pushed to the engine's store as every
-referenced Secret is. The engine creates nothing at AdMob for a seat, so
-`provisioning` is `External`, the default, and the Integration needs no Google
+sign-in: a person who manages the company's AdMob account signs in with Google
+once, on the engine's AdMob page, as the company's own OAuth client: the [Google
+Cloud](#google-cloud) Integration's `signInClient`, or `oauth` where this
+Integration names one, which overrides it for AdMob alone. With neither, the
+engine's dry run refuses the Integration, `Invalid` on it. The engine seals that
+grant and renews it inside itself, and makes every agent's call through it, so
+no token reaches an agent's box. The grant is never in the company document, so
+signing in changes nothing there and works under every management policy. The
+one credential the Integration holds is its own OAuth client's secret, where it
+names one, pushed to the engine's store as every referenced Secret is. The
+engine creates nothing at AdMob for a seat, and the Integration needs no Google
 Cloud one where it names its own `oauth`. Setting it up:
 
 1. In a Google Cloud project the company controls, turn on the AdMob API and
@@ -800,18 +787,17 @@ spec:
       - name: jane
 ```
 
-Google refuses service accounts at AdSense as at AdMob, and the agents reach
-it the same way: a person who manages the company's AdSense account signs in
-with Google once, on the engine's AdSense page, as the company's own OAuth
-client: the Google Cloud Integration's `signInClient`, or `oauth` where this
-Integration names one, which overrides it for AdSense alone. With neither, the
-engine's dry run refuses the Integration, `Invalid` on it. The engine seals
-and renews that grant inside itself and makes every agent's call through it.
-No token reaches an agent's box, and the grant is never in the company
-document, so signing in changes nothing there and works under every
-management policy. The one credential the Integration holds is its own OAuth
-client's secret, where it names one. The engine creates nothing at AdSense for
-a seat, so `provisioning` is `External`, the default, and the Integration
+Google refuses service accounts at AdSense as at AdMob, and the agents reach it
+the same way: a person who manages the company's AdSense account signs in with
+Google once, on the engine's AdSense page, as the company's own OAuth client:
+the Google Cloud Integration's `signInClient`, or `oauth` where this Integration
+names one, which overrides it for AdSense alone. With neither, the engine's dry
+run refuses the Integration, `Invalid` on it. The engine seals and renews that
+grant inside itself and makes every agent's call through it. No token reaches an
+agent's box, and the grant is never in the company document, so signing in
+changes nothing there and works under every management policy. The one
+credential the Integration holds is its own OAuth client's secret, where it
+names one. The engine creates nothing at AdSense for a seat, and the Integration
 needs no Google Cloud one where it names its own `oauth`. Setting it up:
 
 1. In a Google Cloud project the company controls, turn on the AdSense
@@ -918,11 +904,10 @@ spec:
         - {account: "123456789", currency: USD, perChange: "50.00", daily: "300.00"}
 ```
 
-No agent ever holds an Apple Ads key or token. The engine keeps each API
-user's private key, signs its client secret with it, and makes every call for
-the agents through its own tools, through the connection whose user reaches
-the call's ad account. So the Integration leaves `provisioning` unset: no seat
-has an account or a credential there. Setting it up:
+No agent ever holds an Apple Ads key or token. The engine keeps each API user's
+private key, signs its client secret with it, and makes every call for the
+agents through its own tools, through the connection whose user reaches the
+call's ad account. No seat has an account or a credential there. Setting it up:
 
 1. An account administrator invites an API user in Apple Ads (**Account
    Settings**, **User Management**), with the role agents need on each ad
@@ -1006,12 +991,11 @@ spec:
         - {account: act_1112223333, currency: EUR, perChange: "50.00", daily: "200.00"}
 ```
 
-No agent ever holds a Meta token. The engine keeps the company's own Meta
-app's secret and one system user's tokens, and makes every call for the
-agents through its own tools, each through the least privileged token that
-holds the permissions its operation needs and with a proof made from the app
-secret. So the Integration leaves `provisioning` unset: no seat has an
-account or a credential there. Setting it up:
+No agent ever holds a Meta token. The engine keeps the company's own Meta app's
+secret and one system user's tokens, and makes every call for the agents through
+its own tools, each through the least privileged token that holds the
+permissions its operation needs and with a proof made from the app secret. No
+seat has an account or a credential there. Setting it up:
 
 1. In the business portfolio, create a **Business** app (or use one) with the
    **Marketing API** product, and turn on **Require App Secret** in its
@@ -1116,14 +1100,14 @@ spec:
         - {account: "1234567890", currency: EUR, perChange: "50.00", daily: "200.00"}
 ```
 
-Google Ads holds no credential, and the engine creates nothing there: each
-agent signs in as its own Google growth identity, a service account the engine
-makes in the identity project of the company's [Google Cloud](#google-cloud)
+Google Ads holds no credential, and the engine creates nothing there: each agent
+signs in as its own Google growth identity, a service account the engine makes
+in the identity project of the company's [Google Cloud](#google-cloud)
 Integration, and the engine mints its tokens inside itself at use, so none
-reaches an agent's box. Google needs no developer token for it. The
-Integration needs that Google Cloud Integration, and the engine's dry run
-refuses it without one, `Invalid` on this Integration; its `provisioning` is
-`External`, the default. No project needs preparing for it. Setting it up:
+reaches an agent's box. Google needs no developer token for it. The Integration
+needs that Google Cloud Integration, and the engine's dry run refuses it without
+one, `Invalid` on this Integration. No project needs preparing for it. Setting
+it up:
 
 1. Apply this Integration beside the Google Cloud one, then run the Cloud
    Shell block on the engine's Google Cloud card again: it turns on the
@@ -1205,15 +1189,14 @@ spec:
       - name: jane
 ```
 
-Search Console holds no credential, and the engine creates nothing there:
-each agent signs in as its own Google growth identity, a service account the
-engine makes in the identity project of the company's
-[Google Cloud](#google-cloud) Integration, and the engine mints its tokens
-inside itself at use, so none reaches an agent's box. Agents reach the Search
-Console, Site Verification and Indexing APIs. The Integration needs that
-Google Cloud Integration, and the engine's dry run refuses it without one,
-`Invalid` on this Integration; its `provisioning` is `External`, the default.
-No project needs preparing for it. Setting it up:
+Search Console holds no credential, and the engine creates nothing there: each
+agent signs in as its own Google growth identity, a service account the engine
+makes in the identity project of the company's [Google Cloud](#google-cloud)
+Integration, and the engine mints its tokens inside itself at use, so none
+reaches an agent's box. Agents reach the Search Console, Site Verification and
+Indexing APIs. The Integration needs that Google Cloud Integration, and the
+engine's dry run refuses it without one, `Invalid` on this Integration. No
+project needs preparing for it. Setting it up:
 
 1. Apply this Integration beside the Google Cloud one, then run the Cloud
    Shell block on the engine's Google Cloud card again: it turns on the
@@ -1283,17 +1266,16 @@ spec:
       - name: jane
 ```
 
-Google Play holds no agent's credential, and the engine creates nothing there: each
-agent signs in as its own Google growth identity, a service account the
-engine makes in the identity project of the company's
-[Google Cloud](#google-cloud) Integration, and the engine mints its tokens
-inside itself at use, so none reaches an agent's box. Agents reach the Google
-Play Android Developer API, the Play Developer Reporting API and the monthly
-reports: reviews and replies, store listings and images, releases and staged
-rollouts, testers, in-app products and subscriptions, orders and refunds,
-vitals and the developer account's users. The Integration needs that Google
-Cloud Integration, and the engine's dry run refuses it without one, `Invalid`
-on this Integration; its `provisioning` is `External`, the default. No
+Google Play holds no agent's credential, and the engine creates nothing there:
+each agent signs in as its own Google growth identity, a service account the
+engine makes in the identity project of the company's [Google
+Cloud](#google-cloud) Integration, and the engine mints its tokens inside itself
+at use, so none reaches an agent's box. Agents reach the Google Play Android
+Developer API, the Play Developer Reporting API and the monthly reports: reviews
+and replies, store listings and images, releases and staged rollouts, testers,
+in-app products and subscriptions, orders and refunds, vitals and the developer
+account's users. The Integration needs that Google Cloud Integration, and the
+engine's dry run refuses it without one, `Invalid` on this Integration. No
 project needs preparing for it. Setting it up:
 
 1. Apply this Integration beside the Google Cloud one, then run the Cloud

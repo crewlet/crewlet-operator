@@ -116,8 +116,8 @@ type SecretValueSource struct {
 }
 
 // ProvisionedVendor is a vendor whose seat accounts the engine creates, under
-// an Integration with provisioning Engine. It maps onto the vendor's name in
-// the engine's own name for a credential it mints (Atlassian is `atlassian`).
+// an Integration of it. It maps onto the vendor's name in the engine's own name
+// for a credential it mints (Atlassian is `atlassian`).
 // +kubebuilder:validation:Enum=Atlassian
 type ProvisionedVendor string
 
@@ -139,14 +139,14 @@ const (
 )
 
 // ProvisionedCredential is one of a seat's credentials the engine mints: an
-// Integration with provisioning Engine (Atlassian) makes the seat's
-// account at the vendor, mints the account's credential, and seals it in the
-// engine's own secret store under a name the engine gives it for the seat,
-// `<VENDOR>_<FIELD>_<HANDLE>`, such as ATLASSIAN_TOKEN_ANA. The engine hands it to
-// the vendor's tool server itself; naming it here hands it to the seat's
-// executor runs too, such as the Atlassian token a script uses in the seat's box.
-// Nothing but the engine ever writes that store entry: the operator pushes no
-// value into it and deletes none it finds there (ADR-0004).
+// Integration of the vendor (Atlassian) makes the seat's account there, mints
+// the account's credential, and seals it in the engine's own secret store under
+// a name the engine gives it for the seat, `<VENDOR>_<FIELD>_<HANDLE>`, such as
+// ATLASSIAN_TOKEN_ANA. The engine hands it to the vendor's tool server itself;
+// naming it here hands it to the seat's executor runs too, such as the
+// Atlassian token a script uses in the seat's box. Nothing but the engine ever
+// writes that store entry: the operator pushes no value into it and deletes
+// none it finds there (ADR-0004).
 type ProvisionedCredential struct {
 	// vendor is the vendor whose account the credential is of.
 	// +required
@@ -167,8 +167,8 @@ type SeatCredentialSource struct {
 	// +optional
 	SecretKeyRef SecretKeyReference `json:"secretKeyRef,omitzero"`
 
-	// provisioned is a credential the engine mints for the seat's account
-	// at a vendor, under that vendor's Integration with provisioning Engine.
+	// provisioned is a credential the engine mints for the seat's account at a
+	// vendor, under that vendor's Integration.
 	// +optional
 	Provisioned ProvisionedCredential `json:"provisioned,omitzero"`
 }
@@ -983,12 +983,12 @@ const (
 	ReasonNotExposed = "NotExposed"
 
 	// ReasonNoProvisioner is ResolvedRefs=False on a Seat that names a
-	// provisioned credential while no Integration of its Company has
-	// provisioning Engine: nothing creates the value, so the engine starts
-	// none of the seat's tool servers that take it, unless the key the value
-	// is written under is optional, when each starts without it; its chat
-	// app, and its executor runs, run without it. The seat is applied, with
-	// the reference the engine fills once an Integration provisions.
+	// provisioned credential while its Company has no Integration of the
+	// vendor: nothing creates the value, so the engine starts none of the
+	// seat's tool servers that take it, unless the key the value is written
+	// under is optional, when each starts without it; its chat app, and its
+	// executor runs, run without it. The seat is applied, with the reference
+	// the engine fills once there is one.
 	ReasonNoProvisioner = "NoProvisioner"
 
 	// ReasonNotAnAccountID is ResolvedRefs=False on a Seat whose

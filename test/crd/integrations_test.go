@@ -9,24 +9,13 @@ import (
 	v1 "github.com/crewlet/crewlet-operator/api/v1alpha1"
 )
 
-// The messages of the rules over the vendors the engine can provision.
+// The messages of the rules over a vendor's own fields.
 const (
-	msgEngineVendors  = "provisioning Engine applies to aws, googleCloud and atlassian"
-	msgEngineRequired = "aws, googleCloud and atlassian " +
-		"need provisioning " +
-		"Engine"
 	msgOneSite      = "url and cloudID are two ways to name one site: give one"
 	msgSeatSource   = "exactly one of secretKeyRef and provisioned must be set"
 	msgURLScheme    = "url must be an absolute URL starting with http:// or https://"
 	msgURLReference = "url may not hold a ${NAME} reference"
 	msgSiteURL      = "siteURL must be an absolute URL starting with http:// or https://"
-	// msgEngineCalls ends the provisioning Engine rule's message, for the
-	// vendors where the engine makes every call itself.
-	msgEngineCalls = "gives no seat one at Apple Ads or Meta Ads, where it makes every call itself"
-	// msgEngineNowhere is the end of msgEngineVendors' rule: every vendor at
-	// which the engine creates no account.
-	msgEngineNowhere = "the engine creates no account and mints no credential at Slack, GitHub, Jira, Confluence, " +
-		"Google Analytics, Google Ads, Search Console, Google Play, AdMob or AdSense"
 )
 
 // The spend cap values the growth cases repeat, and the name of the case
@@ -50,13 +39,11 @@ const (
 // msgOneAnswer refuses a module's setting with no answer or two.
 const msgOneAnswer = "exactly one of text, toggle, list, seatRef or secretKeyRef must be set"
 
-// The cases every growth Integration repeats: provisioning External, which is
-// its only provisioning, and an approver named twice, beside secondApprover,
-// the other approver its fullest case names.
+// The case every growth Integration repeats: an approver named twice, beside
+// secondApprover, the other approver its fullest case names.
 const (
-	nameExternalAccepted = "provisioning External is accepted"
-	nameApproverTwice    = "an approver named twice is refused"
-	secondApprover       = "omar"
+	nameApproverTwice = "an approver named twice is refused"
+	secondApprover    = "omar"
 	// scApprover is the person the Search Console cases name first.
 	scApprover = "ines"
 )
@@ -69,8 +56,6 @@ const nameUpperCaseURL = "a url with an upper-case scheme is refused"
 
 // The case name, the refusals and the zone the AWS cases repeat.
 const (
-	externalRefused = "provisioning External is refused"
-	engineRefused   = "provisioning Engine is refused"
 	// secondVendorRefused names the case that sets another vendor beside
 	// the one a vendor's cases are about.
 	secondVendorRefused = "a second vendor beside it is refused"
@@ -224,15 +209,12 @@ const (
 )
 
 // vendorIntegration is the smallest valid Integration of one vendor, set by
-// member, with provisioning Engine when engine is true.
-func vendorIntegration(member func(*v1.IntegrationSpec), engine bool) func(namespace, name string) *v1.Integration {
+// member.
+func vendorIntegration(member func(*v1.IntegrationSpec)) func(namespace, name string) *v1.Integration {
 	return func(namespace, name string) *v1.Integration {
 		i := slackIntegration(namespace, name)
 		i.Spec.Slack = nil
 		member(&i.Spec)
-		if engine {
-			i.Spec.Provisioning = v1.IntegrationProvisioningEngine
-		}
 		return i
 	}
 }
@@ -395,7 +377,6 @@ func TestIntegrationVendors(t *testing.T) {
 	type vendor struct {
 		name   string
 		member func(*v1.IntegrationSpec)
-		engine bool
 		cases  []createCase[*v1.Integration]
 	}
 	for _, v := range []vendor{
@@ -421,11 +402,6 @@ func TestIntegrationVendors(t *testing.T) {
 					name:   "a url and a cloudID are refused",
 					mutate: func(i *v1.Integration) { i.Spec.Jira.CloudID = siteCloudID },
 					want:   msgOneSite,
-				},
-				{
-					name:   engineRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningEngine },
-					want:   msgEngineVendors,
 				},
 				{
 					name:   "a siteURL that is no URL is refused",
@@ -504,7 +480,7 @@ func TestIntegrationVendors(t *testing.T) {
 			},
 		},
 		{
-			name: "AWS", member: awsMember, engine: true,
+			name: "AWS", member: awsMember,
 			cases: []createCase[*v1.Integration]{
 				{
 					name: "with its Regions, IAM read and the stack's output",
@@ -513,11 +489,6 @@ func TestIntegrationVendors(t *testing.T) {
 						i.Spec.AWS.IAMRead = new(true)
 						i.Spec.AWS.Connection = awsConnection
 					},
-				},
-				{
-					name:   externalRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-					want:   msgEngineRequired,
 				},
 				{
 					name:   "a slug with an upper-case letter is refused",
@@ -599,7 +570,7 @@ func TestIntegrationVendors(t *testing.T) {
 			},
 		},
 		{
-			name: "GoogleCloud", member: googleCloudMember, engine: true,
+			name: "GoogleCloud", member: googleCloudMember,
 			cases: []createCase[*v1.Integration]{
 				{
 					name:   "without a provider, before it exists, is accepted",
@@ -608,11 +579,6 @@ func TestIntegrationVendors(t *testing.T) {
 				{
 					name:   "with the atlas's reader asked for",
 					mutate: func(i *v1.Integration) { i.Spec.GoogleCloud.AtlasRead = new(true) },
-				},
-				{
-					name:   externalRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-					want:   msgEngineRequired,
 				},
 				{
 					name: "the provisioner's email in place of its project is refused",
@@ -729,15 +695,6 @@ func TestIntegrationVendors(t *testing.T) {
 					want: "spec.googleAnalytics.oauth.clientID: Invalid value",
 				},
 				{
-					name:   nameExternalAccepted,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-				},
-				{
-					name:   engineRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningEngine },
-					want:   msgEngineNowhere,
-				},
-				{
 					name:   "a property named by its resource name is refused",
 					mutate: func(i *v1.Integration) { i.Spec.GoogleAnalytics.Properties = []string{"properties/" + gaProperty} },
 					want:   gaPropertyRefused,
@@ -800,15 +757,6 @@ func TestIntegrationVendors(t *testing.T) {
 					mutate: func(i *v1.Integration) {
 						i.Spec.GoogleAds.Spend.Accounts = []v1.GrowthSpendCap{adsCap(adsCustomer)}
 					},
-				},
-				{
-					name:   nameExternalAccepted,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-				},
-				{
-					name:   engineRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningEngine },
-					want:   msgEngineNowhere,
 				},
 				{
 					name: "a customer ID written with hyphens is refused",
@@ -953,15 +901,6 @@ func TestIntegrationVendors(t *testing.T) {
 					},
 				},
 				{
-					name:   nameExternalAccepted,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-				},
-				{
-					name:   engineRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningEngine },
-					want:   msgEngineNowhere,
-				},
-				{
 					name:   "a URL prefix without its trailing slash is refused",
 					mutate: func(i *v1.Integration) { i.Spec.SearchConsole.Sites = []string{"https://www.example.com"} },
 					want:   scSiteRefused,
@@ -1045,15 +984,6 @@ func TestIntegrationVendors(t *testing.T) {
 						i.Spec.GooglePlay.ReportsBuckets = []string{playBucket, "pubsite_prod_0123456789"}
 						i.Spec.GooglePlay.ApproverRefs = []v1.LocalObjectReference{{Name: playApprover}, {Name: secondApprover}}
 					},
-				},
-				{
-					name:   nameExternalAccepted,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-				},
-				{
-					name:   engineRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningEngine },
-					want:   msgEngineNowhere,
 				},
 				{
 					name: "with an admin sign-in's OAuth client",
@@ -1191,15 +1121,6 @@ func TestIntegrationVendors(t *testing.T) {
 					},
 				},
 				{
-					name:   nameExternalAccepted,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-				},
-				{
-					name:   engineRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningEngine },
-					want:   msgEngineNowhere,
-				},
-				{
 					name: "a block without its OAuth client, signing in as the sign-in client, is accepted",
 					mutate: func(i *v1.Integration) {
 						i.Spec.AdMob.OAuth = v1.GoogleOAuthClient{}
@@ -1298,15 +1219,6 @@ func TestIntegrationVendors(t *testing.T) {
 						i.Spec.AdSense.Accounts = []string{adMobAccount, adMobSecondAccount}
 						i.Spec.AdSense.ApproverRefs = []v1.LocalObjectReference{{Name: adMobApprover}, {Name: secondApprover}}
 					},
-				},
-				{
-					name:   nameExternalAccepted,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-				},
-				{
-					name:   engineRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningEngine },
-					want:   msgEngineNowhere,
 				},
 				{
 					name: "a block without its OAuth client, signing in as the sign-in client, is accepted",
@@ -1426,15 +1338,6 @@ func TestIntegrationVendors(t *testing.T) {
 					mutate: func(i *v1.Integration) {
 						i.Spec.AppleAds.Spend.Accounts = []v1.GrowthSpendCap{aaCap(aaAccount), {Account: aaAccount2}}
 					},
-				},
-				{
-					name:   "provisioning External is accepted",
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-				},
-				{
-					name:   engineRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningEngine },
-					want:   msgEngineCalls,
 				},
 				{
 					name: "no API user is refused",
@@ -1630,15 +1533,6 @@ func TestIntegrationVendors(t *testing.T) {
 					},
 				},
 				{
-					name:   "provisioning External is accepted",
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-				},
-				{
-					name:   engineRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningEngine },
-					want:   msgEngineCalls,
-				},
-				{
 					name:   "no app ID is refused",
 					mutate: func(i *v1.Integration) { i.Spec.MetaAds.AppID = "" },
 					want:   "spec.metaAds.appID: Required value",
@@ -1767,13 +1661,8 @@ func TestIntegrationVendors(t *testing.T) {
 			},
 		},
 		{
-			name: "Atlassian", member: atlassianMember, engine: true,
+			name: "Atlassian", member: atlassianMember,
 			cases: []createCase[*v1.Integration]{
-				{
-					name:   "unset provisioning is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = "" },
-					want:   msgEngineRequired,
-				},
 				{
 					name:   "no organization key is refused",
 					mutate: func(i *v1.Integration) { i.Spec.Atlassian.APIKeySecretRef = v1.SecretKeyReference{} },
@@ -1831,11 +1720,6 @@ func TestIntegrationVendors(t *testing.T) {
 					want:   "spec.module.connection: Invalid value",
 				},
 				{
-					name:   "a provisioning is refused",
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningExternal },
-					want:   "leave provisioning out with module",
-				},
-				{
 					name:   secondVendorRefused,
 					mutate: func(i *v1.Integration) { jiraMember(&i.Spec) },
 					want:   msgOneVendor,
@@ -1845,11 +1729,6 @@ func TestIntegrationVendors(t *testing.T) {
 		{
 			name: "Slack", member: func(s *v1.IntegrationSpec) { s.Slack = &v1.SlackIntegration{} },
 			cases: []createCase[*v1.Integration]{
-				{
-					name:   engineRefused,
-					mutate: func(i *v1.Integration) { i.Spec.Provisioning = v1.IntegrationProvisioningEngine },
-					want:   msgEngineVendors,
-				},
 				{
 					name:   secondVendorRefused,
 					mutate: func(i *v1.Integration) { jiraMember(&i.Spec) },
@@ -1861,14 +1740,14 @@ func TestIntegrationVendors(t *testing.T) {
 		t.Run(v.name, func(t *testing.T) {
 			// The first case is the base, unchanged: it must be accepted,
 			// or every refusal below would pass for the wrong reason.
-			runCreateCases(t, vendorIntegration(v.member, v.engine),
+			runCreateCases(t, vendorIntegration(v.member),
 				append([]createCase[*v1.Integration]{{name: "the smallest one is accepted"}}, v.cases...))
 		})
 	}
 }
 
 func TestIntegrationVendorsAreImmutable(t *testing.T) {
-	runUpdateCases(t, vendorIntegration(jiraMember, false), []updateCase[*v1.Integration]{
+	runUpdateCases(t, vendorIntegration(jiraMember), []updateCase[*v1.Integration]{
 		{
 			name:   "the vendor's settings can change",
 			mutate: func(i *v1.Integration) { i.Spec.Jira.WebhookName = companyName },
@@ -1938,7 +1817,7 @@ func TestIntegrationVendorsAreImmutable(t *testing.T) {
 			want: msgVendorFrozen,
 		},
 	})
-	runUpdateCases(t, vendorIntegration(googleAnalyticsMember, false), []updateCase[*v1.Integration]{
+	runUpdateCases(t, vendorIntegration(googleAnalyticsMember), []updateCase[*v1.Integration]{
 		{
 			name:   "its properties can change",
 			mutate: func(i *v1.Integration) { i.Spec.GoogleAnalytics.Properties = []string{gaProperty} },
@@ -1947,13 +1826,12 @@ func TestIntegrationVendorsAreImmutable(t *testing.T) {
 			name: "Google Analytics cannot become Google Cloud",
 			mutate: func(i *v1.Integration) {
 				i.Spec.GoogleAnalytics = nil
-				i.Spec.Provisioning = v1.IntegrationProvisioningEngine
 				googleCloudMember(&i.Spec)
 			},
 			want: msgVendorFrozen,
 		},
 	})
-	runUpdateCases(t, vendorIntegration(googleAdsMember, false), []updateCase[*v1.Integration]{
+	runUpdateCases(t, vendorIntegration(googleAdsMember), []updateCase[*v1.Integration]{
 		{
 			name: "its accounts and caps can change",
 			mutate: func(i *v1.Integration) {
@@ -1965,13 +1843,12 @@ func TestIntegrationVendorsAreImmutable(t *testing.T) {
 			name: "Google Ads cannot become Google Cloud",
 			mutate: func(i *v1.Integration) {
 				i.Spec.GoogleAds = nil
-				i.Spec.Provisioning = v1.IntegrationProvisioningEngine
 				googleCloudMember(&i.Spec)
 			},
 			want: msgVendorFrozen,
 		},
 	})
-	runUpdateCases(t, vendorIntegration(searchConsoleMember, false), []updateCase[*v1.Integration]{
+	runUpdateCases(t, vendorIntegration(searchConsoleMember), []updateCase[*v1.Integration]{
 		{
 			name:   "its sites can change",
 			mutate: func(i *v1.Integration) { i.Spec.SearchConsole.Sites = []string{scDomain} },
@@ -1980,13 +1857,12 @@ func TestIntegrationVendorsAreImmutable(t *testing.T) {
 			name: "Search Console cannot become Google Cloud",
 			mutate: func(i *v1.Integration) {
 				i.Spec.SearchConsole = nil
-				i.Spec.Provisioning = v1.IntegrationProvisioningEngine
 				googleCloudMember(&i.Spec)
 			},
 			want: msgVendorFrozen,
 		},
 	})
-	runUpdateCases(t, vendorIntegration(googlePlayMember, false), []updateCase[*v1.Integration]{
+	runUpdateCases(t, vendorIntegration(googlePlayMember), []updateCase[*v1.Integration]{
 		{
 			name: "its apps, accounts and buckets can change",
 			mutate: func(i *v1.Integration) {
@@ -2004,7 +1880,7 @@ func TestIntegrationVendorsAreImmutable(t *testing.T) {
 			want: msgVendorFrozen,
 		},
 	})
-	runUpdateCases(t, vendorIntegration(adMobMember, false), []updateCase[*v1.Integration]{
+	runUpdateCases(t, vendorIntegration(adMobMember), []updateCase[*v1.Integration]{
 		{
 			name: "its accounts and OAuth client can change",
 			mutate: func(i *v1.Integration) {
@@ -2021,7 +1897,7 @@ func TestIntegrationVendorsAreImmutable(t *testing.T) {
 			want: msgVendorFrozen,
 		},
 	})
-	runUpdateCases(t, vendorIntegration(adSenseMember, false), []updateCase[*v1.Integration]{
+	runUpdateCases(t, vendorIntegration(adSenseMember), []updateCase[*v1.Integration]{
 		{
 			name: "its accounts and OAuth client can change",
 			mutate: func(i *v1.Integration) {
@@ -2895,7 +2771,7 @@ func TestTrackerAndKnowledgeBackends(t *testing.T) {
 // under its name, so a renamed one would be a connection with none.
 func TestAConnectionsNameIsImmutable(t *testing.T) {
 	const frozen = "is immutable: what the engine keeps for a connection is under it"
-	runUpdateCases(t, vendorIntegration(moduleMember, false), []updateCase[*v1.Integration]{
+	runUpdateCases(t, vendorIntegration(moduleMember), []updateCase[*v1.Integration]{
 		{
 			name:   "its settings can change",
 			mutate: moduleSetting(&v1.ModuleSetting{Name: settingRegion, Text: "us"}),

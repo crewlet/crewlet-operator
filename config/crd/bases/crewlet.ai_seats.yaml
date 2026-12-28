@@ -1769,8 +1769,8 @@ spec:
                           properties:
                             provisioned:
                               description: |-
-                                provisioned is a credential the engine mints for the seat's account
-                                at a vendor, under that vendor's Integration with provisioning Engine.
+                                provisioned is a credential the engine mints for the seat's account at a
+                                vendor, under that vendor's Integration.
                               properties:
                                 field:
                                   description: field is which of the account's credentials.
