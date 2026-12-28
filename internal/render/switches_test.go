@@ -15,8 +15,8 @@ import (
 	"github.com/crewlet/crewlet-operator/internal/secretsync"
 )
 
-// harnessSwitch is a setting of an LLMProvider that Crewlet takes on some
-// harnesses alone and leaves off unless set.
+// harnessSwitch is a setting of an LLMProvider that Crewlet turns on for some
+// harnesses alone.
 type harnessSwitch struct {
 	// key is the entry's key for it, which Crewlet's refusal names.
 	key string
@@ -24,6 +24,9 @@ type harnessSwitch struct {
 	// on, and captures its list of them.
 	rule *regexp.Regexp
 	set  func(*v1alpha1.LLMProviderSettings, *bool)
+	// onUnset says the engine turns it on for an entry that names no key for it,
+	// so that a provider that turns it off must say so.
+	onUnset bool
 }
 
 var (
@@ -32,19 +35,23 @@ var (
 		set:  func(s *v1alpha1.LLMProviderSettings, on *bool) { s.Workflows = on }}
 	autoModeSwitch = harnessSwitch{key: "auto_mode",
 		rule: regexp.MustCompile(`!self\.autoMode \|\| self\.harness in \[([^\]]*)\]`),
-		set:  func(s *v1alpha1.LLMProviderSettings, on *bool) { s.AutoMode = on }}
+		set:  func(s *v1alpha1.LLMProviderSettings, on *bool) { s.AutoMode = on }, onUnset: true}
 )
 
-// TestAProviderRendersItsSwitchesOnlyWhereSet holds the entry's `workflows` and
-// `auto_mode` to the provider's: true where set true, and no key at all where
-// unset or false, the engine's default, so a document of a provider that never
-// turned one on is the one it was before the field.
+// TestAProviderRendersItsSwitchesAsSet holds the entry's `workflows` and
+// `auto_mode` to the provider's: no key at all where unset, so the engine's
+// default holds; true where set true; and false where the engine would
+// otherwise turn it on, or a provider that turns auto mode off would run in it.
 //
-// Mutation: drop either field from llmEntry, or render false, and a case fails.
-func TestAProviderRendersItsSwitchesOnlyWhereSet(t *testing.T) {
+// Mutations: drop either field from llmEntry, or render auto_mode as workflows
+// is, only where true, and a case fails.
+func TestAProviderRendersItsSwitchesAsSet(t *testing.T) {
 	for _, sw := range []harnessSwitch{workflowsSwitch, autoModeSwitch} {
 		for _, set := range []*bool{nil, new(false), new(true)} {
-			on := set != nil && *set
+			var want any
+			if set != nil && (*set || sw.onUnset) {
+				want = *set
+			}
 			settings := v1alpha1.LLMProviderSettings{Harness: v1alpha1.HarnessClaudeCode, Model: probeModel}
 			sw.set(&settings, set)
 			raw, err := json.Marshal(llmEntry(&settings, "/state"))
@@ -55,10 +62,8 @@ func TestAProviderRendersItsSwitchesOnlyWhereSet(t *testing.T) {
 			if err := json.Unmarshal(raw, &doc); err != nil {
 				t.Fatal(err)
 			}
-			got, named := doc[sw.key]
-			if named != on || on && got != true {
-				t.Errorf("%s written %v, on %v, renders %s; want `%s: true` only where set true",
-					sw.key, set != nil, on, raw, sw.key)
+			if got := doc[sw.key]; got != want {
+				t.Errorf("%s renders %s; want its %s to be %v", sw.key, raw, sw.key, want)
 			}
 		}
 	}
