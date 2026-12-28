@@ -16,10 +16,8 @@ import (
 
 // engineCredentialLists are the files of the engine's source whose
 // CredentialKeys list the names it reads a seat's tool credential under, in
-// its mcp_env: GitLab's token and GitHub's, each where the engine's provisioning and setup look for it.
-var engineCredentialLists = []string{
-	"internal/gitlab/provision.go", "internal/github/provision.go",
-}
+// its mcp_env: GitHub's token, where the engine's setup looks for it.
+var engineCredentialLists = []string{"internal/github/provision.go"}
 
 // The engine's function that names where it reads a seat's Atlassian token,
 // and its file that declares how it reads a credential's name.
@@ -42,7 +40,7 @@ var literalSettings = []string{
 // of a literal value to how the engine reads a credential's name, which the
 // engine itself never applies to a tool server's values: it takes any
 // literal there and masks it as a credential. Every name the engine reads a
-// seat's tool credential under (GitLab's and GitHub's CredentialKeys, and
+// seat's tool credential under (GitHub's CredentialKeys, and
 // the Atlassian token keys of tokenKeys), and every word of its
 // credentialWords, alone, as a part of a variable's name and as a part of a
 // header's, is refused a literal value on a Seat's and a Unit's spec.mcp

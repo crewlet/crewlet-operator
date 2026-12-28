@@ -117,14 +117,12 @@ type SecretValueSource struct {
 
 // ProvisionedVendor is a vendor whose seat accounts the engine creates, under
 // an Integration with provisioning Engine. It maps onto the vendor's name in
-// the engine's own name for a credential it mints (GitLab is `gitlab`,
-// Atlassian `atlassian`).
-// +kubebuilder:validation:Enum=GitLab;Atlassian
+// the engine's own name for a credential it mints (Atlassian is `atlassian`).
+// +kubebuilder:validation:Enum=Atlassian
 type ProvisionedVendor string
 
 // The provisioned vendors.
 const (
-	ProvisionedGitLab    ProvisionedVendor = "GitLab"
 	ProvisionedAtlassian ProvisionedVendor = "Atlassian"
 )
 
@@ -141,15 +139,14 @@ const (
 )
 
 // ProvisionedCredential is one of a seat's credentials the engine mints: an
-// Integration with provisioning Engine (GitLab, Atlassian) makes the seat's
+// Integration with provisioning Engine (Atlassian) makes the seat's
 // account at the vendor, mints the account's credential, and seals it in the
 // engine's own secret store under a name the engine gives it for the seat,
-// `<VENDOR>_<FIELD>_<HANDLE>`, such as GITLAB_TOKEN_ANA. The engine hands it to
+// `<VENDOR>_<FIELD>_<HANDLE>`, such as ATLASSIAN_TOKEN_ANA. The engine hands it to
 // the vendor's tool server itself; naming it here hands it to the seat's
-// executor runs too, such as the GitLab token git uses in the seat's box.
+// executor runs too, such as the Atlassian token a script uses in the seat's box.
 // Nothing but the engine ever writes that store entry: the operator pushes no
 // value into it and deletes none it finds there (ADR-0004).
-// +kubebuilder:validation:XValidation:rule="self.vendor == 'GitLab' ? self.field == 'Token' : self.field in ['Token', 'Email']",message="the engine mints a GitLab account's Token and an Atlassian account's Token and Email"
 type ProvisionedCredential struct {
 	// vendor is the vendor whose account the credential is of.
 	// +required

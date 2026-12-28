@@ -880,7 +880,6 @@ func (r *renderer) integrations() integrationsDoc {
 const (
 	VendorSlack      = "slack"
 	VendorGitHub     = "github"
-	VendorGitLab     = "gitlab"
 	VendorJira       = "jira"
 	VendorConfluence = "confluence"
 	VendorAWS        = "aws"
@@ -921,8 +920,6 @@ func Vendor(in *v1alpha1.Integration) string {
 		return ConnectionName(&spec.Module)
 	case spec.Slack != nil:
 		return VendorSlack
-	case spec.GitLab.URL != "":
-		return VendorGitLab
 	case spec.Jira.TokenSecretRef.Name != "":
 		return VendorJira
 	case spec.Confluence.TokenSecretRef.Name != "":
@@ -977,25 +974,6 @@ func (r *renderer) integration(doc *integrationsDoc, in *v1alpha1.Integration) {
 				Org:        p.Org,
 				Repos:      p.Repos,
 				OrgWebhook: containerWebhookMode(p.OrgWebhook),
-			}
-		}
-	case VendorGitLab:
-		g := &spec.GitLab
-		doc.GitLab = &gitlabDoc{
-			Enabled:       true,
-			URL:           g.URL,
-			SigningSecret: ref(g.SigningSecretRef),
-			Token:         ref(g.TokenSecretRef),
-			WebhookName:   g.WebhookName,
-		}
-		if p := &g.EngineProvisioning; p.Group != "" {
-			doc.GitLab.Provisioning = &gitlabProvisioningDoc{
-				Group:          p.Group,
-				AdminToken:     ref(p.AdminTokenSecretRef),
-				Mode:           gitLabAccountOwner(p.AccountOwner),
-				UsernamePrefix: p.UsernamePrefix,
-				Projects:       p.Projects,
-				GroupWebhook:   containerWebhookMode(p.GroupWebhook),
 			}
 		}
 	case VendorJira:

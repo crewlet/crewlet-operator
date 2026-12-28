@@ -170,7 +170,6 @@ func TestOwnsOnlyTheOperatorsNames(t *testing.T) {
 // the others are vendors and fields of the engine's names.
 const (
 	seatAna         = "ana"
-	vendorGitLab    = "gitlab"
 	vendorAtlassian = "atlassian"
 	fieldToken      = "TOKEN"
 	fieldEmail      = "EMAIL"
@@ -185,10 +184,10 @@ const (
 // prefix included.
 func TestProvisionedNameIsTheEnginesAlone(t *testing.T) {
 	for _, c := range []struct{ vendor, field, handle string }{
-		{vendorGitLab, fieldToken, seatAna},
+		{vendorAtlassian, fieldToken, seatAna},
 		{vendorAtlassian, fieldEmail, "sre-lead"},
-		{vendorGitLab, fieldToken, "k8s"},
-		{vendorGitLab, fieldToken, strings.Repeat("a", 63)},
+		{vendorAtlassian, fieldToken, "k8s"},
+		{vendorAtlassian, fieldToken, strings.Repeat("a", 63)},
 	} {
 		got := ProvisionedName(c.vendor, c.field, c.handle)
 		if !storeGrammar.MatchString(got) {
@@ -208,8 +207,8 @@ func TestProvisionedNameIsTheEnginesAlone(t *testing.T) {
 // and so do two fields of one seat.
 func TestProvisionedNamesDoNotCollide(t *testing.T) {
 	pairs := [][2][3]string{
-		{{vendorGitLab, fieldToken, handleAB}, {vendorGitLab, fieldToken, "a--b"}},
-		{{vendorGitLab, fieldToken, "ab"}, {vendorGitLab, fieldToken, handleAB}},
+		{{vendorAtlassian, fieldToken, handleAB}, {vendorAtlassian, fieldToken, "a--b"}},
+		{{vendorAtlassian, fieldToken, "ab"}, {vendorAtlassian, fieldToken, handleAB}},
 		{{vendorAtlassian, fieldToken, seatAna}, {vendorAtlassian, fieldEmail, seatAna}},
 	}
 	for _, p := range pairs {
@@ -225,7 +224,7 @@ func TestProvisionedNamesDoNotCollide(t *testing.T) {
 // would point the seat at an entry nothing ever fills.
 func TestProvisionedNameIsDeterministic(t *testing.T) {
 	for _, c := range []struct{ vendor, field, handle, want string }{
-		{vendorGitLab, fieldToken, seatAna, "GITLAB_TOKEN_ANA"},
+		{vendorAtlassian, fieldToken, seatAna, "ATLASSIAN_TOKEN_ANA"},
 		{vendorAtlassian, fieldEmail, "sre-lead", "ATLASSIAN_EMAIL_SRE_LEAD"},
 	} {
 		if got := ProvisionedName(c.vendor, c.field, c.handle); got != c.want {

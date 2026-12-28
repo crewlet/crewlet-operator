@@ -294,7 +294,6 @@ func TestSeatValidation(t *testing.T) {
 					SlackUserID:      "U0FOUNDER",
 					AtlassianAccount: "557058:f58131cb-b67d-43c7-b30d-6b58d40bd077",
 					GitHubLogin:      "Jane-Founder",
-					GitLabUsername:   "Jane.Doe_2-x",
 				}
 			}),
 		},
@@ -374,38 +373,6 @@ func TestSeatValidation(t *testing.T) {
 			name:   "an Atlassian account of 256 characters is refused",
 			mutate: asHuman(contactOnly(&v1.SeatContact{AtlassianAccount: strings.Repeat("a", 256)})),
 			want:   "spec.contact.atlassianAccount: Too long",
-		},
-		{
-			name:   "a GitLab username of one character is accepted",
-			mutate: asHuman(contactOnly(&v1.SeatContact{GitLabUsername: "j"})),
-		},
-		{
-			name:   "a GitLab username starting with a dot is accepted",
-			mutate: asHuman(contactOnly(&v1.SeatContact{GitLabUsername: ".jane"})),
-		},
-		{
-			name:   "a GitLab username starting with a hyphen is refused",
-			mutate: asHuman(contactOnly(&v1.SeatContact{GitLabUsername: "-jane"})),
-			want:   msgGitLabUsername,
-		},
-		{
-			name:   "a GitLab username ending with a dot is refused",
-			mutate: asHuman(contactOnly(&v1.SeatContact{GitLabUsername: "jane."})),
-			want:   msgGitLabUsername,
-		},
-		{
-			name:   "a GitLab username written as a mention is refused",
-			mutate: asHuman(contactOnly(&v1.SeatContact{GitLabUsername: "@jane"})),
-			want:   msgGitLabUsername,
-		},
-		{
-			name:   "a GitLab username of 255 characters is accepted",
-			mutate: asHuman(contactOnly(&v1.SeatContact{GitLabUsername: strings.Repeat("j", 255)})),
-		},
-		{
-			name:   "a GitLab username of 256 characters is refused",
-			mutate: asHuman(contactOnly(&v1.SeatContact{GitLabUsername: strings.Repeat("j", 256)})),
-			want:   "spec.contact.gitlabUsername: Too long",
 		},
 		{
 			name:   "llm on a human seat is refused",

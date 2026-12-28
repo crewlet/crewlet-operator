@@ -1605,7 +1605,7 @@ func TestPlatformLLMProviders(t *testing.T) {
 				p.Harness = v1.HarnessCopilot
 				p.Model = modelCopilot
 				p.Auth = v1.PlatformLLMProviderAuth{Mode: v1.HarnessAuthEnv}
-				p.Env = []v1.NamespacedSecretEnvVar{envFrom("GITHUB_TOKEN")}
+				p.Env = []v1.NamespacedSecretEnvVar{envFrom(envGitHubToken)}
 			}),
 		},
 		{

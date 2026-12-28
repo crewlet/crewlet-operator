@@ -217,7 +217,7 @@ var _ = Describe("Company", Ordered, func() {
 		By("being sent to the public listener for a webhook, which the API port does not serve")
 		const webhookPod = "webhook-on-api"
 		apply(curlPod(consumerNamespace, webhookPod,
-			`curl -sS --max-time 20 -X POST -w "\nstatus=%{http_code}\n" "${URL}/webhooks/gitlab"`))
+			`curl -sS --max-time 20 -X POST -w "\nstatus=%{http_code}\n" "${URL}/webhooks/github"`))
 		Expect(curlPhase(consumerNamespace, webhookPod)).To(Equal(corev1.PodSucceeded),
 			"the consumer's request did not complete")
 		out, err = utils.Run(exec.Command("kubectl", "logs", webhookPod, "-n", consumerNamespace))
@@ -269,7 +269,7 @@ var _ = Describe("Company", Ordered, func() {
 			// A webhook route is served: it refuses a delivery for a
 			// vendor the company has not connected, rather than not being
 			// there.
-			status, body = ask(g, http.MethodPost, "/webhooks/gitlab")
+			status, body = ask(g, http.MethodPost, "/webhooks/github")
 			g.Expect(status).NotTo(Equal(http.StatusNotFound), "the public listener does not serve the webhooks: %s", body)
 		}).WithTimeout(time.Minute).Should(Succeed())
 	})
@@ -279,7 +279,7 @@ var _ = Describe("Company", Ordered, func() {
 	// the class's webhooks arrive from, which under webhooks None is nowhere.
 	It("does not admit an API consumer to the public listener", func() {
 		const publicPod = "public-from-consumer"
-		apply(curlPod(consumerNamespace, publicPod, `curl -sS --max-time 10 -o /dev/null "`+publicURL+`/webhooks/gitlab"`))
+		apply(curlPod(consumerNamespace, publicPod, `curl -sS --max-time 10 -o /dev/null "`+publicURL+`/webhooks/github"`))
 		Expect(curlPhase(consumerNamespace, publicPod)).To(Equal(corev1.PodFailed),
 			"an API consumer reached the engine's public listener")
 	})

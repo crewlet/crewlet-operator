@@ -217,18 +217,6 @@ spec:
                     minLength: 1
                     pattern: ^[A-Za-z0-9-]+$
                     type: string
-                  gitlabUsername:
-                    description: |-
-                      gitlabUsername is the person's GitLab username, written without the
-                      @: assignments, review requests, mentions, and the sender an inbound
-                      webhook is attributed by. Crewlet's `gitlab_username`. GitLab's own
-                      rule for a username's form holds it: letters, digits, '_', '-' and
-                      '.', at most 255 characters, not starting with '-' and not ending
-                      with '.'.
-                    maxLength: 255
-                    minLength: 1
-                    pattern: ^([A-Za-z0-9_.][A-Za-z0-9_.-]*[A-Za-z0-9_-]|[A-Za-z0-9_])$
-                    type: string
                   slackUserID:
                     description: |-
                       slackUserID is the person's Slack member id, such as U0123ABCD.
@@ -636,62 +624,6 @@ spec:
                     required:
                     - enabled
                     type: object
-                  gitlab:
-                    description: gitlab is the seat's account and access on GitLab.
-                    properties:
-                      accessLevel:
-                        description: |-
-                          accessLevel is the seat's GitLab role. One of it and memberRoleID is
-                          required while the seat is on. Crewlet's `access_level`.
-                        enum:
-                        - Guest
-                        - Planner
-                        - Reporter
-                        - Developer
-                        - Maintainer
-                        - Owner
-                        type: string
-                      enabled:
-                        description: |-
-                          enabled is whether the seat is on GitLab. False keeps the account,
-                          which the engine blocks and whose tokens it revokes, so its history
-                          keeps its author and turning it back on needs no person. Crewlet's
-                          `enabled`.
-                        type: boolean
-                      memberRoleID:
-                        description: |-
-                          memberRoleID is a custom role of the group, by its id, in place of
-                          accessLevel: GitLab Ultimate only. The engine checks it against the
-                          group's roles on every pass, and reports one that no longer exists
-                          rather than falling back to another. Crewlet's `member_role_id`.
-                        format: int64
-                        minimum: 1
-                        type: integer
-                      projects:
-                        description: |-
-                          projects are the projects, by path, the seat is a member of. Unset is
-                          the whole group. Where the Integration lists engineProvisioning
-                          projects, each must be one of them, so a seat cannot widen the
-                          company's reach: Crewlet refuses another, which the engine's dry run
-                          reports as Invalid on the Seat. Crewlet's `projects`.
-                        items:
-                          maxLength: 255
-                          minLength: 1
-                          pattern: ^[A-Za-z0-9_.][A-Za-z0-9_./-]*$
-                          type: string
-                        maxItems: 128
-                        type: array
-                        x-kubernetes-list-type: set
-                    required:
-                    - enabled
-                    type: object
-                    x-kubernetes-validations:
-                    - message: 'accessLevel and memberRoleID are two ways to name
-                        the seat''s role: give one'
-                      rule: '!(has(self.accessLevel) && has(self.memberRoleID))'
-                    - message: 'a seat that is on GitLab needs its role: give accessLevel,
-                        or memberRoleID for a custom role'
-                      rule: '!self.enabled || has(self.accessLevel) || has(self.memberRoleID)'
                   googleAds:
                     description: googleAds is the seat's access to Google Ads accounts.
                     properties:
@@ -1414,14 +1346,13 @@ spec:
                   of slack-mcp-server, which no other seat may share. They are merged
                   over its unit's, per variable. One entry per server, keyed by its
                   name. A credential of a vendor the engine provisions for the company
-                  (GitLab under provisioning Engine, Google Cloud, an Atlassian
-                  organization) is never given here: the engine hands the seat's own to
+                  (Google Cloud, an Atlassian organization) is never given here: the engine hands the seat's own to
                   that vendor's server itself, and refuses one given here, which the engine's dry run reports as Invalid on the
                   Seat. A credential given here is the seat's alone: Crewlet refuses a
                   Secret key another seat or an Integration names too. An entry holds
                   values for a server that reaches the seat (the MCPServer's access) and
                   grants nothing: one for a server that does not reach it is refused the
-                  same way, unless the server is named github, gitlab,
+                  same way, unless the server is named github,
                   atlassian, jira or confluence, which Crewlet reads itself. Crewlet's
                   `mcp_env`, a credential position.
                 items:
@@ -1754,9 +1685,7 @@ spec:
                     description: |-
                       env is the environment of the seat's executor runs, for the external
                       tokens its work needs: from Secrets, or provisioned by the engine,
-                      such as the GitLab token a provisioning Integration mints for the
-                      seat's account, which the engine gives its gitlab tool server too, so
-                      both are one token. A run gets
+                      such as the token an Atlassian Integration mints for the seat. A run gets
                       its provider's whole env beneath this, so a variable named here wins
                       over the provider's of that name. A ClaudeCode sign-in here
                       (CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or a
@@ -1856,18 +1785,12 @@ spec:
                                   description: vendor is the vendor whose account
                                     the credential is of.
                                   enum:
-                                  - GitLab
                                   - Atlassian
                                   type: string
                               required:
                               - field
                               - vendor
                               type: object
-                              x-kubernetes-validations:
-                              - message: the engine mints a GitLab account's Token
-                                  and an Atlassian account's Token and Email
-                                rule: 'self.vendor == ''GitLab'' ? self.field == ''Token''
-                                  : self.field in [''Token'', ''Email'']'
                             secretKeyRef:
                               description: secretKeyRef selects the Secret key that
                                 holds the value.

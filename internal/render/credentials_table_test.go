@@ -195,15 +195,6 @@ var credentialPositions = []credentialPosition{
 		{Field: "Integration.spec.github.tokenSecretRef", Reference: oneKey},
 	}},
 
-	{Tier: tierCompany, Path: "integrations.gitlab.signing_secret", Sources: []credentialSource{
-		{Field: "Integration.spec.gitlab.signingSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.gitlab.token", Sources: []credentialSource{
-		{Field: "Integration.spec.gitlab.tokenSecretRef", Reference: oneKey},
-	}},
-	{Tier: tierCompany, Path: "integrations.gitlab.provisioning.admin_token", Sources: []credentialSource{
-		{Field: "Integration.spec.gitlab.engineProvisioning.adminTokenSecretRef", Reference: oneKey},
-	}},
 	{Tier: tierCompany, Path: "integrations.jira.token", Sources: []credentialSource{
 		{Field: "Integration.spec.jira.tokenSecretRef", Reference: oneKey},
 	}},

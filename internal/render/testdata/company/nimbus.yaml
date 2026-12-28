@@ -8,14 +8,6 @@ integrations:
       org_webhook: auto
     token: ${K8S_NIMBUS_GITHUB_ORG_TOKEN_O4ARELY4DZXZ}
     webhook_secret: ${K8S_NIMBUS_GITHUB_WEBHOOK_SECRET_H2I5AHRDL2VE}
-  gitlab:
-    enabled: true
-    provisioning:
-      admin_token: ${K8S_NIMBUS_GITLAB_ADMIN_TOKEN_XJYIJLJITPA4}
-      group: nimbus-hq
-      group_webhook: auto
-    signing_secret: ${K8S_NIMBUS_GITLAB_SIGNING_SECRET_XPR7PPZHAEFF}
-    url: https://gitlab.nimbus.example
   slack: {}
 knowledge:
   backend: doclet
@@ -28,18 +20,6 @@ mcp_servers:
     default: allow
   transport: http
   url: https://api.githubcopilot.com/mcp/
-- args:
-  - mcp
-  - serve
-  command: glab
-  env:
-    GITLAB_HOST: gitlab.nimbus.example
-    GLAB_CHECK_UPDATE: "false"
-    GLAB_SEND_TELEMETRY: "false"
-    GLAB_SHOW_WHATS_NEW: "false"
-  name: gitlab
-  shared: false
-  transport: stdio
 - name: linear
   request_timeout_seconds: 60
   shared: false
@@ -85,7 +65,6 @@ roles:
 - availability: CET business hours
   contact:
     github_login: jane-founder
-    gitlab_username: jane-founder
     slack_user_id: U0FOUNDER
   goal: Own Nimbus's direction and make the final call on what ships.
   handle: jane
@@ -133,9 +112,6 @@ units:
           repos:
           - nimbus-hq/nimbuscore
           webhook_secret: ${K8S_ANA_GITHUB_APP_WEBHOOK_SECRET_DE4RFGLQA4OW}
-        gitlab:
-          access_level: 30
-          enabled: true
         slack:
           bot_token: ${K8S_ANA_SLACK_BOT_TOKEN_HGFIPUYDX4KF}
           enabled: true

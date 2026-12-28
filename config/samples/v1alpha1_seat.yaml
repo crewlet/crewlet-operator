@@ -1,9 +1,7 @@
 # Nimbus's seats: the founder (a person), the CTO and a platform engineer
 # (agents). The Secrets each agent references hold its own credentials, so it
-# acts as itself on Slack, on GitHub and on the Linear tool server. On GitLab
-# it acts as the account the engine creates for it at the role its Seat
-# names, and the engine hands that account's token, and the GitHub App's
-# token, to the gitlab and github tool servers itself.
+# acts as itself on Slack, on GitHub and on the Linear tool server. The engine
+# hands the GitHub App's token to the github tool server itself.
 apiVersion: crewlet.ai/v1alpha1
 kind: Seat
 metadata:
@@ -20,7 +18,6 @@ spec:
   contact:
     slackUserID: U0FOUNDER
     githubLogin: jane-founder
-    gitlabUsername: jane-founder
   availability: CET business hours
 ---
 apiVersion: crewlet.ai/v1alpha1
@@ -86,8 +83,7 @@ spec:
   # chain, LLMProvider anthropic, in a box on the engine pod that holds her,
   # into which Crewlet exports the provider's key as ANTHROPIC_API_KEY. Her
   # box gets the GitHub tool server beside its tool bridge. Crewlet puts the
-  # tokens git uses there itself: her GitHub App's as GITHUB_TOKEN and her
-  # GitLab account's as GITLAB_TOKEN.
+  # token git uses there itself: her GitHub App's, as GITHUB_TOKEN.
   sandbox:
     mcpServerRefs:
       - name: github
@@ -97,9 +93,6 @@ spec:
       # Keys: botToken, signingSecret.
       credentialsSecretRef:
         name: ana-slack
-    gitlab:
-      enabled: true
-      accessLevel: Developer
     github:
       enabled: true
       permissions:
