@@ -21,6 +21,7 @@ type companyDoc struct {
 	Chat         chatDoc              `json:"chat,omitzero"`
 	TokenBudget  tokenBudgetDoc       `json:"token_budget,omitzero"`
 	Assistant    assistantDoc         `json:"assistant,omitzero"`
+	Email        emailDoc             `json:"email,omitzero"`
 	Providers    providersDoc         `json:"providers,omitzero"`
 	Integrations integrationsDoc      `json:"integrations,omitzero"`
 	Modules      map[string]moduleDoc `json:"modules,omitempty"`
@@ -520,6 +521,7 @@ type roleDoc struct {
 	BehavioralGuidelines []string                     `json:"behavioral_guidelines,omitempty"`
 	Manages              []string                     `json:"manages,omitempty"`
 	TokenBudget          tokenBudgetDoc               `json:"token_budget,omitzero"`
+	EmailBudget          emailBudgetDoc               `json:"email_budget,omitzero"`
 	LLM                  phaseLLMDoc                  `json:"llm,omitzero"`
 	MCPEnv               map[string]map[string]string `json:"mcp_env,omitempty"`
 	MCPLimits            map[string]mcpLimitDoc       `json:"mcp_limits,omitempty"`

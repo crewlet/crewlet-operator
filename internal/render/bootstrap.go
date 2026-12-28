@@ -452,6 +452,7 @@ type bootstrapDoc struct {
 	Modules      modulesDoc       `json:"modules,omitzero"`
 	Operate      *operateDoc      `json:"operate,omitempty"`
 	PlatformMail *platformMailDoc `json:"platform_mail,omitempty"`
+	Mail         *mailDoc         `json:"mail,omitempty"`
 	Logging      loggingDoc       `json:"logging"`
 }
 
@@ -957,7 +958,7 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 			// the node's identity: everything the node registers under
 			// its id would be orphaned by an id that changed.
 			ID:            "${" + EnvNodeID + "}",
-			Roles:         []string{"data", "ingress", "seats", "workers"},
+			Roles:         dataRoles(in.Class, in.Engine),
 			Labels:        map[string]string{PoolLabel: v1alpha1.DataPool},
 			MaxConcurrent: in.Class.Spec.Data.MaxConcurrentTurns,
 			ManagedBy:     fileWriter,
@@ -1011,6 +1012,7 @@ func Bootstrap(in *BootstrapInput) (*BootstrapDocument, error) {
 		Modules:      modulesDoc{Store: in.Class.Spec.Modules.Store},
 		Operate:      operate,
 		PlatformMail: mail,
+		Mail:         mailOf(in.Class, in.Engine),
 		Logging:      jsonLogs,
 	}
 	if LeafOpen(in.Company, in.Class) {

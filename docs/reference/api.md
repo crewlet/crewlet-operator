@@ -1947,6 +1947,13 @@ admit it. So each company has an address of its own, which costs what a load
 balancer costs with its email off too, and setting or removing this field
 restarts each company's data pod once.
 
+A mail server needs memory: Crewlet's own reckoning for a data pod whose
+agents run in pods of their own is 9.2 GiB where each of the two models checks
+one email at once, and 10.1 GiB at the four of a provider's default
+maxConcurrent. EngineClassSpec refuses the offer below 9Gi, under which no
+company of the class could ever take an email; between that and what a
+company's own models ask for, its condition EmailOn gives the engine's figure.
+
 
 
 _Appears in:_

@@ -31,7 +31,7 @@ func offersEmail(mutate ...func(*v1.EngineClass)) func(*v1.EngineClass) {
 func TestEngineClassEmail(t *testing.T) {
 	const (
 		msgBoxes   = "email needs boxPods"
-		msgMemory  = "email needs data.resources.limits.memory of at least 4Gi"
+		msgMemory  = "email needs data.resources.limits.memory of at least 9Gi"
 		msgProxies = "trustedProxies must be canonical CIDRs"
 	)
 	memory := func(limit string) func(*v1.EngineClass) {
@@ -61,8 +61,8 @@ func TestEngineClassEmail(t *testing.T) {
 			mutate: func(c *v1.EngineClass) { c.Spec.Email = &v1.EmailSettings{} },
 			want:   msgBoxes,
 		},
-		{name: "4Gi of memory is enough for an offer", mutate: memory("4Gi")},
-		{name: "less memory than a mail server needs is refused", mutate: memory("4095Mi"), want: msgMemory},
+		{name: "9Gi of memory is enough for an offer", mutate: memory("9Gi")},
+		{name: "less memory than a mail server needs is refused", mutate: memory("8Gi"), want: msgMemory},
 		{
 			name: "a limit that names no memory is accepted: the engine reads its node's",
 			mutate: offersEmail(func(c *v1.EngineClass) {

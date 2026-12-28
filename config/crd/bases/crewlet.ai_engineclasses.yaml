@@ -6124,12 +6124,13 @@ spec:
                 the mail itself, so a command could send an email that nothing has
                 checked'
               rule: '!has(self.email) || has(self.boxPods)'
-            - message: 'email needs data.resources.limits.memory of at least 4Gi:
-                Crewlet opens each email in a process of its own beside the engine
-                and has two models check it, and takes no email on a node without
-                the memory for them'
+            - message: 'email needs data.resources.limits.memory of at least 9Gi,
+                and 12Gi leaves room for more than one check at once: a data pod opens
+                each email in a process of its own and has two models check it beside
+                everything else it does, and Crewlet takes no email on a node without
+                the memory for that'
               rule: '!has(self.email) || !has(self.data.resources) || !has(self.data.resources.limits)
-                || !(''memory'' in self.data.resources.limits) || !quantity(string(self.data.resources.limits[''memory''])).isLessThan(quantity(''4Gi''))'
+                || !(''memory'' in self.data.resources.limits) || !quantity(string(self.data.resources.limits[''memory''])).isLessThan(quantity(''9Gi''))'
             - message: 'accessToken None needs operate: with no access token published,
                 the operator reads each engine''s health, fleet and integrations through
                 the operate routes alone'

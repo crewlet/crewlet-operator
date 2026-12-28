@@ -8,10 +8,11 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
-// TestEachEngineMinorGetsTheKeysItReads renders one data pod for an engine of
-// each of two minors, and for one whose tag is no version: the tokens' digest,
-// which the older minor does not read, reaches only the newer engine and the
-// unversioned one, and every engine is told to log JSON.
+// TestEachEngineMinorGetsTheKeysItReads renders one data pod for engines of
+// several minors, and for one whose tag is no version: the tokens' digest,
+// which the oldest does not read, reaches only the newer engines and the
+// unversioned one, and every engine is told to log JSON. The role and the block
+// of a mail server are TestADataPodIsAMailServerOnlyWhereItsClassOffersEmail's.
 func TestEachEngineMinorGetsTheKeysItReads(t *testing.T) {
 	c := bootstrapCase{name: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}}}
 	for engine, byDigest := range map[string]bool{

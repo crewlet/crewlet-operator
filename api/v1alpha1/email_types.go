@@ -14,6 +14,13 @@ package v1alpha1
 // admit it. So each company has an address of its own, which costs what a load
 // balancer costs with its email off too, and setting or removing this field
 // restarts each company's data pod once.
+//
+// A mail server needs memory: Crewlet's own reckoning for a data pod whose
+// agents run in pods of their own is 9.2 GiB where each of the two models checks
+// one email at once, and 10.1 GiB at the four of a provider's default
+// maxConcurrent. EngineClassSpec refuses the offer below 9Gi, under which no
+// company of the class could ever take an email; between that and what a
+// company's own models ask for, its condition EmailOn gives the engine's figure.
 type EmailSettings struct {
 	// service is what is added to the Service <company>-mail, for the load
 	// balancer in front of it.
@@ -347,16 +354,17 @@ type CompanyEmailStatus struct {
 // ConditionEmailExposed reports whether other mail servers can reach the
 // company's: whether the load balancer of the Service <company>-mail has an
 // address, which status.email names. A Company reports it only while its class
-// offers email (EngineClass.spec.email) to an engine that has it, whether the
-// company's own is on or off, since the address stands before the DNS entries
-// can. It does not count towards Ready: the engine runs the company without it.
+// offers email (EngineClass.spec.email), whether the company's own is on or
+// off, since the address stands before the DNS entries can. It does not count
+// towards Ready: the engine runs the company without it.
 const ConditionEmailExposed = "EmailExposed"
 
 // ConditionEmailOn reports whether the company's agents have email: True while
 // a mail server of the engine takes it, as the engine's own GET /email/status
-// says. A Company reports it only while it sets spec.email and its class offers
-// it. It does not count towards Ready: an engine that takes no email still runs
-// the company, and other mail servers come again.
+// says. A Company reports it only while it sets spec.email, its class offers
+// email and the engine it runs has it. It does not count towards Ready: an
+// engine that takes no email still runs the company, and other mail servers
+// come again.
 const ConditionEmailOn = "EmailOn"
 
 // The reasons of EmailExposed and EmailOn.

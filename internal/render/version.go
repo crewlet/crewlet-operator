@@ -18,6 +18,10 @@ const (
 	//
 	//nolint:gosec // G101: the path of a key in crewlet.yaml, not a credential.
 	KeyTokenSHA256 EngineKey = "api.auth.tokens[].token_sha256"
+	// KeyEmail is email, agents' email: the block of the company document and
+	// of every seat's budget in it, and in crewlet.yaml the role mail and the
+	// block mail, which one release brings together.
+	KeyEmail EngineKey = "email"
 )
 
 // engineKeys is the version table: for each key the operator renders that not
@@ -28,6 +32,7 @@ const (
 // row whose release is older than every engine the operator runs goes.
 var engineKeys = map[EngineKey]string{
 	KeyTokenSHA256: "v1.1.0",
+	KeyEmail:       "v1.2.0",
 }
 
 // ReadSince is the first engine release that reads key.

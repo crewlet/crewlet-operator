@@ -91,6 +91,8 @@ type bootstrapCase struct {
 	// engine is the engine image the document is rendered for; empty is
 	// the newest engine.
 	engine string
+	// email is the class's offer of email for agents, nil for none.
+	email *v1alpha1.EmailSettings
 }
 
 // advisoryNoTrustedProxy is Crewlet's advisory on an https api.external_url
@@ -219,11 +221,17 @@ func bootstrapCases() []bootstrapCase {
 			settings: testSettings, turns: 12,
 			advisories: []advisory{advisoryAcknowledgedBackups},
 		},
-		// The defaults for an engine a minor older than the version
-		// table's newest keys: the tokens are written as themselves.
+		// A class that offers its companies email for their agents.
+		{
+			name: caseEmail, from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
+			email: &v1alpha1.EmailSettings{},
+		},
+		// The defaults for an engine older than every key of the version
+		// table, in a class that offers one of them: the tokens are written as
+		// themselves, and the data pod is no mail server.
 		{
 			name: casePreviousMinor, from: caseNATS, keyring: Keyring{ActiveKeyID: "k1", Keys: map[string]string{"k1": testKeyMaterial}},
-			engine: previousMinorEngine,
+			engine: previousMinorEngine, email: &v1alpha1.EmailSettings{},
 		},
 	}
 }
@@ -231,8 +239,8 @@ func bootstrapCases() []bootstrapCase {
 // casePreviousMinor is the bootstrap case rendered for previousMinorEngine.
 const casePreviousMinor = "previous-minor"
 
-// previousMinorEngine is an engine image of the minor before the first that
-// reads every key of the version table.
+// previousMinorEngine is an engine image of a minor before any key of the
+// version table.
 const previousMinorEngine = "ghcr.io/crewlet/crewlet-operator/engine:v1.0.4"
 
 // caseFounder is the bootstrap case whose Company seeds its first person, and
@@ -327,6 +335,7 @@ func (c *bootstrapCase) input(t *testing.T) *BootstrapInput {
 	in.Class.Spec.Engine.Settings = c.settings
 	in.Class.Spec.Data.MaxConcurrentTurns = c.turns
 	in.Engine = c.engine
+	in.Class.Spec.Email = c.email
 	return in
 }
 
